@@ -97,7 +97,11 @@ namespace PlanetDiscover.Presentation
         {
             if (!Application.isPlaying || paths == null) yield break;
             var reqs = new List<ResourceRequest>(paths.Count);
-            for (int i = 0; i < paths.Count; i++) if (!string.IsNullOrEmpty(paths[i])) reqs.Add(Resources.LoadAsync<T>(paths[i]));
+            for (int i = 0; i < paths.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(paths[i])) reqs.Add(Resources.LoadAsync<T>(paths[i]));
+                if (clk.FrameMs >= 3.0) { clk.Before(); yield return null; clk.After(); } // pedir também custa: lotes no orçamento
+            }
             for (int i = 0; i < reqs.Count; i++)
             {
                 while (!reqs[i].isDone) { clk.Before(); yield return null; clk.After(); }
@@ -133,22 +137,34 @@ namespace PlanetDiscover.Presentation
             while (pf.MoveNext()) yield return pf.Current;
             GameObject prefab = WarmKeep.Count > before ? WarmKeep[WarmKeep.Count - 1] as GameObject : null;
             int tex = 0, clips = 0, wpn = 0;
+            // texturas + clips + armas pedidos de uma vez (a fila de I/O trabalha em paralelo ao LoadSceneAsync)
+            // (o próprio Resources.LoadAsync custa ~0,3 ms por chamada no editor: os pedidos saem em lotes dentro do orçamento)
+            var reqs = new List<ResourceRequest>(80);
+            var todo = new List<(string path, Type type)>(80);
             if (prefab != null)
             {
                 var tp = AAAVisualMaterialUpgrader.PredictCharacterTexturePaths(prefab, isFemale ? "Runtime_Hero_Female" : "Runtime_Hero_Male");
                 tex = tp.Count;
-                pf = PrefetchAsync<Texture2D>(tp, WarmKeep, clk);
-                while (pf.MoveNext()) yield return pf.Current;
+                foreach (var p in tp) todo.Add((p, typeof(Texture2D)));
             }
-            var cp = HeroAnimationController.PredictClipResourcePaths(profileId, combatStance);
-            clips = cp.Count;
-            pf = PrefetchAsync<AnimationClip>(cp, WarmKeep, clk);
-            while (pf.MoveNext()) yield return pf.Current;
             CombatUnitState leader = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+            var cp = HeroAnimationController.PredictClipResourcePaths(profileId, combatStance);
+            cp.AddRange(HeroAnimationController.PredictWeaponStyleClipPaths(CharacterWeaponAttachmentController.PredictMotionStyle(leader, profileId)));
+            clips = cp.Count;
+            foreach (var p in cp) todo.Add((p, typeof(AnimationClip)));
             var wp = CharacterWeaponAttachmentController.PredictLoadoutModelPaths(leader, profileId);
             wpn = wp.Count;
-            pf = PrefetchAsync<GameObject>(wp, WarmKeep, clk);
-            while (pf.MoveNext()) yield return pf.Current;
+            foreach (var p in wp) todo.Add((p, typeof(GameObject)));
+            foreach (var (path, type) in todo)
+            {
+                reqs.Add(Resources.LoadAsync(path, type));
+                if (clk.FrameMs >= 3.0) { clk.Before(); yield return null; clk.After(); }
+            }
+            for (int i = 0; i < reqs.Count; i++)
+            {
+                while (!reqs[i].isDone) { clk.Before(); yield return null; clk.After(); }
+                if (reqs[i].asset != null) WarmKeep.Add(reqs[i].asset);
+            }
             LastPrewarmReport = $"modelo={(prefab != null ? modelPath : "-")} texturas={tex} clips={clips} armas={wpn} frames={clk.Frames} maior_fatia={Math.Max(clk.MaxSlice, clk.FrameMs):0.0}ms";
         }
 
@@ -263,13 +279,22 @@ namespace PlanetDiscover.Presentation
             if (sliced)
             {
                 if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
-                var pf = PrefetchAsync<AnimationClip>(HeroAnimationController.PredictClipResourcePaths(profileId, combatStance), keep, clk);
+                var clipPaths = HeroAnimationController.PredictClipResourcePaths(profileId, combatStance);
+                if (equipWeapon)
+                {
+                    CombatUnitState lu = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+                    clipPaths.AddRange(HeroAnimationController.PredictWeaponStyleClipPaths(CharacterWeaponAttachmentController.PredictMotionStyle(lu, profileId)));
+                }
+                var pf = PrefetchAsync<AnimationClip>(clipPaths, keep, clk);
                 while (pf.MoveNext()) yield return pf.Current;
                 if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
             }
             // Conecta animação Mixamo padrão (Idle / Walk / Run / Sprint / Attack)
             var animCtrl = heroGo.GetComponent<HeroAnimationController>()
-                ?? heroGo.AddComponent<HeroAnimationController>();
+                ?? heroGo.AddComponent<HeroAnimationController>(); // Awake: clips + PlayableGraph
+            // Fatiado: o perfil entra no frame seguinte (Start/Update com perfil nulo são inertes; ApplyProfile re-toca o
+            // clip do estado com instant=true, então o estado final é o mesmo do caminho síncrono).
+            if (sliced) { Mark("clips.awake"); clk.Before(); yield return null; clk.After(); }
             animCtrl.LoadAllClipsFromResources();
             animCtrl.ApplyProfile(profileId, combatStance);
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
@@ -303,6 +328,7 @@ namespace PlanetDiscover.Presentation
             }
 
             Mark("weapon");
+            if (equipWeapon) tl.Append("[").Append(CharacterWeaponAttachmentController.LastAttachTimings).Append("] ");
             if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
             // Recalcula footOffsetY após escala e aterra com precisão sobre o piso 3D real
             float footOffsetY = ComputeFootOffsetY(heroGo.transform);

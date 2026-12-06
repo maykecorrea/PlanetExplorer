@@ -97,10 +97,18 @@ namespace PlanetDiscover.Presentation.Loading
 
         private static IEnumerator Run(Handle h, GameSession session, bool warmFont, bool warmHero)
         {
+            // os dois em paralelo: o do herói quase só espera I/O; o da fonte é CPU em fatias de ≤ 4 ms
+            var font = warmFont ? WarmDreamFont() : null;
+            var hero = warmHero ? WarmHeroSpawn(session) : null;
             try
             {
-                if (warmFont) { var it = WarmDreamFont(); while (SafeMoveNext(it)) yield return it.Current; }
-                if (warmHero) { var it = WarmHeroSpawn(session); while (SafeMoveNext(it)) yield return it.Current; }
+                while (true)
+                {
+                    bool f = font != null && SafeMoveNext(font); if (!f) font = null;
+                    bool hr = hero != null && SafeMoveNext(hero); if (!hr) hero = null;
+                    if (font == null && hero == null) break;
+                    yield return null;
+                }
             }
             finally { h.Done = true; }
         }

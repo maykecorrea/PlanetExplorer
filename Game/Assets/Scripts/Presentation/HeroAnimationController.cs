@@ -390,6 +390,20 @@ namespace PlanetDiscover.Presentation
             return new List<string>(set);
         }
 
+        /// <summary>Clips que <see cref="ApplyWeaponMotionStyle"/> vai pedir para o estilo (campos *Clip do preset), fora do cache.</summary>
+        public static List<string> PredictWeaponStyleClipPaths(WeaponMotionStyle style)
+        {
+            var list = new List<string>();
+            var preset = WeaponMotionStyleCatalog.GetPreset(style);
+            if (preset == null) return list;
+            var seen = new HashSet<string>(StringComparer.Ordinal) { "Running" };
+            foreach (var f in preset.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+                if (f.FieldType == typeof(string) && f.Name.EndsWith("Clip", StringComparison.Ordinal) && f.GetValue(preset) is string v && !string.IsNullOrEmpty(v))
+                    seen.Add(v);
+            foreach (var v in seen) if (!_sharedClipCache.ContainsKey(v)) list.Add("Animations/Hero/" + v);
+            return list;
+        }
+
         public static AnimationClip LoadClipByResourceName(string clipResourceName)
         {
             if (string.IsNullOrEmpty(clipResourceName)) return null;

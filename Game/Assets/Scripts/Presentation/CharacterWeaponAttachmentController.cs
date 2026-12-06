@@ -366,6 +366,15 @@ namespace PlanetDiscover.Presentation
             return list;
         }
 
+        /// <summary>Estilo de movimento que o loadout vai aplicar (mesma regra do fim de AttachWeapons).</summary>
+        public static WeaponMotionStyle PredictMotionStyle(CombatUnitState unit, string fallbackProfileId)
+        {
+            ResolveLoadoutForUnit(unit, fallbackProfileId, null, out _, out string main, out string off, out bool dual, out _);
+            string left = NormalizeModelPath(dual ? main : off);
+            bool shield = !dual && !string.IsNullOrEmpty(off) && !string.IsNullOrEmpty(left);
+            return WeaponMotionStyleCatalog.ResolveStyleForWeapon(NormalizeModelPath(main), shield);
+        }
+
         private IEnumerator ApplyLoadoutForUnitCore(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants, bool sliced)
         {
             ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants, out _activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv);
@@ -413,6 +422,8 @@ namespace PlanetDiscover.Presentation
         private IEnumerator AttachWeaponsCore(string rightHandResourcePath, string leftHandResourcePath, bool isOffhandShield, int enhanceLevel, bool sliced)
         {
             var keep = sliced ? new List<UnityEngine.Object>(2) : null;
+            var aw = System.Diagnostics.Stopwatch.StartNew(); var at = new System.Text.StringBuilder();
+            void AM(string k) { at.Append(k).Append('=').Append(aw.Elapsed.TotalMilliseconds.ToString("0.0")).Append(' '); aw.Restart(); }
             string normRight = NormalizeModelPath(rightHandResourcePath);
             string normLeft = NormalizeModelPath(leftHandResourcePath);
 
@@ -426,15 +437,21 @@ namespace PlanetDiscover.Presentation
                 if (!string.IsNullOrEmpty(normRight))
                 {
                     if (sliced) { var pf = PrefetchModelAsync(normRight, keep); while (pf.MoveNext()) yield return pf.Current; }
+                    aw.Restart();
                     _rightHandWeapon = InstantiateOnHandBone(normRight, isLeftHand: false, isShield: false);
+                    AM("r.inst");
                     if (sliced) yield return null;
+                    aw.Restart();
                     if (_rightHandWeapon != null)
                     {
                         _rightTrail = _rightHandWeapon.AddComponent<WeaponSwingTrailController>();
                         _rightTrail.ConfigureForWeapon(_rightHandWeapon.transform, normRight);
+                        AM("r.trail");
                         if (sliced) yield return null;
+                        aw.Restart();
                         _rightBladeAura = _rightHandWeapon.AddComponent<WeaponBladeAuraController>();
                         _rightBladeAura.ConfigureForWeapon(_rightHandWeapon.transform, normRight, enhanceLevel);
+                        AM("r.aura");
                     }
                 }
             }
@@ -472,6 +489,7 @@ namespace PlanetDiscover.Presentation
             }
 
             if (sliced) yield return null;
+            aw.Restart();
             // Sincroniza automaticamente a biomecânica de movimento (combo 3-hits, pulo, agachar, bloqueio,
             // locomoção 8-direções e sacar/guardar) com a categoria exata da arma 3D equipada na mão!
             var heroAnim = GetComponent<HeroAnimationController>();
@@ -481,7 +499,12 @@ namespace PlanetDiscover.Presentation
                 var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(_activeRightModelPath, hasShield);
                 heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
             }
+            AM("style");
+            LastAttachTimings = at.ToString().Trim();
         }
+
+        /// <summary>Tempos (ms) das etapas do último AttachWeapons — diagnóstico (r.inst/r.trail/r.aura/style).</summary>
+        public static string LastAttachTimings { get; private set; } = "";
 
         private GameObject InstantiateOnHandBone(string resourcePath, bool isLeftHand, bool isShield)
         {

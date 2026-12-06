@@ -871,6 +871,10 @@ namespace PlanetDiscover.Presentation.UI
                 UpdateProgress(0.12f, "Carregando mapa...");
                 yield return null;
 
+                // Aquecimentos fatiados sob o vídeo (t562u): glifos da fonte do sonho e assets do spawn do herói (pedidos
+                // ANTES da cena entrar na fila). A ativação espera por eles só até um teto curto (nunca segura o jogador).
+                var warm = Loading.LoadingWarmup.Begin(this, session);
+
                 // Pré-carregamento (t547u): a cena pode já estar parqueada a 90% (LoadSceneAsync preditivo, prioridade Low).
                 var director = LoadingPreloadDirector.Ensure();
                 var resolution = director.Claim(targetSceneName, out AsyncOperation op); // sobe para High só aqui
@@ -884,9 +888,6 @@ namespace PlanetDiscover.Presentation.UI
                     op = SceneManager.LoadSceneAsync(targetSceneName, LoadSceneMode.Single);
                     if (op != null) op.allowSceneActivation = false;
                 }
-                // Aquecimentos fatiados sob o vídeo (t562u): glifos da fonte do sonho e assets do spawn do herói.
-                // A ativação espera por eles só até um teto curto (nunca segura o jogador por causa disso).
-                var warm = Loading.LoadingWarmup.Begin(this, session);
                 if (op != null)
                 {
                     // Vídeo em loop enquanto carrega; ativa só quando pronto (≥ 90%) E após o tempo mínimo elegante.
