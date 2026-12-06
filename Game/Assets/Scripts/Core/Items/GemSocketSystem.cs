@@ -28,6 +28,12 @@ namespace PlanetDiscover.Core.Items
         public EquipmentSlot Slot;
         public int SocketIndex; // 0..4
         public string GemItemId;
+        /// <summary>
+        /// Id do equipamento que estava no slot quando a gema foi engastada (vínculo gema ↔ item equipado).
+        /// Saves antigos vêm com null e são adotados pelo item equipado em <see cref="GemSocketRules.SanitizeUnit"/>.
+        /// Se o item do slot mudar, a gema deixa de contar e é devolvida à bolsa pela sanitização.
+        /// </summary>
+        public string HostItemId;
     }
 
     /// <summary>
@@ -314,25 +320,18 @@ namespace PlanetDiscover.Core.Items
 
         public static string GetSocketedGemId(CombatUnitState unit, EquipmentSlot slot, int socketIndex)
         {
-            if (unit == null || unit.SocketedGems == null || socketIndex < 0) return null;
-            for (int i = 0; i < unit.SocketedGems.Count; i++)
-            {
-                var entry = unit.SocketedGems[i];
-                if (entry != null && entry.Slot == slot && entry.SocketIndex == socketIndex && !string.IsNullOrEmpty(entry.GemItemId))
-                    return entry.GemItemId;
-            }
-            return null;
+            // Só considera a gema vinculada ao item atualmente equipado (HostItemId).
+            return GemSocketRules.GetActiveGemId(unit, slot, socketIndex);
         }
 
         public static int CountSocketedGems(CombatUnitState unit, EquipmentSlot slot)
         {
             if (unit == null || unit.SocketedGems == null) return 0;
-            int unlocked = GetUnlockedSlotCount(unit, slot);
             int count = 0;
             for (int i = 0; i < unit.SocketedGems.Count; i++)
             {
                 var e = unit.SocketedGems[i];
-                if (e != null && e.Slot == slot && e.SocketIndex >= 0 && e.SocketIndex < unlocked && !string.IsNullOrEmpty(e.GemItemId))
+                if (e != null && e.Slot == slot && GemSocketRules.IsEntryActive(unit, e))
                     count++;
             }
             return count;
@@ -350,108 +349,9 @@ namespace PlanetDiscover.Core.Items
             InventorySystem inv,
             out string message)
         {
-            if (unit == null)
-            {
-                message = "Herói inválido.";
-                return false;
-            }
-            if (inv == null)
-            {
-                message = "Inventário indisponível.";
-                return false;
-            }
-            if (!IsGem(gemItemId))
-            {
-                message = "O item selecionado não é uma Gema engastável.";
-                return false;
-            }
-            var gemDef = ItemCatalog.Get(gemItemId);
-            if (gemDef == null)
-            {
-                message = "Gema não encontrada no catálogo.";
-                return false;
-            }
-
-            string equippedId = EquipmentManager.GetEquippedItemId(unit, slot);
-            if (string.IsNullOrEmpty(equippedId))
-            {
-                message = $"Nenhum equipamento equipado em {EquipmentManager.GetSlotDisplayName(slot)}.";
-                return false;
-            }
-
-            int unlocked = GetUnlockedSlotCount(unit, slot);
-            if (socketIndex < 0 || socketIndex >= unlocked)
-            {
-                var eqDef = ItemCatalog.Get(equippedId);
-                if (UniqueWeaponScalingSystem.IsDynamicUniqueWeapon(eqDef) && socketIndex >= 0 && socketIndex < MaxSocketsPerItem)
-                {
-                    int reqLv = GetNextUnlockLevelForUniqueWeaponSocket(socketIndex);
-                    message = $"Slot de Gema #{socketIndex + 1} da Arma Única desperta no Nível {reqLv} (atual: Nv.{unit.Level}).";
-                }
-                else
-                {
-                    message = unlocked <= 0
-                        ? "Este equipamento não possui slots de gema abertos."
-                        : $"Índice de slot inválido (abertos: {unlocked}).";
-                }
-                return false;
-            }
-
-            if (inv.GetCount(gemItemId) <= 0)
-            {
-                message = $"Você não possui {gemDef.Name} no inventário.";
-                return false;
-            }
-
-            if (unit.SocketedGems == null)
-                unit.SocketedGems = new List<EquippedGemSocketEntry>();
-
-            var existing = unit.SocketedGems.Find(e => e != null && e.Slot == slot && e.SocketIndex == socketIndex);
-            string previousGemId = existing != null ? existing.GemItemId : null;
-
-            if (string.Equals(previousGemId, gemItemId, StringComparison.OrdinalIgnoreCase))
-            {
-                message = $"{gemDef.Name} já está engastada no Slot #{socketIndex + 1}.";
-                return false;
-            }
-
-            if (!inv.RemoveItem(gemItemId, 1))
-            {
-                message = "Falha ao retirar a gema do inventário.";
-                return false;
-            }
-
-            if (!string.IsNullOrEmpty(previousGemId))
-            {
-                if (!inv.AddItem(previousGemId, 1))
-                {
-                    inv.AddItem(gemItemId, 1); // rollback
-                    message = "Mochila cheia para receber a gema anterior de volta.";
-                    return false;
-                }
-            }
-
-            if (existing != null)
-            {
-                existing.GemItemId = gemItemId;
-            }
-            else
-            {
-                unit.SocketedGems.Add(new EquippedGemSocketEntry
-                {
-                    Slot = slot,
-                    SocketIndex = socketIndex,
-                    GemItemId = gemItemId
-                });
-            }
-
-            ClampUnitVitals(unit);
-
-            string eqName = ItemCatalog.Get(equippedId)?.Name ?? equippedId;
-            message = string.IsNullOrEmpty(previousGemId)
-                ? $"✦ {gemDef.Name} engastada em {eqName} (Slot #{socketIndex + 1})!"
-                : $"✦ {gemDef.Name} substituiu a gema anterior em {eqName} (Slot #{socketIndex + 1})!";
-            return true;
+            var r = GemSocketRules.TrySocket(unit, slot, socketIndex, gemItemId, inv);
+            message = GemSocketRules.FormatResult(r, GameLanguage.BR);
+            return r.Success;
         }
 
         /// <summary>
@@ -464,37 +364,9 @@ namespace PlanetDiscover.Core.Items
             InventorySystem inv,
             out string message)
         {
-            if (unit == null || unit.SocketedGems == null)
-            {
-                message = "Nenhuma gema engastada.";
-                return false;
-            }
-            if (inv == null)
-            {
-                message = "Inventário indisponível.";
-                return false;
-            }
-
-            int idx = unit.SocketedGems.FindIndex(e => e != null && e.Slot == slot && e.SocketIndex == socketIndex && !string.IsNullOrEmpty(e.GemItemId));
-            if (idx < 0)
-            {
-                message = $"Slot #{socketIndex + 1} já está vazio.";
-                return false;
-            }
-
-            string gemId = unit.SocketedGems[idx].GemItemId;
-            if (!inv.AddItem(gemId, 1))
-            {
-                message = "Mochila cheia/pesada para guardar a gema removida.";
-                return false;
-            }
-
-            unit.SocketedGems.RemoveAt(idx);
-            ClampUnitVitals(unit);
-
-            string gemName = ItemCatalog.Get(gemId)?.Name ?? gemId;
-            message = $"{gemName} removida do Slot #{socketIndex + 1} e devolvida à bolsa.";
-            return true;
+            var r = GemSocketRules.TryUnsocket(unit, slot, socketIndex, inv);
+            message = GemSocketRules.FormatResult(r, GameLanguage.BR);
+            return r.Success;
         }
 
         /// <summary>
@@ -502,20 +374,8 @@ namespace PlanetDiscover.Core.Items
         /// </summary>
         public static int UnsocketAllFromSlot(CombatUnitState unit, EquipmentSlot slot, InventorySystem inv)
         {
-            if (unit == null || unit.SocketedGems == null || inv == null) return 0;
-            int removed = 0;
-            for (int i = unit.SocketedGems.Count - 1; i >= 0; i--)
-            {
-                var entry = unit.SocketedGems[i];
-                if (entry == null || entry.Slot != slot || string.IsNullOrEmpty(entry.GemItemId)) continue;
-                if (inv.AddItem(entry.GemItemId, 1))
-                {
-                    unit.SocketedGems.RemoveAt(i);
-                    removed++;
-                }
-            }
-            if (removed > 0) ClampUnitVitals(unit);
-            return removed;
+            // Transacional: ou devolve todas as gemas do slot à bolsa, ou nenhuma (nada se perde).
+            return GemSocketRules.TryReturnAllGemsFromSlots(unit, inv, new[] { slot }, out var returned) ? returned.Count : 0;
         }
 
         public static int GetFusionSovereignCost(int currentTier)

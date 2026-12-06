@@ -327,8 +327,33 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
+            // Regra do Engaste: substituir/guardar um item devolve TODAS as gemas dele à bolsa (transacional).
+            var gemSlotsToReturn = new List<EquipmentSlot>(3);
+            if (!string.IsNullOrEmpty(oldItemId)) gemSlotsToReturn.Add(targetSlot);
+            if (!string.IsNullOrEmpty(removedShieldId)) gemSlotsToReturn.Add(EquipmentSlot.Shield);
+            if (!string.IsNullOrEmpty(removedTwoHandId)) gemSlotsToReturn.Add(EquipmentSlot.Weapon);
+            List<EquippedGemSocketEntry> returnedGems = null;
+            if (gemSlotsToReturn.Count > 0 && !GemSocketRules.TryReturnAllGemsFromSlots(unit, inv, gemSlotsToReturn, out returnedGems))
+            {
+                if (!string.IsNullOrEmpty(removedShieldId))
+                {
+                    inv.RemoveItem(removedShieldId, 1);
+                    unit.EquippedShieldOrOffhandId = removedShieldId;
+                }
+                if (!string.IsNullOrEmpty(removedTwoHandId))
+                {
+                    inv.RemoveItem(removedTwoHandId, 1);
+                    unit.EquippedWeaponId = removedTwoHandId;
+                }
+                inv.AddItem(itemId, 1);
+                reason = "Bolsa cheia/pesada para devolver as gemas engastadas do item trocado.";
+                return false;
+            }
+            int returnedGemCount = returnedGems?.Count ?? 0;
+
             if (!string.IsNullOrEmpty(oldItemId) && !inv.AddItem(oldItemId, 1))
             {
+                GemSocketRules.RestoreReturnedGems(unit, inv, returnedGems);
                 if (!string.IsNullOrEmpty(removedShieldId))
                 {
                     inv.RemoveItem(removedShieldId, 1);
@@ -348,7 +373,8 @@ namespace PlanetDiscover.Core.Items
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
 
-            reason = $"{unit.DisplayNameWithStars} equipou {def.Name} em [{GetSlotDisplayName(targetSlot)}]{extraUnequippedMsg}!";
+            string gemReturnMsg = returnedGemCount > 0 ? $" (+{returnedGemCount} gema(s) devolvida(s) à bolsa)" : "";
+            reason = $"{unit.DisplayNameWithStars} equipou {def.Name} em [{GetSlotDisplayName(targetSlot)}]{extraUnequippedMsg}{gemReturnMsg}!";
             ItemEquipped?.Invoke();
             return true;
         }
@@ -368,14 +394,23 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
+            // Gemas primeiro (transacional): se não couberem na bolsa, nada muda.
+            List<EquippedGemSocketEntry> returnedEntries = null;
+            if (inv != null && !GemSocketRules.TryReturnAllGemsFromSlots(unit, inv, new[] { slot }, out returnedEntries))
+            {
+                reason = "Bolsa cheia/pesada para devolver as gemas engastadas.";
+                return false;
+            }
+
             if (inv != null && !inv.AddItem(oldItemId, 1))
             {
+                GemSocketRules.RestoreReturnedGems(unit, inv, returnedEntries);
                 reason = "Inventário cheio para guardar o equipamento.";
                 return false;
             }
 
             SetEquippedItemId(unit, slot, null);
-            int returnedGems = inv != null ? GemSocketManager.UnsocketAllFromSlot(unit, slot, inv) : 0;
+            int returnedGems = returnedEntries?.Count ?? 0;
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
             var def = ItemCatalog.Get(oldItemId);

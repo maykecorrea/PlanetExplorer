@@ -778,10 +778,8 @@ namespace PlanetDiscover.Core.Combat
                 for (int i = 0; i < SocketedGems.Count; i++)
                 {
                     var gemEntry = SocketedGems[i];
-                    if (gemEntry == null || string.IsNullOrEmpty(gemEntry.GemItemId)) continue;
-                    if (!GemSocketManager.IsGem(gemEntry.GemItemId)) continue;
-                    int unlocked = GemSocketManager.GetUnlockedSlotCount(this, gemEntry.Slot);
-                    if (gemEntry.SocketIndex >= 0 && gemEntry.SocketIndex < unlocked)
+                    // Só gemas ativas: item ainda equipado (mesmo HostItemId) e encaixe desperto.
+                    if (GemSocketRules.IsEntryActive(this, gemEntry))
                         yield return gemEntry.GemItemId;
                 }
             }

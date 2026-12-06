@@ -13,6 +13,7 @@ import {
   verifyActivationKeySignature,
 } from './game_database.mjs';
 import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, openAccountDatabase } from './account_store.mjs';
+import { getDefaultGemRules } from './gem_sockets.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
@@ -205,6 +206,34 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
           classes: ARCANA_CLASSES,
           legendaries: LEGENDARY_ARCHETYPES,
         });
+      }
+
+      // Engaste de Gemas: regras públicas + validação/simulação pura de um manifesto (sem tocar no banco).
+      if (pathname === '/api/gems/rules' || pathname === '/api/gems/validate' || pathname === '/api/gems/simulate') {
+        const gemRules = options.gemRules === undefined ? getDefaultGemRules() : options.gemRules;
+        if (!gemRules) return sendJson(res, 503, { ok: false, code: 'gems_unavailable', error: 'Catálogo de gemas indisponível.' });
+        if (req.method === 'GET' && pathname === '/api/gems/rules') {
+          return sendJson(res, 200, { ok: true, ...gemRules.publicSummary() });
+        }
+        if (req.method === 'POST' && pathname === '/api/gems/validate') {
+          const body = await readBody(req);
+          const report = gemRules.validateManifest(body?.gems ?? body);
+          return sendJson(res, report.ok ? 200 : 422, { ok: report.ok, ...report });
+        }
+        if (req.method === 'POST' && pathname === '/api/gems/simulate') {
+          // { state: { level, equipped, sockets, bag }, action: 'socket'|'unsocket'|'unequip', slot, index, gem }
+          const body = await readBody(req);
+          const st = body?.state;
+          if (!st || typeof st !== 'object') return sendJson(res, 400, { ok: false, code: 'invalid_state' });
+          const state = { level: Number(st.level) || 1, equipped: st.equipped || {}, sockets: Array.isArray(st.sockets) ? st.sockets : [], bag: st.bag || {} };
+          let out;
+          if (body.action === 'socket') out = gemRules.socket(state, { slot: body.slot, index: Number(body.index), gem: String(body.gem || '').toLowerCase() });
+          else if (body.action === 'unsocket') out = gemRules.unsocket(state, { slot: body.slot, index: Number(body.index) });
+          else if (body.action === 'unequip') out = gemRules.returnAllFromSlot(state, body.slot);
+          else return sendJson(res, 400, { ok: false, code: 'invalid_action' });
+          const totals = gemRules.aggregate(out.state.sockets);
+          return sendJson(res, out.ok ? 200 : 422, { ...out, totals });
+        }
       }
 
       if (req.method === 'GET' && pathname === '/api/codex/status-effects') {
