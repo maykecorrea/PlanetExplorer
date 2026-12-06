@@ -1989,11 +1989,12 @@ namespace PlanetDiscover.Presentation
             float jV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.Jog);
             if (JogGaitEnabled && LocomotionGaitRules.NeedsIntermediateGait(wV, rV) && jV > wV && jV < rV)
             {
-                float wj = Mathf.Sqrt(wV * jV), jr = Mathf.Sqrt(jV * rV);
+                // trote só onde a corrida ainda patinaria: assim que o Run casa a passada (≥ piso), volta a correr
+                float wj = Mathf.Sqrt(wV * jV), jr = Mathf.Min(Mathf.Sqrt(jV * rV), rV * LocomotionGaitRules.GaitMinPlayback);
                 float tw = CurrentState == HeroMotionState.HeroWalk1 ? wj * (1f + WalkRunHysteresis) : wj * (1f - WalkRunHysteresis);
                 if (groundSpeed < tw) return HeroMotionState.HeroWalk1;
                 bool wasJog = CurrentState == HeroMotionState.Jog;
-                float tj = wasJog ? jr * (1f + WalkRunHysteresis) : jr * (1f - WalkRunHysteresis);
+                float tj = wasJog ? Mathf.Min(jr * (1f + WalkRunHysteresis), jV * MaxGaitPlayback) : jr;
                 if (groundSpeed < tj && !sprintHeld) return HeroMotionState.Jog;
             }
             else if (wV > 0f && wV < rV)
