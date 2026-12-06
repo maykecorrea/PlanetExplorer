@@ -25,6 +25,8 @@ namespace PlanetDiscover.Presentation
         public const float AnticipationHoldSeconds = 0.15f;
         public const float ImpactLifetimeSeconds = 4.6f;
         public const float DecalHalfHeightMeters = 2.4f;
+        /// <summary>Escala do raio externo do anel de choque em relação ao raio de dano. 1 = termina exatamente na borda.</summary>
+        public const float ShockwaveOuterRadiusFactor = 1f;
         public const string TextureDir = "Textures/VFX/Colosso/";
         public const string TexTelegraphRunes = "colosso_telegraph_runes";
         public const string TexEnergySwirl = "colosso_energy_swirl";
@@ -209,7 +211,7 @@ namespace PlanetDiscover.Presentation
             if (_hazeMat != null) { _hazeMat.SetFloat("_Layer", 1f); _hazeMat.renderQueue = 3015; }
             _haze = MeshObj("HeatHaze", _orb, _sphereMesh, _hazeMat).transform;
             _haze.localScale = Vector3.one * 1.45f;
-            _haloMat = ParticleMat("ColossoOrbHalo", 1f, new Color(0.9f, 0.08f, 0.85f), false);
+            _haloMat = ParticleMat("ColossoOrbHalo", 7f, new Color(1.15f, 0.12f, 1.05f), false);
             _halo = MeshObj("Halo", _chargeRoot, _quadMesh, _haloMat).transform;
 
             var lg = new GameObject("OrbPointLight");
@@ -394,7 +396,7 @@ namespace PlanetDiscover.Presentation
 
             var cam = ViewCamera?.Invoke();
             _halo.position = _orb.position;
-            float haloSize = diam * Mathf.Lerp(2.6f, 3.4f, c) * (1f + 0.5f * h);
+            float haloSize = diam * Mathf.Lerp(2.15f, 2.7f, c) * (1f + 0.25f * h);
             _halo.localScale = Vector3.one * haloSize;
             if (cam != null) _halo.rotation = Quaternion.LookRotation(_halo.position - cam.transform.position, cam.transform.up);
             if (_haloMat != null) _haloMat.SetFloat(FadeId, Mathf.Lerp(0.35f, 0.9f, c) * (1f + h));
@@ -493,14 +495,16 @@ namespace PlanetDiscover.Presentation
                 var i = _liveImpacts[n];
                 i.Age += dt;
                 float a = i.Age, R = i.Radius;
-                // anel A: rápido até além da borda; anel B: mais lento e baixo
+                // anel A: cresce até o raio de dano (borda externa = R) e some com fade; anel B: mais lento e interno
                 float pa = Mathf.Clamp01(a / 0.42f), pb = Mathf.Clamp01((a - 0.05f) / 0.8f);
                 float ea = 1f - Mathf.Pow(1f - pa, 3f), eb = 1f - Mathf.Pow(1f - pb, 2f);
+                float rA = Mathf.Lerp(0.8f, R * ShockwaveOuterRadiusFactor, ea);
                 i.RingA.gameObject.SetActive(pa < 1f);
-                i.RingA.localScale = new Vector3(Mathf.Lerp(0.8f, R * 1.18f, ea), 1f, Mathf.Lerp(0.8f, R * 1.18f, ea));
+                i.RingA.localScale = new Vector3(rA, 1f, rA);
                 if (i.RingAMat != null) { i.RingAMat.SetFloat(FadeId, 1f - pa * pa); i.RingAMat.SetFloat(ProgressId, pa); }
                 i.RingB.gameObject.SetActive(pb < 1f && a >= 0.05f);
-                i.RingB.localScale = new Vector3(Mathf.Lerp(0.5f, R * 0.8f, eb), 1f, Mathf.Lerp(0.5f, R * 0.8f, eb));
+                float rB = Mathf.Lerp(0.5f, R * 0.72f, eb);
+                i.RingB.localScale = new Vector3(rB, 1f, rB);
                 if (i.RingBMat != null) { i.RingBMat.SetFloat(FadeId, (1f - pb) * 0.8f); i.RingBMat.SetFloat(ProgressId, pb); }
                 // estouro billboard
                 float pq = Mathf.Clamp01(a / 0.38f);

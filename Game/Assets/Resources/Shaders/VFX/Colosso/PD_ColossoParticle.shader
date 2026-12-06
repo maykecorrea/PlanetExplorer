@@ -1,7 +1,7 @@
 // fx/colosso-power-aaa — partículas/malhas do Especial do Colosso (aditivo ou fumaça), saída PRÉ-MULTIPLICADA.
 //  _Shape 0 = textura (Flow: impacto, preto = vazio)  1 = brilho macio  2 = anel de choque (uv.y 0 dentro .. 1 borda)
 //         3 = faísca alongada  4 = poeira/fumaça (use _DstBlend = OneMinusSrcAlpha)  5 = raio (LineRenderer, uv.y = largura)
-//         6 = estouro procedural (raios estelares)
+//         6 = estouro procedural (raios estelares)  7 = halo anel (centro oco)
 // Partículas macias pela profundidade da cena (_SoftDist) para não cortar no chão.
 Shader "PlanetDiscover/VFX/ColossoParticle"
 {
@@ -94,13 +94,18 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
                     a = saturate(CLine(d, 0.22) * 1.4 + exp(-d * 3.5) * 0.45);
                     col *= 1.0 + CLine(d, 0.12) * 2.5;
                 }
-                else
+                else if (_Shape < 6.5)
                 {
                     float ang = atan2(q.y, q.x);
                     float rays = pow(CNoise2(float2(ang * 7.0 + _Seed * 11.0, 0.5)), 3.0) * 1.6 + pow(CNoise2(float2(ang * 19.0, _Seed + 4.0)), 6.0);
                     float front = lerp(0.15, 1.0, _Progress);
                     a = saturate(rays * (1.0 - smoothstep(front * 0.55, front, r)) + exp(-r * r * 9.0) * 1.2) * (1.0 - smoothstep(0.92, 1.0, r));
                     col *= 1.0 + exp(-r * r * 12.0) * 2.0;
+                }
+                else
+                {
+                    // 7 = halo do núcleo: anel, centro oco para não estourar branco por cima do plasma
+                    a = exp(-r * r * 3.0) * smoothstep(0.0, 0.42, r) * (1.0 - smoothstep(0.78, 1.0, r));
                 }
 
                 // partícula macia

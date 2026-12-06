@@ -224,10 +224,20 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                 float2 p = lp.xz * 2.0;
                 if (dot(p, p) > 1.0) discard;          // recorte EXATO no raio de dano
                 float3 nrm = normalize(cross(ddy(wpos), ddx(wpos)));
-                float upK = smoothstep(0.62, 0.86, abs(nrm.y));
-                float hK = 1.0 - smoothstep(0.30, 0.5, abs(lp.y));
+                float ny = abs(nrm.y);
+                // descontinuidade de profundidade (degrau de laje): ddx/ddy da normal quebra — não furar
+                float deriv = length(ddx(wpos)) + length(ddy(wpos));
+                float disc = saturate((deriv - 0.12) * 6.0);
+                // chão e rampas suaves: cobertura total; laterais baixas (lajes) também recebem
+                float floorK = smoothstep(0.10, 0.38, ny);
+                float lowSide = (1.0 - floorK) * (1.0 - smoothstep(0.10, 0.30, abs(lp.y)));
+                float upK = saturate(max(floorK, lowSide) + disc);
+                // só some no topo/fundo da caixa (personagens altos); janela larga no meio
+                float hK = 1.0 - smoothstep(0.40, 0.5, abs(lp.y));
                 half4 c = _Mode < 0.5 ? Telegraph(p, wpos) : Cracks(p, wpos);
                 float k = upK * hK * (_Mode < 0.5 ? _Fade : 1.0);
+                // telegraph é ADITIVO (alpha 0): nunca escurece o que não recebe, nem os degraus
+                if (_Mode < 0.5) return half4(c.rgb * (half)k, 0);
                 return c * (half)k;
             }
             ENDHLSL

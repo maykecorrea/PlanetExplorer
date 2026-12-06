@@ -39,4 +39,16 @@ float CVoronoiEdge(float2 p)
 // linha suave por distância (largura em unidades de d)
 float CLine(float d, float w) { return saturate(1.0 - abs(d) / max(1e-4, w)); }
 float CLuma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+
+// Comprime a luminância HDR preservando o matiz: o pico continua magenta/violeta (não vira branco no bloom).
+// peak = teto assintótico do canal mais alto.
+float3 CTonemapHue(float3 c, float peak)
+{
+    float m = max(c.r, max(c.g, c.b));
+    float3 chroma = c / max(m, 1e-4);
+    float avg = (chroma.r + chroma.g + chroma.b) * (1.0 / 3.0);
+    chroma = saturate(avg + (chroma - avg) * 1.28);          // saturação sobe um pouco no compress
+    float mapped = peak * (m / (m + peak * 0.55));           // assíntota em `peak`
+    return chroma * mapped;
+}
 #endif

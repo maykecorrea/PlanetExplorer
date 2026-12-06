@@ -85,6 +85,23 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
+        public void Shockwave_Outer_Radius_Equals_Damage_Radius()
+        {
+            Assert.AreEqual(1f, ColossoPowerVfx.ShockwaveOuterRadiusFactor, 1e-4f,
+                "o anel de choque deve terminar exatamente no raio de dano (leitura honesta da área)");
+            var brain = new CrabBossCombatBrain(6, 0f, 0f) { ElevationSampler = (x, z) => 0f };
+            _fx = ColossoPowerVfx.Create(brain.SampleElevation);
+            _fx.Burst(Vector3.zero, CrabBossCombatBrain.SpecialOrbRadiusMeters, Vector3.zero);
+            var ring = _fx.transform.Find("Impact_0/ShockwaveRing");
+            Assert.IsNotNull(ring, "anel de choque do impacto");
+            // após Burst (Age=0) o raio externo ainda é o inicial (0.8); avança até o fim da expansão
+            for (int i = 0; i < 20; i++) _fx.Tick(brain.ActiveLightOrb, 0.03f, Vector3.zero);
+            float outer = Mathf.Max(ring.localScale.x, ring.localScale.z);
+            Assert.LessOrEqual(outer, CrabBossCombatBrain.SpecialOrbRadiusMeters + 1e-3f,
+                "raio externo do anel não pode passar do raio de dano");
+        }
+
+        [Test]
         public void Anticipation_Hold_Then_Single_Burst()
         {
             var brain = new CrabBossCombatBrain(6, 0f, 0f) { ElevationSampler = (x, z) => 0f };
