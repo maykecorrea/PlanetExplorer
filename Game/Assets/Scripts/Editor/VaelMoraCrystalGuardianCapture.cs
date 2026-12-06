@@ -73,7 +73,7 @@ namespace PlanetDiscover.EditorTools
             if (heroPrefab != null)
             {
                 hero = Object.Instantiate(heroPrefab); hero.name = "Hero_Ref";
-                hero.transform.position = new Vector3(3.2f, 0f, -2.2f); hero.transform.rotation = Quaternion.Euler(0f, 200f, 0f);
+                hero.transform.position = new Vector3(7.5f, 0f, 5.5f); hero.transform.rotation = Quaternion.LookRotation(new Vector3(-7.5f, 0f, -5.5f));
                 HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(hero.transform, HeroRuntimeSpawnAndLocomotion.DefaultMaleHeightMeters);
             }
 
@@ -97,8 +97,8 @@ namespace PlanetDiscover.EditorTools
             void Shot(string name, float yawDeg, float dist, float lookY)
             {
                 var dirv = Quaternion.Euler(0f, yawDeg, 0f) * Vector3.forward;
-                cam.transform.position = new Vector3(0.8f, lookY, 0f) + dirv * dist + Vector3.up * 0.6f;
-                cam.transform.LookAt(new Vector3(0.8f, lookY, 0f));
+                cam.transform.position = new Vector3(2f, lookY, 1f) + dirv * dist + Vector3.up * 0.6f;
+                cam.transform.LookAt(new Vector3(2f, lookY, 1f));
                 Render(cam, Path.Combine(dir, name + ".png"));
             }
             Shot("view_front", 0f, hgt * 2.1f, hgt * 0.5f);
@@ -137,9 +137,69 @@ namespace PlanetDiscover.EditorTools
                     Shot($"clip_{kv.Key}_{f:000}", 35f, hgt * 2.1f, hgt * 0.5f);
                 }
             }
-            sb.Append("\n}\n}\n");
+            sb.Append("\n},\n");
+            CaptureFight(dir, sb, heroPrefab);
+            sb.Append("\"done\":true\n}\n");
             File.WriteAllText(Path.Combine(dir, "metrics.json"), sb.ToString());
             Debug.Log("[VG_CAP] OK " + dir);
+        }
+
+        sealed class CapHost : IVaelBossHost
+        {
+            public Vector3 Feet; public Camera Cam; public float Dmg;
+            public Vector3 HeroFeet => Feet; public bool HeroInvulnerable => false;
+            public void DamageHero(float p, Vector3 from) => Dmg += p;
+            public Camera Camera => Cam; public PlanetDiscover.Core.GameLanguage Language => PlanetDiscover.Core.GameLanguage.BR;
+        }
+
+        /// <summary>Luta com arena proxy: cada skill em momentos-chave (VFX da arte do Mayke + HUD + legendas), câmera larga fixa.</summary>
+        static void CaptureFight(string dir, StringBuilder sb, GameObject heroPrefab)
+        {
+            foreach (var b in Object.FindObjectsByType<VaelMoraCrystalGuardianBoss>(FindObjectsSortMode.None)) Object.DestroyImmediate(b.gameObject);
+            var root = new GameObject("FightRoot");
+            var arena = VaelArenaProxy.Build(root.transform, Vector3.zero);
+            var cam = Object.FindAnyObjectByType<Camera>();
+            cam.fieldOfView = 62f;
+            var host = new CapHost { Feet = new Vector3(4f, 0f, 14f), Cam = cam };
+            var p = VaelBossPresenter.Create(arena, host, root.transform);
+            GameObject hero = null;
+            if (heroPrefab != null)
+            {
+                hero = Object.Instantiate(heroPrefab); HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(hero.transform, HeroRuntimeSpawnAndLocomotion.DefaultMaleHeightMeters);
+            }
+            p.Begin();
+            void Place(Vector3 feet)
+            {
+                host.Feet = feet; if (hero != null) { hero.transform.position = feet; hero.transform.rotation = Quaternion.LookRotation(-new Vector3(feet.x, 0, feet.z)); }
+                var back = new Vector3(feet.x, 0f, feet.z).normalized; if (back.sqrMagnitude < 0.01f) back = Vector3.forward;
+                cam.transform.position = feet + back * 16f + Vector3.up * 11f;
+                cam.transform.LookAt(new Vector3(0f, 7f, 0f));
+            }
+            void Advance(float sec) { for (float t = 0; t < sec; t += 1f / 30f) { p.Tick(1f / 30f); p.Vfx.Step(1f / 30f); var a = p.Model != null ? p.Model.Anim : null; if (a != null && p.Model.Current != null && a[p.Model.Current] != null) { var st = a[p.Model.Current]; st.time += st.speed / 30f; st.clip.SampleAnimation(a.gameObject, Mathf.Repeat(st.time, st.clip.length)); } } Canvas.ForceUpdateCanvases(); }
+            var shots = new (VaelSkill skill, Vector3 feet, float[] at)[]
+            {
+                (VaelSkill.EcoDoPassado, new Vector3(6f, 0f, 14f), new[] { 0.7f, 1.1f, 3.6f }),
+                (VaelSkill.SentencaDoFuturo, new Vector3(-8f, 0f, 13f), new[] { 1.2f, 2.35f, 4.2f }),
+                (VaelSkill.PenduloDaMandala, new Vector3(3f, 0f, 16f), new[] { 1.3f, 2.6f, 4.2f }),
+                (VaelSkill.MaosDosNichos, new Vector3(0f, 0f, 18f), new[] { 0.5f, 2.2f, 4.5f }),
+                (VaelSkill.EstaseDasCostelas, new Vector3(-5f, 0f, 15f), new[] { 1.4f, 3.2f, 4.05f }),
+                (VaelSkill.Especial, new Vector3(4f, 0f, 15f), new[] { 2.0f, 5.0f, 10.65f, 11.6f }),
+                (VaelSkill.Porrada, new Vector3(2f, 0f, 7f), new[] { 0.6f, 0.95f }),
+                (VaelSkill.Cajado, new Vector3(-6f, 0f, 20f), new[] { 0.7f, 1.05f }),
+            };
+            foreach (var sh in shots)
+            {
+                Place(sh.feet); Advance(0.3f);
+                p.Fight.ForceSkill(sh.skill, null); p.Model?.PlaySkill(sh.skill);
+                if (sh.skill == VaelSkill.Especial) { p.Fight.ForceSkill(VaelSkill.Especial, null); }
+                float t = 0f;
+                foreach (var at in sh.at) { Advance(at - t); t = at; Render(cam, Path.Combine(dir, $"fight_{sh.skill}_{at:0.00}.png")); }
+                Advance(1.5f);
+            }
+            // postura quebrada → ajoelha (lock no cristal)
+            for (int i = 0; i < 9; i++) p.HeroStrike(40, true, new Vector3(2f, 0f, 5f), 3f, false);
+            Place(new Vector3(2f, 0f, 9f)); Advance(0.8f); Render(cam, Path.Combine(dir, "fight_Kneel.png"));
+            sb.AppendFormat("\"fight\":{{\"heroDamagePerMil\":{0:F0},\"vfxActive\":{1},\"budget\":{2:F2},\"lock\":\"{3}\"}},\n", host.Dmg, VaelVfx.ActiveCount, VaelVfx.LastBudgetScale, p.Lock);
         }
 
         static void Sample(VaelMoraCrystalGuardianBoss b, string clip, float t)
