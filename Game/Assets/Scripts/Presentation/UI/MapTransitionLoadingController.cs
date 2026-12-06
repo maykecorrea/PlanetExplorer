@@ -908,6 +908,16 @@ namespace PlanetDiscover.Presentation.UI
                     }
                 }
 
+                // Cena nova pode montar conteúdo em vários frames (ex.: Mundo dos Sonhos, ~4 ms/frame): o vídeo segue
+                // rodando e o fade-out só começa quando ela solta o portão (teto de segurança: MaxHoldSeconds).
+                yield return null;
+                float holdStart = Time.realtimeSinceStartup;
+                while (Loading.LoadingSceneReadyGate.IsHeld && Time.realtimeSinceStartup - holdStart < Loading.LoadingSceneReadyGate.MaxHoldSeconds)
+                {
+                    UpdateProgress(Mathf.Lerp(0.9f, 0.99f, Loading.LoadingSceneReadyGate.Progress), "Montando o mundo...");
+                    yield return null;
+                }
+
                 // Novo mapa já carregou e rodou Awake/Start — garante 1 frame + breve respiro para eliminar pop-in
                 UpdateProgress(1.0f, "Pronto!");
                 yield return null;

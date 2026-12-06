@@ -23,6 +23,8 @@ namespace PlanetDiscover.Presentation.Loading
         private int _n;
         private readonly List<float> _base = new List<float>(), _during = new List<float>(), _after = new List<float>();
         private float _parkStart;
+        private double _startCallMs; private int _gateFrames;
+        private readonly List<float> _firstDuring = new List<float>();
 
         private void OnEnable() { Application.logMessageReceived += OnLog; }
         private void OnDisable() { Application.logMessageReceived -= OnLog; }
@@ -38,6 +40,7 @@ namespace PlanetDiscover.Presentation.Loading
             switch (_phase)
             {
                 case Phase.Warmup:
+                    if (LoadingSceneReadyGate.IsHeld) { _gateFrames++; break; } // espera a cena atual terminar de montar (sonho orçado)
                     if (++_n >= WarmupFrames) { _n = 0; _phase = Phase.Baseline; }
                     break;
                 case Phase.Baseline:
@@ -45,11 +48,15 @@ namespace PlanetDiscover.Presentation.Loading
                     if (++_n >= BaselineFrames)
                     {
                         _n = 0; _phase = Phase.During; _parkStart = Time.realtimeSinceStartup;
-                        if (!dir.StartParked(SceneToPark)) { Finish("StartParked falhou para " + SceneToPark); }
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        bool ok = dir.StartParked(SceneToPark);
+                        _startCallMs = sw.Elapsed.TotalMilliseconds;
+                        if (!ok) { Finish("StartParked falhou para " + SceneToPark); }
                     }
                     break;
                 case Phase.During:
                     _during.Add(ms);
+                    if (_firstDuring.Count < 8) _firstDuring.Add(ms);
                     if (dir.ParkedProgress >= 0.9f - 1e-4f || ++_n >= MaxDuringFrames) { _n = 0; _phase = Phase.After; }
                     break;
                 case Phase.After:
@@ -77,6 +84,9 @@ namespace PlanetDiscover.Presentation.Loading
             sb.AppendLine("# Impacto do pré-carregamento (frame time, ms)");
             sb.AppendLine($"cena={SceneToPark} prioridade=Low allowSceneActivation=false unity={Application.unityVersion} editor={Application.isEditor} batch={Application.isBatchMode}");
             sb.AppendLine($"segundos até parquear (0.9) = {Time.realtimeSinceStartup - _parkStart:0.00}  progress={(dir != null ? dir.ParkedProgress : -1f):0.00}");
+            sb.AppendLine($"chamada StartParked (LoadSceneAsync) = {_startCallMs:0.00} ms  · primeiros frames durante: {string.Join(" ", _firstDuring.ConvertAll(x => x.ToString("0.0")))}");
+            sb.AppendLine($"shader nebulosa: cargas síncronas = {LoadingVideoBackdrop.SyncNebulaLoads}");
+            sb.AppendLine($"montagem da cena atual (portão): {_gateFrames} frames · {LoadingSceneReadyGate.LastReport}");
             sb.AppendLine("ANTES   : " + Stats(_base));
             sb.AppendLine("DURANTE : " + Stats(_during));
             sb.AppendLine("DEPOIS  : " + Stats(_after) + "  (cena parqueada mantida)");

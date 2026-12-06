@@ -70,6 +70,7 @@ namespace PlanetDiscover.Presentation.Loading
         private static void ResetStatics() { _instance = null; }
 
         private void Awake() { if (_instance == null) _instance = this; }
+        private void Start() { if (Application.isPlaying) StartCoroutine(WarmNebulaRoutine()); }
 
         private void OnDestroy()
         {
@@ -239,11 +240,46 @@ namespace PlanetDiscover.Presentation.Loading
             s.State = SlotState.Empty;
         }
 
+        public const string NebulaShaderPath = "Shaders/Loading/PD_LoadingCosmicNebula";
+        private static Shader _nebulaShader;
+        private bool _nebulaWarming;
+        /// <summary>Quantas vezes o shader da nebulosa precisou de carga síncrona (meta: 0 — o warm-up assíncrono chega antes).</summary>
+        public static int SyncNebulaLoads { get; private set; }
+
+        /// <summary>
+        /// Warm-up espalhado: LoadAsync do shader da nebulosa assim que o backdrop nasce (bem antes de qualquer
+        /// transição/pré-load), e um Blit 1×1 no frame seguinte para compilar a variante — sem pico no início do loading.
+        /// </summary>
+        private System.Collections.IEnumerator WarmNebulaRoutine()
+        {
+            if (_nebulaShader != null || _nebulaWarming) yield break;
+            _nebulaWarming = true;
+            var rq = Resources.LoadAsync<Shader>(NebulaShaderPath);
+            while (!rq.isDone) yield return null;
+            _nebulaShader = rq.asset as Shader;
+            yield return null;
+            if (_nebulaShader != null && _nebulaMat == null)
+            {
+                _nebulaMat = new Material(_nebulaShader) { name = "LoadingCosmicNebula", hideFlags = HideFlags.DontSave };
+                yield return null;
+                var tiny = RenderTexture.GetTemporary(4, 4, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(null, tiny, _nebulaMat);
+                RenderTexture.ReleaseTemporary(tiny);
+            }
+            _nebulaWarming = false;
+        }
+
         private void EnsureNebula()
         {
             if (_nebulaMat == null)
             {
-                var sh = Resources.Load<Shader>("Shaders/Loading/PD_LoadingCosmicNebula") ?? Shader.Find("Hidden/PlanetDiscover/LoadingCosmicNebula");
+                var sh = _nebulaShader;
+                if (sh == null)
+                {
+                    SyncNebulaLoads++; // só se a transição vier antes do warm-up terminar
+                    sh = Resources.Load<Shader>(NebulaShaderPath) ?? Shader.Find("Hidden/PlanetDiscover/LoadingCosmicNebula");
+                    _nebulaShader = sh;
+                }
                 if (sh != null) _nebulaMat = new Material(sh) { name = "LoadingCosmicNebula", hideFlags = HideFlags.DontSave };
             }
             if (_nebulaRt == null)
