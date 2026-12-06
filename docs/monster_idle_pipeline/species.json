@@ -1,0 +1,313 @@
+{
+ "_comment": "par\u00e2metros por esp\u00e9cie do idle Legacy autorado (monster_idle.py). bob/sway/surge/hover em fra\u00e7\u00e3o da altura H; graus nos demais; extra = [padr\u00e3o do nome do osso, amplitude\u00b0, fase].",
+ "_base": {
+  "period": 3.2,
+  "cycles": 2,
+  "bob": 0.006,
+  "sway": 0.004,
+  "surge": 0.0,
+  "breath_deg": 3.0,
+  "look_deg": 6.0,
+  "nod_deg": 1.0,
+  "contact_frac": 0.12,
+  "ik_chain": 2
+ },
+ "monster_abyssal_eye": {
+  "unit100": true,
+  "hover": 0.02,
+  "period": 2.6,
+  "breath_deg": 4.0,
+  "look_deg": 5.0,
+  "nod_deg": 2.0,
+  "extra": [
+   [
+    "Bone.",
+    4.0,
+    0.0
+   ]
+  ]
+ },
+ "monster_abyssal_paladin": {
+  "unit100": true,
+  "period": 3.8,
+  "bob": 0.008,
+  "sway": 0.003,
+  "breath_deg": 3.5,
+  "look_deg": 5.0,
+  "extra": [
+   [
+    "wing",
+    4.0,
+    0.6
+   ]
+  ],
+  "spine": [
+   "base.hip",
+   "abdomen1",
+   "abdomen2",
+   "chest",
+   "nech2",
+   "neck1",
+   "head"
+  ]
+ },
+ "monster_anu_titan": {
+  "period": 4.4,
+  "bob": 0.007,
+  "sway": 0.003,
+  "breath_deg": 2.5,
+  "look_deg": 4.0,
+  "nod_deg": 1.5
+ },
+ "monster_eclipse_hollow_knight": {
+  "period": 3.6,
+  "bob": 0.0015,
+  "sway": 0.003,
+  "breath_deg": 3.0,
+  "look_deg": 7.0,
+  "extra": [
+   [
+    "Cape",
+    3.0,
+    1.2
+   ]
+  ]
+ },
+ "monster_iron_general": {
+  "period": 3.8,
+  "bob": 0.005,
+  "sway": 0.003,
+  "breath_deg": 2.5,
+  "look_deg": 5.0
+ },
+ "monster_mecha_bee": {
+  "period": 1.1,
+  "cycles": 4,
+  "bob": 0.006,
+  "sway": 0.002,
+  "breath_deg": 2.0,
+  "look_deg": 10.0,
+  "nod_deg": 2.0
+ },
+ "monster_mecha_flamingo": {
+  "period": 2.8,
+  "bob": 0.004,
+  "sway": 0.002,
+  "breath_deg": 2.0,
+  "look_deg": 14.0,
+  "nod_deg": 3.0
+ },
+ "monster_mecha_frog": {
+  "period": 2.0,
+  "cycles": 3,
+  "bob": 0.01,
+  "sway": 0.001,
+  "breath_deg": 5.0,
+  "look_deg": 6.0,
+  "nod_deg": 2.0
+ },
+ "monster_mecha_raccoon": {
+  "period": 2.4,
+  "bob": 0.006,
+  "sway": 0.003,
+  "breath_deg": 3.0,
+  "look_deg": 12.0,
+  "nod_deg": 2.0
+ },
+ "monster_mechanical_dragon": {
+  "unit100": true,
+  "period": 3.6,
+  "bob": 0.0,
+  "sway": 0.0,
+  "breath_deg": 0.6,
+  "look_deg": 6.0,
+  "extra": [
+   [
+    "Neck_",
+    2.0,
+    0.8
+   ],
+   [
+    "Tail_",
+    1.5,
+    1.6
+   ]
+  ],
+  "torso": [
+   "Chest"
+  ]
+ },
+ "monster_obsidian_hound": {
+  "period": 1.6,
+  "cycles": 3,
+  "bob": 0.006,
+  "sway": 0.002,
+  "breath_deg": 4.0,
+  "look_deg": 8.0,
+  "nod_deg": 2.0
+ },
+ "monster_photon_scorpion": {
+  "period": 2.8,
+  "bob": 0.0,
+  "sway": 0.0,
+  "breath_deg": 0.5,
+  "look_deg": 5.0,
+  "extra": [
+   [
+    "Tail",
+    1.0,
+    0.9
+   ]
+  ],
+  "spine": [
+   "Root",
+   "Thorax",
+   "Head"
+  ],
+  "torso": [
+   "Thorax"
+  ]
+ },
+ "monster_rift_reaper": {
+  "period": 3.6,
+  "bob": 0.006,
+  "sway": 0.006,
+  "breath_deg": 3.0,
+  "look_deg": 8.0
+ },
+ "monster_shadow_inquisitor": {
+  "period": 3.4,
+  "bob": 0.006,
+  "sway": 0.004,
+  "breath_deg": 3.0,
+  "look_deg": 7.0,
+  "spine": [
+   "Bone",
+   "Bone.001",
+   "Bone.003"
+  ],
+  "head": "Bone.003"
+ },
+ "monster_shroom_warden": {
+  "period": 4.0,
+  "bob": 0.0015,
+  "sway": 0.004,
+  "breath_deg": 2.0,
+  "look_deg": 5.0,
+  "extra": [
+   [
+    "Coat",
+    3.0,
+    1.0
+   ]
+  ]
+ },
+ "monster_slag_hound": {
+  "period": 1.6,
+  "cycles": 3,
+  "bob": 0.006,
+  "sway": 0.002,
+  "breath_deg": 4.0,
+  "look_deg": 8.0,
+  "nod_deg": 2.0,
+  "spine": [
+   "Bone.003",
+   "Bone.004",
+   "Bone.005"
+  ],
+  "head": "Bone"
+ },
+ "monster_venom_stalker": {
+  "period": 2.2,
+  "bob": 0.0015,
+  "sway": 0.002,
+  "breath_deg": 2.5,
+  "look_deg": 8.0
+ },
+ "monster_void_beetle": {
+  "period": 2.6,
+  "bob": 0.004,
+  "sway": 0.002,
+  "breath_deg": 2.0,
+  "look_deg": 5.0
+ },
+ "monster_besta_crosta": {
+  "unit100": true,
+  "period": 1.8,
+  "cycles": 3,
+  "bob": 0.007,
+  "sway": 0.002,
+  "breath_deg": 4.0,
+  "look_deg": 8.0,
+  "nod_deg": 2.0,
+  "spine": [
+   "Root",
+   "Pelvis",
+   "Spine1",
+   "Chest",
+   "Neck",
+   "Head"
+  ],
+  "extra": [
+   [
+    "Tail",
+    5.0,
+    1.4
+   ]
+  ],
+  "foot_lock": true
+ },
+ "monster_carnivore_plant": {
+  "unit100": true,
+  "period": 3.0,
+  "bob": 0.0,
+  "sway": 0.0,
+  "breath_deg": 4.0,
+  "look_deg": 10.0,
+  "nod_deg": 4.0,
+  "spine": [
+   "Root",
+   "Stem_Base",
+   "Bulb"
+  ],
+  "head": "Bulb",
+  "extra": [
+   [
+    "Leaf_",
+    4.0,
+    0.5
+   ],
+   [
+    "Jaw_",
+    3.0,
+    0.0
+   ]
+  ]
+ },
+ "monster_crystal_wyvern": {
+  "unit100": true,
+  "period": 3.0,
+  "bob": 0.0,
+  "sway": 0.001,
+  "breath_deg": 2.5,
+  "look_deg": 8.0,
+  "spine": [
+   "Root",
+   "Pelvis",
+   "Chest",
+   "Neck1",
+   "Neck2",
+   "Head"
+  ],
+  "extra": [
+   [
+    "Wing_",
+    3.0,
+    0.8
+   ]
+  ],
+  "torso": [
+   "Chest"
+  ]
+ }
+}

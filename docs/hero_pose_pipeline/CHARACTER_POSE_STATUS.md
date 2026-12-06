@@ -93,3 +93,20 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
   - forma: ~150 vértices da arma no Blender, cada um com um vértice no Unity a ≤ 3 cm.
   Os números antigos de ponta (gêmeas/holográfico 17 cm, tecelã 9 cm, saqueador/espectro 6,6 cm) eram erro de medida, não de pose. A ponta era tirada de todas as malhas sob a arma, e o Unity pendura nela a aura do WeaponBladeAuraController: `WeaponBladeAuraSheath` (vfx_shard_spike.fbx) e `WeaponCombatHiltAuraRing` (vfx_ground_disc.fbx). Isso passava a ponta real em 4–5 cm (gêmeas 25,7 contra 21,6). Agora só contam as malhas do FBX da arma (Resources/Models/Weapons), e o comprimento bate ao milímetro (gêmeas 21,6/21,6, corsário 101,6/101,6). A ponta virou o vértice mais longe da pega, no mundo: o "+Y local" não serve, porque o referencial local da arma no Blender não é o do Unity. Com várias pontas (chifres da meia-lua, leque, astrolábio, luva), vale o conjunto a até 3 cm do máximo. Referências: `bl_ref.py` → `Tests/EditMode/Data/authored_weapon_{refs,tips,shape}.txt`.
 - **pe_idles fora do ramo:** conferido. `git diff 36cbefbb..HEAD` não tem nada em Hero_Female_Base/Hero_Male_Base .meta, Materials (Mat_Hero_*_V2) nem Textures/HeroPBR. Essas mudanças ficam só na bancada e não são necessárias para nenhum teste deste ramo.
+
+- **Monstros — idle Legacy autorado (19:45).**
+  - **Pipeline:** `docs/monster_idle_pipeline/monster_idle.py` + `species.json` (Blender em background, cópia de /var/tmp/monster_idles).
+    - Parte do 1º quadro do Idle original e põe camadas de espécie: peso (raiz desce na expiração, troca de apoio), respiração no tronco, olhar/aceno da cabeça e extras (cauda, pescoços, asas, capa, tentáculos, folhas).
+    - Pés presos por IK na pose de base. A cadeia nunca entra na espinha; a besta usa pé travado (IK até o tornozelo e a rotação do pé fixa).
+    - Exporta só o esqueleto; as malhas viram vazios, para a hierarquia de topo bater.
+  - **Unity:**
+    - MonsterAnimationController carrega `Animations/Monsters/Idle_Authored_<modelo>`, e "Idle" passa a tocar esse clip.
+    - O postprocessor importa o clip como Legacy em loop e só mantém as curvas do esqueleto do modelo, casadas pelo nome. Sem isso, as curvas estáticas de Armature/RootNode/vazios traziam a escala do Blender e encolhiam ou deslocavam o modelo.
+  - **MonsterAuthoredIdleTests:** clip Legacy em loop; "Idle" toca o autorado; parte da pose do Idle original (≤ 3 % da altura); malha no chão ao longo do ciclo (≤ 1 %); escala mantida (≤ 5 %); loop fecha; amplitude entre 0,2 % e 10 %.
+  - **Resultado (m5):** 14/18 passam e foram para o ramo: abyssal_eye (flutua), abyssal_paladin, anu_titan, eclipse_hollow_knight, mecha_bee, mecha_flamingo, mecha_frog, mecha_raccoon, mechanical_dragon, photon_scorpion, shadow_inquisitor, shroom_warden, venom_stalker, void_beetle.
+  - **Pendentes, sem clip no ramo** (o Idle original continua):
+    - iron_general e rift_reaper: o clip quase não move a malha no Unity (0,04 % e 0,15 % da altura), embora no Blender o tronco se mova 1–1,4 cm. Os caminhos batem (396/594 curvas mantidas), então a suspeita é que a malha deforma por ossos que o idle não move.
+    - slag_hound: no Unity o pé sai 12 % da altura (no Blender, 0). As peças rígidas presas a ossos vêm de outra codificação.
+    - obsidian_hound: chão em −2,1..+1,2 % no Unity (limite 1 %).
+  - **besta, planta e wyvern:** idles em /var/tmp/monster_idles/out_loco, registrados em /var/tmp/locomotion_caps/COORDINATION.md para a integração (rigs do anim/locomotion-0612 lidos via git show, sem merge).
+  - cavern_stone_monster não foi tocado.

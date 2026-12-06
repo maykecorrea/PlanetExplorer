@@ -542,7 +542,7 @@ namespace PlanetDiscover.Presentation
                         if (go.name.StartsWith("Blender_", StringComparison.Ordinal))
                         {
                             var mobAnim = go.GetComponent<MonsterAnimationController>() ?? go.AddComponent<MonsterAnimationController>();
-                            mobAnim.Initialize();
+                            mobAnim.Initialize(System.IO.Path.GetFileName(resPath));
                             _arenaMonsterAnimators[c.UnitId] = mobAnim;
                         }
                         string arenaSpecies = ResolveArenaMonsterWeaponSpeciesId(resPath, c.MonsterProfileId);
