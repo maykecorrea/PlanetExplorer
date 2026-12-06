@@ -10,7 +10,10 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// </summary>
     public sealed class AncestralTreeHud : MonoBehaviour
     {
-        public const float BarWidth = 900f, BarHeight = 26f;
+        public const float BarWidth = 900f, BarHeight = 46f;
+        public const string FrameTexture = "Textures/UI/Tree/tree_hp_frame", SoldierIconTexture = "Textures/UI/Tree/tree_soldier_icon";
+        public bool HasMaykeFrame { get; private set; }
+        public bool HasMaykeIcon { get; private set; }
         public static readonly float[] PhaseMarks = { 0.60f, 0.25f };
         public static readonly Color Emerald = new Color(0.16f, 0.85f, 0.45f), Gold = new Color(1f, 0.78f, 0.25f), Wood = new Color(0.20f, 0.12f, 0.07f, 0.96f);
 
@@ -41,7 +44,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             _root = new GameObject("TreeBossBar", typeof(RectTransform));
             var rt = (RectTransform)_root.transform; rt.SetParent(transform, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f); rt.anchoredPosition = new Vector2(0f, -54f); rt.sizeDelta = new Vector2(BarWidth, BarHeight);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f); rt.anchoredPosition = new Vector2(0f, -110f); rt.sizeDelta = new Vector2(BarWidth, BarHeight);
 
             _defense = Img("DefenseOutline", rt, new Color(Emerald.r, Emerald.g, Emerald.b, 0.9f), Vector2.zero, new Vector2(BarWidth + 16f, BarHeight + 16f));
             _defense.enabled = false;
@@ -49,19 +52,38 @@ namespace PlanetDiscover.Presentation.VaelMora
             Img("Back", rt, new Color(0.03f, 0.05f, 0.04f, 0.9f), Vector2.zero, new Vector2(BarWidth, BarHeight));
             _fill = Img("Fill", rt, Color.white, Vector2.zero, new Vector2(BarWidth, BarHeight));
             _fill.sprite = GradientSprite(); _fill.type = Image.Type.Filled; _fill.fillMethod = Image.FillMethod.Horizontal; _fill.fillOrigin = 0; _fill.fillAmount = 1f;
+            // moldura do Mayke (ui/tree): janela interna = 883×49 de 1188×504 → escala para a barra de 900 px
+            var frameTex = Resources.Load<Texture2D>(FrameTexture);
+            if (frameTex != null)
+            {
+                float k = BarWidth / 883f;
+                var fi = Img("MaykeFrame", rt, Color.white, Vector2.zero, new Vector2(1188f * k, 504f * k));
+                fi.sprite = Sprite.Create(frameTex, new Rect(0, 0, frameTex.width, frameTex.height), new Vector2(0.5f, 0.5f));
+                HasMaykeFrame = true;
+            }
             // filetes de vidro translúcido
-            Img("GlassTop", rt, new Color(0.85f, 1f, 0.95f, 0.35f), new Vector2(0f, BarHeight * 0.5f - 2f), new Vector2(BarWidth, 2f));
-            Img("GlassBottom", rt, new Color(0.85f, 1f, 0.95f, 0.2f), new Vector2(0f, -BarHeight * 0.5f + 2f), new Vector2(BarWidth, 1.5f));
+            if (!HasMaykeFrame) Img("GlassTop", rt, new Color(0.85f, 1f, 0.95f, 0.35f), new Vector2(0f, BarHeight * 0.5f - 2f), new Vector2(BarWidth, 2f));
+            if (!HasMaykeFrame) Img("GlassBottom", rt, new Color(0.85f, 1f, 0.95f, 0.2f), new Vector2(0f, -BarHeight * 0.5f + 2f), new Vector2(BarWidth, 1.5f));
             foreach (var m in PhaseMarks)
             {
                 var d = Img("PhaseMark_" + Mathf.RoundToInt(m * 100), rt, Gold, new Vector2((m - 0.5f) * BarWidth, 0f), new Vector2(13f, 13f));
                 d.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
             }
-            _title = Txt("Title", rt, font, 24, new Vector2(0f, BarHeight * 0.5f + 18f), new Vector2(BarWidth, 30f), TextAnchor.MiddleCenter);
+            _title = Txt("Title", rt, font, 24, new Vector2(0f, BarHeight * 0.5f + 62f), new Vector2(BarWidth, 30f), TextAnchor.MiddleCenter);
             _title.fontStyle = FontStyle.Bold;
-            _soldierIcon = Img("SoldierIcon", rt, Emerald, new Vector2(-BarWidth * 0.5f - 52f, 0f), new Vector2(18f, 18f));
-            _soldierIcon.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            _soldiers = Txt("SoldierCount", rt, font, 22, new Vector2(-BarWidth * 0.5f - 24f, 0f), new Vector2(44f, 28f), TextAnchor.MiddleLeft);
+            var iconTex = Resources.Load<Texture2D>(SoldierIconTexture);
+            if (iconTex != null)
+            {
+                _soldierIcon = Img("SoldierIcon", rt, Color.white, new Vector2(-BarWidth * 0.5f - 150f, 0f), new Vector2(64f, 64f));
+                _soldierIcon.sprite = Sprite.Create(iconTex, new Rect(0, 0, iconTex.width, iconTex.height), new Vector2(0.5f, 0.5f));
+                HasMaykeIcon = true;
+            }
+            else
+            {
+                _soldierIcon = Img("SoldierIcon", rt, Emerald, new Vector2(-BarWidth * 0.5f - 52f, 0f), new Vector2(18f, 18f));
+                _soldierIcon.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            }
+            _soldiers = Txt("SoldierCount", rt, font, 22, new Vector2(-BarWidth * 0.5f - (HasMaykeIcon ? 96f : 24f), 0f), new Vector2(44f, 28f), TextAnchor.MiddleLeft);
             Show(false);
         }
 
@@ -74,7 +96,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _defense.enabled = defenseActive;
             _soldiers.text = "×" + SoldierCount;
             var c = SoldierCount > 0 ? Emerald : new Color(Emerald.r, Emerald.g, Emerald.b, 0.3f);
-            _soldierIcon.color = c; _soldiers.color = c;
+            _soldierIcon.color = HasMaykeIcon ? new Color(1f, 1f, 1f, SoldierCount > 0 ? 1f : 0.35f) : c; _soldiers.color = c;
             if (title != null) _title.text = title;
         }
 

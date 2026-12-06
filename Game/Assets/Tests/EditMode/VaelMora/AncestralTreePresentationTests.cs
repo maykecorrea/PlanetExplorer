@@ -27,6 +27,7 @@ namespace PlanetDiscover.Tests.VaelMora
             try
             {
                 hud.Show(true);
+                Assert.IsTrue(hud.HasMaykeFrame, "moldura do Mayke"); Assert.IsTrue(hud.HasMaykeIcon, "ícone do soldado");
                 hud.Set(0.5f, 2, true, "ÁRVORE ANCESTRAL");
                 Assert.IsTrue(hud.DefenseOutline); Assert.AreEqual(2, hud.SoldierCount); Assert.AreEqual(0.5f, hud.Hp01, 1e-4);
                 hud.Set(0.5f, 0, false, null);
