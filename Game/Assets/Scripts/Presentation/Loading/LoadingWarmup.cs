@@ -87,10 +87,46 @@ namespace PlanetDiscover.Presentation.Loading
         /// <summary>Roda os aquecimentos em sequência (um de cada vez, cada um fatiado). <see cref="Done"/> ao terminar.</summary>
         public sealed class Handle { public bool Done; }
 
+        private static bool _uiIconsRunning;
+        public static string LastUiIconsReport { get; private set; } = "";
+
+        /// <summary>
+        /// Ícones procedurais do HUD (CosmicNeonIcons, ~1,1 s de CPU no editor de uma vez no HudShortcutsMenu.Install):
+        /// rasterizados em segundo plano a partir do 1º loading — 6 ms/frame sob o loading, 1,5 ms/frame fora dele —
+        /// até acabar. Não segura a ativação.
+        /// </summary>
+        public static void BeginUiIconWarm(MonoBehaviour host)
+        {
+            if (_uiIconsRunning || host == null || !Application.isPlaying || UI.CosmicNeonIcons.AllWarm) return;
+            _uiIconsRunning = true;
+            host.StartCoroutine(UiIconWarmRoutine());
+        }
+
+        private static IEnumerator UiIconWarmRoutine()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew(); int frames = 0;
+            double budget = 6.0;
+            var it = UI.CosmicNeonIcons.WarmAllSliced(() => budget);
+            try
+            {
+                while (true)
+                {
+                    budget = UI.MapTransitionLoadingController.IsAnyTransitioning ? 6.0 : 1.5;
+                    if (!SafeMoveNext(it)) break;
+                    frames++;
+                    yield return null;
+                }
+            }
+            finally { _uiIconsRunning = false; }
+            LastUiIconsReport = $"[UiIconWarm] frames={frames} parede={sw.Elapsed.TotalMilliseconds:0}ms";
+            UnityEngine.Debug.Log(LastUiIconsReport);
+        }
+
         public static Handle Begin(MonoBehaviour host, GameSession session, bool warmFont = true, bool warmHero = true)
         {
             var h = new Handle();
             if (host == null || !Application.isPlaying) { h.Done = true; return h; }
+            BeginUiIconWarm(host);
             host.StartCoroutine(Run(h, session, warmFont, warmHero));
             return h;
         }

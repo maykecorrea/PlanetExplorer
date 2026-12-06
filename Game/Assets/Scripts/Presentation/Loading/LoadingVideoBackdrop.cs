@@ -265,6 +265,16 @@ namespace PlanetDiscover.Presentation.Loading
                 var tiny = RenderTexture.GetTemporary(4, 4, 0, RenderTextureFormat.ARGB32);
                 Graphics.Blit(null, tiny, _nebulaMat);
                 RenderTexture.ReleaseTemporary(tiny);
+                // t563u: também cria o RT real e faz 1 Blit no tamanho final antes de o backdrop aparecer (o 1º Blit
+                // em tamanho cheio custava 134 ms no editor/xvfb dentro do loading).
+                yield return null;
+                if (_nebulaRt == null)
+                {
+                    _nebulaRt = new RenderTexture(NebulaWidth, NebulaHeight, 0, RenderTextureFormat.ARGB32) { name = "LoadingNebulaRT" };
+                    _nebulaRt.Create();
+                }
+                yield return null;
+                if (_nebulaRt != null) Graphics.Blit(null, _nebulaRt, _nebulaMat);
             }
             _nebulaWarming = false;
         }

@@ -203,6 +203,30 @@ namespace PlanetDiscover.Presentation
             return mm;
         }
 
+        /// <summary>Mesmo <see cref="Build"/>, um frame entre UI, bake do mapa e o 1º tick (sob o loading, t563u).</summary>
+        public static System.Collections.IEnumerator BuildSliced(Transform canvasRoot, Font font, IKharDunMinimapSource source, Action<KharDunHudMinimap> onDone)
+        {
+            if (canvasRoot == null || source == null) { onDone?.Invoke(null); yield break; }
+            var existing = canvasRoot.GetComponentInChildren<KharDunHudMinimap>(true);
+            if (existing != null) { existing._src = source; existing.Rebake(force: true); onDone?.Invoke(existing); yield break; }
+            var go = new GameObject(RootName, typeof(RectTransform), typeof(KharDunHudMinimap));
+            go.transform.SetParent(canvasRoot, false);
+            var mm = go.GetComponent<KharDunHudMinimap>();
+            mm._src = source;
+            mm._font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            mm.BuildUi();
+            onDone?.Invoke(mm);
+            mm.enabled = false; // sem LateUpdate/Tick antes do bake
+            yield return null;
+            mm.Rebake(force: true);
+            yield return null;
+            mm.enabled = true;
+            mm.ApplyMode();
+            mm.Tick(0f, forceMarkers: true);
+            HudSafeArea.Changed -= mm.OnInsetChanged;
+            HudSafeArea.Changed += mm.OnInsetChanged;
+        }
+
         public void CycleMode() => SetMode(NextMode(_mode));
 
         public void SetMode(KharDunMinimapMode mode)

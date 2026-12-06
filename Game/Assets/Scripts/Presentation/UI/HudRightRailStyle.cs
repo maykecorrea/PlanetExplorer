@@ -225,7 +225,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 tex.SetPixels(px);
                 tex.Apply(false, true);
-                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 Cache["arrow"] = s;
                 return s;
             }
@@ -253,7 +253,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 tex.SetPixels(px);
                 tex.Apply(false, true);
-                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 Cache["dot"] = s;
                 return s;
             }
@@ -280,7 +280,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 tex.SetPixels(px);
                 tex.Apply(false, true);
-                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 Cache["diamond"] = s;
                 return s;
             }
@@ -326,7 +326,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 tex.SetPixels(px);
                 tex.Apply(false, true);
-                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 Cache["mission_arrow"] = s;
                 return s;
             }
@@ -362,7 +362,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 tex.SetPixels(px);
                 tex.Apply(false, true);
-                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 Cache["ring"] = s;
                 return s;
             }

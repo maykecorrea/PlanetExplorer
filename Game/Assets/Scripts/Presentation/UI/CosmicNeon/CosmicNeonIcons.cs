@@ -244,22 +244,32 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        static Texture2D NewIconTexture(string id) => new Texture2D(Size, Size, TextureFormat.RGBA32, true)
+        {
+            name = "PD_NeonIcon_" + id,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Trilinear,
+            anisoLevel = 1,
+            hideFlags = HideFlags.DontSave
+        };
+
         static Texture2D Rasterize(string id, Builder b)
         {
+            var tex = NewIconTexture(id);
+            var px = new Color32[Size * Size];
+            RasterRows(b, px, 0, Size);
+            tex.SetPixels32(px);
+            tex.Apply(true, false);
+            return tex;
+        }
+
+        static void RasterRows(Builder b, Color32[] px, int y0, int y1)
+        {
             const int n = Size;
-            var tex = new Texture2D(n, n, TextureFormat.RGBA32, true)
-            {
-                name = "PD_NeonIcon_" + id,
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear,
-                anisoLevel = 1,
-                hideFlags = HideFlags.DontSave
-            };
-            var px = new Color32[n * n];
             float inv = 1f / n;
             float aa = 1.1f * inv;
             Color cA = CosmicNeonTheme.NeonCyan, cB = CosmicNeonTheme.NeonViolet;
-            for (int y = 0; y < n; y++)
+            for (int y = y0; y < y1; y++)
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -285,9 +295,36 @@ namespace PlanetDiscover.Presentation.UI
                     px[y * n + x] = c;
                 }
             }
-            tex.SetPixels32(px);
-            tex.Apply(true, false);
-            return tex;
+        }
+
+        /// <summary>Todos os ícones já estão no cache.</summary>
+        public static bool AllWarm { get { foreach (var id in All) if (!Cache.TryGetValue(id, out var t) || t == null) return false; return true; } }
+
+        /// <summary>
+        /// Pré-rasteriza (t563u) os ícones de <see cref="All"/> sob a tela de loading, algumas linhas por vez, sem passar
+        /// do orçamento <paramref name="budgetMs"/> (ms, lido a cada passo) por frame — os mesmos pixels de <see cref="Get"/>, que depois é só consulta.
+        /// </summary>
+        public static System.Collections.IEnumerator WarmAllSliced(Func<double> budgetMs)
+        {
+            var frame = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var id in All)
+            {
+                if (Cache.TryGetValue(id, out var have) && have != null) continue;
+                var b = new Builder();
+                Draw(id, b);
+                var px = new Color32[Size * Size];
+                for (int y = 0; y < Size; y += 8)
+                {
+                    RasterRows(b, px, y, Mathf.Min(Size, y + 8));
+                    if (frame.Elapsed.TotalMilliseconds >= budgetMs()) { yield return null; frame.Restart(); }
+                }
+                if (Cache.TryGetValue(id, out have) && have != null) continue; // alguém pediu no meio
+                var tex = NewIconTexture(id);
+                tex.SetPixels32(px);
+                tex.Apply(true, false);
+                Cache[id] = tex;
+                if (frame.Elapsed.TotalMilliseconds >= budgetMs()) { yield return null; frame.Restart(); }
+            }
         }
 
         static float DistSeg(Vector2 p, Vector2 a, Vector2 b)

@@ -290,7 +290,7 @@ namespace PlanetDiscover.Presentation.Party
             if (SpriteCache.TryGetValue(path, out var s) && s != null) return s;
             var tex = Resources.Load<Texture2D>(path);
             if (tex == null) return null;
-            s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
             SpriteCache[path] = s;
             return s;
         }

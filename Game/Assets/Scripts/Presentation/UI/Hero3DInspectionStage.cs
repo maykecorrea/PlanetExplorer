@@ -214,9 +214,36 @@ namespace PlanetDiscover.Presentation.UI
 
             // Cubemap HDR procedural de estúdio cósmico (softbox superior + painel dourado + faixa ciano)
             // para reflexos metálicos realistas nas armaduras PBR 2K sem custo de render em tempo real!
+            if (_slicedBuild) { _slicedSpawnPending = true; return; } // EnsureBuiltSliced faz o probe e o spawn em frames próprios
             EnsureStudioReflectionProbe();
 
             SpawnOrRefreshHeroModelForProfile("Models/Characters/Hero_Male_Base", "hero_prince_anu");
+        }
+
+        [NonSerialized] private bool _slicedBuild, _slicedSpawnPending, _deferRender, _renderPending;
+
+        /// <summary>
+        /// Mesmo resultado de <see cref="EnsureBuilt"/>, em 4 frames (t563u): rig/RT · probe de estúdio · herói+arma ·
+        /// 1º render da câmera do palco — sob a tela de loading, sem um frame único de 60–600 ms.
+        /// </summary>
+        public System.Collections.IEnumerator EnsureBuiltSliced()
+        {
+            bool fresh = _stageRoot == null;
+            _slicedBuild = true;
+            try { EnsureBuilt(); } finally { _slicedBuild = false; }
+            if (!fresh || !_slicedSpawnPending) yield break;
+            _slicedSpawnPending = false;
+            yield return null;
+            EnsureStudioReflectionProbe();
+            yield return null;
+            _deferRender = true;
+            try
+            {
+                var sp = SpawnOrRefreshCore("Models/Characters/Hero_Male_Base", "hero_prince_anu", null, true);
+                while (sp.MoveNext()) { _deferRender = false; yield return sp.Current; _deferRender = true; }
+            }
+            finally { _deferRender = false; }
+            if (_renderPending) { _renderPending = false; yield return null; RenderSingleFrame(); }
         }
 
         private void EnsureStudioReflectionProbe()
@@ -327,10 +354,17 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SpawnOrRefreshHeroModelForProfile(string characterResourcePath, string profileOrClassId, CombatUnitState unit = null)
         {
+            var e = SpawnOrRefreshCore(characterResourcePath, profileOrClassId, unit, false);
+            while (e.MoveNext()) { }
+        }
+
+        private System.Collections.IEnumerator SpawnOrRefreshCore(string characterResourcePath, string profileOrClassId, CombatUnitState unit, bool sliced)
+        {
             EnsureBuilt();
             if (!string.IsNullOrEmpty(profileOrClassId))
                 _activeProfileId = profileOrClassId;
             SpawnHeroInstanceInternal(characterResourcePath);
+            if (sliced) yield return null; // t563u: modelo · arma+animação em frames separados
 
             if (_weaponController != null)
             {
@@ -544,6 +578,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RenderSingleFrame()
         {
+            if (_deferRender) { _renderPending = true; return; }
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
             bool keyWas = _keyLight != null && _keyLight.enabled;

@@ -317,7 +317,7 @@ namespace PlanetDiscover.Presentation
             var img = go.AddComponent<Image>();
             img.raycastTarget = false;
             if (tex != null)
-                img.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f);
+                img.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f, 0, SpriteMeshType.FullRect);
             return img;
         }
 

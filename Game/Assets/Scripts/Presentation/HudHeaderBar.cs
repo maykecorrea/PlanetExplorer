@@ -423,7 +423,7 @@ namespace PlanetDiscover.Presentation
                 var tex = Resources.Load<Texture2D>("Textures/HUD/" + iconName);
                 if (tex != null)
                 {
-                    sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                    sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 }
             }
             if (sprite != null)
@@ -949,7 +949,7 @@ namespace PlanetDiscover.Presentation
             var customTex = Resources.Load<Texture2D>("Textures/UI/Bestiary/icon_bestiary_book");
             if (customTex != null)
             {
-                _bookIconSprite = Sprite.Create(customTex, new Rect(0, 0, customTex.width, customTex.height), new Vector2(0.5f, 0.5f));
+                _bookIconSprite = Sprite.Create(customTex, new Rect(0, 0, customTex.width, customTex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 return _bookIconSprite;
             }
 
@@ -977,7 +977,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
             tex.Apply();
-            _bookIconSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f));
+            _bookIconSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
             return _bookIconSprite;
         }
 
@@ -1033,7 +1033,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
             tex.Apply();
-            _gearIconSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f));
+            _gearIconSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
             return _gearIconSprite;
         }
 

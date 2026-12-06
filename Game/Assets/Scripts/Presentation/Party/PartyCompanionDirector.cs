@@ -103,6 +103,23 @@ namespace PlanetDiscover.Presentation.Party
 
         public void Bind(KharDunSceneRuntimeController scene, Transform hudCanvasRoot)
         {
+            var e = BindCore(scene, hudCanvasRoot, false);
+            while (e.MoveNext()) { }
+        }
+
+        /// <summary>Mesmo Bind, um frame entre a UI do grupo e a restauração do save (sob o loading, t563u).</summary>
+        public static System.Collections.IEnumerator EnsureSliced(KharDunSceneRuntimeController scene, Transform hudCanvasRoot, Action<PartyCompanionDirector> onDone)
+        {
+            if (scene == null) { onDone?.Invoke(null); yield break; }
+            var d = scene.GetComponent<PartyCompanionDirector>() ?? scene.gameObject.AddComponent<PartyCompanionDirector>();
+            yield return null;
+            var e = d.BindCore(scene, hudCanvasRoot, true);
+            while (e.MoveNext()) yield return e.Current;
+            onDone?.Invoke(d);
+        }
+
+        private System.Collections.IEnumerator BindCore(KharDunSceneRuntimeController scene, Transform hudCanvasRoot, bool sliced)
+        {
             Scene = scene;
             Active = this;
             Progress?.EnsurePartyData();
@@ -112,7 +129,9 @@ namespace PlanetDiscover.Presentation.Party
             Flow.MemberJoined += OnMemberJoined;
             PartnerPortraitRig.ExcludeFromCamera(scene.TacticalCamera);
             EnsureUi(hudCanvasRoot);
+            if (sliced) yield return null;
             RestorePartyFromSave();
+            if (sliced) yield return null;
             Session?.SyncStoryPartySquadForChapter01();
             HookMeditatingIntroCompleted(true);
         }

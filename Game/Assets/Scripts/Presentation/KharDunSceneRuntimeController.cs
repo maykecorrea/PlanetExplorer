@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
@@ -576,6 +577,13 @@ namespace PlanetDiscover.Presentation
         private void Start()
         {
             if (ShouldSkipInitForDiscardedPreload()) return; // cena pré-carregada errada, descartada sob o loading
+            if (Application.isPlaying && SliceInitUnderLoading)
+            {
+                // sob a tela de loading: uma etapa por frame (o vídeo continua rodando); o fade espera o portão
+                Loading.LoadingSceneReadyGate.Hold(this);
+                StartCoroutine(InitializeRuntimeSlicedAndRelease());
+                return;
+            }
             InitializeRuntime(session: null, createHudAndModals: true);
         }
 
@@ -584,6 +592,36 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void InitializeRuntime(GameSession session = null, bool createHudAndModals = true)
         {
+            var it = InitializeRuntimeCore(session, createHudAndModals, sliced: false);
+            try { while (it.MoveNext()) { } }
+            finally { _runtimeReady = true; }
+        }
+
+        /// <summary>Tempos (ms) das etapas da última inicialização (grid/nav, atores, HUD, ...), para medir a ativação.</summary>
+        public static string LastInitTimings { get; private set; } = "";
+        private readonly System.Text.StringBuilder _initTl = new System.Text.StringBuilder();
+        private readonly System.Diagnostics.Stopwatch _initSw = new System.Diagnostics.Stopwatch();
+        private bool _runtimeReady;
+        private void InitStep(string k) { _initTl.Append(k).Append('=').Append(_initSw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); _initSw.Restart(); }
+
+        /// <summary>
+        /// Mesma inicialização de <see cref="InitializeRuntime"/>, uma etapa por frame, segurando a tela de loading
+        /// (<see cref="Loading.LoadingSceneReadyGate"/>) — tira do Start() da ativação a montagem pesada (t563u).
+        /// </summary>
+        private IEnumerator InitializeRuntimeSlicedAndRelease()
+        {
+            try
+            {
+                var it = InitializeRuntimeCore(null, true, sliced: true);
+                while (it.MoveNext()) yield return it.Current;
+            }
+            finally { _runtimeReady = true; Loading.LoadingSceneReadyGate.Release(this, "[KharDunInit] " + LastInitTimings); }
+            Debug.Log("[KharDunInit] " + LastInitTimings);
+        }
+
+        private IEnumerator InitializeRuntimeCore(GameSession session, bool createHudAndModals, bool sliced)
+        {
+            _initTl.Clear(); _initSw.Restart();
             // Garante relógio normal de gameplay ao entrar em qualquer cena de exploração (evita herdar slow-mo/pausa)
             Time.timeScale = 1f;
 
@@ -610,6 +648,7 @@ namespace PlanetDiscover.Presentation
                 Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
             Session.SyncStoryPartySquadForChapter01();
             PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
+            { InitStep("session"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
             else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
@@ -625,6 +664,7 @@ namespace PlanetDiscover.Presentation
             }
             else _gridC = KharDunCenarioCGridData.Build();
             BuildNavGraph();
+            { InitStep("grid+nav"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             // Morro da Meditação de Valerius Korr (antes do herói: o chão da escada/platô precisa existir no spawn/snap)
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
@@ -637,39 +677,59 @@ namespace PlanetDiscover.Presentation
 
             // Cristais decorativos: aplica textura PBR real (albedo + normal) e encosta os cristais dos pilares nos cantos da caverna.
             NormalizeCrystalClusterPropsOnScene();
+            { InitStep("crystals"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             // Props 3D (FBX sem collider de importação): precisa existir antes do spawn do herói.
             SolidWorldPropColliders.EnsureOnActiveScene();
+            { InitStep("colliders"); if (sliced) { yield return null; _initSw.Restart(); } }
             RefreshPropNavigationBlocks();
+            { InitStep("navblocks"); if (sliced) { yield return null; _initSw.Restart(); } }
             FindSceneActors();
+            { InitStep("actors"); if (sliced) { yield return null; _initSw.Restart(); } }
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
+            { InitStep("volumes"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureDarkCavernRuntimeAtmosphere();
+            { InitStep("atmosphere"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureCaveEntranceNeonGlow();
+            { InitStep("neon"); if (sliced) { yield return null; _initSw.Restart(); } }
             if (createHudAndModals)
             {
-                EnsureHudAndModals();
-                EnsureSceneChestsAndLootModal();
-                GameplayUiRuntime.Ensure(gameObject, Session);
+                if (sliced) { var hudE = EnsureHudAndModalsCore(true); while (hudE.MoveNext()) yield return hudE.Current; }
+                else EnsureHudAndModals();
+                { InitStep("hud"); if (sliced) { yield return null; _initSw.Restart(); } }
+                if (sliced) { var chE = EnsureSceneChestsAndLootModalCore(true); while (chE.MoveNext()) yield return chE.Current; }
+                else EnsureSceneChestsAndLootModal();
+                { InitStep("chests"); if (sliced) { yield return null; _initSw.Restart(); } }
+                if (sliced) { var gu = GameplayUiRuntime.EnsureSliced(gameObject, Session, null); while (gu.MoveNext()) { yield return gu.Current; _initSw.Restart(); } }
+                else GameplayUiRuntime.Ensure(gameObject, Session);
+                { InitStep("gameplayUi"); if (sliced) { yield return null; _initSw.Restart(); } }
                 var menu = FindFirstObjectByType<HudShortcutsMenu>();
                 menu?.SetHostFactory(BuildShortcutHost);
                 EnsureGameplayTutorial();
+                { InitStep("tutorial"); if (sliced) { yield return null; _initSw.Restart(); } }
             }
             SyncSceneVisualsWithProgress();
+            { InitStep("visuals"); if (sliced) { yield return null; _initSw.Restart(); } }
             ApplyCameraTransform(immediate: true);
+            { InitStep("camera"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             // Combate em tempo real no próprio mapa (Cenário B é puro puzzle: sem monstros, mas o componente fica inerte)
             _worldCombat = GetComponent<KharDunWorldCombatController>() ?? gameObject.AddComponent<KharDunWorldCombatController>();
             _worldCombat.Bind(this);
+            { InitStep("combat"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             if (createHudAndModals)
             {
                 // HUD já existente (ex.: criado antes): usa o canvas raiz do texto de objetivo
                 if (_hudCanvasRoot == null && _objectiveText != null && _objectiveText.canvas != null)
                     _hudCanvasRoot = _objectiveText.canvas.rootCanvas.transform;
-                _party = PartyCompanionDirector.Ensure(this, _hudCanvasRoot);
+                if (sliced) { var pe = PartyCompanionDirector.EnsureSliced(this, _hudCanvasRoot, d => _party = d); while (pe.MoveNext()) { yield return pe.Current; _initSw.Restart(); } }
+                else _party = PartyCompanionDirector.Ensure(this, _hudCanvasRoot);
             }
+            { InitStep("party"); if (sliced) { yield return null; _initSw.Restart(); } }
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && Application.isPlaying)
                 BindPillarPuzzle();
+            { InitStep("pillars"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             if (Application.isPlaying)
             {
@@ -684,6 +744,9 @@ namespace PlanetDiscover.Presentation
                     radio?.SetExternalSuppressed(false);
                 }
             }
+            InitStep("audio");
+            LastInitTimings = _initTl.ToString().Trim();
+            _runtimeReady = true;
         }
 
         private GameBgmTrack ResolveDefaultExplorationBgmTrack()
@@ -888,12 +951,19 @@ namespace PlanetDiscover.Presentation
 
         private void EnsureSceneChestsAndLootModal()
         {
+            var e = EnsureSceneChestsAndLootModalCore(false);
+            while (e.MoveNext()) { }
+        }
+
+        private IEnumerator EnsureSceneChestsAndLootModalCore(bool sliced)
+        {
             if (_sceneChestController == null)
             {
                 _sceneChestController = gameObject.GetComponent<TreasureChestWorldController>()
                     ?? gameObject.AddComponent<TreasureChestWorldController>();
                 _sceneChestController.EnsureRoot(transform);
             }
+            { InitStep("chests.ctrl"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             if (_chestLootModal == null)
             {
@@ -903,6 +973,7 @@ namespace PlanetDiscover.Presentation
                     existingTheme = gameObject.AddComponent<UIThemeAndPanelManager>();
                     existingTheme.EnsureInitialized();
                 }
+                { InitStep("chests.theme"); if (sliced) { yield return null; _initSw.Restart(); } }
                 _chestLootModal = FindFirstObjectByType<TreasureChestLootModalPanel>();
                 if (_chestLootModal == null)
                 {
@@ -911,6 +982,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            { InitStep("chests.modal"); if (sliced) { yield return null; _initSw.Restart(); } }
             // Conecta todos os Socket_Chest_* existentes da cena com Collider clicável + animação de balanço e brilho!
             var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
             if (socketsRoot != null)
@@ -1758,8 +1830,12 @@ namespace PlanetDiscover.Presentation
             UnregisterPreloadSource();
         }
 
+        /// <summary>Liga a inicialização fatiada no Start (padrão). Desligado = caminho síncrono antigo.</summary>
+        public static bool SliceInitUnderLoading = true;
+
         private void Update()
         {
+            if (!_runtimeReady) return; // inicialização fatiada ainda rodando sob o loading
             EnsurePreloadRegistration();
             if (_toastTimer > 0f)
             {
@@ -4156,12 +4232,21 @@ namespace PlanetDiscover.Presentation
 
         private void EnsureHudAndModals()
         {
+            var e = EnsureHudAndModalsCore(false);
+            while (e.MoveNext()) { }
+        }
+
+        /// <summary>Mesma montagem do HUD; fatiada (t563u) cede um frame entre as partes, sob o loading.</summary>
+        private IEnumerator EnsureHudAndModalsCore(bool sliced)
+        {
             if (_dwarfShopPanel == null)
                 _dwarfShopPanel = gameObject.GetComponent<KoorDwarfShopPanel>() ?? gameObject.AddComponent<KoorDwarfShopPanel>();
+            { InitStep("hud.shop"); if (sliced) { yield return null; _initSw.Restart(); } }
             if (_saveSlotsPanel == null)
                 _saveSlotsPanel = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+            { InitStep("hud.saves"); if (sliced) { yield return null; _initSw.Restart(); } }
 
-            if (_toastText != null) return;
+            if (_toastText != null) yield break;
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             var cGo = new GameObject("KharDunPhase1HudCanvas");
@@ -4188,6 +4273,7 @@ namespace PlanetDiscover.Presentation
             StretchHudText(_toastText);
             HudUiKit.ApplyTopCenterSafeArea((RectTransform)toastGo.transform, 560f, 100f, -148f);
             toastGo.SetActive(false);
+            { InitStep("hud.canvas"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             // A faixa solta de prompt [F] / dicas de controle foi removida:
             // a interação passa a ser o prompt flutuante no mundo (feat/interact-prompt-rebind).
@@ -4196,9 +4282,14 @@ namespace PlanetDiscover.Presentation
             // HUD Unificado de Vitais (HP/MP/EXP), Classe Ativa, Soberanos e Barra Exclusiva das Skills da Classe
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
-            compactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
+            if (sliced) { var vi = compactHud.InitializeSliced(cGo.transform, Session, font, showSkillSlots: true); while (vi.MoveNext()) { yield return vi.Current; _initSw.Restart(); } }
+            else compactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
+            { InitStep("hud.vitals"); if (sliced) { yield return null; _initSw.Restart(); } }
             LootFeedOverlay.Ensure();
-            EnsureRightRailHud(cGo.transform, font); // minimapa + dock de itens + loot no trilho direito
+            { InitStep("hud.lootfeed"); if (sliced) { yield return null; _initSw.Restart(); } }
+            if (sliced) { var rr = EnsureRightRailHudCore(cGo.transform, font, true); while (rr.MoveNext()) yield return rr.Current; }
+            else EnsureRightRailHud(cGo.transform, font); // minimapa + dock de itens + loot no trilho direito
+            InitStep("hud.rail");
         }
 
         private void ShowToast(string msg)

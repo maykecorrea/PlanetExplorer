@@ -172,7 +172,11 @@ namespace PlanetDiscover.Presentation.Dream
             if (withHud && Application.isPlaying)
             {
                 UguiEventSystemBootstrap.Ensure();
+                if (!DreamBudget.Synchronous) yield return null; // t563u: EventSystem/InputModule.OnEnable num frame, HUD no outro
+                DreamBudget.CurrentStep = "hud.build";
                 _hud = DreamHud.Create(transform);
+                if (!DreamBudget.Synchronous) yield return null;
+                DreamBudget.CurrentStep = "hud.setup";
                 _hud.WakeClicked += () => BeginWake(DreamWakeReason.Button);
                 _hud.SetWakeLabel(L(DreamLines.WakeButton));
                 var title = Tier == DreamTier.Pesadelo ? DreamLines.HudPesadelo : Tier == DreamTier.Lucido ? DreamLines.HudLucido : DreamLines.HudErrante;

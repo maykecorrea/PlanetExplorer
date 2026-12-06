@@ -645,7 +645,7 @@ namespace PlanetDiscover.Presentation
             if (icon != null)
             {
                 var img = MakeRect("Icon", _relicRoot.transform, new Vector2(58f, 58f), Color.white).GetComponent<Image>();
-                img.sprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), new Vector2(0.5f, 0.5f));
+                img.sprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
             }
             _relicCdFill = MakeRect("Cooldown", _relicRoot.transform, new Vector2(64f, 64f), new Color(0f, 0f, 0f, 0.62f)).GetComponent<Image>();
             SetupFill(_relicCdFill);

@@ -209,23 +209,77 @@ namespace PlanetDiscover.Editor
         }
 
         private static double _pathStarted;
+        private static bool _prof; private static int _profNext = -1; private static readonly StringBuilder ProfLog = new StringBuilder();
+        private static int _profHits;
+
+        // Dump hierárquico (Profiler do editor) de todo frame do PlayMode acima de 50 ms: quem pesa na ativação.
+        private static void ProfTick()
+        {
+            if (!_prof) return;
+            int last = UnityEditorInternal.ProfilerDriver.lastFrameIndex;
+            if (_profNext < 0) _profNext = Math.Max(UnityEditorInternal.ProfilerDriver.firstFrameIndex, 0);
+            if (_profNext < UnityEditorInternal.ProfilerDriver.firstFrameIndex) _profNext = UnityEditorInternal.ProfilerDriver.firstFrameIndex;
+            for (; _profNext <= last; _profNext++)
+            {
+                using (var v = UnityEditorInternal.ProfilerDriver.GetHierarchyFrameDataView(_profNext, 0,
+                           UnityEditor.Profiling.HierarchyFrameDataView.ViewModes.MergeSamplesWithTheSameName,
+                           UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime, false))
+                {
+                    if (v == null || !v.valid) continue;
+                    if (v.frameTimeMs < 50f) continue;
+                    _profHits++;
+                    ProfLog.AppendLine($"=== frame {_profNext} {v.frameTimeMs:0.0} ms  (volta {DreamLoadingPathProbe.CurrentLap}, cena ativa: {SceneManager.GetActiveScene().name}, t={EditorApplication.timeSinceStartup - _pathStarted:0.0}s)");
+                    int lines = 0;
+                    void Walk(int id, int depth)
+                    {
+                        var kids = new List<int>(); v.GetItemChildren(id, kids);
+                        foreach (var k in kids)
+                        {
+                            float ms = v.GetItemColumnDataAsFloat(k, UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime);
+                            if (ms < (depth > 8 ? 4f : 2f) || lines > 420) continue;
+                            lines++;
+                            ProfLog.Append(' ', depth * 2).Append(ms.ToString("0.0")).Append("  ").AppendLine(v.GetItemName(k));
+                            if (depth < 16) Walk(k, depth + 1);
+                        }
+                    }
+                    Walk(v.GetRootItemID(), 0);
+                }
+            }
+        }
+
         private static void PathTick()
         {
             if (!EditorApplication.isPlaying) return;
+            ProfTick();
             if (_pathStarted <= 0)
             {
+                _prof = Env("PD_PROFILE", "0") == "1";
+                if (_prof)
+                {
+                    UnityEditorInternal.ProfilerDriver.ClearAllFrames();
+                    UnityEditorInternal.ProfilerDriver.profileEditor = false;
+                    UnityEditorInternal.ProfilerDriver.enabled = true;
+                    UnityEngine.Profiling.Profiler.enabled = true;
+                }
                 _pathStarted = EditorApplication.timeSinceStartup;
                 var probe = new GameObject("[DreamLoadingPathProbe]").AddComponent<DreamLoadingPathProbe>();
                 int.TryParse(Env("PD_DREAM_CRYSTALS", "1"), out probe.Crystals);
                 probe.MeasureWake = Env("PD_DREAM_WAKE", "0") == "1";
                 probe.ReturnScene = Env("PD_DREAM_RETURN", "Scene_KharDun_CenarioB");
+                int.TryParse(Env("PD_DREAM_LAPS", "1"), out probe.Laps);
                 UnityEngine.Object.DontDestroyOnLoad(probe.gameObject);
             }
-            bool timeout = EditorApplication.timeSinceStartup - _pathStarted > 600;
+            bool timeout = EditorApplication.timeSinceStartup - _pathStarted > 780;
             if (!DreamLoadingPathProbe.Done && !timeout) return;
             string outDir = Env("PD_DREAM_CAPS", "/var/tmp/dream_caps");
             Directory.CreateDirectory(outDir);
             File.WriteAllText(Path.Combine(outDir, Env("PD_DREAM_PATH_OUT", "loading_path.txt")), DreamLoadingPathProbe.Report ?? "TIMEOUT sem relatório");
+            if (_prof)
+            {
+                ProfTick();
+                File.WriteAllText(Path.Combine(outDir, Path.GetFileNameWithoutExtension(Env("PD_DREAM_PATH_OUT", "loading_path.txt")) + "_profile.txt"),
+                    $"# frames > 50 ms com hierarquia do Profiler (≥ 2 ms)  frames_lidos até {_profNext}  picos={_profHits}\n" + ProfLog);
+            }
             SessionState.SetBool(PathKey, false);
             EditorApplication.update -= PathTick;
             EditorApplication.Exit(DreamLoadingPathProbe.Done ? 0 : 2);

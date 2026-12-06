@@ -938,7 +938,7 @@ namespace PlanetDiscover.Presentation.UI
             if (sp != null) return sp;
             var tex = Resources.Load<Texture2D>(resourcePath);
             if (tex == null) return null;
-            return Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            return Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
         }
 
         private void BindTargetPortrait(string targetId, string targetName)
@@ -1022,7 +1022,7 @@ namespace PlanetDiscover.Presentation.UI
                 tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
             }
             tex.Apply(false, false);
-            _circleSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 64f);
+            _circleSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 64f, 0, SpriteMeshType.FullRect);
             return _circleSprite;
         }
 

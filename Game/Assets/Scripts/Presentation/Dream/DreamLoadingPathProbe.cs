@@ -20,6 +20,9 @@ namespace PlanetDiscover.Presentation.Dream
         public int Crystals = 1;
         public string ReturnScene = "Scene_KharDun_CenarioB";
         public bool MeasureWake;
+        /// <summary>Voltas completas (sonho → acordar). A 2ª volta mede o caminho já sem custos de 1ª vez do editor (JIT, compilação de shader, validação de fonte).</summary>
+        public int Laps = 1;
+        public static int CurrentLap { get; private set; } = 1;
         public static bool Done { get; private set; }
         public static string Report { get; private set; }
         public static readonly List<string> Errors = new List<string>();
@@ -27,7 +30,8 @@ namespace PlanetDiscover.Presentation.Dream
         private enum Phase { Settle, Loading, Gate, Fade, Dream, Waking, Back, Finished }
         private Phase _phase;
         private int _n;
-        private readonly Dictionary<Phase, List<float>> _ms = new Dictionary<Phase, List<float>>();
+        private readonly Dictionary<string, List<float>> _ms = new Dictionary<string, List<float>>();
+        private readonly List<string> _order = new List<string>();
         private readonly StringBuilder _log = new StringBuilder();
         private float _t0;
         private GameSession _session;
@@ -46,18 +50,30 @@ namespace PlanetDiscover.Presentation.Dream
             _session = new GameSession(7742);
         }
 
-        private void Add(Phase p, float ms) { if (!_ms.TryGetValue(p, out var l)) _ms[p] = l = new List<float>(); l.Add(ms); }
+        private void Add(Phase p, float ms) => AddKey(Laps > 1 ? $"V{CurrentLap}.{p}" : p.ToString(), ms);
+
+        private void AddKey(string k, float ms)
+        {
+            if (!_ms.TryGetValue(k, out var l)) { _ms[k] = l = new List<float>(); _order.Add(k); }
+            l.Add(ms);
+        }
+
+        private bool _visPrev;
 
         private void Update()
         {
             float ms = Time.unscaledDeltaTime * 1000f;
+            // o delta deste Update é a duração do frame anterior: conta como "vídeo" se o overlay estava na tela nele
+            if (_visPrev && _phase != Phase.Settle && _phase != Phase.Finished) AddKey(Laps > 1 ? $"V{CurrentLap}.VIDEO" : "VIDEO", ms);
+            _visPrev = MapTransitionLoadingController.OverlayVisible;
             string active = SceneManager.GetActiveScene().name;
             bool trans = MapTransitionLoadingController.IsAnyTransitioning;
             switch (_phase)
             {
                 case Phase.Settle:
                     if (++_n < 60) break;
-                    _t0 = Time.realtimeSinceStartup;
+                    if (CurrentLap == 1) _t0 = Time.realtimeSinceStartup;
+                    else _log.AppendLine($"--- volta {CurrentLap} (t={Time.realtimeSinceStartup - _t0:0.00}s, partindo de {active}) ---");
                     DreamWorldState.ResetForTests();
                     var ticket = new DreamReturnTicket { IsValid = true, SceneName = ReturnScene, MapId = MapTransitionLoadingController.ResolveDefaultMapIdForScene(ReturnScene), X = 0, Y = 0, Z = 0 };
                     bool ok = DreamWorldDirector.BeginDream(_session, ticket, Crystals, true);
@@ -96,7 +112,15 @@ namespace PlanetDiscover.Presentation.Dream
                     break;
                 case Phase.Back:
                     Add(Phase.Back, ms);
-                    if (++_n >= 120) Finish();
+                    if (++_n >= 120) { _log.AppendLine("  KharDun init (etapas, ms): " + KharDunSceneRuntimeController.LastInitTimings);
+                        _log.AppendLine("    vitals: " + UI.CompactSceneVitalsAndClassBarHud.LastInitTimings);
+                        _log.AppendLine("    gameplayUi: " + PlanetDiscover.Presentation.Input.GameplayUiRuntime.LastInitTimings);
+                        _log.AppendLine("  troca de cena: " + UI.MapTransitionLoadingController.LastSwapReport);
+                        _log.AppendLine("  fonte do overlay: " + UI.MapTransitionLoadingController.LastOverlayWarmReport);
+                        _log.AppendLine("  shaders: " + LoadingShaderPrewarm.LastReport);
+                        _log.AppendLine("  ícones do HUD: " + LoadingWarmup.LastUiIconsReport);
+                        if (CurrentLap < Laps) { CurrentLap++; _phase = Phase.Settle; _n = 0; }
+                        else Finish(); }
                     break;
             }
         }
@@ -108,12 +132,13 @@ namespace PlanetDiscover.Presentation.Dream
             var sb = new StringBuilder();
             sb.AppendLine("# Caminho real loading → sonho (frame time sem teto, ms)");
             sb.AppendLine($"unity={Application.unityVersion} editor={Application.isEditor} batch={Application.isBatchMode}");
-            foreach (var kv in _ms)
+            foreach (var key in _order)
             {
+                var kv = new KeyValuePair<string, List<float>>(key, _ms[key]);
                 var l = new List<float>(kv.Value); if (l.Count == 0) continue; l.Sort();
                 float sum = 0; foreach (var v in l) sum += v;
                 int over16 = 0, over33 = 0, over50 = 0; foreach (var v in l) { if (v > 16.7f) over16++; if (v > 33.4f) over33++; if (v > 50f) over50++; }
-                sb.AppendLine($"{kv.Key,-8}: n={l.Count} avg={sum / l.Count:0.0} p50={l[l.Count / 2]:0.0} p95={l[(int)(l.Count * 0.95f)]:0.0} pior={l[l.Count - 1]:0.0} >16.7={over16} >33={over33} >50={over50}");
+                sb.AppendLine($"{kv.Key,-12}: n={l.Count} avg={sum / l.Count:0.0} p50={l[l.Count / 2]:0.0} p95={l[(int)(l.Count * 0.95f)]:0.0} pior={l[l.Count - 1]:0.0} >16.7={over16} >33={over33} >50={over50}");
                 // 5 piores frames
                 sb.Append("          piores: "); for (int i = l.Count - 1; i >= Math.Max(0, l.Count - 5); i--) sb.Append(l[i].ToString("0.0")).Append(' '); sb.AppendLine();
             }

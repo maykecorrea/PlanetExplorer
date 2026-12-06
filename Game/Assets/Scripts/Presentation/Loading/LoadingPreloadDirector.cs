@@ -191,8 +191,10 @@ namespace PlanetDiscover.Presentation.Loading
         {
             if (_parkedOp != null || string.IsNullOrEmpty(sceneName)) return false;
             Application.backgroundLoadingPriority = ThreadPriority.Low; // ~2 ms/frame de integração na main thread
-            var op = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
+            bool additive = UI.MapTransitionLoadingController.AdditiveSceneSwap;
+            var op = SceneManager.LoadSceneAsync(sceneName, additive ? LoadSceneMode.Additive : LoadSceneMode.Single);
             if (op == null) { Application.backgroundLoadingPriority = ThreadPriority.Normal; return false; }
+            _parkedAdditive = additive;
             op.allowSceneActivation = false;
             op.priority = -10;
             _parkedOp = op; _parkedScene = sceneName; _parkedStartedAt = Time.realtimeSinceStartup;
@@ -223,14 +225,19 @@ namespace PlanetDiscover.Presentation.Loading
         /// Chamado pela transição real: devolve a operação parqueada se for a cena pedida (e a remove do diretor),
         /// ou indica que precisa descartar outra. Sobe a prioridade para High (só na transição real).
         /// </summary>
+        private bool _parkedAdditive;
+        /// <summary>A última operação devolvida por <see cref="Claim"/> foi parqueada em modo aditivo.</summary>
+        public bool LastClaimAdditive { get; private set; }
+
         public PreloadRequestResolution Claim(string requestedScene, out AsyncOperation op)
         {
             op = null;
+            LastClaimAdditive = false;
             var res = ScenePreloadRules.ResolveRequest(ParkedScene, requestedScene);
             Application.backgroundLoadingPriority = ThreadPriority.High;
             if (res == PreloadRequestResolution.UseParked)
             {
-                op = _parkedOp; op.priority = 10;
+                op = _parkedOp; op.priority = 10; LastClaimAdditive = _parkedAdditive;
                 if (!_parkedMeasured) FinishMeasurement();
                 _parkedOp = null; _parkedScene = null;
             }
@@ -247,10 +254,21 @@ namespace PlanetDiscover.Presentation.Loading
             var op = _parkedOp; string scene = _parkedScene;
             _parkedOp = null; _parkedScene = null;
             SuppressSceneInitialization = true;
+            bool additive = _parkedAdditive;
             op.allowSceneActivation = true;
             while (!op.isDone) yield return null;
             yield return null; yield return null; // deixa os Start() suprimidos passarem
             SuppressSceneInitialization = false;
+            if (additive)
+            {
+                // aditiva: a cena errada entrou AO LADO da atual — descarrega só ela
+                var sc = SceneManager.GetSceneByName(scene);
+                if (sc.IsValid() && sc.isLoaded && sc != SceneManager.GetActiveScene())
+                {
+                    var un = SceneManager.UnloadSceneAsync(sc);
+                    while (un != null && !un.isDone) yield return null;
+                }
+            }
             Debug.Log($"[Preload] cena parqueada '{scene}' descartada sob o loading (outra transição pedida).");
         }
 
