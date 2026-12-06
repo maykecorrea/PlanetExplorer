@@ -189,3 +189,20 @@ Medida "antes" (d1): chase 4,43/5,62, backstep 2,26/3,50, strafe 1,87/2,66, turn
 ### Item C — voadores: não se aplica
 A abelha anda no chão (pernas animadas no Walk, toca o chão; IK feito acima) e o dragão é uma hidra de 4 patas.
 Os voadores reais (olho abissal, wyvern) já foram feitos nos rounds anteriores.
+
+### Regressão final com todo o código do round 6 (6 dez, 18:51–18:57 UTC-3, HEAD ebbc47c5)
+- MonsterLegCapture f1 (`r5/metrics_f1.csv`), 16 monstros × 5 cenários = 80 linhas "after": todas dentro da meta
+  (mediana ≤ 0,1, p90 ≤ 0,3). Nenhuma piorou (> +0,005) em relação à última referência de cada uma (c2 para os 7 do R5,
+  e1–e6 para os novos). Replant, BindPoseLegs e FootFollow não afetaram os monstros do R5.
+- LocomotionFootSlideCapture loco9 = loco5 (58 linhas, nenhuma mudou). Contra loco4 (round 4), a única piora continua
+  sendo hero walk mediana 0,057 → 0,087 (p90 0,251 → 0,236), já registrada no item A.
+- Besta em Play (r6_play3 contra r6_play2): med/p90 = 0 nos três cenários. Pico do chase 1,018 → 0. Pico do push
+  5,33 → 5,04, que é o empurrão (knockback), não deslize.
+- Verify runner LocomotionAndCombatTimingVerificationRunner: exit 0.
+- EditMode r6_editmode.xml: 1252 / 1227 / 25 falhas. Mesmo conjunto do baseline editmode_r4b (nenhuma nova, nenhuma corrigida).
+- COORDINATION.md atualizado com os arquivos compartilhados tocados no round 6.
+
+### Ainda falta no DS-15 (fora deste round)
+- A, passo 2: backstep (pé pousa de ponta e o pivô não entra), diagonal/backdiag p90 0,34–0,49 e cavern jog p90 0,309.
+- Assets: mechanical_dragon (skin) e Colosso Subterrâneo (sem rig) → precisam de re-export/rig no Blender.
+- E (skillchain/sincronia com combate): depende de decisão do Mayke.
