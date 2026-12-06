@@ -444,14 +444,14 @@ namespace PlanetDiscover.Presentation.UI
             leftZone.style.flexGrow = 1;
             leftZone.style.flexShrink = 1;
             leftZone.style.minWidth = 0;
-            leftZone.style.paddingRight = isEquipped ? 12 : 60; // sem silhueta central quando equipado: libera espaço para o texto inteiro
+            leftZone.style.paddingRight = 12;
 
             // Slot da arte: largura fixa (reserva espaço no layout); a caixa visível é absoluta e ocupa
             // 106% da altura da linha (3% além da moldura em cima e embaixo) -> arte maior e levemente fora do menu.
             var thumbSlot = new VisualElement { name = $"equip_slot_thumb_slot_{slot}", pickingMode = PickingMode.Ignore };
-            thumbSlot.style.width = isEquipped ? EquipRowArtSlotWidth : 36;
-            thumbSlot.style.height = isEquipped ? Length.Percent(100) : 36;
-            thumbSlot.style.marginRight = isEquipped ? 12 : 10;
+            thumbSlot.style.width = EquipRowArtSlotWidth;   // mesmo tamanho de slot esquerdo para linhas cheias e vazias
+            thumbSlot.style.height = Length.Percent(100);
+            thumbSlot.style.marginRight = 12;
             thumbSlot.style.flexShrink = 0;
             thumbSlot.style.position = Position.Relative;
             thumbSlot.style.overflow = Overflow.Visible;
@@ -459,33 +459,25 @@ namespace PlanetDiscover.Presentation.UI
             var thumbBox = new VisualElement { name = $"equip_slot_thumb_{slot}", pickingMode = PickingMode.Ignore };
             thumbBox.style.justifyContent = Justify.Center;
             thumbBox.style.alignItems = Align.Center;
-            thumbBox.style.backgroundColor = new Color(0.025f, 0.042f, 0.092f, 0.90f);
-            SetBorderWidth(thumbBox.style, isEquipped ? 1.6f : 1.2f);
+            thumbBox.style.backgroundColor = new Color(0.025f, 0.042f, 0.092f, 1f);
+            SetBorderWidth(thumbBox.style, isEquipped ? 1.6f : 1.4f);
             SetBorderColor(thumbBox.style, isSelected
                 ? CosmicTheme.Gold
                 : (isEquipped ? new Color(0.36f, 0.58f, 0.80f, 0.70f) : new Color(0.32f, 0.46f, 0.68f, 0.48f)));
-            SetBorderRadius(thumbBox.style, isEquipped ? 7f : 5f);
-            if (isEquipped)
+            SetBorderRadius(thumbBox.style, 7f);
+            thumbBox.style.position = Position.Absolute;
+            thumbBox.style.left = 0;
+            thumbBox.style.right = 0;
+            thumbBox.style.top = Length.Percent(-EquipRowArtOverhangPct);
+            thumbBox.style.bottom = Length.Percent(-EquipRowArtOverhangPct);
+            if (isEquipped && isSelected)   // halo só na linha selecionada
             {
-                thumbBox.style.position = Position.Absolute;
-                thumbBox.style.left = 0;
-                thumbBox.style.right = 0;
-                thumbBox.style.top = Length.Percent(-EquipRowArtOverhangPct);
-                thumbBox.style.bottom = Length.Percent(-EquipRowArtOverhangPct);
-                if (isSelected)   // halo só na linha selecionada
-                {
-                    Color glowCol = CosmicTheme.Gold;
-                    var starGlow = new VisualElement { pickingMode = PickingMode.Ignore };
-                    starGlow.style.position = Position.Absolute;
-                    starGlow.style.left = -5; starGlow.style.top = -5; starGlow.style.right = -5; starGlow.style.bottom = -5;
-                    starGlow.generateVisualContent += ctx => PaintEquippedShowcaseGlow(ctx.painter2D, starGlow.contentRect, glowCol);
-                    thumbBox.Add(starGlow);
-                }
-            }
-            else
-            {
-                thumbBox.style.width = 36;
-                thumbBox.style.height = 36;
+                Color glowCol = CosmicTheme.Gold;
+                var starGlow = new VisualElement { pickingMode = PickingMode.Ignore };
+                starGlow.style.position = Position.Absolute;
+                starGlow.style.left = -5; starGlow.style.top = -5; starGlow.style.right = -5; starGlow.style.bottom = -5;
+                starGlow.generateVisualContent += ctx => PaintEquippedShowcaseGlow(ctx.painter2D, starGlow.contentRect, glowCol);
+                thumbBox.Add(starGlow);
             }
 
             if (isEquipped)
@@ -537,17 +529,14 @@ namespace PlanetDiscover.Presentation.UI
             leftZone.Add(textCol);
             row.Add(leftZone);
 
-            // ----- ZONA CENTRAL: Silhueta holográfica ciano (visível APENAS quando o espaço está vazio) -----
+            // ----- Silhueta holográfica: DENTRO do slot esquerdo (esmaecida), nunca no meio da linha -----
             var centerWrap = new VisualElement { name = $"equip_slot_silhouette_{slot}", pickingMode = PickingMode.Ignore };
             centerWrap.style.position = Position.Absolute;
-            centerWrap.style.left = Length.Percent(50);
-            centerWrap.style.top = 0;
-            centerWrap.style.bottom = 0;
-            centerWrap.style.width = 48;
-            centerWrap.style.marginLeft = -24;
+            centerWrap.style.left = 0; centerWrap.style.right = 0; centerWrap.style.top = 0; centerWrap.style.bottom = 0;
             centerWrap.style.justifyContent = Justify.Center;
             centerWrap.style.alignItems = Align.Center;
             centerWrap.style.display = isEquipped ? DisplayStyle.None : DisplayStyle.Flex;
+            centerWrap.style.opacity = 0.55f;
 
             if (!isEquipped)
             {
@@ -555,10 +544,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (silTex != null)
                 {
                     var silImg = new VisualElement { pickingMode = PickingMode.Ignore };
-                    silImg.style.width = 42; silImg.style.height = 42;
+                    silImg.style.width = Length.Percent(62); silImg.style.height = Length.Percent(62);
                     silImg.style.backgroundImage = new StyleBackground(silTex);
                     silImg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                    silImg.style.opacity = 0.94f;
                     centerWrap.Add(silImg);
                 }
                 else
@@ -570,7 +558,7 @@ namespace PlanetDiscover.Presentation.UI
                     centerWrap.Add(silVec);
                 }
             }
-            row.Add(centerWrap);
+            thumbBox.Add(centerWrap);
 
             // ----- ZONA DIREITA: Apenas o desenho ampliado da peça equipada (sem textos de status repetidos!) -----
             var rightZone = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -842,7 +830,7 @@ namespace PlanetDiscover.Presentation.UI
                 var nLbl = new Label(qty > 1 ? $"{def.Name} x{qty}" : def.Name);
                 nLbl.style.fontSize = 12; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nLbl.style.color = def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : CosmicTheme.TextTitle;
-                nLbl.style.whiteSpace = WhiteSpace.NoWrap; nLbl.style.overflow = Overflow.Hidden; nLbl.style.textOverflow = TextOverflow.Ellipsis;
+                nLbl.style.whiteSpace = WhiteSpace.Normal;   // nome completo (quebra em 2 linhas) em vez de reticências; o card tem altura automática
                 var sLbl = new Label(BuildItemShortBonusText(def));
                 sLbl.style.fontSize = 10; sLbl.style.color = new Color(0.72f, 0.88f, 0.98f);
                 sLbl.style.whiteSpace = WhiteSpace.Normal;
@@ -1259,10 +1247,10 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!hasCustomTex)
             {
-                // Fundo base translúcido escuro
+                // Fundo base escuro 100% opaco (texto nunca sobre fundo translúcido)
                 Color baseFill = equipped
-                    ? (goldStyle ? new Color(0.10f, 0.16f, 0.24f, 0.78f) : new Color(0.06f, 0.16f, 0.28f, 0.78f))
-                    : (hovered ? new Color(0.05f, 0.10f, 0.20f, 0.78f) : new Color(0.024f, 0.044f, 0.095f, 0.72f));
+                    ? (goldStyle ? new Color(0.10f, 0.16f, 0.24f, 1f) : new Color(0.06f, 0.16f, 0.28f, 1f))
+                    : (hovered ? new Color(0.05f, 0.10f, 0.20f, 1f) : new Color(0.024f, 0.044f, 0.095f, 1f));
                 p.fillColor = baseFill;
                 p.BeginPath();
                 p.MoveTo(new Vector2(6f, 0f));
