@@ -13,7 +13,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Legendary_04_LucienVey.fbx (perfil inquisidor_psionico) — pose autorada Blender aprovada (haste atravessada à frente nas duas mãos, queixo alto, base estreita) → Idle_Authored_inquisidor_psionico; falta Unity do lote 1
 - [ ] Legendary_05_NyraAstria.fbx (perfil hibrida_draconica)
 - [~] Legendary_06_RheaVoss.fbx (perfil quebradora_sistemas) — pose autorada Blender aprovada (martelo pesado no ombro, base larga, ombros soltos) → Idle_Authored_quebradora_sistemas; falta Unity do lote 1
-- [ ] Legendary_07_KieranAshvale.fbx (perfil mercenario_dimensional)
+- [~] Legendary_07_KieranAshvale.fbx (perfil mercenario_dimensional) — pose autorada Blender aprovada (foice larga no ombro, quadril solto, mão na cintura, cabeça de lado) → Idle_Authored_mercenario_dimensional; falta Unity do lote 2
 - [ ] Legendary_08A_SeleneVaelor.fbx (perfil gemea_celeste)
 - [ ] Legendary_08B_NoxianVaelor.fbx (perfil gemeo_abissal)
 - [ ] Legendary_09_DarianLocke.fbx (perfil corsario_estelar)

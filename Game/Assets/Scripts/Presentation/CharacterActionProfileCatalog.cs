@@ -664,7 +664,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "mercenario_dimensional", DisplayName = "Kieran Ashvale (Mercenário Dimensional)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_07_KieranAshvale",
-                IdleClip = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1",
+                IdleClip = "Idle_Authored_mercenario_dimensional", IdleClipFallback = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1",
                 CombatIdleClip = "Pro_Melee_Axe_Pack_standing idle looking ver. 2",
                 WalkClip = "Pro_Melee_Axe_Pack_unarmed walk forward",
                 RunClip = "Pro_Melee_Axe_Pack_unarmed run forward",
