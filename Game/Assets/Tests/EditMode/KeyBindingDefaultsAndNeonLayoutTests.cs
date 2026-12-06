@@ -39,7 +39,8 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 if (info.Action != GameInputAction.Potion) Assert.AreNotEqual(Key.R, info.DefaultKey, "R é só da Poção de Vida: " + info.Action);
                 if (info.Action != GameInputAction.ManaPotion) Assert.AreNotEqual(Key.T, info.DefaultKey, "T é só da Poção de Mana: " + info.Action);
-                Assert.AreNotEqual(Key.Z, info.DefaultKey, "Z não tem ação de guardar espada: " + info.Action);
+                // Z nunca volta a ser "guardar espada"; desde o boss da Gênese (DS-16) é só a Pausa Tática do combate do mapa.
+                if (info.Action != GameInputAction.TacticalPause) Assert.AreNotEqual(Key.Z, info.DefaultKey, "Z não tem ação de guardar espada: " + info.Action);
             }
             Assert.AreEqual("Ctrl", TutorialKeyLabels.GetDefault(TutorialKeyAction.Sprint));
             Assert.AreEqual("T", TutorialKeyLabels.GetDefault(TutorialKeyAction.ManaPotion));
