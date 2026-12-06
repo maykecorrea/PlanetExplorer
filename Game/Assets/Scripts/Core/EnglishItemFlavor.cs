@@ -1,0 +1,575 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+
+namespace PlanetDiscover.Core
+{
+    /// <summary>
+    /// Descrições de item, efeitos de conjunto, habilidades únicas de armadura
+    /// e chrome da modal de personagem / inventário / equipamento em EN.
+    /// O texto-fonte permanece em PT-BR; esta é a fonte da verdade para EN.
+    /// </summary>
+    public static partial class EnglishTextCatalog
+    {
+        private static readonly Regex SkillNecklaceDescRx = new Regex(
+            @"^\[Colar de Habilidade · Tier (\d+)\] Concede \+(.+)% de potência exclusiva em \[(.+)\](.*)$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex SkillNecklacePotencyRx = new Regex(
+            @"^\+(\d+)% potência em \[(.+)\]( e -15% custo de MP da habilidade)?\.?$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex PotionHealRx = new Regex(
+            @"^Recupera \+(.+)% HP/s por (\S+)s \((.+) HP\) e \+(.+)% MP/s por (\S+)s \((.+) Mana\)\.$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex ArmorUniqueDescRx = new Regex(
+            @"^\[Tier (\d+) · (.+) · (.+)\] Habilidade Única — (.+): (.+)$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex SetPieceWrapperRx = new Regex(
+            @"^\((\d+) peças\):\s*(.+)$",
+            RegexOptions.Compiled);
+
+        private static readonly Dictionary<string, string> ItemFlavorExact =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["(2 peças): +12% Resistência Elemental e +10% Ganho de TP"] = "(2-piece): +12% Elemental Resistance & +10% TP Gain",
+            ["(2 peças): +14% dano elemental e -10% custo de MP"] = "(2-piece): +14% elemental damage & -10% MP cost",
+            ["(2 peças): +6% ATQ e +6% DEF em combate"] = "(2-piece): +6% ATK & +6% DEF in combat",
+            ["(2 peças): +8% DEF e +40 HP Máximo"] = "(2-piece): +8% DEF & +40 Max HP",
+            ["(2 peças): +8% MAG e +5% Crítico"] = "(2-piece): +8% MAG & +5% Critical",
+            ["(2 peças): -10% dano físico recebido e firmeza contra empurrão"] = "(2-piece): -10% physical damage taken & knockback resistance",
+            ["(4 peças): +12% Resistência Elemental e +10% Ganho de TP"] = "(4-piece): +12% Elemental Resistance & +10% TP Gain",
+            ["(4 peças): +14% dano elemental e -10% custo de MP"] = "(4-piece): +14% elemental damage & -10% MP cost",
+            ["(4 peças): +6% ATQ e +6% DEF em combate"] = "(4-piece): +6% ATK & +6% DEF in combat",
+            ["(4 peças): +8% DEF e +40 HP Máximo"] = "(4-piece): +8% DEF & +40 Max HP",
+            ["(4 peças): +8% MAG e +5% Crítico"] = "(4-piece): +8% MAG & +5% Critical",
+            ["(4 peças): -10% dano físico recebido e firmeza contra empurrão"] = "(4-piece): -10% physical damage taken & knockback resistance",
+            ["+0.8m de arremesso em Critical Knockback."] = "+0.8m of arremesso on Critical Knockback.",
+            ["+1.2m de arremesso em Critical Knockback."] = "+1.2m of arremesso on Critical Knockback.",
+            ["+10 DEF, +10 MAG + Espelho de Fase por 3 min (3 combates)."] = "+10 DEF, +10 MAG + Phase Mirror for 3 min (3 battles).",
+            ["+10% chance de Headshot em terreno alto."] = "+10% Headshot chance on high ground.",
+            ["+10% ganho de TP e -8% custo de MovePoints."] = "+10% TP gain and -8% Move Point cost.",
+            ["+10% ganho de TP por ataque."] = "+10% TP gain per attack.",
+            ["+10% Resist. Elemental · +16% Debuff Resist"] = "+10% Resist. Elemental · +16% Debuff Resist",
+            ["+10% resistência a Knockback."] = "+10% Knockback resistance.",
+            ["+11 Destreza (DEX) · +13% Attack Speed"] = "+11 Dexterity (DEX) · +13% Attack Speed",
+            ["+11 Força (STR) · +13% Attack Speed"] = "+11 Strength (STR) · +13% Attack Speed",
+            ["+11 Inteligência (INT) · +13% Attack Speed"] = "+11 Intelligence (INT) · +13% Attack Speed",
+            ["+11 Vitalidade (STA) · +13% Attack Speed"] = "+11 Vitality (STA) · +13% Attack Speed",
+            ["+12% dano elemental (Fogo/Gelo/Veneno/Éter)."] = "+12% elemental damage (Fire/Ice/Poison/Aether).",
+            ["+12% dano em ataques pelas costas/flanco."] = "+12% damage on back/flank attacks.",
+            ["+12% dano em golpes laterais."] = "+12% damage on side attacks.",
+            ["+12% dano em Skillchains e +10% DEF após usar skill."] = "+12% Skillchain damage and +10% DEF after using a skill.",
+            ["+12% dano pelas costas e flancos."] = "+12% damage from behind and the flanks.",
+            ["+12% eficácia de curas recebidas e lançadas."] = "+12% effectiveness of healing received and dealt.",
+            ["+12% esquiva física."] = "+12% physical evasion.",
+            ["+12% Resistência Elemental e +10% Ganho de TP"] = "+12% Elemental Resistance & +10% TP Gain",
+            ["+14% dano elemental e -10% custo de MP"] = "+14% elemental damage & -10% MP cost",
+            ["+15% ATK, +15% MAG e +12% DEF quando em terreno alto."] = "+15% ATK, +15% MAG and +12% DEF while on high ground.",
+            ["+15% chance de bloqueio frontal."] = "+15% chance of frontal block.",
+            ["+15% chance de Headshot em terreno alto."] = "+15% Headshot chance on high ground.",
+            ["+15% Crítico, +25% Dano Crítico e +10% Precisão por 4 min (4 combates)."] = "+15% Critical, +25% Critical Damage and +10% Accuracy for 4 min (4 battles).",
+            ["+15% Haste e +10% dano de Skillchain."] = "+15% Haste and +10% Skillchain damage.",
+            ["+15% resistência a dano físico frontal."] = "+15% resistance to frontal physical damage.",
+            ["+16 DEF, -20% Dano Recebido + Campo Físico e Campo Arcano por 5 min (5 combates)."] = "+16 DEF, -20% Damage Taken + Physical Field and Arcane Field for 5 min (5 battles).",
+            ["+16% dano crítico e +8% chance de Headshot."] = "+16% critical damage and +8% Headshot chance.",
+            ["+16% Resist. Elemental · +26% Debuff Resist"] = "+16% Resist. Elemental · +26% Debuff Resist",
+            ["+17 Destreza (DEX) · +19% Attack Speed"] = "+17 Dexterity (DEX) · +19% Attack Speed",
+            ["+17 Força (STR) · +19% Attack Speed"] = "+17 Strength (STR) · +19% Attack Speed",
+            ["+17 Inteligência (INT) · +19% Attack Speed"] = "+17 Intelligence (INT) · +19% Attack Speed",
+            ["+17 Vitalidade (STA) · +19% Attack Speed"] = "+17 Vitality (STA) · +19% Attack Speed",
+            ["+18 ATQ, +22% ATQ físico e +5% Crítico por 5 min (5 combates)."] = "+18 ATK, +22% physical ATK and +5% Critical for 5 min (5 battles).",
+            ["+18 MAG, +24% MAG, +30 MP Máx + Super-Sintonia por 5 min (5 combates)."] = "+18 MAG, +24% MAG, +30 Max MP + Super-Attunement for 5 min (5 battles).",
+            ["+18% dano em magias elementais de Fogo, Gelo, Veneno e Éter."] = "+18% damage on Fire, Ice, Poison and Aether elemental spells.",
+            ["+18% dano mágico e recupera 4% MP ao eliminar inimigo."] = "+18% magic damage and recovers 4% MP on defeating an enemy.",
+            ["+20% dano em Magic Burst e ataques críticos na cabeça."] = "+20% Magic Burst damage and critical attacks to the head.",
+            ["+20% dano em Skillchain Lv.2+ e ondas cortantes de luz."] = "+20% Skillchain Lv.2+ damage and cutting waves of light.",
+            ["+20% em todas as resistências elementais e regenera 4% MP por turno."] = "+20% to all elemental resistances and regenerates 4% MP per turn.",
+            ["+20% EXP e JP ganhos + 10% chance de repetir magia sem gastar MP."] = "+20% EXP and JP gained + 10% chance to repeat a spell without spending MP.",
+            ["+20% todos os atributos efetivos por 3 turnos ao disparar Skillchain."] = "+20% to all effective attributes for 3 turns when triggering a Skillchain.",
+            ["+22% dano de Fogo, Gelo, Veneno e Éter + -10% custo de MP."] = "+22% Fire, Ice, Poison and Aether damage + -10% MP cost.",
+            ["+23% Resist. Elemental · +38% Debuff Resist"] = "+23% Resist. Elemental · +38% Debuff Resist",
+            ["+24 Destreza (DEX) · +26% Attack Speed"] = "+24 Dexterity (DEX) · +26% Attack Speed",
+            ["+24 Força (STR) · +26% Attack Speed"] = "+24 Strength (STR) · +26% Attack Speed",
+            ["+24 Inteligência (INT) · +26% Attack Speed"] = "+24 Intelligence (INT) · +26% Attack Speed",
+            ["+24 Vitalidade (STA) · +26% Attack Speed"] = "+24 Vitality (STA) · +26% Attack Speed",
+            ["+24% dano físico contra alvos abaixo de 50% HP + 10% esquiva."] = "+24% physical damage against targets below 50% HP + 10% evasion.",
+            ["+25% ATK/MAG/DEF/MDEF + 20% Haste permanente + imunidade a Slow/Stop."] = "+25% ATK/MAG/DEF/MDEF + 20% permanent Haste + immunity to Slow/Stop.",
+            ["+25% dano quando ataca de altura superior (+1.5m)."] = "+25% damage when attacking from higher ground (+1.5m).",
+            ["+25% regeneração de MovePoints na Arena 360°."] = "+25% Move Point regeneration on the Arena 360°.",
+            ["+26% dano em Magic Burst e -15% tempo de Precast."] = "+26% Magic Burst damage and -15% precast time.",
+            ["+3 Destreza (DEX) · +4% Attack Speed"] = "+3 Dexterity (DEX) · +4% Attack Speed",
+            ["+3 Força (STR) · +4% Attack Speed"] = "+3 Strength (STR) · +4% Attack Speed",
+            ["+3 Inteligência (INT) · +4% Attack Speed"] = "+3 Intelligence (INT) · +4% Attack Speed",
+            ["+3 Vitalidade (STA) · +4% Attack Speed"] = "+3 Vitality (STA) · +4% Attack Speed",
+            ["+32% Resist. Elemental · +52% Debuff Resist"] = "+32% Resist. Elemental · +52% Debuff Resist",
+            ["+34 Destreza (DEX) · +35% Attack Speed"] = "+34 Dexterity (DEX) · +35% Attack Speed",
+            ["+34 Força (STR) · +35% Attack Speed"] = "+34 Strength (STR) · +35% Attack Speed",
+            ["+34 Inteligência (INT) · +35% Attack Speed"] = "+34 Intelligence (INT) · +35% Attack Speed",
+            ["+34 Vitalidade (STA) · +35% Attack Speed"] = "+34 Vitality (STA) · +35% Attack Speed",
+            ["+36% dano mágico total e ignora 30% da MDEF inimiga."] = "+36% total magic damage and ignores 30% of the enemy's MDEF.",
+            ["+4 VEL, +18% de Aceleração, +1 Movimento + Aceleração por 3 min (3 combates)."] = "+4 SPD, +18% Haste, +1 Movement + Haste for 3 min (3 battles).",
+            ["+4% ATK e +4% DEF ao iniciar o combate."] = "+4% ATK and +4% DEF at the start of combat.",
+            ["+40% Pó de Cristal e +35% Soberanos por 10 min (6 combates)."] = "+40% Crystal Dust and +35% Sovereigns for 10 min (6 battles).",
+            ["+42% Resist. Elemental · +70% Debuff Resist"] = "+42% Resist. Elemental · +70% Debuff Resist",
+            ["+45 HP Máx, cura 40 HP, +6 HP/seg + Nanoregeneração por 4 min (4 combates)."] = "+45 Max HP, heals 40 HP, +6 HP/sec + Nanoregeneration for 4 min (4 battles).",
+            ["+45% dano físico e crítico; todo crítico causa sangramento cósmico e +200 TP."] = "+45% physical and critical damage; every critical inflicts cosmic bleed and +200 TP.",
+            ["+5% ganho de TP ao atacar ou defender."] = "+5% TP gain when attacking or defending.",
+            ["+5% Resist. Elemental · +8% Debuff Resist"] = "+5% Resist. Elemental · +8% Debuff Resist",
+            ["+50% dano mágico, -30% custo de MP e 20% chance de duplo cast grátis."] = "+50% magic damage, -30% MP cost and 20% chance of a free double cast.",
+            ["+50% XP e +50% JP por 10 min (6 combates)."] = "+50% XP and +50% JP for 10 min (6 battles).",
+            ["+6 Destreza (DEX) · +8% Attack Speed"] = "+6 Dexterity (DEX) · +8% Attack Speed",
+            ["+6 Força (STR) · +8% Attack Speed"] = "+6 Strength (STR) · +8% Attack Speed",
+            ["+6 Inteligência (INT) · +8% Attack Speed"] = "+6 Intelligence (INT) · +8% Attack Speed",
+            ["+6 Vitalidade (STA) · +8% Attack Speed"] = "+6 Vitality (STA) · +8% Attack Speed",
+            ["+6% ATQ e +6% DEF em combate"] = "+6% ATK & +6% DEF in combat",
+            ["+6% dano em ataques críticos e +3% velocidade."] = "+6% damage on critical attacks and +3% speed.",
+            ["+6% dano mágico em todas as habilidades."] = "+6% magic damage on all skills.",
+            ["+8 ATQ e +12% ATQ físico por 3 min (3 combates)."] = "+8 ATK and +12% physical ATK for 3 min (3 battles).",
+            ["+8 DEF, -12% Dano Recebido + Campo Físico por 3 min (3 combates)."] = "+8 DEF, -12% Damage Taken + Physical Field for 3 min (3 battles).",
+            ["+8 MAG, +12% MAG e +15 MP Máx por 3 min (3 combates)."] = "+8 MAG, +12% MAG and +15 Max MP for 3 min (3 battles).",
+            ["+8% ATK/MAG no primeiro turno de cada batalha."] = "+8% ATK/MAG on the first turn of each battle.",
+            ["+8% dano elemental."] = "+8% elemental damage.",
+            ["+8% DEF e +40 HP Máximo"] = "+8% DEF & +40 Max HP",
+            ["+8% MAG e +5% Crítico"] = "+8% MAG & +5% Critical",
+            ["-10% dano físico recebido e firmeza contra empurrão"] = "-10% physical damage taken & knockback resistance",
+            ["-30% dano de queda de platô."] = "-30% plateau fall damage.",
+            ["18% de chance de agir duas vezes seguidas sem resetar combo."] = "18% chance to act twice in a row without resetting the combo.",
+            ["25% de chance de aplicar Queimadura (Burn)."] = "25% chance to apply Burn.",
+            ["[Tier 1 · Normal] +3 Destreza (DEX) e +4% Attack Speed."] = "[Tier 1 · Normal] +3 Dexterity (DEX) and +4% Attack Speed.",
+            ["[Tier 1 · Normal] +3 Força (STR) e +4% Attack Speed."] = "[Tier 1 · Normal] +3 Strength (STR) and +4% Attack Speed.",
+            ["[Tier 1 · Normal] +3 Inteligência (INT) e +4% Attack Speed."] = "[Tier 1 · Normal] +3 Intelligence (INT) and +4% Attack Speed.",
+            ["[Tier 1 · Normal] +3 Vitalidade (STA) e +4% Attack Speed."] = "[Tier 1 · Normal] +3 Vitality (STA) and +4% Attack Speed.",
+            ["[Tier 1 · Normal] +5% Resistência Elemental (Fogo/Gelo/Veneno/Raio/Cósmico) e +8% Resistência a Debuffs."] = "[Tier 1 · Normal] +5% Elemental Resistance (Fire/Ice/Poison/Lightning/Cosmic) and +8% Debuff Resistance.",
+            ["[Tier 2 · Raro] +10% Resistência Elemental (Fogo/Gelo/Veneno/Raio/Cósmico) e +16% Resistência a Debuffs."] = "[Tier 2 · Rare] +10% Elemental Resistance (Fire/Ice/Poison/Lightning/Cosmic) and +16% Debuff Resistance.",
+            ["[Tier 2 · Raro] +6 Destreza (DEX) e +8% Attack Speed."] = "[Tier 2 · Rare] +6 Dexterity (DEX) and +8% Attack Speed.",
+            ["[Tier 2 · Raro] +6 Força (STR) e +8% Attack Speed."] = "[Tier 2 · Rare] +6 Strength (STR) and +8% Attack Speed.",
+            ["[Tier 2 · Raro] +6 Inteligência (INT) e +8% Attack Speed."] = "[Tier 2 · Rare] +6 Intelligence (INT) and +8% Attack Speed.",
+            ["[Tier 2 · Raro] +6 Vitalidade (STA) e +8% Attack Speed."] = "[Tier 2 · Rare] +6 Vitality (STA) and +8% Attack Speed.",
+            ["[Tier 3 · Épico] +11 Destreza (DEX) e +13% Attack Speed."] = "[Tier 3 · Epic] +11 Dexterity (DEX) and +13% Attack Speed.",
+            ["[Tier 3 · Épico] +11 Força (STR) e +13% Attack Speed."] = "[Tier 3 · Epic] +11 Strength (STR) and +13% Attack Speed.",
+            ["[Tier 3 · Épico] +11 Inteligência (INT) e +13% Attack Speed."] = "[Tier 3 · Epic] +11 Intelligence (INT) and +13% Attack Speed.",
+            ["[Tier 3 · Épico] +11 Vitalidade (STA) e +13% Attack Speed."] = "[Tier 3 · Epic] +11 Vitality (STA) and +13% Attack Speed.",
+            ["[Tier 3 · Épico] +16% Resistência Elemental (Fogo/Gelo/Veneno/Raio/Cósmico) e +26% Resistência a Debuffs."] = "[Tier 3 · Epic] +16% Elemental Resistance (Fire/Ice/Poison/Lightning/Cosmic) and +26% Debuff Resistance.",
+            ["[Tier 4 · Lendário] +17 Destreza (DEX) e +19% Attack Speed."] = "[Tier 4 · Legendary] +17 Dexterity (DEX) and +19% Attack Speed.",
+            ["[Tier 4 · Lendário] +17 Força (STR) e +19% Attack Speed."] = "[Tier 4 · Legendary] +17 Strength (STR) and +19% Attack Speed.",
+            ["[Tier 4 · Lendário] +17 Inteligência (INT) e +19% Attack Speed."] = "[Tier 4 · Legendary] +17 Intelligence (INT) and +19% Attack Speed.",
+            ["[Tier 4 · Lendário] +17 Vitalidade (STA) e +19% Attack Speed."] = "[Tier 4 · Legendary] +17 Vitality (STA) and +19% Attack Speed.",
+            ["[Tier 4 · Lendário] +23% Resistência Elemental (Fogo/Gelo/Veneno/Raio/Cósmico) e +38% Resistência a Debuffs."] = "[Tier 4 · Legendary] +23% Elemental Resistance (Fire/Ice/Poison/Lightning/Cosmic) and +38% Debuff Resistance.",
+            ["[Tier 5 · Ultra Lendário] +24 Destreza (DEX) e +26% Attack Speed."] = "[Tier 5 · Ultra Legendary] +24 Dexterity (DEX) and +26% Attack Speed.",
+            ["[Tier 5 · Ultra Lendário] +24 Força (STR) e +26% Attack Speed."] = "[Tier 5 · Ultra Legendary] +24 Strength (STR) and +26% Attack Speed.",
+            ["[Tier 5 · Ultra Lendário] +24 Inteligência (INT) e +26% Attack Speed."] = "[Tier 5 · Ultra Legendary] +24 Intelligence (INT) and +26% Attack Speed.",
+            ["[Tier 5 · Ultra Lendário] +24 Vitalidade (STA) e +26% Attack Speed."] = "[Tier 5 · Ultra Legendary] +24 Vitality (STA) and +26% Attack Speed.",
+            ["[Tier 5 · Ultra Lendário] +32% Resistência Elemental (Fogo/Gelo/Veneno/Raio/Cósmico) e +52% Resistência a Debuffs."] = "[Tier 5 · Ultra Legendary] +32% Elemental Resistance (Fire/Ice/Poison/Lightning/Cosmic) and +52% Debuff Resistance.",
+            ["[Tier 6 · Único] +34 Destreza (DEX) e +35% Attack Speed."] = "[Tier 6 · Unique] +34 Dexterity (DEX) and +35% Attack Speed.",
+            ["[Tier 6 · Único] +34 Força (STR) e +35% Attack Speed."] = "[Tier 6 · Unique] +34 Strength (STR) and +35% Attack Speed.",
+            ["[Tier 6 · Único] +34 Inteligência (INT) e +35% Attack Speed."] = "[Tier 6 · Unique] +34 Intelligence (INT) and +35% Attack Speed.",
+            ["[Tier 6 · Único] +34 Vitalidade (STA) e +35% Attack Speed."] = "[Tier 6 · Unique] +34 Vitality (STA) and +35% Attack Speed.",
+            ["[Tier 6 · Único] +42% Resistência Elemental (Fogo/Gelo/Veneno/Raio/Cósmico) e +70% Resistência a Debuffs."] = "[Tier 6 · Unique] +42% Elemental Resistance (Fire/Ice/Poison/Lightning/Cosmic) and +70% Debuff Resistance.",
+            ["Absorve 15% do dano mágico em MP."] = "Absorbs 15% of magic damage as MP.",
+            ["Absorve 20% do dano fatal convertendo em escudo + imune a Petrify/Doom."] = "Absorbs 20% of fatal damage, converting it into a shield + immune to Petrify/Doom.",
+            ["Absorve choques pesados sem perder postura."] = "Absorbs heavy shocks without losing stance.",
+            ["Acelera a barra CT em +45% (não recupera MP)."] = "Accelerates the CT bar by +45% (does not restore MP).",
+            ["Acelerador magnético de 2 mãos com alcance extremo."] = "2-handed magnetic accelerator with extreme range.",
+            ["Adaptação Quântica III"] = "Quantum Adaptation III",
+            ["Adaptação Quântica III: Ao receber dano elemental, ganha +15% resistência àquele elemento por 2 turnos."] = "Quantum Adaptation III: When taking elemental damage, gains +15% resistance to that element for 2 turns.",
+            ["Adereço sagrado cyberpunk que amplia Poder Mágico, Sabedoria e Crítico."] = "Sacred cyberpunk adornment that increases Magic Power, Wisdom and Critical.",
+            ["Aliados a até 4m recebem +12% DEF/MDEF e regeneram 2% HP/turno."] = "Allies within 4m receive +12% DEF/MDEF and regenerate 2% HP/turn.",
+            ["Alinha Fé e Bravura do portador em batalha."] = "Aligns the bearer's Faith and Bravery in battle.",
+            ["Alinhamento Estelar IV"] = "Stellar Alignment IV",
+            ["Alinhamento Estelar IV: +15% ATK, +15% MAG e +12% DEF quando em terreno alto."] = "Stellar Alignment IV: +15% ATK, +15% MAG and +12% DEF while on high ground.",
+            ["Amplifica o fluxo arcano e resistência elemental."] = "Amplifies arcane flow and elemental resistance.",
+            ["Amplifica Skillchains e Magic Bursts em +35% e regenera 5% HP/MP/turno."] = "Amplifies Skillchains and Magic Bursts by +35% and regenerates 5% HP/MP/turn.",
+            ["Amplificam golpes críticos e empurrão cinético."] = "Amplify critical hits and kinetic knockback.",
+            ["Amuleto de cristal nativo que eleva Inteligência e Mana máxima."] = "Native crystal amulet that raises Intelligence and maximum Mana.",
+            ["Amuleto simples de proteção mágica."] = "Simple amulet of magical protection.",
+            ["Anel energético que aumenta velocidade, ataque e chance crítica."] = "Energy ring that increases speed, attack and critical chance.",
+            ["Anel Único supremo de ANU; ressona em Anel 1 ou Anel 2."] = "Supreme Unique ring of ANU; resonates in Ring 1 or Ring 2.",
+            ["Antebraço com computador de punho e bobinas estabilizadoras."] = "Forearm bracer with a wrist computer and stabilizer coils.",
+            ["Anulam o arrasto em rampas e terrenos alagados."] = "Negate drag on ramps and flooded ground.",
+            ["Anéis orbitais que antecipam golpes inimigos."] = "Orbital rings that anticipate enemy strikes.",
+            ["Ao receber dano elemental, ganha +15% resistência àquele elemento por 2 turnos."] = "When taking elemental damage, gains +15% resistance to that element for 2 turns.",
+            ["Arco de 2 mãos preciso para alvos distantes."] = "Precise 2-handed bow for distant targets.",
+            ["Arco de longo alcance com flechas energizadas."] = "Long-range bow with energized arrows.",
+            ["Arco Ultra Lendário que dispara constelações perfurantes."] = "Ultra Legendary bow that looses piercing constellations.",
+            ["Arma de 2 mãos de alto impacto físico."] = "2-handed weapon of high physical impact.",
+            ["Arma de arremesso Ultra Lendária gravada com runas ciano que retorna à mão."] = "Ultra Legendary throwing weapon engraved with cyan runes that returns to the hand.",
+            ["Arma lateral de 1 mão com disparos energéticos."] = "1-handed sidearm with energy shots.",
+            ["Arma oculta de punho: bônus letal em flanco, costas e crítico."] = "Hidden fist weapon: lethal bonus on flanks, from behind, and on criticals.",
+            ["Arma orbital rápida para Caças/Naves: +14 ATQ e +2 Velocidade."] = "Fast orbital weapon for Fighters/Ships: +14 ATK and +2 Speed.",
+            ["Arma Única de Angelica Solis (Paladina Solar): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Angelica Solis (Solar Paladin): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Dante Ferros (Engenheiro Balístico): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Dante Ferros (Ballistic Engineer): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Darian Locke (Corsário Estelar): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Darian Locke (Stellar Corsair): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Kieran Ashvale (Mercenário Dimensional): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Kieran Ashvale (Dimensional Mercenary): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Lucien Vey (Inquisidor Psiônico): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Lucien Vey (Psionic Inquisitor): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Nyra Astria (Híbrida Dracônica): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Nyra Astria (Draconic Hybrid): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Rhea Voss (Quebradora de Sistemas): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Rhea Voss (System Breaker): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Selene & Noxian Vaelor (Gêmeos da Anomalia): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Selene & Noxian Vaelor (Twins of the Anomaly): scales with the bearer's level and awakens 0→5 gems.",
+            ["Arma Única de Valerius Korr (Grão-Arquiteto): escala com o nível do portador e desperta 0→5 gemas."] = "Unique weapon of Valerius Korr (Grand Architect): scales with the bearer's level and awakens 0→5 gems.",
+            ["Armadura inteligente que recalibra densidade no impacto."] = "Smart armor that recalibrates density on impact.",
+            ["Armadura leve padrão de exploração cósmica."] = "Standard light armor for cosmic exploration.",
+            ["Armadura peitoral recuperada da Nave-Mãe."] = "Chest armor recovered from the Mothership.",
+            ["Armadura Única da linhagem real de ANU; harmoniza matéria e consciência."] = "Unique armor of ANU's royal lineage; harmonizes matter and consciousness.",
+            ["Arraste para girar o personagem 3D"] = "Drag to rotate the 3D character",
+            ["Ataque duplo rápido; +20% esquiva e gera rajada flamejante em cone."] = "Fast double attack; +20% evasion and unleashes a flaming cone burst.",
+            ["Ataques ignoram 30% DEF + +32% dano crítico (+1.2m Knockback)."] = "Attacks ignore 30% DEF + +32% critical damage (+1.2m Knockback).",
+            ["Atravessa até 3 inimigos em linha e retorna causando 60% de dano extra na volta."] = "Pierces up to 3 enemies in a line and returns, dealing 60% extra damage on the way back.",
+            ["Aumenta velocidade de ataque e evasão: +5 Velocidade e +8% Precisão."] = "Increases attack speed and evasion: +5 Speed and +8% Accuracy.",
+            ["Aura Protetora IV"] = "Guardian Aura IV",
+            ["Aura Protetora IV: Aliados a até 4m recebem +12% DEF/MDEF e regeneram 2% HP/turno."] = "Guardian Aura IV: Allies within 4m receive +12% DEF/MDEF and regenerate 2% HP/turn.",
+            ["Auto-Reraise 1x por batalha (ressuscita com 40% HP)."] = "Auto-Reraise once per battle (revives with 40% HP).",
+            ["Bastião Imortal IV"] = "Immortal Bastion IV",
+            ["Bastião Imortal IV: Reduz todo dano recebido em 14% e imunidade a Critical Knockback."] = "Immortal Bastion IV: Reduces all damage taken by 14% and grants immunity to Critical Knockback.",
+            ["Blindagem orbital pesada: +110 HP Máx e +10 DEF."] = "Heavy orbital plating: +110 Max HP and +10 DEF.",
+            ["Bloqueia 30% de dano frontal + cura 5% HP ao bloquear golpe crítico."] = "Blocks 30% of frontal damage + heals 5% HP when blocking a critical hit.",
+            ["Bombardeio de alto impacto para Tanques: +24 ATQ e +5% Crítico."] = "High-impact bombardment for Tanks: +24 ATK and +5% Critical.",
+            ["Botas leves de explorador que aumentam agilidade e defesa."] = "Light explorer boots that increase agility and defense.",
+            ["Botas magnetizadas para terrenos planetários."] = "Magnetized boots for planetary terrain.",
+            ["Botas Únicas de antigravidade absoluta; imunes a Slow e Immobilize."] = "Unique absolute-antigravity boots; immune to Slow and Immobilize.",
+            ["Bônus de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates."] = "Agility bonus (+3 Speed / faster CT) for 3 battles.",
+            ["Bônus de Força (+8 ATQ) por 3 combates."] = "Strength bonus (+8 ATK) for 3 battles.",
+            ["Bônus de Inteligência / Poder Mágico (+10 MAG) por 3 combates."] = "Intelligence / Magic Power bonus (+10 MAG) for 3 battles.",
+            ["Bônus de Precisão (+12% Crítico e +8% Acerto) por 3 combates."] = "Accuracy bonus (+12% Critical and +8% Accuracy) for 3 battles.",
+            ["Bônus de Resistência (+7 DEF) por 3 combates."] = "Resistance bonus (+7 DEF) for 3 battles.",
+            ["Bônus de Sabedoria (+25 Mana Máxima) por 3 combates (não regenera MP atual)."] = "Wisdom bonus (+25 Maximum Mana) for 3 battles (does not restore current MP).",
+            ["Bônus de Vitalidade (+45 HP Máx) por 3 combates."] = "Vitality bonus (+45 Max HP) for 3 battles.",
+            ["Bônus Supremo multi-atributo + Aceleração + Nanoregeneração + 25% XP/JP/Cristal por 6 min!"] = "Supreme multi-attribute bonus + Haste + Nanoregeneration + 25% XP/JP/Crystal for 6 min!",
+            ["Cada ataque libera onda sonora (+18% dano mágico bônus e +80 TP)."] = "Each attack releases a sonic wave (+18% bonus magic damage and +80 TP).",
+            ["Cadência Versátil II"] = "Versatile Cadence II",
+            ["Cadência Versátil II: +8% ATK/MAG no primeiro turno de cada batalha."] = "Versatile Cadence II: +8% ATK/MAG on the first turn of each battle.",
+            ["Cajado canalizador com núcleo de cristal; amplia Poder Mágico e alcance."] = "Channeling staff with a crystal core; increases Magic Power and range.",
+            ["Cajado de 2 mãos que amplifica feitiços de longo alcance."] = "2-handed staff that amplifies long-range spells.",
+            ["Cajado Lendário de 2 mãos canalizador de magias elementais supremas."] = "Legendary 2-handed staff that channels supreme elemental magics.",
+            ["Calças Únicas que amplificam base corporal e estabilidade dimensional."] = "Unique legguards that amplify bodily foundation and dimensional stability.",
+            ["Canalizam energia do braço direto para a arma."] = "Channel arm energy straight into the weapon.",
+            ["Capacete leve com leitura básica de terreno."] = "Light helmet with basic terrain readout.",
+            ["Casco Inabalável I"] = "Unyielding Carapace I",
+            ["Casco Inabalável I: Reduz dano físico sofrido em 5% quando HP > 60%."] = "Unyielding Carapace I: Reduces physical damage taken by 5% while HP > 60%.",
+            ["Centelha Arcana I"] = "Arcane Spark I",
+            ["Centelha Arcana I: +6% dano mágico em todas as habilidades."] = "Arcane Spark I: +6% magic damage on all skills.",
+            ["Centralizar frente"] = "Center front view",
+            ["Colar Único ancestral; irradia a harmonia de todas as 7 dimensões."] = "Ancestral Unique necklace; radiates the harmony of all 7 dimensions.",
+            ["Companheiro guardião leal: anda atrás do herói 24h e concede bônus passivos de Ataque, Defesa, HP e Crítico."] = "Loyal guardian companion: follows the hero at all times and grants passive bonuses to Attack, Defense, HP and Critical.",
+            ["Companheiro místico ágil: anda atrás do herói 24h e concede bônus passivos de Magia, Mana, Velocidade e Crítico."] = "Agile mystic companion: follows the hero at all times and grants passive bonuses to Magic, Mana, Speed and Critical.",
+            ["Companheiro robótico blindado com farol noturno: concede bônus passivos de Defesa, HP, Acerto e Alcance."] = "Armored robotic companion with a night beacon: grants passive bonuses to Defense, HP, Accuracy and Range.",
+            ["Compartimento tático inicial com espaço para 20 itens de cura."] = "Starter tactical pack with room for 20 healing items.",
+            ["Concede Flutuação (Float) automática ao saltar de platôs."] = "Grants automatic Float when leaping from plateaus.",
+            ["Concede Reflect mágico periódico e reduz em 40% dano em área recebido pelo grupo."] = "Grants periodic magic Reflect and reduces area damage taken by the party by 40%.",
+            ["Contra-Pulso Cinético III"] = "Kinetic Counterpulse III",
+            ["Contra-Pulso Cinético III: Devolve 10% do dano corpo-a-corpo sofrido ao atacante."] = "Kinetic Counterpulse III: Returns 10% of melee damage taken to the attacker.",
+            ["Convergência dos 7 Cristais VI"] = "Convergence of the 7 Crystals VI",
+            ["Convergência dos 7 Cristais VI: Amplifica Skillchains e Magic Bursts em +35% e regenera 5% HP/MP/turno."] = "Convergence of the 7 Crystals VI: Amplifies Skillchains and Magic Bursts by +35% and regenerates 5% HP/MP/turn.",
+            ["Converte 25% da DEF em ATK/MAG bônus + cura 6% HP/turno ao grupo."] = "Converts 25% of DEF into bonus ATK/MAG + heals 6% HP/turn to the party.",
+            ["Corte Relâmpago I"] = "Lightning Slash I",
+            ["Corte Relâmpago I: +6% dano em ataques críticos e +3% velocidade."] = "Lightning Slash I: +6% damage on critical attacks and +3% speed.",
+            ["Deixam rastro de fótons e ampliam o alcance de salto."] = "Leave a trail of photons and extend jump range.",
+            ["Deslocamento quase instantâneo acima da velocidade da luz local."] = "Near-instant displacement above local light speed.",
+            ["Devolve 10% do dano corpo-a-corpo sofrido ao atacante."] = "Returns 10% of melee damage taken to the attacker.",
+            ["Dispara 2x por ação com chance aumentada de crítico."] = "Fires 2× per action with increased critical chance.",
+            ["Disparam pares de fótons sincronizados em média distância."] = "Fire synchronized photon pairs at mid range.",
+            ["Disparo de longo alcance guiado: +20 ATQ, +12% Precisão e +10% Crítico."] = "Guided long-range shot: +20 ATK, +12% Accuracy and +10% Critical.",
+            ["Disparos ricocheteiam em até 2 alvos secundários causando 55% de dano."] = "Shots ricochet to up to 2 secondary targets, dealing 55% damage.",
+            ["Dobra o tempo local acelerando cada turno (Anel 1 ou 2)."] = "Folds local time, hastening every turn (Ring 1 or 2).",
+            ["Dobra Tática IV"] = "Tactical Fold IV",
+            ["Dobra Tática IV: Reduz cooldown de skills em 1 turno e +15% ganho de TP."] = "Tactical Fold IV: Reduces skill cooldowns by 1 turn and +15% TP gain.",
+            ["Drena 12% do dano causado como HP e +30% dano em alvos abaixo de 35% HP."] = "Drains 12% of damage dealt as HP and +30% damage to targets below of 35% HP.",
+            ["Drone aéreo companheiro que paira atrás do herói 24h: concede bônus passivos de Ataque, Magia, Velocidade, Alcance e Acerto."] = "Companion aerial drone that hovers behind the hero at all times: grants passive bonuses to Attack, Magic, Speed, Range and Accuracy.",
+            ["Eco Cronométrico V"] = "Chronometric Echo V",
+            ["Eco Cronométrico V: 18% de chance de agir duas vezes seguidas sem resetar combo."] = "Chronometric Echo V: 18% chance to act twice in a row without resetting the combo.",
+            ["Elixir raríssimo. Restaura 50 MP fora da Base Principal."] = "Exceedingly rare elixir. Restores 50 MP outside the Main Base.",
+            ["Equilibra luz solar e gravidade do vazio (Anel 1 ou 2)."] = "Balances solar light and Void gravity (Ring 1 or 2).",
+            ["Equilíbrio Tático I"] = "Tactical Balance I",
+            ["Equilíbrio Tático I: +4% ATK e +4% DEF ao iniciar o combate."] = "Tactical Balance I: +4% ATK and +4% DEF at the start of combat.",
+            ["Escala com o nível do portador (Lv.1→100) + Gemas progressivas (0→5) + +30% Silence/Petrify/Blind."] = "Scales with the bearer's level (Lv.1→100) + progressive Gems (0→5) + +30% Silence/Petrify/Blind.",
+            ["Escala com o nível do portador (Lv.1→100) + Gemas progressivas (0→5) + Supernova Sagrada (+40% Luz)."] = "Scales with the bearer's level (Lv.1→100) + progressive Gems (0→5) + Sacred Supernova (+40% Luz).",
+            ["Escala Lv.1→100 + Gemas 0→5 + alterna Celeste/Abissal dobrando bônus de Magic Burst."] = "Scales Lv.1→100 + Gems 0→5 + swaps Celestial/Abyssal doubling Magic Burst bonuses.",
+            ["Escala Lv.1→100 + Gemas 0→5 + Arte Suprema da Lâmina (+45% Skillchain Lv.3/4 e corte AoE)."] = "Scales Lv.1→100 + Gems 0→5 + Supreme Blade Art (+45% Skillchain Lv.3/4 and AoE slash).",
+            ["Escala Lv.1→100 + Gemas 0→5 + Overdrive/Onicorte (+50% dano crítico e teleporte curto)."] = "Scales Lv.1→100 + Gems 0→5 + Overdrive/Oni-Slash (+50% critical damage and short teleport).",
+            ["Escala Lv.1→100 + Gemas 0→5 + puxa inimigos e aplica Veneno/Fogo (+35% Sopro Cósmico)."] = "Scales Lv.1→100 + Gems 0→5 + pulls enemies and applies Poison/Fire (+35% Cosmic Breath).",
+            ["Escala Lv.1→100 + Gemas 0→5 + quebra 40% DEF/Escudo + explosão ígnea e Wall Slam."] = "Scales Lv.1→100 + Gems 0→5 + breaks 40% DEF/Shield + fiery explosion and Wall Slam.",
+            ["Escala Lv.1→100 + Gemas 0→5 + Rajada Orbital (4 golpes) e +25% drop/roubo de loot."] = "Scales Lv.1→100 + Gems 0→5 + Orbital Barrage (4 hits) and +25% loot drop/steal.",
+            ["Escala Lv.1→100 + Gemas 0→5 + Tiro Cirúrgico (Immobilize/Disable + 2× Headshot)."] = "Scales Lv.1→100 + Gems 0→5 + Surgical Shot (Immobilize/Disable + 2× Headshot).",
+            ["Escudo compacto de 1 mão para defesa básica."] = "Compact 1-handed shield for basic defense.",
+            ["Escudo de mão secundária com placa de reentrada reforçada."] = "Off-hand shield with a reinforced reentry plate.",
+            ["Escudo Gravitacional III"] = "Gravity Shield III",
+            ["Escudo Gravitacional III: Gera barreira absorvendo 10% do HP Máximo no início da luta."] = "Gravity Shield III: Generates a barrier absorbing 10% of Max HP at the start of the fight.",
+            ["Escudo Lendário de luz sólida que devolve faíscas solares ao atacante."] = "Legendary shield of solid light that returns solar sparks to the attacker.",
+            ["Escudo Ultra Lendário esculpido em madrepérola estelar, ouro vivo e turquesa abissal."] = "Ultra Legendary shield carved from stellar nacre, living gold and abyssal turquoise.",
+            ["Escudo Único impenetrável que cria cúpula de estase defensiva."] = "Impenetrable Unique shield that raises a defensive stasis dome.",
+            ["Espada de plasma de alta precisão e corte rápido."] = "High-precision plasma sword with a swift edge.",
+            ["Espada equilibrada da Nave-Mãe."] = "Balanced sword of the Mothership.",
+            ["Espada Lendária de 2 mãos forjada em titânio pérola e ouro solar."] = "Legendary 2-handed sword forged from pearl titanium and solar gold.",
+            ["Espada leve de 1 mão para combate próximo."] = "Light 1-handed sword for close combat.",
+            ["Estabiliza precisão e fluxo de mana (Anel 1 ou 2)."] = "Stabilizes accuracy and mana flow (Ring 1 or 2).",
+            ["Estabilizam a empunhadura de armas leves."] = "Stabilize the grip of light weapons.",
+            ["Execução Dimensional IV"] = "Dimensional Execution IV",
+            ["Execução Dimensional IV: +24% dano físico contra alvos abaixo de 50% HP + 10% esquiva."] = "Dimensional Execution IV: +24% physical damage against targets below 50% HP + 10% evasion.",
+            ["Explosão de Magic Burst IV"] = "Magic Burst Explosion IV",
+            ["Explosão de Magic Burst IV: +26% dano em Magic Burst e -15% tempo de Precast."] = "Magic Burst Explosion IV: +26% Magic Burst damage and -15% precast time.",
+            ["Fabricado somente na Base Principal. Dá +12 ATQ, +12 MAG, +8 DEF, +3 VEL, +60 HP, +30 MP e +10% Crítico."] = "Crafted only at the Main Base. Grants +12 ATK, +12 MAG, +8 DEF, +3 SPD, +60 HP, +30 MP and +10% Critical.",
+            ["Fabricado somente na Base Principal. Força (+15 ATQ), +10 DEF, +80 HP Máx e +3 VEL."] = "Crafted only at the Main Base. Strength (+15 ATK), +10 DEF, +80 Max HP and +3 SPD.",
+            ["Fabricado somente na Base Principal. Inteligência (+18 MAG), +40 MP Máx, +6 DEF e +10% Crítico."] = "Crafted only at the Main Base. Intelligence (+18 MAG), +40 Max MP, +6 DEF and +10% Critical.",
+            ["Fissão Primordial V"] = "Primordial Fission V",
+            ["Fissão Primordial V: +36% dano mágico total e ignora 30% da MDEF inimiga."] = "Primordial Fission V: +36% total magic damage and ignores 30% of the enemy's MDEF.",
+            ["Foco arcano de 1 mão que dispara raios à distância."] = "1-handed arcane focus that fires bolts at range.",
+            ["Foice Ultra Lendária de 2 mãos com ampulheta de areia estelar que drena o tempo."] = "Ultra Legendary 2-handed scythe with a stellar-sand hourglass that drains time.",
+            ["Foice Ultra Lendária forjada em matéria abissal negra e cristal violeta."] = "Ultra Legendary scythe forged from black abyssal matter and violet crystal.",
+            ["Forjada nos reatores da Cidadela com fios de ouro solar."] = "Forged in the Citadel reactors with threads of solar gold.",
+            ["Fortaleza Viva V"] = "Living Fortress V",
+            ["Fortaleza Viva V: Regenera 5% HP por turno e reflete 20% do dano físico e mágico."] = "Living Fortress V: Regenerates 5% HP per turn and reflects 20% of physical and magic damage.",
+            ["Frenesi Cirúrgico III"] = "Surgical Frenzy III",
+            ["Frenesi Cirúrgico III: +16% dano crítico e +8% chance de Headshot."] = "Surgical Frenzy III: +16% critical damage and +8% Headshot chance.",
+            ["Gema Ametista T1: engastável em slots de equipamento. +4% Res. Elemental, +5% Res. Debuff, +2 MAG, +2 MDEF."] = "Amethyst Gem T1: socketable in equipment slots. +4% Elem. Res., +5% Debuff Res., +2 MAG, +2 MDEF.",
+            ["Gema Ametista T2: engastável em slots de equipamento. +7% Res. Elemental, +9% Res. Debuff, +4 MAG, +4 MDEF."] = "Amethyst Gem T2: socketable in equipment slots. +7% Elem. Res., +9% Debuff Res., +4 MAG, +4 MDEF.",
+            ["Gema Ametista T3: engastável em slots de equipamento. +11% Res. Elemental, +14% Res. Debuff, +7 MAG, +7 MDEF."] = "Amethyst Gem T3: socketable in equipment slots. +11% Elem. Res., +14% Debuff Res., +7 MAG, +7 MDEF.",
+            ["Gema Ametista T4: engastável em slots de equipamento. +16% Res. Elemental, +20% Res. Debuff, +11 MAG, +11 MDEF."] = "Amethyst Gem T4: socketable in equipment slots. +16% Elem. Res., +20% Debuff Res., +11 MAG, +11 MDEF.",
+            ["Gema Ametista T5: engastável em slots de equipamento. +22% Res. Elemental, +28% Res. Debuff, +17 MAG, +17 MDEF."] = "Amethyst Gem T5: socketable in equipment slots. +22% Elem. Res., +28% Debuff Res., +17 MAG, +17 MDEF.",
+            ["Gema Ametista T6: engastável em slots de equipamento. +30% Res. Elemental, +38% Res. Debuff, +26 MAG, +25 MDEF."] = "Amethyst Gem T6: socketable in equipment slots. +30% Elem. Res., +38% Debuff Res., +26 MAG, +25 MDEF.",
+            ["Gema Diamante T1: engastável em slots de equipamento. +4 DEF, +4 MDEF, +25 HP, +2 STA."] = "Diamond Gem T1: socketable in equipment slots. +4 DEF, +4 MDEF, +25 HP, +2 STA.",
+            ["Gema Diamante T2: engastável em slots de equipamento. +8 DEF, +8 MDEF, +55 HP, +4 STA."] = "Diamond Gem T2: socketable in equipment slots. +8 DEF, +8 MDEF, +55 HP, +4 STA.",
+            ["Gema Diamante T3: engastável em slots de equipamento. +14 DEF, +14 MDEF, +100 HP, +7 STA."] = "Diamond Gem T3: socketable in equipment slots. +14 DEF, +14 MDEF, +100 HP, +7 STA.",
+            ["Gema Diamante T4: engastável em slots de equipamento. +22 DEF, +22 MDEF, +170 HP, +11 STA."] = "Diamond Gem T4: socketable in equipment slots. +22 DEF, +22 MDEF, +170 HP, +11 STA.",
+            ["Gema Diamante T5: engastável em slots de equipamento. +34 DEF, +34 MDEF, +270 HP, +16 STA."] = "Diamond Gem T5: socketable in equipment slots. +34 DEF, +34 MDEF, +270 HP, +16 STA.",
+            ["Gema Diamante T6: engastável em slots de equipamento. +50 DEF, +50 MDEF, +420 HP, +24 STA."] = "Diamond Gem T6: socketable in equipment slots. +50 DEF, +50 MDEF, +420 HP, +24 STA.",
+            ["Gema Esmeralda T1: engastável em slots de equipamento. +1 SPD, +2 DEX, +3% Vel. Ataque, +2% Precisão."] = "Emerald Gem T1: socketable in equipment slots. +1 SPD, +2 DEX, +3% Vel. Attack, +2% Accuracy.",
+            ["Gema Esmeralda T2: engastável em slots de equipamento. +2 SPD, +4 DEX, +5% Vel. Ataque, +4% Precisão."] = "Emerald Gem T2: socketable in equipment slots. +2 SPD, +4 DEX, +5% Vel. Attack, +4% Accuracy.",
+            ["Gema Esmeralda T3: engastável em slots de equipamento. +3 SPD, +7 DEX, +8% Vel. Ataque, +6% Precisão."] = "Emerald Gem T3: socketable in equipment slots. +3 SPD, +7 DEX, +8% Vel. Attack, +6% Accuracy.",
+            ["Gema Esmeralda T4: engastável em slots de equipamento. +5 SPD, +11 DEX, +12% Vel. Ataque, +8% Precisão."] = "Emerald Gem T4: socketable in equipment slots. +5 SPD, +11 DEX, +12% Vel. Attack, +8% Accuracy.",
+            ["Gema Esmeralda T5: engastável em slots de equipamento. +7 SPD, +16 DEX, +17% Vel. Ataque, +11% Precisão."] = "Emerald Gem T5: socketable in equipment slots. +7 SPD, +16 DEX, +17% Vel. Attack, +11% Accuracy.",
+            ["Gema Esmeralda T6: engastável em slots de equipamento. +10 SPD, +24 DEX, +24% Vel. Ataque, +15% Precisão."] = "Emerald Gem T6: socketable in equipment slots. +10 SPD, +24 DEX, +24% Vel. Attack, +15% Accuracy.",
+            ["Gema Opala T1: harmonia cósmica engastável. +2 ATK, +2 MAG, +2 DEF, +15 HP, +1% Crít, +2% Res. Elem."] = "Opal Gem T1: socketable cosmic harmony. +2 ATK, +2 MAG, +2 DEF, +15 HP, +1% Crit, +2% Res. Elem.",
+            ["Gema Opala T2: harmonia cósmica engastável. +5 ATK, +5 MAG, +4 DEF, +30 HP, +2% Crít, +4% Res. Elem."] = "Opal Gem T2: socketable cosmic harmony. +5 ATK, +5 MAG, +4 DEF, +30 HP, +2% Crit, +4% Res. Elem.",
+            ["Gema Opala T3: harmonia cósmica engastável. +8 ATK, +8 MAG, +7 DEF, +55 HP, +3% Crít, +5% Res. Elem."] = "Opal Gem T3: socketable cosmic harmony. +8 ATK, +8 MAG, +7 DEF, +55 HP, +3% Crit, +5% Res. Elem.",
+            ["Gema Opala T4: harmonia cósmica engastável. +13 ATK, +13 MAG, +11 DEF, +94 HP, +4% Crít, +8% Res. Elem."] = "Opal Gem T4: socketable cosmic harmony. +13 ATK, +13 MAG, +11 DEF, +94 HP, +4% Crit, +8% Res. Elem.",
+            ["Gema Opala T5: harmonia cósmica engastável. +20 ATK, +20 MAG, +17 DEF, +149 HP, +6% Crít, +11% Res. Elem."] = "Opal Gem T5: socketable cosmic harmony. +20 ATK, +20 MAG, +17 DEF, +149 HP, +6% Crit, +11% Res. Elem.",
+            ["Gema Opala T6: harmonia cósmica engastável. +31 ATK, +31 MAG, +25 DEF, +231 HP, +8% Crít, +15% Res. Elem."] = "Opal Gem T6: socketable cosmic harmony. +31 ATK, +31 MAG, +25 DEF, +231 HP, +8% Crit, +15% Res. Elem.",
+            ["Gema Rubi T1: engastável em slots de equipamento. +4 ATK, +2 STR, +2% Crítico."] = "Ruby Gem T1: socketable in equipment slots. +4 ATK, +2 STR, +2% Critical.",
+            ["Gema Rubi T2: engastável em slots de equipamento. +8 ATK, +4 STR, +3% Crítico."] = "Ruby Gem T2: socketable in equipment slots. +8 ATK, +4 STR, +3% Critical.",
+            ["Gema Rubi T3: engastável em slots de equipamento. +14 ATK, +7 STR, +5% Crítico."] = "Ruby Gem T3: socketable in equipment slots. +14 ATK, +7 STR, +5% Critical.",
+            ["Gema Rubi T4: engastável em slots de equipamento. +22 ATK, +11 STR, +7% Crítico."] = "Ruby Gem T4: socketable in equipment slots. +22 ATK, +11 STR, +7% Critical.",
+            ["Gema Rubi T5: engastável em slots de equipamento. +34 ATK, +16 STR, +10% Crítico."] = "Ruby Gem T5: socketable in equipment slots. +34 ATK, +16 STR, +10% Critical.",
+            ["Gema Rubi T6: engastável em slots de equipamento. +52 ATK, +24 STR, +14% Crítico."] = "Ruby Gem T6: socketable in equipment slots. +52 ATK, +24 STR, +14% Critical.",
+            ["Gema Safira T1: engastável em slots de equipamento. +4 MAG, +2 INT, +12 MP."] = "Sapphire Gem T1: socketable in equipment slots. +4 MAG, +2 INT, +12 MP.",
+            ["Gema Safira T2: engastável em slots de equipamento. +8 MAG, +4 INT, +24 MP."] = "Sapphire Gem T2: socketable in equipment slots. +8 MAG, +4 INT, +24 MP.",
+            ["Gema Safira T3: engastável em slots de equipamento. +14 MAG, +7 INT, +42 MP."] = "Sapphire Gem T3: socketable in equipment slots. +14 MAG, +7 INT, +42 MP.",
+            ["Gema Safira T4: engastável em slots de equipamento. +22 MAG, +11 INT, +70 MP."] = "Sapphire Gem T4: socketable in equipment slots. +22 MAG, +11 INT, +70 MP.",
+            ["Gema Safira T5: engastável em slots de equipamento. +34 MAG, +16 INT, +110 MP."] = "Sapphire Gem T5: socketable in equipment slots. +34 MAG, +16 INT, +110 MP.",
+            ["Gema Safira T6: engastável em slots de equipamento. +52 MAG, +24 INT, +170 MP."] = "Sapphire Gem T6: socketable in equipment slots. +52 MAG, +24 INT, +170 MP.",
+            ["Gera barreira absorvendo 10% do HP Máximo no início da luta."] = "Generates a barrier absorbing 10% of Max HP at the start of the fight.",
+            ["Girar  ▸"] = "Rotate  ▸",
+            ["Girar direita"] = "Rotate right",
+            ["Girar esquerda"] = "Rotate left",
+            ["Girar ▸"] = "Rotate ▸",
+            ["Golpe da Singularidade VI"] = "Singularity Strike VI",
+            ["Golpe da Singularidade VI: +45% dano físico e crítico; todo crítico causa sangramento cósmico e +200 TP."] = "Singularity Strike VI: +45% physical and critical damage; every critical inflicts cosmic bleed and +200 TP.",
+            ["Golpes críticos ignoram 35% da DEF inimiga e concedem +150 TP."] = "Critical hits ignore 35% of the enemy's DEF and grant +150 TP.",
+            ["Guarda uma fração do continuum espaço-tempo ao redor do pescoço."] = "Holds a fraction of the space-time continuum around the neck.",
+            ["Gume ionizado capaz de fatiar ligas pesadas."] = "Ionized edge able to slice through heavy alloys.",
+            ["Harmonia Absoluta VI"] = "Absolute Harmony VI",
+            ["Harmonia Absoluta VI: +25% ATK/MAG/DEF/MDEF + 20% Haste permanente + imunidade a Slow/Stop."] = "Absolute Harmony VI: +25% ATK/MAG/DEF/MDEF + 20% permanent Haste + immunity to Slow/Stop.",
+            ["Harmonia de Combate III"] = "Combat Harmony III",
+            ["Harmonia de Combate III: +12% dano em Skillchains e +10% DEF após usar skill."] = "Combat Harmony III: +12% Skillchain damage and +10% DEF after using a skill.",
+            ["Ignora penalidade de velocidade na água."] = "Ignores the speed penalty in water.",
+            ["Imune a Blind e Confuse."] = "Immune to Blind and Confuse.",
+            ["Imune a Doom (Sentença) e Petrify."] = "Immune to Doom (Sentence) and Petrify.",
+            ["Imune a Wall Slam e Queda de Platô; +10% HP Máximo."] = "Immune to Wall Slam and Plateau Fall; +10% Max HP.",
+            ["Imunidade Cósmica VI"] = "Cosmic Immunity VI",
+            ["Imunidade Cósmica VI: Inicia batalha com Protect + Shell + Auto-Reraise + -25% dano sofrido."] = "Cosmic Immunity VI: Starts the battle with Protect + Shell + Auto-Reraise + -25% damage taken.",
+            ["Imunidade total a Slow, Stop e Immobilize + Antigravidade permanente."] = "Full immunity to Slow, Stop and Immobilize + permanent antigravity.",
+            ["Inicia batalha com Protect + Shell + Auto-Reraise + -25% dano sofrido."] = "Starts the battle with Protect + Shell + Auto-Reraise + -25% damage taken.",
+            ["Inicia combate com Protect + Shell e reduz dano crítico recebido em 30%."] = "Starts combat with Protect + Shell and reduces critical damage taken by 30%.",
+            ["Instinto Predador II"] = "Predator Instinct II",
+            ["Instinto Predador II: +12% dano pelas costas e flancos."] = "Predator Instinct II: +12% damage from behind and the flanks.",
+            ["Irradia calor estelar concentrado em cada corte."] = "Radiates concentrated stellar heat with every cut.",
+            ["Lança Lendária de 2 mãos com alcance estendido corpo-a-corpo."] = "Legendary 2-handed lance with extended melee reach.",
+            ["Leve"] = "Light",
+            ["Liga de matéria escura estabilizada que dobra vetores de dano."] = "Stabilized dark-matter alloy that folds damage vectors.",
+            ["Livro de Magia arcana que eleva muito a Inteligência (Poder Mágico) e MP."] = "Arcane spellbook that greatly raises Intelligence (Magic Power) and MP.",
+            ["Luvas Únicas que fundem força física absoluta e maestria etérea."] = "Unique gloves that fuse absolute physical might and aetheric mastery.",
+            ["Lâmina dupla energizada que esmaga escudos."] = "Energized double blade that shatters shields.",
+            ["Lâmina longa de 2 mãos com grande alcance de corte."] = "Long 2-handed blade with a wide cutting reach.",
+            ["Lâmina Real de ANU · +5% Crítico"] = "Royal Blade of ANU · +5% Critical",
+            ["Lâmina soberana alada de ANU empunhada pelo protagonista desde a queda em Khar-Dûn. Canaliza os 7 Fragmentos dos Cristais do Destino."] = "Winged sovereign blade of ANU, wielded by the protagonist since the fall in Khar-Dûn. Channels the 7 Fragments of the Crystals of Destiny.",
+            ["Lâmina Ultra Lendária com cordas de plasma harmônico que vibram no corte."] = "Ultra Legendary blade with harmonic plasma strings that vibrate on the cut.",
+            ["Machado pesado de alto impacto físico e dano crítico brutal."] = "Heavy axe of high physical impact and brutal critical damage.",
+            ["Malha hexagonal de ouro solar e titânio safira."] = "Hexagonal mesh of solar gold and sapphire titanium.",
+            ["Manipulam matéria em nível subatômico a cada golpe."] = "Manipulate matter at the subatomic level with every strike.",
+            ["Mantêm equilíbrio em terreno elevado e quedas."] = "Keep your balance on high ground and during falls.",
+            ["Micro-estabilizadores aumentam agilidade na corrida."] = "Micro-stabilizers increase running agility.",
+            ["Mochila de expedição orbital com capacidade máxima para 150 itens de cura."] = "Orbital expedition pack with maximum capacity for 150 healing items.",
+            ["Mochila expandida com compartimento térmico para 50 itens de cura."] = "Expanded backpack with a thermal compartment for 50 healing items.",
+            ["Muralha de Impacto II"] = "Impact Rampart II",
+            ["Muralha de Impacto II: Reduz dano físico em 9% e resistência a Knockback +15%."] = "Impact Rampart II: Reduces physical damage by 9% and Knockback resistance +15%.",
+            ["Médio"] = "Medium",
+            ["Núcleo luminoso que protege contra morte instantânea."] = "Luminous core that protects against instant death.",
+            ["Núcleo Regenerativo II"] = "Regenerative Core II",
+            ["Núcleo Regenerativo II: Regenera +12 HP por turno e +8% resistência a veneno."] = "Regenerative Core II: Regenerates +12 HP per turn and +8% poison resistance.",
+            ["Onisciência Arcana VI"] = "Arcane Omniscience VI",
+            ["Onisciência Arcana VI: +50% dano mágico, -30% custo de MP e 20% chance de duplo cast grátis."] = "Arcane Omniscience VI: +50% magic damage, -30% MP cost and 20% chance of a free double cast.",
+            ["Otimiza disparo autônomo: +10 ATQ, +12% Crítico e +10% Precisão."] = "Optimizes autonomous fire: +10 ATK, +12% Critical and +10% Accuracy.",
+            ["Par de pistolas ágeis que aumentam muito a velocidade e crítico."] = "Pair of agile pistols that greatly increase speed and critical chance.",
+            ["Par Ultra Lendário de leques negros cortantes com veios de ouro incandescente."] = "Ultra Legendary pair of cutting black fans with veins of incandescent gold.",
+            ["Pequeno amplificador de energia vital (Anel 1 ou 2)."] = "Small vitality amplifier (Ring 1 or 2).",
+            ["Pesado"] = "Heavy",
+            ["Peso da mochila"] = "Bag weight",
+            ["Placas anodizadas com malha dissipadora de plasma."] = "Anodized plates with a plasma-dissipating mesh.",
+            ["Primeiro fragmento da Espada do Destino: obsidiana e ouro com relâmpagos prateados."] = "First fragment of the Sword of Destiny: obsidian and gold with silver lightning.",
+            ["Projeta malha energética que amortece projéteis."] = "Projects an energy mesh that cushions projectiles.",
+            ["Proteção articulada nos joelhos e coxas."] = "Articulated protection for the knees and thighs.",
+            ["Proteção assimétrica de ombro combinando casco espacial e carapaça."] = "Asymmetric shoulder guard combining a space hull and a carapace.",
+            ["Proteção de perna, canela e joelho que facilita escalada."] = "Leg, shin and knee protection that makes climbing easier.",
+            ["Pulsa sincronizado ao batimento do portador (Anel 1 ou 2)."] = "Pulses in sync with the bearer's heartbeat (Ring 1 or 2).",
+            ["Pulso Estabilizador I"] = "Stabilizer Pulse I",
+            ["Pulso Estabilizador I: +5% ganho de TP ao atacar ou defender."] = "Stabilizer Pulse I: +5% TP gain when attacking or defending.",
+            ["Purifica todos os efeitos negativos + Imunidade a Efeitos Negativos por 2 min (2 combates)."] = "Purifies all negative effects + Immunity to Negative Effects for 2 min (2 battles).",
+            ["Quarto fragmento da Espada do Destino: diapasão harmônico com 4 cordas de luz."] = "Fourth fragment of the Sword of Destiny: a harmonic tuning fork with 4 strings of light.",
+            ["Quinto fragmento da Espada do Destino: obelisco de ametista com constelações e 3º Olho."] = "Fifth fragment of the Sword of Destiny: an amethyst obelisk with constellations and the Third Eye.",
+            ["Recupera +11% HP/s por 14s (154% HP) e +3.25% MP/s por 16s (52% Mana)."] = "Restores +11% HP/s for 14s (154% HP) and +3.25% MP/s for 16s (52% Mana).",
+            ["Recupera +14.5% HP/s por 15s (217.5% HP) e +4% MP/s por 16s (64% Mana)."] = "Restores +14.5% HP/s for 15s (217.5% HP) and +4% MP/s for 16s (64% Mana).",
+            ["Recupera +3.5% HP/s por 10s (35% HP) e +1% MP/s por 15s (15% Mana)."] = "Restores +3.5% HP/s for 10s (35% HP) and +1% MP/s for 15s (15% Mana).",
+            ["Recupera +5% HP/s por 10s (50% HP) e +1.5% MP/s por 15s (22.5% Mana)."] = "Restores +5% HP/s for 10s (50% HP) and +1.5% MP/s for 15s (22.5% Mana).",
+            ["Recupera +6.5% HP/s por 12s (78% HP) e +2% MP/s por 15s (30% Mana)."] = "Restores +6.5% HP/s for 12s (78% HP) and +2% MP/s for 15s (30% Mana).",
+            ["Recupera +8.5% HP/s por 12s (102% HP) e +2.5% MP/s por 16s (40% Mana)."] = "Restores +8.5% HP/s for 12s (102% HP) and +2.5% MP/s for 16s (40% Mana).",
+            ["Reduz cooldown de skills em 1 turno e +15% ganho de TP."] = "Reduces skill cooldowns by 1 turn and +15% TP gain.",
+            ["Reduz custo de MP de todas as magias em 25% e concede Visão Verdadeira."] = "Reduces the MP cost of all spells by 25% and grants True Sight.",
+            ["Reduz dano de Plasma em 8%."] = "Reduces Plasma damage by 8%.",
+            ["Reduz dano físico em 9% e resistência a Knockback +15%."] = "Reduces physical damage by 9% and Knockback resistance +15%.",
+            ["Reduz dano físico sofrido em 5% quando HP > 60%."] = "Reduces physical damage taken by 5% while HP > 60%.",
+            ["Reduz DEF do alvo em 15% por 2 turnos."] = "Reduces DEF of the target by 15% for 2 turns.",
+            ["Reduz tempo de Precast de magias em 15%."] = "Reduces spell precast time by 15%.",
+            ["Reduz todo dano recebido em 14% e imunidade a Critical Knockback."] = "Reduces all damage taken by 14% and grants immunity to Critical Knockback.",
+            ["Reflete 15% do dano corpo-a-corpo recebido."] = "Reflects 15% of melee damage taken.",
+            ["Reforçam socos e velocidade de golpe."] = "Reinforce punches and strike speed.",
+            ["Refrata interferências mentais e amplia precisão."] = "Refracts mental interference and heightens accuracy.",
+            ["Refrata luz em golpes ultrarrápidos de 1 mão."] = "Refracts light into ultra-fast 1-handed strikes.",
+            ["Regenera +12 HP por turno e +8% resistência a veneno."] = "Regenerates +12 HP per turn and +8% poison resistance.",
+            ["Regenera +4 HP no fim de cada turno."] = "Regenerates +4 HP at the end of each turn.",
+            ["Regenera 2% HP por turno em combate."] = "Regeneratestes 2% HP per turn in combat.",
+            ["Regenera 5% HP por turno e reflete 20% do dano físico e mágico."] = "Regenerates 5% HP per turn and reflects 20% of physical and magic damage.",
+            ["Reinicia todos os atributos salvos de um herói para o valor base (10), devolvendo 100% dos pontos investidos para redistribuir."] = "Resets all of a hero's saved attributes to the base value (10), refunding 100% of invested points to redistribute.",
+            ["Relíquia cósmica de dano mágico colossal, alcance e crítico arcano."] = "Cosmic relic of colossal magic damage, range and arcane critical.",
+            ["Relíquia soberana herdada do Grande Rei de ANU; armazena e sincroniza as 22 Classes Arcanas."] = "Sovereign relic inherited from the Great King of ANU; stores and synchronizes the 22 Arcane Classes.",
+            ["Relíquia Única da divindade de ANU com 10 penas de cristal ciano."] = "Unique relic of ANU's divinity with 10 cyan crystal feathers.",
+            ["Reserva Vital I"] = "Vital Reserve I",
+            ["Reserva Vital I: Regenera +4 HP no fim de cada turno."] = "Vital Reserve I: Regenerates +4 HP at the end of each turn.",
+            ["Ressonância de Mana III"] = "Mana Resonance III",
+            ["Ressonância de Mana III: +18% dano mágico e recupera 4% MP ao eliminar inimigo."] = "Mana Resonance III: +18% magic damage and recovers 4% MP on defeating an enemy.",
+            ["Restaura 15 MP em combate ou exploração. Estoque raro nas cavernas de Khar-Dûn."] = "Restores 15 MP in combat or exploration. Rare stock in the caverns of Khar-Dûn.",
+            ["Revestimento articulado para braço superior."] = "Articulated plating for the upper arm.",
+            ["Revestimento energético avançado: +180 HP Máx e +16 DEF."] = "Advanced energy plating: +180 Max HP and +16 DEF.",
+            ["Revive aliado caído (50% HP) ou aplica Backup Vital preventivo + 30 HP Máx."] = "Revives a fallen ally (50% HP) or applies preventive Vital Backup + 30 Max HP.",
+            ["Rifle de precisão extrema a longa distância com alto crítico."] = "Extreme long-range precision rifle with high critical chance.",
+            ["Rifle Lendário de longo alcance que dispara feixes energizados."] = "Legendary long-range rifle that fires energized beams.",
+            ["Rouba 25% de CT do alvo a cada golpe e aplica Slow/Stop em críticos."] = "Steals 25% of the target's CT with each hit and applies Slow/Stop on criticals.",
+            ["Ruptura de Realidade V"] = "Reality Rupture V",
+            ["Ruptura de Realidade V: Ataques ignoram 30% DEF + +32% dano crítico (+1.2m Knockback)."] = "Reality Rupture V: Attacks ignore 30% DEF + +32% critical damage (+1.2m Knockback).",
+            ["Segundo fragmento da Espada do Destino: losango solar em astrolábio de ouro."] = "Second fragment of the Sword of Destiny: a solar lozenge in a golden astrolabe.",
+            ["Sexto fragmento da Espada do Destino: bio-cristal esmeralda com a Árvore da Vida dourada."] = "Sixth fragment of the Sword of Destiny: an emerald bio-crystal with the golden Tree of Life.",
+            ["Sincronia de Carga II"] = "Charge Sync II",
+            ["Sincronia de Carga II: +10% ganho de TP e -8% custo de MovePoints."] = "Charge Sync II: +10% TP gain and -8% Move Point cost.",
+            ["Sincroniza o terceiro olho com o fluxo de Éter."] = "Synchronizes the third eye with the flow of Aether.",
+            ["Singularidade Defensiva V"] = "Defensive Singularity V",
+            ["Singularidade Defensiva V: Absorve 20% do dano fatal convertendo em escudo + imune a Petrify/Doom."] = "Defensive Singularity V: Absorbs 20% of fatal damage, converting it into a shield + immune to Petrify/Doom.",
+            ["Sobrecarga Elemental II"] = "Elemental Overload II",
+            ["Sobrecarga Elemental II: +12% dano elemental (Fogo/Gelo/Veneno/Éter)."] = "Elemental Overload II: +12% elemental damage (Fire/Ice/Poison/Aether).",
+            ["Superposição Tática V"] = "Tactical Superposition V",
+            ["Superposição Tática V: +20% todos os atributos efetivos por 3 turnos ao disparar Skillchain."] = "Tactical Superposition V: +20% to all effective attributes for 3 turns when triggering a Skillchain.",
+            ["Sétimo fragmento da Espada do Destino: crescentes gêmeos de Luz Solar e Vazio Violeta."] = "Seventh fragment of the Sword of Destiny: twin crescents of Solar Light and Violet Void.",
+            ["Tecidas com fibras quânticas que amplificam mobilidade e vigor."] = "Woven with quantum fibers that amplify mobility and stamina.",
+            ["Tecido balístico leve para expedições."] = "Light ballistic fabric for expeditions.",
+            ["Terceiro fragmento da Espada do Destino: núcleo atômico rubi-âmbar em giroscópio III/VII."] = "Third fragment of the Sword of Destiny: a ruby-amber atomic core in gyroscope III/VII.",
+            ["Tomo orbital de 1 mão que projeta feitiços de longo alcance."] = "1-handed orbital tome that projects long-range spells.",
+            ["Visor quântico que revela todas as fraquezas elementais."] = "Quantum visor that reveals every elemental weakness.",
+            ["Égide Soberana VI"] = "Sovereign Aegis VI",
+            ["Égide Soberana VI: Converte 25% da DEF em ATK/MAG bônus + cura 6% HP/turno ao grupo."] = "Sovereign Aegis VI: Converts 25% of DEF into bonus ATK/MAG + heals 6% HP/turn to the party.",
+            ["↺  Frente"] = "↺  Front",
+            ["↺ Frente"] = "↺ Front",
+            ["◂  Girar"] = "◂  Rotate",
+            ["◂ Girar"] = "◂ Rotate",
+        };
+
+        /// <summary>Traduz descrição / efeito / chrome de item quando a linha inteira é conhecida ou segue um padrão parametrizado.</summary>
+        private static bool TryTranslateItemFlavor(string line, out string translated)
+        {
+            translated = null;
+            if (string.IsNullOrEmpty(line)) return false;
+            if (ItemFlavorExact.TryGetValue(line, out translated))
+                return true;
+
+            var n = SkillNecklaceDescRx.Match(line);
+            if (n.Success)
+            {
+                string skillPt = n.Groups[3].Value;
+                string skillEn = TranslateKnownFragment(skillPt);
+                string extraPt = n.Groups[4].Value ?? "";
+                string extraEn = extraPt;
+                if (extraPt == " e -15% custo de MP da habilidade.")
+                    extraEn = " and -15% MP cost for the skill.";
+                else if (ItemFlavorExact.TryGetValue(extraPt.TrimStart(' ').TrimEnd('.'), out string ex2))
+                    extraEn = extraPt.StartsWith(" ") ? " " + ex2 : ex2;
+                translated = "[Skill Necklace · Tier " + n.Groups[1].Value + "] Grants +" + n.Groups[2].Value
+                    + "% exclusive potency to [" + skillEn + "]" + extraEn;
+                return true;
+            }
+
+            var p = SkillNecklacePotencyRx.Match(line);
+            if (p.Success)
+            {
+                string skillEn = TranslateKnownFragment(p.Groups[2].Value);
+                string extra = p.Groups[3].Success
+                    ? " and -15% MP cost for the skill"
+                    : "";
+                translated = "+" + p.Groups[1].Value + "% potency to [" + skillEn + "]" + extra;
+                return true;
+            }
+
+            var h = PotionHealRx.Match(line);
+            if (h.Success)
+            {
+                translated = "Restores +" + h.Groups[1].Value + "% HP/s for " + h.Groups[2].Value
+                    + "s (" + h.Groups[3].Value + " HP) and +" + h.Groups[4].Value + "% MP/s for "
+                    + h.Groups[5].Value + "s (" + h.Groups[6].Value + " Mana).";
+                return true;
+            }
+
+            var a = ArmorUniqueDescRx.Match(line);
+            if (a.Success)
+            {
+                string rar = TranslateKnownFragment(a.Groups[2].Value);
+                string weight = TranslateKnownFragment(a.Groups[3].Value);
+                if (weight == a.Groups[3].Value)
+                {
+                    if (weight == "Pesado") weight = "Heavy";
+                    else if (weight == "Médio") weight = "Medium";
+                    else if (weight == "Leve") weight = "Light";
+                }
+                string abName = TranslateKnownFragment(a.Groups[4].Value);
+                string abDesc = TranslateKnownFragment(a.Groups[5].Value);
+                translated = "[Tier " + a.Groups[1].Value + " · " + rar + " · " + weight
+                    + "] Unique Ability — " + abName + ": " + abDesc;
+                return true;
+            }
+
+            var w = SetPieceWrapperRx.Match(line);
+            if (w.Success)
+            {
+                string bonusEn = TranslateKnownFragment(w.Groups[2].Value);
+                translated = "(" + w.Groups[1].Value + "-piece): " + bonusEn;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static string TranslateKnownFragment(string fragment)
+        {
+            if (string.IsNullOrEmpty(fragment)) return fragment;
+            if (Exact.TryGetValue(fragment, out string exact)) return exact;
+            if (ItemFlavorExact.TryGetValue(fragment, out string flavor)) return flavor;
+            if (ItemExact.TryGetValue(fragment, out string item)) return item;
+            return fragment;
+        }
+    }
+}

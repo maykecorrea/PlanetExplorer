@@ -2018,12 +2018,16 @@ namespace PlanetDiscover.Core
                 return exactLine;
             if (TryTranslateCatalogName(line, out string catalogLine))
                 return catalogLine;
+            if (TryTranslateItemFlavor(line, out string flavorLine))
+                return flavorLine;
 
             string trimmed = line.Trim();
             if (trimmed.Length != line.Length && Exact.TryGetValue(trimmed, out string exactTrim))
                 return line.Replace(trimmed, exactTrim);
             if (trimmed.Length != line.Length && TryTranslateCatalogName(trimmed, out string catalogTrim))
                 return line.Replace(trimmed, catalogTrim);
+            if (trimmed.Length != line.Length && TryTranslateItemFlavor(trimmed, out string flavorTrim))
+                return line.Replace(trimmed, flavorTrim);
 
             // Se a linha já parece 100% numérica/código/chave curta sem letras PT, pula rápido
             if (!LooksPotentiallyPortuguese(line))
