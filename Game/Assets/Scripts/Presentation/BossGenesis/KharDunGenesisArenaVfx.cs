@@ -6,9 +6,14 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// VFX de arena da Gênese (procedural, URP): telegraph de linha/leque das Raízes Sísmicas no chão, erupção de raízes
-    /// brancas/douradas, gaiola de raízes em quem está Enraizado, Nódulos Vitais (flor de cristal + elo de cura com o
-    /// Boss), Poças Luminosas e a onda da skill Raízes da Gênese. Lê o estado do <see cref="CrabGenesisMechanics"/>.
+    /// VFX de arena da Gênese (procedural, URP) — 2ª passada visual:
+    /// · telegraph das Raízes Sísmicas = decal em malha colado ao relevo (área esmeralda + borda viva + rachaduras que
+    ///   avançam até o instante do impacto);
+    /// · erupção = raízes em spline (casca + veias esmeralda) que CRESCEM em ~0,25 s e RECUAM (shader _Grow, sem "pop"),
+    ///   lascas de rocha + poeira em cada raiz, rachadura no chão ao longo da linha/leque e tremor de câmera;
+    /// · gaiola em quem está Enraizado (raízes crescem/recuam), Nódulos Vitais (bulbo de cristal + pétalas de raiz +
+    ///   esporos suaves + elo de cura), Poças Luminosas (decal com cáusticas) e a onda da skill Raízes da Gênese.
+    /// Materiais compartilhados + MaterialPropertyBlock (GPU instancing) — nenhum material novo por raiz.
     /// </summary>
     public sealed class KharDunGenesisArenaVfx : MonoBehaviour
     {
@@ -16,24 +21,35 @@ namespace PlanetDiscover.Presentation
         public Func<string, Vector3?> UnitPosition;
         public Func<Vector3> BossCorePosition;
 
+        /// <summary>Gancho de tremor de câmera (amplitude, duração). Padrão: CombatCameraFeel.TriggerShake.</summary>
+        public static Action<float, float> CameraShake = (a, d) => CombatCameraFeel.TriggerShake(a, d);
+
+        private const float GrowSeconds = 0.25f;
+        private const float RecedeSeconds = 0.32f;
+
         private CrabGenesisMechanics _g;
-        private Mesh _spikeMesh, _cageMesh, _stripMesh, _fanMesh, _discMesh, _budMesh, _stalkMesh, _petalRootMesh;
-        private Material _gold, _white, _teleFill, _teleEdge, _poolMat, _budMat, _nodeRootMat;
-        private GameObject _tele, _teleProgress;
-        private MeshFilter _teleMf, _teleProgMf;
-        private GenesisRootShape _teleShape = (GenesisRootShape)(-1);
+        private Mesh[] _rootVariants;
+        private Mesh _cageMesh, _budMesh, _nodeRootsMesh;
+        private Material _nodeCrystalMat;
+        private ParticleSystem _debris, _dust, _sparks;
 
-        private sealed class Spike { public Transform T; public float Age, Life, Delay, Height; public bool White; }
-        private readonly List<Spike> _spikes = new List<Spike>();
-        private readonly Stack<Transform> _spikePoolGold = new Stack<Transform>();
-        private readonly Stack<Transform> _spikePoolWhite = new Stack<Transform>();
+        private GameObject _tele;
+        private Renderer _teleR;
+        private string _teleKey;
 
-        private sealed class Cage { public Transform T; public string UnitId; public float Remaining, Total; public float Fade; public Vector3 FixedPos; public bool Fixed; }
+        private sealed class RootFx { public Transform T; public Renderer R; public float Age, Life, Delay; public bool Started; public int Variant; public float Dust; }
+        private readonly List<RootFx> _roots = new List<RootFx>();
+        private readonly List<Stack<RootFx>> _rootPool = new List<Stack<RootFx>>();
+
+        private sealed class CrackFx { public GameObject Go; public Renderer R; public float Age, Life; }
+        private readonly List<CrackFx> _cracks = new List<CrackFx>();
+
+        private sealed class Cage { public Transform T; public Renderer R; public string UnitId; public float Remaining, Total, Grow; public Vector3 FixedPos; public bool Fixed, Breaking; }
         private readonly Dictionary<string, Cage> _cages = new Dictionary<string, Cage>();
 
-        private sealed class NodeFx { public Transform T; public Transform Bud; public LineRenderer Link; public ParticleSystem Spores; public bool Alive = true; public float Hit; }
+        private sealed class NodeFx { public Transform T; public Transform Bud; public Renderer Roots; public LineRenderer Link; public ParticleSystem Spores, Sparks; public bool Alive = true; public float Hit, Grow; }
         private readonly Dictionary<int, NodeFx> _nodes = new Dictionary<int, NodeFx>();
-        private sealed class PoolFx { public Transform T; public Material Mat; public ParticleSystem Motes; public GenesisSporePool Src; }
+        private sealed class PoolFx { public GameObject Go, Holder; public Renderer R; public ParticleSystem Motes; public GenesisSporePool Src; public float Fade; }
         private readonly List<PoolFx> _pools = new List<PoolFx>();
         private float _time;
 
@@ -50,128 +66,147 @@ namespace PlanetDiscover.Presentation
 
         private float Y(float x, float z) => GroundY != null ? GroundY(x, z) : 0f;
 
+        /// <summary>Altura da SUPERFÍCIE visível (raycast no piso 3D, fallback na grade) — decals e raízes colam no relevo real
+        /// em vez dos degraus da grade lógica.</summary>
+        private float SurfaceY(float x, float z)
+        {
+            float gy = Y(x, z);
+            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(x, gy, z), gy, null, null, 1.2f);
+        }
+        private Func<float, float, float> _surf;
+        private Func<float, float, float> Surf => _surf ?? (_surf = SurfaceY);
+
         private void BuildShared()
         {
-            _gold = GenesisVfxKit.NewRootMaterial(true);
-            _white = GenesisVfxKit.NewRootMaterial(false);
-            // Ouro saturado (sem estourar para branco no ACES/Bloom) e raiz branca com brilho esmeralda.
-            GenesisVfxKit.SetEmission(_gold, GenesisVfxKit.Hdr(GenesisVfxKit.Gold, 0.85f));
-            GenesisVfxKit.SetEmission(_white, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 0.55f));
-            _teleFill = GenesisVfxKit.NewAdditiveTint(new Color(0.1f, 0.9f, 0.45f, 0.35f));
-            _teleEdge = GenesisVfxKit.NewAdditiveTint(new Color(0.3f, 1f, 0.6f, 0.8f));
-            _poolMat = GenesisVfxKit.NewAdditiveTint(new Color(0.35f, 1f, 0.55f, 0.6f));
-            _budMat = GenesisVfxKit.NewCrystalMaterial();
-            GenesisVfxKit.SetTint(_budMat, new Color(0.28f, 1f, 0.6f, 0.7f));
-            _nodeRootMat = GenesisVfxKit.NewRootMaterial(true);
+            _rootVariants = new Mesh[6];
+            for (int i = 0; i < _rootVariants.Length; i++) { _rootVariants[i] = GenesisVfxKit.EruptionRootMesh(i); _rootPool.Add(new Stack<RootFx>()); }
+            _cageMesh = GenesisVfxKit.CageMesh();
+            _budMesh = GenesisVfxKit.CrystalClusterDense(0.42f, 1.25f, 12, 77, "GenesisNodeBud");
+            _nodeRootsMesh = BuildNodeRootsMesh();
+            _nodeCrystalMat = GenesisVfxKit.NewCrystalMaterial();
+            _nodeCrystalMat.SetVector(GenesisVfxKit.InnerCenterId, new Vector3(0f, 0.45f, 0f));
+            _nodeCrystalMat.SetFloat(GenesisVfxKit.InnerRadiusId, 0.22f);
+            _nodeCrystalMat.SetFloat(GenesisVfxKit.GlowId, 0.8f);
+            _nodeCrystalMat.SetColor(GenesisVfxKit.InnerColorId, GenesisVfxKit.Hdr(new Color(0.5f, 1f, 0.5f), 1.2f));
 
-            // espinho de raiz: tubo curvo afinando (≈1 m), escalado por instância
-            var l = new List<List<Vector3>>(); var r = new List<float>();
-            var line = new List<Vector3>();
-            for (int i = 0; i <= 8; i++) { float u = i / 8f; line.Add(new Vector3(Mathf.Sin(u * 2.2f) * 0.18f, u, Mathf.Sin(u * 3.1f) * 0.06f)); }
-            l.Add(line); r.Add(0.09f);
-            var side = new List<Vector3>();
-            for (int i = 0; i <= 6; i++) { float u = i / 6f; side.Add(new Vector3(0.05f + u * 0.25f, 0.35f + u * 0.4f, -u * 0.08f)); }
-            l.Add(side); r.Add(0.035f);
-            _spikeMesh = GenesisVfxKit.TubesMesh("GenesisRootSpike", l, r, 0.08f, 6);
+            _debris = GenesisVfxKit.DebrisSystem(transform);
+            _dust = GenesisVfxKit.DustSystem(transform);
+            _sparks = GenesisVfxKit.Motes(transform, "GenesisSparks", GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 3f), 0f, 0.07f, 3.5f, 0.7f, 0.1f, 400);
+            var sm = _sparks.main; sm.gravityModifier = 0.6f;
 
-            // gaiola: 6 raízes espiralando um cilindro (r 0,55 m, h 1,7 m)
-            var cl = new List<List<Vector3>>(); var cr = new List<float>();
+
+        }
+
+        /// <summary>Flor do nódulo: 6 pétalas de raiz curvando para fora/cima + 5 raízes de ancoragem pelo chão.</summary>
+        private static Mesh BuildNodeRootsMesh()
+        {
+            var mb = new GenesisVfxKit.MeshBuilder();
             for (int k = 0; k < 6; k++)
             {
-                var c = new List<Vector3>();
-                float ph = k / 6f * Mathf.PI * 2f;
-                for (int i = 0; i <= 12; i++)
-                {
-                    float u = i / 12f; float a = ph + u * 2.4f; float rad = Mathf.Lerp(0.62f, 0.32f, u);
-                    c.Add(new Vector3(Mathf.Cos(a) * rad, u * 1.7f, Mathf.Sin(a) * rad));
-                }
-                cl.Add(c); cr.Add(0.06f);
+                float a = k / 6f * Mathf.PI * 2f;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                var c = new List<Vector3> { d * 0.12f + Vector3.up * 0.05f, d * 0.45f + Vector3.up * 0.32f, d * 0.78f + Vector3.up * 0.85f, d * 0.7f + Vector3.up * 1.25f, d * 0.45f + Vector3.up * 1.42f };
+                GenesisVfxKit.AddRoot(mb, c, 0.085f, 0.012f, k % 2 == 0 ? 0.9f : 0.1f, 1f, k * 0.37f, 7, 0.9f);
             }
-            _cageMesh = GenesisVfxKit.TubesMesh("GenesisRootCage", cl, cr, 0.2f, 5);
-
-            _discMesh = GenesisVfxKit.GroundDisc(1f);
-            _budMesh = GenesisVfxKit.CrystalCluster(0.32f, 1.25f, 5, 77);
-            var sl = new List<List<Vector3>>(); var sr = new List<float>();
-            var stalk = new List<Vector3>(); for (int i = 0; i <= 6; i++) { float u = i / 6f; stalk.Add(new Vector3(Mathf.Sin(u * 3f) * 0.1f, u * 0.9f, 0f)); }
-            sl.Add(stalk); sr.Add(0.12f);
-            _stalkMesh = GenesisVfxKit.TubesMesh("GenesisNodeStalk", sl, sr, 0.5f, 6);
-            var pl = new List<List<Vector3>>(); var pr = new List<float>();
-            for (int k = 0; k < 7; k++)
+            for (int k = 0; k < 5; k++)
             {
-                var p = new List<Vector3>(); float a = k / 7f * Mathf.PI * 2f;
-                for (int i = 0; i <= 6; i++) { float u = i / 6f; p.Add(new Vector3(Mathf.Cos(a) * u * 1.6f, 0.08f + Mathf.Sin(u * Mathf.PI) * 0.18f, Mathf.Sin(a) * u * 1.6f)); }
-                pl.Add(p); pr.Add(0.07f);
+                float a = (k / 5f + 0.1f) * Mathf.PI * 2f;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                var side = new Vector3(-d.z, 0f, d.x);
+                var c = new List<Vector3> { d * 0.2f + Vector3.up * 0.08f, d * 0.8f + side * 0.15f + Vector3.up * 0.06f, d * 1.5f - side * 0.1f + Vector3.up * 0.02f, d * 2.2f + side * 0.2f - Vector3.up * 0.04f };
+                GenesisVfxKit.AddRoot(mb, c, 0.1f, 0.01f, k % 2 == 0 ? 0.15f : 0.85f, 1f, 3f + k, 7, 1.2f);
             }
-            _petalRootMesh = GenesisVfxKit.TubesMesh("GenesisNodeRoots", pl, pr, 0.15f, 5);
-
-            _tele = GenesisVfxKit.MeshObject("RootTelegraph", transform, null, _teleFill);
-            _teleMf = _tele.GetComponent<MeshFilter>();
-            _teleProgress = GenesisVfxKit.MeshObject("RootTelegraphProgress", _tele.transform, null, _teleEdge);
-            _teleProgMf = _teleProgress.GetComponent<MeshFilter>();
-            _tele.SetActive(false);
+            return mb.Build("GenesisNodeRoots");
         }
 
         // ===================== API de eventos =====================
 
-        /// <summary>Erupção ao longo da forma resolvida (linha ou leque) — raízes brancas e douradas.</summary>
+        /// <summary>Erupção ao longo da forma resolvida (linha ou leque).</summary>
         public void EruptStrike(GenesisRootStrike s)
         {
-            var o = new Vector3(s.OriginX, 0f, s.OriginZ);
+            var o = new Vector3(s.OriginX, SurfaceY(s.OriginX, s.OriginZ), s.OriginZ);
             var d = new Vector3(s.DirX, 0f, s.DirZ).normalized;
-            var rng = new System.Random(s.GetHashCode() ^ (int)(Time.time * 1000));
+            var rng = new System.Random(s.GetHashCode() ^ (int)(_time * 1000));
             if (s.Shape == GenesisRootShape.Line)
             {
                 var side = Vector3.Cross(Vector3.up, d);
-                for (float t = 1.2f; t <= CrabGenesisTuning.RootLineLength; t += 0.9f)
+                for (float t = 1.2f; t <= CrabGenesisTuning.RootLineLength; t += 0.85f)
                     for (int k = 0; k < 2; k++)
                     {
-                        float off = ((float)rng.NextDouble() * 2f - 1f) * CrabGenesisTuning.RootLineHalfWidth * 0.85f;
-                        AddSpike(o + d * t + side * off, t / CrabGenesisTuning.RootLineLength * 0.35f, 1.4f + (float)rng.NextDouble() * 1.2f, rng.NextDouble() < 0.4, rng);
+                        float off = ((float)rng.NextDouble() * 2f - 1f) * CrabGenesisTuning.RootLineHalfWidth * 0.8f;
+                        AddRoot(o + d * t + side * off, d, t / CrabGenesisTuning.RootLineLength * 0.35f, 1.3f + (float)rng.NextDouble() * 1.3f, rng);
                     }
+                AddCrack(0, o, d, CrabGenesisTuning.RootLineLength, CrabGenesisTuning.RootLineHalfWidth * 1.25f, 3.2f);
             }
             else
             {
-                for (float rr = 1.4f; rr <= CrabGenesisTuning.RootConeRadius; rr += 1.0f)
+                for (float rr = 1.4f; rr <= CrabGenesisTuning.RootConeRadius; rr += 0.95f)
                 {
-                    int n = Mathf.Max(2, Mathf.RoundToInt(rr * 0.9f));
+                    int n = Mathf.Max(2, Mathf.RoundToInt(rr * 0.95f));
                     for (int k = 0; k < n; k++)
                     {
                         float a = Mathf.Lerp(-CrabGenesisTuning.RootConeHalfAngleDeg, CrabGenesisTuning.RootConeHalfAngleDeg, (k + (float)rng.NextDouble() * 0.8f) / n);
-                        var p = o + Quaternion.Euler(0f, a, 0f) * d * rr;
-                        AddSpike(p, rr / CrabGenesisTuning.RootConeRadius * 0.3f, 1.2f + (float)rng.NextDouble() * 1.1f, rng.NextDouble() < 0.4, rng);
+                        var dir = Quaternion.Euler(0f, a, 0f) * d;
+                        AddRoot(o + dir * rr, dir, rr / CrabGenesisTuning.RootConeRadius * 0.3f, 1.15f + (float)rng.NextDouble() * 1.2f, rng);
                     }
                 }
+                AddCrack(1, o, d, CrabGenesisTuning.RootConeRadius, CrabGenesisTuning.RootConeHalfAngleDeg, 3.2f);
             }
+            CameraShake?.Invoke(0.38f, 0.42f);
         }
 
         /// <summary>Onda da skill: leque de raízes saindo da espada cravada (8 m / 28°).</summary>
         public void SkillWave(Vector3 origin, Vector3 dir)
         {
             dir.y = 0f; dir.Normalize();
-            var rng = new System.Random((int)(Time.time * 977));
-            for (float rr = 0.9f; rr <= GenesisRootsSkill.RangeMeters; rr += 0.7f)
+            var rng = new System.Random((int)(_time * 977) + 13);
+            for (float rr = 0.9f; rr <= GenesisRootsSkill.RangeMeters; rr += 0.65f)
             {
-                int n = Mathf.Max(2, Mathf.RoundToInt(rr * 0.8f));
+                int n = Mathf.Max(2, Mathf.RoundToInt(rr * 0.85f));
                 for (int k = 0; k < n; k++)
                 {
                     float a = Mathf.Lerp(-GenesisRootsSkill.HalfAngleDeg, GenesisRootsSkill.HalfAngleDeg, (k + (float)rng.NextDouble() * 0.8f) / n);
-                    var p = origin + Quaternion.Euler(0f, a, 0f) * dir * rr;
-                    AddSpike(p, rr / GenesisRootsSkill.RangeMeters * GenesisRootsSkill.ImpactSeconds, 0.8f + (float)rng.NextDouble() * 0.9f, rng.NextDouble() < 0.45, rng, 1.6f);
+                    var d = Quaternion.Euler(0f, a, 0f) * dir;
+                    AddRoot(origin + d * rr, d, rr / GenesisRootsSkill.RangeMeters * GenesisRootsSkill.ImpactSeconds, 0.75f + (float)rng.NextDouble() * 0.85f, rng, 1.5f);
                 }
             }
-            SkillWorldVfx.GroundShockwave(new Vector3(origin.x, Y(origin.x, origin.z) + 0.06f, origin.z), 2.2f, GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 0.6f);
+            var o = new Vector3(origin.x, SurfaceY(origin.x, origin.z), origin.z);
+            AddCrack(1, o, dir, GenesisRootsSkill.RangeMeters, GenesisRootsSkill.HalfAngleDeg, 2.4f);
+            SkillWorldVfx.GroundShockwave(o + Vector3.up * 0.06f, 2.2f, GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 0.6f);
             SkillWorldVfx.CastFlash(origin + Vector3.up * 0.6f, GenesisVfxKit.Gold, 1.2f);
+            GenesisVfxKit.EmitBurst(_dust, o, 6, new Color(0.42f, 0.36f, 0.3f, 0.55f), 0.5f, 0.2f);
+            CameraShake?.Invoke(0.22f, 0.28f);
         }
 
-        private void AddSpike(Vector3 pos, float delay, float height, bool white, System.Random rng, float life = 1.5f)
+        private void AddRoot(Vector3 pos, Vector3 outward, float delay, float height, System.Random rng, float life = 1.6f)
         {
-            var pool = white ? _spikePoolWhite : _spikePoolGold;
-            Transform t = pool.Count > 0 ? pool.Pop() : GenesisVfxKit.MeshObject(white ? "RootSpikeW" : "RootSpikeG", transform, _spikeMesh, white ? _white : _gold).transform;
-            t.gameObject.SetActive(true);
-            t.position = new Vector3(pos.x, Y(pos.x, pos.z) - 0.1f, pos.z);
-            t.rotation = Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 30f, (float)rng.NextDouble() * 360f, ((float)rng.NextDouble() - 0.5f) * 30f);
-            t.localScale = Vector3.zero;
-            _spikes.Add(new Spike { T = t, Delay = delay, Life = life, Height = height, White = white });
+            int v = rng.Next(_rootVariants.Length);
+            var pool = _rootPool[v];
+            RootFx r;
+            if (pool.Count > 0) r = pool.Pop();
+            else
+            {
+                var go = GenesisVfxKit.MeshObject("GenesisRoot_" + v, transform, _rootVariants[v], GenesisVfxKit.RootMaterial(), true);
+                r = new RootFx { T = go.transform, R = go.GetComponent<Renderer>(), Variant = v };
+            }
+            r.T.gameObject.SetActive(true);
+            r.T.position = new Vector3(pos.x, SurfaceY(pos.x, pos.z), pos.z);
+            // arco inclina para fora da linha/leque, com variação
+            float yaw = Mathf.Atan2(outward.x, outward.z) * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 110f;
+            r.T.rotation = Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 16f, yaw, ((float)rng.NextDouble() - 0.5f) * 16f);
+            float w = 0.85f + 0.35f * (float)rng.NextDouble();
+            r.T.localScale = new Vector3(w * height * 0.75f, height, w * height * 0.75f);
+            r.Age = 0f; r.Delay = delay; r.Life = life; r.Started = false;
+            GenesisVfxKit.SetRootState(r.R, 0f, 1f);
+            _roots.Add(r);
+        }
+
+        private void AddCrack(int shape, Vector3 o, Vector3 d, float lenOrRadius, float halfWidthOrAngle, float life)
+        {
+            var go = GenesisVfxKit.GroundEffect("GenesisGroundCrack", transform, 0, shape, o, d, lenOrRadius, halfWidthOrAngle, Surf);
+            var c = new CrackFx { Go = go, R = go.GetComponent<Renderer>(), Life = life };
+            GenesisVfxKit.SetGroundState(c.R, 0f, 1f);
+            _cracks.Add(c);
         }
 
         /// <summary>Gaiola de raízes numa unidade (Enraizada). fixedPos = inimigo comum preso pela skill.</summary>
@@ -180,45 +215,59 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(unitId)) return;
             if (!_cages.TryGetValue(unitId, out var c))
             {
-                c = new Cage { UnitId = unitId, T = GenesisVfxKit.MeshObject("RootCage_" + unitId, transform, _cageMesh, _white).transform };
-                var gold = GenesisVfxKit.MeshObject("RootCageGold", c.T, _cageMesh, _gold).transform;
-                gold.localRotation = Quaternion.Euler(0f, 30f, 0f); gold.localScale = new Vector3(0.82f, 0.9f, 0.82f);
+                var go = GenesisVfxKit.MeshObject("RootCage_" + unitId, transform, _cageMesh, GenesisVfxKit.RootMaterial(), true);
+                c = new Cage { UnitId = unitId, T = go.transform, R = go.GetComponent<Renderer>() };
                 _cages[unitId] = c;
             }
+            bool wasActive = c.T.gameObject.activeSelf && c.Remaining > 0f;
             c.T.gameObject.SetActive(true);
             c.Remaining = c.Total = Mathf.Max(0.2f, seconds);
             c.Fixed = fixedPos.HasValue; c.FixedPos = fixedPos ?? Vector3.zero;
-            c.Fade = 0f;
+            c.Breaking = false;
+            if (!wasActive)
+            {
+                c.Grow = 0f;
+                Vector3 p = c.Fixed ? c.FixedPos : (UnitPosition?.Invoke(unitId) ?? c.T.position);
+                p.y = SurfaceY(p.x, p.z);
+                c.T.position = p;
+                GenesisVfxKit.EmitBurst(_debris, p, 8, new Color(0.32f, 0.27f, 0.23f), 0.7f, 0.6f, 0.6f);
+                GenesisVfxKit.EmitBurst(_dust, p, 3, new Color(0.42f, 0.36f, 0.3f, 0.5f), 0.6f, 0.1f, 0.5f);
+            }
         }
 
-        /// <summary>Raízes cortadas: a gaiola estoura em lascas.</summary>
+        /// <summary>Raízes cortadas: a gaiola estoura em lascas e recua rápido.</summary>
         public void BreakCage(string unitId)
         {
             if (!_cages.TryGetValue(unitId, out var c) || !c.T.gameObject.activeSelf) return;
-            SkillWorldVfx.Impact(c.T.position + Vector3.up * 0.8f, c.T.position.y, GenesisVfxKit.Gold, GenesisVfxKit.Emerald, 0.8f, 1.2f, 0.8f);
-            c.Remaining = 0f;
+            Vector3 p = c.T.position + Vector3.up * 0.9f;
+            GenesisVfxKit.EmitBurst(_debris, p, 10, new Color(0.75f, 0.62f, 0.4f), 0.5f, 0.4f, 0.8f);
+            GenesisVfxKit.EmitBurst(_sparks, p, 24, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 3f), 0.4f, 0.5f);
+            SkillWorldVfx.Impact(p, c.T.position.y, GenesisVfxKit.Gold, GenesisVfxKit.Emerald, 0.7f, 1.1f, 0.7f);
+            c.Remaining = 0f; c.Breaking = true;
         }
 
         public bool HasCage(string unitId) => _cages.TryGetValue(unitId, out var c) && c.T.gameObject.activeSelf && c.Remaining > 0f;
 
-        /// <summary>Transform do nódulo (cria a flor de cristal na hora) — vira o T do inimigo clicável.</summary>
         public Transform EnsureNodeTransform(GenesisVitalNode n)
         {
             if (!_nodes.TryGetValue(n.Index, out var fx)) { fx = BuildNode(n); _nodes[n.Index] = fx; }
             return fx.T;
         }
 
-        /// <summary>Rewind / Boss novo: some com nódulos, gaiolas, poças e telegraph.</summary>
+        /// <summary>Rewind / Boss novo: some com nódulos, gaiolas, poças, rachaduras e telegraph.</summary>
         public void ResetState()
         {
             foreach (var n in _nodes.Values) if (n.T != null) Kill(n.T.gameObject);
             _nodes.Clear();
-            foreach (var p in _pools) { if (p.T != null) Kill(p.T.gameObject); Kill(p.Mat); }
+            foreach (var p in _pools) { GenesisVfxKit.DestroyGroundEffect(p.Go); Kill(p.Holder); }
             _pools.Clear();
-            foreach (var c in _cages.Values) { c.Remaining = 0f; c.Fade = 0f; if (c.T != null) c.T.gameObject.SetActive(false); }
-            foreach (var sp in _spikes) { sp.T.gameObject.SetActive(false); (sp.White ? _spikePoolWhite : _spikePoolGold).Push(sp.T); }
-            _spikes.Clear();
-            if (_tele != null) _tele.SetActive(false);
+            foreach (var c in _cages.Values) { c.Remaining = 0f; c.Grow = 0f; if (c.T != null) c.T.gameObject.SetActive(false); }
+            foreach (var r in _roots) { r.T.gameObject.SetActive(false); _rootPool[r.Variant].Push(r); }
+            _roots.Clear();
+            foreach (var c in _cracks) GenesisVfxKit.DestroyGroundEffect(c.Go);
+            _cracks.Clear();
+            GenesisVfxKit.DestroyGroundEffect(_tele); _tele = null;
+            _teleKey = null;
         }
 
         public void NodeHit(int index) { if (_nodes.TryGetValue(index, out var n)) n.Hit = 0.25f; }
@@ -232,57 +281,76 @@ namespace PlanetDiscover.Presentation
         public void Tick(float dt)
         {
             _time += dt;
+            TickRoots(dt);
+            TickCracks(dt);
             if (_g == null) return;
             TickTelegraph();
-            TickSpikes(dt);
             TickCages(dt);
             TickNodes(dt);
-            TickPools();
+            TickPools(dt);
         }
 
         private void TickTelegraph()
         {
             var s = _g.RootStrike;
-            if (!s.IsTelegraphing) { if (_tele.activeSelf) _tele.SetActive(false); return; }
-            if (_teleShape != s.Shape)
+            if (!s.IsTelegraphing) { if (_tele != null) { GenesisVfxKit.DestroyGroundEffect(_tele); _tele = null; } _teleKey = null; return; }
+            string key = $"{(int)s.Shape}:{s.OriginX:F1}:{s.OriginZ:F1}:{s.DirX:F2}:{s.DirZ:F2}";
+            if (key != _teleKey)
             {
-                _teleShape = s.Shape;
-                _teleMf.sharedMesh = s.Shape == GenesisRootShape.Line
-                    ? GenesisVfxKit.GroundStrip(CrabGenesisTuning.RootLineLength, CrabGenesisTuning.RootLineHalfWidth)
-                    : GenesisVfxKit.GroundFan(CrabGenesisTuning.RootConeRadius, CrabGenesisTuning.RootConeHalfAngleDeg);
-                _teleProgMf.sharedMesh = _teleMf.sharedMesh;
+                _teleKey = key;
+                var o = new Vector3(s.OriginX, SurfaceY(s.OriginX, s.OriginZ), s.OriginZ);
+                var d = new Vector3(s.DirX, 0f, s.DirZ);
+                GenesisVfxKit.DestroyGroundEffect(_tele);
+                _tele = s.Shape == GenesisRootShape.Line
+                    ? GenesisVfxKit.GroundEffect("RootTelegraph", transform, 2, 0, o, d, CrabGenesisTuning.RootLineLength, CrabGenesisTuning.RootLineHalfWidth, Surf)
+                    : GenesisVfxKit.GroundEffect("RootTelegraph", transform, 2, 1, o, d, CrabGenesisTuning.RootConeRadius, CrabGenesisTuning.RootConeHalfAngleDeg, Surf);
+                _teleR = _tele.GetComponent<Renderer>();
             }
-            if (!_tele.activeSelf) _tele.SetActive(true);
-            float y = Y(s.OriginX, s.OriginZ) + 0.08f;
-            _tele.transform.position = new Vector3(s.OriginX, y, s.OriginZ);
-            _tele.transform.rotation = Quaternion.LookRotation(new Vector3(s.DirX, 0f, s.DirZ), Vector3.up);
             float p = s.TelegraphProgress01;
-            float flick = 0.75f + 0.25f * Mathf.Sin(_time * 22f);
-            GenesisVfxKit.SetTint(_teleFill, new Color(0.08f, 0.85f, 0.42f, (0.22f + 0.25f * p) * flick));
-            // frente de progresso: o preenchimento cresce da origem até a ponta = momento do impacto
-            _teleProgress.transform.localPosition = new Vector3(0f, 0.01f, 0f);
-            _teleProgress.transform.localScale = new Vector3(s.Shape == GenesisRootShape.Line ? 1f : p, 1f, p);
-            GenesisVfxKit.SetTint(_teleEdge, new Color(0.35f, 1f, 0.55f, 0.45f + 0.45f * p));
+            GenesisVfxKit.SetGroundState(_teleR, Mathf.Clamp01(p * 6f), p);
         }
 
-        private void TickSpikes(float dt)
+        private void TickRoots(float dt)
         {
-            for (int i = _spikes.Count - 1; i >= 0; i--)
+            for (int i = _roots.Count - 1; i >= 0; i--)
             {
-                var s = _spikes[i];
-                s.Age += dt;
-                float t = s.Age - s.Delay;
-                if (t < 0f) { s.T.localScale = Vector3.zero; continue; }
-                float rise = Mathf.Clamp01(t / 0.16f);
-                float sink = Mathf.Clamp01((t - s.Life) / 0.45f);
-                float k = Mathf.SmoothStep(0f, 1f, rise) * (1f - sink);
-                s.T.localScale = new Vector3(1f, s.Height, 1f) * Mathf.Max(0.0001f, k) * (0.85f + 0.15f * Mathf.Sin(t * 30f) * (1f - rise));
-                if (sink >= 1f)
+                var r = _roots[i];
+                r.Age += dt;
+                float t = r.Age - r.Delay;
+                if (t < 0f) { GenesisVfxKit.SetRootState(r.R, 0f, 1f); continue; }
+                if (!r.Started)
                 {
-                    s.T.gameObject.SetActive(false);
-                    (s.White ? _spikePoolWhite : _spikePoolGold).Push(s.T);
-                    _spikes.RemoveAt(i);
+                    r.Started = true;
+                    Vector3 p = r.T.position;
+                    float k = r.T.localScale.y;
+                    GenesisVfxKit.EmitBurst(_debris, p, 3 + Mathf.RoundToInt(2f * k), new Color(0.3f, 0.26f, 0.22f), 0.25f, 0.9f, 0.75f + 0.2f * k);
+                    GenesisVfxKit.EmitBurst(_dust, p, 1 + (k > 1.6f ? 1 : 0), new Color(0.4f, 0.34f, 0.28f, 0.5f), 0.3f, 0.15f, 0.6f);
+                    GenesisVfxKit.EmitBurst(_sparks, p + Vector3.up * 0.2f, 4, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 2.5f), 0.2f, 1f, 0.6f);
                 }
+                // cresce (ease-out, ~0,25 s) → segura → recua (0,32 s) — sem estalo de escala
+                float grow = t < GrowSeconds ? 1f - Mathf.Pow(1f - t / GrowSeconds, 3f) : 1f;
+                float rec = Mathf.Clamp01((t - r.Life) / RecedeSeconds);
+                grow *= 1f - rec * rec * (3f - 2f * rec);
+                float pulse = Mathf.Clamp01(1.2f - t * 2.2f) + 0.25f;
+                GenesisVfxKit.SetRootState(r.R, grow, pulse);
+                if (rec >= 1f)
+                {
+                    r.T.gameObject.SetActive(false);
+                    _rootPool[r.Variant].Push(r);
+                    _roots.RemoveAt(i);
+                }
+            }
+        }
+
+        private void TickCracks(float dt)
+        {
+            for (int i = _cracks.Count - 1; i >= 0; i--)
+            {
+                var c = _cracks[i];
+                c.Age += dt;
+                float fade = Mathf.Clamp01(c.Age / 0.12f) * (1f - Mathf.Clamp01((c.Age - c.Life + 1f) / 1f));
+                GenesisVfxKit.SetGroundState(c.R, fade, 1f);
+                if (c.Age >= c.Life) { GenesisVfxKit.DestroyGroundEffect(c.Go); _cracks.RemoveAt(i); }
             }
         }
 
@@ -291,22 +359,22 @@ namespace PlanetDiscover.Presentation
             foreach (var c in _cages.Values)
             {
                 if (!c.T.gameObject.activeSelf) continue;
-                // gaiola da Gênese acompanha o estado real (corte/expiração)
-                if (!c.Fixed && _g != null)
+                if (!c.Fixed && _g != null && !c.Breaking)
                 {
                     float rem = _g.RootRemaining(c.UnitId);
-                    if (rem <= 0f) c.Remaining = Mathf.Min(c.Remaining, 0f); else c.Remaining = rem;
+                    c.Remaining = rem > 0f ? rem : Mathf.Min(c.Remaining, 0f);
                 }
-                else c.Remaining -= dt;
+                else if (c.Remaining > 0f) c.Remaining -= dt;
                 Vector3 p = c.Fixed ? c.FixedPos : (UnitPosition?.Invoke(c.UnitId) ?? c.T.position);
-                c.T.position = new Vector3(p.x, Y(p.x, p.z), p.z);
-                c.Fade = c.Remaining > 0f ? Mathf.MoveTowards(c.Fade, 1f, dt * 8f) : Mathf.MoveTowards(c.Fade, 0f, dt * 4f);
-                float shrink = c.Remaining > 0f ? Mathf.Lerp(0.82f, 1f, Mathf.Clamp01(c.Remaining / Mathf.Max(0.01f, c.Total))) : 1f;
-                c.T.localScale = new Vector3(shrink, c.Fade, shrink);
-                c.T.Rotate(0f, dt * 12f, 0f);
-                if (c.Fade <= 0f && c.Remaining <= 0f) c.T.gameObject.SetActive(false);
+                c.T.position = new Vector3(p.x, SurfaceY(p.x, p.z), p.z);
+                if (c.Remaining > 0f) c.Grow = Mathf.MoveTowards(c.Grow, 1f, dt / GrowSeconds);
+                else c.Grow = Mathf.MoveTowards(c.Grow, 0f, dt / (c.Breaking ? 0.12f : RecedeSeconds));
+                float ease = 1f - Mathf.Pow(1f - c.Grow, 3f);
+                float pulse = c.Remaining > 0f ? 0.35f + 0.35f * Mathf.Sin(_time * 7f) * Mathf.Clamp01(1.5f - c.Remaining) : 0.2f;
+                GenesisVfxKit.SetRootState(c.R, ease, Mathf.Clamp01(pulse));
+                c.T.Rotate(0f, dt * 6f, 0f);
+                if (c.Grow <= 0f && c.Remaining <= 0f) { c.T.gameObject.SetActive(false); c.Breaking = false; }
             }
-            // gaiolas novas (eventos já drenados pelo combate chamam ShowCage; aqui só garante o estado da Genesis)
             foreach (var sn in _g.Snares) if (!HasCage(sn.UnitId)) ShowCage(sn.UnitId, sn.Remaining);
         }
 
@@ -315,23 +383,26 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _g.Nodes.Count; i++)
             {
                 var n = _g.Nodes[i];
-                if (!_nodes.TryGetValue(n.Index, out var fx))
-                {
-                    fx = BuildNode(n);
-                    _nodes[n.Index] = fx;
-                }
+                if (!_nodes.TryGetValue(n.Index, out var fx)) { fx = BuildNode(n); _nodes[n.Index] = fx; }
                 if (fx.Alive && !n.IsAlive)
                 {
                     fx.Alive = false;
-                    SkillWorldVfx.Impact(fx.T.position + Vector3.up * 1.1f, fx.T.position.y, GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 1.2f, 2f, 1f);
+                    Vector3 c = fx.T.position + Vector3.up * 1.1f;
+                    GenesisVfxKit.EmitBurst(_debris, c, 14, new Color(0.35f, 0.9f, 0.55f), 0.4f, 0.5f, 0.8f);
+                    GenesisVfxKit.EmitBurst(_sparks, c, 40, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 3f), 0.5f, 0.4f, 0.9f);
+                    GenesisVfxKit.EmitBurst(_dust, fx.T.position, 5, new Color(0.35f, 0.85f, 0.5f, 0.35f), 0.8f, 0.2f, 0.6f);
+                    SkillWorldVfx.Impact(c, fx.T.position.y, GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 1.2f, 2f, 1f);
                     fx.T.gameObject.SetActive(false);
                 }
                 if (!fx.Alive) continue;
                 fx.Hit = Mathf.Max(0f, fx.Hit - dt);
-                float grow = Mathf.Clamp01(fx.Bud.localScale.y + dt * 1.2f);
-                float bob = 1f + 0.04f * Mathf.Sin(_time * 3f + i) + fx.Hit * 0.6f;
-                fx.Bud.localScale = new Vector3(grow, grow, grow) * bob;
-                fx.Bud.Rotate(0f, dt * 20f, 0f);
+                fx.Grow = Mathf.MoveTowards(fx.Grow, 1f, dt / 0.8f);
+                float ease = 1f - Mathf.Pow(1f - fx.Grow, 3f);
+                GenesisVfxKit.SetRootState(fx.Roots, ease, 0.35f + 0.3f * Mathf.Sin(_time * 3f + i) + fx.Hit * 2f);
+                float bud = Mathf.Clamp01((fx.Grow - 0.35f) / 0.65f);
+                float bob = 1f + 0.035f * Mathf.Sin(_time * 2.4f + i) + fx.Hit * 0.5f;
+                fx.Bud.localScale = Vector3.one * Mathf.Max(0.001f, bud * bob);
+                fx.Bud.Rotate(0f, dt * 12f, 0f);
                 if (fx.Link != null)
                 {
                     Vector3 a = fx.T.position + Vector3.up * 1.4f;
@@ -340,10 +411,10 @@ namespace PlanetDiscover.Presentation
                     {
                         float u = k / (float)(fx.Link.positionCount - 1);
                         Vector3 p = Vector3.Lerp(a, b, u) + Vector3.up * Mathf.Sin(u * Mathf.PI) * 2.2f
-                                    + new Vector3(Mathf.Sin(_time * 4f + u * 9f), 0f, Mathf.Cos(_time * 3f + u * 7f)) * 0.18f * Mathf.Sin(u * Mathf.PI);
+                                    + new Vector3(Mathf.Sin(_time * 4f + u * 9f), 0f, Mathf.Cos(_time * 3f + u * 7f)) * 0.15f * Mathf.Sin(u * Mathf.PI);
                         fx.Link.SetPosition(k, p);
                     }
-                    float a01 = 0.35f + 0.25f * Mathf.Sin(_time * 5f + i);
+                    float a01 = (0.16f + 0.1f * Mathf.Sin(_time * 5f + i)) * bud;
                     fx.Link.startColor = new Color(0.3f, 1f, 0.55f, a01); fx.Link.endColor = new Color(1f, 0.85f, 0.4f, a01 * 0.7f);
                 }
             }
@@ -354,52 +425,57 @@ namespace PlanetDiscover.Presentation
             var fx = new NodeFx();
             fx.T = new GameObject("GenesisVitalNode_" + n.Index).transform;
             fx.T.SetParent(transform, false);
-            fx.T.position = new Vector3(n.X, Y(n.X, n.Z), n.Z);
-            GenesisVfxKit.MeshObject("NodeRoots", fx.T, _petalRootMesh, _white);
-            GenesisVfxKit.MeshObject("NodeStalk", fx.T, _stalkMesh, _nodeRootMat);
-            fx.Bud = GenesisVfxKit.MeshObject("NodeBud", fx.T, _budMesh, _budMat, true).transform;
-            fx.Bud.localPosition = new Vector3(0f, 0.8f, 0f);
-            fx.Bud.localScale = new Vector3(0.05f, 0.05f, 0.05f);
+            fx.T.position = new Vector3(n.X, SurfaceY(n.X, n.Z), n.Z);
+            fx.T.rotation = Quaternion.Euler(0f, n.Index * 47f, 0f);
+            fx.Roots = GenesisVfxKit.MeshObject("NodeRootPetals", fx.T, _nodeRootsMesh, GenesisVfxKit.RootMaterial(), true).GetComponent<Renderer>();
+            GenesisVfxKit.SetRootState(fx.Roots, 0f, 0.5f);
+            fx.Bud = GenesisVfxKit.MeshObject("NodeCrystalBulb", fx.T, _budMesh, _nodeCrystalMat).transform;
+            fx.Bud.localPosition = new Vector3(0f, 0.12f, 0f);
+            fx.Bud.localScale = Vector3.one * 0.001f;
             var light = new GameObject("NodeLight").AddComponent<Light>();
-            light.transform.SetParent(fx.Bud, false); light.transform.localPosition = Vector3.up * 0.6f;
-            light.type = LightType.Point; light.color = GenesisVfxKit.Emerald; light.range = 5f; light.intensity = 3f; light.shadows = LightShadows.None;
-            fx.Spores = GenesisVfxKit.Motes(fx.T, "NodeSpores", GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 2.2f), 14f, 0.12f, 0.5f, 2.4f, 0.9f, 90);
-            fx.Spores.transform.localPosition = Vector3.up * 1.2f;
+            light.transform.SetParent(fx.T, false); light.transform.localPosition = Vector3.up * 1.0f;
+            light.type = LightType.Point; light.color = GenesisVfxKit.Emerald; light.range = 5.5f; light.intensity = 2.2f; light.shadows = LightShadows.None;
+            fx.Spores = GenesisVfxKit.SoftSpores(fx.T, "NodeSpores", new Color(0.35f, 1f, 0.55f, 0.32f), 9f, 0.75f, 3.4f, 0.9f);
+            fx.Spores.transform.localPosition = Vector3.up * 1.1f;
+            fx.Sparks = GenesisVfxKit.Motes(fx.T, "NodeSporeSparks", GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 2.2f), 10f, 0.06f, 0.35f, 2.6f, 0.8f, 70);
+            fx.Sparks.transform.localPosition = Vector3.up * 1.2f;
             var lgo = new GameObject("NodeHealLink");
             lgo.transform.SetParent(fx.T, false);
             fx.Link = lgo.AddComponent<LineRenderer>();
-            fx.Link.positionCount = 16; fx.Link.useWorldSpace = true;
-            fx.Link.widthCurve = new AnimationCurve(new Keyframe(0f, 0.16f), new Keyframe(0.5f, 0.1f), new Keyframe(1f, 0.05f));
+            fx.Link.positionCount = 20; fx.Link.useWorldSpace = true;
+            fx.Link.widthCurve = new AnimationCurve(new Keyframe(0f, 0.12f), new Keyframe(0.5f, 0.07f), new Keyframe(1f, 0.04f));
             fx.Link.sharedMaterial = GenesisVfxKit.GlowMaterial();
             fx.Link.textureMode = LineTextureMode.Stretch;
             fx.Link.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return fx;
         }
 
-        private void TickPools()
+        private void TickPools(float dt)
         {
             for (int i = _pools.Count - 1; i >= 0; i--)
             {
                 var p = _pools[i];
-                if (!_g.Pools.Contains(p.Src) || p.Src.Remaining <= 0f)
-                {
-                    Kill(p.T.gameObject); Kill(p.Mat); _pools.RemoveAt(i); continue;
-                }
-                float life = Mathf.Clamp01(p.Src.Remaining / 1.5f);
-                GenesisVfxKit.SetTint(p.Mat, new Color(0.3f, 1f, 0.55f, (0.42f + 0.12f * Mathf.Sin(_time * 4f)) * life));
+                bool alive = _g.Pools.Contains(p.Src) && p.Src.Remaining > 0f;
+                float target = alive ? Mathf.Clamp01(p.Src.Remaining / 1.5f) : 0f;
+                p.Fade = Mathf.MoveTowards(p.Fade, target, dt * 2.5f);
+                GenesisVfxKit.SetGroundState(p.R, p.Fade, 1f);
+                if (p.Motes != null) { var em = p.Motes.emission; em.rateOverTime = 14f * p.Fade; }
+                if (!alive && p.Fade <= 0f) { GenesisVfxKit.DestroyGroundEffect(p.Go); Kill(p.Holder); _pools.RemoveAt(i); }
             }
             foreach (var src in _g.Pools)
             {
                 bool has = false; foreach (var p in _pools) if (p.Src == src) { has = true; break; }
                 if (has) continue;
-                var pf = new PoolFx { Src = src, Mat = new Material(_poolMat) };
-                pf.T = GenesisVfxKit.MeshObject("GenesisHealPool", transform, _discMesh, pf.Mat).transform;
-                pf.T.position = new Vector3(src.X, Y(src.X, src.Z) + 0.07f, src.Z);
-                pf.T.localScale = new Vector3(src.Radius, 1f, src.Radius);
-                var ring = GenesisVfxKit.MeshObject("PoolCore", pf.T, _discMesh, _poolMat).transform;
-                ring.localScale = new Vector3(0.45f, 1f, 0.45f); ring.localPosition = Vector3.up * 0.01f;
-                pf.Motes = GenesisVfxKit.Motes(pf.T, "PoolMotes", GenesisVfxKit.Hdr(GenesisVfxKit.Gold, 2f), 18f, 0.1f, 0.7f, 1.8f, 0.7f, 100);
-                var sh = pf.Motes.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.9f; sh.rotation = new Vector3(-90f, 0f, 0f);
+                var c = new Vector3(src.X, SurfaceY(src.X, src.Z), src.Z);
+                var holder = new GameObject("GenesisHealPool").transform; holder.SetParent(transform, false); holder.position = c;
+                var go = GenesisVfxKit.GroundEffect("HealPoolDecal", holder, 1, 2, c, Vector3.forward, src.Radius, 0f, Surf);
+                var pf = new PoolFx { Src = src, Go = go, Holder = holder.gameObject, R = go.GetComponent<Renderer>() };
+                var mt = new GameObject("PoolMotes").transform; mt.SetParent(holder, false); mt.position = c + Vector3.up * 0.15f;
+                pf.Motes = GenesisVfxKit.Motes(mt, "PoolMotesPs", GenesisVfxKit.Hdr(Color.Lerp(GenesisVfxKit.Gold, GenesisVfxKit.Emerald, 0.4f), 1.8f), 14f, 0.07f, 0.3f, 2.4f, 0.5f, 90);
+                var sh = pf.Motes.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = src.Radius * 0.8f; sh.rotation = new Vector3(-90f, 0f, 0f);
+                var light = new GameObject("PoolLight").AddComponent<Light>();
+                light.transform.SetParent(holder, false); light.transform.position = c + Vector3.up * 0.6f;
+                light.type = LightType.Point; light.color = Color.Lerp(GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 0.3f); light.range = src.Radius * 2.2f; light.intensity = 1.6f; light.shadows = LightShadows.None;
                 _pools.Add(pf);
             }
         }
@@ -408,8 +484,9 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
-            foreach (var m in new[] { _gold, _white, _teleFill, _teleEdge, _poolMat, _budMat, _nodeRootMat }) Kill(m);
-            foreach (var p in _pools) Kill(p.Mat);
+            Kill(_nodeCrystalMat);
+            foreach (var c in _cracks) GenesisVfxKit.DestroyGroundEffect(c.Go);
+            GenesisVfxKit.DestroyGroundEffect(_tele);
         }
     }
 }
