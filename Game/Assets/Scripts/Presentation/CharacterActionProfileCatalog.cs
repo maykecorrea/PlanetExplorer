@@ -840,6 +840,7 @@ namespace PlanetDiscover.Presentation
         private static readonly HashSet<string> AuthoredClassIdles = new HashSet<string>(StringComparer.Ordinal)
         {
             "sucateiro",
+            "bio_alquimista",
         };
 
         private static void AddClassProfile(

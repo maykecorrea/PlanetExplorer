@@ -400,6 +400,13 @@ namespace PlanetDiscover.Presentation
             Add("bio_alquimista", Parado, 0.9f, 0.45f, "Bio-Alquimista (O Mago): segura a haste viva diagonal e examina com a cabeça inclinada").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 4.3f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.07f; })
                 .P("Head Tilt Left-Right", 0.05f).Heroic(0.85f);
+            MakeAuthored(_map["bio_alquimista"], "Idle_Authored_bio_alquimista", new UnityEngine.Vector3(0.0247f, -0.0838f, 0.0205f), 0.0f,
+                "Bio-Alquimista (O Mago): haste viva na diagonal numa mão, a outra aberta à frente examinando, cabeça inclinada")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2592f, 0.9116f, 0.1162f), new UnityEngine.Vector3(-0.2179f, -0.6519f, 0.7264f), new UnityEngine.Vector3(-0.8389f, -0.2553f, -0.4808f),
+                    new UnityEngine.Vector3(-0.4508f, 0.8209f, 0.3506f),
+                    new UnityEngine.Vector3(-0.1571f, 1.0299f, 0.2946f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                .GripRotation(-0.00000f, 0.00000f, 0.41074f, 0.91175f);
             Add("luminar", Parado, 0.8f, 0.05f, "Luminar (A Sacerdotisa): cajado em pé, queixo erguido, respiração lenta").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
                 .Heroic(1.0f);
