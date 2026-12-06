@@ -854,6 +854,7 @@ namespace PlanetDiscover.Presentation
             "saqueador",
             "cavaleiro_vazio",
             "oraculo_quantico",
+            "arcanista_plasma",
         };
 
         private static void AddClassProfile(

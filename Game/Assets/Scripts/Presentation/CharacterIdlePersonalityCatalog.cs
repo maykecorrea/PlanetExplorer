@@ -539,6 +539,13 @@ namespace PlanetDiscover.Presentation
             Add("arcanista_plasma", DarkMage, 0.9f, 0.1f, "Arcanista de Plasma (O Diabo): cajado em pé, a mão livre canaliza em gestos intensos").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.MaxArmOutDegrees = 0f; c.FreeHandHip = false; c.BreathPeriod = 4.4f; c.BreathAmount = 1.2f; c.SwayAmount = 0.012f; c.FacingFix = 0.9f; })
                 .Heroic(0.85f);
+            MakeAuthored(_map["arcanista_plasma"], "Idle_Authored_arcanista_plasma", new UnityEngine.Vector3(0.4108f, 0.1770f, 0.0241f), 0.0f,
+                "Arcanista de Plasma (O Diabo): cajado em pé, mão livre baixa à frente canalizando, ombros largos")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.3217f, 1.0035f, -0.0261f), new UnityEngine.Vector3(0.1517f, -0.4522f, 0.8789f), new UnityEngine.Vector3(-0.9737f, 0.0847f, 0.2116f),
+                    new UnityEngine.Vector3(0.0994f, 0.9932f, 0.0598f),
+                    new UnityEngine.Vector3(-0.2501f, 0.9114f, 0.1506f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                .GripRotation(0.00000f, -0.00000f, 0.50321f, 0.86416f);
             Add("atirador_fotons", SsIdle2, 0.95f, 0.2f, "Atirador de Fótons (A Torre): rifle baixo nas duas mãos, cano à frente-baixo, imóvel e preciso").Cfg(c =>
             { c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 4.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.05f; c.HeadLookPeriod = 8f; })
                 .Heroic(0.8f);

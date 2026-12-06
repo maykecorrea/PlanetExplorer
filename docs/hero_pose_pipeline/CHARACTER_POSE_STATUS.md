@@ -34,7 +34,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_12_Saqueador.fbx (perfil saqueador) — pose autorada Blender aprovada (Saqueador (O Enforcado): base larga à espreita, lâmina curta baixa à frente, punho livre à frente); falta Unity do lote
 - [~] Class_13_CavaleiroVazio.fbx (perfil cavaleiro_vazio) — pose autorada Blender aprovada (Cavaleiro do Vazio (A Morte): espada negra cravada à frente, as duas mãos no pomo, cabeça baixa ameaçadora); falta Unity do lote
 - [~] Class_14_OraculoQuantico.fbx (perfil oraculo_quantico) — pose autorada Blender aprovada (Oráculo Quântico (A Temperança): foice-ampulheta em guarda alta e equilibrada, palma livre aberta); falta Unity do lote
-- [ ] Class_15_ArcanistaPlasma.fbx
+- [~] Class_15_ArcanistaPlasma.fbx (perfil arcanista_plasma) — pose autorada Blender aprovada (Arcanista de Plasma (O Diabo): cajado em pé, mão livre baixa à frente canalizando, ombros largos); falta Unity do lote
 - [ ] Class_16_AtiradorFotons.fbx
 - [ ] Class_17_TecelaNeon.fbx
 - [ ] Class_18_EspectroFase.fbx
