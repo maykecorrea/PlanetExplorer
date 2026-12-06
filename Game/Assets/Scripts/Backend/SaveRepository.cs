@@ -382,6 +382,12 @@ namespace PlanetDiscover.Backend
 
         public bool Save(GameSession session, string slotName = "save_slot_1")
         {
+            // Mundo dos Sonhos nunca é salvo: o último save continua sendo o do mundo real (antes do Rest).
+            if (PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming)
+            {
+                Debug.Log("[Save] ignorado: o Portador está sonhando (" + slotName + ").");
+                return false;
+            }
             Directory.CreateDirectory(_baseDirectory);
             string json = SerializeToJson(session);
             string encrypted = "ENC1:" + CryptoVault.EncryptAndSignPayload(json, slotName);
@@ -402,6 +408,8 @@ namespace PlanetDiscover.Backend
         public bool Load(GameSession session, string slotName = "save_slot_1")
         {
             if (session == null) return false;
+            // Carregar um save acorda o herói (o save manda na cena/posição).
+            PlanetDiscover.Core.Dream.DreamWorldState.ForceAwake();
             string path = GetPath(slotName);
             if (!File.Exists(path)) return false;
             string raw = File.ReadAllText(path);
