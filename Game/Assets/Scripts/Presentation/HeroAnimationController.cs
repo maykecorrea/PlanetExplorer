@@ -369,6 +369,27 @@ namespace PlanetDiscover.Presentation
             return _loadedClips.TryGetValue(state, out var clip) ? clip : null;
         }
 
+        /// <summary>
+        /// Caminhos de Resources dos clips que <see cref="LoadAllClipsFromResources"/> + <see cref="ApplyProfile"/> vão pedir
+        /// para este perfil (sem os que já estão no cache compartilhado). O spawn fatiado pré-carrega isto com LoadAsync.
+        /// </summary>
+        public static List<string> PredictClipResourcePaths(string profileId, bool combatStance)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var kv in ClipResourceNames) set.Add("Animations/Hero/" + kv.Value);
+            set.Add("Animations/Hero/masculinocorrendo");
+            set.Add("Animations/Hero/IdleSOLDADOPARADO");
+            var prof = string.IsNullOrEmpty(profileId) ? null : CharacterActionProfileCatalog.GetProfile(profileId);
+            if (prof != null)
+            {
+                foreach (var n in new[] { prof.IdleClip, prof.CombatIdleClip, prof.WalkClip, prof.RunClip, prof.RunStopClip, prof.StrafeClip,
+                             prof.Attack1Clip, prof.Attack2Clip, prof.Attack3Clip, prof.DodgeClip, prof.BlockClip, prof.CastDefaultClip,
+                             prof.VictoryClip, prof.HitClip, prof.DeathClip })
+                    if (!string.IsNullOrEmpty(n) && !_sharedClipCache.ContainsKey(n)) set.Add("Animations/Hero/" + n);
+            }
+            return new List<string>(set);
+        }
+
         public static AnimationClip LoadClipByResourceName(string clipResourceName)
         {
             if (string.IsNullOrEmpty(clipResourceName)) return null;

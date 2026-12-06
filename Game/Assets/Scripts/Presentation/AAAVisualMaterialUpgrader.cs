@@ -330,6 +330,21 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        /// <summary>
+        /// Texturas PBR 2K que <see cref="UpgradeCharacterSkinnedRenderers"/> vai carregar para este personagem (vazio se o
+        /// material já está em cache). Usado pelo spawn fatiado para pré-carregar com LoadAsync antes do passo síncrono.
+        /// </summary>
+        public static List<string> PredictCharacterTexturePaths(GameObject root, string modelHint = "")
+        {
+            var list = new List<string>(5);
+            if (root == null || root.GetComponentInChildren<SkinnedMeshRenderer>(true) == null) return list;
+            if (!TryResolveCharacterPbrTextureBasePath(root, modelHint, out string charKey, out string basePath)) return list;
+            if (MaterialCache.TryGetValue("CHAR_PBR_2K_" + charKey, out var cached) && cached != null) return list;
+            foreach (var suf in new[] { "_albedo", "_normal", "_metallic_smoothness", "_occlusion", "_emissive" })
+                if (!TextureCache.ContainsKey("CHAR_TEX:" + basePath + suf)) list.Add(basePath + suf);
+            return list;
+        }
+
         private static bool TryResolveCharacterPbrTextureBasePath(
             GameObject root,
             string modelHint,
