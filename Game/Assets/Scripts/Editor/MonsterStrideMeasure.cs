@@ -34,7 +34,7 @@ namespace PlanetDiscover.EditorTools
 
         public static void Run()
         {
-            var sb = new StringBuilder("model,rig_sig,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes\n");
+            var sb = new StringBuilder("model,rig_sig,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes,b_feet,b_speed_mps,b_norm,b_cv,b_reliable\n");
             foreach (var path in Models)
             {
                 try { MeasureModel(path, sb); }
@@ -159,12 +159,77 @@ namespace PlanetDiscover.EditorTools
                     if (Mathf.Abs(d.z) >= Mathf.Abs(d.x)) { if (d.z < 0f) backward++; else forward++; } else sideways++;
                 }
             }
-            if (speeds.Count == 0) { sb.AppendLine($"{resPath},{MonsterStrideTable.RigSignature(go.transform)},{clip.name},{clip.length:F3},{h:F3},{feet.Count},,,,no ground contact found (flyer/hover?)"); return; }
+            string bcols = MethodB(go, bones, pos, n, dt, h);
+            if (speeds.Count == 0) { sb.AppendLine($"{resPath},{MonsterStrideTable.RigSignature(go.transform)},{clip.name},{clip.length:F3},{h:F3},{feet.Count},,,,no ground contact found (flyer/hover?),{bcols}"); return; }
             speeds.Sort();
             float med = speeds[speeds.Count / 2];
             bool dirOk = backward >= forward && backward + forward >= sideways; // pé apoiado vai para trás em relação ao corpo
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{9},{1},{2:F3},{3:F3},{4},{5:F3},{6:F4},{7},{8}",
-                resPath, clip.name, clip.length, h, feet.Count, med, med / h, dirOk, wasLegacy ? "legacy" : "generic", MonsterStrideTable.RigSignature(go.transform)));
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{9},{1},{2:F3},{3:F3},{4},{5:F3},{6:F4},{7},{8},{10}",
+                resPath, clip.name, clip.length, h, feet.Count, med, med / h, dirOk, wasLegacy ? "legacy" : "generic", MonsterStrideTable.RigSignature(go.transform), bcols));
+        }
+
+        /// <summary>
+        /// Método B (round 3): cada perna pelo próprio mínimo. Candidatos = ossos-ponta no quarto inferior do corpo que
+        /// sobem/descem e vão e voltam na horizontal; apoio = amostras perto do mínimo DAQUELE osso; velocidade = deslocamento
+        /// do segmento de apoio ÷ duração, em relação à raiz do modelo (clip no lugar; deriva linear do esqueleto removida).
+        /// Confiável: ≥ 2 pernas concordando (CV ≤ 0,35) e passada plausível.
+        /// </summary>
+        private static string MethodB(GameObject go, Transform[] bones, Vector3[,] pos, int n, float dt, float h)
+        {
+            var skel = SkeletonRoot(go.transform);
+            int si = skel != null ? Array.IndexOf(bones, skel) : -1;
+            Vector3 drift = si >= 0 ? (pos[si, n] - pos[si, 0]) / n : Vector3.zero; drift.y = 0f;
+            float globalMin = float.MaxValue;
+            for (int k = 0; k < bones.Length; k++) for (int i = 0; i <= n; i++) globalMin = Mathf.Min(globalMin, pos[k, i].y);
+            var cand = new List<int>(); var mins = new Dictionary<int, float>(); var ranges = new Dictionary<int, float>();
+            for (int k = 0; k < bones.Length; k++)
+            {
+                float mn = float.MaxValue, mx = float.MinValue; Vector3 mean = Vector3.zero;
+                for (int i = 0; i <= n; i++) { float y = pos[k, i].y; mn = Mathf.Min(mn, y); mx = Mathf.Max(mx, y); mean += pos[k, i] - drift * i; }
+                mean /= (n + 1);
+                float hr = 0f;
+                for (int i = 0; i <= n; i++) { Vector3 d = pos[k, i] - drift * i - mean; d.y = 0f; hr = Mathf.Max(hr, d.magnitude); }
+                if (mn > globalMin + 0.25f * h || mx - mn < 0.015f * h || hr < 0.04f * h) continue;
+                cand.Add(k); mins[k] = mn; ranges[k] = mx - mn;
+            }
+            // só pontas: descarta candidato que tem descendente candidato
+            var tips = cand.Where(k => !cand.Any(j => j != k && bones[j].IsChildOf(bones[k]))).ToList();
+            var perFoot = new List<float>();
+            foreach (int k in tips)
+            {
+                float thr = mins[k] + Mathf.Max(0.02f * h, 0.2f * ranges[k]);
+                var segSpeeds = new List<float>();
+                int start = -1; int stanceSamples = 0;
+                for (int i = 0; i <= n + 1; i++)
+                {
+                    bool st = i <= n && pos[k, i].y <= thr;
+                    if (st) { stanceSamples++; if (start < 0) start = i; }
+                    else if (start >= 0)
+                    {
+                        int end = i - 1;
+                        if (end - start >= 3)
+                        {
+                            Vector3 a = pos[k, start] - drift * start, b = pos[k, end] - drift * end; Vector3 d = b - a; d.y = 0f;
+                            segSpeeds.Add(d.magnitude / ((end - start) * dt));
+                        }
+                        start = -1;
+                    }
+                }
+                if (segSpeeds.Count == 0 || stanceSamples < 0.1f * n) continue;
+                segSpeeds.Sort(); perFoot.Add(segSpeeds[segSpeeds.Count / 2]);
+            }
+            if (perFoot.Count == 0) return $"{tips.Count},,,,False";
+            perFoot.Sort();
+            float med = perFoot[perFoot.Count / 2];
+            float mean2 = perFoot.Average();
+            float sd = Mathf.Sqrt(perFoot.Select(v => (v - mean2) * (v - mean2)).Average());
+            float cv = mean2 > 1e-4f ? sd / mean2 : 9f;
+            // robusto: usa só as pernas perto da mediana para o CV final (descarta rabo/asa/arma)
+            var near = perFoot.Where(v => Mathf.Abs(v - med) <= 0.35f * med).ToList();
+            float cvNear = near.Count >= 2 ? Mathf.Sqrt(near.Select(v => (v - near.Average()) * (v - near.Average())).Average()) / Mathf.Max(1e-4f, near.Average()) : 9f;
+            float norm = med / h;
+            bool reliable = near.Count >= 2 && near.Count >= 0.5f * perFoot.Count && cvNear <= 0.35f && norm >= 0.08f && norm <= 5f;
+            return string.Format(CultureInfo.InvariantCulture, "{0},{1:F3},{2:F4},{3:F2},{4}", perFoot.Count, med, norm, Mathf.Min(cv, cvNear), reliable);
         }
     }
 }
