@@ -2034,7 +2034,7 @@ namespace PlanetDiscover.Presentation.UI
             var p = ctx.painter2D;
 
             // Fundo abissal espacial limpo (sem círculos concêntricos chapados atrás da árvore)
-            p.fillColor = new Color(0.025f, 0.045f, 0.105f, 0.92f);
+            p.fillColor = new Color(0.025f, 0.045f, 0.105f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(0f, 0f));
             p.LineTo(new Vector2(rect.width, 0f));
@@ -2226,7 +2226,7 @@ namespace PlanetDiscover.Presentation.UI
             Vector2 c = rect.center;
 
             // Fundo circular escuro
-            p.fillColor = new Color(0.03f, 0.06f, 0.13f, 0.94f);
+            p.fillColor = new Color(0.03f, 0.06f, 0.13f, 1f);
             p.BeginPath();
             p.Arc(c, rect.width * 0.48f, 0f, 360f);
             p.Fill();
@@ -4219,7 +4219,7 @@ namespace PlanetDiscover.Presentation.UI
             float h = r.height;
             float c = 9f;
 
-            p.fillColor = new Color(0.032f, 0.072f, 0.132f, 0.92f);
+            p.fillColor = new Color(0.032f, 0.072f, 0.132f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(c, 1f));
             p.LineTo(new Vector2(w - c, 1f));

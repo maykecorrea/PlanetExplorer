@@ -1567,7 +1567,7 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(c.x - r * 0.88f, c.y - r * 0.50f)
             };
 
-            p2.fillColor = active ? new Color(0.14f, 0.11f, 0.06f, 0.96f) : new Color(0.05f, 0.08f, 0.16f, 0.94f);
+            p2.fillColor = active ? new Color(0.14f, 0.11f, 0.06f, 1f) : new Color(0.05f, 0.08f, 0.16f, 1f);
             FillPolygon(p2, shield);
 
             // Brilho interno superior
@@ -1657,7 +1657,7 @@ namespace PlanetDiscover.Presentation.UI
                     new Vector2(w - cham, h - 2f),
                     new Vector2(slashX - 10f, h - 2f)
                 };
-                p2.fillColor = new Color(0.03f, 0.05f, 0.11f, 0.42f);
+                p2.fillColor = new Color(0.03f, 0.05f, 0.11f, 1f);
                 FillPolygon(p2, rightGlass);
 
                 // Linha diagonal luminosa separando a nebulosa do bloco de valor
@@ -1835,7 +1835,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (size.x < 8f || size.y < 8f) return;
             Vector2[] poly = BuildChamferedRect(size.x, size.y, 7f);
-            p2.fillColor = selected ? new Color(0.16f, 0.12f, 0.05f, 0.94f) : new Color(0.06f, 0.09f, 0.18f, 0.92f);
+            p2.fillColor = selected ? new Color(0.16f, 0.12f, 0.05f, 1f) : new Color(0.06f, 0.09f, 0.18f, 1f);
             FillPolygon(p2, poly);
 
             p2.fillColor = CosmicTheme.WithAlpha(accent, selected ? 0.22f : 0.12f);
@@ -2023,7 +2023,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!enabled)
             {
-                p2.fillColor = new Color(0.07f, 0.10f, 0.18f, 0.78f);
+                p2.fillColor = new Color(0.07f, 0.10f, 0.18f, 1f);
                 p2.BeginPath(); p2.Arc(c, r, 0f, 360f); p2.Fill();
                 p2.strokeColor = new Color(0.32f, 0.42f, 0.58f, 0.45f);
                 p2.lineWidth = 1.4f;
@@ -2043,7 +2043,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Núcleo esférico de plasma
-            p2.fillColor = Color.Lerp(new Color(0.05f, 0.08f, 0.18f, 0.96f), accent, 0.36f);
+            p2.fillColor = Color.Lerp(new Color(0.05f, 0.08f, 0.18f, 1f), accent, 0.36f);
             p2.BeginPath(); p2.Arc(c, r, 0f, 360f); p2.Fill();
 
             p2.fillColor = CosmicTheme.WithAlpha(Color.Lerp(accent, Color.white, 0.45f), 0.32f * boost);

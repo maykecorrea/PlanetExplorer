@@ -949,7 +949,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     float y0 = r.height * (s / 5f);
                     float y1 = r.height * ((s + 1) / 5f);
-                    float alpha = Mathf.Pow((s + 1) / 5f, 1.4f) * 0.90f;
+                    float alpha = s >= 3 ? 1f : Mathf.Pow((s + 1) / 5f, 1.4f) * 0.90f;   // faixa do nome: 100% opaca
                     p.fillColor = new Color(0.015f, 0.025f, 0.06f, alpha);
                     p.BeginPath();
                     p.MoveTo(new Vector2(0, y0));
@@ -2212,7 +2212,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             float cx = r.width * 0.5f;
             float cy = r.height * 0.5f;
-            p.fillColor = new Color(0.04f, 0.06f, 0.12f, 0.88f);
+            p.fillColor = new Color(0.04f, 0.06f, 0.12f, 1f);
             p.BeginPath();
             p.Arc(new Vector2(cx, cy), r.width * 0.48f, 0f, 360f);
             p.ClosePath();

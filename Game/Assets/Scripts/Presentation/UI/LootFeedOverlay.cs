@@ -753,7 +753,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             public Color Accent = new Color(0.36f, 0.90f, 1f, 1f);
             public float Sweep01 = -1f;
-            private static readonly Color Glass = new Color(0.016f, 0.026f, 0.064f, 0.88f);
+            private static readonly Color Glass = new Color(0.016f, 0.026f, 0.064f, 1f);
             private readonly List<Vector2> _poly = new List<Vector2>(8);
             private readonly List<Vector2> _tmp = new List<Vector2>(16);
             private readonly List<Vector2> _out = new List<Vector2>(16);
