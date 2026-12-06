@@ -63,6 +63,9 @@ namespace PlanetDiscover.Presentation
             // Photon Scorpion: 4 lâminas rígidas até o chão (skin original misturado em Pincer/Head/Tail1/LegsBack) →
             // ossos novos filhos do Thorax, IK de 1 osso
             new MonsterLegRigSpec { Key = "PhotonScorpion_Armature", Enabled = true, SpikeLegs = 4, SpikeParent = "Thorax", RunCrouchFrac = 0f },
+            // Abyssal Paladin (round 6, bípede digitígrado): l/r.thigh → shin → foot (tornozelo alto), dedo (toe) abaixo do pé
+            new MonsterLegRigSpec { Key = "abdomen1.001", Enabled = true, AnkleH = new[] { 0.5856f, 0.5856f }, RunCrouchFrac = 0.15f, Pelvis = "base.hip",
+                Upper = new[] { "l.thigh", "r.thigh" }, Lower = new[] { "l.shin", "r.shin" }, Foot = new[] { "l.foot", "r.foot" } },
         };
 
         public static MonsterLegRigSpec Find(Transform root)

@@ -46,3 +46,18 @@ Pendências, em ordem de execução (um commit por item):
 - D. Colosso Subterrâneo: lacuna de arte (precisa de rig de artista, nunca locomove). Fora de alcance sem asset — bloqueado.
 - E. Combate AAA / skillchain: o runner de timing passa; o skillchain é pergunta aberta para o Mayke
   (COMBATE_DIABLO_PLANO.md). Não achei texto escrito do ticket DS-15 na máquina — precisa de decisão.
+
+### Item B — monstros do roster (r6_cap_d1 = antes de todos: todos deslizam na velocidade do corpo, ex. chase med ≈ 4,5 m/s)
+Infra (commit anterior): FootFollow = ossos que seguem o pé sem serem filhos (robôs: Foot.L/R solto na armature; dedos irmãos).
+
+## Abyssal Paladin (bípede digitígrado) — captura e1
+Cadeia l/r.thigh → shin → foot (tornozelo a 0,586 m: AnkleH medido), dedo filho travado no apoio. Abaixar 0,15. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_abyssal_paladin.png (pernas no chão, passada normal).
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 3.753/8.461 | 0.000/0.000 | 20 | 0.000 |
+| backstep | 2.443/6.412 | 0.000/0.000 | 15 | 0.000 |
+| strafe | 2.583/4.008 | 0.000/0.000 | 12 | 0.000 |
+| turn | 1.528/2.636 | 0.000/0.000 | 10 | 0.000 |
+| chase_max | 4.652/9.359 | 0.000/0.000 | 22 | 0.000 |
+
