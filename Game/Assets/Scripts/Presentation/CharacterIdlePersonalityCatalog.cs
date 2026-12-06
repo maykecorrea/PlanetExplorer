@@ -568,7 +568,7 @@ namespace PlanetDiscover.Presentation
             Add("espectro_fase", AxeIdle, 0.6f, 0.6f, "Espectro de Fase (A Lua): flutua sem peso, lâmina recuada, oscila fora de fase").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.LevitateMeters = 0.11f; c.LevitatePeriod = 2.7f; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 4.0f; c.SwayAmount = 0.03f; c.GlitchAmount = 0.15f; })
                 .Heroic(0.8f);
-            MakeAuthored(_map["espectro_fase"], "Idle_Authored_espectro_fase", new UnityEngine.Vector3(0.1217f, -0.1332f, 0.0048f), 0.0f,
+            MakeAuthored(_map["espectro_fase"], "Idle_Authored_espectro_fase", new UnityEngine.Vector3(0.1040f, -0.1138f, 0.0041f), 0.0f,
                 "Espectro de Fase (A Lua): leve, lâmina recuada, mão livre aberta flutuando")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2422f, 0.8393f, -0.0225f), new UnityEngine.Vector3(0.4627f, -0.8862f, -0.0235f), new UnityEngine.Vector3(-0.8805f, -0.4625f, 0.1036f),
