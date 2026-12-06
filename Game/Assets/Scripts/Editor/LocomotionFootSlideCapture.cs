@@ -193,7 +193,7 @@ namespace PlanetDiscover.EditorTools
                             if (f >= warm && (f - warm) % stripEvery == 0 && (f - warm) / stripEvery < StripFrames) Frame(root, 1.25f, variant, "lava_wolf", sc.Name, (f - warm) / stripEvery);
                         }
                         UnityEngine.Object.DestroyImmediate(baked);
-                        Csv.AppendLine($"lava_wolf,{sc.Name},{variant},{(sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.45f):F2},{Stats(slips)},{steps},{(legs ? (wolf.Legs != null ? "procedural legs" : "RIG FAILED") : "rigless whole-body (planted = sole on ground)")}");
+                        Csv.AppendLine($"lava_wolf,{sc.Name},{variant},{(sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.45f):F2},{Stats(slips)},{steps},{(legs ? (wolf.Legs != null ? (wolf.Legs.IsSkeletal ? "blender rig: clips + leg IK" : "procedural legs") : "RIG FAILED") : "rigless whole-body (planted = sole on ground)")}");
                     }
                     finally { UnityEngine.Object.DestroyImmediate(wolf.gameObject); }
                 }
