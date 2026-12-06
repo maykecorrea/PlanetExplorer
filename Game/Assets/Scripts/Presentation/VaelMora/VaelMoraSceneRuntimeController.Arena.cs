@@ -21,6 +21,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private readonly List<Vector3> _rainTargets = new List<Vector3>();
         private Vector3 _beamDir;
         private bool _arenaDone;
+        /// <summary>Modelo 3D animado do boss final (null = só o placeholder procedural).</summary>
+        public VaelMoraCrystalGuardianBoss GuardianBoss { get; private set; }
 
         private void BeginArenaFight(CrystalGuardianFightModifiers mods)
         {
@@ -28,25 +30,27 @@ namespace PlanetDiscover.Presentation.VaelMora
             _arenaDone = false;
             for (int i = 0; i < World.ArenaRootCovers.Count; i++) World.ArenaRootCovers[i].gameObject.SetActive(mods.LivingRootCoverAndHealPulses);
             if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(true);
+            if (!TryBeginVael() && World.CrystalGuardian != null) GuardianBoss = VaelMoraCrystalGuardianBoss.AttachTo(World.CrystalGuardian);
         }
 
         private void TickArena(float dt, Vector3 feet)
         {
             var f = ArenaFight;
             if (f == null || _arenaDone) return;
+            if (Vael != null) { TickVael(dt, feet); return; }
             var c = World.GuardianArenaCenter;
-            if (!f.Started && Vector3.Distance(Flat(feet), Flat(c)) < VaelMoraWorldBuilder.ArenaPillarRing + 3f) { f.Begin(); _hud.Banner(Ui("vaelmora.ui.crystal_guardian"), 2.5f); }
+            if (!f.Started && Vector3.Distance(Flat(feet), Flat(c)) < VaelMoraWorldBuilder.ArenaPillarRing + 3f) { f.Begin(); _hud.Banner(Ui("vaelmora.ui.crystal_guardian"), 2.5f); if (GuardianBoss != null) GuardianBoss.PlayIntro(); }
             f.Tick(dt, _arenaEvents);
             foreach (var e in _arenaEvents)
             {
                 switch (e.Kind)
                 {
-                    case CrystalGuardianEventKind.Telegraph: ArenaTelegraph(e.Attack, feet); break;
+                    case CrystalGuardianEventKind.Telegraph: ArenaTelegraph(e.Attack, feet); if (GuardianBoss != null) GuardianBoss.PlayAttack(e.Attack, f.TelegraphRemaining); break;
                     case CrystalGuardianEventKind.AttackLands: ArenaLand(e, feet); break;
                     case CrystalGuardianEventKind.AcidWaveDissolvesShield: _hud.Toast(Ui("vaelmora.ui.mod_acid_wave"), 2f); _audio.Play(_audio.AcidHiss, 0.7f); break;
                     case CrystalGuardianEventKind.RootHealPulse: _heroHp = Mathf.Min(HeroMaxHp, _heroHp + HeroMaxHp * e.Value); _hud.RadialFlash(new Color(0.3f, 1f, 0.4f), 0.25f); break;
-                    case CrystalGuardianEventKind.StageTwo: _hud.Banner(Ui("vaelmora.ui.guardian_stage2"), 2.5f); break;
-                    case CrystalGuardianEventKind.ShieldReformed: _audio.Play(_audio.Chime, 0.5f, 0.6f); break;
+                    case CrystalGuardianEventKind.StageTwo: _hud.Banner(Ui("vaelmora.ui.guardian_stage2"), 2.5f); if (GuardianBoss != null) GuardianBoss.PlayCast(); break;
+                    case CrystalGuardianEventKind.ShieldReformed: _audio.Play(_audio.Chime, 0.5f, 0.6f); if (GuardianBoss != null) GuardianBoss.PlayCast(1.6f); break;
                 }
             }
             // visuais: escudo, giro dos fragmentos, desaceleração
@@ -56,7 +60,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var sh = World.CrystalGuardian.Find("Shards");
                 if (sh != null) sh.Rotate(0f, (f.SlowRemaining > 0f ? 12f : 40f) * dt, 0f, Space.Self);
                 var toHero = Flat(feet - c);
-                if (toHero.sqrMagnitude > 0.1f) World.CrystalGuardian.rotation = Quaternion.Slerp(World.CrystalGuardian.rotation, Quaternion.LookRotation(toHero), 1f - Mathf.Exp(-2f * dt));
+                if (toHero.sqrMagnitude > 0.1f && (GuardianBoss == null || !GuardianBoss.IsDead)) World.CrystalGuardian.rotation = Quaternion.Slerp(World.CrystalGuardian.rotation, Quaternion.LookRotation(toHero), 1f - Mathf.Exp(-2f * dt));
             }
             _hud.SetProgress(f.Hp / (float)f.MaxHp, LocalizationCatalog.T("Guardião do Cristal", "Crystal Guardian", Lang) + (f.ShieldUp ? $"  [{Mathf.CeilToInt(f.Shield)}]" : ""));
         }
@@ -147,11 +151,18 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ResolveArenaStrike(Vector3 feet, bool heavy, float reach, ref bool hitAny)
         {
             var f = ArenaFight;
-            if (Mode != VmMode.Arena || f == null || _arenaDone || World.CrystalGuardian == null) return;
+            if (Mode != VmMode.Arena || f == null || _arenaDone) return;
+            if (Vael != null)
+            {
+                if (Vael.HeroStrike(HeroHitOn(VaelMoraCombatRules.CrystalGuardianLevel, VaelMoraCombatRules.CrystalGuardianDef), heavy, feet, reach, reach > 6f)) hitAny = true;
+                return;
+            }
+            if (World.CrystalGuardian == null) return;
             if (Vector3.Distance(Flat(feet), Flat(World.CrystalGuardian.position)) > reach + ArenaGuardianBodyRadius) return;
             bool wasShield = f.ShieldUp;
             f.ApplyHit(HeroHitOn(VaelMoraCombatRules.CrystalGuardianLevel, VaelMoraCombatRules.CrystalGuardianDef), heavy);
-            if (wasShield && !f.ShieldUp) { _hud.Toast(Ui("vaelmora.ui.guardian_shield_broken"), 1.8f); _audio.Play(_audio.DeepImpact, 1f, 1.2f); }
+            if (wasShield && !f.ShieldUp) { _hud.Toast(Ui("vaelmora.ui.guardian_shield_broken"), 1.8f); _audio.Play(_audio.DeepImpact, 1f, 1.2f); if (GuardianBoss != null) GuardianBoss.PlayStagger(); }
+            else if (GuardianBoss != null) GuardianBoss.PlayHit();
             hitAny = true;
             if (f.Defeated) OnArenaGuardianDefeated();
         }
@@ -166,9 +177,20 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void OnArenaGuardianDefeated()
         {
+            if (_arenaDone) return;
             _arenaDone = true;
             ClearArenaTelegraphs();
-            if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(false);
+            if (World.CrystalGuardian != null && Vael == null)
+            {
+                if (GuardianBoss != null)
+                {   // o corpo fica na arena e tomba (Death = ClampForever); escudo e fragmentos somem
+                    GuardianBoss.PlayDeath();
+                    var sh = World.CrystalGuardian.Find("Shards"); if (sh != null) sh.gameObject.SetActive(false);
+                    if (World.CrystalGuardianShield != null) World.CrystalGuardianShield.gameObject.SetActive(false);
+                    foreach (var c in World.CrystalGuardian.GetComponentsInChildren<Collider>()) c.enabled = false;
+                }
+                else World.CrystalGuardian.gameObject.SetActive(false);
+            }
             foreach (var id in ArenaFight.Mods.CombatDropItemIds) OnItemGranted(id);
             _hud.Banner(Ui("vaelmora.ui.guardian_defeated"), 4f);
             _audio.Play(_audio.Chime, 1f, 0.8f);

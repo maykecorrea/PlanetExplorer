@@ -306,8 +306,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f)
             {
                 _dodgeT = 0.3f; _dodgeCd = 0.8f; _invulnT = 0.35f; _heroAnim?.TriggerDodge();
+                if (Mode == VmMode.Arena) NotifyVaelDash(_hero.position, wish);
             }
-            float speed = _dodgeT > 0f ? 14f : (sprint ? SprintSpeed : WalkSpeed);
+            float speed = (_dodgeT > 0f ? 14f : (sprint ? SprintSpeed : WalkSpeed)) * (Mode == VmMode.Arena ? VaelMoveScale : 1f);
             if (RootSnared) speed = 0f;
             var target = wish * speed;
             _heroVel = Vector3.MoveTowards(_heroVel, target, 40f * dt);

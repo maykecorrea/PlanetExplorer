@@ -1,0 +1,59 @@
+using PlanetDiscover.Core;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation.VaelMora
+{
+    /// <summary>
+    /// Boss final da Fase 3 — Vael (VAEL_DESIGN.md) na arena greybox atual. Quando a arena de feat/phase3-arena entrar,
+    /// ela expõe IVaelArena (ArenaRings, NicheCrystals, MandalaFloor, BossSpawn) e este código a usa no lugar do proxy.
+    /// </summary>
+    public sealed partial class VaelMoraSceneRuntimeController : IVaelBossHost
+    {
+        public VaelBossPresenter Vael { get; private set; }
+        private bool _vaelBegun;
+
+        Vector3 IVaelBossHost.HeroFeet => _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
+        bool IVaelBossHost.HeroInvulnerable => _invulnT > 0f;
+        void IVaelBossHost.DamageHero(float perThousand, Vector3 from) => DamageHero(Hazard(perThousand), from);
+        Camera IVaelBossHost.Camera => _cam;
+        GameLanguage IVaelBossHost.Language => Lang;
+
+        /// <summary>Movimento do herói sob Dilatação Temporal (−40%) e estase (câmera lenta extrema).</summary>
+        private float VaelMoveScale => Vael != null && !Vael.Defeated ? Vael.HeroMoveMultiplier * Vael.HeroTimeScale : 1f;
+
+        private IVaelArena FindVaelArena()
+        {
+            foreach (var mb in World.Root.GetComponentsInChildren<MonoBehaviour>(true)) if (mb is IVaelArena a && !(mb is VaelArenaProxy)) return a;
+            var proxy = VaelArenaProxy.Build(World.GuardianArenaRoot, World.GuardianArenaCenter, VaelMoraWorldBuilder.ArenaRadius - 2f);
+            proxy.BossSpawn.localPosition = new Vector3(0f, 0.6f, 0f); // estrado central da greybox
+            return proxy;
+        }
+
+        /// <summary>Cria o Vael se o modelo existir (senão a luta greybox do Guardião continua igual).</summary>
+        private bool TryBeginVael()
+        {
+            if (Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.ModelResourcePath) == null && Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.PrefabResourcePath) == null) return false;
+            if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(false);
+            Vael = VaelBossPresenter.Create(FindVaelArena(), this, World.GuardianArenaRoot);
+            Vael.OnDefeated += OnArenaGuardianDefeated;
+            _vaelBegun = false;
+            return true;
+        }
+
+        private void TickVael(float dt, Vector3 feet)
+        {
+            if (Vael == null) return;
+            if (!_vaelBegun && Vector3.Distance(Flat(feet), Flat(World.GuardianArenaCenter)) < VaelMoraWorldBuilder.ArenaPillarRing + 6f)
+            { _vaelBegun = true; Vael.Begin(); }
+            if (_vaelBegun) Vael.Tick(dt);
+        }
+
+        private void NotifyVaelDash(Vector3 pos, Vector3 wish)
+        {
+            if (Vael != null && _vaelBegun && wish.sqrMagnitude > 0.01f) Vael.NotifyDash(pos + wish.normalized * 14f * 0.3f);
+        }
+
+        // ---- depuração
+        public void DebugBeginVael() { if (Vael != null && !_vaelBegun) { _vaelBegun = true; Vael.Begin(); } }
+    }
+}
