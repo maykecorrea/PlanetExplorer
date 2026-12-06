@@ -109,6 +109,70 @@ namespace PlanetDiscover.Tests.EditMode
 
         public static IEnumerable<string> AuthoredIdsWithWeapon() => AuthoredIds.Where(i => i != "hero_prince_anu");
 
+                /// <summary>
+        /// Vértices (mundo) só das malhas do MODELO da arma (FBX em Resources/Models/Weapons): ficam de fora a bainha/anel de aura
+        /// (WeaponBladeAuraController), o rastro de golpe e outros efeitos gerados em runtime ou primitivas, que não existem no Blender.
+        /// </summary>
+        static readonly List<string> Skipped = new List<string>(), Used = new List<string>();
+        static List<Vector3> WeaponModelVerts(Transform w)
+        {
+            Skipped.Clear(); Used.Clear();
+            var ws = new List<Vector3>();
+            foreach (var mf in w.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                string path = UnityEditor.AssetDatabase.GetAssetPath(mf.sharedMesh);
+                if (string.IsNullOrEmpty(path) || !path.StartsWith("Assets/Resources/Models/Weapons/")) { Skipped.Add(mf.name + "@" + path); continue; }
+                Used.Add($"{mf.name}({mf.sharedMesh.vertexCount})");
+                foreach (var v in mf.sharedMesh.vertices) ws.Add(mf.transform.TransformPoint(v));
+            }
+            return ws;
+        }
+
+        static Dictionary<string, List<Vector3>> WeaponShapes() => PointSets("authored_weapon_shape.txt");
+        static Dictionary<string, List<Vector3>> WeaponTips() => PointSets("authored_weapon_tips.txt");
+
+        static Dictionary<string, List<Vector3>> PointSets(string file)
+        {
+            var d = new Dictionary<string, List<Vector3>>();
+            foreach (var line in File.ReadAllLines(Path.Combine(Application.dataPath, "Tests/EditMode/Data/" + file)))
+            {
+                if (line.Length == 0 || line[0] == '#') continue;
+                var t = line.Split(' ');
+                if (!d.TryGetValue(t[0], out var l)) d[t[0]] = l = new List<Vector3>();
+                l.Add(new Vector3(float.Parse(t[1], CultureInfo.InvariantCulture), float.Parse(t[2], CultureInfo.InvariantCulture), float.Parse(t[3], CultureInfo.InvariantCulture)));
+            }
+            return d;
+        }
+
+        /// <summary>
+        /// Forma da arma inteira (não só pega e ponta): cada vértice amostrado da arma no Blender tem um vértice da arma no Unity a até 3 cm.
+        /// Vale para armas sem ponta definida (orbe/astrolábio, leques) e pega erros de giro que a pega não vê.
+        /// </summary>
+        [TestCaseSource(nameof(AuthoredIdsWithWeapon))]
+        public void AuthoredIdle_WeaponShape_MatchBlender(string id)
+        {
+            Assert.IsTrue(WeaponShapes().TryGetValue(id, out var shape), id + ": sem amostra da arma em authored_weapon_shape.txt");
+            var go = Spawn(id, out var anim, out var driver);
+            try
+            {
+                var root = go.transform;
+                var w = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon;
+                Assert.IsNotNull(w, id + ": arma direita equipada");
+                var ws = WeaponModelVerts(w.transform).Select(q => root.InverseTransformPoint(q)).ToList();
+                Assert.Greater(ws.Count, 0, id + ": arma sem malha de modelo");
+                float worst = 0f; Vector3 at = Vector3.zero;
+                foreach (var b in shape)
+                {
+                    float best = float.PositiveInfinity;
+                    foreach (var u in ws) { float d = (u - b).sqrMagnitude; if (d < best) best = d; }
+                    best = Mathf.Sqrt(best); if (best > worst) { worst = best; at = b; }
+                }
+                Assert.Less(worst, 0.03f, $"{id}: arma fora da forma do Blender: ponto {at} a {worst * 100f:F1} cm do vértice mais próximo no Unity");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
         [TestCaseSource(nameof(AuthoredIdsWithWeapon))]
         public void AuthoredIdle_WeaponGripAndTip_MatchBlender(string id)
         {
@@ -119,20 +183,27 @@ namespace PlanetDiscover.Tests.EditMode
                 var root = go.transform;
                 var w = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon;
                 Assert.IsNotNull(w, id + ": arma direita equipada");
-                float maxY = float.NegativeInfinity; Vector3 tip = w.transform.position;
-                foreach (var mf in w.GetComponentsInChildren<MeshFilter>(true))
+                // pontas = vértices a até 3 cm da distância máxima à pega (no mundo; o referencial local da arma difere entre Blender e Unity).
+                // Arma de ponta única (espada, lança): é a ponta. Várias pontas (chifres da meia-lua, varetas do leque, orbe/astrolábio):
+                // cada ponta do Blender tem uma ponta no Unity a até 3 cm, e o comprimento até a ponta mais longe bate a 3 cm.
+                Assert.IsTrue(WeaponTips().TryGetValue(id, out var refTips), id + ": sem pontas do Blender em authored_weapon_tips.txt");
+                var gp = root.InverseTransformPoint(w.transform.position);
+                var ws = WeaponModelVerts(w.transform).Select(q => root.InverseTransformPoint(q)).ToList(); float far = 0f;
+                foreach (var wp in ws) far = Mathf.Max(far, (wp - gp).magnitude);
+                var ext = ws.Where(wp => (wp - gp).magnitude >= far - 0.03f).ToList();
+                float farB = refTips.Max(t => (t - r.grip).magnitude);
+                float dt = 0f; Vector3 worstTip = Vector3.zero;
+                foreach (var t in refTips)
                 {
-                    if (mf.sharedMesh == null) continue;
-                    foreach (var v in mf.sharedMesh.vertices)
-                    {
-                        var wp = mf.transform.TransformPoint(v); float y = w.transform.InverseTransformPoint(wp).y;
-                        if (y > maxY) { maxY = y; tip = wp; }
-                    }
+                    float best = float.PositiveInfinity;
+                    foreach (var e in ext) best = Mathf.Min(best, (e - t).sqrMagnitude);
+                    best = Mathf.Sqrt(best); if (best > dt) { dt = best; worstTip = t; }
                 }
+                TestContext.WriteLine($"WPN {id} pega->ponta Unity {far * 100f:F1} cm, Blender {farB * 100f:F1} cm; malhas medidas: {string.Join(", ", Used)}; fora: {string.Join(", ", Skipped)}");
                 float dg = Vector3.Distance(root.InverseTransformPoint(w.transform.position), r.grip);
-                float dt = Vector3.Distance(root.InverseTransformPoint(tip), r.tip);
                 Assert.Less(dg, 0.03f, $"{id}: pega da arma a {dg * 100f:F1} cm da referência do Blender");
-                Assert.Less(dt, 0.03f, $"{id}: ponta da arma a {dt * 100f:F1} cm da referência do Blender");
+                Assert.Less(Mathf.Abs(far - farB), 0.03f, $"{id}: comprimento até a ponta {far * 100f:F1} cm no Unity, {farB * 100f:F1} cm no Blender (medidas: {string.Join(", ", Used)}; fora: {string.Join(", ", Skipped)})");
+                Assert.Less(dt, 0.03f, $"{id}: ponta da arma a {dt * 100f:F1} cm da referência do Blender (ponta {worstTip}, {refTips.Count} pontas)");
             }
             finally { Object.DestroyImmediate(go); }
         }

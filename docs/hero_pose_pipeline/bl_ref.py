@@ -10,5 +10,13 @@ wo = next((x for x in bpy.data.objects if x.name.startswith("Sword_of_R") and x.
 if wo:
     o["grip"] = u(wo.matrix_world.translation)
     vs = [wo.matrix_world @ v.co for v in wo.data.vertices]
-    ys = [v.co.y for v in wo.data.vertices]; i = max(range(len(ys)), key=lambda k: ys[k]); o["tip"] = u(vs[i])
+    ys = [v.co.y for v in wo.data.vertices]; i = max(range(len(ys)), key=lambda k: ys[k]); o["tip_ymax"] = u(vs[i])
+    # ponta = vértice mais longe da pega (no mundo): não depende do referencial local da arma, que difere entre Blender e Unity
+    g = wo.matrix_world.translation; j = max(range(len(vs)), key=lambda k: (vs[k] - g).length)
+    o["tip"] = u(vs[j]); o["tip_dist"] = round((vs[j] - g).length, 4)
+    # conjunto das pontas: todos os vértices a até 3 cm da distância máxima (orbe/astrolábio, meia-lua e leque têm várias pontas)
+    md = (vs[j] - g).length; ex = [v for v in vs if (v - g).length >= md - 0.03]; k2 = max(1, len(ex) // 200)
+    o["tips"] = [u(ex[t]) for t in range(0, len(ex), k2)]
+    # amostra da forma da arma (mundo, coords Unity da raiz): ~150 vértices espaçados + a ponta -> teste de forma (Hausdorff) no Unity
+    k = max(1, len(vs) // 150); o["shape"] = [u(vs[t]) for t in range(0, len(vs), k)] + [u(vs[j])]
 json.dump(o, open(f"/var/tmp/hero_pose_authored/work/{ID}/blref.json", "w")); print("BLREF", ID, o)
