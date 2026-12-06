@@ -303,5 +303,113 @@ namespace PlanetDiscover.Tests
                 Assert.Greater(steps, 8);
             }
         }
+
+        // ---------- bípede: pés presos girando no lugar ----------
+        [TestCase(140f, TestName = "BipedTurnInPlace_140dps_PlantedFeetLocked")]
+        [TestCase(300f, TestName = "BipedTurnInPlace_300dps_PlantedFeetLocked")]
+        public void BipedFootPin_TurnInPlace_PlantedFeetNeverSlide_AndStepsAlternate(float degPerSec)
+        {
+            float hip = 0.78f;
+            var p = new BipedFootPinPlanner(hip);
+            var desired = new GaitVec[2]; var yaw = new float[2];
+            var prev = new GaitVec[2]; var prevSw = new bool[2];
+            float body = 0f, maxSlip = 0f; int bothSwinging = 0;
+            for (int f = 0; f < 240; f++)
+            {
+                body += degPerSec * Dt;
+                float r = body * Mathf.Deg2Rad;
+                for (int i = 0; i < 2; i++)
+                {
+                    float side = i == 0 ? -0.11f : 0.11f; // pés a 11 cm do centro
+                    desired[i] = new GaitVec(side * Mathf.Cos(r), 0f, -side * Mathf.Sin(r));
+                    yaw[i] = body;
+                }
+                p.Step(Dt, desired, yaw, true);
+                if (p.IsSwinging(0) && p.IsSwinging(1)) bothSwinging++;
+                for (int i = 0; i < 2; i++)
+                {
+                    if (f > 0 && !p.IsSwinging(i) && !prevSw[i]) maxSlip = Mathf.Max(maxSlip, GaitVec.FlatDistance(p.Foot(i), prev[i]) / Dt);
+                    prev[i] = p.Foot(i); prevSw[i] = p.IsSwinging(i);
+                }
+            }
+            Assert.LessOrEqual(maxSlip, 0.15f, "pé apoiado escorregou girando no lugar");
+            Assert.AreEqual(0, bothSwinging, "os dois pés no ar ao mesmo tempo");
+            Assert.Greater(p.StepsTaken, 3, "girou sem dar passos");
+        }
+
+        [Test]
+        public void BipedFootPin_Released_FollowsAnimation()
+        {
+            var p = new BipedFootPinPlanner(0.8f);
+            var d = new[] { new GaitVec(0f, 0f, 0f), new GaitVec(0.2f, 0f, 0f) }; var y = new float[2];
+            p.Step(Dt, d, y, true);
+            d[0] = new GaitVec(1f, 0f, 1f);
+            p.Step(Dt, d, y, false);
+            Assert.AreEqual(1f, p.Foot(0).X, 1e-5f);
+            Assert.IsFalse(p.Active);
+        }
+
+        // ---------- sem rig: salto plantado ----------
+        [Test]
+        public void HopGait_BodyPlantedBetweenHops_AndCatchesUp()
+        {
+            var h = new HopGaitPlanner(1.5f);
+            float x = 0f, v = 2.6f; GaitVec prev = default; bool prevHop = false; float maxSlide = 0f;
+            for (int f = 0; f < 300; f++)
+            {
+                x += v * Dt;
+                h.Step(Dt, new GaitVec(x, 0f, 0f), new GaitVec(v, 0f, 0f));
+                if (f > 0 && !h.IsHopping && !prevHop) maxSlide = Mathf.Max(maxSlide, GaitVec.FlatDistance(h.Visual, prev) / Dt);
+                prev = h.Visual; prevHop = h.IsHopping;
+                Assert.LessOrEqual(Mathf.Abs(x - h.Visual.X), HopGaitPlanner.SnapHeightFrac * 1.5f, "visual ficou para trás demais");
+            }
+            Assert.AreEqual(0f, maxSlide, 1e-5f, "corpo deslizou entre saltos");
+            Assert.Greater(h.Hops, 10);
+        }
+
+        // ---------- blend 2D / trote ----------
+        [Test]
+        public void DirectionalWeights_DiagonalsMixNeighbours_SumToOne()
+        {
+            var w = new float[4];
+            HeroAnimationController.ComputeDirectionalWeights(new Vector2(1f, 1f), w);
+            Assert.AreEqual(0.5f, w[0], 1e-4f); Assert.AreEqual(0.5f, w[3], 1e-4f); Assert.AreEqual(0f, w[1]); Assert.AreEqual(0f, w[2]);
+            HeroAnimationController.ComputeDirectionalWeights(new Vector2(-0.3f, -1f), w);
+            Assert.AreEqual(1f, w[0] + w[1] + w[2] + w[3], 1e-4f);
+            Assert.Greater(w[1], w[2]);
+            HeroAnimationController.ComputeDirectionalWeights(new Vector2(0f, -1f), w);
+            Assert.AreEqual(1f, w[1], 1e-4f);
+        }
+
+        [Test]
+        public void HeroGaits_DeadBandNeedsJog_AndJogCoversIt()
+        {
+            // medidos no herói (calib.csv): andar 0,94 m/s, corrida 5,34 m/s, trote 2,42 m/s
+            Assert.IsTrue(LocomotionGaitRules.NeedsIntermediateGait(0.94f, 5.34f));
+            float wTop = LocomotionGaitRules.MaxSlideFreeSpeed(0.94f), jLow = 2.42f * LocomotionGaitRules.GaitMinPlayback;
+            float jTop = LocomotionGaitRules.MaxSlideFreeSpeed(2.42f), rLow = 5.34f * LocomotionGaitRules.GaitMinPlayback;
+            Assert.LessOrEqual(jLow, wTop, "trote começa antes do andar acabar");
+            Assert.GreaterOrEqual(jTop, rLow, "trote vai até a corrida começar");
+            Assert.IsFalse(LocomotionGaitRules.NeedsIntermediateGait(1.30f, 1.89f), "espada e escudo não precisa");
+        }
+
+        [Test]
+        public void TwoBoneIK_ReachesTarget_AndKeepsBoneLengths()
+        {
+            var a = new GameObject("hip").transform; var b = new GameObject("knee").transform; var c = new GameObject("foot").transform;
+            try
+            {
+                b.SetParent(a); c.SetParent(b);
+                a.position = new Vector3(0f, 0.9f, 0f); b.position = new Vector3(0f, 0.5f, 0.03f); c.position = new Vector3(0f, 0.08f, 0f);
+                float la = (b.position - a.position).magnitude, lb = (c.position - b.position).magnitude;
+                var target = new Vector3(0.05f, 0.20f, 0.12f);
+                HumanoidFootPlanting.SolveTwoBone(a, b, c, target);
+                Assert.Less((c.position - target).magnitude, 0.005f, "pé não chegou no alvo");
+                Assert.AreEqual(la, (b.position - a.position).magnitude, 1e-4f);
+                Assert.AreEqual(lb, (c.position - b.position).magnitude, 1e-4f);
+                Assert.Greater(b.position.z, a.position.z - 0.05f, "joelho dobrou para trás");
+            }
+            finally { Object.DestroyImmediate(a.gameObject); }
+        }
     }
 }

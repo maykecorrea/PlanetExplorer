@@ -23,6 +23,7 @@ namespace PlanetDiscover.Core.Monsters
         private readonly float[] _fromYaw = new float[2];
         private readonly bool[] _swing = new bool[2];
         private readonly float[] _t = new float[2];
+        private readonly float[] _dur = { StepSeconds, StepSeconds };
         private readonly GaitVec[] _out = new GaitVec[2];
         private readonly float[] _outYaw = new float[2];
         private readonly float[] _lift = new float[2];
@@ -73,6 +74,8 @@ namespace PlanetDiscover.Core.Monsters
                 if (pick >= 0)
                 {
                     _swing[pick] = true; _t[pick] = 0f;
+                    // giro rápido: passo mais curto no tempo (até 2,2× mais rápido) para a torção não acumular
+                    _dur[pick] = StepSeconds / Math.Min(2.2f, Math.Max(1f, best));
                     _from[pick] = _pin[pick]; _fromYaw[pick] = _pinYaw[pick];
                     _lastStepped = pick; StepsTaken++;
                 }
@@ -82,7 +85,7 @@ namespace PlanetDiscover.Core.Monsters
             {
                 if (_swing[i])
                 {
-                    _t[i] += dt / StepSeconds;
+                    _t[i] += dt / _dur[i];
                     float u = Math.Min(1f, _t[i]);
                     float s = u * u * (3f - 2f * u);
                     _out[i] = GaitVec.Lerp(_from[i], desired[i], s);
