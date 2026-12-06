@@ -567,11 +567,11 @@ namespace PlanetDiscover.Presentation
                         }
                         // Sem rig/clips (Planta Carnívora, Serpe-Cristal...): marcha procedural — saltos plantados no chão
                         // ou voo que nunca encosta — em vez de deslizar rígido pela arena.
-                        if (ProceduralRiglessGait.IsRigless(go))
-                        {
-                            bool flyer = mobProf != null && (mobProf.StartsFloatingPermanent || mobProf.Archetype == MonsterArchetypeKind.AerialWyvern);
+                        // Com rig do Blender (round 3) a marcha continua procedural por cima dos clips (planta salta plantada,
+                        // serpe nunca encosta no chão), mexendo no nó do esqueleto.
+                        bool flyer = mobProf != null && (mobProf.StartsFloatingPermanent || mobProf.Archetype == MonsterArchetypeKind.AerialWyvern);
+                        if (ProceduralRiglessGait.WantsGait(go, flyer))
                             ProceduralRiglessGait.Attach(go, flyer ? ProceduralRiglessGait.Mode.Hover : ProceduralRiglessGait.Mode.Hop);
-                        }
                         string arenaSpecies = ResolveArenaMonsterWeaponSpeciesId(resPath, c.MonsterProfileId);
                         if (MonsterWeaponCatalog.IsHumanoidCompatible(arenaSpecies))
                             MonsterWeaponRig.AttachIfArmed(go, arenaSpecies, Math.Max(1, c.Level), arenaArmedMobIdx++);

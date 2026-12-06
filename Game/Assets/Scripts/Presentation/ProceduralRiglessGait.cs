@@ -24,6 +24,34 @@ namespace PlanetDiscover.Presentation
         private Vector3 _vel;
         private float _t;
         private float _height = 1.5f;
+        private float _hoverLift; private Quaternion _hoverTilt = Quaternion.identity;
+
+        // rig do Blender (planta/serpe, round 3): o "visual" é o nó do esqueleto (não dá para reparentar sem quebrar os
+        // caminhos dos clips Legacy); deslocamento/inclinação/achatamento vão nele, relativos à pose de base.
+        private Transform _carrier;
+        private Vector3 _baseLocalPos, _baseLocalScale; private Quaternion _baseLocalRot;
+        private int _upAxis = 1;
+        public bool IsRigged => _carrier != null;
+
+        /// <summary>Sem rig, ou rig do round 3 (planta: osso Stem_Base; serpe: Wing_L_Shoulder): marcha procedural por cima dos clips.</summary>
+        public static bool WantsGait(GameObject go, bool flyer)
+        {
+            if (go == null) return false;
+            if (IsRigless(go)) return true;
+            // só os rigs gerados pelo round 3 (outros voadores rigados já têm clips/altura próprios)
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))
+                if (t.name == "Stem_Base" || (flyer && t.name == "Wing_L_Shoulder")) return true;
+            return false;
+        }
+
+        private static Transform FindCarrier(Transform root)
+        {
+            var smr = root.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (smr == null || smr.rootBone == null || root.GetComponentInChildren<Animation>(true) == null) return null;
+            Transform t = smr.rootBone;
+            while (t.parent != null && t.parent != root) t = t.parent;
+            return t.parent == root ? t : null;
+        }
 
         public HopGaitPlanner Planner => _hop;
         public Transform Visual => _visual;
@@ -49,6 +77,19 @@ namespace PlanetDiscover.Presentation
         private void Build()
         {
             if (_visual != null) return;
+            _carrier = FindCarrier(transform);
+            if (_carrier != null)
+            {
+                _visual = _carrier;
+                _baseLocalPos = _carrier.localPosition; _baseLocalRot = _carrier.localRotation; _baseLocalScale = _carrier.localScale;
+                // eixo local do nó que aponta para cima no mundo (FBX do Blender costuma vir com -90° em X)
+                Vector3 u = _carrier.InverseTransformDirection(Vector3.up);
+                _upAxis = Mathf.Abs(u.x) > Mathf.Abs(u.y) ? (Mathf.Abs(u.x) > Mathf.Abs(u.z) ? 0 : 2) : (Mathf.Abs(u.y) > Mathf.Abs(u.z) ? 1 : 2);
+                if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds rb)) _height = Mathf.Max(0.3f, rb.size.y);
+                _hop = new HopGaitPlanner(_height);
+                _hasLast = false;
+                return;
+            }
             var v = new GameObject("RiglessGaitVisual").transform;
             v.SetParent(transform, false);
             var kids = new System.Collections.Generic.List<Transform>();
@@ -83,8 +124,17 @@ namespace PlanetDiscover.Presentation
                 _hop.Step(dt, new GaitVec(p.x, p.y, p.z), new GaitVec(_vel.x, 0f, _vel.z));
                 var vis = _hop.Visual;
                 Vector3 world = new Vector3(vis.X, p.y + _hop.Lift, vis.Z);
-                _visual.position = world;
                 float sq = _hop.Squash;
+                if (_carrier != null)
+                {
+                    Vector3 off = world - p;
+                    _carrier.localPosition = _baseLocalPos + (_carrier.parent != null ? _carrier.parent.InverseTransformVector(off) : off);
+                    Vector3 k = Vector3.one * (1f / Mathf.Sqrt(sq)); k[_upAxis] = sq;
+                    _carrier.localScale = Vector3.Scale(_baseLocalScale, k);
+                    _carrier.localRotation = _baseLocalRot;
+                    return;
+                }
+                _visual.position = world;
                 _visual.localScale = new Vector3(1f / Mathf.Sqrt(sq), sq, 1f / Mathf.Sqrt(sq));
                 _visual.localRotation = Quaternion.identity;
             }
@@ -94,8 +144,20 @@ namespace PlanetDiscover.Presentation
                 Vector3 local = transform.InverseTransformDirection(_vel);
                 float bob = 0.08f * _height * Mathf.Sin(_t * 2.1f);
                 float lift = Mathf.Max(0f, MinHoverMeters - CurrentHoverAbove()) + bob;
-                _visual.localPosition = Vector3.Lerp(_visual.localPosition, new Vector3(0f, lift, 0f), Mathf.Clamp01(dt * 6f));
                 Quaternion tilt = Quaternion.Euler(Mathf.Clamp(local.z * 4f, -18f, 18f), 0f, Mathf.Clamp(-local.x * 6f, -25f, 25f));
+                if (_carrier != null)
+                {
+                    _hoverLift = Mathf.Lerp(_hoverLift, lift, Mathf.Clamp01(dt * 6f));
+                    _hoverTilt = Quaternion.Slerp(_hoverTilt, tilt, Mathf.Clamp01(dt * 5f));
+                    Vector3 offW = Vector3.up * _hoverLift;
+                    _carrier.localPosition = _baseLocalPos + (_carrier.parent != null ? _carrier.parent.InverseTransformVector(offW) : offW);
+                    // inclinação no espaço do objeto lógico, aplicada sobre a rotação de base do nó do esqueleto
+                    Quaternion baseW = (_carrier.parent != null ? _carrier.parent.rotation : Quaternion.identity) * _baseLocalRot;
+                    Quaternion tiltW = transform.rotation * _hoverTilt * Quaternion.Inverse(transform.rotation);
+                    _carrier.rotation = tiltW * baseW;
+                    return;
+                }
+                _visual.localPosition = Vector3.Lerp(_visual.localPosition, new Vector3(0f, lift, 0f), Mathf.Clamp01(dt * 6f));
                 _visual.localRotation = Quaternion.Slerp(_visual.localRotation, tilt, Mathf.Clamp01(dt * 5f));
             }
         }
