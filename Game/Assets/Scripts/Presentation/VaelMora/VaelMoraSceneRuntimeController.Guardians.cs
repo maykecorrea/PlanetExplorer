@@ -578,9 +578,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             Progress.EnteredCrystalGuardianArena = true;
             World.GuardianArenaRoot.gameObject.SetActive(true);
             var c = World.GuardianArenaCenter;
-            _hero.position = c + VaelMoraWorldBuilder.ArenaEntranceLocal + new Vector3(0f, _heroFoot, 0f);
-            _aurelia.position = c + VaelMoraWorldBuilder.ArenaEntranceLocal + new Vector3(-2.5f, _aurFoot, -2f);
-            _valerius.position = c + VaelMoraWorldBuilder.ArenaEntranceLocal + new Vector3(2.5f, _valFoot, -2f);
+            var entry = ArenaEntryLocal; // com a arte: vestíbulo fora da câmara (checkpoint), nunca no chão da luta
+            _hero.position = c + entry + new Vector3(0f, _heroFoot, 0f);
+            _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f);
+            _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
             _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _camYaw = 0f;
             if (_camPivot != null) _camPivot.position = _hero.position;
             _respawn = _hero.position;

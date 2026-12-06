@@ -173,6 +173,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             rot.TargetOffset = new Vector3(0f, 1.4f, 0f);
             _vSurface.Priority = 20;
 
+
             // Câmera lateral 2.5D do labirinto (Pass 2: FOV 32–36, distância 15–18, look-ahead, confinador)
             _vSide = MakeSideCam("VCam_Abyss_Side2_5D", 34f, 16.5f, 0.35f);
             // Câmara do Slime Cósmico: continua 2.5D, mais afastada (~Z 26)
@@ -582,7 +583,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void Die(string reason)
         {
             if (Mode == VmMode.Dead) return;
-            _modeBeforeDeath = Mode == VmMode.Abyss ? VmMode.Abyss : VmMode.Surface;
+            _modeBeforeDeath = Mode == VmMode.Abyss ? VmMode.Abyss : Mode == VmMode.Arena ? VmMode.Arena : VmMode.Surface;
             Mode = VmMode.Dead; _deadT = 2.2f;
             _hud.Banner(reason, 2.2f);
             _heroAnim?.TriggerDeath();
@@ -598,6 +599,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _heroHp = HeroMaxHp; _vy = 0f; _heroVel = Vector3.zero;
             Banter.Suspended = false;
             if (_modeBeforeDeath == VmMode.Abyss) { RespawnInAbyss(); return; }
+            if (_modeBeforeDeath == VmMode.Arena) { RespawnOutsideArena(); return; }
             _hero.position = _respawn;
             _heroAnim?.SetCombatStance(false, false);
             _heroAnim?.SetExplorationLocomotion(0f, false, _respawn.y - _heroFoot, 0.1f, 0f);
