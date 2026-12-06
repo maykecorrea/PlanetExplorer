@@ -12,7 +12,7 @@ namespace PlanetDiscover.Core
     ///   2) Regras parametrizadas (Regex) para strings dinâmicas interpoladas (HP, Mana, Soberanos, Dia, Nível, Distância, Cooldowns, Prompts [F]);
     ///   3) Glossário frase-a-frase e palavra-a-palavra (preservando tags rich-text &lt;color&gt;, números, atalhos e nomes próprios).
     /// </summary>
-    public static class EnglishTextCatalog
+    public static partial class EnglishTextCatalog
     {
         private const int MaxCacheEntries = 4096;
         private static readonly Dictionary<string, string> Cache = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -1566,6 +1566,13 @@ namespace PlanetDiscover.Core
             ("Impacto de Escudo", "Shield Impact"),
             ("Ruptura de Couraça", "Armor Rupture"),
             ("Colar de", "Necklace of"),
+            ("Conjunto do Explorador Estelar", "Stellar Explorer Set"),
+            ("Conjunto de Titânio", "Titanium Set"),
+            ("Conjunto do", "Set of the"),
+            ("Conjunto da", "Set of the"),
+            ("Conjunto das", "Set of the"),
+            ("Conjunto de", "Set of"),
+            ("Titânio", "Titanium"),
             ("Anel de", "Ring of"),
             ("Acessório", "Accessory"),
             // Linhas do painel de equipamento (composição "Título — Nome" não casa com o exato; traduz cada termo)
@@ -2009,10 +2016,14 @@ namespace PlanetDiscover.Core
 
             if (Exact.TryGetValue(line, out string exactLine))
                 return exactLine;
+            if (TryTranslateCatalogName(line, out string catalogLine))
+                return catalogLine;
 
             string trimmed = line.Trim();
             if (trimmed.Length != line.Length && Exact.TryGetValue(trimmed, out string exactTrim))
                 return line.Replace(trimmed, exactTrim);
+            if (trimmed.Length != line.Length && TryTranslateCatalogName(trimmed, out string catalogTrim))
+                return line.Replace(trimmed, catalogTrim);
 
             // Se a linha já parece 100% numérica/código/chave curta sem letras PT, pula rápido
             if (!LooksPotentiallyPortuguese(line))
@@ -2041,6 +2052,8 @@ namespace PlanetDiscover.Core
                 }
             }
 
+            // Nomes de item inteiros (antes do glossário, para não quebrar "Traje Orbital de Titânio" em "Suit …")
+            work = ApplyItemExact(work);
             // Se ainda restam termos PT após as regras parametrizadas, aplica o glossário preservando caixa
             work = ApplyGlossary(work);
 

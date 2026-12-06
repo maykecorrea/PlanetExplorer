@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation;
@@ -161,5 +162,39 @@ namespace PlanetDiscover.Tests.EditMode
                 PlanetDiscover.Presentation.KharDunSceneRuntimeController.CheckpointRearmRadiusMeters,
                 PlanetDiscover.Presentation.KharDunSceneRuntimeController.CheckpointAutoTriggerRadiusMeters);
         }
+        [Test]
+        public void EquippableItemNames_HaveEnglishDisplayNames_NoPortugueseLeft()
+        {
+            ItemCatalog.EnsureAllSkillNecklacesLoaded();
+            var leftovers = new System.Collections.Generic.List<string>();
+            foreach (var d in ItemCatalog.All)
+            {
+                if (d == null || d.EquipSlot == EquipmentSlot.None) continue;
+                string en = EnglishTextCatalog.Translate(d.Name ?? "");
+                if (LooksLikePortugueseItemName(en))
+                    leftovers.Add(d.Id + ": \"" + d.Name + "\" => \"" + en + "\"");
+            }
+            Assert.IsEmpty(leftovers,
+                leftovers.Count + " equippable item(s) still show a Portuguese name in EN.\n" +
+                string.Join("\n", leftovers.GetRange(0, System.Math.Min(40, leftovers.Count))));
+        }
+
+        /// <summary>Detecta restos de PT-BR em um nome já traduzido. Permite o antropônimo Tupã.</summary>
+        private static bool LooksLikePortugueseItemName(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            string stripped = s.Replace("Tupã", "");
+            for (int i = 0; i < stripped.Length; i++)
+            {
+                char c = stripped[i];
+                if ("áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ".IndexOf(c) >= 0)
+                    return true;
+            }
+            // Palavras-função e substantivos típicos de equipamento que só existem em PT.
+            return System.Text.RegularExpressions.Regex.IsMatch(s,
+                @"\b(de|da|do|das|dos|para|com|uma|espada|colar|anel|traje|couraça|calças|cocar|elmo|manoplas|peitoral|escudo|botas|armadura|veste|manto|placa|cajado|lâmina|capacete|luvas|mochila|poção|épico|lendário|raro)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        }
+
     }
 }
