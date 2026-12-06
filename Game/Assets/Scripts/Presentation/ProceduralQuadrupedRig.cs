@@ -41,6 +41,9 @@ namespace PlanetDiscover.Presentation
         private readonly GaitVec[] _homes = new GaitVec[LegCount];
         private readonly Vector3[] _prevFoot = new Vector3[LegCount];
         private readonly bool[] _prevPlanted = new bool[LegCount];
+        /// <summary>Guinada (mundo) de cada pata: fica fixa apoiada (o corpo gira por cima, a pata não "torce"
+        /// no chão), e no balanço alcança a guinada do corpo até pousar.</summary>
+        private readonly float[] _footYaw = new float[LegCount];
         private float _footYOffsetFromWrapper;
         private float _diagTimer;
         private bool _needReset = true;
@@ -300,7 +303,8 @@ namespace PlanetDiscover.Presentation
                 Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]);
                 _homes[c] = new GaitVec(hipW.x, SampleGround(hipW), hipW.z);
             }
-            if (_needReset) { Planner.Reset(_homes); _needReset = false; for (int c = 0; c < LegCount; c++) { _prevFoot[c] = ToV(_homes[c]); _prevPlanted[c] = true; } }
+            float bodyYaw = BodyYaw();
+            if (_needReset) { Planner.Reset(_homes); _needReset = false; for (int c = 0; c < LegCount; c++) { _prevFoot[c] = ToV(_homes[c]); _prevPlanted[c] = true; _footYaw[c] = bodyYaw; } }
             else Planner.Step(dt, _homes, new GaitVec(bodyVelocity.x, 0f, bodyVelocity.z));
 
             _diagTimer += dt;
@@ -316,8 +320,29 @@ namespace PlanetDiscover.Presentation
                 }
                 _prevFoot[c] = target;
                 _prevPlanted[c] = planted;
+                if (!planted)
+                {
+                    // no ar a pata gira até a guinada do corpo; pousa alinhada
+                    float p = Planner.SwingProgress(c);
+                    float rem = Mathf.DeltaAngle(_footYaw[c], bodyYaw);
+                    _footYaw[c] += rem * Mathf.Clamp01(p >= 0.999f ? 1f : dt / Mathf.Max(dt, (1f - p) * 0.3f));
+                }
                 SolveLeg(c, target);
+                float twist = Mathf.Clamp(Mathf.DeltaAngle(bodyYaw, _footYaw[c]), -60f, 60f);
+                if (Mathf.Abs(twist) > 0.01f && _legBones[c] != null)
+                {
+                    // gira a perna em torno do eixo quadril→pé: o pé fica no alvo e a sola mantém a guinada do mundo
+                    Vector3 hipW = _legBones[c].position;
+                    Vector3 axis = target - hipW;
+                    if (axis.sqrMagnitude > 1e-6f) _legBones[c].rotation = Quaternion.AngleAxis(twist, axis.normalized) * _legBones[c].rotation;
+                }
             }
+        }
+
+        private float BodyYaw()
+        {
+            Vector3 f = _meshT.forward; f.y = 0f;
+            return f.sqrMagnitude < 1e-6f ? 0f : Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
         }
 
         private void SolveLeg(int c, Vector3 target)
