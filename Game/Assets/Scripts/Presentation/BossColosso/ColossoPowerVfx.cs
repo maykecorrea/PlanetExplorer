@@ -32,7 +32,9 @@ namespace PlanetDiscover.Presentation
         public const string TextureDir = "Textures/VFX/Colosso/";
         public const string TexTelegraphRunes = "colosso_telegraph_runes";
         public const string TexTelegraphRingOuter = "colosso_telegraph_ring_outer";
+        public const string TexTelegraphRingSoft = "colosso_telegraph_ring_soft";
         public const string TexTelegraphSigilInner = "colosso_telegraph_sigil_inner";
+        public const string TexTelegraphSigilMid = "colosso_telegraph_sigil_mid";
         public const string TexEnergySwirl = "colosso_energy_swirl";
         public const string TexGroundCracks = "colosso_ground_cracks";
         public const string TexGroundCracksSpark = "colosso_ground_cracks_spark";
@@ -45,10 +47,10 @@ namespace PlanetDiscover.Presentation
         public const string TexImpactBurstPrefull = "colosso_impact_burst_prefull";
         public const string TexImpactBurstFull = "colosso_impact_burst_full";
         public const string ShaderDir = "Shaders/VFX/Colosso/";
-        /// <summary>Slots de arte do Flow usados em runtime (11b substitui a 01 no impacto; 1b/1c ainda podem chegar).</summary>
+        /// <summary>Slots de arte do Flow usados em runtime (11b substitui a 01 no impacto; 1b/1c nas 4 camadas do telegraph).</summary>
         public static readonly string[] FlowArtSlots =
         {
-            TexTelegraphRunes, TexTelegraphRingOuter, TexTelegraphSigilInner, TexEnergySwirl,
+            TexTelegraphRunes, TexTelegraphRingOuter, TexTelegraphRingSoft, TexTelegraphSigilInner, TexTelegraphSigilMid, TexEnergySwirl,
             TexGroundCracksSpark, TexGroundCracksSmall, TexGroundCracks, TexGroundCracksOverflow, TexGroundCracksAftermath,
             TexImpactBurstSmall, TexImpactBurstMid, TexImpactBurstPrefull, TexImpactBurstFull, TexImpactBurst
         };
@@ -228,7 +230,9 @@ namespace PlanetDiscover.Presentation
                 _telegraphMat.SetFloat("_Mode", 0f);
                 ApplyTex(_telegraphMat, "_RuneTex", "_UseRuneTex", TexTelegraphRunes, TextureWrapMode.Clamp);
                 ApplyTex(_telegraphMat, "_OuterTex", "_UseOuterTex", TexTelegraphRingOuter, TextureWrapMode.Clamp);
+                ApplyTex(_telegraphMat, "_SoftRingTex", "_UseSoftRing", TexTelegraphRingSoft, TextureWrapMode.Clamp);
                 ApplyTex(_telegraphMat, "_SigilTex", "_UseSigilTex", TexTelegraphSigilInner, TextureWrapMode.Clamp);
+                ApplyTex(_telegraphMat, "_SigilMidTex", "_UseSigilMid", TexTelegraphSigilMid, TextureWrapMode.Clamp);
             }
             _telegraph = MeshObj("Telegraph_RunicCircle", _chargeRoot, _cubeMesh, _telegraphMat);
             SetDecalScale(_telegraph.transform, _radius);

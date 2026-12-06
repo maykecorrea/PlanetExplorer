@@ -160,7 +160,9 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual("colosso_impact_burst_mid", ColossoPowerVfx.TexImpactBurstMid);
             Assert.AreEqual("colosso_impact_burst_full", ColossoPowerVfx.TexImpactBurstFull);
             Assert.AreEqual("colosso_telegraph_ring_outer", ColossoPowerVfx.TexTelegraphRingOuter);
+            Assert.AreEqual("colosso_telegraph_ring_soft", ColossoPowerVfx.TexTelegraphRingSoft);
             Assert.AreEqual("colosso_telegraph_sigil_inner", ColossoPowerVfx.TexTelegraphSigilInner);
+            Assert.AreEqual("colosso_telegraph_sigil_mid", ColossoPowerVfx.TexTelegraphSigilMid);
             Assert.AreEqual(0.55f, ColossoPowerVfx.BurstLifetimeSeconds, 1e-4f);
             // se os slots estiverem no Resources do projeto de teste, todos carregam
             int loaded = 0;
@@ -176,7 +178,11 @@ namespace PlanetDiscover.Tests
                 Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurstSmall));
                 Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurstMid));
                 Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurstFull));
-                Assert.GreaterOrEqual(loaded, 10, "sequência + runas + rachaduras presentes");
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexTelegraphRingOuter), "1b ring bright");
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexTelegraphRingSoft), "1b ring soft");
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexTelegraphSigilInner), "1c sigil core");
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexTelegraphSigilMid), "1c sigil detailed");
+                Assert.GreaterOrEqual(loaded, 14, "sequência + 1b/1c + runas + rachaduras presentes");
             }
         }
     }

@@ -18,8 +18,12 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
         _UseRuneTex ("Usar arte de runas", Float) = 0
         _OuterTex ("Anel externo (1b ou recorte da 09)", 2D) = "black" {}
         _UseOuterTex ("Usar anel externo", Float) = 0
-        _SigilTex ("Selo central (1c ou recorte da 09)", 2D) = "black" {}
+        _SigilTex ("Selo central (1c core)", 2D) = "black" {}
         _UseSigilTex ("Usar selo central", Float) = 0
+        _SoftRingTex ("Anel suave (1b soft, ~0,82R)", 2D) = "black" {}
+        _UseSoftRing ("Usar anel suave", Float) = 0
+        _SigilMidTex ("Selo médio (1c detailed, ~0,55R)", 2D) = "black" {}
+        _UseSigilMid ("Usar selo médio", Float) = 0
         _CrackTex ("Rachaduras cheias (02)", 2D) = "black" {}
         _UseCrackTex ("Usar arte de rachaduras", Float) = 0
         _CrackSpark ("Faísca (04)", 2D) = "black" {}
@@ -60,6 +64,8 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
             TEXTURE2D(_RuneTex); SAMPLER(sampler_RuneTex);
             TEXTURE2D(_OuterTex); SAMPLER(sampler_OuterTex);
             TEXTURE2D(_SigilTex); SAMPLER(sampler_SigilTex);
+            TEXTURE2D(_SoftRingTex); SAMPLER(sampler_SoftRingTex);
+            TEXTURE2D(_SigilMidTex); SAMPLER(sampler_SigilMidTex);
             TEXTURE2D(_CrackTex); SAMPLER(sampler_CrackTex);
             TEXTURE2D(_CrackSpark); SAMPLER(sampler_CrackSpark);
             TEXTURE2D(_CrackSmall); SAMPLER(sampler_CrackSmall);
@@ -68,7 +74,7 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
             CBUFFER_START(UnityPerMaterial)
                 float _Mode; float _RadiusM;
                 half4 _ColorA; half4 _ColorB; half4 _ColorHot;
-                float _UseRuneTex; float _UseOuterTex; float _UseSigilTex;
+                float _UseRuneTex; float _UseOuterTex; float _UseSigilTex; float _UseSoftRing; float _UseSigilMid;
                 float _UseCrackTex; float _UseCrackSpark; float _UseCrackSmall; float _UseCrackOverflow; float _UseCrackAftermath;
                 float _UseCrackSeq; float _CrackAge;
                 float _Progress; float _Hold; float _Fade; float _Seed; float _Intensity;
@@ -176,39 +182,76 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                           + (half3)_ColorA.rgb * (lineI * 0.8 + frontLine * 1.6)
                           + (half3)lerp(_ColorA.rgb, _ColorHot.rgb, 0.45) * rimI;
 
-                if (_UseRuneTex > 0.5)
+                if (_UseRuneTex > 0.5 || _UseOuterTex > 0.5 || _UseSigilTex > 0.5)
                 {
-                    // 3 camadas da 09 (ou 1b/1c quando chegarem): anel externo, anel médio, selo.
-                    // Giram em sentidos/velocidades diferentes e acendem em tempos diferentes (fora → dentro).
-                    float2 uvO = Rot(p * 0.5,  t * 0.12) + 0.5;
-                    float2 uvM = Rot(p * 0.5, -t * 0.22) + 0.5;
-                    float2 uvI = Rot(p * 0.5,  t * 0.40) + 0.5;
-                    half4 o4 = _UseOuterTex > 0.5 ? SAMPLE_TEXTURE2D_LOD(_OuterTex, sampler_OuterTex, uvO, 0)
-                                                  : SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvO, 0);
-                    half4 m4 = SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvM, 0);
-                    half4 i4 = _UseSigilTex > 0.5 ? SAMPLE_TEXTURE2D_LOD(_SigilTex, sampler_SigilTex, uvI, 0)
-                                                  : SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvI, 0);
-                    float mo = _UseOuterTex > 0.5 ? 1.0 : (smoothstep(0.64, 0.69, r) * smoothstep(1.02, 0.97, r));
-                    float mm = smoothstep(0.48, 0.52, r) * smoothstep(0.68, 0.64, r);
-                    float mi = _UseSigilTex > 0.5 ? 1.0 : smoothstep(0.50, 0.46, r);
-                    float lo = saturate(prog / 0.32);
-                    float lm = saturate((prog - 0.28) / 0.34);
-                    float li = saturate((prog - 0.55) / 0.38);
-                    float fo = lerp(0.25, 1.0, filled);
-                    float wo = CLuma(o4.rgb) * o4.a * mo * lo * fo;
-                    float wm = CLuma(m4.rgb) * m4.a * mm * lm * fo;
-                    float wi = CLuma(i4.rgb) * i4.a * mi * li * fo;
-                    half3 art = (half3)(o4.rgb * wo * 1.8 + m4.rgb * wm * 1.7 + i4.rgb * wi * 1.9);
-                    art *= (half3)_ColorA.rgb * 0.50 + (half3)_ColorB.rgb * 0.35;
-                    col = (half3)_ColorB.rgb * fillE * 0.70
+                    half3 art = 0;
+                    float artA = 0;
+                    float fo = lerp(0.55, 1.0, filled);
+                    // 1b+1c dedicados: 4 camadas limpas. A 09 fica só como fundo rúnico bem sutil.
+                    // Escalas: anel nítido na borda 7,5 m; anel soft ~0,82R; selo médio ~0,55R; núcleo menor no centro.
+                    if (_UseOuterTex > 0.5 && _UseSoftRing > 0.5 && _UseSigilTex > 0.5 && _UseSigilMid > 0.5)
+                    {
+                        float sO = 0.74, sS = 0.74 / 0.82, sM = 0.78 / 0.55, sC = 0.78 / 0.34;
+                        float2 uvO = Rot(p * 0.5 * sO,  t * 0.10) + 0.5;
+                        float2 uvS = Rot(p * 0.5 * sS, -t * 0.20) + 0.5;
+                        float2 uvM = Rot(p * 0.5 * sM, -t * 0.14) + 0.5;
+                        float2 uvC = Rot(p * 0.5 * sC,  t * 0.055) + 0.5;
+                        half4 o4 = SAMPLE_TEXTURE2D_LOD(_OuterTex, sampler_OuterTex, uvO, 0);
+                        half4 s4 = SAMPLE_TEXTURE2D_LOD(_SoftRingTex, sampler_SoftRingTex, uvS, 0);
+                        half4 m4 = SAMPLE_TEXTURE2D_LOD(_SigilMidTex, sampler_SigilMidTex, uvM, 0);
+                        half4 c4 = SAMPLE_TEXTURE2D_LOD(_SigilTex, sampler_SigilTex, uvC, 0);
+                        float gO = saturate(prog / 0.22);
+                        float gS = saturate((prog - 0.16) / 0.24);
+                        float gM = saturate((prog - 0.38) / 0.28);
+                        float gC = saturate((prog - 0.60) / 0.32);
+                        // selo central pulsa com a bola no hold
+                        float pulseC = 1.0 + hold * (0.28 + 0.32 * (0.5 + 0.5 * sin(t * 11.0)));
+                        float wO = CLuma(o4.rgb) * o4.a * gO * fo * 1.05;
+                        float wS = CLuma(s4.rgb) * s4.a * gS * fo * 0.55;
+                        float wM = CLuma(m4.rgb) * m4.a * gM * fo * 0.48;
+                        float wC = CLuma(c4.rgb) * c4.a * gC * fo * 0.95 * pulseC;
+                        art = o4.rgb * wO + s4.rgb * wS + m4.rgb * wM + c4.rgb * wC;
+                        if (_UseRuneTex > 0.5)
+                        {
+                            float2 uvB = Rot(p * 0.5, t * 0.03) + 0.5;
+                            half4 b4 = SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvB, 0);
+                            float wB = CLuma(b4.rgb) * b4.a * fo * 0.08 * saturate(prog / 0.35);
+                            art += b4.rgb * wB;
+                            artA += wB;
+                        }
+                        artA += saturate(wO + wS + wM + wC);
+                    }
+                    else
+                    {
+                        // fallback: 3 camadas da 09 (ou 1b/1c parciais) até as quatro artes chegarem
+                        float2 uvO = Rot(p * 0.5,  t * 0.12) + 0.5;
+                        float2 uvM = Rot(p * 0.5, -t * 0.22) + 0.5;
+                        float2 uvI = Rot(p * 0.5,  t * 0.40) + 0.5;
+                        half4 o4 = _UseOuterTex > 0.5 ? SAMPLE_TEXTURE2D_LOD(_OuterTex, sampler_OuterTex, uvO, 0)
+                                                      : SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvO, 0);
+                        half4 m4 = SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvM, 0);
+                        half4 i4 = _UseSigilTex > 0.5 ? SAMPLE_TEXTURE2D_LOD(_SigilTex, sampler_SigilTex, uvI, 0)
+                                                      : SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvI, 0);
+                        float mo = _UseOuterTex > 0.5 ? 1.0 : (smoothstep(0.64, 0.69, r) * smoothstep(1.02, 0.97, r));
+                        float mm = smoothstep(0.48, 0.52, r) * smoothstep(0.68, 0.64, r);
+                        float mi = _UseSigilTex > 0.5 ? 1.0 : smoothstep(0.50, 0.46, r);
+                        float lo = saturate(prog / 0.32);
+                        float lm = saturate((prog - 0.28) / 0.34);
+                        float li = saturate((prog - 0.55) / 0.38);
+                        float wo = CLuma(o4.rgb) * o4.a * mo * lo * fo;
+                        float wm = CLuma(m4.rgb) * m4.a * mm * lm * fo;
+                        float wi = CLuma(i4.rgb) * i4.a * mi * li * fo;
+                        art = (half3)(o4.rgb * wo * 1.15 + m4.rgb * wm * 1.05 + i4.rgb * wi * 1.20);
+                        artA = saturate(wo + wm + wi);
+                    }
+                    art *= (half3)_ColorA.rgb * 0.45 + (half3)_ColorB.rgb * 0.30 + 0.20;
+                    col = (half3)_ColorB.rgb * fillE * 0.45
                         + art
-                        + (half3)_ColorA.rgb * (frontLine * 1.1)
-                        + (half3)_ColorB.rgb * rimI * 0.55 + (half3)_ColorA.rgb * rimI * 0.25;
-                    // hold: intensifica o magenta, sem estourar para branco
-                    col *= (1.0h + (half)hold * 0.22h);
+                        + (half3)_ColorA.rgb * (frontLine * 0.85)
+                        + (half3)_ColorB.rgb * rimI * 0.40 + (half3)_ColorA.rgb * rimI * 0.18;
+                    col *= (1.0h + (half)hold * 0.18h);
                     col = (half3)CTonemapHue((float3)col, 1.40);
-                    float artA = saturate(wo + wm + wi);
-                    float alphaA = saturate(0.08 + filled * (0.18 + 0.15 * energy) + artA * 0.55 + rim * 0.4) * (0.45 + 0.55 * prog);
+                    float alphaA = saturate(0.06 + filled * (0.14 + 0.10 * energy) + artA * 0.50 + rim * 0.30) * (0.45 + 0.55 * prog);
                     return half4(col * _Intensity, alphaA);
                 }
 
