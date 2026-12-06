@@ -440,7 +440,7 @@ namespace PlanetDiscover.Presentation
             Add("emissario", Negotiating, 0.9f, 0.3f, "Emissário (O Hierofante): rifle no ombro, a outra mão argumenta").Cfg(c =>
             { c.RifleCarry = IdleWeaponCarry.RifleShoulder; c.BreathPeriod = 4.0f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.05f; })
                 .Heroic(0.85f);
-            MakeAuthored(_map["emissario"], "Idle_Authored_emissario", new UnityEngine.Vector3(-0.0120f, 0.0471f, 0.0143f), 0.0f,
+            MakeAuthored(_map["emissario"], "Idle_Authored_emissario", new UnityEngine.Vector3(-0.0101f, 0.0398f, 0.0121f), 0.0f,
                 "Emissário (O Hierofante): rifle apoiado no ombro, a outra mão aberta argumenta")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2282f, 1.0719f, 0.0255f), new UnityEngine.Vector3(-0.3534f, -0.0256f, 0.9351f), new UnityEngine.Vector3(-0.9267f, -0.1268f, -0.3537f),
