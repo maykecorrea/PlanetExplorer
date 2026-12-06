@@ -318,7 +318,7 @@ namespace PlanetDiscover.Presentation
             Add("inquisidor_psionico", SsIdle4, 0.75f, 0.6f, "Inquisidor frio: haste atravessada à frente, queixo alto, leve inclinação, olhar fixo").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 5.0f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0f; })
                 .P("Head Tilt Left-Right", -0.05f).Heroic(0.85f);
-            MakeAuthored(_map["inquisidor_psionico"], "Idle_Authored_inquisidor_psionico", new UnityEngine.Vector3(0.5170f, 0.0149f, 0.0023f), 0.0f,
+            MakeAuthored(_map["inquisidor_psionico"], "Idle_Authored_inquisidor_psionico", new UnityEngine.Vector3(0.4418f, 0.0127f, 0.0020f), 0.0f,
                 "Inquisidor frio: haste atravessada à frente, queixo alto, inclinação de julgamento")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2501f, 0.9087f, 0.1226f), new UnityEngine.Vector3(-0.3664f, -0.6793f, 0.6359f), new UnityEngine.Vector3(-0.4927f, -0.4380f, -0.7519f),
