@@ -192,8 +192,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(crab.ClipRig.ClipTime(CrabClip.Idle), 0.1, "o idle avança com o grafo manual");
             Assert.AreEqual(Vector3.zero, visual.transform.localPosition, "sem pose procedural por cima do clipe");
 
-            // andando: walk e corpo de lado
-            for (int i = 0; i < 60; i++) { crab.transform.position += new Vector3(KharDunCrabRules.CommonCrabMoveSpeed / 60f, 0f, 0f); crab.Step(1f / 60f); }
+            // andando PARA ONDE ENCARA (como a IA com faceMove): walk e corpo de lado.
+            // (andar perpendicular ao rosto agora gira o flanco para a direção real — ver LocomotionFootSlideTests)
+            for (int i = 0; i < 60; i++) { crab.transform.position += crab.transform.forward * (KharDunCrabRules.CommonCrabMoveSpeed / 60f); crab.Step(1f / 60f); }
             Assert.Greater(crab.ClipRig.LastMix.Walk, 0.95f);
             Assert.Less(crab.SideYawDeg, -80f, "gira de lado andando");
             Assert.Greater(crab.ClipRig.LastMix.WalkRate, 1f, "3,2 m/s acelera o passo");
