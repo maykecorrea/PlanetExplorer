@@ -364,7 +364,7 @@ namespace PlanetDiscover.Presentation
                     new UnityEngine.Vector3(0.1548f, 0.9630f, 0.2580f), new UnityEngine.Vector3(-0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(0.0613f, 0.9869f, -0.1489f),
                     new UnityEngine.Vector3(0.0000f, 1.0000f, -0.0000f),
                     new UnityEngine.Vector3(-0.1753f, 0.9051f, 0.2035f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
-                .GripRotation(0.41142f, -0.50624f, 0.72689f, 0.21468f);
+                .GripRotation(0.50624f, 0.41142f, -0.21468f, 0.72689f);
             Add("gemeo_abissal", AxeLook2, 0.8f, 0.3f, "Gêmeo abissal: ameaça ereta, peito aberto, lâmina recuada, respiração funda").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 4.6f; c.BreathAmount = 1.5f; c.SwayAmount = 0.016f; })
                 .Heroic(0.9f);

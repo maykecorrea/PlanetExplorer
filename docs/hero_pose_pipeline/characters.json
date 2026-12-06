@@ -652,7 +652,17 @@
     "palm_f": 0.3,
     "palm_z": 1.1,
     "head_turn": -8,
-    "free_grip": true
+    "free_grip": true,
+    "rifle_sh_hand": [
+     0.2,
+     0.1,
+     1.25
+    ],
+    "rifle_sh_dir": [
+     0.05,
+     -0.45,
+     0.89
+    ]
    }
   },
   "sintetizador": {
@@ -723,10 +733,15 @@
     "l_mode": "open_palm",
     "up_hand": [
      0.28,
-     0.18,
-     1.1
+     0.16,
+     1.02
     ],
-    "free_grip": true
+    "free_grip": true,
+    "up_dir": [
+     -0.05,
+     -0.1,
+     -1.0
+    ]
    }
   },
   "ronin_cristal": {

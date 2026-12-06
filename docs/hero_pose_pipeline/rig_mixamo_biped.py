@@ -400,7 +400,7 @@ def do_hand(side, mode, sign, rinfo):
         tilt = c.get("orb_tilt", 0.0)
         Rw = (Matrix.Rotation(math.radians(tilt), 3, R) @ Matrix.Rotation(math.radians(c.get("orb_yaw", 0.0)), 3, U)) @ Matrix(((-1, 0, 0), (0, 0, -1), (0, -1, 0))).transposed().inverted() if False else Matrix.Rotation(math.radians(tilt), 3, R)
         # eixo +Y da malha para cima (Z do mundo), X para o lado
-        Rup = Matrix(((R.x, U.x, F.x), (R.y, U.y, F.y), (R.z, U.z, F.z)))
+        Zc = R.cross(U); Rup = Matrix(((R.x, U.x, Zc.x), (R.y, U.y, Zc.y), (R.z, U.z, Zc.z)))   # rotação própria (det +1)
         Rw = Rw @ Rup
         Wd = Matrix.Translation(palm + U*(rad + 0.004) - Rw @ (cen*sc_w)) @ Rw.to_4x4() @ Matrix.Diagonal((sc_w, sc_w, sc_w, 1))
         set_weapon_world(side, Wd)
@@ -478,7 +478,7 @@ def do_hand(side, mode, sign, rinfo):
             if g > 2.0: z0[2] -= g / 1000.0
             elif ct["inside"] > 6 or g < -4.0: z0[2] += max(0.002, (-g - 1.0) / 1000.0)
             else: break
-            z0[2] = max(0.008, min(0.06, z0[2])); c["grip_point_free"] = z0
+            z0[2] = max(c.get("grip_z_min", 0.015), min(c.get("grip_z_max", 0.045), z0[2])); c["grip_point_free"] = z0
         r["grip_z"] = round(c.get("grip_point_free", KAEL_GRIP_H)[2], 4)
     else:
         if abs(slide) > 1e-4: seat_weapon(side, slide)
