@@ -179,3 +179,21 @@ de pousar no limite. Só morde no scorpion (lâminas curtas; chase 60 → 68 pas
 Revisão visual da pata rígida no osso do pé (`r5/contact_besta_play_paw.png`, `..._body.png`, quadros em `r5/play/`): apoiada fica
 chapada no chão e na guinada em que pousou; no balanço gira com o clip; sem torção "papel de bala" no tornozelo no turn; os dedos não
 dobram nem atravessam o chão. No empurrão a besta dá passos para trás/lado em vez de patinar. Não ficou dura nem estranha.
+
+## Fechamento do round 5 (18:00)
+- EditMode: 1252 testes, 25 falhas — exatamente o mesmo conjunto do baseline (editmode_r4b.xml); nenhuma nova.
+- LocomotionAndCombatTimingVerificationRunner.RunBatch: exit 0.
+- Regressão do editor (LocomotionFootSlideCapture, r5/wolfreg5): todas as linhas fora da besta iguais (as "before" da besta variam
+  na 3ª casa, sem IK). Besta "after": strafe/turn 0,002/0,004; chase/backstep ver a nota da besta (sola por quadrante; em Play = 0).
+- Captura final dos 7 (b1, com stride warping): tabela abaixo; contact sheets r5/contact_monster_*.png + índice r5/contact_r5_index.png.
+
+| monstro | chase | backstep | strafe | turn | chase_max |
+|---|---|---|---|---|---|
+| reaper | 0/0 | 0/0 | 0/0 | 0/0 | 0/0 |
+| inquisitor | 0,002/0,003 | 0,001/0,002 | 0,001/0,002 | 0,001/0,002 | 0,002/0,004 |
+| shroom_warden | 0/0 | 0/0 | 0/0 | 0/0,225 | 0/0 |
+| slag_hound | 0/0 | 0/0 | 0/0 | 0/0 | 0/0 |
+| venom_stalker | 0/0 | 0/0 | 0/0 | 0/0 | 0/0 |
+| photon_scorpion | 0,006/0,019 | 0,005/0,010 | 0,004/0,013 | 0,005/0,011 | 0,007/0,023 |
+| mecha_frog (hop) | 0/0 | 0/0 | 0/0 | 0/0 | 0/0 |
+(mediana/p90 m/s com a pata apoiada; antes ≈ velocidade do corpo, 1,8–6,3 m/s)
