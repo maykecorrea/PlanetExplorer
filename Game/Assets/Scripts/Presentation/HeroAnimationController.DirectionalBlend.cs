@@ -57,6 +57,11 @@ namespace PlanetDiscover.Presentation
             return _root;
         }
 
+        /// <summary>Liga/desliga o blend 2D (capturas antes/depois; diagnóstico).</summary>
+        public static bool DirectionalBlendEnabled = true;
+        /// <summary>Liga/desliga a marcha de trote na faixa morta andar↔corrida (capturas antes/depois).</summary>
+        public static bool JogGaitEnabled = true;
+
         private HumanoidFootPlanting _footPlanting;
         public HumanoidFootPlanting FootPlanting => _footPlanting;
 
@@ -178,7 +183,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Blend 2D + estado dominante no pool (para consultas de estado/fase); false = fora da faixa do andar.</summary>
         private bool TryEnterDirectionalBlend(Vector2 local, float speed, float dt)
         {
-            if (!TryDriveDirectionalBlend(local, speed, dt)) return false;
+            if (!DirectionalBlendEnabled || !TryDriveDirectionalBlend(local, speed, dt)) return false;
             LastGroundSpeed = speed;
             int best = 0;
             for (int i = 1; i < 4; i++) if (_dirTargetW[i] > _dirTargetW[best]) best = i;

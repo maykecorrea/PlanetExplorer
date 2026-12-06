@@ -1987,7 +1987,7 @@ namespace PlanetDiscover.Presentation
 
             // Faixa morta: o andar não chega sem patinar (teto) até onde a corrida começa (piso) → entra o trote.
             float jV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.Jog);
-            if (LocomotionGaitRules.NeedsIntermediateGait(wV, rV) && jV > wV && jV < rV)
+            if (JogGaitEnabled && LocomotionGaitRules.NeedsIntermediateGait(wV, rV) && jV > wV && jV < rV)
             {
                 float wj = Mathf.Sqrt(wV * jV), jr = Mathf.Sqrt(jV * rV);
                 float tw = CurrentState == HeroMotionState.HeroWalk1 ? wj * (1f + WalkRunHysteresis) : wj * (1f - WalkRunHysteresis);

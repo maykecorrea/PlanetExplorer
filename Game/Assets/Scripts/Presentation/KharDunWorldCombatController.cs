@@ -1673,17 +1673,12 @@ namespace PlanetDiscover.Presentation
         private static void DriveEnemyAnim(WorldEnemy e, Vector3 vel, float dt)
         {
             if (e.Anim == null) return;
-            // Parado mas girando rápido para o alvo: passos no lugar (não pião na pose de guarda)
+            // Parado (inclusive girando para o alvo): a pose parada continua — guarda se engajado — e os pés ficam
+            // presos no chão com passos procedurais um de cada vez (HumanoidFootPlanting), não pião na pose.
             bool stationary = new Vector2(vel.x, vel.z).magnitude < LocomotionGaitRules.IdleSpeed;
             if (stationary && !e.Anim.IsTimedActionActive)
             {
                 e.Anim.TrackFacingOnly(e.T.forward, dt);
-                if (Mathf.Abs(e.Anim.YawRateDegPerSec) > HeroAnimationController.TurnStepMinDegPerSec)
-                {
-                    e.CombatIdleOn = false;
-                    e.Anim.SetDirectionalLocomotion(vel, e.T.forward, e.GroundY, dt, 6f, false, yawAlreadyTracked: true);
-                    return;
-                }
                 if (TryDriveCombatIdle(e, vel)) return; // atento/engajado e parado: guarda (CombatIdle), não o idle de passeio
                 e.Anim.SetDirectionalLocomotion(vel, e.T.forward, e.GroundY, dt, 6f, false, yawAlreadyTracked: true);
                 return;

@@ -53,6 +53,7 @@ namespace PlanetDiscover.EditorTools
             Directory.CreateDirectory(Root);
             File.WriteAllText(Path.Combine(Root, "measure.csv"), Csv.ToString());
             Debug.Log("[LocoCapture] measure.csv\n" + Csv);
+            SetBipedFeatures(true);
             if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 3);
         }
 
@@ -198,6 +199,8 @@ namespace PlanetDiscover.EditorTools
         }
 
         /// <summary>Mediana / média / p90 das velocidades do pé apoiado (m/s).</summary>
+        private static float Median(List<float> v) { var c = new List<float>(v); c.Sort(); return c[c.Count / 2]; }
+
         private static string Stats(List<float> v)
         {
             if (v.Count == 0) return "-,-,-";
@@ -229,11 +232,25 @@ namespace PlanetDiscover.EditorTools
 
         private static readonly Scenario[] BipedScenarios =
         {
+            new Scenario("walk", new Vector3(0, 0, 1.2f), 0f),
             new Scenario("forward", new Vector3(0, 0, 2.0f), 0f),
+            new Scenario("jog", new Vector3(0, 0, 2.7f), 0f),
+            new Scenario("speedx1_3", new Vector3(0, 0, 1.2f * 1.3f), 0f),
+            new Scenario("diagonal", new Vector3(0.78f, 0, 0.78f), 0f),
+            new Scenario("backdiag", new Vector3(-0.7f, 0, -0.7f), 0f),
             new Scenario("backstep", new Vector3(0, 0, -1.3f), 0f),
             new Scenario("strafe", new Vector3(1.2f, 0, 0), 0f),
             new Scenario("turn", Vector3.zero, 140f),
+            new Scenario("uneven", Vector3.zero, 0f),
         };
+
+        /// <summary>antes = pipeline da rodada anterior (troca seca, sem trote, sem IK de pés); depois = tudo ligado.</summary>
+        private static void SetBipedFeatures(bool on)
+        {
+            HeroAnimationController.DirectionalBlendEnabled = on;
+            HeroAnimationController.JogGaitEnabled = on;
+            HumanoidFootPlanting.GloballyEnabled = on;
+        }
 
         // ---------------- Bípede (HeroAnimationController) ----------------
         private static void CaptureBiped(string actor, string path, float height)
@@ -241,8 +258,18 @@ namespace PlanetDiscover.EditorTools
             foreach (bool directional in new[] { false, true })
             {
                 string variant = directional ? "after" : "before";
+                SetBipedFeatures(directional);
                 foreach (var sc in BipedScenarios)
                 {
+                    GameObject step = null;
+                    if (sc.Name == "uneven")
+                    {
+                        // degrau de 10 cm sob o pé esquerdo (lado -X com o rosto em +Z)
+                        step = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        step.name = "Step10cm";
+                        step.transform.position = new Vector3(-0.52f, 0.05f, 0f);
+                        step.transform.localScale = new Vector3(1.0f, 0.10f, 1.2f);
+                    }
                     var prefab = Resources.Load<GameObject>(path);
                     if (prefab == null) throw new Exception("sem prefab " + path);
                     var go = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
@@ -258,6 +285,7 @@ namespace PlanetDiscover.EditorTools
                         if (lf == null || rf == null) throw new Exception("sem ossos de pé humanoides");
                         Vector3 vel = Vector3.zero, pl = lf.position, pr = rf.position;
                         var slips = new List<float>(); int steps = 0; bool prevLeftLow = true;
+                        bool prevSwingL = false, prevSwingR = false; var stepErr = new List<float>();
                         float minFootY = float.MaxValue;
                         int warm = 60, stripEvery = (Frames - warm) / StripFrames;
                         for (int f = 0; f < Frames; f++)
@@ -266,16 +294,21 @@ namespace PlanetDiscover.EditorTools
                             vel = Vector3.MoveTowards(vel, target, 20f * Dt);
                             go.transform.position += vel * Dt;
                             go.transform.rotation = Quaternion.Euler(0f, sc.YawRate * Dt, 0f) * go.transform.rotation;
-                            if (directional) anim.SetDirectionalLocomotion(vel, go.transform.forward, 0f, Dt, 6f);
-                            else anim.SetExplorationLocomotion(Mathf.Clamp01(vel.magnitude / 6f), false, 0f, Dt, vel.magnitude);
+                            anim.SetDirectionalLocomotion(vel, go.transform.forward, 0f, Dt, 6f);
                             anim.EvaluateGraphStepForBatch(Dt);
                             Vector3 nl = lf.position, nr = rf.position;
                             minFootY = Mathf.Min(minFootY, Mathf.Min(nl.y, nr.y));
                             if (f >= warm)
                             {
                                 Vector3 vl = (nl - pl) / Dt, vr = (nr - pr) / Dt;
-                                if (IsStanceSample(vl, vel, nl.y, minFootY, 0.08f)) { vl.y = 0f; slips.Add(vl.magnitude); }
-                                if (IsStanceSample(vr, vel, nr.y, minFootY, 0.08f)) { vr.y = 0f; slips.Add(vr.magnitude); }
+                                var fp = anim.FootPlanting;
+                                bool pinMode = fp != null && fp.Planner != null && fp.Planner.Active && HumanoidFootPlanting.GloballyEnabled;
+                                bool sl = pinMode ? !fp.Planner.IsSwinging(0) && !prevSwingL : IsStanceSample(vl, vel, nl.y, minFootY, 0.08f);
+                                bool sr = pinMode ? !fp.Planner.IsSwinging(1) && !prevSwingR : IsStanceSample(vr, vel, nr.y, minFootY, 0.08f);
+                                if (sl) { vl.y = 0f; slips.Add(vl.magnitude); }
+                                if (sr) { vr.y = 0f; slips.Add(vr.magnitude); }
+                                prevSwingL = pinMode && fp.Planner.IsSwinging(0); prevSwingR = pinMode && fp.Planner.IsSwinging(1);
+                                if (sc.Name == "uneven") { stepErr.Add(Mathf.Abs((nl.y - nr.y) - 0.10f)); }
                                 bool leftLow = nl.y <= nr.y;
                                 if (leftLow != prevLeftLow) steps++;
                                 prevLeftLow = leftLow;
@@ -284,9 +317,12 @@ namespace PlanetDiscover.EditorTools
                             if (f >= warm && (f - warm) % stripEvery == 0 && (f - warm) / stripEvery < StripFrames) Frame(go.transform, height, variant, actor, sc.Name, (f - warm) / stripEvery);
                         }
                         float gs = sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.2f;
-                        Csv.AppendLine($"{actor},{sc.Name},{variant},{gs:F2},{Stats(slips)},{steps},clip={anim.CurrentClipName} pb={anim.CurrentPlaybackSpeed:F2}");
+                        string extra = sc.Name == "uneven" ? $" step10cm_foot_height_error_median={(stepErr.Count > 0 ? Median(stepErr) : -1f):F3}m pelvis={(anim.FootPlanting != null ? anim.FootPlanting.PelvisOffset : 0f):F3}" : "";
+                        string blend = anim.DirectionalBlendWeight > 0.01f ? $" blend2D w={anim.DirectionalBlendWeight:F2} F/B/L/R={anim.DirectionalBlendWeightOf(0):F2}/{anim.DirectionalBlendWeightOf(1):F2}/{anim.DirectionalBlendWeightOf(2):F2}/{anim.DirectionalBlendWeightOf(3):F2}" : "";
+                        string pins = anim.FootPlanting != null && anim.FootPlanting.Planner != null ? $" pinSteps={anim.FootPlanting.Planner.StepsTaken}" : "";
+                        Csv.AppendLine($"{actor},{sc.Name},{variant},{gs:F2},{Stats(slips)},{steps},state={anim.CurrentState} clip={anim.CurrentClipName} pb={anim.CurrentPlaybackSpeed:F2}{blend}{pins}{extra}");
                     }
-                    finally { UnityEngine.Object.DestroyImmediate(go); }
+                    finally { UnityEngine.Object.DestroyImmediate(go); if (step != null) UnityEngine.Object.DestroyImmediate(step); }
                 }
             }
         }
