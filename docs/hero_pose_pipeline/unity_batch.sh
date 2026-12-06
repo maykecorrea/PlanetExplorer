@@ -5,7 +5,7 @@ S=/var/tmp/pe_heropose/Game/Assets; D=/var/tmp/pe_idles/Game/Assets
 for f in Scripts/Presentation/CharacterActionProfileCatalog.cs Scripts/Presentation/CharacterIdlePersonalityCatalog.cs Scripts/Presentation/CharacterIdlePersonalityDriver.cs \
          Scripts/Presentation/HeroAnimationController.cs Scripts/Editor/HeroModelAndAnimationImporter.cs \
          Scripts/Editor/HeroPoseStageCapture.cs Scripts/Editor/HeroAuthoredClipVerifier.cs Scripts/Editor/HeroFingerMapper.cs Scripts/Editor/CharacterLoadoutDump.cs \
-         Tests/EditMode/HeroAuthoredPoseTests.cs Tests/EditMode/HeroAuthoredBatchTests.cs Editor/HeroAvatarStandardizer.cs; do
+         Tests/EditMode/HeroAuthoredPoseTests.cs Tests/EditMode/HeroAuthoredBatchTests.cs Tests/EditMode/CharacterIdlePersonalityTests.cs Editor/HeroAvatarStandardizer.cs; do
   cp $S/$f $D/$f; [ -f $S/$f.meta ] && cp $S/$f.meta $D/$f.meta
 done
 cp $S/Resources/Animations/Hero/Idle_Authored_*.fbx* $S/Resources/Animations/Hero/Hero_HeroicIdle_Sword.fbx* $D/Resources/Animations/Hero/

@@ -85,7 +85,7 @@ def V3(t): return R*t[0]*HS + F*t[1]*HS + U*t[2]*HS                         # (d
 def D3(t): return (R*t[0] + F*t[1] + U*t[2]).normalized()
 
 # ---------------------------------------------------------------- arma: eixo, cabo, ponta (medidos na malha)
-def weapon_info(wo):
+def weapon_info(wo, handle_y=None):
     if wo is None: return None
     me = wo.data; mw = wo.matrix_world; ml = wo.matrix_local
     ys = [v.co.y for v in me.vertices]; ymin, ymax = min(ys), max(ys)
@@ -114,6 +114,7 @@ def weapon_info(wo):
     k_or = min(max(0, int((0 - ymin) / step)), nsl - 1)
     if thin[k_or] or far: yc = 0.0                                                     # a origem da arma É a pega do jogo
     else: yc = (ylo + yhi) / 2                                                  # origem fora do cabo: meio do trecho fino mais próximo
+    if handle_y is not None: yc = handle_y / scale                                   # pega escolhida por personagem (metros ao longo do eixo da arma)
     near = [v.co for v in me.vertices if abs(v.co.y - yc) < 0.03 / scale]
     if len(near) < 6: near = sorted(me.vertices, key=lambda v: abs(v.co.y - yc))[:max(6, len(me.vertices)//50)]; near = [v.co for v in near]
     cx = sum(c.x for c in near) / len(near); cz = sum(c.z for c in near) / len(near)
@@ -121,7 +122,7 @@ def weapon_info(wo):
     ymin_h, ymax_h = ymin - yc, ymax - yc
     return dict(obj=wo, handle_local=Vector((cx, yc, cz)), r=max(0.010, min(0.035, rad)), up_len=ymax_h*scale, down_len=-ymin_h*scale, scale=scale,
                 handle_span=(round(ylo*scale, 3), round(yhi*scale, 3)))
-INFO = {"R": weapon_info(WR), "L": weapon_info(WL)}
+INFO = {"R": weapon_info(WR, CFG.get("handle_y_R")), "L": weapon_info(WL, CFG.get("handle_y_L"))}
 def w_axis(side):
     i = INFO[side]; mw = i["obj"].matrix_world
     return mw @ i["handle_local"], (mw.to_3x3() @ Vector((0, 1, 0))).normalized()

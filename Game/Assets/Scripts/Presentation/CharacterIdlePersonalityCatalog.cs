@@ -420,13 +420,13 @@ namespace PlanetDiscover.Presentation
             Add("terraformador", Soldier, 0.85f, 0.65f, "Terraformador (A Imperatriz): apoiado no cajado com as duas mãos, enraizado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.0f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.05f; })
                 .P("Spine Left-Right", 0.04f).Heroic(0.85f);
-            MakeAuthored(_map["terraformador"], "Idle_Authored_terraformador", new UnityEngine.Vector3(0.6465f, 0.2318f, 0.0223f), 0.0f,
+            MakeAuthored(_map["terraformador"], "Idle_Authored_terraformador", new UnityEngine.Vector3(-0.0139f, 0.5281f, 0.0228f), 0.0f,
                 "Terraformador (A Imperatriz): apoiado na foice em pé com as duas mãos, base enraizada")
                 .HandTargets(
-                    new UnityEngine.Vector3(0.2421f, 0.9557f, 0.1036f), new UnityEngine.Vector3(-0.1416f, -0.2384f, 0.9608f), new UnityEngine.Vector3(-0.9872f, 0.1058f, -0.1192f),
-                    new UnityEngine.Vector3(0.0993f, 0.9933f, 0.0598f),
-                    new UnityEngine.Vector3(-0.0063f, 0.8722f, 0.0115f), new UnityEngine.Vector3(-0.5021f, -0.0019f, 0.8648f), new UnityEngine.Vector3(0.8591f, -0.1159f, 0.4985f))
-                .GripRotation(0.00000f, -0.00000f, 0.41587f, 0.90942f);
+                    new UnityEngine.Vector3(0.2254f, 0.8745f, 0.1433f), new UnityEngine.Vector3(-0.0007f, -0.9920f, 0.1259f), new UnityEngine.Vector3(-0.8815f, 0.0601f, 0.4683f),
+                    new UnityEngine.Vector3(0.0993f, 0.9933f, 0.0594f),
+                    new UnityEngine.Vector3(0.0990f, 0.9498f, 0.0544f), new UnityEngine.Vector3(-0.5022f, -0.0015f, 0.8647f), new UnityEngine.Vector3(0.8590f, -0.1156f, 0.4987f))
+                .GripRotation(-0.00000f, -0.00000f, 0.84783f, 0.53026f);
             Add("vanguarda", SsIdle, 1.1f, 0.55f, "Vanguarda (O Imperador): escudo junto ao corpo, lâmina em guarda, peito firme").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeGuard; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 3.6f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; c.MaxArmOutDegrees = 14f; })
                 .Heroic(0.8f);

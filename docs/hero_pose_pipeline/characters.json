@@ -626,9 +626,10 @@
     "pole_hand": [
      0.22,
      0.2,
-     1.08
+     0.914
     ],
-    "free_grip": true
+    "free_grip": true,
+    "handle_y_R": 0.36
    }
   },
   "vanguarda": {
