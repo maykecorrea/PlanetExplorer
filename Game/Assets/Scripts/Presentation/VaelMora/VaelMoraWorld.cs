@@ -53,6 +53,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Vector3 LabyrinthOrigin;
         public Vector3 BossChamberCenter;
         public Vector3 GuardianArenaCenter;
+        public readonly List<Transform> ArenaPillars = new List<Transform>();
+        public readonly List<Transform> ArenaRootCovers = new List<Transform>();
+        public Transform CrystalGuardian, CrystalGuardianShield;
         public readonly List<string> PlaceholderLog = new List<string>();
     }
 }

@@ -29,7 +29,6 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Key TimeShiftKey = Key.Z;
         public Key TacticalPauseKey = Key.U;
 
-        public const float HeroMaxHp = 1000f;
         public const float WalkSpeed = 6.2f, SprintSpeed = 9f;
         public const float HeroRadius = 0.38f;
 
@@ -63,7 +62,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _camYaw;
         private VaelMoraHud _hud;
         private VaelMoraAudio _audio;
-        private float _heroHp = HeroMaxHp;
+        private float _heroHp = 1000f;
         private Vector3 _respawn;
         private Vector3 _heroVel;
         private float _vy;
@@ -97,6 +96,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Progress.HasCristalDaGeneseViva = DebugAssumeGenesisCrystal ||
                 (Session != null && Session.Inventory != null && Session.Inventory.GetCount(VaelMoraIds.CristalDaGeneseVivaItemId) > 0);
             Progress.ItemGranted += OnItemGranted;
+            InitCombatBridge();
 
             World = VaelMoraWorldBuilder.Build(transform);
             SetupLightingAndAtmosphere();
@@ -120,6 +120,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var def = PlanetDiscover.Core.Items.ItemCatalog.Get(itemId);
             _hud?.Toast("+ " + (def != null ? def.Name : itemId), 3f);
             _audio?.Play(_audio.Chime, 0.6f);
+            TryAutoEquipAmulet(itemId);
         }
 
         // ================================================================ setup
@@ -131,7 +132,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             sun.type = LightType.Directional; sun.intensity = 1.25f; sun.color = new Color(0.92f, 1f, 0.86f);
             sun.shadows = LightShadows.Soft;
             sunGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
-            RenderSettings.sun = sun;
+            RenderSettings.sun = sun; _sunLight = sun;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.55f, 0.72f, 0.66f);
             RenderSettings.ambientEquatorColor = new Color(0.36f, 0.48f, 0.40f);
@@ -265,6 +266,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmMode.Dead: TickDead(rawDt); break;
                 case VmMode.Arena: TickSurface(dt); break;
             }
+            ApplyAmuletEffects();
             TickBanter(dt);
             UpdateHudStatus();
         }
@@ -331,11 +333,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickTemple(dt, pos);
             TickGuardiansSurface(dt, pos);
             TickSurfaceCombat(dt, pos);
+            if (Mode == VmMode.Arena) TickArena(dt, pos);
             UpdateInteractFocus(pos);
             if (_focus != null && GameInputBindings.WasPressed(GameInputAction.Interact)) HandleInteract(_focus);
             if (_focus != null && _focus.Kind == VmInteractKind.AcidPocket) HandleHoldPurify(_focus, dt);
             if (GameInputBindings.WasPressed(GameInputAction.Potion)) DrinkPotion();
-            if (kb != null && GameInputBindings.KeyWasPressed(kb, TimeShiftKey)) RequestTimeShift();
+            if (kb != null && GameInputBindings.KeyWasPressed(kb, TimeShiftKey)) { if (Mode == VmMode.Arena) ArenaRingSlow(); else RequestTimeShift(); }
 
             var zone = VaelMoraLayout.ZoneAt(new VmVec2(pos.x, pos.z), Progress.EastBridgeShortcutOpen);
             string zl = ZoneLabel(zone);
@@ -553,10 +556,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ================================================================ dano / morte
+        /// <summary>Testes/capturas: o herói recebe os golpes (reação, som) mas não perde vida.</summary>
+        public bool DebugGodMode;
+        public float LastHeroDamageTaken { get; private set; }
+
         public void DamageHero(float amount, Vector3 from)
         {
             if (_invulnT > 0f || Mode == VmMode.Dead || amount <= 0f) return;
-            _heroHp -= amount;
+            LastHeroDamageTaken = amount;
+            if (!DebugGodMode) _heroHp -= amount;
             _heroAnim?.TriggerTimedHitReact(from);
             _audio.Play(Mode == VmMode.Abyss ? _audio.DeepImpact : _audio.Impact, 0.7f);
             _invulnT = 0.4f;

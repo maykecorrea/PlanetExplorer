@@ -215,7 +215,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         _hud.Toast(e.Hazard == TempleHazardKind.OndaDeAcido ? Ui("vaelmora.ui.wave_incoming") : Ui("vaelmora.ui.ring_incoming"), 1.4f);
                         break;
                     case TempleEventKind.DodgeSuccess: _hud.Toast(Ui("vaelmora.ui.dodge_ok"), 1.5f); break;
-                    case TempleEventKind.PlayerHitByDefense: DamageHero(e.Hazard == TempleHazardKind.OndaDeAcido ? 420f : 320f, VaelMoraVisuals.W(VaelMoraLayout.TempleHallCenter)); break;
+                    case TempleEventKind.PlayerHitByDefense: DamageHero(Hazard(e.Hazard == TempleHazardKind.OndaDeAcido ? 420f : 320f), VaelMoraVisuals.W(VaelMoraLayout.TempleHallCenter)); break;
                     case TempleEventKind.Lock3Exposed: _hud.Toast(Ui("vaelmora.ui.lock3_exposed"), 2f); break;
                     case TempleEventKind.Lock3Broken:
                         Progress.ApplyTempleSolved();

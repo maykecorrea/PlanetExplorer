@@ -64,6 +64,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             // Cáusticas: Decal Renderer Feature mexeria no renderer compartilhado por outras cenas → light cookie (2 camadas voronoi)
             _caustA = CausticLight("Abyss_Caustics_A", 1, 14f, 1.8f);
             _caustB = CausticLight("Abyss_Caustics_B", 2, 9f, 1.2f);
+            // Leitura no nível do chão (rodada 2): contraluz (rim) vindo do fundo, luz suave que segue o herói
+            var rimGo = new GameObject("Abyss_RimLight"); rimGo.transform.SetParent(World.LabyrinthRoot, false);
+            rimGo.transform.rotation = Quaternion.Euler(18f, 180f, 0f); // do fundo (+Z) para a câmera: contorna silhuetas
+            _abyssRim = rimGo.AddComponent<Light>(); _abyssRim.type = LightType.Directional; _abyssRim.color = Hex("9FFFE6"); _abyssRim.intensity = 1.5f; _abyssRim.shadows = LightShadows.None; _abyssRim.enabled = false;
+            var hlGo = new GameObject("Abyss_HeroLight"); hlGo.transform.SetParent(World.LabyrinthRoot, false);
+            _abyssHeroLight = hlGo.AddComponent<Light>(); _abyssHeroLight.type = LightType.Point; _abyssHeroLight.range = 13f; _abyssHeroLight.intensity = 3.2f; _abyssHeroLight.color = Hex("BFFFF0"); _abyssHeroLight.shadows = LightShadows.None; _abyssHeroLight.enabled = false;
 
             // partículas presas à câmera (bolhas/esporos subindo)
             _camParticles = new GameObject("FX_CameraBubblesSpores");
@@ -82,7 +88,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (sp.Where != VmMobSpawnKind.Abyss) continue;
                 var lp = sp.transform.position - World.LabyrinthOrigin;
-                AddAbyssSlime(Slime2DBrain.Create(sp.Kind, lp.x, lp.y, sp.Kind == VaelMoraMobKind.SlimeDivisorMeduso ? 4f : 6f));
+                var brain = Slime2DBrain.Create(sp.Kind, lp.x, lp.y, sp.Kind == VaelMoraMobKind.SlimeDivisorMeduso ? 4f : 6f);
+                brain.MaxHp = brain.Hp = MobMaxHp(VaelMoraMobCatalog.Get(sp.Kind)); // vida pela curva real do nível
+                AddAbyssSlime(brain);
             }
         }
 
@@ -161,6 +169,36 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        private Light _sunLight, _abyssRim, _abyssHeroLight;
+
+        /// <summary>
+        /// Iluminação do labirinto (legível no nível do chão): sol quase apagado, ambiente escuro (queda forte para o fundo),
+        /// névoa mais curta e escura, cáusticas mais fortes, luz-chave de cima suave, contraluz do fundo e luz que segue o herói.
+        /// </summary>
+        private void SetAbyssLighting(bool on)
+        {
+            if (_caustA != null) { _caustA.enabled = on; _caustA.intensity = on ? 2.6f : 1.8f; }
+            if (_caustB != null) { _caustB.enabled = on; _caustB.intensity = on ? 1.7f : 1.2f; }
+            var kl = World.LabyrinthRoot.Find("Abyss_KeyLight"); if (kl != null) { var l = kl.GetComponent<Light>(); l.enabled = on; l.intensity = 0.45f; }
+            if (_abyssRim != null) _abyssRim.enabled = on;
+            if (_abyssHeroLight != null) _abyssHeroLight.enabled = on;
+            if (_sunLight != null) _sunLight.intensity = on ? 0.12f : 1.25f;
+            if (on)
+            {
+                RenderSettings.ambientSkyColor = new Color(0.10f, 0.22f, 0.20f);
+                RenderSettings.ambientEquatorColor = new Color(0.05f, 0.12f, 0.11f);
+                RenderSettings.ambientGroundColor = new Color(0.02f, 0.04f, 0.04f);
+                RenderSettings.fogColor = Hex("07261F"); RenderSettings.fogStartDistance = 10f; RenderSettings.fogEndDistance = 95f;
+            }
+            else
+            {
+                RenderSettings.ambientSkyColor = new Color(0.55f, 0.72f, 0.66f);
+                RenderSettings.ambientEquatorColor = new Color(0.36f, 0.48f, 0.40f);
+                RenderSettings.ambientGroundColor = new Color(0.16f, 0.2f, 0.16f);
+                RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f;
+            }
+        }
+
         private void EnterAbyssAt(float x, float y)
         {
             SwimX = x; SwimY = y; _swim.VelX = _swim.VelY = 0f; _swim.YawDegrees = 90f;
@@ -169,23 +207,34 @@ namespace PlanetDiscover.Presentation.VaelMora
             _audio.SetUnderwater(true);
             _hud.SetUnderwater(1f);
             _camParticles.SetActive(true);
-            _caustA.enabled = _caustB.enabled = true;
-            World.LabyrinthRoot.Find("Abyss_KeyLight")?.GetComponent<Light>()?.SetEnabled(true);
-            RenderSettings.fogColor = Hex("0B3B30"); RenderSettings.fogStartDistance = 18f; RenderSettings.fogEndDistance = 130f;
+            SetSwimPoseWeight(1f);
+            SetAbyssLighting(true);
             _sideTarget.position = LabToWorld(x, y);
             _vSide.PreviousStateIsValid = false;
             SetActiveCam(_vSide);
             PlaceSwimmers(0f);
         }
 
+        /// <summary>Capturas/testes: simula o grupo nadando de (x,y) com velocidade (vx,vy) por n passos e aplica a pose de nado.</summary>
+        public void DebugSwimPartyAt(float x, float y, float vx, float vy, int steps = 30, float dt = 1f / 30f)
+        {
+            Mode = VmMode.Abyss;
+            SetSwimPoseWeight(1f);
+            _swim.YawDegrees = vx >= 0f ? 90f : -90f;
+            for (int i = 0; i < steps; i++)
+            {
+                x += vx * dt; y += vy * dt;
+                SwimX = x; SwimY = y; _swim.VelX = vx; _swim.VelY = vy;
+                _trail.Record(dt, x, y);
+                PlaceSwimmers(dt);
+            }
+            foreach (var l in new[] { _heroSwimPose, _aurSwimPose, _valSwimPose }) if (l != null) l.ApplyPose();
+        }
+
         /// <summary>Somente para capturas em edit mode: liga/desliga o visual submerso sem mover o herói.</summary>
         public void DebugAbyssLook(bool on)
         {
-            if (_caustA != null) _caustA.enabled = on;
-            if (_caustB != null) _caustB.enabled = on;
-            var kl = World.LabyrinthRoot.Find("Abyss_KeyLight"); if (kl != null) kl.GetComponent<Light>().enabled = on;
-            if (on) { RenderSettings.fogColor = Hex("0B3B30"); RenderSettings.fogStartDistance = 18f; RenderSettings.fogEndDistance = 130f; }
-            else { RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f; }
+            SetAbyssLighting(on);
             if (_hud != null) _hud.SetUnderwater(on ? 1f : 0f);
         }
 
@@ -193,9 +242,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             Mode = VmMode.Surface; _inBossChamber = false;
             _audio.SetUnderwater(false); _hud.SetUnderwater(0f); _camParticles.SetActive(false);
-            _caustA.enabled = _caustB.enabled = false;
-            World.LabyrinthRoot.Find("Abyss_KeyLight")?.GetComponent<Light>()?.SetEnabled(false);
-            RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f;
+            SetSwimPoseWeight(0f);
+            SetAbyssLighting(false);
             var d = VaelMoraLayout.AbyssDivePoint;
             var p = new Vector3(d.X - 6f, 0.5f, d.Z - 3f);
             _hero.rotation = Quaternion.Euler(0f, 225f, 0f);
@@ -281,19 +329,42 @@ namespace PlanetDiscover.Presentation.VaelMora
             return false;
         }
 
+        private VaelMoraSwimPoseLayer _heroSwimPose, _aurSwimPose, _valSwimPose;
+        public VaelMoraSwimPoseLayer HeroSwimPose => _heroSwimPose;
+
+        private void EnsureSwimPoseLayers()
+        {
+            if (_heroSwimPose == null && _hero != null) _heroSwimPose = VaelMoraSwimPoseLayer.Attach(_hero);
+            if (_aurSwimPose == null && _aurelia != null) _aurSwimPose = VaelMoraSwimPoseLayer.Attach(_aurelia);
+            if (_valSwimPose == null && _valerius != null) _valSwimPose = VaelMoraSwimPoseLayer.Attach(_valerius);
+        }
+
+        private void SetSwimPoseWeight(float w)
+        {
+            EnsureSwimPoseLayers();
+            foreach (var l in new[] { _heroSwimPose, _aurSwimPose, _valSwimPose }) if (l != null) { l.Weight = w; l.Frozen = false; }
+        }
+
         private void PlaceSwimmers(float dt)
         {
-            float pitch = Mathf.Lerp(0f, 70f, Mathf.Clamp01(_swim.Speed / Aquatic2DParams.MaxSpeed));
+            if (_abyssHeroLight != null) _abyssHeroLight.transform.position = LabToWorld(SwimX, SwimY) + new Vector3(0f, 1.8f, -3.5f);
+            EnsureSwimPoseLayers();
+            float pitch = SwimStrokeCycle.BodyPitchDegrees(_swim.VelX * FacingSignX(), _swim.VelY, Aquatic2DParams.MaxSpeed);
             var rot = Quaternion.Euler(0f, _swim.YawDegrees, 0f) * Quaternion.Euler(pitch, 0f, 0f);
             var center = LabToWorld(SwimX, SwimY);
             _hero.rotation = rot;
             _hero.position = center - rot * Vector3.up * 0.9f;
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, new Vector3(_swim.VelX, 0f, _swim.VelY), center.y, Mathf.Max(dt, 1e-4f), false, Aquatic2DParams.MaxSpeed * 1.6f);
-            PlaceAlly(_aurelia, _aurAnim, AureliaTrailDelay, AureliaZ, dt);
-            PlaceAlly(_valerius, _valAnim, ValeriusTrailDelay, ValeriusZ, dt);
+            // controlador real toca o idle (braços/pernas são sobrescritos pela camada de nado)
+            _heroAnim?.SetExplorationLocomotion(0f, false, center.y, Mathf.Max(dt, 1e-4f));
+            if (_heroSwimPose != null) { _heroSwimPose.Intensity = Mathf.Clamp01(_swim.Speed / Aquatic2DParams.MaxSpeed); _heroSwimPose.Frozen = TacticalPaused; _heroSwimPose.Advance(dt); }
+            PlaceAlly(_aurelia, _aurAnim, _aurSwimPose, AureliaTrailDelay, AureliaZ, dt);
+            PlaceAlly(_valerius, _valAnim, _valSwimPose, ValeriusTrailDelay, ValeriusZ, dt);
         }
 
-        private void PlaceAlly(Transform a, HeroAnimationController anim, float delay, float z, float dt)
+        /// <summary>O yaw ±90° já vira o corpo; a inclinação usa a velocidade no sentido do olhar.</summary>
+        private float FacingSignX() => _swim.YawDegrees >= 0f ? 1f : -1f;
+
+        private void PlaceAlly(Transform a, HeroAnimationController anim, VaelMoraSwimPoseLayer pose, float delay, float z, float dt)
         {
             if (a == null) return;
             if (!_trail.Sample(delay, out float x, out float y)) { x = SwimX; y = SwimY; }
@@ -301,10 +372,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             var prev = a.position + a.rotation * Vector3.up * 0.9f;
             var vel = dt > 0f ? (target - prev) / dt : Vector3.zero;
             float yaw = Mathf.Abs(vel.x) > 0.2f ? (vel.x > 0f ? 90f : -90f) : a.eulerAngles.y;
-            float pitch = Mathf.Lerp(0f, 65f, Mathf.Clamp01(vel.magnitude / Aquatic2DParams.MaxSpeed));
+            float sign = Mathf.Repeat(yaw + 180f, 360f) - 180f >= 0f ? 1f : -1f;
+            float pitch = SwimStrokeCycle.BodyPitchDegrees(vel.x * sign, vel.y, Aquatic2DParams.MaxSpeed);
             var rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, 0f);
             a.rotation = rot; a.position = target - rot * Vector3.up * 0.9f;
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, new Vector3(vel.x, 0f, vel.y), target.y, Mathf.Max(dt, 1e-4f), false, Aquatic2DParams.MaxSpeed * 1.6f);
+            anim?.SetExplorationLocomotion(0f, false, target.y, Mathf.Max(dt, 1e-4f));
+            if (pose != null) { pose.Intensity = Mathf.Clamp01(vel.magnitude / Aquatic2DParams.MaxSpeed); pose.Frozen = TacticalPaused; pose.Advance(dt); }
         }
 
         private void EmitBubbles()
@@ -322,25 +395,20 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickAbyssCombat(float dt)
         {
             _atkCd -= dt;
-            if (_atkCd <= 0f && (GameInputBindings.WasPressed(GameInputAction.Attack) || GameInputBindings.WasPressed(GameInputAction.Skill1)))
-            {
-                _atkHeavy = GameInputBindings.WasPressed(GameInputAction.Skill1);
-                _atkCd = _atkHeavy ? HeavyCooldown : LightCooldown;
-                _atkImpactT = _atkHeavy ? HeavyImpact : LightImpact;
-                _heroAnim?.TriggerWeaponComboAttack(null, _atkHeavy ? 0.85f : 1f);
-            }
+            TryBeginHeroAttack(dt);
             if (_atkImpactT < 0f) return;
             _atkImpactT -= dt;
             if (_atkImpactT >= 0f) return;
-            float face = _swim.FacingSign, reach = _atkHeavy ? 3.2f : 2.7f;
+            float face = _swim.FacingSign, reach = CurrentReach(_atkHeavy ? 3.2f : 2.7f);
+            bool around = _curHalfAngle >= 179f;
             bool hit = false;
             foreach (var s in AbyssSlimes)
             {
                 var b = s.Brain;
                 if (b.State == SlimeAiState.Morto) continue;
                 float dx = b.X - SwimX, dy = b.Y - SwimY;
-                if (dx * face < -0.6f || dx * dx + dy * dy > reach * reach) continue;
-                b.TakeDamage(HeroHitDamage(VaelMoraMobCatalog.Get(b.Kind).Def, _atkHeavy));
+                if ((!around && dx * face < -0.6f) || dx * dx + dy * dy > reach * reach) continue;
+                b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind)));
                 hit = true;
             }
             // parede de cristal rachada: só golpe pesado/stagger/explosão
@@ -377,7 +445,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if ((new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude < reach + 4.5f)
                 {
                     bool wasPeace = Slime.Phase != GuardianPhase.Combate;
-                    Slime.ApplyDamageToBody(HeroHitDamage(24, _atkHeavy));
+                    Slime.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef));
                     if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.slime_angry"), 2.5f); _slimeAtkCd = 2f; }
                     if (Slime.IsResolved) OnSlimeResolved();
                     hit = true;
@@ -426,7 +494,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     float dx = b.X - SwimX, dy = b.Y - SwimY, d = Mathf.Sqrt(dx * dx + dy * dy);
                     if (d < 1.3f && _swimInvulnT <= 0f)
                     {
-                        DamageHero(def.Atk * (b.State == SlimeAiState.Investida ? 3f : 1.4f), LabToWorld(b.X, b.Y));
+                        DamageHero(MobHitOnHero(def, b.State == SlimeAiState.Investida ? 1.8f : 1f), LabToWorld(b.X, b.Y));
                         _swim.ApplyKnockback(-dx / Mathf.Max(d, 0.1f) * 5f, -dy / Mathf.Max(d, 0.1f) * 5f);
                     }
                     if (s.Label != null) { s.Label.text = d < 12f ? $"{LocalizationCatalog.T(def.NamePt, def.NameEn, Lang)} {b.Hp}/{b.MaxHp}" : ""; s.Label.transform.rotation = _cam.transform.rotation; }
@@ -436,7 +504,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (s.Cloud == null) s.Cloud = VaelMoraVisuals.Prim(PrimitiveType.Sphere, "FX_AcidCloud", World.LabyrinthRoot, new Vector3(b.X, b.Y, 0f), Vector3.one * 4f, VaelMoraVisuals.Transparent("acid_cloud", new Color(0.4f, 1f, 0.3f, 0.35f), new Color(0.2f, 0.8f, 0.2f)), false);
                     s.Cloud.SetActive(true);
-                    if ((new Vector2(b.X, b.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 4f) { _heroHp -= 60f * dt; if (_heroHp <= 0f) Die(Ui("vaelmora.ui.party_down")); }
+                    if ((new Vector2(b.X, b.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 4f) { _heroHp -= Hazard(AcidCloudRules.DamagePerSecondFor(Progress.HasAcidImmunity)) * dt; if (_heroHp <= 0f) Die(Ui("vaelmora.ui.party_down")); }
                 }
                 else if (s.Cloud != null) s.Cloud.SetActive(false);
                 // estilhaços (Espinho-Cristal): arcos de ANU bloqueiam
@@ -450,7 +518,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     s.ShardGos[i].transform.localPosition = new Vector3(sh.X, sh.Y, 0f);
                     s.ShardGos[i].transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(sh.Vy, sh.Vx) * Mathf.Rad2Deg);
                     if (ShardBlocked(sh.X, sh.Y)) { sh.Dead = true; continue; }
-                    if ((new Vector2(sh.X, sh.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 0.6f && _swimInvulnT <= 0f) { sh.Dead = true; DamageHero(def.Atk * 2.5f, LabToWorld(sh.X, sh.Y)); }
+                    if ((new Vector2(sh.X, sh.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 0.6f && _swimInvulnT <= 0f) { sh.Dead = true; DamageHero(MobHitOnHero(def, 1.4f), LabToWorld(sh.X, sh.Y)); }
                 }
             }
             foreach (var m in spawned) AddAbyssSlime(m);
@@ -537,7 +605,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _slimeWaveFx.transform.position = World.CosmicSlime.position; _slimeWaveFx.transform.localScale = new Vector3(front * 2f, front * 2f, 1f);
                     var sc = World.CosmicSlime.position - World.LabyrinthOrigin;
                     float hd = (new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude;
-                    if (!_slimeHit && Mathf.Abs(hd - front) < 1.2f && _swimInvulnT <= 0f) { _slimeHit = true; DamageHero(260f, World.CosmicSlime.position); }
+                    if (!_slimeHit && Mathf.Abs(hd - front) < 1.2f && _swimInvulnT <= 0f) { _slimeHit = true; DamageHero(Hazard(260f), World.CosmicSlime.position); }
                     if (front >= 22f) { _slimeWaveT = -1f; _slimeWaveFx.SetActive(false); _slimeAtkCd = 4f; }
                 }
                 _hud.SetProgress(Slime.Hp / (float)Slime.MaxHp, LocalizationCatalog.T("Slime Cósmico", "Cosmic Slime", Lang));

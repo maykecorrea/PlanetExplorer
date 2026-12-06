@@ -18,11 +18,20 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
     /// </summary>
     public static class VaelMoraEditorTools
     {
-        public const string CapsDir = "/var/tmp/vaelmora_caps";
+        public static string CapsDir = "/var/tmp/vaelmora_caps/round2";
 
         [MenuItem("Planet Discover/Vael-Mora/Criar ou atualizar Scene_VaelMora")]
         public static void CreateOrUpdateScene()
         {
+            // Determinístico: a cena só guarda Câmera + VaelMora_Runtime (o mundo é gerado em runtime com semente fixa).
+            // Se já existe e é válida, NÃO regrava (regravar cria fileIDs novos → diff a cada build). Só garante o Build Settings.
+            var full = Path.Combine(ProjectRoot, VaelMoraIds.ScenePath);
+            if (File.Exists(full) && File.ReadAllText(full).Contains("AutoInitialize: 1"))
+            {
+                EnsureInBuildSettings(VaelMoraIds.ScenePath);
+                Debug.Log("[VaelMora] Cena já existe e é válida — mantida sem regravar: " + VaelMoraIds.ScenePath);
+                return;
+            }
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
@@ -122,6 +131,16 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Shot("05_clareira_gigante_arvore", W(100f, 26f, 228f), W(55f, 10f, 262f));
             Shot("06_covil_serpente_colosso", W(366f, 22f, 318f), W(450f, 60f, 440f), 62f);
             Shot("06b_covil_caminho_silencioso", W(366f, 6f, 282f), W(406f, 4f, 352f));
+            // rodada 2: cabeça esculpida (mandíbula articulada, olhos em fenda emissivos, barbatanas, chifres) e placas do corpo
+            var rig = w.SerpentRoot != null ? w.SerpentRoot.GetComponent<VaelMoraSerpentRig>() : null;
+            if (rig != null)
+            {
+                var hp = rig.Heads[1].position; var hf = rig.Heads[1].forward; var hs = rig.Heads[1].right;
+                Shot("06c_serpente_cabeca_close", hp + hf * 24f + hs * 12f + Vector3.up * 3f, hp, 45f);
+                Shot("06d_serpente_tres_cabecas", hp + hf * 70f + Vector3.up * -18f, hp + Vector3.down * 10f, 55f);
+                var bb = VaelMoraLayout.SerpentBodyBase;
+                Shot("06e_serpente_corpo_placas", W(bb.X, 14f, bb.Z) + (W(VaelMoraLayout.SerpentAltar.X, 0f, VaelMoraLayout.SerpentAltar.Z) - W(bb.X, 0f, bb.Z)).normalized * 52f, W(bb.X, 18f, bb.Z), 50f);
+            }
             Shot("07_abismo_superficie_pier", W(320f, 14f, 96f), W(380f, 0f, 120f));
             // Portão com linhas douradas reveladas e 2 chaves acesas (estado de demonstração só para a captura)
             ctrl.Progress.ApplyTempleSolved();
@@ -137,13 +156,34 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Shot("09a_labirinto_entrada", o + W(22f, -46f, -26f), o + W(22f, -46f, 0f), 40f);
             Shot("09b_labirinto_meio_arcos", o + W(140f, -34f, -20f), o + W(140f, -34f, 0f), 36f);
             Shot("09c_labirinto_parede_secreta", o + W(196f, -16f, -16.5f), o + W(196f, -16f, 0f), 34f);
+            // rodada 2: leitura no nível do chão com o grupo nadando (braçada procedural, corpo deitado)
+            // corredor horizontal aberto (≥ 8 células livres seguidas) para o grupo nadar sem atravessar rocha
+            float ex = 0f, ey = 0f; bool found = false;
+            for (int r = 3; r < VaelMoraAbyssLabyrinth.Height - 1 && !found; r++)
+                for (int c = 1; c + 8 < VaelMoraAbyssLabyrinth.Width && !found; c++)
+                {
+                    bool open = true;
+                    for (int k = 0; k < 8 && open; k++) open = !VaelMoraWorldBuilder.IsBuiltRock(c + k, r) && VaelMoraAbyssLabyrinth.CharAt(c + k, r) != 'W';
+                    if (open) { VaelMoraAbyssLabyrinth.CellCenter(c, r, out ex, out ey); found = true; }
+                }
+            ctrl.DebugSwimPartyAt(ex, ey, 5.5f, 0f, 60);
+            var hpos = ctrl.Hero.position;
+            Shot("09e_labirinto_nado_grupo", hpos + W(-3f, 1.2f, -13f), hpos + W(-3.5f, 0f, 0f), 42f);
+            Shot("09f_nado_bracada_close", hpos + W(0.5f, 0.6f, -4.2f), hpos + W(0f, 0.2f, 0f), 38f);
+            ctrl.DebugSwimPartyAt(ctrl.SwimX, ctrl.SwimY, 5.5f, 0f, 10); // outra fase da braçada
+            hpos = ctrl.Hero.position;
+            Shot("09g_nado_bracada_fase2", hpos + W(0.5f, 0.6f, -4.2f), hpos + W(0f, 0.2f, 0f), 38f);
             ctrl.DebugAbyssLook(false); // mapa inteiro: sem névoa de profundidade (vista de depuração do greybox)
             Shot("09d_labirinto_mapa_inteiro", o + W(128f, -30f, -230f), o + W(128f, -30f, 0f), 40f);
             ctrl.DebugAbyssLook(true);
             Shot("10_camara_slime_cosmico", w.BossChamberCenter + W(0f, 2f, -40f), w.BossChamberCenter, 40f);
             ctrl.DebugAbyssLook(false);
             w.GuardianArenaRoot.gameObject.SetActive(true);
-            Shot("11_arena_guardiao_cristal_placeholder", w.GuardianArenaCenter + W(0f, 10f, -30f), w.GuardianArenaCenter + W(0f, 3f, 10f));
+            foreach (var rc in w.ArenaRootCovers) rc.gameObject.SetActive(true); // estado "Gigante em paz" para a captura
+            var ac = w.GuardianArenaCenter;
+            Shot("11a_arena_guardiao_layout", ac + W(0f, 52f, -46f), ac + W(0f, 0f, 2f), 60f);
+            Shot("11b_arena_guardiao_chegada_portal", ac + W(0f, 3.2f, -26f), ac + W(0f, 4f, 0f), 58f);
+            Shot("11c_arena_pilar_cobertura", ac + W(-12f, 2.5f, -16f), ac + W(0f, 5f, 0f), 55f);
             // HUD de diálogo (Tribunal) sobre o covil
             var hud = UnityEngine.Object.FindFirstObjectByType<VaelMoraHud>();
             if (hud != null)

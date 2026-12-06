@@ -545,7 +545,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             var root = new GameObject("20_Labirinto_Abismo_Acido_2_5D").transform; root.SetParent(w.Root, false);
             root.position = LabyrinthOriginWorld;
             w.LabyrinthRoot = root; w.LabyrinthOrigin = LabyrinthOriginWorld;
-            var rock = Lit("abyss_rock", new Color(0.24f, 0.34f, 0.30f), 0.35f, 0f, new Color(0.015f, 0.04f, 0.035f));
+            // rodada 2 (leitura no chão): rocha = silhueta ESCURA contra a água mais clara; escurece com a profundidade
+            var rockBands = new[] { Lit("abyss_rock_b0", new Color(0.11f, 0.16f, 0.15f), 0.3f), Lit("abyss_rock_b1", new Color(0.08f, 0.12f, 0.115f), 0.3f), Lit("abyss_rock_b2", new Color(0.055f, 0.085f, 0.085f), 0.3f) };
+            var rock = rockBands[0];
             var rockFg = Lit("abyss_rock_fg", new Color(0.05f, 0.10f, 0.09f), 0.2f);
             var mid = new GameObject("Midground_Playable_BoxColliders").transform; mid.SetParent(root, false);
             var fg = new GameObject("Foreground_NoCollision").transform; fg.SetParent(root, false);
@@ -561,9 +563,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (!IsBuiltRock(c, r)) { c++; continue; }
                     int c0 = c; while (c < W && IsBuiltRock(c, r)) c++;
                     float x0 = c0 * cs, x1 = c * cs;
-                    Prim(PrimitiveType.Cube, $"Rock_r{r}_c{c0}", mid, new Vector3((x0 + x1) * 0.5f, -(r + 0.5f) * cs, 0f), new Vector3(x1 - x0, cs, cs * 2f), rock, true);
+                    Prim(PrimitiveType.Cube, $"Rock_r{r}_c{c0}", mid, new Vector3((x0 + x1) * 0.5f, -(r + 0.5f) * cs, 0f), new Vector3(x1 - x0, cs, cs * 2f), rockBands[Mathf.Min(2, r * 3 / H)], true);
                 }
             }
+            BuildRockRimEdges(root, W, H, cs);
             w.PlaceholderLog.Add("labirinto_modulo_rocha_4x4: procedural (caixas lisas)");
             // parede quebrável e névoa do bolsão secreto
             for (int r = 0; r < H; r++) for (int c = 0; c < W; c++)
@@ -620,11 +623,41 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var col = SlotOrPrim(w, "labirinto_fundo_ruinas", bg, root.TransformPoint(new Vector3(x, -H * cs, 16f + (float)rng.NextDouble() * 20f)), 18f + (float)rng.NextDouble() * 18f, PrimitiveType.Cylinder, new Vector3(3f, 12f, 3f), Lit("deep_ruin", new Color(0.15f, 0.22f, 0.3f)), (float)rng.NextDouble() * 360f);
                 OverrideMaterials(col, Lit("deep_ruin", new Color(0.15f, 0.22f, 0.3f)));
             }
-            var back = Prim(PrimitiveType.Quad, "Background_FogGradient", bg, new Vector3(W * cs * 0.5f, -H * cs * 0.5f, 40f), new Vector3(W * cs * 1.6f, H * cs * 1.8f, 1f), Lit("abyss_fog_back", new Color(0.10f, 0.12f, 0.22f), 0f, 0f, new Color(0.06f, 0.14f, 0.12f)), false);
+            var back = Prim(PrimitiveType.Quad, "Background_FogGradient", bg, new Vector3(W * cs * 0.5f, -H * cs * 0.5f, 40f), new Vector3(W * cs * 1.6f, H * cs * 1.8f, 1f), Lit("abyss_fog_back", new Color(0.12f, 0.30f, 0.30f), 0f, 0f, new Color(0.06f, 0.20f, 0.19f)), false);
             var amb = new GameObject("Abyss_KeyLight").AddComponent<Light>(); amb.transform.SetParent(root, false);
             amb.type = LightType.Directional; amb.transform.rotation = Quaternion.Euler(70f, 20f, 0f); amb.color = new Color(0.55f, 1f, 0.85f); amb.intensity = 0.6f; amb.enabled = false;
             amb.name = "Abyss_KeyLight";
             BuildBossChamber(w, root);
+        }
+
+        /// <summary>
+        /// Bordas de leitura da rocha (rodada 2): "lábios" claros nas faces que dão para a água (chão = mais forte, como cáustica
+        /// batendo; teto e laterais = mais fracos). Uma malha por intensidade, sem colisão, na frente da caixa (z = −cs).
+        /// </summary>
+        private static void BuildRockRimEdges(Transform root, int W, int H, float cs)
+        {
+            var vF = new List<Vector3>(); var nF = new List<Vector3>(); var tF = new List<int>();
+            var vS = new List<Vector3>(); var nS = new List<Vector3>(); var tS = new List<int>();
+            float z = -cs - 0.06f;
+            for (int r = 0; r < H; r++)
+                for (int c = 0; c < W; c++)
+                {
+                    if (!IsBuiltRock(c, r)) continue;
+                    float x = (c + 0.5f) * cs, yTop = -r * cs, yBot = -(r + 1) * cs;
+                    if (r > 0 && !IsBuiltRock(c, r - 1)) VaelMoraSerpentRig.AddBox(vF, nF, tF, new Vector3(x, yTop - 0.12f, z), Quaternion.identity, new Vector3(cs, 0.24f, 0.12f));
+                    if (r < H - 1 && !IsBuiltRock(c, r + 1)) VaelMoraSerpentRig.AddBox(vS, nS, tS, new Vector3(x, yBot + 0.08f, z), Quaternion.identity, new Vector3(cs, 0.16f, 0.12f));
+                    if (c > 0 && !IsBuiltRock(c - 1, r)) VaelMoraSerpentRig.AddBox(vS, nS, tS, new Vector3(c * cs + 0.08f, (yTop + yBot) * 0.5f, z), Quaternion.identity, new Vector3(0.16f, cs, 0.12f));
+                    if (c < W - 1 && !IsBuiltRock(c + 1, r)) VaelMoraSerpentRig.AddBox(vS, nS, tS, new Vector3((c + 1) * cs - 0.08f, (yTop + yBot) * 0.5f, z), Quaternion.identity, new Vector3(0.16f, cs, 0.12f));
+                }
+            void Make(string name, List<Vector3> v, List<Vector3> n, List<int> t, Material m)
+            {
+                var go = new GameObject(name); go.transform.SetParent(root, false);
+                var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
+                go.AddComponent<MeshFilter>().sharedMesh = mesh; go.AddComponent<MeshRenderer>().sharedMaterial = m;
+            }
+            Make("Rock_RimEdges_Floor", vF, nF, tF, Lit("abyss_rim_floor", new Color(0.30f, 0.75f, 0.62f), 0.5f, 0f, new Color(0.25f, 0.95f, 0.75f)));
+            Make("Rock_RimEdges_Sides", vS, nS, tS, Lit("abyss_rim_side", new Color(0.16f, 0.36f, 0.32f), 0.4f, 0f, new Color(0.06f, 0.30f, 0.24f)));
         }
 
         /// <summary>Rocha construída: o mapa inteiro, menos a boca do túnel para a câmara do boss (à direita do 'B').</summary>
@@ -681,15 +714,99 @@ namespace PlanetDiscover.Presentation.VaelMora
             var l = new GameObject("Chamber_Light").AddComponent<Light>(); l.transform.SetParent(root, false); l.transform.localPosition = new Vector3(0f, 0f, -8f); l.type = LightType.Point; l.range = 50f; l.intensity = 4f; l.color = new Color(0.7f, 0.4f, 1f);
         }
 
-        // ------------------------------------------------------------------ Arena do Guardião do Cristal (placeholder)
+        // ------------------------------------------------------------------ Arena do Guardião do Cristal (layout jogável, greybox)
+        public const float ArenaRadius = 28f, ArenaPillarRing = 15f, ArenaDaisRadius = 6f, ArenaRootRing = 10f;
+        public const int ArenaPillarCount = 6, ArenaWallSegments = 28;
+        /// <summary>Entrada pelo portal ao sul (local −Z): abertura de 2 segmentos na muralha.</summary>
+        public static readonly Vector3 ArenaEntranceLocal = new Vector3(0f, 0f, -24f);
+
         private static void BuildGuardianArena(VaelMoraWorld w)
         {
-            var root = new GameObject("30_Arena_GuardiaoDoCristal_Placeholder").transform; root.SetParent(w.Root, false);
+            var root = new GameObject("30_Arena_GuardiaoDoCristal").transform; root.SetParent(w.Root, false);
             root.position = GuardianArenaWorld;
             w.GuardianArenaRoot = root; w.GuardianArenaCenter = GuardianArenaWorld;
-            Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(60f, 0.5f, 60f), Marble, true);
-            var g = SlotOrPrim(w, "templo_nucleo_pendulo", root, root.position + new Vector3(0f, 0f, 18f), 9f, PrimitiveType.Capsule, new Vector3(3f, 5f, 3f), Crystal("guardian", new Color(0.6f, 0.6f, 0.9f), new Color(1.4f, 1.4f, 2.2f)));
-            g.name = "PH_GuardiaoDoCristal (luta final fora do escopo desta entrega)";
+            var floorMat = Lit("arena_floor", new Color(0.30f, 0.32f, 0.40f), 0.55f);
+            var ringMat = Lit("arena_ring", new Color(0.35f, 0.75f, 0.95f), 0.6f, 0f, new Color(0.25f, 0.9f, 1.3f));
+            var wallMat = Lit("arena_wall", new Color(0.22f, 0.23f, 0.30f), 0.3f);
+            // piso circular + anéis luminosos (leitura de distância para os ataques em área)
+            Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaRadius * 2f + 4f, 0.5f, ArenaRadius * 2f + 4f), floorMat, true);
+            foreach (float r in new[] { ArenaDaisRadius + 0.6f, ArenaRootRing, ArenaPillarRing + 3.5f, ArenaRadius - 2f })
+                for (int i = 0; i < 48; i++)
+                {
+                    float t0 = i / 48f * Mathf.PI * 2f;
+                    Prim(PrimitiveType.Cube, "Arena_FloorRing", root, new Vector3(Mathf.Sin(t0) * r, 0.02f, Mathf.Cos(t0) * r), new Vector3(r * 0.12f, 0.03f, 0.18f), ringMat, false, Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f));
+                }
+            // estrado central do Guardião
+            Prim(PrimitiveType.Cylinder, "Arena_Dais", root, new Vector3(0f, 0.3f, 0f), new Vector3(ArenaDaisRadius * 2f, 0.3f, ArenaDaisRadius * 2f), Marble, true);
+            Prim(PrimitiveType.Cylinder, "Arena_DaisStep", root, new Vector3(0f, 0.12f, 0f), new Vector3(ArenaDaisRadius * 2f + 2.4f, 0.12f, ArenaDaisRadius * 2f + 2.4f), Stone, true);
+            // muralha externa (segmentos com colisor), abertura ao sul para o portal
+            for (int i = 0; i < ArenaWallSegments; i++)
+            {
+                float t0 = (i + 0.5f) / ArenaWallSegments * Mathf.PI * 2f;
+                float deg = t0 * Mathf.Rad2Deg;
+                if (Mathf.Abs(Mathf.DeltaAngle(deg, 180f)) < 360f / ArenaWallSegments * 1.01f) continue; // entrada sul
+                float h = 7f + (i % 3) * 1.6f;
+                var pos = new Vector3(Mathf.Sin(t0) * (ArenaRadius + 1f), h * 0.5f, Mathf.Cos(t0) * (ArenaRadius + 1f));
+                Prim(PrimitiveType.Cube, "Arena_Wall_" + i, root, pos, new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.3f, h, 2f), wallMat, true, Quaternion.Euler(0f, deg, 0f));
+                Prim(PrimitiveType.Cube, "Arena_WallCap_" + i, root, pos + Vector3.up * (h * 0.5f + 0.15f), new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.4f, 0.3f, 2.4f), ringMat, false, Quaternion.Euler(0f, deg, 0f));
+            }
+            // arco do portal (chegada) na abertura sul
+            var portal = new GameObject("Arena_Portal").transform; portal.SetParent(root, false); portal.localPosition = new Vector3(0f, 0f, -ArenaRadius - 1f);
+            Prim(PrimitiveType.Cube, "Portal_PillarL", portal, new Vector3(-4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
+            Prim(PrimitiveType.Cube, "Portal_PillarR", portal, new Vector3(4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
+            Prim(PrimitiveType.Cube, "Portal_Lintel", portal, new Vector3(0f, 9.4f, 0f), new Vector3(10f, 1.2f, 2.4f), wallMat, false);
+            Prim(PrimitiveType.Cube, "Portal_Veil", portal, new Vector3(0f, 4.5f, 0.3f), new Vector3(7f, 8.6f, 0.1f), Transparent("arena_portal_veil", new Color(1f, 0.85f, 0.4f, 0.35f), new Color(1.6f, 1.2f, 0.4f)), false);
+            // 6 pilares de cristal (cobertura contra o Feixe Prismático; colisores sólidos)
+            w.ArenaPillars.Clear();
+            for (int i = 0; i < ArenaPillarCount; i++)
+            {
+                float t0 = (i + 0.5f) / ArenaPillarCount * Mathf.PI * 2f;
+                var pil = new GameObject("Arena_Pillar_" + i).transform; pil.SetParent(root, false);
+                pil.localPosition = new Vector3(Mathf.Sin(t0) * ArenaPillarRing, 0f, Mathf.Cos(t0) * ArenaPillarRing);
+                Prim(PrimitiveType.Cylinder, "Base", pil, new Vector3(0f, 0.4f, 0f), new Vector3(3.2f, 0.4f, 3.2f), Stone, true);
+                Prim(PrimitiveType.Cube, "Crystal", pil, new Vector3(0f, 3.4f, 0f), new Vector3(1.6f, 5.6f, 1.6f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), true, Quaternion.Euler(0f, 45f + i * 17f, 0f));
+                Prim(PrimitiveType.Cube, "CrystalTip", pil, new Vector3(0f, 6.6f, 0f), new Vector3(1.1f, 1.1f, 1.1f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), false, Quaternion.Euler(45f, 45f, 0f));
+                w.ArenaPillars.Add(pil);
+            }
+            // cobertura viva de raízes (Gigante em paz) — inativas até a luta
+            w.ArenaRootCovers.Clear();
+            var bark = Lit("arena_root", new Color(0.30f, 0.22f, 0.14f), 0.2f, 0f, new Color(0.05f, 0.25f, 0.08f));
+            for (int i = 0; i < 3; i++)
+            {
+                float t0 = (i / 3f) * Mathf.PI * 2f + Mathf.PI / 2f; // nenhuma raiz na linha portal→Guardião
+                var rc = new GameObject("Arena_RootCover_" + i).transform; rc.SetParent(root, false);
+                rc.localPosition = new Vector3(Mathf.Sin(t0) * ArenaRootRing, 0f, Mathf.Cos(t0) * ArenaRootRing);
+                rc.localRotation = Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f);
+                for (int k = 0; k < 5; k++)
+                    Prim(PrimitiveType.Capsule, "Root_" + k, rc, new Vector3((k - 2) * 0.9f, 1.4f + (k % 2) * 0.5f, 0f), new Vector3(0.9f, 1.8f + (k % 2) * 0.6f, 0.9f), bark, k == 2, Quaternion.Euler(0f, 0f, (k - 2) * 12f));
+                rc.gameObject.SetActive(false);
+                w.ArenaRootCovers.Add(rc);
+            }
+            // Guardião do Cristal (placeholder procedural: núcleo octaédrico + fragmentos + escudo)
+            var g = new GameObject("PH_GuardiaoDoCristal").transform; g.SetParent(root, false); g.localPosition = new Vector3(0f, 0.6f, 0f);
+            var gm = Crystal("crystal_guardian", new Color(0.55f, 0.55f, 0.95f), new Color(1.3f, 1.3f, 2.4f));
+            Prim(PrimitiveType.Cube, "Core", g, new Vector3(0f, 5.2f, 0f), new Vector3(2.6f, 2.6f, 2.6f), gm, false, Quaternion.Euler(45f, 0f, 45f));
+            Prim(PrimitiveType.Cube, "Torso", g, new Vector3(0f, 3.0f, 0f), new Vector3(2.2f, 3.4f, 1.4f), gm, true, Quaternion.Euler(0f, 45f, 0f));
+            Prim(PrimitiveType.Cube, "Head", g, new Vector3(0f, 7.4f, 0f), new Vector3(1.3f, 1.6f, 1.3f), gm, false, Quaternion.Euler(0f, 45f, 0f));
+            for (int s2 = -1; s2 <= 1; s2 += 2)
+            {
+                Prim(PrimitiveType.Cube, s2 < 0 ? "ArmL" : "ArmR", g, new Vector3(s2 * 2.6f, 4.6f, 0f), new Vector3(0.9f, 3.6f, 0.9f), gm, false, Quaternion.Euler(0f, 0f, s2 * 18f));
+                Prim(PrimitiveType.Cube, s2 < 0 ? "BladeL" : "BladeR", g, new Vector3(s2 * 3.3f, 2.2f, 0.4f), new Vector3(0.35f, 2.6f, 1.2f), gm, false, Quaternion.Euler(0f, 0f, s2 * 8f));
+            }
+            var orbit = new GameObject("Shards").transform; orbit.SetParent(g, false); orbit.localPosition = new Vector3(0f, 5.2f, 0f);
+            for (int k = 0; k < 8; k++)
+            {
+                float t0 = k / 8f * Mathf.PI * 2f;
+                Prim(PrimitiveType.Cube, "Shard_" + k, orbit, new Vector3(Mathf.Sin(t0) * 4.2f, Mathf.Sin(t0 * 2f) * 0.8f, Mathf.Cos(t0) * 4.2f), new Vector3(0.4f, 1.2f, 0.4f), gm, false, Quaternion.Euler(30f, k * 45f, 20f));
+            }
+            var shield = Prim(PrimitiveType.Sphere, "Shield", g, new Vector3(0f, 4.4f, 0f), new Vector3(11f, 11f, 11f), Fresnel("crystal_guardian_shield", new Color(0.5f, 0.85f, 1f), 0.35f), false);
+            var gl = new GameObject("Guardian_Light").AddComponent<Light>(); gl.transform.SetParent(g, false); gl.transform.localPosition = new Vector3(0f, 6f, 0f);
+            gl.type = LightType.Point; gl.range = 30f; gl.intensity = 5f; gl.color = new Color(0.6f, 0.75f, 1f);
+            w.CrystalGuardian = g; w.CrystalGuardianShield = shield.transform;
+            // luz ambiente da arena (leitura das silhuetas)
+            var key = new GameObject("Arena_KeyLight").AddComponent<Light>(); key.transform.SetParent(root, false);
+            key.transform.localPosition = new Vector3(0f, 30f, -20f); key.transform.localRotation = Quaternion.Euler(55f, 20f, 0f);
+            key.type = LightType.Spot; key.spotAngle = 110f; key.range = 90f; key.intensity = 6f; key.color = new Color(0.85f, 0.9f, 1f);
             root.gameObject.SetActive(false);
         }
     }

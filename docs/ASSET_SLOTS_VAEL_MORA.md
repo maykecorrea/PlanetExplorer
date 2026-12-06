@@ -64,7 +64,7 @@
 | 56 | `mob_drone_ordem_crepuscular` | Modelo3D | Bosque de Vidro | Drone de patrulha da Ordem Crepuscular. | `Models/VaelMora/mob_drone_ordem_crepuscular` | `Models/Props/collector_concept_02_hover_drone` |
 | 57 | `mob_sentinela_elite_anu` | Modelo3D | Ruínas Afundadas | Elite opcional (marcador de caveira). | `Models/VaelMora/mob_sentinela_elite_anu` | `Models/Monsters/monster_abyssal_paladin` |
 | 58 | `mob_sentinela_de_cristal` | Modelo3D | Templo do Pêndulo | Sentinela de Cristal (só no Passado). | `Models/VaelMora/mob_sentinela_de_cristal` | `Models/Monsters/monster_anu_titan` |
-| 59 | `party_aurelia_solis` | Modelo3D | Party | Aurelia Solis (o repo só tem 'Angelica Solis' — Legendary_01). | `Models/VaelMora/party_aurelia_solis` | `Models/Characters/Legendaries/Legendary_01_AngelicaSolis` |
+| 59 | `party_aurelia_solis` | Modelo3D | Party | Modelo DEDICADO da Aurelia Solis (nome canônico 'Aurelia' em todo texto). Placeholder atual: malha Legendary_01_AngelicaSolis (só a malha; nome nunca exibido). | `Models/VaelMora/party_aurelia_solis` | `Models/Characters/Legendaries/Legendary_01_AngelicaSolis` |
 | 60 | `party_valerius_korr` | Modelo3D | Party | Valerius Korr. | `Models/VaelMora/party_valerius_korr` | `Models/Characters/Legendaries/Legendary_02_ValeriusKorr` |
 | 61 | `key_memoria_intacta_anu` | Icone2D | Itens | Ícone 256×256 — Memória Intacta de ANU. | `Textures/UI/Items/key_memoria_intacta_anu` | `Textures/UI/Mocks/item_mock_white` |
 | 62 | `key_vaelmora_chave_1_arvore` | Icone2D | Itens | Ícone — Chave 1. | `Textures/UI/Items/key_vaelmora_chave_1_arvore` | `Textures/UI/Mocks/item_mock_white` |

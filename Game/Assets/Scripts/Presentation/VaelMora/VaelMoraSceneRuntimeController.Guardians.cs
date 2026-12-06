@@ -12,7 +12,6 @@ namespace PlanetDiscover.Presentation.VaelMora
     {
         // ================================================================ combate lite (espelha os tempos de Khar-Dûn)
         public const float LightCooldown = 0.55f, LightImpact = 0.20f, HeavyCooldown = 1.4f, HeavyImpact = 0.35f, EnemyTelegraph = 0.45f;
-        public const int HeroAtk = 118;
         private float _atkCd, _atkImpactT = -1f;
         private bool _atkHeavy;
         private float _rootSnareT;
@@ -38,7 +37,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (go == null) go = ProceduralMob(sp.Kind, sp.transform);
                 else VaelMoraVisuals.FitHeight(go, MobHeight(sp.Kind));
                 go.transform.localPosition = Vector3.zero;
-                var m = new SurfaceMob { Kind = sp.Kind, Def = def, Id = sp.Id, T = sp.transform, Home = sp.transform.position, Hp = def.MaxHp };
+                var m = new SurfaceMob { Kind = sp.Kind, Def = def, Id = sp.Id, T = sp.transform, Home = sp.transform.position, Hp = MobMaxHp(def) };
                 m.Label = MakeLabel(sp.transform, MobHeight(sp.Kind) + 0.8f);
                 SurfaceMobs.Add(m);
             }
@@ -116,19 +115,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             return tm;
         }
 
-        public int HeroHitDamage(int def, bool heavy) =>
-            Mathf.Max(1, Mathf.RoundToInt(Mathf.Max(8f, HeroAtk * 0.95f - def * 0.42f) * (heavy ? 2.2f : 1f) * Random.Range(0.9f, 1.1f)));
-
         private void TickSurfaceCombat(float dt, Vector3 feet)
         {
             _atkCd -= dt; _rootSnareT -= dt;
-            if (_atkCd <= 0f && (GameInputBindings.WasPressed(GameInputAction.Attack) || GameInputBindings.WasPressed(GameInputAction.Skill1)))
-            {
-                _atkHeavy = GameInputBindings.WasPressed(GameInputAction.Skill1);
-                _atkCd = _atkHeavy ? HeavyCooldown : LightCooldown;
-                _atkImpactT = _atkHeavy ? HeavyImpact : LightImpact;
-                _heroAnim?.TriggerWeaponComboAttack(null, _atkHeavy ? 0.85f : 1f);
-            }
+            TryBeginHeroAttack(dt);
             if (_atkImpactT >= 0f)
             {
                 _atkImpactT -= dt;
@@ -142,7 +132,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var mp = m.T.position;
                 float d = Vector3.Distance(Flat(mp), Flat(feet));
                 if (!m.Aggro && d < (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? 18f : 13f) && Mathf.Abs(mp.y - feet.y) < 8f) m.Aggro = true;
-                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 40f) { m.Aggro = false; m.Hp = m.Def.MaxHp; }
+                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 40f) { m.Aggro = false; m.Hp = MobMaxHp(m.Def); }
                 float hurtR = 2.8f;
                 if (m.Aggro)
                 {
@@ -153,7 +143,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         if (TreeMobRules.TickBrotoFuse(ref m.Fuse, dt, d < 3f, m.HitThisFrame))
                         {
-                            if (d < TreeMobRules.BrotoExplosionRadius + 0.5f) DamageHero(m.Def.Atk * 5, mp);
+                            if (d < TreeMobRules.BrotoExplosionRadius + 0.5f) DamageHero(MobHitOnHero(m.Def, 2.5f), mp);
                             KillMob(m);
                             continue;
                         }
@@ -163,7 +153,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         foreach (var o in SurfaceMobs)
                             if (o.Alive && o != m && IsTreeMob(o.Kind) && Vector3.Distance(o.T.position, mp) < TreeMobRules.SporeHealRadius)
-                                o.Hp = Mathf.Min(o.Def.MaxHp, o.Hp + Mathf.CeilToInt(TreeMobRules.SporeHealPerSecond(o.Def.MaxHp) * dt));
+                                o.Hp = Mathf.Min(MobMaxHp(o.Def), o.Hp + Mathf.CeilToInt(TreeMobRules.SporeHealPerSecond(MobMaxHp(o.Def)) * dt));
                         m.SnareCd -= dt;
                         if (m.SnareCd <= 0f && d < 10f) { m.SnareCd = TreeMobRules.RootSnareInterval; _rootSnareT = TreeMobRules.RootSnareSeconds; _hud.Toast(Ui("vaelmora.ui.snared"), 1.5f); }
                     }
@@ -186,7 +176,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             if (m.Timer <= 0f)
                             {
                                 m.Telegraph = false; m.AtkCd = 1.6f; m.T.localScale = Vector3.one;
-                                if (d < hurtR) DamageHero(m.Def.Atk * 3, mp);
+                                if (d < hurtR) DamageHero(MobHitOnHero(m.Def), mp);
                             }
                         }
                     }
@@ -194,7 +184,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 m.HitThisFrame = false;
                 if (m.Label != null)
                 {
-                    m.Label.text = m.Aggro ? $"{LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang)}  {m.Hp}/{m.Def.MaxHp}" : "";
+                    m.Label.text = m.Aggro ? $"{LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang)}  {m.Hp}/{MobMaxHp(m.Def)}" : "";
                     m.Label.transform.rotation = cam.rotation;
                 }
             }
@@ -221,15 +211,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ResolveHeroStrikeSurface(Vector3 feet, bool heavy)
         {
             var fwd = _hero.forward; fwd.y = 0f; fwd.Normalize();
-            float reach = heavy ? 3.3f : 2.9f;
+            float reach = CurrentReach(heavy ? 3.3f : 2.9f);
             bool hitAny = false;
             foreach (var m in SurfaceMobs)
             {
                 if (!m.Alive || !m.T.gameObject.activeInHierarchy) continue;
                 var to = Flat(m.T.position - feet);
                 if (to.magnitude > reach + (m.Kind == VaelMoraMobKind.SentinelaEliteDeAnu ? 1f : 0f)) continue;
-                if (to.sqrMagnitude > 0.01f && Vector3.Angle(fwd, to) > 70f) continue;
-                int dmg = HeroHitDamage(m.Def.Def, heavy);
+                if (to.sqrMagnitude > 0.01f && Vector3.Angle(fwd, to) > _curHalfAngle) continue;
+                int dmg = HeroHitOnMob(m.Def);
                 if (m.Kind == VaelMoraMobKind.TroncoEscudo)
                 {
                     float ang = Vector3.Angle(m.T.forward, -to.normalized);
@@ -244,7 +234,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (World.GiantTree != null && !Tree.IsResolved && Vector3.Distance(Flat(feet), Flat(World.GiantTree.position)) < 9f)
             {
                 bool wasPeace = Tree.Phase != GuardianPhase.Combate;
-                Tree.ApplyDamageToBody(HeroHitDamage(30, heavy));
+                Tree.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.TreeLevel, VaelMoraCombatRules.TreeDef));
                 if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.tree_angry"), 2.5f); _treeAtkCd = 2f; }
                 hitAny = true;
                 if (Tree.IsResolved) OnTreeResolved();
@@ -258,12 +248,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var hp = rig.Heads[i].position;
                     if (Vector3.Distance(hp, feet + Vector3.up * 1f) > reach + 4.5f) continue;
                     if (SerpentFight.Phase == GuardianPhase.Adormecido) { SerpentFight.BeginFight(false); _hud.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f); }
-                    SerpentFight.DamageHead((SerpentHead)i, HeroHitDamage(28, heavy));
+                    SerpentFight.DamageHead((SerpentHead)i, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef));
                     hitAny = true;
                     if (SerpentFight.Heads[i].Down) rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Down, HeadGround(i, feet));
                     if (SerpentFight.IsResolved) OnSerpentResolved();
                 }
             }
+            ResolveArenaStrike(feet, heavy, reach, ref hitAny);
             if (hitAny) _audio.Play(_audio.Impact, heavy ? 0.9f : 0.6f, heavy ? 0.8f : 1f);
         }
 
@@ -359,7 +350,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _treeSlamT -= dt;
                     if (_treeSlamT < 0f)
                     {
-                        if (Vector3.Distance(Flat(feet), Flat(_treeSlamPos)) < 3.5f) DamageHero(300f, _treeSlamPos);
+                        if (Vector3.Distance(Flat(feet), Flat(_treeSlamPos)) < 3.5f) DamageHero(Hazard(300f), _treeSlamPos);
                         _treeSlamFx.SetActive(false); _treeAtkCd = 3.2f; _audio.Play(_audio.DeepImpact, 0.8f);
                     }
                 }
@@ -508,7 +499,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 switch (e.Kind)
                 {
                     case SerpentAttackKind.CuspeAcidoEmCone:
-                        if (Vector3.Distance(Flat(feet), Flat(target)) < e.Radius && !CoverBetween(rig.Heads[i].position, feet)) DamageHero(380f, target);
+                        if (Vector3.Distance(Flat(feet), Flat(target)) < e.Radius && !CoverBetween(rig.Heads[i].position, feet)) DamageHero(Hazard(380f), target);
                         _audio.Play(_audio.AcidHiss, 0.8f);
                         break;
                     case SerpentAttackKind.LamentoDeChoque:
@@ -516,7 +507,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         break;
                     case SerpentAttackKind.BotePreditivo:
                         rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Slam, new Vector3(e.X, ProbeGround(new Vector3(e.X, feet.y + 20f, e.Z), out _) + 3.4f, e.Z));
-                        if (Vector3.Distance(Flat(feet), Flat(target)) < e.Radius) DamageHero(520f, target);
+                        if (Vector3.Distance(Flat(feet), Flat(target)) < e.Radius) DamageHero(Hazard(520f), target);
                         if (e.CreatesCover) SpawnCover(new Vector3(e.X, 0f, e.Z));
                         _audio.Play(_audio.DeepImpact, 1f);
                         break;
@@ -537,7 +528,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float front = _ringWaveT / 1.6f * 26f;
                 var fx = SerpentTelegraph(_ringHead, VaelMoraVisuals.W(al), Mathf.Max(0.5f, front), new Color(1f, 0.85f, 0.4f));
                 float hd = Vector3.Distance(Flat(feet), Flat(VaelMoraVisuals.W(al)));
-                if (!_ringHit && Mathf.Abs(hd - front) < 1.2f && !CoverBetween(VaelMoraVisuals.W(al, 1f), feet)) { _ringHit = true; DamageHero(300f, VaelMoraVisuals.W(al)); }
+                if (!_ringHit && Mathf.Abs(hd - front) < 1.2f && !CoverBetween(VaelMoraVisuals.W(al, 1f), feet)) { _ringHit = true; DamageHero(Hazard(300f), VaelMoraVisuals.W(al)); }
                 if (front >= 26f) { _ringWaveT = -1f; fx.SetActive(false); }
             }
             float total = 0f; foreach (var h in SerpentFight.Heads) total += Mathf.Max(0, h.Hp);
@@ -587,12 +578,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             Progress.EnteredCrystalGuardianArena = true;
             World.GuardianArenaRoot.gameObject.SetActive(true);
             var c = World.GuardianArenaCenter;
-            _hero.position = c + new Vector3(0f, _heroFoot, -14f);
-            _aurelia.position = c + new Vector3(-2.5f, _aurFoot, -16f);
-            _valerius.position = c + new Vector3(2.5f, _valFoot, -16f);
+            _hero.position = c + VaelMoraWorldBuilder.ArenaEntranceLocal + new Vector3(0f, _heroFoot, 0f);
+            _aurelia.position = c + VaelMoraWorldBuilder.ArenaEntranceLocal + new Vector3(-2.5f, _aurFoot, -2f);
+            _valerius.position = c + VaelMoraWorldBuilder.ArenaEntranceLocal + new Vector3(2.5f, _valFoot, -2f);
+            _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _camYaw = 0f;
+            if (_camPivot != null) _camPivot.position = _hero.position;
             _respawn = _hero.position;
             Mode = VmMode.Arena;
             var mods = Progress.BuildCrystalGuardianModifiers();
+            BeginArenaFight(mods);
             var lines = new List<string>();
             if (mods.LivingRootCoverAndHealPulses) lines.Add(Ui("vaelmora.ui.mod_roots"));
             if (mods.RingTemporalCooldownMultiplier < 1f) lines.Add(Ui("vaelmora.ui.mod_ring"));

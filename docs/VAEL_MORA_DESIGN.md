@@ -232,3 +232,25 @@ o corpo dele ficou bugado, mais coloca ele em opé no canto do cenario bem bem g
 - **TimeShiftManager** (Sala dos Dois Tempos) com anti-travamento: antes de trocar de camada, checar sobreposição na camada de destino nas posições do grupo; se bloqueado, negar com feedback (anel piscando + som) ou empurrar para o ponto livre mais próximo num raio pequeno; nunca colocar ninguém dentro de geometria ou sobre o vazio sem apoio (exceto o truque projetado de "trocar em cima da pedra firme").
 - **Ordem de produção**: greybox jogável → combate + Pausa Tática na água → mecânicas do mapa → slimes → troca de arte → luz/cáusticas/áudio.
 - **Prompts do Rodin**: agora não; esperar a pasta "assets 3 fase" do Mayke.
+
+## Revisão Maestro — rodada 2 (05/12/2026, implementado como greybox)
+
+- **Tribunal:** 5 rodadas (fala `vaelmora.cena4.03` PT/EN corrigida: "Cinco rodadas, três vozes").
+- **Nome:** "Aurelia" em todo texto. Slot `party_aurelia_solis` = modelo DEDICADO; placeholder só a malha `Legendary_01_AngelicaSolis`.
+- **Cristal da Gênese Viva:** `relic_cristal_genese_viva` (= `GenesisRootsSkill.RelicItemId`, feat/boss-genese fba4f4b5).
+- **Amuleto da Corrente Abissal:** equipamento de Colar (`EquipmentSlot.Necklace`). Só vale equipado: nado +15% e recarga do Anel −10%. Equipa sozinho ao abrir o baú se o Colar estiver vazio (pelo `EquipmentManager.EquipItem` real). Se não, vai para a bolsa.
+- **Nuvem ácida:** a Pele de Névoa (imunidade ácida) anula o dano (`AcidCloudRules`).
+- **Nado:** o repo não tem clip de nado/flutuação. `VaelMoraSwimPoseLayer` é uma camada procedural sobre o `HeroAnimationController`, que toca o idle. Braçada crawl em oposição de fase, batida de pernas e rolagem do tronco, com o corpo deitado no vetor de nado (`SwimStrokeCycle`, testado).
+- **Combate:** ponte com o sistema real. Herói = `CombatUnitState` da sessão, ou o balanceado Lv18 + `ApplyCurveTo`. Dano = `ComputeBalancedEarlyHitDamage`, com 8% de crítico. Controles:
+  - Espaço = combo de 3 golpes (`ResolveComboClip` + `PlayTimedAction`)
+  - G = pesado (1,8×)
+  - 1–4 = barra da classe (MP, recarga, potência, formato `SkillDeliveryRules`)
+
+  Mobs usam a curva oficial de inimigo do nível ponderada pelo papel (√ da razão). Golpes de chefe usam "por mil" do HP máximo. Regras de água mantidas: só pesado quebra parede/postura, com recuo aquático.
+- **Áudio submerso:** o projeto NÃO tem AudioMixer (`.mixer`). Ficam os filtros por código (`AudioLowPassFilter` + reverb em `VaelMoraAudio`). Quando existir um mixer, trocar por snapshots "Superfície" e "Submerso".
+- **Cena determinística:** `Scene_VaelMora.unity` só guarda Câmera + `VaelMora_Runtime`. O mundo é gerado em runtime com sementes fixas. O editor não regrava a cena se ela já existe.
+- **Arena do Guardião do Cristal:** arena circular r28 com entrada pelo portal sul, estrado central, 6 pilares de cristal (cobertura do Feixe Prismático) e muralha com colisores. O Guardião tem escudo (3 pesados ou dano acumulado) + vida e três ataques telegrafados (Chuva de Cristais / Feixe Prismático / Onda de Choque), com fase 2 a 50%. Consequências do §5:
+  - Gigante em paz → raízes vivas (cobertura) + pulso de cura
+  - Serpente em paz → recarga do Anel × 0,7 (Z = Desacelerar o Guardião)
+  - Slime em paz → onda ácida dissolve o escudo
+  - Vitórias em combate → drops

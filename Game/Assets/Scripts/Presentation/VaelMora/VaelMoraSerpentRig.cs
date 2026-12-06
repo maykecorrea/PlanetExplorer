@@ -21,6 +21,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public Transform[] Heads = new Transform[3];
         public Renderer[] HeadEyes = new Renderer[3];
+        public Transform[] Jaws = new Transform[3];
         public readonly List<Transform>[] NeckBones = { new List<Transform>(), new List<Transform>(), new List<Transform>() };
         public Vector3[] NeckRoots = new Vector3[3];
         public Transform Body;
@@ -44,10 +45,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             var scale = Lit("serpent_scale", new Color(0.18f, 0.24f, 0.2f), 0.55f, 0.1f);
             var bodyGo = new GameObject("Serpent_Body_Coiled_PROC");
             bodyGo.transform.SetParent(parent, false);
-            bodyGo.AddComponent<MeshFilter>().sharedMesh = HelixTube(new Vector3(b.X, 0f, b.Z), CoilRadius, 4f, 6f, h * 0.62f, BodyTubeRadius, 240, 16);
+            var helixCenter = new Vector3(b.X, 0f, b.Z);
+            bodyGo.AddComponent<MeshFilter>().sharedMesh = HelixTube(helixCenter, CoilRadius, 4f, 6f, h * 0.62f, BodyTubeRadius, 320, 20);
             bodyGo.AddComponent<MeshRenderer>().sharedMaterial = scale;
             bodyGo.AddComponent<MeshCollider>().sharedMesh = bodyGo.GetComponent<MeshFilter>().sharedMesh;
             rig.Body = bodyGo.transform;
+            // placas ventrais (lado de dentro/baixo da espiral) + espinhos dorsais — uma malha cada (barato)
+            var bellyMat = Lit("serpent_belly", new Color(0.62f, 0.55f, 0.36f), 0.45f, 0.05f);
+            var spineMat = Lit("serpent_spine", new Color(0.09f, 0.11f, 0.10f), 0.6f, 0.2f);
+            var belly = new GameObject("Serpent_BellyPlates_PROC"); belly.transform.SetParent(bodyGo.transform, false);
+            belly.AddComponent<MeshFilter>().sharedMesh = HelixPlates(helixCenter, CoilRadius, 4f, 6f, h * 0.62f, BodyTubeRadius, 96, true);
+            belly.AddComponent<MeshRenderer>().sharedMaterial = bellyMat;
+            var spines = new GameObject("Serpent_DorsalSpines_PROC"); spines.transform.SetParent(bodyGo.transform, false);
+            spines.AddComponent<MeshFilter>().sharedMesh = HelixPlates(helixCenter, CoilRadius, 4f, 6f, h * 0.62f, BodyTubeRadius, 120, false);
+            spines.AddComponent<MeshRenderer>().sharedMaterial = spineMat;
             w.PlaceholderLog.Add("boss_serpente_tres_cabecas (corpo): procedural");
             // saída dos pescoços: topo da espiral, virado para o altar
             var toAltar = new Vector3(VaelMoraLayout.SerpentAltar.X - b.X, 0f, VaelMoraLayout.SerpentAltar.Z - b.Z).normalized;
@@ -56,26 +67,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             var headMats = new Material[3];
             for (int i = 0; i < 3; i++)
             {
-                headMats[i] = Lit("serpent_eye_" + i, HeadColors[i], 0.8f, 0f, HeadColors[i] * 3f);
+                headMats[i] = Lit("serpent_eye_" + i, HeadColors[i] * 0.8f, 0.85f, 0f, HeadColors[i] * 1.15f);
                 rig.NeckRoots[i] = neckBase + side * ((i - 1) * 9f);
                 var neckParent = new GameObject("Neck_" + i).transform; neckParent.SetParent(parent, false);
                 for (int s = 0; s < NeckSegments; s++)
                 {
-                    float rad = Mathf.Lerp(BodyTubeRadius * 0.85f, 2.4f, s / (float)(NeckSegments - 1));
-                    var seg = Prim(PrimitiveType.Sphere, "NeckSeg_" + s, neckParent, rig.NeckRoots[i], Vector3.one * rad * 2f, scale, false);
+                    float k = s / (float)(NeckSegments - 1);
+                    float rad = Mathf.Lerp(BodyTubeRadius * 0.85f, 2.2f, Mathf.Pow(k, 0.8f)); // afina até a nuca
+                    var seg = Prim(PrimitiveType.Sphere, "NeckSeg_" + s, neckParent, rig.NeckRoots[i], new Vector3(rad * 2f, rad * 1.85f, rad * 2.3f), scale, false);
+                    // placa ventral + espinho dorsal (filhos: seguem a orientação do pescoço em Apply)
+                    Prim(PrimitiveType.Cube, "BellyPlate", seg.transform, new Vector3(0f, -0.40f, 0.02f), new Vector3(0.78f, 0.22f, 0.5f), bellyMat, false);
+                    if (s % 2 == 0) Prim(PrimitiveType.Cube, "Spine", seg.transform, new Vector3(0f, 0.52f, -0.05f), new Vector3(0.07f, 0.34f, 0.32f), spineMat, false, Quaternion.Euler(-25f, 0f, 0f));
                     rig.NeckBones[i].Add(seg.transform);
                 }
                 var head = new GameObject("Head_" + (i == 0 ? "Passado" : i == 1 ? "Presente" : "Futuro")).transform;
                 head.SetParent(parent, false);
-                Prim(PrimitiveType.Capsule, "Skull", head, Vector3.zero, new Vector3(4.2f, 3.2f, 7.5f), scale, false, Quaternion.Euler(90f, 0f, 0f));
-                Prim(PrimitiveType.Cube, "Jaw", head, new Vector3(0f, -1.6f, 1.8f), new Vector3(3.4f, 0.8f, 5.4f), scale, false);
-                for (int e = -1; e <= 1; e += 2)
-                {
-                    var eye = Prim(PrimitiveType.Sphere, "Eye", head, new Vector3(e * 1.7f, 0.9f, 2.4f), Vector3.one * 0.8f, headMats[i], false);
-                    if (e == 1) rig.HeadEyes[i] = eye.GetComponent<Renderer>();
-                }
-                for (int k = 0; k < 3; k++) // crista
-                    Prim(PrimitiveType.Cube, "Crest_" + k, head, new Vector3(0f, 1.8f, -1.5f - k * 1.6f), new Vector3(0.3f, 1.6f - k * 0.4f, 1.2f), headMats[i], false, Quaternion.Euler(-20f, 0f, 0f));
+                BuildHead(rig, i, head, scale, bellyMat, headMats[i]);
                 head.localScale = Vector3.one * 2.2f; // escala colosso: cabeça ~16 m
                 rig.Heads[i] = head;
                 rig._rest[i] = new Vector3(VaelMoraLayout.SerpentAltar.X, 0f, VaelMoraLayout.SerpentAltar.Z) + toAltar * -14f + side * ((i - 1) * 16f) + Vector3.up * (50f + (i == 1 ? 7f : 0f));
@@ -117,6 +124,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                         speed = 1.2f; break;
                 }
                 _cur[i] = Vector3.Lerp(_cur[i], goal, 1f - Mathf.Exp(-speed * Time.deltaTime));
+                if (Jaws[i] != null)
+                {
+                    float open = Pose[i] == HeadPose.Spit || Pose[i] == HeadPose.SlamWindup ? 38f : (Pose[i] == HeadPose.Down ? 6f : 12f + Mathf.Sin(_t * 1.3f + i) * 4f);
+                    var cur = Jaws[i].localEulerAngles.x; if (cur > 180f) cur -= 360f;
+                    Jaws[i].localRotation = Quaternion.Euler(Mathf.Lerp(cur, open, 1f - Mathf.Exp(-6f * Time.deltaTime)), 0f, 0f);
+                }
             }
             Apply();
         }
@@ -138,6 +151,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     float t = s / (float)(bones.Count);
                     bones[s].position = Bez(root, c1, c2, head, t);
+                    var tg = Bez(root, c1, c2, head, Mathf.Min(1f, t + 0.02f)) - Bez(root, c1, c2, head, Mathf.Max(0f, t - 0.02f));
+                    if (tg.sqrMagnitude > 1e-6f)
+                    {
+                        // "baixo" do pescoço = barriga: aponta para o lado oposto ao arco (para baixo/frente)
+                        var upHint = Vector3.Cross(Vector3.Cross(tg, Vector3.up), tg);
+                        bones[s].rotation = Quaternion.LookRotation(tg.normalized, upHint.sqrMagnitude > 1e-6f ? -upHint.normalized : Vector3.up);
+                    }
                 }
                 Heads[i].position = head;
                 var tan = head - Bez(root, c1, c2, head, 0.94f);
@@ -151,6 +171,96 @@ namespace PlanetDiscover.Presentation.VaelMora
             return u * u * u * a + 3f * u * u * t * b + 3f * u * t * t * c + t * t * t * d;
         }
 
+        /// <summary>Cabeça esculpida com esferas escaladas: crânio, focinho, sobrancelhas, mandíbula aberta articulada,
+        /// presas, chifres, barbatanas laterais (membrana na cor da cabeça) e olhos em fenda emissivos com luz própria.</summary>
+        private static void BuildHead(VaelMoraSerpentRig rig, int i, Transform head, Material scale, Material belly, Material glow)
+        {
+            var dark = Lit("serpent_mouth", new Color(0.25f, 0.05f, 0.06f), 0.4f);
+            var tooth = Lit("serpent_tooth", new Color(0.92f, 0.9f, 0.82f), 0.6f);
+            var membrane = Lit("serpent_fin_" + i, Color.Lerp(HeadColors[i], new Color(0.12f, 0.16f, 0.15f), 0.7f), 0.5f, 0f, HeadColors[i] * 0.2f);
+            var slit = Lit("serpent_slit", new Color(0.02f, 0.02f, 0.02f), 0.9f);
+            Prim(PrimitiveType.Sphere, "Cranium", head, new Vector3(0f, 0.45f, -0.6f), new Vector3(4.3f, 2.7f, 5.2f), scale, false);
+            Prim(PrimitiveType.Sphere, "Snout", head, new Vector3(0f, 0.2f, 2.9f), new Vector3(3.1f, 1.8f, 4.8f), scale, false);
+            Prim(PrimitiveType.Sphere, "SnoutTip", head, new Vector3(0f, 0.05f, 5.0f), new Vector3(2.2f, 1.3f, 2.2f), scale, false);
+            for (int e = -1; e <= 1; e += 2)
+            {
+                Prim(PrimitiveType.Sphere, "Brow", head, new Vector3(e * 1.45f, 1.35f, 1.1f), new Vector3(1.5f, 0.75f, 2.6f), scale, false, Quaternion.Euler(0f, e * 12f, e * -10f));
+                Prim(PrimitiveType.Sphere, "Nostril", head, new Vector3(e * 0.6f, 0.55f, 5.6f), new Vector3(0.35f, 0.2f, 0.35f), dark, false);
+                // olho em fenda: globo emissivo + pupila vertical + luz
+                // olho amendoado (alongado para trás, meio coberto pela sobrancelha) com pupila em fenda vertical
+                var eye = Prim(PrimitiveType.Sphere, "Eye", head, new Vector3(e * 1.78f, 0.98f, 1.7f), new Vector3(0.32f, 0.46f, 1.25f), glow, false, Quaternion.Euler(-8f, e * 24f, e * -12f));
+                Prim(PrimitiveType.Cube, "Pupil", eye.transform, new Vector3(e * 0.47f, 0f, 0.08f), new Vector3(0.14f, 0.9f, 0.16f), slit, false);
+                Prim(PrimitiveType.Sphere, "EyeLid", head, new Vector3(e * 1.72f, 1.22f, 1.7f), new Vector3(0.5f, 0.28f, 1.45f), scale, false, Quaternion.Euler(-8f, e * 24f, e * -12f));
+                if (e == 1) rig.HeadEyes[i] = eye.GetComponent<Renderer>();
+                // chifres para trás
+                Prim(PrimitiveType.Capsule, "Horn", head, new Vector3(e * 1.25f, 1.9f, -2.6f), new Vector3(0.55f, 2.3f, 0.55f), belly, false, Quaternion.Euler(-58f, 0f, e * -14f));
+                // barbatana / babado lateral (membrana fina)
+                // babado lateral: membrana estreita varrida para trás + 3 raios ósseos
+                Prim(PrimitiveType.Sphere, "Fin", head, new Vector3(e * 2.3f, 0.75f, -3.2f), new Vector3(0.1f, 1.25f, 3.3f), membrane, false, Quaternion.Euler(-18f, e * 36f, e * 34f));
+                for (int k = 0; k < 3; k++)
+                    Prim(PrimitiveType.Capsule, "FinRay", head, new Vector3(e * (2.3f + k * 0.12f), 0.9f + k * 0.15f, -2.3f - k * 0.8f), new Vector3(0.14f, 1.1f - k * 0.18f, 0.14f), belly, false, Quaternion.Euler(-60f + k * 8f, e * 36f, e * 34f));
+                // presas superiores
+                Prim(PrimitiveType.Capsule, "Fang", head, new Vector3(e * 0.85f, -0.85f, 4.5f), new Vector3(0.28f, 0.75f, 0.28f), tooth, false, Quaternion.Euler(12f, 0f, 0f));
+            }
+            // mandíbula inferior articulada (pivô atrás do olho)
+            var jaw = new GameObject("Jaw_Pivot").transform; jaw.SetParent(head, false); jaw.localPosition = new Vector3(0f, -0.55f, -1.3f);
+            Prim(PrimitiveType.Sphere, "LowerJaw", jaw, new Vector3(0f, -0.35f, 3.1f), new Vector3(2.9f, 0.95f, 6.2f), scale, false);
+            Prim(PrimitiveType.Sphere, "Throat", jaw, new Vector3(0f, -0.55f, 1.2f), new Vector3(2.5f, 0.8f, 3.2f), belly, false);
+            Prim(PrimitiveType.Sphere, "Tongue", jaw, new Vector3(0f, 0.08f, 3.2f), new Vector3(2.2f, 0.32f, 5.0f), dark, false);
+            for (int e = -1; e <= 1; e += 2) Prim(PrimitiveType.Capsule, "LowerFang", jaw, new Vector3(e * 0.7f, 0.35f, 5.2f), new Vector3(0.2f, 0.45f, 0.2f), tooth, false);
+            jaw.localRotation = Quaternion.Euler(12f, 0f, 0f);
+            rig.Jaws[i] = jaw;
+            Prim(PrimitiveType.Sphere, "Palate", head, new Vector3(0f, -0.45f, 2.6f), new Vector3(2.5f, 0.35f, 4.6f), dark, false);
+            var l = new GameObject("EyeLight").AddComponent<Light>(); l.transform.SetParent(head, false); l.transform.localPosition = new Vector3(0f, 1.2f, 3.5f);
+            l.type = LightType.Point; l.range = 16f; l.intensity = 2.5f; l.color = HeadColors[i];
+        }
+
+        /// <summary>Placas ao longo da espiral: ventrais (dentro/baixo, largas e chatas) ou espinhos dorsais (fora/cima, finos e altos).</summary>
+        public static Mesh HelixPlates(Vector3 center, float radius, float turns, float y0, float y1, float tubeR, int count, bool bellySide)
+        {
+            var verts = new List<Vector3>(); var tris = new List<int>(); var norms = new List<Vector3>();
+            for (int i = 0; i < count; i++)
+            {
+                float t = (i + 0.5f) / count;
+                float a = t * turns * Mathf.PI * 2f;
+                float r = Mathf.Lerp(radius, radius * 0.92f, t);
+                float tr = tubeR * TubeTaper(t);
+                var p = center + new Vector3(Mathf.Cos(a) * r, Mathf.Lerp(y0, y1, t), Mathf.Sin(a) * r);
+                var tangent = new Vector3(-Mathf.Sin(a) * r * turns * Mathf.PI * 2f, y1 - y0, Mathf.Cos(a) * r * turns * Mathf.PI * 2f).normalized;
+                var outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 n, size;
+                if (bellySide) { n = (-outward * 0.55f + Vector3.down * 0.45f).normalized; size = new Vector3(tr * 1.25f, tr * 0.16f, tr * 0.72f); }
+                else { n = (outward * 0.35f + Vector3.up * 0.65f).normalized; size = new Vector3(tr * 0.12f, tr * 0.55f, tr * 0.5f); }
+                var rot = Quaternion.LookRotation(tangent, n);
+                AddBox(verts, norms, tris, p + n * (tr * (bellySide ? 0.9f : 0.98f) + size.y * 0.35f), rot, size);
+            }
+            var m = new Mesh { name = bellySide ? "SerpentBellyPlates" : "SerpentDorsalSpines" };
+            m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(verts); m.SetNormals(norms); m.SetTriangles(tris, 0); m.RecalculateBounds();
+            return m;
+        }
+
+        internal static void AddBox(List<Vector3> v, List<Vector3> n, List<int> t, Vector3 c, Quaternion r, Vector3 size)
+        {
+            var h = size * 0.5f;
+            Vector3[] fn = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+            foreach (var f in fn)
+            {
+                var u = Mathf.Abs(f.y) > 0.5f ? Vector3.forward : Vector3.up;
+                var w = Vector3.Cross(f, u);
+                int b0 = v.Count;
+                foreach (var (su, sw) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) })
+                {
+                    var local = Vector3.Scale(f + u * su + w * sw, h);
+                    v.Add(c + r * local); n.Add(r * f);
+                }
+                t.Add(b0); t.Add(b0 + 1); t.Add(b0 + 2); t.Add(b0); t.Add(b0 + 2); t.Add(b0 + 3);
+            }
+        }
+
+        /// <summary>Afinamento do corpo: cauda fina na base da espiral, engrossa até o meio e mantém (com faixas de escamas).</summary>
+        public static float TubeTaper(float t) => Mathf.Lerp(0.18f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, t / 0.45f)));
+
         public static Mesh HelixTube(Vector3 center, float radius, float turns, float y0, float y1, float tubeR, int steps, int sides)
         {
             var verts = new List<Vector3>(); var tris = new List<int>(); var norms = new List<Vector3>();
@@ -159,7 +269,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float t = i / (float)steps;
                 float a = t * turns * Mathf.PI * 2f;
                 float r = Mathf.Lerp(radius, radius * 0.92f, t);
-                float tr = tubeR * Mathf.Lerp(0.7f, 1f, Mathf.Min(1f, t * 6f)); // cauda afina
+                float band = 1f + 0.05f * Mathf.Abs(Mathf.Sin(t * steps * 0.5f)); // faixas de escamas (anéis)
+                float tr = tubeR * TubeTaper(t) * band; // cauda afina
                 var p = center + new Vector3(Mathf.Cos(a) * r, Mathf.Lerp(y0, y1, t), Mathf.Sin(a) * r);
                 var tangent = new Vector3(-Mathf.Sin(a) * r * turns * Mathf.PI * 2f, y1 - y0, Mathf.Cos(a) * r * turns * Mathf.PI * 2f).normalized;
                 var nrm = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
