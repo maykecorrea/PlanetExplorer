@@ -423,6 +423,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Prim(PrimitiveType.Cylinder, "Arena_Circle", root, G(a.X, a.Z, 0.05f), new Vector3(36f, 0.05f, 36f), Lit("clearing_moss", new Color(0.28f, 0.45f, 0.26f)), false);
             var tree = SlotOrPrim(w, "boss_gigante_arvore", root, G(a.X, a.Z), 28f, PrimitiveType.Capsule, new Vector3(6f, 14f, 6f), Lit("bark_big", new Color(0.32f, 0.26f, 0.2f)), 90f);
             w.GiantTree = tree.transform;
+            if (tree.name.StartsWith("PROC_")) Prim(PrimitiveType.Sphere, "PROC_boss_gigante_arvore_CopaDeVidro", root, G(a.X, a.Z, 27f), new Vector3(22f, 12f, 22f), VaelMoraVisuals.Fresnel("tree_glass_canopy", new Color(0.55f, 1f, 0.8f), 0.35f), false); // placeholder
             Interact(Anchor(root, "Tree_Talk", G(a.X + 9f, a.Z, 1f)), "tree_talk", VmInteractKind.TreeTalk, 7f);
             for (int i = 0; i < VaelMoraLayout.GiantTreeAcidPockets.Length; i++)
             {

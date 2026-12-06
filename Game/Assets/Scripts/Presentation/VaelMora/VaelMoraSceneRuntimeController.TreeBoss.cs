@@ -49,6 +49,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud.Banner(LocalizationCatalog.T("\"O rei de ANU nunca se curva.\"", "\"The king of ANU never bows.\"", Lang), 3f);
         }
 
+        // ---------------------------------------------------------------- debug (captura/testes em editor)
+        public Vector3 DebugHeroFeet => _hero.position - Vector3.up * _heroFoot;
+        public void DebugTickTreeBoss(float dt)
+        {
+            TickTreeBoss(dt, DebugHeroFeet);
+            if (_treeVfx != null) _treeVfx.Step(dt);
+        }
+        public void DebugForceTreeSkill(TreeSkill s)
+        {
+            if (TreeFight == null) return;
+            var l = DebugHeroFeet - TreeCenter; _treeEv.Clear();
+            TreeFight.Force(s, l.x, l.z, _treeEv);
+            foreach (var e in _treeEv) PresentTreeEvent(e, DebugHeroFeet);
+        }
+
         // ---------------------------------------------------------------- luta
         private void BeginTreeFight(Vector3 feet)
         {

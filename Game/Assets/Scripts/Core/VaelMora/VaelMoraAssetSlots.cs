@@ -67,7 +67,7 @@ namespace PlanetDiscover.Core.VaelMora
             S("templo_nucleo_pendulo", "Templo do Pêndulo", "Núcleo do Pêndulo (orbitando).", "Models/Crystals/cristal_destino_02"),
             S("estatua_sabio_anu", "Templo do Pêndulo", "Estátua do sábio de ANU (em pé no Passado / caída-rampa no Presente).", Procedural),
             // 5 Clareira Ancestral
-            S("boss_gigante_arvore", "Clareira Ancestral", "Boss 1 — Gigante Árvore (galhos de vidro, casca pesada, peito que abre).", "Models/Stage01Props/prop_tree_ancient_dead"),
+            S("boss_gigante_arvore", "Clareira Ancestral", "Boss 1 — Árvore Ancestral (galhos de vidro, casca pesada, cerne que abre). Modelo do Mayke pendente; placeholder procedural em pé (o prop antigo deitava).", Procedural),
             S("ponte_colossal_raizes", "Clareira Ancestral", "Ponte colossal de raízes sobre a ravina.", Procedural),
             S("bolsa_acido_raizes", "Clareira Ancestral", "Bolsão de ácido corroendo raízes (3).", Procedural),
             S("veios_cristal_solo", "Clareira Ancestral", "Veios verdes no solo apontando para os focos ácidos.", Procedural),

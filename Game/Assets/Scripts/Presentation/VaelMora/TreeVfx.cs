@@ -41,6 +41,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private readonly Stack<Fx> _pool = new Stack<Fx>();
         private MaterialPropertyBlock _mpb;
         public static float LastBudgetScale { get; private set; } = 1f;
+        public const float GroundLift = 0.2f;
+        public static string DebugDump() { var sb = new System.Text.StringBuilder(); if (_inst != null) foreach (var f in _inst._active) sb.Append(f.Slot).Append(' ').Append(f.Face).Append(f.T.position.ToString("0.00")).Append(f.T.lossyScale.ToString("0.0")).Append(f.R.enabled && f.T.gameObject.activeInHierarchy ? "" : " OFF").Append(" | "); return sb.ToString(); }
         public static int ActiveCount => _inst != null ? _inst._active.Count : 0;
         public Camera Cam;
 
@@ -55,14 +57,16 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void OnDestroy() { if (_inst == this) _inst = null; }
 
-        public static bool HasSlot(string slot) => Resources.Load<Texture2D>(TextureFolder + slot) != null;
+        /// <summary>Slot simples = pasta da Árvore; slot com "/" = caminho Resources completo (reuso por Serpente/Glob).</summary>
+        public static string ResPath(string slot) => slot.IndexOf('/') >= 0 ? slot : TextureFolder + slot;
+        public static bool HasSlot(string slot) => Resources.Load<Texture2D>(ResPath(slot)) != null;
 
         private Material Mat(string slot)
         {
             if (_mats.TryGetValue(slot, out var m)) return m;
             var sh = Resources.Load<Shader>(ShaderResource) ?? Shader.Find("PlanetDiscover/VFX/TreeSprite") ?? Shader.Find("Universal Render Pipeline/Unlit");
             m = new Material(sh) { name = "tree_" + slot };
-            var tex = Resources.Load<Texture2D>(TextureFolder + slot);
+            var tex = Resources.Load<Texture2D>(ResPath(slot));
             if (tex != null) { tex.wrapMode = TextureWrapMode.Clamp; m.SetTexture("_MainTex", tex); m.SetTexture("_BaseMap", tex); }
             m.SetFloat("_Peak", Peak);
             _mats[slot] = m; return m;
@@ -81,6 +85,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public Fx Spawn(string slot, Vector3 pos, float size, Color tint, float life, Facing face = Facing.Billboard, float intensity = 1f)
         {
+            if (face == Facing.Ground) pos.y += GroundLift; // decal acima do disco de musgo / relevo (antes ficava 2 cm abaixo e sumia)
             var fx = _pool.Count > 0 ? _pool.Pop() : NewFx();
             fx.Slot = slot; fx.Age = 0f; fx.Life = life; fx.FadeIn = Mathf.Min(0.12f, life * 0.3f); fx.FadeOut = Mathf.Min(0.35f, life * 0.4f);
             fx.SizeFrom = fx.SizeTo = size; fx.Aspect = 1f; fx.Spin = 0f; fx.UvFrom = fx.UvTo = 1f; fx.Tint = tint; fx.Face = face; fx.Follow = null; fx.Frames = null;
@@ -95,6 +100,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Fx SpawnBeam(string slot, Vector3 a, Vector3 b, float width, Color tint, float life, float intensity = 1f)
         {
             var fx = Spawn(slot, (a + b) * 0.5f, width, tint, life, Facing.Beam, intensity);
+            a.y += GroundLift; b.y += GroundLift;
             fx.A = a; fx.B = b; fx.Width = width; Apply(fx);
             return fx;
         }
