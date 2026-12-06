@@ -661,7 +661,8 @@ namespace PlanetDiscover.Presentation.Party
         {
             if (!Application.isPlaying) return;
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
-            TickFollow(dt, Scene != null && (PartyUiInputGate.IsBlocking || Scene.IsAnyNonPartyModalOpen));
+            TickFollow(dt, Scene != null && (PartyUiInputGate.IsBlocking || Scene.IsAnyNonPartyModalOpen
+                || (Scene.WorldCombat != null && Scene.WorldCombat.IsPartnerHeldInPlace))); // raízes / Pausa Tática
         }
 
         // ---------- Seguir ----------

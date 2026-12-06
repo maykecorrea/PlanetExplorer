@@ -34,6 +34,10 @@ namespace PlanetDiscover.Core
         // =====================================================================
         private static readonly Dictionary<string, string> Exact = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // feat/boss-genese: relíquia do 1º Boss e a skill Raízes da Gênese
+            [PlanetDiscover.Core.Combat.GenesisRootsSkill.RelicDescriptionPt] = PlanetDiscover.Core.Combat.GenesisRootsSkill.RelicDescriptionEn,
+            [PlanetDiscover.Core.Combat.GenesisRootsSkill.DescriptionPt] = PlanetDiscover.Core.Combat.GenesisRootsSkill.DescriptionEn,
+            [PlanetDiscover.Core.Combat.GenesisRootsSkill.UnlockToastPt] = PlanetDiscover.Core.Combat.GenesisRootsSkill.UnlockToastEn,
             // --- Login, Registro, Menu Principal & Criação do Herói ---
             ["✦ CRÔNICAS DO ÉTER PARTIDO ✦"] = "✦ CHRONICLES OF THE SHATTERED AETHER ✦",
             ["Acesso à Conta · Progresso salvo no BD exclusivo do seu Login"] = "Account Access · Progress saved to your dedicated account database",
@@ -1750,6 +1754,11 @@ namespace PlanetDiscover.Core
             ("Baú do Tesouro", "Treasure Chest"),
             ("Pó de Cristal", "Crystal Dust"),
             ("Cristais do Destino", "Crystals of Destiny"),
+            ("Cristal da Gênese Viva", "Living Genesis Crystal"),
+            ("Raízes da Gênese", "Genesis Roots"),
+            ("Nódulos Vitais", "Vital Nodes"),
+            ("Nódulo Vital", "Vital Node"),
+            ("Devorador de Crosta", "Crust Devourer"),
             ("Cristal da Matéria", "Matter Crystal"),
             ("Cristal de Vida", "Life Crystal"),
             ("Cristal de Mana", "Mana Crystal"),

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Core.Monsters;
 
 namespace PlanetDiscover.Core.Combat
@@ -22,7 +23,16 @@ namespace PlanetDiscover.Core.Combat
         Charge = 6,
         HitReact = 7,
         Special_SwimRun_LightOrb = 8,
-        Death = 9
+        Death = 9,
+        // ── Cristal da Gênese Viva (feat/boss-genese) ──
+        /// <summary>Raízes Sísmicas: bate as duas pinças no chão e solta linhas/cone de raízes (telegrafado).</summary>
+        SeismicRootSlam = 10,
+        /// <summary>Quebra de Postura: derrubado, sem atacar, toma +50% de dano.</summary>
+        Staggered = 11,
+        /// <summary>Virada de fase (50% / 25%): a árvore do cristal acende / a casca troca.</summary>
+        PhaseShift = 12,
+        /// <summary>Fase 3: núcleo exposto logo após a investida (janela de finalização).</summary>
+        CoreExposed = 13
     }
 
     [Serializable]
@@ -90,6 +100,23 @@ namespace PlanetDiscover.Core.Combat
 
         public CrabBossEnergyOrbZone ActiveLightOrb { get; } = new CrabBossEnergyOrbZone();
 
+        /// <summary>Cristal da Gênese Viva: Pinça Regenerativa, Raízes Sísmicas, Nódulos Vitais, Troca de Casca e Postura.</summary>
+        public CrabGenesisMechanics Genesis { get; }
+        /// <summary>Unidades que o golpe das raízes pode prender (id, x, z). Sem provider: só o alvo do Tick ("hero").</summary>
+        public Func<IEnumerable<(string id, float x, float z)>> RootTargetsProvider;
+        /// <summary>Quem ficou preso no último golpe das raízes (a apresentação aplica dano + Immobilize em cada um).</summary>
+        public readonly List<string> LastRootedUnitIds = new List<string>();
+        /// <summary>Alvo que a IA quer neste momento: "hero" ou o id preso que a investida de punição persegue.</summary>
+        public string DesiredTargetUnitId => !string.IsNullOrEmpty(ChargeTargetUnitId) ? ChargeTargetUnitId
+            : (!string.IsNullOrEmpty(Genesis.FollowUpChargeUnitId) ? Genesis.FollowUpChargeUnitId : HeroTargetId);
+        public const string HeroTargetId = "hero";
+        public string ChargeTargetUnitId { get; private set; }
+
+        /// <summary>Lentidão externa (skill Raízes da Gênese no chefe: ×0,5 por 3 s). O chefe nunca fica preso.</summary>
+        public float ExternalSlowRemaining { get; private set; }
+        public float SlowMultiplier => ExternalSlowRemaining > 0f ? GenesisRootsSkill.SlowMoveMultiplier : 1f;
+        public void ApplyExternalSlow(float seconds) { if (seconds > ExternalSlowRemaining) ExternalSlowRemaining = seconds; }
+
         // Ambiente do Boss no MAPA (Khar-Dûn Cenário C, tempo real). Sem Arena Paralela:
         // - ElevationSampler: altura do piso andável (grid de dados) em (x,z).
         // - WalkableCheck: só anda/corre/investe por células andáveis (sem atravessar rocha nem cair de penhasco).
@@ -120,6 +147,7 @@ namespace PlanetDiscover.Core.Combat
             PosZ = startZ;
             BoundsCenterX = startX;
             BoundsCenterZ = startZ;
+            Genesis = new CrabGenesisMechanics(MaxHp);
         }
 
         /// <summary>
@@ -139,6 +167,10 @@ namespace PlanetDiscover.Core.Combat
                 case CrabBossMoveKind.HitReact:                 return "lizard_000009_Armature"; // 40f tomando hit
                 case CrabBossMoveKind.Special_SwimRun_LightOrb: return "lizard_000010_Armature"; // 72f Swim Run (maxLoc=9.465!)
                 case CrabBossMoveKind.Death:                    return "lizard_000004_Armature"; // 96f morrendo (maxRot=2.0)
+                case CrabBossMoveKind.SeismicRootSlam:          return "lizard_000006_Armature"; // 72f ergue e crava as duas pinças
+                case CrabBossMoveKind.Staggered:                return "lizard_000009_Armature"; // HitReact segurado (+ tombo procedural)
+                case CrabBossMoveKind.PhaseShift:               return "lizard_000006_Armature"; // urro de fase (pinças erguidas)
+                case CrabBossMoveKind.CoreExposed:              return "lizard_000009_Armature"; // recua ofegante, núcleo aberto
                 default:                                        return "lizard_000001_Armature";
             }
         }
@@ -147,13 +179,16 @@ namespace PlanetDiscover.Core.Combat
         /// Aplica dano no Boss (ignorado se ele estiver desaparecido no ar durante o Especial do Bolão de Luz).
         /// Golpes fortes disparam `HitReact`; ao chegar a 0 HP entra em `Death`.
         /// </summary>
-        public int TakeDamage(int rawDamage, float attackerY = 0f, float bossY = 0f)
+        public int TakeDamage(int rawDamage, float attackerY = 0f, float bossY = 0f, CrabHitZone zone = CrabHitZone.Body)
         {
             if (IsDead || IsVanishedInSpecial) return 0;
 
+            zone = Genesis.EffectiveZone(zone);
             float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(attackerY, bossY);
-            int finalDmg = Math.Max(1, (int)Math.Round(rawDamage * heightMult));
+            float genesisMult = Genesis.IncomingDamageMultiplier(zone); // ponto fraco / Stagger / núcleo / nódulos
+            int finalDmg = Math.Max(1, (int)Math.Round(rawDamage * heightMult * genesisMult));
             CurrentHp = Math.Max(0, CurrentHp - finalDmg);
+            if (CurrentHp > 0) Genesis.OnDamageApplied(finalDmg, zone);
 
             if (CurrentHp <= 0)
             {
@@ -163,6 +198,19 @@ namespace PlanetDiscover.Core.Combat
                 MoveStateTimer = 3.2f;
                 return finalDmg;
             }
+
+            if (Genesis.IsStaggered && CurrentMove != CrabBossMoveKind.Staggered) { EnterStagger(); return finalDmg; }
+            if (Genesis.UpdatePhase(CurrentHp, IsWalkablePoint, BoundsCenterX, BoundsCenterZ, BoundsHalfExtent, PosX, PosZ)
+                && !Genesis.IsStaggered)
+            {
+                CurrentMove = CrabBossMoveKind.PhaseShift;
+                MoveStateTimer = CrabGenesisTuning.PhaseShiftSeconds;
+                _pendingMeleeStrikeFired = true;
+                Genesis.RootStrike.IsTelegraphing = false;
+                Genesis.PulseAbilityGlow(CrabGenesisTuning.PhaseShiftSeconds);
+                return finalDmg;
+            }
+            if (CurrentMove == CrabBossMoveKind.Staggered || CurrentMove == CrabBossMoveKind.PhaseShift) return finalDmg;
 
             // Se não está no meio do Especial nem de um golpe pesado, mostra animação de HitReact ao tomar dano relevante
             bool canStagger = CurrentMove == CrabBossMoveKind.Idle || CurrentMove == CrabBossMoveKind.Walk || CurrentMove == CrabBossMoveKind.Run;
@@ -216,6 +264,30 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
+        private bool IsWalkablePoint(float x, float z) => CanMoveCheck == null || CanMoveCheck(x, z, x, z);
+
+        private void EnterStagger()
+        {
+            CurrentMove = CrabBossMoveKind.Staggered;
+            MoveStateTimer = 0f;
+            _pendingMeleeStrikeFired = true;
+            ChargeTargetUnitId = null;
+        }
+
+        /// <summary>Cura dos Nódulos Vitais (o teto de 50% é aplicado pela Genesis).</summary>
+        private void HealFromNodes(int amount)
+        {
+            if (IsDead || amount <= 0) return;
+            CurrentHp = Math.Min(MaxHp, CurrentHp + amount);
+        }
+
+        /// <summary>Dano num Nódulo Vital (golpe do grupo). true = estourou.</summary>
+        public bool DamageVitalNode(int index, int dmg, out int dealt)
+        {
+            dealt = Genesis.DamageNode(index, dmg);
+            return dealt > 0 && index >= 0 && index < Genesis.Nodes.Count && !Genesis.Nodes[index].IsAlive;
+        }
+
         private void ClampToBounds(ref float x, ref float z)
         {
             float b = BoundsHalfExtent;
@@ -242,6 +314,21 @@ namespace PlanetDiscover.Core.Combat
             AttackCooldown = Math.Max(0f, AttackCooldown - dt);
             SpecialCooldown = Math.Max(0f, SpecialCooldown - dt);
             ChargeCooldown = Math.Max(0f, ChargeCooldown - dt);
+            LastRootedUnitIds.Clear();
+            if (ExternalSlowRemaining > 0f) ExternalSlowRemaining = Math.Max(0f, ExternalSlowRemaining - dt);
+            Genesis.Tick(dt, CurrentHp, HealFromNodes);
+
+            // 0) QUEBRA DE POSTURA: derrubado, sem IA nem golpes (a janela de dano do jogador)
+            if (Genesis.IsStaggered)
+            {
+                if (CurrentMove != CrabBossMoveKind.Staggered && !IsVanishedInSpecial) EnterStagger();
+                return;
+            }
+            if (CurrentMove == CrabBossMoveKind.Staggered)
+            {
+                CurrentMove = CrabBossMoveKind.Idle;
+                AttackCooldown = Math.Max(AttackCooldown, 0.8f);
+            }
 
             // 1) ESPECIAL ATIVO: Contagem regressiva exata de 2,0s do Bolão de Luz!
             if (CurrentMove == CrabBossMoveKind.Special_SwimRun_LightOrb && ActiveLightOrb.IsActive && !ActiveLightOrb.HasDetonated)
@@ -301,7 +388,40 @@ namespace PlanetDiscover.Core.Combat
                 // Charge avança rapidamente em direção ao alvo
                 if (CurrentMove == CrabBossMoveKind.Charge)
                 {
-                    MoveToward(targetX, targetZ, 13.5f * dt);
+                    MoveToward(targetX, targetZ, 13.5f / Genesis.AttackDurationScale * dt);
+                }
+
+                // Raízes Sísmicas: ao fim do telegraph as raízes rasgam o chão e prendem quem ficou na área
+                if (CurrentMove == CrabBossMoveKind.SeismicRootSlam && Genesis.RootStrike.IsTelegraphing && Genesis.RootStrike.TelegraphRemaining <= 0f)
+                {
+                    var units = RootTargetsProvider != null ? RootTargetsProvider() : new[] { (HeroTargetId, targetX, targetZ) };
+                    var rooted = Genesis.ResolveRootStrike(units);
+                    LastRootedUnitIds.AddRange(rooted);
+                    if (rooted.Count > 0)
+                    {
+                        float bossY = SampleElevation(PosX, PosZ);
+                        float hMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(bossY, targetY);
+                        int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
+                            Level, targetLevel, AttackPower, targetDef, isCritical: false, flankOrBackMult: hMult,
+                            skillMultiplier: CrabGenesisTuning.RootStrikeDamageMultiplier * Genesis.AttackDamageScale);
+                        hitOutcome = new CrabBossHitOutcome
+                        {
+                            Move = CrabBossMoveKind.SeismicRootSlam,
+                            DamageDealt = dmg,
+                            AppliedStatus = StatusEffectType.Immobilize,
+                            StunDurationSeconds = CrabGenesisTuning.RootedSeconds,
+                            Summary = $"RAÍZES SÍSMICAS! {rooted.Count} preso(s) por {CrabGenesisTuning.RootedSeconds:0.#}s — corte as raízes ou saia da investida!"
+                        };
+                    }
+                    else
+                    {
+                        hitOutcome = new CrabBossHitOutcome
+                        {
+                            Move = CrabBossMoveKind.SeismicRootSlam,
+                            WasDodgedOutOfArea = true,
+                            Summary = "Raízes Sísmicas evitadas! Bom posicionamento."
+                        };
+                    }
                 }
 
                 // Dispara o impacto no meio da animação de ataque/Charge
@@ -319,8 +439,20 @@ namespace PlanetDiscover.Core.Combat
 
                 if (MoveStateTimer <= 0f)
                 {
+                    bool wasCharge = CurrentMove == CrabBossMoveKind.Charge;
                     CurrentMove = CrabBossMoveKind.Idle;
                     _pendingMeleeStrikeFired = false;
+                    if (wasCharge)
+                    {
+                        ChargeTargetUnitId = null;
+                        Genesis.OnChargeFinished(); // fase 3: núcleo exposto
+                        if (Genesis.IsCoreExposed)
+                        {
+                            CurrentMove = CrabBossMoveKind.CoreExposed;
+                            MoveStateTimer = CrabGenesisTuning.CoreExposedSeconds;
+                            _pendingMeleeStrikeFired = true;
+                        }
+                    }
                 }
                 return;
             }
@@ -328,16 +460,38 @@ namespace PlanetDiscover.Core.Combat
             // 3) Decisão de IA: Especial -> Charge -> Perseguição (Run/Walk) -> 3 Ataques!
             float distToTarget = Dist2D(PosX, PosZ, targetX, targetZ);
 
+            // Investida de punição: logo após as raízes, persegue quem ficou preso (aliado pode cortar antes)
+            if (!string.IsNullOrEmpty(Genesis.FollowUpChargeUnitId) && Genesis.FollowUpChargeDelay <= 0f)
+            {
+                ChargeTargetUnitId = Genesis.FollowUpChargeUnitId;
+                Genesis.FollowUpChargeUnitId = null;
+                Genesis.FollowUpChargeDelay = -1f;
+                StartAttackMove(CrabBossMoveKind.Charge, durationSec: 1.05f * Genesis.AttackDurationScale, cooldownSec: 1.5f);
+                ChargeCooldown = Genesis.IsShellHardened ? CrabGenesisTuning.MoltChargeCooldownSeconds : 8.0f;
+                return;
+            }
+
             if (SpecialCooldown <= 0f)
             {
                 TriggerSpecialLightOrb(targetX, targetZ);
                 return;
             }
 
+            if (Genesis.RootSlamCooldown <= 0f && distToTarget <= 16f)
+            {
+                float tScale = Genesis.AttackDurationScale;
+                Genesis.BeginRootStrike(PosX, PosZ, targetX, targetZ, tScale);
+                StartAttackMove(CrabBossMoveKind.SeismicRootSlam,
+                    durationSec: Genesis.RootStrike.TelegraphTotal + CrabGenesisTuning.RootSlamRecoverSeconds * tScale, cooldownSec: 1.2f);
+                _pendingMeleeStrikeFired = true; // não é golpe corpo a corpo
+                Genesis.RootSlamCooldown = Genesis.Phase == CrabGenesisPhase.Phase1 ? CrabGenesisTuning.RootSlamCooldownPhase1 : CrabGenesisTuning.RootSlamCooldownLater;
+                return;
+            }
+
             if (ChargeCooldown <= 0f && distToTarget >= 9.5f && distToTarget <= 24.0f)
             {
-                StartAttackMove(CrabBossMoveKind.Charge, durationSec: 1.05f, cooldownSec: 1.5f);
-                ChargeCooldown = 8.0f;
+                StartAttackMove(CrabBossMoveKind.Charge, durationSec: 1.05f * Genesis.AttackDurationScale, cooldownSec: 1.5f);
+                ChargeCooldown = Genesis.IsShellHardened ? CrabGenesisTuning.MoltChargeCooldownSeconds : 8.0f;
                 return;
             }
 
@@ -351,8 +505,8 @@ namespace PlanetDiscover.Core.Combat
                     default: nextAttack = CrabBossMoveKind.Attack3_SwordCleave; break;
                 }
                 _meleeCycleIndex++;
-                float dur = nextAttack == CrabBossMoveKind.Attack2_PincerStun ? 1.15f : 0.85f;
-                StartAttackMove(nextAttack, dur, cooldownSec: 1.45f);
+                float dur = (nextAttack == CrabBossMoveKind.Attack2_PincerStun ? 1.15f : 0.85f) * Genesis.AttackDurationScale;
+                StartAttackMove(nextAttack, dur, cooldownSec: 1.45f * Genesis.AttackDurationScale);
                 return;
             }
 
@@ -417,6 +571,7 @@ namespace PlanetDiscover.Core.Combat
                     break;
             }
 
+            skillMult *= Genesis.AttackDamageScale; // fase 3 (Troca de Casca): golpes mais pesados
             float hMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(bossY, targetY);
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
                 Level, targetLevel, AttackPower, targetDef,
@@ -440,10 +595,12 @@ namespace PlanetDiscover.Core.Combat
             MoveStateTimer = durationSec;
             AttackCooldown = cooldownSec;
             _pendingMeleeStrikeFired = false;
+            Genesis.PulseAbilityGlow(durationSec); // raízes da casca brilham em esmeralda ao preparar a habilidade
         }
 
         private void MoveToward(float tx, float tz, float maxStep)
         {
+            maxStep *= SlowMultiplier; // Raízes da Gênese (skill do Portador): chefe fica Lento, nunca preso
             float dx = tx - PosX;
             float dz = tz - PosZ;
             float d = (float)Math.Sqrt(dx * dx + dz * dz);

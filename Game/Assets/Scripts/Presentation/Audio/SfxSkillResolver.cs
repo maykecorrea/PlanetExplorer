@@ -92,6 +92,9 @@ namespace PlanetDiscover.Presentation.Audio
                 case CrabBossMoveKind.Charge: return "boss/crab_charge";
                 case CrabBossMoveKind.HitReact: return "boss/crab_hit";
                 case CrabBossMoveKind.Death: return "boss/crab_death";
+                case CrabBossMoveKind.SeismicRootSlam: return "boss/crab_claw";   // as duas pinças batem no chão
+                case CrabBossMoveKind.Staggered: return "boss/crab_hit";          // Quebra de Postura
+                case CrabBossMoveKind.PhaseShift: return "boss/crab_roar";        // árvore do cristal acende / troca de casca
                 default: return null;
             }
         }

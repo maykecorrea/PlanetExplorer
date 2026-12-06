@@ -1302,6 +1302,9 @@ namespace PlanetDiscover.Core.Items
 
             // Vael-Mora (3ª fase): chaves, Memória Intacta de ANU, drops dos 3 Guardiões, amuleto do labirinto
             PlanetDiscover.Core.VaelMora.VaelMoraItemCatalog.RegisterAll(Add);
+
+            // Relíquia do 1º Boss (feat/boss-genese): Cristal da Gênese Viva → skill Raízes da Gênese + gancho de Vael-Mora
+            Add(GenesisRootsSkill.BuildRelicItem());
         }
 
         private static void Add(ItemDefinition def)

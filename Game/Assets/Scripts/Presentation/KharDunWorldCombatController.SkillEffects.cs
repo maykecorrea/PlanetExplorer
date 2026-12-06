@@ -696,7 +696,7 @@ namespace PlanetDiscover.Presentation
             if (e.IsBoss)
             {
                 var brain = e.Boss.Brain;
-                dealt = brain.TakeDamage(amount, 0f, 0f); // altura já está no total
+                dealt = brain.TakeDamage(amount, 0f, 0f, ResolveHeroBossZone()); // altura já está no total; pinça/corpo (Gênese)
                 e.Hp = brain.CurrentHp;
                 _bossEngaged = true;
             }
