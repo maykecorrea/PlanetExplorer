@@ -9,7 +9,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 ## Lendários (Resources/Models/Characters/Legendaries)
 - [~] Legendary_01_AngelicaSolis.fbx (perfil paladina_solar) — pose autorada Blender aprovada (base quadrada, ponta da espada no chão à frente do pé, escudo ao lado, queixo erguido) → Idle_Authored_paladina_solar + MakeAuthored/HandTargets/GripRotation; falta Unity do lote 1
 - [~] Legendary_02_ValeriusKorr.fbx (perfil grao_arquiteto_lamina) — pose autorada Blender aprovada (lâmina cravada à frente, as duas mãos no pomo, base firme) → Idle_Authored_grao_arquiteto_lamina; falta Unity do lote 1
-- [ ] Legendary_03_DanteFerros.fbx (perfil engenheiro_balistico)
+- [~] Legendary_03_DanteFerros.fbx (perfil engenheiro_balistico) — pose autorada Blender aprovada (rifle baixo atravessado nas duas mãos, quadril girado, olhar varrendo) → Idle_Authored_engenheiro_balistico; falta Unity do lote 1
 - [ ] Legendary_04_LucienVey.fbx (perfil inquisidor_psionico)
 - [ ] Legendary_05_NyraAstria.fbx (perfil hibrida_draconica)
 - [ ] Legendary_06_RheaVoss.fbx (perfil quebradora_sistemas)

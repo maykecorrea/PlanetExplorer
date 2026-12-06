@@ -588,7 +588,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "engenheiro_balistico", DisplayName = "Dante Ferros (Engenheiro Balístico)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_03_DanteFerros",
-                IdleClip = "Longbow_Locomotion_Pack_standing idle 01",
+                IdleClip = "Idle_Authored_engenheiro_balistico", IdleClipFallback = "Longbow_Locomotion_Pack_standing idle 01",
                 CombatIdleClip = "IdleSOLDADOPARADO",
                 WalkClip = "Longbow_Locomotion_Pack_standing walk forward",
                 RunClip = "Longbow_Locomotion_Pack_standing run forward",

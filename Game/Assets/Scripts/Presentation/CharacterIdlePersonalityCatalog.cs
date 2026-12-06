@@ -308,6 +308,13 @@ namespace PlanetDiscover.Presentation
             Add("engenheiro_balistico", AxeLook1, 0.9f, 0.15f, "Engenheiro atento: arma baixa nas duas mãos, olhar varrendo o campo").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 3.8f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 7f; })
                 .Heroic(0.8f);
+            MakeAuthored(_map["engenheiro_balistico"], "Idle_Authored_engenheiro_balistico", new UnityEngine.Vector3(-0.0622f, -0.0196f, -0.0013f), 0.0f,
+                "Engenheiro atento: arma baixa nas duas mãos, olhar varrendo o campo")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2098f, 0.9213f, 0.1022f), new UnityEngine.Vector3(-0.3418f, -0.7723f, 0.5354f), new UnityEngine.Vector3(-0.6309f, -0.2336f, -0.7398f),
+                    new UnityEngine.Vector3(-0.7123f, -0.2036f, 0.6717f),
+                    new UnityEngine.Vector3(-0.0330f, 0.9833f, 0.2557f), new UnityEngine.Vector3(-0.4401f, -0.6160f, -0.6534f), new UnityEngine.Vector3(0.5468f, -0.7610f, 0.3492f))
+                .GripRotation(-0.00000f, -0.00000f, -0.10016f, 0.99497f);
             Add("inquisidor_psionico", SsIdle4, 0.75f, 0.6f, "Inquisidor frio: haste atravessada à frente, queixo alto, leve inclinação, olhar fixo").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 5.0f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0f; })
                 .P("Head Tilt Left-Right", -0.05f).Heroic(0.85f);
