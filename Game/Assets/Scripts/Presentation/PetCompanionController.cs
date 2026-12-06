@@ -106,6 +106,7 @@ namespace PlanetDiscover.Presentation
             public readonly List<Transform> Wheels = new List<Transform>();
             public readonly List<Vector3> WheelLocalCenters = new List<Vector3>();
             public float WheelRadius = 0.12f;
+            public float BlendRunWeight;  // peso do Run no blend 1D andar↔correr (diagnóstico)
             public Light NightLight;
 
             public Vector3 Position;
@@ -744,7 +745,13 @@ namespace PlanetDiscover.Presentation
         private void UpdateQuadruped(PetInstance pet, float speed, float dt)
         {
             var def = pet.Def;
-            var loco = EvaluateLocomotion(speed, def.RunThreshold);
+            float walkRef = RefSpeed(pet, "Walk", def.WalkAnimRefSpeed), runRef = RefSpeed(pet, "Run", def.RunAnimRefSpeed);
+            // troca de marcha medida: só corre quando o Run consegue casar a passada (≥ piso de playback);
+            // entre o teto do Walk e o piso do Run entra o blend 1D sincronizado (sem faixa morta patinando)
+            float runFrom = walkRef != def.WalkAnimRefSpeed || runRef != def.RunAnimRefSpeed
+                ? runRef * PlanetDiscover.Core.Monsters.LocomotionGaitRules.GaitMinPlayback
+                : def.RunThreshold;
+            var loco = EvaluateLocomotion(speed, runFrom);
 
             if (loco == PetLocomotionState.Idle)
             {
@@ -794,11 +801,13 @@ namespace PlanetDiscover.Presentation
 
             pet.IdleTimer = 0f;
             pet.State = loco;
+            if (loco == PetLocomotionState.Walk && TryPlayWalkRunBlend(pet, speed, walkRef, runRef))
+                return;
             if (loco == PetLocomotionState.Walk)
                 // passada casada (piso 0,30x): o piso antigo 0,6x/0,75x fazia o cão patinar devagar/no início da corrida
-                PlayClip(pet, "Walk", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, RefSpeed(pet, "Walk", def.WalkAnimRefSpeed)), 0.2f);
+                PlayClip(pet, "Walk", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, walkRef), 0.2f);
             else
-                PlayClip(pet, "Run", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, RefSpeed(pet, "Run", def.RunAnimRefSpeed)), 0.2f);
+                PlayClip(pet, "Run", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, runRef), 0.2f);
         }
 
         private void UpdateRover(PetInstance pet, float speed, float dt)
@@ -872,6 +881,36 @@ namespace PlanetDiscover.Presentation
                 pet.CurrentClip = state.name;
             }
             return state.length / Mathf.Max(0.05f, speed);
+        }
+
+        private const string BlendClipTag = "__walk_run_blend";
+
+        /// <summary>Faixa entre Walk no teto e Run no piso: os dois clips tocando juntos com a MESMA fase.</summary>
+        private static bool TryPlayWalkRunBlend(PetInstance pet, float speed, float walkRef, float runRef)
+        {
+            if (pet.Anim == null) return false;
+            var walk = FindState(pet.Anim, "Walk"); var run = FindState(pet.Anim, "Run");
+            if (walk == null || run == null) return false;
+            if (!PlanetDiscover.Core.Monsters.LocomotionGaitRules.PhaseSyncedWalkRunBlend(speed, walkRef, walk.length, runRef, run.length,
+                    out float w, out float pbW, out float pbR))
+                return false;
+            bool entering = pet.CurrentClip != BlendClipTag;
+            float phase = entering && pet.CurrentClip == run.name ? run.normalizedTime : walk.normalizedTime;
+            if (entering)
+            {
+                // continua a fase de quem estava tocando; demais estados somem em 0,2 s
+                foreach (AnimationState s in pet.Anim) if (s != walk && s != run) pet.Anim.Blend(s.name, 0f, 0.2f);
+                walk.enabled = true; run.enabled = true;
+                walk.wrapMode = WrapMode.Loop; run.wrapMode = WrapMode.Loop;
+                pet.CurrentClip = BlendClipTag;
+            }
+            phase -= Mathf.Floor(phase);
+            walk.normalizedTime = phase; run.normalizedTime = phase;
+            walk.speed = pbW; run.speed = pbR;
+            pet.Anim.Blend(walk.name, 1f - w, entering ? 0.2f : 0.05f);
+            pet.Anim.Blend(run.name, w, entering ? 0.2f : 0.05f);
+            pet.BlendRunWeight = w;
+            return true;
         }
 
         /// <summary>Velocidade do clip a 1,0x: medida (MonsterStrideTable × altura do pet) ou o valor do roster.</summary>

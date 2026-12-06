@@ -82,6 +82,28 @@ namespace PlanetDiscover.Core.Monsters
         /// <summary>Piso de playback das marchas de corrida no HeroAnimationController (MinGaitPlayback).</summary>
         public const float GaitMinPlayback = 0.60f;
 
+        /// <summary>
+        /// Blend 1D com fase única entre andar e correr para a faixa morta (andar já no teto de playback, correr
+        /// ainda abaixo do piso). Peso do correr cresce linearmente na faixa; passada do ciclo misturado
+        /// Sb = lerp(Sw, Sr, w) e ciclos/s = v / Sb, então o pé apoiado anda exatamente v. playbackWalk/Run
+        /// = ciclos/s × duração de cada clip (os dois avançam o mesmo tempo normalizado).
+        /// Retorna false fora da faixa (use o clip puro).
+        /// </summary>
+        public static bool PhaseSyncedWalkRunBlend(float speed, float walkNative, float walkLen, float runNative, float runLen,
+            out float runWeight, out float walkPlayback, out float runPlayback)
+        {
+            runWeight = 0f; walkPlayback = 0f; runPlayback = 0f;
+            if (walkNative <= 0f || runNative <= walkNative || walkLen <= 0f || runLen <= 0f) return false;
+            float walkMax = walkNative * MaxPlayback, runMin = runNative * GaitMinPlayback;
+            if (runMin <= walkMax || speed <= walkMax || speed >= runMin) return false;
+            runWeight = (speed - walkMax) / (runMin - walkMax);
+            float sw = walkNative * walkLen, sr = runNative * runLen;
+            float sb = sw + (sr - sw) * runWeight;
+            float cps = speed / Math.Max(1e-4f, sb);
+            walkPlayback = cps * walkLen; runPlayback = cps * runLen;
+            return true;
+        }
+
         public static float MaxSlideFreeSpeed(float clipStrideSpeed) => Math.Max(0f, clipStrideSpeed) * MaxPlayback;
 
         /// <summary>Velocidade do pé apoiado em relação ao chão (m/s) = |chão − clip × playback|.</summary>

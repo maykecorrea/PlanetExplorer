@@ -411,5 +411,27 @@ namespace PlanetDiscover.Tests
             }
             finally { Object.DestroyImmediate(a.gameObject); }
         }
+
+        [Test]
+        public void PetWalkRunBlend_ClosesDeadBand_WithZeroSlip()
+        {
+            // pastor alemão medido (MonsterStrideMeasure): Walk 0,76 m/s em 1,042 s, Run 3,30 m/s em 0,542 s
+            float wN = 0.8689f * 0.88f, rN = 3.7521f * 0.88f, wL = 1.042f, rL = 0.542f;
+            float walkMax = LocomotionGaitRules.MaxSlideFreeSpeed(wN), runMin = rN * LocomotionGaitRules.GaitMinPlayback;
+            Assert.Less(walkMax, runMin, "faixa morta existe sem o blend");
+            for (float v = walkMax + 0.01f; v < runMin; v += 0.05f)
+            {
+                Assert.IsTrue(LocomotionGaitRules.PhaseSyncedWalkRunBlend(v, wN, wL, rN, rL, out float w, out float pw, out float pr), $"v={v}");
+                // mesma fase: ciclos/s iguais nos dois clips
+                Assert.AreEqual(pw / wL, pr / rL, 1e-4f);
+                // pé apoiado misturado anda exatamente v
+                float cps = pw / wL;
+                float strideBlend = ((1f - w) * wN * wL + w * rN * rL) * cps;
+                Assert.AreEqual(v, strideBlend, 1e-3f, $"v={v}");
+                Assert.That(w, Is.InRange(0f, 1f));
+            }
+            Assert.IsFalse(LocomotionGaitRules.PhaseSyncedWalkRunBlend(walkMax * 0.9f, wN, wL, rN, rL, out _, out _, out _));
+            Assert.IsFalse(LocomotionGaitRules.PhaseSyncedWalkRunBlend(runMin * 1.01f, wN, wL, rN, rL, out _, out _, out _));
+        }
     }
 }

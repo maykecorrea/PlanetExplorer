@@ -16,6 +16,13 @@ namespace PlanetDiscover.Presentation
         private static readonly Dictionary<string, float> NormPerHeight = new Dictionary<string, float>
         {
             //@@STRIDES@@
+            { "Cilindro#396|Walk@1000", 0.5215f }, // Models/Monsters/monster_obsidian_hound
+            { "GermanShepherd#4077|Run@542", 3.7521f }, // Models/Pets/pet_partoralemao
+            { "GermanShepherd#4077|Walk@1042", 0.8689f }, // Models/Pets/pet_partoralemao
+            { "KintanLOW.001#14495|Walk@1000", 0.3180f }, // Models/Monsters/monster_iron_general
+            { "Pug#1389|Run@542", 4.6483f }, // Models/Pets/pet_pug
+            { "Pug#1389|Walk@1042", 1.0877f }, // Models/Pets/pet_pug
+            { "crown_n_horns#2452|Walk@1625", 0.4516f }, // Models/Monsters/monster_abyssal_paladin
         };
 
         public static string Key(string clipName, float lengthSeconds) =>
