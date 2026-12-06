@@ -16,20 +16,21 @@ namespace PlanetDiscover.Presentation
         private static readonly Dictionary<string, float> NormPerHeight = new Dictionary<string, float>
         {
             //@@STRIDES@@
-            { "BarbaraTheBee#5816|Walk@833", 2.1121f }, // Models/Monsters/monster_mecha_bee (B)
+            { "BarbaraTheBee#5816|Walk@833", 2.1951f }, // Models/Monsters/monster_mecha_bee (B+C)
             { "Cilindro#396|Walk@1000", 0.5215f }, // Models/Monsters/monster_obsidian_hound (A)
-            { "EclipseHollowKnight_Mesh#146272|Walk@1000", 0.3586f }, // Models/Monsters/monster_eclipse_hollow_knight (B)
-            { "FernandoTheFlamingo#4658|Walk@833", 2.1570f }, // Models/Monsters/monster_mecha_flamingo (B)
-            { "GermanShepherd#4077|Run@542", 3.7521f }, // Models/Pets/pet_partoralemao (A)
-            { "GermanShepherd#4077|Walk@1042", 0.8588f }, // Models/Pets/pet_partoralemao (A+B)
+            { "EclipseHollowKnight_Mesh#146272|Walk@1000", 0.4421f }, // Models/Monsters/monster_eclipse_hollow_knight (mean B=0.359,C=0.526)
+            { "FernandoTheFlamingo#4658|Walk@833", 2.1521f }, // Models/Monsters/monster_mecha_flamingo (B+C)
+            { "GermanShepherd#4077|Run@542", 3.2046f }, // Models/Pets/pet_partoralemao (mean A=3.752,C=2.657)
+            { "GermanShepherd#4077|Walk@1042", 0.8832f }, // Models/Pets/pet_partoralemao (A+B+C)
             { "GrimtaashLOW#16085|Walk@1000", 0.4689f }, // Models/Monsters/monster_anu_titan (B)
             { "KintanLOW.001#14495|Walk@1000", 0.3112f }, // Models/Monsters/monster_iron_general (A+B)
             { "LOW#21715|Walk@1000", 0.1800f }, // Models/Monsters/monster_void_beetle (B)
-            { "Pug#1389|Run@542", 4.2817f }, // Models/Pets/pet_pug (A+B)
-            { "Pug#1389|Walk@1042", 1.1083f }, // Models/Pets/pet_pug (A+B)
-            { "ShroomWarden_Mesh#7236|Walk@1000", 0.2182f }, // Models/Monsters/monster_shroom_warden (B)
+            { "MechanicalHydra_Mesh#20262|Walk@1625", 0.1001f }, // Models/Monsters/monster_mechanical_dragon (C)
+            { "Pug#1389|Run@542", 3.9446f }, // Models/Pets/pet_pug (A+B+C)
+            { "Pug#1389|Walk@1042", 1.1157f }, // Models/Pets/pet_pug (A+B+C)
             { "crown_n_horns#2452|Walk@1625", 0.4690f }, // Models/Monsters/monster_abyssal_paladin (A+B)
-            { "model#35669|Armature|lizard_000002_Armature@500", 1.3084f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (B)
+            { "model#35669|Armature|lizard_000000_Armature@333", 3.2240f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet))
+            { "model#35669|Armature|lizard_000002_Armature@500", 2.8022f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet) vs B=1.308)
         };
 
         public static string Key(string clipName, float lengthSeconds) =>

@@ -157,6 +157,19 @@ namespace PlanetDiscover.Presentation
 
             // 2) pés presos (parado / girando no lugar)
             bool pin = PinEnabled && _anim.FootPinAllowed && _bodySpeed < PinMaxBodySpeed;
+            if (_anim.StanceLockIsStagger && _pinWeight > 0f && StanceLockEnabled)
+            {
+                // golpe com os pés presos: passa o ponto preso direto para a trava de apoio (sem rampa de 0,12 s em que o
+                // pé escorregava junto com o empurrão)
+                for (int i = 0; i < 2; i++)
+                {
+                    var o = _planner.Foot(i);
+                    Vector3 cur = _foot[i].position;
+                    _lockPos[i] = Vector3.Lerp(cur, new Vector3(o.X, cur.y, o.Z), _pinWeight);
+                    _locked[i] = true; _lockW[i] = 1f; _stepping[i] = false; _stepLift[i] = 0f;
+                }
+                _pinWeight = 0f; _planner.Release();
+            }
             _pinWeight = Mathf.MoveTowards(_pinWeight, pin ? 1f : 0f, dt / 0.12f);
             for (int i = 0; i < 2; i++)
             {
