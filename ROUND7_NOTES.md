@@ -34,3 +34,20 @@
 - Catálogo: spec `Leg_FL_Lower` (4 pernas, AnkleH 0,09, pelve Torso).
 - Captura (MonsterLegCapture, mediana/p90 m/s): antes (clip) chase 4,19/6,41 → depois 0,000/0,000 em chase, backstep, strafe, turn, chase_max (IK err ≤ 0,088 m).
   Iterações: só repintura 0,102/0,837 (pé traseiro dir. preso ao rabo) → sem peso do corpo 0,184/0,410 (sola meio na canela) → sola rígida 0/0.
+
+## Item 3 — Colosso Subterrâneo: rig por script + trava de pé
+- `BlenderSource/Scripts/locomotion_rigs/rig_colosso_subterraneo.py` (sem arte nova): malha estática ganhou `ColossoSubterraneo_Armature`
+  — Hips → Spine → Chest → Neck → Head e UpperLeg → LowerLeg → Foot .L/.R com juntas tiradas da geometria (quadril z 0,70, joelho 0,39,
+  tornozelo 0,13); braços no Chest; skin 1/d⁴ por região + suavização; sola 100% no Foot. Export UnitScaleFactor 100, texturas embutidas
+  como no original; .meta (Generic, sem clips) inalterado. QA: r7/colosso/qa_{rest,pose}_{front,side}.png.
+- Catálogo: spec `ColossoSubterraneo_Armature` (2 pernas, AnkleH 0,13, pelve Hips).
+- Código: `ProceduralRiglessGait.WantsGait` → false quando há spec no catálogo (antes o "salto" de malha sem clip também mexia/escalava o
+  nó do esqueleto por cima do IK: p90 3,5); `ProceduralQuadrupedRig` abaixa a pelve também sem clip (pernas esticadas no bind não
+  alcançavam passo nenhum: backstep 0,334/1,092, IK err 0,08).
+- Captura: chase/backstep/strafe/turn/chase_max 0,000/0,000 (IK err ≤ 0,007 m).
+- Observação: na captura a malha sai branca — o .fbx original também não tem .fbm extraído no projeto; material segue o mesmo caminho do original.
+- `MonsterLegCapture`: nome de sheet com "/" → "_", log `[R5Sig]` (assinatura de malha) e diagnóstico opcional `PD_R5_DIAGBONE`.
+
+## Regressão (r7_f1, 20:10 UTC-3)
+- 16 monstros do f1 + dragão + colosso: 90 linhas dentro da meta (≤0,1/≤0,3), nenhuma pior que o f1 do round 6.
+- MonsterStrideTable: chave do dragão 20262 → 20214 vértices (mesmo Walk, mesmo valor).

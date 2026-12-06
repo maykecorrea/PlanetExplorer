@@ -120,7 +120,7 @@ namespace PlanetDiscover.EditorTools
 
         private static void One(string model, Sc sc, string variant)
         {
-            var prefab = Resources.Load<GameObject>("Models/Monsters/" + model);
+            var prefab = Resources.Load<GameObject>(model.Contains("/") ? "Models/" + model : "Models/Monsters/" + model); // round 7: "KharDun/x" fora de Monsters
             if (prefab == null) throw new Exception("prefab não encontrado");
             var go = UnityEngine.Object.Instantiate(prefab);
             go.name = "Blender_" + model;
@@ -138,6 +138,7 @@ namespace PlanetDiscover.EditorTools
                 float h = maxY - minY;
 
                 var spec = MonsterLegRigCatalog.Find(root);
+                if (variant == "after" && sc.Name == "chase") Debug.Log($"[R5Sig] {model} {MonsterStrideTable.RigSignature(root)}");
                 if (variant == "after" && spec != null && spec.Upper != null) { EnsureTips(spec, root, smr, model); EnsureAnkles(spec, root, smr, model); }
                 var walk = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(prefab)).OfType<AnimationClip>()
                     .FirstOrDefault(c => !c.name.StartsWith("__preview") && c.name.ToLower().Contains("walk"));
@@ -221,6 +222,11 @@ namespace PlanetDiscover.EditorTools
                     float pb = mob.CurrentLoopSpeed;
                     if (walk != null) { clipT = Mathf.Repeat(clipT + pb * Dt, walk.length); walk.SampleAnimation(go, clipT); }
                     mob.TickLegs(Dt);
+                    if (Environment.GetEnvironmentVariable("PD_R5_DIAGBONE") is string db && db.Length > 0 && f % 20 == 0)
+                    {
+                        var dbt = Find(root, db);
+                        if (dbt != null) Debug.Log($"[R5Diag] {model} {sc.Name} {variant} f{f} {db} local {V(dbt.localPosition)} world {V(dbt.position)} parent {(dbt.parent != null ? dbt.parent.name + " " + V(dbt.parent.position) + " s" + V(dbt.parent.lossyScale) : "-")} child0 {V(root.GetChild(0).localPosition)}");
+                    }
                     if (hopper != null) hopper.Tick(Dt);
                     smr.BakeMesh(baked, true);
                     var bv = baked.vertices;
@@ -242,7 +248,7 @@ namespace PlanetDiscover.EditorTools
                     if (f >= Warm && (f - Warm) % stripEvery == 0 && (f - Warm) / stripEvery < StripFrames && sc.Name != "chase_max")
                     {
                         Vector3 bc = smr.bounds.center; bc.y = 0f;
-                        Frame(bc, h, $"{model}_{variant}_{sc.Name}_f{(f - Warm) / stripEvery:00}");
+                        Frame(bc, h, $"{model.Replace('/', '_')}_{variant}_{sc.Name}_f{(f - Warm) / stripEvery:00}");
                     }
                 }
                 UnityEngine.Object.DestroyImmediate(baked);

@@ -346,7 +346,9 @@ namespace PlanetDiscover.Presentation
                 // precisa mais exigir Animation.isPlaying — que fica false com o clip amostrado à mão nas capturas de editor)
                 // + "abaixar por alcance": se no quadro anterior alguma perna não alcançou o alvo (erro do IK), o corpo desce
                 // esse tanto rápido e volta devagar — o pouso fecha em qualquer fase do quique do clip Run, sem agachar sempre
-                if (_bodyBone != null && _clipPlayer != null)
+                // round 7: também sem clip (Colosso Subterrâneo: malha estática com rig) — o guarda local acima desfaz o
+                // abaixamento anterior, então não acumula; sem isso a perna esticada da pose de bind não alcança passo nenhum
+                if (_bodyBone != null)
                 {
                     // se o clip não reescreveu a pelve desde o último quadro (pausado/sem avaliação), desfaz o abaixamento
                     // anterior antes de aplicar o novo, senão ele acumula e a bacia afunda

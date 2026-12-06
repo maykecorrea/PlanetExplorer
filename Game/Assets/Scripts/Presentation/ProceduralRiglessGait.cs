@@ -46,6 +46,8 @@ namespace PlanetDiscover.Presentation
         public static bool WantsGait(GameObject go, bool flyer)
         {
             if (go == null) return false;
+            // round 7: malha sem clips mas com pernas no catálogo (Colosso Subterrâneo) anda pelo IK + trava de pé, sem saltos
+            if (MonsterLegRigCatalog.Find(go.transform) != null) return false;
             if (IsRigless(go)) return true;
             // só os rigs gerados pelo round 3 (outros voadores rigados já têm clips/altura próprios)
             foreach (var t in go.GetComponentsInChildren<Transform>(true))
