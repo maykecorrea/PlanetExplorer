@@ -79,7 +79,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             main.startColor = new Color(0.75f, 1f, 0.9f, 0.55f); main.maxParticles = 300; main.simulationSpace = ParticleSystemSimulationSpace.World;
             var em = ps.emission; em.rateOverTime = 45f;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(26f, 2f, 10f);
-            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.y = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
+            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World; vel.x = new ParticleSystem.MinMaxCurve(0f, 0f); vel.y = new ParticleSystem.MinMaxCurve(0.6f, 1.4f); vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
             _camParticles.GetComponent<ParticleSystemRenderer>().sharedMaterial = VaelMoraVisuals.Transparent("cam_bubbles", new Color(0.8f, 1f, 0.95f, 0.5f), new Color(0.3f, 0.7f, 0.6f));
             _camParticles.SetActive(false);
 

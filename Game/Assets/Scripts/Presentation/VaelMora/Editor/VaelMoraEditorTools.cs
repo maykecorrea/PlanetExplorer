@@ -60,6 +60,13 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             EditorBuildSettings.scenes = list.ToArray();
         }
 
+        [MenuItem("Planet Discover/Vael-Mora/Abrir cena (dev)")]
+        public static void OpenDevScene()
+        {
+            if (!EditorApplication.isPlaying) EditorSceneManager.OpenScene(VaelMoraIds.ScenePath, OpenSceneMode.Single);
+            else VaelMoraFeature.TryLaunch();
+        }
+
         [MenuItem("Planet Discover/Vael-Mora/Gerar ASSET_SLOTS_VAEL_MORA.md")]
         public static string WriteAssetSlotsDoc()
         {

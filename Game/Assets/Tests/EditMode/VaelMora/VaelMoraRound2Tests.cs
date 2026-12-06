@@ -242,5 +242,61 @@ namespace PlanetDiscover.Tests.VaelMora
             Assert.IsTrue(System.IO.File.Exists(scene));
             StringAssert.Contains("AutoInitialize: 1", System.IO.File.ReadAllText(scene));
         }
+
+        [Test]
+        public void Gate_DefaultOffInPlayer_OnInEditor_FlagAndEnvEnable()
+        {
+            Assert.IsFalse(VaelMoraFeatureRules.Resolve(false, new[] { "game.exe", "-batchmode" }, null), "player normal: desligado");
+            Assert.IsFalse(VaelMoraFeatureRules.Resolve(false, null, ""));
+            Assert.IsFalse(VaelMoraFeatureRules.Resolve(false, new[] { "-vaelmora2" }, "0"));
+            Assert.IsTrue(VaelMoraFeatureRules.Resolve(true, null, null), "editor: ligado");
+            Assert.IsTrue(VaelMoraFeatureRules.Resolve(false, new[] { "game.exe", "-VaelMora" }, null), "flag de linha de comando");
+            Assert.IsTrue(VaelMoraFeatureRules.Resolve(false, null, "1"), "variável de ambiente");
+            try
+            {
+                VaelMoraFeature.SetOverrideForTests(null);
+                Assert.IsTrue(VaelMoraFeature.Enabled, "editor/testes: ligado por padrão");
+                VaelMoraFeature.SetOverrideForTests(false);
+                Assert.IsFalse(VaelMoraFeature.Enabled);
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(@"\[VaelMora\]"));
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(@"\[VaelMora\]"));
+                Assert.IsFalse(VaelMoraFeature.TryLaunch(), "desligado: não carrega a cena");
+                var go = new GameObject("VM_Gate");
+                try
+                {
+                    var c = go.AddComponent<VaelMoraSceneRuntimeController>(); c.AutoInitialize = false;
+                    c.InitializeRuntime();
+                    Assert.IsFalse(c.Initialized, "portão desligado: controlador não inicializa o mundo");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(go); }
+            }
+            finally { VaelMoraFeature.SetOverrideForTests(null); }
+        }
+
+        [Test]
+        public void Audio_EnsureListener_NoMissingComponentException_AndSingleListener()
+        {
+            foreach (var l in UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Include, FindObjectsSortMode.None)) UnityEngine.Object.DestroyImmediate(l);
+            var camGo = new GameObject("VM_AudioCam"); var cam = camGo.AddComponent<Camera>(); camGo.tag = "MainCamera";
+            var mgrGo = new GameObject("VM_AudioMgrHost");
+            try
+            {
+                // sem listener nenhum: câmera recebe um (antes: MissingComponentException em set_enabled)
+                AudioListener l1 = null;
+                Assert.DoesNotThrow(() => l1 = PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureAudioListener(cam));
+                Assert.IsNotNull(l1); Assert.AreSame(camGo, l1.gameObject);
+                // sem câmera: cai no gerenciador, também sem exceção
+                UnityEngine.Object.DestroyImmediate(camGo);
+                foreach (var l in UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Include, FindObjectsSortMode.None)) UnityEngine.Object.DestroyImmediate(l);
+                Assert.DoesNotThrow(() => PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureAudioListener());
+                int enabledCount = UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Count(x => x.enabled);
+                Assert.LessOrEqual(enabledCount, 1, "no máximo 1 AudioListener ativo");
+            }
+            finally
+            {
+                if (camGo != null) UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(mgrGo);
+            }
+        }
     }
 }
