@@ -4,11 +4,13 @@ using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -303,7 +305,8 @@ namespace PlanetDiscover.Tests.EditMode
         public void HotbarLocalizationKeys_ExistInPtAndEn()
         {
             foreach (var key in new[] { "hotbar.assign.title", "hotbar.assign.subtitle", "hotbar.assign.cancel", "hotbar.assign.done",
-                         "hotbar.picker.title", "hotbar.picker.stats", "hotbar.slot.empty_title", "hotbar.slot.rclick" })
+                         "hotbar.picker.title", "hotbar.picker.stats", "hotbar.slot.empty_title", "hotbar.slot.rclick",
+                         "hotbar.tactical_only" })
             {
                 string pt = LocalizationCatalog.Get(key, GameLanguage.BR);
                 string en = LocalizationCatalog.Get(key, GameLanguage.EN);
@@ -311,6 +314,89 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotEmpty(en, key);
                 Assert.AreNotEqual(pt, en, key);
             }
+        }
+
+        [Test]
+        public void Keys1To8_AllMapToHotbarSlots_AndGenesisRootsUsesFreeX()
+        {
+            Assert.AreEqual(8, SkillHotbarInput.SlotActions.Length);
+            for (int i = 0; i < 8; i++)
+                Assert.AreEqual(SkillHotbarInput.SlotActions[i], SkillHotbarInput.ActionForSlot(i));
+
+            var map = new InputBindingMap();
+            Assert.AreEqual(Key.Digit1, map.GetKey(GameInputAction.Skill1));
+            Assert.AreEqual(Key.Digit5, map.GetKey(GameInputAction.Skill5), "5 é o slot 5 da barra, não a relíquia");
+            Assert.AreEqual(Key.Digit8, map.GetKey(GameInputAction.Skill8));
+            Assert.AreEqual(Key.X, map.GetKey(GameInputAction.GenesisRoots));
+            Assert.AreEqual(Key.X, map.GetKey(GameInputAction.Crouch));
+            Assert.IsFalse(InputBindingMap.ContextsOverlap(GameInputAction.GenesisRoots, GameInputAction.Crouch),
+                "X da relíquia é só WorldCombat; Agachar é só PlanetSurface");
+            Assert.AreEqual(0, InputBindingMap.CountDefaultContextConflicts());
+
+            var world = GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap;
+            for (int i = 0; i < 8; i++)
+            {
+                var info = InputBindingMap.InfoOf(SkillHotbarInput.ActionForSlot(i));
+                Assert.AreEqual(world, info.Context & world, "slot " + (i + 1) + " deve valer no mundo");
+                StringAssert.DoesNotContain("Relíquia", info.Label);
+                StringAssert.DoesNotContain("relíquia", info.Description);
+            }
+            var relic = InputBindingMap.InfoOf(GameInputAction.GenesisRoots);
+            Assert.AreEqual(GameInputContext.WorldCombat, relic.Context);
+            StringAssert.Contains("Gênese", relic.Label);
+            Assert.AreEqual("X", TutorialKeyLabels.GetDefault(TutorialKeyAction.GenesisRoots));
+            Assert.AreEqual((int)GameInputAction.GenesisRoots, (int)TutorialKeyAction.GenesisRoots);
+        }
+
+        [Test]
+        public void TacticalOnlySkill_InExploration_ReturnsLocalizedToastInsteadOfSilentFail()
+        {
+            var open = new ClassSkillBarSlotData { HasSkill = true, SkillId = Corte, IsTacticalOnly = false };
+            Assert.IsFalse(ClassSkillBarAndCooldownSystem.IsTacticalOnly(open));
+            Assert.IsNull(ClassSkillBarAndCooldownSystem.WorldUseBlockReason(open, GameLanguage.BR));
+
+            var blocked = new ClassSkillBarSlotData { HasSkill = true, SkillId = "test_tactical_only", IsTacticalOnly = true };
+            Assert.IsTrue(ClassSkillBarAndCooldownSystem.IsTacticalOnly(blocked));
+            Assert.AreEqual("Só em combate tático", ClassSkillBarAndCooldownSystem.WorldUseBlockReason(blocked, GameLanguage.BR));
+            Assert.AreEqual("Tactical combat only", ClassSkillBarAndCooldownSystem.WorldUseBlockReason(blocked, GameLanguage.EN));
+
+            var s = new GameSession(51410);
+            var hero = s.PlayerSquad[0];
+            foreach (var e in ClassSkillBarAndCooldownSystem.ResolveSkillPool(hero, null, out _, out _))
+                Assert.IsFalse(ClassSkillBarAndCooldownSystem.IsTacticalOnlySkill(e.Id), e.Id);
+        }
+
+        [Test]
+        public void GenesisRootsUnlockToast_UsesDedicatedKeycap_NotSlot5()
+        {
+            string pt = GenesisRootsSkill.FormatUnlockToast(false, "X");
+            string en = GenesisRootsSkill.FormatUnlockToast(true, "X");
+            StringAssert.Contains("[X]", pt);
+            StringAssert.Contains("[X]", en);
+            StringAssert.DoesNotContain("[5]", pt);
+            StringAssert.DoesNotContain("[5]", en);
+            StringAssert.Contains("Vael-Mora", pt);
+            StringAssert.Contains("Vael-Mora", en);
+        }
+
+        [Test]
+        public void LockIcon_IsDrawnSprite_NotAFontGlyph()
+        {
+            var sprite = HudUiKit.CreateLockSprite(32);
+            Assert.IsNotNull(sprite);
+            Assert.IsNotNull(sprite.texture);
+            Assert.AreEqual(32, sprite.texture.width);
+            var pixels = sprite.texture.GetPixels();
+            int opaque = 0;
+            bool hasBody = false, hasClear = false;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (pixels[i].a < 0.05f) { hasClear = true; continue; }
+                opaque++;
+                if (pixels[i].r > 0.5f && pixels[i].b > 0.5f) hasBody = true;
+            }
+            Assert.Greater(opaque, 40, "o cadeado precisa de pixels desenhados");
+            Assert.IsTrue(hasBody && hasClear, "forma de cadeado (corpo + fundo transparente), não um glifo");
         }
     }
 }

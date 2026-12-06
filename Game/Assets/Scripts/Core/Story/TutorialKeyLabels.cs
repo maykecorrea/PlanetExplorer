@@ -54,6 +54,8 @@ namespace PlanetDiscover.Core.Story
         PartyAI = 39,
         Sprint = 40,
         ManaPotion = 41,
+        TacticalPause = 42,
+        GenesisRoots = 43,
 
         // Somente exibição (não existem em GameInputAction).
         ClickMove = 100,
@@ -179,6 +181,8 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.PartyAI: return "Y";
                 case TutorialKeyAction.Sprint: return "Ctrl";
                 case TutorialKeyAction.ManaPotion: return "T";
+                case TutorialKeyAction.TacticalPause: return "Z";
+                case TutorialKeyAction.GenesisRoots: return "X";
 
                 case TutorialKeyAction.ClickMove: return "Clique (mover)";
                 case TutorialKeyAction.AttackClick: return "Clique";

@@ -38,6 +38,11 @@ namespace PlanetDiscover.Core.Combat
         public bool AppliesKnockback;
         public ElementType Element = ElementType.Physical;
         public StatusEffectType InflictsStatus = StatusEffectType.None;
+        /// <summary>
+        /// True se a habilidade só resolve na arena tática (grid). Na exploração do mapa o uso deve
+        /// avisar com <c>hotbar.tactical_only</c> em vez de falhar em silêncio.
+        /// </summary>
+        public bool IsTacticalOnly;
 
         public bool IsOnCooldown => CooldownRemainingSeconds > 0.05f;
         public string LockReasonPt => RequiresSkillTreeUnlock
@@ -63,6 +68,29 @@ namespace PlanetDiscover.Core.Combat
 
         public static string BearerHonorific(bool isFemale) =>
             isFemale ? "Portadora de ANU" : "Portador de ANU";
+
+        /// <summary>
+        /// Skills that only resolve on the tactical arena grid. Class-bar skills with a world
+        /// delivery path return false. A slot may also set <see cref="ClassSkillBarSlotData.IsTacticalOnly"/>.
+        /// </summary>
+        public static bool IsTacticalOnlySkill(string skillId)
+        {
+            if (string.IsNullOrWhiteSpace(skillId)) return false;
+            return false;
+        }
+
+        public static bool IsTacticalOnly(ClassSkillBarSlotData slot)
+        {
+            if (slot == null || !slot.HasSkill) return false;
+            return slot.IsTacticalOnly || IsTacticalOnlySkill(slot.SkillId);
+        }
+
+        /// <summary>Reason to block a world/exploration cast, or null if the slot may proceed.</summary>
+        public static string WorldUseBlockReason(ClassSkillBarSlotData slot, PlanetDiscover.Core.GameLanguage language)
+        {
+            if (!IsTacticalOnly(slot)) return null;
+            return PlanetDiscover.Core.LocalizationCatalog.Get("hotbar.tactical_only", language);
+        }
 
         public static bool IsProtagonistClassName(string className)
         {

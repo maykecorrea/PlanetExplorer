@@ -251,6 +251,7 @@ namespace PlanetDiscover.Core
             ["hotbar.slot.empty_body"] = "Botão direito para escolher uma habilidade.",
             ["hotbar.slot.rclick"] = "Botão direito: trocar habilidade",
             ["hotbar.slot.lock"] = "Nv.{0}",
+            ["hotbar.tactical_only"] = "Só em combate tático",
 
             // Modais Divididos & Inventário em Grade (R9, R10)
             ["modal.tab.weapons"] = "Armas",
@@ -372,6 +373,7 @@ namespace PlanetDiscover.Core
             ["hotbar.slot.empty_body"] = "Right-click to choose a skill.",
             ["hotbar.slot.rclick"] = "Right-click: change skill",
             ["hotbar.slot.lock"] = "Lv.{0}",
+            ["hotbar.tactical_only"] = "Tactical combat only",
 
             // Split Modals & Grid Inventory (R9, R10)
             ["modal.tab.weapons"] = "Weapons",

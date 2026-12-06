@@ -33,6 +33,7 @@ namespace PlanetDiscover.Presentation.UI
             public Image Flash;
             public Image HoverGlow;
             public Text EmptyGlyph;
+            public Image LockIcon;
             public float HoverT;
             public float PressT;
             public ClassSkillBarSlotData Data;
@@ -289,19 +290,28 @@ namespace PlanetDiscover.Presentation.UI
                     ui.CdFill.fillAmount = 0f;
                     ui.CdText.text = "";
                     if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0.16f + 0.5f * ui.HoverT);
+                    if (ui.LockIcon != null) ui.LockIcon.enabled = false;
                     continue;
                 }
                 if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0f);
 
                 ui.Icon.texture = CombatSkillIconResolver.Resolve(d.IconKey, d.OwnerClassId);
                 ui.Label.text = english ? (string.IsNullOrEmpty(d.ShortLabelEn) ? d.ShortLabel : d.ShortLabelEn) : d.ShortLabel;
+                if (ui.LockIcon != null)
+                    ui.LockIcon.enabled = false;
+
                 if (!d.IsUnlocked)
                 {
-                    // Skill sem direito de uso (não deveria entrar na barra): cadeado discreto + nível, nunca "JP".
+                    // Skill sem direito de uso (não deveria entrar na barra): cadeado desenhado + nível, nunca glifo de fonte nem "JP".
                     ui.Icon.color = new Color(0.35f, 0.38f, 0.44f, 0.65f);
                     ui.CdFill.fillAmount = 1f;
                     ui.CdText.text = string.Format(LocalizationCatalog.Get("hotbar.slot.lock", LocalizationCatalog.ActiveLanguage), d.RequiredLevel);
                     ui.CostText.text = "";
+                    if (ui.LockIcon != null)
+                    {
+                        ui.LockIcon.enabled = true;
+                        ui.LockIcon.sprite = HudUiKit.LockSprite;
+                    }
                 }
                 else if (d.IsOnCooldown)
                 {
@@ -907,6 +917,19 @@ namespace PlanetDiscover.Presentation.UI
                 var emptyGlyph = CreateLabel(iconHost, "EmptyPlus", "+", 22, FontStyle.Bold,
                     new Color(0.62f, 0.84f, 1f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
+                var lockGo = new GameObject("LockIcon", typeof(RectTransform), typeof(Image));
+                lockGo.transform.SetParent(iconHost, false);
+                var lockRt = (RectTransform)lockGo.transform;
+                lockRt.anchorMin = lockRt.anchorMax = new Vector2(0.5f, 0.58f);
+                lockRt.pivot = new Vector2(0.5f, 0.5f);
+                lockRt.sizeDelta = new Vector2(18f, 18f);
+                var lockImg = lockGo.GetComponent<Image>();
+                lockImg.sprite = HudUiKit.LockSprite;
+                lockImg.color = Color.white;
+                lockImg.raycastTarget = false;
+                lockImg.preserveAspect = true;
+                lockImg.enabled = false;
+
                 CreateLabel(iconHost, "Key", (i + 1).ToString(), 10, FontStyle.Bold,
                     new Color(1f, 0.92f, 0.55f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(0f, -1f));
                 var cost = CreateLabel(iconHost, "Cost", "", 8, FontStyle.Bold,
@@ -932,7 +955,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost,
                     Root = (RectTransform)slotGo.transform, Flash = flImg,
-                    HoverGlow = glImg, EmptyGlyph = emptyGlyph
+                    HoverGlow = glImg, EmptyGlyph = emptyGlyph, LockIcon = lockImg
                 });
             }
 
