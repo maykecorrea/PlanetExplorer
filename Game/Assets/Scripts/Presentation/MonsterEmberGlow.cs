@@ -6,7 +6,8 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Brilho de magma dos monstros "de brasa" (Mayke t535u: "a luz desse monstro não existe, coloca luz no coração dele
-    /// e nas ranhuras dele"). Hoje só o Colosso de Pedra da Crosta (General de Khar-Dûn).
+    /// e nas ranhuras dele"). Hoje: Colosso de Pedra da Crosta (magma vermelho-carmesim, batimento lub-dub 48 bpm) e Monstro de Pedra
+    /// da Caverna (cristal ciano, respiração lenta de ~5 s — outro ritmo e outra cor para não virar clone do Colosso).
     /// O emissivo HDR das ranhuras e do cristal do peito mora no material (Prop_monster_colosso_pedra_general: mapa de
     /// emissão isolando as fissuras + coração, _EmissionColor HDR → o Bloom do URP pega). Este componente só dá vida:
     ///  1) pulso de batimento (lub-dub, 48 bpm) multiplicando o _EmissionColor via MaterialPropertyBlock (não duplica material,
@@ -19,6 +20,7 @@ namespace PlanetDiscover.Presentation
     public sealed class MonsterEmberGlow : MonoBehaviour
     {
         public const string ColossusSpeciesId = "monster_colosso_pedra_general";
+        public const string CavernSpeciesId = "cavern_stone_monster";
         public const string LightObjectName = "EmberHeartLight";
         public const string BoneName = "mixamorig:Spine2";
 
@@ -36,10 +38,53 @@ namespace PlanetDiscover.Presentation
         public static readonly Color LightColor = new Color(1.0f, 0.20f, 0.30f);
         public const float DeathFadeSeconds = 1.2f;
 
+        // ---- Monstro de Pedra da Caverna: veios de cristal ciano, respiração lenta (não é coração) ----
+        /// <summary>Peito do Monstro da Caverna no espaço local da malha (frente = -Y), onde nasce a luz.</summary>
+        public static readonly Vector3 CavernChestMeshLocal = new Vector3(0f, -0.20f, 1.45f);
+        public const float CavernBreathSeconds = 5.2f;
+        public const float CavernEmissionMin = 0.45f;
+        public const float CavernEmissionMax = 1.30f;
+        public const float CavernLightIntensityMin = 1.0f;
+        public const float CavernLightIntensityMax = 2.3f;
+        public const float CavernLightRangeModelMeters = 2.4f;
+        public static readonly Color CavernLightColor = new Color(0.18f, 0.85f, 1.0f);
+
+        /// <summary>Parâmetros de brilho de uma espécie (cor, ritmo e posição da luz).</summary>
+        public sealed class Profile
+        {
+            public string SpeciesId; public Vector3 LightMeshLocal; public Color LightColor; public float LightRangeModelMeters;
+            public float EmissionMin, EmissionMax, LightIntensityMin, LightIntensityMax; public bool Breath; public float PeriodSeconds;
+            public float Pulse(float t) => Breath ? MonsterEmberGlow.Breath(t, PeriodSeconds) : Heartbeat(t);
+            public float EmissionScale(float p) => Mathf.Lerp(EmissionMin, EmissionMax, Mathf.Clamp01(p));
+            public float LightIntensity(float p) => Mathf.Lerp(LightIntensityMin, LightIntensityMax, Mathf.Clamp01(p));
+        }
+
+        private static readonly Profile ColossusProfile = new Profile
+        {
+            SpeciesId = ColossusSpeciesId, LightMeshLocal = HeartMeshLocal, LightColor = LightColor, LightRangeModelMeters = LightRangeModelMeters,
+            EmissionMin = EmissionMin, EmissionMax = EmissionMax, LightIntensityMin = LightIntensityMin, LightIntensityMax = LightIntensityMax,
+            Breath = false, PeriodSeconds = 60f / BeatsPerMinute
+        };
+        private static readonly Profile CavernProfile = new Profile
+        {
+            SpeciesId = CavernSpeciesId, LightMeshLocal = CavernChestMeshLocal, LightColor = CavernLightColor, LightRangeModelMeters = CavernLightRangeModelMeters,
+            EmissionMin = CavernEmissionMin, EmissionMax = CavernEmissionMax, LightIntensityMin = CavernLightIntensityMin, LightIntensityMax = CavernLightIntensityMax,
+            Breath = true, PeriodSeconds = CavernBreathSeconds
+        };
+
+        public static Profile ProfileFor(string speciesId)
+        {
+            if (string.IsNullOrEmpty(speciesId)) return null;
+            if (string.Equals(speciesId, ColossusSpeciesId, StringComparison.OrdinalIgnoreCase)) return ColossusProfile;
+            if (string.Equals(speciesId, CavernSpeciesId, StringComparison.OrdinalIgnoreCase)) return CavernProfile;
+            return null;
+        }
+
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         private Light _light;
         private bool _budgeted;
+        private Profile _profile = ColossusProfile;
         private Renderer[] _renderers;
         private Color[] _baseEmission;
         private MaterialPropertyBlock _mpb;
@@ -49,8 +94,7 @@ namespace PlanetDiscover.Presentation
         public Light HeartLight => _light;
         public bool IsDying => _dying >= 0f;
 
-        public static bool IsSupported(string speciesId) =>
-            !string.IsNullOrEmpty(speciesId) && string.Equals(speciesId, ColossusSpeciesId, StringComparison.OrdinalIgnoreCase);
+        public static bool IsSupported(string speciesId) => ProfileFor(speciesId) != null;
 
         /// <summary>Liga o brilho no visual do monstro se a espécie for suportada. Seguro chamar várias vezes.</summary>
         public static MonsterEmberGlow AttachIfSupported(Transform visual, string speciesId)
@@ -58,6 +102,7 @@ namespace PlanetDiscover.Presentation
             if (visual == null || !IsSupported(speciesId)) return null;
             var glow = visual.GetComponent<MonsterEmberGlow>();
             if (glow == null) glow = visual.gameObject.AddComponent<MonsterEmberGlow>();
+            glow._profile = ProfileFor(speciesId);
             glow.Build();
             return glow;
         }
@@ -82,6 +127,15 @@ namespace PlanetDiscover.Presentation
             return Mathf.Clamp01(Mathf.Max(lub, dub));
         }
 
+        /// <summary>Respiração lenta 0..1 (período em s): sobe e desce suave com um leve tremor de cristal por cima. Período ≠ batimento do Colosso.</summary>
+        public static float Breath(float timeSeconds, float periodSeconds = CavernBreathSeconds)
+        {
+            float p = timeSeconds / Mathf.Max(0.5f, periodSeconds);
+            float swell = 0.5f - 0.5f * Mathf.Cos(p * 2f * Mathf.PI);
+            float shimmer = 0.5f + 0.5f * Mathf.Sin(timeSeconds * 7.1f + 1.3f);
+            return Mathf.Clamp01(0.90f * swell * swell * (3f - 2f * swell) + 0.10f * shimmer * swell + 0.0f);
+        }
+
         private static float Bump(float p, float center, float width)
         {
             float d = (p - center) / width;
@@ -95,7 +149,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnEnable()
         {
-            _phase = (GetInstanceID() & 0xFFFF) / 65535f * (60f / BeatsPerMinute); // cada Colosso bate fora de fase
+            _phase = (GetInstanceID() & 0xFFFF) / 65535f * (_profile != null ? _profile.PeriodSeconds : 60f / BeatsPerMinute); // cada monstro fora de fase
             _dying = -1f;
         }
 
@@ -136,7 +190,7 @@ namespace PlanetDiscover.Presentation
             var go = new GameObject(LightObjectName);
             Vector3 worldPos;
             SkinnedMeshRenderer smr = GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (bone != null && smr != null && TryHeartLocalToBone(smr, bone, out Vector3 boneLocal))
+            if (bone != null && smr != null && TryLocalToBone(smr, bone, _profile.LightMeshLocal, out Vector3 boneLocal))
             {
                 go.transform.SetParent(bone, false);
                 go.transform.localPosition = boneLocal;
@@ -156,9 +210,9 @@ namespace PlanetDiscover.Presentation
 
             var l = go.AddComponent<Light>();
             l.type = LightType.Point;
-            l.color = LightColor;
-            l.intensity = LightIntensityMax;
-            l.range = LightRangeModelMeters * scale;
+            l.color = _profile.LightColor;
+            l.intensity = _profile.LightIntensityMax;
+            l.range = _profile.LightRangeModelMeters * scale;
             l.shadows = LightShadows.None;
             l.renderMode = LightRenderMode.Auto;
             _budgeted = RegisterInEnvLightBudget(go);
@@ -189,7 +243,10 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Converte o centro do cristal (espaço da malha) para o espaço local do osso usando o bind pose.</summary>
-        public static bool TryHeartLocalToBone(SkinnedMeshRenderer smr, Transform bone, out Vector3 boneLocal)
+        public static bool TryHeartLocalToBone(SkinnedMeshRenderer smr, Transform bone, out Vector3 boneLocal) =>
+            TryLocalToBone(smr, bone, HeartMeshLocal, out boneLocal);
+
+        public static bool TryLocalToBone(SkinnedMeshRenderer smr, Transform bone, Vector3 meshLocal, out Vector3 boneLocal)
         {
             boneLocal = Vector3.zero;
             if (smr == null || bone == null || smr.sharedMesh == null) return false;
@@ -197,7 +254,7 @@ namespace PlanetDiscover.Presentation
             int idx = Array.IndexOf(bones, bone);
             var bind = smr.sharedMesh.bindposes;
             if (idx < 0 || idx >= bind.Length) return false;
-            boneLocal = bind[idx].MultiplyPoint3x4(HeartMeshLocal);
+            boneLocal = bind[idx].MultiplyPoint3x4(meshLocal);
             return true;
         }
 
@@ -223,15 +280,15 @@ namespace PlanetDiscover.Presentation
                 fade = 1f - Mathf.Clamp01(_dying / DeathFadeSeconds);
                 fade *= fade;
             }
-            Apply(Heartbeat(Time.time + _phase), fade);
+            Apply(_profile.Pulse(Time.time + _phase), fade);
         }
 
         /// <summary>Capturas (Editor/batchmode sem frames): força o estado do batimento em um instante.</summary>
-        public void EvaluateAt(float timeSeconds, float fade = 1f) => Apply(Heartbeat(timeSeconds), fade);
+        public void EvaluateAt(float timeSeconds, float fade = 1f) => Apply(_profile.Pulse(timeSeconds), fade);
 
         private void Apply(float beat, float fade)
         {
-            float k = EmissionScale(beat) * fade;
+            float k = _profile.EmissionScale(beat) * fade;
             if (_renderers != null && _mpb != null)
             {
                 for (int i = 0; i < _renderers.Length; i++)
@@ -246,7 +303,7 @@ namespace PlanetDiscover.Presentation
             }
             if (_light != null)
             {
-                _light.intensity = LightIntensity(beat) * fade;
+                _light.intensity = _profile.LightIntensity(beat) * fade;
                 if (fade <= 0.01f) _light.enabled = false;
                 else if (!_budgeted) _light.enabled = true; // com KharDunEnvLight o orçamento é quem liga/desliga
             }

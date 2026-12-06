@@ -24,3 +24,8 @@ NOTA captura: em batch sem frames o skinning de GPU fica preso na 1ª pose → S
 ## Resultado final
 - Capturas finais: /var/tmp/crust_colossus_caps/out_run7/ (before_*/after_*), grade /var/tmp/crust_colossus_caps/before_after_grid.png
 - EditMode completo (full1): 1227 testes, 26 falhas = as 25 do baseline + GemSocketRulesTests.ServerCatalogJson (overlay sem /Server; ambiental). CrustColossus*: 6/6.
+
+## Cavern Stone Monster (task 2)
+- 394152d2: FBX recomposto em T-pose (Blender, `build_cavern.py`), pesos refeitos, UnitScaleFactor=100; meta humanDescription vazio (Unity regenera).
+- Em andamento: emissão ciano nos veios (cavern_stone_monster_emission.png + material), MonsterEmberGlow por perfil (Colosso = lub-dub 48 bpm carmesim; Caverna = respiração 5,2 s ciano), testes CavernStoneMonsterGlowAndRigTests, captura genérica (CRUST_CAP_SPECIES), run `unity_chain_cavern.sh cav1`.
+- Falta: auditoria dos outros FBX, rerun do verificar_locomocao (DS-15), nota para DS-68.

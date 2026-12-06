@@ -19,7 +19,9 @@ namespace PlanetDiscover.EditorTools
     public static class CrustColossusCapture
     {
         private const int W = 1280, H = 720;
-        private const string Species = "monster_colosso_pedra_general";
+        /// <summary>Espécie capturada (env CRUST_CAP_SPECIES; padrão: Colosso). O Monstro da Caverna usa a mesma ferramenta.</summary>
+        private static readonly string Species = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CRUST_CAP_SPECIES"))
+            ? "monster_colosso_pedra_general" : Environment.GetEnvironmentVariable("CRUST_CAP_SPECIES");
         private static readonly StringBuilder Log = new StringBuilder();
         private static PlayableGraph _graph;
         private static AnimationClipPlayable _play;
@@ -66,6 +68,18 @@ namespace PlanetDiscover.EditorTools
             Debug.Log("[CrustColossusCapture]\n" + Log);
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
+
+        /// <summary>Instante do brilho: tempos do Colosso (0,05 = pico do batimento, 0,62 = repouso); na respiração da Caverna: pico = meio do ciclo, repouso = 0.</summary>
+        private static float GT(float colossusTime)
+        {
+            var pr = MonsterEmberGlow.ProfileFor(Species);
+            if (pr == null || !pr.Breath) return colossusTime;
+            if (colossusTime <= 0.06f) return 0.5f * pr.PeriodSeconds;
+            if (colossusTime >= 0.6f && colossusTime < 0.7f) return 0f;
+            return 0.4f * pr.PeriodSeconds;
+        }
+
+        private static Vector3 HeartLocal() { var pr = MonsterEmberGlow.ProfileFor(Species); return pr != null ? pr.LightMeshLocal : MonsterEmberGlow.HeartMeshLocal; }
 
         private static Camera BuildStage()
         {
@@ -150,8 +164,8 @@ namespace PlanetDiscover.EditorTools
                 if (withGlow)
                 {
                     var verts = mesh.vertices; float best = 1e9f; Vector3 bp = Vector3.zero;
-                    for (int i = 0; i < verts.Length; i++) { float d = (verts[i] - MonsterEmberGlow.HeartMeshLocal).magnitude; if (d < best) { best = d; bp = verts[i]; } }
-                    Log.AppendLine($"coração (malha) {MonsterEmberGlow.HeartMeshLocal.ToString("F3")} -> vértice mais próximo {bp.ToString("F3")} dist={best:F4}");
+                    for (int i = 0; i < verts.Length; i++) { float d = (verts[i] - HeartLocal()).magnitude; if (d < best) { best = d; bp = verts[i]; } }
+                    Log.AppendLine($"coração (malha) {HeartLocal().ToString("F3")} -> vértice mais próximo {bp.ToString("F3")} dist={best:F4}");
                 }
             }
 
@@ -173,21 +187,21 @@ namespace PlanetDiscover.EditorTools
 
             // T-pose = bind pose (nenhum clipe amostrado ainda)
             LogArms(anim, "bind"); Shot(cam, go, glow, dest, $"{variant}_00_tpose.png", 1.0f, 1.0f, 0.0f, 0.0f, false);
-            Pose(anim, idle, 0.9f, glow, 0.9f);   Shot(cam, go, glow, dest, $"{variant}_01_idle.png", 0.95f, 1.6f, 0.0f, 0.0f, false);
-            Pose(anim, idle, 0.9f, glow, 0.9f);   Shot(cam, go, glow, dest, $"{variant}_01_idle_front.png", 0.95f, 1.5f, 0.0f, 0.0f, true);
-            Pose(anim, walk, walk != null ? walk.length * 0.3f : 0f, glow, 0.2f); Shot(cam, go, glow, dest, $"{variant}_02_walk.png", 0.95f, 1.6f, 0.0f, 0.0f, false);
-            Pose(anim, walk, walk != null ? walk.length * 0.8f : 0f, glow, 0.2f); Shot(cam, go, glow, dest, $"{variant}_02_walk_b.png", 0.95f, 1.6f, 0.0f, 0.0f, false);
-            Pose(anim, atk, atk != null ? atk.length * 0.40f : 0f, glow, 0.07f); Shot(cam, go, glow, dest, $"{variant}_03_attack.png", 0.95f, 1.7f, 0.0f, 0.0f, false);
-            Pose(anim, atk2, atk2 != null ? atk2.length * 0.45f : 0f, glow, 0.07f); Shot(cam, go, glow, dest, $"{variant}_03_attack2.png", 0.95f, 1.8f, 0.0f, 0.0f, false);
-            Pose(anim, guard, guard != null ? guard.length * 0.5f : 0f, glow, 0.07f); Shot(cam, go, glow, dest, $"{variant}_04_guard.png", 0.95f, 1.6f, 0.0f, 0.0f, true);
+            Pose(anim, idle, 0.9f, glow, GT(0.9f));   Shot(cam, go, glow, dest, $"{variant}_01_idle.png", 0.95f, 1.6f, 0.0f, 0.0f, false);
+            Pose(anim, idle, 0.9f, glow, GT(0.9f));   Shot(cam, go, glow, dest, $"{variant}_01_idle_front.png", 0.95f, 1.5f, 0.0f, 0.0f, true);
+            Pose(anim, walk, walk != null ? walk.length * 0.3f : 0f, glow, GT(0.2f)); Shot(cam, go, glow, dest, $"{variant}_02_walk.png", 0.95f, 1.6f, 0.0f, 0.0f, false);
+            Pose(anim, walk, walk != null ? walk.length * 0.8f : 0f, glow, GT(0.2f)); Shot(cam, go, glow, dest, $"{variant}_02_walk_b.png", 0.95f, 1.6f, 0.0f, 0.0f, false);
+            Pose(anim, atk, atk != null ? atk.length * 0.40f : 0f, glow, GT(0.07f)); Shot(cam, go, glow, dest, $"{variant}_03_attack.png", 0.95f, 1.7f, 0.0f, 0.0f, false);
+            Pose(anim, atk2, atk2 != null ? atk2.length * 0.45f : 0f, glow, GT(0.07f)); Shot(cam, go, glow, dest, $"{variant}_03_attack2.png", 0.95f, 1.8f, 0.0f, 0.0f, false);
+            Pose(anim, guard, guard != null ? guard.length * 0.5f : 0f, glow, GT(0.07f)); Shot(cam, go, glow, dest, $"{variant}_04_guard.png", 0.95f, 1.6f, 0.0f, 0.0f, true);
             // closes do peito (coração) — no pico do batimento e em repouso
-            Pose(anim, idle, 0.9f, glow, 0.05f); Shot(cam, go, glow, dest, $"{variant}_05_heart_peak.png", 0.62f, 0.9f, 0.0f, 0.0f, true, chest: true);
-            Pose(anim, idle, 0.9f, glow, 0.62f); Shot(cam, go, glow, dest, $"{variant}_05_heart_rest.png", 0.62f, 0.9f, 0.0f, 0.0f, true, chest: true);
+            Pose(anim, idle, 0.9f, glow, GT(0.05f)); Shot(cam, go, glow, dest, $"{variant}_05_heart_peak.png", 0.62f, 0.9f, 0.0f, 0.0f, true, chest: true);
+            Pose(anim, idle, 0.9f, glow, GT(0.62f)); Shot(cam, go, glow, dest, $"{variant}_05_heart_rest.png", 0.62f, 0.9f, 0.0f, 0.0f, true, chest: true);
             if (withGlow && glow != null)
             {
                 // sem a point light (só emissivo+bloom) p/ medir o quanto a luz acrescenta
                 glow.HeartLight.enabled = false;
-                Pose(anim, idle, 0.9f, null, 0f); glow.EvaluateAt(0.05f); glow.HeartLight.enabled = false;
+                Pose(anim, idle, 0.9f, null, 0f); glow.EvaluateAt(GT(0.05f)); glow.HeartLight.enabled = false;
                 Shot(cam, go, null, dest, $"{variant}_06_sem_luz_de_peito.png", 0.95f, 1.6f, 0.0f, 0.0f, true);
             }
             UnityEngine.Object.DestroyImmediate(go);
