@@ -470,6 +470,12 @@ namespace PlanetDiscover.Presentation
             Add("cibermonge", AxeBlock, 0.9f, 0.15f, "Cibermonge (A Força): guarda de punhos erguida, quica leve na base").Cfg(c =>
             { c.FacingFix = 0.8f; c.BladedDegrees = 22f; c.BounceMeters = 0.008f; c.BouncePeriod = 1.15f; c.BreathPeriod = 4.2f; c.BreathAmount = 1.15f; c.SwayAmount = 0.015f; c.MaxArmOutDegrees = 0f; c.FreeHandHip = false; })
                 .Heroic(0.7f);
+            MakeAuthored(_map["cibermonge"], "Idle_Authored_cibermonge", new UnityEngine.Vector3(0.0000f, -0.0000f, -0.0000f), 0.0f,
+                "Cibermonge (A Força): guarda de punhos erguida à frente do peito, base de luta")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.1046f, 1.0285f, 0.2615f), new UnityEngine.Vector3(-0.3841f, 0.7682f, 0.5121f), new UnityEngine.Vector3(-0.8711f, -0.1176f, -0.4769f),
+                    new UnityEngine.Vector3(-0.3841f, 0.7682f, 0.5121f),
+                    new UnityEngine.Vector3(-0.1046f, 1.0285f, 0.2615f), new UnityEngine.Vector3(0.3841f, 0.7682f, 0.5121f), new UnityEngine.Vector3(0.8711f, -0.1176f, -0.4769f));
             Add("psionico", LongbowIdle, 0.7f, 0.5f, "Psiônico (O Eremita): levita de leve, haste atravessada, cabeça baixa contemplativa").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.LevitateMeters = 0.07f; c.LevitatePeriod = 4.2f; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.FacingFix = 0.9f; })
                 .Heroic(0.9f);
