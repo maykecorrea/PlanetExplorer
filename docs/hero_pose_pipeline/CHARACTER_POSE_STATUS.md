@@ -110,3 +110,9 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
     - obsidian_hound: chão em −2,1..+1,2 % no Unity (limite 1 %).
   - **besta, planta e wyvern:** idles em /var/tmp/monster_idles/out_loco, registrados em /var/tmp/locomotion_caps/COORDINATION.md para a integração (rigs do anim/locomotion-0612 lidos via git show, sem merge).
   - cavern_stone_monster não foi tocado.
+- **MonsterBlinkSkill_UsesVisibleSmoothDash: falha antiga, não é deste ramo (19:30).**
+  - **Onde falha:** CombatSystemOverhaulTests.cs:130, `Assert.IsNotNull(eye)`. O `GameSession(1010).StartFreeRoamArenaEncounter(3)` não coloca monster_abyssal_eye entre os combatentes. É só lógica de combate, sem animação.
+  - **Contra o df1de274:** `git diff df1de274 HEAD` não mexe em nada de Scripts/Backend, Scripts/Core nem nos dados de combate. As mudanças são só Presentation/Editor de animação, testes de pose e assets de animação.
+  - **Em outros ramos sem nenhuma mudança deste:** a mesma falha aparece em feat vaelmora (round2 r3, 05/12 22:47), light (edit_full2, 06/12 12:46) e anim/locomotion-0612 (r5 e r6).
+  - **Mesma origem provável:** FreeRoamArena_HeightAdvantage… e ThreeShowcaseMonsters… ("Catálogo de batalha deve conter os 3 monstros de teste", 20 em vez de 3) falham do mesmo jeito em todos esses ramos. O catálogo de batalha atual tem 20 monstros e o teste ainda espera o elenco antigo.
+  - **Conclusão:** não corrigido aqui, porque é lógica de combate de outro dono.
