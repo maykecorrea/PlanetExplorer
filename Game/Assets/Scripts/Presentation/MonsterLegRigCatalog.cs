@@ -51,7 +51,7 @@ namespace PlanetDiscover.Presentation
             new MonsterLegRigSpec { Key = "ShroomWarden_Armature", Enabled = true, AnkleH = new[] { 0f, 0f }, TipLocal = new[] { new Vector3(0.000133f, 0.001665f, 0.003745f), new Vector3(-0.000276f, 0.003706f, 0.000381f) }, ReweightSole = true, Pelvis = "Pelvis",
                 Upper = new[] { "Thigh.L", "Thigh.R" }, Lower = new[] { "Shin.L", "Shin.R" }, Foot = new string[2] },
             // Slag Hound: 4 patas (cotovelo .010/.012/.016/.018 → ponta .011/.013/.017/.019), sola na ponta
-            new MonsterLegRigSpec { Key = "houjix Low", AnkleH = new[] { 0f, 0f, 0f, 0f }, TipLocal = new[] { new Vector3(0.002139f, 0.011184f, -0.001921f), new Vector3(0.002352f, 0.011185f, -0.001794f), new Vector3(0.000237f, 0.012515f, -0.000968f), new Vector3(-0.001297f, 0.012510f, 0.000023f) }, ReweightSole = true, Pelvis = "Esqueleto.005",
+            new MonsterLegRigSpec { Key = "houjix Low", Enabled = true, AnkleH = new[] { 0f, 0f, 0f, 0f }, TipLocal = new[] { new Vector3(0.002139f, 0.011184f, -0.001921f), new Vector3(0.002352f, 0.011185f, -0.001794f), new Vector3(0.000237f, 0.012515f, -0.000968f), new Vector3(-0.001297f, 0.012510f, 0.000023f) }, ReweightSole = true, Pelvis = "Esqueleto.005",
                 Upper = new[] { "Bone.012", "Bone.018", "Bone.010", "Bone.016" }, Lower = new[] { "Bone.013", "Bone.019", "Bone.011", "Bone.017" },
                 Foot = new string[4] },
             // Venom Stalker: o rig anda em 2 pernas (Bone.006→.007→.008 / .030→.031→.032) + cauda

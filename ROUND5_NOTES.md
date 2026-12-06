@@ -75,3 +75,18 @@ O casaco (Coat.L/R) continua do clip. Contact sheet: /var/tmp/locomotion_caps/r5
 | turn | 2.381/3.389 | 0.000/0.225 | 15 | 0.072 |
 | chase_max | 6.278/9.663 | 0.000/0.000 | 24 | 0.000 |
 
+## Slag Hound (quadrúpede) — captura a7
+4 patas: cotovelo Bone.012/.018/.010/.016 → canela .013/.019/.011/.017 → IKTip na ponta (sem osso de pé; o ombro
+.009/.015 é compartilhado pela pata da frente e a de trás do lado, então a cadeia começa no cotovelo). Pares diagonais,
+pin de guinada, passo quando a torção passa de 30°, passagem direta. Skin da sola: canela 100% (as 4) → sola repesada
+(602 vértices) para o IKTip. Antes do repeso: chase 0,156/0,368, chase_max 0,182/0,421, turn 0,118/0,462 (falhava).
+Abaixar na corrida 0,30. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_slag_hound.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 5.416/6.832 | 0.000/0.000 | 48 | 0.000 |
+| backstep | 3.634/5.667 | 0.000/0.000 | 30 | 0.000 |
+| strafe | 2.909/6.314 | 0.000/0.000 | 30 | 0.000 |
+| turn | 3.760/5.750 | 0.000/0.000 | 44 | 0.000 |
+| chase_max | 6.217/7.456 | 0.000/0.000 | 48 | 0.000 |
+
