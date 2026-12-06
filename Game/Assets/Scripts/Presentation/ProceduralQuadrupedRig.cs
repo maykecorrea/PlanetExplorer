@@ -44,6 +44,7 @@ namespace PlanetDiscover.Presentation
         private float _footYOffsetFromWrapper;
         private float _diagTimer;
         private bool _needReset = true;
+        private bool _boundsExpanded;
         private readonly RaycastHit[] _hits = new RaycastHit[8];
 
         public Vector3 FootWorld(int leg) => Planner != null ? ToV(Planner.Foot(leg)) : Vector3.zero;
@@ -242,9 +243,10 @@ namespace PlanetDiscover.Presentation
             smr.receiveShadows = receive;
             smr.quality = SkinQuality.Bone2;
             smr.updateWhenOffscreen = false;
-            Bounds lb = m.bounds;
-            lb.Expand(lb.size.magnitude * 0.35f);
-            smr.localBounds = lb;
+            // Bounds EXATOS na criação (o spawn mede o bicho logo depois: pé/colisor/barra não podem mudar);
+            // a folga para as patas balançando entra no primeiro Tick, só para os lados e para cima.
+            smr.localBounds = m.bounds;
+            _boundsExpanded = false;
             Skin = smr;
 
             float scaleY = Mathf.Abs(wrapper.lossyScale.y);
@@ -275,6 +277,14 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             if (dt <= 0f) return;
+            if (!_boundsExpanded && Skin != null && Skin.sharedMesh != null)
+            {
+                Bounds b = Skin.sharedMesh.bounds;
+                Vector3 pad = new Vector3(b.size.x * 0.35f, b.size.y * 0.15f, b.size.z * 0.35f);
+                b.SetMinMax(new Vector3(b.min.x - pad.x, b.min.y, b.min.z - pad.z), b.max + pad);
+                Skin.localBounds = b;
+                _boundsExpanded = true;
+            }
 
             for (int c = 0; c < LegCount; c++)
             {
