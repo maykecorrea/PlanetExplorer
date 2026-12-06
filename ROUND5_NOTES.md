@@ -1,0 +1,47 @@
+# Round 5 — trava de pé + IK nos rigs dos 7 monstros do pack 2 (sem animação nova)
+
+Medida: `MonsterLegCapture.Run` (Editor; Unity em background com o lock). Sola de cada perna = vértices mais baixos
+(2,5% da altura) com peso dominante na cadeia da perna; deslize = velocidade horizontal do centróide da sola nos quadros
+em que o pé está apoiado (com IK: `!Planner.IsSwinging`; sapo: fora do salto; antes: sola no chão). 60 fps, 1 s de
+aquecimento fora da medida; chase 4,5 m/s, backstep −2,35, strafe 1,8, turn 150°/s, + chase_max 5,4 (maior MoveSpeed).
+Saída: /var/tmp/locomotion_caps/r5/metrics_<tag>.csv, frames_<tag>.csv, skin_<tag>.txt, sheet/, contact_<modelo>.png.
+
+## Por que não o stance lock "do herói" puro nos bípedes
+O stance lock do HumanoidFootPlanting trava o pé quando o pé DO CLIP está quase parado no mundo (vAnim < 0,75·v + 0,1)
+e precisa de Animator humanoide. Nesses FBX o Walk anda no lugar (pernas ±10–13°, e no reaper/venom as pernas nem são
+animadas no Walk): o pé do clip anda junto com o corpo e nunca ficaria parado — a trava nunca engataria. Então os
+bípedes usam o mesmo QuadrupedFootPlanner do lobo/besta com 2 grupos (um pé por vez) e a passagem direta do round 4
+(StepInsteadOfSkid: o pé que passaria do alcance levanta na hora se o outro está no chão; com o outro no ar, segura a
+trava até ele pousar) — é o "stance lock com handoff", dirigido pelo planner em vez do clip. Pin de guinada da pata e
+passo quando a torção passa de 30° iguais aos do lobo.
+
+## Infra (commits 397bbab6, 34d89ccb, d780356b, 25f2a21c)
+- QuadrupedFootPlanner: N pernas (2..8), grupos alternados (4 = diagonais; 2 = um pé por vez); HomeSpeedMax;
+  MaxReachOverride (alcance geométrico da cadeia).
+- ProceduralQuadrupedRig.TryBuildFromSpec + MonsterLegRigCatalog: cadeias coxa→canela→pé por nome de osso; perna sem
+  osso de pé ganha nó IKTip na ponta da canela; dedos/garras abaixo do pé na pose de bind enquanto apoiado; ossos da
+  perna que o clip não anima voltam à pose de bind antes do IK (sem isso a torção acumulava e a perna entrava no corpo);
+  tornozelo acima da sola (AnkleH) e ponta (TipLocal) medidos no editor — os bounds do renderer não servem (o
+  anti-culling do MonsterAnimationController os expande: o reaper ficou com o pé 1,3 m acima do alvo na 1ª medida).
+- MonsterAnimationController: monta o rig no Initialize (catálogo, só `Enabled`), IK no LateUpdate depois do clip.
+  Stride warping: com IK o Walk toca em 1,0x (tronco/braços no tempo natural) e a passada escala no planner
+  (StrideForSpeed: passada e cadência pela velocidade, limitadas ao alcance) — o teto de 1,75x não se aplica.
+- Sola repesada (pedido "se a sola tiver peso da canela, refaça só esse peso"): em vez de reexportar os FBX (materiais
+  embutidos + clips: risco de quebrar), `ReweightSoles` repesa SÓ os vértices da sola (faixa de 5% da altura acima do
+  ponto mais baixo da perna; 100% até 60% da faixa, rampa até 0) para o osso do pé / IKTip numa cópia da malha
+  (cache por malha). Precisa de Read/Write: MonsterModelImportPostprocessor forçava isReadable=false em todos os
+  monstros — agora lista só slag_hound, shroom_warden, venom_stalker.
+
+## Rift Reaper (bípede) — captura a7
+Cadeia Bone.031→.032→.033 / .053→.054→.055 (garra .034/.035/.037 abaixo do pé, travada no apoio). Sola já no osso do
+pé/garras (skin: Bone.035 49%, .037 44%, .036 4%, .034 3% — sem canela). Abaixar na corrida 0,15 da perna (0,30
+deixava agachado demais no contact sheet). As pernas do Walk não são animadas: todo o passo vem do IK.
+Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_rift_reaper.png.
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.501/4.591 | 0.000/0.000 | 24 | 0.000 |
+| backstep | 2.351/2.448 | 0.000/0.000 | 15 | 0.000 |
+| strafe | 1.801/2.083 | 0.000/0.000 | 15 | 0.000 |
+| turn | 3.376/3.562 | 0.000/0.000 | 17 | 0.000 |
+| chase_max | 5.401/5.489 | 0.000/0.000 | 24 | 0.000 |
+

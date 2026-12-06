@@ -37,7 +37,7 @@ namespace PlanetDiscover.Presentation
         public static readonly MonsterLegRigSpec[] Specs =
         {
             // Rift Reaper (bípede): coxa Bone.031/053, canela .032/.054, pé .033/.055 (garra até a sola)
-            new MonsterLegRigSpec { Key = "Esqueleto.004", AnkleH = new[] { 0.3758f, 0.3758f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.004",
+            new MonsterLegRigSpec { Key = "Esqueleto.004", Enabled = true, AnkleH = new[] { 0.3758f, 0.3758f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.004",
                 Upper = new[] { "Bone.031", "Bone.053" }, Lower = new[] { "Bone.032", "Bone.054" }, Foot = new[] { "Bone.033", "Bone.055" } },
             // Shadow Inquisitor: o rig tem 4 patas de aranha até o chão (frente .013-.020/.040-.047, trás .022-.029/.031-.038)
             new MonsterLegRigSpec { Key = "Ghhhhk LOW", AnkleH = new[] { 0.1694f, 0.1690f, 0.1829f, 0.1834f }, Pelvis = "Esqueleto.001",
