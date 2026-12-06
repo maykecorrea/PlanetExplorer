@@ -656,7 +656,8 @@ namespace PlanetDiscover.Presentation
             if (movingWithKeys) { _target = null; _queuedSlot = -1; } // WASD cancela para permitir desviar livremente
 
             int slot = SkillHotbarInput.TryReadPressedSlot();
-            if (slot < 0 && UIInputBlocker.WorldRightPressedThisFrame()) slot = 1; // botão direito em cima da UI não solta skill
+            // Clique direito curto no mundo solta a skill ao SOLTAR; arrastar com o direito gira a câmera e não solta nada (t532u).
+            if (slot < 0 && CameraOrbitInput.WorldRightClickThisFrame()) slot = 1;
             if (slot >= 0) TryUseSlot(slot);
             if (GameInputBindings.WasPressed(GameInputAction.GenesisRoots)) TryCastGenesisRoots();
 

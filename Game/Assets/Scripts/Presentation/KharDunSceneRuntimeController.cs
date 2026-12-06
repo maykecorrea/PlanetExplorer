@@ -432,6 +432,9 @@ namespace PlanetDiscover.Presentation
 
         private float _targetYawDegrees = -35f;
         private float _currentYawDegrees = -35f;
+        // Órbita livre (t532u): o pitch também gira com o arrasto, suavizado, dentro de CameraOrbitRules.Min/MaxPitch.
+        private float _targetPitchDegrees = float.NaN;
+        private float _currentPitchDegrees = float.NaN;
         private Transform _heroActor;
         private HeroAnimationController _heroAnim;
         private CharacterWeaponAttachmentController _heroWeapon;
@@ -1911,11 +1914,12 @@ namespace PlanetDiscover.Presentation
             if (DesktopInputRouter.WasCameraRotateRightPressed()) _targetYawDegrees += 90f;
             Vector2 rStick = DesktopInputRouter.GetRightStickVector();
             if (Mathf.Abs(rStick.x) > 0.05f) _targetYawDegrees += rStick.x * 110f * dt;
-            _currentYawDegrees = Mathf.LerpAngle(_currentYawDegrees, _targetYawDegrees, Mathf.Clamp01(dt * 10f));
+
+            UpdateCameraOrbit(dt);
 
             float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
             if (Mathf.Abs(zoomDelta) > 0.001f)
-                CameraDistance = Mathf.Clamp(CameraDistance - zoomDelta * 14f, MinCameraDistance, MaxCameraDistance);
+                CameraDistance = CameraOrbitRules.ApplyZoom(CameraDistance, zoomDelta, MinCameraDistance, MaxCameraDistance);
 
             Vector2 move = DesktopInputRouter.GetMoveVector();
             bool isSprinting = DesktopInputRouter.IsSprintHeld();
@@ -3480,11 +3484,34 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Órbita 360° livre (t532u): botão direito + arrastar no mundo, ou Ctrl + mexer o mouse. Sem trava de yaw;
+        /// o pitch fica na faixa segura (CameraOrbitRules). Clique direito curto segue sendo a skill/UI. Menu/modal aberto (inclui os menus
+        /// "moles" que não pausam o mundo, t536u: UIInputBlocker.AreConfirmKeysBlocked) cancela o gesto; ponteiro sobre UI não inicia.
+        /// </summary>
+        private void UpdateCameraOrbit(float dt)
+        {
+            if (float.IsNaN(_targetPitchDegrees))
+                _targetPitchDegrees = _currentPitchDegrees = CameraOrbitRules.ClampPitch(CameraPitchDegrees);
+            Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+            if (orbit.sqrMagnitude > 0f)
+            {
+                _targetYawDegrees = CameraOrbitRules.ApplyYaw(_targetYawDegrees, orbit.x);
+                _targetPitchDegrees = CameraOrbitRules.ApplyPitch(_targetPitchDegrees, orbit.y);
+            }
+            float orbitBlend = CameraOrbitRules.DampingFactor(dt);
+            _currentYawDegrees = Mathf.LerpAngle(_currentYawDegrees, _targetYawDegrees, orbitBlend);
+            _currentPitchDegrees = Mathf.Lerp(_currentPitchDegrees, _targetPitchDegrees, orbitBlend);
+        }
+
         private void ApplyCameraTransform(bool immediate)
         {
             if (TacticalCamera == null) return;
             float yaw = immediate ? _targetYawDegrees : _currentYawDegrees;
-            Quaternion rot = Quaternion.Euler(CameraPitchDegrees, yaw, 0f);
+            float pitch = CameraPitchDegrees;
+            if (!float.IsNaN(_currentPitchDegrees))
+                pitch = immediate ? _targetPitchDegrees : _currentPitchDegrees;
+            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
 
             float dist = CameraDistance;
             if (immediate || !_cameraVisualFocusInitialized)
