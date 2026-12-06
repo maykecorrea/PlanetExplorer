@@ -199,9 +199,44 @@ namespace PlanetDiscover.Presentation
             Weight = IsIdleNow() ? 1f : 0f;
             _wroteLast = false;
             RefreshWeapon();
-            if (_weapon == null) return;
-            if (Weight > 0.5f && ActiveWeaponFamily != IdleWeaponFamily.None) ApplyAuthoredGrip();
-            else RestoreWeapon();
+            bool on = Weight > 0.5f;
+            if (_weapon != null)
+            {
+                if (on && ActiveWeaponFamily != IdleWeaponFamily.None) ApplyAuthoredGrip();
+                else RestoreWeapon();
+            }
+            if (on && Personality.AuthoredHandIK) ApplyAuthoredHandIK();
+        }
+
+        /// <summary>IK de mão para os alvos do Blender: posição (2 ossos, cotovelo segue o do clip), up da mão, e giro em torno do up até a lâmina alinhar.</summary>
+        private void ApplyAuthoredHandIK()
+        {
+            var p = Personality; Transform root = transform;
+            if (_rUpper != null && _rLower != null && _rHand != null && p.AuthoredRHandPos != Vector3.zero)
+            {
+                SolveTwoBone(_rUpper, _rLower, _rHand, root.TransformPoint(p.AuthoredRHandPos), _rLower.position, 1f);
+                AlignHand(_rHand, root.TransformDirection(p.AuthoredRHandUp), root.TransformDirection(p.AuthoredRHandFwd));
+                if (_weapon != null && ActiveWeaponFamily != IdleWeaponFamily.None && p.AuthoredBladeDir != Vector3.zero)
+                {
+                    Vector3 up = _rHand.up, want = Vector3.ProjectOnPlane(root.TransformDirection(p.AuthoredBladeDir), up), have = Vector3.ProjectOnPlane(_weapon.up, up);
+                    if (want.sqrMagnitude > 1e-6f && have.sqrMagnitude > 1e-6f)
+                        _rHand.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(have, want, up), up) * _rHand.rotation;
+                }
+            }
+            if (_lUpper != null && _lLower != null && _lHand != null && p.AuthoredLHandPos != Vector3.zero)
+            {
+                SolveTwoBone(_lUpper, _lLower, _lHand, root.TransformPoint(p.AuthoredLHandPos), _lLower.position, 1f);
+                AlignHand(_lHand, root.TransformDirection(p.AuthoredLHandUp), root.TransformDirection(p.AuthoredLHandFwd));
+            }
+        }
+
+        private static void AlignHand(Transform hand, Vector3 up, Vector3 fwd)
+        {
+            if (up.sqrMagnitude < 1e-6f) return;
+            hand.rotation = Quaternion.FromToRotation(hand.up, up.normalized) * hand.rotation;
+            Vector3 want = Vector3.ProjectOnPlane(fwd, hand.up), have = Vector3.ProjectOnPlane(hand.forward, hand.up);
+            if (want.sqrMagnitude > 1e-6f && have.sqrMagnitude > 1e-6f)
+                hand.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(have, want, hand.up), hand.up) * hand.rotation;
         }
 
         /// <summary>Encaixe padrão + <see cref="IdlePersonality.AuthoredGripOffsetMeters"/> (convertido para o espaço local do osso da mão, como o encaixe padrão).</summary>

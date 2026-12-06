@@ -95,6 +95,14 @@ namespace PlanetDiscover.Presentation
         public UnityEngine.Vector3 AuthoredGripOffsetMeters;
         /// <summary>Giro (graus) da espada em torno do eixo dos dedos da mão: compensa só PARTE da torção de ~12° que o Humanoid introduz no punho do clip importado (medido Blender × Unity: -11° leva a ponta a 2,7 cm do Blender mas desencaixa o cabo da palma; -5° mantém o cabo na palma).</summary>
         public float AuthoredGripTwistDegrees;
+        /// <summary>
+        /// Alvos de mão medidos no Blender (espaço local da raiz do personagem, Unity, metros): o Humanoid desloca a mão ~3 cm e torce o punho ~12°
+        /// ao retargetar o clip; com isto o driver faz IK de 2 ossos até a posição posada, alinha o "up" da mão e gira em torno dele até a lâmina
+        /// apontar como no Blender (independe da convenção de eixos). Zero = sem IK.
+        /// </summary>
+        public bool AuthoredHandIK;
+        public UnityEngine.Vector3 AuthoredRHandPos, AuthoredRHandUp, AuthoredRHandFwd, AuthoredBladeDir;
+        public UnityEngine.Vector3 AuthoredLHandPos, AuthoredLHandUp, AuthoredLHandFwd;
         /// <summary>Personalidade procedural usada quando o clip autorado não está disponível (null = não há).</summary>
         public IdlePersonality Fallback;
 
@@ -260,8 +268,10 @@ namespace PlanetDiscover.Presentation
             Add("hero_prince_anu", UnarmedLook2, 0.95f, 0.10f, "Herdeiro em vigília: peito aberto, queixo alto, espada baixa pronta").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.8f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.08f; c.HeadLookPeriod = 10f; })
                 .Heroic(1.0f);
-            MakeAuthored(_map["hero_prince_anu"], HeroicIdleSword, new UnityEngine.Vector3(0.0473f, 0.0271f, -0.0083f), -5f,
-                "Herdeiro épico (pose autorada): coluna ereta, peito aberto, ombros atrás e baixos, mão livre no quadril, espada baixa na palma com dedos fechados");
+            MakeAuthored(_map["hero_prince_anu"], HeroicIdleSword, new UnityEngine.Vector3(0.0473f, 0.0271f, 0.0062f), 0f,
+                "Herdeiro épico (pose autorada): coluna ereta, peito aberto, ombros atrás e baixos, mão livre no quadril, espada baixa na palma com dedos fechados")
+                .HandTargets(new UnityEngine.Vector3(0.3243f, 0.9742f, 0.0167f), new UnityEngine.Vector3(-0.1090f, -0.9837f, 0.1433f), new UnityEngine.Vector3(-0.9668f, 0.1384f, 0.2148f), new UnityEngine.Vector3(0.1150f, -0.5149f, 0.8495f),
+                    new UnityEngine.Vector3(-0.2550f, 1.1500f, 0.0300f), new UnityEngine.Vector3(0.3015f, -0.9045f, 0.3015f), new UnityEngine.Vector3(0.8780f, 0.1401f, -0.4577f));;
             Add("hero_princess_anu", UnarmedLook1, 0.9f, 0.35f, "Graça estelar: peito aberto, ponta da lâmina repousada ao lado, troca de peso suave").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.6f; c.HeadLookAmount = 0.07f; })
                 .P("Head Tilt Left-Right", 0.04f).Heroic(0.95f);
@@ -369,11 +379,20 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Transforma a personalidade procedural em pose autorada; a versão procedural original vira o Fallback.</summary>
-        private static void MakeAuthored(IdlePersonality p, string clip, UnityEngine.Vector3 gripOffsetMeters, float gripTwistDegrees, string mood)
+        private static IdlePersonality MakeAuthored(IdlePersonality p, string clip, UnityEngine.Vector3 gripOffsetMeters, float gripTwistDegrees, string mood)
         {
             var fb = p.CloneShallow(); fb.Fallback = null; fb.AuthoredPose = false;
             p.Fallback = fb; p.AuthoredPose = true; p.ClipName = clip; p.Speed = 1f; p.StartNormalized = 0f;
             p.AuthoredGripOffsetMeters = gripOffsetMeters; p.AuthoredGripTwistDegrees = gripTwistDegrees; p.Mood = mood;
+            return p;
+        }
+
+        /// <summary>Alvos de IK das mãos exportados do Blender (dump_bl.py): posição, up (eixo dos dedos), forward (palma) e direção da lâmina.</summary>
+        private static IdlePersonality HandTargets(this IdlePersonality p, UnityEngine.Vector3 rPos, UnityEngine.Vector3 rUp, UnityEngine.Vector3 rFwd, UnityEngine.Vector3 blade,
+            UnityEngine.Vector3 lPos, UnityEngine.Vector3 lUp, UnityEngine.Vector3 lFwd)
+        {
+            p.AuthoredHandIK = true; p.AuthoredRHandPos = rPos; p.AuthoredRHandUp = rUp; p.AuthoredRHandFwd = rFwd; p.AuthoredBladeDir = blade;
+            p.AuthoredLHandPos = lPos; p.AuthoredLHandUp = lUp; p.AuthoredLHandFwd = lFwd; return p;
         }
 
         private static IdlePersonality Cfg(this IdlePersonality p, Action<IdlePersonality> a) { a(p); return p; }

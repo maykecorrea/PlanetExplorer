@@ -205,6 +205,24 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void AuthoredIdle_HandIK_MatchesBlenderPose_TipNearTarget()
+        {
+            var go = SpawnHero(out var anim, out var driver);
+            try
+            {
+                var p = driver.Personality; Assert.IsTrue(p.AuthoredHandIK);
+                var a = anim.UnityAnimator; var root = go.transform;
+                var rh = a.GetBoneTransform(HumanBodyBones.RightHand); var lh = a.GetBoneTransform(HumanBodyBones.LeftHand);
+                Assert.Less(Vector3.Distance(root.InverseTransformPoint(rh.position), p.AuthoredRHandPos), 0.01f, "mão direita no alvo do Blender (±1 cm)");
+                Assert.Less(Vector3.Distance(root.InverseTransformPoint(lh.position), p.AuthoredLHandPos), 0.01f, "mão esquerda no quadril como no Blender");
+                Assert.Less(Vector3.Angle(root.InverseTransformDirection(rh.up), p.AuthoredRHandUp), 3f);
+                var w = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon.transform;
+                Assert.Less(Vector3.Angle(root.InverseTransformDirection(w.up), p.AuthoredBladeDir), 8f, "lâmina na direção posada");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
         public void MissingAuthoredClip_FallsBackToProceduralIdle()
         {
             var p = CharacterIdlePersonalityCatalog.Get("hero_prince_anu");

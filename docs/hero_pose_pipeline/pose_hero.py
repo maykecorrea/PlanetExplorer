@@ -39,7 +39,7 @@ GAME_PIVOT_M = Vector((0.01, 0.068, 0.02))
 Hw0 = W(P("RightHand")); Hi0 = Hw0.inverted()
 Sw0 = Hi0 @ SWORD.matrix_world
 MESH_HANDLE = Vector((0.035, 0.035, 0.014))   # handle mid-point in sword mesh space (before scale)
-Pt = Vector(CFG.get("grip_point", (0.004, 0.090, 0.0235))) / 0.01   # target in hand bone units (cm)
+Pt = Vector(CFG.get("grip_point", (0.004, 0.090, 0.038))) / 0.01   # target in hand bone units (cm)
 cur = Sw0 @ MESH_HANDLE
 shift_bone = Pt - cur                                            # bone units
 SOCK.matrix_world = Hw0 @ Matrix.Translation(shift_bone) @ Hi0 @ SOCK.matrix_world
@@ -102,6 +102,15 @@ def build(breath):
     right_arm(); left_arm()
     for sd in ("R", "L"): calibrate_sign(sd)
     res = fit_fingers_to_handle("R")
+    # anti-penetração: abre levemente o dedo que entra no cabo (folga extra de 2,5 mm por rodada) até < 1 mm
+    clear = {}
+    for _ in range(6):
+        per = {}; penetration("R", per=per)
+        bad = [f for f in FING if per.get(f, 0) > 0.001]
+        if not bad: break
+        for f in bad: clear[f] = clear.get(f, 0.0) + 0.0025
+        res.update(fit_fingers_to_handle("R", only=bad, clear=clear))
+    CFG["_clear"] = {k: round(v*1000, 1) for k, v in clear.items()}
     CFG["_fingR"] = {f: [round(v, 1) for v in t] + [round(c, 4)] for f, (t, c) in res.items()}
     idx2 = head(P("RightHandIndex2"))
     tb = fit_thumb("R", lambda pos: 1e4*(((pos[3] - idx2).length - 0.021)**2), True)
@@ -159,10 +168,11 @@ def sword_axis():
     P0 = sw @ MESH_HANDLE; D = (sw.to_3x3() @ Vector((0, 1, 0))).normalized()
     return P0, D
 
-def fit_fingers_to_handle(side):
-    P0, D = sword_axis(); r_h = CFG.get("handle_r", 0.025); r_f = 0.0085; tgt = r_h + r_f
+def fit_fingers_to_handle(side, only=None, clear=None):
+    P0, D = sword_axis(); r_h = CFG.get("handle_r", 0.025); r_f = 0.0085; tgt0 = r_h + r_f
     sign = CFG["_fsign_" + side]; res = {}
-    for f in FING:
+    for f in (only or FING):
+        tgt = tgt0 + (clear or {}).get(f, 0.0)
         Bs = bone_mats(chain(side, f))
         def cost(p):
             t1, t2, t3 = [min(max(v, -5), 112) for v in p]
@@ -201,7 +211,7 @@ def fit_thumb(side, target_fn, handle=True):
         pbs[k].rotation_mode = 'XYZ'; pbs[k].rotation_euler = (math.radians(x), 0, math.radians(z))
     upd(); return best
 
-def penetration(side, rf=0.0085):
+def penetration(side, rf=0.0085, per=None, knuck=None):
     sw = SWORD.evaluated_get(bpy.context.evaluated_depsgraph_get()); me = sw.to_mesh()
     verts = [SWORD.matrix_world @ v.co for v in me.vertices]; polys = [tuple(p.vertices) for p in me.polygons]
     bvh = BVHTree.FromPolygons(verts, polys)
@@ -214,12 +224,14 @@ def penetration(side, rf=0.0085):
         for i in range(len(pts)):
             samples.append(pts[i])
             if i < len(pts)-1: samples.append((pts[i] + pts[i+1]) * 0.5)
-        for p in samples:
+        for si, p in enumerate(samples):
             loc, nrm, idx, dist = bvh.find_nearest(p)
             if loc is None: continue
             inside = (p - loc).dot(nrm) < 0
             pen = (rf + dist) if inside else max(0, rf - dist)
-            if pen > worst: worst = pen; where = (f, round(dist*1000, 1), inside)
+            if per is not None and si > 0: per[f] = max(per.get(f, 0), pen)
+            if knuck is not None and si == 0: knuck[f] = max(knuck.get(f, 0), pen)
+            if pen > worst: worst = pen; where = (f, si, round(dist*1000, 1), inside)
     return worst, where
 
 # ------------------------------------------------------------------ arms
@@ -342,7 +354,8 @@ if __name__ == "__main__":
         print("MEAS spine_lean_fwd_deg=%.1f (neg=back)  shoulder_line_tilt=%.1f  head_fwd_of_hips_cm=%.1f  head_fwd_of_neck_cm=%.1f  mesh_zmin=%.3f hips_z=%.3f" % (sag, sline, (hips.y - hd.y)*100, (neck.y - hd.y)*100, zmin, hips.z))
     meas()
     print("FINGERS R", json.dumps(CFG["_fingR"]), "thumb", CFG["_thumbR"], "| L thumb", CFG["_thumbL"], "signs", CFG["_fsign_R"], CFG["_fsign_L"])
-    pw, pwh = penetration("R"); print("PENETRATION R max_mm=%.1f at %s" % (pw*1000, pwh))
+    per = {}; kn = {}; pw, pwh = penetration("R", per=per, knuck=kn); print("PENETRATION R max_mm=%.1f at %s fingers=%s knuckles=%s clear_mm=%s" % (pw*1000, pwh, {k: round(v*1000,1) for k,v in per.items()}, {k: round(v*1000,1) for k,v in kn.items()}, CFG.get("_clear")))
+    if CFG.get("norender"): raise SystemExit
     gp = SOCK.matrix_world.translation; print("GRIP world", tuple(round(x,3) for x in gp))
     hr = head(P("RightHand")); hl = head(P("LeftHand"))
     # write a working copy blend (never the operator's original)

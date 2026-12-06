@@ -56,10 +56,20 @@ namespace PlanetDiscover.Editor
             return changed;
         }
 
+        /// <summary>Todos os personagens Humanoid Mixamo jogáveis: protagonistas + Classes + Lendários.</summary>
+        public static List<string> AllCharacterModelPaths()
+        {
+            var l = new List<string>(HeroModelPaths);
+            foreach (var dir in new[] { "Assets/Resources/Models/Characters/Classes", "Assets/Resources/Models/Characters/Legendaries" })
+                if (System.IO.Directory.Exists(dir))
+                    foreach (var f in System.IO.Directory.GetFiles(dir, "*.fbx")) l.Add(f.Replace("\\", "/"));
+            return l;
+        }
+
         [MenuItem("Planet Discover/Map Hero Fingers (Humanoid, 30 bones)")]
         public static void MapAll()
         {
-            foreach (var p in HeroModelPaths)
+            foreach (var p in AllCharacterModelPaths())
             {
                 var imp = AssetImporter.GetAtPath(p) as ModelImporter;
                 if (imp == null) continue;
@@ -72,7 +82,7 @@ namespace PlanetDiscover.Editor
         public static void MapAllAndExit()
         {
             MapAll();
-            foreach (var p in HeroModelPaths)
+            foreach (var p in AllCharacterModelPaths())
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
                 var go = UnityEngine.Object.Instantiate(prefab);
