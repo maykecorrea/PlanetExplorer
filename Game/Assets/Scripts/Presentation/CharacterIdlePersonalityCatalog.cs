@@ -430,7 +430,7 @@ namespace PlanetDiscover.Presentation
             Add("vanguarda", SsIdle, 1.1f, 0.55f, "Vanguarda (O Imperador): escudo junto ao corpo, lâmina em guarda, peito firme").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeGuard; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 3.6f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; c.MaxArmOutDegrees = 14f; })
                 .Heroic(0.8f);
-            MakeAuthored(_map["vanguarda"], "Idle_Authored_vanguarda", new UnityEngine.Vector3(0.0035f, 0.0078f, 0.0226f), 0.0f,
+            MakeAuthored(_map["vanguarda"], "Idle_Authored_vanguarda", new UnityEngine.Vector3(0.0030f, 0.0068f, 0.0196f), 0.0f,
                 "Vanguarda (O Imperador): escudo junto ao peito, lâmina em guarda alta, peito aberto")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2374f, 0.9432f, 0.2040f), new UnityEngine.Vector3(-0.3067f, -0.3844f, 0.8707f), new UnityEngine.Vector3(-0.9505f, 0.1720f, -0.2589f),
