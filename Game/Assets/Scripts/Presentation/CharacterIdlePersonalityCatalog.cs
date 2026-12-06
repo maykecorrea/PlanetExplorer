@@ -589,6 +589,13 @@ namespace PlanetDiscover.Presentation
             Add("holografico", UnarmedIdle, 0.95f, 0.3f, "Holográfico (O Julgamento): orbe na mão, tremida de holograma no corpo (sem estalo de membro)").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.Animated; c.GlitchAmount = 0.45f; c.BreathPeriod = 3.9f; c.SwayAmount = 0.02f; c.FacingFix = 0.9f; })
                 .Heroic(0.85f);
+            MakeAuthored(_map["holografico"], "Idle_Authored_holografico", new UnityEngine.Vector3(0.0116f, 0.0056f, 0.1830f), 0.0f,
+                "Holográfico (O Julgamento): orbe estendido à frente, mão livre na cintura")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2153f, 0.9619f, 0.2921f), new UnityEngine.Vector3(-0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(0.0613f, 0.9869f, -0.1489f),
+                    new UnityEngine.Vector3(-0.0000f, 1.0000f, 0.0000f),
+                    new UnityEngine.Vector3(-0.2231f, 1.0060f, 0.0262f), new UnityEngine.Vector3(0.3015f, -0.9045f, 0.3015f), new UnityEngine.Vector3(0.8780f, 0.1401f, -0.4577f))
+                .GripRotation(0.50624f, 0.41142f, -0.21468f, 0.72689f);
             Add("nucleo_primordial", AxeLook1, 0.8f, 0.4f, "Núcleo Primordial (O Mundo): soberano, ponta da espada no chão, escudo ao lado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.FacingFix = 1f; c.BreathPeriod = 4.9f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.06f; c.HeadLookPeriod = 11f; })
                 .Heroic(0.9f);

@@ -859,6 +859,7 @@ namespace PlanetDiscover.Presentation
             "tecela_neon",
             "espectro_fase",
             "invocador_cosmico",
+            "holografico",
         };
 
         private static void AddClassProfile(
