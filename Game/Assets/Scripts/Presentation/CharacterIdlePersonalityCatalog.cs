@@ -298,7 +298,7 @@ namespace PlanetDiscover.Presentation
             Add("grao_arquiteto_lamina", UnarmedIdle, 0.8f, 0.5f, "Mestre estoico: lâmina cravada à frente, as duas mãos no pomo, respiração longa").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.8f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; })
                 .Heroic(0.85f);
-            MakeAuthored(_map["grao_arquiteto_lamina"], "Idle_Authored_grao_arquiteto_lamina", new UnityEngine.Vector3(-0.0039f, 0.0891f, 0.0198f), 0.0f,
+            MakeAuthored(_map["grao_arquiteto_lamina"], "Idle_Authored_grao_arquiteto_lamina", new UnityEngine.Vector3(-0.0035f, 0.0794f, 0.0176f), 0.0f,
                 "Mestre estoico: lâmina cravada à frente, as duas mãos no pomo, respiração lenta")
                 .HandTargets(
                     new UnityEngine.Vector3(0.0406f, 1.0063f, 0.2069f), new UnityEngine.Vector3(-0.4772f, -0.7155f, 0.5103f), new UnityEngine.Vector3(0.6752f, 0.0732f, 0.7340f),
