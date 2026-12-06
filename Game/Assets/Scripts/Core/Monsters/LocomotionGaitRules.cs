@@ -142,7 +142,15 @@ namespace PlanetDiscover.Core.Monsters
     public sealed class QuadrupedFootPlanner
     {
         public const int LegCount = 4;
+        /// <summary>Máximo de pernas (round 5: bípedes 2, quadrúpedes 4, multípedes até 8).</summary>
+        public const int MaxLegs = 8;
+        /// <summary>Trote diagonal do quadrúpede (ordem FL, FR, BL, BR).</summary>
         public static int PairOf(int leg) => (leg == 0 || leg == 3) ? 0 : 1;
+        /// <summary>Pernas ativas.</summary>
+        public int Legs { get; }
+        /// <summary>Grupo que pisa junto: 4 pernas = diagonais; 2 = um pé por vez; 6/8 (ordem E,D por fileira) = tripé/
+        /// alternado (fileira + lado par/ímpar).</summary>
+        public int Group(int leg) => Legs == 4 ? Group(leg) : Legs == 2 ? leg : ((leg / 2) + (leg % 2)) % 2;
 
         public float LegLength { get; }
         public float RestStepThreshold { get; }   // parado/girando: passo quando o pé se afasta disso da casa
@@ -156,20 +164,21 @@ namespace PlanetDiscover.Core.Monsters
         /// <summary>Casa andando mais rápido que isso por quadro = teleporte (replanta sem passos).</summary>
         public const float TeleportSpeed = 25f;
 
-        private readonly GaitVec[] _planted = new GaitVec[LegCount];
-        private readonly GaitVec[] _foot = new GaitVec[LegCount];
-        private readonly GaitVec[] _swingFrom = new GaitVec[LegCount];
-        private readonly float[] _swingT = new float[LegCount];
-        private readonly float[] _swingDur = new float[LegCount];
-        private readonly bool[] _swinging = new bool[LegCount];
-        private readonly GaitVec[] _prevHomes = new GaitVec[LegCount];
-        private readonly GaitVec[] _homeVel = new GaitVec[LegCount];
+        private readonly GaitVec[] _planted = new GaitVec[MaxLegs];
+        private readonly GaitVec[] _foot = new GaitVec[MaxLegs];
+        private readonly GaitVec[] _swingFrom = new GaitVec[MaxLegs];
+        private readonly float[] _swingT = new float[MaxLegs];
+        private readonly float[] _swingDur = new float[MaxLegs];
+        private readonly bool[] _swinging = new bool[MaxLegs];
+        private readonly GaitVec[] _prevHomes = new GaitVec[MaxLegs];
+        private readonly GaitVec[] _homeVel = new GaitVec[MaxLegs];
         private float _settleTimer;
         private int _lastPair = 1;
         private bool _initialized;
 
-        public QuadrupedFootPlanner(float legLength)
+        public QuadrupedFootPlanner(float legLength, int legs = 4)
         {
+            Legs = Math.Max(2, Math.Min(MaxLegs, legs));
             LegLength = Math.Max(0.05f, legLength);
             RestStepThreshold = 0.30f * LegLength;
             MaxStride = 2.6f * LegLength;
@@ -191,12 +200,12 @@ namespace PlanetDiscover.Core.Monsters
         public bool IsSwinging(int leg) => _swinging[leg];
         private readonly bool[] _stepRequest = new bool[2];
         /// <summary>Pede um passo do par desta perna no próximo Step (ex.: pata torcida além do limite girando no lugar).</summary>
-        public void RequestStep(int leg) { _stepRequest[PairOf(leg)] = true; }
+        public void RequestStep(int leg) { _stepRequest[Group(leg)] = true; }
         /// <summary>Trava de apoio com passagem direta (como o passo de recuperação do stagger): pé apoiado que passaria do
         /// alcance levanta NA HORA se o outro par está no chão, em vez de ser arrastado. Só arrasta se não houver como dar o passo.</summary>
         public bool StepInsteadOfSkid { get; set; }
         public float SwingProgress(int leg) => _swinging[leg] ? Clamp01(_swingT[leg] / Math.Max(1e-4f, _swingDur[leg])) : 0f;
-        public int SwingingCount { get { int n = 0; for (int i = 0; i < LegCount; i++) if (_swinging[i]) n++; return n; } }
+        public int SwingingCount { get { int n = 0; for (int i = 0; i < Legs; i++) if (_swinging[i]) n++; return n; } }
 
         /// <summary>Sobe/desce do corpo sincronizado com as pisadas (0..1): máximo no meio do balanço.</summary>
         public float GaitBob
@@ -204,14 +213,14 @@ namespace PlanetDiscover.Core.Monsters
             get
             {
                 float b = 0f;
-                for (int i = 0; i < LegCount; i++) if (_swinging[i]) b = Math.Max(b, (float)Math.Sin(Math.PI * SwingProgress(i)));
+                for (int i = 0; i < Legs; i++) if (_swinging[i]) b = Math.Max(b, (float)Math.Sin(Math.PI * SwingProgress(i)));
                 return b;
             }
         }
 
         public void Reset(GaitVec[] homes)
         {
-            for (int i = 0; i < LegCount; i++)
+            for (int i = 0; i < Legs; i++)
             {
                 _planted[i] = homes[i];
                 _foot[i] = homes[i];
@@ -242,7 +251,7 @@ namespace PlanetDiscover.Core.Monsters
             if (dt <= 0f) return;
             // Velocidade de cada casa (inclui a rotação do corpo: virar no lugar move as casas dos quadris)
             float homeSpeedMax = 0f;
-            for (int i = 0; i < LegCount; i++)
+            for (int i = 0; i < Legs; i++)
             {
                 GaitVec hv = (homes[i] - _prevHomes[i]) * (1f / dt);
                 hv.Y = 0f;
@@ -261,7 +270,7 @@ namespace PlanetDiscover.Core.Monsters
             float leadT = moving ? (cycle * duty * 0.5f) : 0f;
 
             // 1) balanço em andamento: alvo recalculado a cada quadro (o corpo segue andando)
-            for (int i = 0; i < LegCount; i++)
+            for (int i = 0; i < Legs; i++)
             {
                 if (!_swinging[i]) continue;
                 _swingT[i] += dt;
@@ -283,26 +292,26 @@ namespace PlanetDiscover.Core.Monsters
 
             // 2) quanto cada pé apoiado "ficou para trás" da casa
             float trigger = moving ? Math.Max(RestStepThreshold, stride * duty * 0.5f) : RestStepThreshold;
-            float[] err = new float[LegCount];
+            float[] err = new float[MaxLegs];
             SkidThisFrame = false;
-            for (int i = 0; i < LegCount; i++)
+            for (int i = 0; i < Legs; i++)
             {
                 if (_swinging[i]) continue;
                 GaitVec desired = LandingTarget(homes[i], _homeVel[i], leadT);
                 // Empurrão violento (knockback) além do alcance da perna: o pé ARRASTA (derrapagem real), nunca estica
                 float reach = GaitVec.FlatDistance(_planted[i], homes[i]);
-                if (reach > MaxReach && StepInsteadOfSkid && !PairSwinging(PairOf(i)))
+                if (reach > MaxReach && StepInsteadOfSkid && !PairSwinging(Group(i)))
                 {
-                    int otherPair = PairOf(i) == 0 ? 1 : 0;
+                    int otherPair = Group(i) == 0 ? 1 : 0;
                     // passagem direta: o par sai do chão já se o outro está apoiado (ou terminando o passo, ≥85%)
                     if (!PairSwinging(otherPair) || PairProgress(otherPair) >= 0.85f)
                     {
-                        LiftPair(PairOf(i), swingDur); _stepRequest[PairOf(i)] = false;
+                        LiftPair(Group(i), swingDur); _stepRequest[Group(i)] = false;
                         continue;
                     }
                     // o outro par está no ar: segura a trava (perna estica um pouco) e passa o passo assim que ele pousar;
                     // só arrasta se o empurrão passar de 35% além do alcance
-                    if (reach <= MaxReach * 1.35f) { _stepRequest[PairOf(i)] = true; err[i] = 0f; _foot[i] = _planted[i]; continue; }
+                    if (reach <= MaxReach * 1.35f) { _stepRequest[Group(i)] = true; err[i] = 0f; _foot[i] = _planted[i]; continue; }
                 }
                 if (reach > MaxReach)
                 {
@@ -319,8 +328,8 @@ namespace PlanetDiscover.Core.Monsters
 
             // 3) trote: o par diagonal que mais precisa levanta, se o outro par já estiver no chão
             //    (correndo, aceita sobreposição quando o outro par passou de 60% — fase de voo curta)
-            float pairErr0 = Math.Max(err[0], err[3]);
-            float pairErr1 = Math.Max(err[1], err[2]);
+            float pairErr0 = 0f, pairErr1 = 0f;
+            for (int i = 0; i < Legs; i++) { if (Group(i) == 0) pairErr0 = Math.Max(pairErr0, err[i]); else pairErr1 = Math.Max(pairErr1, err[i]); }
             int want = -1;
             float threshold = trigger * 0.98f;
             if (pairErr0 >= threshold || pairErr1 >= threshold)
@@ -358,9 +367,9 @@ namespace PlanetDiscover.Core.Monsters
 
         private void LiftPair(int pair, float swingDur)
         {
-            for (int i = 0; i < LegCount; i++)
+            for (int i = 0; i < Legs; i++)
             {
-                if (PairOf(i) != pair || _swinging[i]) continue;
+                if (Group(i) != pair || _swinging[i]) continue;
                 _swinging[i] = true;
                 _swingT[i] = 0f;
                 _swingDur[i] = swingDur;
@@ -371,14 +380,14 @@ namespace PlanetDiscover.Core.Monsters
 
         private bool PairSwinging(int pair)
         {
-            for (int i = 0; i < LegCount; i++) if (PairOf(i) == pair && _swinging[i]) return true;
+            for (int i = 0; i < Legs; i++) if (Group(i) == pair && _swinging[i]) return true;
             return false;
         }
 
         private float PairProgress(int pair)
         {
             float p = 1f;
-            for (int i = 0; i < LegCount; i++) if (PairOf(i) == pair && _swinging[i]) p = Math.Min(p, SwingProgress(i));
+            for (int i = 0; i < Legs; i++) if (Group(i) == pair && _swinging[i]) p = Math.Min(p, SwingProgress(i));
             return p;
         }
 
