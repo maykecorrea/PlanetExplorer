@@ -119,3 +119,41 @@ O que ainda passa de 50 ms, e por quê (não sai num player com GPU real):
 - volta 1: custo de primeira vez do editor (JIT, `FontAsset.OnValidate` do UITK, compilação dos shaders URP, 1º render da StageCamera).
 - volta 2: `Graphics.Blit` da nebulosa e `Canvas.PreRender` de 109–132 ms são a CPU esperando o llvmpipe, que rasteriza na CPU; o 1º render da StageCamera (SSAO/Copy Color, ~50 ms de DrawProcedural) é a mesma coisa; `EditorLoop` de 114–153 ms é só do editor; `GC.MarkDependencies` de 47–54 ms no descarregamento cresce com o número de objetos carregados no editor. Sobra um passo do init de Khar-Dûn com ~50 ms de script próprio, que ainda dá para fatiar.
 - Fechar de verdade a meta de 50 ms exige medir num player de desenvolvimento com GPU (não feito aqui: sem build).
+
+## t564u — picos do jogo sob o vídeo (medição r13c, volta 2 quente; editor batch + llvmpipe)
+
+Cada frame > 50 ms leva um rótulo `PD|volta|fase|vid|etapa da transição|passo do init` e uma categoria
+(`/var/tmp/dream_caps/path_r13c_profile.txt`, topo): **JOGO** = o que sobra tirando editor e GPU de software passa de
+50 ms; **SÓ-EDITOR** = EditorLoop, Mono.JIT, OnValidate, compilação de shader, static batching do OnProcessScene;
+**SWRAST** = CPU esperando o llvmpipe (Graphics.Blit, render de câmera).
+
+| volta 2, frames > 50 ms | JOGO | SÓ-EDITOR | SWRAST |
+|---|---|---|---|
+| com o vídeo na tela (vid=1) | **0** (antes: 3, de 50–72 ms) | 4 | 3 |
+| sem vídeo (vid=0) | 2 (limpeza de assets depois do fade, 63–77 ms) | 0 | 1 (1º render do palco, depois do overlay) |
+
+Volta 2, vídeo na tela: pior frame de jogo = 43 ms (SWRAST 50.6 ms: RT do palco + Blit). Init de Khar-Dûn, pior frame
+= 38 ms (stage.rt). Gate (1º frame do sonho) 27 ms; Fade 27 ms.
+
+Só-editor / swrast listados à parte (ficam): EditorLoop 129–153 ms (show/load), Mono.JIT 61 ms, static batching do
+OnProcessScene 10 ms no frame de ativação (no player vem pronto do build), Blit da nebulosa 65–71 ms (a nebulosa é o
+próprio loading aqui, porque não há MP4 em StreamingAssets/Videos/Loading).
+
+O que mudou:
+1. Passo de ~50 ms do startup = bake por pixel do minimapa (`KharDunHudMinimap.BakeBase`). Agora `RebakeSliced`
+   ≤ 4 ms/frame (teste: bake em pedaços == bake inteiro). Party: UI montada um painel por frame. Palco: RT MSAA num
+   frame próprio.
+2. Nada de unload síncrono sob o vídeo: o `Resources.UnloadUnusedAssets` da troca aditiva roda depois que o loading
+   fechou e o fade terminou (se outra transição vier antes, roda no começo dela, antes do overlay). O GC gerenciado já
+   é incremental (`gcIncremental: 1`); o GC de assets (`GC.MarkDependencies`) não tem modo incremental, por isso foi
+   adiado. As texturas do cursor são pedidas de forma assíncrona e mantidas vivas (o `Resources.Load` síncrono no meio
+   do loading esperava a fila: 18–20 ms).
+3. Com o overlay opaco, nada do mundo é desenhado: as câmeras da cena que sai são desligadas, os Canvas raiz dela são
+   desativados e os Canvas raiz da cena que entra são desligados conforme ela os cria. Tudo volta um por frame, ainda
+   sob o overlay, antes do fade. Com vídeo, a nebulosa fica no quadro pré-renderizado no Show e só anima quando ela é o
+   loading.
+4. O 1º render da StageCamera só acontece depois que o overlay fecha.
+
+A volta 1 (fria) ainda tem frames grandes de 1ª execução (UITK/fonte/JIT no HUD, 1º render). Parte deles o
+classificador ainda chama de JOGO, porque os marcadores do editor não aparecem na hierarquia sem deep profile. A meta
+é a volta 2. Os números de player com GPU real são validados na integração, no PC do Mayke.
