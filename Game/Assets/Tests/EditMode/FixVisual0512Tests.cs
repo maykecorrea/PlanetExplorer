@@ -178,6 +178,118 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        /// <summary>Quanto o ponto está "dentro" da zona bloqueada da máscara (distância ao ponto caminhável mais próximo).
+        /// A máscara é erodida 0,35 m: profundidade d ⇒ a geometria sólida real está a ≈ 0,35 − d do ponto.</summary>
+        private static float DepthInsideBlocked(MotherShipDeckNavBounds nav, Vector3 q)
+        {
+            Func<float, float, bool> w = (x, z) => nav.IsWorldPointWalkable(x, z, out _, MotherShipNavigationRules.DefaultAgentRadius);
+            if (w(q.x, q.z)) return 0f;
+            for (int ring = 1; ring <= 20; ring++)
+            {
+                float r = ring * 0.03f;
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 24f;
+                    if (w(q.x + Mathf.Cos(a) * r, q.z + Mathf.Sin(a) * r)) return r;
+                }
+            }
+            return 0.6f;
+        }
+
+        [Test]
+        public void MotherShipPet_Deck3CaptainDoorCorridor_BodyNeverClipsWalls_MovesSmoothly()
+        {
+            // Hero percorre o corredor rente à fileira de portas das cabines (Captain's Quarters em local x=-3.8, z=3.0),
+            // para, volta e faz curvas. O corpo inteiro do pet (focinho/rabo) nunca pode estar a menos de ~5 cm da
+            // geometria sólida, nunca pode ter teleporte, giro brusco nem sobrepor o herói.
+            var nav = MotherShipInteriorGridData.GetNavBounds(MotherShipDeckLevel.Level3_CrewQuarters);
+            var hostGo = new GameObject("TestPetHost3");
+            var heroGo = new GameObject("TestPetHero3");
+            try
+            {
+                var session = new GameSession(7771);
+                EquipPastor(session);
+                var pets = hostGo.AddComponent<PetCompanionController>();
+                pets.EnsureRoot(hostGo.transform);
+                pets.WalkableConstraint = p => nav.IsWorldPointWalkable(p.x, p.z, out _, MotherShipNavigationRules.DefaultAgentRadius);
+                float half = PetCompanionController.FootprintHalfLength(PetCompanionController.Roster[0]);
+
+                // waypoints locais (x,z): encosta nas portas, anda ao longo delas, volta e atravessa o corredor
+                var way = new[] { new Vector2(-3.4f, 6.5f), new Vector2(-3.4f, 3.0f), new Vector2(-3.4f, -1.5f), new Vector2(-3.4f, 3.0f), new Vector2(-1.0f, 3.0f), new Vector2(-3.4f, 3.0f), new Vector2(-3.4f, 6.5f) };
+                float px = way[0].x + nav.OffsetX, pz = way[0].y;
+                Assert.IsTrue(MotherShipNavigationRules.ResolveClickDestinationWalkable(nav, px, pz, MotherShipNavigationRules.DefaultAgentRadius, out px, out pz, out _));
+                heroGo.transform.position = new Vector3(px, 0.2f, pz);
+                const float dt = 1f / 30f;
+                pets.UpdateLiveForActor(session, heroGo.transform, _ => 0.2f, dt, visible: true);
+                pets.NotifyHeroTeleported();
+
+                int wi = 1, bad = 0, frames = 0, overlapHero = 0, farAtStop = 0; float worstFar = 0f; float maxStep = 0f, maxYawRate = 0f, maxDepth = 0f; string firstBad = null;
+                Vector3 prev = Vector3.zero; float prevYaw = 0f; bool havePrev = false; int stopFrames = 0;
+                for (int i = 0; i < 2600 && wi < way.Length; i++)
+                {
+                    Vector2 goal = way[wi];
+                    Vector2 cur = new Vector2(px - nav.OffsetX, pz);
+                    Vector2 to = goal - cur;
+                    if (to.magnitude < 0.12f)
+                    {
+                        if (stopFrames == 44) { float dd = Vector2.Distance(new Vector2(prev.x, prev.z), new Vector2(px, pz)); worstFar = Mathf.Max(worstFar, dd); if (dd > 4.5f) farAtStop++; }
+                        if (stopFrames++ < 45) goto Tick;   // para ~1,5 s (como ao usar [F])
+                        stopFrames = 0; wi++; continue;
+                    }
+                    Vector2 step = to.normalized * 4.2f * dt;
+                    if (MotherShipNavigationRules.ComputeSmartSlideStep(nav, px, pz, step.x, step.y, MotherShipNavigationRules.DefaultAgentRadius, out float nx, out float nz, out _))
+                    {
+                        var fwd = new Vector3(nx - px, 0f, nz - pz); px = nx; pz = nz;
+                        heroGo.transform.position = new Vector3(px, 0.2f, pz);
+                        if (fwd.sqrMagnitude > 1e-8f) heroGo.transform.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+                    }
+                Tick:
+                    pets.UpdateLiveForActor(session, heroGo.transform, _ => 0.2f, dt, visible: true);
+                    var po = pets.ActivePetObject.transform; var pp = po.position; float yaw = po.eulerAngles.y;
+                    frames++;
+                    float r = yaw * Mathf.Deg2Rad; var f = new Vector3(Mathf.Sin(r), 0f, Mathf.Cos(r)) * half;
+                    float depth = Mathf.Max(DepthInsideBlocked(nav, pp), Mathf.Max(DepthInsideBlocked(nav, pp + f), DepthInsideBlocked(nav, pp - f)));
+                    maxDepth = Mathf.Max(maxDepth, depth);
+                    if (depth > 0.30f) { bad++; firstBad ??= $"frame {i} pet=({pp.x - nav.OffsetX:0.00},{pp.z:0.00}) yaw={yaw:0} depth={depth:0.00}"; }
+                    if (Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(px, pz)) < 0.45f) overlapHero++;
+                    if (havePrev)
+                    {
+                        maxStep = Mathf.Max(maxStep, Vector3.Distance(pp, prev));
+                        if (i > 5) maxYawRate = Mathf.Max(maxYawRate, Mathf.Abs(Mathf.DeltaAngle(prevYaw, yaw)) / dt);
+                    }
+                    prev = pp; prevYaw = yaw; havePrev = true;
+                }
+                Assert.Greater(frames, 300);
+                Assert.AreEqual(0, bad, $"Corpo do pet dentro de parede/porta em {bad}/{frames} quadros (prof. máx {maxDepth:0.00} m). Primeiro: {firstBad}");
+                Assert.AreEqual(0, farAtStop, $"Pet ficou travado/longe do herói ao parar (pior {worstFar:0.0} m).");
+                Assert.AreEqual(0, overlapHero, "Pet sobrepôs o herói.");
+                Assert.Less(maxStep, 9.5f * dt + 0.05f, "Pet teleportou/deslizou rápido demais num quadro.");
+                Assert.Less(maxYawRate, 720f, "Giro do pet brusco demais (>720°/s).");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(heroGo);
+                UnityEngine.Object.DestroyImmediate(hostGo);
+            }
+        }
+
+        [Test]
+        public void PetCompanion_PickSteerDirection_GoesAroundObstacleInsteadOfStopping()
+        {
+            // Bloco sólido à frente (x∈[-0.5,0.5], z∈[1,2]); quer ir para +Z — deve desviar para um dos lados, nunca entrar.
+            Func<Vector3, float, bool> body = (p, yaw) => !(p.x > -0.5f && p.x < 0.5f && p.z > 1f && p.z < 2f);
+            float bias = 0f;
+            var d = PetCompanionController.PickSteerDirection(body, new Vector3(0f, 0f, 0.3f), Vector3.forward, 1.2f, ref bias, out float off);
+            Assert.Greater(d.magnitude, 0.9f);
+            Assert.Greater(Mathf.Abs(off), 20f, "Devia desviar do bloco.");
+            Assert.AreNotEqual(0f, bias);
+            var free = PetCompanionController.PickSteerDirection(body, new Vector3(3f, 0f, 0f), Vector3.forward, 1.2f, ref bias, out float off2);
+            Assert.AreEqual(0f, off2);
+            Assert.AreEqual(Vector3.forward, free);
+            var boxed = PetCompanionController.PickSteerDirection((p, y) => false, Vector3.zero, Vector3.forward, 1f, ref bias, out _);
+            Assert.AreEqual(Vector3.zero, boxed);
+        }
+
         [Test]
         public void PetCompanion_WithoutConstraint_StillWalksIntoWall_ProvingTheConstraintIsWhatFixesIt()
         {

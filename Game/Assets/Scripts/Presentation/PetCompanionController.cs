@@ -112,6 +112,10 @@ namespace PlanetDiscover.Presentation
             public Vector3 Velocity;
             public float Yaw;
             public float PrevYaw;
+            public float YawVel;          // velocidade angular suavizada (SmoothDampAngle)
+            public float SteerBias;       // +1/-1: lado preferido ao contornar obstáculos (histerese)
+            public float LateralSign = 1f; // lado de formação atual (+1 = definição, -1 = espelhado quando a parede bloqueia)
+            public float LateralCooldown;
             public float SmoothedGroundY;
             public bool HasGroundY;
             public float Bank;
@@ -205,6 +209,73 @@ namespace PlanetDiscover.Presentation
             }
             adjustedVelocityMask = new Vector3(0f, 1f, 0f);
             return from;
+        }
+
+        // ------------------------------------------------------------------------------------------------------
+        // Pegada física do pet (corpo comprido) — a máscara de caminhada já é erodida pelo raio do HERÓI (0,35 m), então o
+        // centro do pet nunca encosta, mas focinho/rabo de um cão de 1,3 m atravessavam a parede/porta de cabine.
+        // ------------------------------------------------------------------------------------------------------
+        public const float FootprintTrim = 0.30f;
+
+        /// <summary>Meio comprimento do corpo (m) usado para testar focinho e rabo.</summary>
+        public static float FootprintHalfLength(PetDefinition d)
+        {
+            if (d == null) return 0f;
+            switch (d.Kind)
+            {
+                case PetMotionKind.QuadrupedAnimated: return d.TargetHeight * 0.78f + 0.06f;
+                case PetMotionKind.WheeledRover: return 0.42f;
+                default: return 0f; // nave-abelha paira alto
+            }
+        }
+
+        /// <summary>Centro + pontos de focinho/rabo (deslocados por meioComprimento − 0,30 m, pois a máscara já tem 0,35 m de folga).</summary>
+        public static bool FootprintWalkable(Func<Vector3, bool> walkable, Vector3 p, float yawDeg, float halfLen)
+        {
+            if (walkable == null) return true;
+            if (!walkable(p)) return false;
+            float off = halfLen - FootprintTrim;
+            if (off <= 0.02f) return true;
+            float r = yawDeg * Mathf.Deg2Rad;
+            Vector3 f = new Vector3(Mathf.Sin(r), 0f, Mathf.Cos(r)) * off;
+            return walkable(p + f) && walkable(p - f);
+        }
+
+        private static readonly float[] SteerOffsetsDeg = { 0f, 25f, 50f, 80f, 110f, 140f };
+
+        /// <summary>
+        /// Escolhe a direção de marcha: a desejada se o caminho à frente (lookAhead) está livre para o corpo todo; senão
+        /// o menor desvio livre (±25°…±140°) com histerese de lado — o pet contorna o obstáculo em vez de empurrá-lo e
+        /// deslizar. Devolve Zero (parar) se nada está livre. <paramref name="offsetDeg"/> = desvio escolhido.
+        /// </summary>
+        public static Vector3 PickSteerDirection(Func<Vector3, float, bool> bodyWalkable, Vector3 pos, Vector3 desiredDir,
+                                                 float lookAhead, ref float sideBias, out float offsetDeg)
+        {
+            offsetDeg = 0f;
+            desiredDir.y = 0f;
+            if (desiredDir.sqrMagnitude < 1e-8f) return Vector3.zero;
+            desiredDir.Normalize();
+            if (bodyWalkable == null) return desiredDir;
+            float baseYaw = Mathf.Atan2(desiredDir.x, desiredDir.z) * Mathf.Rad2Deg;
+            for (int i = 0; i < SteerOffsetsDeg.Length; i++)
+            {
+                float mag = SteerOffsetsDeg[i];
+                for (int sgn = 0; sgn < (mag < 0.5f ? 1 : 2); sgn++)
+                {
+                    float sign = mag < 0.5f ? 0f : (sgn == 0 ? (sideBias >= 0f ? 1f : -1f) : (sideBias >= 0f ? -1f : 1f));
+                    float yaw = baseYaw + sign * mag;
+                    float r = yaw * Mathf.Deg2Rad;
+                    Vector3 d = new Vector3(Mathf.Sin(r), 0f, Mathf.Cos(r));
+                    bool clear = true;
+                    for (int k = 1; k <= 4 && clear; k++)
+                        clear = bodyWalkable(pos + d * (lookAhead * k * 0.25f), yaw);
+                    if (!clear) continue;
+                    if (sign != 0f) sideBias = sign;
+                    offsetDeg = sign * mag;
+                    return d;
+                }
+            }
+            return Vector3.zero;
         }
 
         public int PetCount => _pets.Count;
@@ -446,11 +517,21 @@ namespace PlanetDiscover.Presentation
             _lastHeroPos = heroPos;
         }
 
+        /// <summary>ResolveWalkablePoint com a pegada do corpo (focinho/rabo) na direção <paramref name="yawDeg"/>.</summary>
+        private Vector3 ResolveBodyPoint(PetInstance pet, Vector3 heroPos, Vector3 desired, float yawDeg)
+        {
+            var w = WalkableConstraint;
+            if (w == null) return desired;
+            float half = FootprintHalfLength(pet.Def);
+            Func<Vector3, bool> body = q => FootprintWalkable(w, q, yawDeg, half);
+            return ResolveWalkablePoint(body, new Vector3(heroPos.x, 0f, heroPos.z), desired);
+        }
+
         private void PlaceBehindHero(PetInstance pet, Vector3 heroPos, Vector3 heroFwd, Func<Vector3, float> sampleGroundY)
         {
             Vector3 right = Vector3.Cross(Vector3.up, heroFwd).normalized;
             Vector3 p = heroPos - heroFwd * pet.Def.TrailDistance + right * pet.Def.LateralOffset;
-            if (WalkableConstraint != null) p = ResolveWalkablePoint(WalkableConstraint, heroPos, p);
+            if (WalkableConstraint != null) p = ResolveBodyPoint(pet, heroPos, p, Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg);
             pet.Position = new Vector3(p.x, 0f, p.z);
             pet.Velocity = Vector3.zero;
             pet.Yaw = pet.PrevYaw = Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg;
@@ -468,7 +549,7 @@ namespace PlanetDiscover.Presentation
             Vector3 right = Vector3.Cross(Vector3.up, heroFwd).normalized;
             float spawnDist = pet.Def.TrailDistance + EquipRunInExtraDistance;
             Vector3 p = heroPos - heroFwd * spawnDist + right * pet.Def.LateralOffset;
-            if (WalkableConstraint != null) p = ResolveWalkablePoint(WalkableConstraint, heroPos, p);
+            if (WalkableConstraint != null) p = ResolveBodyPoint(pet, heroPos, p, Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg);
             pet.Position = new Vector3(p.x, 0f, p.z);
             float runSpeed = Mathf.Min(pet.Def.MaxSpeed, Mathf.Max(pet.Def.RunThreshold + 2.0f, 5.5f));
             pet.Velocity = heroFwd * runSpeed;
@@ -502,13 +583,26 @@ namespace PlanetDiscover.Presentation
             Vector3 target = trailPoint + lateral * (def.LateralOffset + sway);
             target.y = 0f;
             var walkable = WalkableConstraint;
+            float halfLen = FootprintHalfLength(def);
+            Vector3 heroFlat = new Vector3(heroPos.x, 0f, heroPos.z);
             if (walkable != null)
             {
-                // O alvo de formação não pode ficar dentro de parede/obstáculo: recua do desvio lateral até o limite caminhável.
-                target = ResolveWalkablePoint(walkable, new Vector3(heroPos.x, 0f, heroPos.z), target);
+                float tYaw = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+                Func<Vector3, bool> bodyT = q => FootprintWalkable(walkable, q, tYaw, halfLen);
+                // Lado de formação: se a parede bloqueia o lado preferido, espelha (com histerese) em vez de colar na parede.
+                pet.LateralCooldown = Mathf.Max(0f, pet.LateralCooldown - dt);
+                Vector3 baseTarget = trailPoint + lateral * (def.LateralOffset * pet.LateralSign + sway);
+                baseTarget.y = 0f;
+                if (!bodyT(baseTarget) && pet.LateralCooldown <= 0f && Mathf.Abs(def.LateralOffset) > 0.05f)
+                {
+                    Vector3 mirrored = trailPoint + lateral * (-def.LateralOffset * pet.LateralSign + sway);
+                    mirrored.y = 0f;
+                    if (bodyT(mirrored)) { pet.LateralSign = -pet.LateralSign; pet.LateralCooldown = 1.2f; baseTarget = mirrored; }
+                }
+                target = ResolveWalkablePoint(bodyT, heroFlat, baseTarget);
                 // Se o pet já foi parar fora da área (troca de andar, spawn), traz de volta antes de andar.
                 if (!walkable(pet.Position))
-                    pet.Position = ResolveWalkablePoint(walkable, new Vector3(heroPos.x, 0f, heroPos.z), pet.Position);
+                    pet.Position = ResolveWalkablePoint(walkable, heroFlat, pet.Position);
             }
 
             if (dt <= 0f)
@@ -534,9 +628,11 @@ namespace PlanetDiscover.Presentation
             if (def.Kind != PetMotionKind.HoverShip)
             {
                 Vector3 push = Vector3.zero;
-                Vector3 fromHero = pet.Position - new Vector3(heroPos.x, 0f, heroPos.z);
+                // Nunca sobrepõe o herói: folga = raio do herói + metade do corpo do pet (empurra suave, não teleporta).
+                float heroClear = 0.55f + halfLen * 0.7f;
+                Vector3 fromHero = pet.Position - heroFlat;
                 float dh = fromHero.magnitude;
-                if (dh < 0.9f && dh > 1e-4f) push += fromHero / dh * (0.9f - dh) * 4.0f;
+                if (dh < heroClear && dh > 1e-4f) push += fromHero / dh * (heroClear - dh) * 4.0f;
                 for (int j = 0; j < _pets.Count; j++)
                 {
                     if (j == index || _pets[j].Def.Kind == PetMotionKind.HoverShip) continue;
@@ -548,37 +644,71 @@ namespace PlanetDiscover.Presentation
                 desiredVel += push;
             }
 
-            float accel = desired < pet.Velocity.magnitude ? 14f : 20f;
+            // 2b. Contorna obstáculos (paredes, portas, móveis): escolhe um rumo livre para o corpo inteiro à frente,
+            // em vez de empurrar a parede e deslizar. Sem restrição (mundo aberto) = comportamento antigo.
+            if (walkable != null && desiredVel.sqrMagnitude > 1e-6f)
+            {
+                float curSpeed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+                float look = Mathf.Clamp(0.55f + curSpeed * 0.30f, 0.55f, 2.0f);
+                float wantMag = desiredVel.magnitude;
+                Func<Vector3, float, bool> bodyAt = (q, yaw) => FootprintWalkable(walkable, q, yaw, halfLen);
+                float bias = pet.SteerBias;
+                Vector3 dir = PickSteerDirection(bodyAt, pet.Position, desiredVel, look, ref bias, out float offDeg);
+                bool relaxed = false;
+                if (dir == Vector3.zero)
+                {
+                    // Corpo inteiro não cabe em nenhum rumo (corredor estreito, quina): nunca fica travado — segue devagar
+                    // com a restrição só do centro (a máscara já tem 0,35 m de folga) até o corpo voltar a caber.
+                    dir = PickSteerDirection((q, yaw) => walkable(q), pet.Position, desiredVel, look, ref bias, out offDeg);
+                    relaxed = dir != Vector3.zero;
+                }
+                pet.SteerBias = bias;
+                if (relaxed) wantMag *= 0.55f;
+                // Curva fechada = anda mais devagar (freia antes de contornar, acelera ao sair).
+                desiredVel = dir * (wantMag * Mathf.Lerp(1f, 0.5f, Mathf.Clamp01(Mathf.Abs(offDeg) / 140f)));
+            }
+
+            float accel = desiredVel.magnitude < pet.Velocity.magnitude ? 12f : 18f;
             pet.Velocity = Vector3.MoveTowards(pet.Velocity, desiredVel, accel * dt);
+            float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+
+            // 3. Rotação ANTES do passo (a pegada é testada na orientação real): vira suave para onde anda; parado, olha o herói.
+            pet.PrevYaw = pet.Yaw;
+            float newYaw = pet.Yaw;
+            if (speed > 0.25f)
+            {
+                float targetYaw = Mathf.Atan2(pet.Velocity.x, pet.Velocity.z) * Mathf.Rad2Deg;
+                newYaw = Mathf.SmoothDampAngle(pet.Yaw, targetYaw, ref pet.YawVel, 0.10f, 520f, dt);
+            }
+            else
+            {
+                Vector3 look = heroPos - pet.Position;
+                look.y = 0f;
+                float lookYaw = look.sqrMagnitude > 0.25f ? Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg : pet.Yaw;
+                newYaw = Mathf.SmoothDampAngle(pet.Yaw, lookYaw, ref pet.YawVel, 0.30f, 140f, dt);
+            }
+            // Girar no lugar encostado na parede não pode enfiar focinho/rabo nela: se a nova orientação não cabe, segura/atenua.
+            if (walkable != null && !FootprintWalkable(walkable, pet.Position, newYaw, halfLen))
+            {
+                float mid = Mathf.LerpAngle(pet.Yaw, newYaw, 0.5f);
+                if (FootprintWalkable(walkable, pet.Position, mid, halfLen)) newYaw = mid;
+                else { newYaw = pet.Yaw; pet.YawVel = 0f; }
+            }
+            pet.Yaw = newYaw;
+
             if (walkable != null)
             {
-                pet.Position = ConstrainPetStep(walkable, pet.Position, pet.Velocity * dt, out Vector3 velMask);
+                float stepYaw = pet.Yaw;
+                Func<Vector3, bool> bodyStep = q => FootprintWalkable(walkable, q, stepYaw, halfLen);
+                pet.Position = ConstrainPetStep(bodyStep, pet.Position, pet.Velocity * dt, out Vector3 velMask);
                 pet.Velocity = Vector3.Scale(pet.Velocity, velMask);
             }
             else
             {
                 pet.Position += pet.Velocity * dt;
             }
-            float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+            speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
             pet.DistanceTravelled += speed * dt;
-
-            // 3. Rotação: para onde anda; parado, vira devagar para olhar o herói
-            pet.PrevYaw = pet.Yaw;
-            if (speed > 0.25f)
-            {
-                float targetYaw = Mathf.Atan2(pet.Velocity.x, pet.Velocity.z) * Mathf.Rad2Deg;
-                pet.Yaw = Mathf.MoveTowardsAngle(pet.Yaw, targetYaw, 540f * dt);
-            }
-            else
-            {
-                Vector3 look = heroPos - pet.Position;
-                look.y = 0f;
-                if (look.sqrMagnitude > 0.25f)
-                {
-                    float lookYaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
-                    pet.Yaw = Mathf.MoveTowardsAngle(pet.Yaw, lookYaw, 120f * dt);
-                }
-            }
             float yawRate = Mathf.DeltaAngle(pet.PrevYaw, pet.Yaw) / dt;
 
             // 4. Altura do chão (suavizada para subir/descer degraus sem teleporte)

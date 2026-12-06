@@ -518,7 +518,10 @@ namespace PlanetDiscover.Presentation
         private float SamplePetGroundY(Vector3 worldPos)
         {
             float fallbackY = IsPointWalkableOnActiveDeck(worldPos, out float navY) ? navY : _currentFloorY;
-            return SampleShipGroundY(worldPos, fallbackY);
+            // Pet sempre "no chão": soleiras de porta / bases de móveis (raycast) não podem erguê-lo até 0,45 m
+            // (ele aparecia metade dentro do painel). Só acompanha rampas suaves do piso do deck.
+            float y = SampleShipGroundY(worldPos, fallbackY);
+            return Mathf.Clamp(y, fallbackY - 0.04f, fallbackY + 0.10f);
         }
 
         private void UpdatePetCompanion(float dt)
