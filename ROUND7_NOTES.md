@@ -51,3 +51,9 @@
 ## Regressão (r7_f1, 20:10 UTC-3)
 - 16 monstros do f1 + dragão + colosso: 90 linhas dentro da meta (≤0,1/≤0,3), nenhuma pior que o f1 do round 6.
 - MonsterStrideTable: chave do dragão 20262 → 20214 vértices (mesmo Walk, mesmo valor).
+
+## Regressão final (20:21 UTC-3)
+- Captura de locomoção completa (r7/final) = r7/full: 0 piores (lobo, stagger, legacy, caranguejo inalterados vs loco5).
+- EditMode: 1256 / 1231 / 25 falhas — mesmo conjunto do baseline; os 4 testes novos de skillchain passam.
+- LocomotionAndCombatTimingVerificationRunner: exit 0.
+- Sem build, sem push.
