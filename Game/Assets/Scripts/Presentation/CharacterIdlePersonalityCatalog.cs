@@ -514,7 +514,7 @@ namespace PlanetDiscover.Presentation
                 .HandTargets(
                     new UnityEngine.Vector3(0.3004f, 1.0072f, 0.0859f), new UnityEngine.Vector3(-0.1539f, -0.9241f, 0.3498f), new UnityEngine.Vector3(-0.9867f, 0.1622f, -0.0056f),
                     new UnityEngine.Vector3(-0.1005f, -0.5839f, 0.8056f),
-                    new UnityEngine.Vector3(-0.2534f, 0.9729f, 0.1419f), new UnityEngine.Vector3(-0.0000f, -0.9578f, 0.2873f), new UnityEngine.Vector3(1.0000f, 0.0000f, 0.0000f))
+                    new UnityEngine.Vector3(-0.2534f, 1.0134f, 0.1621f), new UnityEngine.Vector3(-0.0000f, -0.9578f, 0.2873f), new UnityEngine.Vector3(1.0000f, 0.0000f, -0.0000f))
                 .GripRotation(-0.00000f, 0.00000f, -0.16338f, 0.98656f);
             Add("cavaleiro_vazio", UnarmedIdle, 0.68f, 0.4f, "Cavaleiro do Vazio (A Morte): ereto e ameaçador, espada cravada, as duas mãos no pomo, respiração pesada").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.BreathPeriod = 4.6f; c.BreathAmount = 1.6f; c.SwayAmount = 0.01f; })
