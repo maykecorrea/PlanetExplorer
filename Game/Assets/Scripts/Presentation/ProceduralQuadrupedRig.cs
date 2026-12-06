@@ -57,6 +57,7 @@ namespace PlanetDiscover.Presentation
         private readonly float[] _ankleH = new float[LegCount];
         private Animation _clipPlayer;
         public bool IsSkeletal => _real;
+        public const float SkeletalRunCrouchFrac = 0.22f;
         private readonly Quaternion[] _footRestRel = new Quaternion[LegCount];
         private Vector3 _pelvisSet = new Vector3(float.NaN, 0f, 0f); private float _pelvisCrouch;
         public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
@@ -317,7 +318,10 @@ namespace PlanetDiscover.Presentation
 
             // abaixa o corpo em movimento (pernas com folga para alcançar à frente/atrás sem esticar)
             float move01 = Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 2f);
-            _crouch = Mathf.MoveTowards(_crouch, QuadrupedFootPlanner.CrouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
+            // rig do Blender: pernas quase esticadas na pose de bind (alcance horizontal ~0,35 da perna) — abaixa mais o corpo
+            // na corrida para a passada caber no alcance sem o pé ser arrastado
+            float crouchFrac = _real ? Mathf.Max(QuadrupedFootPlanner.CrouchFrac, SkeletalRunCrouchFrac * Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 3.5f)) : QuadrupedFootPlanner.CrouchFrac;
+            _crouch = Mathf.MoveTowards(_crouch, crouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
             if (_real)
             {
                 // abaixa a pelve só quando um clip reescreve a pose a cada quadro (senão acumularia)
