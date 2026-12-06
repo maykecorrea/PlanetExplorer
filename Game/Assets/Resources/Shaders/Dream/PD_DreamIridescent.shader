@@ -53,9 +53,11 @@ Shader "PlanetDiscover/Dream/Iridescent"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _LIGHT_LAYERS
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            half4 _DreamBounce; // global (paleta): cor de rebote nas faces viradas para baixo
 
             struct A { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V { float4 positionCS : SV_POSITION; float3 posWS : TEXCOORD0; float3 nWS : TEXCOORD1; half4 color : COLOR; float fog : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -108,16 +110,18 @@ Shader "PlanetDiscover/Dream/Iridescent"
                 grad /= e;
                 float3 n = normalize(n0 - (grad - dot(grad, n0) * n0) * _Bump * 0.6);
 
-                // rachaduras triplanares
+                // rachaduras triplanares: domínio torcido (nada de grade hexagonal), finas e só em manchas
                 float3 bw = pow(abs(n0), 4.0); bw /= (bw.x + bw.y + bw.z + 1e-4);
-                float cs = 1.3;
-                float c = crack2(P.zy * cs) * bw.x + crack2(P.xz * cs + 3.1) * bw.y + crack2(P.xy * cs + 7.7) * bw.z;
-                float crackM = smoothstep(0.09, 0.0, c) * _Crack;
+                float cs = 0.9;
+                float3 Pw = P + (float3(fbm3(P * 0.7), fbm3(P * 0.7 + 4.3), fbm3(P * 0.7 + 8.1)) - 0.5) * 1.6;
+                float c = crack2(Pw.zy * cs) * bw.x + crack2(Pw.xz * cs + 3.1) * bw.y + crack2(Pw.xy * cs + 7.7) * bw.z;
+                float patch = smoothstep(0.42, 0.68, fbm3(P * 0.35 + 2.0));
+                float crackM = smoothstep(0.045, 0.0, c) * patch * _Crack;
 
                 float vmax = max(i.color.r, max(i.color.g, i.color.b));
                 float ao = lerp(1.0, saturate(vmax * 1.05), _Cavity);   // oclusão assada (brilho da cor de vértice)
                 float3 vtint = i.color.rgb / max(1e-3, vmax);            // matiz da cor de vértice (procedurais)
-                float edgeM = smoothstep(0.25, 0.9, 1.0 - i.color.a);
+                float edgeM = smoothstep(0.45, 0.95, 1.0 - i.color.a);
 
                 float hN = saturate((i.posWS.y - _HeightRange.x) / max(0.01, _HeightRange.y - _HeightRange.x));
                 float topMask = saturate(n0.y * 1.6 - 0.35);
@@ -138,6 +142,7 @@ Shader "PlanetDiscover/Dream/Iridescent"
                 float rough = saturate(_Smoothness * (0.55 + 0.6 * grain) * (1.0 - crackM));
                 float spec = pow(saturate(dot(n, hv)), exp2(9.0 * rough + 2.0)) * rough * ndl * ml.shadowAttenuation * ao;
                 float3 ambient = SampleSH(n) * albedo * (ao * ao) * (1.0 - crackM * 0.5);
+                ambient += albedo * _DreamBounce.rgb * saturate(-n.y * 0.8 + 0.25) * ao; // rebote da névoa: undersides em meio-tom, não buraco preto
 
                 float3 addL = 0;
                 #if defined(_ADDITIONAL_LIGHTS)
@@ -148,6 +153,9 @@ Shader "PlanetDiscover/Dream/Iridescent"
                 uint cnt = GetAdditionalLightsCount();
                 LIGHT_LOOP_BEGIN(cnt)
                     Light l = GetAdditionalLight(lightIndex, i.posWS);
+                    #ifdef _LIGHT_LAYERS
+                    if (IsMatchingLightLayer(l.layerMask, GetMeshRenderingLayer()))
+                    #endif
                     addL += albedo * l.color * saturate(dot(n, l.direction) * 0.8 + 0.2) * l.distanceAttenuation;
                 LIGHT_LOOP_END
                 #endif
@@ -161,10 +169,11 @@ Shader "PlanetDiscover/Dream/Iridescent"
                 float vein = smoothstep(0.03, 0.0, abs(vn - 0.5));
                 float veinMask = saturate((1.0 - ao) * 2.2 + crackM * 1.2 + 0.12);
                 float breath = 0.6 + 0.4 * sin(t * lerp(0.9, 2.2, _Nightmare) + i.posWS.x * 0.05 + i.posWS.z * 0.04);
-                float3 veinE = _VeinColor.rgb * vein * veinMask * _VeinAmount * breath + _VeinColor.rgb * crackM * _VeinAmount * 0.18 * breath;
+                float3 veinE = _VeinColor.rgb * vein * veinMask * _VeinAmount * breath + _VeinColor.rgb * crackM * _VeinAmount * 0.06 * breath;
 
                 // rim fino: arestas convexas (cor de vértice) + fresnel estreito
-                float3 rimE = _EdgeColor.rgb * (edgeM * _EdgeGlow * 0.55 * (0.6 + 0.4 * fres) + pow(1.0 - ndv, 5.0) * _FresnelRim);
+                // aresta acende mais na silhueta (fresnel) — detalhe pequeno de frente não vira bloco brilhante
+                float3 rimE = _EdgeColor.rgb * (edgeM * _EdgeGlow * 0.32 * (0.2 + 0.8 * pow(1.0 - ndv, 2.0)) + pow(1.0 - ndv, 5.0) * _FresnelRim);
 
                 float3 col = diffuse + ambient + addL + spec * ml.color + irid + veinE + rimE;
                 col = MixFog(col, i.fog);

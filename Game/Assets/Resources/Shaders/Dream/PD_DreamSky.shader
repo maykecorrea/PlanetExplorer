@@ -83,16 +83,17 @@ Shader "PlanetDiscover/Dream/Sky"
                 float3 moonCol = _MoonColor.rgb;
                 float iris = smoothstep(0.055, 0.05, ang) * (0.6 + 0.4 * n3(d * 90.0 + t * 0.05));
                 float pupil = smoothstep(0.022, 0.018, ang * (1.0 + 0.3 * sin(t * 0.3)));
-                float3 m = moonCol * (0.75 + 0.25 * n3(d * 40.0));
+                float limb = sqrt(saturate(1.0 - (ang / 0.112) * (ang / 0.112)));
+                float3 m = moonCol * (0.5 + 0.5 * n3(d * 40.0) * n3(d * 13.0 + 2.0) * 1.6) * (0.4 + 0.6 * limb);
                 m = lerp(m, _IrisColor.rgb, iris);
                 m = lerp(m, float3(0.01, 0.0, 0.02), pupil);
-                col = lerp(col, m * 1.5, moon);
-                col += moonCol * exp(-ang * 9.0) * 0.4;
+                col = lerp(col, m * 0.95, moon);
+                col += moonCol * exp(-ang * 12.0) * 0.25;
                 // raios suaves saindo da lua (god rays do céu)
                 float3 ux = normalize(cross(float3(0, 1, 0), md)); float3 uy = cross(md, ux);
                 float rayA = atan2(dot(d, uy), dot(d, ux));
                 float rays = pow(saturate(0.5 + 0.5 * sin(rayA * 9.0 + n3(float3(rayA * 3.0, t * 0.05, 0)) * 3.0)), 6.0);
-                col += moonCol * rays * exp(-ang * 3.2) * 0.22 * step(0.0, cosm) * (1.0 - moon);
+                col += moonCol * rays * exp(-ang * 3.5) * 0.14 * step(0.0, cosm) * (1.0 - moon);
                 // anel inclinado ao redor da lua
                 float3 up = normalize(float3(0.2, 1.0, -0.3));
                 float3 rx = normalize(cross(up, md)); float3 ry = cross(md, rx);

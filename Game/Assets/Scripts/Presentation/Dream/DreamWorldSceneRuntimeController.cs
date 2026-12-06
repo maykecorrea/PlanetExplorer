@@ -263,8 +263,12 @@ namespace PlanetDiscover.Presentation.Dream
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = p.AmbSky; RenderSettings.ambientEquatorColor = p.AmbEquator; RenderSettings.ambientGroundColor = p.AmbGround;
             RenderSettings.ambientIntensity = 1f;
-            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
-            RenderSettings.reflectionIntensity = 0.6f;
+            // reflexo: cubemap gradiente da paleta (o céu procedural é quase preto -> metais/couro dos atores viravam buracos)
+            if (_envCube == null) _envCube = MakeEnvCube(p);
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = _envCube;
+            RenderSettings.reflectionIntensity = 1f;
+            Shader.SetGlobalColor("_DreamBounce", p.FogMid * 0.55f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = p.Fog; RenderSettings.fogDensity = p.FogDensity;
             foreach (var l in World.Lights)
@@ -276,6 +280,52 @@ namespace PlanetDiscover.Presentation.Dream
             DynamicGI.UpdateEnvironment();
         }
 
+        private Cubemap _envCube;
+
+        /// <summary>Cubemap 16² HDR em gradiente (céu ambiente -> névoa do horizonte com o acento do rim -> chão), gerado na CPU (~0,2 ms).</summary>
+        public static Cubemap MakeEnvCube(DreamPalette p)
+        {
+            const int N = 16;
+            var cube = new Cubemap(N, TextureFormat.RGBAHalf, true) { name = "DreamEnvCube", hideFlags = HideFlags.DontSave };
+            var px = new Color[N * N];
+            Color top = p.AmbSky * 2.2f + p.FogHigh * 0.5f, hor = p.FogMid * 1.6f + p.Rim * 0.12f, bot = p.AmbGround * 1.5f + p.FogLow * 0.4f;
+            for (int f = 0; f < 6; f++)
+            {
+                for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
+                    Vector3 d;
+                    switch ((CubemapFace)f)
+                    {
+                        case CubemapFace.PositiveX: d = new Vector3(1, -v, -u); break;
+                        case CubemapFace.NegativeX: d = new Vector3(-1, -v, u); break;
+                        case CubemapFace.PositiveY: d = new Vector3(u, 1, v); break;
+                        case CubemapFace.NegativeY: d = new Vector3(u, -1, -v); break;
+                        case CubemapFace.PositiveZ: d = new Vector3(u, -v, 1); break;
+                        default: d = new Vector3(-u, -v, -1); break;
+                    }
+                    float h = d.normalized.y;
+                    px[y * N + x] = h >= 0f ? Color.Lerp(hor, top, Mathf.Pow(h, 0.6f)) : Color.Lerp(hor, bot, Mathf.Pow(-h, 0.5f));
+                }
+                cube.SetPixels(px, (CubemapFace)f);
+            }
+            cube.Apply(true, false);
+            return cube;
+        }
+
+        /// <summary>Camada de luz exclusiva dos atores: rim/fill só acendem herói, Koor e pet (o mundo não ganha "holofote").</summary>
+        public const int ActorLightLayer = 5;
+        private const uint ActorLayerBit = 1u << ActorLightLayer;
+        private Transform _petRoot; private float _petMaskT;
+
+        public static void MarkActorRenderers(Transform t)
+        {
+            if (t == null) return;
+            foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+                if ((r.renderingLayerMask & ActorLayerBit) == 0) r.renderingLayerMask |= ActorLayerBit;
+        }
+
         // ------------------------------------------------------------------ luz dos atores (rim + preenchimento)
         private void CreateActorLights()
         {
@@ -285,6 +335,9 @@ namespace PlanetDiscover.Presentation.Dream
                 var go = new GameObject(n); go.transform.SetParent(transform, false);
                 var l = go.AddComponent<Light>(); l.type = LightType.Point; l.color = c; l.intensity = intensity; l.range = range;
                 l.shadows = LightShadows.None; l.renderMode = LightRenderMode.ForcePixel;
+                l.renderingLayerMask = (int)ActorLayerBit;
+                var ad = go.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>() ?? go.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
+                ad.renderingLayers = ActorLayerBit;
                 return l;
             }
             _rimLight = Make("DreamHeroRim", p.Rim, p.RimIntensity, 7.5f);
@@ -304,6 +357,12 @@ namespace PlanetDiscover.Presentation.Dream
                 var right = Vector3.Cross(Vector3.up, fwd);
                 if (_rimLight != null) _rimLight.transform.position = chest + fwd * 2.2f + right * 0.9f + Vector3.up * 1.1f;
                 if (_fillLight != null) _fillLight.transform.position = chest - fwd * 2.6f - right * 1.6f + Vector3.up * 0.4f;
+            }
+            if (World != null && World.Root != null && (snapDust || Time.unscaledTime > _petMaskT))
+            {
+                _petMaskT = Time.unscaledTime + 0.5f;
+                if (_petRoot == null) _petRoot = World.Root.Find("PetCompanionsRoot");
+                MarkActorRenderers(_petRoot);
             }
             if (World != null)
             {
@@ -415,6 +474,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             foreach (var c in t.GetComponentsInChildren<Collider>(true)) DreamWorldBuilder.Kill(c);
             foreach (var tr in t.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = IgnoreRaycastLayer;
+            MarkActorRenderers(t);
         }
 
         // ------------------------------------------------------------------ física simples
