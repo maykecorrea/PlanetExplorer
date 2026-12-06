@@ -61,3 +61,8 @@ O relógio quântico lia como "tempo parado" = Stop. Revisadas as 34 artes (29 d
 5. Efeito de jogo no herói: Slow = recarga do básico e velocidade de movimento 0,5x; Stop/Petrify/Stun/Sleep/Immobilize = 0x de movimento; Silence/Disable já bloqueavam skills.
 
 **DoT no herói/parceiro** (`MapStatusRules.TickParty` + `TickPartyStatus`): Burn 2,5 % e Poison 3,5 % do HP máx a cada 2 s (mín. 1), reduzido pela resistência, nunca abaixo de 1 HP (só golpe de monstro nocauteia). Número de dano com `DamagePopupKind.Fire` (laranja) / `Poison` (verde); passa a usar a paleta de elemento que a branch de cores de dano definir. Inimigos seguem com o tick de 4 s em % (12,5 % com tetos de General/Boss) inalterado. Um Burn de 6 s tira ~7 % do HP máx; Poison de 8 s, ~14 %.
+
+## Validação (Unity 6000.3.28f1, batchmode, sem player)
+- Compilação limpa; shader `PD_StatusHeadIcon` importa sem erro e renderiza sem rosa no URP.
+- EditMode completo: 1247 testes, 26 falhas = as 25 conhecidas + `GemSocketRulesTests.ServerCatalogJson_MatchesUnityCatalog` (ambiente: o overlay de validação não tem a pasta `Server/`). Todos os testes `StatusHeadIcon*` e `WorldPartyStatus*` passam.
+- Captura offscreen: `Assets/Scripts/Editor/StatusHeadIconCapture.cs` (`-executeMethod PlanetDiscover.Editor.StatusHeadIconCapture.CaptureBatch`), saída em `/var/tmp/debuff_caps/shots/` (5 debuffs, 3 misturados com stack, 4 de perto, de longe, por trás, Stop×Haste). Ícones de 52 px, aro por elemento legível, selo de stack visível, sempre à frente do modelo (ZTest Always), inclusive vendo por trás.
