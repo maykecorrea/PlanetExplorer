@@ -155,8 +155,23 @@ namespace PlanetDiscover.EditorTools
                         float minY = float.MaxValue; foreach (var v in v0) minY = Mathf.Min(minY, v.y);
                         float maxY = float.MinValue; foreach (var v in v0) maxY = Mathf.Max(maxY, v.y);
                         var soles = new List<int>();
-                        for (int i = 0; i < v0.Length; i++) if (v0[i].y < minY + 0.03f * (maxY - minY)) soles.Add(i);
-                        var legOf = ClusterSoles(v0, soles);
+                        IList<int> legOf;
+                        if (smr == null)
+                        {
+                            for (int i = 0; i < v0.Length; i++) if (v0[i].y < minY + 0.03f * (maxY - minY)) soles.Add(i);
+                            legOf = ClusterSoles(v0, soles);
+                        }
+                        else
+                        {
+                            // rig do Blender: a pose de bind não tem as 4 patas na mesma altura (os 3% mais baixos caíam todos
+                            // numa pata só). Sola = mais baixos de CADA quadrante (esq/dir × frente/trás)
+                            float cx = 0f, cz = 0f; foreach (var v in v0) { cx += v.x; cz += v.z; } cx /= v0.Length; cz /= v0.Length;
+                            int Quad(Vector3 v) => (v.x > cx ? 1 : 0) + (v.z > cz ? 2 : 0);
+                            var qMin = new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MaxValue };
+                            foreach (var v in v0) { int q = Quad(v); qMin[q] = Mathf.Min(qMin[q], v.y); }
+                            var lo = new List<int>(); legOf = lo;
+                            for (int i = 0; i < v0.Length; i++) { int q = Quad(v0[i]); if (v0[i].y < qMin[q] + 0.03f * (maxY - minY)) { soles.Add(i); lo.Add(q); } }
+                        }
                         var baked = new Mesh();
                         var prev = new Vector3[4]; var prevLow = new bool[4];
                         var slips = new List<float>(); int steps = 0;
