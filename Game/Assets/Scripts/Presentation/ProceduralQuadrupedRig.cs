@@ -333,7 +333,7 @@ namespace PlanetDiscover.Presentation
                 {
                     // gira a perna em torno do eixo quadril→pé: o pé fica no alvo e a sola mantém a guinada do mundo
                     Vector3 hipW = _legBones[c].position;
-                    Vector3 axis = target - hipW;
+                    Vector3 axis = hipW - target; // eixo pé→quadril (para cima): mesmo sentido de giro de AngleAxis(·, up)
                     if (axis.sqrMagnitude > 1e-6f) _legBones[c].rotation = Quaternion.AngleAxis(twist, axis.normalized) * _legBones[c].rotation;
                 }
             }
