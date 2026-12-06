@@ -94,3 +94,14 @@ Mesmo rig dos robôs (FootFollow + BindPoseLegs). Sem BindPoseLegs o chase dava 
 | turn | 3.412/4.639 | 0.016/0.028 | 15 | 0.000 |
 | chase_max | 3.339/8.040 | 0.021/0.039 | 24 | 0.000 |
 
+## Mecha Raccoon (panda-vermelho, robô) — captura e3
+Mesmo rig dos robôs (FootFollow + BindPoseLegs). Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_mecha_raccoon.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 1.647/3.679 | 0.000/0.000 | 24 | 0.000 |
+| backstep | 1.582/3.732 | 0.000/0.000 | 15 | 0.000 |
+| strafe | 5.633/6.395 | 0.000/0.000 | 15 | 0.000 |
+| turn | 3.799/7.616 | 0.000/0.000 | 15 | 0.000 |
+| chase_max | 0.774/4.579 | 0.000/0.000 | 24 | 0.000 |
+
