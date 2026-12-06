@@ -28,3 +28,21 @@
   No jogo os dois caminhos de spawn (sockets L289 e pool do DarkSpawn) chamam `ApplyKharDunMonsterTexturesIfUntextured`, que põe
   `Prop_monster_besta_crosta` (albedo 2048 + normal); o rig (Attach) mantém. Era só a captura (não chamava isso).
   Agora a captura em Play e a LocomotionFootSlideCapture usam o mesmo material do jogo. Nada a corrigir no jogo.
+
+## Item 3 — escopo DS-15 relido (notas R1–R6 + COORDINATION + audit.csv): o que falta
+Já feito: besta (rig esquelético, foot lock, Play), caranguejo, 7 monstros R5, IK de chão humanoide (GroundAdapt),
+pets com passada medida (MonsterStrideTable), planta e wyvern (R3), passada do chefe caranguejo, olho abissal (hover),
+verificação de timing de combate (runner exit 0), flinch suave da besta.
+
+Pendências, em ordem de execução (um commit por item):
+- B. 10 monstros do roster sem medição de backstep/strafe/turn: obsidian_hound, eclipse_hollow_knight, anu_titan,
+  iron_general, void_beetle, abyssal_paladin, mecha_flamingo, mecha_bee, mechanical_dragon, mecha_raccoon
+  (MonsterBattleLogicSystem; paladin e dragon também no Chapter01/GameSession). Medir (r6_cap_d1) e pôr IK de catálogo
+  onde passar da meta, como no R5.
+- A. Herói e humanoides (cavern, inimigos, companheiros) acima da meta andando (herói forward 0,115/0,411, jog 0,157/0,518,
+  backstep 0,109/0,923, diagonal p90 0,415, backdiag 0,486, strafe 0,336, walk 0,251; cavern parecido). Turn e uneven ok.
+  Trabalho: trava de apoio / stride warping no HumanoidFootPlanting sem piorar nada.
+- C. Voadores (mecha_bee, mechanical_dragon): tratamento de hover (sem pé no chão) — depende do resultado de B.
+- D. Colosso Subterrâneo: lacuna de arte (precisa de rig de artista, nunca locomove). Fora de alcance sem asset — bloqueado.
+- E. Combate AAA / skillchain: o runner de timing passa; o skillchain é pergunta aberta para o Mayke
+  (COMBATE_DIABLO_PLANO.md). Não achei texto escrito do ticket DS-15 na máquina — precisa de decisão.
