@@ -29,7 +29,7 @@ namespace PlanetDiscover.EditorTools
 
         public static void Run()
         {
-            var sb = new StringBuilder("model,clip,height_m,len_s,legs,contact_frames,game_speed_mps,game_slip_mps,best_speed_mps,best_slip_mps,best_norm,curve\n");
+            var sb = new StringBuilder("model,clip,height_m,len_s,legs,contact_frames,game_speed_mps,game_slip_mps,best_speed_mps,best_slip_mps,best_norm,best2d_speed_mps,best2d_heading_deg,best2d_slip_mps,curve\n");
             Setup();
             foreach (var p in Models)
             {
@@ -135,8 +135,20 @@ namespace PlanetDiscover.EditorTools
                     if (s < bestSlip) { bestSlip = s; best = v; }
                     if (k % 25 == 0) curve.Append(string.Format(CultureInfo.InvariantCulture, "{0:F2}:{1:F2} ", v, s));
                 }
-                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{1},{2:F3},{3:F3},{4},{5},{6:F3},{7:F3},{8:F3},{9:F3},{10:F4},{11}",
-                    resPath, clip.name, h, clip.length, legs.Count, vels.Count, game, Slip(game), best, bestSlip, best / h, curve.ToString().Trim()));
+                // varredura 2D: a passada pode não estar no eixo para onde o modelo olha (asset girado)
+                float b2v = 0f, b2a = 0f, b2s = float.MaxValue;
+                for (int a = 0; a < 360; a += 5)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, a, 0f) * fwd;
+                    for (int k = 0; k <= 150; k++)
+                    {
+                        float v = 0.04f * h * k; if (vels.Count == 0) break;
+                        var ss = vels.Select(x => (x + dir * v).magnitude).OrderBy(x => x).ToList(); float sl = ss[ss.Count / 2];
+                        if (sl < b2s) { b2s = sl; b2v = v; b2a = a; }
+                    }
+                }
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{1},{2:F3},{3:F3},{4},{5},{6:F3},{7:F3},{8:F3},{9:F3},{10:F4},{12:F3},{13:F0},{14:F3},{11}",
+                    resPath, clip.name, h, clip.length, legs.Count, vels.Count, game, Slip(game), best, bestSlip, best / h, curve.ToString().Trim(), b2v, b2a > 180 ? b2a - 360 : b2a, b2s));
                 // contact sheets: atual e melhor
                 foreach (var (tag, v) in new[] { ("game", game), ("best", best) })
                 {
@@ -146,7 +158,7 @@ namespace PlanetDiscover.EditorTools
                         go.transform.position = fwd * (v * t);
                         clip.SampleAnimation(go, t);
                         Vector3 c = go.transform.position + Vector3.up * h * 0.45f;
-                        _cam.transform.position = new Vector3(h * 3.2f, h * 0.6f, 0f) + Vector3.up * h * 0.45f + fwd * (v * clip.length * 0.5f);
+                        _cam.transform.position = new Vector3(h * 3.0f, h * 1.6f, 0f) + Vector3.up * h * 0.45f + fwd * (v * clip.length * 0.5f);
                         _cam.transform.LookAt(new Vector3(0f, h * 0.45f, 0f) + fwd * (v * clip.length * 0.5f));
                         _cam.Render();
                         RenderTexture.active = _rt;
