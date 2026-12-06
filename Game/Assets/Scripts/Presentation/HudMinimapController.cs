@@ -137,6 +137,7 @@ namespace PlanetDiscover.Presentation
         public void SetDisplayMode(MinimapDisplayMode mode)
         {
             _displayMode = mode;
+            MenuOpenState.BigMapOpen = mode == MinimapDisplayMode.BigOverlay; // estado central: rádio some com o mapa grande
             if (_rootObj == null) return;
 
             var rootRt = (RectTransform)_rootObj.transform;
@@ -183,6 +184,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            if (_displayMode == MinimapDisplayMode.BigOverlay) MenuOpenState.BigMapOpen = false;
             if (_mapTexture != null)
             {
                 if (Application.isPlaying) Destroy(_mapTexture);

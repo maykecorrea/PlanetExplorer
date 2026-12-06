@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -74,6 +75,10 @@ namespace PlanetDiscover.Presentation.UI
         private bool _discreetModalMode;
         private bool _externalSuppressed;
         private CanvasGroup _pillCanvasGroup;
+        private CanvasGroup _menuFadeGroup;
+        private float _menuFade = 1f;
+        private GameLanguage _shownLanguage = GameLanguage.BR;
+        private const float MenuFadeSeconds = 0.16f;
         private float _collapseTimer;
         private float _eqPhase;
         private float _appliedRightOffsetX = -18f;
@@ -85,6 +90,27 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsDiscreetModalMode => _discreetModalMode;
         public bool IsExternallySuppressed => _externalSuppressed;
         public BgmRadioCategory SelectedCategory => _selectedCategory;
+        /// <summary>Opacidade atual do widget por causa de menus abertos (1 = visível, 0 = escondido).</summary>
+        public float MenuFadeAlpha => _menuFade;
+        /// <summary>true quando o rádio está totalmente escondido porque um menu/modal está aberto.</summary>
+        public bool IsHiddenForMenu => _menuFade <= 0.001f;
+
+        /// <summary>
+        /// Esconde (fade) o rádio sempre que QUALQUER menu/modal em tela cheia estiver aberto (<see cref="MenuOpenState"/>)
+        /// e restaura ao fechar. <paramref name="dt"/> &lt; 0 aplica instantaneamente.
+        /// </summary>
+        public void TickMenuFade(float dt)
+        {
+            bool hide = MenuOpenState.IsAnyFullMenuOpen;
+            float target = hide ? 0f : 1f;
+            _menuFade = dt < 0f ? target : Mathf.MoveTowards(_menuFade, target, dt / MenuFadeSeconds);
+            if (_menuFadeGroup == null) return;
+            _menuFadeGroup.alpha = _menuFade;
+            bool interactive = _menuFade > 0.5f && !hide;
+            _menuFadeGroup.interactable = interactive;
+            _menuFadeGroup.blocksRaycasts = interactive; // escondido não rouba clique de botões do menu (ex.: LEARN)
+        }
+
         public string DisplayedTitle => _titleText != null ? _titleText.text : string.Empty;
 
         /// <summary>
@@ -221,6 +247,8 @@ namespace PlanetDiscover.Presentation.UI
             string title = hasTrack ? _audio.CurrentTrackTitle : "Sem Música";
             string sub = hasTrack ? _audio.CurrentTrackSubtitle : "Selecione uma faixa";
 
+            title = LocalizeRadioText(title);
+            sub = LocalizeRadioText(sub);
             _titleText.text = title;
             _subtitleText.text = sub;
             if (_pillTitleText != null)
@@ -296,6 +324,19 @@ namespace PlanetDiscover.Presentation.UI
                 _audioOnlyBadge.SetActive(!showVideo);
         }
 
+        /// <summary>
+        /// Títulos/subtítulos oficiais vêm em PT-BR do catálogo; em inglês usa o dicionário EXATO (frase inteira) em vez
+        /// da tradução palavra a palavra ("Catedral do Vazio" → "Cathedral of the Void", nunca "Catedral do Empty").
+        /// Nomes que já são em inglês (ex.: "Throne of the Colossus") passam intactos.
+        /// </summary>
+        public static string LocalizeRadioText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
+            return LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage)
+                ? text
+                : EnglishTextCatalog.Translate(text);
+        }
+
         private void ApplyVisibilityState()
         {
             if (_canvas == null) return;
@@ -357,6 +398,13 @@ namespace PlanetDiscover.Presentation.UI
         private void Update()
         {
             if (_canvas == null || _audio == null) return;
+            TickMenuFade(Time.unscaledDeltaTime);
+            if (_shownLanguage != GameSettingsManager.CurrentLanguage)
+            {
+                _shownLanguage = GameSettingsManager.CurrentLanguage;
+                RefreshContent(popCard: false);
+                if (_isPlaylistOpen) RebuildPlaylistRows();
+            }
 
             bool blocked = _externalSuppressed ||
                            CutsceneVideoOverlayController.AnyPlaying ||
@@ -408,6 +456,8 @@ namespace PlanetDiscover.Presentation.UI
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
+            _menuFadeGroup = canvasGo.AddComponent<CanvasGroup>();
+            _menuFadeGroup.alpha = _menuFade;
 
             BuildCollapsedPill(canvasGo.transform);
             BuildExpandedCard(canvasGo.transform);
@@ -781,7 +831,7 @@ namespace PlanetDiscover.Presentation.UI
                 var lbl = CreateText(
                     rowGo.transform,
                     "RowLabel",
-                    $"{prefix}{entry.Title}  ·  {entry.Subtitle}",
+                    $"{prefix}{LocalizeRadioText(entry.Title)}  ·  {LocalizeRadioText(entry.Subtitle)}",
                     11,
                     isActive ? FontStyle.Bold : FontStyle.Normal,
                     isActive ? CosmicTheme.Gold : CosmicTheme.TextBody,
