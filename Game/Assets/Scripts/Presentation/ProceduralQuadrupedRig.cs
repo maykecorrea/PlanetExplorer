@@ -402,7 +402,7 @@ namespace PlanetDiscover.Presentation
             for (int c = 0; c < LegCount; c++)
             {
                 Vector3 foot = _footBone[c].position, hip = _legBones[c].position;
-                _footRestRel[c] = Quaternion.Inverse(body.rotation) * _footBone[c].rotation;
+                _footRestRel[c] = Quaternion.Inverse(YawOnly(body)) * _footBone[c].rotation; // relativo só à guinada do corpo
                 _ankleH[c] = Mathf.Max(0f, foot.y - soleY);
                 // casa do pé = embaixo do pé na pose de bind; "quadril" na altura do osso da coxa
                 _hipLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, hip.y, foot.z));
@@ -425,9 +425,15 @@ namespace PlanetDiscover.Presentation
             HumanoidFootPlanting.SolveTwoBone(_legBones[c], _lower[c], _footBone[c], ankle);
             // apoio: pata na pose de repouso, girada só na guinada (sola chapada, sem varrer o chão com a rotação do clip);
             // no ar: a dobra do clip entra e sai com o arco do passo
-            Quaternion flat = _meshT.rotation * _footRestRel[c]; // a guinada própria da pata vem da torção da perna logo depois
+            Quaternion flat = YawOnly(_meshT) * _footRestRel[c]; // chapada no mundo (corpo inclinando/subindo não balança a pata); guinada própria vem da torção
             float air = Planner.IsSwinging(c) ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(Planner.SwingProgress(c))) : 0f;
             _footBone[c].rotation = Quaternion.Slerp(flat, clipRot, air);
+        }
+
+        private static Quaternion YawOnly(Transform t)
+        {
+            Vector3 f = t.forward; f.y = 0f;
+            return f.sqrMagnitude < 1e-6f ? Quaternion.identity : Quaternion.LookRotation(f.normalized, Vector3.up);
         }
 
         private float BodyYaw()
