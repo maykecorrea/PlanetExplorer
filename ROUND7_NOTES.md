@@ -22,3 +22,15 @@
   cavern walk 0.085/0.228 → 0.033/0.236 · jog 0.012/0.309 → 0.000/0.297 · diagonal 0.000/0.486 → 0.000/0.096 · backdiag 0.077/0.431 → 0.000/0.060 · backstep 0.085/0.613 → 0.011/0.079
 - Único p90 levemente pior: cavern walk 0.228 → 0.236 (mediana caiu 61%; piores amostras são quadros de saída de dedo com ~50° de guinada no clip/alcance do IK).
 - Captura completa (r7/full): lobo, stagger, legacy, caranguejo idênticos ao loco5.
+
+## Item 2 — mechanical_dragon (Hidra): pesos + trava de pé
+- Script `BlenderSource/Scripts/locomotion_rigs/fix_mechanical_dragon.py` (fix técnico, sem arte nova; a malha é assimétrica — escultura
+  em meio-passo, espelho não serve → repintura por posição):
+  1. peso total de perna de cada vértice vai para a perna do seu lado/metade (antes: dianteira esquerda com 15–36% de Leg_BL);
+  2. canela/pé sem peso do corpo (traseira direita tinha 11–30% de Tail_1/Tail_2 na sola — o rabo animado arrastava o pé):
+     abaixo de z 0,45 tudo na perna, rampa até 0,65;
+  3. ossos novos `Leg_X_Lower` (joelho→tornozelo) e `Leg_X_Foot` (tornozelo→dedo) filhos de `Leg_X`; split 1/d⁶ e sola 100% no Foot.
+  Export com `FBX_SCALE_UNITS` (UnitScaleFactor 100, 24 fps, como o original); clips "HydraArmature|<Clip>" → `takeName` no .meta.
+- Catálogo: spec `Leg_FL_Lower` (4 pernas, AnkleH 0,09, pelve Torso).
+- Captura (MonsterLegCapture, mediana/p90 m/s): antes (clip) chase 4,19/6,41 → depois 0,000/0,000 em chase, backstep, strafe, turn, chase_max (IK err ≤ 0,088 m).
+  Iterações: só repintura 0,102/0,837 (pé traseiro dir. preso ao rabo) → sem peso do corpo 0,184/0,410 (sola meio na canela) → sola rígida 0/0.

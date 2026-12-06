@@ -105,6 +105,11 @@ namespace PlanetDiscover.Presentation
             // Eclipse Hollow Knight (round 6): Thigh → Shin, sola na ponta da canela (sem osso de pé)
             new MonsterLegRigSpec { Key = "EclipseHollowKnight_Armature", Enabled = true, AnkleH = new[] { 0f, 0f }, TipLocal = new[] { new Vector3(0.000338f, 0.004110f, -0.002187f), new Vector3(-0.000338f, 0.004110f, -0.002187f) }, RunCrouchFrac = 0.15f, Pelvis = "Pelvis",
                 Upper = new[] { "Thigh.L", "Thigh.R" }, Lower = new[] { "Shin.L", "Shin.R" }, Foot = new string[2] },
+            // Mechanical Dragon / Hidra (round 7): pesos da pata traseira esquerda refeitos no Blender (antes 15–36% da pata de trás na
+            // dianteira esquerda) + ossos novos Leg_X_Lower (joelho→tornozelo) e Leg_X_Foot (tornozelo→dedo) filhos de Leg_X
+            new MonsterLegRigSpec { Key = "Leg_FL_Lower", Enabled = true, AnkleH = new[] { 0.09f, 0.09f, 0.09f, 0.09f }, RunCrouchFrac = 0.15f, Pelvis = "Torso",
+                Upper = new[] { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" }, Lower = new[] { "Leg_FL_Lower", "Leg_FR_Lower", "Leg_BL_Lower", "Leg_BR_Lower" },
+                Foot = new[] { "Leg_FL_Foot", "Leg_FR_Foot", "Leg_BL_Foot", "Leg_BR_Foot" } },
         };
 
         public static MonsterLegRigSpec Find(Transform root)

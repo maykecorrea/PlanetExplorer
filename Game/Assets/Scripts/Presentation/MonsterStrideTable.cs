@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation
             { "GrimtaashLOW#16085|Walk@1000", 0.4689f }, // Models/Monsters/monster_anu_titan (B)
             { "KintanLOW.001#14495|Walk@1000", 0.3112f }, // Models/Monsters/monster_iron_general (A+B)
             { "LOW#21715|Walk@1000", 0.1800f }, // Models/Monsters/monster_void_beetle (B)
-            { "MechanicalHydra_Mesh#20262|Walk@1625", 0.1001f }, // Models/Monsters/monster_mechanical_dragon (C)
+            { "MechanicalHydra_Mesh#20214|Walk@1625", 0.1001f }, // Models/Monsters/monster_mechanical_dragon (C; r7: reexportado com Lower/Foot, 20262 → 20214 vértices)
             { "Monnok_LOW#16242|Walk@1000", 0.2000f }, // Models/Monsters/monster_rift_reaper (R4 visual x0.25 da heuristica (contact sheet))
             { "PhotonScorpion_Mesh#6660|Walk@1000", 0.2000f }, // Models/Monsters/monster_photon_scorpion (R4 visual x0.25 da heuristica (contact sheet))
             { "Pug#1389|Run@542", 3.9446f }, // Models/Pets/pet_pug (A+B+C)
