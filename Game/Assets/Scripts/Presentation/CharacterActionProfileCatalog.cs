@@ -709,7 +709,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "corsario_estelar", DisplayName = "Darian Locke (Corsário Estelar)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_09_DarianLocke",
-                IdleClip = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2",
+                IdleClip = "Idle_Authored_corsario_estelar", IdleClipFallback = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2",
                 CombatIdleClip = "Longbow_Locomotion_Pack_standing idle 01",
                 WalkClip = "Longbow_Locomotion_Pack_standing walk forward",
                 RunClip = "Longbow_Locomotion_Pack_standing run forward",

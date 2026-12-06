@@ -357,6 +357,13 @@ namespace PlanetDiscover.Presentation
             Add("corsario_estelar", UnarmedLook2, 1.0f, 0.05f, "Capitão corsário: tridente em pé, quadril caído para um lado, olhar malandro").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 4.1f; c.SwayAmount = 0.04f; c.SwayPeriod = 7.5f; c.HeadLookAmount = 0.06f; })
                 .P("Spine Left-Right", -0.05f).P("Head Tilt Left-Right", -0.04f).Heroic(0.85f);
+            MakeAuthored(_map["corsario_estelar"], "Idle_Authored_corsario_estelar", new UnityEngine.Vector3(0.7898f, 0.2132f, 0.0215f), 0.0f,
+                "Capitão corsário: tridente em pé, quadril caído para um lado, mão na cintura")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.3099f, 0.9929f, -0.0377f), new UnityEngine.Vector3(0.3969f, -0.3616f, 0.8436f), new UnityEngine.Vector3(-0.8925f, 0.0624f, 0.4466f),
+                    new UnityEngine.Vector3(0.0994f, 0.9932f, 0.0598f),
+                    new UnityEngine.Vector3(-0.2213f, 0.9978f, 0.0260f), new UnityEngine.Vector3(0.3015f, -0.9045f, 0.3015f), new UnityEngine.Vector3(0.8780f, 0.1401f, -0.4577f))
+                .GripRotation(0.00000f, 0.00000f, 0.45104f, 0.89250f);
 
             // ===== 22 Classes Arcanas =====
             Add("sucateiro", AxeLook2, 1.0f, 0.55f, "Sucateiro (O Louco): troca o peso o tempo todo, olha tudo ao redor").Cfg(c =>
