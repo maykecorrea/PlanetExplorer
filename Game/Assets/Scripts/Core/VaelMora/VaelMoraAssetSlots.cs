@@ -82,6 +82,15 @@ namespace PlanetDiscover.Core.VaelMora
             S("covil_ossos_antigos", "Covil da Serpente", "Ossos antigos no caminho silencioso.", Procedural),
             // 7 Abismo Submerso
             S("boss_slime_cosmico", "Abismo Submerso", "Boss 3 — Slime Cósmico (verde-neon ↔ nebulosa violeta, espinhos de cristal internos).", Procedural),
+            // Arena do boss final (salão circular; arte 3D do Mayke limpa no Blender — Assets/Art/VaelMora/Arena)
+            S("arena_nicho_arco", "Arena do Boss Final", "Nicho com arco de pedra escura e filetes de bronze + pedestal (36 no anel, r 40 m, 11,25 m de altura).", Procedural),
+            S("arena_passagem_arco", "Arena do Boss Final", "Mesmo arco, aberto: passagem sul (entrada selada pela barreira).", Procedural),
+            S("arena_cristal", "Arena do Boss Final", "Cristal lilás/azul sobre rocha escura (um por nicho, ~5 m; endereçável para os feixes).", Procedural),
+            S("arena_pilar_cristal", "Arena do Boss Final", "Pilar de cobertura: pedestal torneado + cristal 1,5× (6 no anel de 20 m).", Procedural),
+            S("arena_piso_circulo", "Arena do Boss Final", "Piso r 41 m em lajes; mandala r 11 m (floor_circle) e 8 anéis de bronze/runas separados (ArenaRing_0..7).", Procedural),
+            S("arena_ceu_cosmico", "Arena do Boss Final", "Céu cósmico aberto (sky_ceiling) em domo distante, sem teto; gira devagar.", Procedural),
+            S("arena_raios_luz", "Arena do Boss Final", "Raios de luz do cosmos (cone central sobre a mandala + 6 feixes), aditivo.", Procedural),
+            S("arena_vestibulo", "Arena do Boss Final", "Piso do vestíbulo com o círculo de retorno (checkpoint fora da câmara).", Procedural),
             S("abismo_cristal_ressonante", "Abismo Submerso", "Cristal ressonante instável (4 nas bordas da câmara).", "Models/KharDun/prop_crystal_cluster"),
             S("abismo_bolha_pressao", "Abismo Submerso", "Bolha de pressão translúcida.", Procedural),
             // Labirinto 2.5D

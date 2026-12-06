@@ -714,6 +714,147 @@ namespace PlanetDiscover.Presentation.VaelMora
             var l = new GameObject("Chamber_Light").AddComponent<Light>(); l.transform.SetParent(root, false); l.transform.localPosition = new Vector3(0f, 0f, -8f); l.type = LightType.Point; l.range = 50f; l.intensity = 4f; l.color = new Color(0.7f, 0.4f, 1f);
         }
 
+
+        // ------------------------------------------------------------------ arena final de Vael (arte do Mayke: nicho/cristal + floor_circle/sky_ceiling)
+        /// <summary>Escala colossal (Vael 16–18 m ≈ 10× o herói; cabeça e chifres acima dos arcos de 11,25 m). Iguais ao export do Blender.</summary>
+        public const float ArenaWallRadius = 40f, ArenaNicheHeight = 11.25f, ArenaDaisTop = 0.6f, ArenaMandalaRadius = 11f, ArenaNicheBack = 1.79f,
+            ArenaPedestalTop = 1.593f, ArenaPedestalFront = 0.138f, ArenaArtPillarRing = 20f, BossHeightMeters = 17f;
+        public const int ArenaBays = 36;
+        /// <summary>Raios dos anéis de bronze da mandala (0 = centro … 7 = borda) — ArenaRing_i no piso.</summary>
+        public static readonly float[] ArenaRingRadii = { 3.6f, 6.6f, 9.6f, 12.5f, 17.6f, 23.6f, 29.6f, 35.6f };
+        /// <summary>Boca da passagem sul (barreira) e checkpoint/respawn no vestíbulo, fora da muralha.</summary>
+        public static readonly Vector3 ArenaGateLocal = new Vector3(0f, 0f, -40.3f);
+        public static readonly Vector3 ArenaCheckpointLocal = new Vector3(0f, 0f, -45.8f);
+        /// <summary>Spawn do boss final (centro da mandala), olhando para a entrada sul.</summary>
+        public static Vector3 BossSpawnWorld => GuardianArenaWorld + new Vector3(0f, ArenaDaisTop, 0f);
+        public const float BossSpawnYaw = 180f;
+        public static bool ArenaArtActive { get; private set; }
+
+        private static GameObject ArenaPiece(string slot, Transform parent, Vector3 localPos, float yaw, string name)
+        {
+            var prefab = Resources.Load<GameObject>(VaelMoraAssetSlots.DropInRoot + slot);
+            if (prefab == null) return null;
+            var go = Object.Instantiate(prefab, parent, false);
+            go.name = name; go.transform.localPosition = localPos; go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation; // preserva a correção de eixo do FBX (malha única)
+            return go;
+        }
+
+        private static void BoxFromRenderers(GameObject go)
+        {
+            var b = new Bounds(); bool has = false;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null || mf.name.EndsWith("_LOD1")) continue;
+                // bounds da malha → espaço do root (o FBX traz rotação/escala de eixo no filho)
+                var mb = mf.sharedMesh.bounds; var m = go.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                for (int k = 0; k < 8; k++)
+                {
+                    var corner = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1)));
+                    if (!has) { b = new Bounds(corner, Vector3.zero); has = true; } else b.Encapsulate(corner);
+                }
+            }
+            if (!has) return;
+            var bc = go.AddComponent<BoxCollider>(); bc.center = b.center; bc.size = b.size;
+        }
+
+        private static void MeshCollidersLod0(GameObject go, string only = null)
+        {
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.sharedMesh != null && !mf.name.EndsWith("_LOD1") && (only == null || mf.name.StartsWith(only))) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+        }
+
+        private static Light ArenaLight(Transform root, string name, LightType type, Vector3 pos, Vector3 lookAt, Color c, float intensity, float range, float angle = 0f, LightShadows sh = LightShadows.None)
+        {
+            var l = new GameObject(name).AddComponent<Light>(); l.transform.SetParent(root, false);
+            l.transform.localPosition = pos; if (type != LightType.Point) l.transform.LookAt(root.TransformPoint(lookAt));
+            l.type = type; l.color = c; l.intensity = intensity; l.range = range; l.shadows = sh; if (type == LightType.Spot) { l.spotAngle = angle; l.innerSpotAngle = angle * 0.55f; }
+            return l;
+        }
+
+        /// <summary>Anel fechado de 36 nichos com cristal (passagem aberta ao sul), mandala com 8 anéis endereçáveis, céu cósmico aberto
+        /// girando, raios de luz do alto, 6 pilares de cobertura, vestíbulo com checkpoint e barreira na entrada. Ganchos em <see cref="VaelArenaRig"/>.
+        /// Sem os prefabs (Resources/Models/VaelMora/arena_*) devolve false e a arena greybox é montada.</summary>
+        private static bool BuildArenaArt(VaelMoraWorld w, Transform root)
+        {
+            if (Resources.Load<GameObject>(VaelMoraAssetSlots.DropInRoot + "arena_nicho_arco") == null) return false;
+            var rig = root.gameObject.AddComponent<VaelArenaRig>(); w.ArenaRig = rig;
+            var floor = ArenaPiece("arena_piso_circulo", root, Vector3.zero, ArenaArtYaw, "ART_arena_piso_circulo");
+            if (floor != null)
+            {
+                MeshCollidersLod0(floor, "ArenaFloorStone"); MeshCollidersLod0(floor, "ArenaMandala");
+                var rings = new List<Renderer>();
+                for (int i = 0; i < ArenaRingRadii.Length; i++) { var t = floor.transform.Find("ArenaRing_" + i); if (t != null) { rings.Add(t.GetComponent<Renderer>()); t.name = "Arena_MandalaRing_" + i; } }
+                rig.Rings = rings.ToArray(); rig.RingRadii = ArenaRingRadii;
+                var md = floor.transform.Find("ArenaMandala"); if (md != null) { rig.Mandala = md.GetComponent<Renderer>(); md.name = "Arena_Mandala"; }
+                var fs = floor.transform.Find("ArenaFloorStone"); if (fs != null) rig.FloorStone = fs.GetComponent<Renderer>();
+            }
+            var baseFloor = Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaWallRadius * 2f + 6f, 0.5f, ArenaWallRadius * 2f + 6f), Stone, true);
+            FlatCyl(baseFloor); baseFloor.GetComponent<MeshRenderer>().enabled = false; // colisor base sob as juntas das lajes
+            new GameObject("Arena_Dais").transform.SetParent(root, false); // marcador (a mandala é parte do piso)
+            var sky = ArenaPiece("arena_ceu_cosmico", root, Vector3.zero, 0f, "Arena_CosmicSky"); // céu aberto, sem teto
+            if (sky != null) { foreach (var r in sky.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; rig.Sky = sky.transform; }
+            var rays = ArenaPiece("arena_raios_luz", root, Vector3.zero, 0f, "Arena_GodRays");
+            if (rays != null) { var rr = rays.GetComponentInChildren<Renderer>(); rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; rig.GodRays = rr; }
+            for (int i = 0; i < ArenaBays; i++)
+            {
+                float deg = i * 360f / ArenaBays; // 0° = norte (+Z); 180° = entrada sul
+                var outward = new Vector3(Mathf.Sin(deg * Mathf.Deg2Rad), 0f, Mathf.Cos(deg * Mathf.Deg2Rad));
+                bool passage = Mathf.Abs(Mathf.DeltaAngle(deg, 180f)) < 1f;
+                var bay = ArenaPiece(passage ? "arena_passagem_arco" : "arena_nicho_arco", root, outward * ArenaWallRadius, deg + ArenaArtYaw, passage ? "Arena_Gate_Arch" : "Arena_Niche_" + i);
+                if (bay == null) continue;
+                if (passage) { MeshCollidersLod0(bay); continue; }
+                BoxFromRenderers(bay);
+                var cr = ArenaPiece("arena_cristal", root, outward * (ArenaWallRadius - ArenaPedestalFront) + Vector3.up * ArenaPedestalTop, deg * 7.3f, "Arena_NicheCrystal_" + i);
+                if (cr == null) continue;
+                var beam = new GameObject("BeamOrigin").transform; beam.SetParent(cr.transform, false); beam.position = cr.transform.position + Vector3.up * 2.6f;
+                rig.Niches.Add(new VaelArenaNiche { Index = rig.Niches.Count, AngleDeg = deg, Root = bay.transform, Crystal = cr.transform, BeamOrigin = beam, CrystalRenderers = cr.GetComponentsInChildren<Renderer>(true) });
+            }
+            // vestíbulo (fora da câmara, céu aberto): piso com o círculo de retorno, 2 nichos de cada lado e o de fundo
+            var vest = new GameObject("Arena_Vestibule").transform; vest.SetParent(root, false);
+            float v0 = -ArenaWallRadius - ArenaNicheBack;
+            var vf = ArenaPiece("arena_vestibulo", vest, new Vector3(0f, 0f, v0), 180f + ArenaArtYaw, "ART_arena_vestibulo"); if (vf != null) MeshCollidersLod0(vf);
+            foreach (float z in new[] { v0 - 3.5f, v0 - 10.5f })
+                for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    var n = ArenaPiece("arena_nicho_arco", vest, new Vector3(sd * 5f, 0f, z), (sd > 0 ? 90f : 270f) + ArenaArtYaw, "Vest_Niche"); if (n != null) BoxFromRenderers(n);
+                    ArenaPiece("arena_cristal", vest, new Vector3(sd * (5f - ArenaPedestalFront), ArenaPedestalTop, z), z * 13f, "Vest_Crystal");
+                }
+            var back = ArenaPiece("arena_nicho_arco", vest, new Vector3(0f, 0f, v0 - 14f), 180f + ArenaArtYaw, "Vest_Back"); if (back != null) BoxFromRenderers(back);
+            ArenaPiece("arena_cristal", vest, new Vector3(0f, ArenaPedestalTop, v0 - 14f + ArenaPedestalFront), 40f, "Vest_BackCrystal");
+            // barreira da entrada (selada durante a luta; o checkpoint fica no vestíbulo, nunca na câmara)
+            var portal = new GameObject("Arena_Portal").transform; portal.SetParent(root, false); portal.localPosition = ArenaGateLocal;
+            var barrier = Prim(PrimitiveType.Cube, "Arena_Barrier", portal, new Vector3(0f, 4.4f, 0f), new Vector3(4.4f, 8.8f, 0.4f),
+                Transparent("arena_barrier", new Color(0.55f, 0.45f, 1f, 0.42f), new Color(1.1f, 0.8f, 2.6f)), true);
+            barrier.SetActive(false); w.ArenaBarrier = barrier.transform;
+            var cp = new GameObject("Arena_Checkpoint").transform; cp.SetParent(root, false); cp.localPosition = ArenaCheckpointLocal; w.ArenaCheckpoint = cp;
+            // pilares de cobertura (pedestal torneado + cristal do Mayke)
+            w.ArenaPillars.Clear();
+            for (int i = 0; i < ArenaPillarCount; i++)
+            {
+                float t0 = (i + 0.5f) / ArenaPillarCount * Mathf.PI * 2f;
+                var pil = new GameObject("Arena_Pillar_" + i).transform; pil.SetParent(root, false);
+                pil.localPosition = new Vector3(Mathf.Sin(t0) * ArenaArtPillarRing, 0f, Mathf.Cos(t0) * ArenaArtPillarRing);
+                ArenaPiece("arena_pilar_cristal", pil, Vector3.zero, i * 53f, "ART_arena_pilar_cristal");
+                var cc = pil.gameObject.AddComponent<CapsuleCollider>(); cc.radius = 1.45f; cc.height = 8f; cc.center = new Vector3(0f, 4f, 0f);
+                w.ArenaPillars.Add(pil);
+            }
+            // luz do cosmos: zênite sobre a mandala (sombras), 2 contraluzes altos (rim no herói e no boss), anel violeta nos nichos
+            rig.ZenithLight = ArenaLight(root, "Arena_ZenithLight", LightType.Spot, new Vector3(0f, 70f, 0f), Vector3.zero, new Color(0.78f, 0.84f, 1f), 900f, 120f, 38f, LightShadows.Soft);
+            ArenaLight(root, "Arena_RimLight_NE", LightType.Spot, new Vector3(22f, 34f, 30f), new Vector3(0f, 6f, -6f), new Color(0.62f, 0.7f, 1f), 520f, 90f, 50f);
+            ArenaLight(root, "Arena_RimLight_NW", LightType.Spot, new Vector3(-22f, 34f, 30f), new Vector3(0f, 6f, -6f), new Color(0.75f, 0.6f, 1f), 420f, 90f, 50f);
+            for (int i = 0; i < 8; i++)
+            {
+                float t0 = i / 8f * Mathf.PI * 2f;
+                ArenaLight(root, "Arena_RingLight_" + i, LightType.Point, new Vector3(Mathf.Sin(t0) * 31f, 8f, Mathf.Cos(t0) * 31f), Vector3.zero, new Color(0.62f, 0.55f, 1f), 14f, 22f);
+            }
+            rig.Init();
+            w.PlaceholderLog.Add("arena_boss_final: ARTE FINAL (nicho/cristal do Mayke, floor_circle, sky_ceiling)");
+            return true;
+        }
+
+        /// <summary>Correção do eixo do FBX (Blender −Y = frente do nicho). Medido na captura: ver NOTES.</summary>
+        public const float ArenaArtYaw = 0f;
+
         // ------------------------------------------------------------------ Arena do Guardião do Cristal (layout jogável, greybox)
         public const float ArenaRadius = 28f, ArenaPillarRing = 15f, ArenaDaisRadius = 6f, ArenaRootRing = 10f;
         public const int ArenaPillarCount = 6, ArenaWallSegments = 28;
@@ -738,45 +879,49 @@ namespace PlanetDiscover.Presentation.VaelMora
             var floorMat = Lit("arena_floor", new Color(0.30f, 0.32f, 0.40f), 0.55f);
             var ringMat = Lit("arena_ring", new Color(0.35f, 0.75f, 0.95f), 0.6f, 0f, new Color(0.25f, 0.9f, 1.3f));
             var wallMat = Lit("arena_wall", new Color(0.22f, 0.23f, 0.30f), 0.3f);
-            // piso circular + anéis luminosos (leitura de distância para os ataques em área)
-            FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaRadius * 2f + 4f, 0.5f, ArenaRadius * 2f + 4f), floorMat, true));
-            foreach (float r in new[] { ArenaDaisRadius + 0.6f, ArenaRootRing, ArenaPillarRing + 3.5f, ArenaRadius - 2f })
-                for (int i = 0; i < 48; i++)
+            ArenaArtActive = BuildArenaArt(w, root);
+            if (!ArenaArtActive)
+            {
+                // piso circular + anéis luminosos (leitura de distância para os ataques em área)
+                FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaRadius * 2f + 4f, 0.5f, ArenaRadius * 2f + 4f), floorMat, true));
+                foreach (float r in new[] { ArenaDaisRadius + 0.6f, ArenaRootRing, ArenaPillarRing + 3.5f, ArenaRadius - 2f })
+                    for (int i = 0; i < 48; i++)
+                    {
+                        float t0 = i / 48f * Mathf.PI * 2f;
+                        Prim(PrimitiveType.Cube, "Arena_FloorRing", root, new Vector3(Mathf.Sin(t0) * r, 0.02f, Mathf.Cos(t0) * r), new Vector3(r * 0.12f, 0.03f, 0.18f), ringMat, false, Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f));
+                    }
+                // estrado central do Guardião
+                FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Dais", root, new Vector3(0f, 0.3f, 0f), new Vector3(ArenaDaisRadius * 2f, 0.3f, ArenaDaisRadius * 2f), Marble, true));
+                FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_DaisStep", root, new Vector3(0f, 0.12f, 0f), new Vector3(ArenaDaisRadius * 2f + 2.4f, 0.12f, ArenaDaisRadius * 2f + 2.4f), Stone, true));
+                // muralha externa (segmentos com colisor), abertura ao sul para o portal
+                for (int i = 0; i < ArenaWallSegments; i++)
                 {
-                    float t0 = i / 48f * Mathf.PI * 2f;
-                    Prim(PrimitiveType.Cube, "Arena_FloorRing", root, new Vector3(Mathf.Sin(t0) * r, 0.02f, Mathf.Cos(t0) * r), new Vector3(r * 0.12f, 0.03f, 0.18f), ringMat, false, Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f));
+                    float t0 = (i + 0.5f) / ArenaWallSegments * Mathf.PI * 2f;
+                    float deg = t0 * Mathf.Rad2Deg;
+                    if (Mathf.Abs(Mathf.DeltaAngle(deg, 180f)) < 360f / ArenaWallSegments * 1.01f) continue; // entrada sul
+                    float h = 7f + (i % 3) * 1.6f;
+                    var pos = new Vector3(Mathf.Sin(t0) * (ArenaRadius + 1f), h * 0.5f, Mathf.Cos(t0) * (ArenaRadius + 1f));
+                    Prim(PrimitiveType.Cube, "Arena_Wall_" + i, root, pos, new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.3f, h, 2f), wallMat, true, Quaternion.Euler(0f, deg, 0f));
+                    Prim(PrimitiveType.Cube, "Arena_WallCap_" + i, root, pos + Vector3.up * (h * 0.5f + 0.15f), new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.4f, 0.3f, 2.4f), ringMat, false, Quaternion.Euler(0f, deg, 0f));
                 }
-            // estrado central do Guardião
-            FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Dais", root, new Vector3(0f, 0.3f, 0f), new Vector3(ArenaDaisRadius * 2f, 0.3f, ArenaDaisRadius * 2f), Marble, true));
-            FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_DaisStep", root, new Vector3(0f, 0.12f, 0f), new Vector3(ArenaDaisRadius * 2f + 2.4f, 0.12f, ArenaDaisRadius * 2f + 2.4f), Stone, true));
-            // muralha externa (segmentos com colisor), abertura ao sul para o portal
-            for (int i = 0; i < ArenaWallSegments; i++)
-            {
-                float t0 = (i + 0.5f) / ArenaWallSegments * Mathf.PI * 2f;
-                float deg = t0 * Mathf.Rad2Deg;
-                if (Mathf.Abs(Mathf.DeltaAngle(deg, 180f)) < 360f / ArenaWallSegments * 1.01f) continue; // entrada sul
-                float h = 7f + (i % 3) * 1.6f;
-                var pos = new Vector3(Mathf.Sin(t0) * (ArenaRadius + 1f), h * 0.5f, Mathf.Cos(t0) * (ArenaRadius + 1f));
-                Prim(PrimitiveType.Cube, "Arena_Wall_" + i, root, pos, new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.3f, h, 2f), wallMat, true, Quaternion.Euler(0f, deg, 0f));
-                Prim(PrimitiveType.Cube, "Arena_WallCap_" + i, root, pos + Vector3.up * (h * 0.5f + 0.15f), new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.4f, 0.3f, 2.4f), ringMat, false, Quaternion.Euler(0f, deg, 0f));
-            }
-            // arco do portal (chegada) na abertura sul
-            var portal = new GameObject("Arena_Portal").transform; portal.SetParent(root, false); portal.localPosition = new Vector3(0f, 0f, -ArenaRadius - 1f);
-            Prim(PrimitiveType.Cube, "Portal_PillarL", portal, new Vector3(-4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
-            Prim(PrimitiveType.Cube, "Portal_PillarR", portal, new Vector3(4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
-            Prim(PrimitiveType.Cube, "Portal_Lintel", portal, new Vector3(0f, 9.4f, 0f), new Vector3(10f, 1.2f, 2.4f), wallMat, false);
-            Prim(PrimitiveType.Cube, "Portal_Veil", portal, new Vector3(0f, 4.5f, 0.3f), new Vector3(7f, 8.6f, 0.1f), Transparent("arena_portal_veil", new Color(1f, 0.85f, 0.4f, 0.35f), new Color(1.6f, 1.2f, 0.4f)), false);
-            // 6 pilares de cristal (cobertura contra o Feixe Prismático; colisores sólidos)
-            w.ArenaPillars.Clear();
-            for (int i = 0; i < ArenaPillarCount; i++)
-            {
-                float t0 = (i + 0.5f) / ArenaPillarCount * Mathf.PI * 2f;
-                var pil = new GameObject("Arena_Pillar_" + i).transform; pil.SetParent(root, false);
-                pil.localPosition = new Vector3(Mathf.Sin(t0) * ArenaPillarRing, 0f, Mathf.Cos(t0) * ArenaPillarRing);
-                FlatCyl(Prim(PrimitiveType.Cylinder, "Base", pil, new Vector3(0f, 0.4f, 0f), new Vector3(3.2f, 0.4f, 3.2f), Stone, true));
-                Prim(PrimitiveType.Cube, "Crystal", pil, new Vector3(0f, 3.4f, 0f), new Vector3(1.6f, 5.6f, 1.6f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), true, Quaternion.Euler(0f, 45f + i * 17f, 0f));
-                Prim(PrimitiveType.Cube, "CrystalTip", pil, new Vector3(0f, 6.6f, 0f), new Vector3(1.1f, 1.1f, 1.1f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), false, Quaternion.Euler(45f, 45f, 0f));
-                w.ArenaPillars.Add(pil);
+                // arco do portal (chegada) na abertura sul
+                var portal = new GameObject("Arena_Portal").transform; portal.SetParent(root, false); portal.localPosition = new Vector3(0f, 0f, -ArenaRadius - 1f);
+                Prim(PrimitiveType.Cube, "Portal_PillarL", portal, new Vector3(-4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
+                Prim(PrimitiveType.Cube, "Portal_PillarR", portal, new Vector3(4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
+                Prim(PrimitiveType.Cube, "Portal_Lintel", portal, new Vector3(0f, 9.4f, 0f), new Vector3(10f, 1.2f, 2.4f), wallMat, false);
+                Prim(PrimitiveType.Cube, "Portal_Veil", portal, new Vector3(0f, 4.5f, 0.3f), new Vector3(7f, 8.6f, 0.1f), Transparent("arena_portal_veil", new Color(1f, 0.85f, 0.4f, 0.35f), new Color(1.6f, 1.2f, 0.4f)), false);
+                // 6 pilares de cristal (cobertura contra o Feixe Prismático; colisores sólidos)
+                w.ArenaPillars.Clear();
+                for (int i = 0; i < ArenaPillarCount; i++)
+                {
+                    float t0 = (i + 0.5f) / ArenaPillarCount * Mathf.PI * 2f;
+                    var pil = new GameObject("Arena_Pillar_" + i).transform; pil.SetParent(root, false);
+                    pil.localPosition = new Vector3(Mathf.Sin(t0) * ArenaPillarRing, 0f, Mathf.Cos(t0) * ArenaPillarRing);
+                    FlatCyl(Prim(PrimitiveType.Cylinder, "Base", pil, new Vector3(0f, 0.4f, 0f), new Vector3(3.2f, 0.4f, 3.2f), Stone, true));
+                    Prim(PrimitiveType.Cube, "Crystal", pil, new Vector3(0f, 3.4f, 0f), new Vector3(1.6f, 5.6f, 1.6f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), true, Quaternion.Euler(0f, 45f + i * 17f, 0f));
+                    Prim(PrimitiveType.Cube, "CrystalTip", pil, new Vector3(0f, 6.6f, 0f), new Vector3(1.1f, 1.1f, 1.1f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), false, Quaternion.Euler(45f, 45f, 0f));
+                    w.ArenaPillars.Add(pil);
+                }
             }
             // cobertura viva de raízes (Gigante em paz) — inativas até a luta
             w.ArenaRootCovers.Clear();
