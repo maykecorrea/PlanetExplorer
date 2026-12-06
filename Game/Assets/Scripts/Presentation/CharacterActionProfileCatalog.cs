@@ -852,6 +852,7 @@ namespace PlanetDiscover.Presentation
             "cronomante_estelar",
             "ronin_cristal",
             "saqueador",
+            "cavaleiro_vazio",
         };
 
         private static void AddClassProfile(

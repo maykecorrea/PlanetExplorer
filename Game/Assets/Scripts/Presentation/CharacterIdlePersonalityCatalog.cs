@@ -519,6 +519,13 @@ namespace PlanetDiscover.Presentation
             Add("cavaleiro_vazio", UnarmedIdle, 0.68f, 0.4f, "Cavaleiro do Vazio (A Morte): ereto e ameaçador, espada cravada, as duas mãos no pomo, respiração pesada").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.BreathPeriod = 4.6f; c.BreathAmount = 1.6f; c.SwayAmount = 0.01f; })
                 .Heroic(1.05f);
+            MakeAuthored(_map["cavaleiro_vazio"], "Idle_Authored_cavaleiro_vazio", new UnityEngine.Vector3(0.0067f, 0.0110f, 0.0191f), 0.0f,
+                "Cavaleiro do Vazio (A Morte): espada negra cravada à frente, as duas mãos no pomo, cabeça baixa ameaçadora")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.0546f, 0.9427f, 0.1846f), new UnityEngine.Vector3(-0.6893f, -0.2847f, 0.6662f), new UnityEngine.Vector3(0.6773f, 0.0733f, 0.7320f),
+                    new UnityEngine.Vector3(-0.0001f, -0.9950f, 0.0997f),
+                    new UnityEngine.Vector3(0.0101f, 0.9265f, 0.1431f), new UnityEngine.Vector3(-0.7817f, 0.0622f, 0.6205f), new UnityEngine.Vector3(0.6236f, 0.0778f, 0.7779f))
+                .GripRotation(-0.00000f, -0.00000f, 0.15235f, 0.98833f);
             Add("oraculo_quantico", UnarmedIdle, 0.75f, 0.2f, "Oráculo Quântico (A Temperança): foice-ampulheta erguida em equilíbrio, quietude").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 5.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.03f; c.LevitateMeters = 0.02f; c.LevitatePeriod = 5.5f; })
                 .Heroic(0.9f);
