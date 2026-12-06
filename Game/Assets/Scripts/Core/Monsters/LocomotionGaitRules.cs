@@ -192,6 +192,9 @@ namespace PlanetDiscover.Core.Monsters
         private readonly bool[] _stepRequest = new bool[2];
         /// <summary>Pede um passo do par desta perna no próximo Step (ex.: pata torcida além do limite girando no lugar).</summary>
         public void RequestStep(int leg) { _stepRequest[PairOf(leg)] = true; }
+        /// <summary>Trava de apoio com passagem direta (como o passo de recuperação do stagger): pé apoiado que passaria do
+        /// alcance levanta NA HORA se o outro par está no chão, em vez de ser arrastado. Só arrasta se não houver como dar o passo.</summary>
+        public bool StepInsteadOfSkid { get; set; }
         public float SwingProgress(int leg) => _swinging[leg] ? Clamp01(_swingT[leg] / Math.Max(1e-4f, _swingDur[leg])) : 0f;
         public int SwingingCount { get { int n = 0; for (int i = 0; i < LegCount; i++) if (_swinging[i]) n++; return n; } }
 
@@ -288,6 +291,11 @@ namespace PlanetDiscover.Core.Monsters
                 GaitVec desired = LandingTarget(homes[i], _homeVel[i], leadT);
                 // Empurrão violento (knockback) além do alcance da perna: o pé ARRASTA (derrapagem real), nunca estica
                 float reach = GaitVec.FlatDistance(_planted[i], homes[i]);
+                if (reach > MaxReach && StepInsteadOfSkid && !PairSwinging(PairOf(i)) && !PairSwinging(PairOf(i) == 0 ? 1 : 0))
+                {
+                    LiftPair(PairOf(i), swingDur); _stepRequest[PairOf(i)] = false; // passagem direta: o par sai do chão já
+                    continue;
+                }
                 if (reach > MaxReach)
                 {
                     GaitVec dir = (_planted[i] - homes[i]) * (1f / reach);

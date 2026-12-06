@@ -434,7 +434,7 @@ namespace PlanetDiscover.Presentation
             }
             LegLengthWorld = Mathf.Max(0.05f, hipSum / LegCount);
             _footYOffsetFromWrapper = soleY - wrapper.position.y;
-            Planner = new QuadrupedFootPlanner(LegLengthWorld);
+            Planner = new QuadrupedFootPlanner(LegLengthWorld) { StepInsteadOfSkid = true }; // trava com passagem direta (round 4)
             _real = true;
             _boundsExpanded = true;
             Active = true;
