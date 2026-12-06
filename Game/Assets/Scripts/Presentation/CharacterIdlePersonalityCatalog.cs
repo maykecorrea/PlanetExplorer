@@ -579,7 +579,7 @@ namespace PlanetDiscover.Presentation
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FreeHandHip = false; c.BreathPeriod = 5.2f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
                 .Heroic(0.95f)
                 .P("Left Arm Front-Back", 0.25f).P("Left Forearm Stretch", -0.35f).P("Left Forearm Twist In-Out", 0.4f);
-            MakeAuthored(_map["invocador_cosmico"], "Idle_Authored_invocador_cosmico", new UnityEngine.Vector3(0.4086f, 0.1847f, 0.0241f), 0.0f,
+            MakeAuthored(_map["invocador_cosmico"], "Idle_Authored_invocador_cosmico", new UnityEngine.Vector3(0.3515f, 0.1589f, 0.0207f), 0.0f,
                 "Invocador Cósmico (O Sol): cajado em pé, peito aberto, mão livre aberta erguida ao lado")
                 .HandTargets(
                     new UnityEngine.Vector3(0.3223f, 1.0060f, -0.0256f), new UnityEngine.Vector3(0.1494f, -0.4681f, 0.8710f), new UnityEngine.Vector3(-0.9735f, 0.0847f, 0.2125f),
