@@ -846,6 +846,7 @@ namespace PlanetDiscover.Presentation
             "vanguarda",
             "emissario",
             "sintetizador",
+            "lancador_orbital",
         };
 
         private static void AddClassProfile(
