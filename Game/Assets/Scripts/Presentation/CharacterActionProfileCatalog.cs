@@ -855,6 +855,7 @@ namespace PlanetDiscover.Presentation
             "cavaleiro_vazio",
             "oraculo_quantico",
             "arcanista_plasma",
+            "atirador_fotons",
         };
 
         private static void AddClassProfile(

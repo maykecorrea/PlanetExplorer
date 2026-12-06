@@ -549,6 +549,13 @@ namespace PlanetDiscover.Presentation
             Add("atirador_fotons", SsIdle2, 0.95f, 0.2f, "Atirador de Fótons (A Torre): rifle baixo nas duas mãos, cano à frente-baixo, imóvel e preciso").Cfg(c =>
             { c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 4.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.05f; c.HeadLookPeriod = 8f; })
                 .Heroic(0.8f);
+            MakeAuthored(_map["atirador_fotons"], "Idle_Authored_atirador_fotons", new UnityEngine.Vector3(0.0400f, 0.0361f, 0.0224f), 0.0f,
+                "Atirador de Fótons (A Torre): rifle baixo nas duas mãos com o cano à frente, base quadrada")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2354f, 0.8913f, 0.1016f), new UnityEngine.Vector3(-0.3482f, -0.7898f, 0.5049f), new UnityEngine.Vector3(-0.9366f, 0.3161f, -0.1515f),
+                    new UnityEngine.Vector3(-0.2502f, -0.3003f, 0.9204f),
+                    new UnityEngine.Vector3(0.0126f, 1.0007f, 0.2437f), new UnityEngine.Vector3(-0.6260f, -0.6750f, -0.3905f), new UnityEngine.Vector3(0.7386f, -0.6739f, -0.0191f))
+                .GripRotation(-0.00000f, -0.00000f, -0.12272f, 0.99244f);
             Add("tecela_neon", Ginga3, 0.6f, 0.0f, "Tecelã Neon (A Estrela): dança hipnótica contínua com os leques, gestos junto ao corpo").Cfg(c =>
             { c.FacingFix = 0.6f; c.BreathPeriod = 4.0f; c.SwayAmount = 0.016f; c.MaxArmOutDegrees = 34f; c.FreeHandHip = false; })
                 .Heroic(0.55f);
