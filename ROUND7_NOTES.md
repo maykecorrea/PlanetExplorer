@@ -57,3 +57,12 @@
 - EditMode: 1256 / 1231 / 25 falhas — mesmo conjunto do baseline; os 4 testes novos de skillchain passam.
 - LocomotionAndCombatTimingVerificationRunner: exit 0.
 - Sem build, sem push.
+
+## Colosso: "branco" na captura — verificado (20:24 UTC-3)
+- `ColossoVisualCapture` (editor): Cenário C, socket `Socket_Boss_ColossoSubterraneo`, luz da cena; FBX pré-rig (cópia só no overlay) × rigado,
+  cru e pelo caminho de material do jogo (`KharDunMonsterVisuals` → `Prop_boss_colosso_subterraneo.mat`).
+- Malha: pré 19 402 vértices × rigada 19 415 (costuras de normal); UV0 presente nas duas, mesmo intervalo 0..1; sem UV1 e sem cores de vértice em
+  **nenhuma** das duas (o original já não tinha); 1 submalha, mesmo material importado `Material_0.005`.
+- O branco é do import cru — igual no FBX original (material importado sem textura). No caminho do jogo as duas saem com
+  `boss_colosso_subterraneo_albedo` e ficam iguais. Nada perdido → sem correção no asset.
+- Imagem antes/depois: /var/tmp/locomotion_caps/r7/colosso/vis/colosso_before_after.png (pre_raw, rig_raw / pre_game, rig_game).
