@@ -215,6 +215,10 @@ namespace PlanetDiscover.Presentation
                         // calcanhar subindo no clip (saída do passo): o pivô passa para os dedos, que ficam onde travaram;
                         // o tornozelo vai para onde a ponta travada manda (senão os dedos varrem o chão)
                         float w = Mathf.Clamp01((animFoot[i].y - rootPos.y - _lockAnkleH[i]) / (ToePivotHipFrac * hipH));
+                        // enquanto o calcanhar apoia, a ponta acompanha o pé assentando (não fica onde estava no toque do calcanhar);
+                        // quando o calcanhar sobe, a ponta congela e vira o pivô
+                        Vector3 heelToe = lp + (animToe[i] - animFoot[i]);
+                        _lockToe[i] = Vector3.Lerp(heelToe, _lockToe[i], w);
                         if (w > 0f) lp = Vector3.Lerp(lp, _lockToe[i] - (animToe[i] - animFoot[i]), w);
                     }
                     target.x = Mathf.Lerp(target.x, lp.x, lw); target.z = Mathf.Lerp(target.z, lp.z, lw);

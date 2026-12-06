@@ -57,6 +57,7 @@ namespace PlanetDiscover.Presentation
         private readonly float[] _ankleH = new float[LegCount];
         private Animation _clipPlayer;
         public bool IsSkeletal => _real;
+        private readonly Quaternion[] _footRestRel = new Quaternion[LegCount];
         private Vector3 _pelvisSet = new Vector3(float.NaN, 0f, 0f); private float _pelvisCrouch;
         public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
         private readonly RaycastHit[] _hits = new RaycastHit[8];
@@ -401,6 +402,7 @@ namespace PlanetDiscover.Presentation
             for (int c = 0; c < LegCount; c++)
             {
                 Vector3 foot = _footBone[c].position, hip = _legBones[c].position;
+                _footRestRel[c] = Quaternion.Inverse(body.rotation) * _footBone[c].rotation;
                 _ankleH[c] = Mathf.Max(0f, foot.y - soleY);
                 // casa do pé = embaixo do pé na pose de bind; "quadril" na altura do osso da coxa
                 _hipLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, hip.y, foot.z));
@@ -419,9 +421,13 @@ namespace PlanetDiscover.Presentation
         private void SolveLegReal(int c, Vector3 soleTarget)
         {
             Vector3 ankle = soleTarget + Vector3.up * _ankleH[c];
-            Quaternion footRot = _footBone[c].rotation; // pata mantém a pose do clip (sem torcer com a canela)
+            Quaternion clipRot = _footBone[c].rotation;
             HumanoidFootPlanting.SolveTwoBone(_legBones[c], _lower[c], _footBone[c], ankle);
-            _footBone[c].rotation = footRot;
+            // apoio: pata na pose de repouso, girada só na guinada (sola chapada, sem varrer o chão com a rotação do clip);
+            // no ar: a dobra do clip entra e sai com o arco do passo
+            Quaternion flat = _meshT.rotation * _footRestRel[c]; // a guinada própria da pata vem da torção da perna logo depois
+            float air = Planner.IsSwinging(c) ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(Planner.SwingProgress(c))) : 0f;
+            _footBone[c].rotation = Quaternion.Slerp(flat, clipRot, air);
         }
 
         private float BodyYaw()
