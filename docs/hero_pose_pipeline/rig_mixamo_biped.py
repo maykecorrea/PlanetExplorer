@@ -342,11 +342,11 @@ def mode_targets(mode, side, info):
         rp = c.get("rest_palm", (-0.6, 0.6, 0.0))
         return gt, (T - gt).normalized(), (out*rp[0] + F*rp[1] + U*rp[2]).normalized(), -out*0.3 + Vector((0, 1.0, 0)), 0.0
     if mode == "blade_trail":     # lâmina baixa recuada (zanshin): ponta para trás e para baixo
-        return g((0.30, -0.02, 0.86)), d((0.30, -0.70, -0.62)), (-out*0.8 - F*0.3).normalized(), out*0.6 + Vector((0, -0.3, 0)) - U*0.3, 0.0
+        return g(c.get("trail_hand", (0.30, -0.02, 0.86))), d(c.get("trail_dir", (0.30, -0.70, -0.62))), (-out*0.8 - F*0.3).normalized(), out*0.6 + Vector((0, -0.3, 0)) - U*0.3, 0.0
     if mode == "blade_shoulder":  # lâmina deitada no ombro
         return g((0.17, 0.20, 1.12)), d((0.12, -0.75, 0.62)), (-out*0.4 - F*0.6 + U*0.2).normalized(), out*0.4 - U*0.8 - F*0.2, 0.0
     if mode == "blade_guard":     # guarda alta, ponta para frente/cima
-        return g((0.20, 0.30, 1.05)), d((-0.15, 0.85, 0.45)), (-out).normalized(), out*0.6 - U*0.6, 0.0
+        return g(c.get("guard_hand", (0.20, 0.30, 1.05))), d(c.get("guard_dir", (-0.15, 0.85, 0.45))), (-out).normalized(), out*0.6 - U*0.6, 0.0
     if mode == "pole_planted":    # haste em pé ao lado, base no chão
         dd = d((0.10, 0.06, 1.0)); gt = g(c.get("pole_hand", (0.34, 0.06, 1.12)))
         need = info["down_len"] * dd.z; slide = (gt.z - need) / max(0.3, dd.z)      # desliza a haste para a base tocar o chão
@@ -355,13 +355,13 @@ def mode_targets(mode, side, info):
         L = info["up_len"]; dd = d((0.0, 0.10, -1.0)); gt = g((0.03, 0.30, 0)); gt.z = min(L*0.97, 1.05*HS)
         return gt, dd, (-out*0.2 + F*0.9).normalized(), out*0.8 - U*0.4 + Vector((0, 0.5, 0)), 0.0
     if mode == "rifle_low":       # rifle baixo atravessado, duas mãos
-        return g((0.20, 0.16, 0.98)), d((-0.70, 0.66, -0.20)), (-U*0.5 - out*0.5 + F*0.1).normalized(), out*0.8 - U*0.6, 0.0
+        return g(c.get("rifle_hand", (0.20, 0.16, 0.98))), d(c.get("rifle_dir", (-0.70, 0.66, -0.20))), (-U*0.5 - out*0.5 + F*0.1).normalized(), out*0.8 - U*0.6, 0.0
     if mode == "rifle_shoulder":  # cano para cima, apoiado no ombro
-        return g((0.22, 0.12, 1.05)), d((0.02, -0.15, 1.0)), (-out*0.7 + F*0.3).normalized(), out*0.5 - U*0.6 + Vector((0, 0.6, 0)), 0.0
+        return g(c.get("rifle_sh_hand", (0.22, 0.12, 1.05))), d(c.get("rifle_sh_dir", (0.02, -0.15, 1.0))), (-out*0.7 + F*0.3).normalized(), out*0.5 - U*0.6 + Vector((0, 0.6, 0)), 0.0
     if mode == "pole_cradle":     # haste na diagonal à frente, duas mãos
-        return g((0.24, 0.18, 0.98)), d((-0.78, 0.15, 0.62)), (-out*0.5 - U*0.5).normalized(), out*0.8 - U*0.6, 0.0
+        return g(c.get("cradle_hand", (0.24, 0.18, 0.98))), d(c.get("cradle_dir", (-0.78, 0.15, 0.62))), (-out*0.5 - U*0.5).normalized(), out*0.8 - U*0.6, 0.0
     if mode == "blade_up":        # arma de empunhadura central em pé ao lado
-        return g((0.30, 0.10, 1.00)), d((0.05, 0.10, 1.0)), (-out*0.8 + F*0.2).normalized(), out*0.5 - U*0.5 + Vector((0, 0.6, 0)), 0.0
+        return g(c.get("up_hand", (0.30, 0.10, 1.00))), d(c.get("up_dir", (0.05, 0.10, 1.0))), (-out*0.8 + F*0.2).normalized(), out*0.5 - U*0.5 + Vector((0, 0.6, 0)), 0.0
     raise ValueError(mode)
 
 # encaixe livre (padrão p/ todos menos o Kael): o mesmo encaixe do Kael aprovado, medido no referencial da mão direita

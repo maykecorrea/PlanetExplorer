@@ -560,6 +560,346 @@
     "l_mode": "hip",
     "free_grip": true
    }
+  },
+  "sucateiro": {
+   "archetype": "scrapper",
+   "action": "Idle_Authored_sucateiro",
+   "mood": "Sucateiro (O Louco): peso numa perna, espada baixa e solta, cabeça virada curiosa, braço livre pendente",
+   "pose": {
+    "r_mode": "blade_low",
+    "l_mode": "hang",
+    "head_turn": 14,
+    "hip_shift": 0.03,
+    "relaxed_leg": "L",
+    "blade_low_dir": [
+     0.25,
+     0.6,
+     -0.75
+    ],
+    "free_grip": true
+   }
+  },
+  "bio_alquimista": {
+   "archetype": "arcane_mage",
+   "action": "Idle_Authored_bio_alquimista",
+   "mood": "Bio-Alquimista (O Mago): haste viva na diagonal numa mão, a outra aberta à frente examinando, cabeça inclinada",
+   "pose": {
+    "r_mode": "pole_cradle",
+    "l_mode": "open_palm",
+    "cradle_dir": [
+     -0.45,
+     0.35,
+     0.82
+    ],
+    "palm_x": 0.18,
+    "palm_f": 0.34,
+    "palm_z": 1.18,
+    "head_tilt": 6,
+    "head_up": -3,
+    "free_grip": true
+   }
+  },
+  "luminar": {
+   "archetype": "healer",
+   "action": "Idle_Authored_luminar",
+   "mood": "Luminar (A Sacerdotisa): cajado em pé ao lado, queixo erguido, braço livre sereno pendente",
+   "pose": {
+    "r_mode": "pole_planted",
+    "l_mode": "hang",
+    "head_up": 5,
+    "pole_hand": [
+     0.3,
+     0.04,
+     1.05
+    ],
+    "free_grip": true
+   }
+  },
+  "terraformador": {
+   "archetype": "heavy_warrior",
+   "action": "Idle_Authored_terraformador",
+   "mood": "Terraformador (A Imperatriz): apoiado na foice em pé com as duas mãos, base enraizada",
+   "pose": {
+    "r_mode": "pole_planted",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.12,
+    "pole_hand": [
+     0.22,
+     0.2,
+     1.08
+    ],
+    "free_grip": true
+   }
+  },
+  "vanguarda": {
+   "archetype": "heavy_warrior",
+   "action": "Idle_Authored_vanguarda",
+   "mood": "Vanguarda (O Imperador): escudo junto ao peito, lâmina em guarda alta, peito aberto",
+   "pose": {
+    "r_mode": "blade_guard",
+    "l_mode": "shield",
+    "free_grip": true
+   }
+  },
+  "emissario": {
+   "archetype": "marksman",
+   "action": "Idle_Authored_emissario",
+   "mood": "Emissário (O Hierofante): rifle apoiado no ombro, a outra mão aberta argumenta",
+   "pose": {
+    "r_mode": "rifle_shoulder",
+    "l_mode": "open_palm",
+    "palm_x": 0.26,
+    "palm_f": 0.3,
+    "palm_z": 1.1,
+    "head_turn": -8,
+    "free_grip": true
+   }
+  },
+  "sintetizador": {
+   "archetype": "dancer",
+   "action": "Idle_Authored_sintetizador",
+   "mood": "Sintetizador (Os Enamorados): espada-lira em pé ao lado, quadril marcado, mão livre aberta baixa",
+   "pose": {
+    "r_mode": "blade_up",
+    "l_mode": "open_palm",
+    "palm_x": 0.3,
+    "palm_f": 0.12,
+    "palm_z": 0.95,
+    "hip_shift": 0.045,
+    "hip_tilt": 5,
+    "free_grip": true
+   }
+  },
+  "lancador_orbital": {
+   "archetype": "dragon_warrior",
+   "action": "Idle_Authored_lancador_orbital",
+   "mood": "Lançador Orbital (O Carro): lança em pé com o braço alto, joelhos carregados, punho livre baixo",
+   "pose": {
+    "r_mode": "pole_planted",
+    "l_mode": "hang",
+    "pole_hand": [
+     0.36,
+     0.08,
+     1.28
+    ],
+    "knee_ratio": 0.95,
+    "hang_curl": 1.0,
+    "free_grip": true
+   }
+  },
+  "cibermonge": {
+   "archetype": "monk",
+   "action": "Idle_Authored_cibermonge",
+   "mood": "Cibermonge (A Força): guarda de punhos erguida à frente do peito, base de luta",
+   "pose": {
+    "r_mode": "fist_chest",
+    "l_mode": "fist_chest",
+    "free_grip": true
+   }
+  },
+  "psionico": {
+   "archetype": "serene_mystic",
+   "action": "Idle_Authored_psionico",
+   "mood": "Psiônico (O Eremita): haste atravessada nas duas mãos, cabeça baixa recolhida",
+   "pose": {
+    "r_mode": "pole_cradle",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.4,
+    "head_up": -9,
+    "cradle_dir": [
+     -0.85,
+     0.2,
+     0.48
+    ],
+    "free_grip": true
+   }
+  },
+  "cronomante_estelar": {
+   "archetype": "stoic_master",
+   "action": "Idle_Authored_cronomante_estelar",
+   "mood": "Cronomante (A Roda da Fortuna): foice-ampulheta erguida em pé, mão livre aberta à frente, tempo dilatado",
+   "pose": {
+    "r_mode": "blade_up",
+    "l_mode": "open_palm",
+    "up_hand": [
+     0.28,
+     0.18,
+     1.1
+    ],
+    "free_grip": true
+   }
+  },
+  "ronin_cristal": {
+   "archetype": "stoic_master",
+   "action": "Idle_Authored_ronin_cristal",
+   "mood": "Ronin de Cristal (A Justiça): zanshin, lâmina longa recuada e baixa, braço livre pendente, imóvel",
+   "pose": {
+    "r_mode": "blade_trail",
+    "l_mode": "hang",
+    "head_up": 1,
+    "free_grip": true
+   }
+  },
+  "saqueador": {
+   "archetype": "rogue",
+   "action": "Idle_Authored_saqueador",
+   "mood": "Saqueador (O Enforcado): base larga à espreita, lâmina curta baixa à frente, punho livre à frente",
+   "pose": {
+    "r_mode": "blade_low",
+    "l_mode": "fist_low",
+    "blade_low_dir": [
+     -0.1,
+     0.8,
+     -0.58
+    ],
+    "grip_low": [
+     0.24,
+     0.12,
+     0.92
+    ],
+    "free_grip": true
+   }
+  },
+  "cavaleiro_vazio": {
+   "archetype": "menacing_shadow",
+   "action": "Idle_Authored_cavaleiro_vazio",
+   "mood": "Cavaleiro do Vazio (A Morte): espada negra cravada à frente, as duas mãos no pomo, cabeça baixa ameaçadora",
+   "pose": {
+    "r_mode": "planted_2h",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.09,
+    "head_up": -6,
+    "free_grip": true
+   }
+  },
+  "oraculo_quantico": {
+   "archetype": "serene_mystic",
+   "action": "Idle_Authored_oraculo_quantico",
+   "mood": "Oráculo Quântico (A Temperança): foice-ampulheta em guarda alta e equilibrada, palma livre aberta",
+   "pose": {
+    "r_mode": "blade_guard",
+    "l_mode": "open_palm",
+    "guard_dir": [
+     0.05,
+     0.55,
+     0.83
+    ],
+    "free_grip": true
+   }
+  },
+  "arcanista_plasma": {
+   "archetype": "arcane_mage",
+   "action": "Idle_Authored_arcanista_plasma",
+   "mood": "Arcanista de Plasma (O Diabo): cajado em pé, mão livre baixa à frente canalizando, ombros largos",
+   "pose": {
+    "r_mode": "pole_planted",
+    "l_mode": "open_palm",
+    "palm_x": 0.3,
+    "palm_f": 0.22,
+    "palm_z": 0.96,
+    "free_grip": true
+   }
+  },
+  "atirador_fotons": {
+   "archetype": "marksman",
+   "action": "Idle_Authored_atirador_fotons",
+   "mood": "Atirador de Fótons (A Torre): rifle baixo nas duas mãos com o cano à frente, base quadrada",
+   "pose": {
+    "r_mode": "rifle_low",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.3,
+    "rifle_dir": [
+     -0.25,
+     0.92,
+     -0.3
+    ],
+    "free_grip": true
+   }
+  },
+  "tecela_neon": {
+   "archetype": "dancer",
+   "action": "Idle_Authored_tecela_neon",
+   "mood": "Tecelã Neon (A Estrela): um leque aberto erguido, o outro braço solto, quadril em contrapeso",
+   "pose": {
+    "r_mode": "open_palm",
+    "l_mode": "hang",
+    "palm_x": 0.3,
+    "palm_f": 0.2,
+    "palm_z": 1.38,
+    "hip_shift": -0.04,
+    "hip_tilt": -4,
+    "free_grip": true
+   }
+  },
+  "espectro_fase": {
+   "archetype": "serene_mystic",
+   "action": "Idle_Authored_espectro_fase",
+   "mood": "Espectro de Fase (A Lua): leve, lâmina recuada, mão livre aberta flutuando",
+   "pose": {
+    "r_mode": "blade_trail",
+    "l_mode": "open_palm",
+    "trail_dir": [
+     0.2,
+     -0.8,
+     -0.56
+    ],
+    "ankle_x": 0.11,
+    "free_grip": true
+   }
+  },
+  "invocador_cosmico": {
+   "archetype": "healer",
+   "action": "Idle_Authored_invocador_cosmico",
+   "mood": "Invocador Cósmico (O Sol): cajado em pé, peito aberto, mão livre aberta erguida ao lado",
+   "pose": {
+    "r_mode": "pole_planted",
+    "l_mode": "open_palm",
+    "palm_x": 0.42,
+    "palm_f": 0.1,
+    "palm_z": 1.35,
+    "head_up": 4,
+    "free_grip": true
+   }
+  },
+  "holografico": {
+   "archetype": "cocky_mercenary",
+   "action": "Idle_Authored_holografico",
+   "mood": "Holográfico (O Julgamento): orbe estendido à frente, mão livre na cintura",
+   "pose": {
+    "r_mode": "orb_palm",
+    "l_mode": "hip",
+    "orb_pos": [
+     0.24,
+     0.42,
+     1.02
+    ],
+    "free_grip": true
+   }
+  },
+  "nucleo_primordial": {
+   "archetype": "noble_hero",
+   "action": "Idle_Authored_nucleo_primordial",
+   "mood": "Núcleo Primordial (O Mundo): soberano, ponta da espada à frente ao centro, escudo erguido junto ao corpo",
+   "pose": {
+    "r_mode": "blade_rest",
+    "l_mode": "shield",
+    "rest_tip": [
+     0.12,
+     0.5,
+     0
+    ],
+    "rest_hand": [
+     0.22,
+     0.2,
+     0
+    ],
+    "rest_palm": [
+     0,
+     -1,
+     0
+    ],
+    "free_grip": true
+   }
   }
  }
 }

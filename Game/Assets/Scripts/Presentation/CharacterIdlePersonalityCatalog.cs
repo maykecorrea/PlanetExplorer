@@ -361,6 +361,13 @@ namespace PlanetDiscover.Presentation
             Add("gemeo_abissal", AxeLook2, 0.8f, 0.3f, "Gêmeo abissal: ameaça ereta, peito aberto, lâmina recuada, respiração funda").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 4.6f; c.BreathAmount = 1.5f; c.SwayAmount = 0.016f; })
                 .Heroic(0.9f);
+            MakeAuthored(_map["gemeo_abissal"], "Idle_Authored_gemeo_abissal", new UnityEngine.Vector3(0.0116f, -0.0954f, 0.1705f), 0.0f,
+                "Gêmeo abissal: ameaça ereta, peito aberto, astrolábio baixo ao lado do quadril, braço livre pendente e tenso")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2549f, 0.8492f, 0.0744f), new UnityEngine.Vector3(0.1010f, -0.4041f, 0.9091f), new UnityEngine.Vector3(0.0446f, 0.9147f, 0.4016f),
+                    new UnityEngine.Vector3(0.0000f, 1.0000f, 0.0000f),
+                    new UnityEngine.Vector3(-0.2280f, 0.8378f, 0.0280f), new UnityEngine.Vector3(-0.0494f, -0.9877f, 0.1482f), new UnityEngine.Vector3(0.9798f, -0.0191f, 0.1990f))
+                .GripRotation(0.33960f, -0.76516f, 0.46956f, 0.28057f);
             Add("corsario_estelar", UnarmedLook2, 1.0f, 0.05f, "Capitão corsário: tridente em pé, quadril caído para um lado, olhar malandro").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 4.1f; c.SwayAmount = 0.04f; c.SwayPeriod = 7.5f; c.HeadLookAmount = 0.06f; })
                 .P("Spine Left-Right", -0.05f).P("Head Tilt Left-Right", -0.04f).Heroic(0.85f);

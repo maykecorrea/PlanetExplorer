@@ -696,7 +696,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "gemeo_abissal", DisplayName = "Noxian Vaelor (Gêmeo Abissal)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_08B_NoxianVaelor",
-                IdleClip = "IdleSOLDADOPARADO", CombatIdleClip = "MONSTROPARADO",
+                IdleClip = "Idle_Authored_gemeo_abissal", IdleClipFallback = "IdleSOLDADOPARADO", CombatIdleClip = "MONSTROPARADO",
                 WalkClip = "ANDARDOHEROI1", RunClip = "Running",
                 Attack1Clip = "MAGONEGRO", Attack2Clip = "MAGIADEDEBUFF", Attack3Clip = "Standing Melee Attack Downward",
                 DodgeClip = "Capoeira_Pack_esquiva 3", CastDefaultClip = "MAGONEGRO",
