@@ -134,6 +134,10 @@ namespace PlanetDiscover.Presentation
             if (string.Equals(desired, "Walk", StringComparison.OrdinalIgnoreCase) &&
                 _resolvedClipNames.TryGetValue("Run", out string runMapped) && _anim[runMapped] != null)
                 return runMapped;
+            // voadores rigados no round 3 (serpe): o ciclo de deslocamento chama "Fly"
+            if (string.Equals(desired, "Walk", StringComparison.OrdinalIgnoreCase) &&
+                _resolvedClipNames.TryGetValue("Fly", out string flyMapped) && _anim[flyMapped] != null)
+                return flyMapped;
 
             return null;
         }
