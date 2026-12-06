@@ -479,7 +479,7 @@ namespace PlanetDiscover.Presentation
             Add("psionico", LongbowIdle, 0.7f, 0.5f, "Psiônico (O Eremita): levita de leve, haste atravessada, cabeça baixa contemplativa").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.LevitateMeters = 0.07f; c.LevitatePeriod = 4.2f; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.FacingFix = 0.9f; })
                 .Heroic(0.9f);
-            MakeAuthored(_map["psionico"], "Idle_Authored_psionico", new UnityEngine.Vector3(0.0072f, 0.0090f, 0.0157f), 0.0f,
+            MakeAuthored(_map["psionico"], "Idle_Authored_psionico", new UnityEngine.Vector3(0.0061f, 0.0076f, 0.0132f), 0.0f,
                 "Psiônico (O Eremita): haste atravessada nas duas mãos, cabeça baixa recolhida")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2529f, 0.8997f, 0.1273f), new UnityEngine.Vector3(-0.3978f, -0.6421f, 0.6553f), new UnityEngine.Vector3(-0.4504f, -0.4856f, -0.7492f),
