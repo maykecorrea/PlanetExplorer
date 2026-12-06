@@ -293,7 +293,8 @@ namespace PlanetDiscover.Presentation
                 _lanternFrame = Time.frameCount;
                 _lanternLit = Mathf.Lerp(_lanternLit, EnvLightAtFocus, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
             }
-            float t = Mathf.Clamp01((_lanternLit - 0.6f) / 2.4f);
+            // Só abaixa a lanterna quando a mancha de luz já é forte de verdade (irradiância > ~1.5); antes de 06/12 caía já em 0.6.
+            float t = Mathf.Clamp01((_lanternLit - 1.5f) / 3.0f);
             return Mathf.Lerp(1f, minScale, t * t * (3f - 2f * t));
         }
 

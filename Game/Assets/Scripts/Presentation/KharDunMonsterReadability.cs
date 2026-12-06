@@ -14,6 +14,9 @@ namespace PlanetDiscover.Presentation
     /// 2) Contorno (fresnel) sutil e frio por cima (shader PlanetDiscover/Monster/RimShell, aditivo, abaixo do limiar
     ///    do bloom), mais forte em cima: a silhueta lê no chão escuro sem acender a cena.
     /// Arma do monstro e chefes (Caranguejo da Gênese) ficam de fora. Idempotente.
+    /// API ESTÁVEL (reaproveitável por fix/crust-colossus e outros chefes): <see cref="Apply"/>(GameObject) — chame depois de
+    /// instanciar o monstro; o emissivo forte (olhos/fissuras/coração) é preservado e o piso de albedo pula materiais emissivos.
+    /// Não renomear/alterar assinatura de Apply, TargetAlbedoLuminance, MaxAlbedoLift, RimMaterialResource, RimCopyName.
     /// </summary>
     public static class KharDunMonsterReadability
     {

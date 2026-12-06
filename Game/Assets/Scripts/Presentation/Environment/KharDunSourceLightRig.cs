@@ -16,6 +16,9 @@ namespace PlanetDiscover.Presentation
     /// - cristais colados (&lt; <see cref="MergeRadius"/>) dividem uma luz só (nada de pilha de pontuais iguais);
     /// - modo leve: não cria luz nova (só sobe as que já existem; o PerformanceProfile mantém 3 por quadro).
     /// Cristal do destino, núcleo da Gênese e luzes de gameplay (Steady) não são tocados aqui.
+    /// API ESTÁVEL: <see cref="Apply"/>(bool caveScene), <see cref="RaiseTo"/>, <see cref="TuningFor"/>, <see cref="RigLightName"/>
+    /// ("Light_FonteViva"); KharDunEnvLight.IrradianceAt/EvaluateForBatch/LanternScale idem. Luz própria de monstro/chefe
+    /// (ex.: coração do Colosso) deve ser KharDunEnvLight (Mode=Steady/Fire) para entrar no orçamento Forward+ (MaxActiveDesktop=20).
     /// </summary>
     public static class KharDunSourceLightRig
     {
