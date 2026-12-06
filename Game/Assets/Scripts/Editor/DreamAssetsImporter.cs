@@ -9,48 +9,74 @@ using UnityEngine;
 namespace PlanetDiscover.Editor
 {
     /// <summary>
-    /// Import padrão da arte do Mayke em <c>Assets/Resources/DreamAssets/</c> (ver Game/Docs/DREAM_WORLD_ASSETS_NEEDED.md):
-    /// modelos com escala 1 = metros, eixos convertidos (Y-up/Z-forward), Read/Write ligado (o mundo faz static batching em
-    /// runtime), sem câmeras/luzes/animação, materiais embutidos importados; texturas com mipmaps e limite por pasta.
-    /// Menu <c>Planet Discover/Dream/Validar arte do Mundo dos Sonhos</c>: lista slots preenchidos e confere dimensões.
+    /// Ferramentas da arte do Mayke em <c>Assets/Resources/DreamAssets/</c> (ver Game/Docs/DREAM_WORLD_ASSETS_NEEDED.md):
+    /// <c>Planet Discover/Dream/Aplicar import padrão…</c> (modelos em metros, Y-up, Read/Write; texturas com mip/limites),
+    /// <c>Planet Discover/Dream/Validar arte…</c> (slots preenchidos por fase + conferência de tamanho vs placeholder) e
+    /// <c>DumpPlaceholderReport</c> (batch) que gera a tabela de placeholders.
     /// </summary>
-    public sealed class DreamAssetsImporter : AssetPostprocessor
+    public static class DreamAssetsImporter
     {
-        public const string Folder = "Assets/Resources/" + DreamAssetSlots.Root + "/";
+        // Não é AssetPostprocessor de propósito: um OnPreprocessTexture/Model novo faz o Unity reimportar TODAS as
+        // texturas/modelos do projeto. Aqui as regras são aplicadas só nos arquivos de DreamAssets, sob demanda.
+        public const string Folder = "Assets/Resources/" + DreamAssetSlots.Root;
 
-        private static bool Ours(string path) => path.Replace('\\', '/').StartsWith(Folder);
+        [MenuItem("Planet Discover/Dream/Aplicar import padrão na arte do Mundo dos Sonhos")]
+        public static void ApplyImportSettingsMenu() => Debug.Log(ApplyImportSettings());
 
-        private void OnPreprocessModel()
+        /// <summary>Aplica o import padrão a tudo em Assets/Resources/DreamAssets e reimporta só o que mudou.</summary>
+        public static string ApplyImportSettings()
         {
-            if (!Ours(assetPath)) return;
-            var mi = (ModelImporter)assetImporter;
-            mi.globalScale = 1f; mi.useFileScale = true;
-            mi.bakeAxisConversion = true;
-            mi.isReadable = true;
-            mi.importCameras = false; mi.importLights = false; mi.importVisibility = true;
-            mi.importBlendShapes = false;
-            bool animated = assetPath.Contains("/VFX/") || Path.GetFileNameWithoutExtension(assetPath).EndsWith("_Anim");
-            mi.importAnimation = animated;
-            if (!animated) mi.animationType = ModelImporterAnimationType.None;
-            mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
-            mi.meshCompression = ModelImporterMeshCompression.Off;
-            mi.generateSecondaryUV = false;
-            mi.addCollider = false; // o mundo gera colisores (ou use um filho "Collider" com MeshCollider)
+            if (!AssetDatabase.IsValidFolder(Folder)) return "[DreamAssets] pasta " + Folder + " ainda não existe — nada a fazer.";
+            int models = 0, textures = 0;
+            foreach (var guid in AssetDatabase.FindAssets("", new[] { Folder }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var imp = AssetImporter.GetAtPath(path);
+                if (imp is ModelImporter mi) { if (ConfigureModel(mi, path)) { mi.SaveAndReimport(); models++; } }
+                else if (imp is TextureImporter ti) { if (ConfigureTexture(ti, path)) { ti.SaveAndReimport(); textures++; } }
+            }
+            return $"[DreamAssets] import padrão aplicado: {models} modelos, {textures} texturas reimportados.";
         }
 
-        private void OnPreprocessTexture()
+        /// <summary>Modelos: 1 unidade = 1 m, eixos convertidos (Y-up/Z-forward), Read/Write ligado (o mundo faz static
+        /// batching em runtime), sem câmeras/luzes, animação só em VFX ou *_Anim, materiais embutidos importados.</summary>
+        public static bool ConfigureModel(ModelImporter mi, string path)
         {
-            if (!Ours(assetPath)) return;
-            var ti = (TextureImporter)assetImporter;
-            string lower = assetPath.ToLowerInvariant();
-            ti.mipmapEnabled = true;
-            ti.streamingMipmaps = true;
+            bool animated = path.Contains("/VFX/") || Path.GetFileNameWithoutExtension(path).EndsWith("_Anim");
+            bool changed = false;
+            void Set<T>(T cur, T want, System.Action<T> apply) { if (!Equals(cur, want)) { apply(want); changed = true; } }
+            Set(mi.globalScale, 1f, v => mi.globalScale = v);
+            Set(mi.useFileScale, true, v => mi.useFileScale = v);
+            Set(mi.bakeAxisConversion, true, v => mi.bakeAxisConversion = v);
+            Set(mi.isReadable, true, v => mi.isReadable = v);
+            Set(mi.importCameras, false, v => mi.importCameras = v);
+            Set(mi.importLights, false, v => mi.importLights = v);
+            Set(mi.importBlendShapes, false, v => mi.importBlendShapes = v);
+            Set(mi.importAnimation, animated, v => mi.importAnimation = v);
+            if (!animated) Set(mi.animationType, ModelImporterAnimationType.None, v => mi.animationType = v);
+            Set(mi.materialImportMode, ModelImporterMaterialImportMode.ImportStandard, v => mi.materialImportMode = v);
+            Set(mi.meshCompression, ModelImporterMeshCompression.Off, v => mi.meshCompression = v);
+            Set(mi.addCollider, false, v => mi.addCollider = v);
+            return changed;
+        }
+
+        /// <summary>Texturas: mipmaps + streaming; _normal/_n = normal map; máscaras (_orm/_mask/_rough/_ao) lineares;
+        /// limite 2048 (props), 4096 (Sky/), 512 (VFX/).</summary>
+        public static bool ConfigureTexture(TextureImporter ti, string path)
+        {
+            string lower = path.ToLowerInvariant();
             bool normal = lower.Contains("_normal") || lower.Contains("_nrm") || lower.EndsWith("_n.png") || lower.EndsWith("_n.tga");
             bool linearData = normal || lower.Contains("_mask") || lower.Contains("_orm") || lower.Contains("_rough") || lower.Contains("_ao");
-            if (normal) ti.textureType = TextureImporterType.NormalMap;
-            ti.sRGBTexture = !linearData;
-            ti.maxTextureSize = lower.Contains("/sky/") ? 4096 : lower.Contains("/vfx/") ? 512 : 2048;
-            if (lower.Contains("/sky/") && (lower.Contains("cube") || lower.Contains("pano"))) ti.textureShape = TextureImporterShape.TextureCube;
+            int max = lower.Contains("/sky/") ? 4096 : lower.Contains("/vfx/") ? 512 : 2048;
+            bool changed = false;
+            void Set<T>(T cur, T want, System.Action<T> apply) { if (!Equals(cur, want)) { apply(want); changed = true; } }
+            Set(ti.mipmapEnabled, true, v => ti.mipmapEnabled = v);
+            Set(ti.streamingMipmaps, true, v => ti.streamingMipmaps = v);
+            if (normal) Set(ti.textureType, TextureImporterType.NormalMap, v => ti.textureType = v);
+            Set(ti.sRGBTexture, !linearData, v => ti.sRGBTexture = v);
+            Set(ti.maxTextureSize, max, v => ti.maxTextureSize = v);
+            if (lower.Contains("/sky/") && (lower.Contains("cube") || lower.Contains("pano"))) Set(ti.textureShape, TextureImporterShape.TextureCube, v => ti.textureShape = v);
+            return changed;
         }
 
         [MenuItem("Planet Discover/Dream/Validar arte do Mundo dos Sonhos")]
