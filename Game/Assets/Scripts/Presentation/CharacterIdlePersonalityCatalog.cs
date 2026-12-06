@@ -328,7 +328,7 @@ namespace PlanetDiscover.Presentation
             Add("hibrida_draconica", AxeLook2, 0.9f, 0.4f, "Dragoa em guarda: lança em pé, base lateral, inquieta").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.8f; c.BladedDegrees = 15f; c.BreathPeriod = 4.2f; c.BounceMeters = 0.006f; c.BouncePeriod = 1.25f; c.HeadLookAmount = 0.08f; })
                 .Heroic(0.8f);
-            MakeAuthored(_map["hibrida_draconica"], "Idle_Authored_hibrida_draconica", new UnityEngine.Vector3(-0.1187f, -0.1258f, 0.0357f), 0.0f,
+            MakeAuthored(_map["hibrida_draconica"], "Idle_Authored_hibrida_draconica", new UnityEngine.Vector3(-0.1024f, -0.1085f, 0.0308f), 0.0f,
                 "Dragoa em guarda: base larga, haste viva atravessada à frente nas duas mãos, pronta a investir")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2735f, 0.9227f, 0.1367f), new UnityEngine.Vector3(-0.4243f, -0.5458f, 0.7225f), new UnityEngine.Vector3(-0.5284f, -0.4988f, -0.6870f),
