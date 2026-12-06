@@ -78,9 +78,9 @@ def nm(f, x0, step, iters=250):
 
 reset_pose()
 REST_W = {pb.name: W(pb).copy() for pb in PB}; REST_R = {k: v.to_3x3().normalized() for k, v in REST_W.items()}
-KAEL_H = 1.5265
+KAEL_H = 1.5480                                                            # cabeça do Kael em repouso (m)
 HS = (REST_W["mixamorig:Head"].translation.z) / KAEL_H                      # escala do personagem vs Kael
-HAND_S = ((REST_W["mixamorig:RightHandMiddle1"].translation - REST_W["mixamorig:RightHand"].translation).length) / 0.0906 if True else 1
+HAND_S = ((REST_W["mixamorig:RightHandMiddle1"].translation - REST_W["mixamorig:RightHand"].translation).length) / 0.10292                    # mão do Kael = 1
 def V3(t): return R*t[0]*HS + F*t[1]*HS + U*t[2]*HS                         # (direita, frente, cima) em "metros Kael"
 def D3(t): return (R*t[0] + F*t[1] + U*t[2]).normalized()
 
@@ -90,11 +90,31 @@ def weapon_info(wo):
     me = wo.data; mw = wo.matrix_world; ml = wo.matrix_local
     ys = [v.co.y for v in me.vertices]; ymin, ymax = min(ys), max(ys)
     scale = (mw.to_3x3() @ Vector((0, 1, 0))).length                        # metros por unidade local
-    near = [v.co for v in me.vertices if abs(v.co.y) < 0.035 / scale]
-    if len(near) < 6: near = sorted(me.vertices, key=lambda v: abs(v.co.y))[:max(6, len(me.vertices)//50)]; near = [v.co for v in near]
+    # perfil ao longo do eixo (fatias de 1 cm): o cabo é o trecho fino contínuo que contém (ou fica mais perto de) y=0 do socket
+    step = 0.01 / scale; nsl = int((ymax - ymin) / step) + 1; sl = [[] for _ in range(nsl)]
+    for v in me.vertices: sl[min(nsl - 1, int((v.co.y - ymin) / step))].append(v.co)
+    def width(k):
+        vs = sl[k]
+        if len(vs) < 3: return None
+        cx = sum(c.x for c in vs) / len(vs); cz = sum(c.z for c in vs) / len(vs)
+        return max(math.hypot(c.x - cx, c.z - cz) for c in vs) * scale
+    wid = [width(k) for k in range(nsl)]
+    thin = [w is not None and w < 0.034 for w in wid]
+    k0 = min(max(0, int((0 - ymin) / step)), nsl - 1)
+    if not thin[k0]:
+        cand = [k for k in range(nsl) if thin[k]]; k0 = min(cand, key=lambda k: abs(k - k0)) if cand else k0
+    lo = hi = k0
+    while lo > 0 and thin[lo - 1]: lo -= 1
+    while hi < nsl - 1 and thin[hi + 1]: hi += 1
+    ylo, yhi = ymin + lo*step, ymin + (hi + 1)*step
+    yc = max((ylo + yhi) / 2, yhi - 0.11 / scale) if thin[k0] else 0.0       # perto da guarda, como o Kael
+    near = [v.co for v in me.vertices if abs(v.co.y - yc) < 0.03 / scale]
+    if len(near) < 6: near = sorted(me.vertices, key=lambda v: abs(v.co.y - yc))[:max(6, len(me.vertices)//50)]; near = [v.co for v in near]
     cx = sum(c.x for c in near) / len(near); cz = sum(c.z for c in near) / len(near)
     rad = sorted(math.hypot(c.x - cx, c.z - cz) for c in near)[len(near)//2] * scale
-    return dict(obj=wo, handle_local=Vector((cx, 0, cz)), r=max(0.010, min(0.035, rad)), up_len=ymax*scale, down_len=-ymin*scale, scale=scale)
+    ymin_h, ymax_h = ymin - yc, ymax - yc
+    return dict(obj=wo, handle_local=Vector((cx, yc, cz)), r=max(0.010, min(0.035, rad)), up_len=ymax_h*scale, down_len=-ymin_h*scale, scale=scale,
+                handle_span=(round(ylo*scale, 3), round(yhi*scale, 3)))
 INFO = {"R": weapon_info(WR), "L": weapon_info(WL)}
 def w_axis(side):
     i = INFO[side]; mw = i["obj"].matrix_world
@@ -102,6 +122,20 @@ def w_axis(side):
 
 # encaixe autorado (como o Kael): desliza a arma no referencial da mão para o cabo ficar sob os nós dos dedos (+ deslize ao longo do eixo)
 SHIFT = {}
+DBG = {}
+def _wobj(side): return INFO[side]["obj"] if INFO.get(side) else None
+DEF_LOCAL = {s: (W(P(SN(s) + "Hand")).inverted() @ _wobj(s).matrix_world).copy() for s in "RL" if _wobj(s) is not None}
+def unity_grip(side):
+    """diferença final x padrão do encaixe no referencial do osso da mão -> offset (m) e rotação (x,y,z,w) no Unity (espelho X)"""
+    if side not in DEF_LOCAL: return None
+    L0 = DEF_LOCAL[side]; L1 = W(P(SN(side) + "Hand")).inverted() @ _wobj(side).matrix_world
+    D = L1.to_3x3().normalized() @ L0.to_3x3().normalized().inverted(); q = D.to_quaternion()
+    dp = (L1.translation - L0.translation) * 0.01
+    return dict(offset=[round(-dp.x, 4), round(dp.y, 4), round(dp.z, 4)], rot=[round(q.x, 5), round(-q.y, 5), round(-q.z, 5), round(q.w, 5)],
+                rot_deg=round(math.degrees(q.angle), 1))
+def set_weapon_world(side, Wd):
+    wo = _wobj(side); sock = wo.parent
+    M = sock.matrix_world.inverted() @ wo.matrix_world; sock.matrix_world = Wd @ M.inverted(); upd()
 def seat_weapon(side, slide=0.0):
     i = INFO[side]; sock = SOCK_R if side == "R" else SOCK_L
     if i is None or sock is None: return
@@ -159,13 +193,16 @@ def arm_lens(side):
     n = SN(side); ua, fa, hd = P(n + "Arm"), P(n + "ForeArm"), P(n + "Hand")
     return ua, fa, hd, (REST_W[fa.name].translation - REST_W[ua.name].translation).length, (REST_W[hd.name].translation - REST_W[fa.name].translation).length
 
-def hold_weapon(side, gt, d_t, n_t, pole, dev_free=22.0, w_blade=1.6):
+def hold_weapon(side, gt, d_t, n_t, pole, dev_free=22.0, w_blade=1.6, free=None):
     ua, fa, hand, Lu, Lf = arm_lens(side); S = head(ua)
     i = INFO[side]; wo = i["obj"]
-    SW_loc = W(hand).inverted() @ wo.matrix_world
-    blade_loc = (SW_loc.to_3x3() @ Vector((0, 1, 0))).normalized()
-    hl = SW_loc @ i["handle_local"]                                          # cabo no espaço do osso (unidades do osso)
-    sc_h = W(hand).to_scale().x
+    if free is None:                                                         # encaixe do jogo (rotação fixa, só translação)
+        SW_loc = W(hand).inverted() @ wo.matrix_world
+        blade_loc = (SW_loc.to_3x3() @ Vector((0, 1, 0))).normalized()
+        hl = SW_loc @ i["handle_local"]                                      # cabo no espaço do osso (unidades do osso)
+        sc_h = W(hand).to_scale().x
+    else:                                                                    # encaixe livre: eixo do cabo e ponto na palma dados no referencial da mão
+        blade_loc, hl = free; sc_h = 1.0
     perp1 = d_t.cross(U if abs(d_t.dot(U)) < 0.95 else F).normalized(); perp2 = d_t.cross(perp1).normalized()
     R0 = blade_loc.rotation_difference(d_t).to_matrix()
     def ev(p):
@@ -185,7 +222,7 @@ def hold_weapon(side, gt, d_t, n_t, pole, dev_free=22.0, w_blade=1.6):
         if best is None or cst < best[1]: best = (p, cst)
     cost, Wp, E, Rh, dev, pron, berr = ev(best[0])
     swing_to(ua, E - S); swing_to(fa, Wp - head(fa)); set_orient(hand, Rh)
-    return dict(cost=round(cost, 1), dev=round(dev, 1), pron=round(pron, 1), blade_err=round(berr, 1))
+    return dict(cost=round(cost, 1), dev=round(dev, 1), pron=round(pron, 1), blade_err=round(berr, 1), _Rh=Rh)
 
 def place_hand(side, Wp, fingers_dir, palm_dir, pole):
     ua, fa, hand, Lu, Lf = arm_lens(side); S = head(ua)
@@ -216,6 +253,7 @@ def fit_fingers(side, P0, D, r_h, sign, only=None, clear=None):
     res = {}
     for f in (only or FING):
         tgt = r_h + 0.0085*HAND_S + (clear or {}).get(f, 0.0)
+        apply_angles(side, f, [(0, 0)]*3, sign)                  # refaz a partir do dedo reto (senão soma com o ajuste anterior)
         Bs = [W(pb).copy() for pb in chain(side, f)]
         def cost(p):
             t = [min(max(v, -5), 112) for v in p]; pos = fk_positions(Bs, [(t[0]*sign, 0), (t[1]*sign, 0), (t[2]*sign, 0)])
@@ -260,6 +298,8 @@ def grip_fingers(side, sign):
         if not bad: break
         for f in bad: clear[f] = clear.get(f, 0) + 0.0025
         res.update(fit_fingers(side, P0, D, r, sign, bad, clear))
+    DBG[side] = dict(r=round(r, 4), HAND_S=round(HAND_S, 3), clear_mm={k: round(v*1000, 1) for k, v in clear.items()},
+                     pen_mm={k: round(v*1000, 1) for k, v in penetration(side, INFO[side]["obj"])[1].items()})
     i2 = head(P(f"{SN(side)}HandIndex2"))
     fit_thumb(side, lambda pos: 1e4*(((pos[3] - i2).length - 0.021*HAND_S)**2), (P0, D, r))
     return res
@@ -281,10 +321,13 @@ def mode_targets(mode, side, info):
     if mode == "blade_low":       # lâmina baixa à frente, pronta (Kael)
         return g(c.get("grip_low", (0.28, 0.0, 0.88))), d(c.get("blade_low_dir", (0.05, 0.79, -0.62))), (-out + F*0.3).normalized(), out*0.5 - U*0.2 + Vector((0, 0.9, 0)), 0.0
     if mode == "blade_rest":      # ponta no chão ao lado do pé, mão no punho
-        L = info["up_len"]; T = g((0.42, 0.42, 0)); T.z = 0.02
-        hz = V3((0.30, 0.12, 0)); hor = (Vector((T.x, T.y, 0)) - Vector((hz.x, hz.y, 0))).length
+        L = info["up_len"]; T = g(c.get("rest_tip", (0.42, 0.42, 0))); T.z = 0.02
+        hz = V3(c.get("rest_hand", (0.30, 0.12, 0))); hor = (Vector((T.x, T.y, 0)) - Vector((hz.x, hz.y, 0))).length
         z = math.sqrt(max(L*L - hor*hor, 0.04)); gt = Vector((hz.x, hz.y, min(z, 1.05*HS)))
-        return gt, (T - gt).normalized(), (-out*0.6 + F*0.6).normalized(), -out*0.3 + Vector((0, 1.0, 0)), 0.0
+        rp = c.get("rest_palm", (-0.6, 0.6, 0.0))
+        return gt, (T - gt).normalized(), (out*rp[0] + F*rp[1] + U*rp[2]).normalized(), -out*0.3 + Vector((0, 1.0, 0)), 0.0
+    if mode == "blade_trail":     # lâmina baixa recuada (zanshin): ponta para trás e para baixo
+        return g((0.30, -0.02, 0.86)), d((0.30, -0.70, -0.62)), (-out*0.8 - F*0.3).normalized(), out*0.6 + Vector((0, -0.3, 0)) - U*0.3, 0.0
     if mode == "blade_shoulder":  # lâmina deitada no ombro
         return g((0.17, 0.20, 1.12)), d((0.12, -0.75, 0.62)), (-out*0.4 - F*0.6 + U*0.2).normalized(), out*0.4 - U*0.8 - F*0.2, 0.0
     if mode == "blade_guard":     # guarda alta, ponta para frente/cima
@@ -306,19 +349,55 @@ def mode_targets(mode, side, info):
         return g((0.30, 0.10, 1.00)), d((0.05, 0.10, 1.0)), (-out*0.8 + F*0.2).normalized(), out*0.5 - U*0.5 + Vector((0, 0.6, 0)), 0.0
     raise ValueError(mode)
 
+# encaixe livre (padrão p/ todos menos o Kael): o mesmo encaixe do Kael aprovado, medido no referencial da mão direita
+KAEL_AXIS_H = Vector((0.788, 0.616, 0.0)); KAEL_X_H = Vector((0.616, -0.788, 0.0)); KAEL_GRIP_H = Vector((0.0045, 0.0893, 0.0372))
+def free_grip_frame(side):
+    c = CFG; ax = Vector(c.get("grip_axis", KAEL_AXIS_H)).normalized(); gx = Vector(c.get("grip_x", KAEL_X_H))
+    gp = Vector(c.get("grip_point_free", KAEL_GRIP_H)) * HAND_S
+    if c.get("grip_reverse"): ax = -ax                                     # empunhadura invertida (lâmina sai pelo lado do mindinho)
+    if side == "L": ax.x, gx.x, gp.x = -ax.x, -gx.x, -gp.x
+    gx = (gx - ax*gx.dot(ax)).normalized(); return ax, gx, gp
+def place_weapon_free(side, gt, slide):
+    i = INFO[side]; hand = P(SN(side) + "Hand"); ax, gx, gp = free_grip_frame(side)
+    Rh = W(hand).to_3x3().normalized(); Y = (Rh @ ax).normalized(); X = (Rh @ gx); X = (X - Y*X.dot(Y)).normalized(); Z = X.cross(Y)
+    Rw = Matrix((X, Y, Z)).transposed(); scw = i["scale"]
+    hp = W(hand).translation + Rh @ gp
+    Wd = Matrix.Translation(hp - Rw @ (i["handle_local"]*scw) - Y*slide) @ Rw.to_4x4() @ Matrix.Diagonal((scw, scw, scw, 1))
+    set_weapon_world(side, Wd)
+
 def do_hand(side, mode, sign, rinfo):
     c = CFG; out = SX(side)
     info = INFO.get(side)
+    if mode == "pommel_rest" and info is not None:   # mão aberta pousada no pomo, ponta no chão (para mãos modeladas abertas)
+        sc_w = info["scale"]; me = info["obj"].data; ys = [v.co.y for v in me.vertices]
+        hl = info["handle_local"]; pom_l = Vector((hl.x, min(ys), hl.z)); Ltot = (max(ys) - min(ys)) * sc_w
+        g = lambda t: V3((t[0] if side == "R" else -t[0], t[1], t[2]))
+        T = g(c.get("rest_tip", (0.40, 0.36, 0))); T.z = 0.01
+        Pt = g(c.get("pommel_xy", (0.30, 0.14, 0))); hor = (Vector((T.x - Pt.x, T.y - Pt.y, 0))).length
+        Pt.z = T.z + math.sqrt(max(Ltot*Ltot - hor*hor, 0.04))
+        dd = (T - Pt).normalized()
+        Zh = (dd*0.85 - out*0.15).normalized()                                    # palma para baixo sobre o pomo
+        Yh = F*c.get("pommel_fwd", 0.75) + out*c.get("pommel_out", 0.15); Yh = (Yh - Zh*Yh.dot(Zh)).normalized()
+        Rh = frame(Yh, Zh)
+        pp = Vector(c.get("palm_point", (0.0, 0.055, 0.030))) * HAND_S; pp.x = -pp.x if side == "L" else pp.x
+        place_hand(side, Pt + Zh*0.006 - Rh @ pp, Yh, Zh, out*0.8 + Vector((0, 0.6, 0)) - U*0.3)
+        Xw = R - dd*R.dot(dd); Xw.normalize(); Zw = Xw.cross(dd)
+        Rw = Matrix((Xw, dd, Zw)).transposed()
+        Wd = Matrix.Translation(Pt - Rw @ (pom_l*sc_w)) @ Rw.to_4x4() @ Matrix.Diagonal((sc_w, sc_w, sc_w, 1))
+        set_weapon_world(side, Wd)
+        pose_open(side, sign, 0.6)
+        return {"mode": mode, "pommel_z": round(Pt.z, 3), "len": round(Ltot, 3)}
     if mode in ("hip", "hang", "fist_low", "open_palm", "shield", "on_weapon", "fist_chest", "orb") or info is None:
-        if mode == "on_weapon" and INFO["R"] is not None:
-            P0, D = w_axis("R"); t = P0 + D * (c.get("second_hand_along", -0.11) * HS)
+        if mode == "on_weapon" and INFO["R"] is not None:    # segunda mão no cabo da arma da direita (2 mãos)
+            P0, D = w_axis("R"); t = P0 + D*(c.get("second_hand_along", -0.11)*HS)
             ua, fa, hand, Lu, Lf = arm_lens(side)
-            Y = (D.cross(out) if D.cross(out).length > 0.1 else D.cross(U)).normalized()
-            if Y.dot(t - head(ua)) < 0: Y = -Y
-            Zp = (P0 - t); Zp = (Zp - D*Zp.dot(D)) if Zp.length > 1e-4 else -out
-            Rh = frame(Y, (head(ua) - t).cross(D).normalized() if Zp.length < 1e-3 else -(Y.cross(D)).normalized())
-            Wp = t - Rh @ Vector(c.get("grip_point", (0.004, 0.090, 0.038))) * HAND_S * (1 if side == "R" else 1)
-            place_hand(side, Wp, Rh @ Vector((0, 1, 0)), Rh @ Vector((0, 0, 1)), out*0.6 - U*0.6)
+            Z = t - head(ua); Z = (Z - D*Z.dot(D)).normalized()                  # palma voltada para o cabo, vindo do ombro
+            Y = D.cross(Z).normalized()
+            if Y.dot(-U) < 0 and abs(Y.dot(U)) > 0.2: Y = -Y
+            elif abs(Y.dot(U)) <= 0.2 and Y.dot(out) < 0: Y = -Y
+            Rh = frame(Y, Z)
+            gp = Vector(c.get("grip_point", (0.004, 0.090, 0.038))) * HAND_S; gp.x = -gp.x if side == "L" else gp.x
+            place_hand(side, t - Rh @ gp, Rh @ Vector((0, 1, 0)), Rh @ Vector((0, 0, 1)), out*0.7 - U*0.5 + Vector((0, 0.4, 0)))
             res = fit_fingers(side, P0, D, INFO["R"]["r"], sign)
             i2 = head(P(f"{SN(side)}HandIndex2")); fit_thumb(side, lambda pos: 1e4*(((pos[3] - i2).length - 0.021*HAND_S)**2), (P0, D, INFO["R"]["r"]))
             return {"mode": mode, "fingers": res}
@@ -344,25 +423,50 @@ def do_hand(side, mode, sign, rinfo):
             place_hand(side, Wp, (F*0.85 - out*0.35 + U*0.15).normalized(), U, out*0.8 - U*0.6)
             pose_open(side, sign, 1.2)
         elif mode == "shield":
-            Wp = out*0.16*HS + F*0.30*HS + U*1.02*HS
-            place_hand(side, Wp, (-out*0.75 + U*0.25 + F*0.2).normalized(), -U*0.2 + F*0.2 - out*0.2 if False else (U*0.3 + F*-0.2 - out*0.3), out*1.0 - U*0.4)
+            sw = c.get("shield_wrist", (0.16, 0.30, 1.02)); sf = c.get("shield_fdir", (-0.75, 0.2, 0.25)); sp = c.get("shield_palm", (-0.3, -0.2, 0.3))
+            Wp = out*sw[0]*HS + F*sw[1]*HS + U*sw[2]*HS
+            place_hand(side, Wp, (out*sf[0] + F*sf[1] + U*sf[2]).normalized(), out*sp[0] + F*sp[1] + U*sp[2], out*1.0 - U*0.4)
             pose_fist(side, sign, 1.0)
         return {"mode": mode}
     gt, dd, nt, pole, slide = mode_targets(mode, side, info)
-    if abs(slide) > 1e-4: seat_weapon(side, slide)
-    r = hold_weapon(side, gt, dd, nt, pole, c.get("dev_free", 22), c.get("w_blade", 1.6))
+    if c.get("free_grip", True):
+        ax, gx, gp = free_grip_frame(side)
+        r = hold_weapon(side, gt, dd, nt, pole, c.get("dev_free", 22), c.get("w_blade", 1.6), free=(ax, gp))
+        place_weapon_free(side, gt, slide)
+    else:
+        if abs(slide) > 1e-4: seat_weapon(side, slide)
+        r = hold_weapon(side, gt, dd, nt, pole, c.get("dev_free", 22), c.get("w_blade", 1.6))
+    r.pop("_Rh", None)
     r["fingers"] = grip_fingers(side, sign); r["mode"] = mode; r["slide"] = round(slide, 3)
     return r
 
 def build(b):
     reset_pose()
+    HOLD = {"blade_low", "blade_rest", "blade_trail", "blade_shoulder", "blade_guard", "pole_planted", "planted_2h", "rifle_low", "rifle_shoulder", "pole_cradle", "blade_up"}
     for s in "RL":
-        if INFO[s] is not None: seat_weapon(s, 0.0)
+        if INFO[s] is not None and CFG[s.lower() + "_mode"] in HOLD and not CFG.get("free_grip", True): seat_weapon(s, 0.0)
     build_body(b)
     sg = {s: calibrate_sign(s) for s in "RL"}
     rr = do_hand("R", CFG["r_mode"], sg["R"], None)
     lr = do_hand("L", CFG["l_mode"], sg["L"], rr)
     return rr, lr
+
+def hand_contact(side):
+    """malha da mão (dedos não têm pesos nestes modelos): quantos vértices da mão tocam o cabo (<= r+4 mm) e quantos entram (< r-2 mm)"""
+    if INFO.get(side) is None: return None
+    gi = MESH.vertex_groups.get("mixamorig:" + SN(side) + "Hand")
+    if gi is None: return None
+    dg = bpy.context.evaluated_depsgraph_get(); me = MESH.evaluated_get(dg).to_mesh(); mw = MESH.matrix_world
+    P0, D = w_axis(side); r = INFO[side]["r"]; half = 0.06
+    touch = inside = 0; dmin = 9
+    for v in MESH.data.vertices:
+        if not any(g.group == gi.index and g.weight > 0.5 for g in v.groups): continue
+        p = mw @ me.vertices[v.index].co; t = (p - P0).dot(D)
+        if abs(t) > half: continue
+        d = line_dist(p, P0, D); dmin = min(dmin, d)
+        if d < r - 0.002: inside += 1
+        elif d <= r + 0.004: touch += 1
+    return dict(touch=touch, inside=inside, gap_mm=round((dmin - r)*1000, 1))
 
 def meas():
     hips = head(P("Hips")); hd = head(P("Head")); sp = head(P("Spine2")) - hips
@@ -392,20 +496,19 @@ def render_set(tag, hR, hL):
         sg = -1 if side == "R" else 1
         for k, off in (("a", Vector((sg, -0.8, 0.35))), ("c", Vector((-sg, -1.0, 0.25)))):
             cam = bpy.data.objects[f"CAM_Hand{side}{k}"]; t = bpy.data.objects[f"HandTgt{side}{k}"]
-            t.location = hp; cam.location = hp + off.normalized()*0.8; shot(cam, f"hand{side}{k}", (540, 675))
-    from PIL import Image
-    ims = [Image.open(f) for f in outs]; w, h = ims[0].size; s = Image.new("RGB", (w*4, h*2))
-    for i, im in enumerate(ims): s.paste(im.convert("RGB"), ((i % 4)*w, (i//4)*h))
-    s = s.resize((w*2, h)); s.save(f"{OUTDIR}/{tag}_sheet.png"); return f"{OUTDIR}/{tag}_sheet.png"
+            t.location = hp; cam.location = hp + off.normalized()*0.55; shot(cam, f"hand{side}{k}", (540, 675))
+    import subprocess
+    subprocess.run(["python3", __file__.rsplit('/',1)[0] + "/sheet.py", OUTDIR, tag], check=True)
+    return f"{OUTDIR}/{tag}_sheet.png"
 
 if __name__ == "__main__":
     rr, lr = build(0.0)
     m = meas()
     pen = {s: round(penetration(s, INFO[s]["obj"] if INFO[s] else None)[0]*1000, 1) for s in "RL"}
-    print("POSE", ID, TAG, json.dumps({"R": rr, "L": lr, "meas": m, "pen_mm": pen, "shift": {k: [round(x, 4) for x in v] for k, v in SHIFT.items()}}))
-    json.dump({"R": rr, "L": lr, "meas": m, "pen_mm": pen, "shift": {k: list(v) for k, v in SHIFT.items()}, "cfg": {k: v for k, v in CFG.items() if not k.startswith("_")}},
+    print("POSE", ID, TAG, json.dumps({"R": rr, "L": lr, "meas": m, "pen_mm": pen, "shift": {k: [round(x, 4) for x in v] for k, v in SHIFT.items()}, "unity": {k: unity_grip(k) for k in "RL"}, "contact": {k: hand_contact(k) for k in "RL"}, "dbg": DBG}))
+    json.dump({"R": rr, "L": lr, "meas": m, "pen_mm": pen, "shift": {k: list(v) for k, v in SHIFT.items()}, "unity": {k: unity_grip(k) for k in "RL"}, "cfg": {k: v for k, v in CFG.items() if not k.startswith("_")}},
               open(f"{OUTDIR}/{TAG}_report.json", "w"), indent=1, default=str)
     if not CFG.get("norender"):
-        print("SHEET", render_set(TAG, head(P("RightHand")), head(P("LeftHand"))))
+        print("SHEET", render_set(TAG, (head(P("RightHand")) + head(P("RightHandMiddle2")))/2, (head(P("LeftHand")) + head(P("LeftHandMiddle2")))/2))
     sc.frame_set(1)
     bpy.ops.wm.save_as_mainfile(filepath=f"{OUTDIR}/work.blend")

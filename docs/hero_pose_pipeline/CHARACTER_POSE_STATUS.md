@@ -3,8 +3,8 @@
 Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluída.
 
 ## Heróis protagonistas
-- [x] hero_prince_anu — Resources/Models/Characters/Hero_Male_Base.fbx — Espada do Destino — FEITO (f286b041 + 4ef8e456, testes 18/18)
-- [ ] hero_princess_anu — Resources/Models/Characters/Hero_Female_Base.fbx — espada (BladeSideRest) — falta — dedos já mapeados no avatar; pose por fazer
+- [x] hero_prince_anu — Resources/Models/Characters/Hero_Male_Base.fbx — Espada do Destino — FEITO (f286b041, 4ef8e456, 0d4d21fc: mindinho 0,9 mm, IK de mão = Blender ±0,1 cm, testes 19/19)
+- [ ] hero_princess_anu — Hero_Female_Base.fbx — void_greatsword + escudo nácar — EM ANDAMENTO: pose Blender aprovada na revisão visual (g05: peso numa perna, cabeça inclinada, ponta da espada no chão ao lado, escudo baixo ao lado do quadril; palma encosta no cabo sem penetrar); falta export/wiring/Unity do lote
 
 ## Lendários (Resources/Models/Characters/Legendaries)
 - [ ] Legendary_01_AngelicaSolis.fbx (perfil paladina_solar)
@@ -67,3 +67,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 ## Bosses KharDun (Resources/Models/KharDun): boss_colosso_caranguejo_cosmico, boss_colosso_subterraneo — [ ] a auditar
 
 Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). Feito: 1.
+
+## Achados (2026-12-06)
+- NENHUM dos 34 FBX de personagem tem pesos de dedo (só `mixamorig:*Hand`): dedos são modelados rígidos na mão. O fit/penetração de dedo por osso não muda o visual; a pega é avaliada pelo contato malha-da-mão × cabo (`contact` no report: touch/inside/gap_mm). Kael tem mão modelada fechada (punho), Princesa e demais têm mão aberta/relaxada. Fechar a mão de verdade exige adicionar pesos de dedo no FBX dos modelos — mudança de arte, aguardando decisão do Mayke.
+- rig_mixamo_biped.py: cabo detectado pelo perfil da malha (trecho fino contínuo perto da guarda); escalas normalizadas pelo Kael (cabeça 1,548 m, mão 0,1029 m); regressão do Kael reproduz a pose aprovada; encaixe livre (`free_grip`) gera offset+rotação para o Unity (`unity` no report).
