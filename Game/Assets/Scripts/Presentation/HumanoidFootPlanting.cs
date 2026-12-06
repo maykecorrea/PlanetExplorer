@@ -71,6 +71,30 @@ namespace PlanetDiscover.Presentation
         public static bool ToePivotEnabled = true;
         /// <summary>Round 6: andando, a trava entra inteira no quadro em que engata (sem rampa de entrada).</summary>
         public static bool InstantMoveLock = true;
+        /// <summary>Round 7: pivô calcanhar/ponta pela altura do tornozelo em relação ao pé chato (mínimo recente), nos dois
+        /// sentidos e contínuo — cobre o pouso de ponta (andar de costas): a ponta fica e o calcanhar desce até o chão.</summary>
+        public static bool ToePivotFlatRef = true;
+        /// <summary>Round 7: o pé apoiado não gira em yaw (o blend 2D gira o pé do clip no apoio e a ponta varria o chão).</summary>
+        public static bool LockYawEnabled = true;
+        private readonly float[] _flatAnkleH = { float.MaxValue, float.MaxValue };
+        private readonly float[] _flatToeH = { float.MaxValue, float.MaxValue };
+        /// <summary>Round 7: 0 = pivô pela altura do tornozelo sobre o pé chato; 1 = pelo contato (a ponta que subiu MENOS
+        /// em relação ao próprio mínimo é o pivô: calcanhar alto = ponta, ponta alta = calcanhar).</summary>
+        public static int PivotMode = 0;
+        /// <summary>Round 7: pé apontando para baixo além do pé chato (pouso de ponta, andar de costas) = a ponta é o contato.</summary>
+        public static bool ToeDownPivot = true;
+        public const float ToeDownHipFrac = 0.012f;
+        private readonly float[] _flatOffY = { float.NaN, float.NaN };
+        /// <summary>Round 7: a trava engata pela velocidade do ponto de contato mais lento (tornozelo OU ponta): no pouso de ponta
+        /// o tornozelo do clip ainda gira rápido com a ponta já parada no chão.</summary>
+        public static bool LockGateByContact = true;
+        private readonly Vector3[] _prevToe = new Vector3[2];
+        public const float PivotContactHipFrac = 0.02f;
+        public readonly float[] DiagPivot = new float[2], DiagHeelLift = new float[2], DiagOffY = new float[2], DiagYaw = new float[2];
+        /// <summary>Peso da trava de yaw: 1 no pouso, cai na fase de ponta (gira em volta da ponta parada) — solta sem estalo.</summary>
+        private readonly float[] _yawW = new float[2];
+        public const float YawReleaseSeconds = 0.12f;
+        private readonly float[] _lockYaw = new float[2];
         private readonly float[] _stepT = new float[2];
         private readonly float[] _stepLift = new float[2];
         private readonly Vector3[] _stepFrom = new Vector3[2];
@@ -118,6 +142,7 @@ namespace PlanetDiscover.Presentation
             _toes[0] = animator.GetBoneTransform(HumanBodyBones.LeftToes); _toes[1] = animator.GetBoneTransform(HumanBodyBones.RightToes);
             _renderers = animator.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             _planner = new BipedFootPinPlanner(Mathf.Max(0.3f, anim.CharacterHipsHeightMeters));
+            for (int i = 0; i < 2; i++) _flatOffY[i] = _toes[i] != null && _foot[i] != null ? _toes[i].position.y - _foot[i].position.y : float.NaN; // pose de bind (pé chato)
             _hasLast = false;
         }
 
@@ -130,7 +155,7 @@ namespace PlanetDiscover.Presentation
         public void ResetState()
         {
             _planner?.Release(); _pelvis = 0f; _pinWeight = 0f; _hasLast = false; _offset[0] = _offset[1] = 0f;
-            for (int i = 0; i < 2; i++) { _locked[i] = false; _lockW[i] = 0f; _minH[i] = float.MaxValue; _stepping[i] = false; _stepLift[i] = 0f; }
+            for (int i = 0; i < 2; i++) { _locked[i] = false; _lockW[i] = 0f; _minH[i] = float.MaxValue; _flatAnkleH[i] = float.MaxValue; _flatToeH[i] = float.MaxValue; _stepping[i] = false; _stepLift[i] = 0f; }
             _hasPrevAnim = false;
         }
 
@@ -212,10 +237,47 @@ namespace PlanetDiscover.Presentation
                 Vector3 pinned = new Vector3(o.X, animFoot[i].y, o.Z);
                 Vector3 target = Vector3.Lerp(animFoot[i], pinned, _pinWeight);
                 float lw = _lockW[i] * (1f - _pinWeight);
+                Quaternion yawFix = Quaternion.identity;
                 if (lw > 0f)
                 {
                     Vector3 lp = _lockPos[i];
-                    if (ToePivotEnabled && !_stepping[i] && !_anim.StanceLockIsStagger && _toes[i] != null)
+                    Vector3 off = animToe[i] - animFoot[i];
+                    if (LockYawEnabled && !_stepping[i] && !_anim.StanceLockIsStagger && _toes[i] != null)
+                    {
+                        Vector3 hz = off; hz.y = 0f;
+                        if (hz.sqrMagnitude > 1e-4f)
+                        {
+                            float dy = Mathf.DeltaAngle(Mathf.Atan2(hz.x, hz.z) * Mathf.Rad2Deg, _lockYaw[i]);
+                            DiagYaw[i] = dy;
+                            yawFix = Quaternion.AngleAxis(dy * lw * _yawW[i], up);
+                            off = yawFix * off;
+                        }
+                    }
+                    if (ToePivotFlatRef && ToePivotEnabled && !_stepping[i] && !_anim.StanceLockIsStagger && _toes[i] != null)
+                    {
+                        // round 7: pivô pela altura do tornozelo sobre o pé chato. Calcanhar no chão: o tornozelo fica e a ponta
+                        // acompanha; calcanhar alto (saída do passo OU pouso de ponta): a ponta fica e o tornozelo é derivado dela.
+                        // Os dois pontos guardados se atualizam um pelo outro a cada quadro, então a troca nunca salta.
+                        float heelLift = animFoot[i].y - rootPos.y - _flatAnkleH[i];
+                        DiagHeelLift[i] = heelLift; DiagOffY[i] = off.y;
+                        float w = PivotMode == 1
+                            ? (heelLift - (animToe[i].y - rootPos.y - _flatToeH[i])) / (PivotContactHipFrac * hipH)
+                            : heelLift / (ToePivotHipFrac * hipH);
+                        if (ToeDownPivot && !float.IsNaN(_flatOffY[i]))
+                        {
+                            // ponta abaixo da altura que teria com o pé chato: pousou de ponta, o calcanhar ainda vai descer
+                            float down = (_flatOffY[i] - off.y) / (ToeDownHipFrac * hipH) - 1f;
+                            if (down > 0f) w = Mathf.Max(w, down);
+                            // apoio estável com o pé chato: acompanha a altura neutra ponta-tornozelo (o clip pode diferir do bind)
+                            if (w <= 0f && Mathf.Abs(heelLift) < 0.004f * hipH && DiagVAnim[i] < 0.3f)
+                                _flatOffY[i] = Mathf.Lerp(_flatOffY[i], off.y, Mathf.Clamp01(dt * 2f));
+                        }
+                        DiagPivot[i] = w > 0f ? 1f : 0f;
+                        if (w > 0f) _yawW[i] = Mathf.MoveTowards(_yawW[i], 0f, dt / YawReleaseSeconds);
+                        if (w <= 0f) _lockToe[i] = lp + off;
+                        else { lp = _lockToe[i] - off; _lockPos[i].x = lp.x; _lockPos[i].z = lp.z; }
+                    }
+                    else if (ToePivotEnabled && !_stepping[i] && !_anim.StanceLockIsStagger && _toes[i] != null)
                     {
                         // calcanhar subindo no clip (saída do passo): o pivô passa para os dedos, que ficam onde travaram;
                         // o tornozelo vai para onde a ponta travada manda (senão os dedos varrem o chão)
@@ -230,7 +292,7 @@ namespace PlanetDiscover.Presentation
                     target.x = Mathf.Lerp(target.x, lp.x, lw); target.z = Mathf.Lerp(target.z, lp.z, lw);
                 }
                 target.y = animFoot[i].y + _offset[i] + _planner.Lift(i) * _pinWeight + _stepLift[i] * lw;
-                Quaternion rot = animRot[i];
+                Quaternion rot = yawFix * animRot[i];
                 if (_anim.StanceLockIsStagger && lw > 0f)
                 {
                     // apoio travado no golpe: o pé inteiro (dedos inclusive) fica parado; no passo vai do apoio para o clip
@@ -258,8 +320,17 @@ namespace PlanetDiscover.Presentation
                 float h = animFoot[i].y - groundY;
                 if (_toes[i] != null) h = Mathf.Min(h, _toes[i].position.y - groundY + (animFoot[i].y - _foot[i].position.y));
                 _minH[i] = Mathf.Min(h, _minH[i] == float.MaxValue ? h : _minH[i] + 0.05f * hipH * dt);
+                float ah = animFoot[i].y - groundY;
+                _flatAnkleH[i] = Mathf.Min(ah, _flatAnkleH[i] == float.MaxValue ? ah : _flatAnkleH[i] + 0.02f * hipH * dt);
+                float th = animToe[i].y - groundY;
+                _flatToeH[i] = Mathf.Min(th, _flatToeH[i] == float.MaxValue ? th : _flatToeH[i] + 0.02f * hipH * dt);
                 float vAnim = 0f;
-                if (_hasPrevAnim) { Vector3 d = animFoot[i] - _prevAnim[i]; d.y = 0f; vAnim = d.magnitude / dt; }
+                float vGate = 0f;
+                if (_hasPrevAnim)
+                {
+                    Vector3 d = animFoot[i] - _prevAnim[i]; d.y = 0f; vAnim = d.magnitude / dt; vGate = vAnim;
+                    if (LockGateByContact && _toes[i] != null) { Vector3 dt2 = animToe[i] - _prevToe[i]; dt2.y = 0f; vGate = Mathf.Min(vAnim, dt2.magnitude / dt); }
+                }
                 bool low = h <= _minH[i] + LockLiftHipFrac * hipH;
                 if (!allowed || !_hasPrevAnim)
                 {
@@ -277,7 +348,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 to = _stepTo[i];
                     _lockPos[i] = new Vector3(Mathf.Lerp(_stepFrom[i].x, to.x, e), to.y, Mathf.Lerp(_stepFrom[i].z, to.z, e));
                     _stepLift[i] = Mathf.Sin(Mathf.PI * t) * RecoveryStepLiftHipFrac * hipH;
-                    if (t >= 1f) { _stepping[i] = false; _stepLift[i] = 0f; _lockPos[i] = to; _lockRot[i] = animRot[i]; _lockToe[i] = animToe[i] + (to - animFoot[i]); _lockAnkleH[i] = animFoot[i].y - groundY; } // pousa e trava ali
+                    if (t >= 1f) { _stepping[i] = false; _stepLift[i] = 0f; _lockPos[i] = to; _lockRot[i] = animRot[i]; _lockToe[i] = animToe[i] + (to - animFoot[i]); _lockAnkleH[i] = animFoot[i].y - groundY; { Vector3 hz = animToe[i] - animFoot[i]; hz.y = 0f; _lockYaw[i] = hz.sqrMagnitude > 1e-6f ? Mathf.Atan2(hz.x, hz.z) * Mathf.Rad2Deg : _root.eulerAngles.y; _yawW[i] = 1f; } } // pousa e trava ali
                 }
                 else if (_locked[i])
                 {
@@ -299,10 +370,11 @@ namespace PlanetDiscover.Presentation
                     }
                     else if (!low || dm > LockMaxDriftHipFrac * hipH) _locked[i] = false;
                 }
-                else if (low && _lockW[i] <= 0.01f && (stagger || vAnim < LockSpeedFrac * _bodySpeed + LockSpeedBase))
+                else if (low && _lockW[i] <= 0.01f && (stagger || vGate < LockSpeedFrac * _bodySpeed + LockSpeedBase))
                 {
                     // só um pé novo por vez se o outro já está travado e animado no ar não importa; trava aqui
                     _locked[i] = true; _lockPos[i] = animFoot[i]; _lockRot[i] = animRot[i]; _lockToe[i] = animToe[i]; _lockAnkleH[i] = animFoot[i].y - groundY; StanceLocks++;
+                    { Vector3 hz = animToe[i] - animFoot[i]; hz.y = 0f; _lockYaw[i] = hz.sqrMagnitude > 1e-6f ? Mathf.Atan2(hz.x, hz.z) * Mathf.Rad2Deg : _root.eulerAngles.y; _yawW[i] = 1f; }
                     // round 6: andando, a trava entra inteira no quadro em que engata (a posição travada é a do clip neste
                     // quadro: não salta; com a rampa de 0,06 s o pé ainda escorregava 0,3–0,5 m/s ao pousar)
                     if (!stagger && InstantMoveLock) _lockW[i] = 1f;
@@ -310,7 +382,7 @@ namespace PlanetDiscover.Presentation
                 { Vector3 dd = animFoot[i] - _lockPos[i]; dd.y = 0f; DiagDrift[i] = _locked[i] ? dd.magnitude : 0f; DiagVAnim[i] = vAnim; DiagLow[i] = low; DiagStepping[i] = _stepping[i]; }
                 float rate = _locked[i] ? dt / LockBlendSeconds : dt / UnlockBlendSeconds;
                 _lockW[i] = Mathf.MoveTowards(_lockW[i], _locked[i] ? 1f : 0f, rate);
-                _prevAnim[i] = animFoot[i];
+                _prevAnim[i] = animFoot[i]; _prevToe[i] = animToe[i];
             }
             _hasPrevAnim = true;
         }

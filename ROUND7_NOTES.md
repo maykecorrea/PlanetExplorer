@@ -10,3 +10,15 @@
 - Testes `ClassSkillChainRulesTests` (4).
 - **Por quê (2 linhas):** propriedade por elemento cobre todas as classes e skills futuras sem tabela por skill (zero manutenção, previsível pro jogador);
   janela de 4 s com fechamento instantâneo + burst de 5 s casa com combate de ação em tempo real (os 8 s/atraso de 3 s do FFXI ficam lentos e pouco responsivos).
+
+## Item A passo 2 — HumanoidFootPlanting (biped)
+- `ToePivotFlatRef`: pivô calcanhar/dedo escolhido pela altura do tornozelo acima do mínimo de pé chato (contínuo nos dois sentidos).
+- `LockYawEnabled` + soltura: o pé plantado mantém a guinada do momento da trava; o peso cai a 0 em 0,12 s na fase de dedo (gira em torno do dedo fixo, sem estalo).
+- `ToeDownPivot`: aterrissagem de ponta (backstep) → pivô no dedo quando o pé aponta abaixo do chato (> 0,012·hipH).
+- `LockGateByContact`: a trava engata por min(vel. tornozelo, vel. dedo) do clip (pouso de ponta com tornozelo rápido).
+- `PivotMode` 1 (pivô por contato) testado e pior → padrão 0.
+- Captura (mediana/p90 m/s, loco5 → r7):
+  hero walk 0.087/0.236 → 0.027/0.159 · diagonal 0.000/0.344 → 0.000/0.083 · backdiag 0.067/0.474 → 0.000/0.031 · backstep 0.105/0.730 → 0.012/0.146
+  cavern walk 0.085/0.228 → 0.033/0.236 · jog 0.012/0.309 → 0.000/0.297 · diagonal 0.000/0.486 → 0.000/0.096 · backdiag 0.077/0.431 → 0.000/0.060 · backstep 0.085/0.613 → 0.011/0.079
+- Único p90 levemente pior: cavern walk 0.228 → 0.236 (mediana caiu 61%; piores amostras são quadros de saída de dedo com ~50° de guinada no clip/alcance do IK).
+- Captura completa (r7/full): lobo, stagger, legacy, caranguejo idênticos ao loco5.

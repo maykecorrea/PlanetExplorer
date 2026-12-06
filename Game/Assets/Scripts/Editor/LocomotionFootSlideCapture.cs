@@ -41,6 +41,12 @@ namespace PlanetDiscover.EditorTools
             try
             {
                 HumanoidFootPlanting.InstantMoveLock = Environment.GetEnvironmentVariable("PD_LOCO_NOINSTANT") != "1";
+                HumanoidFootPlanting.ToePivotFlatRef = Environment.GetEnvironmentVariable("PD_LOCO_NOFLATREF") != "1";
+                HumanoidFootPlanting.LockYawEnabled = true;
+                HumanoidFootPlanting.PivotMode = Environment.GetEnvironmentVariable("PD_LOCO_PIVOT") == "1" ? 1 : 0;
+                HumanoidFootPlanting.ToeDownPivot = Environment.GetEnvironmentVariable("PD_LOCO_NOTOEDOWN") != "1";
+                HumanoidFootPlanting.LockGateByContact = Environment.GetEnvironmentVariable("PD_LOCO_NOGATE") != "1";
+                if (Environment.GetEnvironmentVariable("PD_LOCO_NOLOCKYAW") == "1") HumanoidFootPlanting.LockYawEnabled = false;
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 SetupStage();
                 fails += Guard("lava_wolf", () => CaptureWolf());
@@ -413,7 +419,7 @@ namespace PlanetDiscover.EditorTools
                                         .Append(smp ? 1 : 0).Append(',').Append(F(v.magnitude)).Append(',').Append(F(th)).Append(',').Append(F(lw)).Append(',')
                                         .Append(fp != null && fp.IsFootStanceLocked(ft) ? 1 : 0).Append(',').Append(F(fp != null ? fp.DiagDrift[ft] : 0f)).Append(',')
                                         .Append(F(fp != null ? fp.DiagVAnim[ft] : 0f)).Append(',').Append(fp != null && fp.DiagLow[ft] ? 1 : 0).Append(',')
-                                        .Append(fp != null && fp.DiagStepping[ft] ? 1 : 0).Append(',').Append(F(new Vector2(vel.x, vel.z).magnitude)).Append(',').Append(anim.CurrentState).Append('\n');
+                                        .Append(fp != null && fp.DiagStepping[ft] ? 1 : 0).Append(',').Append(F(new Vector2(vel.x, vel.z).magnitude)).Append(',').Append(anim.CurrentState).Append(',').Append(fp != null ? fp.DiagPivot[ft] : 0f).Append(',').Append(F(fp != null ? fp.DiagHeelLift[ft] : 0f)).Append(',').Append(F(fp != null ? fp.DiagOffY[ft] : 0f)).Append(',').Append(F(fp != null ? fp.DiagYaw[ft] : 0f)).Append('\n');
                                 }
                                 prevSwingL = pinMode && fp.Planner.IsSwinging(0); prevSwingR = pinMode && fp.Planner.IsSwinging(1);
                                 if (sc.Name == "uneven") { stepErr.Add(Mathf.Abs((nl.y - nr.y) - 0.10f)); }
@@ -491,7 +497,7 @@ namespace PlanetDiscover.EditorTools
 
         private static readonly StringBuilder WolfFrames = new StringBuilder("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid,bone_x,bone_z,plan_x,plan_z,bone_y\n");
         private static string F(float v) => v.ToString("F4", System.Globalization.CultureInfo.InvariantCulture);
-        private static readonly StringBuilder BipedFrames = new StringBuilder("actor,scenario,variant,frame,foot,sampled,slip_mps,toe_h,lockW,locked,drift_m,vanim_mps,low,stepping,body_mps,state\n");
+        private static readonly StringBuilder BipedFrames = new StringBuilder("actor,scenario,variant,frame,foot,sampled,slip_mps,toe_h,lockW,locked,drift_m,vanim_mps,low,stepping,body_mps,state,pivot,heel_lift,off_y,yaw_d\n");
         private static readonly StringBuilder StaggerFrames = new StringBuilder("actor,variant,frame,slip_mps,low_foot,low_foot_h,push_m,locked,stepping,lockW_L,lockW_R,state\n");
         private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m,rig_sig,applied_factor\n");
         private static readonly string[] CalibClips =
