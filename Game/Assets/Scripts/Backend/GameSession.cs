@@ -4332,6 +4332,40 @@ namespace PlanetDiscover.Backend
                 levelOverride: heroUnit != null ? heroUnit.Level : 1);
         }
 
+        // ===== Barra de habilidades livre (skill NÃO é fixa no slot) =====
+
+        private CombatUnitState HotbarUnit(CombatUnitState unitOverride) =>
+            unitOverride ?? (PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null);
+
+        /// <summary>Todas as skills desbloqueadas do personagem; <c>SlotIndex</c> = slot atual (-1 = fora da barra).</summary>
+        public List<ClassSkillBarSlotData> GetUnlockedHotbarSkills(CombatUnitState unitOverride = null)
+        {
+            var unit = HotbarUnit(unitOverride);
+            if (unit == null) return new List<ClassSkillBarSlotData>();
+            return ClassSkillBarAndCooldownSystem.ResolveUnlockedSkills(unit, sid => unit.GetSkillCooldown(sid), unit.Level);
+        }
+
+        /// <summary>Liga uma skill aprendida ao slot 0..7 (troca se ela já estava em outro slot). Persiste no save do personagem.</summary>
+        public ActionResult AssignHotbarSlot(int slotIndex, string skillId, CombatUnitState unitOverride = null)
+        {
+            var unit = HotbarUnit(unitOverride);
+            if (unit == null) return ActionResult.Fail("Sem personagem ativo.");
+            if (slotIndex < 0 || slotIndex >= SkillHotbarBindings.SlotCount) return ActionResult.Fail("Slot de habilidade inválido.");
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(unit, null, out _, out _);
+            if (!SkillHotbarBindings.Assign(unit, pool, slotIndex, skillId))
+                return ActionResult.Fail("Essa habilidade ainda não foi aprendida.");
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Habilidade no slot {slotIndex + 1}.");
+        }
+
+        public ActionResult ClearHotbarSlot(int slotIndex, CombatUnitState unitOverride = null)
+        {
+            var unit = HotbarUnit(unitOverride);
+            if (unit == null || !SkillHotbarBindings.Clear(unit, slotIndex)) return ActionResult.Fail("Slot já está vazio.");
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Slot {slotIndex + 1} esvaziado.");
+        }
+
         /// <summary>
         /// Dispara o slot `0..7` da barra de habilidades da classe ativa na Arena 360°, respeitando nível, MP/TP e Cooldown real!
         /// </summary>

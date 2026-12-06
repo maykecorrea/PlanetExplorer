@@ -232,6 +232,26 @@ namespace PlanetDiscover.Core
             ["skills.confirm.success_learn"] = "Habilidade aprendida",
             ["skills.confirm.success_upgrade"] = "Habilidade evoluída",
 
+            // Barra de habilidades livre (hotbar)
+            ["hotbar.assign.title"] = "ATALHO DA HABILIDADE",
+            ["hotbar.assign.subtitle"] = "Escolha em qual slot (1–8) {0} fica. Slot ocupado troca de lugar.",
+            ["hotbar.assign.empty"] = "Livre",
+            ["hotbar.assign.cancel"] = "CANCELAR (Esc)",
+            ["hotbar.assign.done"] = "{0} no slot {1}",
+            ["hotbar.assign.passive"] = "Habilidades passivas não vão para a barra.",
+            ["hotbar.assign.hint"] = "Botão direito: escolher o atalho",
+            ["hotbar.picker.title"] = "SLOT {0}: ESCOLHER HABILIDADE",
+            ["hotbar.picker.hint"] = "Clique numa habilidade para colocá-la neste slot. Esc fecha.",
+            ["hotbar.picker.in_slot"] = "no slot {0}",
+            ["hotbar.picker.current"] = "ATUAL",
+            ["hotbar.picker.clear"] = "ESVAZIAR SLOT",
+            ["hotbar.picker.none"] = "Nenhuma habilidade aprendida ainda.",
+            ["hotbar.picker.stats"] = "Nv.{0}  ·  {1} MP  ·  Recarga {2}",
+            ["hotbar.slot.empty_title"] = "Slot {0} livre",
+            ["hotbar.slot.empty_body"] = "Botão direito para escolher uma habilidade.",
+            ["hotbar.slot.rclick"] = "Botão direito: trocar habilidade",
+            ["hotbar.slot.lock"] = "Nv.{0}",
+
             // Modais Divididos & Inventário em Grade (R9, R10)
             ["modal.tab.weapons"] = "Armas",
             ["modal.tab.armor"] = "Armaduras",
@@ -332,6 +352,26 @@ namespace PlanetDiscover.Core
             ["skills.confirm.path_unlock"] = "✦ Tree path unlocked: {0}",
             ["skills.confirm.success_learn"] = "Skill learned",
             ["skills.confirm.success_upgrade"] = "Skill evolved",
+
+            // Free skill hotbar
+            ["hotbar.assign.title"] = "SKILL HOTKEY",
+            ["hotbar.assign.subtitle"] = "Pick the slot (1–8) for {0}. An occupied slot swaps places.",
+            ["hotbar.assign.empty"] = "Free",
+            ["hotbar.assign.cancel"] = "CANCEL (Esc)",
+            ["hotbar.assign.done"] = "{0} on slot {1}",
+            ["hotbar.assign.passive"] = "Passive skills can't go on the hotbar.",
+            ["hotbar.assign.hint"] = "Right-click: choose the hotkey",
+            ["hotbar.picker.title"] = "SLOT {0}: CHOOSE A SKILL",
+            ["hotbar.picker.hint"] = "Click a skill to put it in this slot. Esc closes.",
+            ["hotbar.picker.in_slot"] = "in slot {0}",
+            ["hotbar.picker.current"] = "CURRENT",
+            ["hotbar.picker.clear"] = "EMPTY SLOT",
+            ["hotbar.picker.none"] = "No skills learned yet.",
+            ["hotbar.picker.stats"] = "Lv.{0}  ·  {1} MP  ·  Cooldown {2}",
+            ["hotbar.slot.empty_title"] = "Slot {0} empty",
+            ["hotbar.slot.empty_body"] = "Right-click to choose a skill.",
+            ["hotbar.slot.rclick"] = "Right-click: change skill",
+            ["hotbar.slot.lock"] = "Lv.{0}",
 
             // Split Modals & Grid Inventory (R9, R10)
             ["modal.tab.weapons"] = "Weapons",

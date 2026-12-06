@@ -158,9 +158,25 @@ namespace PlanetDiscover.Presentation
         private CombatUnitState Hero => Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
         private CombatUnitState PartnerUnit => _scene != null && _scene.PartnerTransform != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
 
+        private System.Func<int, bool> _hotbarCaster;
+
+        /// <summary>
+        /// Clique num slot da barra = mesma ação da tecla de atalho (TryUseSlot: nível/skill aprendida, silêncio,
+        /// MP, recarga, alvo). Fica de fora com herói caído ou ação travada.
+        /// </summary>
+        public bool TryCastHotbarSlot(int slotIndex)
+        {
+            if (_scene == null || Hero == null || _heroDeathTimer > 0f || _scene.HeroInputLockSeconds > 0f) return false;
+            if (slotIndex < 0 || slotIndex >= PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.MaxBarSlots) return false;
+            TryUseSlot(slotIndex);
+            return true;
+        }
+
         public void Bind(KharDunSceneRuntimeController scene)
         {
             _scene = scene;
+            if (_hotbarCaster == null) _hotbarCaster = TryCastHotbarSlot;
+            PlanetDiscover.Presentation.UI.SkillHotbarInput.Register(_hotbarCaster);
             ApplyDocumentedBalanceCurve(force: true);
             BuildEnemiesFromSockets();
             SpawnCrabBossIfNeeded();
@@ -174,8 +190,15 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void OnEnable()
+        {
+            if (_scene != null && _hotbarCaster != null)
+                PlanetDiscover.Presentation.UI.SkillHotbarInput.Register(_hotbarCaster);
+        }
+
         private void OnDisable()
         {
+            PlanetDiscover.Presentation.UI.SkillHotbarInput.Unregister(_hotbarCaster);
             GameCursorTheme.SetSoftwareCursorDesired(false);
             GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
         }

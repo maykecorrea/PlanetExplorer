@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
@@ -29,6 +31,10 @@ namespace PlanetDiscover.Presentation.UI
             public Text CostText;
             public RectTransform Root;
             public Image Flash;
+            public Image HoverGlow;
+            public Text EmptyGlyph;
+            public float HoverT;
+            public float PressT;
             public ClassSkillBarSlotData Data;
             public string LastSkillId = "";
             public readonly SkillCooldownRadialModel Cd = new SkillCooldownRadialModel();
@@ -96,7 +102,9 @@ namespace PlanetDiscover.Presentation.UI
         private Text _ttMeta;
         private Text _ttDesc;
         private Text _ttState;
+        private Text _ttHint;
         private int _tooltipSlot = -1;
+        private int _hoveredSlot = -1;
         private float _tooltipAlpha;
         private static readonly Color ReadyFlashColor = new Color(1f, 0.86f, 0.46f, 1f);
 
@@ -136,6 +144,7 @@ namespace PlanetDiscover.Presentation.UI
                 Refresh(_session);
             _frameDt = 0f;
             StepVitalBars(Time.unscaledDeltaTime);
+            UpdateSlotInteraction(Time.unscaledDeltaTime);
             UpdateSkillTooltip(Time.unscaledDeltaTime);
             UpdateCardTooltip();
         }
@@ -252,6 +261,7 @@ namespace PlanetDiscover.Presentation.UI
                 _crystalHints.TickVitals(hero.CurrentHp, hero.MaxHp, hero.CurrentMp, hero.MaxMp);
             }
             bool cheap = HudUiKit.CheapMotion;
+            bool english = LocalizationCatalog.IsEnglishActive;
             for (int i = 0; i < _slots.Count; i++)
             {
                 var ui = _slots[i];
@@ -271,22 +281,26 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (d == null || !d.HasSkill)
                 {
+                    // Slot livre: sem texto de placeholder; só um "+" discreto (acende ao passar o mouse).
                     ui.Icon.texture = null;
                     ui.Icon.color = new Color(1f, 1f, 1f, 0f);
                     ui.Label.text = "";
                     ui.CostText.text = "";
                     ui.CdFill.fillAmount = 0f;
                     ui.CdText.text = "";
+                    if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0.16f + 0.5f * ui.HoverT);
                     continue;
                 }
+                if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0f);
 
                 ui.Icon.texture = CombatSkillIconResolver.Resolve(d.IconKey, d.OwnerClassId);
-                ui.Label.text = d.ShortLabel;
+                ui.Label.text = english ? (string.IsNullOrEmpty(d.ShortLabelEn) ? d.ShortLabel : d.ShortLabelEn) : d.ShortLabel;
                 if (!d.IsUnlocked)
                 {
+                    // Skill sem direito de uso (não deveria entrar na barra): cadeado discreto + nível, nunca "JP".
                     ui.Icon.color = new Color(0.35f, 0.38f, 0.44f, 0.65f);
                     ui.CdFill.fillAmount = 1f;
-                    ui.CdText.text = d.RequiresSkillTreeUnlock ? "JP" : $"Nv.{d.RequiredLevel}";
+                    ui.CdText.text = string.Format(LocalizationCatalog.Get("hotbar.slot.lock", LocalizationCatalog.ActiveLanguage), d.RequiredLevel);
                     ui.CostText.text = "";
                 }
                 else if (d.IsOnCooldown)
@@ -317,41 +331,138 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (ui.Root != null)
             {
-                float s = 1f + 0.08f * f;
+                float s = (1f + 0.08f * f) * (1f + 0.07f * ui.HoverT - 0.09f * ui.PressT);
                 ui.Root.localScale = new Vector3(s, s, 1f);
             }
+        }
+
+        private static string L(string key, params object[] args)
+        {
+            string fmt = LocalizationCatalog.Get(key, LocalizationCatalog.ActiveLanguage);
+            return args == null || args.Length == 0 ? fmt : string.Format(fmt, args);
+        }
+
+        /// <summary>Slot em cima do ponteiro (-1 = nenhum). Inclui slots livres.</summary>
+        public static int FindSlotAt(IList<RectTransform> slotRoots, Vector2 screenPos, Camera cam)
+        {
+            if (slotRoots == null) return -1;
+            for (int i = 0; i < slotRoots.Count; i++)
+            {
+                var rt = slotRoots[i];
+                if (rt != null && RectTransformUtility.RectangleContainsScreenPoint(rt, screenPos, cam)) return i;
+            }
+            return -1;
+        }
+
+        private bool IsSlotInputBlocked()
+        {
+            // Modal aberto (ficha, picker, loja…), engolindo clique ou menu aberto: a barra não reage.
+            return UIInputBlocker.IsModalOpen || PartyUiInputGate.IsBlocking ||
+                   UIInputBlocker.GateState.IsSwallowing(Time.frameCount, Time.unscaledTime);
+        }
+
+        private readonly List<RectTransform> _slotRoots = new List<RectTransform>(8);
+
+        /// <summary>
+        /// Barra clicável: hover (brilho + leve zoom), clique esquerdo = mesma ação da hotkey, clique direito (ou
+        /// clique num slot livre) = modal de escolha. O ponteiro sobre o slot é "UI" para o UIInputBlocker
+        /// (mãozinha e nenhum clique vai para o mundo).
+        /// </summary>
+        private void UpdateSlotInteraction(float dt)
+        {
+            if (!_showSkillSlots || _slots.Count == 0) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            bool blocked = IsSlotInputBlocked();
+
+            int hovered = -1;
+            if (mouse != null && !blocked)
+            {
+                if (_slotRoots.Count != _slots.Count)
+                {
+                    _slotRoots.Clear();
+                    for (int i = 0; i < _slots.Count; i++) _slotRoots.Add(_slots[i].Root);
+                }
+                Camera cam = (_canvas == null || _canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : _canvas.worldCamera;
+                hovered = FindSlotAt(_slotRoots, mouse.position.ReadValue(), cam);
+            }
+            _hoveredSlot = hovered;
+
+            bool leftHeld = mouse != null && mouse.leftButton.isPressed;
+            bool cheap = HudUiKit.CheapMotion;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var ui = _slots[i];
+                float hoverTarget = i == hovered ? 1f : 0f;
+                float pressTarget = (i == hovered && leftHeld) ? 1f : 0f;
+                ui.HoverT = cheap ? hoverTarget : Mathf.MoveTowards(ui.HoverT, hoverTarget, dt * 10f);
+                ui.PressT = cheap ? pressTarget : Mathf.MoveTowards(ui.PressT, pressTarget, dt * 16f);
+                if (ui.HoverGlow != null)
+                {
+                    var c = ui.HoverGlow.color;
+                    c.a = 0.20f * ui.HoverT + 0.12f * ui.PressT;
+                    ui.HoverGlow.color = c;
+                }
+            }
+
+            if (hovered < 0 || mouse == null) return;
+            var data = _slots[hovered].Data;
+            bool filled = data != null && data.HasSkill;
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                if (filled) SkillHotbarInput.TryCast(hovered);
+                else OpenSlotPicker(hovered);
+            }
+            else if (mouse.rightButton.wasPressedThisFrame)
+            {
+                OpenSlotPicker(hovered);
+            }
+        }
+
+        private void OpenSlotPicker(int slotIndex)
+        {
+            var session = _session;
+            if (session == null || session.PlayerSquad == null || session.PlayerSquad.Count == 0) return;
+            var hero = session.PlayerSquad[0];
+            Transform root = _canvas != null ? _canvas.transform : transform;
+            SkillHotbarPickerModal.Open(root, _font, session, hero, slotIndex, () => Refresh(_session));
         }
 
         private void UpdateSkillTooltip(float dt)
         {
             if (_tooltipRt == null) return;
 
-            int hovered = -1;
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null && _showSkillSlots)
-            {
-                Vector2 mp = mouse.position.ReadValue();
-                Camera cam = (_canvas == null || _canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : _canvas.worldCamera;
-                for (int i = 0; i < _slots.Count; i++)
-                {
-                    var ui = _slots[i];
-                    if (ui.Root == null || ui.Data == null || !ui.Data.HasSkill) continue;
-                    if (RectTransformUtility.RectangleContainsScreenPoint(ui.Root, mp, cam)) { hovered = i; break; }
-                }
-            }
+            int hovered = (_showSkillSlots && !IsSlotInputBlocked()) ? _hoveredSlot : -1;
 
             if (hovered >= 0)
             {
                 var ui = _slots[hovered];
                 var d = ui.Data;
-                _ttTitle.text = SkillTooltipFormatter.Title(d);
-                _ttMeta.text = SkillTooltipFormatter.MetaLine(d);
-                string desc = d.Description ?? "";
-                _ttDesc.text = desc;
-                _ttDesc.gameObject.SetActive(desc.Length > 0);
-                string state = SkillTooltipFormatter.StateLine(d);
-                _ttState.text = state;
-                _ttState.gameObject.SetActive(state.Length > 0);
+                bool filled = d != null && d.HasSkill;
+                if (filled)
+                {
+                    bool en = LocalizationCatalog.IsEnglishActive;
+                    _ttTitle.text = en ? LocalizationCatalog.TranslateText(SkillTooltipFormatter.Title(d)) : SkillTooltipFormatter.Title(d);
+                    _ttMeta.text = SkillTooltipFormatter.MetaLine(d);
+                    string desc = d.Description ?? "";
+                    if (en) desc = LocalizationCatalog.TranslateText(desc);
+                    _ttDesc.text = desc;
+                    _ttDesc.gameObject.SetActive(desc.Length > 0);
+                    string state = SkillTooltipFormatter.StateLine(d);
+                    _ttState.text = state;
+                    _ttState.gameObject.SetActive(state.Length > 0);
+                    _ttMeta.gameObject.SetActive(true);
+                    _ttHint.text = L("hotbar.slot.rclick");
+                }
+                else
+                {
+                    _ttTitle.text = L("hotbar.slot.empty_title", hovered + 1);
+                    _ttMeta.gameObject.SetActive(false);
+                    _ttDesc.text = L("hotbar.slot.empty_body");
+                    _ttDesc.gameObject.SetActive(true);
+                    _ttState.gameObject.SetActive(false);
+                    _ttHint.text = "";
+                }
+                _ttHint.gameObject.SetActive(_ttHint.text.Length > 0);
                 if (hovered != _tooltipSlot)
                 {
                     _tooltipSlot = hovered;
@@ -409,6 +520,8 @@ namespace PlanetDiscover.Presentation.UI
             _ttDesc = CreateTooltipLine(go.transform, "Desc", 12, new Color(0.90f, 0.92f, 0.96f));
             _ttDesc.fontStyle = FontStyle.Normal;
             _ttState = CreateTooltipLine(go.transform, "State", 11, new Color(1f, 0.52f, 0.42f));
+            _ttHint = CreateTooltipLine(go.transform, "Hint", 10, new Color(0.62f, 0.74f, 0.90f));
+            _ttHint.fontStyle = FontStyle.Italic;
             go.SetActive(false);
         }
 
@@ -744,6 +857,11 @@ namespace PlanetDiscover.Presentation.UI
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                     new Vector2(x, 16f), new Vector2(HudUiKit.ActionSlotSize, HudUiKit.ActionSlotSize), HudUiKit.TexLootSlotCommon);
 
+                // Área clicável do slot (transparente): conta como UI para o mundo (sem andar/atacar por baixo) e liga a mãozinha.
+                var hit = slotGo.AddComponent<Image>();
+                hit.color = new Color(0f, 0f, 0f, 0f);
+                hit.raycastTarget = true;
+
                 var iconHost = HudUiKit.CreateInsetHost(slotGo.transform, "IconHost", HudUiKit.InsetLootSlot);
                 var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
                 icoGo.transform.SetParent(iconHost, false);
@@ -777,6 +895,18 @@ namespace PlanetDiscover.Presentation.UI
                 flImg.color = new Color(ReadyFlashColor.r, ReadyFlashColor.g, ReadyFlashColor.b, 0f);
                 flImg.raycastTarget = false;
 
+                var glGo = new GameObject("HoverGlow", typeof(RectTransform), typeof(Image));
+                glGo.transform.SetParent(iconHost, false);
+                var glrt = (RectTransform)glGo.transform;
+                glrt.anchorMin = Vector2.zero; glrt.anchorMax = Vector2.one;
+                glrt.offsetMin = Vector2.zero; glrt.offsetMax = Vector2.zero;
+                var glImg = glGo.GetComponent<Image>();
+                glImg.color = new Color(0.55f, 0.90f, 1f, 0f);
+                glImg.raycastTarget = false;
+
+                var emptyGlyph = CreateLabel(iconHost, "EmptyPlus", "+", 22, FontStyle.Bold,
+                    new Color(0.62f, 0.84f, 1f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
                 CreateLabel(iconHost, "Key", (i + 1).ToString(), 10, FontStyle.Bold,
                     new Color(1f, 0.92f, 0.55f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(0f, -1f));
                 var cost = CreateLabel(iconHost, "Cost", "", 8, FontStyle.Bold,
@@ -786,6 +916,12 @@ namespace PlanetDiscover.Presentation.UI
                 var lbl = CreateLabel(slotGo.transform, "Lbl", "", 8, FontStyle.Bold,
                     Color.white, TextAnchor.MiddleCenter,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, Vector2.zero);
+                // Nome curto próprio (SOBERANO→CORTE…) e, se ainda for largo, a fonte encolhe: nada de corte feio.
+                lbl.resizeTextForBestFit = true;
+                lbl.resizeTextMinSize = 6;
+                lbl.resizeTextMaxSize = 9;
+                lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+                lbl.verticalOverflow = VerticalWrapMode.Truncate;
                 var lrt = (RectTransform)lbl.transform;
                 lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0f);
                 lrt.pivot = new Vector2(0.5f, 1f);
@@ -795,7 +931,8 @@ namespace PlanetDiscover.Presentation.UI
                 _slots.Add(new MiniSkillSlot
                 {
                     Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost,
-                    Root = (RectTransform)slotGo.transform, Flash = flImg
+                    Root = (RectTransform)slotGo.transform, Flash = flImg,
+                    HoverGlow = glImg, EmptyGlyph = emptyGlyph
                 });
             }
 

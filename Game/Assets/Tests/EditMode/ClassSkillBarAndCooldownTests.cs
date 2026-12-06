@@ -8,6 +8,13 @@ namespace PlanetDiscover.Tests.EditMode
 {
     public class ClassSkillBarAndCooldownTests
     {
+        /// <summary>Barra livre (hotbar): só skill aprendida ocupa slot. Aprende todas as skills da classe para testar o catálogo inteiro.</summary>
+        private static void LearnWholePool(CombatUnitState unit)
+        {
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(unit, null, out _, out _);
+            foreach (var e in pool) unit.SetSkillRank(e.Id, 1);
+        }
+
         [Test]
         public void Protagonist_StartsAsHerdeiroDeAnu_With8ExclusiveSkills_AndStrictlyScalingCooldowns()
         {
@@ -15,6 +22,14 @@ namespace PlanetDiscover.Tests.EditMode
             var hero = session.PlayerSquad[0];
 
             Assert.AreEqual(ClassSkillBarAndCooldownSystem.ProtagonistClassId, hero.ArcanaClassId);
+            // Barra livre: no início só as skills aprendidas ocupam slot (as outras entram sozinhas ao aprender).
+            var startSlots = session.GetActiveHeroSkillBarSlots(hero);
+            Assert.AreEqual(8, startSlots.Count);
+            Assert.AreEqual("anu_corte_soberano", startSlots[0].SkillId);
+            Assert.AreEqual("anu_lamina_astral", startSlots[1].SkillId);
+            for (int i = 2; i < 8; i++) Assert.IsFalse(startSlots[i].HasSkill, $"Slot {i} começa vazio (skill não aprendida).");
+
+            LearnWholePool(hero);
             var slots = session.GetActiveHeroSkillBarSlots(hero);
             Assert.AreEqual(8, slots.Count);
 
@@ -42,6 +57,7 @@ namespace PlanetDiscover.Tests.EditMode
             var hero = session.PlayerSquad[0];
             hero.Level = 90;
             hero.ArcanaClassId = "vanguarda";
+            LearnWholePool(hero);
 
             var slots = session.GetActiveHeroSkillBarSlots(hero);
             Assert.AreEqual(8, slots.Count);
@@ -132,10 +148,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(slotsBefore[0].IsUnlocked, "Corte Soberano (básica) deve ficar liberada.");
             Assert.IsTrue(slotsBefore[1].IsUnlocked, "Lâmina do Destino (1/5) deve ficar liberada.");
             for (int i = 2; i < slotsBefore.Count; i++)
-            {
-                Assert.IsFalse(slotsBefore[i].IsUnlocked, $"Slot {i} ({slotsBefore[i].SkillId}) está 0/5 na árvore e NÃO pode liberar só por nível!");
-                Assert.IsTrue(slotsBefore[i].RequiresSkillTreeUnlock, $"Slot {i} já cumpre o nível e deve indicar desbloqueio na aba Magias.");
-            }
+                Assert.IsFalse(slotsBefore[i].HasSkill, $"Slot {i} está 0/5 na árvore: não entra na barra só por nível!");
 
             var usableBefore = ExperienceSystem.GetUsableCombatSkills(hero);
             Assert.IsFalse(usableBefore.Exists(s => s.Id == "anu_passo_dimensional"), "Skill 0/5 não pode aparecer em GetUsableCombatSkills.");
@@ -144,8 +157,7 @@ namespace PlanetDiscover.Tests.EditMode
             session.StartFreeRoamArenaEncounter(isBossEncounter: false);
             var blockedCast = session.TryExecuteClassBarSlotInArena(2, out var slot2Before);
             Assert.IsFalse(blockedCast.Ok, "Skill não desbloqueada (0/5) não pode ser lançada na Arena!");
-            Assert.IsFalse(slot2Before.IsUnlocked);
-            StringAssert.Contains("Magias", blockedCast.Message);
+            Assert.IsFalse(slot2Before.HasSkill, "Slot 3 está vazio: nada para lançar.");
 
             // Desbloqueia Passo Dimensional (1/5) na Árvore de Habilidades -> agora libera na barra!
             Assert.IsTrue(SkillTreeSystem.TryUnlockOrUpgrade(hero, "anu_passo_dimensional", out _));
@@ -154,7 +166,8 @@ namespace PlanetDiscover.Tests.EditMode
             var slotsAfter = session.GetActiveHeroSkillBarSlots(hero);
             Assert.IsTrue(slotsAfter[2].IsUnlocked, "Após desbloquear na árvore (1/5), Passo Dimensional deve liberar na barra.");
             Assert.IsFalse(slotsAfter[2].RequiresSkillTreeUnlock);
-            Assert.IsFalse(slotsAfter[3].IsUnlocked, "Demais skills 0/5 continuam travadas.");
+            Assert.AreEqual("anu_passo_dimensional", slotsAfter[2].SkillId, "Skill aprendida entra sozinha no próximo slot livre.");
+            Assert.IsFalse(slotsAfter[3].HasSkill, "Demais skills 0/5 continuam fora da barra.");
         }
 
         [Test]
@@ -226,6 +239,7 @@ namespace PlanetDiscover.Tests.EditMode
                 ArcanaClassId = SpecialCosmicMageClassSystem.ClassId
             };
 
+            LearnWholePool(unit);
             // 1. Barra: Básico (0s) + Chão (14s) + Chain 1 (16s) + Chain 2 (24s) + Meteoro Luz/Escuridão (300s = 5 min)
             var slots = ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(unit);
             Assert.AreEqual(SpecialCosmicMageClassSystem.SkillGroundId, slots[1].SkillId);

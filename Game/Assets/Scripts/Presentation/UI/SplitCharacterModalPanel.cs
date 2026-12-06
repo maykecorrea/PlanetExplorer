@@ -197,6 +197,7 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
             CloseSkillLevelUpModal();
+            CloseSkillHotbarPicker();
             CloseAutoLevelUpDestinyModal();
             _isDraggingHeroStage = false;
             _inspectingProfessionClassId = "";
@@ -226,6 +227,11 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (DesktopInputRouter.WasCloseModalPressed())
                     CloseAutoLevelUpDestinyModal();
+                return;
+            }
+            if (IsSkillHotbarPickerOpen)
+            {
+                if (DesktopInputRouter.WasCloseModalPressed()) CloseSkillHotbarPicker();
                 return;
             }
             if (IsSkillLevelUpModalOpen)
@@ -806,6 +812,7 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
             CloseSkillLevelUpModal();
+            CloseSkillHotbarPicker();
             if (tab != CharacterModalTab.Professions)
                 _inspectingProfessionClassId = "";
             if (tab != CharacterModalTab.Equipment)
@@ -1462,6 +1469,8 @@ namespace PlanetDiscover.Presentation.UI
                 nodeBox.Add(readyDot);
             }
 
+            AddSkillNodeHotkeyBadge(nodeBox, node); // selo da hotkey 1–8 (skill aprendida na barra)
+
             // Selo de nível logo abaixo do quadrado (não sobrepõe a arte)
             var rankPill = new Label($"{curRank}/{node.MaxRank}") { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_{node.SkillId}" };
             rankPill.style.marginTop = 3;
@@ -1480,16 +1489,17 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(rankPill.style, borderColor);
             SetBorderRadius(rankPill.style, 4f);
 
-            // Eventos: Hover, Clique esquerdo (seleciona / duplo clique evolui), Clique direito (evolui direto)
+            // Eventos: Hover, Clique esquerdo (seleciona / duplo clique confirma evolução), Clique direito (aprendida: atalho; não aprendida: confirma aprender)
             nodeBox.RegisterCallback<PointerEnterEvent>(_ => { hovered = true; frameOverlay.MarkDirtyRepaint(); });
             nodeBox.RegisterCallback<PointerLeaveEvent>(_ => { hovered = false; frameOverlay.MarkDirtyRepaint(); });
             nodeBox.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.button == 1)
                 {
+                    // Aprendida: modal de atalho (slots 1–8). Não aprendida: confirmação de aprender (como o APRENDER).
                     evt.StopPropagation();
                     _selectedSkillId = capturedNode.SkillId;
-                    TryUpgradeSkillFromTree(capturedNode);
+                    OnSkillNodeRightClicked(capturedNode);
                     return;
                 }
                 if (evt.button == 0)

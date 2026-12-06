@@ -1,0 +1,316 @@
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>Barra de habilidades livre: skill não é fixa no slot (t514u).</summary>
+    public sealed class SkillHotbarBindingsTests
+    {
+        private const string Corte = "anu_corte_soberano";
+        private const string Lamina = "anu_lamina_astral";
+        private const string Passo = "anu_passo_dimensional";
+        private const string Olho = "anu_terceiro_olho";
+        private const string Casulo = "anu_quebra_casulo";
+
+        private static string[] BoundIds(GameSession s)
+        {
+            var slots = s.GetActiveHeroSkillBarSlots(s.PlayerSquad[0]);
+            var ids = new string[slots.Count];
+            for (int i = 0; i < slots.Count; i++) ids[i] = slots[i].HasSkill ? slots[i].SkillId : "";
+            return ids;
+        }
+
+        private static void Learn(CombatUnitState u, params string[] ids)
+        {
+            foreach (var id in ids) u.SetSkillRank(id, 1);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            SkillHotbarInput.ResetForTests();
+            PartyUiInputGate.ResetForTests();
+        }
+
+        // ===== bindings: auto / assign / swap =====
+        [Test]
+        public void NewHero_StartsWithLearnedSkillsOnly_AndEmptySlotsHaveNoPlaceholderText()
+        {
+            var s = new GameSession(51401);
+            var ids = BoundIds(s);
+            Assert.AreEqual(Corte, ids[0]);
+            Assert.AreEqual(Lamina, ids[1]);
+            for (int i = 2; i < 8; i++) Assert.AreEqual("", ids[i], $"slot {i + 1} deve começar livre");
+
+            var slots = s.GetActiveHeroSkillBarSlots(s.PlayerSquad[0]);
+            for (int i = 2; i < 8; i++)
+            {
+                Assert.IsFalse(slots[i].HasSkill);
+                Assert.AreEqual("", slots[i].ShortLabel, "slot livre não mostra rótulo/JP/Lv.");
+                Assert.IsFalse(slots[i].RequiresSkillTreeUnlock);
+            }
+        }
+
+        [Test]
+        public void LearningSkill_GoesToNextFreeSlot_Automatically()
+        {
+            var s = new GameSession(51402);
+            var hero = s.PlayerSquad[0];
+            Assert.AreEqual(Corte, BoundIds(s)[0]);
+
+            Learn(hero, Passo);
+            Assert.AreEqual(Passo, BoundIds(s)[2]);
+            Learn(hero, Olho);
+            Assert.AreEqual(Olho, BoundIds(s)[3]);
+            Assert.AreEqual(Corte, BoundIds(s)[0], "as que já estavam não mudam de lugar");
+        }
+
+        [Test]
+        public void Assign_ToOccupiedSlot_SwapsWhenAlreadyBound_AndMovesIntoEmptySlot()
+        {
+            var s = new GameSession(51403);
+            var hero = s.PlayerSquad[0];
+            Learn(hero, Passo);
+            BoundIds(s); // sync: [corte, lamina, passo, -, -, -, -, -]
+
+            Assert.IsTrue(s.AssignHotbarSlot(1, Corte, hero).Ok);
+            var ids = BoundIds(s);
+            Assert.AreEqual(Corte, ids[1]);
+            Assert.AreEqual(Lamina, ids[0], "trocou de lugar com a que estava no slot 2");
+
+            Assert.IsTrue(s.AssignHotbarSlot(6, Passo, hero).Ok);
+            ids = BoundIds(s);
+            Assert.AreEqual(Passo, ids[6]);
+            Assert.AreEqual("", ids[2], "mover para slot livre esvazia o slot de origem");
+            Assert.AreEqual(1, System.Array.FindAll(ids, x => x == Passo).Length, "nunca duplica");
+        }
+
+        [Test]
+        public void Assign_LockedSkill_IsRejected_AndClearedSlotDoesNotComeBackBySelf()
+        {
+            var s = new GameSession(51404);
+            var hero = s.PlayerSquad[0];
+            Assert.IsFalse(s.AssignHotbarSlot(4, Casulo, hero).Ok, "skill não aprendida não entra na barra");
+            Assert.AreEqual("", BoundIds(s)[4]);
+
+            Learn(hero, Passo);
+            BoundIds(s);
+            Assert.IsTrue(s.ClearHotbarSlot(2, hero).Ok);
+            Assert.AreEqual("", BoundIds(s)[2], "tirada de propósito: não volta sozinha");
+            Assert.AreEqual(Passo, s.GetUnlockedHotbarSkills(hero).Find(d => d.SkillId == Passo).SkillId);
+            Assert.AreEqual(-1, s.GetUnlockedHotbarSkills(hero).Find(d => d.SkillId == Passo).SlotIndex, "continua aprendida, fora da barra");
+        }
+
+        [Test]
+        public void ResolveUnlockedSkills_ListsAllLearned_WithCostCooldownAndCurrentSlot()
+        {
+            var s = new GameSession(51405);
+            var hero = s.PlayerSquad[0];
+            Learn(hero, Passo, Olho, Casulo);
+            var list = s.GetUnlockedHotbarSkills(hero);
+            Assert.AreEqual(5, list.Count);
+            var passo = list.Find(d => d.SkillId == Passo);
+            Assert.AreEqual(10, passo.MpCost);
+            Assert.AreEqual(10f, passo.CooldownTotalSeconds, 0.01f);
+            Assert.AreEqual(3, passo.RequiredLevel);
+            Assert.AreEqual(2, passo.SlotIndex);
+        }
+
+        [Test]
+        public void ClassChange_DropsForeignBindings_AndBasicStrikeFillsFirstFreeSlot()
+        {
+            var s = new GameSession(51406);
+            var hero = s.PlayerSquad[0];
+            hero.Level = 50;
+            BoundIds(s);
+            hero.ArcanaClassId = "vanguarda";
+            var ids = BoundIds(s);
+            Assert.AreEqual("skill_basic_strike", ids[0]);
+            foreach (var id in ids) Assert.IsFalse(id.StartsWith("anu_"), "nada do Herdeiro de ANU vaza para outra classe");
+        }
+
+        // ===== migração e persistência =====
+        [Test]
+        public void OldSave_FixedOrderBecomesInitialBindings_OnlyUnlockedSkills()
+        {
+            var u = new CombatUnitState { UnitId = "old", Level = 40, ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId };
+            Learn(u, Lamina, Casulo); // ordem antiga: corte(0) lamina(1) ... casulo(4)
+            Assert.AreEqual(0, u.HotbarVersion);
+
+            var slots = ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(u);
+            Assert.AreEqual(1, u.HotbarVersion);
+            Assert.AreEqual(Corte, slots[0].SkillId);
+            Assert.AreEqual(Lamina, slots[1].SkillId);
+            Assert.IsFalse(slots[2].HasSkill);
+            Assert.IsFalse(slots[3].HasSkill);
+            Assert.AreEqual(Casulo, slots[4].SkillId, "mantém a posição antiga (hábito de tecla)");
+
+            // aprender depois ocupa o menor slot livre
+            Learn(u, Passo);
+            Assert.AreEqual(Passo, ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(u)[2].SkillId);
+        }
+
+        [Test]
+        public void Bindings_PersistInSave_AndSaveWithoutHotbarFieldsMigrates()
+        {
+            var s = new GameSession(51407);
+            var hero = s.PlayerSquad[0];
+            Learn(hero, Passo, Casulo);
+            BoundIds(s);
+            Assert.IsTrue(s.AssignHotbarSlot(7, Passo, hero).Ok);
+            Assert.IsTrue(s.AssignHotbarSlot(0, Lamina, hero).Ok); // troca com o corte
+
+            var repo = new LocalJsonSaveRepository();
+            string json = repo.SerializeToJson(s);
+            var restored = new GameSession(1);
+            repo.DeserializeFromJson(restored, json);
+            var ids = BoundIds(restored);
+            Assert.AreEqual(Lamina, ids[0]);
+            Assert.AreEqual(Corte, ids[1]);
+            Assert.AreEqual(Passo, ids[7]);
+            Assert.AreEqual(Casulo, ids[3], "casulo entrou no 1º livre depois que o passo foi p/ o slot 8");
+
+            // save de antes da barra livre: sem os campos novos -> vira a ordem fixa antiga só com o aprendido
+            string legacy = Regex.Replace(json, "\"HotbarSkillIds\":\\[[^\\]]*\\],?", "");
+            legacy = Regex.Replace(legacy, "\"HotbarKnownSkillIds\":\\[[^\\]]*\\],?", "");
+            legacy = Regex.Replace(legacy, "\"HotbarVersion\":\\d+,?", "");
+            StringAssert.DoesNotContain("HotbarSkillIds", legacy);
+            var old = new GameSession(2);
+            repo.DeserializeFromJson(old, legacy);
+            var legacyIds = BoundIds(old);
+            Assert.AreEqual(Corte, legacyIds[0]);
+            Assert.AreEqual(Lamina, legacyIds[1]);
+            Assert.AreEqual(Passo, legacyIds[2]);
+            Assert.AreEqual(Casulo, legacyIds[4]);
+        }
+
+        // ===== hotbar -> mesma rota da tecla =====
+        [Test]
+        public void ArenaCast_UsesBoundSkill_NotTheTreeOrder()
+        {
+            var s = new GameSession(51408);
+            var hero = s.PlayerSquad[0];
+            Assert.IsTrue(s.AssignHotbarSlot(0, Lamina, hero).Ok); // lamina no slot 1, corte no 2
+            s.StartFreeRoamArenaEncounter(isBossEncounter: false);
+            s.TryExecuteClassBarSlotInArena(1, out var executed);
+            Assert.IsNotNull(executed);
+            Assert.AreEqual(Corte, executed.SkillId, "slot 2 agora é o Corte Soberano");
+        }
+
+        [Test]
+        public void ClickCast_RoutesThroughRegisteredHotkeyPath()
+        {
+            int got = -1;
+            System.Func<int, bool> caster = i => { got = i; return true; };
+            Assert.IsFalse(SkillHotbarInput.TryCast(3), "sem combate ouvindo, nada acontece");
+            SkillHotbarInput.Register(caster);
+            Assert.IsTrue(SkillHotbarInput.TryCast(3));
+            Assert.AreEqual(3, got);
+            SkillHotbarInput.Unregister(caster);
+            Assert.IsFalse(SkillHotbarInput.TryCast(3));
+
+            // o combate usa o mesmo TryUseSlot da tecla (nível/MP/recarga/alvo/silêncio)
+            var m = typeof(KharDunWorldCombatController).GetMethod("TryUseSlot",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Assert.IsNotNull(m);
+            var go = new GameObject("combat_hotbar_test");
+            try
+            {
+                var ctrl = go.AddComponent<KharDunWorldCombatController>();
+                Assert.IsFalse(ctrl.TryCastHotbarSlot(0), "sem cena/herói: não lança nem quebra");
+                Assert.IsFalse(ctrl.TryCastHotbarSlot(99));
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void WorldClick_IsSuppressedOverHotbar_AndWhilePickerOpen()
+        {
+            var gate = new UIInputGateState();
+            Assert.IsTrue(gate.IsWorldPointerBlocked(10, 1f, pressedThisFrame: true, held: true, overUi: true), "clique no slot não anda/ataca");
+            gate.Reset();
+            Assert.IsFalse(gate.IsWorldPointerBlocked(20, 2f, pressedThisFrame: true, held: true, overUi: false));
+
+            PartyUiInputGate.Set(SkillHotbarPickerModal.GateOwner, true);
+            Assert.IsTrue(PartyUiInputGate.IsBlocking, "modal de escolha segura o input do mundo");
+            PartyUiInputGate.Set(SkillHotbarPickerModal.GateOwner, false);
+            Assert.IsFalse(PartyUiInputGate.IsBlocking);
+        }
+
+        [Test]
+        public void HotbarSlotHitTest_FindsSlotUnderPointer()
+        {
+            var parent = new GameObject("hb_parent", typeof(RectTransform));
+            try
+            {
+                var roots = new List<RectTransform>();
+                for (int i = 0; i < 3; i++)
+                {
+                    var g = new GameObject("slot" + i, typeof(RectTransform));
+                    g.transform.SetParent(parent.transform, false);
+                    var rt = (RectTransform)g.transform;
+                    rt.sizeDelta = new Vector2(50f, 50f);
+                    rt.position = new Vector3(100f + i * 60f, 100f, 0f);
+                    roots.Add(rt);
+                }
+                Assert.AreEqual(1, CompactSceneVitalsAndClassBarHud.FindSlotAt(roots, new Vector2(165f, 105f), null));
+                Assert.AreEqual(-1, CompactSceneVitalsAndClassBarHud.FindSlotAt(roots, new Vector2(500f, 500f), null));
+            }
+            finally { Object.DestroyImmediate(parent); }
+        }
+
+        // ===== rótulos e árvore =====
+        [Test]
+        public void ShortLabels_AreProperNames_NotTruncated_PtAndEn()
+        {
+            var s = new GameSession(51409);
+            var hero = s.PlayerSquad[0];
+            foreach (var e in ClassSkillBarAndCooldownSystem.ResolveSkillPool(hero, null, out _, out _)) hero.SetSkillRank(e.Id, 1);
+            var slots = s.GetActiveHeroSkillBarSlots(hero);
+            var pt = new[] { "CORTE", "LÂMINA", "PASSO", "3º OLHO", "CASULO", "CRISTAL", "JULGAMENTO", "BORBOLETA" };
+            var en = new[] { "SLASH", "BLADE", "STEP", "3RD EYE", "COCOON", "CRYSTAL", "JUDGMENT", "BUTTERFLY" };
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.AreEqual(pt[i], slots[i].ShortLabel);
+                Assert.AreEqual(en[i], slots[i].ShortLabelEn);
+                StringAssert.DoesNotContain("…", slots[i].ShortLabel);
+            }
+            Assert.AreNotEqual("SOBERAN", slots[0].ShortLabel);
+            Assert.AreEqual("GOLPE", ClassSkillBarAndCooldownSystem.MakeShortLabel("Golpe Sombrio de Fogo"));
+            Assert.AreEqual("SOMBRIO", ClassSkillBarAndCooldownSystem.MakeShortLabel("A Sombrio"));
+        }
+
+        [Test]
+        public void TreeRightClick_LearnedOpensHotkeyPicker_UnlearnedKeepsLearnConfirm()
+        {
+            Assert.AreEqual(SkillTreeRightClickAction.OpenLearnConfirm, SplitCharacterModalPanel.DecideRightClick(0, true));
+            Assert.AreEqual(SkillTreeRightClickAction.OpenLearnConfirm, SplitCharacterModalPanel.DecideRightClick(0, false));
+            Assert.AreEqual(SkillTreeRightClickAction.OpenHotkeyPicker, SplitCharacterModalPanel.DecideRightClick(1, true));
+            Assert.AreEqual(SkillTreeRightClickAction.OpenHotkeyPicker, SplitCharacterModalPanel.DecideRightClick(5, true));
+            Assert.AreEqual(SkillTreeRightClickAction.NotOnHotbar, SplitCharacterModalPanel.DecideRightClick(2, false));
+        }
+
+        [Test]
+        public void HotbarLocalizationKeys_ExistInPtAndEn()
+        {
+            foreach (var key in new[] { "hotbar.assign.title", "hotbar.assign.subtitle", "hotbar.assign.cancel", "hotbar.assign.done",
+                         "hotbar.picker.title", "hotbar.picker.stats", "hotbar.slot.empty_title", "hotbar.slot.rclick" })
+            {
+                string pt = LocalizationCatalog.Get(key, GameLanguage.BR);
+                string en = LocalizationCatalog.Get(key, GameLanguage.EN);
+                Assert.IsNotEmpty(pt, key);
+                Assert.IsNotEmpty(en, key);
+                Assert.AreNotEqual(pt, en, key);
+            }
+        }
+    }
+}
