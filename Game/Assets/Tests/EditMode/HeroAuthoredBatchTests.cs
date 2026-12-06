@@ -13,7 +13,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public class HeroAuthoredBatchTests
     {
-        public static readonly string[] AuthoredIds = { "hero_prince_anu", "hero_princess_anu" };
+        public static readonly string[] AuthoredIds = { "hero_prince_anu", "hero_princess_anu", "paladina_solar", "grao_arquiteto_lamina", "engenheiro_balistico", "inquisidor_psionico", "quebradora_sistemas" };
 
         static GameObject Spawn(string id, out HeroAnimationController anim, out CharacterIdlePersonalityDriver driver)
         {
