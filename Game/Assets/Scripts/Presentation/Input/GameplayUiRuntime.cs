@@ -152,6 +152,27 @@ namespace PlanetDiscover.Presentation.Input
                 || Theme.IsPanelVisibleOrClosing(UI.ExclusivePanelId.Journal);
         }
 
+        /// <summary>Ficha/inventário, bestiário ou diário abertos (menus de gameplay: o mundo continua rodando).</summary>
+        public bool IsGameplayMenuOpen()
+        {
+            if (Theme == null) return false;
+            return Theme.IsPanelVisibleOrClosing(UI.ExclusivePanelId.SplitCharacterModal)
+                || Theme.IsPanelVisibleOrClosing(UI.ExclusivePanelId.BestiaryCodex)
+                || Theme.IsPanelVisibleOrClosing(UI.ExclusivePanelId.Journal);
+        }
+
+        /// <summary>Configurações abertas (rebind de teclas: o mundo corre, mas o input de jogo fica travado).</summary>
+        public bool IsSettingsOpen()
+        {
+            return Theme != null && Theme.IsPanelVisibleOrClosing(UI.ExclusivePanelId.Settings);
+        }
+
+        /// <summary>Fecha qualquer painel exclusivo (ficha, bestiário, diário, configurações). Ex.: o herói morreu.</summary>
+        public void CloseAllExclusivePanels()
+        {
+            if (Theme != null) Theme.CloseAll();
+        }
+
         public GameplayShortcutHost BuildHost(GameSession session, string fallbackObjective, Action toggleMap, Action quickSave, Action cycleMinimap = null, Func<bool> tryCloseLegacy = null)
         {
             EnsureInitialized(session);

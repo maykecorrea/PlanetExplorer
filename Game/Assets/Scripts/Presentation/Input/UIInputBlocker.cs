@@ -30,6 +30,27 @@ namespace PlanetDiscover.Presentation.Input
         private bool _evalBlocked;
 
         public bool IsModalOpen => _owners.Count > 0;
+
+        // Menus "moles" (loja, inventário, mapa…): o MUNDO continua rodando (monstros, tempo, status), então
+        // eles NÃO travam teclas de skill/hotbar (só ponteiro e Enter/F de confirmar). Modais "duros" acima travam tudo.
+        private readonly HashSet<string> _softOwners = new HashSet<string>();
+        public bool IsSoftMenuOpen => _softOwners.Count > 0;
+
+        /// <summary>Idempotente (polling): menu de gameplay aberto sem congelar o mundo nem as teclas de skill.</summary>
+        public void SetSoft(string owner, bool open, int frame, float now, bool pointerHeld)
+        {
+            if (string.IsNullOrEmpty(owner)) return;
+            if (open)
+            {
+                if (_softOwners.Add(owner)) Invalidate();
+            }
+            else if (_softOwners.Remove(owner))
+            {
+                if (_softOwners.Count == 0 && _owners.Count == 0)
+                    RequestSwallow(frame, now, pointerHeld, DefaultSwallowSeconds, swallowKeys: pointerHeld);
+                Invalidate();
+            }
+        }
         public int OpenCount
         {
             get { int n = 0; foreach (var kv in _owners) n += kv.Value; return n; }
@@ -107,7 +128,7 @@ namespace PlanetDiscover.Presentation.Input
         /// para a tecla que fechou o modal não reabrir baú/NPC.
         /// </summary>
         public bool AreConfirmKeysBlocked(int frame, float now) =>
-            IsModalOpen || IsSwallowing(frame, now);
+            IsModalOpen || IsSoftMenuOpen || IsSwallowing(frame, now);
 
         /// <summary>
         /// Avalia uma vez por frame se o ponteiro pode agir no MUNDO (andar, mirar, atacar, abrir baú).
@@ -127,7 +148,7 @@ namespace PlanetDiscover.Presentation.Input
 
             if (pressedThisFrame)
             {
-                _pressOwnedByUi = overUi || IsModalOpen || swallowing;
+                _pressOwnedByUi = overUi || IsModalOpen || IsSoftMenuOpen || swallowing;
                 _sawPress = true;
             }
             else if (!held)
@@ -137,7 +158,7 @@ namespace PlanetDiscover.Presentation.Input
             }
 
             bool blocked;
-            if (IsModalOpen || swallowing) blocked = true;
+            if (IsModalOpen || IsSoftMenuOpen || swallowing) blocked = true;
             else if (pressedThisFrame) blocked = overUi;
             else if (held) blocked = _sawPress ? _pressOwnedByUi : overUi; // arrastar do mundo por cima do HUD continua andando
             else blocked = overUi;                    // hover
@@ -152,6 +173,7 @@ namespace PlanetDiscover.Presentation.Input
         public void Reset()
         {
             _owners.Clear();
+            _softOwners.Clear();
             _swallowUntilTime = float.NegativeInfinity;
             _swallowUntilFrame = int.MinValue;
             _keySwallowUntilTime = float.NegativeInfinity;
@@ -193,6 +215,10 @@ namespace PlanetDiscover.Presentation.Input
         public static void OpenModal(string owner) => State.Open(owner);
         public static void CloseModal(string owner) => State.Close(owner, Frame, Now, IsPointerHeld());
         public static void SetModalOpen(string owner, bool open) => State.Set(owner, open, Frame, Now, IsPointerHeld());
+
+        /// <summary>Menu de gameplay aberto com o mundo rodando (ver <see cref="UIInputGateState.SetSoft"/>).</summary>
+        public static void SetSoftMenuOpen(string owner, bool open) => State.SetSoft(owner, open, Frame, Now, IsPointerHeld());
+        public static bool IsSoftMenuOpen => State.IsSoftMenuOpen;
 
         /// <summary>Engole o clique atual e as teclas de jogo (botão da UI acabou de ser usado).</summary>
         public static void SwallowPointer(float seconds = UIInputGateState.DefaultSwallowSeconds) =>
@@ -272,13 +298,14 @@ namespace PlanetDiscover.Presentation.Input
             get
             {
                 if (!TryGetPointer(out Vector2 p, out bool pressed, out bool held))
-                    return State.IsModalOpen || State.IsSwallowing(Frame, Now);
+                    return State.IsModalOpen || State.IsSoftMenuOpen || State.IsSwallowing(Frame, Now);
                 bool overUi = IsPointerOverUi(p);
                 return State.IsWorldPointerBlocked(Frame, Now, pressed, held, overUi);
             }
         }
 
         /// <summary>Espaço, skills e poção bloqueados agora (modal ou clique recente na UI).</summary>
+        // Campo de texto focado / rebind já são tratados em GameInputBindings.WasPressed (IsTextInputFocused/IsListening).
         public static bool AreGameplayKeysBlocked => State.AreGameplayKeysBlocked(Frame, Now);
 
         /// <summary>Enter/F/confirmar bloqueados agora (modal ou janela de 0,15 s após fechar).</summary>
