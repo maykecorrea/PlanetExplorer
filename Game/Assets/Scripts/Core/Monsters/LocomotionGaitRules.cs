@@ -186,8 +186,13 @@ namespace PlanetDiscover.Core.Monsters
         }
 
         public bool Initialized => _initialized;
+        /// <summary>Velocidade da casa mais rápida no último Step (m/s): girando no lugar com o pivô fora do corpo, as
+        /// casas andam mesmo com o corpo lógico parado.</summary>
+        public float HomeSpeedMax { get; private set; }
         /// <summary>Alcance máximo do pé a partir da casa (m); além disso o pé derrapa (só em empurrões).</summary>
-        public float MaxReach => MaxReachFrac * LegLength;
+        public float MaxReach => MaxReachOverride > 0f ? Math.Min(MaxReachOverride, MaxReachFrac * LegLength) : MaxReachFrac * LegLength;
+        /// <summary>Alcance geométrico real da perna (rigs com perna quase esticada na pose de bind); ≤0 = só a fração.</summary>
+        public float MaxReachOverride { get; set; } = -1f;
         /// <summary>Alcance horizontal do pé (fração da perna) que o IK de 1 osso cobre sem esticar mais que ~16%
         /// com o corpo abaixado <see cref="CrouchFrac"/> em movimento.</summary>
         public const float MaxReachFrac = 0.65f;
@@ -260,6 +265,7 @@ namespace PlanetDiscover.Core.Monsters
                 homeSpeedMax = Math.Max(homeSpeedMax, hv.FlatLength);
             }
             if (homeSpeedMax > TeleportSpeed) { Reset(homes); return; } // teleporte/respawn: replanta
+            HomeSpeedMax = homeSpeedMax;
             float speed = Math.Max(velocity.FlatLength, homeSpeedMax);
             float stride = StrideForSpeed(speed);
             bool moving = speed > 0.12f;

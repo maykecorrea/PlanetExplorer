@@ -73,6 +73,8 @@ namespace PlanetDiscover.Presentation
         public Vector3 FootWorld(int leg) => Planner != null ? ToV(Planner.Foot(leg)) : Vector3.zero;
         public bool IsFootPlanted(int leg) => Planner != null && !Planner.IsSwinging(leg);
         public Transform LegBone(int leg) => _legBones[leg];
+        public Transform LowerBone(int leg) => _lower[leg];
+        public Transform FootBone(int leg) => _footBone[leg];
 
         /// <summary>Cria o rig se a malha estática tiver 4 pernas reconhecíveis. Retorna null (sem mudar nada) se não.</summary>
         public static ProceduralQuadrupedRig TryBuild(Transform wrapper, Transform body, string resourcesFallbackPath = null)
@@ -324,10 +326,12 @@ namespace PlanetDiscover.Presentation
             }
 
             // abaixa o corpo em movimento (pernas com folga para alcançar à frente/atrás sem esticar)
-            float move01 = Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 2f);
+            // velocidade das casas conta (virar no lugar com o pivô longe do corpo = os quadris andam em círculo)
+            float moveSpeed = Mathf.Max(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude, Planner != null ? Planner.HomeSpeedMax : 0f);
+            float move01 = Mathf.Clamp01(moveSpeed / 2f);
             // rig do Blender: pernas quase esticadas na pose de bind (alcance horizontal ~0,35 da perna) — abaixa mais o corpo
             // na corrida para a passada caber no alcance sem o pé ser arrastado
-            float crouchFrac = _real ? Mathf.Max(QuadrupedFootPlanner.CrouchFrac, _runCrouchFrac * Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 3.5f)) : QuadrupedFootPlanner.CrouchFrac;
+            float crouchFrac = _real ? Mathf.Max(QuadrupedFootPlanner.CrouchFrac, _runCrouchFrac * Mathf.Clamp01(moveSpeed / 3.5f)) : QuadrupedFootPlanner.CrouchFrac;
             _crouch = Mathf.MoveTowards(_crouch, crouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
             if (_real)
             {
@@ -371,7 +375,7 @@ namespace PlanetDiscover.Presentation
                     float rem = Mathf.DeltaAngle(_footYaw[c], bodyYaw);
                     _footYaw[c] += rem * Mathf.Clamp01(p >= 0.999f ? 1f : dt / Mathf.Max(dt, (1f - p) * 0.3f));
                 }
-                if (_real) SolveLegReal(c, target); else SolveLeg(c, target);
+                if (_real) { RestoreUnanimatedChain(c); SolveLegReal(c, target); } else SolveLeg(c, target);
                 float rawTwist = Mathf.DeltaAngle(bodyYaw, _footYaw[c]);
                 float twist = Mathf.Clamp(rawTwist, -60f, 60f);
                 LastTwist[c] = rawTwist;
@@ -397,6 +401,7 @@ namespace PlanetDiscover.Presentation
                     var toes = _toes[c];
                     if (toes != null) for (int k = 0; k < toes.Count; k++) toes[k].t.localRotation = Quaternion.Slerp(toes[k].q, toes[k].t.localRotation, air);
                     LastIkError[c] = (_footBone[c].position - (target + Vector3.up * _ankleH[c])).magnitude;
+                    RememberChain(c);
                 }
             }
         }
@@ -452,17 +457,134 @@ namespace PlanetDiscover.Presentation
             }
             var rig = wrapper.gameObject.AddComponent<ProceduralQuadrupedRig>();
             Transform pelvis = string.IsNullOrEmpty(spec.Pelvis) ? null : FindBone(body, spec.Pelvis);
-            if (!rig.BuildChains(wrapper, body, up, lo, ft, pelvis, spec.RunCrouchFrac))
+            float[] ank = null;
+            if (spec.AnkleH != null && spec.AnkleH.Length == n)
+            {
+                ank = new float[n];
+                for (int c = 0; c < n; c++) ank[c] = spec.AnkleH[c] * Mathf.Abs(wrapper.lossyScale.y);
+            }
+            if (!rig.BuildChains(wrapper, body, up, lo, ft, pelvis, spec.RunCrouchFrac, ank))
             {
                 if (Application.isPlaying) Destroy(rig); else DestroyImmediate(rig);
                 return null;
             }
             rig.CaptureToes();
+            if (spec.ReweightSole) rig.ReweightSoles(spec);
             return rig;
         }
 
         private float _runCrouchFrac = SkeletalRunCrouchFrac;
+        // ossos da perna que o clip NÃO anima (pack 2: Walk só mexe tronco/braços): sem reset, a torção e o IK do quadro
+        // anterior se acumulariam (perna girando/dobrando para dentro do corpo). Volta à pose de bind antes do IK.
+        private readonly Quaternion[] _bindUp = new Quaternion[MaxLegs], _bindLo = new Quaternion[MaxLegs], _bindFt = new Quaternion[MaxLegs];
+        private readonly Quaternion[] _setUp = new Quaternion[MaxLegs], _setLo = new Quaternion[MaxLegs], _setFt = new Quaternion[MaxLegs];
+        private static bool Same(Quaternion a, Quaternion b) => Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) + Mathf.Abs(a.z - b.z) + Mathf.Abs(a.w - b.w) < 1e-6f;
+        private void RestoreUnanimatedChain(int c)
+        {
+            if (_legBones[c] != null && Same(_legBones[c].localRotation, _setUp[c])) _legBones[c].localRotation = _bindUp[c];
+            if (_lower[c] != null && Same(_lower[c].localRotation, _setLo[c])) _lower[c].localRotation = _bindLo[c];
+            if (_footBone[c] != null && Same(_footBone[c].localRotation, _setFt[c])) _footBone[c].localRotation = _bindFt[c];
+        }
+        private void RememberChain(int c)
+        {
+            if (_legBones[c] != null) _setUp[c] = _legBones[c].localRotation;
+            if (_lower[c] != null) _setLo[c] = _lower[c].localRotation;
+            if (_footBone[c] != null) _setFt[c] = _footBone[c].localRotation;
+        }
         private readonly System.Collections.Generic.List<(Transform t, Quaternion q)>[] _toes = new System.Collections.Generic.List<(Transform t, Quaternion q)>[MaxLegs];
+
+        private static readonly System.Collections.Generic.Dictionary<string, Mesh> SoleMeshCache = new System.Collections.Generic.Dictionary<string, Mesh>();
+        /// <summary>Quantos vértices de sola foram repesados (diagnóstico).</summary>
+        public int SoleVertsReweighted { get; private set; }
+
+        /// <summary>
+        /// Sola rígida no osso do pé (como o rig_wolf.py fez na besta, mas na cópia da malha em runtime: o FBX original não
+        /// é reexportado). Pernas sem osso de pé ganham o IKTip como osso de skin (bindpose = bindpose da canela × ponta⁻¹).
+        /// </summary>
+        private void ReweightSoles(MonsterLegRigSpec spec)
+        {
+            var smr = Skin;
+            if (smr == null || smr.sharedMesh == null) { Debug.LogWarning("[ProceduralQuadrupedRig] sola: sem SkinnedMeshRenderer"); return; }
+            Mesh src = smr.sharedMesh;
+            if (!src.isReadable) { Debug.LogWarning($"[ProceduralQuadrupedRig] {src.name} sem Read/Write: sola não repesada."); return; }
+            var bones = new System.Collections.Generic.List<Transform>(smr.bones);
+            var bind = new System.Collections.Generic.List<Matrix4x4>(src.bindposes);
+            var footIdx = new int[_n];
+            for (int c = 0; c < _n; c++)
+            {
+                int fi = bones.IndexOf(_footBone[c]);
+                if (fi < 0)
+                {
+                    int li = bones.IndexOf(_lower[c]);
+                    if (li < 0) { Debug.LogWarning($"[ProceduralQuadrupedRig] sola: canela {_lower[c].name} fora do skin de {smr.name}"); return; }
+                    Matrix4x4 tipLocal = Matrix4x4.TRS(_footBone[c].localPosition, _footBone[c].localRotation, _footBone[c].localScale);
+                    bones.Add(_footBone[c]); bind.Add(tipLocal.inverse * bind[li]); fi = bones.Count - 1;
+                }
+                footIdx[c] = fi;
+            }
+            string key = src.GetInstanceID() + "|" + spec.Key;
+            if (!SoleMeshCache.TryGetValue(key, out Mesh mesh) || mesh == null)
+            {
+                mesh = Instantiate(src); mesh.name = src.name + "_soleR5";
+                var verts = src.vertices; var bw = src.boneWeights;
+                // cadeia de cada perna (índices de osso): canela, pé e filhos do pé
+                var legOf = new int[bones.Count]; for (int i = 0; i < legOf.Length; i++) legOf[i] = -1;
+                for (int c = 0; c < _n; c++)
+                {
+                    int li = bones.IndexOf(_lower[c]); if (li >= 0) legOf[li] = c;
+                    foreach (var t in _footBone[c].GetComponentsInChildren<Transform>(true)) { int k = bones.IndexOf(t); if (k >= 0) legOf[k] = c; }
+                    if (footIdx[c] >= 0) legOf[footIdx[c]] = c;
+                }
+                Matrix4x4 l2w = smr.transform.localToWorldMatrix;
+                float minAll = float.MaxValue, maxAll = float.MinValue;
+                var wy = new float[verts.Length];
+                for (int i = 0; i < verts.Length; i++) { wy[i] = l2w.MultiplyPoint3x4(verts[i]).y; minAll = Mathf.Min(minAll, wy[i]); maxAll = Mathf.Max(maxAll, wy[i]); }
+                float band = Mathf.Max(0.01f, spec.SoleBandFrac * (maxAll - minAll));
+                var legMin = new float[_n]; for (int c = 0; c < _n; c++) legMin[c] = float.MaxValue;
+                var vLeg = new int[verts.Length];
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    int b0 = bw[i].boneIndex0; vLeg[i] = b0 >= 0 && b0 < legOf.Length ? legOf[b0] : -1;
+                    if (vLeg[i] >= 0) legMin[vLeg[i]] = Mathf.Min(legMin[vLeg[i]], wy[i]);
+                }
+                int changed = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    int c = vLeg[i]; if (c < 0) continue;
+                    float hgt = wy[i] - legMin[c];
+                    if (hgt > band) continue;
+                    float sW = hgt <= band * 0.6f ? 1f : 1f - (hgt - band * 0.6f) / (band * 0.4f);
+                    bw[i] = AddInfluence(bw[i], footIdx[c], sW);
+                    changed++;
+                }
+                mesh.boneWeights = bw;
+                mesh.bindposes = bind.ToArray();
+                SoleMeshCache[key] = mesh;
+                SoleVertsReweighted = changed;
+            }
+            smr.bones = bones.ToArray();
+            smr.sharedMesh = mesh;
+            Debug.Log($"[ProceduralQuadrupedRig] sola repesada em {smr.name}: {SoleVertsReweighted} vértices, {bones.Count} ossos");
+        }
+
+        private static BoneWeight AddInfluence(BoneWeight b, int bone, float s)
+        {
+            var idx = new[] { b.boneIndex0, b.boneIndex1, b.boneIndex2, b.boneIndex3, bone };
+            var w = new[] { b.weight0 * (1f - s), b.weight1 * (1f - s), b.weight2 * (1f - s), b.weight3 * (1f - s), s };
+            // funde se o osso já estava entre as influências
+            for (int k = 0; k < 4; k++) if (idx[k] == bone) { w[k] += w[4]; w[4] = 0f; }
+            var order = new[] { 0, 1, 2, 3, 4 };
+            System.Array.Sort(order, (x, y) => w[y].CompareTo(w[x]));
+            float sum = w[order[0]] + w[order[1]] + w[order[2]] + w[order[3]];
+            if (sum <= 1e-6f) return b;
+            return new BoneWeight
+            {
+                boneIndex0 = idx[order[0]], weight0 = w[order[0]] / sum,
+                boneIndex1 = idx[order[1]], weight1 = w[order[1]] / sum,
+                boneIndex2 = idx[order[2]], weight2 = w[order[2]] / sum,
+                boneIndex3 = idx[order[3]], weight3 = w[order[3]] / sum,
+            };
+        }
 
         private void CaptureToes()
         {
@@ -476,26 +598,38 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private bool BuildChains(Transform wrapper, Transform body, Transform[] up, Transform[] lo, Transform[] ft, Transform pelvis, float runCrouchFrac)
+        private bool BuildChains(Transform wrapper, Transform body, Transform[] up, Transform[] lo, Transform[] ft, Transform pelvis, float runCrouchFrac, float[] ankleH = null)
         {
             _wrapper = wrapper; _meshT = body;
             _n = up.Length;
             _runCrouchFrac = runCrouchFrac;
-            for (int c = 0; c < _n; c++) { _legBones[c] = up[c]; _lower[c] = lo[c]; _footBone[c] = ft[c]; }
+            for (int c = 0; c < _n; c++)
+            {
+                _legBones[c] = up[c]; _lower[c] = lo[c]; _footBone[c] = ft[c];
+                _bindUp[c] = up[c].localRotation; _bindLo[c] = lo[c].localRotation; _bindFt[c] = ft[c].localRotation;
+            }
             _bodyBone = pelvis;
             _clipPlayer = body.GetComponentInChildren<Animation>(true);
             Skin = body.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            // malha que tem as pernas (alguns FBX têm peças soltas com outro SkinnedMeshRenderer)
+            foreach (var r in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r != null && System.Array.IndexOf(r.bones, lo[0]) >= 0) { Skin = r; break; }
             float minFootY = float.MaxValue, hipSum = 0f;
             for (int c = 0; c < _n; c++) minFootY = Mathf.Min(minFootY, _footBone[c].position.y);
             // sola ≈ ponto mais baixo da malha; altura do tornozelo (cabeça do osso do pé) acima dela
             float soleY = minFootY;
-            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(body, out Bounds bb)) soleY = Mathf.Min(minFootY, bb.min.y);
+            if (ankleH != null)
+            {
+                soleY = float.MaxValue;
+                for (int c = 0; c < _n; c++) soleY = Mathf.Min(soleY, _footBone[c].position.y - ankleH[c]);
+            }
+            else if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(body, out Bounds bb)) soleY = Mathf.Min(minFootY, bb.min.y);
             for (int c = 0; c < _n; c++)
             {
                 Vector3 foot = _footBone[c].position, hip = _legBones[c].position;
                 _footRestRel[c] = Quaternion.Inverse(YawOnly(body)) * _footBone[c].rotation; // relativo só à guinada do corpo
                 _footRestYawRel[c] = Quaternion.Euler(0f, -YawOnly(body).eulerAngles.y, 0f) * _footBone[c].rotation;
-                _ankleH[c] = Mathf.Max(0f, foot.y - soleY);
+                _ankleH[c] = ankleH != null ? Mathf.Max(0f, ankleH[c]) : Mathf.Max(0f, foot.y - soleY);
                 // casa do pé = embaixo do pé na pose de bind; "quadril" na altura do osso da coxa
                 _hipLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, hip.y, foot.z));
                 _footRestLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, soleY, foot.z));
@@ -504,6 +638,18 @@ namespace PlanetDiscover.Presentation
             LegLengthWorld = Mathf.Max(0.05f, hipSum / _n);
             _footYOffsetFromWrapper = soleY - wrapper.position.y;
             Planner = new QuadrupedFootPlanner(LegLengthWorld, _n) { StepInsteadOfSkid = true }; // trava com passagem direta (round 4)
+            if (ankleH != null)
+            {
+                // rigs do catálogo: alcance horizontal que a cadeia cobre com o corpo abaixado da corrida (sem esticar)
+                float reach = float.MaxValue;
+                for (int c = 0; c < _n; c++)
+                {
+                    float chain = 0.97f * ((_lower[c].position - _legBones[c].position).magnitude + (_footBone[c].position - _lower[c].position).magnitude);
+                    float vert = Mathf.Max(0f, _legBones[c].position.y - _footBone[c].position.y - _runCrouchFrac * LegLengthWorld);
+                    reach = Mathf.Min(reach, vert < chain ? Mathf.Sqrt(chain * chain - vert * vert) : 0.05f);
+                }
+                Planner.MaxReachOverride = Mathf.Max(0.05f, reach);
+            }
             _real = true;
             _boundsExpanded = true;
             Active = true;

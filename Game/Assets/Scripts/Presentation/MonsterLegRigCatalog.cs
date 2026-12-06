@@ -12,8 +12,17 @@ namespace PlanetDiscover.Presentation
         public string[] Foot;
         /// <summary>Ponta da canela no espaço local do osso da canela (vértice mais baixo com peso dominante nela; medido no editor).</summary>
         public Vector3[] TipLocal;
+        /// <summary>Altura do tornozelo (osso do pé/ponta) acima da sola de cada perna na pose de bind, em unidades do modelo
+        /// (× escala Y da raiz). Medida no editor (vértice mais baixo da cadeia): os bounds do renderer não servem (o
+        /// anti-culling os expande).</summary>
+        public float[] AnkleH;
         public string Pelvis;
         public float RunCrouchFrac = ProceduralQuadrupedRig.SkeletalRunCrouchFrac;
+        /// <summary>Sola com peso da canela: refaz SÓ o peso dos vértices da sola (faixa <see cref="SoleBandFrac"/> da altura
+        /// acima do ponto mais baixo da perna) para o osso do pé (ou um osso novo na ponta da canela), numa cópia da malha.
+        /// Precisa de Read/Write no .fbx.meta.</summary>
+        public bool ReweightSole;
+        public float SoleBandFrac = 0.05f;
         /// <summary>Liga no jogo só depois de medido (round 5: um monstro por vez).</summary>
         public bool Enabled;
     }
@@ -28,21 +37,21 @@ namespace PlanetDiscover.Presentation
         public static readonly MonsterLegRigSpec[] Specs =
         {
             // Rift Reaper (bípede): coxa Bone.031/053, canela .032/.054, pé .033/.055 (garra até a sola)
-            new MonsterLegRigSpec { Key = "Esqueleto.004", Pelvis = "Esqueleto.004",
+            new MonsterLegRigSpec { Key = "Esqueleto.004", AnkleH = new[] { 0.3758f, 0.3758f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.004",
                 Upper = new[] { "Bone.031", "Bone.053" }, Lower = new[] { "Bone.032", "Bone.054" }, Foot = new[] { "Bone.033", "Bone.055" } },
             // Shadow Inquisitor: o rig tem 4 patas de aranha até o chão (frente .013-.020/.040-.047, trás .022-.029/.031-.038)
-            new MonsterLegRigSpec { Key = "Ghhhhk LOW", Pelvis = "Esqueleto.001",
+            new MonsterLegRigSpec { Key = "Ghhhhk LOW", AnkleH = new[] { 0.1694f, 0.1690f, 0.1829f, 0.1834f }, Pelvis = "Esqueleto.001",
                 Upper = new[] { "Bone.014", "Bone.041", "Bone.023", "Bone.032" }, Lower = new[] { "Bone.015", "Bone.042", "Bone.024", "Bone.033" },
                 Foot = new[] { "Bone.016", "Bone.043", "Bone.025", "Bone.034" } },
             // Shroom Warden (bípede): Thigh→Shin, sola na ponta da canela
-            new MonsterLegRigSpec { Key = "ShroomWarden_Armature", Pelvis = "Pelvis",
+            new MonsterLegRigSpec { Key = "ShroomWarden_Armature", AnkleH = new[] { 0f, 0f }, TipLocal = new[] { new Vector3(0.000133f, 0.001665f, 0.003745f), new Vector3(-0.000276f, 0.003706f, 0.000381f) }, ReweightSole = true, Pelvis = "Pelvis",
                 Upper = new[] { "Thigh.L", "Thigh.R" }, Lower = new[] { "Shin.L", "Shin.R" }, Foot = new string[2] },
             // Slag Hound: 4 patas (cotovelo .010/.012/.016/.018 → ponta .011/.013/.017/.019), sola na ponta
-            new MonsterLegRigSpec { Key = "houjix Low", Pelvis = "Esqueleto.005",
+            new MonsterLegRigSpec { Key = "houjix Low", AnkleH = new[] { 0f, 0f, 0f, 0f }, TipLocal = new[] { new Vector3(0.002139f, 0.011184f, -0.001921f), new Vector3(0.002352f, 0.011185f, -0.001794f), new Vector3(0.000237f, 0.012515f, -0.000968f), new Vector3(-0.001297f, 0.012510f, 0.000023f) }, ReweightSole = true, Pelvis = "Esqueleto.005",
                 Upper = new[] { "Bone.012", "Bone.018", "Bone.010", "Bone.016" }, Lower = new[] { "Bone.013", "Bone.019", "Bone.011", "Bone.017" },
                 Foot = new string[4] },
             // Venom Stalker: o rig anda em 2 pernas (Bone.006→.007→.008 / .030→.031→.032) + cauda
-            new MonsterLegRigSpec { Key = "ngokLOW", Pelvis = "Esqueleto.006",
+            new MonsterLegRigSpec { Key = "ngokLOW", AnkleH = new[] { 0.0632f, 0.0629f }, ReweightSole = true, Pelvis = "Esqueleto.006",
                 Upper = new[] { "Bone.006", "Bone.030" }, Lower = new[] { "Bone.007", "Bone.031" }, Foot = new[] { "Bone.008", "Bone.032" } },
         };
 

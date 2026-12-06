@@ -38,7 +38,7 @@ namespace PlanetDiscover.EditorTools
         };
 
         private static readonly StringBuilder Csv = new StringBuilder("actor,scenario,variant,median_mps,mean_mps,p90_mps,samples,steps,ik_err_max_m,note\n");
-        private static readonly StringBuilder FramesCsv = new StringBuilder("actor,scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg\n");
+        private static readonly StringBuilder FramesCsv = new StringBuilder("actor,scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,hip,knee,ankle,target,root\n");
         private static readonly StringBuilder Skin = new StringBuilder();
 
         public static void Run()
@@ -56,6 +56,8 @@ namespace PlanetDiscover.EditorTools
                     foreach (var variant in new[] { "before", "after" })
                         foreach (var sc in Scenarios)
                         {
+                            string only = Environment.GetEnvironmentVariable("PD_R5_SCEN");
+                            if (!string.IsNullOrEmpty(only) && !only.Split(',').Contains(sc.Name)) continue;
                             try { One(m.Trim(), sc, variant); }
                             catch (Exception ex) { fails++; Debug.LogError($"[R5Cap] {m} {sc.Name} {variant}: {ex}"); Csv.AppendLine($"{m},{sc.Name},{variant},ERROR,,,,,,\"{ex.Message.Replace('"', '\'')}\""); }
                         }
@@ -113,6 +115,7 @@ namespace PlanetDiscover.EditorTools
             UnityEngine.Object.DestroyImmediate(tex);
         }
 
+        private static string V(Vector3 v) => $"{F(v.x)} {F(v.y)} {F(v.z)}";
         private static string F(float v) => v.ToString("F3", CultureInfo.InvariantCulture);
 
         private static void One(string model, Sc sc, string variant)
@@ -125,7 +128,7 @@ namespace PlanetDiscover.EditorTools
             {
                 var root = go.transform;
                 root.position = Vector3.zero; root.rotation = Quaternion.identity;
-                var smr = go.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                var smr = go.GetComponentsInChildren<SkinnedMeshRenderer>(true).OrderByDescending(r => r.sharedMesh != null ? r.sharedMesh.vertexCount : 0).First();
                 var baked = new Mesh();
                 smr.BakeMesh(baked, true);
                 var bv0 = baked.vertices;
@@ -135,7 +138,7 @@ namespace PlanetDiscover.EditorTools
                 float h = maxY - minY;
 
                 var spec = MonsterLegRigCatalog.Find(root);
-                if (variant == "after" && spec != null) EnsureTips(spec, root, smr, model);
+                if (variant == "after" && spec != null) { EnsureTips(spec, root, smr, model); EnsureAnkles(spec, root, smr, model); }
                 var walk = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(prefab)).OfType<AnimationClip>()
                     .FirstOrDefault(c => !c.name.StartsWith("__preview") && c.name.ToLower().Contains("walk"));
 
@@ -144,12 +147,16 @@ namespace PlanetDiscover.EditorTools
                 var mob = go.AddComponent<MonsterAnimationController>();
                 try { mob.Initialize(); } finally { MonsterLegRigCatalogEditorHook.Disabled = false; }
                 var rig = mob.LegRig;
+                // sapo: saltos plantados (ProceduralRiglessGait) — "antes" = sem a marcha (corpo desliza com o clip)
+                ProceduralRiglessGait hopper = null;
+                if (variant == "after" && ProceduralRiglessGait.WantsGait(go, false)) hopper = ProceduralRiglessGait.Attach(go, ProceduralRiglessGait.Mode.Hop);
+                bool frog = Find(root, ProceduralRiglessGait.FrogKey) != null;
                 bool after = rig != null && rig.Active;
                 if (variant == "after" && !after && spec != null) throw new Exception("rig não montou");
 
                 // solas: por perna (rig) = vértices com peso dominante na cadeia; sem rig = mais baixos por quadrante
                 var bw = smr.sharedMesh.boneWeights; var bones = smr.bones;
-                int nLegs = after ? rig.Legs : (spec != null ? spec.Upper.Length : 4);
+                int nLegs = after ? rig.Legs : (spec != null ? spec.Upper.Length : frog ? 2 : 4);
                 var legOfBone = new Dictionary<Transform, int>();
                 if (spec != null)
                     for (int c = 0; c < spec.Upper.Length; c++)
@@ -167,7 +174,15 @@ namespace PlanetDiscover.EditorTools
                     if (bi < 0 || bi >= bones.Length || bones[bi] == null) continue;
                     if (legOfBone.TryGetValue(bones[bi], out int lg) && lg < nLegs) legVerts[lg].Add(i);
                 }
-                if (spec == null)
+                if (frog)
+                {
+                    for (int i = 0; i < bw.Length; i++)
+                    {
+                        int bi = bw[i].boneIndex0; if (bi < 0 || bi >= bones.Length || bones[bi] == null) continue;
+                        if (bones[bi].name == "Foot.L") legVerts[0].Add(i); else if (bones[bi].name == "Foot.R") legVerts[1].Add(i);
+                    }
+                }
+                else if (spec == null)
                 {
                     // sem cadeia: quadrantes (esq/dir × frente/trás) dos vértices
                     for (int i = 0; i < bv0.Length; i++) { var w = smr.transform.TransformPoint(bv0[i]); legVerts[(w.x > 0 ? 1 : 0) + (w.z > 0 ? 0 : 2)].Add(i); }
@@ -179,7 +194,7 @@ namespace PlanetDiscover.EditorTools
                     foreach (int i in legVerts[c]) lowY = Mathf.Min(lowY, smr.transform.TransformPoint(bv0[i]).y);
                     soles[c] = legVerts[c].Where(i => smr.transform.TransformPoint(bv0[i]).y < lowY + 0.025f * h).ToList();
                 }
-                if (variant == "after" && sc.Name == "chase") SkinReport(model, smr, soles, bw, bones);
+                if (variant == "after" && sc.Name == "chase" || spec == null && variant == "before" && sc.Name == "chase") SkinReport(model, smr, soles, bw, bones);
 
                 float clipT = 0f; Vector3 vel = Vector3.zero;
                 var prev = new Vector3[nLegs]; var prevPl = new bool[nLegs];
@@ -195,6 +210,7 @@ namespace PlanetDiscover.EditorTools
                     float pb = mob.CurrentLoopSpeed;
                     if (walk != null) { clipT = Mathf.Repeat(clipT + pb * Dt, walk.length); walk.SampleAnimation(go, clipT); }
                     mob.TickLegs(Dt);
+                    if (hopper != null) hopper.Tick(Dt);
                     smr.BakeMesh(baked, true);
                     var bv = baked.vertices;
                     for (int c = 0; c < nLegs; c++)
@@ -203,20 +219,23 @@ namespace PlanetDiscover.EditorTools
                         Vector3 cc = Vector3.zero; float low = float.MaxValue;
                         foreach (int i in soles[c]) { var w = smr.transform.TransformPoint(bv[i]); cc += w; low = Mathf.Min(low, w.y); }
                         cc /= soles[c].Count;
-                        bool planted = after ? rig.IsFootPlanted(c) : low <= 0.03f;
+                        bool planted = after ? rig.IsFootPlanted(c) : hopper != null ? !hopper.Planner.IsHopping : low <= 0.03f;
                         Vector3 fv = (cc - prev[c]) / Dt; fv.y = 0f;
                         if (f >= Warm && planted && prevPl[c]) slips.Add(fv.magnitude);
                         if (f >= Warm && !planted && prevPl[c]) steps++;
                         if (f >= Warm && after) ikMax = Mathf.Max(ikMax, rig.LastIkError[c]);
                         if (f >= Warm && after)
-                            FramesCsv.AppendLine($"{model},{sc.Name},{f},{c},{(planted && prevPl[c] ? 1 : 0)},{F(fv.magnitude)},{F(rig.LastIkError[c])},{rig.LastTwist[c].ToString("F1", CultureInfo.InvariantCulture)}");
+                            FramesCsv.AppendLine($"{model},{sc.Name},{f},{c},{(planted && prevPl[c] ? 1 : 0)},{F(fv.magnitude)},{F(rig.LastIkError[c])},{rig.LastTwist[c].ToString("F1", CultureInfo.InvariantCulture)},{V(rig.LegBone(c).position)},{V(rig.LowerBone(c).position)},{V(rig.FootBone(c).position)},{V(rig.FootWorld(c))},{V(root.position)}");
                         prev[c] = cc; prevPl[c] = planted;
                     }
                     if (f >= Warm && (f - Warm) % stripEvery == 0 && (f - Warm) / stripEvery < StripFrames && sc.Name != "chase_max")
-                        Frame(root.position, h, $"{model}_{variant}_{sc.Name}_f{(f - Warm) / stripEvery:00}");
+                    {
+                        Vector3 bc = smr.bounds.center; bc.y = 0f;
+                        Frame(bc, h, $"{model}_{variant}_{sc.Name}_f{(f - Warm) / stripEvery:00}");
+                    }
                 }
                 UnityEngine.Object.DestroyImmediate(baked);
-                string note = after ? $"IK {rig.Legs} pernas, perna {F(rig.LegLengthWorld)} m" : "sem IK (clip, playback casado)";
+                string note = after ? $"IK {rig.Legs} pernas, perna {F(rig.LegLengthWorld)} m" : hopper != null ? $"saltos plantados ({hopper.Planner.Hops} saltos)" : "sem IK (clip, playback casado)";
                 Csv.AppendLine($"{model},{sc.Name},{variant},{Stats(slips)},{slips.Count},{steps},{F(ikMax)},{note}");
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }
@@ -249,9 +268,37 @@ namespace PlanetDiscover.EditorTools
                     if (w.y < best) { best = w.y; bp = w; }
                 }
                 tips[c] = lo.InverseTransformPoint(bp);
-                sb.Append($"new Vector3({F(tips[c].x)}f, {F(tips[c].y)}f, {F(tips[c].z)}f), ");
+                sb.Append($"new Vector3({tips[c].x.ToString("F6", CultureInfo.InvariantCulture)}f, {tips[c].y.ToString("F6", CultureInfo.InvariantCulture)}f, {tips[c].z.ToString("F6", CultureInfo.InvariantCulture)}f), ");
             }
             spec.TipLocal = tips;
+            Skin.AppendLine(sb.Append("}").ToString());
+        }
+
+        /// <summary>Tornozelo acima da sola por perna (unidades do modelo): vértice mais baixo da canela e abaixo.</summary>
+        private static void EnsureAnkles(MonsterLegRigSpec spec, Transform root, SkinnedMeshRenderer smr, string model)
+        {
+            if (spec.AnkleH != null && spec.AnkleH.Length == spec.Upper.Length) return;
+            var baked = new Mesh(); smr.BakeMesh(baked, true); var bv = baked.vertices; UnityEngine.Object.DestroyImmediate(baked);
+            var bw = smr.sharedMesh.boneWeights; var bones = smr.bones;
+            var ank = new float[spec.Upper.Length];
+            var sb = new StringBuilder($"AnkleH {model}: new[] {{ ");
+            for (int c = 0; c < spec.Upper.Length; c++)
+            {
+                var lo = Find(root, spec.Lower[c]);
+                var chain = new HashSet<Transform>(lo.GetComponentsInChildren<Transform>(true));
+                float low = float.MaxValue;
+                for (int i = 0; i < bw.Length; i++)
+                {
+                    int bi = bw[i].boneIndex0;
+                    if (bi < 0 || bi >= bones.Length || !chain.Contains(bones[bi])) continue;
+                    low = Mathf.Min(low, smr.transform.TransformPoint(bv[i]).y);
+                }
+                string fn = spec.Foot != null && c < spec.Foot.Length ? spec.Foot[c] : null;
+                Vector3 fp = !string.IsNullOrEmpty(fn) ? Find(root, fn).position : lo.TransformPoint(spec.TipLocal != null ? spec.TipLocal[c] : Vector3.zero);
+                ank[c] = Mathf.Max(0f, fp.y - low) / Mathf.Abs(root.lossyScale.y);
+                sb.Append($"{ank[c].ToString("F4", CultureInfo.InvariantCulture)}f, ");
+            }
+            spec.AnkleH = ank;
             Skin.AppendLine(sb.Append("}").ToString());
         }
 
