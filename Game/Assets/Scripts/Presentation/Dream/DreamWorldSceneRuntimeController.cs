@@ -147,7 +147,7 @@ namespace PlanetDiscover.Presentation.Dream
                     }
                     yield return null;
                 }
-                DreamBudget.CurrentStep = "actors"; SpawnActors();
+                yield return SpawnActors();
                 if (DreamBudget.Over) yield return null;
                 CreateActorLights();
             }
@@ -268,7 +268,7 @@ namespace PlanetDiscover.Presentation.Dream
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = _envCube;
             RenderSettings.reflectionIntensity = 1f;
-            Shader.SetGlobalColor("_DreamBounce", p.FogMid * 0.55f);
+            Shader.SetGlobalColor("_DreamBounce", p.FogMid * 0.8f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = p.Fog; RenderSettings.fogDensity = p.FogDensity;
             foreach (var l in World.Lights)
@@ -415,8 +415,13 @@ namespace PlanetDiscover.Presentation.Dream
             foreach (var rp in World.RandomPortals) { rp.HopTimer = 4f + rp.AnchorIndex; if (rp.Label != null) rp.Label.gameObject.SetActive(false); }
         }
 
-        private void SpawnActors()
+        /// <summary>Atores em unidades separadas (herói / Koor / pet), cada uma em seu frame, com tempo registrado no log.</summary>
+        private IEnumerator SpawnActors()
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            DreamBudget.CurrentStep = "actors.hero";
+            yield return null;
+            sw.Restart();
             var spawn = World.HeroSpawn;
             float g = SampleGround(spawn + Vector3.up * 2f) ?? spawn.y;
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, new Vector3(spawn.x, g, spawn.z), World.HeroSpawnYaw, _session, World.Root,
@@ -436,10 +441,19 @@ namespace PlanetDiscover.Presentation.Dream
             }
             _camYaw = World.HeroSpawnYaw;
             _lastSafe = _hero.position; _prevHeroPos = _hero.position;
+            World.Log.Add($"[DreamActors] hero={sw.Elapsed.TotalMilliseconds:0.0}ms");
 
             bool partner = DreamWorldState.IsDreaming ? DreamWorldDirector.PartnerInParty : true;
-            if (partner) SpawnPartner();
+            if (partner)
+            {
+                DreamBudget.CurrentStep = "actors.partner";
+                yield return null;
+                sw.Restart();
+                SpawnPartner();
+                World.Log.Add($"[DreamActors] partner={sw.Elapsed.TotalMilliseconds:0.0}ms");
+            }
 
+            DreamBudget.CurrentStep = "actors.pet";
             if (_session != null)
             {
                 _pet = gameObject.GetComponent<PetCompanionController>() ?? gameObject.AddComponent<PetCompanionController>();

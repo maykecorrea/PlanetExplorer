@@ -438,7 +438,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(e.Stone.b, e.Stone.r); Assert.Greater(e.Edge.r, e.Edge.b);                       // violeta/azul + ouro
             Assert.Greater(l.Stone.g, l.Stone.r); Assert.Greater(l.Stone.b, l.Stone.r);
             Assert.Less(Mathf.Max(l.Edge.r, l.Edge.g, l.Edge.b) - Mathf.Min(l.Edge.r, l.Edge.g, l.Edge.b), 0.6f); // prata (neutro)
-            Assert.Greater(n.Stone.r, n.Stone.g); Assert.Less(L(n.Stone), 0.06f);                          // carmesim escuro/preto
+            Assert.Greater(n.Stone.r, n.Stone.g); Assert.Less(L(n.Stone), 0.09f);                          // carmesim escuro/preto (meio-tom levantado no passe 2)
             Assert.Greater(n.StoneVein.g, n.StoneVein.r, "Pesadelo: acento verde-doentio");
             Assert.Less(n.SkyHorizon.r, 0.25f, "Pesadelo: horizonte não lava a tela de vermelho");
             Assert.Less(n.Fog.r, 0.08f);

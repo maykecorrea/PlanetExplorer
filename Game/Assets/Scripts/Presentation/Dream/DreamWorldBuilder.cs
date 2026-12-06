@@ -24,7 +24,7 @@ namespace PlanetDiscover.Presentation.Dream
         public static readonly Vector3 Cocoon = new Vector3(175f, 20f, 175f);
 
         private static Material _isle, _isleWarm, _isleSea, _isleCocoon, _porcelain, _gold, _bridge, _wall, _door, _book1, _book2, _book3, _pages, _pearl, _shadowStone;
-        private static Material _veilGold, _veilCyan, _veilPink, _veilPortal, _veilWater, _veilFissure, _veilWhale, _veilJelly;
+        private static Material _veilGold, _veilCyan, _veilPink, _veilPortal, _veilWater, _veilFissure, _veilFissureGround, _veilWhale, _veilJelly;
         private static Material _moteGold, _moteCyan, _moteViolet, _moteWater, _moteRed;
 
         /// <summary>Paleta da montagem atual (lida pelo controlador para céu/luz/pós).</summary>
@@ -110,7 +110,7 @@ namespace PlanetDiscover.Presentation.Dream
             _isleCocoon = DreamMaterials.Surface("IsleCocoon", p.Coc, p.CocTop, p.CocVein, v, ir, 0.3f, 0.10f);
             _porcelain = DreamMaterials.Surface("Porcelain", p.Porcelain, p.Porcelain * 1.08f, p.Edge, 0.12f, ir * 2f, 0.7f, 0.35f);
             _gold = DreamMaterials.Surface("Metal", p.Metal, p.MetalTop, p.Edge, 0.05f, ir * 1.5f, 0.78f, 0.3f);
-            _bridge = DreamMaterials.Surface("Bridge", p.Bridge, p.Bridge * 1.1f, p.Edge * 1.3f, 0.45f, ir * 2f, 0.55f, 0.5f);
+            _bridge = DreamMaterials.Surface("Bridge", p.Bridge, p.Bridge * 1.1f, p.Edge * 0.7f, 0.12f, ir * 2f, 0.55f, 0.5f);
             _wall = DreamMaterials.Surface("Wall", p.Wall, p.WallTop, p.StoneVein, 0.25f, ir, 0.3f, 0.2f);
             _door = DreamMaterials.Surface("Door", p.Door, p.Door * 1.4f, p.Edge, 0.12f, ir, 0.35f, 0.4f);
             _book1 = DreamMaterials.Surface("Book1", p.Book1, p.Book1 * 1.3f, p.Edge, 0.06f, ir, 0.4f, 0.4f);
@@ -131,6 +131,7 @@ namespace PlanetDiscover.Presentation.Dream
             _veilPortal = DreamMaterials.Veil("Portal", p.VeilPortal, p.VeilPortal * 1.5f, 0.55f, 0.8f, 0.5f);
             _veilWater = DreamMaterials.Veil("Water", p.VeilWater, p.VeilWater * 1.6f, 0.45f, 0f, 0.08f);
             _veilFissure = DreamMaterials.Veil("Fissure", p.VeilFissure, p.VeilFissure * 1.3f, 0.6f, 0f, 0.9f);
+            _veilFissureGround = DreamMaterials.Veil("FissureGround", p.VeilFissure * 0.4f, p.VeilFissure * 0.6f, 0.35f, 0f, 0.6f);
             _veilWhale = DreamMaterials.Veil("Whale", p.VeilWhale, p.VeilWhale * 1.8f, 0.2f, 0f, 0.05f);
             _veilJelly = DreamMaterials.Veil("Jelly", p.VeilJelly, p.VeilJelly * 1.6f, 0.36f, 0f, 0.2f);
 
@@ -391,8 +392,8 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 if (DreamBudget.Over) yield return null;
                 var crack = Obj("GroundFissure_" + i, w.DynamicRoot,
-                    DreamMeshes.Ribbon(Vector3.zero, new Vector3(Mathf.Cos(i * 1.3f) * 9f, 0f, Mathf.Sin(i * 1.3f) * 9f), 0.35f, 0f, 12, 0.02f, "Crack", 25f),
-                    _veilFissure, Hearth + new Vector3(Mathf.Cos(i * 2.1f) * 4f, 0.06f, Mathf.Sin(i * 2.1f) * 4f), Quaternion.identity, Vector3.one);
+                    DreamMeshes.Ribbon(Vector3.zero, new Vector3(Mathf.Cos(i * 1.3f) * 9f, 0f, Mathf.Sin(i * 1.3f) * 9f), 0.13f, 0f, 16, 0.02f, "Crack", 40f),
+                    _veilFissureGround, Hearth + new Vector3(Mathf.Cos(i * 2.1f) * 4f, 0.06f, Mathf.Sin(i * 2.1f) * 4f), Quaternion.identity, Vector3.one);
                 w.FissureObjects.Add(crack);
             }
         }
@@ -767,13 +768,16 @@ namespace PlanetDiscover.Presentation.Dream
                 var ring = Obj("Ring", vis, DreamMeshes.Torus(1.6f, 0.14f, 40, 10, "PortalRing", Color.white), _gold, new Vector3(0, 2f, 0), Quaternion.identity, Vector3.one);
                 Obj("Membrane", vis, DreamMeshes.Disc(1.55f, 40, "PortalDisc"), _veilPortal, new Vector3(0, 2f, 0), Quaternion.identity, Vector3.one);
                 Spin(w, ring.transform, Vector3.forward, 25f);
+                DreamBudget.CurrentStep = "portals.mesh"; if (DreamBudget.Over) yield return null;
                 Particles("PortalMotes_" + i, vis, vis.position + Vector3.up * 2f, _moteViolet, 25f, 1.6f, 0.15f, Vector3.zero, ParticleSystemShapeType.Circle, Vector3.one * 1.5f,
                     Color.white, new Color(0.8f, 0.6f, 1, 0.6f), 80, 0.8f, false);
+                DreamBudget.CurrentStep = "portals.particles"; if (DreamBudget.Over) yield return null;
                 var labelGo = new GameObject("Label"); labelGo.transform.SetParent(vis, false); labelGo.transform.localPosition = new Vector3(0, 4.2f, 0);
                 var tm = labelGo.AddComponent<TextMesh>(); tm.anchor = TextAnchor.MiddleCenter; tm.characterSize = 0.18f; tm.fontSize = 48; tm.color = new Color(1f, 0.92f, 0.7f);
                 var font = LabelFont;
                 if (font != null) { tm.font = font; labelGo.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
                 labelGo.SetActive(false);
+                DreamBudget.CurrentStep = "portals.label"; if (DreamBudget.Over) yield return null;
                 var tp = vis.gameObject.AddComponent<SurrealTeleporter>();
                 tp.Mode = SurrealTeleporter.TriggerMode.OnWalkThrough; tp.Crossing = SurrealTeleporter.CrossingRule.AnyEntry; tp.HalfExtents = new Vector3(1.4f, 1.7f, 0.5f);
                 tp.FlashColor = new Color(0.85f, 0.6f, 1f);
@@ -781,6 +785,7 @@ namespace PlanetDiscover.Presentation.Dream
                 var rp = new DreamRandomPortal { Teleporter = tp, Visual = vis, Label = tm, HopTimer = 4f + i * 1.7f };
                 rp.Anchors.AddRange(anchors[i]);
                 w.RandomPortals.Add(rp);
+                DreamBudget.CurrentStep = "portals.teleporter";
             }
         }
 

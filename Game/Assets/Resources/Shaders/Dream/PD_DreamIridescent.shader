@@ -142,7 +142,7 @@ Shader "PlanetDiscover/Dream/Iridescent"
                 float rough = saturate(_Smoothness * (0.55 + 0.6 * grain) * (1.0 - crackM));
                 float spec = pow(saturate(dot(n, hv)), exp2(9.0 * rough + 2.0)) * rough * ndl * ml.shadowAttenuation * ao;
                 float3 ambient = SampleSH(n) * albedo * (ao * ao) * (1.0 - crackM * 0.5);
-                ambient += albedo * _DreamBounce.rgb * saturate(-n.y * 0.8 + 0.25) * ao; // rebote da névoa: undersides em meio-tom, não buraco preto
+                ambient += (albedo + 0.12) * _DreamBounce.rgb * saturate(-n.y * 0.8 + 0.25) * (0.4 + 0.6 * ao); // rebote da névoa: undersides em meio-tom, não buraco preto
 
                 float3 addL = 0;
                 #if defined(_ADDITIONAL_LIGHTS)

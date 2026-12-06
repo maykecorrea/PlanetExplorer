@@ -92,7 +92,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             Name = "Pesadelo",
             Stone = C(0.11f, 0.06f, 0.065f), StoneTop = C(0.28f, 0.10f, 0.10f), StoneVein = C(0.9f, 2.2f, 0.3f),
-            Warm = C(0.09f, 0.05f, 0.035f), WarmTop = C(0.24f, 0.12f, 0.06f), WarmVein = C(2.2f, 1.1f, 0.2f),
+            Warm = C(0.07f, 0.05f, 0.045f), WarmTop = C(0.15f, 0.10f, 0.085f), WarmVein = C(2.2f, 1.1f, 0.2f),
             Sea = C(0.08f, 0.06f, 0.065f), SeaTop = C(0.20f, 0.09f, 0.09f), SeaVein = C(0.9f, 2.2f, 0.3f),
             Coc = C(0.10f, 0.03f, 0.04f), CocTop = C(0.28f, 0.05f, 0.07f), CocVein = C(2.2f, 1.1f, 0.2f),
             Metal = C(0.32f, 0.22f, 0.12f), MetalTop = C(0.45f, 0.30f, 0.15f), Edge = C(1.8f, 0.9f, 0.2f),
@@ -107,10 +107,10 @@ namespace PlanetDiscover.Presentation.Dream
             NebA = C(0.36f, 0.03f, 0.06f), NebB = C(0.22f, 0.32f, 0.05f), MoonDisc = C(1.0f, 0.55f, 0.25f), Iris = C(0.6f, 1.0f, 0.2f),
             Ring = C(0.9f, 0.45f, 0.1f), Aurora = C(0.35f, 0.8f, 0.12f), SkyFissure = C(0.65f, 1.3f, 0.25f), NebulaAmount = 0.8f,
             MoonLight = C(1.0f, 0.60f, 0.46f), MoonIntensity = 1.15f,
-            AmbSky = C(0.20f, 0.085f, 0.09f), AmbEquator = C(0.13f, 0.06f, 0.055f), AmbGround = C(0.03f, 0.014f, 0.014f),
+            AmbSky = C(0.15f, 0.10f, 0.11f), AmbEquator = C(0.11f, 0.065f, 0.06f), AmbGround = C(0.03f, 0.014f, 0.014f),
             Fog = C(0.05f, 0.012f, 0.016f), FogDensity = 0.0034f, FogLow = C(0.07f, 0.015f, 0.02f), FogMid = C(0.17f, 0.07f, 0.06f), FogHigh = C(0.24f, 0.13f, 0.08f),
             Shaft = C(1.0f, 0.62f, 0.32f), ShaftIntensity = 0.17f, Rim = C(1.0f, 0.62f, 0.26f), RimIntensity = 12f, Fill = C(0.62f, 0.60f, 0.70f), FillIntensity = 6f,
-            RegionTint = C(1.0f, 0.5f, 0.25f), RegionTintK = 0.55f, RegionIntensityK = 0.7f,
+            RegionTint = C(0.80f, 0.40f, 0.36f), RegionTintK = 0.35f, RegionIntensityK = 0.5f,
             Exposure = 0.15f, Contrast = 18f, Saturation = -14f, BloomIntensity = 0.65f, BloomTint = C(1f, 0.7f, 0.45f), ColorFilter = C(1f, 0.95f, 0.93f),
             SplitShadows = C(0.40f, 0.08f, 0.10f), SplitHighlights = C(1.0f, 0.72f, 0.35f), VignetteColor = C(0.03f, 0.0f, 0.0f), Vignette = 0.36f, Chroma = 0.12f,
         };
