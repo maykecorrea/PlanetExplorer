@@ -79,6 +79,7 @@ namespace PlanetDiscover.Tests.EditMode
                 float lf = root.InverseTransformPoint(a.GetBoneTransform(HumanBodyBones.LeftFoot).position).y;
                 float rf = root.InverseTransformPoint(a.GetBoneTransform(HumanBodyBones.RightFoot).position).y;
                 Assert.Less(Mathf.Abs(lf - rf), 0.06f, id + ": pés nivelados");
+                Assert.Greater(Mathf.Min(lf, rf), 0.03f, id + ": tornozelo acima do chão (pé não afunda; retarget com o avatar do próprio modelo)");
             }
             finally { Object.DestroyImmediate(go); }
         }
