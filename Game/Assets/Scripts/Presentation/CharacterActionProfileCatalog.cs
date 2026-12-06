@@ -845,6 +845,7 @@ namespace PlanetDiscover.Presentation
             "terraformador",
             "vanguarda",
             "emissario",
+            "sintetizador",
         };
 
         private static void AddClassProfile(

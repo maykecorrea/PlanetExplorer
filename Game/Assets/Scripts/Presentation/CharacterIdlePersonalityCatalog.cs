@@ -450,6 +450,13 @@ namespace PlanetDiscover.Presentation
             Add("sintetizador", UnarmedLook2, 1.05f, 0.85f, "Sintetizador (Os Enamorados): marca o ritmo com a cabeça e o quadril").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.4f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.0f; c.BounceMeters = 0.004f; c.BouncePeriod = 1.3f; c.HeadLookAmount = 0.04f; })
                 .P("Head Tilt Left-Right", 0.04f).Heroic(0.85f);
+            MakeAuthored(_map["sintetizador"], "Idle_Authored_sintetizador", new UnityEngine.Vector3(0.0336f, -0.0467f, 0.0224f), 0.0f,
+                "Sintetizador (Os Enamorados): espada-lira em pé ao lado, quadril marcado, mão livre aberta baixa")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.3106f, 0.9063f, 0.0226f), new UnityEngine.Vector3(-0.1231f, -0.4967f, 0.8591f), new UnityEngine.Vector3(-0.9924f, 0.0603f, -0.1074f),
+                    new UnityEngine.Vector3(0.0496f, 0.9938f, 0.0996f),
+                    new UnityEngine.Vector3(-0.2600f, 0.8369f, 0.1021f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                .GripRotation(-0.00000f, 0.00000f, 0.51852f, 0.85507f);
             Add("lancador_orbital", AxeLook1, 1.0f, 0.75f, "Lançador Orbital (O Carro): lança em pé, molas nas pernas, pronto para saltar").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.85f; c.BladedDegrees = 14f; c.BounceMeters = 0.008f; c.BouncePeriod = 1.2f; c.BreathPeriod = 4.4f; c.HeadLookAmount = 0.05f; })
                 .Heroic(0.8f);
