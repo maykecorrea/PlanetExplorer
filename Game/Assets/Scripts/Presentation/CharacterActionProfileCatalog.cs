@@ -645,7 +645,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "quebradora_sistemas", DisplayName = "Rhea Voss (Quebradora de Sistemas)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_06_RheaVoss",
-                IdleClip = "Capoeira_Pack_ginga variation 3",
+                IdleClip = "Idle_Authored_quebradora_sistemas", IdleClipFallback = "Capoeira_Pack_ginga variation 3",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (2)",
                 WalkClip = "Capoeira_Pack_ginga sideways 1",
                 RunClip = "Running",

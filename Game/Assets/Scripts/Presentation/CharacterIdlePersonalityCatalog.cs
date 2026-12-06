@@ -331,6 +331,13 @@ namespace PlanetDiscover.Presentation
             Add("quebradora_sistemas", AxeIdle, 1.05f, 0.1f, "Quebradora elétrica: pula na ponta dos pés, ombros soltos").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeShoulder; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.FacingFix = 0.8f; c.BladedDegrees = 18f; c.BounceMeters = 0.012f; c.BouncePeriod = 1.15f; c.BreathPeriod = 4.2f; c.HeadLookAmount = 0.05f; })
                 .Heroic(0.75f);
+            MakeAuthored(_map["quebradora_sistemas"], "Idle_Authored_quebradora_sistemas", new UnityEngine.Vector3(0.0085f, 0.0230f, 0.0413f), 0.0f,
+                "Quebradora: lâmina pesada no ombro, ombros soltos, punho livre cerrado")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2363f, 1.1635f, 0.1190f), new UnityEngine.Vector3(-0.2364f, -0.7160f, 0.6569f), new UnityEngine.Vector3(-0.7470f, 0.5663f, 0.3484f),
+                    new UnityEngine.Vector3(0.1224f, 0.6322f, -0.7651f),
+                    new UnityEngine.Vector3(-0.2523f, 0.9772f, 0.0839f), new UnityEngine.Vector3(-0.0000f, -0.9578f, 0.2873f), new UnityEngine.Vector3(1.0000f, 0.0000f, -0.0000f))
+                .GripRotation(-0.00000f, -0.00000f, 0.93426f, 0.35660f);
             Add("mercenario_dimensional", UnarmedLook1, 1.0f, 0.25f, "Mercenário confiante: lâmina larga no ombro, quadril solto, olha ao redor").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeShoulder; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 6.5f; c.HeadLookAmount = 0.05f; })
                 .P("Spine Left-Right", 0.04f).Heroic(0.85f);
