@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
@@ -37,6 +38,14 @@ namespace PlanetDiscover.Presentation.Dream
         public Camera Cam => _cam;
         public DreamHud Hud => _hud;
         public bool Initialized { get; private set; }
+        /// <summary>Mundo montado e atores prontos (a montagem orçada leva vários frames em Play).</summary>
+        public bool Ready { get; private set; }
+        /// <summary>Orçamento de montagem por frame em Play (o vídeo/nebulosa do loading continua fluido).</summary>
+        public const double BuildBudgetMs = 4.0;
+        public static string LastBuildReport { get; private set; } = "";
+        private float _buildFrameWorstMs, _buildStartedAt; private int _buildFrames;
+        private Light _rimLight, _fillLight;
+        private DreamPalette _pal;
 
         private GameSession _session;
         private Transform _hero, _partner;
@@ -62,16 +71,42 @@ namespace PlanetDiscover.Presentation.Dream
         private bool _pt = true;
 
         // ------------------------------------------------------------------ ciclo de vida
-        private void Start()
+        private void Awake()
         {
-            if (LoadingPreloadDirector.SuppressSceneInitialization) { enabled = false; return; }
-            Initialize(null, null, true, true);
+            // segura a tela de loading até o mundo terminar de montar (montagem orçada em vários frames)
+            if (Application.isPlaying && !LoadingPreloadDirector.SuppressSceneInitialization) LoadingSceneReadyGate.Hold(this);
         }
 
-        /// <summary>Constrói tudo. Usado pelo Start e pela captura offscreen (EditMode).</summary>
+        private void Start()
+        {
+            if (LoadingPreloadDirector.SuppressSceneInitialization) { LoadingSceneReadyGate.Release(this); enabled = false; return; }
+            if (Initialized) return;
+            _buildStartedAt = Time.realtimeSinceStartup;
+            StartCoroutine(BuildAndReport());
+        }
+
+        private IEnumerator BuildAndReport()
+        {
+            var run = DreamBudget.Run(InitializeRoutine(null, null, true, true), BuildBudgetMs);
+            while (run.MoveNext()) yield return run.Current;
+            LastBuildReport = $"[DreamBuild] orçamento={BuildBudgetMs:0.0}ms/frame {DreamBudget.Last} quadros_em_play={_buildFrames} pior_frame_play={_buildFrameWorstMs:0.0}ms " +
+                              $"(1º frame inclui a ativação da cena) segundos={Time.realtimeSinceStartup - _buildStartedAt:0.00} shadersSync={DreamMaterials.SyncShaderLoads} kit={DreamKit.Count}";
+            if (World != null) World.Log.Add(LastBuildReport);
+            Debug.Log(LastBuildReport);
+            LoadingSceneReadyGate.Release(this, LastBuildReport);
+        }
+
+        /// <summary>Constrói tudo no mesmo frame. Usado pela captura offscreen (EditMode) e pelos testes.</summary>
         public void Initialize(DreamTier? forceTier, int? forceCrystals, bool spawnActors, bool withHud)
         {
             if (Initialized) return;
+            DreamBudget.RunSync(InitializeRoutine(forceTier, forceCrystals, spawnActors, withHud));
+            LoadingSceneReadyGate.Release(this);
+        }
+
+        private IEnumerator InitializeRoutine(DreamTier? forceTier, int? forceCrystals, bool spawnActors, bool withHud)
+        {
+            if (Initialized) yield break;
             Initialized = true;
             _pt = LocalizationCatalog.IsPortuguese(LocalizationCatalog.ActiveLanguage);
             if (DreamWorldState.IsDreaming && !forceTier.HasValue)
@@ -85,16 +120,38 @@ namespace PlanetDiscover.Presentation.Dream
                 _session = KharDunSceneRuntimeController.SharedPhase1Session;
             }
 
-            World = DreamWorldBuilder.Build(transform, Tier, Crystals);
+            yield return DreamWorldBuilder.BuildRoutine(transform, Tier, Crystals, w => World = w);
+            _pal = DreamWorldBuilder.Palette;
             DreamWorldBuilder.WireDestinations(World);
-            SetupCameraAndPost();
-            SetupLighting();
-            ApplyTierToWorld();
+            DreamBudget.CurrentStep = "camera/post"; SetupCameraAndPost();
+            if (DreamBudget.Over) yield return null;
+            DreamBudget.CurrentStep = "lighting"; SetupLighting();
+            if (DreamBudget.Over) yield return null;
+            DreamBudget.CurrentStep = "tier"; ApplyTierToWorld();
+            if (DreamBudget.Over) yield return null;
 
             SleepTotal = DreamWorldRules.RollSleepSeconds(Random.value);
             SleepRemaining = SleepTotal;
 
-            if (spawnActors) SpawnActors();
+            if (spawnActors)
+            {
+                // modelos dos atores: LoadAsync antes (o Resources.Load dentro do spawn vira acerto de cache)
+                if (!DreamBudget.Synchronous)
+                {
+                    DreamBudget.CurrentStep = "actor-assets";
+                    foreach (var path in new[] { GameSettingsManager.GetHeroModelResourcePath(), ValeriusModelResourcePath })
+                    {
+                        if (string.IsNullOrWhiteSpace(path)) continue;
+                        var rq = Resources.LoadAsync<GameObject>(path);
+                        while (!rq.isDone) yield return null;
+                    }
+                    yield return null;
+                }
+                DreamBudget.CurrentStep = "actors"; SpawnActors();
+                if (DreamBudget.Over) yield return null;
+                CreateActorLights();
+            }
+            DreamBudget.CurrentStep = "hud";
             if (withHud && Application.isPlaying)
             {
                 UguiEventSystemBootstrap.Ensure();
@@ -108,7 +165,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (Tier == DreamTier.Lucido) hint += "  ·  " + L(DreamLines.HudHintLucid);
                 if (Tier == DreamTier.Pesadelo) hint += "  ·  " + L(DreamLines.HudHintNightmare);
                 _hud.SetHints(hint);
-                _hud.SetVignetteTint(Tier == DreamTier.Pesadelo ? new Color(0.5f, 0f, 0.08f) : new Color(0.85f, 0.75f, 1f));
+                _hud.SetVignetteTint(Tier == DreamTier.Pesadelo ? new Color(0.22f, 0.03f, 0.04f) : Tier == DreamTier.Lucido ? new Color(0.25f, 0.6f, 0.65f) : new Color(0.45f, 0.4f, 0.8f));
                 var arrival = Tier == DreamTier.Pesadelo ? DreamLines.ArrivalNightmare : Tier == DreamTier.Lucido ? DreamLines.ArrivalLucid : DreamLines.Arrival;
                 _hud.ShowLine(L(arrival), 5f);
                 _hud.SetHpVisible(Tier == DreamTier.Pesadelo);
@@ -119,12 +176,14 @@ namespace PlanetDiscover.Presentation.Dream
             DreamWorldState.ForcedAwake += OnForcedAwake;
             if (Application.isPlaying) LoadingPreloadDirector.Ensure()?.RegisterSource(this, CollectPreloadCandidates);
             World.Log.Add($"[Dream] tier={Tier} crystals={Crystals} sleep={SleepTotal:0}s partner={_partner != null}");
+            Ready = true;
             Debug.Log(string.Join("\n", World.Log));
         }
 
         private void OnDestroy()
         {
             DreamWorldState.ForcedAwake -= OnForcedAwake;
+            LoadingSceneReadyGate.Release(this);
             if (LoadingPreloadDirector.Instance != null) LoadingPreloadDirector.Instance.UnregisterSource(this);
             if (_profile != null) DreamWorldBuilder.Kill(_profile);
             DreamMaterials.ReleaseAll();
@@ -154,56 +213,112 @@ namespace PlanetDiscover.Presentation.Dream
             data.renderPostProcessing = true;
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
+            data.requiresDepthTexture = true; // névoa em camadas e god rays fazem fade suave pela profundidade
+
+            var p = _pal ?? DreamPalette.For(Tier);
             var vgo = new GameObject("DreamVolume"); vgo.transform.SetParent(transform, false);
             _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 50;
             _profile = ScriptableObject.CreateInstance<VolumeProfile>(); _profile.name = "DreamProfile";
-            bool night = Tier == DreamTier.Pesadelo;
             var bloom = _profile.Add<Bloom>(true);
-            bloom.intensity.Override(night ? 0.85f : 0.8f); bloom.threshold.Override(0.95f); bloom.scatter.Override(0.72f);
-            bloom.tint.Override(night ? new Color(1f, 0.6f, 0.65f) : new Color(1f, 0.88f, 1f));
+            bloom.intensity.Override(p.BloomIntensity); bloom.threshold.Override(1.0f); bloom.scatter.Override(0.7f); bloom.tint.Override(p.BloomTint);
             var tone = _profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
             var ca = _profile.Add<ColorAdjustments>(true);
-            ca.postExposure.Override(night ? -0.2f : 0.1f); ca.contrast.Override(18f); ca.saturation.Override(night ? 0f : 8f);
-            ca.colorFilter.Override(night ? new Color(1f, 0.82f, 0.86f) : new Color(1f, 0.96f, 1f));
+            ca.postExposure.Override(p.Exposure); ca.contrast.Override(p.Contrast); ca.saturation.Override(p.Saturation); ca.colorFilter.Override(p.ColorFilter);
+            // tom dividido: sombras na cor-base da fase, luzes no acento complementar (dourado / prata / âmbar)
+            var split = _profile.Add<SplitToning>(true);
+            split.shadows.Override(p.SplitShadows); split.highlights.Override(p.SplitHighlights); split.balance.Override(-15f);
+            var smh = _profile.Add<ShadowsMidtonesHighlights>(true);
+            smh.shadows.Override(new Vector4(0.92f, 0.92f, 0.96f, -0.12f)); smh.midtones.Override(new Vector4(1f, 1f, 1f, 0.02f)); smh.highlights.Override(new Vector4(1f, 1f, 1f, 0f));
             _vignette = _profile.Add<Vignette>(true);
-            _vignette.intensity.Override(0.3f); _vignette.smoothness.Override(0.5f); _vignette.color.Override(night ? new Color(0.2f, 0f, 0.03f) : new Color(0.12f, 0.03f, 0.22f));
-            var chroma = _profile.Add<ChromaticAberration>(true); chroma.intensity.Override(night ? 0.22f : 0.12f);
-            var lgg = _profile.Add<LiftGammaGain>(true);
-            lgg.lift.Override(night ? new Vector4(1.0f, 0.95f, 0.97f, -0.02f) : new Vector4(0.98f, 0.96f, 1.05f, 0.0f));
+            _vignette.intensity.Override(p.Vignette); _vignette.smoothness.Override(0.5f); _vignette.color.Override(p.VignetteColor);
+            var chroma = _profile.Add<ChromaticAberration>(true); chroma.intensity.Override(p.Chroma);
             _volume.sharedProfile = _profile;
         }
 
         private void SetupLighting()
         {
+            var p = _pal ?? DreamPalette.For(Tier);
             bool night = Tier == DreamTier.Pesadelo;
             World.Sky = DreamMaterials.Sky();
             World.Sky.SetFloat("_Nightmare", night ? 1f : 0f);
-            World.Sky.SetFloat("_Fissures", night ? 0.35f : (DreamWorldRules.ShowsNightmareFissures(Crystals) ? 0.6f : 0f));
-            World.Sky.SetColor("_TopColor", night ? new Color(0.05f, 0.0f, 0.02f) : new Color(0.04f, 0.03f, 0.14f));
-            World.Sky.SetColor("_HorizonColor", night ? new Color(0.55f, 0.06f, 0.14f) : new Color(0.62f, 0.38f, 0.72f));
-            World.Sky.SetColor("_BottomColor", night ? new Color(0.03f, 0.0f, 0.02f) : new Color(0.05f, 0.05f, 0.16f));
+            // Pesadelo: poucas rachaduras finas (antes 0.35 com linhas sobrepostas); 6º cristal: aviso discreto
+            World.Sky.SetFloat("_Fissures", night ? 0.55f : (DreamWorldRules.ShowsNightmareFissures(Crystals) ? 0.45f : 0f));
+            World.Sky.SetColor("_TopColor", p.SkyTop); World.Sky.SetColor("_HorizonColor", p.SkyHorizon); World.Sky.SetColor("_BottomColor", p.SkyBottom);
+            World.Sky.SetColor("_NebulaA", p.NebA); World.Sky.SetColor("_NebulaB", p.NebB); World.Sky.SetColor("_MoonColor", p.MoonDisc);
+            World.Sky.SetColor("_IrisColor", p.Iris); World.Sky.SetColor("_RingColor", p.Ring); World.Sky.SetColor("_AuroraColor", p.Aurora);
+            World.Sky.SetColor("_FissureColor", p.SkyFissure); World.Sky.SetFloat("_NebulaAmount", p.NebulaAmount);
+            World.Sky.SetVector("_MoonDir", new Vector4(DreamWorldBuilder.MoonDir.x, DreamWorldBuilder.MoonDir.y, DreamWorldBuilder.MoonDir.z, 0f));
             RenderSettings.skybox = World.Sky;
 
-            Vector4 md = World.Sky.GetVector("_MoonDir");
-            var moonDir = new Vector3(md.x, md.y, md.z).normalized;
+            var moonDir = DreamWorldBuilder.MoonDir;
             var lgo = new GameObject("DreamMoonLight"); lgo.transform.SetParent(transform, false);
             var moon = lgo.AddComponent<Light>(); moon.type = LightType.Directional;
             lgo.transform.rotation = Quaternion.LookRotation(-moonDir, Vector3.up);
-            moon.color = night ? new Color(1f, 0.45f, 0.5f) : new Color(0.82f, 0.78f, 1f);
-            moon.intensity = night ? 0.9f : 1.35f;
-            moon.shadows = LightShadows.Soft; moon.shadowStrength = 0.7f;
+            moon.color = p.MoonLight; moon.intensity = p.MoonIntensity;
+            moon.shadows = LightShadows.Soft; moon.shadowStrength = 0.85f;
             World.Moon = moon;
             RenderSettings.sun = moon;
 
+            // probe ambiente (trilight) com meios-tons de verdade: atores e cavidades nunca viram silhueta preta
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = night ? new Color(0.26f, 0.08f, 0.14f) : new Color(0.42f, 0.34f, 0.68f);
-            RenderSettings.ambientEquatorColor = night ? new Color(0.18f, 0.05f, 0.1f) : new Color(0.32f, 0.24f, 0.46f);
-            RenderSettings.ambientGroundColor = night ? new Color(0.06f, 0.01f, 0.03f) : new Color(0.12f, 0.08f, 0.18f);
+            RenderSettings.ambientSkyColor = p.AmbSky; RenderSettings.ambientEquatorColor = p.AmbEquator; RenderSettings.ambientGroundColor = p.AmbGround;
+            RenderSettings.ambientIntensity = 1f;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+            RenderSettings.reflectionIntensity = 0.6f;
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = night ? new Color(0.16f, 0.02f, 0.05f) : new Color(0.30f, 0.23f, 0.50f);
-            RenderSettings.fogDensity = night ? 0.006f : 0.0032f;
-            if (night) foreach (var l in World.Lights) if (l != null) l.color = Color.Lerp(l.color, new Color(1f, 0.15f, 0.25f), 0.65f);
+            RenderSettings.fogColor = p.Fog; RenderSettings.fogDensity = p.FogDensity;
+            foreach (var l in World.Lights)
+            {
+                if (l == null) continue;
+                l.color = Color.Lerp(l.color, p.RegionTint, p.RegionTintK);
+                l.intensity *= p.RegionIntensityK;
+            }
             DynamicGI.UpdateEnvironment();
+        }
+
+        // ------------------------------------------------------------------ luz dos atores (rim + preenchimento)
+        private void CreateActorLights()
+        {
+            var p = _pal ?? DreamPalette.For(Tier);
+            Light Make(string n, Color c, float intensity, float range)
+            {
+                var go = new GameObject(n); go.transform.SetParent(transform, false);
+                var l = go.AddComponent<Light>(); l.type = LightType.Point; l.color = c; l.intensity = intensity; l.range = range;
+                l.shadows = LightShadows.None; l.renderMode = LightRenderMode.ForcePixel;
+                return l;
+            }
+            _rimLight = Make("DreamHeroRim", p.Rim, p.RimIntensity, 7.5f);
+            _fillLight = Make("DreamHeroFill", p.Fill, p.FillIntensity, 9f);
+            UpdateActorLights(true);
+        }
+
+        /// <summary>Rim atrás do herói (relativo à câmera, recorta a silhueta no acento da fase) e fill frontal suave.</summary>
+        public void UpdateActorLights(bool snapDust = false)
+        {
+            if (_cam == null) return;
+            var ct = _cam.transform;
+            if (_hero != null)
+            {
+                var chest = _hero.position - Vector3.up * _heroFoot + Vector3.up * 1.5f;
+                var fwd = Vector3.ProjectOnPlane(ct.forward, Vector3.up).normalized; if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+                var right = Vector3.Cross(Vector3.up, fwd);
+                if (_rimLight != null) _rimLight.transform.position = chest + fwd * 2.2f + right * 0.9f + Vector3.up * 1.1f;
+                if (_fillLight != null) _fillLight.transform.position = chest - fwd * 2.6f - right * 1.6f + Vector3.up * 0.4f;
+            }
+            if (World != null)
+            {
+                foreach (var d in new[] { World.Dust, World.Dust2 })
+                {
+                    if (d == null) continue;
+                    d.transform.position = ct.position + ct.forward * 12f;
+                    if (snapDust) d.Simulate(6f, true, true);
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (Ready) UpdateActorLights();
         }
 
         /// <summary>Aplica as regras por tier: pontes ocultas, fissuras, abismos do Pesadelo.</summary>
@@ -229,7 +344,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (c != null) _hiddenBridgeColliders.Add(c);
                 if (night)
                 {
-                    if (r != null) { r.enabled = true; r.sharedMaterial.SetFloat("_Reveal", 1f); r.sharedMaterial.SetColor("_Color", new Color(1.2f, 0.12f, 0.25f, 1f)); }
+                    if (r != null) { r.enabled = true; r.sharedMaterial.SetFloat("_Reveal", 1f); r.sharedMaterial.SetColor("_Color", (_pal ?? DreamPalette.Pesadelo()).VeilSoft * 0.8f); }
                     if (c != null) c.enabled = true;
                 }
                 else
@@ -316,7 +431,12 @@ namespace PlanetDiscover.Presentation.Dream
         // ------------------------------------------------------------------ update
         private void Update()
         {
-            if (!Initialized || World == null) return;
+            if (!Ready)
+            {
+                if (Initialized) { _buildFrames++; _buildFrameWorstMs = Mathf.Max(_buildFrameWorstMs, Time.unscaledDeltaTime * 1000f); }
+                return;
+            }
+            if (World == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             AnimateWorld(dt);
             if (_hero == null || _waking) { UpdateCamera(dt); return; }
@@ -654,7 +774,7 @@ namespace PlanetDiscover.Presentation.Dream
                 _hud.SetWarning(warn);
                 if (SleepRemaining < DreamWorldRules.WakeWarningSeconds && SleepRemaining + dt >= DreamWorldRules.WakeWarningSeconds) _hud.ShowLine(L(DreamLines.WakeSoon), 2.5f);
             }
-            if (_vignette != null) _vignette.intensity.Override(0.3f + 0.25f * warn);
+            if (_vignette != null) _vignette.intensity.Override((_pal != null ? _pal.Vignette : 0.3f) + 0.25f * warn);
             if (DreamWorldRules.ShouldWake(SleepRemaining)) BeginWake(DreamWakeReason.Timer);
         }
 
@@ -746,6 +866,7 @@ namespace PlanetDiscover.Presentation.Dream
             _cam.fieldOfView = fov;
             _cam.transform.position = camPos;
             _cam.transform.rotation = Quaternion.LookRotation(lookAt - camPos, Vector3.up);
+            UpdateActorLights(true);
         }
 
         public void CapturePlaceHero(Vector3 feet, float yaw)

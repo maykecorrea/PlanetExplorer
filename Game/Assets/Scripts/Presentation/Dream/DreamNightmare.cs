@@ -34,10 +34,10 @@ namespace PlanetDiscover.Presentation.Dream
         public DreamNightmare(DreamWorld world, Transform parent)
         {
             _world = world; _parent = parent;
-            _cloak = DreamMaterials.Surface("EchoCloak", new Color(0.05f, 0.02f, 0.06f), new Color(0.12f, 0.03f, 0.1f), new Color(2.8f, 0.15f, 0.4f), 0.55f, 0.5f, 0.3f, 0.6f);
-            _mask = DreamMaterials.Surface("EchoMask", new Color(1.0f, 0.78f, 0.36f), new Color(1f, 0.9f, 0.6f), new Color(2.6f, 1.6f, 0.4f), 0.1f, 1.4f, 0.95f);
-            _eye = DreamMaterials.Veil("EchoEye", new Color(3.0f, 0.2f, 0.3f, 1f), new Color(4f, 0.6f, 0.6f, 1f), 0.9f);
-            _ash = DreamMaterials.Mote("EchoAsh", new Color(2.4f, 0.25f, 0.35f, 1f));
+            _cloak = DreamMaterials.Surface("EchoCloak", new Color(0.04f, 0.015f, 0.02f), new Color(0.14f, 0.03f, 0.04f), new Color(0.9f, 2.2f, 0.3f), 0.5f, 0.2f, 0.25f, 0.6f);
+            _mask = DreamMaterials.Surface("EchoMask", new Color(0.55f, 0.38f, 0.16f), new Color(0.75f, 0.55f, 0.25f), new Color(2.2f, 1.1f, 0.2f), 0.1f, 0.4f, 0.85f);
+            _eye = DreamMaterials.Veil("EchoEye", new Color(1.4f, 2.8f, 0.35f, 1f), new Color(2.2f, 3.6f, 0.6f, 1f), 0.9f);
+            _ash = DreamMaterials.Mote("EchoAsh", new Color(1.8f, 0.8f, 0.2f, 1f));
         }
 
         private Echo Spawn(Vector3 pos)

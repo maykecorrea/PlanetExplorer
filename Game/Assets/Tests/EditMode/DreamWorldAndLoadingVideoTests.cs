@@ -349,7 +349,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Greater(w.EchoSpawns.Count, 0);
                 // ~500×500 m
                 var b = new Bounds(Vector3.zero, Vector3.zero);
-                foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) b.Encapsulate(r.bounds);
+                foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
+                    if (!r.name.StartsWith("FogLayer_") && r.name != "Shaft") b.Encapsulate(r.bounds); // névoa/god rays são planos de atmosfera
                 Assert.That(b.size.x, Is.InRange(300f, 700f)); Assert.That(b.size.z, Is.InRange(300f, 700f));
                 // spawn tem chão
                 Physics.SyncTransforms();
@@ -357,6 +358,102 @@ namespace PlanetDiscover.Tests.EditMode
                 foreach (var a in w.RegionAnchors) Assert.IsTrue(Physics.Raycast(a.position + Vector3.up * 3f, Vector3.down, 12f), a.name + " sem chão");
             }
             finally { Object.DestroyImmediate(root); DreamMaterials.ReleaseAll(); }
+        }
+
+        // ------------------------------------------------------------ passe de arte 2
+        [Test]
+        public void DreamKit_LoadsBlenderPieces_WithLodsAndYUp()
+        {
+            DreamBudget.RunSync(DreamKit.Load());
+            Assert.IsTrue(DreamKit.Ready, "DreamKit.fbx não carregou");
+            foreach (var piece in new[] { "DoorFrame", "DoorLeaf", "WallPanel", "StairStep", "HourglassFrame", "Cocoon", "IslandA", "IslandB", "IslandC",
+                                          "IslandA_Roots", "BookCover", "BookPages", "ChestBody", "ChestLid", "Key", "Beam", "AbyssPillar" })
+            {
+                var m0 = DreamKit.Get(piece + "_LOD0"); var m1 = DreamKit.Get(piece + "_LOD1");
+                Assert.IsNotNull(m0, piece + " LOD0"); Assert.IsNotNull(m1, piece + " LOD1");
+                Assert.Less(m1.triangles.Length, m0.triangles.Length, piece + ": LOD1 deve ser mais leve");
+                Assert.IsTrue(m0.isReadable, piece + " precisa ser legível (MeshCollider/static batching)");
+                Assert.AreEqual(m0.vertexCount, m0.colors.Length, piece + ": cor de vértice (cavidade/aresta) ausente");
+            }
+            var probe = DreamKit.Get("AxisProbe_LOD0").bounds;
+            Assert.That(probe.max.y, Is.EqualTo(3.05f).Within(0.1f), "Blender Z deve virar Unity Y: " + DreamKit.DescribeAxes());
+            var door = DreamKit.Get("DoorFrame_LOD0").bounds;
+            Assert.That(door.size.y, Is.InRange(4.5f, 5.5f)); Assert.That(door.size.x, Is.InRange(2.4f, 2.9f));
+            var isle = DreamKit.Get("IslandA_LOD0").bounds;
+            Assert.That(isle.max.y, Is.InRange(-0.05f, 0.06f), "topo da ilha em y=0"); Assert.That(isle.min.y, Is.LessThan(-0.9f));
+        }
+
+        [Test]
+        public void DreamWorld_UsesKit_NoRawPrimitivesForHeroPieces()
+        {
+            var root = new GameObject("DreamKitRoot");
+            try
+            {
+                var w = DreamWorldBuilder.Build(root.transform, DreamTier.Errante, 1);
+                Assert.IsTrue(DreamKit.Ready);
+                var names = new HashSet<string>();
+                foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null) names.Add(mf.sharedMesh.name);
+                foreach (var n in new[] { "Cube", "Cylinder" })
+                    foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+                        if (mf.sharedMesh != null && mf.sharedMesh.name == n && mf.GetComponent<MeshRenderer>() != null && mf.GetComponent<MeshRenderer>().enabled)
+                            Assert.Fail($"primitivo cru visível: {mf.name} ({n}) em {mf.transform.parent?.name}");
+                Assert.IsTrue(root.GetComponentsInChildren<LODGroup>(true).Length > 50, "peças do kit com LODGroup");
+                Assert.Greater(w.FogLayers.Count, 2); Assert.Greater(w.GodRays.Count, 6); Assert.IsNotNull(w.Dust);
+            }
+            finally { Object.DestroyImmediate(root); DreamMaterials.ReleaseAll(); }
+        }
+
+        [Test]
+        public void DreamWorld_BudgetedBuild_SpreadsAcrossFrames()
+        {
+            // pré-carrega kit/shaders (no Play isso é LoadAsync); aqui medimos só a montagem fatiada
+            DreamBudget.RunSync(DreamKit.Load()); DreamBudget.RunSync(DreamMaterials.LoadShaders());
+            var root = new GameObject("DreamBudgetRoot");
+            try
+            {
+                DreamWorld built = null;
+                var run = DreamBudget.Run(DreamWorldBuilder.BuildRoutine(root.transform, DreamTier.Pesadelo, 7, w => built = w), 4.0);
+                int frames = 0;
+                while (run.MoveNext()) { frames++; Assert.Less(frames, 5000); }
+                Assert.IsNotNull(built);
+                Assert.Greater(DreamBudget.Last.Frames, 5, "montagem deve se espalhar por vários frames");
+                Assert.IsTrue(DreamBudget.Synchronous, "fim do Run devolve o modo síncrono");
+                Assert.Greater(built.Teleporters.Count, 4);
+                TestContext.WriteLine("budget: " + DreamBudget.Last);
+            }
+            finally { Object.DestroyImmediate(root); DreamMaterials.ReleaseAll(); }
+        }
+
+        [Test]
+        public void DreamPalette_ValueRangeAndComplementaryAccents()
+        {
+            float L(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+            var e = DreamPalette.Errante(); var l = DreamPalette.Lucido(); var n = DreamPalette.Pesadelo();
+            foreach (var p in new[] { e, l, n })
+            {
+                Assert.Less(L(p.SkyTop), 0.03f, p.Name + ": topo do céu precisa ser quase preto");
+                Assert.Less(L(p.Stone), L(p.StoneTop), p.Name + ": meio-tom < topo iluminado");
+                Assert.Less(L(p.AmbGround), 0.05f, p.Name + ": chão do ambiente escuro");
+            }
+            Assert.Greater(e.Stone.b, e.Stone.r); Assert.Greater(e.Edge.r, e.Edge.b);                       // violeta/azul + ouro
+            Assert.Greater(l.Stone.g, l.Stone.r); Assert.Greater(l.Stone.b, l.Stone.r);
+            Assert.Less(Mathf.Max(l.Edge.r, l.Edge.g, l.Edge.b) - Mathf.Min(l.Edge.r, l.Edge.g, l.Edge.b), 0.6f); // prata (neutro)
+            Assert.Greater(n.Stone.r, n.Stone.g); Assert.Less(L(n.Stone), 0.06f);                          // carmesim escuro/preto
+            Assert.Greater(n.StoneVein.g, n.StoneVein.r, "Pesadelo: acento verde-doentio");
+            Assert.Less(n.SkyHorizon.r, 0.25f, "Pesadelo: horizonte não lava a tela de vermelho");
+            Assert.Less(n.Fog.r, 0.08f);
+        }
+
+        [Test]
+        public void LoadingSceneReadyGate_HoldsUntilReleased()
+        {
+            var owner = new object();
+            Assert.IsFalse(LoadingSceneReadyGate.IsHeld);
+            LoadingSceneReadyGate.Hold(owner);
+            Assert.IsTrue(LoadingSceneReadyGate.IsHeld);
+            LoadingSceneReadyGate.Release(owner, "ok");
+            Assert.IsFalse(LoadingSceneReadyGate.IsHeld);
+            Assert.AreEqual("ok", LoadingSceneReadyGate.LastReport);
         }
     }
 }

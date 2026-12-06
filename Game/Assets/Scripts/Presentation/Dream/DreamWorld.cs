@@ -58,6 +58,9 @@ namespace PlanetDiscover.Presentation.Dream
         public readonly List<float> SpinnerSpeeds = new List<float>();
         public readonly List<Transform> Bobbers = new List<Transform>();           // flutuam (seno)
         public readonly List<Vector3> BobberBase = new List<Vector3>();
+        public readonly List<Renderer> FogLayers = new List<Renderer>();
+        public readonly List<GameObject> GodRays = new List<GameObject>();
+        public ParticleSystem Dust, Dust2;
         public Transform Whale;
         public Light Moon;
         public Material Sky;
