@@ -57,7 +57,7 @@ namespace PlanetDiscover.Core.VaelMora
         /// Gancho de Khar-Dûn: o Cristal da Gênese Viva. O boss e a skill são de outro agente (branch feat/boss-genese);
         /// aqui só referenciamos o Id. Se aquele branch escolher outro Id, troque SÓ esta constante.
         /// </summary>
-        public const string CristalDaGeneseVivaItemId = "item_cristal_genese_viva";
+        public const string CristalDaGeneseVivaItemId = "relic_cristal_genese_viva"; // = GenesisRootsSkill.RelicItemId (feat/boss-genese fba4f4b5)
 
         public const string AnelDimensionalItemId = "key_anel_dimensional";
         public const string MemoriaIntactaAnuItemId = "key_memoria_intacta_anu";
@@ -109,7 +109,7 @@ namespace PlanetDiscover.Core.VaelMora
             add(new ItemDefinition { Id = VaelMoraIds.NucleoCascaDeVidroItemId, Name = "Núcleo de Casca de Vidro", Description = "Drop do Gigante Árvore vencido em combate: bônus direto de ataque/quebra de postura para forjar/equipar.", Category = ItemCategory.MonsterDrop, BasePrice = 900, MaxStack = 1 });
             add(new ItemDefinition { Id = VaelMoraIds.EscamaTrifasicaItemId, Name = "Escama Trifásica", Description = "Drop da Serpente de 3 Cabeças vencida em combate: bônus de dano crítico contra alvos em Stagger.", Category = ItemCategory.MonsterDrop, BasePrice = 900, MaxStack = 1 });
             add(new ItemDefinition { Id = VaelMoraIds.AmostraPlasmaEstelarItemId, Name = "Amostra de Plasma Estelar", Description = "Drop do Slime Cósmico vencido em combate: infusão de dano corrosivo na arma.", Category = ItemCategory.MonsterDrop, BasePrice = 900, MaxStack = 1 });
-            add(new ItemDefinition { Id = VaelMoraIds.AmuletoCorrenteAbissalItemId, Name = "Amuleto da Corrente Abissal", Description = "Relíquia rara do bolsão secreto do Labirinto do Abismo: +15% de velocidade de nado e −10% na recarga do Anel Dimensional. (Efeito de equipamento: pendente de ligação no sistema de amuletos.)", Category = ItemCategory.MonsterDrop, BasePrice = 1400, MaxStack = 1 });
+            add(new ItemDefinition { Id = VaelMoraIds.AmuletoCorrenteAbissalItemId, Name = "Amuleto da Corrente Abissal", Description = "Colar raro do bolsão secreto do Labirinto do Abismo. Equipado: +15% de velocidade de nado e −10% na recarga do Anel Dimensional.", Category = ItemCategory.Equipment, EquipSlot = EquipmentSlot.Necklace, BasePrice = 1400, MaxStack = 1 });
             add(new ItemDefinition { Id = VaelMoraIds.CristalCianoItemId, Name = "Cristal Ciano de Vael-Mora", Description = "Nódulo coletável da Margem dos Destroços.", Category = ItemCategory.Ore, BasePrice = 25, MaxStack = 99 });
         }
     }

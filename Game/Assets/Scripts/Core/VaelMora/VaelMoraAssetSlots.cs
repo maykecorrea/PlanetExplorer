@@ -105,7 +105,7 @@ namespace PlanetDiscover.Core.VaelMora
             S("mob_sentinela_elite_anu", "Ruínas Afundadas", "Elite opcional (marcador de caveira).", "Models/Monsters/monster_abyssal_paladin"),
             S("mob_sentinela_de_cristal", "Templo do Pêndulo", "Sentinela de Cristal (só no Passado).", "Models/Monsters/monster_anu_titan"),
             // Party
-            S("party_aurelia_solis", "Party", "Aurelia Solis (o repo só tem 'Angelica Solis' — Legendary_01).", "Models/Characters/Legendaries/Legendary_01_AngelicaSolis"),
+            S("party_aurelia_solis", "Party", "Modelo DEDICADO da Aurelia Solis (nome canônico 'Aurelia' em todo texto). Placeholder atual: malha Legendary_01_AngelicaSolis (só a malha; nome nunca exibido).", "Models/Characters/Legendaries/Legendary_01_AngelicaSolis"),
             S("party_valerius_korr", "Party", "Valerius Korr.", "Models/Characters/Legendaries/Legendary_02_ValeriusKorr"),
             // Ícones 2D (Flow, nunca gerador de IA)
             S(VaelMoraIds.MemoriaIntactaAnuItemId, "Itens", "Ícone 256×256 — Memória Intacta de ANU.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),

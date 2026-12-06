@@ -138,3 +138,53 @@ namespace PlanetDiscover.Core.VaelMora
         }
     }
 }
+
+namespace PlanetDiscover.Core.VaelMora
+{
+    /// <summary>
+    /// Ciclo procedural de nado (crawl): direções-alvo dos membros no referencial do CORPO
+    /// (X = direita do corpo, Y = cabeça/eixo da coluna, Z = frente do peito). Braços em oposição de fase (180°),
+    /// pernas em batida curta (flutter) no dobro da frequência. Intensidade 0 = flutuando parado (palmateio), 1 = nado pleno.
+    /// </summary>
+    public static class SwimStrokeCycle
+    {
+        public const float IdleCyclesPerSecond = 0.35f, FullCyclesPerSecond = 1.05f;
+        public const float LegKickRatio = 2f, LegKickAmplitude = 0.30f;
+
+        public static float CyclesPerSecond(float intensity01) => IdleCyclesPerSecond + (FullCyclesPerSecond - IdleCyclesPerSecond) * Clamp01(intensity01);
+
+        /// <summary>Direção do braço (ombro → cotovelo). side = −1 esquerdo, +1 direito. phase em ciclos (0..1 = 1 braçada).</summary>
+        public static VmVec3 ArmDirection(float phase, int side, float intensity01)
+        {
+            float t = (float)(2.0 * Math.PI * (phase + (side > 0 ? 0.5f : 0f)));
+            float s = (float)Math.Sin(t), c = (float)Math.Cos(t);
+            // crawl: estende acima da cabeça (+Y), puxa por baixo do peito (+Z), sai pelo quadril (−Y) e recupera por fora/atrás
+            var crawl = new VmVec3(side * (0.12f + 0.55f * Math.Max(0f, -s)), c, s);
+            // palmateio parado: braços abertos para o lado, varrendo à frente/atrás
+            var tread = new VmVec3(side * 0.85f, -0.25f, 0.45f * s);
+            return Normalize(Lerp(tread, crawl, Clamp01(intensity01)));
+        }
+
+        /// <summary>Direção da coxa (quadril → joelho): batida de pernas alternada.</summary>
+        public static VmVec3 LegDirection(float phase, int side, float intensity01)
+        {
+            float t = (float)(2.0 * Math.PI * (phase * LegKickRatio + (side > 0 ? 0.5f : 0f)));
+            float amp = LegKickAmplitude * (0.35f + 0.65f * Clamp01(intensity01));
+            return Normalize(new VmVec3(side * 0.10f, -1f, amp * (float)Math.Sin(t)));
+        }
+
+        /// <summary>Inclinação do corpo (graus, em torno do eixo lateral): alinha a coluna ao vetor de nado; parado fica quase em pé.</summary>
+        public static float BodyPitchDegrees(float velX, float velY, float maxSpeed)
+        {
+            float speed = (float)Math.Sqrt(velX * velX + velY * velY);
+            float k = Clamp01(speed / Math.Max(0.01f, maxSpeed));
+            if (speed < 1e-3f) return 12f * k;
+            float fromUp = (float)(Math.Atan2(Math.Abs(velX), velY) * 180.0 / Math.PI); // 0 = subindo, 90 = horizontal, 180 = descendo
+            return 12f + (Math.Min(fromUp, 150f) - 12f) * k;
+        }
+
+        private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+        private static VmVec3 Lerp(VmVec3 a, VmVec3 b, float t) => new VmVec3(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t);
+        private static VmVec3 Normalize(VmVec3 v) { float m = (float)Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z); return m < 1e-6f ? new VmVec3(0f, 1f, 0f) : new VmVec3(v.X / m, v.Y / m, v.Z / m); }
+    }
+}
