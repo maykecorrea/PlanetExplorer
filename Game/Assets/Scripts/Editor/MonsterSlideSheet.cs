@@ -43,6 +43,41 @@ namespace PlanetDiscover.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        /// <summary>Sonda do clip de andar: quantas curvas, quantas acham o osso, quanto cada osso mexe (graus/metros).</summary>
+        public static void Probe()
+        {
+            var sb = new StringBuilder("model,clip,legacy,len_s,bindings,bound,unbound_example,moving_bones,max_rot_deg,max_pos_m,top_bones\n");
+            foreach (var p in Models)
+            {
+                var prefab = Resources.Load<GameObject>(p); if (prefab == null) continue;
+                foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(prefab)).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview")))
+                {
+                    var go = UnityEngine.Object.Instantiate(prefab);
+                    try
+                    {
+                        var bs = AnimationUtility.GetCurveBindings(clip);
+                        int bound = 0; string ub = "";
+                        foreach (var b in bs) { if (go.transform.Find(b.path) != null || b.path == "") bound++; else if (ub == "") ub = b.path.Replace(',', ' '); }
+                        var ts = go.GetComponentsInChildren<Transform>(true);
+                        clip.SampleAnimation(go, 0f);
+                        var r0 = ts.Select(t => t.localRotation).ToArray(); var p0 = ts.Select(t => t.localPosition).ToArray();
+                        var maxR = new float[ts.Length]; var maxP = new float[ts.Length];
+                        for (int i = 1; i <= 24; i++)
+                        {
+                            clip.SampleAnimation(go, clip.length * i / 24f);
+                            for (int k = 0; k < ts.Length; k++) { maxR[k] = Mathf.Max(maxR[k], Quaternion.Angle(r0[k], ts[k].localRotation)); maxP[k] = Mathf.Max(maxP[k], (ts[k].localPosition - p0[k]).magnitude * ts[k].lossyScale.x); }
+                        }
+                        int moving = Enumerable.Range(0, ts.Length).Count(k => maxR[k] > 1f || maxP[k] > 0.005f);
+                        string top = string.Join(" ", Enumerable.Range(0, ts.Length).OrderByDescending(k => maxR[k]).Take(6).Select(k => $"{ts[k].name.Replace(',', ' ')}:{maxR[k]:F0}"));
+                        sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3:F3},{4},{5},{6},{7},{8:F1},{9:F3},{10}", p, clip.name, clip.legacy, clip.length, bs.Length, bound, ub, moving, maxR.Max(), maxP.Max(), top));
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(go); }
+                }
+            }
+            File.WriteAllText(Path.Combine(Root, "clip_probe.csv"), sb.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         private static void Setup()
         {
             var light = new GameObject("L").AddComponent<Light>(); light.type = LightType.Directional; light.transform.rotation = Quaternion.Euler(50f, 30f, 0f);
