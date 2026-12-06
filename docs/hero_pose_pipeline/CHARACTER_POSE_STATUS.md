@@ -40,7 +40,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_18_EspectroFase.fbx (perfil espectro_fase) — pose autorada Blender aprovada (Espectro de Fase (A Lua): leve, lâmina recuada, mão livre aberta flutuando); falta Unity do lote
 - [~] Class_19_InvocadorCosmico.fbx (perfil invocador_cosmico) — pose autorada Blender aprovada (Invocador Cósmico (O Sol): cajado em pé, peito aberto, mão livre aberta erguida ao lado); falta Unity do lote
 - [~] Class_20_Holografico.fbx (perfil holografico) — pose autorada Blender aprovada (Holográfico (O Julgamento): orbe estendido à frente, mão livre na cintura); falta Unity do lote
-- [ ] Class_21_NucleoPrimordial.fbx
+- [~] Class_21_NucleoPrimordial.fbx (perfil nucleo_primordial) — pose autorada Blender aprovada (Núcleo Primordial (O Mundo): soberano, ponta da espada à frente ao centro, escudo erguido junto ao corpo); falta Unity do lote
 
 ## Monstros (Resources/Models/Monsters) — rigs não-Humanoid/variados; auditar rig+clips antes
 - [ ] monster_abyssal_eye.fbx

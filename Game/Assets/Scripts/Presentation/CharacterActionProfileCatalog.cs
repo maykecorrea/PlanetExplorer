@@ -860,6 +860,7 @@ namespace PlanetDiscover.Presentation
             "espectro_fase",
             "invocador_cosmico",
             "holografico",
+            "nucleo_primordial",
         };
 
         private static void AddClassProfile(
