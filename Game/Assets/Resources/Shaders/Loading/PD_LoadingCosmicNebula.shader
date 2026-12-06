@@ -81,7 +81,7 @@ Shader "Hidden/PlanetDiscover/LoadingCosmicNebula"
                 col += a2 * pow(saturate(n), 2.2) * 0.85;
                 col += a1 * pow(saturate(n2 * n * 1.6), 3.0) * 1.35;
                 // filamentos brilhantes nas bordas do warp
-                float fil = smoothstep(0.035, 0.0, abs(n - 0.52)) * 0.55;
+                float fil = smoothstep(0.09, 0.0, abs(n - 0.52)) * 0.22 * saturate(n2 * 1.4);
                 col += lerp(a1, a2, 0.5) * fil;
 
                 // poeira estelar em 3 camadas (parallax lento)
@@ -124,16 +124,19 @@ Shader "Hidden/PlanetDiscover/LoadingCosmicNebula"
                     float disk = exp(-abs(r - 0.21) * 22.0) * (0.6 + 0.4 * sin(ang * 5.0 + t * 1.5 + n * 6.0));
                     col = lerp(col, float3(0, 0, 0), hole);
                     col += a1 * disk * 1.4;
-                    float2 sg = floor((p + 2.0) * 6.0 + float2(floor(ang * 3.0), 0));
-                    float shard = step(0.93, hash21(sg + floor(t * 0.5)));
-                    float edge = smoothstep(0.02, 0.0, abs(frac(dot(p, float2(0.8, 0.6)) * 7.0 + hash21(sg)) - 0.5) - 0.47);
-                    col += a2 * shard * edge * 0.8;
+                    // fissuras radiais finas (vidro rachado) em vez de blocos
+                    float crack = smoothstep(0.035, 0.0, abs(sin(ang * 5.0 + n * 5.0 + t * 0.05))) * smoothstep(0.22, 0.75, r) * (0.4 + 0.6 * n2);
+                    col += a2 * crack * 0.9 + a1 * crack * crack * 0.4;
                     float lightning = step(0.985, hash21(float2(floor(t * 3.0), 1.0))) * exp(-abs(p.x - (hash21(float2(floor(t * 3.0), 2.0)) - 0.5) * _Aspect) * 30.0);
                     col += float3(0.9, 0.5, 1.0) * lightning;
                 }
                 if (mode == 4)
                 {
-                    col = lerp(col, float3(1, 0.97, 0.92), saturate(0.55 - r * 0.6 + 0.15 * sin(t)));
+                    // despertar: aurora quente nascendo do centro, raios suaves, estrelas ainda visíveis
+                    float3 warm = float3(1.0, 0.88, 0.66);
+                    float glow = saturate(0.95 - r * 1.45);
+                    float rays = pow(saturate(cos(ang * 9.0 + t * 0.08) * 0.5 + 0.5), 6.0) * smoothstep(0.9, 0.1, r);
+                    col = lerp(col, warm * 1.1, glow * glow * 0.85) + warm * rays * 0.22 + float3(0.7, 0.8, 1.0) * fil * 0.4;
                 }
 
                 // vinheta cinematográfica + grão suave

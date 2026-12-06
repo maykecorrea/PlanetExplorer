@@ -159,11 +159,11 @@ namespace PlanetDiscover.Presentation.Dream
             _profile = ScriptableObject.CreateInstance<VolumeProfile>(); _profile.name = "DreamProfile";
             bool night = Tier == DreamTier.Pesadelo;
             var bloom = _profile.Add<Bloom>(true);
-            bloom.intensity.Override(night ? 1.25f : 1.05f); bloom.threshold.Override(0.95f); bloom.scatter.Override(0.72f);
+            bloom.intensity.Override(night ? 0.85f : 0.8f); bloom.threshold.Override(0.95f); bloom.scatter.Override(0.72f);
             bloom.tint.Override(night ? new Color(1f, 0.6f, 0.65f) : new Color(1f, 0.88f, 1f));
             var tone = _profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
             var ca = _profile.Add<ColorAdjustments>(true);
-            ca.postExposure.Override(night ? -0.15f : 0.25f); ca.contrast.Override(14f); ca.saturation.Override(night ? 5f : 18f);
+            ca.postExposure.Override(night ? -0.2f : 0.1f); ca.contrast.Override(18f); ca.saturation.Override(night ? 0f : 8f);
             ca.colorFilter.Override(night ? new Color(1f, 0.82f, 0.86f) : new Color(1f, 0.96f, 1f));
             _vignette = _profile.Add<Vignette>(true);
             _vignette.intensity.Override(0.3f); _vignette.smoothness.Override(0.5f); _vignette.color.Override(night ? new Color(0.2f, 0f, 0.03f) : new Color(0.12f, 0.03f, 0.22f));
@@ -178,7 +178,10 @@ namespace PlanetDiscover.Presentation.Dream
             bool night = Tier == DreamTier.Pesadelo;
             World.Sky = DreamMaterials.Sky();
             World.Sky.SetFloat("_Nightmare", night ? 1f : 0f);
-            World.Sky.SetFloat("_Fissures", (night || DreamWorldRules.ShowsNightmareFissures(Crystals)) ? 1f : 0f);
+            World.Sky.SetFloat("_Fissures", night ? 0.35f : (DreamWorldRules.ShowsNightmareFissures(Crystals) ? 0.6f : 0f));
+            World.Sky.SetColor("_TopColor", night ? new Color(0.05f, 0.0f, 0.02f) : new Color(0.04f, 0.03f, 0.14f));
+            World.Sky.SetColor("_HorizonColor", night ? new Color(0.55f, 0.06f, 0.14f) : new Color(0.62f, 0.38f, 0.72f));
+            World.Sky.SetColor("_BottomColor", night ? new Color(0.03f, 0.0f, 0.02f) : new Color(0.05f, 0.05f, 0.16f));
             RenderSettings.skybox = World.Sky;
 
             Vector4 md = World.Sky.GetVector("_MoonDir");
@@ -197,8 +200,8 @@ namespace PlanetDiscover.Presentation.Dream
             RenderSettings.ambientEquatorColor = night ? new Color(0.18f, 0.05f, 0.1f) : new Color(0.32f, 0.24f, 0.46f);
             RenderSettings.ambientGroundColor = night ? new Color(0.06f, 0.01f, 0.03f) : new Color(0.12f, 0.08f, 0.18f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = night ? new Color(0.2f, 0.03f, 0.07f) : new Color(0.43f, 0.32f, 0.62f);
-            RenderSettings.fogDensity = night ? 0.0085f : 0.0052f;
+            RenderSettings.fogColor = night ? new Color(0.16f, 0.02f, 0.05f) : new Color(0.30f, 0.23f, 0.50f);
+            RenderSettings.fogDensity = night ? 0.006f : 0.0032f;
             if (night) foreach (var l in World.Lights) if (l != null) l.color = Color.Lerp(l.color, new Color(1f, 0.15f, 0.25f), 0.65f);
             DynamicGI.UpdateEnvironment();
         }
@@ -613,7 +616,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             if (_partner != null)
             {
-                var target = _hero.position - _hero.forward * 2.0f + _hero.right * 1.4f;
+                var target = _hero.position - _hero.forward * 0.6f + _hero.right * 2.0f;
                 var pfeet = _partner.position - Vector3.up * _partnerFoot;
                 var to = target - _partner.position; to.y = 0f;
                 float d = to.magnitude;
