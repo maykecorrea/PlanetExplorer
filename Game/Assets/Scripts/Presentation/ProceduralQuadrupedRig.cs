@@ -320,7 +320,7 @@ namespace PlanetDiscover.Presentation
             float move01 = Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 2f);
             // rig do Blender: pernas quase esticadas na pose de bind (alcance horizontal ~0,35 da perna) — abaixa mais o corpo
             // na corrida para a passada caber no alcance sem o pé ser arrastado
-            float crouchFrac = _real ? Mathf.Max(QuadrupedFootPlanner.CrouchFrac, SkeletalRunCrouchFrac * Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 2.5f)) : QuadrupedFootPlanner.CrouchFrac;
+            float crouchFrac = _real ? Mathf.Max(QuadrupedFootPlanner.CrouchFrac, SkeletalRunCrouchFrac * Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 3.5f)) : QuadrupedFootPlanner.CrouchFrac;
             _crouch = Mathf.MoveTowards(_crouch, crouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
             if (_real)
             {
