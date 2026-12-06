@@ -36,6 +36,9 @@ namespace PlanetDiscover.Presentation
         /// calcula `footOffsetY` exato dos renderers, aterra no piso 3D real via Raycast e conecta `HeroAnimationController`
         /// + `CharacterWeaponAttachmentController`.
         /// </summary>
+        /// <summary>Tempos (ms) das etapas do último spawn do herói — diagnóstico de travadas (load/inst/prep/clips/comp/weapon/foot).</summary>
+        public static string LastSpawnTimings { get; private set; } = "";
+
         public static SpawnedHeroRig SpawnOrReplaceRuntimeHero(
             GameObject existingPlaceholder,
             Vector3 fallbackSpawnPos,
@@ -45,6 +48,8 @@ namespace PlanetDiscover.Presentation
             bool combatStance = false,
             bool equipWeapon = true)
         {
+            var swT = System.Diagnostics.Stopwatch.StartNew(); var tl = new System.Text.StringBuilder();
+            void Mark(string k) { tl.Append(k).Append('=').Append(swT.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); swT.Restart(); }
             GameSettingsManager.EnsureLoaded();
 
             // Sincroniza gênero caso a sessão tenha HeroIsFemale gravado no save/criação de herói
@@ -86,6 +91,7 @@ namespace PlanetDiscover.Presentation
                 if (prefab != null) modelPath = altPath;
             }
 
+            Mark("load");
             GameObject heroGo;
             if (prefab != null)
             {
@@ -120,8 +126,10 @@ namespace PlanetDiscover.Presentation
             heroGo.transform.rotation = Quaternion.Euler(0f, spawnYaw, 0f);
             heroGo.transform.localScale = Vector3.one;
 
+            Mark("inst");
             PrepareCharacterRenderersAndAnimator(heroGo);
             ScaleUprightToTargetHeight(heroGo.transform, targetHeight);
+            Mark("prep");
 
             // Conecta animação Mixamo padrão (Idle / Walk / Run / Sprint / Attack)
             var animCtrl = heroGo.GetComponent<HeroAnimationController>()
@@ -129,6 +137,7 @@ namespace PlanetDiscover.Presentation
             animCtrl.LoadAllClipsFromResources();
             animCtrl.ApplyProfile(profileId, combatStance);
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
+            Mark("clips");
 
             // Movimento secundário das dreads (andar/correr, golpe e dano) — inerte em modelos sem cadeias Dread_/Hair_.
             if (heroGo.GetComponent<ZeroGDreadlockPhysics>() == null)
@@ -138,6 +147,7 @@ namespace PlanetDiscover.Presentation
             if (heroGo.GetComponent<SkillVfxLayers>() == null)
                 heroGo.AddComponent<SkillVfxLayers>();
 
+            Mark("comp");
             // Conecta arma equipada (ou arma padrão do protagonista)
             CharacterWeaponAttachmentController weaponCtrl = null;
             if (equipWeapon)
@@ -150,10 +160,13 @@ namespace PlanetDiscover.Presentation
                 weaponCtrl.ApplyLoadoutForUnit(leaderUnit, profileId, session?.WeaponEnchants);
             }
 
+            Mark("weapon");
             // Recalcula footOffsetY após escala e aterra com precisão sobre o piso 3D real
             float footOffsetY = ComputeFootOffsetY(heroGo.transform);
             float groundY = SampleGroundY(spawnPos, fallbackSpawnPos.y, heroGo.transform, null);
             heroGo.transform.position = new Vector3(spawnPos.x, groundY + footOffsetY, spawnPos.z);
+            Mark("foot");
+            LastSpawnTimings = tl.ToString().Trim();
 
             return new SpawnedHeroRig
             {

@@ -458,7 +458,7 @@ namespace PlanetDiscover.Presentation.Dream
             }
             _camYaw = World.HeroSpawnYaw;
             _lastSafe = _hero.position; _prevHeroPos = _hero.position;
-            World.Log.Add($"[DreamActors] hero={sw.Elapsed.TotalMilliseconds:0.0}ms");
+            World.Log.Add($"[DreamActors] hero={sw.Elapsed.TotalMilliseconds:0.0}ms ({HeroRuntimeSpawnAndLocomotion.LastSpawnTimings})");
 
             bool partner = DreamWorldState.IsDreaming ? DreamWorldDirector.PartnerInParty : true;
             if (partner)
