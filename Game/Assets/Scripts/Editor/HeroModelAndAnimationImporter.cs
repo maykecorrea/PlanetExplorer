@@ -241,6 +241,8 @@ namespace PlanetDiscover.Editor
                 imp.bakeAxisConversion = false;
                 imp.humanDescription = new HumanDescription(); // Rebuild clean Avatar from new canonical T-Pose FBX!
                 imp.SaveAndReimport();
+                if (Array.IndexOf(HeroFingerMapper.HeroModelPaths, path) >= 0 && HeroFingerMapper.EnsureFingersMapped(imp))
+                    imp.SaveAndReimport(); // o auto-mapper perde os 30 dedos (4 juntas por dedo): remapeia
             }
             EnsurePrincipalHeroV2Material(isFemale: false);
             EnsurePrincipalHeroV2Material(isFemale: true);
@@ -263,6 +265,8 @@ namespace PlanetDiscover.Editor
                     && norm.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)))
             {
                 ConfigureHeroCharacterImporter(importer);
+                if (norm.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase) || norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase))
+                    HeroFingerMapper.EnsureFingersMapped(importer); // 30 falanges Humanoid (mão do herói animada pelos clips)
             }
             else if (norm.Equals(HeroTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
             {

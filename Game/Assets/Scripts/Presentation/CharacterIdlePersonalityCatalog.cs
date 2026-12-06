@@ -85,6 +85,21 @@ namespace PlanetDiscover.Presentation
         /// <summary>Abertura máxima do braço livre pendente (graus no plano frontal); 0 = não limita (dança, guarda).</summary>
         public float MaxArmOutDegrees = 16f;
 
+        /// <summary>
+        /// Pose AUTORADA à mão (Blender → FBX Humanoid com dedos): o clip já traz coluna, ombros, braços, mão livre e dedos no lugar.
+        /// O driver NÃO aplica nenhuma camada procedural (postura/respiração/olhar/pés/braço/punho/IK da arma) enquanto este clip toca;
+        /// só reposiciona a arma na palma com <see cref="AuthoredGripOffsetMeters"/>. Se o clip não existir no projeto, vale <see cref="Fallback"/>.
+        /// </summary>
+        public bool AuthoredPose;
+        /// <summary>Deslocamento (metros, eixos locais da mão em Unity) somado ao encaixe padrão da espada: leva o cabo para baixo dos nós dos dedos (rotação de 52° mantida).</summary>
+        public UnityEngine.Vector3 AuthoredGripOffsetMeters;
+        /// <summary>Giro (graus) da espada em torno do eixo dos dedos da mão: compensa só PARTE da torção de ~12° que o Humanoid introduz no punho do clip importado (medido Blender × Unity: -11° leva a ponta a 2,7 cm do Blender mas desencaixa o cabo da palma; -5° mantém o cabo na palma).</summary>
+        public float AuthoredGripTwistDegrees;
+        /// <summary>Personalidade procedural usada quando o clip autorado não está disponível (null = não há).</summary>
+        public IdlePersonality Fallback;
+
+        internal IdlePersonality CloneShallow() => (IdlePersonality)MemberwiseClone();
+
         public IdleWeaponCarry CarryFor(IdleWeaponFamily f)
         {
             switch (f)
@@ -111,6 +126,7 @@ namespace PlanetDiscover.Presentation
                   .Append('|').Append(HeadLookAmount.ToString("0.00", ci)).Append('|').Append(BounceMeters.ToString("0.000", ci)).Append('|').Append(FreeHandHip ? "hip" : "clip")
                   .Append('|').Append(LevitateMeters.ToString("0.000", ci)).Append('|').Append(GlitchAmount.ToString("0.00", ci))
                   .Append('|').Append(FacingFix.ToString("0.00", ci)).Append('/').Append(BladedDegrees.ToString("0", ci)).Append('/').Append(MaxArmOutDegrees.ToString("0", ci));
+                if (AuthoredPose) sb.Append("|authored");
                 foreach (var kv in Posture) sb.Append('|').Append(kv.Key).Append('=').Append(kv.Value.ToString("0.00", ci));
                 return sb.ToString();
             }
@@ -164,6 +180,8 @@ namespace PlanetDiscover.Presentation
         public const string DarkMage = "MAGONEGRO";
         public const string Negotiating = "negociando";
         public const string Ginga3 = "Capoeira_Pack_ginga variation 3";
+        /// <summary>Idle heroico do protagonista, posado à mão no Blender (Hero_HeroicIdle_Sword.fbx em Resources/Animations/Hero).</summary>
+        public const string HeroicIdleSword = "Hero_HeroicIdle_Sword";
 
         private static bool _init;
 
@@ -181,7 +199,10 @@ namespace PlanetDiscover.Presentation
         {
             Init();
             string id = ResolveId(characterId);
-            return id != null && _map.TryGetValue(id, out var p) ? p : null;
+            if (id == null || !_map.TryGetValue(id, out var p)) return null;
+            // Pose autorada sem o FBX no projeto: cai no idle procedural de antes (nunca fica sem idle).
+            if (p.AuthoredPose && p.Fallback != null && HeroAnimationController.LoadClipByResourceName(p.ClipName) == null) return p.Fallback;
+            return p;
         }
 
         /// <summary>Clip de idle do personagem (nome do recurso em Resources/Animations/Hero), ou null.</summary>
@@ -239,6 +260,8 @@ namespace PlanetDiscover.Presentation
             Add("hero_prince_anu", UnarmedLook2, 0.95f, 0.10f, "Herdeiro em vigília: peito aberto, queixo alto, espada baixa pronta").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.8f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.08f; c.HeadLookPeriod = 10f; })
                 .Heroic(1.0f);
+            MakeAuthored(_map["hero_prince_anu"], HeroicIdleSword, new UnityEngine.Vector3(0.0473f, 0.0271f, -0.0083f), -5f,
+                "Herdeiro épico (pose autorada): coluna ereta, peito aberto, ombros atrás e baixos, mão livre no quadril, espada baixa na palma com dedos fechados");
             Add("hero_princess_anu", UnarmedLook1, 0.9f, 0.35f, "Graça estelar: peito aberto, ponta da lâmina repousada ao lado, troca de peso suave").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.6f; c.HeadLookAmount = 0.07f; })
                 .P("Head Tilt Left-Right", 0.04f).Heroic(0.95f);
@@ -343,6 +366,14 @@ namespace PlanetDiscover.Presentation
             Add("nucleo_primordial", AxeLook1, 0.8f, 0.4f, "Núcleo Primordial (O Mundo): soberano, ponta da espada no chão, escudo ao lado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.FacingFix = 1f; c.BreathPeriod = 4.9f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.06f; c.HeadLookPeriod = 11f; })
                 .Heroic(0.9f);
+        }
+
+        /// <summary>Transforma a personalidade procedural em pose autorada; a versão procedural original vira o Fallback.</summary>
+        private static void MakeAuthored(IdlePersonality p, string clip, UnityEngine.Vector3 gripOffsetMeters, float gripTwistDegrees, string mood)
+        {
+            var fb = p.CloneShallow(); fb.Fallback = null; fb.AuthoredPose = false;
+            p.Fallback = fb; p.AuthoredPose = true; p.ClipName = clip; p.Speed = 1f; p.StartNormalized = 0f;
+            p.AuthoredGripOffsetMeters = gripOffsetMeters; p.AuthoredGripTwistDegrees = gripTwistDegrees; p.Mood = mood;
         }
 
         private static IdlePersonality Cfg(this IdlePersonality p, Action<IdlePersonality> a) { a(p); return p; }

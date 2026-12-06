@@ -160,6 +160,12 @@ namespace PlanetDiscover.Presentation
         private void Tick(float dt)
         {
             if (Personality == null || !EnsureRig()) return;
+            if (Personality.AuthoredPose && _anim != null
+                && string.Equals(_anim.ActiveClipResourceName, Personality.ClipName, StringComparison.OrdinalIgnoreCase))
+            {
+                TickAuthored(dt);
+                return;
+            }
             if (PoseUnchangedSinceLastWrite())
             {
                 // Pose já com a camada (Animator não reavaliou). Só reposiciona se a arma da mão foi trocada.
@@ -181,6 +187,38 @@ namespace PlanetDiscover.Presentation
             _lastHipsRot = _hips.localRotation; _lastHipsPos = _hips.localPosition;
             _lastRHandRot = _rHand.localRotation; _lastLHandRot = _lHand.localRotation;
             _wroteLast = true;
+        }
+
+        /// <summary>
+        /// Pose autorada à mão: o clip é a verdade. Nenhum músculo, facing, largura de base, vertical, braço ou IK da arma é tocado;
+        /// só o encaixe da espada na palma (o clip foi posado com o cabo sob os nós dos dedos fechados).
+        /// Fora do idle (andar, golpe, bloqueio) a arma volta ao encaixe padrão.
+        /// </summary>
+        private void TickAuthored(float dt)
+        {
+            Weight = IsIdleNow() ? 1f : 0f;
+            _wroteLast = false;
+            RefreshWeapon();
+            if (_weapon == null) return;
+            if (Weight > 0.5f && ActiveWeaponFamily != IdleWeaponFamily.None) ApplyAuthoredGrip();
+            else RestoreWeapon();
+        }
+
+        /// <summary>Encaixe padrão + <see cref="IdlePersonality.AuthoredGripOffsetMeters"/> (convertido para o espaço local do osso da mão, como o encaixe padrão).</summary>
+        private void ApplyAuthoredGrip()
+        {
+            Transform parent = _weapon.parent;
+            if (parent == null) return;
+            Vector3 ps = parent.lossyScale;
+            float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
+            Vector3 d = Personality.AuthoredGripOffsetMeters;
+            Vector3 local = new Vector3(
+                Mathf.Abs(ps.x) > 0.0001f ? d.x / ps.x : d.x,
+                Mathf.Abs(ps.y) > 0.0001f ? d.y / ps.y : d.y,
+                Mathf.Abs(ps.z) > 0.0001f ? d.z / ps.z : d.z) * rootScale;
+            _weapon.localPosition = _weaponDefPos + local;
+            // giro em torno do eixo dos dedos (+Y da mão) antes do encaixe padrão de 52°: devolve a lâmina ao ângulo posado no Blender
+            _weapon.localRotation = Quaternion.Euler(0f, Personality.AuthoredGripTwistDegrees, 0f) * _weaponDefRot;
         }
 
         // ---------------------------------------------------------------- músculos

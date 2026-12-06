@@ -876,6 +876,9 @@ namespace PlanetDiscover.Presentation
 
             UseFemaleAfkDance = false;
             string idleClipName = combatStance ? ActiveProfile.CombatIdleClip : ActiveProfile.IdleClip;
+            // Idle posado à mão (FBX do Blender): se o arquivo não estiver no projeto, vale o idle de antes.
+            if (!combatStance && !string.IsNullOrEmpty(ActiveProfile.IdleClipFallback) && LoadClipByResourceName(idleClipName) == null)
+                idleClipName = ActiveProfile.IdleClipFallback;
             OverrideStateClip(HeroMotionState.IdleOrStop, idleClipName);
             OverrideStateClip(HeroMotionState.SoldierIdle, ActiveProfile.CombatIdleClip);
             OverrideStateClip(HeroMotionState.HeroWalk1, ActiveProfile.WalkClip);

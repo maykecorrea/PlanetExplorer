@@ -308,6 +308,8 @@ namespace PlanetDiscover.Presentation
 
         // Movimentos personalizados (reaproveitando os padrões onde faz sentido + postura própria por herói/classe!)
         public string IdleClip = "parado";
+        /// <summary>Idle usado quando <see cref="IdleClip"/> não existe no projeto (ex.: pose autorada ainda não importada).</summary>
+        public string IdleClipFallback;
         public string CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle";
         public string WalkClip = "ANDARDOHEROI1";
         public string RunClip = "Running";
@@ -508,7 +510,8 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hero_prince_anu", DisplayName = "Príncipe de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Male_Base", HasZeroGDreads = true,
-                IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                // Idle épico posado à mão no Blender (dedos Humanoid); sem o FBX no projeto, cai no idle de antes.
+                IdleClip = CharacterIdlePersonalityCatalog.HeroicIdleSword, IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
                 // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
                 // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
@@ -518,7 +521,7 @@ namespace PlanetDiscover.Presentation
                 Attack3Clip = "ataquecriticalandaumacasapratras",
                 DodgeClip = "Capoeira_Pack_esquiva 1", BlockClip = "Sword_and_Shield_Pack_sword and shield block",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield power up",
-                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = "Sword_and_Shield_Pack_sword and shield idle (3)",
+                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = CharacterIdlePersonalityCatalog.HeroicIdleSword,
                 Attack1Speed = 1.12f, Attack2Speed = 1.18f, Attack3Speed = 1.06f, SpineLeanDegrees = -2f, StrikeLungeMeters = 0.28f,
                 PhilosophySignature = "Soberania em Despertar — esgrima real fluida e determinada com Dreads Zero-G."
             });
