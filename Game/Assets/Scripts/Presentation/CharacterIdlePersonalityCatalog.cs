@@ -568,6 +568,13 @@ namespace PlanetDiscover.Presentation
             Add("espectro_fase", AxeIdle, 0.6f, 0.6f, "Espectro de Fase (A Lua): flutua sem peso, lâmina recuada, oscila fora de fase").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.LevitateMeters = 0.11f; c.LevitatePeriod = 2.7f; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 4.0f; c.SwayAmount = 0.03f; c.GlitchAmount = 0.15f; })
                 .Heroic(0.8f);
+            MakeAuthored(_map["espectro_fase"], "Idle_Authored_espectro_fase", new UnityEngine.Vector3(0.1217f, -0.1332f, 0.0048f), 0.0f,
+                "Espectro de Fase (A Lua): leve, lâmina recuada, mão livre aberta flutuando")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2422f, 0.8393f, -0.0225f), new UnityEngine.Vector3(0.4627f, -0.8862f, -0.0235f), new UnityEngine.Vector3(-0.8805f, -0.4625f, 0.1036f),
+                    new UnityEngine.Vector3(0.2006f, -0.5616f, -0.8027f),
+                    new UnityEngine.Vector3(-0.1905f, 0.9699f, 0.2598f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                .GripRotation(0.00000f, -0.00000f, -0.79045f, 0.61253f);
             Add("invocador_cosmico", UnarmedLook1, 0.85f, 0.6f, "Invocador Cósmico (O Sol): cajado em pé, peito aberto, mão livre aberta para o céu").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FreeHandHip = false; c.BreathPeriod = 5.2f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
                 .Heroic(0.95f)

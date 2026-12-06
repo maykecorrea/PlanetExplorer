@@ -857,6 +857,7 @@ namespace PlanetDiscover.Presentation
             "arcanista_plasma",
             "atirador_fotons",
             "tecela_neon",
+            "espectro_fase",
         };
 
         private static void AddClassProfile(
