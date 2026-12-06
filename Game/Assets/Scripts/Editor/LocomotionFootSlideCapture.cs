@@ -186,8 +186,11 @@ namespace PlanetDiscover.EditorTools
                             {
                                 if (cnt[lg] == 0) continue;
                                 Vector3 cc = cent[lg] / cnt[lg];
-                                if (rig != null && rigLeg[lg] < 0)
+                                // casa pata↔perna do rig durante o aquecimento (no 1º quadro o rig ainda não inicializou e
+                                // todas as pernas apontavam para a 0: "plantado" de todas era o da perna 0)
+                                if (rig != null && f < warm)
                                 {
+                                    rigLeg[lg] = -1;
                                     float bd = 9e9f; for (int q = 0; q < 4; q++) { float dd = (rig.FootWorld(q) - cc).sqrMagnitude; if (dd < bd) { bd = dd; rigLeg[lg] = q; } }
                                 }
                                 bool planted;
