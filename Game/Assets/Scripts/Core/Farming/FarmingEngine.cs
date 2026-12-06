@@ -279,9 +279,11 @@ namespace PlanetDiscover.Core.Farming
             PlanetBiome biome,
             Season season,
             int greenhouseLevel,
-            float eventGrowthMult)
+            float eventGrowthMult,
+            float heroHarvestSpeedMultiplier = 1f)
         {
             int maturedCount = 0;
+            float speedGrowthMult = Math.Max(1f, heroHarvestSpeedMultiplier); // Speed · Ritmo de Colheita (+2%/pt)
             bool autoWater = greenhouseLevel >= 2;
 
             foreach (var (tx, tz, cell) in grid.EnumerateLoadedFarmPlots())
@@ -308,7 +310,7 @@ namespace PlanetDiscover.Core.Farming
                                 biomeMult = 0.6f;
 
                             float seasonMult = (def.PreferredSeason == season || greenhouseLevel >= 1) ? 1.0f : 0.7f;
-                            float dailyGain = (1f / def.DaysToMature) * biomeMult * seasonMult * (1f + plot.FertilizerBonus) * eventGrowthMult;
+                            float dailyGain = (1f / def.DaysToMature) * biomeMult * seasonMult * (1f + plot.FertilizerBonus) * eventGrowthMult * speedGrowthMult;
 
                             plot.GrowthProgress = Math.Min(1f, plot.GrowthProgress + dailyGain);
                             plot.DaysWithoutWater = 0;

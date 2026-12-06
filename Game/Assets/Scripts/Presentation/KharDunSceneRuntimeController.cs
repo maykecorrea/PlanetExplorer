@@ -424,6 +424,13 @@ namespace PlanetDiscover.Presentation
         // a 9,5 m/s o pé patinava ~40% (precisaria 2,1x). Sprint (×1,38 = 9,7 m/s) usa o clip "Running" a ~1,3x.
         public float HeroMoveSpeed = 7.0f;
 
+        /// <summary>
+        /// Velocidade base × Speed do herói (Fluxo de Movimento, +1%/pt, teto +30% em SpeedStatRules).
+        /// Também é a referência de normalização do blend de locomoção, então o gait (andar/correr) não muda
+        /// de faixa: só a velocidade real sobe e o playback do clip acompanha a passada (TryGetStrideMatchedPlayback).
+        /// </summary>
+        public float EffectiveHeroMoveSpeed => HeroMoveSpeed * (Session != null ? Session.HeroMovementSpeedMultiplier : 1f);
+
         [Header("Referências do Clímax (Cenário B / C)")]
         public GameObject HiddenPortalStrongLight;
         public CutsceneVideoOverlayController CutsceneVideoOverlay;
@@ -1990,7 +1997,9 @@ namespace PlanetDiscover.Presentation
                 Vector3 dir = flatYaw * Vector3.forward * move.y + flatYaw * Vector3.right * move.x;
                 if (dir.sqrMagnitude > 1f) dir.Normalize();
 
-                float spd = isSprinting ? HeroMoveSpeed * 1.38f : HeroMoveSpeed;
+                // Speed · Fluxo de Movimento (+1%/pt): escala a velocidade real; a animação recebe a velocidade
+                // medida (actualVelocity) e casa a passada do clip com ela — sem patinar (ver EffectiveHeroMoveSpeed).
+                float spd = isSprinting ? EffectiveHeroMoveSpeed * 1.38f : EffectiveHeroMoveSpeed;
                 Vector3 delta = dir * (spd * dt);
 
                 if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(CameraFocusPoint, delta, IsWorldPointWalkableForMove, out Vector3 nextPos, out float gridY))
@@ -2026,7 +2035,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Atualiza animação padrão Mixamo do herói (Idle / Walk / Run / Sprint)
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, actualVelocity, _currentHeroGroundY, dt, isSprinting, HeroMoveSpeed);
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, actualVelocity, _currentHeroGroundY, dt, isSprinting, EffectiveHeroMoveSpeed);
             if (_heroActor != null && Application.isPlaying)
             {
                 _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
@@ -2065,7 +2074,7 @@ namespace PlanetDiscover.Presentation
                     if (toHero.sqrMagnitude > 0.01f)
                         _partnerActor.rotation = Quaternion.Slerp(_partnerActor.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
                 }
-                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, partnerVel, _currentHeroGroundY, dt, isSprinting, HeroMoveSpeed);
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, partnerVel, _currentHeroGroundY, dt, isSprinting, EffectiveHeroMoveSpeed);
             }
 
             return moved;

@@ -35,6 +35,9 @@ namespace PlanetDiscover.Presentation
         public Camera ShipCamera;
         public MotherShipDeckLevel ActiveDeck = MotherShipDeckLevel.Level2_EngineRoom;
         public float HeroMoveSpeed = 5.4f;
+
+        /// <summary>Velocidade base × Speed do herói (Fluxo de Movimento, +1%/pt, teto +30%).</summary>
+        public float EffectiveHeroMoveSpeed => HeroMoveSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
         public float InteractionRadiusMeters = 3.55f;
         /// <summary>Raio em que a trava de visual procura o modelo de um ponto interagível da nave.</summary>
         public const float ShipSpotVisualRadiusMeters = 2.5f;
@@ -1013,7 +1016,7 @@ namespace PlanetDiscover.Presentation
 
             if (worldDir.sqrMagnitude > 0.0004f)
             {
-                float spd = HeroMoveSpeed * Mathf.Clamp(speedScale, 0.35f, 1.6f);
+                float spd = EffectiveHeroMoveSpeed * Mathf.Clamp(speedScale, 0.35f, 1.6f);
                 float stepDist = Mathf.Min(spd * dt, maxStepLength);
                 Vector3 normDir = worldDir.normalized;
                 float dx = normDir.x * stepDist;
@@ -1063,7 +1066,7 @@ namespace PlanetDiscover.Presentation
                 _currentFloorY,
                 dt,
                 isSprinting,
-                HeroMoveSpeed);
+                EffectiveHeroMoveSpeed);
 
             if (_heroRig != null && Application.isPlaying)
             {

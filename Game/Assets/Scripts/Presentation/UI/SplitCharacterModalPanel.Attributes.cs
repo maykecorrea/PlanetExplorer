@@ -307,6 +307,14 @@ namespace PlanetDiscover.Presentation.UI
             attrGrid.Add(rightAttrCol);
             scroll.Add(attrGrid);
 
+            // ── SPEED (t504u): cartão largo com o banner de fluxo; clicar abre o modal orgânico das 3 barras ──
+            var speedHost = new VisualElement { name = "levelup_speed_card_host" };
+            speedHost.style.flexDirection = FlexDirection.Column;
+            speedHost.style.flexShrink = 0;
+            speedHost.style.marginBottom = 4;
+            BuildAttributeRow(speedHost, CoreAttributeType.Speed, _unit != null ? _unit.GetAttribute(CoreAttributeType.Speed) : 10, unspent);
+            scroll.Add(speedHost);
+
             // ── Barra de Confirmação (SALVAR), Refazer Rascunho e Poção do Esquecimento ──
             var commitBar = BuildAttributeCommitAndOblivionBar();
             commitBar.style.flexShrink = 0;
@@ -398,6 +406,7 @@ namespace PlanetDiscover.Presentation.UI
             bool selected = _selectedAttribute == attr;
             bool canSpend = _unit != null && unspent > 0;
             bool recentlyAllocated = _lastAllocatedAttr == attr && (Time.realtimeSinceStartup - _lastAllocatedTime) < 1.35f;
+            bool isSpeed = attr == CoreAttributeType.Speed; // cartão largo SPEED (arte própria em Textures/UI/Speed/)
 
             ResolveAttributePalette(attr, out Color primaryCol, out Color secondaryCol, out Color orbCol);
             Color frameAccent = selected ? CosmicTheme.Gold : primaryCol;
@@ -419,7 +428,7 @@ namespace PlanetDiscover.Presentation.UI
             var card = new VisualElement { name = "attr_card_" + key };
             card.style.flexGrow = 1;
             card.style.flexShrink = 1;
-            card.style.height = 76;
+            card.style.height = isSpeed ? 86 : 76;
             card.style.flexDirection = FlexDirection.Row;
             card.style.alignItems = Align.Center;
             card.style.paddingLeft = 12;
@@ -430,7 +439,9 @@ namespace PlanetDiscover.Presentation.UI
             card.tooltip = GetAttributeExplanation(attr);
 
             bool hovered = false;
-            var bgTex = Resources.Load<Texture2D>(AttrArtRoot + "attr_bg_" + key);
+            var bgTex = isSpeed
+                ? Resources.Load<Texture2D>(SpeedArtRoot + SpeedArtCardBanner)
+                : Resources.Load<Texture2D>(AttrArtRoot + "attr_bg_" + key);
             if (bgTex != null)
             {
                 var bgImg = new VisualElement { name = "attr_bg_art_" + key, pickingMode = PickingMode.Ignore };
@@ -438,7 +449,7 @@ namespace PlanetDiscover.Presentation.UI
                 bgImg.style.left = 2.5f; bgImg.style.right = 2.5f; bgImg.style.top = 2.5f; bgImg.style.bottom = 2.5f;
                 bgImg.style.backgroundImage = new StyleBackground(bgTex);
                 bgImg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                bgImg.style.opacity = selected ? 0.94f : 0.78f;
+                bgImg.style.opacity = isSpeed ? (selected ? 1f : 0.92f) : (selected ? 0.94f : 0.78f);
                 SetBorderRadius(bgImg.style, 7f);
                 card.Add(bgImg);
             }
@@ -456,20 +467,29 @@ namespace PlanetDiscover.Presentation.UI
                     _selectedAttribute = attr;
                     RefreshActiveTabContent();
                 }
+                if (isSpeed) OpenSpeedStatModal(); // SPEED: o cartão abre o modal das 3 barras orgânicas
                 evt.StopPropagation();
             });
 
             // Medalhão do Ícone (esquerda)
             var iconSocket = new VisualElement { name = "attr_icon_" + key, pickingMode = PickingMode.Ignore };
-            iconSocket.style.width = 42;
-            iconSocket.style.height = 42;
+            iconSocket.style.width = isSpeed ? 66 : 42;
+            iconSocket.style.height = isSpeed ? 66 : 42;
             iconSocket.style.marginRight = 11;
             iconSocket.style.flexShrink = 0;
             iconSocket.style.justifyContent = Justify.Center;
             iconSocket.style.alignItems = Align.Center;
 
-            var iconTex = Resources.Load<Texture2D>(AttrArtRoot + "attr_icon_" + key);
-            if (iconTex != null)
+            var iconTex = isSpeed
+                ? Resources.Load<Texture2D>(SpeedArtRoot + SpeedArtIconMain)
+                : Resources.Load<Texture2D>(AttrArtRoot + "attr_icon_" + key);
+            if (isSpeed && iconTex != null)
+            {
+                // O ícone hexagonal do Mayke já tem moldura própria: ocupa o encaixe inteiro, sem socket pintado por trás
+                iconSocket.style.backgroundImage = new StyleBackground(iconTex);
+                iconSocket.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            }
+            else if (iconTex != null)
             {
                 iconSocket.generateVisualContent += ctx => PaintIconSocketFrame(ctx.painter2D, iconSocket.layout.size, selected ? CosmicTheme.Gold : primaryCol, selected);
                 var texEl = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -646,6 +666,7 @@ namespace PlanetDiscover.Presentation.UI
             bool orbHovered = false;
             Color activeOrbCol = selected ? CosmicTheme.Gold : orbCol;
             bool useGoldOrb = selected
+                || isSpeed
                 || attr == CoreAttributeType.Strength
                 || attr == CoreAttributeType.Stamina
                 || attr == CoreAttributeType.Dharma;
@@ -973,6 +994,16 @@ namespace PlanetDiscover.Presentation.UI
                 "Regen. de Mana", $"+{mpRegen.ToString("F1", PtBr)}/s",
                 showPreview && selectedAttr == CoreAttributeType.Wisdom ? $"→ +{(mpRegen + 0.2f).ToString("F1", PtBr)}/s (+0,2)" : null,
                 selectedAttr == CoreAttributeType.Wisdom);
+
+            int speedInvested = _unit != null ? _unit.SpeedStatDelta : 0;
+            float movePct = SpeedStatRules.MovementBonusPercent(speedInvested);
+            float moveNextPct = SpeedStatRules.MovementBonusPercent(speedInvested + 1);
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Speed, SpeedJade,
+                "Movimento (Speed)", $"+{FormatResistancePercent(movePct)}",
+                showPreview && selectedAttr == CoreAttributeType.Speed && moveNextPct > movePct
+                    ? $"→ +{FormatResistancePercent(moveNextPct)} (+{FormatResistancePercent(moveNextPct - movePct)})"
+                    : null,
+                selectedAttr == CoreAttributeType.Speed);
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Weight, CosmicTheme.Hex(0xD8B46C),
                 "Peso Máximo", $"{Mathf.RoundToInt(maxWeight)} kg",
@@ -1468,6 +1499,7 @@ namespace PlanetDiscover.Presentation.UI
                 case CoreAttributeType.Dharma: return "dharma";
                 case CoreAttributeType.Resistance: return "resistance";
                 case CoreAttributeType.Wisdom: return "wisdom";
+                case CoreAttributeType.Speed: return "speed";
                 default: return "attr";
             }
         }
@@ -1483,6 +1515,7 @@ namespace PlanetDiscover.Presentation.UI
                 case CoreAttributeType.Dharma: return "+0,1% Drop Bônus  ·  +0,5% Crítico";
                 case CoreAttributeType.Resistance: return "+0,5% Resist. Elemental (aleatória)";
                 case CoreAttributeType.Wisdom: return "+0,2 Mana/s (Regen. Passiva)";
+                case CoreAttributeType.Speed: return SpeedCardMicrocopy();
                 default: return "";
             }
         }
@@ -1520,6 +1553,11 @@ namespace PlanetDiscover.Presentation.UI
                     primary = CosmicTheme.Hex(0x4AD4FF);
                     secondary = CosmicTheme.Hex(0x7C6BFF);
                     orb = CosmicTheme.Cyan;
+                    break;
+                case CoreAttributeType.Speed:
+                    primary = SpeedJade;
+                    secondary = SpeedGoldVine;
+                    orb = CosmicTheme.Gold;
                     break;
                 case CoreAttributeType.Stamina:
                 default:

@@ -628,6 +628,7 @@ namespace PlanetDiscover.Core
             ["PONTO\nRESTANTE"] = "POINT\nLEFT",
             ["PONTOS\nRESTANTES"] = "POINTS\nLEFT",
             ["SUBIR DE NÍVEL"] = "LEVEL UP",
+            ["Movimento (Speed)"] = "Movement (Speed)",
             ["Distribua seus pontos ganhos para aprimorar as capacidades vitais do seu herói."] = "Spend your earned points to enhance your hero's core combat abilities.",
             ["✦  STATUS DE COMBATE"] = "✦  COMBAT STATS",
             ["ATUAL  →  PRÓXIMO"] = "CURRENT  →  NEXT",

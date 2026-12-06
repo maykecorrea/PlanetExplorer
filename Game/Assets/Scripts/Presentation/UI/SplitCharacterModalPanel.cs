@@ -196,6 +196,7 @@ namespace PlanetDiscover.Presentation.UI
             CloseItemContextMenu();
             CloseSkillLevelUpModal();
             CloseAutoLevelUpDestinyModal();
+            CloseSpeedStatModal();
             _isDraggingHeroStage = false;
             _inspectingProfessionClassId = "";
             RestoreHeroStageToActiveUnitIfNeeded();
@@ -244,6 +245,11 @@ namespace PlanetDiscover.Presentation.UI
             if (IsGemSocketOverlayOpen)
             {
                 HandleGemSocketOverlayInput(); // SplitCharacterModalPanel.GemSockets.cs
+                return;
+            }
+            if (IsSpeedStatModalOpen)
+            {
+                HandleSpeedStatModalInput(); // SplitCharacterModalPanel.SpeedStat.cs
                 return;
             }
             if (DesktopInputRouter.WasCloseModalPressed())
@@ -868,6 +874,7 @@ namespace PlanetDiscover.Presentation.UI
         private void RefreshActiveTabContent()
         {
             if (_leftContentContainer == null) return;
+            if (IsSpeedStatModalOpen) RebuildSpeedStatModal(); // +1/-1/salvar dentro do modal SPEED
             _leftContentContainer.Clear();
             _professionDetail3DImage = null;
             RefreshHeroInfo();
@@ -985,6 +992,7 @@ namespace PlanetDiscover.Presentation.UI
                 case CoreAttributeType.Dharma: return "Darma";
                 case CoreAttributeType.Resistance: return "Resistência";
                 case CoreAttributeType.Wisdom: return "Sabedoria";
+                case CoreAttributeType.Speed: return "Speed";
                 default: return attr.ToString();
             }
         }
@@ -1045,6 +1053,10 @@ namespace PlanetDiscover.Presentation.UI
                     return "Resistência tempera o corpo contra o Éter: cada ponto concede +0,5% de resistência permanente a um elemento aleatório (Fogo, Gelo, Veneno, Raio ou Cósmico).";
                 case CoreAttributeType.Wisdom:
                     return "Sabedoria aprofunda a sintonia arcana: cada ponto concede +0,2 de regeneração passiva de Mana por segundo.";
+                case CoreAttributeType.Speed:
+                    return LocalizationCatalog.T(
+                        "Speed é o ritmo vivo do herói: cada ponto concede +1% de velocidade de movimento, +1,5% de velocidade de Estudo Arcano (aprender magias) e +2% de velocidade de mineração e produção da fazenda. Clique no cartão para ver as 3 barras.",
+                        "Speed is the hero's living rhythm: each point grants +1% movement speed, +1.5% Arcane Study speed (learning spells) and +2% mining and farm production speed. Click the card to see the 3 bars.");
                 default:
                     return "";
             }

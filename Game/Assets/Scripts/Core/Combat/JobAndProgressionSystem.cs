@@ -218,7 +218,8 @@ namespace PlanetDiscover.Core.Combat
         Stamina = 3,
         Dharma = 4,      // Darma: +0.1% Bônus de Drop + 0.5% Crítico por ponto
         Resistance = 5,  // Resistência: +0.5% de resistência a 1 elemento aleatório por ponto
-        Wisdom = 6       // Sabedoria: +0.2 MP/s de regeneração passiva de mana por ponto
+        Wisdom = 6,      // Sabedoria: +0.2 MP/s de regeneração passiva de mana por ponto
+        Speed = 7        // Speed: +1% Movimento · +1,5% Estudo Arcano · +2% Coleta & Fazenda por ponto (ver SpeedStatRules)
     }
 
     public enum ElementalResistanceSlot
@@ -341,6 +342,7 @@ namespace PlanetDiscover.Core.Combat
         public int Dharma = BaseAttributeBaseline;
         public int Resistance = BaseAttributeBaseline;
         public int Wisdom = BaseAttributeBaseline;
+        public int SpeedStat = BaseAttributeBaseline; // Speed (t504u): movimento, estudo arcano, mineração & fazenda
         // Valores confirmados/salvos pelo jogador (depois de salvo, só Poção do Esquecimento reseta!)
         public int CommittedStrength = BaseAttributeBaseline;
         public int CommittedIntelligence = BaseAttributeBaseline;
@@ -349,6 +351,7 @@ namespace PlanetDiscover.Core.Combat
         public int CommittedDharma = BaseAttributeBaseline;
         public int CommittedResistance = BaseAttributeBaseline;
         public int CommittedWisdom = BaseAttributeBaseline;
+        public int CommittedSpeedStat = BaseAttributeBaseline;
         public bool HasAttributeCommitBaseline;
         public int UnspentAttributePoints = 0;
         public bool AutoLevelUpEnabled = false;
@@ -378,6 +381,14 @@ namespace PlanetDiscover.Core.Combat
         public int DharmaDelta => Math.Max(0, Dharma - BaseAttributeBaseline);
         public int ResistanceDelta => Math.Max(0, Resistance - BaseAttributeBaseline);
         public int WisdomDelta => Math.Max(0, Wisdom - BaseAttributeBaseline);
+        public int SpeedStatDelta => Math.Max(0, SpeedStat - BaseAttributeBaseline);
+
+        /// <summary>Speed: multiplicador de velocidade de movimento do herói (+1%/pt, teto em SpeedStatRules).</summary>
+        public float SpeedMovementMultiplier => SpeedStatRules.MovementMultiplier(SpeedStatDelta);
+        /// <summary>Speed: multiplicador do ritmo de Estudo Arcano (+1,5%/pt): horas de Academia e JP de aprendizado.</summary>
+        public float SpeedArcaneStudyMultiplier => SpeedStatRules.ArcaneStudyMultiplier(SpeedStatDelta);
+        /// <summary>Speed: multiplicador do ritmo de Coleta, Mineração & Fazenda (+2%/pt).</summary>
+        public float SpeedHarvestMultiplier => SpeedStatRules.HarvestMultiplier(SpeedStatDelta);
 
         /// <summary>Darma: +0,1% de chance bônus de drop por ponto investido.</summary>
         public float DropBonusChancePercent => DharmaDelta * 0.1f;
@@ -486,6 +497,7 @@ namespace PlanetDiscover.Core.Combat
             if (Dharma < BaseAttributeBaseline) Dharma = BaseAttributeBaseline;
             if (Resistance < BaseAttributeBaseline) Resistance = BaseAttributeBaseline;
             if (Wisdom < BaseAttributeBaseline) Wisdom = BaseAttributeBaseline;
+            if (SpeedStat < BaseAttributeBaseline) SpeedStat = BaseAttributeBaseline;
             if (PendingResistanceDraftElements == null) PendingResistanceDraftElements = new List<ElementalResistanceSlot>();
 
             if (!HasAttributeCommitBaseline)
@@ -497,6 +509,7 @@ namespace PlanetDiscover.Core.Combat
                 CommittedDharma = Math.Max(BaseAttributeBaseline, Dharma);
                 CommittedResistance = Math.Max(BaseAttributeBaseline, Resistance);
                 CommittedWisdom = Math.Max(BaseAttributeBaseline, Wisdom);
+                CommittedSpeedStat = Math.Max(BaseAttributeBaseline, SpeedStat);
                 CommittedResistanceFireHalfSteps = Math.Max(0, ResistanceFireHalfSteps);
                 CommittedResistanceIceHalfSteps = Math.Max(0, ResistanceIceHalfSteps);
                 CommittedResistancePoisonHalfSteps = Math.Max(0, ResistancePoisonHalfSteps);
@@ -509,6 +522,7 @@ namespace PlanetDiscover.Core.Combat
             if (CommittedDharma < BaseAttributeBaseline) CommittedDharma = Math.Max(BaseAttributeBaseline, Dharma);
             if (CommittedResistance < BaseAttributeBaseline) CommittedResistance = Math.Max(BaseAttributeBaseline, Resistance);
             if (CommittedWisdom < BaseAttributeBaseline) CommittedWisdom = Math.Max(BaseAttributeBaseline, Wisdom);
+            if (CommittedSpeedStat < BaseAttributeBaseline) CommittedSpeedStat = Math.Max(BaseAttributeBaseline, SpeedStat);
         }
 
         public int GetCommittedAttribute(CoreAttributeType attr)
@@ -523,6 +537,7 @@ namespace PlanetDiscover.Core.Combat
                 case CoreAttributeType.Dharma: return CommittedDharma;
                 case CoreAttributeType.Resistance: return CommittedResistance;
                 case CoreAttributeType.Wisdom: return CommittedWisdom;
+                case CoreAttributeType.Speed: return CommittedSpeedStat;
                 default: return BaseAttributeBaseline;
             }
         }
@@ -541,7 +556,8 @@ namespace PlanetDiscover.Core.Combat
                      + GetPendingDraftPoints(CoreAttributeType.Stamina)
                      + GetPendingDraftPoints(CoreAttributeType.Dharma)
                      + GetPendingDraftPoints(CoreAttributeType.Resistance)
-                     + GetPendingDraftPoints(CoreAttributeType.Wisdom);
+                     + GetPendingDraftPoints(CoreAttributeType.Wisdom)
+                     + GetPendingDraftPoints(CoreAttributeType.Speed);
             }
         }
 
@@ -558,11 +574,12 @@ namespace PlanetDiscover.Core.Combat
                      + Math.Max(0, CommittedStamina - BaseAttributeBaseline)
                      + Math.Max(0, CommittedDharma - BaseAttributeBaseline)
                      + Math.Max(0, CommittedResistance - BaseAttributeBaseline)
-                     + Math.Max(0, CommittedWisdom - BaseAttributeBaseline);
+                     + Math.Max(0, CommittedWisdom - BaseAttributeBaseline)
+                     + Math.Max(0, CommittedSpeedStat - BaseAttributeBaseline);
             }
         }
 
-        public int TotalInvestedAttributePoints => StrDelta + IntDelta + DexDelta + StaDelta + DharmaDelta + ResistanceDelta + WisdomDelta;
+        public int TotalInvestedAttributePoints => StrDelta + IntDelta + DexDelta + StaDelta + DharmaDelta + ResistanceDelta + WisdomDelta + SpeedStatDelta;
 
         public int GetAttribute(CoreAttributeType attr)
         {
@@ -576,6 +593,7 @@ namespace PlanetDiscover.Core.Combat
                 case CoreAttributeType.Dharma: return Dharma;
                 case CoreAttributeType.Resistance: return Resistance;
                 case CoreAttributeType.Wisdom: return Wisdom;
+                case CoreAttributeType.Speed: return SpeedStat;
                 default: return BaseAttributeBaseline;
             }
         }
@@ -1816,6 +1834,8 @@ namespace PlanetDiscover.Core.Combat
             int adjustedJp = unit.EquippedPassiveId == "passive_jp_boost"
                 ? (int)Math.Round(jpAmount * 1.40f)
                 : jpAmount;
+            // Speed · Sintonia Arcana: aprende magias/habilidades mais rápido (+1,5% JP por ponto, teto em SpeedStatRules)
+            adjustedJp = SpeedStatRules.ApplyArcaneStudyToJp(adjustedJp, unit.SpeedArcaneStudyMultiplier);
 
             unit.Experience += Math.Max(0, xpAmount);
             GrantJobPoints(unit, unit.ActiveJob, adjustedJp);
@@ -2164,6 +2184,10 @@ namespace PlanetDiscover.Core.Combat
                     unit.Wisdom++;
                     attrKey = "attr.wisdom";
                     break;
+                case CoreAttributeType.Speed:
+                    unit.SpeedStat++;
+                    attrKey = "attr.speed";
+                    break;
                 default:
                     unit.UnspentAttributePoints++;
                     reason = "Atributo inválido.";
@@ -2237,6 +2261,10 @@ namespace PlanetDiscover.Core.Combat
                     unit.Wisdom--;
                     attrKey = "attr.wisdom";
                     break;
+                case CoreAttributeType.Speed:
+                    unit.SpeedStat--;
+                    attrKey = "attr.speed";
+                    break;
                 default:
                     reason = LocalizationCatalog.T("Atributo inválido.", "Invalid attribute.", language);
                     return false;
@@ -2273,6 +2301,7 @@ namespace PlanetDiscover.Core.Combat
             unit.Dharma = unit.CommittedDharma;
             unit.Resistance = unit.CommittedResistance;
             unit.Wisdom = unit.CommittedWisdom;
+            unit.SpeedStat = unit.CommittedSpeedStat;
             unit.ResistanceFireHalfSteps = unit.CommittedResistanceFireHalfSteps;
             unit.ResistanceIceHalfSteps = unit.CommittedResistanceIceHalfSteps;
             unit.ResistancePoisonHalfSteps = unit.CommittedResistancePoisonHalfSteps;
@@ -2316,6 +2345,7 @@ namespace PlanetDiscover.Core.Combat
             unit.CommittedDharma = unit.Dharma;
             unit.CommittedResistance = unit.Resistance;
             unit.CommittedWisdom = unit.Wisdom;
+            unit.CommittedSpeedStat = unit.SpeedStat;
             unit.CommittedResistanceFireHalfSteps = unit.ResistanceFireHalfSteps;
             unit.CommittedResistanceIceHalfSteps = unit.ResistanceIceHalfSteps;
             unit.CommittedResistancePoisonHalfSteps = unit.ResistancePoisonHalfSteps;
@@ -2380,6 +2410,7 @@ namespace PlanetDiscover.Core.Combat
             unit.Dharma = CombatUnitState.BaseAttributeBaseline;
             unit.Resistance = CombatUnitState.BaseAttributeBaseline;
             unit.Wisdom = CombatUnitState.BaseAttributeBaseline;
+            unit.SpeedStat = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedStrength = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedIntelligence = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedDexterity = CombatUnitState.BaseAttributeBaseline;
@@ -2387,6 +2418,7 @@ namespace PlanetDiscover.Core.Combat
             unit.CommittedDharma = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedResistance = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedWisdom = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedSpeedStat = CombatUnitState.BaseAttributeBaseline;
             unit.ResistanceFireHalfSteps = 0;
             unit.ResistanceIceHalfSteps = 0;
             unit.ResistancePoisonHalfSteps = 0;
@@ -2623,7 +2655,8 @@ namespace PlanetDiscover.Core.Combat
             foreach (var unit in squad)
             {
                 if (unit == null || !unit.IsCurrentlyStudying) continue;
-                unit.StudyHoursRemaining = Math.Max(0f, unit.StudyHoursRemaining - hoursElapsed);
+                // Speed · Sintonia Arcana: o estudo avança mais rápido (+1,5% por ponto)
+                unit.StudyHoursRemaining = Math.Max(0f, unit.StudyHoursRemaining - hoursElapsed * unit.SpeedArcaneStudyMultiplier);
                 if (unit.StudyHoursRemaining <= 0f)
                 {
                     unit.IsCurrentlyStudying = false;

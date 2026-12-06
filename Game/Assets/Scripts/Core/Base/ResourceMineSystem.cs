@@ -295,7 +295,8 @@ namespace PlanetDiscover.Core.Base
         /// Simula a mineração em tempo real pelos robôs e seres na Mina do planeta (ritmo HARDCORE).
         /// Produz Metais, Matéria Orgânica e/ou Minerais dependendo dos recursos que o planeta possui (1 a 3).
         /// </summary>
-        public int TickMining(StarGalaxySystem galaxy, InventorySystem inv, float deltaSeconds, out string logMessage)
+        /// <param name="heroHarvestSpeedMultiplier">Speed do herói · Ritmo de Colheita &amp; Mineração (+2%/pt, ver SpeedStatRules).</param>
+        public int TickMining(StarGalaxySystem galaxy, InventorySystem inv, float deltaSeconds, out string logMessage, float heroHarvestSpeedMultiplier = 1f)
         {
             logMessage = null;
             int totalExtracted = 0;
@@ -314,6 +315,7 @@ namespace PlanetDiscover.Core.Base
 
                 // Ritmo HARDCORE: cada ciclo real leva ~48s base / poder total dos robôs e seres
                 float speed = (totalPower * (1f + (mine.MineLevel - 1) * 0.25f)) / 48f;
+                speed *= Math.Max(1f, heroHarvestSpeedMultiplier); // Speed: ciclos de mineração mais curtos
                 mine.MiningProgress += deltaSeconds * speed;
 
                 if (mine.MiningProgress >= 1f)
@@ -350,7 +352,7 @@ namespace PlanetDiscover.Core.Base
         /// <summary>
         /// Produção diária garantida da Mina em todos os planetas com Robôs e Seres trabalhando.
         /// </summary>
-        public int AdvanceDay(StarGalaxySystem galaxy, InventorySystem inv)
+        public int AdvanceDay(StarGalaxySystem galaxy, InventorySystem inv, float heroHarvestSpeedMultiplier = 1f)
         {
             int dailyTotal = 0;
             foreach (var planet in galaxy.Planets)
@@ -374,6 +376,7 @@ namespace PlanetDiscover.Core.Base
                     }
 
                     int amount = Math.Max(1, baseYieldPerType + bonus);
+                    amount = PlanetDiscover.Core.Combat.SpeedStatRules.ScaleYield(amount, heroHarvestSpeedMultiplier); // Speed: mais ciclos por dia
                     AddResource(resType, amount, inv);
                     dailyTotal += amount;
                 }
