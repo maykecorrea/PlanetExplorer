@@ -17,6 +17,16 @@ namespace PlanetDiscover.Presentation.UI
     ///   trocar Idioma EN ↔ PT-BR nas Configurações atualiza toda a UI instantaneamente sem precisar reiniciar o jogo!
     /// - Protege campos digitados pelo jogador (TextField / InputField / TMP_InputField) e a tela inicial de seleção de idioma.
     /// </summary>
+    /// <summary>
+    /// Marca (em <c>VisualElement.userData</c>) um texto que JÁ foi montado no idioma ativo por quem o criou
+    /// (ex.: toast de equipar): o tradutor global não mexe nele — evita frases PT/EN misturadas palavra a palavra.
+    /// </summary>
+    public sealed class PreLocalizedText
+    {
+        public static readonly PreLocalizedText Marker = new PreLocalizedText();
+        private PreLocalizedText() { }
+    }
+
     [DefaultExecutionOrder(30000)]
     public sealed class RuntimeEnglishTextTranslator : MonoBehaviour
     {
@@ -274,6 +284,7 @@ namespace PlanetDiscover.Presentation.UI
         public static void ApplyToTextElement(TextElement element, GameLanguage language)
         {
             if (element == null) return;
+            if (element.userData is PreLocalizedText) return;   // texto já montado no idioma ativo
             string current = element.text;
             if (string.IsNullOrEmpty(current)) return;
 

@@ -37,7 +37,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 // 5 abas preservadas + indicadores [Q] e [E]
                 var tabs = panel.Q("character_sidebar_tabs");
-                Assert.AreEqual(5, tabs.childCount);
+                Assert.AreEqual(6, tabs.childCount);
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_q"));
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_e"));
 
@@ -68,11 +68,17 @@ namespace PlanetDiscover.Tests.EditMode
                 var armorSil = panel.Q("equip_slot_silhouette_Armor");
                 Assert.IsNotNull(weaponSil);
                 Assert.IsNotNull(armorSil);
-                Assert.AreEqual(DisplayStyle.Flex, weaponSil.style.display.value, "Espaço vazio deve exibir a silhueta central.");
+                Assert.AreEqual(DisplayStyle.Flex, weaponSil.style.display.value, "Espaço vazio deve exibir a silhueta (dentro do slot esquerdo).");
+                Assert.AreEqual("equip_slot_thumb_Weapon", weaponSil.parent.name, "Silhueta fica DENTRO do slot esquerdo, nunca no meio da linha.");
+                Assert.AreEqual(panel.Q("equip_slot_thumb_Armor").resolvedStyle.width, weaponSil.parent.resolvedStyle.width, 0.5f, "Slot vazio com o mesmo tamanho do slot preenchido.");
                 Assert.AreEqual(DisplayStyle.None, armorSil.style.display.value, "Espaço equipado deve ocultar a miniatura/silhueta central.");
-                var armorShowcase = panel.Q("equip_slot_showcase_Armor");
-                Assert.IsNotNull(armorShowcase, "Espaço equipado deve exibir destaque ampliado da peça.");
-                Assert.GreaterOrEqual(armorShowcase.style.width.value.value, 72f, "Desenho da armadura equipada deve ser grande e nítido.");
+                // Arte única: só a da esquerda (ampliada, ~3% além da moldura); a 2ª arte da direita foi removida.
+                Assert.IsNull(panel.Q("equip_slot_showcase_Armor"), "A segunda arte (direita) do item equipado foi removida.");
+                var armorThumb = panel.Q("equip_slot_thumb_Armor");
+                Assert.IsNotNull(armorThumb, "Espaço equipado exibe a arte na esquerda.");
+                Assert.IsNotNull(panel.Q("equip_slot_thumb_img_Armor"));
+                Assert.AreEqual(-SplitCharacterModalPanel.EquipRowArtOverhangPct, armorThumb.style.top.value.value, 0.001f, "Arte sobressai ~3% acima da moldura.");
+                Assert.AreEqual(-SplitCharacterModalPanel.EquipRowArtOverhangPct, armorThumb.style.bottom.value.value, 0.001f, "Arte sobressai ~3% abaixo da moldura.");
                 Assert.IsNotNull(panel.Q("equip_set_bonus_panel"));
                 Assert.IsNotNull(panel.Q("equip_resistances_footer"));
 

@@ -138,8 +138,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public static readonly Color GainColor = new Color(0.32f, 0.96f, 0.52f, 1f);
         public static readonly Color LossColor = new Color(1.00f, 0.31f, 0.38f, 1f);
-        private static readonly Color GainPillBg = new Color(0.06f, 0.28f, 0.14f, 0.72f);
-        private static readonly Color LossPillBg = new Color(0.34f, 0.06f, 0.10f, 0.76f);
+        private static readonly Color GainPillBg = new Color(0.04f, 0.20f, 0.10f, 1f);
+        private static readonly Color LossPillBg = new Color(0.24f, 0.05f, 0.08f, 1f);
         private static readonly Color NeutralColor = new Color(0.45f, 0.88f, 1.00f, 1f);
 
         private static EquipmentEquipBannerOverlay _instance;
@@ -214,14 +214,15 @@ namespace PlanetDiscover.Presentation.UI
                 _icon.style.display = DisplayStyle.None;
             }
 
+            var lang = GameSettingsManager.CurrentLanguage;
             string slotLabel = def.EquipSlot != EquipmentSlot.None
-                ? EquipmentManager.GetSlotDisplayName(def.EquipSlot).ToUpperInvariant()
-                : "EQUIPAMENTO";
-            _eyebrow.text = $"✦ EQUIPADO · {slotLabel}";
+                ? EquipmentManager.GetSlotDisplayName(def.EquipSlot)
+                : "Equipamento";
+            _eyebrow.text = BuildEyebrowText(slotLabel, lang);
             _eyebrow.style.color = Color.Lerp(rarityColor, Color.white, 0.25f);
 
             string itemName = string.IsNullOrEmpty(def.Name) ? def.Id : def.Name;
-            _title.text = $"Equipamento {itemName} foi equipado com sucesso!";
+            _title.text = BuildTitleText(itemName, lang);
             _title.style.color = new Color(0.95f, 0.98f, 1f, 1f);
 
             _divider.style.backgroundColor = new Color(rarityColor.r, rarityColor.g, rarityColor.b, 0.45f);
@@ -236,7 +237,7 @@ namespace PlanetDiscover.Presentation.UI
                     var d = deltas[i];
                     if (d == null) continue;
                     LastRenderedDeltaCount++;
-                    _statsList.Add(BuildStatRow(d));
+                    _statsList.Add(BuildStatRow(d, lang));
                 }
             }
             else
@@ -248,7 +249,7 @@ namespace PlanetDiscover.Presentation.UI
                 neutralRow.style.paddingRight = 12;
                 neutralRow.style.paddingTop = 6;
                 neutralRow.style.paddingBottom = 6;
-                neutralRow.style.backgroundColor = new Color(0.05f, 0.14f, 0.24f, 0.65f);
+                neutralRow.style.backgroundColor = new Color(0.04f, 0.11f, 0.19f, 1f);
                 neutralRow.style.borderLeftWidth = 3f;
                 neutralRow.style.borderLeftColor = NeutralColor;
                 neutralRow.style.borderTopLeftRadius = 4;
@@ -256,11 +257,10 @@ namespace PlanetDiscover.Presentation.UI
                 neutralRow.style.borderBottomLeftRadius = 4;
                 neutralRow.style.borderBottomRightRadius = 4;
 
-                var lbl = new Label(string.IsNullOrEmpty(def.UniqueArmorAbilityName)
-                    ? "◆  Atributos base mantidos"
-                    : $"✦  Passiva ativa: {def.UniqueArmorAbilityName}")
+                var lbl = new Label(BuildNeutralLineText(def.UniqueArmorAbilityName, lang))
                 {
-                    pickingMode = PickingMode.Ignore
+                    pickingMode = PickingMode.Ignore,
+                    userData = PreLocalizedText.Marker
                 };
                 lbl.style.fontSize = 15;
                 lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -275,7 +275,28 @@ namespace PlanetDiscover.Presentation.UI
             ApplyAnimState(0f);
         }
 
-        private static VisualElement BuildStatRow(EquipStatDelta delta)
+        // ── Textos montados POR IDIOMA (uma só língua em cada frase; o tradutor global não os reprocessa) ──
+        private static bool IsPt(PlanetDiscover.Core.GameLanguage lang) => PlanetDiscover.Core.LocalizationCatalog.IsPortuguese(lang);
+
+        private static string En(string pt) => PlanetDiscover.Core.EnglishTextCatalog.Translate(pt);
+
+        /// <summary>PT: "Colar de Impacto de Escudo [T2 · Raro] equipado com sucesso!" · EN: "… equipped successfully!"</summary>
+        public static string BuildTitleText(string itemName, PlanetDiscover.Core.GameLanguage lang)
+            => IsPt(lang) ? $"{itemName} equipado com sucesso!" : $"{En(itemName)} equipped successfully!";
+
+        public static string BuildEyebrowText(string slotDisplayNamePt, PlanetDiscover.Core.GameLanguage lang)
+            => IsPt(lang)
+                ? $"✦ EQUIPADO · {slotDisplayNamePt.ToUpperInvariant()}"
+                : $"✦ EQUIPPED · {En(slotDisplayNamePt).ToUpperInvariant()}";
+
+        public static string BuildNeutralLineText(string uniqueAbilityName, PlanetDiscover.Core.GameLanguage lang)
+        {
+            if (string.IsNullOrEmpty(uniqueAbilityName))
+                return IsPt(lang) ? "◆  Atributos base mantidos" : "◆  Base attributes kept";
+            return IsPt(lang) ? $"✦  Passiva ativa: {uniqueAbilityName}" : $"✦  Active passive: {En(uniqueAbilityName)}";
+        }
+
+        private static VisualElement BuildStatRow(EquipStatDelta delta, PlanetDiscover.Core.GameLanguage lang)
         {
             Color textColor = delta.IsGain ? GainColor : LossColor;
             Color bgColor = delta.IsGain ? GainPillBg : LossPillBg;
@@ -296,7 +317,8 @@ namespace PlanetDiscover.Presentation.UI
             row.style.borderBottomLeftRadius = 4;
             row.style.borderBottomRightRadius = 6;
 
-            var lbl = new Label(delta.FormatLine()) { pickingMode = PickingMode.Ignore };
+            string line = delta.FormatLine();
+            var lbl = new Label(IsPt(lang) ? line : En(line)) { pickingMode = PickingMode.Ignore, userData = PreLocalizedText.Marker };
             lbl.style.fontSize = 16;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             lbl.style.color = textColor;
@@ -395,6 +417,7 @@ namespace PlanetDiscover.Presentation.UI
             _root.style.justifyContent = Justify.FlexStart;
             _root.style.paddingTop = 64;
 
+            SolidTextBackdrop.Watch(_root);
             _card = new VisualElement { name = "equip_success_banner", pickingMode = PickingMode.Ignore };
             _card.style.minWidth = 430;
             _card.style.maxWidth = 560;
@@ -444,14 +467,14 @@ namespace PlanetDiscover.Presentation.UI
             titleCol.style.flexShrink = 1;
             header.Add(titleCol);
 
-            _eyebrow = new Label("✦ EQUIPADO") { pickingMode = PickingMode.Ignore };
+            _eyebrow = new Label("✦ EQUIPADO") { pickingMode = PickingMode.Ignore, userData = PreLocalizedText.Marker };
             _eyebrow.style.fontSize = 12;
             _eyebrow.style.unityFontStyleAndWeight = FontStyle.Bold;
             _eyebrow.style.letterSpacing = 1.6f;
             _eyebrow.style.marginBottom = 3;
             titleCol.Add(_eyebrow);
 
-            _title = new Label("") { name = "equip_banner_title", pickingMode = PickingMode.Ignore };
+            _title = new Label("") { name = "equip_banner_title", pickingMode = PickingMode.Ignore, userData = PreLocalizedText.Marker };
             _title.style.fontSize = 18;
             _title.style.unityFontStyleAndWeight = FontStyle.Bold;
             _title.style.whiteSpace = WhiteSpace.Normal;
@@ -475,7 +498,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             public Color Accent = new Color(0.98f, 0.78f, 0.28f, 1f);
             public float Sweep01 = -1f;
-            private static readonly Color Glass = new Color(0.018f, 0.030f, 0.072f, 0.94f);
+            private static readonly Color Glass = new Color(0.018f, 0.030f, 0.072f, 1f);   // 100% opaco
             private readonly List<Vector2> _poly = new List<Vector2>(8);
             private readonly List<Vector2> _tmp = new List<Vector2>(16);
             private readonly List<Vector2> _out = new List<Vector2>(16);

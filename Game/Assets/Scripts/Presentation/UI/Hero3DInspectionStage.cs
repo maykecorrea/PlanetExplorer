@@ -410,7 +410,7 @@ namespace PlanetDiscover.Presentation.UI
         private static string BuildLoadoutSignature(CombatUnitState unit, string profileId)
         {
             if (unit == null) return profileId ?? string.Empty;
-            return $"{profileId}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}";
+            return $"{profileId}|{unit.UnitId}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}";
         }
 
         public int PreviewWeaponComboSwing()

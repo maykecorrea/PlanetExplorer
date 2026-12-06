@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -90,6 +91,18 @@ namespace PlanetDiscover.Presentation.UI
             _partyActiveToggleBtn.style.display = DisplayStyle.None;
             rightGroup.Add(_partyActiveToggleBtn);
 
+            // Ordenar o inventário por tier/raridade (só visível na aba Inventário)
+            _inventorySortBtn = new Button(CycleInventorySortMode) { name = "btn_inventory_sort_tier" };
+            PDDesignSystem.ApplyButtonStyle(_inventorySortBtn, PDButtonStyle.Sapphire, height: 28f);
+            _inventorySortBtn.style.fontSize = 11f;
+            _inventorySortBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _inventorySortBtn.style.paddingLeft = 12;
+            _inventorySortBtn.style.paddingRight = 12;
+            _inventorySortBtn.style.marginRight = 8;
+            _inventorySortBtn.style.display = DisplayStyle.None;
+            UpdateInventorySortButtonLabel();
+            rightGroup.Add(_inventorySortBtn);
+
             _autoLevelUpOpenBtn = new Button(() => OpenAutoLevelUpDestinyModal())
             {
                 name = "btn_open_auto_levelup_modal",
@@ -105,6 +118,64 @@ namespace PlanetDiscover.Presentation.UI
             _partyRosterBar.Add(leftGroup);
             _partyRosterBar.Add(rightGroup);
             return _partyRosterBar;
+        }
+
+        private Button _inventorySortBtn;
+        private bool _inventorySortAppliedThisOpen;
+
+        public Button InventorySortButton => _inventorySortBtn;
+
+        public static string InventorySortLabel(InventorySortMode mode)
+        {
+            switch (mode)
+            {
+                case InventorySortMode.TierDescending: return "▼ TIER: MAIOR → MENOR";
+                case InventorySortMode.TierAscending: return "▲ TIER: MENOR → MAIOR";
+                default: return "⇅ ORDEM: MANUAL";
+            }
+        }
+
+        private void UpdateInventorySortButtonLabel()
+        {
+            if (_inventorySortBtn == null) return;
+            var mode = GameSettingsManager.InventorySort;
+            _inventorySortBtn.text = InventorySortLabel(mode);
+            _inventorySortBtn.tooltip = "Ordenar a mochila por tier/raridade (estável dentro do mesmo tier). Clique para alternar: manual → maior→menor → menor→maior.";
+        }
+
+        /// <summary>Alterna Manual → Maior→Menor → Menor→Maior → Manual, aplica e persiste a escolha.</summary>
+        public void CycleInventorySortMode()
+        {
+            var cur = GameSettingsManager.InventorySort;
+            var next = cur == InventorySortMode.Manual ? InventorySortMode.TierDescending
+                : cur == InventorySortMode.TierDescending ? InventorySortMode.TierAscending
+                : InventorySortMode.Manual;
+            GameSettingsManager.SetInventorySortMode(next);
+            UpdateInventorySortButtonLabel();
+            if (next != InventorySortMode.Manual && _inventory != null)
+                ApplyInventorySort(next);
+            _inventorySortAppliedThisOpen = true;
+            if (IsOpen && _activeTab == CharacterModalTab.Inventory) RefreshActiveTabContent();
+        }
+
+        private void ApplyInventorySort(InventorySortMode mode)
+        {
+            if (_inventory == null || mode == InventorySortMode.Manual) return;
+            _inventory.SortByRarityTier(mode == InventorySortMode.TierDescending);
+        }
+
+        /// <summary>Mostra o botão só na aba Inventário e reaplica a ordenação salva uma vez a cada abertura.</summary>
+        private void SyncInventorySortForActiveTab()
+        {
+            if (_inventorySortBtn != null)
+                _inventorySortBtn.style.display = _activeTab == CharacterModalTab.Inventory ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_activeTab != CharacterModalTab.Inventory) return;
+            UpdateInventorySortButtonLabel();
+            if (!_inventorySortAppliedThisOpen)
+            {
+                _inventorySortAppliedThisOpen = true;
+                ApplyInventorySort(GameSettingsManager.InventorySort);
+            }
         }
 
         private void RefreshPartyRosterSwitcherBar()

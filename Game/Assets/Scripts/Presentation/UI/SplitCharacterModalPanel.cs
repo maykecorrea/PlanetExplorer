@@ -174,6 +174,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Open(CharacterModalTab tab = CharacterModalTab.Attributes)
         {
             _activeTab = tab;
+            _inventorySortAppliedThisOpen = false;
             if (tab != CharacterModalTab.Professions)
                 _inspectingProfessionClassId = "";
             if (tab == CharacterModalTab.Inventory) PlanetDiscover.Presentation.Audio.SfxBus.HintNextPanel(PlanetDiscover.Presentation.Audio.SfxBus.InventoryPanelHint); // abre na aba Inventário: ui/inventory_open (SfxEventRouter)
@@ -871,6 +872,7 @@ namespace PlanetDiscover.Presentation.UI
             SyncOrbitalEquipmentColumns(_activeTab == CharacterModalTab.Equipment);
             UpdateHeroStageSizeForCurrentTab();
 
+            SyncInventorySortForActiveTab();
             switch (_activeTab)
             {
                 case CharacterModalTab.Inventory:
@@ -1015,6 +1017,7 @@ namespace PlanetDiscover.Presentation.UI
                 case StatusEffectType.Toad: return "Mutação";
                 case StatusEffectType.Undead: return "Necro-Vírus";
                 case StatusEffectType.Atheist: return "Corte de Sinal";
+                case StatusEffectType.Pressagio: return "Presságio";
                 default: return t.ToString();
             }
         }
@@ -1078,6 +1081,19 @@ namespace PlanetDiscover.Presentation.UI
                 _headerSkillJpChip.style.display = DisplayStyle.Flex;
 
             // --- Sistema Dedicado de Rolagem Vertical até o Final da Árvore (mantém o Inspetor fixo no rodapé) ---
+            // Host de rolagem da aba (mesmo contrato das demais abas: "character_tab_scroll" recorta tudo dentro do painel).
+            // O conteúdo ocupa exatamente a altura visível, então a rolagem real continua na árvore e o Inspetor fica fixo.
+            var tabScroll = new ScrollView(ScrollViewMode.Vertical) { name = "character_tab_scroll" };
+            tabScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            tabScroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            tabScroll.style.flexGrow = 1;
+            tabScroll.style.flexShrink = 1;
+            tabScroll.style.minHeight = 0;
+            tabScroll.contentContainer.style.height = Length.Percent(100);
+            tabScroll.contentContainer.style.flexDirection = FlexDirection.Column;
+            root.Add(tabScroll);
+            root = tabScroll.contentContainer;
+
             var treeScroll = new ScrollView(ScrollViewMode.Vertical) { name = "skill_tree_scroll" };
             treeScroll.style.flexGrow = 1;
             treeScroll.style.flexShrink = 1;
@@ -2018,7 +2034,7 @@ namespace PlanetDiscover.Presentation.UI
             var p = ctx.painter2D;
 
             // Fundo abissal espacial limpo (sem círculos concêntricos chapados atrás da árvore)
-            p.fillColor = new Color(0.025f, 0.045f, 0.105f, 0.92f);
+            p.fillColor = new Color(0.025f, 0.045f, 0.105f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(0f, 0f));
             p.LineTo(new Vector2(rect.width, 0f));
@@ -2210,7 +2226,7 @@ namespace PlanetDiscover.Presentation.UI
             Vector2 c = rect.center;
 
             // Fundo circular escuro
-            p.fillColor = new Color(0.03f, 0.06f, 0.13f, 0.94f);
+            p.fillColor = new Color(0.03f, 0.06f, 0.13f, 1f);
             p.BeginPath();
             p.Arc(c, rect.width * 0.48f, 0f, 360f);
             p.Fill();
@@ -3733,21 +3749,27 @@ namespace PlanetDiscover.Presentation.UI
                 var verdictBanner = new VisualElement { name = "hover_tooltip_verdict_banner", pickingMode = PickingMode.Ignore };
                 verdictBanner.style.flexDirection = FlexDirection.Row;
                 verdictBanner.style.alignItems = Align.Center;
-                verdictBanner.style.minHeight = 34;
-                verdictBanner.style.paddingTop = 6;
-                verdictBanner.style.paddingBottom = 8;
+                // Auto-dimensiona pelo texto (sem altura fixa) e nunca encolhe: o rótulo quebra linha em vez de ser cortado.
+                verdictBanner.style.minHeight = 40;
+                verdictBanner.style.flexShrink = 0;
+                verdictBanner.style.alignSelf = Align.Stretch;
+                verdictBanner.style.paddingTop = 8;
+                verdictBanner.style.paddingBottom = 12;
                 verdictBanner.style.paddingLeft = 10;
                 verdictBanner.style.paddingRight = 10;
                 verdictBanner.style.marginBottom = 14;
                 Color capturedVerdictCol = verdictCol;
                 verdictBanner.generateVisualContent += ctx =>
-                    PaintAaaVerdictBanner(ctx.painter2D, verdictBanner.contentRect, capturedVerdictCol);
+                    PaintAaaVerdictBanner(ctx.painter2D, BorderBoxOf(verdictBanner), capturedVerdictCol);
 
                 var verdictLbl = new Label(report.VerdictLabel) { name = "hover_tooltip_verdict", pickingMode = PickingMode.Ignore };
                 verdictLbl.style.fontSize = 13f;
                 verdictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 verdictLbl.style.color = verdictCol;
                 verdictLbl.style.whiteSpace = WhiteSpace.Normal;
+                verdictLbl.style.flexShrink = 1;
+                verdictLbl.style.flexGrow = 1;
+                verdictLbl.style.minWidth = 0;
                 verdictBanner.Add(verdictLbl);
                 _hoverCompareTooltip.Add(verdictBanner);
 
@@ -3972,7 +3994,7 @@ namespace PlanetDiscover.Presentation.UI
             float c = 15f; // chanfro externo
 
             // 1. Fundo obsidiana-marinho profundo com contorno chanfrado
-            p.fillColor = new Color(0.022f, 0.050f, 0.092f, 0.975f);
+            p.fillColor = new Color(0.022f, 0.050f, 0.092f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(c, 1f));
             p.LineTo(new Vector2(w - c, 1f));
@@ -3986,7 +4008,7 @@ namespace PlanetDiscover.Presentation.UI
             p.Fill();
 
             // 2. Brilho ambiente ciano suave na base e no topo (efeito vidro holográfico espacial)
-            p.fillColor = new Color(0.14f, 0.68f, 0.92f, 0.08f);
+            p.fillColor = new Color(0.14f, 0.68f, 0.92f, 0.045f);
             p.BeginPath();
             p.MoveTo(new Vector2(c + 8f, 2f));
             p.LineTo(new Vector2(w - c - 8f, 2f));
@@ -3995,7 +4017,7 @@ namespace PlanetDiscover.Presentation.UI
             p.ClosePath();
             p.Fill();
 
-            p.fillColor = new Color(0.16f, 0.76f, 0.96f, 0.11f);
+            p.fillColor = new Color(0.16f, 0.76f, 0.96f, 0.035f);
             p.BeginPath();
             p.Arc(new Vector2(w * 0.5f, h - 10f), Mathf.Min(w * 0.42f, 160f), 180f, 360f);
             p.ClosePath();
@@ -4197,7 +4219,7 @@ namespace PlanetDiscover.Presentation.UI
             float h = r.height;
             float c = 9f;
 
-            p.fillColor = new Color(0.032f, 0.072f, 0.132f, 0.92f);
+            p.fillColor = new Color(0.032f, 0.072f, 0.132f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(c, 1f));
             p.LineTo(new Vector2(w - c, 1f));
@@ -4247,8 +4269,16 @@ namespace PlanetDiscover.Presentation.UI
             float h = r.height;
             float midX = w * 0.5f;
 
-            // Fundo translúcido suave na cor do veredito
-            p.fillColor = new Color(verdictColor.r, verdictColor.g, verdictColor.b, 0.12f);
+            // Base 100% opaca (nada do que está atrás aparece sob o texto) + tinta suave na cor do veredito
+            p.fillColor = new Color(0.030f, 0.066f, 0.118f, 1f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 0f));
+            p.LineTo(new Vector2(w, 0f));
+            p.LineTo(new Vector2(w, h));
+            p.LineTo(new Vector2(0f, h));
+            p.ClosePath();
+            p.Fill();
+            p.fillColor = new Color(verdictColor.r, verdictColor.g, verdictColor.b, 0.14f);
             p.BeginPath();
             p.MoveTo(new Vector2(0f, 1f));
             p.LineTo(new Vector2(w, 1f));
@@ -5212,8 +5242,7 @@ namespace PlanetDiscover.Presentation.UI
             infoCol.style.marginBottom = 8;
             _heroInfoName = new Label();
             _heroInfoName.AddToClassList("pd-title");
-            _heroInfoName.style.fontSize = 26;
-            _heroInfoName.style.unityFontStyleAndWeight = FontStyle.Bold;
+            CosmicNameStyle.Apply(_heroInfoName, 30f);
             _heroInfoName.style.unityTextAlign = TextAnchor.MiddleCenter;
             _heroInfoName.style.marginBottom = 2;
             _heroInfoName.style.whiteSpace = WhiteSpace.Normal;

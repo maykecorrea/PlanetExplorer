@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation;
@@ -161,5 +162,112 @@ namespace PlanetDiscover.Tests.EditMode
                 PlanetDiscover.Presentation.KharDunSceneRuntimeController.CheckpointRearmRadiusMeters,
                 PlanetDiscover.Presentation.KharDunSceneRuntimeController.CheckpointAutoTriggerRadiusMeters);
         }
+        [Test]
+        public void EquippableItemNames_HaveEnglishDisplayNames_NoPortugueseLeft()
+        {
+            ItemCatalog.EnsureAllSkillNecklacesLoaded();
+            var leftovers = new System.Collections.Generic.List<string>();
+            foreach (var d in ItemCatalog.All)
+            {
+                if (d == null || d.EquipSlot == EquipmentSlot.None) continue;
+                string en = EnglishTextCatalog.Translate(d.Name ?? "");
+                if (LooksLikePortugueseItemName(en))
+                    leftovers.Add(d.Id + ": \"" + d.Name + "\" => \"" + en + "\"");
+            }
+            Assert.IsEmpty(leftovers,
+                leftovers.Count + " equippable item(s) still show a Portuguese name in EN.\n" +
+                string.Join("\n", leftovers.GetRange(0, System.Math.Min(40, leftovers.Count))));
+        }
+
+        [Test]
+        public void ItemDescriptionsAndSetBonusesAndModalChrome_HaveEnglishCopy_NoPortugueseLeft()
+        {
+            ItemCatalog.EnsureAllSkillNecklacesLoaded();
+            var leftovers = new System.Collections.Generic.List<string>();
+
+            foreach (var d in ItemCatalog.All)
+            {
+                if (d == null) continue;
+                CheckFlavor(leftovers, "desc:" + d.Id, d.Description);
+                CheckFlavor(leftovers, "spec:" + d.Id, d.SpecialEffect);
+                CheckFlavor(leftovers, "uan:" + d.Id, d.UniqueArmorAbilityName);
+            }
+
+            string[] setAndChrome =
+            {
+                "+6% ATQ e +6% DEF em combate",
+                "+12% Resistência Elemental e +10% Ganho de TP",
+                "+8% DEF e +40 HP Máximo",
+                "-10% dano físico recebido e firmeza contra empurrão",
+                "+8% MAG e +5% Crítico",
+                "+14% dano elemental e -10% custo de MP",
+                "(2 peças): +6% ATQ e +6% DEF em combate",
+                "(4 peças): +12% Resistência Elemental e +10% Ganho de TP",
+                "(2 peças): +8% DEF e +40 HP Máximo",
+                "(4 peças): -10% dano físico recebido e firmeza contra empurrão",
+                "(2 peças): +8% MAG e +5% Crítico",
+                "(4 peças): +14% dano elemental e -10% custo de MP",
+                "◂  Girar",
+                "↺  Frente",
+                "Girar  ▸",
+                "◂ Girar",
+                "↺ Frente",
+                "Girar ▸",
+                "Girar esquerda",
+                "Girar direita",
+                "Centralizar frente",
+                "Peso da mochila",
+                "Arraste para girar o personagem 3D",
+                "Arma Principal",
+                "Escudo / Mão Sec.",
+                "Armadura (Corpo)",
+                "ARMADURA (CORPO)",
+                "EQUIPAR · ARMADURA (CORPO)",
+                "Armadura (Ombro)",
+                "Armadura (Antebraço)",
+                "Armadura (Braço)",
+                "Armadura (Perna/Caneleira/Joelho)",
+                "Armadura (Pés)",
+                "Armadura (Luvas / Manoplas)",
+                "Acessório (Cabeça)",
+                "Acessório (Colar 1)",
+                "Acessório (Anel 1)",
+                "Acessório (Anel 2)",
+                "Acessório (Arma Oculta)",
+                "Mochila de Cura",
+            };
+            foreach (var raw in setAndChrome)
+                CheckFlavor(leftovers, "chrome", raw);
+
+            Assert.IsEmpty(leftovers,
+                leftovers.Count + " description/set/chrome string(s) still show Portuguese in EN.\n" +
+                string.Join("\n", leftovers.GetRange(0, System.Math.Min(40, leftovers.Count))));
+        }
+
+        private static void CheckFlavor(System.Collections.Generic.List<string> leftovers, string tag, string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            string en = EnglishTextCatalog.Translate(raw);
+            if (LooksLikePortugueseItemName(en))
+                leftovers.Add(tag + ": \"" + raw + "\" => \"" + en + "\"");
+        }
+
+        /// <summary>Detecta restos de PT-BR em um nome já traduzido. Permite o antropônimo Tupã e o topônimo Khar-Dûn.</summary>
+        private static bool LooksLikePortugueseItemName(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            string stripped = s.Replace("Tupã", "").Replace("Khar-Dûn", "");
+            for (int i = 0; i < stripped.Length; i++)
+            {
+                char c = stripped[i];
+                if ("áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ".IndexOf(c) >= 0)
+                    return true;
+            }
+            // Palavras-função, chrome da modal e substantivos típicos de equipamento / efeito que só existem em PT.
+            return System.Text.RegularExpressions.Regex.IsMatch(s,
+                @"\b(de|da|do|das|dos|para|com|uma|espada|colar|anel|traje|couraça|calças|cocar|elmo|manoplas|peitoral|escudo|botas|armadura|veste|manto|placa|cajado|lâmina|capacete|luvas|mochila|poção|épico|lendário|raro|frente|girar|esquerda|direita|peças|potência|recupera|restaura|concede|habilidade|engastável|sofrido|recebido|corpo|ombro|antebraço|caneleira)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        }
+
     }
 }

@@ -949,7 +949,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     float y0 = r.height * (s / 5f);
                     float y1 = r.height * ((s + 1) / 5f);
-                    float alpha = Mathf.Pow((s + 1) / 5f, 1.4f) * 0.90f;
+                    float alpha = s >= 3 ? 1f : Mathf.Pow((s + 1) / 5f, 1.4f) * 0.90f;   // faixa do nome: 100% opaca
                     p.fillColor = new Color(0.015f, 0.025f, 0.06f, alpha);
                     p.BeginPath();
                     p.MoveTo(new Vector2(0, y0));
@@ -1705,20 +1705,33 @@ namespace PlanetDiscover.Presentation.UI
             return col;
         }
 
+        /// <summary>Largura do modal de habilidade: ~54% do painel, entre 460 e 860 px (responsivo).</summary>
+        public const float SkillHoverModalWidthPct = 58f;
+        public const float SkillHoverModalMinWidth = 460f;
+        public const float SkillHoverModalMaxWidth = 980f;
+
+        /// <summary>Lado da arte grande (direita) do modal de habilidade, proporcional ao tamanho do painel.</summary>
+        public static float SkillHoverArtSizeFor(float panelWidth)
+            => Mathf.Clamp(panelWidth * 0.19f, 170f, 340f);
+
         private static VisualElement BuildProfessionSkillHoverModalHost(Color accent)
         {
             var box = new VisualElement { name = "profession_skill_hover_modal", pickingMode = PickingMode.Ignore };
             box.style.position = Position.Absolute;
-            box.style.left = Length.Percent(24);
-            box.style.right = Length.Percent(24);
+            box.style.left = Length.Percent(50);
+            box.style.translate = new Translate(Length.Percent(-50), 0);
+            box.style.width = Length.Percent(SkillHoverModalWidthPct);
+            box.style.minWidth = SkillHoverModalMinWidth;
+            box.style.maxWidth = SkillHoverModalMaxWidth;
             box.style.bottom = 148;
             box.style.display = DisplayStyle.None;
-            box.style.flexDirection = FlexDirection.Column;
-            box.style.backgroundColor = new Color(0.015f, 0.026f, 0.068f, 0.97f);
-            SetBorderWidth(box.style, 2.0f);
+            box.style.flexDirection = FlexDirection.Row;
+            box.style.alignItems = Align.Stretch;
+            box.style.backgroundColor = new Color(0.015f, 0.026f, 0.068f, 1f);   // 100% opaco (texto sempre legível)
+            SetBorderWidth(box.style, 2.4f);
             SetBorderColor(box.style, CosmicTheme.Hex(0xE8C870));
-            SetBorderRadius(box.style, 10f);
-            CosmicUi.SetPadding(box, 14, 18);
+            SetBorderRadius(box.style, 12f);
+            CosmicUi.SetPadding(box, 18, 22);
             return box;
         }
 
@@ -1731,40 +1744,28 @@ namespace PlanetDiscover.Presentation.UI
             if (_professionSkillHoverModal == null || sk == null) return;
             _professionSkillHoverModal.Clear();
 
-            // Cabeçalho do Alerta: Ícone 48×48 + Nome + Tags (MP / Nível / Cooldown / Tipo)
-            var top = new VisualElement { pickingMode = PickingMode.Ignore };
-            top.style.flexDirection = FlexDirection.Row;
-            top.style.alignItems = Align.Center;
-            top.style.marginBottom = 8;
+            float panelW = _professionSkillHoverModal.parent != null && _professionSkillHoverModal.parent.layout.width > 1f
+                ? _professionSkillHoverModal.parent.layout.width : 1500f;
+            float art = SkillHoverArtSizeFor(panelW);
+            Color accent = CosmicTheme.Hex(0xE8C870);
 
-            var iconBox = new VisualElement { pickingMode = PickingMode.Ignore };
-            iconBox.style.width = 48;
-            iconBox.style.height = 48;
-            iconBox.style.marginRight = 12;
-            iconBox.style.flexShrink = 0;
-            iconBox.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.96f);
-            SetBorderWidth(iconBox.style, 1.8f);
-            SetBorderColor(iconBox.style, CosmicTheme.Gold);
-            SetBorderRadius(iconBox.style, 7f);
-            iconBox.style.overflow = Overflow.Hidden;
-            if (iconTex != null)
-            {
-                iconBox.style.backgroundImage = new StyleBackground(iconTex);
-                iconBox.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-            }
-            top.Add(iconBox);
+            // ── COLUNA ESQUERDA: textos (título, chips, divisória, descrição, detalhes) ──
+            var textCol = new VisualElement { name = "skill_hover_text_col", pickingMode = PickingMode.Ignore };
+            textCol.style.flexDirection = FlexDirection.Column;
+            textCol.style.flexGrow = 1;
+            textCol.style.flexShrink = 1;
+            textCol.style.minWidth = 0;
+            textCol.style.marginRight = 20;
+            textCol.style.justifyContent = Justify.Center;
 
-            var titleCol = new VisualElement { pickingMode = PickingMode.Ignore };
-            titleCol.style.flexDirection = FlexDirection.Column;
-            titleCol.style.flexGrow = 1;
-
-            var titleLbl = new Label(sk.Name);
-            titleLbl.style.fontSize = 16;
+            var titleLbl = new Label(sk.Name) { name = "skill_hover_title" };
+            titleLbl.style.fontSize = 24;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleLbl.style.color = CosmicTheme.Hex(0xFFE9A8);
-            titleLbl.style.marginBottom = 3;
+            titleLbl.style.whiteSpace = WhiteSpace.Normal;
+            titleLbl.style.marginBottom = 8;
             ApplyReadableTextShadow(titleLbl);
-            titleCol.Add(titleLbl);
+            textCol.Add(titleLbl);
 
             string kindTag = (node != null && node.IsCapstone)
                 ? "SUPREMA"
@@ -1774,35 +1775,48 @@ namespace PlanetDiscover.Presentation.UI
             string cdTag = cdSec > 0.05f ? $"Recarga: {CombatUnitState.FormatCooldownDuration(cdSec)}" : "Recarga: 0s";
             string lvTag = $"Nível {Mathf.Max(1, sk.RequiredLevel)}";
 
-            var metaLbl = new Label($"[{kindTag}]  ·  {lvTag}  ·  {costTag}  ·  {cdTag}");
-            metaLbl.style.fontSize = 11.5f;
-            metaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            metaLbl.style.color = CosmicTheme.Cyan;
-            metaLbl.style.whiteSpace = WhiteSpace.Normal;
-            ApplyReadableTextShadow(metaLbl);
-            titleCol.Add(metaLbl);
+            var chips = new VisualElement { name = "skill_hover_chips", pickingMode = PickingMode.Ignore };
+            chips.style.flexDirection = FlexDirection.Row;
+            chips.style.flexWrap = Wrap.Wrap;
+            chips.style.marginBottom = 10;
+            void AddChip(string text, Color c)
+            {
+                var chip = new Label(text) { pickingMode = PickingMode.Ignore };
+                chip.style.fontSize = 14;
+                chip.style.unityFontStyleAndWeight = FontStyle.Bold;
+                chip.style.color = c;
+                chip.style.backgroundColor = new Color(0.05f, 0.10f, 0.20f, 1f);
+                SetBorderWidth(chip.style, 1.2f);
+                SetBorderColor(chip.style, new Color(c.r, c.g, c.b, 0.75f));
+                SetBorderRadius(chip.style, 6f);
+                CosmicUi.SetPadding(chip, 3, 9);
+                chip.style.marginRight = 6;
+                chip.style.marginBottom = 5;
+                chips.Add(chip);
+            }
+            AddChip($"[{kindTag}]", CosmicTheme.Gold);
+            AddChip(lvTag, CosmicTheme.Hex(0xBFD8FF));
+            AddChip(costTag, CosmicTheme.Cyan);
+            AddChip(cdTag, CosmicTheme.Hex(0xA8F0C0));
+            textCol.Add(chips);
 
-            top.Add(titleCol);
-            _professionSkillHoverModal.Add(top);
-
-            // Divisória luminosa
             var sep = new VisualElement { pickingMode = PickingMode.Ignore };
-            sep.style.height = 1;
+            sep.style.height = 1.5f;
             sep.style.width = Length.Percent(100);
-            sep.style.backgroundColor = new Color(0.92f, 0.78f, 0.42f, 0.40f);
-            sep.style.marginBottom = 8;
-            _professionSkillHoverModal.Add(sep);
+            sep.style.backgroundColor = new Color(0.92f, 0.78f, 0.42f, 0.55f);
+            sep.style.marginBottom = 10;
+            textCol.Add(sep);
 
-            // Descrição completa do que a habilidade faz
             string fullDesc = !string.IsNullOrWhiteSpace(sk.Mechanics)
                 ? sk.Mechanics
                 : (node != null && !string.IsNullOrWhiteSpace(node.DescriptionPt) ? node.DescriptionPt : "Habilidade exclusiva desta profissão arcana.");
-            var descLbl = new Label(fullDesc);
-            descLbl.style.fontSize = 13;
+            var descLbl = new Label(fullDesc) { name = "skill_hover_desc" };
+            descLbl.style.fontSize = 16;
+            descLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             descLbl.style.color = CosmicTheme.Hex(0xEDF4FF);
             descLbl.style.whiteSpace = WhiteSpace.Normal;
             ApplyReadableTextShadow(descLbl);
-            _professionSkillHoverModal.Add(descLbl);
+            textCol.Add(descLbl);
 
             if (node != null && (node.RangeMax > 0 || node.Element != ElementType.Physical))
             {
@@ -1812,14 +1826,57 @@ namespace PlanetDiscover.Presentation.UI
                 if (node.BasePowerMultiplier > 0.01f) extra += (extra.Length > 0 ? "  ·  " : "") + $"Multiplicador base: ×{node.BasePowerMultiplier:0.00}";
                 if (!string.IsNullOrEmpty(extra))
                 {
-                    var extraLbl = new Label(extra);
-                    extraLbl.style.fontSize = 11.5f;
-                    extraLbl.style.color = CosmicTheme.Hex(0xB8CBE3);
-                    extraLbl.style.marginTop = 6;
+                    var extraLbl = new Label(extra) { name = "skill_hover_extra" };
+                    extraLbl.style.fontSize = 14;
+                    extraLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    extraLbl.style.color = CosmicTheme.Hex(0xC9DAF0);
+                    extraLbl.style.whiteSpace = WhiteSpace.Normal;
+                    extraLbl.style.marginTop = 10;
                     ApplyReadableTextShadow(extraLbl);
-                    _professionSkillHoverModal.Add(extraLbl);
+                    textCol.Add(extraLbl);
                 }
             }
+            _professionSkillHoverModal.Add(textCol);
+
+            // ── COLUNA DIREITA: ARTE GRANDE valorizada (moldura dourada + halo da cor do pilar) ──
+            var artCol = new VisualElement { name = "skill_hover_art_col", pickingMode = PickingMode.Ignore };
+            artCol.style.width = art + 28f;
+            artCol.style.flexShrink = 0;
+            artCol.style.justifyContent = Justify.Center;
+            artCol.style.alignItems = Align.Center;
+
+            var halo = new VisualElement { pickingMode = PickingMode.Ignore };
+            halo.style.position = Position.Absolute;
+            halo.style.left = 0; halo.style.right = 0; halo.style.top = 0; halo.style.bottom = 0;
+            Color haloCol = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 1f);
+            halo.generateVisualContent += ctx => PaintAaaShowcaseSocket(ctx.painter2D, BorderBoxOf(halo), haloCol);
+            artCol.Add(halo);
+
+            var artFrame = new VisualElement { name = "skill_hover_art", pickingMode = PickingMode.Ignore };
+            artFrame.style.width = art;
+            artFrame.style.height = art;
+            artFrame.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 1f);
+            SetBorderWidth(artFrame.style, 3f);
+            SetBorderColor(artFrame.style, accent);
+            SetBorderRadius(artFrame.style, 14f);
+            artFrame.style.overflow = Overflow.Hidden;
+            if (iconTex != null)
+            {
+                artFrame.style.backgroundImage = new StyleBackground(iconTex);
+                artFrame.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            }
+            else
+            {
+                var fb = new Label(sk.Name.Length >= 2 ? sk.Name.Substring(0, 2).ToUpperInvariant() : "★");
+                fb.style.flexGrow = 1;
+                fb.style.unityTextAlign = TextAnchor.MiddleCenter;
+                fb.style.fontSize = art * 0.34f;
+                fb.style.unityFontStyleAndWeight = FontStyle.Bold;
+                fb.style.color = pillarCol;
+                artFrame.Add(fb);
+            }
+            artCol.Add(artFrame);
+            _professionSkillHoverModal.Add(artCol);
 
             _professionSkillHoverModal.style.display = DisplayStyle.Flex;
             RuntimeEnglishTextTranslator.ApplyToVisualTree(_professionSkillHoverModal, GameSettingsManager.CurrentLanguage);
@@ -2155,7 +2212,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             float cx = r.width * 0.5f;
             float cy = r.height * 0.5f;
-            p.fillColor = new Color(0.04f, 0.06f, 0.12f, 0.88f);
+            p.fillColor = new Color(0.04f, 0.06f, 0.12f, 1f);
             p.BeginPath();
             p.Arc(new Vector2(cx, cy), r.width * 0.48f, 0f, 360f);
             p.ClosePath();

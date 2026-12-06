@@ -12,7 +12,7 @@ namespace PlanetDiscover.Core
     ///   2) Regras parametrizadas (Regex) para strings dinâmicas interpoladas (HP, Mana, Soberanos, Dia, Nível, Distância, Cooldowns, Prompts [F]);
     ///   3) Glossário frase-a-frase e palavra-a-palavra (preservando tags rich-text &lt;color&gt;, números, atalhos e nomes próprios).
     /// </summary>
-    public static class EnglishTextCatalog
+    public static partial class EnglishTextCatalog
     {
         private const int MaxCacheEntries = 4096;
         private static readonly Dictionary<string, string> Cache = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -365,6 +365,10 @@ namespace PlanetDiscover.Core
             ["Baía da Oficina Vazia (Cidade do Korr não foi salva)"] = "Empty Workshop Bay (Koor City was not saved)",
             ["A oficina está vazia — O Anão permaneceu na Cidade do Korr."] = "The workshop is empty — The Dwarf stayed behind in Koor City.",
             ["Sem o resgate da Cidade do Korr no Capítulo I, o Anão não embarcou na Nave-Mãe."] = "Without rescuing Koor City in Chapter I, The Dwarf did not board the Mothership.",
+            ["GEMAS E RUNAS DO HERÓI"] = "HERO GEMS & RUNES",
+            ["Nenhuma gema na bolsa"] = "No gems in your bag",
+            ["Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos."] = "Gems and runes drop from monsters, chests and quests. Combine 2 identical gems into 1 here and socket them into your equipment.",
+            ["Use ← VOLTAR AOS 11 ESPAÇOS para trocar equipamentos."] = "Use ← BACK TO 11 SLOTS to swap equipment.",
             ["Quarto do Capitão"] = "Captain's Quarters",
             ["Quarto do Capitão (Descansar 100% HP/MP)"] = "Captain's Quarters (Rest 100% HP/MP)",
             ["Cabines da Tripulação"] = "Crew Cabins",
@@ -637,7 +641,8 @@ namespace PlanetDiscover.Core
             ["Regen. de Mana"] = "Mana Regen",
             ["Peso Máximo"] = "Max Weight",
             ["ATRIBUTOS"] = "ATTRIBUTES",
-            ["↺ REFAZER"] = "↺ UNDO DRAFT",
+            ["↺ REFAZER"] = "↺ REDO",
+            ["Presságio"] = "Omen",
             ["✓ SALVO"] = "✓ SAVED",
             ["Distribua pontos com [+1] acima e clique em SALVAR para confirmar."] = "Spend points with [+1] above and click SAVE to confirm.",
             ["🔒 Pontos já salvos são permanentes — só a Poção do Esquecimento redistribui."] = "🔒 Saved points are permanent — only a Potion of Oblivion can respec.",
@@ -1557,6 +1562,39 @@ namespace PlanetDiscover.Core
         private static readonly (string Pt, string En)[] PhraseGlossary =
         {
             // Expressões compostas de atributos, skills, profissões e UI (SEMPRE antes de palavras soltas!)
+            // Nomes de equipamento (ex.: "Colar de Impacto de Escudo [T2 · Raro]" -> "Necklace of Shield Impact [T2 · Rare]")
+            ("Impacto de Escudo", "Shield Impact"),
+            ("Ruptura de Couraça", "Armor Rupture"),
+            ("Colar de", "Necklace of"),
+            ("Conjunto do Explorador Estelar", "Stellar Explorer Set"),
+            ("Conjunto de Titânio", "Titanium Set"),
+            ("Conjunto do", "Set of the"),
+            ("Conjunto da", "Set of the"),
+            ("Conjunto das", "Set of the"),
+            ("Conjunto de", "Set of"),
+            ("Titânio", "Titanium"),
+            ("Anel de", "Ring of"),
+            ("Acessório", "Accessory"),
+            // Linhas do painel de equipamento (composição "Título — Nome" não casa com o exato; traduz cada termo)
+            ("Arma Principal", "Main Weapon"),
+            ("Escudo / Secundária", "Shield / Off-Hand"),
+            ("Cocar / Capacete", "Headdress / Helmet"),
+            ("Luvas / Manoplas", "Gloves / Gauntlets"),
+            ("Pernas / Calça", "Legs / Greaves"),
+            ("Botas / Pés", "Boots / Feet"),
+            ("Mão Direita", "Right Hand"),
+            ("Mão Esquerda", "Left Hand"),
+            ("Peitoral", "Chest"),
+            ("Cabeça", "Head"),
+            ("na mochila", "in bag"),
+            ("Cristal Aether", "Aether Crystal"),
+            ("HP Máx", "Max HP"),
+            ("MP Máx", "Max MP"),
+            ("VEL.ATQ", "ATK SPD"),
+            ("DEF.M", "M.DEF"),
+            ("ATQ", "ATK"),
+            ("VEL", "SPD"),
+            ("Colar", "Necklace"),
             ("Dano Físico", "Physical Damage"),
             ("Dano Mágico", "Magic Damage"),
             ("Defesa Física", "Physical Defense"),
@@ -1978,10 +2016,18 @@ namespace PlanetDiscover.Core
 
             if (Exact.TryGetValue(line, out string exactLine))
                 return exactLine;
+            if (TryTranslateCatalogName(line, out string catalogLine))
+                return catalogLine;
+            if (TryTranslateItemFlavor(line, out string flavorLine))
+                return flavorLine;
 
             string trimmed = line.Trim();
             if (trimmed.Length != line.Length && Exact.TryGetValue(trimmed, out string exactTrim))
                 return line.Replace(trimmed, exactTrim);
+            if (trimmed.Length != line.Length && TryTranslateCatalogName(trimmed, out string catalogTrim))
+                return line.Replace(trimmed, catalogTrim);
+            if (trimmed.Length != line.Length && TryTranslateItemFlavor(trimmed, out string flavorTrim))
+                return line.Replace(trimmed, flavorTrim);
 
             // Se a linha já parece 100% numérica/código/chave curta sem letras PT, pula rápido
             if (!LooksPotentiallyPortuguese(line))
@@ -2010,6 +2056,8 @@ namespace PlanetDiscover.Core
                 }
             }
 
+            // Nomes de item inteiros (antes do glossário, para não quebrar "Traje Orbital de Titânio" em "Suit …")
+            work = ApplyItemExact(work);
             // Se ainda restam termos PT após as regras parametrizadas, aplica o glossário preservando caixa
             work = ApplyGlossary(work);
 
