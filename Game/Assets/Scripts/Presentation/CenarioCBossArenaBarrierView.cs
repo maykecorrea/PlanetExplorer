@@ -27,6 +27,8 @@ namespace PlanetDiscover.Presentation
             public BoxCollider Collider;
             public Light Light;
             public Material Mat;
+            public Renderer Floor;
+            public Material FloorMat;
         }
 
         WalkGridNavGraph _nav;
@@ -100,24 +102,48 @@ namespace PlanetDiscover.Presentation
             seg.Collider = colGo.AddComponent<BoxCollider>();
             seg.Collider.size = new Vector3(ColliderThickness, FieldHeight, depth);
 
-            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            // Visual: um quad fino (uma camada aditiva, sem quina de caixa); as bordas suaves são feitas no shader.
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Quad);
             wall.name = "CosmicForceFieldWall";
             wall.transform.SetParent(seg.Root.transform, false);
             wall.transform.localPosition = new Vector3(0f, FieldHeight * 0.5f, 0f);
-            wall.transform.localScale = new Vector3(0.08f, FieldHeight, depth);
+            wall.transform.localRotation = Quaternion.Euler(0f, 90f, 0f); // normal em X: a trama corre em Z
+            wall.transform.localScale = new Vector3(depth + 0.6f, FieldHeight, 1f);
             var prim = wall.GetComponent<Collider>();
             if (prim != null) Kill(prim);
             seg.Wall = wall.GetComponent<Renderer>();
             seg.Wall.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             seg.Wall.receiveShadows = false;
 
+            // Anel/linha de brilho no chão, na base da barreira
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            floor.name = "CosmicForceFieldFloorRing";
+            floor.transform.SetParent(seg.Root.transform, false);
+            floor.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            floor.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            floor.transform.localScale = new Vector3(3.4f, depth + 1.0f, 1f);
+            var fprim = floor.GetComponent<Collider>();
+            if (fprim != null) Kill(fprim);
+            seg.Floor = floor.GetComponent<Renderer>();
+            seg.Floor.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            seg.Floor.receiveShadows = false;
+
             Shader sh = Shader.Find(ShaderName);
             if (sh != null)
             {
                 seg.Mat = new Material(sh) { name = "BossForceField_Runtime" };
-                seg.Mat.SetFloat("_Height", FieldHeight);
-                seg.Mat.SetFloat("_BaseY", groundY);
+                seg.FloorMat = new Material(sh) { name = "BossForceFieldFloor_Runtime" };
+                foreach (var m in new[] { seg.Mat, seg.FloorMat })
+                {
+                    m.SetFloat("_Height", FieldHeight);
+                    m.SetFloat("_BaseY", groundY);
+                    m.SetFloat("_PlaneX", cx);
+                    m.SetFloat("_CenterZ", cz);
+                    m.SetFloat("_HalfWidth", depth * 0.5f);
+                }
+                seg.FloorMat.SetFloat("_Mode", 1f);
                 seg.Wall.sharedMaterial = seg.Mat;
+                seg.Floor.sharedMaterial = seg.FloorMat;
             }
             else
             {
@@ -126,11 +152,13 @@ namespace PlanetDiscover.Presentation
                 if (fb != null)
                 {
                     seg.Mat = new Material(fb);
-                    var tint = new Color(0.55f, 0.22f, 1.0f, 0.45f);
+                    var tint = new Color(0.55f, 0.22f, 1.0f, 0.30f);
                     if (seg.Mat.HasProperty("_BaseColor")) seg.Mat.SetColor("_BaseColor", tint);
                     if (seg.Mat.HasProperty("_Color")) seg.Mat.SetColor("_Color", tint);
                     seg.Wall.sharedMaterial = seg.Mat;
                 }
+                if (seg.Floor != null) UnityEngine.Object.DestroyImmediate(seg.Floor.gameObject);
+                seg.Floor = null;
             }
 
             var lightGo = new GameObject("ForceFieldLight");
@@ -166,9 +194,12 @@ namespace PlanetDiscover.Presentation
         {
             ForEachSegment(sg =>
             {
-                if (sg.Mat == null) return;
-                if (sg.Mat.HasProperty(FadeId)) sg.Mat.SetFloat(FadeId, fade);
-                if (sg.Mat.HasProperty(DissolveId)) sg.Mat.SetFloat(DissolveId, dissolve);
+                foreach (var m in new[] { sg.Mat, sg.FloorMat })
+                {
+                    if (m == null) continue;
+                    if (m.HasProperty(FadeId)) m.SetFloat(FadeId, fade);
+                    if (m.HasProperty(DissolveId)) m.SetFloat(DissolveId, dissolve);
+                }
             });
         }
 
@@ -243,7 +274,7 @@ namespace PlanetDiscover.Presentation
 
         void OnDestroy()
         {
-            foreach (var sg in _segments) if (sg.Mat != null) Kill(sg.Mat);
+            foreach (var sg in _segments) { if (sg.Mat != null) Kill(sg.Mat); if (sg.FloorMat != null) Kill(sg.FloorMat); }
         }
 
         static void Kill(Object o)

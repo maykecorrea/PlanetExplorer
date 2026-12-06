@@ -146,7 +146,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.NotNull(sh, "shader do campo de força precisa estar em Resources/Shaders (entra no build)");
             Assert.IsTrue(sh.isSupported);
             Assert.AreEqual(0, ShaderUtil.GetShaderMessageCount(sh), "shader sem erros nem avisos");
-            foreach (var prop in new[] { "_CoreColor", "_EdgeColor", "_Fade", "_Dissolve", "_Height", "_BaseY", "_HexScale", "_Intensity" })
+            foreach (var prop in new[] { "_CoreColor", "_EdgeColor", "_Fade", "_Dissolve", "_Height", "_BaseY", "_HexScale", "_Intensity", "_PlaneX", "_CenterZ", "_HalfWidth", "_Mode" })
                 Assert.GreaterOrEqual(sh.FindPropertyIndex(prop), 0, prop);
         }
 
