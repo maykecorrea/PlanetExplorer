@@ -1397,7 +1397,7 @@ namespace PlanetDiscover.Presentation
             _mixer = AnimationMixerPlayable.Create(_graph, MixerSlotCount);
 
             var output = AnimationPlayableOutput.Create(_graph, "HeroAnimOut", _animator);
-            output.SetSourcePlayable(_mixer);
+            output.SetSourcePlayable(BuildDirectionalRoot());
             _graph.Play();
             _graphInitialized = true;
         }
@@ -1798,6 +1798,19 @@ namespace PlanetDiscover.Presentation
                     next = SelectGaitBySpeed(speed, false); // andar / trote / corrida / sprint pela passada medida
             }
 
+            // Fora do eixo e na faixa do andar: blend direcional 2D (F/B/L/R na mesma fase, passada casada)
+            if (speed >= 0.22f)
+            {
+                Quaternion fr = Quaternion.Euler(0f, facingYawDeg, 0f);
+                Vector3 f3 = fr * Vector3.forward, r3 = fr * Vector3.right;
+                Vector2 local = new Vector2(Vector3.Dot(r3, flatVel), Vector3.Dot(f3, flatVel)) / speed;
+                if (Vector2.Angle(local, Vector2.up) > DirectionalBlendMinAngleDeg && TryEnterDirectionalBlend(local, speed, dt))
+                {
+                    IsInCombatStance = true;
+                    return;
+                }
+            }
+
             // Ré/lado devagar: andar de ré/de lado com passada medida (a corrida de ré a 0,8x patinava)
             next = PreferMeasuredDirectionalWalk(next, speed);
 
@@ -2055,6 +2068,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private void PlayOnPool(AnimationClip clip, float speed, bool instant, float blendSeconds, float startNormalizedTime)
         {
+            CancelDirectionalBlendForClip(instant ? 0.02f : blendSeconds);
             int nextSlot = -1;
             for (int i = 0; i < MixerSlotCount; i++)
                 if (!_pool[i].IsValid()) { nextSlot = i; break; }
@@ -2129,6 +2143,7 @@ namespace PlanetDiscover.Presentation
         private void UpdateCrossfadeAndLoop(float dt)
         {
             if (!_graphInitialized || !_mixer.IsValid()) return;
+            TickDirectionalBlend(dt);
 
             if (_blendProgress < 1f)
             {

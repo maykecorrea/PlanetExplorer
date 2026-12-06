@@ -23,6 +23,8 @@ namespace PlanetDiscover.Presentation
         public const float TurningIntoMoveDegPerSec = 200f;
         /// <summary>Raio aproximado do pé ao centro ao girar no lugar (fração da altura do quadril).</summary>
         public const float TurnFootRadiusHipFrac = 0.20f;
+        /// <summary>Ângulo mínimo entre velocidade e rosto para usar o blend 2D em vez do andar para frente puro.</summary>
+        public const float DirectionalBlendMinAngleDeg = 12f;
 
         public LocalMoveDirection LastLocalMoveDirection { get; private set; }
         public bool IsTurnStepping { get; private set; }
@@ -69,6 +71,27 @@ namespace PlanetDiscover.Presentation
             bool turning = dir == LocalMoveDirection.Idle && Mathf.Abs(_yawRateDegPerSec) > TurnStepMinDegPerSec;
             IsTurnStepping = turning;
             IsDirectionalReverseFallback = false;
+
+            // Giro parado: a pose parada continua (idle/guarda) e os PÉS ficam presos no chão; HumanoidFootPlanting
+            // dá os passos (um pé de cada vez) quando a torção passa do limite — nada de clip de lado deslizando.
+            if (turning)
+            {
+                if (IsCyclicGaitState(CurrentState)) SetExplorationLocomotion(0f, false, groundY, stepDt, 0f);
+                return;
+            }
+
+            // Fora do eixo da frente e na faixa do andar: blend direcional 2D (F/B/L/R misturados na mesma fase)
+            if (speed > 0.22f && _actionOverrideTimer <= 0f)
+            {
+                Vector3 fwd = new Vector3(facingForward.x, 0f, facingForward.z).normalized;
+                Vector2 local = new Vector2(vx * fwd.z - vz * fwd.x, vx * fwd.x + vz * fwd.z) / speed;
+                bool offAxis = Vector2.Angle(local, Vector2.up) > DirectionalBlendMinAngleDeg;
+                if (offAxis && Mathf.Abs(_yawRateDegPerSec) <= TurningIntoMoveDegPerSec && TryEnterDirectionalBlend(local, speed, stepDt))
+                {
+                    if (IsInCombatStance) IsInCombatStance = false;
+                    return;
+                }
+            }
 
             if (!turning && (dir == LocalMoveDirection.Idle || dir == LocalMoveDirection.Forward))
             {
