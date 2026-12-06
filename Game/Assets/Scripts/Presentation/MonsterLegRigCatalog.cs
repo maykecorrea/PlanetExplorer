@@ -102,6 +102,9 @@ namespace PlanetDiscover.Presentation
                 Lower = new[] { "Bone.031", "Bone.054", "Bone.027", "Bone.050", "Bone.035", "Bone.058" },
                 Foot = new[] { "Bone.032", "Bone.055", "Bone.028", "Bone.051", "Bone.036", "Bone.059" },
                 FootFollow = new[] { "Bone.033", "Bone.056", "Bone.029", "Bone.052", "Bone.037", "Bone.060" } },
+            // Eclipse Hollow Knight (round 6): Thigh → Shin, sola na ponta da canela (sem osso de pé)
+            new MonsterLegRigSpec { Key = "EclipseHollowKnight_Armature", Enabled = true, AnkleH = new[] { 0f, 0f }, TipLocal = new[] { new Vector3(0.000338f, 0.004110f, -0.002187f), new Vector3(-0.000338f, 0.004110f, -0.002187f) }, RunCrouchFrac = 0.15f, Pelvis = "Pelvis",
+                Upper = new[] { "Thigh.L", "Thigh.R" }, Lower = new[] { "Shin.L", "Shin.R" }, Foot = new string[2] },
         };
 
         public static MonsterLegRigSpec Find(Transform root)

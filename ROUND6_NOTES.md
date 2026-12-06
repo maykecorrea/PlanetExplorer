@@ -138,3 +138,14 @@ Coxa → tíbia → ponta por pata (FL, FR, ML, MR, BL, BR; grupos FL+MR+BL / FR
 | turn | 1.138/1.896 | 0.002/0.005 | 90 | 0.041 |
 | chase_max | 5.400/5.449 | 0.002/0.015 | 132 | 0.019 |
 
+## Eclipse Hollow Knight — captura e2
+Thigh → Shin, sola na ponta da canela (IKTip, TipLocal medido; sem repeso da sola — o .fbx não tem Read/Write e a meta já passa: strafe 0,088/0,128 é o pior). Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_eclipse_hollow_knight.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | -/- | 0.023/0.047 | 24 | 0.000 |
+| backstep | -/- | 0.022/0.049 | 15 | 0.024 |
+| strafe | -/- | 0.088/0.128 | 15 | 0.038 |
+| turn | -/- | 0.020/0.067 | 11 | 0.021 |
+| chase_max | -/- | 0.033/0.055 | 24 | 0.000 |
+
