@@ -73,7 +73,11 @@ namespace PlanetDiscover.Presentation
         BlockIdle,
         HitReactLeft,
         HitReactRight,
-        HitReactGut
+        HitReactGut,
+        // Andar direcional com passada medida (ré/lado sem moonwalk; também usados como passos ao virar no lugar)
+        WalkBackward,
+        WalkStrafeLeft,
+        WalkStrafeRight
     }
 
     /// <summary>
@@ -165,6 +169,9 @@ namespace PlanetDiscover.Presentation
             { HeroMotionState.HitReactLeft,           "Pro_Melee_Axe_Pack_standing react large from left" },
             { HeroMotionState.HitReactRight,          "Pro_Melee_Axe_Pack_standing react large from right" },
             { HeroMotionState.HitReactGut,            "Pro_Melee_Axe_Pack_standing react large gut" },
+            { HeroMotionState.WalkBackward,           "Pro_Melee_Axe_Pack_unarmed walk back" },
+            { HeroMotionState.WalkStrafeLeft,         "Pro_Melee_Axe_Pack_standing walk left" },
+            { HeroMotionState.WalkStrafeRight,        "Pro_Melee_Axe_Pack_standing walk right" },
         };
 
         public HeroMotionState CurrentState { get; private set; } = HeroMotionState.IdleOrStop;
@@ -405,6 +412,9 @@ namespace PlanetDiscover.Presentation
             var p = ActiveWeaponPreset;
             OverrideStateClip(HeroMotionState.SoldierIdle, p.CombatIdleClip);
             OverrideStateClip(HeroMotionState.RunBackward, p.RunBackClip);
+            OverrideStateClip(HeroMotionState.WalkBackward, p.WalkBackClip);
+            OverrideStateClip(HeroMotionState.WalkStrafeLeft, p.WalkLeftClip);
+            OverrideStateClip(HeroMotionState.WalkStrafeRight, p.WalkRightClip);
             OverrideStateClip(HeroMotionState.StrafeSide, p.RunLeftClip);
             OverrideStateClip(HeroMotionState.StrafeLeft, p.RunLeftClip);
             OverrideStateClip(HeroMotionState.StrafeRight, p.RunRightClip);
@@ -1397,6 +1407,9 @@ namespace PlanetDiscover.Presentation
                    st == HeroMotionState.StrafeSide ||
                    st == HeroMotionState.StrafeLeft ||
                    st == HeroMotionState.StrafeRight ||
+                   st == HeroMotionState.WalkBackward ||
+                   st == HeroMotionState.WalkStrafeLeft ||
+                   st == HeroMotionState.WalkStrafeRight ||
                    st == HeroMotionState.CrouchIdle ||
                    st == HeroMotionState.CrouchWalk ||
                    st == HeroMotionState.CrouchBlock ||
@@ -1854,7 +1867,8 @@ namespace PlanetDiscover.Presentation
         {
             return st == HeroMotionState.HeroWalk1 || st == HeroMotionState.RunForward || st == HeroMotionState.SprintForward ||
                    st == HeroMotionState.RunBackward || st == HeroMotionState.StrafeSide || st == HeroMotionState.StrafeLeft ||
-                   st == HeroMotionState.StrafeRight || st == HeroMotionState.CrouchWalk || st == HeroMotionState.MutantWalk;
+                   st == HeroMotionState.StrafeRight || st == HeroMotionState.CrouchWalk || st == HeroMotionState.MutantWalk ||
+                   st == HeroMotionState.WalkBackward || st == HeroMotionState.WalkStrafeLeft || st == HeroMotionState.WalkStrafeRight;
         }
 
         /// <summary>

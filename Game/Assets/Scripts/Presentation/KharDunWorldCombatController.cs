@@ -1673,8 +1673,24 @@ namespace PlanetDiscover.Presentation
         private static void DriveEnemyAnim(WorldEnemy e, Vector3 vel, float dt)
         {
             if (e.Anim == null) return;
-            if (TryDriveCombatIdle(e, vel)) return; // atento/engajado e parado: guarda (CombatIdle), não o idle de passeio
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(e.Anim, vel, e.GroundY, dt, false, 6f);
+            // Parado mas girando rápido para o alvo: passos no lugar (não pião na pose de guarda)
+            bool stationary = new Vector2(vel.x, vel.z).magnitude < LocomotionGaitRules.IdleSpeed;
+            if (stationary && !e.Anim.IsTimedActionActive)
+            {
+                e.Anim.TrackFacingOnly(e.T.forward, dt);
+                if (Mathf.Abs(e.Anim.YawRateDegPerSec) > HeroAnimationController.TurnStepMinDegPerSec)
+                {
+                    e.CombatIdleOn = false;
+                    e.Anim.SetDirectionalLocomotion(vel, e.T.forward, e.GroundY, dt, 6f, false, yawAlreadyTracked: true);
+                    return;
+                }
+                if (TryDriveCombatIdle(e, vel)) return; // atento/engajado e parado: guarda (CombatIdle), não o idle de passeio
+                e.Anim.SetDirectionalLocomotion(vel, e.T.forward, e.GroundY, dt, 6f, false, yawAlreadyTracked: true);
+                return;
+            }
+            if (TryDriveCombatIdle(e, vel)) return;
+            // rosto = o transform que a IA gira (e.T), não o do controlador (pode ser o pai)
+            e.Anim.SetDirectionalLocomotion(vel, e.T.forward, e.GroundY, dt, 6f);
         }
 
         /// <summary>
