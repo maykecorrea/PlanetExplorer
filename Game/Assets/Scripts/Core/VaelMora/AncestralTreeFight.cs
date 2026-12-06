@@ -79,7 +79,7 @@ namespace PlanetDiscover.Core.VaelMora
         public readonly List<TreeShardField> ShardFields = new List<TreeShardField>();
         public readonly List<TreeWave> Waves = new List<TreeWave>();
         public readonly List<TreeRootTrail> Trails = new List<TreeRootTrail>();
-        public int WaveAxis { get; private set; } // 0 = X, 1 = Z
+        public int WaveAxis { get; private set; } // 0 = X (canais oeste/leste), 1 = Z
         public int AliveSoldiers { get { int n = 0; foreach (var s in Soldiers) if (s.Alive) n++; return n; } }
         public bool SoldierDefenseActive => AliveSoldiers > 0;
 
@@ -211,7 +211,7 @@ namespace PlanetDiscover.Core.VaelMora
                 }
                 case TreeSkill.MareRio:
                 {
-                    Waves.Clear(); WaveAxis = _rng.Next(2);
+                    Waves.Clear(); WaveAxis = 0; // canais do rio a oeste/leste da clareira
                     int first = _rng.Next(2) == 0 ? 1 : -1;
                     Waves.Add(new TreeWave { Dir = first, Front = -first * ArenaRadius, Delay = 0.6f });
                     Waves.Add(new TreeWave { Dir = -first, Front = first * ArenaRadius, Delay = 0.6f + WaveSecondDelay });
