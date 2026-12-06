@@ -163,30 +163,31 @@ namespace PlanetDiscover.EditorTools
             x >= 0 && y >= 0 && x < KharDunCenarioCGridData.Width && y < KharDunCenarioCGridData.Height
             && grid.Walkable[x, y] && (grid.IsBossFightCell(x, y) || KharDunCenarioCGridData.IsAnyBossArenaGateTile(x, y));
 
-        /// <summary>Retângulo XZ do colisor do prop (+ raio do herói) contra o chão andável da luta/portões, só na faixa de altura em que o herói bate nele.</summary>
+        /// <summary>
+        /// O herói (cápsula 0,35 m, 0,7..1,9 m acima do piso) encosta num colisor do prop em algum tile andável da luta/portões?
+        /// Mesma consulta física do teste de cena; <paramref name="shift"/> move o prop só durante a medição.
+        /// </summary>
         static bool PropBlocksFightFloor(KharDunCenarioCGridData grid, Transform prop, Vector2 shift)
         {
-            // o que trava o herói são os COLISORES (podem ser maiores que a malha); prop sem colisor nunca trava
+            if (prop.GetComponentInChildren<Collider>(false) == null) return false; // prop sem colisor nunca trava
+            var saved = prop.position;
+            prop.position = saved + new Vector3(shift.x, 0f, shift.y);
             Physics.SyncTransforms();
-            var cs = prop.GetComponentsInChildren<Collider>(false);
-            if (cs.Length == 0) return false;
-            Bounds b = cs[0].bounds;
-            for (int i = 1; i < cs.Length; i++) b.Encapsulate(cs[i].bounds);
-            b.Expand(new Vector3(0.7f, 0f, 0.7f)); // + raio do herói (0,35 m de cada lado)
-            float ts = KharDunCenarioCGridData.TileSizeMeters;
-            float x0 = b.min.x + shift.x + 0.12f, x1 = b.max.x + shift.x - 0.12f, z0 = b.min.z + shift.y + 0.12f, z1 = b.max.z + shift.y - 0.12f;
-            if (x1 <= x0 || z1 <= z0) return false;
-            int gxA = Mathf.Max(0, Mathf.FloorToInt(x0 / ts)), gxB = Mathf.Min(KharDunCenarioCGridData.Width - 1, Mathf.FloorToInt(x1 / ts));
-            int gyA = Mathf.Max(0, (KharDunCenarioCGridData.Height - 1) - Mathf.FloorToInt(z1 / ts));
-            int gyB = Mathf.Min(KharDunCenarioCGridData.Height - 1, (KharDunCenarioCGridData.Height - 1) - Mathf.FloorToInt(z0 / ts));
-            for (int gx = gxA; gx <= gxB; gx++)
-            for (int gy = gyA; gy <= gyB; gy++)
+            bool hit = false;
+            try
             {
-                if (!IsFightOrGateFloor(grid, gx, gy)) continue;
-                float floorY = grid.GetWorldYAt(gx, gy);
-                if (b.min.y < floorY + 2.2f && b.max.y > floorY + 0.1f) return true;
+                if (!KharDunCenarioCGridData.TryWorldToCell(prop.position.x, prop.position.z, out int cx, out int cy)) return false;
+                for (int gx = cx - 5; gx <= cx + 5 && !hit; gx++)
+                for (int gy = cy - 5; gy <= cy + 5 && !hit; gy++)
+                {
+                    if (!IsFightOrGateFloor(grid, gx, gy)) continue;
+                    var p = new Vector3(KharDunCenarioCGridData.GridToWorldX(gx), grid.GetWorldYAt(gx, gy), KharDunCenarioCGridData.GridToWorldZ(gy));
+                    var cols = Physics.OverlapCapsule(p + Vector3.up * 0.7f, p + Vector3.up * 1.9f, 0.35f, ~0, QueryTriggerInteraction.Ignore);
+                    foreach (var c in cols) if (c.transform.IsChildOf(prop)) { hit = true; break; }
+                }
             }
-            return false;
+            finally { prop.position = saved; Physics.SyncTransforms(); }
+            return hit;
         }
 
         /// <summary>true se o prop já está fora do chão da luta ou foi afastado (até 3,2 m) para a rocha.</summary>
