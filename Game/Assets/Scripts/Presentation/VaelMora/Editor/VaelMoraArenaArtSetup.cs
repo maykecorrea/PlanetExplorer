@@ -42,8 +42,9 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 if (!ti.mipmapEnabled) { ti.mipmapEnabled = true; ch = true; }
                 if (!ti.streamingMipmaps) { ti.streamingMipmaps = true; ch = true; }
                 int max = p.Contains("Sky") ? 4096 : 2048; if (ti.maxTextureSize != max) { ti.maxTextureSize = max; ch = true; }
-                var wrap = p.Contains("FloorCircle") ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; if (ti.wrapMode != wrap) { ti.wrapMode = wrap; ch = true; }
+                var wrap = p.Contains("FloorCircle") || p.Contains("FloorMandala") ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; if (ti.wrapMode != wrap) { ti.wrapMode = wrap; ch = true; }
                 if (ti.anisoLevel != 8) { ti.anisoLevel = 8; ch = true; }
+                if (p.EndsWith("T_Arena_FloorMandala.png") && !ti.alphaIsTransparency) { ti.alphaIsTransparency = true; ch = true; }
                 if (ch) ti.SaveAndReimport();
                 tex[Path.GetFileNameWithoutExtension(p)] = AssetDatabase.LoadAssetAtPath<Texture2D>(p);
             }
@@ -82,11 +83,36 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                     lg.SetLODs(new[] { new LOD(0.18f, new[] { r0 }), new LOD(0.01f, new[] { r1 }) });
                     lg.RecalculateBounds();
                 }
+                if (kv.Key == "arena_piso_circulo") AddFloorOverlay(inst, mats["Arena_FloorOverlay"]);
                 PrefabUtility.SaveAsPrefabAsset(inst, PrefabDir + "/" + kv.Value + ".prefab");
                 Object.DestroyImmediate(inst);
             }
             AssetDatabase.SaveAssets();
             Debug.Log("[ArenaArt] prefabs prontos: " + string.Join(", ", PieceSlot.Values));
+        }
+
+        /// <summary>Mandala do Mayke (floor_circle) projetada no piso todo: anel plano r 13–38,5 m logo acima das lajes, UV planar
+        /// (r 812 px da imagem = 37 m). Transparente (só as linhas), emissão endereçável pela paleta do rig.</summary>
+        private static void AddFloorOverlay(GameObject floor, Material mat)
+        {
+            const float r0 = 13.05f, r1 = 38.5f, y = 0.05f, half = 37f * 1024f / 812f; const int seg = 256;
+            var v = new Vector3[seg * 2]; var uv = new Vector2[seg * 2]; var nrm = new Vector3[seg * 2]; var tri = new int[seg * 6];
+            for (int i = 0; i < seg; i++)
+            {
+                float a = i * Mathf.PI * 2f / seg; var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                v[i * 2] = d * r0 + Vector3.up * y; v[i * 2 + 1] = d * r1 + Vector3.up * y;
+                for (int k = 0; k < 2; k++) { var p = v[i * 2 + k]; uv[i * 2 + k] = new Vector2(0.5f + p.x / (2f * half), 0.5f + p.z / (2f * half)); nrm[i * 2 + k] = Vector3.up; }
+                int j = (i + 1) % seg, t = i * 6;
+                tri[t] = i * 2; tri[t + 1] = i * 2 + 1; tri[t + 2] = j * 2; tri[t + 3] = i * 2 + 1; tri[t + 4] = j * 2 + 1; tri[t + 5] = j * 2; // face para cima
+            }
+            string mp = ArtDir + "/Models/ArenaFloorMandalaOverlay.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(mp);
+            if (mesh == null) { mesh = new Mesh(); AssetDatabase.CreateAsset(mesh, mp); }
+            mesh.Clear(); mesh.name = "ArenaFloorMandalaOverlay"; mesh.vertices = v; mesh.normals = nrm; mesh.uv = uv; mesh.triangles = tri;
+            var tg = new Vector4[v.Length]; for (int q = 0; q < tg.Length; q++) tg[q] = new Vector4(1f, 0f, 0f, 1f); mesh.tangents = tg; mesh.RecalculateBounds(); EditorUtility.SetDirty(mesh);
+            var go = new GameObject("ArenaFloorMandalaOverlay"); go.transform.SetParent(floor.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         private static string Base(string n) => Regex.Replace(n.Replace(" (Instance)", ""), @"\.\d+$", "");
@@ -135,18 +161,24 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                     else m.SetColor("_BaseColor", c);
                     if (kind == "crystal")
                     {
-                        Transparent(m); m.SetColor("_BaseColor", new Color(c.r, c.g, c.b, 0.82f)); m.SetFloat("_Smoothness", 0.92f);
-                        Emission(m, (lin * 1.4f + new Color(0.02f, 0.01f, 0.05f)));
+                        Transparent(m); m.SetColor("_BaseColor", new Color(c.r, c.g, c.b, 0.82f)); m.SetFloat("_Smoothness", 0.72f);
+                        var e = lin * 1.4f; if (e.maxColorComponent > 0.55f) e *= 0.55f / e.maxColorComponent; Emission(m, e + new Color(0.02f, 0.01f, 0.05f)); // facetas claras não estouram
                     }
                 });
             }
             // piso/teto/runas a partir das imagens do Mayke
-            d["Hub_FloorStone"] = Mat("Arena_FloorStone", m => { m.SetTexture("_BaseMap", T("FloorStone")); m.SetColor("_BaseColor", new Color(0.62f, 0.64f, 0.74f)); m.SetFloat("_Smoothness", 0.78f); m.SetFloat("_Metallic", 0f); });
+            d["Hub_FloorStone"] = Mat("Arena_FloorStone", m => { m.SetTexture("_BaseMap", T("FloorStone")); m.SetColor("_BaseColor", new Color(0.46f, 0.48f, 0.58f)); m.SetFloat("_Smoothness", 0.5f); m.SetFloat("_Metallic", 0f); });
             d["Hub_FloorCircle"] = Mat("Arena_FloorCircle", m => { m.SetTexture("_BaseMap", T("FloorCircle")); m.SetColor("_BaseColor", Color.white); m.SetFloat("_Smoothness", 0.7f); m.SetFloat("_Metallic", 0.15f); Emission(m, new Color(1.8f, 1.8f, 2.1f), T("FloorCircle_Emit")); });
             d["Hub_Runes"] = Mat("Arena_Runes", m => { m.SetTexture("_BaseMap", T("Runes")); m.SetColor("_BaseColor", Color.white); m.SetFloat("_Smoothness", 0.6f); Emission(m, new Color(2.6f, 2.8f, 3.4f), T("Runes_Emit")); });
             d["Hub_Bronze"] = Mat("Arena_Bronze", m => { m.SetColor("_BaseColor", new Color(0.55f, 0.38f, 0.24f)); m.SetFloat("_Metallic", 0.9f); m.SetFloat("_Smoothness", 0.62f); });
             d["Hub_Stone"] = Mat("Arena_Stone", m => { m.SetTexture("_BaseMap", T("Stone")); m.SetColor("_BaseColor", new Color(0.42f, 0.44f, 0.52f)); m.SetFloat("_Smoothness", 0.35f); });
             d["Hub_Sky"] = Mat("Arena_Sky", m => { m.SetTexture("_BaseMap", T("Sky")); m.SetColor("_BaseColor", new Color(1.15f, 1.15f, 1.2f)); }, Shader.Find("Universal Render Pipeline/Unlit"));
+            d["Arena_FloorOverlay"] = Mat("Arena_FloorOverlay", m =>
+            {
+                Transparent(m); m.SetTexture("_BaseMap", T("FloorMandala")); m.SetColor("_BaseColor", Color.white);
+                m.SetColor("_BaseColor", new Color(0.72f, 0.72f, 0.8f, 1f)); m.SetFloat("_Smoothness", 0.3f); m.SetFloat("_Metallic", 0.1f); m.SetFloat("_EnvironmentReflections", 0f); m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF"); m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 20;
+                Emission(m, new Color(0.95f, 0.9f, 1.2f), T("FloorMandala_Emit"));
+            });
             d["Arena_GodRay"] = Mat("Arena_GodRay", m =>
             {
                 m.SetTexture("_BaseMap", T("RayGradient")); m.SetColor("_BaseColor", new Color(0.3f, 0.33f, 0.48f, 1f));
@@ -236,6 +268,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Shot("a6_paleta_violeta", c + new Vector3(0f, 18f, -30f), c + new Vector3(0, 2f, 0), 72f);
             if (rig != null) rig.SetPalette(VaelArenaPalette.Azul);
             Shot("a7_vestibulo_entrada", c + new Vector3(0f, 3.5f, -54f), c + new Vector3(0f, 4f, -30f), 65f);
+            if (rig != null) rig.SetAllNichesLit(1f);
             ctrl.DebugSealArena(true);
             Shot("a8_entrada_selada", c + new Vector3(0f, 3f, -26f), c + new Vector3(0f, 4f, -42f), 62f);
             ctrl.DebugSealArena(false);

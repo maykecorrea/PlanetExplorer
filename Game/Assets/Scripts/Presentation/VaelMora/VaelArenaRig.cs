@@ -13,6 +13,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public int Index; public float AngleDeg;
         public Transform Root, Crystal, BeamOrigin;
         public Renderer[] CrystalRenderers;
+        public Light Glow; public float GlowBase; // luz do cristal no nicho (rim/bounce no entalhe); segue SetNicheLit
     }
 
     /// <summary>
@@ -30,7 +31,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public Renderer[] Rings = new Renderer[0];       // ArenaRing_0..7
         public float[] RingRadii = new float[0];
-        public Renderer Mandala, FloorStone, GodRays;
+        public Renderer Mandala, FloorStone, FloorOverlay, GodRays;
         public Transform Sky;
         public Light ZenithLight;
         public readonly List<VaelArenaNiche> Niches = new List<VaelArenaNiche>();
@@ -75,6 +76,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             foreach (var r in Rings) if (r != null) yield return r;
             if (Mandala != null) yield return Mandala;
             if (FloorStone != null) yield return FloorStone;
+            if (FloorOverlay != null) yield return FloorOverlay;
         }
 
         private static int GlowSlot(Renderer r)
@@ -117,6 +119,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_mpb == null) Init();
             if (i < 0 || i >= Niches.Count) return;
             var col = (hdr ?? new Color(0.75f, 0.7f, 1.9f)) * k;
+            var gl = Niches[i].Glow;
+            if (gl != null) { gl.intensity = Niches[i].GlowBase * Mathf.Min(k, 3f); gl.enabled = k > 0.01f; if (hdr.HasValue) gl.color = new Color(hdr.Value.r, hdr.Value.g, hdr.Value.b).gamma; }
             foreach (var r in Niches[i].CrystalRenderers)
             {
                 if (r == null) continue;

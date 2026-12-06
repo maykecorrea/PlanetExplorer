@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (ArenaSealed && World.ArenaBarrier != null) // pulso da barreira
             {
                 var mr = World.ArenaBarrier.GetComponent<MeshRenderer>();
-                if (mr != null) { _barrierMpb ??= new MaterialPropertyBlock(); float k = 0.75f + 0.25f * Mathf.Sin(Time.time * 3.1f); _barrierMpb.SetColor("_EmissionColor", new Color(1.1f, 0.8f, 2.6f) * k); mr.SetPropertyBlock(_barrierMpb); }
+                if (mr != null) { _barrierMpb ??= new MaterialPropertyBlock(); float k = 0.75f + 0.25f * Mathf.Sin(Time.time * 3.1f); _barrierMpb.SetColor("_EmissionColor", new Color(0.2f, 0.14f, 0.5f) * k); /* sem estourar o tonemap */ mr.SetPropertyBlock(_barrierMpb); }
             }
             f.Tick(dt, _arenaEvents);
             foreach (var e in _arenaEvents)

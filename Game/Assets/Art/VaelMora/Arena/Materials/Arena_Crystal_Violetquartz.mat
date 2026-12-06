@@ -111,7 +111,7 @@ Material:
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
-    - _Smoothness: 0.92
+    - _Smoothness: 0.72
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 1
@@ -123,7 +123,7 @@ Material:
     m_Colors:
     - _BaseColor: {r: 0.51997733, g: 0.36999243, b: 0.740014, a: 0.82}
     - _Color: {r: 0.51997733, g: 0.3699924, b: 0.740014, a: 0.82}
-    - _EmissionColor: {r: 0.3462, g: 0.16792001, b: 0.75993997, a: 2.4}
+    - _EmissionColor: {r: 0.27271152, g: 0.13234274, b: 0.6, a: 2.0845988}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

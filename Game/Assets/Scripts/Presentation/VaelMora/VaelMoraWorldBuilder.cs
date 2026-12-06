@@ -787,6 +787,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 rig.Rings = rings.ToArray(); rig.RingRadii = ArenaRingRadii;
                 var md = floor.transform.Find("ArenaMandala"); if (md != null) { rig.Mandala = md.GetComponent<Renderer>(); md.name = "Arena_Mandala"; }
                 var fs = floor.transform.Find("ArenaFloorStone"); if (fs != null) rig.FloorStone = fs.GetComponent<Renderer>();
+                var fo = floor.transform.Find("ArenaFloorMandalaOverlay"); if (fo != null) { rig.FloorOverlay = fo.GetComponent<Renderer>(); fo.name = "Arena_FloorMandalaOverlay"; }
             }
             var baseFloor = Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaWallRadius * 2f + 6f, 0.5f, ArenaWallRadius * 2f + 6f), Stone, true);
             FlatCyl(baseFloor); baseFloor.GetComponent<MeshRenderer>().enabled = false; // colisor base sob as juntas das lajes
@@ -807,7 +808,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var cr = ArenaPiece("arena_cristal", root, outward * (ArenaWallRadius - ArenaPedestalFront) + Vector3.up * ArenaPedestalTop, deg * 7.3f, "Arena_NicheCrystal_" + i);
                 if (cr == null) continue;
                 var beam = new GameObject("BeamOrigin").transform; beam.SetParent(cr.transform, false); beam.position = cr.transform.position + Vector3.up * 2.6f;
-                rig.Niches.Add(new VaelArenaNiche { Index = rig.Niches.Count, AngleDeg = deg, Root = bay.transform, Crystal = cr.transform, BeamOrigin = beam, CrystalRenderers = cr.GetComponentsInChildren<Renderer>(true) });
+                // luz do cristal: rebate lilás no interior do nicho e realça o entalhe do arco (sem sombra; Forward+)
+                var inward = (root.position - cr.transform.position); inward.y = 0f; inward.Normalize();
+                var glow = ArenaLight(root, "Arena_NicheGlow_" + i, LightType.Point, root.InverseTransformPoint(cr.transform.position + Vector3.up * 3.4f + inward * 2.2f), Vector3.zero, new Color(0.66f, 0.56f, 1f), 3f, 8.5f);
+                glow.transform.SetParent(cr.transform, true);
+                rig.Niches.Add(new VaelArenaNiche { Index = rig.Niches.Count, AngleDeg = deg, Root = bay.transform, Crystal = cr.transform, BeamOrigin = beam, CrystalRenderers = cr.GetComponentsInChildren<Renderer>(true), Glow = glow, GlowBase = glow.intensity });
             }
             // vestíbulo (fora da câmara, céu aberto): piso com o círculo de retorno, 2 nichos de cada lado e o de fundo
             var vest = new GameObject("Arena_Vestibule").transform; vest.SetParent(root, false);
@@ -824,7 +829,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // barreira da entrada (selada durante a luta; o checkpoint fica no vestíbulo, nunca na câmara)
             var portal = new GameObject("Arena_Portal").transform; portal.SetParent(root, false); portal.localPosition = ArenaGateLocal;
             var barrier = Prim(PrimitiveType.Cube, "Arena_Barrier", portal, new Vector3(0f, 4.4f, 0f), new Vector3(4.4f, 8.8f, 0.4f),
-                Transparent("arena_barrier", new Color(0.55f, 0.45f, 1f, 0.42f), new Color(1.1f, 0.8f, 2.6f)), true);
+                Transparent("arena_barrier", new Color(0.5f, 0.42f, 0.95f, 0.24f), new Color(0.2f, 0.14f, 0.5f)), true);
             barrier.SetActive(false); w.ArenaBarrier = barrier.transform;
             var cp = new GameObject("Arena_Checkpoint").transform; cp.SetParent(root, false); cp.localPosition = ArenaCheckpointLocal; w.ArenaCheckpoint = cp;
             // pilares de cobertura (pedestal torneado + cristal do Mayke)
@@ -846,6 +851,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 float t0 = i / 8f * Mathf.PI * 2f;
                 ArenaLight(root, "Arena_RingLight_" + i, LightType.Point, new Vector3(Mathf.Sin(t0) * 31f, 8f, Mathf.Cos(t0) * 31f), Vector3.zero, new Color(0.62f, 0.55f, 1f), 14f, 22f);
+            }
+            // luz cósmica rasante na muralha (12 spots altos, de dentro para fora e para baixo): lê o entalhe dos arcos e pilastras
+            for (int i = 0; i < 12; i++)
+            {
+                float t0 = (i + 0.5f) * Mathf.PI * 2f / 12f; var d = new Vector3(Mathf.Sin(t0), 0f, Mathf.Cos(t0));
+                ArenaLight(root, "Arena_WallGrazer_" + i, LightType.Spot, d * 31f + Vector3.up * 24f, d * ArenaWallRadius + Vector3.up * 3f,
+                    i % 2 == 0 ? new Color(0.55f, 0.62f, 1f) : new Color(0.7f, 0.55f, 1f), 210f, 42f, 62f);
             }
             rig.Init();
             w.PlaceholderLog.Add("arena_boss_final: ARTE FINAL (nicho/cristal do Mayke, floor_circle, sky_ceiling)");
