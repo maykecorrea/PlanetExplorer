@@ -187,7 +187,8 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                     half3 art = 0;
                     float artA = 0;
                     float fo = lerp(0.55, 1.0, filled);
-                    // 1b+1c dedicados: 4 camadas limpas. A 09 fica só como fundo rúnico bem sutil.
+                    // 1b+1c dedicados: linhas finas, pedra visível entre elas. Sem 09 (ela pintava o disco).
+                    // Orçamento: anel nítido 100%, anel suave 35%, selo médio 40%, selo central 80%.
                     // Escalas: anel nítido na borda 7,5 m; anel soft ~0,82R; selo médio ~0,55R; núcleo menor no centro.
                     if (_UseOuterTex > 0.5 && _UseSoftRing > 0.5 && _UseSigilTex > 0.5 && _UseSigilMid > 0.5)
                     {
@@ -204,21 +205,13 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                         float gS = saturate((prog - 0.16) / 0.24);
                         float gM = saturate((prog - 0.38) / 0.28);
                         float gC = saturate((prog - 0.60) / 0.32);
-                        // selo central pulsa com a bola no hold
-                        float pulseC = 1.0 + hold * (0.28 + 0.32 * (0.5 + 0.5 * sin(t * 11.0)));
-                        float wO = CLuma(o4.rgb) * o4.a * gO * fo * 1.05;
-                        float wS = CLuma(s4.rgb) * s4.a * gS * fo * 0.55;
-                        float wM = CLuma(m4.rgb) * m4.a * gM * fo * 0.48;
-                        float wC = CLuma(c4.rgb) * c4.a * gC * fo * 0.95 * pulseC;
+                        // selo central pulsa com a bola no hold (não levanta o disco inteiro)
+                        float pulseC = 1.0 + hold * (0.22 + 0.26 * (0.5 + 0.5 * sin(t * 11.0)));
+                        float wO = CLuma(o4.rgb) * o4.a * gO * fo * 1.00;
+                        float wS = CLuma(s4.rgb) * s4.a * gS * fo * 0.35;
+                        float wM = CLuma(m4.rgb) * m4.a * gM * fo * 0.40;
+                        float wC = CLuma(c4.rgb) * c4.a * gC * fo * 0.80 * pulseC;
                         art = o4.rgb * wO + s4.rgb * wS + m4.rgb * wM + c4.rgb * wC;
-                        if (_UseRuneTex > 0.5)
-                        {
-                            float2 uvB = Rot(p * 0.5, t * 0.03) + 0.5;
-                            half4 b4 = SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvB, 0);
-                            float wB = CLuma(b4.rgb) * b4.a * fo * 0.08 * saturate(prog / 0.35);
-                            art += b4.rgb * wB;
-                            artA += wB;
-                        }
                         artA += saturate(wO + wS + wM + wC);
                     }
                     else
@@ -244,12 +237,26 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                         art = (half3)(o4.rgb * wo * 1.15 + m4.rgb * wm * 1.05 + i4.rgb * wi * 1.20);
                         artA = saturate(wo + wm + wi);
                     }
-                    art *= (half3)_ColorA.rgb * 0.45 + (half3)_ColorB.rgb * 0.30 + 0.20;
-                    col = (half3)_ColorB.rgb * fillE * 0.45
-                        + art
-                        + (half3)_ColorA.rgb * (frontLine * 0.85)
-                        + (half3)_ColorB.rgb * rimI * 0.40 + (half3)_ColorA.rgb * rimI * 0.18;
-                    col *= (1.0h + (half)hold * 0.18h);
+                    bool dedicated = (_UseOuterTex > 0.5 && _UseSoftRing > 0.5 && _UseSigilTex > 0.5 && _UseSigilMid > 0.5);
+                    if (dedicated)
+                    {
+                        // sem lift unsaturado; fill quase zero para a pedra aparecer entre as linhas
+                        art *= (half3)_ColorA.rgb * 0.50 + (half3)_ColorB.rgb * 0.25;
+                        col = (half3)_ColorB.rgb * fillE * 0.06
+                            + art
+                            + (half3)_ColorA.rgb * (frontLine * 0.85)
+                            + (half3)_ColorB.rgb * rimI * 0.28 + (half3)_ColorA.rgb * rimI * 0.12;
+                        col *= (1.0h + (half)hold * 0.06h);
+                    }
+                    else
+                    {
+                        art *= (half3)_ColorA.rgb * 0.45 + (half3)_ColorB.rgb * 0.30 + 0.20;
+                        col = (half3)_ColorB.rgb * fillE * 0.45
+                            + art
+                            + (half3)_ColorA.rgb * (frontLine * 0.85)
+                            + (half3)_ColorB.rgb * rimI * 0.40 + (half3)_ColorA.rgb * rimI * 0.18;
+                        col *= (1.0h + (half)hold * 0.18h);
+                    }
                     col = (half3)CTonemapHue((float3)col, 1.40);
                     float alphaA = saturate(0.06 + filled * (0.14 + 0.10 * energy) + artA * 0.50 + rim * 0.30) * (0.45 + 0.55 * prog);
                     return half4(col * _Intensity, alphaA);
