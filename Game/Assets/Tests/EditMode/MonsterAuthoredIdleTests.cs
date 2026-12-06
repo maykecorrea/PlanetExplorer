@@ -13,11 +13,12 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public class MonsterAuthoredIdleTests
     {
-        // slag_hound e obsidian_hound entram nos próximos commits
+        // slag_hound entra no próximo commit
         static readonly string[] Ids =
         {
             "monster_abyssal_eye", "monster_abyssal_paladin", "monster_anu_titan", "monster_eclipse_hollow_knight", "monster_iron_general",
             "monster_mecha_bee", "monster_mecha_flamingo", "monster_mecha_frog", "monster_mecha_raccoon", "monster_mechanical_dragon",
+            "monster_obsidian_hound",
             "monster_photon_scorpion", "monster_rift_reaper", "monster_shadow_inquisitor", "monster_shroom_warden",
             "monster_venom_stalker", "monster_void_beetle",
         };

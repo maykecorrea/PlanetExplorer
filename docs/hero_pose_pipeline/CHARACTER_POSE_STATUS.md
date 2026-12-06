@@ -131,3 +131,6 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
     - iron_general: amplitude 1,74 %H (Blender 1,76), chão −0,12..−0,05 %H.
     - rift_reaper: amplitude 2,59 %H (Blender 2,64), chão 0.
     - Os 14 anteriores continuam passando, agora com a altura real.
+- **obsidian_hound: chão dentro de ±1 % (20:15).**
+  - **Antes:** −2,1..+1,2 %H, porque a medição juntava malhas em escalas diferentes. Cubo.008 e Cubo.009, as garras, não têm peso no Blender; no Unity são SMR sob Bone.010/Bone.036 com 100 % de peso em Bone e escala 66,9. Com TRS1 apareciam a −12 m, e a baseH saía 14,8 em vez de 2,32.
+  - **m7, com localToWorld:** baseH 2,320 (Blender 2,32), chão −0,60..0,00 %H, amplitude 4,65 %H, desvio da base 0,58 %H. Passa sem mexer no clip.
