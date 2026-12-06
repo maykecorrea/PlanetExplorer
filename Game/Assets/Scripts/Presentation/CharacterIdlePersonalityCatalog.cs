@@ -410,6 +410,13 @@ namespace PlanetDiscover.Presentation
             Add("luminar", Parado, 0.8f, 0.05f, "Luminar (A Sacerdotisa): cajado em pé, queixo erguido, respiração lenta").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
                 .Heroic(1.0f);
+            MakeAuthored(_map["luminar"], "Idle_Authored_luminar", new UnityEngine.Vector3(0.3130f, 0.2160f, 0.0241f), 0.0f,
+                "Luminar (A Sacerdotisa): cajado em pé ao lado, queixo erguido, braço livre sereno pendente")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2971f, 0.9592f, -0.0340f), new UnityEngine.Vector3(0.0448f, -0.6130f, 0.7888f), new UnityEngine.Vector3(-0.9877f, 0.0912f, 0.1269f),
+                    new UnityEngine.Vector3(0.0994f, 0.9933f, 0.0598f),
+                    new UnityEngine.Vector3(-0.2267f, 0.8670f, 0.0234f), new UnityEngine.Vector3(-0.0494f, -0.9877f, 0.1482f), new UnityEngine.Vector3(0.9798f, -0.0191f, 0.1990f))
+                .GripRotation(0.00000f, 0.00000f, 0.58683f, 0.80971f);
             Add("terraformador", Soldier, 0.85f, 0.65f, "Terraformador (A Imperatriz): apoiado no cajado com as duas mãos, enraizado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.0f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.05f; })
                 .P("Spine Left-Right", 0.04f).Heroic(0.85f);

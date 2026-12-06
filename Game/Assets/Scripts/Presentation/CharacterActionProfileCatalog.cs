@@ -841,6 +841,7 @@ namespace PlanetDiscover.Presentation
         {
             "sucateiro",
             "bio_alquimista",
+            "luminar",
         };
 
         private static void AddClassProfile(
