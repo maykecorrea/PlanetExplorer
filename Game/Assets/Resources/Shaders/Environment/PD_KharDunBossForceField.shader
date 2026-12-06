@@ -173,7 +173,7 @@ Shader "PlanetDiscover/KharDun/BossForceField"
                 float sp = Sparks(float2(w.x / 0.55, v / 0.55), t, 3.1, 0.34) + 0.7 * Sparks(float2(w.x / 0.9 + 7.0, v / 0.9), t, 9.7, 0.22);
                 sp *= (1.0 - h01 * 0.75) * smoothstep(-0.2, 0.6, lat);
 
-                float3 col = _EdgeColor.rgb * (lineAmt * edgeSoft + frontGlow * 1.4 * latFade + ember * 1.5 * latFade + sp * 1.6)
+                float3 col = _EdgeColor.rgb * (lineAmt * edgeSoft + frontGlow * 1.4 * latFade + ember * (0.22 + 1.1 * crisp) * latFade + sp * 1.6)
                            + _CoreColor.rgb * (fill * edgeSoft + rimBand * (0.4 + fres) * topFade * 0.5 + contact * latFade);
                 col += _EdgeColor.rgb * contact * 0.5 * latFade;
                 col *= formed * alive * _Intensity;
