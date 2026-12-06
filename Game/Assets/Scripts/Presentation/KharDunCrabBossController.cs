@@ -44,7 +44,7 @@ namespace PlanetDiscover.Presentation
             }
             _bossRenderers = GetComponentsInChildren<Renderer>(true);
             ApplyCosmicCrabMaterialIfUntextured();
-            if (_powerVfx == null) _powerVfx = ColossoPowerVfx.Create((x, z) => Brain != null ? Brain.SampleElevation(x, z) : 0f);
+            BuildEnergyOrbVfx();
             SyncWorldPositionImmediate();
             PlayAnimationForMove(Brain.CurrentMove, force: true);
         }
@@ -147,6 +147,12 @@ namespace PlanetDiscover.Presentation
         {
             if (_bossRenderers == null || _bossRenderers.Length == 0) return;
             KharDunCrabMaterials.ApplyBossMaterial(gameObject);
+        }
+
+        /// <summary>Monta o VFX AAA do Especial (ColossoPowerVfx). Nome mantido para não conflitar com fix/boss-arena-no-checkpoint.</summary>
+        private void BuildEnergyOrbVfx()
+        {
+            if (_powerVfx == null) _powerVfx = ColossoPowerVfx.Create((x, z) => Brain != null ? Brain.SampleElevation(x, z) : 0f);
         }
 
         private void OnDestroy()
