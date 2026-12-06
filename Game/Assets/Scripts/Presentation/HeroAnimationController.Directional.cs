@@ -73,6 +73,11 @@ namespace PlanetDiscover.Presentation
             if (!turning && (dir == LocalMoveDirection.Idle || dir == LocalMoveDirection.Forward))
             {
                 float normalized = maxRunSpeed > 0.01f ? Mathf.Clamp01(speed / maxRunSpeed) : 0f;
+                // Mais rápido do que o andar consegue sem deslizar (passada × teto de playback)? Sobe para a corrida
+                // (o gait clássico troca walk→run em 0,42), em vez de andar a 1,75× com o pé patinando.
+                float walkFwdV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.HeroWalk1);
+                if (dir == LocalMoveDirection.Forward && walkFwdV > 0f && speed > LocomotionGaitRules.MaxSlideFreeSpeed(walkFwdV))
+                    normalized = Mathf.Max(normalized, 0.43f);
                 SetExplorationLocomotion(normalized, isSprinting, groundY, stepDt, speed);
                 return;
             }
