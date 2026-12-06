@@ -45,6 +45,7 @@ namespace PlanetDiscover.Presentation.Dream
         public static string LastBuildReport { get; private set; } = "";
         private float _buildFrameWorstMs, _buildStartedAt; private int _buildFrames;
         private Light _rimLight, _fillLight;
+        private Light _partnerRim, _partnerFill, _petRim, _petFill; // só quando o perfil pede (Pesadelo)
         private DreamPalette _pal;
 
         private GameSession _session;
@@ -359,6 +360,13 @@ namespace PlanetDiscover.Presentation.Dream
             }
             _rimLight = Make("DreamHeroRim", p.Rim, p.RimIntensity, p.RimRange);
             _fillLight = Make("DreamHeroFill", p.Fill, p.FillIntensity, p.FillRange);
+            if (p.CompanionRimIntensity > 0f || p.CompanionFillIntensity > 0f)
+            {
+                _partnerRim = Make("DreamPartnerRim", p.Rim, p.CompanionRimIntensity, 7f);
+                _partnerFill = Make("DreamPartnerFill", p.Fill, p.CompanionFillIntensity, 9f);
+                _petRim = Make("DreamPetRim", p.Rim, p.CompanionRimIntensity * 0.5f, 4f);
+                _petFill = Make("DreamPetFill", p.Fill, p.CompanionFillIntensity * 0.5f, 5f);
+            }
             UpdateActorLights(true);
         }
 
@@ -374,6 +382,27 @@ namespace PlanetDiscover.Presentation.Dream
                 var right = Vector3.Cross(Vector3.up, fwd);
                 if (_rimLight != null) _rimLight.transform.position = chest + fwd * 2.2f + right * 0.9f + Vector3.up * 1.1f;
                 if (_fillLight != null) _fillLight.transform.position = chest - fwd * 2.6f - right * 1.6f + Vector3.up * 0.4f;
+                if (_partnerRim != null)
+                {
+                    // Koor: mesmo esquema relativo à câmera, no peito dele (2 m de altura)
+                    bool has = _partner != null && _partner.gameObject.activeInHierarchy;
+                    _partnerRim.enabled = _partnerFill.enabled = has;
+                    if (has)
+                    {
+                        var pc = _partner.position - Vector3.up * _partnerFoot + Vector3.up * 1.6f;
+                        _partnerRim.transform.position = pc + fwd * 2.0f - right * 0.9f + Vector3.up * 1.2f;
+                        _partnerFill.transform.position = pc - fwd * 2.4f + right * 1.4f + Vector3.up * 0.3f;
+                    }
+                    Transform pet = _petRoot != null && _petRoot.childCount > 0 ? _petRoot.GetChild(0) : null;
+                    bool hasPet = pet != null && pet.gameObject.activeInHierarchy;
+                    _petRim.enabled = _petFill.enabled = hasPet;
+                    if (hasPet)
+                    {
+                        var pp = pet.position + Vector3.up * 0.6f;
+                        _petRim.transform.position = pp + fwd * 1.2f + Vector3.up * 0.8f;
+                        _petFill.transform.position = pp - fwd * 1.5f + Vector3.up * 0.4f;
+                    }
+                }
             }
             if (World != null && World.Root != null && (snapDust || Time.unscaledTime > _petMaskT))
             {
