@@ -75,6 +75,33 @@ namespace PlanetDiscover.Core.Story
         public const int GateMinY = 16;
         public const int GateMaxY = 19;
 
+        // Segundo acesso à câmara: a boca da Galeria Lateral (x=16, y=34..37). Sem fechá-la, a barreira do
+        // portão principal seria contornável pelo corredor da galeria (e a luta teria duas portas abertas).
+        public const int GateBMinX = 16;
+        public const int GateBMaxX = 16;
+        public const int GateBMinY = 34;
+        public const int GateBMaxY = 37;
+
+        /// <summary>Quantidade de acessos à câmara que a barreira de luta sela.</summary>
+        public const int BossArenaGateCount = 2;
+
+        /// <summary>Retângulo (em tiles) do acesso <paramref name="index"/> (0 = portão do vestíbulo, 1 = boca da galeria).</summary>
+        public static void GetBossArenaGate(int index, out int minX, out int minY, out int maxX, out int maxY)
+        {
+            if (index == 0) { minX = GateMinX; minY = GateMinY; maxX = GateMaxX; maxY = GateMaxY; }
+            else { minX = GateBMinX; minY = GateBMinY; maxX = GateBMaxX; maxY = GateBMaxY; }
+        }
+
+        public static bool IsAnyBossArenaGateTile(int gx, int gy)
+        {
+            for (int i = 0; i < BossArenaGateCount; i++)
+            {
+                GetBossArenaGate(i, out var x0, out var y0, out var x1, out var y1);
+                if (gx >= x0 && gx <= x1 && gy >= y0 && gy <= y1) return true;
+            }
+            return false;
+        }
+
         public const int MinEnemyLevel = 4;
         public const int MaxNormalEnemyLevel = 5;
         public const int BossEnemyLevel = 6;
@@ -182,6 +209,9 @@ namespace PlanetDiscover.Core.Story
             // 10. Galeria Lateral Desabando (leste/sudeste da arena, rumo ao abrigo de Korr — fora da luta)
             CarvePath(16, 35, 26, 35, 1, KharDunCenarioCTileKind.CollapsingGallery, 1);
             CarveRect(16, 34, 21, 37, KharDunCenarioCTileKind.CollapsingGallery, 1);
+            // O raio do CarvePath vazava 1 tile da galeria para dentro da câmara (x=15): devolve à arena,
+            // para que a boca da galeria seja exatamente a coluna x=16 (GateB) e a barreira a sele de ponta a ponta.
+            CarveRect(GateBMinX - 1, GateBMinY, GateBMinX - 1, GateBMaxY, KharDunCenarioCTileKind.BossArena, 1);
         }
 
         private void CarveRect(int x0, int y0, int x1, int y1, KharDunCenarioCTileKind kind, int elev, bool walkable = true)
@@ -337,8 +367,7 @@ namespace PlanetDiscover.Core.Story
         public bool IsBossArenaTile(int gx, int gy) =>
             InBounds(gx, gy) && Kinds[gx, gy] == KharDunCenarioCTileKind.BossArena;
 
-        public bool IsBossArenaGateTile(int gx, int gy) =>
-            gx >= GateMinX && gx <= GateMaxX && gy >= GateMinY && gy <= GateMaxY;
+        public bool IsBossArenaGateTile(int gx, int gy) => IsAnyBossArenaGateTile(gx, gy);
 
         /// <summary>Célula da luta (chão da câmara ou a fenda de magma do bolso oeste). O portão e o vestíbulo ficam de fora.</summary>
         public bool IsBossFightCell(int gx, int gy)

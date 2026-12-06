@@ -437,7 +437,8 @@ namespace PlanetDiscover.Presentation
             if (bossGo == null)
             {
                 const string path = "Models/KharDun/" + KharDunCrabRules.BossAssetId;
-                var prefab = Resources.Load<GameObject>(path);
+                // Prefab Variant gerada pelo KharDunBossCrownMeshBaker (casco sem a coroa de espadas); o FBX cru é só fallback.
+                var prefab = Resources.Load<GameObject>(KharDunCrabRules.BossCleanPrefabResource) ?? Resources.Load<GameObject>(path);
                 if (prefab == null) return; // sem modelo → não inventa placeholder
                 bossGo = Instantiate(prefab, sp, Quaternion.Euler(0f, socket.eulerAngles.y, 0f));
                 bossGo.name = KharDunCrabRules.BossObjectName;
@@ -509,6 +510,10 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>Distância mínima do pivô do Boss até a parede da câmara: ~raio do corpo (2,2 m) menos folga, para o casco não entrar na rocha
+        /// e sobrar chão andável para o herói contornar (anel de aproximação do auto-ataque).</summary>
+        public const float BossArenaWallInsetMeters = 2.0f;
+
         private CrabBossCombatBrain CreateBossBrain(Vector3 home)
         {
             var nav = Nav;
@@ -521,7 +526,7 @@ namespace PlanetDiscover.Presentation
             if (grid != null)
             {
                 grid.GetBossArenaWorldAabb(out float minX, out float minZ, out float maxX, out float maxZ);
-                const float inset = 0.4f;
+                const float inset = BossArenaWallInsetMeters;
                 brain.SetArenaBounds(minX + inset, maxX - inset, minZ + inset, maxZ - inset);
             }
             else
@@ -1741,8 +1746,15 @@ namespace PlanetDiscover.Presentation
             if (!_bossAnnounced)
             {
                 _bossAnnounced = true;
-                _scene.NotifyBossArenaSealed();
+                _scene.NotifyBossEngaged();
                 _scene.Toast($"{_boss.Name} desperta!");
+            }
+            // A barreira só fecha com o herói DENTRO da câmara. Se o Boss acordou por golpe à distância (herói ainda no vestíbulo),
+            // espera: nunca tranca o herói do lado de fora nem em cima do portão.
+            if (!_bossSealed && ShouldEnterBossArena(heroPos))
+            {
+                _bossSealed = true;
+                _scene.NotifyBossArenaSealed();
             }
 
             var hero = Hero;
@@ -1783,6 +1795,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private bool _bossAnnounced;
+        private bool _bossSealed;
 
         // ===== Morte do inimigo / recompensas (portado de ParallelCombatArenaController.FinishBattle, por inimigo) =====
         private void OnEnemyKilled(WorldEnemy e)
@@ -2009,6 +2022,7 @@ namespace PlanetDiscover.Presentation
                 _boss.T.position = _boss.Home;
                 _bossEngaged = false;
                 _bossAnnounced = false;
+                _bossSealed = false;
             }
         }
 

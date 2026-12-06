@@ -46,8 +46,6 @@ namespace PlanetDiscover.Core.Story
             BarrierActive = true;
         }
 
-        public static bool IsGateTile(int gx, int gy) =>
-            KharDunCenarioCGridData.GateMinX <= gx && gx <= KharDunCenarioCGridData.GateMaxX
-            && KharDunCenarioCGridData.GateMinY <= gy && gy <= KharDunCenarioCGridData.GateMaxY;
+        public static bool IsGateTile(int gx, int gy) => KharDunCenarioCGridData.IsAnyBossArenaGateTile(gx, gy);
     }
 }
