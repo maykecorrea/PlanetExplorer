@@ -460,7 +460,7 @@ namespace PlanetDiscover.Presentation
             Add("lancador_orbital", AxeLook1, 1.0f, 0.75f, "Lançador Orbital (O Carro): lança em pé, molas nas pernas, pronto para saltar").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.85f; c.BladedDegrees = 14f; c.BounceMeters = 0.008f; c.BouncePeriod = 1.2f; c.BreathPeriod = 4.4f; c.HeadLookAmount = 0.05f; })
                 .Heroic(0.8f);
-            MakeAuthored(_map["lancador_orbital"], "Idle_Authored_lancador_orbital", new UnityEngine.Vector3(0.7114f, -0.0836f, 0.0213f), 0.0f,
+            MakeAuthored(_map["lancador_orbital"], "Idle_Authored_lancador_orbital", new UnityEngine.Vector3(0.6073f, -0.0714f, 0.0182f), 0.0f,
                 "Lançador Orbital (O Carro): lança em pé com o braço alto, joelhos carregados, punho livre baixo")
                 .HandTargets(
                     new UnityEngine.Vector3(0.3249f, 1.0966f, -0.0157f), new UnityEngine.Vector3(0.3029f, 0.0512f, 0.9517f), new UnityEngine.Vector3(-0.9513f, 0.0772f, 0.2986f),
