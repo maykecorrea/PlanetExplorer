@@ -19,6 +19,8 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
 - [x] Montagem fatiada: `DreamBudget.Run(…, 4 ms)`; portão `LoadingSceneReadyGate` segura o fade até a cena terminar.
 - [x] Preload: caminho real = `LoadSceneAsync` (director/controller); `Resources.Load`/`Shader.Find` do início trocados por
   `LoadAsync` + warm-up espalhado (nebulosa, shaders do sonho: shadersSync=0).
+- [x] Suíte EditMode completa (r3, 8e54197e): 1259 testes, 26 falhas = exatamente o conjunto do baseline (`results_chain5.xml`).
+- [x] Sheets antes/depois: `/var/tmp/dream_caps/{sheet,compare}_*.png`, `before/sheet_*.png`.
 
 ## Medições (editor, batchmode, 30 fps de referência = 33.3 ms)
 | Rodada | trabalho total | pior fatia | maior culpado |
