@@ -142,3 +142,7 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
   - **Problema real, visto também no Blender:** amplitude 19,7 %H. "Bone" é a raiz da cabeça, que avança cerca de 1,4 m; olhar de 8° + aceno de 2° ali varria a boca.
   - **Correção:** species.json com look_deg 2,5 e nod_deg 1,0. Fica em 6,25 %H no Unity (6,28 no Blender), chão −0,01..+0,02 %H, desvio da base 0,87 %H.
   - **m8:** MonsterAuthoredIdleTests 18/18.
+- **m6 lido e regressão final m8 (20:45).**
+  - **m6** (lista de 14): 14/14 passam. As 3 falhas são as de combate de sempre: MonsterBlink, FreeRoamArena_HeightAdvantage… e ThreeShowcaseMonsters… (20 vs 3). Todas antigas e iguais em vaelmora, light e locomotion; ver a nota do MonsterBlink.
+  - **m8** (18 monstros, medição localToWorld): MonsterAuthoredIdleTests 18/18; CombatSystemOverhaulTests + FFXICombatSystemTests sem falha nova (as mesmas 3 antigas).
+  - **Ferramentas de diagnóstico** em docs/monster_idle_pipeline: weights.py, bl_bones.py, MonsterIdleDiag.cs (copiado só na bancada e removido depois) e unity_diag.sh.
