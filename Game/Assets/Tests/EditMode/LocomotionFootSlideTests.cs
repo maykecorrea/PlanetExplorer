@@ -280,5 +280,28 @@ namespace PlanetDiscover.Tests
             Assert.Less(KharDunLavaWolfRules.LocomotionLeanDeg(-2.3f, 5.6f), 0f);
             Assert.AreEqual(0f, KharDunLavaWolfRules.LocomotionLeanDeg(0f, 5.6f));
         }
+
+        [Test]
+        public void SpeedMultiplier_StridePlaybackFollowsRealVelocity_NoSlip()
+        {
+            // Speed/Fluxo de Movimento (+até 30%), água, buffs: o clip casa com a velocidade MEDIDA, não com a base
+            float clipV = 1.05f; // andar para trás medido no herói (calib.csv)
+            foreach (float baseV in new[] { 0.6f, 0.9f, 1.2f })
+                foreach (float mult in new[] { 1.0f, 1.1f, 1.3f })
+                {
+                    float v = baseV * mult;
+                    if (v > LocomotionGaitRules.MaxSlideFreeSpeed(clipV)) continue;
+                    float pb = LocomotionGaitRules.StrideMatchedPlayback(v, clipV);
+                    Assert.Less(LocomotionGaitRules.PlantedFootSlip(v, clipV, pb), 1e-4f, $"v={v} mult={mult}");
+                    Assert.AreEqual(LocomotionGaitRules.StrideMatchedPlayback(baseV, clipV) * mult, pb, 1e-3f, "playback escala junto com a velocidade");
+                }
+            // o planner do quadrúpede também: mais rápido → passos mais longos/rápidos, pé apoiado continua travado
+            foreach (float mult in new[] { 1.0f, 1.3f })
+            {
+                RunPlanner(0, 4.3f * mult, out float slip, out _, out int steps);
+                Assert.LessOrEqual(slip, MaxPlantedFootSpeed, $"lobo ×{mult}");
+                Assert.Greater(steps, 8);
+            }
+        }
     }
 }
