@@ -189,7 +189,7 @@ namespace PlanetDiscover.Presentation
             float h = 1.6f;
             if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b)) h = Mathf.Max(0.3f, b.size.y);
             // passada medida do clip (MonsterStrideTable); a heurística 0,8 × altura por ciclo só se não foi medido
-            if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, h, out float measured)) { NativeWalkSpeed = measured; NativeWalkMeasured = true; return measured; }
+            if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, transform, h, out float measured)) { NativeWalkSpeed = measured; NativeWalkMeasured = true; return measured; }
             NativeWalkSpeed = 0.8f * h / len;
             return NativeWalkSpeed;
         }

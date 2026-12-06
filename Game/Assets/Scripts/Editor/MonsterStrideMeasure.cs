@@ -34,11 +34,11 @@ namespace PlanetDiscover.EditorTools
 
         public static void Run()
         {
-            var sb = new StringBuilder("model,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes\n");
+            var sb = new StringBuilder("model,rig_sig,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes\n");
             foreach (var path in Models)
             {
                 try { MeasureModel(path, sb); }
-                catch (Exception ex) { sb.AppendLine($"{path},ERROR,,,,,,,\"{ex.Message.Replace('"', '\'')}\""); }
+                catch (Exception ex) { sb.AppendLine($"{path},,ERROR,,,,,,,\"{ex.Message.Replace('"', '\'')}\""); }
             }
             string root = Environment.GetEnvironmentVariable("PD_LOCO_OUT") ?? "/var/tmp/locomotion_caps";
             Directory.CreateDirectory(root);
@@ -50,24 +50,48 @@ namespace PlanetDiscover.EditorTools
         private static void MeasureModel(string resPath, StringBuilder sb)
         {
             var prefab = Resources.Load<GameObject>(resPath);
-            if (prefab == null) { sb.AppendLine($"{resPath},MISSING,,,,,,,"); return; }
+            if (prefab == null) { sb.AppendLine($"{resPath},,MISSING,,,,,,,"); return; }
             string assetPath = AssetDatabase.GetAssetPath(prefab);
             var clips = AssetDatabase.LoadAllAssetsAtPath(assetPath).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview")).ToList();
             var go = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
             try
             {
-                if (clips.Count == 0) { sb.AppendLine($"{resPath},NO_CLIPS,,,,,,,static mesh / no rig"); return; }
-                HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b0);
-                float h = Mathf.Max(0.05f, b0.size.y);
+                if (clips.Count == 0) { sb.AppendLine($"{resPath},,NO_CLIPS,,,,,,,static mesh / no rig"); return; }
                 foreach (var clip in clips)
                 {
                     string n = clip.name.ToLowerInvariant();
                     bool loco = n.Contains("walk") || n.Contains("run") || n.Contains("move") || n.Contains("lizard_000002") || n.Contains("lizard_000000") || n.Contains("trot");
                     if (!loco) continue;
+                    clip.SampleAnimation(go, 0f);
+                    float h = Mathf.Max(0.05f, BakedHeight(go));
                     MeasureClip(resPath, go, clip, h, sb);
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        /// <summary>Altura real da malha deformada na pose atual, no MESMO espaço (mundo, raiz na origem) dos ossos.
+        /// Bounds de SkinnedMeshRenderer em batch ficam velhos/em unidades do FBX — por isso BakeMesh.</summary>
+        private static float BakedHeight(GameObject go)
+        {
+            float mn = float.MaxValue, mx = float.MinValue;
+            var tmp = new Mesh();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                Vector3[] verts; Matrix4x4 m;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                {
+                    smr.BakeMesh(tmp, true); verts = tmp.vertices; m = smr.transform.localToWorldMatrix;
+                }
+                else if (r is MeshRenderer && r.GetComponent<MeshFilter>() is MeshFilter mf && mf.sharedMesh != null)
+                {
+                    verts = mf.sharedMesh.vertices; m = r.transform.localToWorldMatrix;
+                }
+                else continue;
+                for (int i = 0; i < verts.Length; i += 3) { float y = m.MultiplyPoint3x4(verts[i]).y; if (y < mn) mn = y; if (y > mx) mx = y; }
+            }
+            UnityEngine.Object.DestroyImmediate(tmp);
+            return mx > mn ? mx - mn : 0f;
         }
 
         private static Transform SkeletonRoot(Transform model)
@@ -102,8 +126,8 @@ namespace PlanetDiscover.EditorTools
             for (int i = 0; i <= n; i++)
             {
                 clip.SampleAnimation(go, clip.length * i / n);
-                for (int k = 0; k < bones.Length; k++) pos[k, i] = go.transform.InverseTransformPoint(bones[k].position);
-                refPos[i] = pelvis != null ? go.transform.InverseTransformPoint(pelvis.position) : Vector3.zero;
+                for (int k = 0; k < bones.Length; k++) pos[k, i] = bones[k].position;
+                refPos[i] = pelvis != null ? pelvis.position : Vector3.zero;
             }
             // pés = folhas (sem filhos-osso) cujo ponto mais baixo fica a ≤ 4% da altura do chão da pose
             float globalMin = float.MaxValue;
@@ -119,7 +143,7 @@ namespace PlanetDiscover.EditorTools
             if (feet.Count == 0)
                 for (int k = 0; k < bones.Length; k++) { float mn = float.MaxValue; for (int i = 0; i <= n; i++) mn = Mathf.Min(mn, pos[k, i].y); if (mn <= globalMin + 0.04f * h) feet.Add(k); }
             float dt = clip.length / n;
-            var speeds = new List<float>(); int backward = 0, forward = 0;
+            var speeds = new List<float>(); int backward = 0, forward = 0, sideways = 0;
             foreach (int k in feet)
             {
                 float mn = float.MaxValue; for (int i = 0; i <= n; i++) mn = Mathf.Min(mn, pos[k, i].y);
@@ -132,15 +156,15 @@ namespace PlanetDiscover.EditorTools
                     float v = d.magnitude / dt;
                     if (v < 1e-4f) continue;
                     speeds.Add(v);
-                    if (d.z < 0f) backward++; else forward++;
+                    if (Mathf.Abs(d.z) >= Mathf.Abs(d.x)) { if (d.z < 0f) backward++; else forward++; } else sideways++;
                 }
             }
-            if (speeds.Count == 0) { sb.AppendLine($"{resPath},{clip.name},{clip.length:F3},{h:F3},{feet.Count},,,,no ground contact found (flyer/hover?)"); return; }
+            if (speeds.Count == 0) { sb.AppendLine($"{resPath},{MonsterStrideTable.RigSignature(go.transform)},{clip.name},{clip.length:F3},{h:F3},{feet.Count},,,,no ground contact found (flyer/hover?)"); return; }
             speeds.Sort();
             float med = speeds[speeds.Count / 2];
-            bool dirOk = backward >= forward; // pé apoiado vai para trás em relação ao corpo
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{1},{2:F3},{3:F3},{4},{5:F3},{6:F4},{7},{8}",
-                resPath, clip.name, clip.length, h, feet.Count, med, med / h, dirOk, wasLegacy ? "legacy" : "generic"));
+            bool dirOk = backward >= forward && backward + forward >= sideways; // pé apoiado vai para trás em relação ao corpo
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{9},{1},{2:F3},{3:F3},{4},{5:F3},{6:F4},{7},{8}",
+                resPath, clip.name, clip.length, h, feet.Count, med, med / h, dirOk, wasLegacy ? "legacy" : "generic", MonsterStrideTable.RigSignature(go.transform)));
         }
     }
 }

@@ -136,7 +136,7 @@ namespace PlanetDiscover.Presentation
             {
                 float h = 3f;
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b)) h = Mathf.Max(0.5f, b.size.y);
-                if (!MonsterStrideTable.TryGetNativeSpeed(st.clip, h, out native))
+                if (!MonsterStrideTable.TryGetNativeSpeed(st.clip, transform, h, out native))
                     native = (move == CrabBossMoveKind.Run ? 1.2f : 0.8f) * h / Mathf.Max(0.1f, st.clip.length);
             }
             float pb = PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, native);

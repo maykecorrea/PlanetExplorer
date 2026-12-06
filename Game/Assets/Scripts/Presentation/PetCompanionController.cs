@@ -879,7 +879,7 @@ namespace PlanetDiscover.Presentation
         {
             if (pet.Anim == null) return fallback;
             var st = FindState(pet.Anim, shortName);
-            if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, pet.Def.TargetHeight, out float v)) return v;
+            if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, pet.Visual, pet.Def.TargetHeight, out float v)) return v;
             return fallback;
         }
 

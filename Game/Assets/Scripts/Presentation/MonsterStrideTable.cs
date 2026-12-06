@@ -8,7 +8,7 @@ namespace PlanetDiscover.Presentation
     /// Passada MEDIDA dos clips de andar/correr de monstros, chefe e pets (MonsterStrideMeasure, Unity batch):
     /// velocidade do pé apoiado em relação ao corpo, normalizada pela altura do modelo (bounds). Em jogo:
     /// velocidade nativa do clip = norma × altura atual → playback = velocidade real / nativa (sem patinar).
-    /// Chave = nome do clip + duração (ms), para não confundir "Walk" de modelos diferentes.
+    /// Chave = assinatura do rig | nome do clip @ duração (ms), para não confundir "Walk" de modelos diferentes.
     /// </summary>
     public static class MonsterStrideTable
     {
@@ -21,17 +21,31 @@ namespace PlanetDiscover.Presentation
         public static string Key(string clipName, float lengthSeconds) =>
             clipName + "@" + Mathf.RoundToInt(lengthSeconds * 1000f).ToString(CultureInfo.InvariantCulture);
 
-        public static bool TryGetNormPerHeight(AnimationClip clip, out float norm)
+        /// <summary>Assinatura do modelo (malha skinned + nº de vértices): vários FBX têm "Walk" de 1,0 s com
+        /// passadas diferentes, então a chave precisa saber de qual bicho é.</summary>
+        public static string RigSignature(Transform modelRoot)
+        {
+            if (modelRoot == null) return "";
+            var smr = modelRoot.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (smr == null || smr.sharedMesh == null) return "";
+            return smr.sharedMesh.name + "#" + smr.sharedMesh.vertexCount.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static bool TryGetNormPerHeight(AnimationClip clip, Transform modelRoot, out float norm)
         {
             norm = 0f;
-            return clip != null && NormPerHeight.TryGetValue(Key(clip.name, clip.length), out norm) && norm > 0f;
+            if (clip == null) return false;
+            string k = Key(clip.name, clip.length);
+            string sig = RigSignature(modelRoot);
+            if (sig.Length > 0 && NormPerHeight.TryGetValue(sig + "|" + k, out norm) && norm > 0f) return true;
+            return NormPerHeight.TryGetValue(k, out norm) && norm > 0f; // só existe quando o clip é inequívoco
         }
 
         /// <summary>Velocidade nativa (m/s a 1,0x) do clip para um bicho desta altura; false = não medido.</summary>
-        public static bool TryGetNativeSpeed(AnimationClip clip, float heightMeters, out float speed)
+        public static bool TryGetNativeSpeed(AnimationClip clip, Transform modelRoot, float heightMeters, out float speed)
         {
             speed = 0f;
-            if (!TryGetNormPerHeight(clip, out float n) || heightMeters <= 0f) return false;
+            if (!TryGetNormPerHeight(clip, modelRoot, out float n) || heightMeters <= 0f) return false;
             speed = n * heightMeters;
             return true;
         }
