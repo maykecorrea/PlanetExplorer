@@ -69,6 +69,10 @@ namespace PlanetDiscover.Presentation
             // Abyssal Paladin (round 6, bípede digitígrado): l/r.thigh → shin → foot (tornozelo alto), dedo (toe) abaixo do pé
             new MonsterLegRigSpec { Key = "abdomen1.001", Enabled = true, AnkleH = new[] { 0.5856f, 0.5856f }, RunCrouchFrac = 0.15f, Pelvis = "base.hip",
                 Upper = new[] { "l.thigh", "r.thigh" }, Lower = new[] { "l.shin", "r.shin" }, Foot = new[] { "l.foot", "r.foot" } },
+            // Obsidian Hound (round 6): anda em 2 pernas (Bone.009 → .010 → .011, dedo irmão .012 no mesmo ponto)
+            new MonsterLegRigSpec { Key = "ropa blend2", Enabled = true, AnkleH = new[] { 0.0857f, 0.0859f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.003",
+                Upper = new[] { "Bone.009", "Bone.035" }, Lower = new[] { "Bone.010", "Bone.036" }, Foot = new[] { "Bone.011", "Bone.037" },
+                FootFollow = new[] { "Bone.012", "Bone.038" } },
         };
 
         public static MonsterLegRigSpec Find(Transform root)

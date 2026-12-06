@@ -61,3 +61,14 @@ Cadeia l/r.thigh → shin → foot (tornozelo a 0,586 m: AnkleH medido), dedo fi
 | turn | 1.528/2.636 | 0.000/0.000 | 10 | 0.000 |
 | chase_max | 4.652/9.359 | 0.000/0.000 | 22 | 0.000 |
 
+## Obsidian Hound (anda em 2 pernas) — captura e2
+Cadeia Bone.009 → .010 → .011 (dedo irmão .012 segue o pé: FootFollow). Pelve = armature Esqueleto.003. Abaixar 0,15. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_obsidian_hound.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.502/7.667 | 0.048/0.061 | 23 | 0.000 |
+| backstep | 2.541/5.368 | 0.022/0.029 | 15 | 0.000 |
+| strafe | 2.349/3.930 | 0.014/0.020 | 15 | 0.000 |
+| turn | 2.016/2.705 | 0.016/0.022 | 15 | 0.000 |
+| chase_max | 5.403/8.547 | 0.060/0.076 | 24 | 0.000 |
+
