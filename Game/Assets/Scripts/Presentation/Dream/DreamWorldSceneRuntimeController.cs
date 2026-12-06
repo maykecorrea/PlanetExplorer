@@ -139,7 +139,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (!DreamBudget.Synchronous)
                 {
                     DreamBudget.CurrentStep = "actor-assets";
-                    foreach (var path in new[] { GameSettingsManager.GetHeroModelResourcePath(), ValeriusModelResourcePath })
+                    foreach (var path in new[] { GameSettingsManager.GetHeroModelResourcePath(), ValeriusModelResourcePath, ValeriusKnightIntroDirector.ArmedWeaponPath })
                     {
                         if (string.IsNullOrWhiteSpace(path)) continue;
                         var rq = Resources.LoadAsync<GameObject>(path);
@@ -463,7 +463,7 @@ namespace PlanetDiscover.Presentation.Dream
                 DreamBudget.CurrentStep = "actors.partner";
                 yield return null;
                 sw.Restart();
-                SpawnPartner();
+                yield return SpawnPartner();
                 World.Log.Add($"[DreamActors] partner={sw.Elapsed.TotalMilliseconds:0.0}ms");
             }
 
@@ -476,28 +476,43 @@ namespace PlanetDiscover.Presentation.Dream
             SnapCamera();
         }
 
-        private void SpawnPartner()
+        /// <summary>Koor em etapas (instância / clipes / perfil / espada / pé), um frame cada; mesma sequência de
+        /// <see cref="HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor"/>, só que fatiada e cronometrada.</summary>
+        private IEnumerator SpawnPartner()
         {
             var p = World.PartnerSpawn;
             float g = SampleGround(p + Vector3.up * 2f) ?? p.y;
             var sw = System.Diagnostics.Stopwatch.StartNew(); string tl = "";
+            void Mark(string k) { tl += $" {k}={sw.Elapsed.TotalMilliseconds:0}"; sw.Restart(); }
             var prefab = Resources.Load<GameObject>(ValeriusModelResourcePath);
-            tl += $" load={sw.Elapsed.TotalMilliseconds:0}"; sw.Restart();
             GameObject go;
             if (prefab != null) go = Instantiate(prefab, World.Root);
             else { go = GameObject.CreatePrimitive(PrimitiveType.Capsule); go.transform.SetParent(World.Root, false); }
             go.name = "Dream_Partner_ValeriusKorr";
             go.transform.position = new Vector3(p.x, g, p.z); go.transform.rotation = Quaternion.Euler(0, World.HeroSpawnYaw, 0); go.transform.localScale = Vector3.one;
             PrepActor(go.transform);
+            Mark("inst");
             if (prefab != null)
             {
-                tl += $" inst={sw.Elapsed.TotalMilliseconds:0}"; sw.Restart();
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
                 HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters);
-                tl += $" prep={sw.Elapsed.TotalMilliseconds:0}"; sw.Restart();
+                Mark("prep");
             }
-            _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(go.transform, "grao_arquiteto_lamina", g, out _partnerFoot, _hero);
-            tl += $" config={sw.Elapsed.TotalMilliseconds:0}";
+            DreamBudget.CurrentStep = "actors.partner.clips"; yield return null; sw.Restart();
+            var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+            anim.LoadAllClipsFromResources();
+            Mark("clips");
+            DreamBudget.CurrentStep = "actors.partner.profile"; yield return null; sw.Restart();
+            anim.ApplyProfile("grao_arquiteto_lamina", combatStance: false);
+            anim.SetCombatStance(false, playTransitionAnim: false);
+            Mark("profile");
+            DreamBudget.CurrentStep = "actors.partner.blade"; yield return null; sw.Restart();
+            ValeriusKnightIntroDirector.EquipValeriusLavaBlade(go.transform);
+            Mark("blade");
+            DreamBudget.CurrentStep = "actors.partner.foot"; yield return null; sw.Restart();
+            _partnerAnim = anim;
+            _partnerFoot = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(go.transform);
+            Mark("foot");
             World.Log.Add("[DreamActors] partner breakdown ms:" + tl);
             _partner = go.transform;
             _partner.position = new Vector3(p.x, g + _partnerFoot, p.z);

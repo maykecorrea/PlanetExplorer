@@ -33,7 +33,8 @@ namespace PlanetDiscover.Presentation.Dream
         public struct Stats
         {
             public int Frames; public double WorstSliceMs, TotalWorkMs, WallSeconds, WorstUnitMs; public string WorstStep, WorstUnitStep;
-            public override string ToString() => $"frames={Frames} trabalho={TotalWorkMs:0.0}ms pior_fatia={WorstSliceMs:0.00}ms ({WorstStep}) maior_unidade={WorstUnitMs:0.00}ms ({WorstUnitStep}) parede={WallSeconds:0.00}s";
+            public string SlowSlices; // fatias > 8 ms: "início→fim=ms"
+            public override string ToString() => $"frames={Frames} trabalho={TotalWorkMs:0.0}ms pior_fatia={WorstSliceMs:0.00}ms ({WorstStep}) maior_unidade={WorstUnitMs:0.00}ms ({WorstUnitStep}) parede={WallSeconds:0.00}s" + (string.IsNullOrEmpty(SlowSlices) ? "" : " lentas[" + SlowSlices + "]");
         }
         public static Stats Last;
         public static string CurrentStep = "";
@@ -64,7 +65,7 @@ namespace PlanetDiscover.Presentation.Dream
             var stats = new Stats(); var wall = Stopwatch.StartNew();
             var stack = new Stack<IEnumerator>(); stack.Push(root);
             _worstUnit = 0; _worstUnitStep = ""; _lastCheck = 0;
-            Slice.Restart();
+            Slice.Restart(); string startStep = CurrentStep; var slow = new System.Text.StringBuilder();
             while (stack.Count > 0)
             {
                 var e = stack.Peek();
@@ -76,15 +77,16 @@ namespace PlanetDiscover.Presentation.Dream
                 // fim da fatia: registra e devolve o frame (o vídeo/nebulosa seguem rodando)
                 double ms = Slice.Elapsed.TotalMilliseconds;
                 stats.TotalWorkMs += ms; stats.Frames++;
-                if (ms > stats.WorstSliceMs) { stats.WorstSliceMs = ms; stats.WorstStep = CurrentStep; }
+                if (ms > stats.WorstSliceMs) { stats.WorstSliceMs = ms; stats.WorstStep = startStep + "→" + CurrentStep; }
+                if (ms > 8.0) slow.Append(startStep).Append('→').Append(CurrentStep).Append('=').Append(ms.ToString("0")).Append(' ');
                 yield return e.Current; // null ou YieldInstruction (ex.: ResourceRequest)
-                Slice.Restart(); _lastCheck = 0;
+                Slice.Restart(); _lastCheck = 0; startStep = CurrentStep;
             }
             double last = Slice.Elapsed.TotalMilliseconds;
             stats.TotalWorkMs += last; stats.Frames++;
             if (last > stats.WorstSliceMs) { stats.WorstSliceMs = last; stats.WorstStep = CurrentStep; }
             stats.WallSeconds = (float)wall.Elapsed.TotalSeconds;
-            stats.WorstUnitMs = _worstUnit; stats.WorstUnitStep = _worstUnitStep;
+            stats.WorstUnitMs = _worstUnit; stats.WorstUnitStep = _worstUnitStep; stats.SlowSlices = slow.ToString().Trim();
             Last = stats;
             Synchronous = true; _limitMs = double.MaxValue;
         }
