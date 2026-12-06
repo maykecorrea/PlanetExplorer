@@ -192,6 +192,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (_useUnscaledTime == value) return;
                 _useUnscaledTime = value;
+                if (_idleDriver != null) _idleDriver.UseUnscaledTime = value;
                 if (_animator != null)
                     _animator.updateMode = _useUnscaledTime ? AnimatorUpdateMode.UnscaledTime : AnimatorUpdateMode.Normal;
                 if (_graphInitialized && _graph.IsValid())
@@ -359,6 +360,7 @@ namespace PlanetDiscover.Presentation
             {
                 _graph.Evaluate(step);
                 ApplyStanceBodyYawCorrection();
+                if (_idleDriver != null && _idleDriver.enabled) _idleDriver.ApplyNow(step);
             }
         }
 
@@ -774,7 +776,8 @@ namespace PlanetDiscover.Presentation
         /// em pé se olhando/observando ao redor (11s em loop contínuo), sem StanceYaw brigando com os ombros/quadril,
         /// sem postura curvada de escudo imaginário e com tempo real (UnscaledTime) para jamais travar no menu.
         /// </summary>
-        public void PlayMenuShowcaseIdle(string clipResourceName = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", float initialPoseSeconds = 0.25f)
+        public void PlayMenuShowcaseIdle(string clipResourceName = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", float initialPoseSeconds = 0.25f,
+            float speed = 1f, float startNormalized = 0f)
         {
             if (IsDead) return;
             if (_loadedClips.Count == 0) LoadAllClipsFromResources();
@@ -804,13 +807,47 @@ namespace PlanetDiscover.Presentation
             CurrentState = HeroMotionState.IdleOrStop;
             _activeDynamicClipName = GetResourceNameOfClip(clip);
 
-            PlaySpecificClip(clip, 1.0f, instant: true, loop: true, blendSeconds: 0f);
+            PlaySpecificClip(clip, Mathf.Clamp(speed, 0.2f, 2f), instant: true, loop: true, blendSeconds: 0f, startNormalizedTime: Mathf.Repeat(startNormalized, 1f));
             if (_graph.IsValid())
             {
                 if (!_graph.IsPlaying()) _graph.Play();
                 float step = Mathf.Max(0.02f, initialPoseSeconds);
                 _graph.Evaluate(step);
             }
+        }
+
+        private CharacterIdlePersonalityDriver _idleDriver;
+        /// <summary>Camada do idle único (postura, respiração, olhar, arma segura) — null se o personagem não tem personalidade.</summary>
+        public CharacterIdlePersonalityDriver IdlePersonalityDriver => _idleDriver;
+
+        /// <summary>
+        /// Toca o idle ÚNICO do personagem (clip + camada procedural de <see cref="CharacterIdlePersonalityCatalog"/>).
+        /// <paramref name="fullLayer"/> = true no palco 3D e na Nave-Mãe (tronco para frente + IK da arma); em jogo use false.
+        /// Retorna false (e cai no idle limpo do menu) quando o id não tem personalidade.
+        /// </summary>
+        public bool PlayPersonalityIdle(string characterId, float initialPoseSeconds = 0.25f, bool fullLayer = true)
+        {
+            var p = CharacterIdlePersonalityCatalog.Get(characterId);
+            if (p == null)
+            {
+                if (_idleDriver != null) _idleDriver.enabled = false;
+                PlayMenuShowcaseIdle();
+                return false;
+            }
+            PlayMenuShowcaseIdle(p.ClipName, initialPoseSeconds, p.Speed, p.StartNormalized);
+            EnsureIdlePersonalityDriver(p, fullLayer);
+            if (_idleDriver != null) _idleDriver.ApplyNow(0f);
+            return true;
+        }
+
+        private void EnsureIdlePersonalityDriver(IdlePersonality p, bool fullLayer)
+        {
+            if (p == null) return;
+            if (_idleDriver == null) _idleDriver = GetComponent<CharacterIdlePersonalityDriver>();
+            if (_idleDriver == null) _idleDriver = gameObject.AddComponent<CharacterIdlePersonalityDriver>();
+            _idleDriver.enabled = true;
+            _idleDriver.UseUnscaledTime = _useUnscaledTime;
+            _idleDriver.Configure(p, fullLayer);
         }
 
         public void ResetAlive() => ResetAlive(false);
@@ -858,6 +895,14 @@ namespace PlanetDiscover.Presentation
             OverrideStateClip(HeroMotionState.ReceiveDamage, ActiveProfile.HitClip);
             OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
             EnsureFastGaitClip();
+
+            // Em jogo: camada leve do idle único (respiração, troca de peso, olhar, pés no chão) só enquanto parado;
+            // não mexe em clip, golpe nem locomoção. O palco 3D/Nave-Mãe trocam para a camada completa via PlayPersonalityIdle.
+            if (Application.isPlaying && !combatStance)
+            {
+                var personality = CharacterIdlePersonalityCatalog.Get(profileId);
+                if (personality != null && (_idleDriver == null || !_idleDriver.FullLayer)) EnsureIdlePersonalityDriver(personality, false);
+            }
 
             if (_graphInitialized)
                 PlayClipForCurrentState(instant: true);
