@@ -45,3 +45,19 @@ Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_rift_reaper.png.
 | turn | 3.376/3.562 | 0.000/0.000 | 17 | 0.000 |
 | chase_max | 5.401/5.489 | 0.000/0.000 | 24 | 0.000 |
 
+## Shadow Inquisitor — captura a8
+Pela lista é bípede, mas o rig fica de pé em 4 patas de aranha até o chão (frente Bone.013→.020 / .040→.047, trás
+.022→.029 / .031→.038; nenhum outro osso toca o chão) — então 4 pernas em pares diagonais (o mesmo planner, só os
+grupos mudam). Cadeia: coxa .014/.041/.023/.032 → canela .015/.042/.024/.033 → pé .016/.043/.025/.034; dedos
+(.017–.020, .026–.029...) travados no apoio (os de trás são animados no Walk). Sola: dedos 58–60% + 38–41% (sem canela).
+Abaixar na corrida 0,15 (com 0,30 o corpo afundava e as patas abriam demais). Contact sheet:
+/var/tmp/locomotion_caps/r5/contact_monster_shadow_inquisitor.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.500/7.472 | 0.002/0.003 | 40 | 0.000 |
+| backstep | 2.350/5.377 | 0.001/0.002 | 30 | 0.000 |
+| strafe | 1.800/5.593 | 0.001/0.002 | 24 | 0.000 |
+| turn | 4.469/6.498 | 0.001/0.002 | 42 | 0.000 |
+| chase_max | 5.400/8.244 | 0.002/0.004 | 44 | 0.000 |
+

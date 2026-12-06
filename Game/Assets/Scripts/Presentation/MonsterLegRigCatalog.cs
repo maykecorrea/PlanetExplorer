@@ -17,6 +17,10 @@ namespace PlanetDiscover.Presentation
         /// anti-culling os expande).</summary>
         public float[] AnkleH;
         public string Pelvis;
+        /// <summary>&gt;0 = pernas-lâmina rígidas (escorpião): ilhas da malha que tocam o chão viram ossos novos filhos de
+        /// <see cref="SpikeParent"/> (skin 100% no osso novo); IK de 1 osso (mira + estica ±25% no eixo da lâmina).</summary>
+        public int SpikeLegs;
+        public string SpikeParent;
         public float RunCrouchFrac = ProceduralQuadrupedRig.SkeletalRunCrouchFrac;
         /// <summary>Sola com peso da canela: refaz SÓ o peso dos vértices da sola (faixa <see cref="SoleBandFrac"/> da altura
         /// acima do ponto mais baixo da perna) para o osso do pé (ou um osso novo na ponta da canela), numa cópia da malha.
@@ -40,7 +44,7 @@ namespace PlanetDiscover.Presentation
             new MonsterLegRigSpec { Key = "Esqueleto.004", Enabled = true, AnkleH = new[] { 0.3758f, 0.3758f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.004",
                 Upper = new[] { "Bone.031", "Bone.053" }, Lower = new[] { "Bone.032", "Bone.054" }, Foot = new[] { "Bone.033", "Bone.055" } },
             // Shadow Inquisitor: o rig tem 4 patas de aranha até o chão (frente .013-.020/.040-.047, trás .022-.029/.031-.038)
-            new MonsterLegRigSpec { Key = "Ghhhhk LOW", AnkleH = new[] { 0.1694f, 0.1690f, 0.1829f, 0.1834f }, Pelvis = "Esqueleto.001",
+            new MonsterLegRigSpec { Key = "Ghhhhk LOW", Enabled = true, RunCrouchFrac = 0.15f, AnkleH = new[] { 0.1694f, 0.1690f, 0.1829f, 0.1834f }, Pelvis = "Esqueleto.001",
                 Upper = new[] { "Bone.014", "Bone.041", "Bone.023", "Bone.032" }, Lower = new[] { "Bone.015", "Bone.042", "Bone.024", "Bone.033" },
                 Foot = new[] { "Bone.016", "Bone.043", "Bone.025", "Bone.034" } },
             // Shroom Warden (bípede): Thigh→Shin, sola na ponta da canela
@@ -53,6 +57,9 @@ namespace PlanetDiscover.Presentation
             // Venom Stalker: o rig anda em 2 pernas (Bone.006→.007→.008 / .030→.031→.032) + cauda
             new MonsterLegRigSpec { Key = "ngokLOW", AnkleH = new[] { 0.0632f, 0.0629f }, ReweightSole = true, Pelvis = "Esqueleto.006",
                 Upper = new[] { "Bone.006", "Bone.030" }, Lower = new[] { "Bone.007", "Bone.031" }, Foot = new[] { "Bone.008", "Bone.032" } },
+            // Photon Scorpion: 4 lâminas rígidas até o chão (skin original misturado em Pincer/Head/Tail1/LegsBack) →
+            // ossos novos filhos do Thorax, IK de 1 osso
+            new MonsterLegRigSpec { Key = "PhotonScorpion_Armature", SpikeLegs = 4, SpikeParent = "Thorax", RunCrouchFrac = 0f },
         };
 
         public static MonsterLegRigSpec Find(Transform root)
