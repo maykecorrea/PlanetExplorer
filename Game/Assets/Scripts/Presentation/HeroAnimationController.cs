@@ -78,7 +78,9 @@ namespace PlanetDiscover.Presentation
         // Andar direcional com passada medida (ré/lado sem moonwalk; também usados como passos ao virar no lugar)
         WalkBackward,
         WalkStrafeLeft,
-        WalkStrafeRight
+        WalkStrafeRight,
+        // Trote (corrida leve desarmada, 2,4 m/s medidos): cobre o buraco entre o teto do andar (~1,6 m/s) e o piso da corrida (~3,2 m/s)
+        Jog
     }
 
     /// <summary>
@@ -173,6 +175,7 @@ namespace PlanetDiscover.Presentation
             { HeroMotionState.WalkBackward,           "Pro_Melee_Axe_Pack_unarmed walk back" },
             { HeroMotionState.WalkStrafeLeft,         "Pro_Melee_Axe_Pack_standing walk left" },
             { HeroMotionState.WalkStrafeRight,        "Pro_Melee_Axe_Pack_standing walk right" },
+            { HeroMotionState.Jog,                    "Pro_Melee_Axe_Pack_unarmed run forward" },
         };
 
         public HeroMotionState CurrentState { get; private set; } = HeroMotionState.IdleOrStop;
@@ -1262,7 +1265,7 @@ namespace PlanetDiscover.Presentation
             float dt = Mathf.Clamp(Time.deltaTime, 0.001f, 0.05f);
             float yaw = transform.eulerAngles.y;
             float targetBank = 0f;
-            if (_hasPrevYaw && (CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.SprintForward))
+            if (_hasPrevYaw && (CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.SprintForward || CurrentState == HeroMotionState.Jog))
             {
                 float yawDelta = Mathf.DeltaAngle(_prevYawDeg, yaw);
                 float yawVel = yawDelta / dt; // graus/seg
@@ -1286,6 +1289,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_animator == null) return;
             if (CurrentState != HeroMotionState.RunForward &&
+                CurrentState != HeroMotionState.Jog &&
                 CurrentState != HeroMotionState.HeroWalk1 &&
                 CurrentState != HeroMotionState.RunStopTransition &&
                 CurrentState != HeroMotionState.RunBackward &&
@@ -1411,6 +1415,7 @@ namespace PlanetDiscover.Presentation
                    st == HeroMotionState.WalkBackward ||
                    st == HeroMotionState.WalkStrafeLeft ||
                    st == HeroMotionState.WalkStrafeRight ||
+                   st == HeroMotionState.Jog ||
                    st == HeroMotionState.CrouchIdle ||
                    st == HeroMotionState.CrouchWalk ||
                    st == HeroMotionState.CrouchBlock ||
@@ -1638,7 +1643,7 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     next = EvaluateLocomotionState(rawInputX, rawInputZ, effectiveDeltaY, 0f, UseFemaleAfkDance, isWalkMode, true);
-                    if (groundSpeedMetersPerSec > 0.05f && (next == HeroMotionState.HeroWalk1 || next == HeroMotionState.RunForward))
+                    if (groundSpeedMetersPerSec > 0.05f && (next == HeroMotionState.HeroWalk1 || next == HeroMotionState.RunForward || next == HeroMotionState.Jog))
                         next = SelectGaitBySpeed(groundSpeedMetersPerSec, isSprintMode);
                     else if (next == HeroMotionState.RunForward && isSprintMode)
                         next = HeroMotionState.SprintForward;
@@ -1789,12 +1794,8 @@ namespace PlanetDiscover.Presentation
                     next = HeroMotionState.RunBackward;
                 else if (Mathf.Abs(rightDot) > 0.65f && Mathf.Abs(fwdDot) < 0.55f)
                     next = rightDot < 0f ? HeroMotionState.StrafeLeft : HeroMotionState.StrafeRight;
-                else if (speed < 2.2f)
-                    next = HeroMotionState.HeroWalk1;
-                else if (speed > 4.6f)
-                    next = HeroMotionState.SprintForward;
                 else
-                    next = HeroMotionState.RunForward;
+                    next = SelectGaitBySpeed(speed, false); // andar / trote / corrida / sprint pela passada medida
             }
 
             // Ré/lado devagar: andar de ré/de lado com passada medida (a corrida de ré a 0,8x patinava)
@@ -1889,7 +1890,8 @@ namespace PlanetDiscover.Presentation
             return st == HeroMotionState.HeroWalk1 || st == HeroMotionState.RunForward || st == HeroMotionState.SprintForward ||
                    st == HeroMotionState.RunBackward || st == HeroMotionState.StrafeSide || st == HeroMotionState.StrafeLeft ||
                    st == HeroMotionState.StrafeRight || st == HeroMotionState.CrouchWalk || st == HeroMotionState.MutantWalk ||
-                   st == HeroMotionState.WalkBackward || st == HeroMotionState.WalkStrafeLeft || st == HeroMotionState.WalkStrafeRight;
+                   st == HeroMotionState.WalkBackward || st == HeroMotionState.WalkStrafeLeft || st == HeroMotionState.WalkStrafeRight ||
+                   st == HeroMotionState.Jog;
         }
 
         /// <summary>
@@ -1968,7 +1970,18 @@ namespace PlanetDiscover.Presentation
             float sV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.SprintForward);
             if (rV <= 0f) return sprintHeld ? HeroMotionState.SprintForward : HeroMotionState.RunForward;
 
-            if (wV > 0f && wV < rV)
+            // Faixa morta: o andar não chega sem patinar (teto) até onde a corrida começa (piso) → entra o trote.
+            float jV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.Jog);
+            if (LocomotionGaitRules.NeedsIntermediateGait(wV, rV) && jV > wV && jV < rV)
+            {
+                float wj = Mathf.Sqrt(wV * jV), jr = Mathf.Sqrt(jV * rV);
+                float tw = CurrentState == HeroMotionState.HeroWalk1 ? wj * (1f + WalkRunHysteresis) : wj * (1f - WalkRunHysteresis);
+                if (groundSpeed < tw) return HeroMotionState.HeroWalk1;
+                bool wasJog = CurrentState == HeroMotionState.Jog;
+                float tj = wasJog ? jr * (1f + WalkRunHysteresis) : jr * (1f - WalkRunHysteresis);
+                if (groundSpeed < tj && !sprintHeld) return HeroMotionState.Jog;
+            }
+            else if (wV > 0f && wV < rV)
             {
                 float threshold = Mathf.Sqrt(wV * rV);
                 bool wasWalking = CurrentState == HeroMotionState.HeroWalk1;

@@ -72,6 +72,16 @@ namespace PlanetDiscover.Core.Monsters
         }
 
         /// <summary>Velocidade máxima no chão sem patinar para um clip (playback máximo).</summary>
+        /// <summary>
+        /// Há uma faixa de velocidades sem marcha que não patina? (teto do andar &lt; piso da corrida).
+        /// Ex.: herói andar 0,94 m/s × 1,75 = 1,64 m/s; corrida 5,34 m/s × 0,60 = 3,2 m/s → precisa de trote.
+        /// </summary>
+        public static bool NeedsIntermediateGait(float walkStride, float runStride) =>
+            walkStride > 0f && runStride > 0f && walkStride * MaxPlayback < runStride * GaitMinPlayback;
+
+        /// <summary>Piso de playback das marchas de corrida no HeroAnimationController (MinGaitPlayback).</summary>
+        public const float GaitMinPlayback = 0.60f;
+
         public static float MaxSlideFreeSpeed(float clipStrideSpeed) => Math.Max(0f, clipStrideSpeed) * MaxPlayback;
 
         /// <summary>Velocidade do pé apoiado em relação ao chão (m/s) = |chão − clip × playback|.</summary>
