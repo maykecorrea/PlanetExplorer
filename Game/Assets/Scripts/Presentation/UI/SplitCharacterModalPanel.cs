@@ -1017,6 +1017,7 @@ namespace PlanetDiscover.Presentation.UI
                 case StatusEffectType.Toad: return "Mutação";
                 case StatusEffectType.Undead: return "Necro-Vírus";
                 case StatusEffectType.Atheist: return "Corte de Sinal";
+                case StatusEffectType.Pressagio: return "Presságio";
                 default: return t.ToString();
             }
         }
@@ -1080,6 +1081,19 @@ namespace PlanetDiscover.Presentation.UI
                 _headerSkillJpChip.style.display = DisplayStyle.Flex;
 
             // --- Sistema Dedicado de Rolagem Vertical até o Final da Árvore (mantém o Inspetor fixo no rodapé) ---
+            // Host de rolagem da aba (mesmo contrato das demais abas: "character_tab_scroll" recorta tudo dentro do painel).
+            // O conteúdo ocupa exatamente a altura visível, então a rolagem real continua na árvore e o Inspetor fica fixo.
+            var tabScroll = new ScrollView(ScrollViewMode.Vertical) { name = "character_tab_scroll" };
+            tabScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            tabScroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            tabScroll.style.flexGrow = 1;
+            tabScroll.style.flexShrink = 1;
+            tabScroll.style.minHeight = 0;
+            tabScroll.contentContainer.style.height = Length.Percent(100);
+            tabScroll.contentContainer.style.flexDirection = FlexDirection.Column;
+            root.Add(tabScroll);
+            root = tabScroll.contentContainer;
+
             var treeScroll = new ScrollView(ScrollViewMode.Vertical) { name = "skill_tree_scroll" };
             treeScroll.style.flexGrow = 1;
             treeScroll.style.flexShrink = 1;
