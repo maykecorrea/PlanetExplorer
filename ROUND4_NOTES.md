@@ -16,3 +16,12 @@ Metas: mediana ≤0,1 e p90 ≤0,3 (m/s, pata plantada) em todos os cenários; n
   Ainda pior que o round 2 em p90 de backstep (0.215 vs 0.091) e strafe (0.100 vs 0.076): o pico é na pata dianteira
   esquerda/traseira direita no fim do apoio, com IK exato (erro 0) → é o skin: a sola tinha peso da canela.
 - Ajuste de skin (rig_wolf.py): vértices abaixo do pulso/jarrete só no osso do pé.
+- Resultado com o skin corrigido (f1f0a7af), capture r4_wolf3 — p50/p90 m/s da pata plantada:
+  | cenário | round 2 procedural | round 4 tent. 2 | round 4 final (rig real) |
+  |---|---|---|---|
+  | chase | 0.163 / 0.314 | 0.069 / 0.246 | 0.002 / 0.005 |
+  | backstep | 0.043 / 0.091 | 0.053 / 0.215 | 0.002 / 0.005 |
+  | strafe | 0.049 / 0.076 | 0.044 / 0.100 | 0.002 / 0.004 |
+  | turn | 0.041 / 0.069 | 0.017 / 0.050 | 0.002 / 0.004 |
+  Meta batida e melhor que o round 2 em todos; híbrido não foi necessário. Erro do IK = 0 (≤1 mm), torção ≤32° com
+  passo pedido acima de 30°.
