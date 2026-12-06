@@ -45,7 +45,7 @@
                 {
                     // rachadura: fissura principal sinuosa + rede de Voronoi; some nas bordas e no fim
                     float wob = (N2(float2(v * 9.0, 1.3)) - 0.5) * 0.35;
-                    float main = 1.0 - smoothstep(0.0, 0.07, abs(u - 0.5 + wob));
+                    float main = 1.0 - smoothstep(0.02, 0.09, abs(u - 0.5 + wob));
                     float e = VoronoiEdge(w * _CrackScale);
                     float net = (1.0 - smoothstep(0.0, 0.06, e)) * smoothstep(0.35, 0.7, N2(w * 0.7));
                     float crack = saturate(max(main, net * 0.85)) * edgeMask * smoothstep(1.0, 0.85, v) * smoothstep(0.0, 0.05, v);
@@ -71,7 +71,7 @@
                 {
                     // telegraph: preenchimento, borda viva, frente de progresso e rachaduras avançando
                     float border = max(1.0 - smoothstep(0.0, 0.06, u), 1.0 - smoothstep(0.94, 1.0, u));
-                    border = max(border, 1.0 - smoothstep(0.96, 1.0, v));
+                    border = max(border, smoothstep(0.96, 1.0, v)); // borda do fim (antes: invertido → área inteira acesa)
                     float filled = step(v, prog);
                     float front = exp(-pow((v - prog) * 22.0, 2.0)) * step(0.001, prog) * step(prog, 0.999);
                     float e = VoronoiEdge(w * _CrackScale * 1.2);

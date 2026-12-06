@@ -247,6 +247,7 @@ namespace PlanetDiscover.Editor
             _ctrl.EnsureDarkCavernRuntimeAtmosphere(); // clima/lanterna da zona onde o herói está (arena do Boss)
             var zone = UnityEngine.Object.FindFirstObjectByType<KharDunZoneAtmosphere>();
             if (zone != null) zone.ApplyAt(hero);
+            DynamicGI.UpdateEnvironment(); // no jogo o probe de ambiente é recalculado sozinho; no editor em batch, não
             if (!_loggedAtmo)
             {
                 _loggedAtmo = true;
@@ -320,6 +321,15 @@ namespace PlanetDiscover.Editor
             g.RootStrike.TelegraphRemaining = g.RootStrike.TelegraphTotal * 0.45f;
             Settle(st, 0.5f);
             GameShot(L(0f, 6f), Dir(0.4f, -1f), "04_telegraph_line_game_camera.png");
+            if (Environment.GetEnvironmentVariable("PD_BOSS_DBG") == "1")
+            {
+                var rs = st.Arena.GetComponentsInChildren<Renderer>(true);
+                var off = new List<Renderer>();
+                foreach (var r in rs) if (r.enabled && r.gameObject.name == "RootTelegraph") { r.enabled = false; off.Add(r); }
+                Log.AppendLine("  dbg telegraph renderers=" + off.Count);
+                GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_without_telegraph.png");
+                foreach (var r in off) r.enabled = true;
+            }
             Shot(st.Vis.CoreWorldPos + _R * new Vector3(-2.6f, 1.5f, 3.0f), st.Vis.CoreWorldPos + Up(-0.3f), P("05_telegraph_crystal_closeup.png"));
             g.ResolveRootStrike(new (string, float, float)[0]);
             g.DrainEvents();
