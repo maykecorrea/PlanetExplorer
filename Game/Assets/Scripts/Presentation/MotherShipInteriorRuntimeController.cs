@@ -247,6 +247,8 @@ namespace PlanetDiscover.Presentation
 
         private void Start()
         {
+            // cena pré-carregada errada sendo descartada sob o loading (t547u): não inicializa
+            if (PlanetDiscover.Presentation.Loading.LoadingPreloadDirector.SuppressSceneInitialization) { enabled = false; return; }
             InitializeMotherShipRuntime(KharDunSceneRuntimeController.SharedPhase1Session, createHud: true);
         }
 
