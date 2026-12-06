@@ -66,6 +66,9 @@ namespace PlanetDiscover.Presentation.Dream
             // o delta deste Update é a duração do frame anterior: conta como "vídeo" se o overlay estava na tela nele
             if (_visPrev && _phase != Phase.Settle && _phase != Phase.Finished) AddKey(Laps > 1 ? $"V{CurrentLap}.VIDEO" : "VIDEO", ms);
             _visPrev = MapTransitionLoadingController.OverlayVisible;
+            // rótulo do frame para o profiler (t564u): volta|fase|vídeo|etapa da transição|passo do init
+            string tag = $"PD|V{CurrentLap}|{_phase}|vid={(_visPrev ? 1 : 0)}|{FrameTag.Stage}|{FrameTag.Init}";
+            UnityEngine.Profiling.Profiler.BeginSample(tag); UnityEngine.Profiling.Profiler.EndSample();
             string active = SceneManager.GetActiveScene().name;
             bool trans = MapTransitionLoadingController.IsAnyTransitioning;
             switch (_phase)
@@ -115,6 +118,7 @@ namespace PlanetDiscover.Presentation.Dream
                     if (++_n >= 120) { _log.AppendLine("  KharDun init (etapas, ms): " + KharDunSceneRuntimeController.LastInitTimings);
                         _log.AppendLine("    vitals: " + UI.CompactSceneVitalsAndClassBarHud.LastInitTimings);
                         _log.AppendLine("    gameplayUi: " + PlanetDiscover.Presentation.Input.GameplayUiRuntime.LastInitTimings);
+                        _log.AppendLine("    init piores frames: " + KharDunSceneRuntimeController.LastInitWorstFrames);
                         _log.AppendLine("  troca de cena: " + UI.MapTransitionLoadingController.LastSwapReport);
                         _log.AppendLine("  fonte do overlay: " + UI.MapTransitionLoadingController.LastOverlayWarmReport);
                         _log.AppendLine("  shaders: " + LoadingShaderPrewarm.LastReport);

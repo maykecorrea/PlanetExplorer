@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var tl = new System.Text.StringBuilder();
-            void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); }
+            void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "vitals." + k; }
             _session = session;
             _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _showSkillSlots = showSkillSlots;

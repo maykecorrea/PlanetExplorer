@@ -123,6 +123,13 @@ namespace PlanetDiscover.Presentation.UI
 
         public void EnsureBuilt()
         {
+            EnsureStageRenderTexture();
+            if (_stageRoot != null) return;
+            BuildRig();
+        }
+
+        private void EnsureStageRenderTexture()
+        {
             if (_renderTex == null)
             {
                 // MSAA 4x -> 2x -> 1x só quando a GPU suporta exatamente a contagem pedida para este formato.
@@ -149,9 +156,10 @@ namespace PlanetDiscover.Presentation.UI
                 };
                 _renderTex.Create();
             }
+        }
 
-            if (_stageRoot != null) return;
-
+        private void BuildRig()
+        {
             _stageRoot = new GameObject("Hero3DInspectionStageRoot");
             _stageRoot.transform.position = StageOrigin;
 
@@ -229,21 +237,31 @@ namespace PlanetDiscover.Presentation.UI
         public System.Collections.IEnumerator EnsureBuiltSliced()
         {
             bool fresh = _stageRoot == null;
+            if (_renderTex == null)
+            {
+                EnsureStageRenderTexture(); // t564u: RT MSAA (consulta de suporte + Create) num frame próprio
+                PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.rt";
+                yield return null;
+            }
             _slicedBuild = true;
             try { EnsureBuilt(); } finally { _slicedBuild = false; }
+            PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.rig";
             if (!fresh || !_slicedSpawnPending) yield break;
             _slicedSpawnPending = false;
             yield return null;
             EnsureStudioReflectionProbe();
+            PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.probe";
             yield return null;
             _deferRender = true;
             try
             {
                 var sp = SpawnOrRefreshCore("Models/Characters/Hero_Male_Base", "hero_prince_anu", null, true);
-                while (sp.MoveNext()) { _deferRender = false; yield return sp.Current; _deferRender = true; }
+                int spi = 0;
+                while (sp.MoveNext()) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.spawn" + (spi++); _deferRender = false; yield return sp.Current; _deferRender = true; }
+                PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.spawn.end";
             }
             finally { _deferRender = false; }
-            if (_renderPending) { _renderPending = false; yield return null; RenderSingleFrame(); }
+            if (_renderPending) { _renderPending = false; yield return null; RenderSingleFrame(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.render"; }
         }
 
         private void EnsureStudioReflectionProbe()

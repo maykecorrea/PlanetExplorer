@@ -883,6 +883,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 // antes do vídeo (troca aditiva anterior): espera a coleta terminar — ela roda num frame do preloading,
                 // então precisa acabar ANTES de o overlay aparecer (senão cai num frame com o vídeo na tela)
+                Loading.FrameTag.Stage = "cleanup";
                 var cleanup = Loading.AdditiveSceneSwap.UnloadUnusedAssetsBeforeNextTransition();
                 while (cleanup != null && !cleanup.isDone) yield return null;
                 BuildGlobalOverlayCanvas();
@@ -891,6 +892,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 // Fonte fria do overlay (t563u): o 1º loading rasterizava todos os glifos num frame (122 ms de
                 // Font.CacheFontForText). Aquece antes do overlay aparecer, ≤ 4 ms/frame, nas escalas reais dos rótulos.
+                Loading.FrameTag.Stage = "glyphs";
                 if (_globalCanvas != null && WarmOverlayFontFirst)
                 {
                     var wf = WarmOverlayGlyphsRoutine(meta, lang, 4.0);
@@ -940,6 +942,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 // Pinta 2 frames na GPU ANTES de iniciar o carregamento para o jogador ver a tela imediatamente (zero sensação de travamento!)
+                Loading.FrameTag.Stage = "show";
                 string localizedTitle = LocalizationCatalog.TranslateText(meta.Title, lang);
                 UpdateProgress(0.06f, $"Entrando em {localizedTitle}...");
                 yield return null;
@@ -984,6 +987,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     // Vídeo em loop enquanto carrega; ativa só quando pronto (≥ 90%) E após o tempo mínimo elegante.
                     // Nunca trava: se o PC demorar 8–12 s o vídeo continua rodando (unscaled) e a barra segue o progresso real.
+                    Loading.FrameTag.Stage = "load";
                     float shown = 0.14f;
                     while (!LoadingVideoRules.ReadyToActivate(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds)
                            || (!warm.Done && Time.realtimeSinceStartup - _backdropStartedAt < LoadingVideoRules.MinDisplaySeconds + 3f))
@@ -1002,6 +1006,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (swap != null)
                     {
                         // desliga a cena antiga raiz por raiz (≤ 4 ms/frame) com o vídeo rodando
+                        Loading.FrameTag.Stage = "swap.off";
                         var off = swap.DeactivateOldRoots(4.0);
                         while (off.MoveNext()) { UpdateProgress(shown, "Finalizando setor..."); yield return off.Current; }
                         swap.Arm(); // sceneLoaded da nova: move objetos criados no Awake para ela e a torna ativa (antes dos Start)
@@ -1009,6 +1014,7 @@ namespace PlanetDiscover.Presentation.UI
                         swapPrevPriority = Application.backgroundLoadingPriority;
                         Application.backgroundLoadingPriority = SwapIntegrationPriority;
                     }
+                    Loading.FrameTag.Stage = "activate";
                     op.allowSceneActivation = true;
                     while (!op.isDone)
                     {
@@ -1018,6 +1024,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (swap != null)
                     {
                         swap.EnsureActive();
+                        Loading.FrameTag.Stage = "unload";
                         var un = swap.UnloadOld();
                         while (un.MoveNext()) { UpdateProgress(0.99f, "Finalizando setor..."); yield return un.Current; }
                         LastSwapReport = (LastSwapReport.Length > 0 ? LastSwapReport + " || " : "") + targetSceneName + ": " + swap.Report;
@@ -1028,6 +1035,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Cena nova pode montar conteúdo em vários frames (ex.: Mundo dos Sonhos, ~4 ms/frame): o vídeo segue
                 // rodando e o fade-out só começa quando ela solta o portão (teto de segurança: MaxHoldSeconds).
                 yield return null;
+                Loading.FrameTag.Stage = "gate";
                 float holdStart = Time.realtimeSinceStartup;
                 while (Loading.LoadingSceneReadyGate.IsHeld && Time.realtimeSinceStartup - holdStart < Loading.LoadingSceneReadyGate.MaxHoldSeconds)
                 {
@@ -1036,6 +1044,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 // Novo mapa já carregou e rodou Awake/Start — garante 1 frame + breve respiro para eliminar pop-in
+                Loading.FrameTag.Stage = "ready";
                 UpdateProgress(1.0f, "Pronto!");
                 yield return null;
                 yield return new WaitForSecondsRealtime(0.32f);
@@ -1043,6 +1052,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_globalGroup != null && _globalCanvas != null)
                 {
                     float t = 0f;
+                    Loading.FrameTag.Stage = "fade";
                     const float fadeDuration = 0.32f;
                     while (t < fadeDuration)
                     {
@@ -1066,6 +1076,7 @@ namespace PlanetDiscover.Presentation.UI
                     _globalCanvas.gameObject.SetActive(false);
                 StopBackdrop();
                 LoadingPreloadDirector.RestoreDefaultPriority();
+                Loading.FrameTag.Stage = "";
                 foreach (var cam in _pausedCameras) if (cam != null) cam.enabled = true;
                 _pausedCameras.Clear();
                 _isTransitioning = false;

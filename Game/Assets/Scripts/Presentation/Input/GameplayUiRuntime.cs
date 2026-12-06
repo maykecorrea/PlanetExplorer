@@ -63,7 +63,7 @@ namespace PlanetDiscover.Presentation.Input
             }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var tl = new System.Text.StringBuilder();
-            void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); }
+            void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "após gu." + k; }
 
             Theme = GetComponent<UI.UIThemeAndPanelManager>() ?? FindFirstObjectByType<UI.UIThemeAndPanelManager>();
             if (Theme == null) Theme = gameObject.AddComponent<UI.UIThemeAndPanelManager>();
@@ -71,6 +71,7 @@ namespace PlanetDiscover.Presentation.Input
             M("theme"); if (sliced) { yield return null; sw.Restart(); }
 
             HeroStage = GetComponent<UI.Hero3DInspectionStage>() ?? gameObject.AddComponent<UI.Hero3DInspectionStage>();
+            if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "gu.stage.add"; yield return null; sw.Restart(); }
             if (sliced) { var hs = HeroStage.EnsureBuiltSliced(); while (hs.MoveNext()) { yield return hs.Current; } }
             else HeroStage.EnsureBuilt();
             M("stage"); if (sliced) { yield return null; sw.Restart(); }

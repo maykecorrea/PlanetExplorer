@@ -128,7 +128,8 @@ namespace PlanetDiscover.Presentation.Party
             Flow.MemberJoined -= OnMemberJoined;
             Flow.MemberJoined += OnMemberJoined;
             PartnerPortraitRig.ExcludeFromCamera(scene.TacticalCamera);
-            EnsureUi(hudCanvasRoot);
+            if (sliced) { var ui = EnsureUiCore(hudCanvasRoot, true); while (ui.MoveNext()) yield return ui.Current; }
+            else EnsureUi(hudCanvasRoot);
             if (sliced) yield return null;
             RestorePartyFromSave();
             if (sliced) yield return null;
@@ -183,8 +184,15 @@ namespace PlanetDiscover.Presentation.Party
         // ======================================================================================
         public void EnsureUi(Transform hudCanvasRoot)
         {
+            var e = EnsureUiCore(hudCanvasRoot, false);
+            while (e.MoveNext()) { }
+        }
+
+        /// <summary>Mesma UI; fatiada (t564u) cede um frame entre retrato, diálogo, modal de entrada, painel de IA e tutorial.</summary>
+        private System.Collections.IEnumerator EnsureUiCore(Transform hudCanvasRoot, bool sliced)
+        {
             AttachHud(hudCanvasRoot);
-            if (_uiBuilt) return;
+            if (_uiBuilt) yield break;
             _uiBuilt = true;
             UguiEventSystemBootstrap.Ensure();
 
@@ -199,20 +207,24 @@ namespace PlanetDiscover.Presentation.Party
                 ValeriusPortrait.FieldOfView = 19.5f;
                 ValeriusPortrait.FrameCamera();
             }
+            if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "party.portrait"; yield return null; }
 
             Dialogue = gameObject.AddComponent<PartyDialogueBoxPanel>();
             Dialogue.Build(transform);
             Dialogue.AdvanceRequested += OnDialogueAdvance;
             Dialogue.SkipRequested += OnDialogueSkip;
+            if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "party.dialogue"; yield return null; }
 
             JoinModal = gameObject.AddComponent<PartyJoinModalPanel>();
             JoinModal.Build(transform);
             JoinModal.ContinueClicked += () => CloseJoinModal(openAiPanel: false);
             JoinModal.OpenAiPanelClicked += () => CloseJoinModal(openAiPanel: true);
+            if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "party.join"; yield return null; }
 
             AiPanel = gameObject.AddComponent<PartnerAiControlPanel>();
             AiPanel.Build(transform);
             AiPanel.Closed += OnAiPanelClosed;
+            if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "party.ai"; yield return null; }
 
             TutorialOverlay = gameObject.AddComponent<PartnerAiTutorialOverlay>();
             TutorialOverlay.Build(transform);

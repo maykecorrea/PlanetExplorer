@@ -228,7 +228,10 @@ namespace PlanetDiscover.Editor
                     if (v == null || !v.valid) continue;
                     if (v.frameTimeMs < 50f) continue;
                     _profHits++;
-                    ProfLog.AppendLine($"=== frame {_profNext} {v.frameTimeMs:0.0} ms  (volta {DreamLoadingPathProbe.CurrentLap}, cena ativa: {SceneManager.GetActiveScene().name}, t={EditorApplication.timeSinceStartup - _pathStarted:0.0}s)");
+                    string tag = FindTag(v, v.GetRootItemID(), 0) ?? "PD|?";
+                    string cat = Classify(v, tag);
+                    ProfLog.AppendLine($"=== frame {_profNext} {v.frameTimeMs:0.0} ms  (volta {DreamLoadingPathProbe.CurrentLap}, cena ativa: {SceneManager.GetActiveScene().name}, t={EditorApplication.timeSinceStartup - _pathStarted:0.0}s) {tag} [{cat}]");
+                    ProfSummary.Add($"{v.frameTimeMs,7:0.0} ms  {cat,-24} {tag}  (frame {_profNext})");
                     int lines = 0;
                     void Walk(int id, int depth)
                     {
@@ -245,6 +248,70 @@ namespace PlanetDiscover.Editor
                     Walk(v.GetRootItemID(), 0);
                 }
             }
+        }
+
+        private static readonly List<string> ProfSummary = new List<string>();
+
+        // rótulo PD|... que a sonda grava a cada frame (amostra de 0 ms, achada sem limiar de tempo)
+        private static string FindTag(UnityEditor.Profiling.HierarchyFrameDataView v, int id, int depth)
+        {
+            var kids = new List<int>(); v.GetItemChildren(id, kids);
+            foreach (var k in kids)
+            {
+                string nm = v.GetItemName(k);
+                if (nm.StartsWith("PD|")) return nm;
+                if (depth < 7) { var r = FindTag(v, k, depth + 1); if (r != null) return r; }
+            }
+            return null;
+        }
+
+        // Só-editor: o maior bloco do frame é do editor (EditorLoop, validação de fonte, compilação de shader, JIT,
+        // banco de busca). Lado do jogo: o resto. A volta 1 é marcada como fria (custos de 1ª execução).
+        private static readonly string[] EditorOnlyMarkers = { "EditorLoop", "OnValidate", "CompileGPUProgram", "CreateGPUProgram", "ShaderCompiler", "Shader.Compile", "JIT", "SearchDatabase", "AssetDatabase", "Inspector", "SceneView", "BuildPipelineInterfaces", "OnProcessScene" };
+        // GPU de software (llvmpipe/xvfb): a CPU espera o rasterizador em Blit/render de câmera/apresentação.
+        private static readonly string[] SwrastMarkers = { "Graphics.Blit", "Gfx.Wait", "WaitForPresent", "Gfx.PresentFrame", "Camera.Render", "Camera.CustomRender", "Inl_RenderCameraStack", "DrawProcedural" };
+        private static string Classify(UnityEditor.Profiling.HierarchyFrameDataView v, string tag)
+        {
+            float frame = v.frameTimeMs; float editorMs = 0f, gpuMs = 0f; string edWhat = null, gpuWhat = null;
+            void Walk(int id, int depth)
+            {
+                var kids = new List<int>(); v.GetItemChildren(id, kids);
+                foreach (var k in kids)
+                {
+                    float ms = v.GetItemColumnDataAsFloat(k, UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime);
+                    if (ms < 2f) continue;
+                    string nm = v.GetItemName(k);
+                    bool ed = false, gp = false;
+                    foreach (var m in EditorOnlyMarkers) if (nm.Contains(m)) { ed = true; break; }
+                    if (!ed) foreach (var m in SwrastMarkers) if (nm.Contains(m)) { gp = true; break; }
+                    if (ed) { editorMs += ms; if (edWhat == null) edWhat = nm; continue; }
+                    if (gp) { gpuMs += ms; if (gpuWhat == null) gpuWhat = nm; continue; }
+                    if (depth < 14) Walk(k, depth + 1);
+                }
+            }
+            Walk(v.GetRootItemID(), 0);
+            string Cut(string x) => x == null ? "" : (x.Length > 18 ? x.Substring(0, 18) : x);
+            float game = frame - editorMs - gpuMs;
+            if (game > 50f) return $"JOGO({game:0})";
+            if (editorMs >= gpuMs) return $"SÓ-EDITOR({Cut(edWhat)}) jogo={game:0}";
+            return $"SWRAST({Cut(gpuWhat)}) jogo={game:0}";
+        }
+
+        private static string SummaryCounts()
+        {
+            var sb = new StringBuilder("# contagem de frames > 50 ms por volta (vid=1: overlay/vídeo na tela):\n");
+            for (int lap = 1; lap <= DreamLoadingPathProbe.CurrentLap; lap++)
+                foreach (var vid in new[] { "vid=1", "vid=0" })
+                {
+                    int jogo = 0, ed = 0, gpu = 0;
+                    foreach (var l in ProfSummary)
+                    {
+                        if (!l.Contains($"PD|V{lap}|") || !l.Contains(vid)) continue;
+                        if (l.Contains("JOGO(")) jogo++; else if (l.Contains("SÓ-EDITOR")) ed++; else gpu++;
+                    }
+                    sb.AppendLine($"#   volta {lap} {vid}: JOGO={jogo} SÓ-EDITOR={ed} SWRAST={gpu}");
+                }
+            return sb.ToString();
         }
 
         private static void PathTick()
@@ -278,7 +345,9 @@ namespace PlanetDiscover.Editor
             {
                 ProfTick();
                 File.WriteAllText(Path.Combine(outDir, Path.GetFileNameWithoutExtension(Env("PD_DREAM_PATH_OUT", "loading_path.txt")) + "_profile.txt"),
-                    $"# frames > 50 ms com hierarquia do Profiler (≥ 2 ms)  frames_lidos até {_profNext}  picos={_profHits}\n" + ProfLog);
+                    $"# frames > 50 ms com hierarquia do Profiler (≥ 2 ms)  frames_lidos até {_profNext}  picos={_profHits}\n"
+                    + "# resumo (ms, categoria, rótulo PD|volta|fase|vid=overlay na tela|etapa da transição|passo do init):\n"
+                    + string.Join("\n", ProfSummary) + "\n" + SummaryCounts() + "\n\n" + ProfLog);
             }
             SessionState.SetBool(PathKey, false);
             EditorApplication.update -= PathTick;

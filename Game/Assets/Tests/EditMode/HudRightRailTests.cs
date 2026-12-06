@@ -141,6 +141,19 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Minimap_BakeRows_InChunks_MatchesFullBake()
+        {
+            var nav = Room(20, 16, 1.6f);
+            int pad = 2, ppc = 8;
+            var full = KharDunHudMinimap.BakeBase(nav, cave: true, pad, ppc);
+            int h = (nav.Height + 2 * pad) * ppc;
+            var sliced = new Color32[full.Length];
+            for (int y = 0; y < h; y += 5) KharDunHudMinimap.BakeRows(sliced, nav, true, pad, ppc, y, y + 5);
+            for (int i = 0; i < full.Length; i++)
+                if (!full[i].Equals(sliced[i])) Assert.Fail($"pixel {i} difere no bake fatiado");
+        }
+
+        [Test]
         public void Minimap_Bake_FloorEdgesAreNeonAndVoidIsDark()
         {
             var nav = Room(20, 16, 1.6f);

@@ -602,7 +602,9 @@ namespace PlanetDiscover.Presentation
         private readonly System.Text.StringBuilder _initTl = new System.Text.StringBuilder();
         private readonly System.Diagnostics.Stopwatch _initSw = new System.Diagnostics.Stopwatch();
         private bool _runtimeReady;
-        private void InitStep(string k) { _initTl.Append(k).Append('=').Append(_initSw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); _initSw.Restart(); }
+        private void InitStep(string k) { _initTl.Append(k).Append('=').Append(_initSw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); _initSw.Restart(); Loading.FrameTag.Init = "após " + k; }
+        /// <summary>Frames mais pesados da inicialização fatiada (ms, com o passo em que caíram) — t564u.</summary>
+        public static string LastInitWorstFrames { get; private set; } = "";
 
         /// <summary>
         /// Mesma inicialização de <see cref="InitializeRuntime"/>, uma etapa por frame, segurando a tela de loading
@@ -613,7 +615,23 @@ namespace PlanetDiscover.Presentation
             try
             {
                 var it = InitializeRuntimeCore(null, true, sliced: true);
-                while (it.MoveNext()) yield return it.Current;
+                var worst = new List<KeyValuePair<double, string>>();
+                var fsw = new System.Diagnostics.Stopwatch();
+                while (true)
+                {
+                    string before = Loading.FrameTag.Init;
+                    fsw.Restart();
+                    bool more = it.MoveNext();
+                    double fms = fsw.Elapsed.TotalMilliseconds;
+                    worst.Add(new KeyValuePair<double, string>(fms, before + " → " + Loading.FrameTag.Init));
+                    if (!more) break;
+                    yield return it.Current;
+                }
+                worst.Sort((a, b) => b.Key.CompareTo(a.Key));
+                var wsb = new System.Text.StringBuilder();
+                for (int wi = 0; wi < worst.Count && wi < 6; wi++) wsb.Append(worst[wi].Key.ToString("0.0")).Append("ms[").Append(worst[wi].Value).Append("] ");
+                LastInitWorstFrames = $"frames={worst.Count} " + wsb.ToString().Trim();
+                Loading.FrameTag.Init = "";
             }
             finally { _runtimeReady = true; Loading.LoadingSceneReadyGate.Release(this, "[KharDunInit] " + LastInitTimings); }
             Debug.Log("[KharDunInit] " + LastInitTimings);
