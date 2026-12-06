@@ -19,4 +19,5 @@ print(f'''            MakeAuthored(_map["{ID}"], "{action}", {v(off)}, {twist:.1
                 .HandTargets(
                     {v(RH["pos"])}, {v(RH["Y"])}, {v(RH["Z"])},
                     {v(blade)},
-                    {v(LH["pos"])}, {v(LH["Y"])}, {v(LH["Z"])});''')
+                    {v(LH["pos"])}, {v(LH["Y"])}, {v(LH["Z"])})''' + (
+    f'''\n                .GripRotation({u["rot"][0]:.5f}f, {u["rot"][1]:.5f}f, {u["rot"][2]:.5f}f, {u["rot"][3]:.5f}f);''' if u.get("rot_deg", 0) > 0.5 else ";"))

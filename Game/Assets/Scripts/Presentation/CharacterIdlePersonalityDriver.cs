@@ -253,7 +253,7 @@ namespace PlanetDiscover.Presentation
                 Mathf.Abs(ps.z) > 0.0001f ? d.z / ps.z : d.z) * rootScale;
             _weapon.localPosition = _weaponDefPos + local;
             // giro em torno do eixo dos dedos (+Y da mão) antes do encaixe padrão de 52°: devolve a lâmina ao ângulo posado no Blender
-            _weapon.localRotation = Quaternion.Euler(0f, Personality.AuthoredGripTwistDegrees, 0f) * _weaponDefRot;
+            _weapon.localRotation = Personality.AuthoredGripRotation * Quaternion.Euler(0f, Personality.AuthoredGripTwistDegrees, 0f) * _weaponDefRot;
         }
 
         // ---------------------------------------------------------------- músculos

@@ -407,6 +407,144 @@
      0.1
     ]
    }
+  },
+  "paladina_solar": {
+   "archetype": "holy_guardian",
+   "action": "Idle_Authored_paladina_solar",
+   "mood": "Paladina solene: base quadrada, ponta da espada à frente do pé, escudo firme no antebraço, queixo erguido",
+   "pose": {
+    "r_mode": "blade_rest",
+    "l_mode": "shield",
+    "rest_tip": [
+     0.3,
+     0.48,
+     0
+    ],
+    "rest_hand": [
+     0.26,
+     0.16,
+     0
+    ],
+    "rest_palm": [
+     0,
+     -1,
+     0
+    ],
+    "shield_wrist": [
+     0.14,
+     0.26,
+     1.02
+    ],
+    "shield_fdir": [
+     -0.8,
+     0.25,
+     0.3
+    ],
+    "shield_palm": [
+     -0.3,
+     -0.3,
+     0.3
+    ],
+    "free_grip": true
+   }
+  },
+  "grao_arquiteto_lamina": {
+   "archetype": "stoic_master",
+   "action": "Idle_Authored_grao_arquiteto_lamina",
+   "mood": "Mestre estoico: lâmina cravada à frente, as duas mãos no pomo, respiração lenta",
+   "pose": {
+    "r_mode": "planted_2h",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.09,
+    "free_grip": true
+   }
+  },
+  "engenheiro_balistico": {
+   "archetype": "tactical_gunner",
+   "action": "Idle_Authored_engenheiro_balistico",
+   "mood": "Engenheiro atento: arma baixa nas duas mãos, olhar varrendo o campo",
+   "pose": {
+    "r_mode": "rifle_low",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.28,
+    "free_grip": true
+   }
+  },
+  "inquisidor_psionico": {
+   "archetype": "cold_inquisitor",
+   "action": "Idle_Authored_inquisidor_psionico",
+   "mood": "Inquisidor frio: haste atravessada à frente, queixo alto, inclinação de julgamento",
+   "pose": {
+    "r_mode": "pole_cradle",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.42,
+    "free_grip": true
+   }
+  },
+  "hibrida_draconica": {
+   "archetype": "dragon_warrior",
+   "action": "Idle_Authored_hibrida_draconica",
+   "mood": "Dragoa em guarda: lança em pé, base larga lateral, punho livre fechado baixo",
+   "pose": {
+    "r_mode": "pole_planted",
+    "l_mode": "fist_low",
+    "free_grip": true
+   }
+  },
+  "quebradora_sistemas": {
+   "archetype": "brute_breaker",
+   "action": "Idle_Authored_quebradora_sistemas",
+   "mood": "Quebradora: lâmina pesada no ombro, ombros soltos, punho livre cerrado",
+   "pose": {
+    "r_mode": "blade_shoulder",
+    "l_mode": "fist_low",
+    "free_grip": true
+   }
+  },
+  "mercenario_dimensional": {
+   "archetype": "cocky_mercenary",
+   "action": "Idle_Authored_mercenario_dimensional",
+   "mood": "Mercenário confiante: lâmina larga no ombro, quadril solto, mão na cintura, olha de lado",
+   "pose": {
+    "r_mode": "blade_shoulder",
+    "l_mode": "hip",
+    "free_grip": true
+   }
+  },
+  "gemea_celeste": {
+   "archetype": "serene_mystic",
+   "action": "Idle_Authored_gemea_celeste",
+   "mood": "Gêmea celeste: serena, lâmina baixa, palma livre aberta para cima",
+   "pose": {
+    "r_mode": "blade_low",
+    "l_mode": "open_palm",
+    "blade_low_dir": [
+     0.15,
+     0.55,
+     -0.82
+    ],
+    "free_grip": true
+   }
+  },
+  "gemeo_abissal": {
+   "archetype": "menacing_shadow",
+   "action": "Idle_Authored_gemeo_abissal",
+   "mood": "Gêmeo abissal: ameaça ereta, peito aberto, lâmina recuada, punho fechado",
+   "pose": {
+    "r_mode": "blade_trail",
+    "l_mode": "fist_low",
+    "free_grip": true
+   }
+  },
+  "corsario_estelar": {
+   "archetype": "swaggering_captain",
+   "action": "Idle_Authored_corsario_estelar",
+   "mood": "Capitão corsário: tridente em pé, quadril caído para um lado, mão na cintura",
+   "pose": {
+    "r_mode": "pole_planted",
+    "l_mode": "hip",
+    "free_grip": true
+   }
   }
  }
 }

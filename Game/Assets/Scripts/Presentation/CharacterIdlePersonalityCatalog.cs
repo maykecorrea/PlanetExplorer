@@ -95,6 +95,8 @@ namespace PlanetDiscover.Presentation
         public UnityEngine.Vector3 AuthoredGripOffsetMeters;
         /// <summary>Giro (graus) da espada em torno do eixo dos dedos da mão: compensa só PARTE da torção de ~12° que o Humanoid introduz no punho do clip importado (medido Blender × Unity: -11° leva a ponta a 2,7 cm do Blender mas desencaixa o cabo da palma; -5° mantém o cabo na palma).</summary>
         public float AuthoredGripTwistDegrees;
+        /// <summary>Rotação extra da arma (referencial da mão, Unity) para o encaixe livre do Blender (mão modelada aberta, arma de outra família); identidade = não usa.</summary>
+        public UnityEngine.Quaternion AuthoredGripRotation = UnityEngine.Quaternion.identity;
         /// <summary>
         /// Alvos de mão medidos no Blender (espaço local da raiz do personagem, Unity, metros): o Humanoid desloca a mão ~3 cm e torce o punho ~12°
         /// ao retargetar o clip; com isto o driver faz IK de 2 ossos até a posição posada, alinha o "up" da mão e gira em torno dele até a lâmina
@@ -275,6 +277,12 @@ namespace PlanetDiscover.Presentation
             Add("hero_princess_anu", UnarmedLook1, 0.9f, 0.35f, "Graça estelar: peito aberto, ponta da lâmina repousada ao lado, troca de peso suave").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.6f; c.HeadLookAmount = 0.07f; })
                 .P("Head Tilt Left-Right", 0.04f).Heroic(0.95f);
+            MakeAuthored(_map["hero_princess_anu"], "Idle_Authored_hero_princess_anu", new UnityEngine.Vector3(0.0226f, -0.0045f, 0.0065f), 0.0f,
+                "Princesa estelar (pose autorada): peso numa perna, cabeça inclinada, ponta da espada repousada ao lado do pé, escudo baixo junto ao quadril")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2300f, 0.9204f, 0.0710f), new UnityEngine.Vector3(0.4725f, -0.4063f, 0.7821f), new UnityEngine.Vector3(0.8221f, -0.1166f, -0.5572f),
+                    new UnityEngine.Vector3(0.0408f, -0.9642f, 0.2619f),
+                    new UnityEngine.Vector3(-0.2103f, 0.9178f, 0.1530f), new UnityEngine.Vector3(0.3720f, -0.2126f, 0.9035f), new UnityEngine.Vector3(0.9232f, 0.1854f, -0.3365f));
 
             // ===== 9 Lendários =====
             Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: ponta da espada no chão ao lado do pé, escudo firme").Cfg(c =>
@@ -394,6 +402,10 @@ namespace PlanetDiscover.Presentation
             p.AuthoredHandIK = true; p.AuthoredRHandPos = rPos; p.AuthoredRHandUp = rUp; p.AuthoredRHandFwd = rFwd; p.AuthoredBladeDir = blade;
             p.AuthoredLHandPos = lPos; p.AuthoredLHandUp = lUp; p.AuthoredLHandFwd = lFwd; return p;
         }
+
+        /// <summary>Rotação do encaixe livre exportada do Blender (report "unity.R.rot", x,y,z,w).</summary>
+        private static IdlePersonality GripRotation(this IdlePersonality p, float x, float y, float z, float w)
+        { p.AuthoredGripRotation = new UnityEngine.Quaternion(x, y, z, w).normalized; return p; }
 
         private static IdlePersonality Cfg(this IdlePersonality p, Action<IdlePersonality> a) { a(p); return p; }
 

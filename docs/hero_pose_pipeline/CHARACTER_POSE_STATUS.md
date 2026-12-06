@@ -4,7 +4,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 
 ## Heróis protagonistas
 - [x] hero_prince_anu — Resources/Models/Characters/Hero_Male_Base.fbx — Espada do Destino — FEITO (f286b041, 4ef8e456, 0d4d21fc: mindinho 0,9 mm, IK de mão = Blender ±0,1 cm, testes 19/19)
-- [ ] hero_princess_anu — Hero_Female_Base.fbx — void_greatsword + escudo nácar — EM ANDAMENTO: pose Blender aprovada na revisão visual (g05: peso numa perna, cabeça inclinada, ponta da espada no chão ao lado, escudo baixo ao lado do quadril; palma encosta no cabo sem penetrar); falta export/wiring/Unity do lote
+- [~] hero_princess_anu — Hero_Female_Base.fbx — void_greatsword + escudo nácar — pose autorada (Blender aprovado: peso numa perna, cabeça inclinada, ponta no chão ao lado do pé, escudo baixo junto ao quadril; palma toca o cabo sem penetrar) → Idle_Authored_hero_princess_anu.fbx, MakeAuthored+HandTargets, IdleClip/AfkClip com fallback. FALTA: validação Unity (captura+teste) no lote 1
 
 ## Lendários (Resources/Models/Characters/Legendaries)
 - [ ] Legendary_01_AngelicaSolis.fbx (perfil paladina_solar)
