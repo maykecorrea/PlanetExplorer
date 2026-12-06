@@ -208,8 +208,8 @@
   "bob": 0.006,
   "sway": 0.002,
   "breath_deg": 4.0,
-  "look_deg": 8.0,
-  "nod_deg": 2.0,
+  "look_deg": 2.5,
+  "nod_deg": 1.0,
   "spine": [
    "Bone.003",
    "Bone.004",

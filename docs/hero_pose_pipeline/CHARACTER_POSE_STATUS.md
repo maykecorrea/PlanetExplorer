@@ -134,3 +134,11 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
 - **obsidian_hound: chão dentro de ±1 % (20:15).**
   - **Antes:** −2,1..+1,2 %H, porque a medição juntava malhas em escalas diferentes. Cubo.008 e Cubo.009, as garras, não têm peso no Blender; no Unity são SMR sob Bone.010/Bone.036 com 100 % de peso em Bone e escala 66,9. Com TRS1 apareciam a −12 m, e a baseH saía 14,8 em vez de 2,32.
   - **m7, com localToWorld:** baseH 2,320 (Blender 2,32), chão −0,60..0,00 %H, amplitude 4,65 %H, desvio da base 0,58 %H. Passa sem mexer no clip.
+- **slag_hound: pose base Blender × Unity conferida e idle refeito (20:40).**
+  - **Pose base igual nos dois:**
+    - Ossos no Unity em rest = 1º quadro do Idle original, e batem com as cabeças no Blender pela troca de eixos (x,y,z)→(−x,z,−y). Ex.: Bone (0,−0,143,1,143) → (0,1,143,0,143); Bone.011 (1,189,0,639,0,717) → (−1,189,0,717,−0,639).
+    - Escala da Armature 57,3165 = 0,573 × 100 nos dois. A malha no Unity (localToWorld) vai de 0,000 a 1,650 m, a mesma do Blender. Não há caso de quadril ou avatar como nos heróis.
+  - **O "pé 12,6 % fora do chão" era a medição:** baseH 0,743 vinha só dos dentes (MeshFilter Cubo.001/004, nas mandíbulas Bone.001/002), e a mandíbula abrindo descia os dentes.
+  - **Problema real, visto também no Blender:** amplitude 19,7 %H. "Bone" é a raiz da cabeça, que avança cerca de 1,4 m; olhar de 8° + aceno de 2° ali varria a boca.
+  - **Correção:** species.json com look_deg 2,5 e nod_deg 1,0. Fica em 6,25 %H no Unity (6,28 no Blender), chão −0,01..+0,02 %H, desvio da base 0,87 %H.
+  - **m8:** MonsterAuthoredIdleTests 18/18.
