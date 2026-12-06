@@ -34,7 +34,7 @@ namespace PlanetDiscover.EditorTools
 
         public static void Run()
         {
-            var sb = new StringBuilder("model,rig_sig,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes,b_feet,b_speed_mps,b_norm,b_cv,b_reliable\n");
+            var sb = new StringBuilder("model,rig_sig,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes,b_feet,b_speed_mps,b_norm,b_cv,b_reliable,c_feet,c_speed_mps,c_norm,c_cv,c_reliable,c_bones\n");
             foreach (var path in Models)
             {
                 try { MeasureModel(path, sb); }
@@ -159,13 +159,67 @@ namespace PlanetDiscover.EditorTools
                     if (Mathf.Abs(d.z) >= Mathf.Abs(d.x)) { if (d.z < 0f) backward++; else forward++; } else sideways++;
                 }
             }
-            string bcols = MethodB(go, bones, pos, n, dt, h);
+            string bcols = MethodB(go, bones, pos, n, dt, h) + "," + MethodC(go, bones, pos, n, dt, h);
             if (speeds.Count == 0) { sb.AppendLine($"{resPath},{MonsterStrideTable.RigSignature(go.transform)},{clip.name},{clip.length:F3},{h:F3},{feet.Count},,,,no ground contact found (flyer/hover?),{bcols}"); return; }
             speeds.Sort();
             float med = speeds[speeds.Count / 2];
             bool dirOk = backward >= forward && backward + forward >= sideways; // pé apoiado vai para trás em relação ao corpo
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{9},{1},{2:F3},{3:F3},{4},{5:F3},{6:F4},{7},{8},{10}",
                 resPath, clip.name, clip.length, h, feet.Count, med, med / h, dirOk, wasLegacy ? "legacy" : "generic", MonsterStrideTable.RigSignature(go.transform), bcols));
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex FootName =
+            new System.Text.RegularExpressions.Regex("(foot|toe|paw|claw|ankle|heel|tars|phalan|hoof|leg|calf|shin|knee)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Método C (round 3): pernas pelo NOME dos ossos (foot/toe/paw/claw/leg…, o mais fundo de cada cadeia), apoio = o
+        /// quarto mais baixo da faixa de altura de CADA osso, velocidade = deslocamento do segmento de apoio ÷ duração
+        /// (mesma referência do B). Serve para rigs onde a ponta geométrica é unha/rabo e o pé de verdade tem nome.
+        /// </summary>
+        private static string MethodC(GameObject go, Transform[] bones, Vector3[,] pos, int n, float dt, float h)
+        {
+            var skel = SkeletonRoot(go.transform);
+            int si = skel != null ? Array.IndexOf(bones, skel) : -1;
+            Vector3 drift = si >= 0 ? (pos[si, n] - pos[si, 0]) / n : Vector3.zero; drift.y = 0f;
+            var named = new List<int>();
+            for (int k = 0; k < bones.Length; k++) if (FootName.IsMatch(bones[k].name)) named.Add(k);
+            var tips = named.Where(k => !named.Any(j => j != k && bones[j].IsChildOf(bones[k]))).ToList();
+            var perFoot = new List<float>(); var used = new List<string>();
+            foreach (int k in tips)
+            {
+                float mn = float.MaxValue, mx = float.MinValue;
+                for (int i = 0; i <= n; i++) { mn = Mathf.Min(mn, pos[k, i].y); mx = Mathf.Max(mx, pos[k, i].y); }
+                if (mx - mn < 0.01f * h) continue;
+                float thr = mn + 0.25f * (mx - mn);
+                var seg = new List<float>(); int start = -1;
+                for (int i = 0; i <= n + 1; i++)
+                {
+                    bool st = i <= n && pos[k, i].y <= thr;
+                    if (st) { if (start < 0) start = i; }
+                    else if (start >= 0)
+                    {
+                        int end = i - 1;
+                        if (end - start >= 3)
+                        {
+                            Vector3 a = pos[k, start] - drift * start, b = pos[k, end] - drift * end; Vector3 d = b - a; d.y = 0f;
+                            seg.Add(d.magnitude / ((end - start) * dt));
+                        }
+                        start = -1;
+                    }
+                }
+                if (seg.Count == 0) continue;
+                seg.Sort(); perFoot.Add(seg[seg.Count / 2]); used.Add(bones[k].name.Replace(',', ' '));
+            }
+            string names = string.Join(" ", used.Take(8));
+            if (perFoot.Count == 0) return $"{tips.Count},,,,False,{names}";
+            var sorted = perFoot.OrderBy(v => v).ToList();
+            float med = sorted[sorted.Count / 2];
+            var near = perFoot.Where(v => Mathf.Abs(v - med) <= 0.35f * med).ToList();
+            float avg = near.Count > 0 ? near.Average() : 0f;
+            float cv = near.Count >= 2 ? Mathf.Sqrt(near.Select(v => (v - avg) * (v - avg)).Average()) / Mathf.Max(1e-4f, avg) : 9f;
+            float norm = med / h;
+            bool reliable = near.Count >= 2 && near.Count >= 0.5f * perFoot.Count && cv <= 0.35f && norm >= 0.08f && norm <= 5f;
+            return string.Format(CultureInfo.InvariantCulture, "{0},{1:F3},{2:F4},{3:F2},{4},{5}", perFoot.Count, med, norm, cv, reliable, names);
         }
 
         /// <summary>

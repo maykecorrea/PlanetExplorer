@@ -16,13 +16,20 @@ namespace PlanetDiscover.Presentation
         private static readonly Dictionary<string, float> NormPerHeight = new Dictionary<string, float>
         {
             //@@STRIDES@@
-            { "Cilindro#396|Walk@1000", 0.5215f }, // Models/Monsters/monster_obsidian_hound
-            { "GermanShepherd#4077|Run@542", 3.7521f }, // Models/Pets/pet_partoralemao
-            { "GermanShepherd#4077|Walk@1042", 0.8689f }, // Models/Pets/pet_partoralemao
-            { "KintanLOW.001#14495|Walk@1000", 0.3180f }, // Models/Monsters/monster_iron_general
-            { "Pug#1389|Run@542", 4.6483f }, // Models/Pets/pet_pug
-            { "Pug#1389|Walk@1042", 1.0877f }, // Models/Pets/pet_pug
-            { "crown_n_horns#2452|Walk@1625", 0.4516f }, // Models/Monsters/monster_abyssal_paladin
+            { "BarbaraTheBee#5816|Walk@833", 2.1121f }, // Models/Monsters/monster_mecha_bee (B)
+            { "Cilindro#396|Walk@1000", 0.5215f }, // Models/Monsters/monster_obsidian_hound (A)
+            { "EclipseHollowKnight_Mesh#146272|Walk@1000", 0.3586f }, // Models/Monsters/monster_eclipse_hollow_knight (B)
+            { "FernandoTheFlamingo#4658|Walk@833", 2.1570f }, // Models/Monsters/monster_mecha_flamingo (B)
+            { "GermanShepherd#4077|Run@542", 3.7521f }, // Models/Pets/pet_partoralemao (A)
+            { "GermanShepherd#4077|Walk@1042", 0.8588f }, // Models/Pets/pet_partoralemao (A+B)
+            { "GrimtaashLOW#16085|Walk@1000", 0.4689f }, // Models/Monsters/monster_anu_titan (B)
+            { "KintanLOW.001#14495|Walk@1000", 0.3112f }, // Models/Monsters/monster_iron_general (A+B)
+            { "LOW#21715|Walk@1000", 0.1800f }, // Models/Monsters/monster_void_beetle (B)
+            { "Pug#1389|Run@542", 4.2817f }, // Models/Pets/pet_pug (A+B)
+            { "Pug#1389|Walk@1042", 1.1083f }, // Models/Pets/pet_pug (A+B)
+            { "ShroomWarden_Mesh#7236|Walk@1000", 0.2182f }, // Models/Monsters/monster_shroom_warden (B)
+            { "crown_n_horns#2452|Walk@1625", 0.4690f }, // Models/Monsters/monster_abyssal_paladin (A+B)
+            { "model#35669|Armature|lizard_000002_Armature@500", 1.3084f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (B)
         };
 
         public static string Key(string clipName, float lengthSeconds) =>

@@ -53,6 +53,7 @@ namespace PlanetDiscover.EditorTools
             catch (Exception ex) { Debug.LogError("[LocoCapture] " + ex); fails++; }
             Directory.CreateDirectory(Root);
             File.WriteAllText(Path.Combine(Root, "measure.csv"), Csv.ToString());
+            File.WriteAllText(Path.Combine(Root, "stagger_frames.csv"), StaggerFrames.ToString());
             Debug.Log("[LocoCapture] measure.csv\n" + Csv);
             SetBipedFeatures(true);
             if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 3);
@@ -364,7 +365,15 @@ namespace PlanetDiscover.EditorTools
                         // pé apoiado = o mais baixo, perto do chão
                         bool leftLow = nl.y <= nr.y;
                         Vector3 a = leftLow ? nl : nr, b = leftLow ? pl : pr;
-                        if (Mathf.Min(a.y, b.y) <= minY + 0.05f) { Vector3 d = a - b; d.y = 0f; slips.Add(d.magnitude / Dt); }
+                        if (Mathf.Min(a.y, b.y) <= minY + 0.05f)
+                        {
+                            Vector3 d = a - b; d.y = 0f; slips.Add(d.magnitude / Dt);
+                            var fpd = anim.FootPlanting;
+                            StaggerFrames.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                                "{0},{1},{2},{3:F3},{4},{5:F3},{6:F3},{7},{8},{9:F2},{10:F2},{11}", actor, after ? "after" : "before", f, d.magnitude / Dt, leftLow ? "L" : "R",
+                                a.y - minY, step.magnitude, fpd != null && fpd.IsFootStanceLocked(leftLow ? 0 : 1), fpd != null && fpd.IsRecoveryStepping(leftLow ? 0 : 1),
+                                fpd != null ? fpd.StanceLockWeight(0) : 0f, fpd != null ? fpd.StanceLockWeight(1) : 0f, anim.CurrentState));
+                        }
                         pl = nl; pr = nr;
                         if (f % 4 == 0 && f / 4 < StripFrames) Frame(go.transform, height, after ? "after" : "before", actor, "stagger", f / 4);
                     }
@@ -375,6 +384,7 @@ namespace PlanetDiscover.EditorTools
             SetBipedFeatures(true);
         }
 
+        private static readonly StringBuilder StaggerFrames = new StringBuilder("actor,variant,frame,slip_mps,low_foot,low_foot_h,push_m,locked,stepping,lockW_L,lockW_R,state\n");
         private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m\n");
         private static readonly string[] CalibClips =
         {
