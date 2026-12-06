@@ -125,6 +125,9 @@ namespace PlanetDiscover.Tests.EditMode
 
             StringAssert.EndsWith("khardun_cenarioC_ending.mp4", bossPath.Replace('\\', '/'));
             StringAssert.EndsWith("khardun_cenarioC_koor_falls.mp4", koorFallsPath.Replace('\\', '/'));
+            Assert.IsTrue(CutsceneVideoOverlayController.IsChapter01BossVictoryVideo(KharDunCenarioCBossDilemmaState.TremorVideoCueId));
+            Assert.IsTrue(CutsceneVideoOverlayController.IsChapter01BossVictoryVideo(CutsceneVideoOverlayController.Chapter01EndingVideoRelativePath));
+            Assert.IsFalse(CutsceneVideoOverlayController.IsChapter01BossVictoryVideo(KharDunCenarioCBossDilemmaState.KoorFallsVideoCueId));
         }
 
         [Test]

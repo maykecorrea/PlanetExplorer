@@ -3686,7 +3686,8 @@ namespace PlanetDiscover.Presentation
                     EnsureCavernCollapseRocksController()?.SetCollapseActive(true, HeroTransform, _ => _currentHeroGroundY);
                     SyncSceneVisualsWithProgress();
                     ShowToast("A CAVERNA ESTÁ DESMORONANDO! Corra até a porta de saída — siga o caminho no minimapa!");
-                });
+                },
+                playVideoAudio: true);
         }
 
         private CavernCollapseFallingRocksController EnsureCavernCollapseRocksController()
