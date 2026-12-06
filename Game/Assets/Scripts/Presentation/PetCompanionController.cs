@@ -795,9 +795,10 @@ namespace PlanetDiscover.Presentation
             pet.IdleTimer = 0f;
             pet.State = loco;
             if (loco == PetLocomotionState.Walk)
-                PlayClip(pet, "Walk", Mathf.Clamp(speed / def.WalkAnimRefSpeed, 0.6f, 1.8f), 0.2f);
+                // passada casada (piso 0,30x): o piso antigo 0,6x/0,75x fazia o cão patinar devagar/no início da corrida
+                PlayClip(pet, "Walk", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, def.WalkAnimRefSpeed), 0.2f);
             else
-                PlayClip(pet, "Run", Mathf.Clamp(speed / def.RunAnimRefSpeed, 0.75f, 1.6f), 0.2f);
+                PlayClip(pet, "Run", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, def.RunAnimRefSpeed), 0.2f);
         }
 
         private void UpdateRover(PetInstance pet, float speed, float dt)
