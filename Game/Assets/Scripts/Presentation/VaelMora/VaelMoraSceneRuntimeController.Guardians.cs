@@ -235,7 +235,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 bool wasPeace = Tree.Phase != GuardianPhase.Combate;
                 Tree.ApplyDamageToBody(TreeTrunkDamage(HeroHitOn(VaelMoraCombatRules.TreeLevel, VaelMoraCombatRules.TreeDef)));
-                if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.tree_angry"), 2.5f); }
+                if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.tree_angry"), 2.5f); PlayBossVideo(BossVideoHook.TreeIntro, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang), () => { if (TreeFight == null) BeginTreeFight(feet); }, null); } // ataque direto: mesma intro
                 hitAny = true;
                 if (Tree.IsResolved) OnTreeResolved();
             }

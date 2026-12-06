@@ -423,7 +423,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Prim(PrimitiveType.Cylinder, "Arena_Circle", root, G(a.X, a.Z, 0.05f), new Vector3(36f, 0.05f, 36f), Lit("clearing_moss", new Color(0.28f, 0.45f, 0.26f)), false);
             var tree = SlotOrPrim(w, "boss_gigante_arvore", root, G(a.X, a.Z), 28f, PrimitiveType.Capsule, new Vector3(6f, 14f, 6f), Lit("bark_big", new Color(0.32f, 0.26f, 0.2f)), 90f);
             w.GiantTree = tree.transform;
-            if (tree.name.StartsWith("PROC_")) Prim(PrimitiveType.Sphere, "PROC_boss_gigante_arvore_CopaDeVidro", root, G(a.X, a.Z, 27f), new Vector3(22f, 12f, 22f), VaelMoraVisuals.Fresnel("tree_glass_canopy", new Color(0.55f, 1f, 0.8f), 0.35f), false); // placeholder
+            if (tree.name.StartsWith("PROC_")) { tree.GetComponent<Renderer>().enabled = false; w.GiantTree = BuildTreantPlaceholder(root, G(a.X, a.Z)).transform; } // capsula fica só como colisor
             Interact(Anchor(root, "Tree_Talk", G(a.X + 9f, a.Z, 1f)), "tree_talk", VmInteractKind.TreeTalk, 7f);
             for (int i = 0; i < VaelMoraLayout.GiantTreeAcidPockets.Length; i++)
             {
@@ -443,6 +443,43 @@ namespace PlanetDiscover.Presentation.VaelMora
             AddMob(root, VaelMoraMobKind.TroncoEscudo, G(72f, 300f), "tronco_clareira");
             AddMob(root, VaelMoraMobKind.FlorEsporoTecelaDeRaiz, G(36f, 226f), "flor_clareira");
             AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(80f, 236f), "broto_clareira");
+        }
+
+        /// <summary>Placeholder da Árvore Ancestral seguindo o vídeo de intro (Video_Tree_Intro): treant humanoide de casca escura,
+        /// cachos de cristal azul nos ombros/coroa, cerne brilhante no peito, cajado de cristal na mão direita, copa de folhas de vidro. ~30 m.</summary>
+        private static GameObject BuildTreantPlaceholder(Transform parent, Vector3 feet)
+        {
+            var t = new GameObject("PROC_boss_gigante_arvore_Treant"); t.transform.SetParent(parent, false); t.transform.position = feet;
+            var bark = Lit("treant_bark", new Color(0.16f, 0.13f, 0.11f), 0.25f);
+            var moss = Lit("treant_moss", new Color(0.18f, 0.32f, 0.16f), 0.2f);
+            var blue = Crystal("treant_crystal", new Color(0.25f, 0.35f, 0.95f), new Color(0.5f, 0.8f, 2.4f));
+            var core = Lit("treant_core", new Color(0.7f, 1f, 0.9f), 0.8f, 0f, new Color(1.6f, 2.6f, 2.2f));
+            var eye = Lit("treant_eye", Color.cyan, 0.8f, 0f, new Color(0.6f, 2.4f, 2.6f));
+            var tr = t.transform;
+            Prim(PrimitiveType.Cylinder, "RootBase", tr, new Vector3(0f, 1f, 0f), new Vector3(13f, 1f, 11f), bark, false);
+            Prim(PrimitiveType.Capsule, "Leg_L", tr, new Vector3(-2.6f, 5f, 0f), new Vector3(3.4f, 5f, 3.4f), bark, false, Quaternion.Euler(0f, 0f, -8f));
+            Prim(PrimitiveType.Capsule, "Leg_R", tr, new Vector3(2.6f, 5f, 0f), new Vector3(3.4f, 5f, 3.4f), bark, false, Quaternion.Euler(0f, 0f, 8f));
+            Prim(PrimitiveType.Capsule, "Torso", tr, new Vector3(0f, 15f, 0f), new Vector3(8.5f, 7.5f, 6f), bark, false);
+            Prim(PrimitiveType.Sphere, "Moss_Chest", tr, new Vector3(0f, 16f, -1.6f), new Vector3(7f, 6f, 3.5f), moss, false);
+            Prim(PrimitiveType.Sphere, "ChestCore", tr, new Vector3(0f, 16.5f, -3f), new Vector3(2.4f, 3f, 1.4f), core, false);
+            Prim(PrimitiveType.Sphere, "Head", tr, new Vector3(0f, 24f, -0.4f), new Vector3(4.6f, 5.6f, 4.4f), bark, false);
+            Prim(PrimitiveType.Sphere, "Eye_L", tr, new Vector3(-0.9f, 24.6f, -2.4f), new Vector3(0.7f, 0.45f, 0.4f), eye, false);
+            Prim(PrimitiveType.Sphere, "Eye_R", tr, new Vector3(0.9f, 24.6f, -2.4f), new Vector3(0.7f, 0.45f, 0.4f), eye, false);
+            Prim(PrimitiveType.Capsule, "Arm_L", tr, new Vector3(-6.5f, 15f, -0.5f), new Vector3(2.6f, 6.5f, 2.6f), bark, false, Quaternion.Euler(10f, 0f, -24f));
+            Prim(PrimitiveType.Capsule, "Arm_R", tr, new Vector3(6.8f, 16f, -2f), new Vector3(2.6f, 6f, 2.6f), bark, false, Quaternion.Euler(-35f, 0f, 30f));
+            Prim(PrimitiveType.Cylinder, "Staff", tr, new Vector3(10.5f, 13f, -5f), new Vector3(1.1f, 13f, 1.1f), moss, false);
+            Prim(PrimitiveType.Sphere, "StaffRunes", tr, new Vector3(10.5f, 8f, -5.6f), new Vector3(0.6f, 6f, 0.2f), core, false);
+            var rnd = new System.Random(5);
+            Vector3[] cl = { new Vector3(-5f, 21f, 0f), new Vector3(5f, 21f, 0f), new Vector3(0f, 27.5f, 0f), new Vector3(-1.8f, 27f, 0.5f), new Vector3(1.8f, 27f, 0.5f), new Vector3(10.5f, 27f, -5f), new Vector3(-4f, 9f, -2f), new Vector3(4.5f, 6f, -2f) };
+            foreach (var c in cl)
+                for (int k = 0; k < 4; k++)
+                {
+                    float sz = c.y > 26f ? 1.4f : 1.9f;
+                    Prim(PrimitiveType.Cube, "BlueCrystal", tr, c + new Vector3((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble(), (float)rnd.NextDouble() - 0.5f) * 1.6f,
+                        new Vector3(sz * 0.6f, sz * 2.4f, sz * 0.6f), blue, false, Quaternion.Euler((float)rnd.NextDouble() * 50f - 25f, (float)rnd.NextDouble() * 90f, (float)rnd.NextDouble() * 50f - 25f));
+                }
+            Prim(PrimitiveType.Sphere, "GlassLeafCanopy", tr, new Vector3(0f, 34f, 3f), new Vector3(34f, 14f, 30f), Fresnel("tree_glass_canopy", new Color(0.7f, 0.95f, 1f), 0.3f), false);
+            return t;
         }
 
         // ------------------------------------------------------------------ 6 Covil da Serpente

@@ -22,6 +22,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private readonly Dictionary<int, GameObject> _treeSoldierGo = new Dictionary<int, GameObject>();
         private Transform _treeArenaMin, _treeWall;
         private float _treeFloorY, _treeSunBase = -1f;
+        private Color _treeSunColor, _treeAmbient;
         private bool _treeChoiceOpen;
         private Vector3 _treeBaseScale;
 
@@ -47,13 +48,26 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Tree.IsResolved) return;
             Tree.StartCombat();
             _hud.Banner(LocalizationCatalog.T("\"O rei de ANU nunca se curva.\"", "\"The king of ANU never bows.\"", Lang), 3f);
+            // intro em vídeo antes da luta; nos últimos 0,4 s cruza para a pose viva do boss
+            PlayBossVideo(BossVideoHook.TreeIntro, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang), () => { if (TreeFight == null) BeginTreeFight(DebugHeroFeet); }, null);
+        }
+
+        // ---------------------------------------------------------------- vídeo de boss (Árvore: intro; Glob: forma 12x)
+        private BossVideoHook _bossVideo;
+        public BossVideoHook BossVideo => _bossVideo;
+        public bool BossVideoBlocking => _bossVideo != null && _bossVideo.Playing && !_bossVideo.CrossfadeStarted;
+        private void PlayBossVideo(string file, string placeholderTitle, System.Action onCrossfade, System.Action onDone)
+        {
+            if (_bossVideo == null) _bossVideo = BossVideoHook.Create();
+            _bossVideo.Play(file, placeholderTitle, onCrossfade, onDone);
         }
 
         // ---------------------------------------------------------------- debug (captura/testes em editor)
         public Vector3 DebugHeroFeet => _hero.position - Vector3.up * _heroFoot;
         public void DebugTickTreeBoss(float dt)
         {
-            TickTreeBoss(dt, DebugHeroFeet);
+            if (_bossVideo != null) _bossVideo.Step(dt);
+            if (!BossVideoBlocking) TickTreeBoss(dt, DebugHeroFeet);
             if (_treeVfx != null) _treeVfx.Step(dt);
         }
         public void DebugForceTreeSkill(TreeSkill s)
@@ -73,10 +87,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_treeHud == null) _treeHud = AncestralTreeHud.Create(_cam);
             _treeHud.Show(true);
             BuildTreeArenaMinimum();
+            if (RenderSettings.sun != null) { _treeSunColor = RenderSettings.sun.color; RenderSettings.sun.color = new Color(1f, 0.8f, 0.72f); } // crepúsculo do vídeo de intro
+            _treeAmbient = RenderSettings.ambientLight; RenderSettings.ambientLight = new Color(0.42f, 0.4f, 0.5f);
             if (World.GiantTree != null)
             {
                 if (_treeBaseScale == Vector3.zero) _treeBaseScale = World.GiantTree.localScale;
                 World.GiantTree.localScale = _treeBaseScale * TreeFight.Scale; // revanche visivelmente maior (placeholder)
+                var away = Flat(World.GiantTree.position - feet); // placeholder olha para o herói (frente do treant = −Z local)
+                if (away.sqrMagnitude > 1f) World.GiantTree.rotation = Quaternion.LookRotation(away.normalized, Vector3.up);
             }
         }
 
@@ -86,6 +104,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             foreach (var go in _treeSoldierGo.Values) if (go != null) go.SetActive(false);
             if (_treeWall != null) _treeWall.gameObject.SetActive(false);
             if (RenderSettings.sun != null && _treeSunBase >= 0f) RenderSettings.sun.intensity = _treeSunBase;
+            if (RenderSettings.sun != null && _treeSunColor.a > 0f) RenderSettings.sun.color = _treeSunColor;
+            if (_treeAmbient.a > 0f) RenderSettings.ambientLight = _treeAmbient;
             TreeFight = null;
         }
 

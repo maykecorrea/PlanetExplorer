@@ -34,6 +34,8 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             var a = VaelMoraLayout.GiantTreeArena;
             ctrl.DebugTeleport(new Vector3(a.X + 5f, 30f, a.Z - 6.5f));
             ctrl.ChooseAttackTree();
+            for (int i = 0; i < 120 && (ctrl.BossVideo == null || ctrl.BossVideo.Playing); i++) ctrl.DebugTickTreeBoss(1f / 30f); // intro em vídeo (placeholder em editor) até o crossfade
+            Debug.Log($"[TreeCap] intro video placeholder={ctrl.BossVideo?.IsPlaceholder} len={ctrl.BossVideo?.Length} fight={(ctrl.TreeFight != null)}");
             ctrl.DebugTickTreeBoss(0.02f);
             var tree = new Vector3(a.X, ctrl.DebugHeroFeet.y, a.Z);
 
@@ -52,7 +54,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 UnityEngine.Object.DestroyImmediate(tex); rt.Release();
             }
 
-            ctrl.DebugForceTreeSkill(TreeSkill.ErupcaoRaizes); Tick(1.2f); Shot("01_erupcao");
+            ctrl.DebugForceTreeSkill(TreeSkill.ErupcaoRaizes); Tick(1.2f); Shot("01_erupcao"); Shot("00_treant_placeholder", 34f, 14f);
             ctrl.DebugForceTreeSkill(TreeSkill.ChuvaFolhas); Tick(0.6f); Shot("02a_folhas_aviso"); Tick(1f); Shot("02b_folhas_estilhacos");
             ctrl.DebugForceTreeSkill(TreeSkill.ChamadoClareira); Tick(0.8f); Shot("03_chamado_soldados");
             ctrl.DebugForceTreeSkill(TreeSkill.MareRio); Tick(1.4f); Shot("04_mare", 20f, 12f);

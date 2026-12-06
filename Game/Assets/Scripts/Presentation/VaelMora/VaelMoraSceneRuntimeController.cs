@@ -263,6 +263,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Mode != VmMode.Dialogue && Mode != VmMode.Tribunal && Mode != VmMode.Dead && Keyboard.current != null && GameInputBindings.KeyWasPressed(Keyboard.current, TacticalPauseKey))
                 ToggleTacticalPause();
             float dt = TacticalPaused ? 0f : rawDt;
+            if (BossVideoBlocking) return; // vídeo de boss em tela cheia: jogo congelado até o crossfade
 
             switch (Mode)
             {
