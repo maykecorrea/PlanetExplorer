@@ -177,3 +177,15 @@ na saída do passo do pé esquerdo, mas no direito o tornozelo comandado pela po
 em vez de 0,005–0,04) — é o preço do item 1 acima; as alternativas que evitam isso pioram todo o resto.
 Ainda fora da meta (p90 > 0,3): diagonal/backdiag/backstep (herói e cavern) e jog do cavern (0,309). No backstep o pé pousa de
 ponta e o pivô (que supõe calcanhar primeiro) não entra — próximo passo do item A.
+
+### Item B — Mechanical Dragon: BLOQUEADO (asset)
+Hidra de 4 patas com cada pata em 1 osso só (Leg_FL/FR/BL/BR). Tentado como o escorpião (ilhas da malha no chão → osso
+próprio; precisa de Read/Write): a malha tem 6 ilhas no chão e o skin está quebrado — a pata traseira esquerda não toca o
+chão na pose de bind e a ilha mais perto dela tem peso dominante no Leg_FL (34%); as solas misturam patas (FL 72% / BL 15% /
+FR 14%). No jogo essa pata deve se mover junto com a da frente. Precisa de reskin no Blender (artista) — mesma categoria do
+Colosso Subterrâneo. Tudo revertido (spec, Read/Write no .meta, agrupamento de ilhas por osso): árvore limpa.
+Medida "antes" (d1): chase 4,43/5,62, backstep 2,26/3,50, strafe 1,87/2,66, turn 2,09/3,96.
+
+### Item C — voadores: não se aplica
+A abelha anda no chão (pernas animadas no Walk, toca o chão; IK feito acima) e o dragão é uma hidra de 4 patas.
+Os voadores reais (olho abissal, wyvern) já foram feitos nos rounds anteriores.
