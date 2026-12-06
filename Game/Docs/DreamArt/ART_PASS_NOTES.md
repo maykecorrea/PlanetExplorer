@@ -1,5 +1,12 @@
 # Passe de arte AAA + performance — Mundo dos Sonhos (notas vivas)
 
+> **ESCOPO VIGENTE (confirmado pelo Mayke, 06/12 17:00): só a BASE.** Nós fazemos sistemas, layout com placeholders,
+> teleportes, fases, loading e performance. **Todos os assets do Mundo dos Sonhos são do Mayke.** Nenhum passe de arte.
+> Tudo o que existe hoje (modelos do `DreamKit`, materiais procedurais, céu, VFX, props) é **placeholder**, carregado
+> pelos slots `Resources/DreamAssets/...` (`DreamAssetSlots`): quando o arquivo do Mayke existir, ele substitui o placeholder.
+> Rim/fill dos personagens é sistema de luz (perfil por fase), não asset. As seções abaixo sobre geometria/materiais
+> são histórico do período anterior à mudança.
+
 > **Mudança de escopo (06/12, 15:32, ordem do Mayke):** ele cria todos os assets do sonho. Modelagem Blender,
 > materiais/texturas novas e passe de arte/paleta **parados**; o que já está em commit fica como **placeholder**.
 > Continuam só a base: montagem fatiada, travadas do preload, rim/fill dos atores, suíte EditMode.
