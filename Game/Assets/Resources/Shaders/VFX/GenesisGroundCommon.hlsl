@@ -46,7 +46,7 @@
                     // rachadura: fissura principal sinuosa + rede de Voronoi; some nas bordas e no fim
                     float wob = (N2(float2(v * 9.0, 1.3)) - 0.5) * 0.35;
                     float main = 1.0 - smoothstep(0.02, 0.09, abs(u - 0.5 + wob));
-                    float e = VoronoiEdge(w * _CrackScale);
+                    float e = VoronoiEdge(w * 0.9);
                     float net = (1.0 - smoothstep(0.0, 0.06, e)) * smoothstep(0.35, 0.7, N2(w * 0.7));
                     float crack = saturate(max(main, net * 0.85)) * edgeMask * smoothstep(1.0, 0.85, v) * smoothstep(0.0, 0.05, v);
                     float scorch = edgeMask * smoothstep(1.0, 0.7, v) * (0.45 + 0.55 * N2(w * 1.3));
@@ -59,7 +59,7 @@
                     // poça de cura (uv.y = raio 0 centro → 1 borda)
                     float r = v;
                     float body = pow(saturate(1.0 - r), 1.6);
-                    float ring = exp(-pow((r - 0.86) * 9.0, 2.0));
+                    float ring = exp(-((r - 0.86) * 9.0) * ((r - 0.86) * 9.0));
                     float ca = 1.0 - smoothstep(0.0, 0.09, VoronoiEdge(w * 1.6 + float2(t * 0.25, t * 0.18)));
                     float cb = 1.0 - smoothstep(0.0, 0.09, VoronoiEdge(w * 2.1 - float2(t * 0.2, -t * 0.27)));
                     float caus = saturate(ca * cb * 1.6 + (ca + cb) * 0.18) * saturate(1.0 - r * 1.05);
@@ -73,8 +73,8 @@
                     float border = max(1.0 - smoothstep(0.0, 0.06, u), 1.0 - smoothstep(0.94, 1.0, u));
                     border = max(border, smoothstep(0.96, 1.0, v)); // borda do fim (antes: invertido → área inteira acesa)
                     float filled = step(v, prog);
-                    float front = exp(-pow((v - prog) * 22.0, 2.0)) * step(0.001, prog) * step(prog, 0.999);
-                    float e = VoronoiEdge(w * _CrackScale * 1.2);
+                    float front = exp(-((v - prog) * 22.0) * ((v - prog) * 22.0)) * step(0.001, prog) * step(prog, 0.999);
+                    float e = VoronoiEdge(w * 1.1);
                     float cracks = (1.0 - smoothstep(0.0, 0.05, e)) * filled;
                     float flick = 0.8 + 0.2 * sin(t * 20.0);
                     half3 c = _Color.rgb * (0.015 + 0.03 * filled + border * 0.7 * flick + cracks * 0.8) + _Color2.rgb * front * 1.0;
