@@ -21,15 +21,23 @@ s = s[:k+1] + snip + s[k+1:]
 open(p, "w").write(s)
 # 2) perfil: IdleClip -> autorado, fallback = antigo
 p = f"{G}/Scripts/Presentation/CharacterActionProfileCatalog.cs"; s = open(p).read()
-i = s.index(f'ProfileId = "{ID}"'); end = s.index("AddProfile(", i) if "AddProfile(" in s[i:] else len(s)
-blk = s[i:end]
-if "IdleClipFallback" not in blk:
-    mm = re.search(r'(?<![A-Za-z])IdleClip = ("[^"]*"|[A-Za-z_.]+)', blk)
-    old = mm.group(1)
-    blk = blk[:mm.start()] + f'IdleClip = "{act}", IdleClipFallback = {old}' + blk[mm.end():]
-else:
-    blk = re.sub(r'(?<![A-Za-z])IdleClip = ("[^"]*"|[A-Za-z_.]+), IdleClipFallback', f'IdleClip = "{act}", IdleClipFallback', blk, count=1)
-s = s[:i] + blk + s[end:]; open(p, "w").write(s)
+if f'ProfileId = "{ID}"' not in s and f'AddClassProfile("{ID}"' in s:
+    # classes: entra no conjunto AuthoredClassIdles (AddClassProfile usa Idle_Authored_<id> com fallback no idle antigo)
+    k0 = s.index("AuthoredClassIdles = new HashSet<string>(StringComparer.Ordinal)"); k1 = s.index("{", k0); k2 = s.index("};", k1)
+    ids = re.findall(r'"([^"]+)"', s[k1:k2])
+    if ID not in ids: ids.append(ID)
+    s = s[:k1] + "{\n" + "".join(f'            "{x}",\n' for x in ids) + "        " + s[k2:]
+    open(p, "w").write(s); s = None
+if s is not None:
+  i = s.index(f'ProfileId = "{ID}"'); end = s.index("AddProfile(", i) if "AddProfile(" in s[i:] else len(s)
+  blk = s[i:end]
+  if "IdleClipFallback" not in blk:
+      mm = re.search(r'(?<![A-Za-z])IdleClip = ("[^"]*"|[A-Za-z_.]+)', blk)
+      old = mm.group(1)
+      blk = blk[:mm.start()] + f'IdleClip = "{act}", IdleClipFallback = {old}' + blk[mm.end():]
+  else:
+      blk = re.sub(r'(?<![A-Za-z])IdleClip = ("[^"]*"|[A-Za-z_.]+), IdleClipFallback', f'IdleClip = "{act}", IdleClipFallback', blk, count=1)
+  s = s[:i] + blk + s[end:]; open(p, "w").write(s)
 # 3) FBX + meta (guid novo só se ainda não existir)
 d = f"{G}/Resources/Animations/Hero"; dst = f"{d}/{act}.fbx"
 shutil.copy(f"{R}/work/{ID}/{act}.fbx", dst)

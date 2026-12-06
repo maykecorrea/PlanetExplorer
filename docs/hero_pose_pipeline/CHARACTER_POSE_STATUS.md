@@ -19,7 +19,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Legendary_09_DarianLocke.fbx (perfil corsario_estelar) — pose autorada Blender aprovada (tridente em pé com a base no chão, quadril caído, mão na cintura) → Idle_Authored_corsario_estelar; falta Unity do lote 2
 
 ## Classes (Resources/Models/Characters/Classes)
-- [ ] Class_00_Sucateiro.fbx
+- [~] Class_00_Sucateiro.fbx (perfil sucateiro) — pose autorada Blender aprovada (Sucateiro (O Louco): peso numa perna, espada baixa e solta, cabeça virada curiosa, braço livre pendente); falta Unity do lote
 - [ ] Class_01_BioAlquimista.fbx
 - [ ] Class_02_Luminar.fbx
 - [ ] Class_03_Terraformador.fbx

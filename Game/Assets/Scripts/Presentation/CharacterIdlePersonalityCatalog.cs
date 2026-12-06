@@ -390,6 +390,13 @@ namespace PlanetDiscover.Presentation
             Add("sucateiro", AxeLook2, 1.0f, 0.55f, "Sucateiro (O Louco): troca o peso o tempo todo, olha tudo ao redor").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FacingFix = 0.85f; c.BladedDegrees = 10f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.2f; c.HeadLookAmount = 0.10f; c.HeadLookPeriod = 7.0f; c.BreathPeriod = 4.4f; })
                 .Heroic(0.8f);
+            MakeAuthored(_map["sucateiro"], "Idle_Authored_sucateiro", new UnityEngine.Vector3(0.0028f, 0.0079f, 0.0224f), 0.0f,
+                "Sucateiro (O Louco): peso numa perna, espada baixa e solta, cabeça virada curiosa, braço livre pendente")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2745f, 0.8492f, -0.0128f), new UnityEngine.Vector3(0.0799f, -0.9963f, -0.0309f), new UnityEngine.Vector3(-0.9531f, -0.0855f, 0.2905f),
+                    new UnityEngine.Vector3(0.2520f, -0.7558f, 0.6044f),
+                    new UnityEngine.Vector3(-0.2238f, 0.8315f, 0.0308f), new UnityEngine.Vector3(-0.0494f, -0.9877f, 0.1482f), new UnityEngine.Vector3(0.9798f, -0.0191f, 0.1990f))
+                .GripRotation(-0.00000f, 0.00000f, -0.09561f, 0.99542f);
             Add("bio_alquimista", Parado, 0.9f, 0.45f, "Bio-Alquimista (O Mago): segura a haste viva diagonal e examina com a cabeça inclinada").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 4.3f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.07f; })
                 .P("Head Tilt Left-Right", 0.05f).Heroic(0.85f);

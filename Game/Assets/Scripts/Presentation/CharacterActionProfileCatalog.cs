@@ -835,6 +835,13 @@ namespace PlanetDiscover.Presentation
                 1.02f, 1.08f, 0.96f, -4f, 0.30f, "Arcano XXI (O Mundo) — síntese suprema unindo espada soberana e energia cósmica.");
         }
 
+        // Idles autorados por classe (Blender, docs/hero_pose_pipeline): IdleClip = Idle_Authored_<id>, fallback = idle antigo.
+        // Um id por linha; o pipeline (wire.py) acrescenta aqui a cada personagem fechado.
+        private static readonly HashSet<string> AuthoredClassIdles = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "sucateiro",
+        };
+
         private static void AddClassProfile(
             string id, string modelPath, string idle, string walk, string run,
             string atk1, string atk2, string atk3, string cast,
@@ -845,7 +852,8 @@ namespace PlanetDiscover.Presentation
                 ProfileId = id,
                 DisplayName = id,
                 ModelResourcePath = modelPath,
-                IdleClip = idle,
+                IdleClip = AuthoredClassIdles.Contains(id) ? "Idle_Authored_" + id : idle,
+                IdleClipFallback = AuthoredClassIdles.Contains(id) ? idle : null,
                 CombatIdleClip = idle,
                 WalkClip = walk,
                 RunClip = run,
