@@ -58,7 +58,16 @@ namespace PlanetDiscover.Presentation.Dream
             DreamBudget.CurrentStep = "font"; var _ = LabelFont;
             if (DreamBudget.Over) yield return null;
             DreamBudget.CurrentStep = "font.raster";
-            if (_ != null) _.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZÁÂÃÉÊÍÓÔÕÚÇabcdefghijklmnopqrstuvwxyzáâãéêíóôõúç ·-", 48); // rasteriza a fonte aqui, não no 1º rótulo
+            if (_ != null)
+            {
+                // rasteriza os glifos dos rótulos em lotes pequenos (cada lote cabe na fatia), não no 1º rótulo em jogo
+                const string glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÂÃÉÊÍÓÔÕÚÇabcdefghijklmnopqrstuvwxyzáâãéêíóôõúç ·-";
+                for (int gi = 0; gi < glyphs.Length; gi += 4)
+                {
+                    _.RequestCharactersInTexture(glyphs.Substring(gi, Mathf.Min(4, glyphs.Length - gi)), 48);
+                    if (DreamBudget.Over) yield return null;
+                }
+            }
             if (DreamBudget.Over) yield return null;
 
             DreamBudget.CurrentStep = "hearth"; yield return BuildHearth(w);
