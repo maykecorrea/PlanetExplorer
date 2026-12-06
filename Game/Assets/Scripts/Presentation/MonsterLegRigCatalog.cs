@@ -20,6 +20,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Round 6: ossos (separados por vírgula) que acompanham o pé mas não são filhos dele (robôs: Foot.L/R direto na armature, alvo de IK do
         /// Blender; cão de obsidiana: dedo irmão do pé). Depois do IK copia a pose do pé com o offset da pose de bind.</summary>
         public string[] FootFollow;
+        /// <summary>Round 6: coxa/canela voltam à pose de bind antes do IK em todo quadro (o plano do joelho vem da pose de
+        /// repouso). Para clips exportados sem o IK do Blender assado (robôs): a rotação da perna no clip é FK quebrado.</summary>
+        public bool BindPoseLegs;
         /// <summary>&gt;0 = pernas-lâmina rígidas (escorpião): ilhas da malha que tocam o chão viram ossos novos filhos de
         /// <see cref="SpikeParent"/> (skin 100% no osso novo); IK de 1 osso (mira + estica ±25% no eixo da lâmina).</summary>
         public int SpikeLegs;

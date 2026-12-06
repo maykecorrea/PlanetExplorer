@@ -386,6 +386,7 @@ namespace PlanetDiscover.Presentation
             {
                 Vector3 target = ToV(Planner.Foot(c));
                 bool planted = !Planner.IsSwinging(c);
+                bool landed = planted && !_prevPlanted[c];
                 if (planted && _prevPlanted[c])
                 {
                     Vector3 d = target - _prevFoot[c]; d.y = 0f;
@@ -427,6 +428,14 @@ namespace PlanetDiscover.Presentation
                     if (toes != null) for (int k = 0; k < toes.Count; k++) toes[k].t.localRotation = Quaternion.Slerp(toes[k].q, toes[k].t.localRotation, air);
                     if (_follow[c] != null) foreach (var f in _follow[c]) f.t.SetPositionAndRotation(_footBone[c].TransformPoint(f.p), _footBone[c].rotation * f.r);
                     LastIkError[c] = (_footBone[c].position - (target + Vector3.up * _ankleH[c])).magnitude;
+                    // pousou sem alcançar o alvo (perna da frente no strafe do besouro: 2–3 cm): o apoio passa a ser onde a pata
+                    // tocou — senão ela desliza até o alvo no quadro seguinte, quando o corpo chega perto
+                    if (landed && LastIkError[c] > ReplantMinError && !_spike)
+                    {
+                        Vector3 sole = _footBone[c].position - Vector3.up * _ankleH[c];
+                        Planner.Replant(c, new GaitVec(sole.x, target.y, sole.z));
+                        _prevFoot[c] = new Vector3(sole.x, target.y, sole.z);
+                    }
                     RememberChain(c);
                 }
             }
@@ -505,6 +514,7 @@ namespace PlanetDiscover.Presentation
                 return null;
             }
             rig.CaptureToes();
+            rig._bindPoseLegs = spec.BindPoseLegs;
             if (spec.FootFollow != null)
                 for (int c = 0; c < n && c < spec.FootFollow.Length; c++)
                 {
@@ -522,6 +532,8 @@ namespace PlanetDiscover.Presentation
         }
 
         private float _runCrouchFrac = SkeletalRunCrouchFrac;
+        private bool _bindPoseLegs;
+        public const float ReplantMinError = 0.004f;
         // round 6: ossos que seguem o pé sem serem filhos dele (MonsterLegRigSpec.FootFollow)
         private readonly System.Collections.Generic.List<(Transform t, Vector3 p, Quaternion r)>[] _follow = new System.Collections.Generic.List<(Transform t, Vector3 p, Quaternion r)>[MaxLegs];
         public System.Collections.Generic.IEnumerable<Transform> FollowBones(int leg)
@@ -535,6 +547,13 @@ namespace PlanetDiscover.Presentation
         private static bool Same(Quaternion a, Quaternion b) => Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) + Mathf.Abs(a.z - b.z) + Mathf.Abs(a.w - b.w) < 1e-6f;
         private void RestoreUnanimatedChain(int c)
         {
+            if (_bindPoseLegs)
+            {
+                if (_legBones[c] != null) _legBones[c].localRotation = _bindUp[c];
+                if (_lower[c] != null) _lower[c].localRotation = _bindLo[c];
+                if (_footBone[c] != null) _footBone[c].localRotation = _bindFt[c];
+                return;
+            }
             if (_legBones[c] != null && Same(_legBones[c].localRotation, _setUp[c])) _legBones[c].localRotation = _bindUp[c];
             if (_lower[c] != null && Same(_lower[c].localRotation, _setLo[c])) _lower[c].localRotation = _bindLo[c];
             if (_footBone[c] != null && Same(_footBone[c].localRotation, _setFt[c])) _footBone[c].localRotation = _bindFt[c];

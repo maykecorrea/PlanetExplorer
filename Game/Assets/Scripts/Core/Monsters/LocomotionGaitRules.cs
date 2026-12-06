@@ -206,6 +206,9 @@ namespace PlanetDiscover.Core.Monsters
         public bool SkidThisFrame { get; private set; }
         public GaitVec Foot(int leg) => _foot[leg];
         public bool IsSwinging(int leg) => _swinging[leg];
+        /// <summary>Round 6: muda o ponto de apoio de um pé plantado (o rig avisa onde o pé realmente pousou quando a perna
+        /// não alcançou o alvo; senão o pé escorrega até o alvo quando o corpo chega perto).</summary>
+        public void Replant(int leg, GaitVec p) { if (leg < 0 || leg >= Legs || _swinging[leg]) return; _planted[leg] = p; _foot[leg] = p; }
         private readonly bool[] _stepRequest = new bool[2];
         /// <summary>Pede um passo do par desta perna no próximo Step (ex.: pata torcida além do limite girando no lugar).</summary>
         public void RequestStep(int leg) { _stepRequest[Group(leg)] = true; }
