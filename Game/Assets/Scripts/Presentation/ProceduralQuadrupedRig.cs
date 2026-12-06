@@ -66,6 +66,9 @@ namespace PlanetDiscover.Presentation
         public readonly float[] LastTwist = new float[MaxLegs], LastIkError = new float[MaxLegs];
         private readonly Quaternion[] _footClipRot = new Quaternion[MaxLegs], _footRestYawRel = new Quaternion[MaxLegs];
         public const float SkeletalRunCrouchFrac = 0.30f;
+        /// <summary>Besta (rig do Blender, round 3): o clip Run já vem baixo; com 0,30 em Play (onde a pelve abaixa de
+        /// verdade) a cabeça caía 43% e o peito raspava no chão.</summary>
+        public const float BestaRunCrouchFrac = 0.12f;
         private readonly Quaternion[] _footRestRel = new Quaternion[MaxLegs];
         private Vector3 _pelvisSetLocal = new Vector3(float.NaN, 0f, 0f), _pelvisPreLocal; // espaço do pai da pelve (a raiz anda/gira)
         public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
@@ -434,7 +437,7 @@ namespace PlanetDiscover.Presentation
                 ft[c] = FindBone(body, SkeletonLegPrefix[c] + "_Foot");
                 if (up[c] == null || lo[c] == null || ft[c] == null) return false;
             }
-            return BuildChains(wrapper, body, up, lo, ft, FindBone(body, "Pelvis"), SkeletalRunCrouchFrac);
+            return BuildChains(wrapper, body, up, lo, ft, FindBone(body, "Pelvis"), BestaRunCrouchFrac);
         }
 
         /// <summary>Round 5: rig de qualquer FBX com cadeias coxa→canela→pé (2..8 pernas), pelo catálogo
