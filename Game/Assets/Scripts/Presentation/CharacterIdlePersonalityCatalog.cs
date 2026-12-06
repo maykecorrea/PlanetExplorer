@@ -288,7 +288,7 @@ namespace PlanetDiscover.Presentation
             Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: ponta da espada no chão ao lado do pé, escudo firme").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 5.2f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.04f; })
                 .Heroic(0.9f);
-            MakeAuthored(_map["paladina_solar"], "Idle_Authored_paladina_solar", new UnityEngine.Vector3(-0.0475f, -0.0172f, -0.0136f), 0.0f,
+            MakeAuthored(_map["paladina_solar"], "Idle_Authored_paladina_solar", new UnityEngine.Vector3(-0.0408f, -0.0148f, -0.0117f), 0.0f,
                 "Paladina solene: base quadrada, ponta da espada à frente do pé, escudo firme no antebraço, queixo erguido")
                 .HandTargets(
                     new UnityEngine.Vector3(0.1957f, 0.8953f, 0.0994f), new UnityEngine.Vector3(0.3597f, -0.7184f, 0.5955f), new UnityEngine.Vector3(0.7140f, -0.1990f, -0.6713f),
