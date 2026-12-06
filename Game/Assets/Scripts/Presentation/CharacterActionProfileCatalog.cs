@@ -842,6 +842,7 @@ namespace PlanetDiscover.Presentation
             "sucateiro",
             "bio_alquimista",
             "luminar",
+            "terraformador",
         };
 
         private static void AddClassProfile(
