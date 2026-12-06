@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Loading;
+using PlanetDiscover.Presentation.Loading;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -65,6 +67,15 @@ namespace PlanetDiscover.Presentation.UI
 
         private bool _isTransitioning;
 
+        // Fundo em vídeo (t545u/t546u): nebulosa procedural por baixo, vídeo por cima (crossfade no 1º frame)
+        private UnityEngine.UI.RawImage _globalNebulaImage;
+        private UnityEngine.UI.RawImage _globalVideoImage;
+        private VisualElement _uitkNebula;
+        private VisualElement _uitkVideo;
+        private bool _backdropOn;
+        private bool _backdropHasArt;
+        private float _backdropStartedAt;
+
         public bool IsTransitioning => _isTransitioning;
         public string LastLoadedMapId { get; private set; }
         public static MapTransitionLoadingController GlobalInstance => _globalInstance;
@@ -86,6 +97,10 @@ namespace PlanetDiscover.Presentation.UI
                 "Textures/UI/Loading/loading_terra_nova", new Color(0.22f, 0.85f, 1.0f));
 
             Register("chapter01_khardun_surface", "CAPÍTULO I · MAPA 1", "KHAR-DÛN — SUPERFÍCIE DE FERRO",
+                "\"Força verdadeira não é gritar mais alto — é dominar o próprio ego no meio do caos.\" — Valerius Korr",
+                "Textures/UI/Loading/loading_khardun_surface", new Color(0.95f, 0.65f, 0.25f));
+            // feat/dream-world: a volta B→A usava "chapter01_khardun_crater" (sem entrada → tela genérica de Terra Nova)
+            Register("chapter01_khardun_crater", "CAPÍTULO I · MAPA 1", "KHAR-DÛN — SUPERFÍCIE DE FERRO",
                 "\"Força verdadeira não é gritar mais alto — é dominar o próprio ego no meio do caos.\" — Valerius Korr",
                 "Textures/UI/Loading/loading_khardun_surface", new Color(0.95f, 0.65f, 0.25f));
             Register("planet_khardun", "CAPÍTULO I · PLANETA", "KHAR-DÛN — TERRA DE VALERIUS KORR",
@@ -172,6 +187,20 @@ namespace PlanetDiscover.Presentation.UI
             Register("prologue_anu_citadel", "PRÓLOGO", "CIDADELA DOURADA DE ANU",
                 "O meteoro cristalino rasgou os céus de ANU. Empunhe a Espada do Destino e o Anel Dimensional.",
                 "Textures/UI/Loading/loading_prologue_anu", new Color(1.0f, 0.86f, 0.38f));
+
+            // Mundo dos Sonhos (botão REST do acampamento) — vídeo por nº de Cristais do Destino; sem arte estática.
+            Register("dream_errante", "MUNDO DOS SONHOS · SONHO ERRANTE", "O CASULO SONHA",
+                "Nada aqui obedece. Portas sem parede, vasos que falam, chão que esquece de ser chão — apenas explore.",
+                "", new Color(1.0f, 0.78f, 0.42f));
+            Register("dream_lucido", "MUNDO DOS SONHOS · SONHO LÚCIDO", "O PORTADOR SABE QUE SONHA",
+                "Erga o Anel Dimensional [Z]: pontes invisíveis surgem, portais param de fugir e o sono se alonga.",
+                "", new Color(1.0f, 0.86f, 0.45f));
+            Register("dream_pesadelo", "MUNDO DOS SONHOS · PESADELO", "A NOITE ETERNA INVADE O SONHO",
+                "Os ecos de Malakor caçam dentro do inconsciente. Morrer aqui só te acorda — mas os tesouros raros ficam no abismo.",
+                "", new Color(0.92f, 0.12f, 0.28f));
+            Register("dream_wake", "DESPERTAR", "DE VOLTA AO ACAMPAMENTO",
+                "O casulo não quebra para te destruir — quebra porque você ficou grande demais para a casca.",
+                "", new Color(0.95f, 0.92f, 0.85f));
         }
 
         private static void Register(string id, string tag, string title, string lore, string bgPath, Color accent)
@@ -240,6 +269,11 @@ namespace PlanetDiscover.Presentation.UI
             _artBackground.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
             _artBackground.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
             _overlay.Add(_artBackground);
+
+            _uitkNebula = MakeUitkBackdropLayer("LoadingNebula");
+            _overlay.Add(_uitkNebula);
+            _uitkVideo = MakeUitkBackdropLayer("LoadingVideo");
+            _overlay.Add(_uitkVideo);
 
             // Véu cinematográfico sutil sobre a imagem para contraste global
             var globalScrim = new VisualElement { name = "LoadingGlobalScrim" };
@@ -434,6 +468,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            if (_artBackground != null && LoadingVideoRules.IsDreamMap(targetMapId))
+                _artBackground.style.backgroundImage = StyleKeyword.None;
+            StartBackdrop(meta, null, _artBackground != null && _artBackground.style.backgroundImage.keyword != StyleKeyword.None
+                                     && !LoadingVideoRules.IsDreamMap(targetMapId));
+
             UpdateProgress(0.05f, $"Entrando em {meta.Title}...");
             yield return null;
 
@@ -454,8 +493,10 @@ namespace PlanetDiscover.Presentation.UI
             yield return null;
 
             UpdateProgress(1.0f, "Pronto!");
-            // Mantém brevemente (1.05s) para o jogador ler a dica/lore e admirar a arte exclusiva antes do fade-out suave
+            // Mantém brevemente (1.05s) para o jogador ler a dica/lore — e garante o tempo mínimo elegante (3 s) do vídeo
             yield return new WaitForSecondsRealtime(1.05f);
+            while (Time.realtimeSinceStartup - _backdropStartedAt < LoadingVideoRules.MinDisplaySeconds)
+                yield return null;
 
             if (_overlay != null)
             {
@@ -470,6 +511,7 @@ namespace PlanetDiscover.Presentation.UI
                 _overlay.style.opacity = 1f;
             }
 
+            StopBackdrop();
             _isTransitioning = false;
         }
 
@@ -599,6 +641,9 @@ namespace PlanetDiscover.Presentation.UI
             _globalArtFitter = artGo.AddComponent<UnityEngine.UI.AspectRatioFitter>();
             _globalArtFitter.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
             _globalArtFitter.aspectRatio = 16f / 9f;
+
+            _globalNebulaImage = MakeGlobalBackdropLayer("LoadingNebula", canvasGo.transform);
+            _globalVideoImage = MakeGlobalBackdropLayer("LoadingVideo", canvasGo.transform);
 
             // Véu cinematográfico sutil
             var scrimGo = CreateStretchUiObject("GlobalScrim", canvasGo.transform);
@@ -797,8 +842,10 @@ namespace PlanetDiscover.Presentation.UI
                     if (_globalTopBorder != null)
                         _globalTopBorder.color = new Color(meta.AccentColor.r, meta.AccentColor.g, meta.AccentColor.b, 0.85f);
 
-                    Texture2D bg = Resources.Load<Texture2D>(meta.BackgroundResourcePath)
-                        ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_starmap_trade");
+                    Texture2D bg = LoadingVideoRules.IsDreamMap(targetMapId) ? null
+                        : (Resources.Load<Texture2D>(meta.BackgroundResourcePath)
+                           ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_starmap_trade"));
+                    StartBackdrop(meta, targetSceneName, bg != null);
                     if (_globalArtImage != null)
                     {
                         if (bg != null)
@@ -824,21 +871,39 @@ namespace PlanetDiscover.Presentation.UI
                 UpdateProgress(0.12f, "Carregando mapa...");
                 yield return null;
 
+                // Pré-carregamento (t547u): a cena pode já estar parqueada a 90% (LoadSceneAsync preditivo, prioridade Low).
+                var director = LoadingPreloadDirector.Ensure();
+                var resolution = director.Claim(targetSceneName, out AsyncOperation op); // sobe para High só aqui
+                if (resolution == PreloadRequestResolution.DiscardParkedThenLoad)
+                    yield return director.DiscardParkedRoutine();
+
                 beforeLoad?.Invoke();
 
-                AsyncOperation op = SceneManager.LoadSceneAsync(targetSceneName, LoadSceneMode.Single);
+                if (op == null)
+                {
+                    op = SceneManager.LoadSceneAsync(targetSceneName, LoadSceneMode.Single);
+                    if (op != null) op.allowSceneActivation = false;
+                }
                 if (op != null)
                 {
-                    float visualProgress = 0.14f;
-                    while (!op.isDone)
+                    // Vídeo em loop enquanto carrega; ativa só quando pronto (≥ 90%) E após o tempo mínimo elegante.
+                    // Nunca trava: se o PC demorar 8–12 s o vídeo continua rodando (unscaled) e a barra segue o progresso real.
+                    float shown = 0.14f;
+                    while (!LoadingVideoRules.ReadyToActivate(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds))
                     {
                         float realPct = Mathf.Clamp01(op.progress / 0.9f);
-                        float targetPct = Mathf.Lerp(0.18f, 0.94f, realPct);
-                        visualProgress = Mathf.MoveTowards(visualProgress, targetPct, Time.unscaledDeltaTime * 1.6f);
+                        float target = Mathf.Max(0.14f, LoadingVideoRules.VisualProgress(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds));
+                        shown = Mathf.MoveTowards(shown, target, Time.unscaledDeltaTime * 1.6f);
                         string stage = realPct < 0.35f
                             ? "Carregando cenário e geometria..."
                             : (realPct < 0.75f ? "Preparando iluminação e entidades..." : "Finalizando setor...");
-                        UpdateProgress(visualProgress, stage);
+                        UpdateProgress(shown, stage);
+                        yield return null;
+                    }
+                    op.allowSceneActivation = true;
+                    while (!op.isDone)
+                    {
+                        UpdateProgress(Mathf.MoveTowards(shown, 0.98f, Time.unscaledDeltaTime), "Finalizando setor...");
                         yield return null;
                     }
                 }
@@ -872,8 +937,103 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 if (_globalCanvas != null)
                     _globalCanvas.gameObject.SetActive(false);
+                StopBackdrop();
+                LoadingPreloadDirector.RestoreDefaultPriority();
                 _isTransitioning = false;
             }
+        }
+
+        // ==========================================================================================================
+        // FUNDO EM VÍDEO (TODAS AS TELAS): vídeo MP4 de StreamingAssets/Videos/Loading/ ou nebulosa procedural viva.
+        // ==========================================================================================================
+
+        private static VisualElement MakeUitkBackdropLayer(string name)
+        {
+            var ve = new VisualElement { name = name };
+            ve.style.position = Position.Absolute;
+            ve.style.left = 0; ve.style.right = 0; ve.style.top = 0; ve.style.bottom = 0;
+            ve.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            ve.style.opacity = 0f;
+            ve.pickingMode = PickingMode.Ignore;
+            return ve;
+        }
+
+        private static UnityEngine.UI.RawImage MakeGlobalBackdropLayer(string name, Transform parent)
+        {
+            var go = CreateStretchUiObject(name, parent);
+            var img = go.AddComponent<UnityEngine.UI.RawImage>();
+            img.raycastTarget = false;
+            img.color = new Color(1f, 1f, 1f, 0f);
+            var fit = go.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+            fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
+            fit.aspectRatio = 16f / 9f;
+            return img;
+        }
+
+        private void StartBackdrop(MapLoadingScreenMetadata meta, string sceneName, bool hasStaticArt)
+        {
+            _backdropStartedAt = Time.realtimeSinceStartup;
+            if (_globalArtImage != null) _globalArtImage.rectTransform.localScale = Vector3.one;
+            if (!Application.isPlaying || meta == null) return;
+            var backdrop = LoadingVideoBackdrop.Ensure();
+            backdrop.Show(meta.MapId, meta.BackgroundResourcePath, sceneName, meta.AccentColor);
+            _backdropOn = true;
+            _backdropHasArt = hasStaticArt;
+            if (_globalNebulaImage != null) _globalNebulaImage.texture = backdrop.NebulaTexture;
+            if (_uitkNebula != null && backdrop.NebulaTexture is RenderTexture nrt)
+                _uitkNebula.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(nrt));
+            SyncBackdropLayers();
+        }
+
+        private void StopBackdrop()
+        {
+            if (!_backdropOn) return;
+            _backdropOn = false;
+            LoadingVideoBackdrop.Instance?.Hide();
+            if (_globalVideoImage != null) { _globalVideoImage.texture = null; _globalVideoImage.color = new Color(1f, 1f, 1f, 0f); }
+            if (_globalNebulaImage != null) _globalNebulaImage.color = new Color(1f, 1f, 1f, 0f);
+            if (_uitkVideo != null) { _uitkVideo.style.backgroundImage = StyleKeyword.None; _uitkVideo.style.opacity = 0f; }
+            if (_uitkNebula != null) _uitkNebula.style.opacity = 0f;
+        }
+
+        /// <summary>
+        /// Sem vídeo: arte estática atual (se houver) viva com nebulosa em véu (35%) — ou nebulosa cheia.
+        /// Com vídeo: o vídeo entra em crossfade por cima de tudo assim que o 1º frame chega.
+        /// </summary>
+        private void SyncBackdropLayers()
+        {
+            var b = LoadingVideoBackdrop.Instance;
+            if (!_backdropOn || b == null) return;
+            float va = b.VideoAlpha;
+            float nebulaA = (_backdropHasArt ? 0.35f : 1f) * (1f - va);
+            if (_globalNebulaImage != null) _globalNebulaImage.color = new Color(1f, 1f, 1f, nebulaA);
+            if (_globalVideoImage != null)
+            {
+                if (_globalVideoImage.texture != b.VideoTexture) _globalVideoImage.texture = b.VideoTexture;
+                _globalVideoImage.color = new Color(1f, 1f, 1f, b.VideoTexture != null ? va : 0f);
+            }
+            if (_globalArtImage != null && _globalArtImage.enabled)
+            {
+                // Ken Burns lento na arte estática (fallback vivo até o vídeo chegar)
+                float k = 1f + 0.05f * Mathf.Clamp01((Time.realtimeSinceStartup - _backdropStartedAt) / 12f);
+                _globalArtImage.rectTransform.localScale = new Vector3(k, k, 1f);
+            }
+            if (_uitkNebula != null) { _uitkNebula.style.opacity = nebulaA; _uitkNebula.MarkDirtyRepaint(); }
+            if (_uitkVideo != null)
+            {
+                if (b.VideoTexture is RenderTexture vrt)
+                {
+                    _uitkVideo.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(vrt));
+                    _uitkVideo.style.opacity = va;
+                    _uitkVideo.MarkDirtyRepaint();
+                }
+                else _uitkVideo.style.opacity = 0f;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_backdropOn) SyncBackdropLayers();
         }
     }
 }

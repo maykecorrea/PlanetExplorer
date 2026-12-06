@@ -94,7 +94,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 // greybox fora da progressão normal: build de jogador sem -vaelmora volta ao jogo normal
                 Debug.LogWarning("[VaelMora] recurso desligado — cena ignorada.");
                 enabled = false;
-                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover")) UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover");
+                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover")) { if (!PlanetDiscover.Presentation.UI.MapTransitionLoadingController.TransitionToScene("PlanetDiscover")) UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover"); }
                 return;
             }
             Initialized = true;

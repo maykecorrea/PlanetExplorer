@@ -1,0 +1,8 @@
+VÍDEOS DE LOADING (loop) — Planet Discover
+==========================================
+Coloque aqui os .mp4 das telas de loading. Nomes previsíveis (ver /IMPORT_LOADING_VIDEOS.md na raiz do worktree
+ou Game/Docs/LOADING_VIDEOS.md): loading_default.mp4, loading_<mapa>.mp4, dream_errante.mp4, dream_lucido.mp4,
+dream_pesadelo.mp4, dream_wake.mp4.
+Formato: H.264 (yuv420p), 1920x1080, 6–10 Mbps, faststart, SEM áudio, loop limpo de 6–12 s.
+Use import_videos.sh para validar (ffprobe) e transcodificar.
+Sem o arquivo, o jogo mostra a arte estática atual com zoom lento + véu de nebulosa procedural (ou só a nebulosa).
