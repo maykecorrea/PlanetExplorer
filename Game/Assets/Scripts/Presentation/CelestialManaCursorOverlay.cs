@@ -359,10 +359,8 @@ namespace PlanetDiscover.Presentation
                 pos = mouse.position.ReadValue();
             }
 
-            bool want = PreviewForceVisible
-                        || Cursor.visible
-                        || GameCursorTheme.IsUiPointerRequired
-                        || GameCursorTheme.SoftwareCursorDesired;
+            bool want = ShouldShowOverlay(PreviewForceVisible, Cursor.visible, _hidingOsCursor, Cursor.lockState,
+                GameCursorTheme.IsUiPointerRequired, GameCursorTheme.SoftwareCursorDesired);
             if (!want)
             {
                 SetShown(false);
@@ -600,8 +598,27 @@ namespace PlanetDiscover.Presentation
         {
             if (!_hidingOsCursor) return;
             _hidingOsCursor = false;
-            if (Application.isPlaying && GameCursorTheme.IsUiPointerRequired)
+            // Fomos nós que escondemos o cursor do SO: devolve-o sempre (a menos que alguém tenha travado o mouse de propósito).
+            // Antes só devolvia com UI aberta -> ao sair do combate (SoftwareCursorDesired=false) os dois sumiam (bug da Nave).
+            if (Application.isPlaying && ShouldRestoreOsCursor(Cursor.lockState))
                 Cursor.visible = true;
         }
+
+        /// <summary>
+        /// Regra pura (testável) de visibilidade do overlay. "Cursor.visible" sozinho é autorreferente: o próprio overlay
+        /// esconde o cursor do SO enquanto desenha a espada, então no quadro seguinte ele lia false e se apagava,
+        /// deixando a tela sem cursor nenhum (ex.: Nave-Mãe com o Mapa Estelar aberto, vindo do combate).
+        /// Se fomos nós que escondemos o cursor do SO e ninguém travou o mouse, o jogo ainda quer um ponteiro.
+        /// </summary>
+        public static bool ShouldShowOverlay(bool forceVisible, bool osCursorVisible, bool overlayIsHidingOsCursor,
+            CursorLockMode lockState, bool uiPointerRequired, bool softwareCursorDesired)
+        {
+            if (forceVisible || uiPointerRequired || softwareCursorDesired) return true;
+            if (osCursorVisible) return true;
+            return overlayIsHidingOsCursor && lockState != CursorLockMode.Locked;
+        }
+
+        /// <summary>Regra pura: ao apagar o overlay, devolve o cursor do SO salvo se o mouse não estiver travado.</summary>
+        public static bool ShouldRestoreOsCursor(CursorLockMode lockState) => lockState != CursorLockMode.Locked;
     }
 }
