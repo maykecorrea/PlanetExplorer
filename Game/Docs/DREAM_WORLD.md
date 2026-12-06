@@ -62,3 +62,27 @@ vinheta, retorno exato, save/ForceAwake, fallback sem vídeo, ordem de candidato
 predição/cancelamento/orçamento, teleportes, construção do mundo).
 Capturas: `-executeMethod PlanetDiscover.Editor.DreamWorldCapture.Run` → `/var/tmp/dream_caps/`.
 Impacto do pré-load: `-executeMethod PlanetDiscover.Editor.DreamWorldCapture.RunPreloadImpact` → `preload_impact.txt`.
+
+## Passe de arte (dez/2026)
+Detalhes vivos em `Docs/DreamArt/ART_PASS_NOTES.md`.
+* **Kit Blender próprio** — `Docs/DreamArt/dream_world_assets.py` (Blender 5.3, por script, sem arte reaproveitada) →
+  `Resources/Models/Dream/DreamKit.fbx` (39 peças `Nome_LOD0/LOD1`): portas ornamentadas soltas (DoorFrame/DoorLeaf),
+  WallPanel (salão das portas), StairStep (escada espiral impossível), HourglassFrame, Cocoon orgânico, IslandA/B/C
+  erodidas + raízes, livros, baú, chave, viga, pilar. Bevels; AO e máscara de aresta convexa assados em vertex color; LOD1 por decimate.
+  `DreamKit` carrega com `LoadAsync`; `DreamWorldBuilder.Kit()` monta LODGroup (0.12 / 0.0015) e colisores.
+* **Material** `PD_DreamIridescent`: relevo fbm triplanar, rachaduras Voronoi de domínio torcido só em manchas, cavidade escura
+  (AO assado), rim emissivo fino na aresta ponderado por fresnel, rebote (`_DreamBounce`) nas faces de baixo, light layers.
+* **Atores**: rim + fill que seguem o herói na light layer 5 (só herói/Koor/pet a recebem), cubemap de reflexo gerado da paleta,
+  ambiente trilight por fase.
+* **Paleta** `DreamPalette` (Errante violeta/azul + ouro · Lúcido ciano/turquesa + prata · Pesadelo carmesim escuro/preto +
+  verde-doentio/âmbar), com pós (split toning, SMH, exposição) por fase; fissuras do céu raras e finas.
+* **Atmosfera**: 3 camadas de névoa `PD_DreamFogLayer` (soft-depth), god rays `PD_DreamLightShaft` a partir da lua, 2 sistemas de poeira.
+
+## Performance da entrada no sonho
+* Cena via `LoadSceneAsync` (`LoadingPreloadDirector`/`MapTransitionLoadingController`); `LoadScene` síncrono só em fallbacks.
+* Mundo montado por `DreamBudget.Run(rotina, 4 ms/frame)`; `LoadingSceneReadyGate` segura o fade do loading (máx. 25 s) até terminar.
+* Sem `Resources.Load`/`Shader.Find` síncronos no início: shaders do sonho, kit, modelos, clipes do herói, espada e o shader
+  da nebulosa do loading vêm por `LoadAsync`/warm-up espalhado (`shadersSync=0`).
+* Atores fatiados: herói / Koor (instância, clipes, perfil, texturas da Lâmina de Lava, espada, pé) — cada etapa num frame.
+  A textura procedural da Lâmina de Lava (`LavaBladeLook`) custava ~1,6 s num frame só no editor: busca Voronoi 5×5 + geração fatiada.
+* Medições e o que é só do editor: ver `Docs/DreamArt/ART_PASS_NOTES.md`.
