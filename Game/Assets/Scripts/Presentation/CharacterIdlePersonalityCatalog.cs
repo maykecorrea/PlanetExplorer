@@ -499,7 +499,7 @@ namespace PlanetDiscover.Presentation
             Add("ronin_cristal", SsIdle4, 0.65f, 0.1f, "Ronin de Cristal (A Justiça): zanshin — lâmina recuada, imóvel, respiração profunda").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 6.0f; c.BreathAmount = 1.3f; c.SwayAmount = 0.005f; c.HeadLookAmount = 0f; c.FacingFix = 0.9f; c.BladedDegrees = 8f; })
                 .Heroic(0.85f);
-            MakeAuthored(_map["ronin_cristal"], "Idle_Authored_ronin_cristal", new UnityEngine.Vector3(0.0329f, -0.0127f, 0.0091f), 0.0f,
+            MakeAuthored(_map["ronin_cristal"], "Idle_Authored_ronin_cristal", new UnityEngine.Vector3(0.0284f, -0.0110f, 0.0079f), 0.0f,
                 "Ronin de Cristal (A Justiça): zanshin, lâmina longa recuada e baixa, braço livre pendente, imóvel")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2524f, 0.8481f, -0.0221f), new UnityEngine.Vector3(0.5209f, -0.8525f, -0.0434f), new UnityEngine.Vector3(-0.8468f, -0.5225f, 0.0997f),
