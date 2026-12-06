@@ -4,7 +4,7 @@ N=$1; IDS=$2; OUT=/var/tmp/hero_pose_caps/$N; mkdir -p $OUT
 S=/var/tmp/pe_heropose/Game/Assets; D=/var/tmp/pe_idles/Game/Assets
 for f in Scripts/Presentation/CharacterActionProfileCatalog.cs Scripts/Presentation/CharacterIdlePersonalityCatalog.cs Scripts/Presentation/CharacterIdlePersonalityDriver.cs \
          Scripts/Presentation/HeroAnimationController.cs Scripts/Editor/HeroModelAndAnimationImporter.cs \
-         Scripts/Editor/HeroPoseStageCapture.cs Scripts/Editor/HeroAuthoredClipVerifier.cs Scripts/Editor/HeroFingerMapper.cs Scripts/Editor/CharacterLoadoutDump.cs \
+         Scripts/Editor/HeroPoseStageCapture.cs Scripts/Editor/HeroAuthoredClipVerifier.cs Scripts/Editor/HeroFingerMapper.cs Scripts/Editor/CharacterLoadoutDump.cs Scripts/Editor/HeroAuthoredAvatarSync.cs \
          Tests/EditMode/HeroAuthoredPoseTests.cs Tests/EditMode/HeroAuthoredBatchTests.cs Tests/EditMode/CharacterIdlePersonalityTests.cs Editor/HeroAvatarStandardizer.cs; do
   cp $S/$f $D/$f; [ -f $S/$f.meta ] && cp $S/$f.meta $D/$f.meta
 done
