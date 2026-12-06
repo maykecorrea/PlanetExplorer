@@ -44,22 +44,21 @@ namespace PlanetDiscover.Editor
             RunBody(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art"), procedural: false, exit: true);
         }
 
-        /// <summary>Play Mode (DisableDomainReload). Mesma cena e shots; use PD_CVFX_OUT.</summary>
+        /// <summary>Play Mode (DisableDomainReload). A cena abre em Edit Mode; OpenScene é ilegal depois do EnterPlaymode.</summary>
         public static void RunPlay()
         {
-            EditorSettings.enterPlayModeOptionsEnabled = true;
-            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
-            if (EditorApplication.isPlaying)
+            EnterPlayThen(() =>
             {
-                RunBody(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art_play"), procedural: false, exit: true);
-                return;
-            }
-            EditorApplication.playModeStateChanged += s =>
-            {
-                if (s != PlayModeStateChange.EnteredPlayMode) return;
-                RunBody(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art_play"), procedural: false, exit: true);
-            };
-            EditorApplication.EnterPlaymode();
+                int code = 0;
+                try
+                {
+                    RunPass(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art_play"), procedural: false);
+                    Debug.Log("[ColossoVfxCap] OK\n" + Log);
+                }
+                catch (Exception ex) { Debug.LogException(ex); code = 1; try { File.WriteAllText(Path.Combine(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art_play"), "capture_log.txt"), Log + "\n" + ex); } catch { } }
+                finally { CleanupSpawned(); }
+                if (Application.isBatchMode) EditorApplication.Exit(code);
+            });
         }
 
         /// <summary>Um único lock em Edit Mode: procedural ("antes") e arte Flow ("depois").</summary>
@@ -80,17 +79,14 @@ namespace PlanetDiscover.Editor
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
-        /// <summary>Um único lock: procedural ("antes") e arte Flow ("depois"), em Play Mode.</summary>
+        /// <summary>Compare em Play Mode. SetupArena roda em Edit Mode (OpenScene); o EnterPlaymode só dispara as passes.</summary>
         public static void RunPlayCompare()
         {
-            EditorSettings.enterPlayModeOptionsEnabled = true;
-            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
-            void Go()
+            EnterPlayThen(() =>
             {
                 int code = 0;
                 try
                 {
-                    SetupArena();
                     string root = Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/flow_compare");
                     RunPass(Path.Combine(root, "before_proc"), procedural: true);
                     CleanupSpawned();
@@ -100,9 +96,31 @@ namespace PlanetDiscover.Editor
                 catch (Exception ex) { Debug.LogException(ex); code = 1; try { File.WriteAllText(Path.Combine(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/flow_compare"), "capture_log.txt"), Log + "\n" + ex); } catch { } }
                 finally { CleanupSpawned(); }
                 if (Application.isBatchMode) EditorApplication.Exit(code);
+            });
+        }
+
+        /// <summary>Abre a arena em Edit Mode e só então entra em Play (DisableDomainReload + DisableSceneReload).</summary>
+        private static void EnterPlayThen(Action go)
+        {
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
+            if (EditorApplication.isPlaying)
+            {
+                go();
+                return;
             }
-            if (EditorApplication.isPlaying) { Go(); return; }
-            EditorApplication.playModeStateChanged += s => { if (s == PlayModeStateChange.EnteredPlayMode) Go(); };
+            try { SetupArena(); }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+            EditorApplication.playModeStateChanged += s =>
+            {
+                if (s != PlayModeStateChange.EnteredPlayMode) return;
+                go();
+            };
             EditorApplication.EnterPlaymode();
         }
 
