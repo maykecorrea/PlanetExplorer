@@ -116,3 +116,14 @@ Cadeia coxa .018/.043 → canela .019/.044 → pé .020/.045 (asa do quadril .01
 | turn | 1.819/2.277 | 0.001/0.001 | 15 | 0.000 |
 | chase_max | 5.486/6.453 | 0.002/0.003 | 24 | 0.000 |
 
+## Iron General — captura e2
+Cadeia coxa .006/.027 → canela .007/.028 → pé .008/.029 (dedos filhos, travados no apoio). Pelve = armature Esqueleto. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_iron_general.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.691/5.576 | 0.000/0.000 | 24 | 0.000 |
+| backstep | 2.846/3.711 | 0.000/0.000 | 15 | 0.000 |
+| strafe | 2.073/3.838 | 0.000/0.000 | 15 | 0.010 |
+| turn | 3.120/3.676 | 0.000/0.000 | 16 | 0.000 |
+| chase_max | 5.523/6.453 | 0.000/0.000 | 24 | 0.000 |
+

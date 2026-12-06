@@ -93,6 +93,9 @@ namespace PlanetDiscover.Presentation
             new MonsterLegRigSpec { Key = "GrimtaashLOW", Enabled = true, AnkleH = new[] { 0.0535f, 0.0525f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.007",
                 Upper = new[] { "Bone.018", "Bone.043" }, Lower = new[] { "Bone.019", "Bone.044" }, Foot = new[] { "Bone.020", "Bone.045" },
                 FootFollow = new[] { "Bone.021,Bone.022,Bone.023", "Bone.046,Bone.047,Bone.048" } },
+            // Iron General (round 6): coxa .006/.027 → canela .007/.028 → pé .008/.029 (dedos .009–.011 / .030–.032 filhos)
+            new MonsterLegRigSpec { Key = "KintanLOW.001", Enabled = true, AnkleH = new[] { 0.1998f, 0.1998f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto",
+                Upper = new[] { "Bone.006", "Bone.027" }, Lower = new[] { "Bone.007", "Bone.028" }, Foot = new[] { "Bone.008", "Bone.029" } },
         };
 
         public static MonsterLegRigSpec Find(Transform root)
