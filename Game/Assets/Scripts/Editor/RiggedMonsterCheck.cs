@@ -58,14 +58,14 @@ namespace PlanetDiscover.EditorTools
                 var smrs = go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 var anim = go.GetComponentInChildren<Animation>(true);
                 var bones = new HashSet<Transform>(); foreach (var r in smrs) foreach (var b in r.bones) if (b != null) bones.Add(b);
-                HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b0);
+                Bounds b0 = WorldMeshBounds(go);
                 txt.AppendLine($"== {name}: SMR={smrs.Length} ossos={bones.Count} Animation={(anim != null ? anim.GetClipCount() : -1)} " +
                                $"bounds={b0.size.x:F2}x{b0.size.y:F2}x{b0.size.z:F2} centro={b0.center} wantsGait={ProceduralRiglessGait.WantsGait(go, s.Flyer)}");
                 var old = Resources.Load<GameObject>("RigRef/" + name + "_old");
                 if (old != null)
                 {
                     var og = Object.Instantiate(old);
-                    HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(og.transform, out Bounds ob);
+                    Bounds ob = WorldMeshBounds(og);
                     Object.DestroyImmediate(og);
                     Vector3 ra = new Vector3(b0.size.x / Mathf.Max(1e-5f, ob.size.x), b0.size.y / Mathf.Max(1e-5f, ob.size.y), b0.size.z / Mathf.Max(1e-5f, ob.size.z));
                     txt.AppendLine($"  modelo antigo bounds={ob.size.x:F2}x{ob.size.y:F2}x{ob.size.z:F2} centro={ob.center} razão novo/antigo={ra.x:F3},{ra.y:F3},{ra.z:F3}");
@@ -123,6 +123,22 @@ namespace PlanetDiscover.EditorTools
             }
             finally { Object.DestroyImmediate(go); }
             return fails;
+        }
+
+        /// <summary>Bounds de mundo dos vértices de verdade (malha deformada assada), sem confiar no localBounds do SMR.</summary>
+        private static Bounds WorldMeshBounds(GameObject go)
+        {
+            bool has = false; var b = new Bounds();
+            var tmp = new Mesh();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                Vector3[] vs; Matrix4x4 m;
+                if (r is SkinnedMeshRenderer sk) { sk.BakeMesh(tmp, true); vs = tmp.vertices; m = Matrix4x4.TRS(sk.transform.position, sk.transform.rotation, Vector3.one); }
+                else { var mf = r.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue; vs = mf.sharedMesh.vertices; m = r.transform.localToWorldMatrix; }
+                foreach (var v in vs) { var w = m.MultiplyPoint3x4(v); if (!has) { b = new Bounds(w, Vector3.zero); has = true; } else b.Encapsulate(w); }
+            }
+            Object.DestroyImmediate(tmp);
+            return b;
         }
 
         private static SkinnedMeshRenderer Main(SkinnedMeshRenderer[] smrs)
