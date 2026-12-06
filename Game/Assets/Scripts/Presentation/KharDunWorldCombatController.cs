@@ -71,6 +71,9 @@ namespace PlanetDiscover.Presentation
             public bool IsRangedFireWolf;
             public float WolfSpecialSkillCd = 3.2f;
             public bool WolfPendingBarrage;
+            // Recuo tático do lobo: virar e andar (longe) ou passos de ré (perto) — nunca deslizar parado
+            public RetreatStyle WolfRetreat;
+            public float WolfRetreatTimer;
             // Prioridade universal de aggro: 1º quem bateu nele (vira na hora!), 2º quem chegou mais próximo (Herói ou Aliado)
             public EnemyPriorityTargetKind LastAttackerKind;
             public float LastAttackerTimer;
@@ -1338,25 +1341,9 @@ namespace PlanetDiscover.Presentation
                 }
 
                 e.State = EnemyState.Attack;
-                FaceTowards(e, tp, dt);
-                if (dist < KharDunLavaWolfRules.PreferredMinDistanceMeters && e.AttackCd > 0.35f)
-                {
-                    // Mantém distância tática leve enquanto recarrega o cuspe de fogo (se houver chão andável atrás)
-                    Vector3 away = p - tp;
-                    away.y = 0f;
-                    if (away.sqrMagnitude > 0.01f)
-                    {
-                        Vector3 retreatPos = p + away.normalized * 2.2f;
-                        if (Nav == null || Nav.CanMoveWorld(p.x, p.z, retreatPos.x, retreatPos.z))
-                            MoveEnemyWithVelocity(e, away.normalized * (e.MoveSpeed * 0.55f), dt, false);
-                        else
-                            MoveEnemyWithVelocity(e, Vector3.zero, dt, false);
-                    }
-                }
-                else
-                {
-                    MoveEnemyWithVelocity(e, Vector3.zero, dt, false);
-                }
+                // Recuo tático sem deslizar (Mayke pt499u): longe demais do ideal → vira de costas e ANDA;
+                // pouco → passos curtos de ré encarando o alvo (as pernas procedurais dão os passos para trás).
+                if (TickWolfRetreat(e, p, tp, dist, dt)) return;
 
                 if (e.AttackCd > 0f || IsCrowdControlled(e)) return;
                 BeginWolfRangedFireAttack(e, tp, targetPartner, dist);
@@ -1688,6 +1675,52 @@ namespace PlanetDiscover.Presentation
             if (e.Anim == null) return;
             if (TryDriveCombatIdle(e, vel)) return; // atento/engajado e parado: guarda (CombatIdle), não o idle de passeio
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(e.Anim, vel, e.GroundY, dt, false, 6f);
+        }
+
+        /// <summary>
+        /// Distância tática do Lobo de Magma enquanto recarrega o cuspe. Retorna true se ainda está virado de costas
+        /// (não pode cuspir neste quadro). Nunca translada para trás com o corpo parado: ré curta = passos de ré
+        /// (pernas procedurais), ré longa = vira e anda, depois vira de volta com passos (sem pião).
+        /// </summary>
+        private bool TickWolfRetreat(WorldEnemy e, Vector3 p, Vector3 tp, float dist, float dt)
+        {
+            Vector3 away = p - tp; away.y = 0f;
+            bool hasAway = away.sqrMagnitude > 0.01f;
+            Vector3 awayDir = hasAway ? away.normalized : -e.T.forward;
+            float need = KharDunLavaWolfRules.PreferredMinDistanceMeters - dist;
+            bool canStepBack = hasAway && (Nav == null || Nav.CanMoveWorld(p.x, p.z, p.x + awayDir.x * 2.2f, p.z + awayDir.z * 2.2f));
+
+            if (e.WolfRetreat == RetreatStyle.TurnAndWalk)
+            {
+                e.WolfRetreatTimer += dt;
+                bool done = !canStepBack || dist >= KharDunLavaWolfRules.PreferredMinDistanceMeters + 0.8f || e.WolfRetreatTimer > 2.4f || IsCrowdControlled(e);
+                if (!done)
+                {
+                    MoveEnemyWithVelocity(e, awayDir * (e.MoveSpeed * 0.72f), dt, true); // corre de frente para longe
+                    return true;
+                }
+                e.WolfRetreat = RetreatStyle.None;
+            }
+
+            FaceTowards(e, tp, dt);
+            bool reloading = e.AttackCd > 0.35f;
+            RetreatStyle plan = reloading && canStepBack ? LocomotionGaitRules.PlanRetreat(need) : RetreatStyle.None;
+            if (plan == RetreatStyle.TurnAndWalk)
+            {
+                e.WolfRetreat = RetreatStyle.TurnAndWalk;
+                e.WolfRetreatTimer = 0f;
+                MoveEnemyWithVelocity(e, awayDir * (e.MoveSpeed * 0.72f), dt, true);
+                return true;
+            }
+            if (plan == RetreatStyle.BackStep)
+            {
+                MoveEnemyWithVelocity(e, awayDir * (e.MoveSpeed * LocomotionGaitRules.BackStepSpeedFraction), dt, false);
+                return false;
+            }
+            MoveEnemyWithVelocity(e, Vector3.zero, dt, false);
+            // ainda virando para o alvo (voltando do recuo): só cospe quando estiver de frente
+            Vector3 toT = tp - p; toT.y = 0f;
+            return toT.sqrMagnitude > 0.01f && Vector3.Angle(e.T.forward, toT) > 25f;
         }
 
         // ===== Boss Caranguejo (tempo real no mapa) =====
