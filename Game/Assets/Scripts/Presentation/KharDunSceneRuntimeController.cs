@@ -4187,6 +4187,7 @@ namespace PlanetDiscover.Presentation
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             compactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
             LootFeedOverlay.Ensure();
+            LowHpBloodOverlay.Ensure().BindSession(Session);
             EnsureRightRailHud(cGo.transform, font); // minimapa + dock de itens + loot no trilho direito
         }
 

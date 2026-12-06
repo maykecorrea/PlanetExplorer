@@ -71,6 +71,7 @@ namespace PlanetDiscover.Presentation.Input
             BuildJournal();
             IsReady = true;
             RefreshCharacter(session);
+            UI.LowHpBloodOverlay.Ensure().BindSession(session);
         }
 
         public void RefreshCharacter(GameSession session)
