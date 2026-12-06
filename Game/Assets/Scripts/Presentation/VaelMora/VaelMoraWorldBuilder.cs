@@ -720,6 +720,16 @@ namespace PlanetDiscover.Presentation.VaelMora
         /// <summary>Entrada pelo portal ao sul (local −Z): abertura de 2 segmentos na muralha.</summary>
         public static readonly Vector3 ArenaEntranceLocal = new Vector3(0f, 0f, -24f);
 
+        /// <summary>Cilindro achatado de piso: o primitivo vem com CapsuleCollider (vira uma esfera gigante quando achatado) →
+        /// troca por MeshCollider com a malha do cilindro (topo plano andável).</summary>
+        private static GameObject FlatCyl(GameObject go)
+        {
+            var cap = go.GetComponent<CapsuleCollider>();
+            if (cap != null) Object.DestroyImmediate(cap);
+            if (go.GetComponent<MeshCollider>() == null) go.AddComponent<MeshCollider>().sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
+            return go;
+        }
+
         private static void BuildGuardianArena(VaelMoraWorld w)
         {
             var root = new GameObject("30_Arena_GuardiaoDoCristal").transform; root.SetParent(w.Root, false);
@@ -729,7 +739,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var ringMat = Lit("arena_ring", new Color(0.35f, 0.75f, 0.95f), 0.6f, 0f, new Color(0.25f, 0.9f, 1.3f));
             var wallMat = Lit("arena_wall", new Color(0.22f, 0.23f, 0.30f), 0.3f);
             // piso circular + anéis luminosos (leitura de distância para os ataques em área)
-            Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaRadius * 2f + 4f, 0.5f, ArenaRadius * 2f + 4f), floorMat, true);
+            FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaRadius * 2f + 4f, 0.5f, ArenaRadius * 2f + 4f), floorMat, true));
             foreach (float r in new[] { ArenaDaisRadius + 0.6f, ArenaRootRing, ArenaPillarRing + 3.5f, ArenaRadius - 2f })
                 for (int i = 0; i < 48; i++)
                 {
@@ -737,8 +747,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Prim(PrimitiveType.Cube, "Arena_FloorRing", root, new Vector3(Mathf.Sin(t0) * r, 0.02f, Mathf.Cos(t0) * r), new Vector3(r * 0.12f, 0.03f, 0.18f), ringMat, false, Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f));
                 }
             // estrado central do Guardião
-            Prim(PrimitiveType.Cylinder, "Arena_Dais", root, new Vector3(0f, 0.3f, 0f), new Vector3(ArenaDaisRadius * 2f, 0.3f, ArenaDaisRadius * 2f), Marble, true);
-            Prim(PrimitiveType.Cylinder, "Arena_DaisStep", root, new Vector3(0f, 0.12f, 0f), new Vector3(ArenaDaisRadius * 2f + 2.4f, 0.12f, ArenaDaisRadius * 2f + 2.4f), Stone, true);
+            FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Dais", root, new Vector3(0f, 0.3f, 0f), new Vector3(ArenaDaisRadius * 2f, 0.3f, ArenaDaisRadius * 2f), Marble, true));
+            FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_DaisStep", root, new Vector3(0f, 0.12f, 0f), new Vector3(ArenaDaisRadius * 2f + 2.4f, 0.12f, ArenaDaisRadius * 2f + 2.4f), Stone, true));
             // muralha externa (segmentos com colisor), abertura ao sul para o portal
             for (int i = 0; i < ArenaWallSegments; i++)
             {
@@ -763,7 +773,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float t0 = (i + 0.5f) / ArenaPillarCount * Mathf.PI * 2f;
                 var pil = new GameObject("Arena_Pillar_" + i).transform; pil.SetParent(root, false);
                 pil.localPosition = new Vector3(Mathf.Sin(t0) * ArenaPillarRing, 0f, Mathf.Cos(t0) * ArenaPillarRing);
-                Prim(PrimitiveType.Cylinder, "Base", pil, new Vector3(0f, 0.4f, 0f), new Vector3(3.2f, 0.4f, 3.2f), Stone, true);
+                FlatCyl(Prim(PrimitiveType.Cylinder, "Base", pil, new Vector3(0f, 0.4f, 0f), new Vector3(3.2f, 0.4f, 3.2f), Stone, true));
                 Prim(PrimitiveType.Cube, "Crystal", pil, new Vector3(0f, 3.4f, 0f), new Vector3(1.6f, 5.6f, 1.6f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), true, Quaternion.Euler(0f, 45f + i * 17f, 0f));
                 Prim(PrimitiveType.Cube, "CrystalTip", pil, new Vector3(0f, 6.6f, 0f), new Vector3(1.1f, 1.1f, 1.1f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), false, Quaternion.Euler(45f, 45f, 0f));
                 w.ArenaPillars.Add(pil);
