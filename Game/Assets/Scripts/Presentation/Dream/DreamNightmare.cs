@@ -1,0 +1,170 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.Dream;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation.Dream
+{
+    /// <summary>
+    /// Pesadelo (7 cristais): Ecos de Malakor — silhuetas de manto vivo da Noite Eterna com meia-máscara dourada de ANU
+    /// e olhos carmesins — caçam o Portador. Golpe telegrafado (os olhos acendem), ondas mantidas perto do herói.
+    /// </summary>
+    public sealed class DreamNightmare
+    {
+        public const int MaxAlive = 5;
+        public const float EchoHp = 70f, EchoSpeed = 4.3f, EchoAttackRange = 1.9f, EchoDamage = 14f, EchoWindup = 0.55f, EchoCooldown = 1.5f;
+        public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 0.5f;
+        public const float WaveInterval = 22f;
+
+        private sealed class Echo
+        {
+            public Transform T; public Renderer[] EyeRenderers; public Material EyeMat;
+            public float Hp = EchoHp, AttackCd, Windup = -1f, HitFlash, DeathT = -1f, GroundY;
+            public Vector3 Knock;
+        }
+
+        private readonly List<Echo> _echoes = new List<Echo>();
+        private readonly DreamWorld _world;
+        private readonly Transform _parent;
+        private Material _cloak, _mask, _eye, _ash;
+        private float _waveTimer = 3f, _heroCd;
+        private int _spawnCursor;
+
+        public int Alive { get { int n = 0; foreach (var e in _echoes) if (e.DeathT < 0f) n++; return n; } }
+
+        public DreamNightmare(DreamWorld world, Transform parent)
+        {
+            _world = world; _parent = parent;
+            _cloak = DreamMaterials.Surface("EchoCloak", new Color(0.05f, 0.02f, 0.06f), new Color(0.12f, 0.03f, 0.1f), new Color(2.8f, 0.15f, 0.4f), 0.55f, 0.5f, 0.3f, 0.6f);
+            _mask = DreamMaterials.Surface("EchoMask", new Color(1.0f, 0.78f, 0.36f), new Color(1f, 0.9f, 0.6f), new Color(2.6f, 1.6f, 0.4f), 0.1f, 1.4f, 0.95f);
+            _eye = DreamMaterials.Veil("EchoEye", new Color(3.0f, 0.2f, 0.3f, 1f), new Color(4f, 0.6f, 0.6f, 1f), 0.9f);
+            _ash = DreamMaterials.Mote("EchoAsh", new Color(2.4f, 0.25f, 0.35f, 1f));
+        }
+
+        private Echo Spawn(Vector3 pos)
+        {
+            var root = new GameObject(DreamLines.EchoName.En.Replace(' ', '_')).transform; root.SetParent(_parent, false); root.position = pos;
+            var body = new GameObject("Cloak"); body.transform.SetParent(root, false);
+            body.AddComponent<MeshFilter>().sharedMesh = DreamMeshes.Lathe(new List<Vector2>
+            {
+                new Vector2(0.9f, 0f), new Vector2(1.1f, 0.3f), new Vector2(0.75f, 1.2f), new Vector2(0.55f, 2.0f), new Vector2(0.62f, 2.35f),
+                new Vector2(0.38f, 2.75f), new Vector2(0.05f, 3.05f)
+            }, 18, "EchoCloak", new Color(0.4f, 0.4f, 0.4f), Color.white, 0.25f, Random.Range(0, 99));
+            body.AddComponent<MeshRenderer>().sharedMaterial = _cloak;
+            var mask = GameObject.CreatePrimitive(PrimitiveType.Sphere); mask.name = "HalfMask"; DreamWorldBuilder.Kill(mask.GetComponent<Collider>());
+            mask.transform.SetParent(root, false); mask.transform.localPosition = new Vector3(0.12f, 2.55f, 0.32f); mask.transform.localScale = new Vector3(0.34f, 0.46f, 0.12f);
+            mask.GetComponent<MeshRenderer>().sharedMaterial = _mask;
+            var eyes = new List<Renderer>();
+            for (int i = 0; i < 2; i++)
+            {
+                var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere); DreamWorldBuilder.Kill(eye.GetComponent<Collider>());
+                eye.transform.SetParent(root, false); eye.transform.localPosition = new Vector3(i == 0 ? -0.12f : 0.14f, 2.6f, 0.36f); eye.transform.localScale = Vector3.one * 0.11f;
+                var r = eye.GetComponent<MeshRenderer>(); r.sharedMaterial = _eye; eyes.Add(r);
+            }
+            var ps = new GameObject("Ash").AddComponent<ParticleSystem>(); ps.transform.SetParent(root, false); ps.transform.localPosition = new Vector3(0, 0.6f, 0);
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main; main.startLifetime = 1.6f; main.startSpeed = 0.4f; main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f); main.maxParticles = 60;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 22f;
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.8f;
+            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.y = new ParticleSystem.MinMaxCurve(1.2f);
+            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = _ash;
+            ps.Play();
+            var e = new Echo { T = root, EyeRenderers = eyes.ToArray(), GroundY = pos.y };
+            _echoes.Add(e);
+            return e;
+        }
+
+        /// <summary>Atualiza os ecos. Retorna o dano recebido pelo herói neste frame.</summary>
+        public float Tick(float dt, Vector3 heroPos, bool heroAlive, System.Func<Vector3, float?> groundAt, out bool heroAttackedNow, bool attackPressed, Vector3 heroForward)
+        {
+            heroAttackedNow = false;
+            float damageToHero = 0f;
+            // ondas mantidas perto do herói (nunca mais de MaxAlive)
+            _waveTimer -= dt;
+            if (_waveTimer <= 0f && heroAlive)
+            {
+                _waveTimer = WaveInterval;
+                int want = Mathf.Min(MaxAlive, Alive + 3) - Alive;
+                for (int i = 0; i < want; i++)
+                {
+                    float a = (_spawnCursor++ * 2.39996f);
+                    var p = heroPos + new Vector3(Mathf.Cos(a) * 16f, 4f, Mathf.Sin(a) * 16f);
+                    float? g = groundAt(p);
+                    if (!g.HasValue && _world.EchoSpawns.Count > 0)
+                    {
+                        // sem chão perto: nasce no ponto de eco mais próximo
+                        Vector3 best = _world.EchoSpawns[0]; float bd = float.MaxValue;
+                        foreach (var s in _world.EchoSpawns) { float d = (s - heroPos).sqrMagnitude; if (d < bd) { bd = d; best = s; } }
+                        p = best + new Vector3(Mathf.Cos(a) * 3f, 3f, Mathf.Sin(a) * 3f); g = groundAt(p);
+                    }
+                    if (g.HasValue) Spawn(new Vector3(p.x, g.Value, p.z));
+                }
+            }
+
+            _heroCd -= dt;
+            if (attackPressed && heroAlive && _heroCd <= 0f)
+            {
+                _heroCd = HeroAttackCooldown; heroAttackedNow = true;
+                foreach (var e in _echoes)
+                {
+                    if (e.DeathT >= 0f) continue;
+                    var to = e.T.position - heroPos; to.y = 0f;
+                    if (to.magnitude > HeroAttackRange) continue;
+                    if (to.sqrMagnitude > 0.01f && Vector3.Angle(heroForward, to) > 65f) continue;
+                    e.Hp -= HeroAttackDamage; e.HitFlash = 0.18f; e.Knock = to.normalized * 6f; e.Windup = -1f;
+                    if (e.Hp <= 0f) e.DeathT = 0f;
+                }
+            }
+
+            for (int i = _echoes.Count - 1; i >= 0; i--)
+            {
+                var e = _echoes[i];
+                if (e.T == null) { _echoes.RemoveAt(i); continue; }
+                if (e.DeathT >= 0f)
+                {
+                    e.DeathT += dt;
+                    float k = Mathf.Clamp01(e.DeathT / 0.8f);
+                    e.T.localScale = new Vector3(1f + k * 0.6f, 1f - k, 1f + k * 0.6f);
+                    if (k >= 1f) { DreamWorldBuilder.Kill(e.T.gameObject); _echoes.RemoveAt(i); }
+                    continue;
+                }
+                var to = heroPos - e.T.position; float y = to.y; to.y = 0f; float d = to.magnitude;
+                Vector3 dir = d > 0.01f ? to / d : e.T.forward;
+                if (e.Knock.sqrMagnitude > 0.01f) { e.T.position += e.Knock * dt; e.Knock = Vector3.MoveTowards(e.Knock, Vector3.zero, 24f * dt); }
+                e.AttackCd -= dt;
+                if (e.Windup >= 0f)
+                {
+                    e.Windup += dt;
+                    if (e.Windup >= EchoWindup)
+                    {
+                        e.Windup = -1f; e.AttackCd = EchoCooldown;
+                        if (heroAlive && d <= EchoAttackRange + 0.6f && Mathf.Abs(y) < 2.5f) damageToHero += EchoDamage;
+                    }
+                }
+                else if (heroAlive && d <= EchoAttackRange && e.AttackCd <= 0f) e.Windup = 0f;
+                else if (heroAlive && d > EchoAttackRange * 0.85f && d < 60f)
+                {
+                    var next = e.T.position + dir * EchoSpeed * dt;
+                    float? g = groundAt(next + Vector3.up * 2f);
+                    if (g.HasValue && Mathf.Abs(g.Value - e.GroundY) < 1.6f) { next.y = g.Value; e.GroundY = g.Value; e.T.position = next; }
+                }
+                // flutua levemente e encara o herói
+                if (dir.sqrMagnitude > 0.01f) e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(dir), 8f * dt);
+                var bodyPos = e.T.position; bodyPos.y = e.GroundY + 0.15f + Mathf.Sin(Time.time * 2.2f + i) * 0.12f; e.T.position = bodyPos;
+                float eyeScale = e.Windup >= 0f ? 0.11f + 0.12f * (e.Windup / EchoWindup) : 0.11f;
+                foreach (var r in e.EyeRenderers) if (r != null) r.transform.localScale = Vector3.one * eyeScale;
+                if (e.HitFlash > 0f) { e.HitFlash -= dt; e.T.localScale = Vector3.one * (1f + e.HitFlash); } else e.T.localScale = Vector3.one;
+            }
+            return damageToHero;
+        }
+
+        /// <summary>Para capturas/testes: posiciona ecos imediatamente.</summary>
+        public void SpawnAt(Vector3 p) => Spawn(p);
+
+        public void Clear()
+        {
+            foreach (var e in _echoes) if (e.T != null) DreamWorldBuilder.Kill(e.T.gameObject);
+            _echoes.Clear();
+        }
+    }
+}

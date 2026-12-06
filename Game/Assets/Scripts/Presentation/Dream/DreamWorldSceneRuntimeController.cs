@@ -1,0 +1,776 @@
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Dream;
+using PlanetDiscover.Core.Loading;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Loading;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace PlanetDiscover.Presentation.Dream
+{
+    /// <summary>
+    /// Scene_DreamWorld: constrói o Mundo dos Sonhos procedural (~500×500 m), traz o Portador (com Koor e o pet),
+    /// roda o relógio do sono e acorda de volta para a cena/pose exatas. Sem menus, sem pausa, sem save.
+    /// </summary>
+    public sealed class DreamWorldSceneRuntimeController : MonoBehaviour
+    {
+        [Header("Sem sonho ativo (abrir a cena direto / capturas)")]
+        public DreamTier DebugTier = DreamTier.Errante;
+        public int DebugCrystals = 1;
+
+        public const string ValeriusModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr";
+        public const float WalkSpeed = 5.2f, SprintSpeed = 9.5f, Gravity = 24f, HeroMaxHp = 200f;
+        private const int IgnoreRaycastLayer = 2;
+
+        public DreamWorld World { get; private set; }
+        public DreamTier Tier { get; private set; }
+        public int Crystals { get; private set; }
+        public float SleepTotal { get; private set; }
+        public float SleepRemaining { get; private set; }
+        public Transform Hero => _hero;
+        public Transform Partner => _partner;
+        public Camera Cam => _cam;
+        public DreamHud Hud => _hud;
+        public bool Initialized { get; private set; }
+
+        private GameSession _session;
+        private Transform _hero, _partner;
+        private HeroAnimationController _heroAnim, _partnerAnim;
+        private float _heroFoot, _partnerFoot;
+        private PetCompanionController _pet;
+        private Camera _cam;
+        private DreamHud _hud;
+        private DreamNightmare _nightmare;
+        private Volume _volume;
+        private VolumeProfile _profile;
+        private Vignette _vignette;
+
+        private float _vy, _camYaw, _camPitch = 16f, _camDist = 7.5f, _lucidExtended, _heroHp = HeroMaxHp, _deathT = -1f, _talkT = -1f;
+        private bool _grounded, _waking, _revealing;
+        private float _revealK;
+        private Vector3 _lastSafe, _prevHeroPos;
+        private float _safeTimer;
+        private Transform _pendingTeleport;
+        private SurrealTeleporter _talkingTp;
+        private readonly List<Renderer> _hiddenBridgeRenderers = new List<Renderer>();
+        private readonly List<Collider> _hiddenBridgeColliders = new List<Collider>();
+        private bool _pt = true;
+
+        // ------------------------------------------------------------------ ciclo de vida
+        private void Start()
+        {
+            if (LoadingPreloadDirector.SuppressSceneInitialization) { enabled = false; return; }
+            Initialize(null, null, true, true);
+        }
+
+        /// <summary>Constrói tudo. Usado pelo Start e pela captura offscreen (EditMode).</summary>
+        public void Initialize(DreamTier? forceTier, int? forceCrystals, bool spawnActors, bool withHud)
+        {
+            if (Initialized) return;
+            Initialized = true;
+            _pt = LocalizationCatalog.IsPortuguese(LocalizationCatalog.ActiveLanguage);
+            if (DreamWorldState.IsDreaming && !forceTier.HasValue)
+            {
+                Tier = DreamWorldState.Tier; Crystals = DreamWorldState.CrystalsAtSleep;
+                _session = DreamWorldDirector.Session ?? KharDunSceneRuntimeController.SharedPhase1Session;
+            }
+            else
+            {
+                Tier = forceTier ?? DebugTier; Crystals = forceCrystals ?? DebugCrystals;
+                _session = KharDunSceneRuntimeController.SharedPhase1Session;
+            }
+
+            World = DreamWorldBuilder.Build(transform, Tier, Crystals);
+            DreamWorldBuilder.WireDestinations(World);
+            SetupCameraAndPost();
+            SetupLighting();
+            ApplyTierToWorld();
+
+            SleepTotal = DreamWorldRules.RollSleepSeconds(Random.value);
+            SleepRemaining = SleepTotal;
+
+            if (spawnActors) SpawnActors();
+            if (withHud && Application.isPlaying)
+            {
+                UguiEventSystemBootstrap.Ensure();
+                _hud = DreamHud.Create(transform);
+                _hud.WakeClicked += () => BeginWake(DreamWakeReason.Button);
+                _hud.SetWakeLabel(L(DreamLines.WakeButton));
+                var title = Tier == DreamTier.Pesadelo ? DreamLines.HudPesadelo : Tier == DreamTier.Lucido ? DreamLines.HudLucido : DreamLines.HudErrante;
+                var tc = Tier == DreamTier.Pesadelo ? new Color(1f, 0.35f, 0.4f) : Tier == DreamTier.Lucido ? new Color(1f, 0.86f, 0.5f) : new Color(0.85f, 0.8f, 1f);
+                _hud.SetTier(L(title), tc);
+                string hint = L(DreamLines.HudHint);
+                if (Tier == DreamTier.Lucido) hint += "  ·  " + L(DreamLines.HudHintLucid);
+                if (Tier == DreamTier.Pesadelo) hint += "  ·  " + L(DreamLines.HudHintNightmare);
+                _hud.SetHints(hint);
+                _hud.SetVignetteTint(Tier == DreamTier.Pesadelo ? new Color(0.5f, 0f, 0.08f) : new Color(0.85f, 0.75f, 1f));
+                var arrival = Tier == DreamTier.Pesadelo ? DreamLines.ArrivalNightmare : Tier == DreamTier.Lucido ? DreamLines.ArrivalLucid : DreamLines.Arrival;
+                _hud.ShowLine(L(arrival), 5f);
+                _hud.SetHpVisible(Tier == DreamTier.Pesadelo);
+                if (DreamWorldRules.ShowsNightmareFissures(Crystals) && Tier != DreamTier.Pesadelo) _hud.Toast(L(DreamLines.FissureWhisper), 6f);
+            }
+            if (Tier == DreamTier.Pesadelo) _nightmare = new DreamNightmare(World, World.DynamicRoot);
+
+            DreamWorldState.ForcedAwake += OnForcedAwake;
+            if (Application.isPlaying) LoadingPreloadDirector.Ensure()?.RegisterSource(this, CollectPreloadCandidates);
+            World.Log.Add($"[Dream] tier={Tier} crystals={Crystals} sleep={SleepTotal:0}s partner={_partner != null}");
+            Debug.Log(string.Join("\n", World.Log));
+        }
+
+        private void OnDestroy()
+        {
+            DreamWorldState.ForcedAwake -= OnForcedAwake;
+            if (LoadingPreloadDirector.Instance != null) LoadingPreloadDirector.Instance.UnregisterSource(this);
+            if (_profile != null) DreamWorldBuilder.Kill(_profile);
+            DreamMaterials.ReleaseAll();
+        }
+
+        private void OnForcedAwake()
+        {
+            // load de save no meio do sonho: o save restaura a cena — só limpamos o estado local
+            _waking = true;
+        }
+
+        private string L(DreamLine l) => DreamLines.T(l, _pt);
+
+        // ------------------------------------------------------------------ montagem
+        private void SetupCameraAndPost()
+        {
+            _cam = Camera.main;
+            if (_cam == null)
+            {
+                var cgo = new GameObject("Main Camera") { tag = "MainCamera" };
+                _cam = cgo.AddComponent<Camera>();
+                cgo.AddComponent<AudioListener>();
+            }
+            _cam.clearFlags = CameraClearFlags.Skybox;
+            _cam.nearClipPlane = 0.15f; _cam.farClipPlane = 900f; _cam.fieldOfView = 55f;
+            var data = _cam.GetComponent<UniversalAdditionalCameraData>() ?? _cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            data.renderPostProcessing = true;
+            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+
+            var vgo = new GameObject("DreamVolume"); vgo.transform.SetParent(transform, false);
+            _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 50;
+            _profile = ScriptableObject.CreateInstance<VolumeProfile>(); _profile.name = "DreamProfile";
+            bool night = Tier == DreamTier.Pesadelo;
+            var bloom = _profile.Add<Bloom>(true);
+            bloom.intensity.Override(night ? 1.25f : 1.05f); bloom.threshold.Override(0.95f); bloom.scatter.Override(0.72f);
+            bloom.tint.Override(night ? new Color(1f, 0.6f, 0.65f) : new Color(1f, 0.88f, 1f));
+            var tone = _profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
+            var ca = _profile.Add<ColorAdjustments>(true);
+            ca.postExposure.Override(night ? -0.15f : 0.25f); ca.contrast.Override(14f); ca.saturation.Override(night ? 5f : 18f);
+            ca.colorFilter.Override(night ? new Color(1f, 0.82f, 0.86f) : new Color(1f, 0.96f, 1f));
+            _vignette = _profile.Add<Vignette>(true);
+            _vignette.intensity.Override(0.3f); _vignette.smoothness.Override(0.5f); _vignette.color.Override(night ? new Color(0.2f, 0f, 0.03f) : new Color(0.12f, 0.03f, 0.22f));
+            var chroma = _profile.Add<ChromaticAberration>(true); chroma.intensity.Override(night ? 0.22f : 0.12f);
+            var lgg = _profile.Add<LiftGammaGain>(true);
+            lgg.lift.Override(night ? new Vector4(1.0f, 0.95f, 0.97f, -0.02f) : new Vector4(0.98f, 0.96f, 1.05f, 0.0f));
+            _volume.sharedProfile = _profile;
+        }
+
+        private void SetupLighting()
+        {
+            bool night = Tier == DreamTier.Pesadelo;
+            World.Sky = DreamMaterials.Sky();
+            World.Sky.SetFloat("_Nightmare", night ? 1f : 0f);
+            World.Sky.SetFloat("_Fissures", (night || DreamWorldRules.ShowsNightmareFissures(Crystals)) ? 1f : 0f);
+            RenderSettings.skybox = World.Sky;
+
+            Vector4 md = World.Sky.GetVector("_MoonDir");
+            var moonDir = new Vector3(md.x, md.y, md.z).normalized;
+            var lgo = new GameObject("DreamMoonLight"); lgo.transform.SetParent(transform, false);
+            var moon = lgo.AddComponent<Light>(); moon.type = LightType.Directional;
+            lgo.transform.rotation = Quaternion.LookRotation(-moonDir, Vector3.up);
+            moon.color = night ? new Color(1f, 0.45f, 0.5f) : new Color(0.82f, 0.78f, 1f);
+            moon.intensity = night ? 0.9f : 1.35f;
+            moon.shadows = LightShadows.Soft; moon.shadowStrength = 0.7f;
+            World.Moon = moon;
+            RenderSettings.sun = moon;
+
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = night ? new Color(0.26f, 0.08f, 0.14f) : new Color(0.42f, 0.34f, 0.68f);
+            RenderSettings.ambientEquatorColor = night ? new Color(0.18f, 0.05f, 0.1f) : new Color(0.32f, 0.24f, 0.46f);
+            RenderSettings.ambientGroundColor = night ? new Color(0.06f, 0.01f, 0.03f) : new Color(0.12f, 0.08f, 0.18f);
+            RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = night ? new Color(0.2f, 0.03f, 0.07f) : new Color(0.43f, 0.32f, 0.62f);
+            RenderSettings.fogDensity = night ? 0.0085f : 0.0052f;
+            if (night) foreach (var l in World.Lights) if (l != null) l.color = Color.Lerp(l.color, new Color(1f, 0.15f, 0.25f), 0.65f);
+            DynamicGI.UpdateEnvironment();
+        }
+
+        /// <summary>Aplica as regras por tier: pontes ocultas, fissuras, abismos do Pesadelo.</summary>
+        private void ApplyTierToWorld()
+        {
+            bool night = Tier == DreamTier.Pesadelo;
+            DreamMaterials.SetNightmare(night ? 1f : 0f);
+            bool fissures = night || DreamWorldRules.ShowsNightmareFissures(Crystals);
+            foreach (var f in World.FissureObjects) if (f != null) f.SetActive(fissures);
+            foreach (var a in World.AbyssOnly) if (a != null) a.SetActive(night);
+            foreach (var c in World.CalmOnly) if (c != null) c.SetActive(!night);
+            foreach (var b in World.BrightHallFloors) if (b != null) b.SetActive(!night);
+            foreach (var tp in World.Teleporters)
+            {
+                if (tp == null) continue;
+                if (night && (tp.name.StartsWith("FakeWallTp_", System.StringComparison.Ordinal) || tp.name == "VaseTp")) tp.Enabled = false;
+            }
+            foreach (var bridge in World.HiddenBridges)
+            {
+                if (bridge == null) continue;
+                var r = bridge.GetComponent<Renderer>(); var c = bridge.GetComponent<Collider>();
+                if (r != null) _hiddenBridgeRenderers.Add(r);
+                if (c != null) _hiddenBridgeColliders.Add(c);
+                if (night)
+                {
+                    if (r != null) { r.enabled = true; r.sharedMaterial.SetFloat("_Reveal", 1f); r.sharedMaterial.SetColor("_Color", new Color(1.2f, 0.12f, 0.25f, 1f)); }
+                    if (c != null) c.enabled = true;
+                }
+                else
+                {
+                    if (r != null) { r.enabled = Tier == DreamTier.Lucido; r.sharedMaterial.SetFloat("_Reveal", 0f); }
+                    if (c != null) c.enabled = false;
+                }
+            }
+            foreach (var rp in World.RandomPortals) { rp.HopTimer = 4f + rp.AnchorIndex; if (rp.Label != null) rp.Label.gameObject.SetActive(false); }
+        }
+
+        private void SpawnActors()
+        {
+            var spawn = World.HeroSpawn;
+            float g = SampleGround(spawn + Vector3.up * 2f) ?? spawn.y;
+            var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, new Vector3(spawn.x, g, spawn.z), World.HeroSpawnYaw, _session, World.Root,
+                Tier == DreamTier.Pesadelo, true);
+            if (rig != null && rig.Transform != null)
+            {
+                _hero = rig.Transform; _heroAnim = rig.AnimatorController; _heroFoot = rig.FootOffsetY;
+                PrepActor(_hero);
+                _hero.position = new Vector3(spawn.x, g + _heroFoot, spawn.z);
+                _hero.rotation = Quaternion.Euler(0, World.HeroSpawnYaw, 0);
+            }
+            else
+            {
+                var cap = GameObject.CreatePrimitive(PrimitiveType.Capsule); cap.name = "DreamHero_Fallback";
+                cap.transform.SetParent(World.Root, false); _hero = cap.transform; _heroFoot = 1f; PrepActor(_hero);
+                _hero.position = new Vector3(spawn.x, g + 1f, spawn.z);
+            }
+            _camYaw = World.HeroSpawnYaw;
+            _lastSafe = _hero.position; _prevHeroPos = _hero.position;
+
+            bool partner = DreamWorldState.IsDreaming ? DreamWorldDirector.PartnerInParty : true;
+            if (partner) SpawnPartner();
+
+            if (_session != null)
+            {
+                _pet = gameObject.GetComponent<PetCompanionController>() ?? gameObject.AddComponent<PetCompanionController>();
+                _pet.EnsureRoot(World.Root);
+            }
+            SnapCamera();
+        }
+
+        private void SpawnPartner()
+        {
+            var p = World.PartnerSpawn;
+            float g = SampleGround(p + Vector3.up * 2f) ?? p.y;
+            var prefab = Resources.Load<GameObject>(ValeriusModelResourcePath);
+            GameObject go;
+            if (prefab != null) go = Instantiate(prefab, World.Root);
+            else { go = GameObject.CreatePrimitive(PrimitiveType.Capsule); go.transform.SetParent(World.Root, false); }
+            go.name = "Dream_Partner_ValeriusKorr";
+            go.transform.position = new Vector3(p.x, g, p.z); go.transform.rotation = Quaternion.Euler(0, World.HeroSpawnYaw, 0); go.transform.localScale = Vector3.one;
+            PrepActor(go.transform);
+            if (prefab != null)
+            {
+                HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
+                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters);
+            }
+            _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(go.transform, "grao_arquiteto_lamina", g, out _partnerFoot, _hero);
+            _partner = go.transform;
+            _partner.position = new Vector3(p.x, g + _partnerFoot, p.z);
+            PrepActor(_partner);
+        }
+
+        private static void PrepActor(Transform t)
+        {
+            foreach (var c in t.GetComponentsInChildren<Collider>(true)) DreamWorldBuilder.Kill(c);
+            foreach (var tr in t.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = IgnoreRaycastLayer;
+        }
+
+        // ------------------------------------------------------------------ física simples
+        private const int GroundMask = ~(1 << IgnoreRaycastLayer);
+
+        public static float? SampleGround(Vector3 from, float maxDown = 120f)
+        {
+            if (Physics.Raycast(from, Vector3.down, out var hit, maxDown, GroundMask, QueryTriggerInteraction.Ignore)) return hit.point.y;
+            return null;
+        }
+
+        private float? GroundUnder(Vector3 feet) => SampleGround(feet + Vector3.up * 0.75f);
+
+        // ------------------------------------------------------------------ update
+        private void Update()
+        {
+            if (!Initialized || World == null) return;
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            AnimateWorld(dt);
+            if (_hero == null || _waking) { UpdateCamera(dt); return; }
+
+            TickSleep(dt);
+            TickReveal(dt);
+            TickRandomPortals(dt);
+
+            if (_deathT >= 0f)
+            {
+                _deathT += dt;
+                if (_deathT > 2.4f) { _hud?.ShowLine(L(DreamLines.NightmareDeath), 4f); BeginWake(DreamWakeReason.NightmareDeath); }
+                UpdateCamera(dt);
+                return;
+            }
+
+            bool talking = _talkT >= 0f;
+            if (_pendingTeleport != null && (_hud == null || _hud.FlashAtPeak)) DoTeleport(_pendingTeleport);
+
+            Vector3 move = Vector3.zero; bool sprint = false;
+            if (!talking && _pendingTeleport == null)
+            {
+                var kb = Keyboard.current;
+                float f = (GameInputBindings.IsHeld(GameInputAction.MoveForward) ? 1f : 0f) - (GameInputBindings.IsHeld(GameInputAction.MoveBack) ? 1f : 0f);
+                float r = (GameInputBindings.IsHeld(GameInputAction.MoveRight) ? 1f : 0f) - (GameInputBindings.IsHeld(GameInputAction.MoveLeft) ? 1f : 0f);
+                var fwd = Quaternion.Euler(0, _camYaw, 0) * Vector3.forward; var right = Quaternion.Euler(0, _camYaw, 0) * Vector3.right;
+                move = fwd * f + right * r; if (move.sqrMagnitude > 1f) move.Normalize();
+                sprint = kb != null && (kb.leftShiftKey.isPressed || GameInputBindings.IsHeld(GameInputAction.SprintDodge));
+            }
+            MoveHero(move * (sprint ? SprintSpeed : WalkSpeed), dt, sprint);
+            CheckWalkTeleporters();
+            TickInteractions(dt);
+            TickLucidRing();
+            TickNightmare(dt);
+            TickCompanions(dt);
+            TickRegionName();
+            UpdateCamera(dt);
+            _prevHeroPos = _hero.position;
+        }
+
+        private void MoveHero(Vector3 vel, float dt, bool sprint)
+        {
+            var pos = _hero.position; var feet = pos - Vector3.up * _heroFoot;
+            var step = vel * dt;
+            if (step.sqrMagnitude > 1e-6f)
+            {
+                var dir = step.normalized; float dist = step.magnitude;
+                if (Physics.SphereCast(feet + Vector3.up * 1.0f, 0.38f, dir, out var hit, dist + 0.25f, GroundMask, QueryTriggerInteraction.Ignore) && hit.normal.y < 0.55f)
+                {
+                    var n = hit.normal; n.y = 0f; n.Normalize();
+                    step -= n * Vector3.Dot(step, n); // desliza na parede
+                }
+                feet += step;
+                _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(dir), 12f * dt);
+            }
+
+            // gravidade estranha: colunas que levantam / campos de queda lenta
+            bool inLift = false, slowFall = false; float liftTop = 0f;
+            foreach (var z in World.GravityZones)
+            {
+                var d = feet - z.Center; float h = new Vector2(d.x, d.z).magnitude;
+                if (h > z.Radius) continue;
+                if (z.Lift && d.y > -1.5f && d.y < z.Height + 2f) { inLift = true; liftTop = z.Center.y + z.Height; }
+                if (!z.Lift && d.y > -40f && d.y < z.Height) slowFall = true;
+            }
+
+            float? ground = GroundUnder(feet);
+            if (inLift)
+            {
+                float target = feet.y < liftTop ? 7f : 0.6f * Mathf.Sin(Time.time * 2f);
+                _vy = Mathf.MoveTowards(_vy, target, 18f * dt);
+                _grounded = false;
+            }
+            else
+            {
+                _vy -= Gravity * dt;
+                if (slowFall) _vy = Mathf.Max(_vy, -2.2f);
+            }
+            feet.y += _vy * dt;
+            if (ground.HasValue && feet.y <= ground.Value + 0.02f && _vy <= 0.5f)
+            {
+                feet.y = ground.Value; _vy = 0f; _grounded = true;
+                _safeTimer += dt;
+                if (_safeTimer > 0.6f) { _lastSafe = feet + Vector3.up * _heroFoot; _safeTimer = 0f; }
+            }
+            else if (ground.HasValue && feet.y - ground.Value < 0.35f && _vy <= 0f && _grounded) { feet.y = ground.Value; _vy = 0f; }
+            else _grounded = false;
+
+            if (feet.y < World.KillY)
+            {
+                // caiu do sonho: o sonho te pega de volta (flash + âncora mais próxima)
+                Transform best = null; float bd = float.MaxValue;
+                foreach (var a in World.RegionAnchors) { if (a == null) continue; float d = (a.position - _lastSafe).sqrMagnitude; if (d < bd) { bd = d; best = a; } }
+                _hud?.ShowLine(L(DreamLines.FellOut), 3f);
+                RequestTeleport(best, new Color(0.9f, 0.8f, 1f));
+                if (_hud == null) DoTeleport(best);
+                _vy = 0f; feet.y = World.KillY + 0.1f;
+            }
+            _hero.position = feet + Vector3.up * _heroFoot;
+            var hv = vel; hv.y = 0f;
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, _grounded ? hv : hv * 0.5f, feet.y, dt, sprint);
+        }
+
+        private void CheckWalkTeleporters()
+        {
+            if (_pendingTeleport != null) return;
+            var a = _prevHeroPos - Vector3.up * (_heroFoot - 1.0f); var b = _hero.position - Vector3.up * (_heroFoot - 1.0f);
+            foreach (var tp in World.Teleporters)
+            {
+                if (tp == null || !tp.isActiveAndEnabled || tp.Mode != SurrealTeleporter.TriggerMode.OnWalkThrough) continue;
+                if (tp.EvaluateWalk(a, b)) { tp.StartCooldown(); RequestTeleport(tp.Destination, tp.FlashColor); return; }
+            }
+        }
+
+        public void RequestTeleport(Transform dest, Color flash)
+        {
+            if (dest == null) return;
+            _pendingTeleport = dest;
+            if (_hud != null) _hud.Flash(flash, 0.8f);
+        }
+
+        private void DoTeleport(Transform dest)
+        {
+            _pendingTeleport = null;
+            if (dest == null || _hero == null) return;
+            var p = dest.position;
+            float g = SampleGround(p + Vector3.up * 3f) ?? p.y;
+            _hero.position = new Vector3(p.x, g + _heroFoot, p.z);
+            _hero.rotation = Quaternion.Euler(0, dest.eulerAngles.y, 0);
+            _prevHeroPos = _hero.position; _lastSafe = _hero.position; _vy = 0f;
+            foreach (var tp in World.Teleporters) if (tp != null) tp.StartCooldown(); // não re-dispara na chegada
+            if (_partner != null)
+            {
+                var pp = _hero.position - _hero.forward * 1.8f + _hero.right * 1.3f;
+                float pg = SampleGround(pp + Vector3.up * 3f) ?? g;
+                _partner.position = new Vector3(pp.x, pg + _partnerFoot, pp.z); _partner.rotation = _hero.rotation;
+            }
+            _pet?.NotifyHeroTeleported();
+            _camYaw = dest.eulerAngles.y;
+            SnapCamera();
+        }
+
+        private void TickInteractions(float dt)
+        {
+            if (_talkT >= 0f)
+            {
+                _talkT += dt;
+                if (_talkT >= DreamWorldRules.VaseLineSeconds)
+                {
+                    _talkT = -1f;
+                    if (_talkingTp != null) { _talkingTp.StartCooldown(); RequestTeleport(_talkingTp.Destination, new Color(0.92f, 0.82f, 1f)); }
+                    _talkingTp = null;
+                }
+                _hud?.SetPrompt(null);
+                return;
+            }
+            var heroPos = _hero.position;
+            DreamInteractable bestI = null; SurrealTeleporter bestT = null; float bd = float.MaxValue;
+            foreach (var it in World.Interactables)
+            {
+                if (it == null || it.Consumed || it.T == null || !it.T.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Distance(heroPos, it.T.position);
+                if (d < it.Radius && d < bd) { bd = d; bestI = it; }
+            }
+            foreach (var tp in World.Teleporters)
+            {
+                if (tp == null || !tp.Enabled || tp.Mode != SurrealTeleporter.TriggerMode.OnInteractTalk || tp.IsCoolingDown) continue;
+                float d = Vector3.Distance(heroPos, tp.transform.position);
+                if (tp.InInteractRange(heroPos) && d < bd) { bd = d; bestT = tp; bestI = null; }
+            }
+            string key = "[F] ";
+            if (bestT != null) _hud?.SetPrompt(key + (_pt ? bestT.PromptPt : bestT.PromptEn));
+            else if (bestI != null) _hud?.SetPrompt(key + (_pt ? bestI.PromptPt : bestI.PromptEn));
+            else _hud?.SetPrompt(null);
+
+            if (!GameInputBindings.WasPressed(GameInputAction.Interact)) return;
+            if (bestT != null)
+            {
+                var lines = DreamLines.VaseLines;
+                _hud?.ShowLine(L(lines[Random.Range(0, lines.Length)]), DreamWorldRules.VaseLineSeconds + 0.2f);
+                _talkT = 0f; _talkingTp = bestT;
+            }
+            else if (bestI != null) UseInteractable(bestI);
+        }
+
+        private void UseInteractable(DreamInteractable it)
+        {
+            bool chest = it.T.name.StartsWith("DreamChest_", System.StringComparison.Ordinal);
+            it.OnUse?.Invoke();
+            if (chest)
+            {
+                it.Consumed = true;
+                bool rare = it.PromptEn == DreamLines.ChestRare.En;
+                var rw = DreamWorldRules.RollChestReward(Tier, rare, Random.value, Random.value);
+                if (_session != null)
+                {
+                    if (_session.Inventory != null) { _session.Inventory.Gold += rw.Gold; if (!string.IsNullOrEmpty(rw.ItemId)) _session.Inventory.AddItem(rw.ItemId, rw.ItemCount); }
+                    _session.CrystalDust += rw.CrystalDust;
+                }
+                string name = L(rare ? DreamLines.ChestRare : DreamLines.ChestOpened);
+                string item = string.IsNullOrEmpty(rw.ItemId) ? "" : $" · {rw.ItemCount}× {rw.ItemId}";
+                _hud?.Toast($"{name}: +{rw.Gold} {(_pt ? "Soberanos" : "Sovereigns")} · +{rw.CrystalDust} {(_pt ? "Pó de Cristal" : "Crystal Dust")}{item}", 4f);
+            }
+            else _hud?.ShowLine(L(DreamLines.CocoonLine), 6f);
+        }
+
+        // ------------------------------------------------------------------ Anel Dimensional (Lúcido)
+        private void TickLucidRing()
+        {
+            var kb = Keyboard.current;
+            if (kb == null || !kb.zKey.wasPressedThisFrame) return;
+            if (Tier != DreamTier.Lucido) { _hud?.ShowLine(L(DreamLines.RingNotLucid), 2.5f); return; }
+            float before = SleepRemaining; float total = _lucidExtended;
+            SleepRemaining = DreamWorldRules.ApplyLucidExtension(Tier, SleepRemaining, ref total);
+            bool extended = total > _lucidExtended + 0.01f;
+            _lucidExtended = total; SleepTotal += SleepRemaining - before;
+            _revealing = true;
+            foreach (var c in _hiddenBridgeColliders) if (c != null) c.enabled = true;
+            foreach (var rp in World.RandomPortals)
+            {
+                rp.Stabilized = true;
+                if (rp.Label != null)
+                {
+                    rp.Label.gameObject.SetActive(true);
+                    rp.Label.text = RegionNameFor(rp.Teleporter != null ? rp.Teleporter.Destination : null);
+                }
+            }
+            _hud?.ShowLine(L(extended ? DreamLines.RingPulse : DreamLines.RingSpent), 3f);
+            _hud?.Flash(new Color(1f, 0.86f, 0.5f), 0.5f);
+            _heroAnim?.PlaySkillChoreography("skill_basic_strike", _hero.position + _hero.forward * 2f, 0.8f);
+        }
+
+        private void TickReveal(float dt)
+        {
+            if (!_revealing) return;
+            _revealK = Mathf.MoveTowards(_revealK, 1f, dt / 1.6f);
+            foreach (var r in _hiddenBridgeRenderers) if (r != null) r.sharedMaterial.SetFloat("_Reveal", _revealK);
+            if (_revealK >= 1f) _revealing = false;
+        }
+
+        private void TickRandomPortals(float dt)
+        {
+            foreach (var rp in World.RandomPortals)
+            {
+                if (rp.Stabilized || rp.Anchors.Count < 2 || rp.Visual == null) continue;
+                rp.HopTimer -= dt;
+                if (rp.HopTimer > 0f) continue;
+                rp.HopTimer = Random.Range(5f, 9f);
+                rp.AnchorIndex = (rp.AnchorIndex + 1) % rp.Anchors.Count;
+                rp.Visual.position = rp.Anchors[rp.AnchorIndex];
+                if (rp.Teleporter != null)
+                {
+                    rp.Teleporter.transform.position = rp.Anchors[rp.AnchorIndex] + Vector3.up * 0.1f;
+                    if (rp.Destinations.Count > 0) rp.Teleporter.Destination = rp.Destinations[Random.Range(0, rp.Destinations.Count)];
+                }
+            }
+        }
+
+        private string RegionNameFor(Transform anchor)
+        {
+            if (anchor == null) return "?";
+            string[] order = { "Hearth", "Hourglass", "Library", "Doors", "Sea", "Cocoon" };
+            string n = anchor.name.Replace("Anchor_", "");
+            if (n == "SkyIsle") n = "Sea";
+            int i = System.Array.IndexOf(order, n);
+            return i >= 0 ? L(DreamLines.RegionNames[i]) : n;
+        }
+
+        private void TickRegionName()
+        {
+            if (_hud == null) return;
+            Vector3[] centers = { DreamWorldBuilder.Hearth, DreamWorldBuilder.Hourglass, DreamWorldBuilder.Library, DreamWorldBuilder.Doors, DreamWorldBuilder.Sea, DreamWorldBuilder.Cocoon };
+            int best = -1; float bd = 45f * 45f;
+            for (int i = 0; i < centers.Length; i++) { var d = _hero.position - centers[i]; d.y *= 0.3f; if (d.sqrMagnitude < bd) { bd = d.sqrMagnitude; best = i; } }
+            if (best >= 0) _hud.SetRegion(L(DreamLines.RegionNames[best]));
+        }
+
+        // ------------------------------------------------------------------ Pesadelo
+        private void TickNightmare(float dt)
+        {
+            if (_nightmare == null) return;
+            bool attack = GameInputBindings.WasPressed(GameInputAction.Attack) || (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame);
+            float dmg = _nightmare.Tick(dt, _hero.position - Vector3.up * _heroFoot, _heroHp > 0f, p => SampleGround(p), out bool swung, attack, _hero.forward);
+            if (swung) _heroAnim?.PlaySkillChoreography("skill_basic_strike", _hero.position + _hero.forward * 2f, 0.6f);
+            if (dmg > 0f && _heroHp > 0f)
+            {
+                _heroHp -= dmg;
+                _heroAnim?.TriggerDirectionalHit(_hero.position + _hero.forward);
+                _hud?.Flash(new Color(0.7f, 0f, 0.1f), 0.35f);
+                if (_heroHp <= 0f && DreamWorldRules.DeathWakesWithoutPenalty(Tier)) { _heroHp = 0f; _deathT = 0f; _heroAnim?.TriggerDeath(); }
+            }
+            _hud?.SetHp(_heroHp / HeroMaxHp);
+        }
+
+        // ------------------------------------------------------------------ companheiros
+        private void TickCompanions(float dt)
+        {
+            if (_partner != null)
+            {
+                var target = _hero.position - _hero.forward * 2.0f + _hero.right * 1.4f;
+                var pfeet = _partner.position - Vector3.up * _partnerFoot;
+                var to = target - _partner.position; to.y = 0f;
+                float d = to.magnitude;
+                if (d > 25f) // longe demais (teleporte/queda): reaparece ao lado
+                {
+                    float g = SampleGround(target + Vector3.up * 3f) ?? (_hero.position.y - _heroFoot);
+                    _partner.position = new Vector3(target.x, g + _partnerFoot, target.z);
+                    pfeet = _partner.position - Vector3.up * _partnerFoot;
+                }
+                else
+                {
+                    float speed = Mathf.Clamp(d * 2.2f, 0f, SprintSpeed);
+                    var v = d > 0.35f ? to / d * speed : Vector3.zero;
+                    pfeet += v * dt;
+                    float? g = SampleGround(pfeet + Vector3.up * 1.2f);
+                    float heroFeetY = _hero.position.y - _heroFoot;
+                    pfeet.y = g.HasValue && Mathf.Abs(g.Value - heroFeetY) < 6f ? Mathf.Lerp(pfeet.y, g.Value, 0.5f) : Mathf.Lerp(pfeet.y, heroFeetY, 0.2f);
+                    _partner.position = pfeet + Vector3.up * _partnerFoot;
+                    if (v.sqrMagnitude > 0.1f) _partner.rotation = Quaternion.Slerp(_partner.rotation, Quaternion.LookRotation(v), 8f * dt);
+                    HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, v, pfeet.y, dt, speed > 7f);
+                }
+            }
+            if (_pet != null && _session != null)
+                _pet.UpdateLiveForActor(_session, _hero, p => SampleGround(p + Vector3.up * 2f) ?? (_hero.position.y - _heroFoot), dt, true, Tier == DreamTier.Pesadelo);
+        }
+
+        // ------------------------------------------------------------------ sono / acordar
+        private void TickSleep(float dt)
+        {
+            SleepRemaining -= dt;
+            float warn = DreamWorldRules.WakeWarningAlpha(SleepRemaining, Time.time);
+            if (_hud != null)
+            {
+                _hud.SetSleep(SleepTotal > 0f ? SleepRemaining / SleepTotal : 0f, SleepRemaining);
+                _hud.SetWarning(warn);
+                if (SleepRemaining < DreamWorldRules.WakeWarningSeconds && SleepRemaining + dt >= DreamWorldRules.WakeWarningSeconds) _hud.ShowLine(L(DreamLines.WakeSoon), 2.5f);
+            }
+            if (_vignette != null) _vignette.intensity.Override(0.3f + 0.25f * warn);
+            if (DreamWorldRules.ShouldWake(SleepRemaining)) BeginWake(DreamWakeReason.Timer);
+        }
+
+        public void BeginWake(DreamWakeReason reason)
+        {
+            if (_waking) return;
+            _waking = true;
+            _nightmare?.Clear();
+            if (!DreamWorldDirector.Wake(reason))
+                Debug.Log("[Dream] Acordar sem sonho ativo (cena aberta direto) — permanecendo.");
+        }
+
+        // ------------------------------------------------------------------ câmera
+        private void UpdateCamera(float dt)
+        {
+            if (_cam == null || _hero == null) return;
+            var mouse = Mouse.current; var kb = Keyboard.current;
+            bool rotating = mouse != null && (mouse.rightButton.isPressed || (kb != null && kb.leftCtrlKey.isPressed));
+            if (rotating)
+            {
+                var d = mouse.delta.ReadValue();
+                _camYaw += d.x * 0.18f; _camPitch = Mathf.Clamp(_camPitch - d.y * 0.14f, -12f, 62f);
+            }
+            if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camYaw -= 90f * dt;
+            if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camYaw += 90f * dt;
+            if (mouse != null) { float s = mouse.scroll.ReadValue().y; if (Mathf.Abs(s) > 0.01f) _camDist = Mathf.Clamp(_camDist - Mathf.Sign(s) * 0.8f, 3.5f, 13f); }
+            PlaceCamera(Mathf.Clamp01(dt * 10f));
+        }
+
+        private void SnapCamera() => PlaceCamera(1f);
+
+        private void PlaceCamera(float lerp)
+        {
+            if (_cam == null || _hero == null) return;
+            var pivot = _hero.position - Vector3.up * _heroFoot + Vector3.up * 1.65f;
+            var rot = Quaternion.Euler(_camPitch, _camYaw, 0f);
+            var back = rot * Vector3.back;
+            float dist = _camDist;
+            if (Physics.SphereCast(pivot, 0.3f, back, out var hit, _camDist, GroundMask, QueryTriggerInteraction.Ignore)) dist = Mathf.Max(1.2f, hit.distance - 0.1f);
+            var want = pivot + back * dist;
+            _cam.transform.position = Vector3.Lerp(_cam.transform.position, want, lerp);
+            _cam.transform.rotation = Quaternion.LookRotation(pivot - _cam.transform.position, Vector3.up);
+        }
+
+        // ------------------------------------------------------------------ decoração viva
+        public void AnimateWorld(float dt)
+        {
+            float t = Application.isPlaying ? Time.time : 0f;
+            for (int i = 0; i < World.Spinners.Count; i++)
+                if (World.Spinners[i] != null) World.Spinners[i].Rotate(World.SpinnerAxes[i], World.SpinnerSpeeds[i] * dt, Space.World);
+            for (int i = 0; i < World.Bobbers.Count; i++)
+                if (World.Bobbers[i] != null) World.Bobbers[i].position = World.BobberBase[i] + Vector3.up * Mathf.Sin(t * 0.6f + i * 1.7f) * 0.6f;
+            if (World.Whale != null)
+            {
+                float a = t * 0.03f;
+                World.Whale.position = new Vector3(Mathf.Cos(a) * 230f, 95f + Mathf.Sin(a * 3f) * 6f, Mathf.Sin(a) * 230f);
+                World.Whale.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(a), 0.05f, Mathf.Cos(a)));
+            }
+        }
+
+        // ------------------------------------------------------------------ pré-carregamento (acordar)
+        private bool CollectPreloadCandidates(List<PreloadCandidate> into, out bool heavy)
+        {
+            heavy = _nightmare != null && _nightmare.Alive > 0;
+            var t = DreamWorldState.Ticket;
+            if (!DreamWorldState.IsDreaming || !t.IsValid || _waking) return false;
+            // "distância" = segundos de sono restantes: o vídeo dream_wake fica sempre preparado; a cena de volta
+            // só estaciona nos últimos ~25 s (e nunca em combate) — o despertar por timer fica instantâneo.
+            into.Add(new PreloadCandidate
+            {
+                Id = "dream_wake_video", SceneName = t.SceneName, MapId = DreamWorldRules.MapIdWake,
+                Distance = 0f, StartRadius = ScenePreloadRules.CampStartRadius,
+                Available = true, Approaching = false, AllowSceneLoad = false,
+            });
+            into.Add(new PreloadCandidate
+            {
+                Id = "dream_wake_scene", SceneName = t.SceneName, MapId = DreamWorldRules.MapIdWake,
+                Distance = Mathf.Max(0f, SleepRemaining), StartRadius = ScenePreloadRules.MinStartRadius,
+                Available = true, Approaching = true, AllowSceneLoad = Tier != DreamTier.Pesadelo,
+            });
+            return true;
+        }
+
+        // ------------------------------------------------------------------ captura (EditMode)
+        /// <summary>Coloca câmera num ponto (captura offscreen). Também posiciona o herói lá quando pedido.</summary>
+        public void CaptureLook(Vector3 camPos, Vector3 lookAt, float fov = 55f)
+        {
+            if (_cam == null) return;
+            _cam.fieldOfView = fov;
+            _cam.transform.position = camPos;
+            _cam.transform.rotation = Quaternion.LookRotation(lookAt - camPos, Vector3.up);
+        }
+
+        public void CapturePlaceHero(Vector3 feet, float yaw)
+        {
+            if (_hero == null) return;
+            float g = SampleGround(feet + Vector3.up * 3f) ?? feet.y;
+            _hero.position = new Vector3(feet.x, g + _heroFoot, feet.z); _hero.rotation = Quaternion.Euler(0, yaw, 0);
+            if (_partner != null)
+            {
+                var pp = _hero.position - _hero.forward * 1.8f + _hero.right * 1.4f;
+                float pg = SampleGround(pp + Vector3.up * 3f) ?? g;
+                _partner.position = new Vector3(pp.x, pg + _partnerFoot, pp.z); _partner.rotation = _hero.rotation;
+            }
+        }
+
+        public void CaptureRevealBridges()
+        {
+            foreach (var r in _hiddenBridgeRenderers) if (r != null) { r.enabled = true; r.sharedMaterial.SetFloat("_Reveal", 1f); }
+        }
+
+        public void CaptureSpawnEchoes(Vector3 near, int n)
+        {
+            if (_nightmare == null) _nightmare = new DreamNightmare(World, World.DynamicRoot);
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 1.3f; var p = near + new Vector3(Mathf.Cos(a) * (4f + i), 3f, Mathf.Sin(a) * (4f + i));
+                float g = SampleGround(p) ?? near.y; _nightmare.SpawnAt(new Vector3(p.x, g, p.z));
+            }
+        }
+    }
+}

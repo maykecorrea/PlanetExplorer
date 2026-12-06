@@ -575,6 +575,7 @@ namespace PlanetDiscover.Presentation
 
         private void Start()
         {
+            if (ShouldSkipInitForDiscardedPreload()) return; // cena pré-carregada errada, descartada sob o loading
             InitializeRuntime(session: null, createHudAndModals: true);
         }
 
@@ -1392,6 +1393,13 @@ namespace PlanetDiscover.Presentation
                 defaultSpawn = returnSpawn;
                 defaultYaw = returnYaw;
             }
+            // Acordou do Mundo dos Sonhos: volta à posição/rotação EXATAS de antes do Rest
+            if (TryConsumeDreamReturnPose(out Vector3 dreamPos, out float dreamYaw))
+            {
+                defaultSpawn = dreamPos;
+                defaultYaw = dreamYaw;
+                spawnedFromReturnJourney = true;
+            }
 
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
                 existingPlaceholder: placeholderGo,
@@ -1747,10 +1755,12 @@ namespace PlanetDiscover.Presentation
         {
             // Cena saindo com modal aberto não pode deixar o portão estático fechado para a próxima cena.
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            UnregisterPreloadSource();
         }
 
         private void Update()
         {
+            EnsurePreloadRegistration();
             if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.unscaledDeltaTime;
@@ -2567,6 +2577,7 @@ namespace PlanetDiscover.Presentation
                 {
                     NotifyLowHpHintsRestedAtBase();
                     PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Acampamento de Khar-Dûn"); // SFX
+                    TryBeginDreamFromCamp(n); // t541u: dormir leva ao Mundo dos Sonhos
                 }
                 return;
             }
