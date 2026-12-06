@@ -98,7 +98,7 @@ namespace PlanetDiscover.Editor
             var views = new List<View>
             {
                 V("00_overview", new Vector3(-150f, 140f, -230f), new Vector3(20f, 0f, 20f), 60f),
-                VH("01_hearth_hero", H0 + new Vector3(0, 0, -6f), 0f, new Vector3(1.2f, 3.2f, -7.5f), new Vector3(0, 2.4f, 6f)),
+                VH("01_hearth_hero", H0 + new Vector3(0, 0, -6f), 20f, new Vector3(-2.5f, 2.6f, -6.5f), new Vector3(1.2f, 1.6f, 3f)),
                 V("02_hearth_wide", H0 + new Vector3(-22f, 12f, -26f), H0 + new Vector3(0, 3f, 0)),
                 V("03_hourglass_garden", HG + new Vector3(-30f, 14f, -38f), HG + new Vector3(0, 6f, 0)),
                 V("04_library_stair", LB + new Vector3(-30f, 10f, -24f), LB + new Vector3(0, 14f, 0)),
@@ -108,7 +108,7 @@ namespace PlanetDiscover.Editor
                 V("08_cocoon_heart", CO + new Vector3(-34f, 10f, -30f), CO + new Vector3(0, 8f, 4f)),
                 V("09_bridges_from_hearth", H0 + new Vector3(0, 30f, -40f), H0 + new Vector3(40f, 0f, 60f), 65f),
             };
-            if (tier == DreamTier.Pesadelo) views.Add(VH("10_nightmare_echoes", H0 + new Vector3(0, 0, -4f), 0f, new Vector3(2f, 3f, -8f), new Vector3(0, 1.8f, 6f)));
+            if (tier == DreamTier.Pesadelo) views.Add(VH("10_nightmare_echoes", H0 + new Vector3(0, 0, -4f), 0f, new Vector3(-3f, 3.2f, -8f), new Vector3(1f, 1.6f, 6f)));
             foreach (var v in views)
             {
                 if (v.PlaceHero) ctl.CapturePlaceHero(v.Hero, v.HeroYaw);

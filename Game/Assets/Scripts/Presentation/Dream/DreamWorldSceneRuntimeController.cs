@@ -450,7 +450,7 @@ namespace PlanetDiscover.Presentation.Dream
             foreach (var tp in World.Teleporters) if (tp != null) tp.StartCooldown(); // não re-dispara na chegada
             if (_partner != null)
             {
-                var pp = _hero.position - _hero.forward * 1.8f + _hero.right * 1.3f;
+                var pp = _hero.position - _hero.forward * 0.4f + _hero.right * 2.0f;
                 float pg = SampleGround(pp + Vector3.up * 3f) ?? g;
                 _partner.position = new Vector3(pp.x, pg + _partnerFoot, pp.z); _partner.rotation = _hero.rotation;
             }
@@ -755,7 +755,7 @@ namespace PlanetDiscover.Presentation.Dream
             _hero.position = new Vector3(feet.x, g + _heroFoot, feet.z); _hero.rotation = Quaternion.Euler(0, yaw, 0);
             if (_partner != null)
             {
-                var pp = _hero.position - _hero.forward * 1.8f + _hero.right * 1.4f;
+                var pp = _hero.position - _hero.forward * 0.4f + _hero.right * 2.0f;
                 float pg = SampleGround(pp + Vector3.up * 3f) ?? g;
                 _partner.position = new Vector3(pp.x, pg + _partnerFoot, pp.z); _partner.rotation = _hero.rotation;
             }
