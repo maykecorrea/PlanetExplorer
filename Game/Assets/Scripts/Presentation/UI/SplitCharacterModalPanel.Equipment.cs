@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation;
 using PlanetDiscover.Core.Items;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -1047,11 +1048,11 @@ namespace PlanetDiscover.Presentation.UI
             float fLightning = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Lightning, includeEquipmentAllBonus: true) : 0f;
             float fCosmic = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Cosmic, includeEquipmentAllBonus: true) : 0f;
 
-            AddCosmicStatPill(host, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", FormatResistancePercent(fFire), deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", FormatResistancePercent(fIce), deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", FormatResistancePercent(fPoison), deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", FormatResistancePercent(fLightning), deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", FormatResistancePercent(fCosmic), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Fire, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Fire), "Fogo", FormatResistancePercent(fFire), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Ice, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Ice), "Gelo", FormatResistancePercent(fIce), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Poison, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Poison), "Veneno", FormatResistancePercent(fPoison), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Lightning, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Lightning), "Raio", FormatResistancePercent(fLightning), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Cosmic, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Cosmic), "Cósmico", FormatResistancePercent(fCosmic), deltaStr, hl);
         }
 
         // =========================================================================

@@ -20,8 +20,8 @@ namespace PlanetDiscover.Presentation
         public float Duration;
         public float RiseSpeed;
         public float PopPeak;
-        /// <summary>0..1: quanto a cor do elemento puxa para o ouro do crítico (mantém a leitura do elemento).</summary>
-        public float GoldTint;
+        /// <summary>0..1: quanto o crítico clareia o mesmo matiz (sem puxar para ouro). Físico permanece 0 (branco).</summary>
+        public float CritBrighten;
         public float ShakeAmplitude;
         public float ShakeSeconds;
         /// <summary>Camadas de contorno: 8 (normal) ou 4 cardeais (modo leve).</summary>
@@ -31,21 +31,21 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Estilo por tipo do número de dano (normal, crítico, cura, status, defensivo), puro e testável.
     /// Os valores de Normal/Defensivo são exatamente os que o popup já usava; crítico, cura e status ganham identidade própria:
-    /// - Crítico: maior, sobe mais rápido, "pop" mais forte, cor puxada para o ouro e um tremor curto.
+    /// - Crítico: maior, sobe mais rápido, "pop" mais forte, mesmo matiz clareado e um tremor curto.
     /// - Cura: sobe devagar e fica mais tempo, pop suave.
     /// - Status: menor e mais lento (texto, não número), pop discreto.
     /// Modo leve: 4 camadas de contorno em vez de 8 e sem tremor.
     /// </summary>
     public static class DamagePopupStyleCatalog
     {
-        public static readonly Color CritGold = new Color(1.00f, 0.80f, 0.24f, 1f);
+        public const float ElementCritBrighten = 0.30f;
         public const int FullOutlineLayers = 8;
         public const int CheapOutlineLayers = 4;
 
         public static DamagePopupCategory Classify(DamagePopupKind kind, bool isCritical, bool isHeadshot)
         {
             if (kind == DamagePopupKind.Dodge || kind == DamagePopupKind.Block) return DamagePopupCategory.Defensive;
-            if (kind == DamagePopupKind.Heal) return DamagePopupCategory.Heal;
+            if (kind == DamagePopupKind.Heal || kind == DamagePopupKind.Mana) return DamagePopupCategory.Heal;
             if (kind == DamagePopupKind.Status) return DamagePopupCategory.Status;
             if (isCritical || isHeadshot) return DamagePopupCategory.Critical;
             return DamagePopupCategory.Normal;
@@ -65,7 +65,7 @@ namespace PlanetDiscover.Presentation
                     s.Duration = 1.25f;
                     s.RiseSpeed = 2.05f;
                     s.PopPeak = 1.45f;
-                    s.GoldTint = 0.38f;
+                    s.CritBrighten = (kind == DamagePopupKind.Physical) ? 0f : ElementCritBrighten;
                     s.ShakeAmplitude = cheap ? 0f : 0.045f;
                     s.ShakeSeconds = 0.16f;
                     break;
@@ -97,13 +97,8 @@ namespace PlanetDiscover.Presentation
             return s;
         }
 
-        /// <summary>Cor final: a do elemento, puxada para o ouro no crítico.</summary>
+        /// <summary>Cor final: a do elemento, clareada no crítico sem trocar o matiz. Físico permanece branco.</summary>
         public static Color ApplyTint(Color elementColor, DamagePopupStyle style)
-        {
-            if (style.GoldTint <= 0f) return elementColor;
-            Color c = Color.Lerp(elementColor, CritGold, style.GoldTint);
-            c.a = elementColor.a;
-            return c;
-        }
+            => ElementalColorPalette.BrightenSameHue(elementColor, style.CritBrighten);
     }
 }

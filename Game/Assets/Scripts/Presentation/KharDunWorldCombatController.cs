@@ -1064,21 +1064,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private static DamagePopupKind ElementToPopup(ElementType el)
-        {
-            switch (el)
-            {
-                case ElementType.Fire: return DamagePopupKind.Fire;
-                case ElementType.Ice: return DamagePopupKind.Ice;
-                case ElementType.Lightning: return DamagePopupKind.Lightning;
-                case ElementType.Water: return DamagePopupKind.Water;
-                case ElementType.Earth: return DamagePopupKind.Earth;
-                case ElementType.Wind: return DamagePopupKind.Wind;
-                case ElementType.Light: return DamagePopupKind.Light;
-                case ElementType.Dark: return DamagePopupKind.Dark;
-                case ElementType.Cosmic: return DamagePopupKind.Cosmic;
-                default: return DamagePopupKind.Physical;
-            }
-        }
+            => FloatingDamageNumberSystem.ResolveKindFromElement(el);
 
         // ===== Parceiro (Valerius Korr): golpe a cada 2,2 s como na Arena, comandado pelo Controle da IA =====
         private void TickPartner(float dt)
@@ -1456,7 +1442,7 @@ namespace PlanetDiscover.Presentation
             float mult = isBarrage ? (isCenterBolt ? KharDunLavaWolfRules.MagmaBarrageDamageMultiplier : 0.65f) : 1.0f;
             _incomingMonsterHit = e;
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.EffectiveDef, false, mult);
-            ApplyDamageToParty(unit, tpOk, dmg, e.T != null ? e.T.position : impactPos);
+            ApplyDamageToParty(unit, tpOk, dmg, e.T != null ? e.T.position : impactPos, element: ElementType.Fire);
 
             // Habilidade Rajada de Magma tem chance de aplicar Queimadura (Burn)!
             if (isBarrage && isCenterBolt && e.Rng != null && e.Rng.NextDouble() < KharDunLavaWolfRules.MagmaBarrageBurnChance)
@@ -1616,7 +1602,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Golpe de monstro do mundo em resolução (setado logo antes do cálculo do dano em ResolveEnemyAttack).</summary>
         private WorldEnemy _incomingMonsterHit;
 
-        private void ApplyDamageToParty(CombatUnitState unit, bool isPartner, int dmg, Vector3 fromPos, bool hitStop = true)
+        private void ApplyDamageToParty(CombatUnitState unit, bool isPartner, int dmg, Vector3 fromPos, bool hitStop = true, ElementType element = ElementType.Physical)
         {
             var monsterHit = _incomingMonsterHit;
             _incomingMonsterHit = null;
@@ -1635,8 +1621,10 @@ namespace PlanetDiscover.Presentation
             Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             if (t != null)
             {
-                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, DamagePopupKind.Physical);
-                VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f, allowHitStop: hitStop);
+                var popupKind = ElementToPopup(element);
+                bool merge = FloatingDamageNumberSystem.ShouldMergeTinyTick(dmg, false, false, null);
+                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, popupKind, mergeTicks: merge);
+                VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, element, false, spawnBlood: element == ElementType.Physical, intensity: 0.8f, allowHitStop: hitStop);
                 TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
             }
             if (isPartner)

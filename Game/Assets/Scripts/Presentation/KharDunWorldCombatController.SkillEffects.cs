@@ -129,7 +129,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private static void StatusPopup(Vector3 at, StatusEffectType t, float height)
-            => FloatingDamageNumberSystem.Spawn(at + Vector3.up * height, 0, DamagePopupKind.Status, false, false, t.ToString());
+            => FloatingDamageNumberSystem.Spawn(at + Vector3.up * height, 0, FloatingDamageNumberSystem.ResolveKindFromStatus(t), false, false, t.ToString());
 
         /// <summary>Morte do herói: status do grupo não atravessam o respawn; contexto de partes zerado.</summary>
         private void ResetSkillEffectsOnHeroDeath()
@@ -426,7 +426,7 @@ namespace PlanetDiscover.Presentation
             else e.Hp = Mathf.Max(0, e.Hp - amount);
             int dealt = before - e.Hp;
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, HeroPos, dealt);
-            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dealt, kind, false);
+            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dealt, kind, false, mergeTicks: true);
             if (e.Hp > 0) return false;
             DropEnemyStatus(e, u);
             OnEnemyKilled(e);
@@ -447,6 +447,26 @@ namespace PlanetDiscover.Presentation
             if (u.IsDowned || u.CurrentHp <= 0) { u.Statuses.Clear(); return; }
             var r = MapStatusRules.Tick(u.Statuses, dt, u.MaxHp);
             if (r.Heal > 0 && u.CurrentHp < u.MaxHp) HealUnit(u, r.Heal, t);
+            if (r.Damage > 0) ApplyPartyDot(u, t, r.Damage, DamagePopupKind.Poison);
+            if (u.CurrentHp > 0 && r.BurnDamage > 0) ApplyPartyDot(u, t, r.BurnDamage, DamagePopupKind.Fire);
+        }
+
+        /// <summary>DoT no grupo: veneno/queimadura com a cor do elemento, sem i-frames nem sangue de golpe físico.</summary>
+        private void ApplyPartyDot(CombatUnitState unit, Transform t, int dmg, DamagePopupKind kind)
+        {
+            if (unit == null || dmg <= 0 || unit.IsDowned) return;
+            unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
+            bool isPartner = t != null && _scene != null && t == _scene.PartnerTransform;
+            TryReraise(unit, isPartner);
+            if (t != null)
+                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, kind, mergeTicks: true);
+            if (unit.CurrentHp > 0) return;
+            if (isPartner)
+            {
+                unit.IsDowned = true;
+                return;
+            }
+            OnHeroDefeated();
         }
 
         private void ApplyEnemyCrowdControl(WorldEnemy e, CombatUnitState u, float dt)

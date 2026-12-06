@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -1004,15 +1005,15 @@ namespace PlanetDiscover.Presentation.UI
             float fCosmic = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Cosmic, includeEquipmentAllBonus: true) : 0f;
 
             bool highlightRoll = _unit != null && _unit.HasLastRolledResistanceSlot && selectedAttr == CoreAttributeType.Resistance;
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", fFire,
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Fire, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Fire), "Fogo", fFire,
                 highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Fire);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", fIce,
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Ice, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Ice), "Gelo", fIce,
                 highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Ice);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", fPoison,
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Poison, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Poison), "Veneno", fPoison,
                 highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Poison);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", fLightning,
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Lightning, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Lightning), "Raio", fLightning,
                 highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Lightning);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", fCosmic,
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Cosmic, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Cosmic), "Cósmico", fCosmic,
                 highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Cosmic);
 
             // Rodapé de Poder de Combate dentro da coluna direita — margem fixa (NUNCA sobrepõe as resistências!)

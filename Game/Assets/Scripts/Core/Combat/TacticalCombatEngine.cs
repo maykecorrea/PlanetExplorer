@@ -1036,6 +1036,7 @@ namespace PlanetDiscover.Core.Combat
             {
                 int reflected = Math.Max(1, (int)Math.Round(finalDmg * reflectPct));
                 attacker.CurrentHp = Math.Max(1, attacker.CurrentHp - reflected);
+                EmitDamagePopup(attacker, target, reflected, skill.Element);
                 CombatEventsLog.Add($"🛡 REFLEXO DE ARMADURA! {target.DisplayNameWithStars} refletiu {reflected} de dano em {attacker.DisplayNameWithStars}!");
             }
             if (isHeadshot)

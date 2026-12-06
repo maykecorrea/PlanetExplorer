@@ -6,19 +6,15 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Categoria visual do número de dano/cura flutuante subindo sobre o alvo.
-    /// Cada tipo de dano possui sua própria cor distinta e legível (como nos clássicos Action-RPG / AAA):
-    /// - Físico: Branco puro
-    /// - Gelo: Azul cristalino
-    /// - Raio: Amarelo escuro / âmbar elétrico
-    /// - Veneno / Bio: Verde tóxico
-    /// - Fogo: Laranja-fogo vibrante
-    /// - Vazio / Sombra: Roxo abissal
-    /// - Luz / Sagrado: Dourado solar claro
-    /// - Água: Azul turquesa
-    /// - Terra: Ocre terroso
-    /// - Vento: Verde-menta aéreo
-    /// - Cósmico / Quântico: Ciano astral
-    /// - Cura: Verde esmeralda (+valor)
+    /// Cada tipo de dano usa a paleta compartilhada <see cref="ElementalColorPalette"/> (a mesma do painel de resistências):
+    /// - Físico: Branco puro (único uso de branco)
+    /// - Fogo / Queimadura: Laranja 0xFF6B35
+    /// - Gelo: Ciano 0x52D6FF
+    /// - Veneno: Verde 0x7AE552
+    /// - Raio: Violeta 0xA77BFF
+    /// - Cósmico: Magenta 0xE255FF
+    /// - Cura: Menta brilhante (+valor), distinta do veneno
+    /// - MP: Azul 0x4F9BFF
     /// </summary>
     public enum DamagePopupKind
     {
@@ -36,7 +32,8 @@ namespace PlanetDiscover.Presentation
         Heal = 11,
         Dodge = 12,
         Block = 13,
-        Status = 14
+        Status = 14,
+        Mana = 15
     }
 
     /// <summary>
@@ -52,18 +49,27 @@ namespace PlanetDiscover.Presentation
         private float _elapsed;
         private float _duration = 1.05f;
         private float _baseScale = 1.0f;
+        private float _baseScaleBias;
         private Color _mainColor = Color.white;
         private TextMesh _mainText;
         private TextMesh[] _outlineTexts;
         private DamagePopupKind _kind;
         private DamagePopupStyle _style;
         private Vector3 _basePos;
+        private int _amount;
+        private bool _mergeable;
+        private Vector3 _mergeAnchor;
+        private bool _isCritical;
+        private bool _isHeadshot;
+        private string _customLabel;
 
         public DamagePopupKind Kind => _kind;
         public Color MainColor => _mainColor;
         public string DisplayedText => _mainText != null ? _mainText.text : string.Empty;
         public float Elapsed => _elapsed;
         public DamagePopupCategory Category => _style.Category;
+        public int Amount => _amount;
+        public bool IsMergeable => _mergeable;
 
         private static int _scatterCounter;
         private static readonly Vector2[] OutlineOffsets =
@@ -82,27 +88,7 @@ namespace PlanetDiscover.Presentation
         /// Paleta oficial de cores por tipo de dano — 100% contrastada e distinta entre elementos.
         /// </summary>
         public static Color ResolveColor(DamagePopupKind kind)
-        {
-            switch (kind)
-            {
-                case DamagePopupKind.Physical:  return new Color(1.00f, 1.00f, 1.00f, 1f); // Branco puro
-                case DamagePopupKind.Ice:       return new Color(0.24f, 0.74f, 1.00f, 1f); // Azul gelo
-                case DamagePopupKind.Lightning: return new Color(0.84f, 0.58f, 0.02f, 1f); // Amarelo escuro / âmbar elétrico
-                case DamagePopupKind.Poison:    return new Color(0.20f, 0.86f, 0.30f, 1f); // Verde veneno
-                case DamagePopupKind.Fire:      return new Color(1.00f, 0.40f, 0.10f, 1f); // Laranja-fogo
-                case DamagePopupKind.Water:     return new Color(0.12f, 0.65f, 0.88f, 1f); // Azul oceano
-                case DamagePopupKind.Earth:     return new Color(0.78f, 0.55f, 0.25f, 1f); // Ocre / terra
-                case DamagePopupKind.Wind:      return new Color(0.52f, 0.94f, 0.76f, 1f); // Verde-menta vento
-                case DamagePopupKind.Light:     return new Color(1.00f, 0.94f, 0.60f, 1f); // Dourado luz claro
-                case DamagePopupKind.Dark:      return new Color(0.68f, 0.34f, 0.98f, 1f); // Roxo sombra / vazio
-                case DamagePopupKind.Cosmic:    return new Color(0.20f, 0.92f, 0.98f, 1f); // Ciano cósmico / quântico
-                case DamagePopupKind.Heal:      return new Color(0.18f, 0.95f, 0.62f, 1f); // Verde esmeralda cura
-                case DamagePopupKind.Dodge:     return new Color(0.82f, 0.86f, 0.92f, 1f); // Prata esquiva
-                case DamagePopupKind.Block:     return new Color(0.54f, 0.82f, 0.98f, 1f); // Aço bloqueio
-                case DamagePopupKind.Status:    return new Color(0.96f, 0.56f, 0.92f, 1f); // Magenta status
-                default:                        return Color.white;
-            }
-        }
+            => ElementalColorPalette.ForPopupKind(kind);
 
         public static DamagePopupKind ResolveKindFromElement(ElementType element, bool isHeal = false, bool isPoison = false, bool isDodge = false, bool isBlock = false)
         {
@@ -151,18 +137,75 @@ namespace PlanetDiscover.Presentation
             return ResolveKindFromElement(element);
         }
 
+        /// <summary>Rótulos de status (ex.: QUEIMADURA!) seguem a cor do elemento do efeito.</summary>
+        public static DamagePopupKind ResolveKindFromStatus(StatusEffectType status)
+        {
+            switch (status)
+            {
+                case StatusEffectType.Burn: return DamagePopupKind.Fire;
+                case StatusEffectType.Poison: return DamagePopupKind.Poison;
+                case StatusEffectType.Regen: return DamagePopupKind.Heal;
+                default: return DamagePopupKind.Status;
+            }
+        }
+
+        public const float TickMergeWindowSeconds = 0.42f;
+        public const float TickMergeRadius = 1.4f;
+        public const int TinyTickMergeMaxAmount = 12;
+
+        private static readonly System.Collections.Generic.List<FloatingDamageNumberSystem> LivePopups =
+            new System.Collections.Generic.List<FloatingDamageNumberSystem>(32);
+
         public static FloatingDamageNumberSystem Spawn(
             Vector3 worldPos,
             int amount,
             DamagePopupKind kind,
             bool isCritical = false,
             bool isHeadshot = false,
-            string customLabel = null)
+            string customLabel = null,
+            bool mergeTicks = false)
         {
+            if (mergeTicks && string.IsNullOrEmpty(customLabel) && !isCritical && !isHeadshot)
+            {
+                var stacked = TryMergeIntoLive(worldPos, amount, kind);
+                if (stacked != null) return stacked;
+            }
+
             var go = new GameObject($"FloatingDamage_{kind}_{(string.IsNullOrEmpty(customLabel) ? amount.ToString() : customLabel)}");
             var popup = go.AddComponent<FloatingDamageNumberSystem>();
-            popup.Initialize(worldPos, amount, kind, isCritical, isHeadshot, customLabel);
+            popup.Initialize(worldPos, amount, kind, isCritical, isHeadshot, customLabel, mergeTicks);
             return popup;
+        }
+
+        /// <summary>Funde ticks rápidos do mesmo tipo no mesmo alvo (ex.: vários '1' de queimadura/rajada).</summary>
+        public static bool ShouldMergeTinyTick(int amount, bool isCritical, bool isHeadshot, string customLabel)
+        {
+            if (isCritical || isHeadshot || !string.IsNullOrEmpty(customLabel)) return false;
+            return amount > 0 && amount <= TinyTickMergeMaxAmount;
+        }
+
+        private static FloatingDamageNumberSystem TryMergeIntoLive(Vector3 worldPos, int amount, DamagePopupKind kind)
+        {
+            PruneLivePopups();
+            for (int i = 0; i < LivePopups.Count; i++)
+            {
+                var p = LivePopups[i];
+                if (p == null || !p._mergeable || p._kind != kind) continue;
+                if (p._style.Category == DamagePopupCategory.Critical) continue;
+                if (p._elapsed > TickMergeWindowSeconds) continue;
+                if ((p._mergeAnchor - worldPos).sqrMagnitude > TickMergeRadius * TickMergeRadius) continue;
+                p.AddStackedAmount(amount);
+                return p;
+            }
+            return null;
+        }
+
+        private static void PruneLivePopups()
+        {
+            for (int i = LivePopups.Count - 1; i >= 0; i--)
+            {
+                if (LivePopups[i] == null) LivePopups.RemoveAt(i);
+            }
         }
 
         public static FloatingDamageNumberSystem SpawnFromCombatEvent(Vector3 worldPos, CombatDamagePopupEvent ev)
@@ -171,7 +214,11 @@ namespace PlanetDiscover.Presentation
             var kind = ResolveKindFromElement(ev.Element, ev.IsHeal, ev.IsPoison, ev.IsDodge, ev.IsBlock);
             if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && !string.IsNullOrEmpty(ev.SkillId))
                 kind = ResolveKindFromSkillAndElement(ev.SkillId, ev.Element, false);
-            return Spawn(worldPos, ev.Amount, kind, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel);
+            bool merge = ShouldMergeTinyTick(ev.Amount, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel)
+                         && (ev.IsPoison || kind == DamagePopupKind.Fire || kind == DamagePopupKind.Ice
+                             || kind == DamagePopupKind.Lightning || kind == DamagePopupKind.Poison
+                             || kind == DamagePopupKind.Cosmic);
+            return Spawn(worldPos, ev.Amount, kind, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel, merge);
         }
 
         /// <summary>
@@ -199,11 +246,20 @@ namespace PlanetDiscover.Presentation
             DamagePopupKind kind,
             bool isCritical,
             bool isHeadshot,
-            string customLabel)
+            string customLabel,
+            bool mergeTicks)
         {
             _kind = kind;
+            _amount = amount;
+            _mergeable = mergeTicks && string.IsNullOrEmpty(customLabel) && !isCritical && !isHeadshot;
+            _mergeAnchor = worldPos;
+            _isCritical = isCritical;
+            _isHeadshot = isHeadshot;
+            _customLabel = customLabel;
             _style = DamagePopupStyleCatalog.Resolve(kind, isCritical, isHeadshot, PerformanceProfile.IsLowSpec);
             _mainColor = DamagePopupStyleCatalog.ApplyTint(ResolveColor(kind), _style);
+            if (_mergeable) _baseScaleBias = 0.88f;
+            LivePopups.Add(this);
 
             // Pequena dispersão lateral alternada para múltiplos hits simultâneos nunca ficarem empilhados
             int slot = _scatterCounter++;
@@ -217,32 +273,9 @@ namespace PlanetDiscover.Presentation
             float sideDrift = (slot % 2 == 0 ? 1f : -1f) * 0.22f;
             _velocity = new Vector3(sideDrift, _style.RiseSpeed, 0f);
             _duration = _style.Duration;
-            _baseScale = _style.Scale;
+            _baseScale = _style.Scale * (_baseScaleBias > 0f ? _baseScaleBias : 1f);
 
-            string display;
-            if (!string.IsNullOrEmpty(customLabel))
-            {
-                display = customLabel;
-            }
-            else if (kind == DamagePopupKind.Dodge)
-            {
-                display = "ESQUIVA";
-            }
-            else if (kind == DamagePopupKind.Block)
-            {
-                display = amount > 0 ? $"BLOCK {amount}" : "BLOCK";
-            }
-            else if (kind == DamagePopupKind.Heal)
-            {
-                display = $"+{Mathf.Abs(amount)}";
-            }
-            else
-            {
-                string num = Mathf.Max(0, amount).ToString();
-                if (isHeadshot) display = $"{num}!!";
-                else if (isCritical) display = $"{num}!";
-                else display = num;
-            }
+            string display = FormatAmountText(amount, kind, isCritical, isHeadshot, customLabel);
 
             // Cria texto principal em alta definição + contorno preto nítido em 8 direções (igual à referência!)
             _mainText = CreateTextLayer("Main", display, _mainColor, Vector3.zero, sortingOrder: 320);
@@ -287,6 +320,43 @@ namespace PlanetDiscover.Presentation
                 mr.receiveShadows = false;
             }
             return tm;
+        }
+
+        private void AddStackedAmount(int amount)
+        {
+            if (amount <= 0) return;
+            _amount += amount;
+            _elapsed = Mathf.Min(_elapsed, 0.10f);
+            _baseScaleBias = Mathf.Min(1.0f, 0.88f + _amount * 0.012f);
+            _baseScale = _style.Scale * _baseScaleBias;
+            ApplyDisplayText(FormatAmountText(_amount, _kind, _isCritical, _isHeadshot, _customLabel));
+        }
+
+        private static string FormatAmountText(int amount, DamagePopupKind kind, bool isCritical, bool isHeadshot, string customLabel)
+        {
+            if (!string.IsNullOrEmpty(customLabel)) return customLabel;
+            if (kind == DamagePopupKind.Dodge) return "ESQUIVA";
+            if (kind == DamagePopupKind.Block) return amount > 0 ? $"BLOCK {amount}" : "BLOCK";
+            if (kind == DamagePopupKind.Heal || kind == DamagePopupKind.Mana) return $"+{Mathf.Abs(amount)}";
+            string num = Mathf.Max(0, amount).ToString();
+            if (isHeadshot) return $"{num}!!";
+            if (isCritical) return $"{num}!";
+            return num;
+        }
+
+        private void ApplyDisplayText(string display)
+        {
+            if (_mainText != null) _mainText.text = display;
+            if (_outlineTexts == null) return;
+            for (int i = 0; i < _outlineTexts.Length; i++)
+            {
+                if (_outlineTexts[i] != null) _outlineTexts[i].text = display;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            LivePopups.Remove(this);
         }
 
         public void StepSimulation(float dt)
