@@ -13,6 +13,10 @@
 //  3. Uma gema por encaixe; a gema fica vinculada ao item equipado (host).
 //  4. Remover devolve a gema intacta à bolsa; trocar devolve a anterior à bolsa.
 //  5. Desequipar/substituir o item devolve todas as gemas dele à bolsa.
+//  6. Cristais do Destino (catálogo destinyCrystals): gemas lendárias ÚNICAS (≤1 somando bolsa + encaixes de toda a
+//     party). Só cabem nos 7 encaixes do destino da Espada do Destino (índices destinySocketBase..+6, slot Weapon),
+//     cada encaixe aceita SOMENTE o seu cristal; nunca entram em encaixes comuns e gemas comuns não entram neles.
+//     Catálogo antigo (sem destinyCrystals) = cristais tratados como "not_a_gem" (comportamento legado).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +34,8 @@ export const UNIQUE_WEAPON_UNLOCK_LEVELS = Object.freeze([15, 30, 50, 70, 85]);
 const MAX_HEROES = 64;
 const MAX_BAG_QTY = 99 * 200;
 const ITEM_ID_RE = /^[A-Za-z0-9_\-.]{1,96}$/;
+export const DESTINY_SOCKET_COUNT = 7;
+const DEFAULT_DESTINY_SOCKET_BASE = 100;
 const BONUS_KEYS = ['atk', 'mag', 'def', 'mdef', 'str', 'int', 'dex', 'sta', 'speed', 'maxHp', 'maxMp', 'crit', 'hit', 'aspd', 'elemRes', 'debuffRes'];
 
 export function isGemId(id) {
@@ -61,11 +67,62 @@ export function normalizeCatalog(raw) {
   }
   const unlock = Array.isArray(raw?.uniqueWeaponUnlockLevels) && raw.uniqueWeaponUnlockLevels.length === MAX_SOCKETS_PER_ITEM
     ? raw.uniqueWeaponUnlockLevels.map(Number) : [...UNIQUE_WEAPON_UNLOCK_LEVELS];
-  return { version: raw?.version ?? 1, gems, items, uniqueWeaponUnlockLevels: unlock };
+  const crystals = new Map();
+  const destinySocketBase = Number.isInteger(raw?.destinySocketBase) ? raw.destinySocketBase : DEFAULT_DESTINY_SOCKET_BASE;
+  for (const c of raw?.destinyCrystals ?? []) {
+    if (typeof c?.id !== 'string' || !ITEM_ID_RE.test(c.id)) continue;
+    const idx = Number(c.socketIndex);
+    if (!Number.isInteger(idx) || idx < destinySocketBase || idx >= destinySocketBase + DESTINY_SOCKET_COUNT) continue;
+    const bonuses = {};
+    for (const k of BONUS_KEYS) bonuses[k] = Number(c[k] ?? 0) || 0;
+    crystals.set(c.id.toLowerCase(), { id: c.id.toLowerCase(), fragment: Number(c.fragment) | 0, socketIndex: idx, name: c.name, bonuses });
+  }
+  const destinySwordId = typeof raw?.destinySwordId === 'string' ? raw.destinySwordId.toLowerCase() : null;
+  // Itens protegidos (camada HISTÓRICO / ÚNICO + Pets): nunca vendidos, listados em loja nem descartados.
+  const protectedItems = new Map();
+  for (const p of raw?.protectedItems ?? []) {
+    if (typeof p?.id !== 'string' || !ITEM_ID_RE.test(p.id)) continue;
+    protectedItems.set(p.id.toLowerCase(), { id: p.id.toLowerCase(), reason: p.reason === 'pet' ? 'pet' : 'historical' });
+  }
+  for (const id of crystals.keys()) if (!protectedItems.has(id)) protectedItems.set(id, { id, reason: 'historical' });
+  return { version: raw?.version ?? 1, gems, items, uniqueWeaponUnlockLevels: unlock, crystals, destinySwordId, destinySocketBase, protectedItems };
 }
 
 export function createGemRules(catalog) {
   const unlockLevels = catalog.uniqueWeaponUnlockLevels;
+  const crystals = catalog.crystals ?? new Map();
+  const destinyBase = catalog.destinySocketBase ?? DEFAULT_DESTINY_SOCKET_BASE;
+  const swordId = catalog.destinySwordId ?? null;
+  const lc = (v) => String(v ?? '').trim().toLowerCase();
+
+  const protectedItems = catalog.protectedItems ?? new Map();
+  /** Item histórico/Pet? (catálogo legado sem protectedItems = nada protegido além dos cristais conhecidos). */
+  function protectedInfo(id) { return typeof id === 'string' ? protectedItems.get(lc(id)) ?? null : null; }
+  /**
+   * Valida uma ação de item vinda do cliente: sell | discard | list (estoque de loja) | trade.
+   * Histórico/Pet → { ok:false, code:'item_protected', reason }.
+   */
+  function validateItemAction({ action, itemId } = {}) {
+    if (!['sell', 'discard', 'list', 'trade'].includes(action)) return { ok: false, code: 'invalid_action' };
+    if (typeof itemId !== 'string' || !ITEM_ID_RE.test(itemId)) return { ok: false, code: 'invalid_item_id' };
+    const p = protectedInfo(itemId);
+    if (p) return { ok: false, code: 'item_protected', reason: p.reason, itemId: p.id };
+    return { ok: true, code: 'allowed', itemId: lc(itemId) };
+  }
+
+  function isCrystal(id) { return typeof id === 'string' && crystals.has(lc(id)); }
+  /** Gema comum ou Cristal do Destino (o que pode ir num encaixe). */
+  function isSocketable(id) { return isGemId(id) || isCrystal(id); }
+  function isDestinyIndex(idx) { return Number.isInteger(idx) && idx >= destinyBase && idx < destinyBase + DESTINY_SOCKET_COUNT; }
+  function isSword(itemId) { return !!swordId && lc(itemId) === swordId; }
+  function expectedCrystal(idx) {
+    for (const c of crystals.values()) if (c.socketIndex === idx) return c.id;
+    return null;
+  }
+  function bonusesOf(id) {
+    const k = lc(id);
+    return catalog.gems.get(k)?.bonuses ?? crystals.get(k)?.bonuses ?? null;
+  }
 
   function itemInfo(itemId) {
     return typeof itemId === 'string' ? catalog.items.get(itemId.toLowerCase()) ?? null : null;
@@ -95,10 +152,11 @@ export function createGemRules(catalog) {
   function aggregate(sockets) {
     const t = emptyTotals();
     for (const s of sockets) {
-      const g = catalog.gems.get(String(s.gem).toLowerCase());
-      if (!g) continue;
+      const b = bonusesOf(s.gem);
+      if (!b) continue;
       t.count++;
-      for (const k of BONUS_KEYS) t[k] = Math.round((t[k] + g.bonuses[k]) * 1000) / 1000;
+      if (isCrystal(s.gem)) t.destinyCrystals = (t.destinyCrystals ?? 0) + 1;
+      for (const k of BONUS_KEYS) t[k] = Math.round((t[k] + b[k]) * 1000) / 1000;
     }
     return t;
   }
@@ -122,10 +180,17 @@ export function createGemRules(catalog) {
     const bag = Array.isArray(manifest.bag) ? manifest.bag : [];
     if (heroes.length > MAX_HEROES) err('too_many_heroes', { count: heroes.length });
 
+    const crystalCount = new Map(); // unicidade: bolsa + encaixes de todos os heróis ≤ 1
+    const countCrystal = (id, n) => { const k = lc(id); crystalCount.set(k, (crystalCount.get(k) ?? 0) + n); };
     for (const b of bag) {
+      const q = Number(b?.qty);
+      if (isCrystal(b?.id)) {
+        if (!Number.isInteger(q) || q < 0 || q > 1) err('bag_invalid_qty', { gem: String(b?.id ?? ''), qty: b?.qty });
+        else countCrystal(b.id, q);
+        continue;
+      }
       if (!isGemId(b?.id)) err('bag_not_a_gem', { gem: String(b?.id ?? '') });
       else if (!catalog.gems.has(b.id.toLowerCase())) err('bag_unknown_gem', { gem: b.id });
-      const q = Number(b?.qty);
       if (!Number.isInteger(q) || q < 0 || q > MAX_BAG_QTY) err('bag_invalid_qty', { gem: String(b?.id ?? ''), qty: b?.qty });
     }
 
@@ -149,16 +214,30 @@ export function createGemRules(catalog) {
       const valid = [];
       const used = new Set();
       const sockets = Array.isArray(h.sockets) ? h.sockets : [];
-      if (sockets.length > SOCKETABLE_SLOTS.length * MAX_SOCKETS_PER_ITEM) err('too_many_sockets', { heroId, count: sockets.length });
-      for (const s of sockets.slice(0, SOCKETABLE_SLOTS.length * MAX_SOCKETS_PER_ITEM)) {
+      const maxEntries = SOCKETABLE_SLOTS.length * MAX_SOCKETS_PER_ITEM + DESTINY_SOCKET_COUNT;
+      if (sockets.length > maxEntries) err('too_many_sockets', { heroId, count: sockets.length });
+      for (const s of sockets.slice(0, maxEntries)) {
         const where = { heroId, slot: s?.slot, index: s?.index };
         if (!SOCKETABLE_SLOTS.includes(s?.slot)) { err('invalid_slot', where); continue; }
-        if (!isGemId(s.gem)) { err('not_a_gem', { ...where, gem: String(s.gem ?? '') }); continue; }
-        if (!catalog.gems.has(s.gem.toLowerCase())) { err('unknown_gem', { ...where, gem: s.gem }); continue; }
+        const crystal = isCrystal(s.gem);
+        if (!crystal && !isGemId(s.gem)) { err('not_a_gem', { ...where, gem: String(s.gem ?? '') }); continue; }
+        if (!crystal && !catalog.gems.has(s.gem.toLowerCase())) { err('unknown_gem', { ...where, gem: s.gem }); continue; }
         const host = equipped.get(s.slot);
         if (!host) { err('socket_without_item', where); continue; }
         if (s.host && String(s.host).toLowerCase() !== host.toLowerCase()) { err('host_mismatch', { ...where, host: s.host, equipped: host }); continue; }
         const idx = Number(s.index);
+        if (isDestinyIndex(idx)) {
+          if (s.slot !== 'Weapon' || !isSword(host)) { err('destiny_socket_requires_sword', where); continue; }
+          if (!crystal) { err('destiny_socket_only_for_crystal', { ...where, gem: s.gem }); continue; }
+          if (expectedCrystal(idx) !== lc(s.gem)) { err('wrong_destiny_crystal', { ...where, gem: s.gem, expected: expectedCrystal(idx) }); continue; }
+          const key = `${s.slot}#${idx}`;
+          if (used.has(key)) { err('duplicate_socket', where); continue; }
+          used.add(key);
+          countCrystal(s.gem, 1);
+          valid.push(s);
+          continue;
+        }
+        if (crystal) { err('crystal_needs_destiny_socket', { ...where, gem: s.gem }); continue; }
         if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SOCKETS_PER_ITEM) { err('socket_out_of_range', where); continue; }
         const key = `${s.slot}#${idx}`;
         if (used.has(key)) { err('duplicate_socket', where); continue; }
@@ -176,6 +255,12 @@ export function createGemRules(catalog) {
       }
       heroesOut[heroId] = aggregate(valid);
     }
+    for (const [id, n] of crystalCount) if (n > 1) err('destiny_crystal_duplicate', { gem: id, count: n });
+    // Ações de item relatadas no manifesto (opcional): vender/descartar item histórico ou Pet é violação.
+    for (const a of Array.isArray(manifest.itemActions) ? manifest.itemActions.slice(0, 200) : []) {
+      const v = validateItemAction({ action: a?.action, itemId: a?.itemId });
+      if (!v.ok) err(v.code === 'item_protected' ? 'protected_item_action' : v.code, { action: a?.action, itemId: String(a?.itemId ?? ''), reason: v.reason });
+    }
     return { ok: errors.length === 0, errors, warnings, heroes: heroesOut };
   }
 
@@ -192,6 +277,7 @@ export function createGemRules(catalog) {
 
   function socket(state, { slot, index, gem }) {
     const st = cloneState(state);
+    if (isDestinyIndex(index) || isCrystal(gem)) return socketDestiny(st, state, { slot, index, gem });
     if (!isGemId(gem)) return { ok: false, code: 'not_a_gem', state };
     if (!catalog.gems.has(gem)) return { ok: false, code: 'unknown_gem', state };
     const host = st.equipped[slot];
@@ -212,13 +298,30 @@ export function createGemRules(catalog) {
     return { ok: true, code: prev ? 'replaced' : 'socketed', previous: prev?.gem ?? null, state: st };
   }
 
+  function socketDestiny(st, state, { slot, index, gem }) {
+    if (!isDestinyIndex(index)) return { ok: false, code: 'crystal_needs_destiny_socket', state };
+    const host = st.equipped[slot];
+    if (slot !== 'Weapon' || !host || !isSword(host)) return { ok: false, code: 'destiny_socket_requires_sword', state };
+    if (!isCrystal(gem)) return { ok: false, code: 'destiny_socket_only_for_crystal', state };
+    const expected = expectedCrystal(index);
+    if (expected !== lc(gem)) return { ok: false, code: 'wrong_destiny_crystal', expected, state };
+    if (!(st.bag[gem] > 0)) return { ok: false, code: 'gem_not_owned', state };
+    const i = st.sockets.findIndex((s) => s.slot === slot && s.index === index);
+    if (i >= 0 && lc(st.sockets[i].gem) === lc(gem)) return { ok: false, code: 'same_gem_already_socketed', state };
+    st.bag[gem] -= 1;
+    if (st.bag[gem] === 0) delete st.bag[gem];
+    const entry = { slot, index, gem, host };
+    if (i >= 0) st.sockets[i] = entry; else st.sockets.push(entry);
+    return { ok: true, code: 'socketed', previous: null, state: st };
+  }
+
   function unsocket(state, { slot, index }) {
     const st = cloneState(state);
     const i = st.sockets.findIndex((s) => s.slot === slot && s.index === index && s.gem);
     if (i < 0) return { ok: false, code: 'socket_already_empty', state };
     const gem = st.sockets[i].gem;
     st.sockets.splice(i, 1);
-    if (isGemId(gem)) st.bag[gem] = (st.bag[gem] ?? 0) + 1;
+    if (isSocketable(gem)) st.bag[gem] = (st.bag[gem] ?? 0) + 1;
     return { ok: true, code: 'removed', gem, state: st };
   }
 
@@ -229,7 +332,7 @@ export function createGemRules(catalog) {
     let returned = 0;
     for (const s of st.sockets) {
       if (s.slot === slot) {
-        if (isGemId(s.gem)) { st.bag[s.gem] = (st.bag[s.gem] ?? 0) + 1; returned++; }
+        if (isSocketable(s.gem)) { st.bag[s.gem] = (st.bag[s.gem] ?? 0) + 1; returned++; }
       } else keep.push(s);
     }
     st.sockets = keep;
@@ -249,13 +352,18 @@ export function createGemRules(catalog) {
         'Remover devolve a gema intacta à bolsa, sem custo; trocar devolve a gema anterior.',
         'Desequipar ou substituir o item devolve todas as gemas dele à bolsa.',
         'Se a bolsa não comportar a devolução, a operação é recusada (nada se perde).',
+        'Cristais do Destino: únicos, só nos 7 encaixes do destino da Espada do Destino (cada encaixe aceita só o seu cristal); remover é grátis.',
       ],
+      destinySwordId: swordId,
+      destinySocketBase: destinyBase,
+      protectedItems: [...protectedItems.values()],
+      destinyCrystals: [...crystals.values()].map((c) => ({ id: c.id, fragment: c.fragment, socketIndex: c.socketIndex, name: c.name, bonuses: c.bonuses })),
       gems: [...catalog.gems.values()].map((g) => ({ id: g.id, family: g.family, tier: g.tier, name: g.name, bonuses: g.bonuses })),
       socketableItemCount: catalog.items.size,
     };
   }
 
-  return { maxSockets, unlockedSockets, validateManifest, socket, unsocket, returnAllFromSlot, aggregate, publicSummary };
+  return { maxSockets, unlockedSockets, validateManifest, socket, unsocket, returnAllFromSlot, aggregate, publicSummary, isCrystal, isSocketable, expectedCrystal, validateItemAction, protectedInfo };
 }
 
 let cachedRules;

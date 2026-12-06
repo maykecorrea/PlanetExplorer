@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.Items
+{
+    /// <summary>
+    /// Camada "HISTÓRICO / ÚNICO" (itens históricos da história) + regra de proteção compartilhada com os Pets.
+    ///
+    /// Itens históricos: os 7 Cristais do Destino, o Cristal da Gênese Viva, a Espada do Destino, o Anel das Dimensões
+    /// (relíquia real de ANU), as chaves/memórias de Vael-Mora e os 7 fragmentos legados frag_0X.
+    /// Pets: mantêm o próprio rótulo de Pet, mas seguem as mesmas regras.
+    ///
+    /// Regras (dado/regra, para qualquer UI herdar): nunca aparecem nas listas de compra/venda/recompra das lojas,
+    /// nunca entram em "Vender sucata", não podem ser vendidos, descartados nem negociados e não exibem preço de venda.
+    /// Não é um novo valor de <see cref="EquipmentRarityTier"/> (o enum já usa "Unique" = T6 das Armas Únicas e escala
+    /// atributos/encaixes); é uma camada de apresentação + bloqueio por cima da raridade.
+    /// </summary>
+    public static class HistoricalItemRules
+    {
+        public const string TierLabelPt = "HISTÓRICO / ÚNICO";
+        public const string TierLabelEn = "HISTORICAL / UNIQUE";
+        public const string NoteNoSellPt = "Não pode ser vendido ou descartado";
+        public const string NoteNoSellEn = "Cannot be sold or discarded";
+
+        /// <summary>Cor AAA exclusiva (verde-azulado profundo com brilho dourado no texto): #2EE6C9.</summary>
+        public const float ColorR = 0.18f, ColorG = 0.90f, ColorB = 0.79f;
+        /// <summary>Ouro de acento usado no contorno/brilho do selo histórico: #F2C14E.</summary>
+        public const float AccentR = 0.95f, AccentG = 0.76f, AccentB = 0.31f;
+
+        private static readonly HashSet<string> HistoricalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            DestinyCrystalGems.SwordOfDestinyItemId,           // Espada do Destino
+            "relic_dimensional_ring",                          // Anel que Conecta as Dimensões [Relíquia Real de ANU]
+            "relic_cristal_genese_viva",                       // Cristal da Gênese Viva (1º Boss)
+            "key_anel_dimensional", "key_memoria_intacta_anu",
+            "key_vaelmora_chave_1_arvore", "key_vaelmora_chave_2_serpente", "key_vaelmora_chave_3_slime",
+            "frag_01_materia", "frag_02_vida", "frag_03_energia", "frag_04_mente", "frag_05_tempo", "frag_06_espaco", "frag_07_convergencia",
+        };
+
+        /// <summary>Ids históricos fixos (sem os Cristais do Destino, que vêm do DestinyCrystalCatalog).</summary>
+        public static IEnumerable<string> FixedHistoricalIds => HistoricalIds;
+
+        /// <summary>Marca o item como histórico no registro do catálogo (ItemCatalog.Add).</summary>
+        public static void ApplyFlags(ItemDefinition def)
+        {
+            if (def == null || string.IsNullOrEmpty(def.Id)) return;
+            if (HistoricalIds.Contains(def.Id) || def.Id.StartsWith("frag_0", StringComparison.OrdinalIgnoreCase) || DestinyCrystalGems.IsDestinyCrystal(def.Id))
+                def.IsStoryBound = true;
+        }
+
+        public static bool IsHistorical(ItemDefinition def) => def != null && def.IsStoryBound;
+        public static bool IsHistorical(string itemId) => IsHistorical(ItemCatalog.Get(itemId));
+
+        public static bool IsPet(ItemDefinition def) => def != null && def.EquipSlot == EquipmentSlot.Pet;
+
+        /// <summary>Histórico ou Pet: protegido contra venda, descarte e listagem em lojas.</summary>
+        public static bool IsProtected(ItemDefinition def) => IsHistorical(def) || IsPet(def);
+        public static bool IsProtected(string itemId) => IsProtected(ItemCatalog.Get(itemId));
+
+        public static bool CanSell(ItemDefinition def) => def != null && !IsProtected(def);
+        public static bool CanDiscard(ItemDefinition def) => def != null && !IsProtected(def);
+        /// <summary>Pode aparecer em lista de loja (compra, venda ou recompra)?</summary>
+        public static bool CanListInShop(ItemDefinition def) => def != null && !IsProtected(def);
+
+        public static string TierLabel(bool pt) => pt ? TierLabelPt : TierLabelEn;
+        public static string NoSellNote(bool pt) => pt ? NoteNoSellPt : NoteNoSellEn;
+
+        /// <summary>Mensagem de recusa (venda) em PT/EN.</summary>
+        public static string SellRefusal(ItemDefinition def, bool pt)
+        {
+            string n = def?.Name ?? "?";
+            if (IsPet(def)) return pt ? $"{n} é um Pet companheiro e não pode ser vendido." : $"{n} is a companion Pet and cannot be sold.";
+            return pt ? $"{n} é um item histórico e não pode ser vendido." : $"{n} is a historical item and cannot be sold.";
+        }
+
+        /// <summary>Mensagem de recusa (descarte) em PT/EN.</summary>
+        public static string DiscardRefusal(ItemDefinition def, bool pt)
+        {
+            string n = def?.Name ?? "?";
+            if (IsPet(def)) return pt ? $"{n} é um Pet companheiro e não pode ser descartado." : $"{n} is a companion Pet and cannot be discarded.";
+            return pt ? $"{n} é um item histórico e não pode ser descartado." : $"{n} is a historical item and cannot be discarded.";
+        }
+    }
+}

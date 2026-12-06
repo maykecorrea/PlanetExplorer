@@ -1,5 +1,5 @@
 {
-    "version": 1,
+    "version": 2,
     "generatedBy": "GemSocketCatalogExporter (Unity)",
     "maxSocketsPerItem": 5,
     "uniqueWeaponUnlockLevels": [
@@ -9389,6 +9389,179 @@
             "slot": "Weapon",
             "gemSlots": 4,
             "unique": false
+        }
+    ],
+    "destinySwordId": "wpn_espada_do_destino",
+    "destinySocketBase": 100,
+    "destinyCrystals": [
+        {
+            "id": "crystal_01_materia",
+            "fragment": 1,
+            "socketIndex": 100,
+            "name": "Cristal da Matéria",
+            "crit": 0.0,
+            "aspd": 0.0,
+            "debuffRes": 0.0
+        },
+        {
+            "id": "crystal_02_chama_solar",
+            "fragment": 2,
+            "socketIndex": 101,
+            "name": "Cristal da Chama Solar",
+            "crit": 0.0,
+            "aspd": 0.0,
+            "debuffRes": 0.0
+        },
+        {
+            "id": "crystal_03_cinetico",
+            "fragment": 3,
+            "socketIndex": 102,
+            "name": "Cristal Cinético",
+            "crit": 0.0,
+            "aspd": 0.11999999731779099,
+            "debuffRes": 0.0
+        },
+        {
+            "id": "crystal_04_passado",
+            "fragment": 4,
+            "socketIndex": 103,
+            "name": "Cristal do Passado",
+            "crit": 0.0,
+            "aspd": 0.0,
+            "debuffRes": 0.15000000596046449
+        },
+        {
+            "id": "crystal_05_futuro",
+            "fragment": 5,
+            "socketIndex": 104,
+            "name": "Cristal do Futuro",
+            "crit": 0.10000000149011612,
+            "aspd": 0.0,
+            "debuffRes": 0.0
+        },
+        {
+            "id": "crystal_06_vida",
+            "fragment": 6,
+            "socketIndex": 105,
+            "name": "Cristal da Vida",
+            "crit": 0.0,
+            "aspd": 0.0,
+            "debuffRes": 0.0
+        },
+        {
+            "id": "crystal_07_polaridade",
+            "fragment": 7,
+            "socketIndex": 106,
+            "name": "Cristais da Polaridade",
+            "crit": 0.0,
+            "aspd": 0.0,
+            "debuffRes": 0.0
+        }
+    ],
+    "protectedItems": [
+        {
+            "id": "crystal_01_materia",
+            "reason": "historical"
+        },
+        {
+            "id": "crystal_02_chama_solar",
+            "reason": "historical"
+        },
+        {
+            "id": "crystal_03_cinetico",
+            "reason": "historical"
+        },
+        {
+            "id": "crystal_04_passado",
+            "reason": "historical"
+        },
+        {
+            "id": "crystal_05_futuro",
+            "reason": "historical"
+        },
+        {
+            "id": "crystal_06_vida",
+            "reason": "historical"
+        },
+        {
+            "id": "crystal_07_polaridade",
+            "reason": "historical"
+        },
+        {
+            "id": "frag_01_materia",
+            "reason": "historical"
+        },
+        {
+            "id": "frag_02_vida",
+            "reason": "historical"
+        },
+        {
+            "id": "frag_03_energia",
+            "reason": "historical"
+        },
+        {
+            "id": "frag_04_mente",
+            "reason": "historical"
+        },
+        {
+            "id": "frag_05_tempo",
+            "reason": "historical"
+        },
+        {
+            "id": "frag_06_espaco",
+            "reason": "historical"
+        },
+        {
+            "id": "frag_07_convergencia",
+            "reason": "historical"
+        },
+        {
+            "id": "key_anel_dimensional",
+            "reason": "historical"
+        },
+        {
+            "id": "key_memoria_intacta_anu",
+            "reason": "historical"
+        },
+        {
+            "id": "key_vaelmora_chave_1_arvore",
+            "reason": "historical"
+        },
+        {
+            "id": "key_vaelmora_chave_2_serpente",
+            "reason": "historical"
+        },
+        {
+            "id": "key_vaelmora_chave_3_slime",
+            "reason": "historical"
+        },
+        {
+            "id": "pet_partoralemao",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_pug",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_roundrover",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_spacesgip",
+            "reason": "pet"
+        },
+        {
+            "id": "relic_cristal_genese_viva",
+            "reason": "historical"
+        },
+        {
+            "id": "relic_dimensional_ring",
+            "reason": "historical"
+        },
+        {
+            "id": "wpn_espada_do_destino",
+            "reason": "historical"
         }
     ]
 }

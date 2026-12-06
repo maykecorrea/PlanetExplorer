@@ -56,6 +56,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
         public string EquippedRingId = "";
         public string EquippedRing2Id = "";
         public float EquippedAttackSpeedBonusPercent;
+        /// <summary>Cristais do Destino ativos do herói de origem (sincronizado em SyncFromCombatUnit).</summary>
+        public PlanetDiscover.Core.Items.DestinyCrystalModifiers DestinyModifiers;
         public float EquippedAllElementalResistBonusPercent;
         public float EquippedDebuffResistPercent;
         public float BonusCritChanceFromUnit;
@@ -127,6 +129,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             EquippedRingId = src.EquippedRingId ?? "";
             EquippedRing2Id = src.EquippedRing2Id ?? "";
             EquippedAttackSpeedBonusPercent = src.EquippedAttackSpeedBonusPercent;
+            DestinyModifiers = PlanetDiscover.Core.Items.DestinyCrystalGems.EvaluateActive(src);
             EquippedAllElementalResistBonusPercent = src.EquippedAllElementalResistBonusPercent;
             EquippedDebuffResistPercent = src.EquippedDebuffResistPercent;
             BonusCritChanceFromUnit = src.BonusCritChance;
@@ -213,6 +216,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
         {
             if (string.IsNullOrEmpty(skillId) || seconds <= 0.01f) return;
             if (SkillCooldowns == null) SkillCooldowns = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            if (DestinyModifiers != null && DestinyModifiers.CooldownReductionPercent > 0f) // Cristal do Passado
+                seconds *= 1f - Math.Min(0.60f, DestinyModifiers.CooldownReductionPercent);
             SkillCooldowns[skillId] = seconds;
         }
 
@@ -464,12 +469,14 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 }
             }
 
-            return GearPassiveEffectsEngine.Evaluate(
+            var gear = GearPassiveEffectsEngine.Evaluate(
                 c.EquippedArmorId,
                 hpPct,
                 ringAtkSpd,
                 ringElemRes,
                 ringDebuffRes);
+            PlanetDiscover.Core.Items.DestinyCrystalGems.ApplyTo(gear, c.DestinyModifiers); // Cristais do Destino
+            return gear;
         }
 
         public void AddCombatant(FFXICombatant c)
@@ -1794,6 +1801,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             float elemResistMult = element != ElementType.Physical ? Math.Max(0.05f, 1f - totalElemResist) : 1.0f;
             if (baseElemResist >= 0.999f) elemResistMult = 0f;
             float magicGearMult = 1.0f + casterGear.MagicalDamageBonusPercent;
+            if (element == ElementType.Fire) magicGearMult += casterGear.FireDamageBonusPercent; // Cristal da Chama Solar
 
             dmg = elemResistMult <= 0.001f
                 ? 0
@@ -2199,6 +2207,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (dmg < 0)
             {
                 int heal = -dmg;
+                if (attacker?.DestinyModifiers != null && attacker.DestinyModifiers.HealingBonusPercent > 0f) // Cristal da Vida
+                    heal = (int)Math.Round(heal * (1f + attacker.DestinyModifiers.HealingBonusPercent));
                 target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + heal);
                 EmitDamagePopup(target, attacker, heal, ElementType.Light, isHeal: true, skillId: skillId);
                 return;

@@ -137,6 +137,14 @@ namespace PlanetDiscover.Core.Items
         public float CtBoost;
         public bool IsMedicalSupply; // Entra na capacidade da Mochila de Cura (20 / 50 / 150)
         public bool IsExtremelyRare; // Ex: Poção de Mana Estelar
+        public bool IsStoryBound;    // Camada HISTÓRICO / ÚNICO (HistoricalItemRules): nunca vendido, listado em loja nem descartado
+
+        /// <summary>Item histórico (camada HISTÓRICO / ÚNICO).</summary>
+        public bool IsHistorical => IsStoryBound;
+        /// <summary>Histórico ou Pet: não vende, não descarta, não aparece em loja (regra de dado — UIs herdam).</summary>
+        public bool IsSellProtected => HistoricalItemRules.IsProtected(this);
+        public bool CanSell => HistoricalItemRules.CanSell(this);
+        public bool CanDiscard => HistoricalItemRules.CanDiscard(this);
 
         // Se for equipamento / arma / armadura / acessório / mochila
         public EquipmentSlot EquipSlot = EquipmentSlot.None;
@@ -1305,10 +1313,14 @@ namespace PlanetDiscover.Core.Items
 
             // Relíquia do 1º Boss (feat/boss-genese): Cristal da Gênese Viva → skill Raízes da Gênese + gancho de Vael-Mora
             Add(GenesisRootsSkill.BuildRelicItem());
+
+            // 7 Cristais do Destino como gemas únicas (encaixes do destino da Espada do Destino) — DestinyCrystalGems.cs
+            DestinyCrystalGems.RegisterAll(Add);
         }
 
         private static void Add(ItemDefinition def)
         {
+            HistoricalItemRules.ApplyFlags(def);
             if (string.IsNullOrEmpty(def.ThumbnailResourcePath))
                 def.ThumbnailResourcePath = "Textures/UI/Items/" + def.Id;
 

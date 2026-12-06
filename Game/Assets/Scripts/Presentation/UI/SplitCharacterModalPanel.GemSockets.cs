@@ -31,11 +31,42 @@ namespace PlanetDiscover.Presentation.UI
         private bool _gemOverlayStatusIsError;
         private float _gemOverlayLastGemClickTime;
         private string _gemOverlayLastGemClickId;
+        private bool _gemOverlayDestiny;
+
+        /// <summary>Janela aberta no modo "Cristais do Destino" (7 encaixes dedicados da Espada do Destino).</summary>
+        public bool GemSocketOverlayIsDestiny => IsGemSocketOverlayOpen && _gemOverlayDestiny;
+
+        private List<CombatUnitState> GemPartyUnits()
+        {
+            var list = new List<CombatUnitState>();
+            var ses = ResolveSession();
+            if (ses != null)
+            {
+                foreach (var u in ses.PlayerSquad) if (u != null && !list.Contains(u)) list.Add(u);
+                foreach (var u in ses.ReserveSquad) if (u != null && !list.Contains(u)) list.Add(u);
+            }
+            if (_unit != null && !list.Contains(_unit)) list.Add(_unit);
+            return list;
+        }
+
+        private List<GemSocketView> OverlayViews() => _gemOverlayDestiny
+            ? GemSocketRules.GetDestinySocketViews(_unit, _inventory, GemPartyUnits())
+            : GemSocketRules.GetSocketViews(_unit, _gemOverlaySlot);
+
+        /// <summary>Índice real do encaixe selecionado (0..4 comuns; 100..106 do destino).</summary>
+        private int OverlayRealSocketIndex()
+        {
+            var v = OverlayViews();
+            if (v.Count == 0) return _gemOverlaySocket;
+            return v[Mathf.Clamp(_gemOverlaySocket, 0, v.Count - 1)].Index;
+        }
+
+        private static bool IsSocketSelectable(GemSocketView v) => v != null && v.Unlocked && (!v.IsDestiny || v.DestinyObtained);
 
         public bool IsGemSocketOverlayOpen => _gemOverlayBackdrop != null && _gemOverlayBackdrop.style.display == DisplayStyle.Flex;
         public VisualElement GemSocketOverlayElement => _gemOverlayPanel;
         public EquipmentSlot GemSocketOverlaySlot => _gemOverlaySlot;
-        public int GemSocketOverlaySocketIndex => _gemOverlaySocket;
+        public int GemSocketOverlaySocketIndex => OverlayRealSocketIndex();
         public string GemSocketOverlaySelectedGemId => _gemOverlayGemId;
         public string GemSocketOverlayStatusText => _gemOverlayStatusText;
 
@@ -104,6 +135,16 @@ namespace PlanetDiscover.Presentation.UI
 
         private string DescribeSocketView(GemSocketView v)
         {
+            if (v.IsDestiny)
+            {
+                string cn = DestinyCrystalGems.NameOf(v.DestinyCrystalId, GemUiPt);
+                if (!v.DestinyObtained)
+                    return GT($"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido (Fragmento {v.DestinyFragmentNumber}/7 da história).",
+                              $"Destiny socket {v.DisplayNumber}/7 — {cn}: not obtained yet (story Fragment {v.DestinyFragmentNumber}/7).");
+                if (v.IsEmpty)
+                    return GT($"Encaixe do destino {v.DisplayNumber}/7 — vazio: clique para engastar o {cn}.", $"Destiny socket {v.DisplayNumber}/7 — empty: click to socket the {cn}.");
+                return $"{cn}\n{string.Join(" · ", DestinyCrystalGems.EffectLines(v.DestinyCrystalId, GemUiPt))}";
+            }
             if (!v.Unlocked)
                 return GT($"Encaixe {v.Index + 1} bloqueado — desperta no Nv. {v.UnlockLevel}", $"Socket {v.Index + 1} locked — awakens at Lv. {v.UnlockLevel}");
             if (v.IsEmpty) return GT($"Encaixe {v.Index + 1} vazio — clique para engastar uma gema", $"Socket {v.Index + 1} empty — click to socket a gem");
@@ -114,6 +155,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Encaixe circular neon: vazio (◇), gema (arte) ou bloqueado (🔒).</summary>
         private VisualElement BuildSocketPip(GemSocketView v, float size, bool selected)
         {
+            if (v != null && v.IsDestiny) return BuildDestinySocketPip(v, size, selected);
             var pip = new VisualElement();
             pip.style.width = size;
             pip.style.height = size;
@@ -169,6 +211,71 @@ namespace PlanetDiscover.Presentation.UI
                 pip.Add(img);
             }
             return pip;
+        }
+
+        /// <summary>
+        /// Encaixe do destino em forma de cristal (losango neon na cor do cristal). Não obtido = silhueta escura bloqueada;
+        /// obtido e vazio = cristal fantasma com "+"; engastado = arte do cristal acesa.
+        /// </summary>
+        private VisualElement BuildDestinySocketPip(GemSocketView v, float size, bool selected)
+        {
+            var cd = PlanetDiscover.Core.Story.DestinyCrystalCatalog.GetById(v.DestinyCrystalId);
+            var glow = cd != null ? new Color(cd.GlowR, cd.GlowG, cd.GlowB, 1f) : CosmicTheme.Gold;
+            var outer = new VisualElement { name = $"destiny_socket_{v.DisplayNumber}" };
+            outer.style.width = size; outer.style.height = size;
+            outer.style.flexShrink = 0;
+            outer.style.marginRight = Mathf.Max(3f, size * 0.14f);
+            outer.style.justifyContent = Justify.Center;
+            outer.style.alignItems = Align.Center;
+
+            float d = size * 0.74f;
+            var diamond = new VisualElement { pickingMode = PickingMode.Ignore };
+            diamond.style.position = Position.Absolute;
+            diamond.style.width = d; diamond.style.height = d;
+            diamond.style.left = (size - d) * 0.5f; diamond.style.top = (size - d) * 0.5f;
+            diamond.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            diamond.style.backgroundColor = v.DestinyObtained ? new Color(0.03f, 0.05f, 0.11f, 1f) : new Color(0.06f, 0.06f, 0.08f, 1f);
+            SetBorderRadius(diamond.style, size * 0.08f);
+            SetBorderWidth(diamond.style, selected ? Mathf.Max(2.2f, size * 0.07f) : Mathf.Max(1.5f, size * 0.05f));
+            SetBorderColor(diamond.style, selected ? CosmicTheme.Gold
+                : (!v.DestinyObtained ? new Color(0.32f, 0.33f, 0.38f, 0.9f)
+                    : (v.IsEmpty ? new Color(glow.r, glow.g, glow.b, 0.65f) : glow)));
+            outer.Add(diamond);
+
+            var tex = cd != null ? Resources.Load<Texture2D>(cd.IconResourcePath) : null;
+            var img = new VisualElement { name = "destiny_socket_icon", pickingMode = PickingMode.Ignore };
+            img.style.width = size * 0.66f; img.style.height = size * 0.66f;
+            if (tex != null)
+            {
+                img.style.backgroundImage = new StyleBackground(tex);
+                img.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                // silhueta (não obtido) · fantasma (obtido, vazio) · aceso (engastado)
+                img.style.unityBackgroundImageTintColor = !v.DestinyObtained
+                    ? new Color(0.05f, 0.05f, 0.07f, 0.92f)
+                    : (v.IsEmpty ? new Color(1f, 1f, 1f, 0.32f) : Color.white);
+            }
+            outer.Add(img);
+
+            if (!v.DestinyObtained)
+            {
+                var lk = new Label("🔒") { pickingMode = PickingMode.Ignore };
+                lk.style.position = Position.Absolute;
+                lk.style.fontSize = Mathf.Max(9f, size * 0.30f);
+                lk.style.color = new Color(0.80f, 0.82f, 0.90f, 1f);
+                lk.style.unityTextAlign = TextAnchor.MiddleCenter;
+                outer.Add(lk);
+            }
+            else if (v.IsEmpty)
+            {
+                var plus = new Label("+") { pickingMode = PickingMode.Ignore };
+                plus.style.position = Position.Absolute;
+                plus.style.fontSize = size * 0.42f;
+                plus.style.unityFontStyleAndWeight = FontStyle.Bold;
+                plus.style.color = new Color(glow.r, glow.g, glow.b, 1f);
+                plus.style.unityTextAlign = TextAnchor.MiddleCenter;
+                outer.Add(plus);
+            }
+            return outer;
         }
 
         // =========================================================================
@@ -276,6 +383,30 @@ namespace PlanetDiscover.Presentation.UI
                 row.RegisterCallback<PointerEnterEvent>(_ => row.style.backgroundColor = GemCardHoverBg);
                 row.RegisterCallback<PointerLeaveEvent>(_ => row.style.backgroundColor = GemCardSolidBg);
                 parent.Add(row);
+                if (slot == EquipmentSlot.Weapon && DestinyCrystalGems.IsSwordOfDestiny(itemId))
+                    parent.Add(BuildDestinySocketsRow());
+            }
+
+            if (!DestinyCrystalGems.IsSwordOfDestiny(EquipmentManager.GetEquippedItemId(_unit, EquipmentSlot.Weapon)))
+            {
+                int owned = 0;
+                var party = GemPartyUnits();
+                foreach (var cd in PlanetDiscover.Core.Story.DestinyCrystalCatalog.All)
+                    if (DestinyCrystalGems.IsObtained(cd.CrystalId, _inventory, party)) owned++;
+                if (owned > 0)
+                {
+                    var hint = new Label(GT($"◆ Você possui {owned}/7 Cristais do Destino. Equipe a Espada do Destino neste herói para engastá-los nos 7 encaixes do destino.",
+                                            $"◆ You own {owned}/7 Destiny Crystals. Equip the Sword of Destiny on this hero to socket them into its 7 Destiny sockets."));
+                    hint.name = "destiny_needs_sword_hint";
+                    hint.style.whiteSpace = WhiteSpace.Normal;
+                    hint.style.fontSize = 12.5f;
+                    hint.style.color = CosmicTheme.Gold;
+                    hint.style.backgroundColor = GemCardSolidBg;
+                    hint.style.paddingLeft = 8; hint.style.paddingRight = 8; hint.style.paddingTop = 6; hint.style.paddingBottom = 6;
+                    hint.style.marginBottom = 5;
+                    SetBorderRadius(hint.style, 6f);
+                    parent.Add(hint);
+                }
             }
 
             if (count == 0)
@@ -292,20 +423,154 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        /// <summary>Fileira dos 7 encaixes do destino (em forma de cristal) logo abaixo da Espada do Destino.</summary>
+        private VisualElement BuildDestinySocketsRow()
+        {
+            var views = GemSocketRules.GetDestinySocketViews(_unit, _inventory, GemPartyUnits());
+            int filled = 0, obtained = 0;
+            foreach (var v in views) { if (!v.IsEmpty) filled++; if (v.DestinyObtained) obtained++; }
+
+            var box = new VisualElement { name = "destiny_sockets_row" };
+            box.style.backgroundColor = new Color(0.055f, 0.045f, 0.110f, 1f);
+            box.style.paddingLeft = 10; box.style.paddingRight = 10; box.style.paddingTop = 7; box.style.paddingBottom = 8;
+            box.style.marginTop = -2; box.style.marginBottom = 7; box.style.marginLeft = 18;
+            SetBorderWidth(box.style, 1.5f);
+            SetBorderColor(box.style, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.75f));
+            SetBorderRadius(box.style, 8f);
+
+            var head = new VisualElement();
+            head.style.flexDirection = FlexDirection.Row;
+            head.style.justifyContent = Justify.SpaceBetween;
+            head.style.alignItems = Align.Center;
+            var t = new Label(GT($"◆ CRISTAIS DO DESTINO — {filled}/7 engastados · {obtained}/7 obtidos", $"◆ DESTINY CRYSTALS — {filled}/7 socketed · {obtained}/7 obtained"));
+            t.name = "destiny_sockets_title";
+            t.style.fontSize = 13f;
+            t.style.unityFontStyleAndWeight = FontStyle.Bold;
+            t.style.color = CosmicTheme.Gold;
+            t.style.whiteSpace = WhiteSpace.Normal;
+            t.style.flexShrink = 1;
+            head.Add(t);
+            var btn = new Button(() => OpenDestinySocketOverlay(-1)) { name = "destiny_sockets_open", text = GT("CRISTAIS ▸", "CRYSTALS ▸") };
+            StyleGemButton(btn, CosmicTheme.Gold, false);
+            head.Add(btn);
+            box.Add(head);
+
+            var pips = new VisualElement { name = "destiny_sockets_pips" };
+            pips.style.flexDirection = FlexDirection.Row;
+            pips.style.flexWrap = Wrap.Wrap;
+            pips.style.marginTop = 5;
+            for (int i = 0; i < views.Count; i++)
+            {
+                var v = views[i];
+                var p = BuildSocketPip(v, 38f, false);
+                p.tooltip = DescribeSocketView(v);
+                int pos = i;
+                p.RegisterCallback<PointerDownEvent>(evt =>
+                {
+                    if (evt.button != 0) return;
+                    evt.StopPropagation();
+                    OpenDestinySocketOverlay(pos);
+                });
+                pips.Add(p);
+            }
+            box.Add(pips);
+
+            if (filled > 0)
+            {
+                var m = DestinyCrystalGems.EvaluateActive(_unit);
+                var eff = new Label(GT($"Ressonância ativa: {m.ActiveCount} cristal(is)", $"Active resonance: {m.ActiveCount} crystal(s)")
+                                    + (m.FullAwakening ? GT(" · DESPERTAR COMPLETO", " · FULL AWAKENING") : ""));
+                eff.style.fontSize = 11.5f;
+                eff.style.color = CosmicTheme.Cyan;
+                eff.style.marginTop = 3;
+                box.Add(eff);
+            }
+            return box;
+        }
+
+        /// <summary>Cristais do Destino na bolsa (lendários, únicos, ligados à história — não combinam, não vendem, não descartam).</summary>
+        private void BuildDestinyCrystalBagSection(VisualElement parent)
+        {
+            if (parent == null || _inventory?.Stacks == null) return;
+            var owned = new List<PlanetDiscover.Core.Story.DestinyCrystalDefinition>();
+            foreach (var cd in DestinyCrystalGems.OrderedBySocket())
+                if (_inventory.GetCount(cd.CrystalId) > 0) owned.Add(cd);
+            if (owned.Count == 0) return;
+
+            var header = new Label(GT($"◆ CRISTAIS DO DESTINO NA BOLSA ({owned.Count})", $"◆ DESTINY CRYSTALS IN BAG ({owned.Count})"));
+            header.name = "destiny_bag_title";
+            header.style.fontSize = 13.5f;
+            header.style.unityFontStyleAndWeight = FontStyle.Bold;
+            header.style.color = CosmicTheme.Gold;
+            header.style.marginTop = 10;
+            header.style.marginBottom = 4;
+            parent.Add(header);
+
+            bool hasSword = DestinyCrystalGems.IsSwordOfDestiny(EquipmentManager.GetEquippedItemId(_unit, EquipmentSlot.Weapon));
+            foreach (var cd in owned)
+            {
+                var row = new VisualElement { name = $"destiny_bag_{cd.CrystalId}" };
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.backgroundColor = GemCardSolidBg;
+                row.style.paddingLeft = 8; row.style.paddingRight = 8; row.style.paddingTop = 5; row.style.paddingBottom = 5;
+                row.style.marginBottom = 4;
+                SetBorderWidth(row.style, 1f);
+                SetBorderColor(row.style, new Color(cd.GlowR, cd.GlowG, cd.GlowB, 0.7f));
+                SetBorderRadius(row.style, 6f);
+
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.style.width = 40; icon.style.height = 40; icon.style.flexShrink = 0; icon.style.marginRight = 8;
+                var tex = Resources.Load<Texture2D>(cd.IconResourcePath);
+                if (tex != null) { icon.style.backgroundImage = new StyleBackground(tex); icon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain); }
+                row.Add(icon);
+
+                var col = new VisualElement();
+                col.style.flexGrow = 1; col.style.flexShrink = 1;
+                var nm = new Label(DestinyCrystalGems.NameOf(cd.CrystalId, GemUiPt));
+                nm.style.fontSize = 13f; nm.style.unityFontStyleAndWeight = FontStyle.Bold;
+                nm.style.color = new Color(1f, 0.62f, 0.18f, 1f);
+                col.Add(nm);
+                var kind = new Label(GT($"Lendário · Único · Cristal do Destino · encaixe {cd.SwordSocketSlotIndex + 1}/7",
+                                        $"Legendary · Unique · Destiny Crystal · socket {cd.SwordSocketSlotIndex + 1}/7"));
+                kind.style.fontSize = 11f; kind.style.color = CosmicTheme.TextMuted;
+                col.Add(kind);
+                var eff = new Label(string.Join(" · ", DestinyCrystalGems.EffectLines(cd.CrystalId, GemUiPt)));
+                eff.style.fontSize = 11.5f; eff.style.whiteSpace = WhiteSpace.Normal; eff.style.color = CosmicTheme.Cyan;
+                col.Add(eff);
+                row.Add(col);
+
+                if (hasSword)
+                {
+                    int pos = cd.SwordSocketSlotIndex;
+                    var btn = new Button(() => OpenDestinySocketOverlay(pos)) { text = GT("ENGASTAR ▸", "SOCKET ▸") };
+                    StyleGemButton(btn, CosmicTheme.Gold, false);
+                    row.Add(btn);
+                }
+                parent.Add(row);
+            }
+        }
+
         // =========================================================================
         // 4) Janela de engaste
         // =========================================================================
-        public void OpenGemSocketOverlay(EquipmentSlot slot, int socketIndex = -1)
+        public void OpenGemSocketOverlay(EquipmentSlot slot, int socketIndex = -1) => OpenGemOverlayInternal(slot, socketIndex, false);
+
+        /// <summary>Abre a janela nos 7 encaixes do destino da Espada do Destino (posição 0..6 na ordem SwordSocketSlotIndex).</summary>
+        public void OpenDestinySocketOverlay(int destinySocketPosition = -1) => OpenGemOverlayInternal(EquipmentSlot.Weapon, destinySocketPosition, true);
+
+        private void OpenGemOverlayInternal(EquipmentSlot slot, int socketIndex, bool destiny)
         {
             if (_overlay == null || _unit == null) return;
             CloseItemContextMenu();
             HideHoverComparisonTooltip();
             _gemOverlaySlot = slot;
-            var views = GemSocketRules.GetSocketViews(_unit, slot);
+            _gemOverlayDestiny = destiny;
+            var views = OverlayViews();
             if (socketIndex < 0 || socketIndex >= views.Count)
             {
                 socketIndex = 0;
-                for (int i = 0; i < views.Count; i++) if (views[i].Unlocked && views[i].IsEmpty) { socketIndex = i; break; }
+                for (int i = 0; i < views.Count; i++) if (IsSocketSelectable(views[i]) && views[i].IsEmpty) { socketIndex = i; break; }
             }
             _gemOverlaySocket = Mathf.Max(0, socketIndex);
             _gemOverlayGemId = null;
@@ -338,14 +603,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_gemOverlayBackdrop != null) _gemOverlayBackdrop.style.display = DisplayStyle.None;
             _gemOverlaySlot = EquipmentSlot.None;
+            _gemOverlayDestiny = false;
         }
 
         public void SelectGemSocketInOverlay(int socketIndex)
         {
             if (!IsGemSocketOverlayOpen) return;
-            var views = GemSocketRules.GetSocketViews(_unit, _gemOverlaySlot);
+            var views = OverlayViews();
             if (views.Count == 0) return;
             _gemOverlaySocket = Mathf.Clamp(socketIndex, 0, views.Count - 1);
+            var gemsForSocket = CollectBagGems();
+            if (!gemsForSocket.Exists(g => string.Equals(g.itemId, _gemOverlayGemId, StringComparison.OrdinalIgnoreCase)))
+                _gemOverlayGemId = gemsForSocket.Count > 0 ? gemsForSocket[0].itemId : null;
             RebuildGemSocketOverlay();
         }
 
@@ -366,7 +635,7 @@ namespace PlanetDiscover.Presentation.UI
                 RebuildGemSocketOverlay();
                 return false;
             }
-            var r = GemSocketRules.TrySocket(_unit, _gemOverlaySlot, _gemOverlaySocket, _gemOverlayGemId, _inventory);
+            var r = GemSocketRules.TrySocket(_unit, _gemOverlaySlot, OverlayRealSocketIndex(), _gemOverlayGemId, _inventory);
             ApplyGemResult(r);
             return r.Success;
         }
@@ -375,7 +644,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool RemoveGemInOverlay()
         {
             if (!IsGemSocketOverlayOpen || _unit == null) return false;
-            var r = GemSocketRules.TryUnsocket(_unit, _gemOverlaySlot, _gemOverlaySocket, _inventory);
+            var r = GemSocketRules.TryUnsocket(_unit, _gemOverlaySlot, OverlayRealSocketIndex(), _inventory);
             ApplyGemResult(r);
             return r.Success;
         }
@@ -396,9 +665,11 @@ namespace PlanetDiscover.Presentation.UI
                 // Avança para o próximo encaixe livre depois de engastar
                 if (r.Code == GemSocketResultCode.Socketed)
                 {
-                    var views = GemSocketRules.GetSocketViews(_unit, _gemOverlaySlot);
+                    var views = OverlayViews();
                     for (int i = 0; i < views.Count; i++)
-                        if (views[i].Unlocked && views[i].IsEmpty) { _gemOverlaySocket = i; break; }
+                        if (IsSocketSelectable(views[i]) && views[i].IsEmpty) { _gemOverlaySocket = i; break; }
+                    var nextGems = CollectBagGems();
+                    _gemOverlayGemId = nextGems.Count > 0 ? nextGems[0].itemId : null;
                 }
                 RefreshActiveTabContent();
             }
@@ -416,6 +687,19 @@ namespace PlanetDiscover.Presentation.UI
         {
             var list = new List<(string, ItemDefinition, int, int)>();
             if (_inventory?.Stacks == null) return list;
+            if (_gemOverlayDestiny)
+            {
+                // Encaixe do destino: só o cristal correspondente (se estiver na bolsa).
+                var dv = OverlayViews();
+                if (dv.Count > 0)
+                {
+                    var v = dv[Mathf.Clamp(_gemOverlaySocket, 0, dv.Count - 1)];
+                    int q = _inventory.GetCount(v.DestinyCrystalId);
+                    var cdef = ItemCatalog.Get(v.DestinyCrystalId);
+                    if (q > 0 && cdef != null) list.Add((v.DestinyCrystalId, cdef, q, 7));
+                }
+                return list;
+            }
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var st in _inventory.Stacks)
             {
@@ -435,9 +719,11 @@ namespace PlanetDiscover.Presentation.UI
 
             string hostId = EquipmentManager.GetEquippedItemId(_unit, _gemOverlaySlot);
             var hostDef = ItemCatalog.Get(hostId);
-            var views = GemSocketRules.GetSocketViews(_unit, _gemOverlaySlot);
+            var views = OverlayViews();
             if (views.Count > 0) _gemOverlaySocket = Mathf.Clamp(_gemOverlaySocket, 0, views.Count - 1);
             var sel = views.Count > 0 ? views[_gemOverlaySocket] : null;
+            int selRealIndex = sel != null ? sel.Index : -1;
+            bool destinyMode = _gemOverlayDestiny;
             var gems = CollectBagGems();
 
             var panel = new VisualElement { name = "gem_socket_overlay_panel" };
@@ -458,7 +744,10 @@ namespace PlanetDiscover.Presentation.UI
             header.style.justifyContent = Justify.SpaceBetween;
             header.style.alignItems = Align.Center;
             header.style.marginBottom = 8;
-            var title = new Label(GT("✦ ENGASTE DE GEMAS", "✦ GEM SOCKETING"));
+            var title = new Label(destinyMode
+                ? GT("◆ CRISTAIS DO DESTINO — ESPADA DO DESTINO", "◆ DESTINY CRYSTALS — SWORD OF DESTINY")
+                : GT("✦ ENGASTE DE GEMAS", "✦ GEM SOCKETING"));
+            title.name = "gem_overlay_title";
             title.style.fontSize = 20f;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = CosmicTheme.Gold;
@@ -501,7 +790,11 @@ namespace PlanetDiscover.Presentation.UI
             itemTxt.Add(slotLbl);
             int freeCount = 0, filledCount = 0;
             foreach (var v in views) { if (v.Unlocked && v.IsEmpty) freeCount++; if (!v.IsEmpty) filledCount++; }
-            var sockCount = new Label(GT($"Encaixes: {filledCount} ocupado(s) · {freeCount} livre(s)", $"Sockets: {filledCount} filled · {freeCount} free"));
+            int obtainedCount = 0;
+            foreach (var v in views) if (v.DestinyObtained) obtainedCount++;
+            var sockCount = new Label(destinyMode
+                ? GT($"Encaixes do destino: {filledCount}/7 engastados · {obtainedCount}/7 obtidos", $"Destiny sockets: {filledCount}/7 socketed · {obtainedCount}/7 obtained")
+                : GT($"Encaixes: {filledCount} ocupado(s) · {freeCount} livre(s)", $"Sockets: {filledCount} filled · {freeCount} free"));
             sockCount.style.fontSize = 12.5f;
             sockCount.style.color = CosmicTheme.Cyan;
             sockCount.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -518,29 +811,33 @@ namespace PlanetDiscover.Presentation.UI
             sockRow.style.justifyContent = Justify.Center;
             sockRow.style.marginTop = 12;
             sockRow.style.marginBottom = 8;
-            foreach (var v in views)
+            for (int vi = 0; vi < views.Count; vi++)
             {
+                var v = views[vi];
                 var wrap = new VisualElement();
                 wrap.style.alignItems = Align.Center;
                 wrap.style.marginLeft = 4; wrap.style.marginRight = 4; wrap.style.marginBottom = 4;
-                var pip = BuildSocketPip(v, 52f, v.Index == _gemOverlaySocket);
+                var pip = BuildSocketPip(v, destinyMode ? 46f : 52f, v.Index == selRealIndex);
                 pip.name = $"gem_overlay_socket_{v.Index}";
                 pip.style.marginRight = 0;
                 pip.tooltip = DescribeSocketView(v);
-                int idx = v.Index;
-                pip.RegisterCallback<PointerDownEvent>(evt => { if (evt.button == 0) { evt.StopPropagation(); SelectGemSocketInOverlay(idx); } });
+                int pos = vi;
+                pip.RegisterCallback<PointerDownEvent>(evt => { if (evt.button == 0) { evt.StopPropagation(); SelectGemSocketInOverlay(pos); } });
                 wrap.Add(pip);
-                var num = new Label($"{v.Index + 1}") { pickingMode = PickingMode.Ignore };
+                var num = new Label($"{v.DisplayNumber}") { pickingMode = PickingMode.Ignore };
                 num.style.fontSize = 12f;
                 num.style.unityFontStyleAndWeight = FontStyle.Bold;
-                num.style.color = v.Index == _gemOverlaySocket ? CosmicTheme.Gold : CosmicTheme.TextMuted;
+                num.style.color = v.Index == selRealIndex ? CosmicTheme.Gold : CosmicTheme.TextMuted;
                 wrap.Add(num);
                 sockRow.Add(wrap);
             }
             colItem.Add(sockRow);
 
-            var selInfo = new Label(sel == null
-                ? GT("Este item não possui encaixes.", "This item has no sockets.")
+            var selInfo = new Label(sel != null && sel.IsDestiny
+                ? DescribeDestinySelection(sel)
+                : sel == null
+                ? (destinyMode ? GT("Equipe a Espada do Destino para usar os encaixes do destino.", "Equip the Sword of Destiny to use its Destiny sockets.")
+                               : GT("Este item não possui encaixes.", "This item has no sockets."))
                 : (!sel.Unlocked
                     ? GT($"Encaixe {sel.Index + 1} desperta no Nv. {sel.UnlockLevel} (atual: Nv.{_unit.Level}).", $"Socket {sel.Index + 1} awakens at Lv. {sel.UnlockLevel} (current: Lv.{_unit.Level}).")
                     : (sel.IsEmpty
@@ -556,15 +853,20 @@ namespace PlanetDiscover.Presentation.UI
             if (sel != null && !sel.IsEmpty)
             {
                 var gd = ItemCatalog.Get(sel.GemItemId);
-                var curBonus = new Label(gd != null ? GemSocketManager.BuildGemShortBonusText(gd) : "");
+                var curBonus = new Label(sel.IsDestiny
+                    ? string.Join(" · ", DestinyCrystalGems.EffectLines(sel.GemItemId, GemUiPt))
+                    : (gd != null ? GemSocketManager.BuildGemShortBonusText(gd) : ""));
                 curBonus.style.whiteSpace = WhiteSpace.Normal;
                 curBonus.style.fontSize = 12.5f;
                 curBonus.style.color = CosmicTheme.Gold;
                 curBonus.style.unityTextAlign = TextAnchor.MiddleCenter;
                 colItem.Add(curBonus);
             }
-            var rule = new Label(GT("Remover devolve a gema intacta à bolsa. Trocar devolve a anterior. Desequipar o item devolve todas as gemas dele.",
-                                    "Removing returns the gem intact to your bag. Replacing returns the previous gem. Unequipping the item returns all its gems."));
+            var rule = new Label(destinyMode
+                ? GT("Cada encaixe do destino aceita só o seu cristal. Remover é grátis e devolve o cristal à bolsa. Cristais do Destino são únicos e não entram em encaixes comuns.",
+                     "Each Destiny socket only accepts its own crystal. Removing is free and returns the crystal to your bag. Destiny Crystals are unique and never fit normal sockets.")
+                : GT("Remover devolve a gema intacta à bolsa. Trocar devolve a anterior. Desequipar o item devolve todas as gemas dele.",
+                     "Removing returns the gem intact to your bag. Replacing returns the previous gem. Unequipping the item returns all its gems."));
             rule.style.whiteSpace = WhiteSpace.Normal;
             rule.style.fontSize = 11.5f;
             rule.style.color = CosmicTheme.TextMuted;
@@ -574,7 +876,9 @@ namespace PlanetDiscover.Presentation.UI
 
             // Coluna 2: gemas da bolsa
             var colGems = BuildGemOverlayColumn("gem_overlay_col_gems", 320f, 1.25f);
-            var gTitle = new Label(GT($"GEMAS NA BOLSA ({gems.Count})", $"GEMS IN BAG ({gems.Count})"));
+            var gTitle = new Label(destinyMode
+                ? GT($"CRISTAL PARA ESTE ENCAIXE ({gems.Count})", $"CRYSTAL FOR THIS SOCKET ({gems.Count})")
+                : GT($"GEMAS NA BOLSA ({gems.Count})", $"GEMS IN BAG ({gems.Count})"));
             gTitle.style.fontSize = 14f;
             gTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             gTitle.style.color = CosmicTheme.Cyan;
@@ -588,8 +892,11 @@ namespace PlanetDiscover.Presentation.UI
             scroll.style.maxHeight = 420;
             if (gems.Count == 0)
             {
-                var none = new Label(GT("Você não tem gemas na bolsa. Gemas caem de baús, chefes e da Forja (combinação 2→1).",
-                                        "You have no gems in your bag. Gems drop from chests, bosses and the Forge (2→1 fusion)."));
+                var none = new Label(destinyMode
+                    ? DescribeDestinyBagEmpty(sel)
+                    : GT("Você não tem gemas na bolsa. Gemas caem de baús, chefes e da Forja (combinação 2→1). Cristais do Destino vão nos encaixes do destino da Espada do Destino.",
+                         "You have no gems in your bag. Gems drop from chests, bosses and the Forge (2→1 fusion). Destiny Crystals go into the Sword of Destiny's Destiny sockets."));
+                none.name = "gem_overlay_gem_list_empty";
                 none.style.whiteSpace = WhiteSpace.Normal;
                 none.style.fontSize = 13f;
                 none.style.color = CosmicTheme.TextBody;
@@ -624,7 +931,9 @@ namespace PlanetDiscover.Presentation.UI
                 nm.style.color = GetTierHighlightColor(g.def.RarityTier);
                 nm.style.whiteSpace = WhiteSpace.Normal;
                 txt.Add(nm);
-                var bn = new Label(GemSocketManager.BuildGemShortBonusText(g.def)) { pickingMode = PickingMode.Ignore };
+                var bn = new Label(DestinyCrystalGems.IsDestinyCrystal(g.itemId)
+                    ? string.Join(" · ", DestinyCrystalGems.EffectLines(g.itemId, GemUiPt))
+                    : GemSocketManager.BuildGemShortBonusText(g.def)) { pickingMode = PickingMode.Ignore };
                 bn.style.fontSize = 12f;
                 bn.style.unityFontStyleAndWeight = FontStyle.Bold;
                 bn.style.color = CosmicTheme.TextBody;
@@ -656,20 +965,23 @@ namespace PlanetDiscover.Presentation.UI
             pTitle.style.marginBottom = 6;
             colPrev.Add(pTitle);
 
-            bool canSocket = sel != null && sel.Unlocked && !string.IsNullOrEmpty(_gemOverlayGemId)
-                             && !string.Equals(sel.GemItemId, _gemOverlayGemId, StringComparison.OrdinalIgnoreCase);
+            bool canSocket = IsSocketSelectable(sel) && !string.IsNullOrEmpty(_gemOverlayGemId)
+                             && !string.Equals(sel.GemItemId, _gemOverlayGemId, StringComparison.OrdinalIgnoreCase)
+                             && gems.Exists(g => string.Equals(g.itemId, _gemOverlayGemId, StringComparison.OrdinalIgnoreCase));
             bool canRemove = sel != null && sel.Unlocked && !sel.IsEmpty;
             if (canSocket)
             {
-                var lines = GemSocketRules.PreviewChange(_unit, _gemOverlaySlot, _gemOverlaySocket, _gemOverlayGemId);
+                var lines = GemSocketRules.PreviewChange(_unit, _gemOverlaySlot, selRealIndex, _gemOverlayGemId);
                 colPrev.Add(BuildGemPreviewTable(lines, "gem_overlay_preview_table"));
+                if (DestinyCrystalGems.IsDestinyCrystal(_gemOverlayGemId)) colPrev.Add(BuildDestinyEffectBox(_gemOverlayGemId, true));
             }
             else if (canRemove)
             {
                 var lab = new Label(GT("Se remover:", "If removed:"));
                 lab.style.fontSize = 12.5f; lab.style.color = CosmicTheme.TextMuted; lab.style.unityFontStyleAndWeight = FontStyle.Bold;
                 colPrev.Add(lab);
-                colPrev.Add(BuildGemPreviewTable(GemSocketRules.PreviewChange(_unit, _gemOverlaySlot, _gemOverlaySocket, null), "gem_overlay_preview_table"));
+                colPrev.Add(BuildGemPreviewTable(GemSocketRules.PreviewChange(_unit, _gemOverlaySlot, selRealIndex, null), "gem_overlay_preview_table"));
+                if (sel.IsDestiny) colPrev.Add(BuildDestinyEffectBox(sel.GemItemId, false));
             }
             else
             {
@@ -684,7 +996,7 @@ namespace PlanetDiscover.Presentation.UI
             actions.style.flexDirection = FlexDirection.Row;
             actions.style.flexWrap = Wrap.Wrap;
             actions.style.marginTop = 12;
-            string confirmText = sel != null && !sel.IsEmpty ? GT("CONFIRMAR TROCA [Enter]", "CONFIRM SWAP [Enter]") : GT("ENGASTAR [Enter]", "SOCKET [Enter]");
+            string confirmText = sel != null && !sel.IsEmpty && !sel.IsDestiny ? GT("CONFIRMAR TROCA [Enter]", "CONFIRM SWAP [Enter]") : GT("ENGASTAR [Enter]", "SOCKET [Enter]");
             var confirm = new Button(() => ConfirmGemSocketOverlay()) { name = "gem_overlay_confirm", text = confirmText };
             StyleGemButton(confirm, CosmicTheme.Gold, true);
             confirm.SetEnabled(canSocket);
@@ -818,6 +1130,64 @@ namespace PlanetDiscover.Presentation.UI
             else if (kb.digit3Key.wasPressedThisFrame) SelectGemSocketInOverlay(2);
             else if (kb.digit4Key.wasPressedThisFrame) SelectGemSocketInOverlay(3);
             else if (kb.digit5Key.wasPressedThisFrame) SelectGemSocketInOverlay(4);
+            else if (kb.digit6Key.wasPressedThisFrame) SelectGemSocketInOverlay(5);
+            else if (kb.digit7Key.wasPressedThisFrame) SelectGemSocketInOverlay(6);
+        }
+
+        private string DescribeDestinySelection(GemSocketView v)
+        {
+            string cn = DestinyCrystalGems.NameOf(v.DestinyCrystalId, GemUiPt);
+            if (!v.DestinyObtained)
+                return GT($"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido.", $"Destiny socket {v.DisplayNumber}/7 — {cn}: not obtained yet.");
+            if (v.IsEmpty)
+                return GT($"Encaixe do destino {v.DisplayNumber}/7 — vazio (aceita o {cn})", $"Destiny socket {v.DisplayNumber}/7 — empty (accepts the {cn})");
+            return GT($"Encaixe do destino {v.DisplayNumber}/7: {cn}", $"Destiny socket {v.DisplayNumber}/7: {cn}");
+        }
+
+        private string DescribeDestinyBagEmpty(GemSocketView v)
+        {
+            if (v == null) return GT("Equipe a Espada do Destino para engastar os Cristais do Destino.", "Equip the Sword of Destiny to socket Destiny Crystals.");
+            string cn = DestinyCrystalGems.NameOf(v.DestinyCrystalId, GemUiPt);
+            var cd = PlanetDiscover.Core.Story.DestinyCrystalCatalog.GetById(v.DestinyCrystalId);
+            string world = cd != null ? cd.WorldName : "";
+            if (!v.DestinyObtained)
+                return GT($"O {cn} ainda não foi obtido. Ele é concedido pela história (Fragmento {v.DestinyFragmentNumber}/7 — {world}).",
+                          $"The {cn} has not been obtained yet. The story grants it (Fragment {v.DestinyFragmentNumber}/7 — {world}).");
+            if (!v.IsEmpty)
+                return GT($"O {cn} já está engastado neste encaixe.", $"The {cn} is already socketed here.");
+            return GT($"O {cn} não está na bolsa (está engastado na espada de outro herói?).", $"The {cn} is not in your bag (is it socketed on another hero's sword?).");
+        }
+
+        /// <summary>Quadro com os efeitos concretos do cristal (ganho ao engastar / perda ao remover).</summary>
+        private VisualElement BuildDestinyEffectBox(string crystalId, bool gain)
+        {
+            var box = new VisualElement { name = "destiny_effect_box" };
+            box.style.backgroundColor = GemStatusSolidBg;
+            box.style.marginTop = 8;
+            box.style.paddingLeft = 8; box.style.paddingRight = 8; box.style.paddingTop = 6; box.style.paddingBottom = 6;
+            SetBorderWidth(box.style, 1f);
+            SetBorderColor(box.style, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.7f));
+            SetBorderRadius(box.style, 6f);
+            var t = new Label(gain ? GT("EFEITOS DE COMBATE DO CRISTAL", "CRYSTAL COMBAT EFFECTS") : GT("EFEITOS QUE SERÃO PERDIDOS", "EFFECTS THAT WILL BE LOST"));
+            t.style.fontSize = 12f;
+            t.style.unityFontStyleAndWeight = FontStyle.Bold;
+            t.style.color = CosmicTheme.Gold;
+            box.Add(t);
+            foreach (var line in DestinyCrystalGems.EffectLines(crystalId, GemUiPt))
+            {
+                var l = new Label((gain ? "▲ " : "▼ ") + line);
+                l.style.fontSize = 12f;
+                l.style.whiteSpace = WhiteSpace.Normal;
+                l.style.color = gain ? new Color(0.45f, 1f, 0.55f, 1f) : new Color(1f, 0.55f, 0.55f, 1f);
+                box.Add(l);
+            }
+            var lore = new Label(DestinyCrystalGems.LoreSummary(crystalId, GemUiPt));
+            lore.style.fontSize = 11f;
+            lore.style.whiteSpace = WhiteSpace.Normal;
+            lore.style.color = CosmicTheme.TextMuted;
+            lore.style.marginTop = 3;
+            box.Add(lore);
+            return box;
         }
 
         private void StepOverlayGem(int dir)

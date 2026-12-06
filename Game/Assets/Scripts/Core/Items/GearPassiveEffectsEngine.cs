@@ -31,6 +31,9 @@ namespace PlanetDiscover.Core.Items
         public float MpCostDiscountPercent;
         public float DoubleActionEchoChance;
         public float KnockbackBonusMeters;
+        public float FireDamageBonusPercent;    // Cristal da Chama Solar
+        public float CooldownReductionPercent;  // Cristal do Passado
+        public float HealingBonusPercent;       // Cristal da Vida
         public bool StartsWithShield;
         public bool StartsWithProtect;
         public bool StartsWithShell;
@@ -48,12 +51,15 @@ namespace PlanetDiscover.Core.Items
         {
             if (unit == null) return new GearPassiveSummary();
             float hpPct = unit.MaxHp > 0 ? (float)unit.CurrentHp / unit.MaxHp : 1f;
-            return Evaluate(
+            var s = Evaluate(
                 unit.EquippedArmorId,
                 hpPct,
                 unit.EquippedAttackSpeedBonusPercent,
                 unit.EquippedAllElementalResistBonusPercent,
                 unit.EquippedDebuffResistPercent);
+            // Cristais do Destino engastados na Espada do Destino (modificadores concretos de combate)
+            DestinyCrystalGems.ApplyTo(s, DestinyCrystalGems.EvaluateActive(unit));
+            return s;
         }
 
         /// <summary>

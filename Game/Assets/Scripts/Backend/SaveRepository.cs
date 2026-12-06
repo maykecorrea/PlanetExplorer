@@ -368,8 +368,12 @@ namespace PlanetDiscover.Backend
             session.RestorePlanetConquestState(snap.PlanetConquest);
             session.RestoreReserveSquad(snap.ReserveSquad);
             // Engaste de Gemas: vincula saves antigos ao item equipado e devolve gemas órfãs/adulteradas à bolsa.
-            GemSocketRules.SanitizeParty(session.PlayerSquad, session.Inventory);
-            GemSocketRules.SanitizeParty(session.ReserveSquad, session.Inventory);
+            // (uma chamada só com ativo + reserva: a unicidade dos Cristais do Destino vale para o grupo inteiro)
+            var gemUnits = new System.Collections.Generic.List<PlanetDiscover.Core.Combat.CombatUnitState>(session.PlayerSquad);
+            gemUnits.AddRange(session.ReserveSquad);
+            GemSocketRules.SanitizeParty(gemUnits, session.Inventory);
+            session.SyncDestinyCrystalGems(); // fragmentos já coletados → Cristais do Destino na bolsa (migração de saves antigos)
+            session.RestoreLostHistoricalItems(); // itens históricos vendidos por versões antigas voltam à bolsa
             if (!string.IsNullOrWhiteSpace(snap.LocationLabel))
                 session.CurrentSaveLocationLabel = snap.LocationLabel;
             session.HeroMapTile = snap.HeroMapTile;

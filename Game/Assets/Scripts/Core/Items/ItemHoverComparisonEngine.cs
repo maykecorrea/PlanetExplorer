@@ -81,7 +81,7 @@ namespace PlanetDiscover.Core.Items
                     : GetCategoryDisplayNamePtBr(candidate.Category),
                 IsEquippable = candidate.EquipSlot != EquipmentSlot.None && candidate.EquipSlot != EquipmentSlot.Backpack,
                 TotalWeightKg = Math.Max(0f, candidate.Weight) * qty,
-                SellPriceSovereigns = Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f))
+                SellPriceSovereigns = candidate.CanSell ? Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f)) : 0
             };
 
             // Nota de efeito / passiva

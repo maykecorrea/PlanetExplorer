@@ -1112,6 +1112,7 @@ namespace PlanetDiscover.Presentation.UI
             var box = CreateReadableDarkBox("equip_gems_box");
             BuildGemSocketHostsSection(box); // engaste por item equipado (GemSockets.cs)
             int beforeBag = box.childCount;
+            BuildDestinyCrystalBagSection(box); // Cristais do Destino na bolsa (GemSockets.cs)
             BuildGemInventoryAndFusionSection(box);
             // Sem gemas na bolsa a seção da bolsa não desenha nada: antes o painel ficava em branco sob o título "11 ESPAÇOS",
             // parecendo que os espaços tinham sumido ao voltar da aba de gemas. Mostra sempre um estado vazio explicativo
@@ -1137,7 +1138,8 @@ namespace PlanetDiscover.Presentation.UI
             glyph.style.marginBottom = 6;
             wrap.Add(glyph);
 
-            var title = new Label(GT("Nenhuma gema na bolsa", "No gems in your bag"));
+            var title = new Label(GT("Nenhuma gema ou Cristal do Destino na bolsa", "No gems or Destiny Crystals in your bag"));
+            title.name = "equip_gems_empty_title";
             title.style.fontSize = 16;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = CosmicTheme.TextTitle;
@@ -1145,7 +1147,9 @@ namespace PlanetDiscover.Presentation.UI
             title.style.marginBottom = 8;
             wrap.Add(title);
 
-            var body = new Label(GT("Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos.", "Gems and runes drop from monsters, chests and quests. Combine 2 identical gems 2→1 here and set them into your equipment sockets."));
+            var body = new Label(GT("Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos.\n◆ Os 7 Cristais do Destino são concedidos pela história e vão nos 7 encaixes do destino da Espada do Destino.",
+                                    "Gems and runes drop from monsters, chests and quests. Combine 2 identical gems 2→1 here and set them into your equipment sockets.\n◆ The 7 Destiny Crystals are granted by the story and go into the Sword of Destiny's 7 Destiny sockets."));
+            body.name = "equip_gems_empty_body";
             body.style.fontSize = 12.5f;
             body.style.whiteSpace = WhiteSpace.Normal;
             body.style.unityTextAlign = TextAnchor.MiddleCenter;

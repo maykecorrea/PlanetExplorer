@@ -168,12 +168,13 @@ namespace PlanetDiscover.Core.Story
         public static int ComputeSellValue(string itemId)
         {
             var def = ItemCatalog.Get(itemId);
-            return def != null ? ComputeSellValue(def.BasePrice) : 0;
+            return def != null && def.CanSell ? ComputeSellValue(def.BasePrice) : 0;
         }
 
         public void AddStockEntry(string itemId, int maxStock = -1)
         {
             var def = ItemCatalog.Get(itemId);
+            if (def != null && !HistoricalItemRules.CanListInShop(def)) return; // históricos/Pets nunca entram no estoque
             int basePrice = def != null ? Math.Max(1, def.BasePrice) : 40;
             string name = def != null ? def.Name : itemId;
             Stock.Add(new MerchantStockEntry
@@ -218,6 +219,12 @@ namespace PlanetDiscover.Core.Story
         public bool TryBuyItem(InventorySystem inventory, string itemId, int quantity, out int totalCostGold, out string message)
         {
             totalCostGold = 0;
+            var protDef = ItemCatalog.Get(itemId);
+            if (protDef != null && !HistoricalItemRules.CanListInShop(protDef))
+            {
+                message = HistoricalItemRules.IsPet(protDef) ? $"{protDef.Name} é um Pet companheiro e não está à venda." : $"{protDef.Name} é um item histórico e não está à venda.";
+                return false;
+            }
             if (inventory == null)
             {
                 message = "Inventário inválido.";
@@ -285,6 +292,11 @@ namespace PlanetDiscover.Core.Story
             if (def == null)
             {
                 message = "Item desconhecido.";
+                return false;
+            }
+            if (!def.CanSell)
+            {
+                message = HistoricalItemRules.SellRefusal(def, true);
                 return false;
             }
 

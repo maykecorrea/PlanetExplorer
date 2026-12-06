@@ -21,7 +21,12 @@ namespace PlanetDiscover.Core.Items
         GemNotOwned = 18,
         SameGemAlreadySocketed = 19,
         SocketAlreadyEmpty = 20,
-        BagFull = 21
+        BagFull = 21,
+        // Cristais do Destino (encaixes dedicados da Espada do Destino, índices 100..106)
+        DestinySocketRequiresSword = 30,
+        DestinySocketOnlyForCrystal = 31,
+        WrongDestinyCrystal = 32,
+        CrystalNeedsDestinySocket = 33
     }
 
     public struct GemSocketResult
@@ -35,6 +40,8 @@ namespace PlanetDiscover.Core.Items
         public int RequiredLevel;
         public int HeroLevel;
         public int UnlockedSockets;
+        /// <summary>Cristal exigido pelo encaixe do destino (preenchido em WrongDestinyCrystal).</summary>
+        public string RequiredGemItemId;
 
         public bool Success => Code == GemSocketResultCode.Socketed
                                || Code == GemSocketResultCode.Replaced
@@ -49,6 +56,15 @@ namespace PlanetDiscover.Core.Items
         public int UnlockLevel;   // > 0 somente para encaixes bloqueados de Arma Única
         public string GemItemId;  // null = vazio
         public bool IsEmpty => string.IsNullOrEmpty(GemItemId);
+        /// <summary>Encaixe do destino da Espada do Destino (aceita só o seu cristal).</summary>
+        public bool IsDestiny;
+        /// <summary>Cristal que este encaixe do destino aceita (id do item).</summary>
+        public string DestinyCrystalId;
+        public int DestinyFragmentNumber;
+        /// <summary>Encaixe do destino: o jogador já obteve o cristal (bolsa ou engastado). Falso = silhueta bloqueada.</summary>
+        public bool DestinyObtained;
+        /// <summary>Número exibido ao jogador (1..N para encaixes comuns, 1..7 para os do destino).</summary>
+        public int DisplayNumber => IsDestiny ? Index - DestinyCrystalGems.DestinySocketBase + 1 : Index + 1;
     }
 
     /// <summary>Linha de prévia de atributo (atual → projetado), igual ao comparador de equipamento.</summary>
@@ -130,16 +146,32 @@ namespace PlanetDiscover.Core.Items
             EquipmentSlot.Gloves, EquipmentSlot.HiddenWeapon, EquipmentSlot.Pet
         };
 
+        /// <summary>Gema comum (gem_*) ou Cristal do Destino — tudo que pode ocupar um encaixe.</summary>
+        public static bool IsSocketableId(string itemId) => GemSocketManager.IsGem(itemId) || DestinyCrystalGems.IsDestinyCrystal(itemId);
+
         public static bool IsEntryActive(CombatUnitState unit, EquippedGemSocketEntry entry)
         {
             if (unit == null || entry == null || string.IsNullOrEmpty(entry.GemItemId)) return false;
-            if (!GemSocketManager.IsGem(entry.GemItemId)) return false;
+            if (!IsSocketableId(entry.GemItemId)) return false;
             string equippedId = EquipmentManager.GetEquippedItemId(unit, entry.Slot);
             if (string.IsNullOrEmpty(equippedId)) return false;
             if (!string.IsNullOrEmpty(entry.HostItemId) && !string.Equals(entry.HostItemId, equippedId, StringComparison.OrdinalIgnoreCase))
                 return false;
-            int unlocked = GemSocketManager.GetUnlockedSlotCount(unit, entry.Slot);
-            return entry.SocketIndex >= 0 && entry.SocketIndex < unlocked;
+            return IsPlacementValid(entry.Slot, equippedId, entry.SocketIndex, entry.GemItemId, GemSocketManager.GetUnlockedSlotCount(unit, entry.Slot));
+        }
+
+        /// <summary>Regra estrutural de encaixe (sem posse/bolsa): índice, tipo de gema e host compatíveis.</summary>
+        public static bool IsPlacementValid(EquipmentSlot slot, string hostItemId, int socketIndex, string gemItemId, int unlockedNormalSockets)
+        {
+            bool crystal = DestinyCrystalGems.IsDestinyCrystal(gemItemId);
+            if (DestinyCrystalGems.IsDestinySocketIndex(socketIndex))
+            {
+                if (!crystal || slot != EquipmentSlot.Weapon || !DestinyCrystalGems.IsSwordOfDestiny(hostItemId)) return false;
+                var exp = DestinyCrystalGems.ExpectedCrystalForSocket(socketIndex);
+                return exp != null && string.Equals(exp.CrystalId, gemItemId, StringComparison.OrdinalIgnoreCase);
+            }
+            if (crystal || !GemSocketManager.IsGem(gemItemId)) return false;
+            return socketIndex >= 0 && socketIndex < unlockedNormalSockets;
         }
 
         private static bool HostMatches(CombatUnitState unit, EquippedGemSocketEntry entry)
@@ -185,6 +217,35 @@ namespace PlanetDiscover.Core.Items
             return list;
         }
 
+        /// <summary>
+        /// Os 7 encaixes do destino da Espada do Destino equipada (vazio se o herói não empunha a espada).
+        /// DestinyObtained usa a posse real do cristal (bolsa + encaixes do grupo).
+        /// </summary>
+        public static List<GemSocketView> GetDestinySocketViews(CombatUnitState unit, InventorySystem inv, IEnumerable<CombatUnitState> party)
+        {
+            var list = new List<GemSocketView>(DestinyCrystalGems.SocketCount);
+            if (unit == null || !DestinyCrystalGems.IsSwordOfDestiny(EquipmentManager.GetEquippedItemId(unit, EquipmentSlot.Weapon))) return list;
+            var units = new List<CombatUnitState>();
+            if (party != null) foreach (var u in party) if (u != null && !units.Contains(u)) units.Add(u);
+            if (!units.Contains(unit)) units.Add(unit);
+            foreach (var d in DestinyCrystalGems.OrderedBySocket())
+            {
+                int idx = DestinyCrystalGems.SocketIndexFor(d);
+                list.Add(new GemSocketView
+                {
+                    Index = idx,
+                    Unlocked = true,
+                    UnlockLevel = 0,
+                    GemItemId = GetActiveGemId(unit, EquipmentSlot.Weapon, idx),
+                    IsDestiny = true,
+                    DestinyCrystalId = d.CrystalId,
+                    DestinyFragmentNumber = d.FragmentNumber,
+                    DestinyObtained = DestinyCrystalGems.IsObtained(d.CrystalId, inv, units)
+                });
+            }
+            return list;
+        }
+
         public static int CountEmptyOpenSockets(CombatUnitState unit, EquipmentSlot slot)
         {
             int n = 0;
@@ -201,13 +262,31 @@ namespace PlanetDiscover.Core.Items
             var r = new GemSocketResult { Slot = slot, SocketIndex = socketIndex, GemItemId = gemItemId, HeroLevel = unit?.Level ?? 0 };
             if (unit == null) return Fail(ref r, GemSocketResultCode.InvalidHero);
             if (inv == null) return Fail(ref r, GemSocketResultCode.NoInventory);
-            if (!GemSocketManager.IsGem(gemItemId)) return Fail(ref r, GemSocketResultCode.NotAGem);
+            bool isCrystal = DestinyCrystalGems.IsDestinyCrystal(gemItemId);
+            if (!GemSocketManager.IsGem(gemItemId) && !isCrystal) return Fail(ref r, GemSocketResultCode.NotAGem);
             if (ItemCatalog.Get(gemItemId) == null) return Fail(ref r, GemSocketResultCode.UnknownGem);
 
             string equippedId = EquipmentManager.GetEquippedItemId(unit, slot);
             r.HostItemId = equippedId;
             if (string.IsNullOrEmpty(equippedId)) return Fail(ref r, GemSocketResultCode.NoItemEquipped);
 
+            if (DestinyCrystalGems.IsDestinySocketIndex(socketIndex))
+            {
+                // Encaixe do destino: só na Espada do Destino e só o cristal correspondente.
+                r.UnlockedSockets = DestinyCrystalGems.SocketCount;
+                if (slot != EquipmentSlot.Weapon || !DestinyCrystalGems.IsSwordOfDestiny(equippedId))
+                    return Fail(ref r, GemSocketResultCode.DestinySocketRequiresSword);
+                if (!isCrystal) return Fail(ref r, GemSocketResultCode.DestinySocketOnlyForCrystal);
+                var expected = DestinyCrystalGems.ExpectedCrystalForSocket(socketIndex);
+                if (expected == null || !string.Equals(expected.CrystalId, gemItemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    r.RequiredGemItemId = expected?.CrystalId;
+                    return Fail(ref r, GemSocketResultCode.WrongDestinyCrystal);
+                }
+            }
+            else
+            {
+            if (isCrystal) return Fail(ref r, GemSocketResultCode.CrystalNeedsDestinySocket);
             int max = GemSocketManager.GetMaxPossibleSlotCount(unit, slot);
             int unlocked = GemSocketManager.GetUnlockedSlotCount(unit, slot);
             r.UnlockedSockets = unlocked;
@@ -218,12 +297,13 @@ namespace PlanetDiscover.Core.Items
                 r.RequiredLevel = GemSocketManager.GetNextUnlockLevelForUniqueWeaponSocket(socketIndex);
                 return Fail(ref r, GemSocketResultCode.SocketLocked);
             }
+            }
             if (inv.GetCount(gemItemId) <= 0) return Fail(ref r, GemSocketResultCode.GemNotOwned);
 
             if (unit.SocketedGems == null) unit.SocketedGems = new List<EquippedGemSocketEntry>();
             var existing = unit.SocketedGems.Find(e => e != null && e.Slot == slot && e.SocketIndex == socketIndex);
             string previous = existing != null && !string.IsNullOrEmpty(existing.GemItemId) ? existing.GemItemId : null;
-            bool previousIsGem = previous != null && GemSocketManager.IsGem(previous);
+            bool previousIsGem = previous != null && IsSocketableId(previous);
             if (previous != null && HostMatches(unit, existing) && string.Equals(previous, gemItemId, StringComparison.OrdinalIgnoreCase))
                 return Fail(ref r, GemSocketResultCode.SameGemAlreadySocketed);
 
@@ -264,7 +344,7 @@ namespace PlanetDiscover.Core.Items
 
             string gemId = unit.SocketedGems[idx].GemItemId;
             r.GemItemId = gemId;
-            if (GemSocketManager.IsGem(gemId) && !inv.AddItem(gemId, 1)) return Fail(ref r, GemSocketResultCode.BagFull);
+            if (IsSocketableId(gemId) && !inv.AddItem(gemId, 1)) return Fail(ref r, GemSocketResultCode.BagFull);
             unit.SocketedGems.RemoveAt(idx);
             ClampVitals(unit);
             r.Code = GemSocketResultCode.Removed;
@@ -291,7 +371,7 @@ namespace PlanetDiscover.Core.Items
             var added = new List<string>();
             foreach (var e in targets)
             {
-                if (string.IsNullOrEmpty(e.GemItemId) || !GemSocketManager.IsGem(e.GemItemId)) continue;
+                if (string.IsNullOrEmpty(e.GemItemId) || !IsSocketableId(e.GemItemId)) continue;
                 if (!inv.AddItem(e.GemItemId, 1))
                 {
                     foreach (var a in added) inv.RemoveItem(a, 1);
@@ -302,7 +382,7 @@ namespace PlanetDiscover.Core.Items
             foreach (var e in targets)
             {
                 unit.SocketedGems.Remove(e);
-                if (!string.IsNullOrEmpty(e.GemItemId) && GemSocketManager.IsGem(e.GemItemId)) returned.Add(e);
+                if (!string.IsNullOrEmpty(e.GemItemId) && IsSocketableId(e.GemItemId)) returned.Add(e);
             }
             ClampVitals(unit);
             return true;
@@ -336,7 +416,7 @@ namespace PlanetDiscover.Core.Items
                     unit.SocketedGems.RemoveAt(i--);
                     continue;
                 }
-                if (!GemSocketManager.IsGem(e.GemItemId) || ItemCatalog.Get(e.GemItemId) == null)
+                if (!IsSocketableId(e.GemItemId) || ItemCatalog.Get(e.GemItemId) == null)
                 {
                     unit.SocketedGems.RemoveAt(i--);
                     rep.DroppedInvalid++;
@@ -347,7 +427,7 @@ namespace PlanetDiscover.Core.Items
                 bool hostOk = !string.IsNullOrEmpty(equippedId)
                               && (string.IsNullOrEmpty(e.HostItemId) || string.Equals(e.HostItemId, equippedId, StringComparison.OrdinalIgnoreCase));
                 int unlocked = hostOk ? GemSocketManager.GetUnlockedSlotCount(unit, e.Slot) : 0;
-                bool indexOk = e.SocketIndex >= 0 && e.SocketIndex < unlocked;
+                bool indexOk = hostOk && IsPlacementValid(e.Slot, equippedId, e.SocketIndex, e.GemItemId, unlocked);
                 long key = ((long)e.Slot << 8) | (uint)Math.Max(0, Math.Min(255, e.SocketIndex));
                 bool structurallyOk = hostOk && indexOk;
                 bool unique = !structurallyOk || seen.Add(key);
@@ -380,13 +460,29 @@ namespace PlanetDiscover.Core.Items
         {
             var total = new GemSanitizeReport();
             if (units == null) return total;
-            foreach (var u in units)
+            var unitList = new List<CombatUnitState>();
+            foreach (var u in units) if (u != null && !unitList.Contains(u)) unitList.Add(u);
+            foreach (var u in unitList)
             {
                 var r = SanitizeUnit(u, inv);
                 total.Adopted += r.Adopted;
                 total.Returned += r.Returned;
                 total.DroppedInvalid += r.DroppedInvalid;
                 total.KeptPending += r.KeptPending;
+            }
+            // Cristais do Destino são únicos: cópias engastadas em mais de um herói (save adulterado) são descartadas.
+            var crystalSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var u in unitList)
+            {
+                if (u.SocketedGems == null) continue;
+                for (int i = 0; i < u.SocketedGems.Count; i++)
+                {
+                    var e = u.SocketedGems[i];
+                    if (e == null || !DestinyCrystalGems.IsDestinyCrystal(e.GemItemId)) continue;
+                    if (crystalSeen.Add(e.GemItemId)) continue;
+                    u.SocketedGems.RemoveAt(i--);
+                    total.DroppedInvalid++;
+                }
             }
             return total;
         }
@@ -486,7 +582,7 @@ namespace PlanetDiscover.Core.Items
             {
                 foreach (var st in inv.Stacks)
                 {
-                    if (st == null || st.Quantity <= 0 || !GemSocketManager.IsGem(st.ItemId)) continue;
+                    if (st == null || st.Quantity <= 0 || !IsSocketableId(st.ItemId)) continue;
                     bag.TryGetValue(st.ItemId, out int q);
                     bag[st.ItemId] = q + st.Quantity;
                 }
@@ -518,7 +614,7 @@ namespace PlanetDiscover.Core.Items
                                     host = string.IsNullOrEmpty(e.HostItemId) ? EquipmentManager.GetEquippedItemId(u, e.Slot) : e.HostItemId
                                 });
                             }
-                            else if (GemSocketManager.IsGem(e.GemItemId))
+                            else if (IsSocketableId(e.GemItemId))
                             {
                                 // gema órfã aguardando espaço na bolsa: conta como posse, não como engaste
                                 bag.TryGetValue(e.GemItemId, out int q);
@@ -542,9 +638,31 @@ namespace PlanetDiscover.Core.Items
             string gem = GemName(r.GemItemId, pt);
             string prev = GemName(r.PreviousGemItemId, pt);
             string host = ItemCatalog.Get(r.HostItemId)?.Name ?? r.HostItemId ?? "";
-            int n = r.SocketIndex + 1;
+            if (!pt && !string.IsNullOrEmpty(host)) host = EnglishTextCatalog.Translate(host);
+            bool destiny = DestinyCrystalGems.IsDestinySocketIndex(r.SocketIndex);
+            int n = destiny ? r.SocketIndex - DestinyCrystalGems.DestinySocketBase + 1 : r.SocketIndex + 1;
+            if (destiny)
+            {
+                switch (r.Code)
+                {
+                    case GemSocketResultCode.Socketed: return pt ? $"✦ {gem} engastado no encaixe do destino {n}/7 da {host}." : $"✦ {gem} socketed into Destiny socket {n}/7 of the {host}.";
+                    case GemSocketResultCode.Replaced: return pt ? $"✦ {gem} engastado no encaixe do destino {n}/7. {prev} voltou para a bolsa." : $"✦ {gem} socketed into Destiny socket {n}/7. {prev} returned to your bag.";
+                    case GemSocketResultCode.Removed: return pt ? $"{gem} removido do encaixe do destino {n}/7 e devolvido à bolsa." : $"{gem} removed from Destiny socket {n}/7 and returned to your bag.";
+                    case GemSocketResultCode.SocketAlreadyEmpty: return pt ? $"O encaixe do destino {n}/7 já está vazio." : $"Destiny socket {n}/7 is already empty.";
+                    case GemSocketResultCode.SameGemAlreadySocketed: return pt ? $"{gem} já está neste encaixe do destino." : $"{gem} is already in this Destiny socket.";
+                    case GemSocketResultCode.GemNotOwned: return pt ? $"Você ainda não possui o {gem}." : $"You don't have the {gem} yet.";
+                }
+            }
             switch (r.Code)
             {
+                case GemSocketResultCode.DestinySocketRequiresSword:
+                    return pt ? "Os encaixes do destino existem só na Espada do Destino equipada." : "Destiny sockets only exist on the equipped Sword of Destiny.";
+                case GemSocketResultCode.DestinySocketOnlyForCrystal:
+                    return pt ? $"O encaixe do destino {n}/7 aceita apenas o seu Cristal do Destino, não {gem}." : $"Destiny socket {n}/7 only accepts its own Destiny Crystal, not {gem}.";
+                case GemSocketResultCode.WrongDestinyCrystal:
+                    return pt ? $"O encaixe do destino {n}/7 aceita apenas o {GemName(r.RequiredGemItemId, true)}." : $"Destiny socket {n}/7 only accepts the {GemName(r.RequiredGemItemId, false)}.";
+                case GemSocketResultCode.CrystalNeedsDestinySocket:
+                    return pt ? $"{gem} é um Cristal do Destino: engaste-o nos encaixes do destino da Espada do Destino." : $"{gem} is a Destiny Crystal: socket it into the Destiny sockets of the Sword of Destiny.";
                 case GemSocketResultCode.Socketed: return pt ? $"✦ {gem} engastada em {host} (encaixe {n})." : $"✦ {gem} socketed into {host} (socket {n}).";
                 case GemSocketResultCode.Replaced: return pt ? $"✦ {gem} substituiu {prev} no encaixe {n}. {prev} voltou para a bolsa." : $"✦ {gem} replaced {prev} in socket {n}. {prev} returned to your bag.";
                 case GemSocketResultCode.Removed: return pt ? $"{gem} removida do encaixe {n} e devolvida à bolsa." : $"{gem} removed from socket {n} and returned to your bag.";
@@ -570,6 +688,7 @@ namespace PlanetDiscover.Core.Items
         public static string GemName(string gemId, bool portuguese)
         {
             if (string.IsNullOrEmpty(gemId)) return "";
+            if (DestinyCrystalGems.IsDestinyCrystal(gemId)) return DestinyCrystalGems.NameOf(gemId, portuguese);
             if (!GemSocketManager.TryParseGemId(gemId, out var fam, out int tier))
                 return ItemCatalog.Get(gemId)?.Name ?? gemId;
             if (portuguese) return ItemCatalog.Get(gemId)?.Name ?? gemId;

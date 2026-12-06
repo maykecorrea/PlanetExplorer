@@ -51,6 +51,9 @@ namespace PlanetDiscover.Presentation
         private ParticleSystem _bladeParticles;
 
         private Color _baseAuraColor = new Color(0.32f, 0.86f, 1.00f, 0.88f);
+        private Color _weaponAuraColor = new Color(0.32f, 0.86f, 1.00f, 0.88f);
+        private int _destinyCount;
+        private Color _destinyTint = Color.white;
         private Color _combatAccentColor = new Color(1.00f, 0.72f, 0.22f, 0.94f);
         private Vector3 _baseSheathScale = new Vector3(0.16f, 0.60f, 0.16f);
         private int _enhanceLevel;
@@ -77,6 +80,32 @@ namespace PlanetDiscover.Presentation
         public bool IsPermanentHiltRingVisible => _combatRingObj != null && _combatRingObj.activeSelf && _profile.HasPermanentHiltRing;
         public bool IsCombatFlareActive => _combatFlareTimer > 0f;
         public Color ActiveAuraColor => _baseAuraColor;
+        /// <summary>Quantos Cristais do Destino ressoam nesta lâmina (0..7).</summary>
+        public int DestinyResonanceCount => _destinyCount;
+
+        /// <summary>
+        /// Cristais do Destino engastados na Espada do Destino: tingem a aura com a cor média dos cristais ativos e
+        /// acendem o brilho mesmo sem encantamento (1 cristal ≈ +2 … 7 cristais ≈ +8 Transcendental).
+        /// </summary>
+        public void ApplyDestinyResonance(Color tint, int activeCount)
+        {
+            _destinyCount = Mathf.Clamp(activeCount, 0, 7);
+            _destinyTint = tint;
+            _baseAuraColor = ResolveDestinyAuraColor(_weaponAuraColor, _destinyTint, _destinyCount);
+            SetEnhanceLevel(_enhanceLevel);
+        }
+
+        public static Color ResolveDestinyAuraColor(Color weaponColor, Color crystalTint, int activeCount)
+        {
+            if (activeCount <= 0) return weaponColor;
+            float w = Mathf.Clamp01(0.35f + 0.08f * activeCount);
+            var c = Color.Lerp(weaponColor, new Color(crystalTint.r, crystalTint.g, crystalTint.b, weaponColor.a), w);
+            c.a = Mathf.Max(weaponColor.a, 0.88f);
+            return c;
+        }
+
+        public static int ResolveGlowLevel(int enhanceLevel, int destinyCount)
+            => Mathf.Clamp(Mathf.Max(enhanceLevel, destinyCount > 0 ? 1 + Mathf.Clamp(destinyCount, 0, 7) : 0), 0, 11);
 
         /// <summary>
         /// Tabela oficial progressiva de brilho da lâmina por nível de encantamento (+0 → +11).
@@ -169,6 +198,8 @@ namespace PlanetDiscover.Presentation
         {
             if (weaponRoot == null) return;
             _baseAuraColor = ResolveWeaponAuraColor(weaponResourcePath);
+            _weaponAuraColor = _baseAuraColor;
+            _destinyCount = 0;
             _combatAccentColor = ResolveWeaponCombatRingColor(weaponResourcePath);
 
             Vector3 bladeBase = new Vector3(0f, 0.16f, 0f);
@@ -291,7 +322,7 @@ namespace PlanetDiscover.Presentation
         public void SetEnhanceLevel(int enhanceLevel)
         {
             _enhanceLevel = Mathf.Clamp(enhanceLevel, 0, 11);
-            _profile = EvaluateEnchantGlowProfile(_enhanceLevel);
+            _profile = EvaluateEnchantGlowProfile(ResolveGlowLevel(_enhanceLevel, _destinyCount));
 
             if (_sheathObj != null)
             {

@@ -227,7 +227,7 @@ namespace PlanetDiscover.Core.Cosmos
         public int GetSellPrice(string itemId, ItemQuality quality, PlanetNode planet)
         {
             var def = ItemCatalog.Get(itemId);
-            if (def == null || planet == null) return 0;
+            if (def == null || planet == null || !def.CanSell) return 0;
 
             bool highDemand = planet.HighDemandItemIds.Contains(itemId);
             bool surplus = planet.SurplusItemIds.Contains(itemId);
@@ -262,6 +262,11 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Item ou planeta inválido.";
                 return false;
             }
+            if (!HistoricalItemRules.CanListInShop(ItemCatalog.Get(itemId)))
+            {
+                reason = "Itens históricos e Pets não estão à venda.";
+                return false;
+            }
             if (GetDiplomaticTier(planet.ControllingFaction) == DiplomaticTier.Hostile)
             {
                 reason = $"{GetFactionDisplayName(planet.ControllingFaction)} está Hostil e recusa comércio até melhorar a diplomacia.";
@@ -293,6 +298,11 @@ namespace PlanetDiscover.Core.Cosmos
             if (quantity <= 0 || planet == null || ItemCatalog.Get(itemId) == null)
             {
                 reason = "Item ou planeta inválido.";
+                return false;
+            }
+            if (!ItemCatalog.Get(itemId).CanSell)
+            {
+                reason = HistoricalItemRules.SellRefusal(ItemCatalog.Get(itemId), true);
                 return false;
             }
             if (inv.GetCount(itemId, quality) < quantity)

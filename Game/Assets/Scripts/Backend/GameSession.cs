@@ -3776,6 +3776,10 @@ namespace PlanetDiscover.Backend
                     !MainStory.CollectedSwordFragmentNames.Contains(ch.SwordFragmentName))
                     MainStory.CollectedSwordFragmentNames.Add(ch.SwordFragmentName);
                 unlockExtra += $" [ESPADA DO DESTINO: {MainStory.SwordFragmentsCollected}/{MainStoryChroniclesCatalog.TotalSwordFragments} — {ch.SwordFragmentName}]";
+                // O fragmento vira o item-gema Cristal do Destino na bolsa (único; engasta nos encaixes do destino da espada)
+                var crystalSync = SyncDestinyCrystalGems();
+                if (crystalSync.Granted.Count > 0)
+                    unlockExtra += $" [CRISTAL DO DESTINO NA BOLSA: {string.Join(", ", crystalSync.Granted.ConvertAll(id => DestinyCrystalGems.NameOf(id, true)))}]";
             }
 
             // 5. Espelho da Consciência (Grava a Lição Filosófica no Códice da Borboleta)
@@ -4897,6 +4901,35 @@ namespace PlanetDiscover.Backend
             return ActionResult.Fail("Não foi possível ativar o selo dos pilares.");
         }
 
+        /// <summary>
+        /// Cristais do Destino como gemas: garante na bolsa todo cristal que a história já concedeu (idempotente, saves antigos
+        /// migram no load) e aplica a unicidade (no máximo 1 cópia somando bolsa + encaixes de todos os heróis).
+        /// </summary>
+        public DestinyCrystalGems.StorySyncReport SyncDestinyCrystalGems()
+        {
+            var units = new List<CombatUnitState>();
+            if (PlayerSquad != null) units.AddRange(PlayerSquad);
+            if (ReserveSquad != null) units.AddRange(ReserveSquad);
+            return DestinyCrystalGems.SyncWithStory(MainStory, Inventory, units);
+        }
+
+        /// <summary>
+        /// Itens históricos perdidos por versões antigas (antes da camada HISTÓRICO / ÚNICO dava para vender o Cristal da
+        /// Gênese Viva por 1 Soberano): se a história comprova a posse (skill Raízes da Gênese aprendida) e o item sumiu,
+        /// ele volta para a bolsa. Idempotente. Retorna quantos itens foram restaurados.
+        /// </summary>
+        public int RestoreLostHistoricalItems()
+        {
+            if (Inventory == null) return 0;
+            int restored = 0;
+            bool genesis = false;
+            if (PlayerSquad != null) foreach (var u in PlayerSquad) genesis |= GenesisRootsSkill.IsUnlocked(u);
+            if (ReserveSquad != null) foreach (var u in ReserveSquad) genesis |= GenesisRootsSkill.IsUnlocked(u);
+            if (genesis && Inventory.GetCount(GenesisRootsSkill.RelicItemId) <= 0 && Inventory.AddItem(GenesisRootsSkill.RelicItemId, 1))
+                restored++;
+            return restored;
+        }
+
         public ActionResult CollectChapter01Fragment1()
         {
             if (!IsInChapter01KharDun || !Chapter01.CollectFragment1Crystal())
@@ -4910,6 +4943,7 @@ namespace PlanetDiscover.Backend
                     MainStory.CollectedSwordFragmentNames.Add("Fragmento 1/7 — Cristal da Matéria");
                     MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 1);
                 }
+                SyncDestinyCrystalGems(); // Cristal da Matéria cai na bolsa como gema do destino
             }
             Inventory.Gold += 320;
             CrystalDust += 70;
