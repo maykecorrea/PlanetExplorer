@@ -24,6 +24,7 @@ namespace PlanetDiscover.EditorTools
             "Models/Monsters/monster_slag_hound", "Models/Monsters/monster_venom_stalker", "Models/Monsters/monster_abyssal_eye",
         };
         private const int Fps = 60, Sheet = 8;
+        private static readonly float[] SheetFactors = { 0f, 0.25f, 0.5f, 0.75f, 1f, 1.5f };
         private static string Root => Environment.GetEnvironmentVariable("PD_LOCO_OUT") ?? "/var/tmp/locomotion_caps";
         private static Camera _cam; private static RenderTexture _rt;
 
@@ -57,7 +58,7 @@ namespace PlanetDiscover.EditorTools
             }
             _cam = new GameObject("Cam").AddComponent<Camera>();
             _cam.clearFlags = CameraClearFlags.SolidColor; _cam.backgroundColor = new Color(0.08f, 0.08f, 0.1f); _cam.fieldOfView = 35f;
-            _rt = new RenderTexture(320, 320, 24); _cam.targetTexture = _rt;
+            _rt = new RenderTexture(480, 360, 24); _cam.targetTexture = _rt;
         }
 
         private static void One(string resPath, StringBuilder sb)
@@ -149,23 +150,26 @@ namespace PlanetDiscover.EditorTools
                 }
                 sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0},{1},{2:F3},{3:F3},{4},{5},{6:F3},{7:F3},{8:F3},{9:F3},{10:F4},{12:F3},{13:F0},{14:F3},{11}",
                     resPath, clip.name, h, clip.length, legs.Count, vels.Count, game, Slip(game), best, bestSlip, best / h, curve.ToString().Trim(), b2v, b2a > 180 ? b2a - 360 : b2a, b2s));
-                // contact sheets: atual e melhor
-                foreach (var (tag, v) in new[] { ("game", game), ("best", best) })
+                // contact sheets (round 4): uma fileira por fator da velocidade atual do jogo; 8 quadros de UMA volta do clip
+                // com a câmera parada no meio do trajeto — sobrepostos (onion skin) no script, pé plantado fica nítido e
+                // pé deslizando borra
+                foreach (float fac in SheetFactors)
                 {
+                    float v = game * fac;
+                    Vector3 mid = fwd * (v * clip.length * 0.5f);
                     for (int f = 0; f < Sheet; f++)
                     {
                         float t = clip.length * f / Sheet;
                         go.transform.position = fwd * (v * t);
                         clip.SampleAnimation(go, t);
-                        Vector3 c = go.transform.position + Vector3.up * h * 0.45f;
-                        _cam.transform.position = new Vector3(h * 3.0f, h * 1.6f, 0f) + Vector3.up * h * 0.45f + fwd * (v * clip.length * 0.5f);
-                        _cam.transform.LookAt(new Vector3(0f, h * 0.45f, 0f) + fwd * (v * clip.length * 0.5f));
+                        _cam.transform.position = mid + new Vector3(h * 2.4f, h * 0.55f, 0f);
+                        _cam.transform.LookAt(mid + Vector3.up * h * 0.3f);
                         _cam.Render();
                         RenderTexture.active = _rt;
                         var tex = new Texture2D(_rt.width, _rt.height, TextureFormat.RGB24, false);
                         tex.ReadPixels(new Rect(0, 0, _rt.width, _rt.height), 0, 0); tex.Apply(); RenderTexture.active = null;
                         string dir = Path.Combine(Root, "slide_sheets"); Directory.CreateDirectory(dir);
-                        File.WriteAllBytes(Path.Combine(dir, $"{name}_{tag}_f{f:00}.png"), tex.EncodeToPNG());
+                        File.WriteAllBytes(Path.Combine(dir, string.Format(CultureInfo.InvariantCulture, "{0}_x{1:F2}_f{2:00}.png", name, fac, f)), tex.EncodeToPNG());
                         UnityEngine.Object.DestroyImmediate(tex);
                     }
                 }
