@@ -20,6 +20,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Image _hp, _ghost, _special, _vignette, _hourglass, _subBg, _faceL, _faceC, _faceR, _warn;
         private Text _title, _sub;
         private float _subT, _warnT;
+        private Color _hourglassTint;
         private static Sprite _white, _disc, _ring, _diamond, _halfMoon;
         public string LastSubtitle { get; private set; }
         public bool WarningVisible => _warnT > 0f;
@@ -79,39 +80,62 @@ namespace PlanetDiscover.Presentation.VaelMora
             // vinheta da Dilatação (atrás de tudo)
             _vignette = Img("DilationVignette", transform, MakeSprite(128, (u, v) => Mathf.SmoothStep(0.55f, 1.25f, Mathf.Sqrt(u * u + v * v))), new Color(0.45f, 0.35f, 1f, 0f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             // título
-            _title = Txt("Title", transform, title, 30, Gold, TextAnchor.MiddleCenter, new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -62), new Vector2(0, -22));
+            _title = Txt("Title", transform, title, 30, Gold, TextAnchor.MiddleCenter, new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -60), new Vector2(0, -26));
             _title.text = Spaced("VAEL — O MESTRE DO TEMPO");
             var sh = _title.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(1f, 0.55f, 0.1f, 0.45f); sh.effectDistance = new Vector2(0, 0);
             var ol = _title.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.6f, 0.15f, 0.35f); ol.effectDistance = new Vector2(1.2f, 1.2f);
             // barra de HP
-            var frame = Img("HpFrame", transform, _white, Bronze, new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(-3, -92), new Vector2(3, -66));
-            Img("HpBack", frame.transform, _white, new Color(0.05f, 0.03f, 0.04f, 0.92f), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
+            // HpFrame = janela da barra (55% da largura); a moldura de bronze do Mayke fica por cima, em 9-slice a 1/3 da escala.
+            var frame = Img("HpFrame", transform, _white, new Color(0, 0, 0, 0), new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -92), new Vector2(0, -66));
+            Img("HpBack", frame.transform, _white, new Color(0.05f, 0.03f, 0.04f, 0.92f), Vector2.zero, Vector2.one, new Vector2(0, 0), new Vector2(0, 0));
             _ghost = Img("HpGhost", frame.transform, _white, new Color(1f, 0.93f, 0.75f, 0.85f), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
             _ghost.type = Image.Type.Filled; _ghost.fillMethod = Image.FillMethod.Horizontal; _ghost.fillAmount = 1f;
             _hp = Img("HpFill", frame.transform, GradientSprite(), Color.white, Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
             _hp.type = Image.Type.Filled; _hp.fillMethod = Image.FillMethod.Horizontal; _hp.fillAmount = 1f;
+            var frameArt = ArtSprite(FrameArt, FrameBorderPx);
+            var fa = Img("HpFrameArt", frame.transform, frameArt ?? _white, frameArt != null ? Color.white : Bronze, Vector2.zero, Vector2.one,
+                new Vector2(-FrameBorderPx.x, -FrameBorderPx.y) / FrameArtScale, new Vector2(FrameBorderPx.z, FrameBorderPx.w) / FrameArtScale);
+            if (frameArt != null) { fa.type = Image.Type.Sliced; fa.pixelsPerUnitMultiplier = FrameArtScale; fa.fillCenter = true; }
+            var diamond = ArtSprite(DiamondArt, Vector4.zero);
             foreach (var f in new[] { VaelBossFight.SpecialTrigger1, VaelBossFight.SpecialTrigger2 })
-                Img("Diamond_" + Mathf.RoundToInt(f * 100), frame.transform, _diamond, Gold, new Vector2(f, 0.5f), new Vector2(f, 0.5f), new Vector2(-9, -9), new Vector2(9, 9));
-            // pontas de ponteiro de relógio
-            Img("HandTipL", frame.transform, _diamond, Gold, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-26, -5), new Vector2(0, 5));
-            Img("HandTipR", frame.transform, _diamond, Gold, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0, -5), new Vector2(26, 5));
-            // medalhão astrolábio (esquerda da barra)
-            var med = Img("Medallion", transform, _disc, new Color(0.22f, 0.15f, 0.08f, 0.95f), new Vector2(0.5f - half, 1f), new Vector2(0.5f - half, 1f), new Vector2(-150, -128), new Vector2(-40, -18));
-            Img("MedallionRing", med.transform, _ring, Bronze, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            _special = Img("SpecialCharge", med.transform, _ring, Amber, Vector2.zero, Vector2.one, new Vector2(-6, -6), new Vector2(6, 6));
+                Img("Diamond_" + Mathf.RoundToInt(f * 100), frame.transform, diamond ?? _diamond, diamond != null ? Color.white : Gold, new Vector2(f, 1f), new Vector2(f, 1f), new Vector2(-11, -5), new Vector2(11, 25));
+            // medalhão astrolábio do Mayke (3 faces; esquerda da barra, além da ponta do ponteiro)
+            var medArt = ArtSprite(MedallionArt, Vector4.zero);
+            var med = Img("Medallion", transform, medArt ?? _disc, medArt != null ? Color.white : new Color(0.22f, 0.15f, 0.08f, 0.95f), new Vector2(0.5f - half, 1f), new Vector2(0.5f - half, 1f), new Vector2(-250, -150), new Vector2(-104, -4));
+            _special = Img("SpecialCharge", med.transform, _ring, Amber, Vector2.zero, Vector2.one, new Vector2(-10, -10), new Vector2(10, 10));
             _special.type = Image.Type.Filled; _special.fillMethod = Image.FillMethod.Radial360; _special.fillOrigin = 2; _special.fillAmount = 0f;
-            _faceL = Img("Face_Passado", med.transform, _disc, Gold * 0.35f, new Vector2(0.18f, 0.5f), new Vector2(0.18f, 0.5f), new Vector2(-15, -15), new Vector2(15, 15));
-            _faceC = Img("Face_Presente", med.transform, _disc, Amber * 0.35f, new Vector2(0.5f, 0.62f), new Vector2(0.5f, 0.62f), new Vector2(-17, -17), new Vector2(17, 17));
-            _faceR = Img("Face_Futuro", med.transform, _disc, Violet * 0.35f, new Vector2(0.82f, 0.5f), new Vector2(0.82f, 0.5f), new Vector2(-15, -15), new Vector2(15, 15));
+            // brilho sobre cada face da arte: Passado (esq., dourado), Presente (centro, âmbar), Futuro (dir., violeta)
+            _faceL = Img("Face_Passado", med.transform, _disc, Clear(Gold), new Vector2(FaceU[0], FaceV), new Vector2(FaceU[0], FaceV), new Vector2(-14, -16), new Vector2(14, 16));
+            _faceC = Img("Face_Presente", med.transform, _disc, Clear(Amber), new Vector2(FaceU[1], FaceV), new Vector2(FaceU[1], FaceV), new Vector2(-14, -16), new Vector2(14, 16));
+            _faceR = Img("Face_Futuro", med.transform, _disc, Clear(Violet), new Vector2(FaceU[2], FaceV), new Vector2(FaceU[2], FaceV), new Vector2(-14, -16), new Vector2(14, 16));
             // aviso de feixe fora da câmera (meia-lua violeta na borda)
             _warn = Img("OffscreenBeamWarning", transform, _halfMoon, new Color(Violet.r, Violet.g, Violet.b, 0f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-70, -70), new Vector2(70, 70));
             // ampulheta partida (ao lado do HP do jogador: canto inferior esquerdo)
-            _hourglass = Img("Hourglass", transform, MakeSprite(64, (u, v) => (Mathf.Abs(u) < Mathf.Abs(v) * 0.8f + 0.08f && Mathf.Abs(v) < 0.9f && Mathf.Abs(u + v * 0.3f) > 0.04f) ? 1f : 0f), new Color(Ice.r, Ice.g, Ice.b, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(330, 34), new Vector2(370, 74));
+            var hgArt = ArtSprite(HourglassArt, Vector4.zero);
+            _hourglassTint = hgArt != null ? Color.white : Ice;
+            _hourglass = Img("Hourglass", transform, hgArt ?? MakeSprite(64, (u, v) => (Mathf.Abs(u) < Mathf.Abs(v) * 0.8f + 0.08f && Mathf.Abs(v) < 0.9f && Mathf.Abs(u + v * 0.3f) > 0.04f) ? 1f : 0f), Clear(_hourglassTint), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(326, 28), new Vector2(370, 82));
+            _hourglass.preserveAspect = true;
             // legendas (terço inferior, acima da barra do jogador)
             _subBg = Img("SubtitleBg", transform, _white, new Color(0, 0, 0, 0f), new Vector2(0.25f, 0.2f), new Vector2(0.75f, 0.2f), new Vector2(0, -22), new Vector2(0, 22));
             _sub = Txt("Subtitle", _subBg.transform, body, 26, new Color(1f, 0.95f, 0.85f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(12, 0), new Vector2(-12, 0));
             SetVisible(false);
         }
+
+        public const string FrameArt = "Textures/VaelMora/UI/vael_hp_frame", DiamondArt = "Textures/VaelMora/UI/vael_hp_diamond", MedallionArt = "Textures/VaelMora/UI/vael_medallion", HourglassArt = "Textures/VaelMora/UI/vael_hourglass";
+        /// <summary>Bordas da moldura (px da arte 1544×206: esq., baixo, dir., cima); a janela interna é 1048×79. Escala 1/3 → janela de 26 px.</summary>
+        public static readonly Vector4 FrameBorderPx = new Vector4(248, 57, 248, 70);
+        public const float FrameArtScale = 3f;
+        /// <summary>Centros das 3 faces na arte do medalhão (UV).</summary>
+        public static readonly float[] FaceU = { 0.39f, 0.5f, 0.61f }; public const float FaceV = 0.505f;
+        static Color Clear(Color c) { c.a = 0f; return c; }
+
+        static Sprite ArtSprite(string path, Vector4 borderPx)
+        {
+            var t = Resources.Load<Texture2D>(path);
+            if (t == null) return null;
+            return Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, borderPx);
+        }
+        public bool UsesArt => _faceL != null && _faceL.transform.parent.GetComponent<Image>().sprite != _disc;
 
         static Sprite GradientSprite()
         {
@@ -132,17 +156,19 @@ namespace PlanetDiscover.Presentation.VaelMora
             _special.fillAmount = f.PendulumCharge / 100f;
             var face = f.PreparedFace;
             float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 6f);
-            _faceL.color = face == VaelFace.Passado ? Gold * (1.2f * pulse) : Gold * 0.35f;
-            _faceC.color = face == VaelFace.Presente ? Amber * (1.2f * pulse) : Amber * 0.35f;
-            _faceR.color = face == VaelFace.Futuro ? Violet * (1.2f * pulse) : Violet * 0.35f;
-            if (f.Current == VaelSkill.Especial) { _faceL.color = Gold * 1.3f; _faceC.color = Amber * 1.3f; _faceR.color = Violet * 1.3f; }
-            foreach (var i in new[] { _faceL, _faceC, _faceR }) { var c = i.color; c.a = 1f; i.color = c; }
+            bool esp = f.Current == VaelSkill.Especial;
+            _faceL.color = Glow(Gold, esp ? 0.8f : face == VaelFace.Passado ? 0.85f * pulse : 0f);
+            _faceC.color = Glow(Amber, esp ? 0.8f : face == VaelFace.Presente ? 0.85f * pulse : 0f);
+            _faceR.color = Glow(Violet, esp ? 0.8f : face == VaelFace.Futuro ? 0.85f * pulse : 0f);
             float va = dilation ? Mathf.Clamp01(dilationRemaining / 0.4f) * 0.55f : Mathf.MoveTowards(_vignette.color.a, 0f, dt * 2f);
             _vignette.color = new Color(0.45f, 0.35f, 1f, va);
-            _hourglass.color = new Color(Ice.r, Ice.g, Ice.b, dilation ? 1f : 0f);
+            _hourglass.color = Glow(_hourglassTint, dilation ? 1f : 0f);
             if (_subT > 0f) { _subT -= dt; float a = Mathf.Clamp01(_subT / 0.3f) * Mathf.Clamp01((VaelLines.SubtitleSeconds - _subT) / 0.15f + 0.01f); _sub.color = new Color(1f, 0.95f, 0.85f, a); _subBg.color = new Color(0, 0, 0, 0.35f * a); }
             if (_warnT > 0f) { _warnT -= dt; var c = _warn.color; c.a = Mathf.Clamp01(_warnT / 0.25f) * (0.7f + 0.3f * Mathf.Sin(Time.time * 18f)); _warn.color = c; }
         }
+
+        static Color Glow(Color c, float a) { c.a = a; return c; }
+        public float FaceGlow(VaelFace face) => face == VaelFace.Passado ? _faceL.color.a : face == VaelFace.Presente ? _faceC.color.a : _faceR.color.a;
 
         public void Subtitle(string speaker, string text)
         {

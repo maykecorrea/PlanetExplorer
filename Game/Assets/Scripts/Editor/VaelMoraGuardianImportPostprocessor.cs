@@ -15,6 +15,7 @@ namespace PlanetDiscover.Editor
     {
         public const string ModelPath = "Assets/Resources/Models/VaelMora/boss_guardiao_cristal";
         public const string TextureFolder = "Assets/Resources/Textures/VaelMora/Boss/";
+        public const string UiFolder = "Assets/Resources/Textures/VaelMora/UI/";
         private static readonly string[] Loops = { "Idle", "Walk", "Cast" };
 
         private static bool IsModel(string assetPath) => assetPath.Replace("\\", "/").StartsWith(ModelPath, StringComparison.OrdinalIgnoreCase);
@@ -59,8 +60,15 @@ namespace PlanetDiscover.Editor
         public static bool PreprocessTexture(string assetPath, AssetImporter assetImporter)
         {
             string p = assetPath.Replace("\\", "/");
-            if (!p.StartsWith(TextureFolder, StringComparison.OrdinalIgnoreCase)) return false;
             var ti = (TextureImporter)assetImporter;
+            if (p.StartsWith(UiFolder, StringComparison.OrdinalIgnoreCase))
+            {   // arte de HUD do Mayke: sem redimensionar NPOT (9-slice exato), sem mip, alpha limpo
+                ti.textureType = TextureImporterType.Default; ti.npotScale = TextureImporterNPOTScale.None; ti.mipmapEnabled = false;
+                ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.sRGBTexture = true;
+                ti.maxTextureSize = 2048; ti.textureCompression = TextureImporterCompression.Uncompressed;
+                return true;
+            }
+            if (!p.StartsWith(TextureFolder, StringComparison.OrdinalIgnoreCase)) return false;
             string l = p.ToLowerInvariant();
             ti.textureType = l.Contains("_normal") ? TextureImporterType.NormalMap : TextureImporterType.Default;
             ti.sRGBTexture = !(l.Contains("_normal") || l.Contains("_metalsmooth"));

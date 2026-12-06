@@ -58,6 +58,18 @@ namespace PlanetDiscover.Tests.VaelMora
         }
 
         [Test]
+        public void Hud_Uses_Maykes_Frame_Medallion_And_Hourglass_Art()
+        {
+            foreach (var path in new[] { VaelBossHud.FrameArt, VaelBossHud.DiamondArt, VaelBossHud.MedallionArt, VaelBossHud.HourglassArt })
+                Assert.IsNotNull(Resources.Load<Texture2D>(path), path);
+            var fr = Resources.Load<Texture2D>(VaelBossHud.FrameArt);
+            Assert.AreEqual(1544, fr.width, "moldura sem redimensionar (9-slice exato)");
+            var hud = VaelBossHud.Create(null);
+            try { Assert.IsTrue(hud.UsesArt); Assert.AreEqual(0f, hud.FaceGlow(VaelFace.Passado)); }
+            finally { Object.DestroyImmediate(hud.gameObject); }
+        }
+
+        [Test]
         public void Lines_Have_Maykes_Text_And_Every_Skill_Has_A_Line()
         {
             Assert.AreEqual("Você ainda está PRESO AO QUE já acabou...", VaelLines.Get("vael.eco", "pt"));
