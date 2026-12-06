@@ -357,8 +357,8 @@ namespace PlanetDiscover.Presentation.Dream
                 ad.renderingLayers = ActorLayerBit;
                 return l;
             }
-            _rimLight = Make("DreamHeroRim", p.Rim, p.RimIntensity, 7.5f);
-            _fillLight = Make("DreamHeroFill", p.Fill, p.FillIntensity, 9f);
+            _rimLight = Make("DreamHeroRim", p.Rim, p.RimIntensity, p.RimRange);
+            _fillLight = Make("DreamHeroFill", p.Fill, p.FillIntensity, p.FillRange);
             UpdateActorLights(true);
         }
 
@@ -441,8 +441,16 @@ namespace PlanetDiscover.Presentation.Dream
             sw.Restart();
             var spawn = World.HeroSpawn;
             float g = SampleGround(spawn + Vector3.up * 2f) ?? spawn.y;
-            var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, new Vector3(spawn.x, g, spawn.z), World.HeroSpawnYaw, _session, World.Root,
-                Tier == DreamTier.Pesadelo, true);
+            // Spawn fatiado (t562u): sob o portão do loading o herói é montado em vários frames com orçamento; no modo
+            // síncrono (capturas/EditMode) usa o caminho antigo — o resultado final é o mesmo.
+            HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig rig = null;
+            bool sliced = !DreamBudget.Synchronous && Application.isPlaying;
+            if (sliced)
+                yield return HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHeroSliced(null, new Vector3(spawn.x, g, spawn.z), World.HeroSpawnYaw, _session,
+                    r => rig = r, World.Root, Tier == DreamTier.Pesadelo, true, 4f);
+            else
+                rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, new Vector3(spawn.x, g, spawn.z), World.HeroSpawnYaw, _session, World.Root,
+                    Tier == DreamTier.Pesadelo, true);
             if (rig != null && rig.Transform != null)
             {
                 _hero = rig.Transform; _heroAnim = rig.AnimatorController; _heroFoot = rig.FootOffsetY;
@@ -458,7 +466,9 @@ namespace PlanetDiscover.Presentation.Dream
             }
             _camYaw = World.HeroSpawnYaw;
             _lastSafe = _hero.position; _prevHeroPos = _hero.position;
-            World.Log.Add($"[DreamActors] hero={sw.Elapsed.TotalMilliseconds:0.0}ms ({HeroRuntimeSpawnAndLocomotion.LastSpawnTimings})");
+            World.Log.Add(sliced
+                ? $"[DreamActors] hero(fatiado) parede={sw.Elapsed.TotalMilliseconds:0.0}ms frames={HeroRuntimeSpawnAndLocomotion.LastSpawnFrames} maior_fatia={HeroRuntimeSpawnAndLocomotion.LastSpawnMaxSliceMs:0.0}ms ({HeroRuntimeSpawnAndLocomotion.LastSpawnTimings})"
+                : $"[DreamActors] hero={sw.Elapsed.TotalMilliseconds:0.0}ms ({HeroRuntimeSpawnAndLocomotion.LastSpawnTimings})");
 
             bool partner = DreamWorldState.IsDreaming ? DreamWorldDirector.PartnerInParty : true;
             if (partner)

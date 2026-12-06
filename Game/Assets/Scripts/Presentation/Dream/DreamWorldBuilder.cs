@@ -61,11 +61,12 @@ namespace PlanetDiscover.Presentation.Dream
             DreamBudget.CurrentStep = "font.raster";
             if (_ != null)
             {
-                // rasteriza os glifos dos rótulos em lotes pequenos (cada lote cabe na fatia), não no 1º rótulo em jogo
-                const string glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÂÃÉÊÍÓÔÕÚÇabcdefghijklmnopqrstuvwxyzáâãéêíóôõúç ·-";
+                // Os glifos já foram aquecidos sob a tela de loading (LoadingWarmup.WarmDreamFont); aqui só confirma —
+                // se ainda estiverem no atlas cada pedido é ~0 ms. Lotes pequenos caso a cena tenha sido aberta direto.
+                const string glyphs = PlanetDiscover.Presentation.Loading.LoadingWarmup.LabelGlyphs;
                 for (int gi = 0; gi < glyphs.Length; gi += 4)
                 {
-                    _.RequestCharactersInTexture(glyphs.Substring(gi, Mathf.Min(4, glyphs.Length - gi)), 48);
+                    _.RequestCharactersInTexture(glyphs.Substring(gi, Mathf.Min(4, glyphs.Length - gi)), PlanetDiscover.Presentation.Loading.LoadingWarmup.LabelFontSize);
                     if (DreamBudget.Over) yield return null;
                 }
             }

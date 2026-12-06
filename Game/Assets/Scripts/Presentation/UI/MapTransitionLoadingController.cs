@@ -884,12 +884,16 @@ namespace PlanetDiscover.Presentation.UI
                     op = SceneManager.LoadSceneAsync(targetSceneName, LoadSceneMode.Single);
                     if (op != null) op.allowSceneActivation = false;
                 }
+                // Aquecimentos fatiados sob o vídeo (t562u): glifos da fonte do sonho e assets do spawn do herói.
+                // A ativação espera por eles só até um teto curto (nunca segura o jogador por causa disso).
+                var warm = Loading.LoadingWarmup.Begin(this, session);
                 if (op != null)
                 {
                     // Vídeo em loop enquanto carrega; ativa só quando pronto (≥ 90%) E após o tempo mínimo elegante.
                     // Nunca trava: se o PC demorar 8–12 s o vídeo continua rodando (unscaled) e a barra segue o progresso real.
                     float shown = 0.14f;
-                    while (!LoadingVideoRules.ReadyToActivate(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds))
+                    while (!LoadingVideoRules.ReadyToActivate(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds)
+                           || (!warm.Done && Time.realtimeSinceStartup - _backdropStartedAt < LoadingVideoRules.MinDisplaySeconds + 3f))
                     {
                         float realPct = Mathf.Clamp01(op.progress / 0.9f);
                         float target = Mathf.Max(0.14f, LoadingVideoRules.VisualProgress(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds));
