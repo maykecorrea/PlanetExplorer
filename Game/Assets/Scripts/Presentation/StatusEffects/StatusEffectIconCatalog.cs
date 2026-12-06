@@ -50,7 +50,7 @@ namespace PlanetDiscover.Presentation
             Add(StatusEffectType.Doom, StatusRimKind.Cosmic, false, "Mechanical skull doom countdown", "Caveira mecânica com contagem: Sentença (3 turnos até 0 HP).");
             Add(StatusEffectType.Petrify, StatusRimKind.Ice, false, "Petrify status effect icon", "Estátua de pedra/cristal: Cristalização.");
             Add(StatusEffectType.Stop, StatusRimKind.Ice, false, "Frozen clockwork gear", "Engrenagem de relógio congelada: Estase (congela CT/ação/movimento).");
-            Add(StatusEffectType.Stun, StatusRimKind.Lightning, false, "Electric shock burst sigil", "Explosão elétrica: Atordoamento.");
+            Add(StatusEffectType.Stun, StatusRimKind.Lightning, false, "Cosmic vortex game status icon", "Espiral dourada girando: tontura/Atordoamento (e não confunde com Haste, que é o raio).");
             Add(StatusEffectType.Sleep, StatusRimKind.Ice, false, "Crescent mask in blue spores", "Máscara lunar entre esporos azuis: Hibernação.");
             Add(StatusEffectType.Charm, StatusRimKind.Cosmic, false, "Neural charm debuff icon", "Coração/cérebro rosa enlaçado: Sedução Neural.");
             Add(StatusEffectType.Confuse, StatusRimKind.Lightning, false, "Cyber-cranial core sparking", "Núcleo craniano em curto-circuito: Confusão.");
@@ -72,8 +72,8 @@ namespace PlanetDiscover.Presentation
             Add(StatusEffectType.Shield, StatusRimKind.Physical, true, "Glowing sci-fi vocal rune", "Selo rúnico circular fechado: Escudo Protetor.");
             Add(StatusEffectType.Protect, StatusRimKind.Physical, true, "Glowing horned war-helm crest", "Elmo de guerra: Campo Físico (-33% dano físico).");
             Add(StatusEffectType.Shell, StatusRimKind.Cosmic, true, "Shattered arcane star sigil", "Estrela arcana em aro blindado: Campo Arcano (-33% dano mágico).");
-            Add(StatusEffectType.Reflect, StatusRimKind.Cosmic, true, "Cosmic vortex game status icon", "Portal/vórtice espelhado: Espelho de Fase (rebate magia).");
-            Add(StatusEffectType.Haste, StatusRimKind.Lightning, true, "Glowing quantum clock", "Relógio quântico: Aceleração.");
+            Add(StatusEffectType.Reflect, StatusRimKind.Cosmic, true, "Glowing quantum clock", "Barreira de fase (redemoinho com selo e ponteiros): Espelho de Fase. Arte parecida com Stop (gelo/relógio) por isso fica só como buff com aro magenta.");
+            Add(StatusEffectType.Haste, StatusRimKind.Lightning, true, "Electric shock burst sigil", "Raio dourado com rastros giratórios: velocidade/Aceleração (lê como \"rápido\" e não parece Stop).");
             Add(StatusEffectType.Regen, StatusRimKind.Heal, true, "Glowing crystalline heart pierced", "Coração de cristal: Nanoregeneração.");
             Add(StatusEffectType.Faith, StatusRimKind.Cosmic, true, "Glowing celestial eye", "Olho celeste: Super-Sintonia.");
             Add(StatusEffectType.Float, StatusRimKind.Ice, true, "Glowing crescent moon", "Lua com cristais flutuando: Antigravidade.");

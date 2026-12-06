@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation
     public sealed class StatusHeadIconRow : MonoBehaviour
     {
         public const int MaxIcons = 5;
-        public const float TargetPixels = 46f;
+        public const float TargetPixels = 52f;
         public const float UrgentSeconds = 3f;
         public const float PopInSeconds = 0.30f;
         public const float FadeOutSeconds = 0.28f;
@@ -228,11 +228,13 @@ namespace PlanetDiscover.Presentation
         }
 
         // ---------------------------------------------------------------- animação + posicionamento
-        private void LateUpdate()
+        private void LateUpdate() => Tick(Time.unscaledDeltaTime); // continua animando na Pausa Tática
+
+        /// <summary>Avança animação/posição por dt (LateUpdate chama com o delta real; capturas em edit mode chamam com passos fixos).</summary>
+        public void Tick(float dt)
         {
             if (_unit == null) return;
             Sync();
-            float dt = Time.unscaledDeltaTime; // continua animando na Pausa Tática
             _clock += dt;
             if (_root == null || (_icons.Count == 0 && _dying.Count == 0)) return;
 
@@ -310,7 +312,7 @@ namespace PlanetDiscover.Presentation
             ic.Renderer.SetPropertyBlock(ic.Mpb);
         }
 
-        /// <summary>Tamanho em metros do ícone: ~46 px em tela (constante), encolhendo só além de ~25 m; com limites para não sumir/estourar.</summary>
+        /// <summary>Tamanho em metros do ícone: ~52 px em tela (constante), encolhendo só além de ~25 m; com limites para não sumir/estourar.</summary>
         public static float ComputeWorldSize(Camera cam, float dist)
         {
             float screenH = Screen.height > 0 ? Screen.height : 1080f;

@@ -104,21 +104,21 @@ namespace PlanetDiscover.Tests.EditMode
             ctrl.SyncActiveStatuses();
             Assert.AreEqual(2, ctrl.ActiveHeadIconCount);
             Assert.AreEqual(1, ctrl.ActiveOverheadDebuffSigilCount, "só Poison é debuff");
-            Assert.AreEqual(StatusEffectType.Poison, ctrl.HeadRow.TypeAt(0), "debuff vem antes do buff");
-            Assert.AreEqual(StatusEffectType.Haste, ctrl.HeadRow.TypeAt(1));
-            Assert.AreEqual(1, ctrl.HeadRow.StackOf(StatusEffectType.Poison));
+            Assert.AreEqual(StatusEffectType.Poison, ctrl.HeadIconRow.TypeAt(0), "debuff vem antes do buff");
+            Assert.AreEqual(StatusEffectType.Haste, ctrl.HeadIconRow.TypeAt(1));
+            Assert.AreEqual(1, ctrl.HeadIconRow.StackOf(StatusEffectType.Poison));
 
             // stack: segunda aplicação do mesmo tipo
             unit.Statuses.Add(new ActiveStatusEffect { Type = StatusEffectType.Poison, RemainingSeconds = 6f });
             ctrl.SyncActiveStatuses();
             Assert.AreEqual(2, ctrl.ActiveHeadIconCount, "mesmo tipo não cria segundo ícone");
-            Assert.AreEqual(2, ctrl.HeadRow.StackOf(StatusEffectType.Poison));
+            Assert.AreEqual(2, ctrl.HeadIconRow.StackOf(StatusEffectType.Poison));
 
             // remove um tipo
             unit.Statuses.RemoveAll(s => s.Type == StatusEffectType.Poison);
             ctrl.SyncActiveStatuses();
             Assert.AreEqual(1, ctrl.ActiveHeadIconCount);
-            Assert.IsFalse(ctrl.HeadRow.Has(StatusEffectType.Poison));
+            Assert.IsFalse(ctrl.HeadIconRow.Has(StatusEffectType.Poison));
             Assert.AreEqual(0, ctrl.ActiveOverheadDebuffSigilCount);
 
             // expirado (<= 0 s) não conta

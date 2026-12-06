@@ -280,6 +280,42 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Avança os status: Regen/Poison/Burn a cada tick (4 s) em % do HP máx (Poison/Burn com teto por patamar); Doom ao expirar = nocaute.</summary>
         public static TickResult Tick(List<ActiveStatusEffect> list, float dt, int maxHp, StatusTargetRank rank = StatusTargetRank.Common)
+            => TickCore(list, dt, maxHp, rank, false);
+
+        /// <summary>
+        /// Herói/parceiro: Poison/Burn batem a cada <see cref="PartyDotTickSeconds"/> com <see cref="PartyPoisonMaxHpFractionPerTick"/> /
+        /// <see cref="PartyBurnMaxHpFractionPerTick"/> do HP máx (o DoT de 12,5% a cada 4 s dos inimigos mataria o herói em segundos,
+        /// já que o golpe comum do monstro dá 1 de dano). Regen e Doom seguem o tick normal de 4 s.
+        /// ATENÇÃO: aqui Damage/BurnDamage = NÚMERO DE TICKS ocorridos; converta com <see cref="PartyDotDamage"/> (aplica a resistência).
+        /// </summary>
+        public static TickResult TickParty(List<ActiveStatusEffect> list, float dt, int maxHp)
+            => TickCore(list, dt, maxHp, StatusTargetRank.Common, true);
+
+        /// <summary>Herói/parceiro: Queimadura a cada 2 s (2,5% do HP máx).</summary>
+        public const float PartyDotTickSeconds = 2f;
+        public const float PartyBurnMaxHpFractionPerTick = 0.025f;
+        public const float PartyPoisonMaxHpFractionPerTick = 0.035f;
+
+        /// <summary>Dano de um tick de DoT no herói/parceiro, já com a resistência (0–100 %) do alvo. Mínimo 1 se a resistência não for total.</summary>
+        public static int PartyDotDamage(StatusEffectType t, int maxHp, float resistPercent)
+        {
+            float frac = t == StatusEffectType.Burn ? PartyBurnMaxHpFractionPerTick : PartyPoisonMaxHpFractionPerTick;
+            float res = Math.Min(100f, Math.Max(0f, resistPercent));
+            if (res >= 100f) return 0;
+            int raw = Math.Max(1, (int)Math.Round(Math.Max(1, maxHp) * frac));
+            return Math.Max(1, (int)Math.Round(raw * (1f - res / 100f)));
+        }
+
+        /// <summary>DoT nunca derruba o herói/parceiro (mínimo 1 HP): só um golpe de monstro nocauteia. Retorna o dano realmente aplicado.</summary>
+        public static int ApplyDotKeepingOneHp(ref int hp, int damage)
+        {
+            if (damage <= 0 || hp <= 1) return 0;
+            int dealt = Math.Min(damage, hp - 1);
+            hp -= dealt;
+            return dealt;
+        }
+
+        private static TickResult TickCore(List<ActiveStatusEffect> list, float dt, int maxHp, StatusTargetRank rank, bool party)
         {
             var r = new TickResult();
             if (list == null || dt <= 0f) return r;
@@ -289,12 +325,14 @@ namespace PlanetDiscover.Presentation
                 float before = s.RemainingSeconds;
                 s.RemainingSeconds -= dt;
                 s.TickTimer += Math.Min(dt, Math.Max(0f, before));
-                while (s.TickTimer >= StatusTickSeconds - 1e-4f)
+                bool partyDot = party && (s.Type == StatusEffectType.Poison || s.Type == StatusEffectType.Burn);
+                float period = partyDot ? PartyDotTickSeconds : StatusTickSeconds;
+                while (s.TickTimer >= period - 1e-4f)
                 {
-                    s.TickTimer -= StatusTickSeconds;
+                    s.TickTimer -= period;
                     if (s.Type == StatusEffectType.Regen) r.Heal += Math.Max(1, (int)Math.Round(maxHp * RegenMaxHpFractionPerTick));
-                    else if (s.Type == StatusEffectType.Poison) r.Damage += Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Poison)));
-                    else if (s.Type == StatusEffectType.Burn) r.BurnDamage += Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Burn)));
+                    else if (s.Type == StatusEffectType.Poison) r.Damage += partyDot ? 1 : Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Poison)));
+                    else if (s.Type == StatusEffectType.Burn) r.BurnDamage += partyDot ? 1 : Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Burn)));
                 }
                 if (s.RemainingSeconds <= 0f)
                 {

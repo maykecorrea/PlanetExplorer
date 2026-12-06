@@ -11,7 +11,7 @@ Aro por elemento (paleta de dano): Fogo laranja `#FF6B35`, Gelo ciano `#52D6FF`,
 | Doom | debuff | fx_doom.png | Mechanical skull doom countdown | Cosmic | Caveira mecânica com contagem: Sentença (3 turnos até 0 HP). |
 | Petrify | debuff | fx_petrify.png | Petrify status effect icon | Ice | Estátua de pedra/cristal: Cristalização. |
 | Stop | debuff | fx_stop.png | Frozen clockwork gear | Ice | Engrenagem de relógio congelada: Estase (congela CT/ação/movimento). |
-| Stun | debuff | fx_stun.png | Electric shock burst sigil | Lightning | Explosão elétrica: Atordoamento. |
+| Stun | debuff | fx_stun.png | Cosmic vortex game status icon | Lightning | Espiral dourada girando: tontura/Atordoamento. |
 | Sleep | debuff | fx_sleep.png | Crescent mask in blue spores | Ice | Máscara lunar entre esporos azuis: Hibernação. |
 | Charm | debuff | fx_charm.png | Neural charm debuff icon | Cosmic | Coração/cérebro rosa enlaçado: Sedução Neural. |
 | Confuse | debuff | fx_confuse.png | Cyber-cranial core sparking | Lightning | Núcleo craniano em curto-circuito: Confusão. |
@@ -31,12 +31,15 @@ Aro por elemento (paleta de dano): Fogo laranja `#FF6B35`, Gelo ciano `#52D6FF`,
 | Shield | buff | fx_shield.png | Glowing sci-fi vocal rune | Physical | Selo rúnico circular fechado: Escudo Protetor. |
 | Protect | buff | fx_protect.png | Glowing horned war-helm crest | Physical | Elmo de guerra: Campo Físico (-33% dano físico). |
 | Shell | buff | fx_shell.png | Shattered arcane star sigil | Cosmic | Estrela arcana em aro blindado: Campo Arcano (-33% dano mágico). |
-| Reflect | buff | fx_reflect.png | Cosmic vortex game status icon | Cosmic | Portal/vórtice espelhado: Espelho de Fase (rebate magia). |
-| Haste | buff | fx_haste.png | Glowing quantum clock | Lightning | Relógio quântico: Aceleração. |
+| Reflect | buff | fx_reflect.png | Glowing quantum clock | Cosmic | Relógio quântico brilhante: Espelho de Fase (rebate magia). Buff pequeno com aro magenta; parece com o Stop (engrenagem), por isso Stop é debuff ciano e Reflect fica magenta. |
+| Haste | buff | fx_haste.png | Electric shock burst sigil | Lightning | Raio dourado/azul com rastros girando: velocidade/Aceleração (lê como "rápido", nada de relógio). |
 | Regen | buff | fx_regen.png | Glowing crystalline heart pierced | Heal | Coração de cristal: Nanoregeneração. |
 | Faith | buff | fx_faith.png | Glowing celestial eye | Cosmic | Olho celeste: Super-Sintonia. |
 | Float | buff | fx_float.png | Glowing crescent moon | Ice | Lua com cristais flutuando: Antigravidade. |
 | Invisible | buff | fx_invisible.png | Glowing cosmic crystal mask | Cosmic | Máscara de cristal: Camuflagem. |
+
+## Haste × Stop (decisão)
+O relógio quântico lia como "tempo parado" = Stop. Revisadas as 34 artes (29 de efeitos + as 5 `fx_spare_*`): nenhuma reserva comunica velocidade (ampulheta = tempo/Slow; as outras são trava, sapo, caveira e espada). A melhor leitura de velocidade é o **raio dourado/azul com rastros** (`Electric shock burst sigil`), que foi para o Haste. Para não confundir com Stop: Stop segue a **engrenagem de relógio congelada**, ciano (aro Gelo, debuff, vem primeiro na fileira, tamanho cheio); Haste é um raio dourado quente (aro Raio violeta, buff, 0,8x). O relógio quântico passou para **Reflect** (buff magenta), e o raio, que era do Stun, foi para o Haste; o Stun ganhou o **vórtice dourado** (tontura), que era do Reflect. Ressalva registrada: o relógio quântico e a engrenagem do Stop ainda têm "tema relógio"; cor (magenta vs ciano), moldura e posição na fileira (buffs à direita, menores) é o que os separa.
 
 ## Reservas importadas (sem status ainda)
 
@@ -47,4 +50,14 @@ Aro por elemento (paleta de dano): Fogo laranja `#FF6B35`, Gelo ciano `#52D6FF`,
 2. Só os 18 debuffs "clássicos" tinham sigilo (sem buffs, sem `Pressagio`); a arte passava por um shader aditivo de luminância (virava silhueta monocromática, sem aro/duração/stack).
 3. Os quads eram filhos do modelo (herdam escala/rotação do FBX), ancorados no 1º `Renderer` encontrado (podia ser VFX/arma) e com ZTest padrão (podiam sumir atrás do modelo/terreno).
 4. Ícones divergiam por tela: bandeja do herói usava `status_NN_*.jpg` (192 px, fundo preto), HUD do alvo `sigil_*.png`. Agora tudo vem do catálogo `fx_*`.
-5. Fora do escopo (apontado): golpes de monstro no mapa não aplicam `InflictsStatus` ao herói (só a Rajada de Magma do Lobo aplica Burn); e Burn no herói não causa dano por tick (`TickPartyStatus` só usa `Heal`). Os ícones aparecerão assim que houver status.
+5. (Era "fora do escopo", agora corrigido) Golpes de monstro no mapa não aplicavam `InflictsStatus` ao herói e Burn/Poison no herói não causavam dano por tick (`TickPartyStatus` só usava `Heal`). Ver abaixo.
+
+## Status de golpe de monstro e DoT no herói/parceiro
+**Golpe de monstro aplica status** (`WorldMonsterStatusRules`, puro/testado; chamado em `ApplyDamageToParty` quando o golpe é de um monstro comum/General, e na Rajada de Magma do Lobo):
+1. Se a espécie tem perfil em `MonsterBattleCatalog`, sorteia um `InflictsStatus` de debuff dele (duração do skill, 3–8 s).
+2. Senão: elemento forte no bestiário Fogo→Queimadura 6 s, Gelo→Lentidão 5 s, Sombra→Silêncio 4 s; nome com venom/toxic/poison/spore→Veneno 6 s; General de Terra→Lentidão 5 s (o Caranguejo de Lava comum passa a queimar; Batedor/Pedra Soldado seguem sem status).
+3. Chance por golpe: Soldado 20 %, General 30 % (Lobo: 55 % na Rajada). Controle pesado (Stun/Sleep/Stop/Petrify/Doom/Charm/Confuse/Immobilize/Disable/Toad) sai com metade da chance e no máx. 2,5 s.
+4. Resistência reduz a chance (Fogo p/ Burn, Veneno p/ Poison, `Resistances` p/ o resto); poção de imunidade e passiva de equipamento bloqueiam (mesma ordem do `TacticalCombatEngine.ApplyStatus`). Chefe único não passa por aqui (cérebro próprio).
+5. Efeito de jogo no herói: Slow = recarga do básico e velocidade de movimento 0,5x; Stop/Petrify/Stun/Sleep/Immobilize = 0x de movimento; Silence/Disable já bloqueavam skills.
+
+**DoT no herói/parceiro** (`MapStatusRules.TickParty` + `TickPartyStatus`): Burn 2,5 % e Poison 3,5 % do HP máx a cada 2 s (mín. 1), reduzido pela resistência, nunca abaixo de 1 HP (só golpe de monstro nocauteia). Número de dano com `DamagePopupKind.Fire` (laranja) / `Poison` (verde); passa a usar a paleta de elemento que a branch de cores de dano definir. Inimigos seguem com o tick de 4 s em % (12,5 % com tetos de General/Boss) inalterado. Um Burn de 6 s tira ~7 % do HP máx; Poison de 8 s, ~14 %.
