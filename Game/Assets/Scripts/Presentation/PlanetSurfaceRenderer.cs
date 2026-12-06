@@ -1484,7 +1484,8 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (!c.IsPlayerTeam && _arenaMonsterAnimators.TryGetValue(c.UnitId, out var mobAnim) && mobAnim != null)
                 {
-                    mobAnim.SetMoving(c.MovedThisTick);
+                    // passada casada à velocidade real + Walk ao contrário quando recua (sem moonwalk)
+                    mobAnim.SetLocomotion(c.MovedThisTick || frameVel.sqrMagnitude > 0.04f ? frameVel : Vector3.zero, go.transform.forward);
                 }
                 _combatUnitPositions[c.UnitId] = go.transform.position;
                 if (c.UnitId == session.ArenaLeaderUnitId && _waterController != null)

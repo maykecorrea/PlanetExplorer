@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -151,6 +152,51 @@ namespace PlanetDiscover.Presentation
             string desired = isMoving ? "Walk" : "Idle";
             if (!string.Equals(_currentState, desired, StringComparison.OrdinalIgnoreCase))
                 PlayLoop(desired);
+            if (!isMoving) SetLoopSpeed(1f);
+        }
+
+        /// <summary>Velocidade (m/s) em que o Walk não patina a 1,0x. ≤0 = estimada pela altura do bicho e duração do clip.</summary>
+        public float NativeWalkSpeed { get; set; } = -1f;
+        public LocalMoveDirection LastLocalMoveDirection { get; private set; }
+        public float CurrentLoopSpeed { get; private set; } = 1f;
+
+        /// <summary>
+        /// Walk com passada casada à velocidade real e TOCADO AO CONTRÁRIO ao andar de ré (o FBX só tem Walk):
+        /// nada de Walk a 1,0x em qualquer velocidade nem andar para frente enquanto recua.
+        /// </summary>
+        public void SetLocomotion(Vector3 worldVelocity, Vector3 facingForward)
+        {
+            if (_isDead || _oneShotLockTimer > 0f) return;
+            facingForward.y = 0f;
+            var dir = LocomotionGaitRules.Classify(worldVelocity.x, worldVelocity.z, facingForward.x, facingForward.z, LastLocalMoveDirection);
+            LastLocalMoveDirection = dir;
+            if (dir == LocalMoveDirection.Idle) { SetMoving(false); return; }
+            if (!string.Equals(_currentState, "Walk", StringComparison.OrdinalIgnoreCase)) PlayLoop("Walk");
+            float speed = new Vector2(worldVelocity.x, worldVelocity.z).magnitude;
+            float native = NativeWalkSpeed > 0f ? NativeWalkSpeed : EstimateNativeWalkSpeed();
+            float pb = LocomotionGaitRules.StrideMatchedPlayback(speed, native);
+            SetLoopSpeed(dir == LocalMoveDirection.Backward ? -pb : pb);
+        }
+
+        /// <summary>Heurística sem medida: uma passada (ciclo do Walk) ≈ 0,8 × altura do bicho.</summary>
+        public float EstimateNativeWalkSpeed()
+        {
+            string resolved = ResolveClipName("Walk");
+            var st = (_anim != null && !string.IsNullOrEmpty(resolved)) ? _anim[resolved] : null;
+            float len = st != null && st.clip != null ? Mathf.Max(0.2f, st.clip.length) : 1f;
+            float h = 1.6f;
+            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b)) h = Mathf.Max(0.3f, b.size.y);
+            NativeWalkSpeed = 0.8f * h / len;
+            return NativeWalkSpeed;
+        }
+
+        private void SetLoopSpeed(float speed)
+        {
+            CurrentLoopSpeed = speed;
+            if (_anim == null) return;
+            string resolved = ResolveClipName(_currentState);
+            var st = !string.IsNullOrEmpty(resolved) ? _anim[resolved] : null;
+            if (st != null) st.speed = speed;
         }
 
         public void TriggerAction(string clipName, float lockDuration = 0.68f)
