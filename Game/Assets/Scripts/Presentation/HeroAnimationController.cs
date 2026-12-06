@@ -264,6 +264,7 @@ namespace PlanetDiscover.Presentation
         public const float MinGaitPlayback = 0.60f;
         public const float MaxGaitPlayback = 1.75f;
         public const float WalkRunHysteresis = 0.10f;
+        public const float WalkMaxPlaybackBeforeJog = 1.55f;
         public const float GaitSyncBlendSeconds = 0.22f;
         private float _hipsHeightMeters = -1f;
         private float _hipsHeightScaleY = -1f;
@@ -2003,6 +2004,8 @@ namespace PlanetDiscover.Presentation
                 // trote só onde a corrida ainda patinaria: assim que o Run casa a passada (≥ piso), volta a correr
                 float wj = Mathf.Sqrt(wV * jV), jr = Mathf.Min(Mathf.Sqrt(jV * rV), rV * LocomotionGaitRules.GaitMinPlayback);
                 float tw = CurrentState == HeroMotionState.HeroWalk1 ? wj * (1f + WalkRunHysteresis) : wj * (1f - WalkRunHysteresis);
+                // andar acima de ~1,55x patina mais do que um trote lento: a histerese não segura o andar além disso
+                tw = Mathf.Min(tw, wV * WalkMaxPlaybackBeforeJog);
                 if (groundSpeed < tw) return HeroMotionState.HeroWalk1;
                 bool wasJog = CurrentState == HeroMotionState.Jog;
                 float tj = wasJog ? Mathf.Min(jr * (1f + WalkRunHysteresis), jV * MaxGaitPlayback) : jr;
