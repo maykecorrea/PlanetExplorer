@@ -27,14 +27,17 @@ namespace PlanetDiscover.Presentation
             Torch = 4
         }
 
-        public const int MaxActiveDesktop = 12;
+        /// <summary>Forward+: 20 pontuais de cenário ligadas em volta do herói (cristal/fogo agora iluminam de verdade, 06/12).</summary>
+        public const int MaxActiveDesktop = 20;
         public const int MaxActiveLowSpec = 3;
         public const float BudgetIntervalSeconds = 0.3f;
         /// <summary>
-        /// Teto de luz somada das pontuais de cenário no foco (herói). Acima disso todas as ativas escalam juntas
-        /// (orçamento por área: fogo + cristal + lava empilhados não estouram o chão nem o bloom).
+        /// Teto de IRRADIÂNCIA somada (I·janela/d², como o URP) das pontuais de cenário no herói. Acima disso todas as ativas
+        /// escalam juntas (fogo + cristal + lava empilhados não estouram o chão nem o bloom). Medido nas capturas de 06/12.
         /// </summary>
-        public const float MaxLitAtFocus = 7.5f;
+        public const float MaxLitAtFocus = 4.5f;
+        /// <summary>Distância mínima (m) na conta de irradiância (o herói nunca fica "dentro" da lâmpada).</summary>
+        public const float MinLitDistance = 1.5f;
         /// <summary>Velocidade do pulso do cristal (rad/s). Igual ao _PulseSpeed do shader PD_KharDunCrystalFaceted.</summary>
         public const float CrystalPulseSpeed = 1.1f;
 
@@ -131,8 +134,12 @@ namespace PlanetDiscover.Presentation
                 if (!_allowedByBudget) return;
             }
 
-            float t = Time.time;
-            float area = UpdateAreaScale();
+            Animate(Time.time, UpdateAreaScale());
+        }
+
+        /// <summary>Flicker/pulso de um quadro (jogo e capturas em batch).</summary>
+        private void Animate(float t, float area)
+        {
             switch (LightMode)
             {
                 case Mode.Fire:
@@ -169,14 +176,41 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Capturas em batch (editor parado, sem LateUpdate): registra as luzes da cena, roda o orçamento no foco dado e
+        /// aplica flicker/pulso no instante <paramref name="time"/> — a mesma luz que o jogo mostraria.
+        /// </summary>
+        public static void EvaluateForBatch(Vector3 focus, float time)
+        {
+            foreach (var l in FindObjectsByType<KharDunEnvLight>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (l != null && l._light == null) l.Awake();
+            // Não mexer em enabled aqui: OnEnable já registra, e ligar de novo duplicaria a lista.
+            Registered.Clear();
+            foreach (var l in FindObjectsByType<KharDunEnvLight>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (l != null && l.isActiveAndEnabled && !Registered.Contains(l)) Registered.Add(l);
+            RunBudget(focus);
+            _areaScale = _areaScaleTarget;
+            _areaFrame = Time.frameCount;
+            foreach (var l in Registered)
+            {
+                if (l._light == null) continue;
+                l._light.enabled = l._allowedByBudget;
+                if (l.AllowShadows) l._light.shadows = l._allowedByBudget && l._shadowByBudget ? LightShadows.Soft : LightShadows.None;
+                if (l._allowedByBudget) l.Animate(time, _areaScale);
+            }
+        }
+
         private static void RunBudgetIfDue()
         {
             if (Time.frameCount == _budgetFrame) return;
             if (Time.unscaledTime < _nextBudgetTime) return;
             _budgetFrame = Time.frameCount;
             _nextBudgetTime = Time.unscaledTime + BudgetIntervalSeconds;
+            RunBudget(ResolveFocus());
+        }
 
-            Vector3 focus = ResolveFocus();
+        private static void RunBudget(Vector3 focus)
+        {
 
             BudgetLights.Clear();
             BudgetInputs.Clear();
@@ -205,11 +239,7 @@ namespace PlanetDiscover.Presentation
                 l._allowedByBudget = _activeBuf[i];
                 l._shadowByBudget = _shadowBuf[i];
                 if (!l._allowedByBudget || l._light == null) continue;
-                // Contribuição aproximada no herói (queda suave do URP: (1 - (d/r)^2)^2).
-                float r = Mathf.Max(0.1f, l.BaseRange);
-                float x = Mathf.Clamp01(BudgetInputs[i].Distance / r);
-                float fall = (1f - x * x);
-                lit += l.BaseIntensity * fall * fall;
+                lit += IrradianceAt(l.BaseIntensity, l.BaseRange, BudgetInputs[i].Distance);
             }
             EnvLightAtFocus = lit;
             // Orçamento por área: se a soma passa do teto, todas as ativas descem juntas (sem mudar a proporção).
@@ -225,6 +255,19 @@ namespace PlanetDiscover.Presentation
                 _areaScale = Mathf.Lerp(_areaScale, _areaScaleTarget, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
             }
             return _areaScale;
+        }
+
+        /// <summary>
+        /// Irradiância de uma pontual URP a <paramref name="distance"/> m (pura): I · janela / d², janela = (1 − (d²/r²)²)².
+        /// É o que de fato acende o chão/monstro (inverso do quadrado), não a intensidade crua.
+        /// </summary>
+        public static float IrradianceAt(float intensity, float range, float distance)
+        {
+            float r = Mathf.Max(0.1f, range);
+            float d2 = Mathf.Max(distance * distance, MinLitDistance * MinLitDistance);
+            float x = d2 / (r * r);
+            float win = Mathf.Clamp01(1f - x * x);
+            return intensity * win * win / d2;
         }
 
         /// <summary>Soma de luz que entra no orçamento por área (pura, para testes): aproximação da queda do URP.</summary>
@@ -250,7 +293,7 @@ namespace PlanetDiscover.Presentation
                 _lanternFrame = Time.frameCount;
                 _lanternLit = Mathf.Lerp(_lanternLit, EnvLightAtFocus, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
             }
-            float t = Mathf.Clamp01((_lanternLit - 1.2f) / 4.5f);
+            float t = Mathf.Clamp01((_lanternLit - 0.6f) / 2.4f);
             return Mathf.Lerp(1f, minScale, t * t * (3f - 2f * t));
         }
 
