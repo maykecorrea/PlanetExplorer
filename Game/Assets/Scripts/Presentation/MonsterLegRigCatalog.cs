@@ -88,6 +88,11 @@ namespace PlanetDiscover.Presentation
             new MonsterLegRigSpec { Key = "RaeTheRedPanda", Enabled = true, AnkleH = new[] { 0.0473f, 0.0473f }, BindPoseLegs = true, RunCrouchFrac = 0.15f, Pelvis = "Body",
                 Upper = new[] { "UpperLeg.L", "UpperLeg.R" }, Lower = new[] { "LowerLeg.L", "LowerLeg.R" }, Foot = new[] { "LowerLeg.L_end", "LowerLeg.R_end" },
                 FootFollow = new[] { "Foot.L", "Foot.R" } },
+            // Anu Titan (round 6): .016/.041 → asa do quadril .017/.042 → coxa .018/.043 → canela .019/.044 → pé .020/.045
+            // (+ 3 dedos irmãos no mesmo ponto)
+            new MonsterLegRigSpec { Key = "GrimtaashLOW", Enabled = true, AnkleH = new[] { 0.0535f, 0.0525f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.007",
+                Upper = new[] { "Bone.018", "Bone.043" }, Lower = new[] { "Bone.019", "Bone.044" }, Foot = new[] { "Bone.020", "Bone.045" },
+                FootFollow = new[] { "Bone.021,Bone.022,Bone.023", "Bone.046,Bone.047,Bone.048" } },
         };
 
         public static MonsterLegRigSpec Find(Transform root)

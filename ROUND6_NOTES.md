@@ -105,3 +105,14 @@ Mesmo rig dos robôs (FootFollow + BindPoseLegs). Contact sheet: /var/tmp/locomo
 | turn | 3.799/7.616 | 0.000/0.000 | 15 | 0.000 |
 | chase_max | 0.774/4.579 | 0.000/0.000 | 24 | 0.000 |
 
+## Anu Titan — captura e2
+Cadeia coxa .018/.043 → canela .019/.044 → pé .020/.045 (asa do quadril .017 fica com o clip); 3 dedos irmãos seguem o pé (FootFollow). Pelve = Esqueleto.007. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_anu_titan.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.587/5.557 | 0.002/0.003 | 24 | 0.000 |
+| backstep | 2.490/3.294 | 0.000/0.001 | 15 | 0.000 |
+| strafe | 1.814/2.378 | 0.000/0.001 | 15 | 0.000 |
+| turn | 1.819/2.277 | 0.001/0.001 | 15 | 0.000 |
+| chase_max | 5.486/6.453 | 0.002/0.003 | 24 | 0.000 |
+
