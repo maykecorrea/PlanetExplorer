@@ -529,7 +529,7 @@ namespace PlanetDiscover.Presentation
             Add("oraculo_quantico", UnarmedIdle, 0.75f, 0.2f, "Oráculo Quântico (A Temperança): foice-ampulheta erguida em equilíbrio, quietude").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 5.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.03f; c.LevitateMeters = 0.02f; c.LevitatePeriod = 5.5f; })
                 .Heroic(0.9f);
-            MakeAuthored(_map["oraculo_quantico"], "Idle_Authored_oraculo_quantico", new UnityEngine.Vector3(0.0081f, 0.0162f, 0.0844f), 0.0f,
+            MakeAuthored(_map["oraculo_quantico"], "Idle_Authored_oraculo_quantico", new UnityEngine.Vector3(0.0069f, 0.0139f, 0.0722f), 0.0f,
                 "Oráculo Quântico (A Temperança): foice-ampulheta em guarda alta e equilibrada, palma livre aberta")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2177f, 0.9334f, 0.1892f), new UnityEngine.Vector3(-0.0755f, -0.3926f, 0.9166f), new UnityEngine.Vector3(-0.9951f, 0.0889f, -0.0439f),
