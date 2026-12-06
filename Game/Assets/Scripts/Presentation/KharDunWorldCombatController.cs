@@ -316,6 +316,7 @@ namespace PlanetDiscover.Presentation
                     AttackCd = MonsterAttackRules.FirstAttackDelaySeconds
                 };
                 e.Hp = e.MaxHp;
+                MonsterEmberGlow.AttachIfSupported(visual, species); // Colosso: ranhuras + coração pulsando e luz no peito (t535u)
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
                 {
                     e.Height = Mathf.Max(1.2f, b.size.y);
@@ -1773,6 +1774,7 @@ namespace PlanetDiscover.Presentation
             if (TryHandleGenesisNodeKilled(e)) return; // Nódulo Vital: sem loot/XP/renascer (a poça nasce na Genesis)
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
+            MonsterEmberGlow.NotifyDying(e.T); // brilho do Colosso apaga na morte
             if (e.IsBoss) ResetGenesisPresentation();
             BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
             if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
