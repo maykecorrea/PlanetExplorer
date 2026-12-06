@@ -240,6 +240,9 @@ namespace PlanetDiscover.Core.Monsters
             _initialized = true;
         }
 
+        /// <summary>Maior passada cuja meia varredura de apoio cabe em 80% do alcance (stride warping no IK).</summary>
+        public float ReachStrideCap(float duty) => 1.6f * MaxReach / Math.Max(0.2f, duty);
+
         /// <summary>Passada (m) e cadência coerentes com a velocidade: passos mais longos ao correr, limitados.</summary>
         public float StrideForSpeed(float speed)
         {
@@ -270,10 +273,12 @@ namespace PlanetDiscover.Core.Monsters
             if (TeleportFromHomes && homeSpeedMax > TeleportSpeed) { Reset(homes); return; } // teleporte/respawn: replanta
             HomeSpeedMax = homeSpeedMax;
             float speed = Math.Max(velocity.FlatLength, homeSpeedMax);
-            float stride = StrideForSpeed(speed);
+            float duty = DutyForSpeed(speed);
+            // stride warping pelo alcance: meia varredura de apoio (passada·apoio/2) cabe em 80% do alcance da perna —
+            // passada mais curta e cadência maior, em vez de pousar no limite e levantar o par logo em seguida
+            float stride = Math.Min(StrideForSpeed(speed), ReachStrideCap(duty));
             bool moving = speed > 0.12f;
             float cycle = moving ? stride / speed : 0.6f;
-            float duty = DutyForSpeed(speed);
             float swingDur = Clamp(cycle * (1f - duty), MinSwingSeconds, MaxSwingSeconds);
             // pouso adiantado: o pé apoiado varre ±meia passada de apoio em torno da casa
             float leadT = moving ? (cycle * duty * 0.5f) : 0f;
