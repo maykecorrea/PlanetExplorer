@@ -607,7 +607,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "inquisidor_psionico", DisplayName = "Lucien Vey (Inquisidor Psiônico)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_04_LucienVey",
-                IdleClip = "IdleSOLDADOPARADO",
+                IdleClip = "Idle_Authored_inquisidor_psionico", IdleClipFallback = "IdleSOLDADOPARADO",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
                 WalkClip = "ANDARDOHEROI1",
                 RunClip = "Running",

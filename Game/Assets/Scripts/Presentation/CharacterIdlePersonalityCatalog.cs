@@ -318,6 +318,13 @@ namespace PlanetDiscover.Presentation
             Add("inquisidor_psionico", SsIdle4, 0.75f, 0.6f, "Inquisidor frio: haste atravessada à frente, queixo alto, leve inclinação, olhar fixo").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 5.0f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0f; })
                 .P("Head Tilt Left-Right", -0.05f).Heroic(0.85f);
+            MakeAuthored(_map["inquisidor_psionico"], "Idle_Authored_inquisidor_psionico", new UnityEngine.Vector3(0.5170f, 0.0149f, 0.0023f), 0.0f,
+                "Inquisidor frio: haste atravessada à frente, queixo alto, inclinação de julgamento")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2501f, 0.9087f, 0.1226f), new UnityEngine.Vector3(-0.3664f, -0.6793f, 0.6359f), new UnityEngine.Vector3(-0.4927f, -0.4380f, -0.7519f),
+                    new UnityEngine.Vector3(-0.7742f, 0.6151f, 0.1490f),
+                    new UnityEngine.Vector3(-0.0194f, 1.1371f, 0.2028f), new UnityEngine.Vector3(-0.6273f, -0.7146f, -0.3095f), new UnityEngine.Vector3(-0.0839f, -0.3331f, 0.9392f))
+                .GripRotation(0.00000f, 0.00000f, 0.34413f, 0.93892f);
             Add("hibrida_draconica", AxeLook2, 0.9f, 0.4f, "Dragoa em guarda: lança em pé, base lateral, inquieta").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.8f; c.BladedDegrees = 15f; c.BreathPeriod = 4.2f; c.BounceMeters = 0.006f; c.BouncePeriod = 1.25f; c.HeadLookAmount = 0.08f; })
                 .Heroic(0.8f);
