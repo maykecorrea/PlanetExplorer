@@ -44,7 +44,31 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_vBoss != null) { var pc = _vBoss.GetComponent<Unity.Cinemachine.CinemachinePositionComposer>(); if (pc != null) pc.CameraDistance = 44f; } // arena inteira no quadro (como a referência)
         }
 
-        private void EndGlobCombat() { if (_globHud != null) _globHud.Show(false); GlobCombat = null; }
+        private void EndGlobCombat() { if (_globHud != null) _globHud.Show(false); ApplyGlobTitanLook(false); if (_treeVfx != null && _treeVfx.UnderlayPrefix == GV) _treeVfx.UnderlayPrefix = null; GlobCombat = null; }
+
+        public const float Glob1BodyZ = 1f, Glob1BodyDepth = 1.6f, GlobUnderlay1 = 0.35f, GlobUnderlay2 = 0.6f;
+        private bool _globTitan;
+        public bool GlobTitanLook => _globTitan;
+
+        /// <summary>12x: titã de fundo como o último quadro do vídeo — corpo escuro/dessaturado (a névoa teal faz o fade de profundidade),
+        /// cristais apagados, só o cerne mantém o brilho ciano. Ataques ganham sub-brilho escuro para ler por cima dele.</summary>
+        private void ApplyGlobTitanLook(bool on)
+        {
+            if (_treeVfx != null && GlobCombat != null) { _treeVfx.UnderlayPrefix = GV; _treeVfx.UnderlayDarkness = on ? GlobUnderlay2 : GlobUnderlay1; _treeVfx.UnderlayBoost = on ? 1.3f : 1.1f; _treeVfx.UnderlayBillboards = true; }
+            if (on == _globTitan || World.CosmicSlime == null) return;
+            _globTitan = on;
+            var mpb = new MaterialPropertyBlock();
+            foreach (var r in World.CosmicSlime.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!on || r.sharedMaterial == null) { r.SetPropertyBlock(null); continue; }
+                string n = r.sharedMaterial.name; mpb.Clear();
+                if (n.Contains("glob_core")) { mpb.SetColor("_BaseColor", new Color(0.3f, 0.6f, 0.65f)); mpb.SetColor("_EmissionColor", new Color(0.5f, 1.3f, 1.5f)); }
+                else if (n.Contains("violet")) { mpb.SetColor("_BaseColor", new Color(0.12f, 0.08f, 0.2f)); mpb.SetColor("_EmissionColor", new Color(0.22f, 0.1f, 0.38f)); }
+                else if (n.Contains("crystal")) { mpb.SetColor("_BaseColor", new Color(0.08f, 0.16f, 0.2f)); mpb.SetColor("_EmissionColor", new Color(0.1f, 0.35f, 0.42f)); }
+                else { mpb.SetColor("_BaseColor", new Color(0.03f, 0.07f, 0.09f)); mpb.SetColor("_EmissionColor", new Color(0.015f, 0.07f, 0.09f)); }
+                r.SetPropertyBlock(mpb);
+            }
+        }
 
         /// <summary>Herói ancorado atrás de um casco/plataforma (lado oposto à boca, encostado) → o Vórtice não puxa.</summary>
         public static bool GlobSheltered(float hx, float hy)
@@ -81,12 +105,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var goal = new Vector3(GlobCombat.BossX * 0.5f, 6f + GlobCombat.BossY * 0.3f, Glob12xBodyZ);
                 t.localPosition = Vector3.Lerp(t.localPosition, goal, 1f - Mathf.Exp(-3f * dt));
                 t.localScale = Vector3.Lerp(t.localScale, new Vector3(7f, 7f, 5f) * GlobKingFight.Form2VisualScale * 0.55f, 1f - Mathf.Exp(-4f * dt));
+                ApplyGlobTitanLook(true);
             }
             else
             {
                 float r = GlobCombat.BodyRadius / 4f;
-                t.localPosition = Vector3.Lerp(t.localPosition, new Vector3(GlobCombat.BossX, GlobCombat.BossY, 0f), 1f - Mathf.Exp(-10f * dt));
-                t.localScale = Vector3.Lerp(t.localScale, new Vector3(7f, 7f, 5f) * r, 1f - Mathf.Exp(-8f * dt));
+                // corpo achatado em z e recuado para trás do plano de jogo: feixes/bolhas/avisos (z −0,3…−1) ficam sempre na frente, mesmo inflado
+                t.localPosition = Vector3.Lerp(t.localPosition, new Vector3(GlobCombat.BossX, GlobCombat.BossY, Glob1BodyZ), 1f - Mathf.Exp(-10f * dt));
+                t.localScale = Vector3.Lerp(t.localScale, new Vector3(7f * r, 7f * r, Glob1BodyDepth), 1f - Mathf.Exp(-8f * dt));
+                ApplyGlobTitanLook(false);
             }
         }
 

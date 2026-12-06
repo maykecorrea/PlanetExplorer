@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.VaelMora;
 using UnityEngine;
 
@@ -52,6 +53,14 @@ namespace PlanetDiscover.Tests.VaelMora
                 h.Step(0.4f); Assert.IsTrue(done); Assert.IsFalse(h.Playing);
             }
             finally { Object.DestroyImmediate(h.gameObject); }
+        }
+    
+        [Test]
+        public void GlobBody_StaysBehindPlayPlane_AttacksReadOnTop()
+        {   // VFX do Glob ficam em z −0,3…−1; o corpo da forma 1 (mesmo inflado, z fixo) e o titã 12x ficam atrás
+            Assert.Greater(VaelMoraSceneRuntimeController.Glob1BodyZ - VaelMoraSceneRuntimeController.Glob1BodyDepth * 0.5f, -0.3f);
+            Assert.Greater(VaelMoraSceneRuntimeController.Glob12xBodyZ - 5f * GlobKingFight.Form2VisualScale * 0.55f * 0.5f, 1.5f);
+            Assert.Greater(VaelMoraSceneRuntimeController.GlobUnderlay2, VaelMoraSceneRuntimeController.GlobUnderlay1);
         }
     }
 }
