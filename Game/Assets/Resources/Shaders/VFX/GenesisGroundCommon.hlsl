@@ -86,10 +86,10 @@
                     float veins = (1.0 - smoothstep(0.0, 0.045, e)) * smoothstep(0.35, 0.65, N2(w * 0.9)) * reach;
                     float interior = smoothstep(0.14, 0.32, min(dEdge, dEnd));
                     half3 c = _Color.rgb * (border * 0.95 * dash)
-                            + _Color.rgb * interior * (0.06 * grad + 0.18 * veins * (0.6 + 0.4 * grad))
+                            + _Color.rgb * interior * (0.09 * grad + 0.2 * veins * (0.6 + 0.4 * grad))
                             + _Color2.rgb * interior * front * 0.12;
                     float m = smoothstep(0.0, 0.04, min(dEdge, dEnd));
-                    float a = saturate(border * 0.55 + interior * (0.16 * grad + 0.14 * veins)) * fade * m;
+                    float a = saturate(border * 0.55 + interior * (0.2 * grad + 0.14 * veins)) * fade * m;
                     return half4(c * fade * m, a);
                 }
                         }

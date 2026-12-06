@@ -331,7 +331,6 @@ namespace PlanetDiscover.Editor
             Log.AppendLine("  2º golpe forma=" + g.RootStrike.Shape);
             TeleAt(st, 0.12f); GameShot(L(0f, 5f), Dir(-0.3f, -1f), "06s_telegraph_cone_start.png");
             TeleAt(st, 0.55f); GameShot(L(0f, 5f), Dir(-0.3f, -1f), "06_telegraph_cone_game_camera.png");
-            Shot(L(-3.5f, 5.5f, 4.0f), L(0f, 5.5f, 0f), P("06c_telegraph_cone_closeup_mid.png"));
             TeleAt(st, 0.95f); GameShot(L(0f, 5f), Dir(-0.3f, -1f), "06e_telegraph_cone_end.png");
         }
 
