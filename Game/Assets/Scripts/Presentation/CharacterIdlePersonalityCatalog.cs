@@ -348,7 +348,7 @@ namespace PlanetDiscover.Presentation
             Add("mercenario_dimensional", UnarmedLook1, 1.0f, 0.25f, "Mercenário confiante: lâmina larga no ombro, quadril solto, olha ao redor").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeShoulder; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 6.5f; c.HeadLookAmount = 0.05f; })
                 .P("Spine Left-Right", 0.04f).Heroic(0.85f);
-            MakeAuthored(_map["mercenario_dimensional"], "Idle_Authored_mercenario_dimensional", new UnityEngine.Vector3(0.0527f, -0.5356f, 0.0276f), 0.0f,
+            MakeAuthored(_map["mercenario_dimensional"], "Idle_Authored_mercenario_dimensional", new UnityEngine.Vector3(0.0455f, -0.4629f, 0.0239f), 0.0f,
                 "Mercenário confiante: lâmina larga no ombro, quadril solto, mão na cintura, olha de lado")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2017f, 1.0286f, 0.1234f), new UnityEngine.Vector3(-0.2036f, -0.4973f, 0.8433f), new UnityEngine.Vector3(-0.8714f, -0.3007f, -0.3877f),
