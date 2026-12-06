@@ -137,7 +137,7 @@ def unity_grip(side):
     if side not in DEF_LOCAL: return None
     L0 = DEF_LOCAL[side]; L1 = W(P(SN(side) + "Hand")).inverted() @ _wobj(side).matrix_world
     D = L1.to_3x3().normalized() @ L0.to_3x3().normalized().inverted(); q = D.to_quaternion()
-    dp = (L1.translation - L0.translation) * 0.01
+    dp = (L1.translation - L0.translation) * A.to_scale().x               # unidades do osso -> metros pela escala REAL da Armature (0,0086 em vários modelos, não 0,01)
     return dict(offset=[round(-dp.x, 4), round(dp.y, 4), round(dp.z, 4)], rot=[round(q.x, 5), round(-q.y, 5), round(-q.z, 5), round(q.w, 5)],
                 rot_deg=round(math.degrees(q.angle), 1))
 def set_weapon_world(side, Wd):
