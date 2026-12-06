@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public void NotifyDash(Vector3 destination) { _ev.Clear(); Fight.NotifyDash(VaelArenaUtil.Flat(destination), _ev); Dispatch(); }
 
-        /// <summary>Golpe do herói. Pés = corpo-a-corpo perto da base (postura); cristal = lock no peito com o cristal exposto ou golpe à distância na carga.</summary>
+        /// <summary>Golpe do herói. Pés = corpo-a-corpo perto da base (só dano); cristal = lock no peito com o cristal exposto ou golpe à distância na carga.</summary>
         public bool HeroStrike(int damage, bool heavy, Vector3 heroFeet, float reach, bool ranged)
         {
             if (Fight == null || Fight.Defeated) return false;
@@ -90,7 +90,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool crystalReach = Fight.CrystalVulnerable && (ranged || Lock == VaelLockTarget.Chest || Fight.Kneeling || Fight.Bowing) && d <= reach + bodyR + (ranged ? 30f : 2f);
             if (!atFeet && !crystalReach) return false;
             _ev.Clear(); Fight.ApplyHit(damage, heavy, atFeet, crystalReach, _ev);
-            if (Model != null && !Fight.Kneeling && !Fight.Bowing) Model.PlayHit();
+            // sem flinch/stagger: o Vael não reage a golpes (fluxo contínuo; Consistência)
             if (crystalReach && Vfx != null) Vfx.Spawn("vael_est_crystal", CrystalPosition, 6f, VaelBossHud.Amber, 0.5f, VaelVfx.Facing.Billboard, 1.6f);
             Dispatch();
             return true;
@@ -252,10 +252,6 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VaelEventKind.StasisInterrupted:
                     foreach (var f in _stasis) { vfx.Kill(f); vfx.Spawn("vael_est_shatter", f.T.position, f.SizeFrom * 2f, VaelBossHud.Amber, 0.5f, VaelVfx.Facing.Billboard, 1.2f); }
                     _stasis.Clear(); if (_chargeFx != null) vfx.Kill(_chargeFx); if (_crystalFx != null) vfx.Kill(_crystalFx);
-                    break;
-                case VaelEventKind.PostureBreak:
-                    Hud.PostureBreakFlash();
-                    vfx.Spawn("vael_maos_shards", FeetLockPosition, 10f, VaelBossHud.Ice, 0.5f, VaelVfx.Facing.Billboard, 1.6f);
                     break;
                 case VaelEventKind.KneelStart:
                     if (Model != null) Model.PlayKneel();

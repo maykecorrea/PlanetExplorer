@@ -6,7 +6,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
     /// HUD do Vael (VAEL_DESIGN.md §UI/UX): título serifado em caixa alta espaçada, barra de HP ~55% com moldura de bronze e
-    /// pontas de ponteiro, gradiente carmesim→âmbar, barra fantasma (0,4 s), losangos em 65%/25%, postura azul-gelo (pisca no 100%),
+    /// pontas de ponteiro, gradiente carmesim→âmbar, barra fantasma (0,4 s), losangos em 65%/25% (sem barra de postura: Consistência),
     /// medalhão astrolábio com 3 perfis + anel do Especial, meia-lua violeta de feixe fora da câmera, Dilatação Temporal
     /// (vinheta + ampulheta partida) e legendas no terço inferior.
     /// </summary>
@@ -17,9 +17,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float BarWidthFraction = 0.55f;
 
         private Canvas _canvas; private RectTransform _root;
-        private Image _hp, _ghost, _posture, _postureFlash, _special, _vignette, _hourglass, _subBg, _faceL, _faceC, _faceR, _warn;
+        private Image _hp, _ghost, _special, _vignette, _hourglass, _subBg, _faceL, _faceC, _faceR, _warn;
         private Text _title, _sub;
-        private float _postureFlashT, _subT, _warnT;
+        private float _subT, _warnT;
         private static Sprite _white, _disc, _ring, _diamond, _halfMoon;
         public string LastSubtitle { get; private set; }
         public bool WarningVisible => _warnT > 0f;
@@ -95,11 +95,6 @@ namespace PlanetDiscover.Presentation.VaelMora
             // pontas de ponteiro de relógio
             Img("HandTipL", frame.transform, _diamond, Gold, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-26, -5), new Vector2(0, 5));
             Img("HandTipR", frame.transform, _diamond, Gold, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0, -5), new Vector2(26, 5));
-            // postura
-            var pf = Img("PostureFrame", transform, _white, new Color(0.2f, 0.25f, 0.3f, 0.9f), new Vector2(0.5f - half * 0.8f, 1f), new Vector2(0.5f + half * 0.8f, 1f), new Vector2(0, -103), new Vector2(0, -96));
-            _posture = Img("PostureFill", pf.transform, _white, Ice, Vector2.zero, Vector2.one, new Vector2(1, 1), new Vector2(-1, -1));
-            _posture.type = Image.Type.Filled; _posture.fillMethod = Image.FillMethod.Horizontal; _posture.fillAmount = 0f;
-            _postureFlash = Img("PostureFlash", pf.transform, _white, new Color(1, 1, 1, 0), Vector2.zero, Vector2.one, new Vector2(-4, -4), new Vector2(4, 4));
             // medalhão astrolábio (esquerda da barra)
             var med = Img("Medallion", transform, _disc, new Color(0.22f, 0.15f, 0.08f, 0.95f), new Vector2(0.5f - half, 1f), new Vector2(0.5f - half, 1f), new Vector2(-150, -128), new Vector2(-40, -18));
             Img("MedallionRing", med.transform, _ring, Bronze, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -134,7 +129,6 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (f == null) return;
             _hp.fillAmount = f.HpFraction;
             _ghost.fillAmount = Mathf.Max(f.Ghost.Value, f.HpFraction);
-            _posture.fillAmount = f.Posture / VaelBossFight.PostureMax;
             _special.fillAmount = f.PendulumCharge / 100f;
             var face = f.PreparedFace;
             float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 6f);
@@ -143,15 +137,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             _faceR.color = face == VaelFace.Futuro ? Violet * (1.2f * pulse) : Violet * 0.35f;
             if (f.Current == VaelSkill.Especial) { _faceL.color = Gold * 1.3f; _faceC.color = Amber * 1.3f; _faceR.color = Violet * 1.3f; }
             foreach (var i in new[] { _faceL, _faceC, _faceR }) { var c = i.color; c.a = 1f; i.color = c; }
-            if (_postureFlashT > 0f) { _postureFlashT -= dt; _postureFlash.color = new Color(1, 1, 1, Mathf.Clamp01(_postureFlashT / 0.5f)); }
             float va = dilation ? Mathf.Clamp01(dilationRemaining / 0.4f) * 0.55f : Mathf.MoveTowards(_vignette.color.a, 0f, dt * 2f);
             _vignette.color = new Color(0.45f, 0.35f, 1f, va);
             _hourglass.color = new Color(Ice.r, Ice.g, Ice.b, dilation ? 1f : 0f);
             if (_subT > 0f) { _subT -= dt; float a = Mathf.Clamp01(_subT / 0.3f) * Mathf.Clamp01((VaelLines.SubtitleSeconds - _subT) / 0.15f + 0.01f); _sub.color = new Color(1f, 0.95f, 0.85f, a); _subBg.color = new Color(0, 0, 0, 0.35f * a); }
             if (_warnT > 0f) { _warnT -= dt; var c = _warn.color; c.a = Mathf.Clamp01(_warnT / 0.25f) * (0.7f + 0.3f * Mathf.Sin(Time.time * 18f)); _warn.color = c; }
         }
-
-        public void PostureBreakFlash() => _postureFlashT = 0.5f;
 
         public void Subtitle(string speaker, string text)
         {

@@ -17,7 +17,7 @@ namespace PlanetDiscover.Core.VaelMora
         PendulumPlant, RingLit, RingExplode, ClockHands,
         BeamWarning, BeamStart, BeamEnd, DilationApplied,
         StasisSpheres, StasisChargeStart, StasisShot, StasisEnd, StasisInterrupted,
-        KneelStart, KneelEnd, PostureBreak,
+        KneelStart, KneelEnd,
         SpecialStart, SpecialTier, SpecialSilhouette, SpecialSilhouetteDetonate, SpecialSpiralPulse, SpecialImpact, BowStart, BowEnd,
         SkillEnd, Defeated
     }
@@ -98,7 +98,7 @@ namespace PlanetDiscover.Core.VaelMora
 
     /// <summary>
     /// Luta do Vael (lógica pura, testável): 5 skills + Especial em 65%/25% (ou Pêndulo 100%), porrada/cajado por distância,
-    /// postura (100% → ajoelha 4 s), estase com janela de interrupção (ajoelha 4 s), Dilatação Temporal, barra fantasma.
+    /// sem barra de postura/stagger (GUARDIANS_DESIGN, Consistência): punição só nas recuperações — estase interrompida no cristal (ajoelha 4 s) e tronco curvado 5 s pós-Especial, Dilatação Temporal, barra fantasma.
     /// A apresentação passa a posição do herói e a esquiva; recebe eventos (golpes no herói, VFX, falas).
     /// </summary>
     public sealed class VaelBossFight
@@ -110,7 +110,7 @@ namespace PlanetDiscover.Core.VaelMora
         public const float PendulumPlant = 1.2f, RingStep = 0.6f, RingFuse = 0.9f, ClockHandDegPerSec = 40f, ClockHandHalfWidthDeg = 5f;
         public const float NicheWindup = 1.4f, BeamWarningLead = 1.2f, BeamSeconds = 4f, BeamHalfWidth = 1.2f, BeamTickInterval = 0.8f;
         public const float StasisWindup = 1.0f, StasisSeconds = 6f, StasisRadius = 3.5f, StasisCharge = 3.0f, StasisTimeScale = 0.12f, StasisShotHalfWidth = 2f;
-        public const float KneelSeconds = 4f, BowSeconds = 5f, PostureMax = 100f, PostureHeavy = 12f, PostureLight = 4f;
+        public const float KneelSeconds = 4f, BowSeconds = 5f;
         public const float SpecialSeconds = 11f, SpecialT2 = 3.5f, SpecialT3 = 7.5f, SpecialImpactAt = 10.6f, SpecialTrigger1 = 0.65f, SpecialTrigger2 = 0.25f;
         public const float MeleeRange = 9f, PorradaWindup = 0.9f, CajadoWindup = 1.0f;
         public static readonly Dictionary<string, float> Dmg = new Dictionary<string, float>
@@ -123,7 +123,6 @@ namespace PlanetDiscover.Core.VaelMora
         public int MaxHp { get; }
         public int Hp { get; private set; }
         public float HpFraction => Hp / (float)MaxHp;
-        public float Posture { get; private set; }
         public float PendulumCharge { get; private set; }
         public bool Started { get; private set; }
         public bool Defeated => Hp <= 0;
@@ -161,7 +160,7 @@ namespace PlanetDiscover.Core.VaelMora
         public float StasisChargeT { get; private set; }
 
         public float Time { get; private set; }
-        private float _idleT = 1.5f, _postureIdle, _beamIcd, _histT;
+        private float _idleT = 1.5f, _beamIcd, _histT;
         private int _cycle, _fillerToggle;
         private bool _specialQueued, _echoPendingAfterSkill, _sentenceExploded;
         private VmVec2 _hero, _vaelPos;
@@ -218,7 +217,7 @@ namespace PlanetDiscover.Core.VaelMora
             }
         }
 
-        /// <summary>Golpe do herói. atFeet = acerto nos pés (postura); ranged/cristal = acerto no Cristal do Peito.</summary>
+        /// <summary>Golpe do herói. atFeet = acerto nos pés (só dano, sem postura); ranged/cristal = acerto no Cristal do Peito.</summary>
         public void ApplyHit(int damage, bool heavy, bool atFeet, bool onCrystal, List<VaelEvent> ev)
         {
             if (!Started || Defeated) return;
@@ -229,15 +228,11 @@ namespace PlanetDiscover.Core.VaelMora
             int before = Hp;
             Hp = Math.Max(0, Hp - (int)Math.Round(damage * mult));
             Ghost.Set(HpFraction);
-            if (atFeet && !Kneeling && !Bowing)
-            {
-                Posture = Math.Min(PostureMax, Posture + (heavy ? PostureHeavy : PostureLight)); _postureIdle = 0f;
-                if (Posture >= PostureMax) { ev?.Add(new VaelEvent { Kind = VaelEventKind.PostureBreak }); StartKneel(ev); Posture = 0f; }
-            }
-            if (Current == VaelSkill.EstaseDasCostelas && StasisCharging && (onCrystal || Kneeling))
+            // Única interrupção do Vael: dano no cristal durante a carga da Estase → recuperação da animação (ajoelha 4 s).
+            if (Current == VaelSkill.EstaseDasCostelas && StasisCharging && onCrystal)
             {
                 ev?.Add(new VaelEvent { Kind = VaelEventKind.StasisInterrupted, Skill = Current });
-                EndSkill(ev); if (!Kneeling) StartKneel(ev);
+                EndSkill(ev); StartKneel(ev);
             }
             CheckSpecialThresholds(before);
             if (Defeated) { EndSkill(ev); ev?.Add(new VaelEvent { Kind = VaelEventKind.Defeated }); ev?.Add(new VaelEvent { Kind = VaelEventKind.Line, LineId = "vael.derrota" }); }
@@ -273,7 +268,6 @@ namespace PlanetDiscover.Core.VaelMora
             if (!Started || Defeated) return;
             Time += dt; _lastDt = dt; _hero = hero; _vaelPos = vaelPos; _vaelFacingDeg = vaelFacingDeg;
             Dilation.Tick(dt); Ghost.Tick(dt);
-            _postureIdle += dt; if (_postureIdle > 3f && Posture > 0f) Posture = Math.Max(0f, Posture - 3f * dt);
             _histT += dt; if (_histT >= 0.6f) { _histT = 0f; _history.Add(hero); if (_history.Count > 3) _history.RemoveAt(0); }
             if (_beamIcd > 0f) _beamIcd -= dt;
             if (PendulumCharge >= 100f && !Special65Done && !Special25Done && Current == VaelSkill.None) _specialQueued = true;

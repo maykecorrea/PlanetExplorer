@@ -180,13 +180,17 @@ namespace PlanetDiscover.Tests.VaelMora
         }
 
         [Test]
-        public void Posture_Break_At_Feet_Kneels_4s()
+        public void No_Posture_Or_Stagger_Feet_Hits_Never_Interrupt()
         {
             var f = New(out var ev);
-            for (int i = 0; i < 9; i++) f.ApplyHit(10, true, true, false, ev);
-            Assert.IsTrue(f.Kneeling);
-            Assert.IsTrue(ev.Any(e => e.Kind == VaelEventKind.PostureBreak));
-            Assert.AreEqual(0f, f.Posture);
+            Assert.IsNull(typeof(VaelBossFight).GetProperty("Posture"), "sem barra de postura");
+            Assert.IsFalse(System.Enum.GetNames(typeof(VaelEventKind)).Any(n => n.Contains("Posture") || n.Contains("Stagger")));
+            f.ForceSkill(VaelSkill.PenduloDaMandala, ev);
+            for (int i = 0; i < 60; i++) f.ApplyHit(10, true, true, false, ev);
+            Assert.IsFalse(f.Kneeling); Assert.AreEqual(VaelSkill.PenduloDaMandala, f.Current, "golpes pesados não interrompem a skill");
+            f.ForceSkill(VaelSkill.EstaseDasCostelas, ev); Run(f, VaelBossFight.StasisWindup + 0.5f, new VmVec2(8f, 8f));
+            f.ApplyHit(10, true, true, false, ev);
+            Assert.IsTrue(f.StasisCharging, "só o cristal interrompe a carga"); Assert.IsFalse(f.Kneeling);
         }
 
         [Test]
