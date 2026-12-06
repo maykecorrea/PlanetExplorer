@@ -57,6 +57,9 @@ namespace PlanetDiscover.Presentation
         private readonly float[] _ankleH = new float[LegCount];
         private Animation _clipPlayer;
         public bool IsSkeletal => _real;
+        public const float SkeletalTwistStepDeg = 30f;
+        public readonly float[] LastTwist = new float[LegCount], LastIkError = new float[LegCount];
+        private readonly Quaternion[] _footClipRot = new Quaternion[LegCount], _footRestYawRel = new Quaternion[LegCount];
         public const float SkeletalRunCrouchFrac = 0.30f;
         private readonly Quaternion[] _footRestRel = new Quaternion[LegCount];
         private Vector3 _pelvisSet = new Vector3(float.NaN, 0f, 0f); private float _pelvisCrouch;
@@ -365,13 +368,26 @@ namespace PlanetDiscover.Presentation
                     _footYaw[c] += rem * Mathf.Clamp01(p >= 0.999f ? 1f : dt / Mathf.Max(dt, (1f - p) * 0.3f));
                 }
                 if (_real) SolveLegReal(c, target); else SolveLeg(c, target);
-                float twist = Mathf.Clamp(Mathf.DeltaAngle(bodyYaw, _footYaw[c]), -60f, 60f);
+                float rawTwist = Mathf.DeltaAngle(bodyYaw, _footYaw[c]);
+                float twist = Mathf.Clamp(rawTwist, -60f, 60f);
+                LastTwist[c] = rawTwist;
+                // pata plantada torcida além do limite: passo procedural (não deixa a perna torcer/arrastar)
+                if (_real && planted && Mathf.Abs(rawTwist) > SkeletalTwistStepDeg) Planner.RequestStep(c);
                 if (Mathf.Abs(twist) > 0.01f && _legBones[c] != null)
                 {
                     // gira a perna em torno do eixo quadril→pé: o pé fica no alvo e a sola mantém a guinada do mundo
                     Vector3 hipW = _legBones[c].position;
                     Vector3 axis = hipW - target; // eixo pé→quadril (para cima): mesmo sentido de giro de AngleAxis(·, up)
                     if (axis.sqrMagnitude > 1e-6f) _legBones[c].rotation = Quaternion.AngleAxis(twist, axis.normalized) * _legBones[c].rotation;
+                }
+                if (_real)
+                {
+                    // pin de pata (como o lobo procedural): a plantada fica na guinada do mundo em que pousou, exata,
+                    // independente da torção aproximada da perna acima
+                    Quaternion flat = Quaternion.Euler(0f, _footYaw[c], 0f) * _footRestYawRel[c];
+                    float air = Planner.IsSwinging(c) ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(Planner.SwingProgress(c))) : 0f;
+                    _footBone[c].rotation = Quaternion.Slerp(flat, _footClipRot[c], air);
+                    LastIkError[c] = (_footBone[c].position - (target + Vector3.up * _ankleH[c])).magnitude;
                 }
             }
         }
@@ -407,6 +423,7 @@ namespace PlanetDiscover.Presentation
             {
                 Vector3 foot = _footBone[c].position, hip = _legBones[c].position;
                 _footRestRel[c] = Quaternion.Inverse(YawOnly(body)) * _footBone[c].rotation; // relativo só à guinada do corpo
+                _footRestYawRel[c] = Quaternion.Euler(0f, -YawOnly(body).eulerAngles.y, 0f) * _footBone[c].rotation;
                 _ankleH[c] = Mathf.Max(0f, foot.y - soleY);
                 // casa do pé = embaixo do pé na pose de bind; "quadril" na altura do osso da coxa
                 _hipLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, hip.y, foot.z));
@@ -425,7 +442,7 @@ namespace PlanetDiscover.Presentation
         private void SolveLegReal(int c, Vector3 soleTarget)
         {
             Vector3 ankle = soleTarget + Vector3.up * _ankleH[c];
-            Quaternion clipRot = _footBone[c].rotation;
+            Quaternion clipRot = _footBone[c].rotation; _footClipRot[c] = clipRot;
             HumanoidFootPlanting.SolveTwoBone(_legBones[c], _lower[c], _footBone[c], ankle);
             // apoio: pata na pose de repouso, girada só na guinada (sola chapada, sem varrer o chão com a rotação do clip);
             // no ar: a dobra do clip entra e sai com o arco do passo

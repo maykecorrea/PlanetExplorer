@@ -36,7 +36,7 @@ namespace PlanetDiscover.EditorTools
         public static void Run()
         {
             int fails = 0;
-            Csv.Clear();
+            Csv.Clear(); WolfFrames.Length = 0; WolfFrames.Append("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid\n");
             Csv.AppendLine("actor,scenario,variant,ground_speed_mps,planted_median_mps,planted_mean_mps,planted_p90_mps,steps,notes");
             try
             {
@@ -54,6 +54,7 @@ namespace PlanetDiscover.EditorTools
             Directory.CreateDirectory(Root);
             File.WriteAllText(Path.Combine(Root, "measure.csv"), Csv.ToString());
             File.WriteAllText(Path.Combine(Root, "stagger_frames.csv"), StaggerFrames.ToString());
+            File.WriteAllText(Path.Combine(Root, "wolf_frames.csv"), WolfFrames.ToString());
             Debug.Log("[LocoCapture] measure.csv\n" + Csv);
             SetBipedFeatures(true);
             if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 3);
@@ -194,6 +195,12 @@ namespace PlanetDiscover.EditorTools
                                 if (rig != null && rigLeg[lg] >= 0) planted = rig.IsFootPlanted(rigLeg[lg]);
                                 else planted = lowY[lg] <= groundY + 0.03f; // sem rig a pata nunca levanta: está no chão e arrasta junto com o corpo
                                 if (f >= warm && planted && prevLow[lg]) { fv.y = 0f; slips.Add(fv.magnitude); }
+                                if (f >= warm && legs && rig != null && rigLeg[lg] >= 0)
+                                {
+                                    int q = rigLeg[lg]; Vector3 fh = fv; fh.y = 0f;
+                                    WolfFrames.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:F3},{5:F3},{6:F1},{7}",
+                                        sc.Name, f, q, planted && prevLow[lg], fh.magnitude, rig.LastIkError[q], rig.LastTwist[q], rig.Planner.SkidThisFrame));
+                                }
                                 if (f >= warm && !planted && prevLow[lg]) steps++;
                                 prev[lg] = cc; prevLow[lg] = planted;
                             }
@@ -391,6 +398,7 @@ namespace PlanetDiscover.EditorTools
             SetBipedFeatures(true);
         }
 
+        private static readonly StringBuilder WolfFrames = new StringBuilder("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid\n");
         private static readonly StringBuilder StaggerFrames = new StringBuilder("actor,variant,frame,slip_mps,low_foot,low_foot_h,push_m,locked,stepping,lockW_L,lockW_R,state\n");
         private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m,rig_sig,applied_factor\n");
         private static readonly string[] CalibClips =

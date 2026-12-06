@@ -189,6 +189,9 @@ namespace PlanetDiscover.Core.Monsters
         public bool SkidThisFrame { get; private set; }
         public GaitVec Foot(int leg) => _foot[leg];
         public bool IsSwinging(int leg) => _swinging[leg];
+        private readonly bool[] _stepRequest = new bool[2];
+        /// <summary>Pede um passo do par desta perna no próximo Step (ex.: pata torcida além do limite girando no lugar).</summary>
+        public void RequestStep(int leg) { _stepRequest[PairOf(leg)] = true; }
         public float SwingProgress(int leg) => _swinging[leg] ? Clamp01(_swingT[leg] / Math.Max(1e-4f, _swingDur[leg])) : 0f;
         public int SwingingCount { get { int n = 0; for (int i = 0; i < LegCount; i++) if (_swinging[i]) n++; return n; } }
 
@@ -317,13 +320,15 @@ namespace PlanetDiscover.Core.Monsters
                 if (_settleTimer > 0.35f) { want = pairErr0 >= pairErr1 ? 0 : 1; _settleTimer = 0f; }
             }
 
+            if (want < 0 && (_stepRequest[0] || _stepRequest[1]))
+                want = _stepRequest[0] && _stepRequest[1] ? (_lastPair == 0 ? 1 : 0) : (_stepRequest[0] ? 0 : 1);
             if (want >= 0 && !PairSwinging(want))
             {
                 int other = want == 0 ? 1 : 0;
                 bool otherDown = !PairSwinging(other) || (speed > 3.0f && PairProgress(other) > 0.6f);
                 float emergency = MaxReach * 0.8f;
                 if (!otherDown && Math.Max(want == 0 ? pairErr0 : pairErr1, 0f) > emergency) otherDown = true;
-                if (otherDown) LiftPair(want, swingDur);
+                if (otherDown) { LiftPair(want, swingDur); _stepRequest[want] = false; }
             }
         }
 
