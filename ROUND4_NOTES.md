@@ -25,3 +25,35 @@ Metas: mediana ≤0,1 e p90 ≤0,3 (m/s, pata plantada) em todos os cenários; n
   | turn | 0.041 / 0.069 | 0.017 / 0.050 | 0.002 / 0.004 |
   Meta batida e melhor que o round 2 em todos; híbrido não foi necessário. Erro do IK = 0 (≤1 mm), torção ≤32° com
   passo pedido acima de 30°.
+- Trava de apoio com passagem direta (bbd77ed4): no rig real, pata apoiada que passaria do alcance (empurrão) levanta o
+  par na hora em vez de ser arrastada (QuadrupedFootPlanner.StepInsteadOfSkid; testes QuadrupedPlannerHandoffTests).
+
+## 2. Monstros sem passada confiável (9)
+- Método D (df219d54): pela MALHA — BakeMesh a cada quadro, pernas = grupos de vértices pelo osso dono, contato = vértice
+  mais baixo da perna perto do mínimo dela, velocidade = deslocamento do vértice que tocou, do toque à saída.
+  Coluna extra: deriva da pelve (todas 0 — nenhum clip tem root motion solto).
+- Regra (tools/bake_strides.py, só para quem não fechou no round 3): D entra; valores crus de B/C/D com ≥2 pernas e
+  CV ≤0,35; aplica onde ≥2 concordam em ≤20%.
+  - mecha_raccoon: B 9.379, C 9.147, D 9.289 h/s (CV ≤0,04) → 9.27 aplicado. Pernas giram 360° (sonda do clip: UpperLeg/Foot
+    180°); o ponto de contato anda na velocidade do "aro". Antes a heurística dava 0,96 h/s → playback batia no teto 1,75x
+    e as pernas giravam ~10x mais rápido que o chão.
+  - os outros 7 não concordam (scorpion C .010/D .015, inquisitor B .026/D .041, slag B .041/D .055, venom A .063/D .008,
+    shroom B .218/C .514, frog e reaper sem contato).
+- Abyssal eye: Float permanente (+1 m todo quadro no renderer), sem passada na tabela, sem IK/trava de pé, sem marcha de
+  chão — AbyssalEyeHoverTests (9909c01e).
+- Os 7 que não fecharam: MonsterSlideSheet (varredura + contact sheets). Onion skin de 8 quadros de uma volta do clip com a
+  câmera parada, corpo a 0/0,25/0,5/0,75/1/1,5x da velocidade atual (heurística 0,8×altura/ciclo):
+  /var/tmp/locomotion_caps/slide_onion/<modelo>.png. Borrão na faixa dos pés (dif. média quadro a quadro, 40% de baixo):
+  | modelo | x0 | x0.25 | x0.5 | x1 (antes) |
+  |---|---|---|---|---|
+  | mecha_frog | 0.08 | 1.13 | 1.70 | 2.45 |
+  | photon_scorpion | 0.94 | 1.32 | 1.56 | 1.66 |
+  | rift_reaper | 0.00 | 0.01 | 0.02 | 0.02 |
+  | shadow_inquisitor | 3.38 | 5.65 | 7.08 | 7.93 |
+  | shroom_warden | 1.31 | 1.45 | 1.73 | 2.27 |
+  | slag_hound | 4.13 | 4.48 | 5.88 | 7.38 |
+  | venom_stalker | 0.33 | 0.59 | 0.75 | 0.94 |
+  Em todos o borrão cresce com a velocidade: os clips de Walk desses 7 pisam praticamente no lugar (pernas ±10–13°,
+  sonda do clip). Aplicado x0,25 (o menor fator com deslocamento) → 0,2 h/s (frog 0,24). Efeito no jogo: a cadência chega
+  ao teto 1,75x já em velocidades baixas; nas velocidades de combate (3,7–5,4 m/s) o playback já estava no teto, então o
+  deslize que sobra só some com IK/trava de pé nesses rigs ou clips de andar refeitos (não feito neste round).
