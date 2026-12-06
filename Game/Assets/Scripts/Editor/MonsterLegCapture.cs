@@ -164,6 +164,7 @@ namespace PlanetDiscover.EditorTools
                     {
                         legOfBone[rig.LegBone(c)] = c;
                         foreach (var t in rig.LowerBone(c).GetComponentsInChildren<Transform>(true)) legOfBone[t] = c;
+                        foreach (var fb in rig.FollowBones(c)) foreach (var t in fb.GetComponentsInChildren<Transform>(true)) legOfBone[t] = c;
                     }
                     bw = smr.sharedMesh.boneWeights; bones = smr.bones;
                 }
@@ -175,6 +176,7 @@ namespace PlanetDiscover.EditorTools
                         Transform lo = Find(root, spec.Lower[c]);
                         legOfBone[up] = c;
                         if (lo != null) foreach (var t in lo.GetComponentsInChildren<Transform>(true)) legOfBone[t] = c;
+                        foreach (var fl in FollowOf(spec, root, c)) foreach (var t in fl.GetComponentsInChildren<Transform>(true)) legOfBone[t] = c;
                     }
                 var legVerts = new List<int>[nLegs]; for (int c = 0; c < nLegs; c++) legVerts[c] = new List<int>();
                 for (int i = 0; i < bw.Length; i++)
@@ -283,6 +285,12 @@ namespace PlanetDiscover.EditorTools
             Skin.AppendLine(sb.Append("}").ToString());
         }
 
+        private static IEnumerable<Transform> FollowOf(MonsterLegRigSpec spec, Transform root, int c)
+        {
+            if (spec.FootFollow == null || c >= spec.FootFollow.Length || string.IsNullOrEmpty(spec.FootFollow[c])) yield break;
+            foreach (var n in spec.FootFollow[c].Split(',')) { var t = Find(root, n.Trim()); if (t != null) yield return t; }
+        }
+
         /// <summary>Tornozelo acima da sola por perna (unidades do modelo): vértice mais baixo da canela e abaixo.</summary>
         private static void EnsureAnkles(MonsterLegRigSpec spec, Transform root, SkinnedMeshRenderer smr, string model)
         {
@@ -295,6 +303,7 @@ namespace PlanetDiscover.EditorTools
             {
                 var lo = Find(root, spec.Lower[c]);
                 var chain = new HashSet<Transform>(lo.GetComponentsInChildren<Transform>(true));
+                foreach (var fl in FollowOf(spec, root, c)) chain.UnionWith(fl.GetComponentsInChildren<Transform>(true));
                 float low = float.MaxValue;
                 for (int i = 0; i < bw.Length; i++)
                 {

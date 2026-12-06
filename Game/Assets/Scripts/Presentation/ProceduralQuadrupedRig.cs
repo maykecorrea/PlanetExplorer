@@ -425,6 +425,7 @@ namespace PlanetDiscover.Presentation
                     // dedos/garras abaixo do pé (rigs do pack 2): apoiados ficam na pose de bind (o clip não varre a sola no chão)
                     var toes = _toes[c];
                     if (toes != null) for (int k = 0; k < toes.Count; k++) toes[k].t.localRotation = Quaternion.Slerp(toes[k].q, toes[k].t.localRotation, air);
+                    if (_follow[c] != null) foreach (var f in _follow[c]) f.t.SetPositionAndRotation(_footBone[c].TransformPoint(f.p), _footBone[c].rotation * f.r);
                     LastIkError[c] = (_footBone[c].position - (target + Vector3.up * _ankleH[c])).magnitude;
                     RememberChain(c);
                 }
@@ -504,11 +505,29 @@ namespace PlanetDiscover.Presentation
                 return null;
             }
             rig.CaptureToes();
+            if (spec.FootFollow != null)
+                for (int c = 0; c < n && c < spec.FootFollow.Length; c++)
+                {
+                    if (string.IsNullOrEmpty(spec.FootFollow[c])) continue;
+                    foreach (var name in spec.FootFollow[c].Split(','))
+                    {
+                        var f = FindBone(body, name.Trim());
+                        if (f == null) continue;
+                        (rig._follow[c] ??= new System.Collections.Generic.List<(Transform, Vector3, Quaternion)>())
+                            .Add((f, ft[c].InverseTransformPoint(f.position), Quaternion.Inverse(ft[c].rotation) * f.rotation));
+                    }
+                }
             if (spec.ReweightSole) rig.ReweightSoles(spec);
             return rig;
         }
 
         private float _runCrouchFrac = SkeletalRunCrouchFrac;
+        // round 6: ossos que seguem o pé sem serem filhos dele (MonsterLegRigSpec.FootFollow)
+        private readonly System.Collections.Generic.List<(Transform t, Vector3 p, Quaternion r)>[] _follow = new System.Collections.Generic.List<(Transform t, Vector3 p, Quaternion r)>[MaxLegs];
+        public System.Collections.Generic.IEnumerable<Transform> FollowBones(int leg)
+        {
+            if (_follow[leg] != null) foreach (var f in _follow[leg]) yield return f.t;
+        }
         // ossos da perna que o clip NÃO anima (pack 2: Walk só mexe tronco/braços): sem reset, a torção e o IK do quadro
         // anterior se acumulariam (perna girando/dobrando para dentro do corpo). Volta à pose de bind antes do IK.
         private readonly Quaternion[] _bindUp = new Quaternion[MaxLegs], _bindLo = new Quaternion[MaxLegs], _bindFt = new Quaternion[MaxLegs];

@@ -17,7 +17,9 @@ namespace PlanetDiscover.EditorTools
         };
         public static void Run()
         {
-            foreach (var p in Models)
+            var env = System.Environment.GetEnvironmentVariable("PD_RIGDUMP_MODELS");
+            var list = string.IsNullOrEmpty(env) ? Models : env.Split(',').Select(m => "Models/Monsters/" + m.Trim()).ToArray();
+            foreach (var p in list)
             {
                 var sb = new StringBuilder();
                 var prefab = Resources.Load<GameObject>(p);
