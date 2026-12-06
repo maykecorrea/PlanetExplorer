@@ -78,7 +78,7 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
                 {
                     half3 tc = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).rgb;
                     a = saturate(CLuma(tc) * 1.4) * (1.0 - smoothstep(0.85, 1.0, r));
-                    col = (half3)CTonemapHue((float3)(col * (tc * 1.5 + 0.2)), 2.2);
+                    col = (half3)CTonemapHue((float3)(col * (tc * 1.15 + 0.08)), 1.40);
                 }
                 else if (_Shape < 1.5) { a = exp(-r * r * 4.5) * (1.0 - smoothstep(0.8, 1.0, r)); }
                 else if (_Shape < 2.5)
@@ -140,7 +140,7 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
                     half3 add = t0.rgb * t0.a * w0 + t1.rgb * t1.a * w1 + t2.rgb * t2.a * w2 + t3.rgb * t3.a * w3;
                     add *= clipR;
                     a = saturate(CLuma(add) * 1.6) * clipR;
-                    col = (half3)CTonemapHue((float3)(_TintColor.rgb * i.color.rgb * (add * 1.6 + 0.05)), 2.2);
+                    col = (half3)CTonemapHue((float3)(_TintColor.rgb * i.color.rgb * (add * 1.15 + 0.02)), 1.40);
                 }
 
                 // partícula macia

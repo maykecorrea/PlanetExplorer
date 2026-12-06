@@ -13,7 +13,7 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
         _RadiusM ("Raio em metros", Float) = 7.5
         [HDR] _ColorA ("Magenta (HDR)", Color) = (2.1, 0.16, 1.7, 1)
         [HDR] _ColorB ("Violeta profundo (HDR)", Color) = (0.45, 0.04, 1.0, 1)
-        [HDR] _ColorHot ("Quente (HDR)", Color) = (3.0, 1.3, 3.1, 1)
+        [HDR] _ColorHot ("Quente (HDR)", Color) = (2.2, 0.28, 1.9, 1)
         _RuneTex ("Runas (Flow, preto = vazio)", 2D) = "black" {}
         _UseRuneTex ("Usar arte de runas", Float) = 0
         _OuterTex ("Anel externo (1b ou recorte da 09)", 2D) = "black" {}
@@ -199,20 +199,22 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                     float wm = CLuma(m4.rgb) * m4.a * mm * lm * fo;
                     float wi = CLuma(i4.rgb) * i4.a * mi * li * fo;
                     half3 art = (half3)(o4.rgb * wo * 1.8 + m4.rgb * wm * 1.7 + i4.rgb * wi * 1.9);
-                    art *= (half3)_ColorA.rgb * 0.45 + 0.7;
+                    art *= (half3)_ColorA.rgb * 0.55 + 0.25;
                     col = (half3)_ColorB.rgb * fillE * 0.45
                         + art
                         + (half3)_ColorA.rgb * (frontLine * 1.3)
-                        + (half3)lerp(_ColorA.rgb, _ColorHot.rgb, 0.35) * rimI * 0.85;
+                        + (half3)lerp(_ColorA.rgb, _ColorHot.rgb, 0.28) * rimI * 0.75;
                     // hold: intensifica o magenta, sem estourar para branco
-                    col *= (1.0h + (half)hold * 0.40h);
+                    col *= (1.0h + (half)hold * 0.22h);
+                    col = (half3)CTonemapHue((float3)col, 1.40);
                     float artA = saturate(wo + wm + wi);
                     float alphaA = saturate(0.08 + filled * (0.18 + 0.15 * energy) + artA * 0.55 + rim * 0.4) * (0.45 + 0.55 * prog);
                     return half4(col * _Intensity, alphaA);
                 }
 
                 float strobe = 0.6 + 0.4 * step(0.5, frac(t * 18.0));
-                col = lerp(col, (half3)_ColorHot.rgb * (lines * 0.6 + rim * 1.3 + filled * 0.06 + rimGlow * 0.35) * strobe, hold * 0.6);
+                col = lerp(col, (half3)_ColorHot.rgb * (lines * 0.6 + rim * 1.3 + filled * 0.06 + rimGlow * 0.35) * strobe, hold * 0.35);
+                col = (half3)CTonemapHue((float3)col, 1.40);
                 float alpha = saturate(0.16 + filled * (0.30 + 0.25 * energy) + lines * 0.25 + rim * 0.5) * (0.45 + 0.55 * prog);
                 return half4(col * _Intensity, alpha);
             }
@@ -255,9 +257,10 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                     half3 add = c04 + c06 + c02 + c07 + c08;
                     float crack = saturate(CLuma(add) * 1.4);
                     float heat = fade * fade;
-                    half3 col = add * ((half3)_ColorA.rgb * 0.55 + 0.7) * heat
-                              + (half3)_ColorHot.rgb * saturate(crack * 1.4 - 0.7) * 0.25 * heat
-                              + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.25 * heat;
+                    half3 col = add * ((half3)_ColorA.rgb * 0.85 + 0.15) * heat
+                              + (half3)_ColorHot.rgb * saturate(crack * 1.4 - 0.7) * 0.12 * heat
+                              + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.18 * heat;
+                    col = (half3)CTonemapHue((float3)col, 1.35);
                     float scorch = (1.0 - smoothstep(0.15, 0.95, r)) * 0.35 * w08 + crack * 0.45;
                     return half4(col * _Intensity, saturate(scorch) * fade * clip7);
                 }
@@ -291,8 +294,9 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                 float edge = (1.0 - smoothstep(0.82, 1.0, r)) * (1.0 - smoothstep(0.96, 1.0, r));
                 float heat = fade * fade;                                    // a brasa esfria antes do escurecimento
                 float core = saturate(crack * 1.6 - 0.6);
-                half3 col = ((half3)_ColorA.rgb * crack * 0.85 + (half3)_ColorHot.rgb * core * 0.3) * heat * edge
-                          + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.6 * heat;
+                half3 col = ((half3)_ColorA.rgb * crack * 0.85 + (half3)_ColorHot.rgb * core * 0.18) * heat * edge
+                          + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.4 * heat;
+                col = (half3)CTonemapHue((float3)col, 1.35);
                 float scorch = (1.0 - smoothstep(0.15, 0.95, r)) * 0.62 + crack * 0.55;
                 return half4(col * _Intensity, saturate(scorch * edge) * fade);
             }

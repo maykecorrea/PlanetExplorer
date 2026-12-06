@@ -240,7 +240,7 @@ namespace PlanetDiscover.Presentation
             if (_hazeMat != null) { _hazeMat.SetFloat("_Layer", 1f); _hazeMat.renderQueue = 3015; }
             _haze = MeshObj("HeatHaze", _orb, _sphereMesh, _hazeMat).transform;
             _haze.localScale = Vector3.one * 1.45f;
-            _haloMat = ParticleMat("ColossoOrbHalo", 7f, new Color(1.15f, 0.12f, 1.05f), false);
+            _haloMat = ParticleMat("ColossoOrbHalo", 7f, new Color(0.95f, 0.08f, 0.90f), false);
             _halo = MeshObj("Halo", _chargeRoot, _quadMesh, _haloMat).transform;
 
             var lg = new GameObject("OrbPointLight");
@@ -380,7 +380,7 @@ namespace PlanetDiscover.Presentation
                 && LoadSlot(TexImpactBurstSmall) != null && LoadSlot(TexImpactBurstMid) != null
                 && LoadSlot(TexImpactBurstPrefull) != null && LoadSlot(TexImpactBurstFull) != null;
             var burstTex = ForceProcedural ? null : (LoadSlot(TexImpactBurstPrefull) ?? LoadSlot(TexImpactBurst));
-            i.BurstMat = ParticleMat("ColossoImpactBurst", burstSeq ? 8f : (burstTex != null ? 0f : 6f), new Color(1.9f, 0.45f, 1.9f), true);
+            i.BurstMat = ParticleMat("ColossoImpactBurst", burstSeq ? 8f : (burstTex != null ? 0f : 6f), new Color(1.35f, 0.18f, 1.40f), true);
             if (i.BurstMat != null)
             {
                 if (burstSeq)
@@ -459,11 +459,11 @@ namespace PlanetDiscover.Presentation
             float haloSize = diam * Mathf.Lerp(2.15f, 2.7f, c) * (1f + 0.25f * h);
             _halo.localScale = Vector3.one * haloSize;
             if (cam != null) _halo.rotation = Quaternion.LookRotation(_halo.position - cam.transform.position, cam.transform.up);
-            if (_haloMat != null) _haloMat.SetFloat(FadeId, Mathf.Lerp(0.35f, 0.9f, c) * (1f + h));
+            if (_haloMat != null) _haloMat.SetFloat(FadeId, Mathf.Lerp(0.28f, 0.7f, c) * (1f + 0.25f * h));
 
             // luz: rampa, "vácuo" no hold (cai), o flash do impacto devolve
             _orbLight.range = _radius * 2.7f;
-            _orbLight.intensity = Mathf.Lerp(5f, 36f, ce) * Mathf.Lerp(1f, 0.45f, h) * appear * (1f + 0.12f * Mathf.Sin(_time * 23f));
+            _orbLight.intensity = Mathf.Lerp(4f, 16f, ce) * Mathf.Lerp(1f, 0.35f, h) * appear * (1f + 0.08f * Mathf.Sin(_time * 23f));
 
             var suckEm = _suck.emission; suckEm.rateOverTime = Lod >= 2 ? 0f : Mathf.Lerp(25f, 160f, c) * (Lod == 1 ? 0.4f : 1f) * (1f - h);
             var suckSh = _suck.shape; suckSh.radius = Mathf.Lerp(3.5f, 6.5f, c);
@@ -582,7 +582,7 @@ namespace PlanetDiscover.Presentation
                 // flash
                 float pf = Mathf.Clamp01(a / 0.5f);
                 i.Flash.range = R * 3.4f;
-                i.Flash.intensity = 70f * (1f - pf) * (1f - pf);
+                i.Flash.intensity = 24f * (1f - pf) * (1f - pf);
                 i.Flash.enabled = pf < 1f;
                 // rachaduras: crescimento 04→06→02+07 e aftermath 08; brasa esfria e some
                 float fade = a < 0.7f ? 1f : 1f - Mathf.Clamp01((a - 0.7f) / (ImpactLifetimeSeconds - 0.7f));

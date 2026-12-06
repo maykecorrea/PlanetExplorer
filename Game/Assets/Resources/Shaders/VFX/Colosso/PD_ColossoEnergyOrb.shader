@@ -11,7 +11,7 @@ Shader "PlanetDiscover/VFX/ColossoEnergyOrb"
         [HDR] _ColorDeep ("Violeta profundo", Color) = (0.22, 0.015, 0.55, 1)
         [HDR] _ColorA ("Magenta", Color) = (1.9, 0.12, 1.5, 1)
         [HDR] _ColorCyan ("Veios ciano", Color) = (0.15, 1.1, 1.9, 1)
-        [HDR] _ColorHot ("Núcleo quente", Color) = (2.6, 0.38, 2.15, 1)
+        [HDR] _ColorHot ("Núcleo quente", Color) = (2.1, 0.22, 1.85, 1)
         _SwirlTex ("Plasma (Flow, preto = vazio)", 2D) = "black" {}
         _UseSwirlTex ("Usar arte do plasma", Float) = 0
         _Charge ("Carga 0..1", Range(0, 1)) = 0
@@ -123,7 +123,7 @@ Shader "PlanetDiscover/VFX/ColossoEnergyOrb"
                 half3 behind = SampleSceneColor(saturate(suv + off)) * (half3)_ColorA.rgb * 0.18;
                 float density = saturate(0.55 + plasma * 0.45 + fres + core * 0.5 + hold);
                 col = col + behind * (1.0 - density);
-                col = (half3)CTonemapHue((float3)col, 2.35);
+                col = (half3)CTonemapHue((float3)col, 1.40);
                 return half4(col * _Alpha, density * _Alpha);
             }
             ENDHLSL
