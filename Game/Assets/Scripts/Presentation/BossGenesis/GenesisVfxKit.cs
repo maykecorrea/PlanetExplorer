@@ -148,7 +148,9 @@ namespace PlanetDiscover.Presentation
             float lengthOrRadius, float halfWidthOrAngle, Func<float, float, float> surfaceY, float boxHeight = 3.2f)
         {
             dir.y = 0f; if (dir.sqrMagnitude < 1e-6f) dir = Vector3.forward; dir.Normalize();
-            if (DecalsSupported)
+            // Decal projetado só nas poças de cura (disco). Telegraph e rachaduras usam a malha densa colada ao relevo
+            // por raycast (lê melhor sobre as lajes em degrau da arena e não depende da textura de profundidade).
+            if (DecalsSupported && mode == 1)
             {
                 var go = MeshObject(name, parent, DecalCube(), DecalMaterial(mode, shape));
                 Vector3 c; Vector3 sc;

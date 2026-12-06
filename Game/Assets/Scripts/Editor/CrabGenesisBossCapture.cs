@@ -318,30 +318,30 @@ namespace PlanetDiscover.Editor
             Vector3 tgt = L(0.4f, 10f);
             g.BeginRootStrike(_O.x, _O.z, tgt.x, tgt.z);
             g.PulseAbilityGlow(2f);
-            g.RootStrike.TelegraphRemaining = g.RootStrike.TelegraphTotal * 0.45f;
-            Settle(st, 0.5f);
-            GameShot(L(0f, 6f), Dir(0.4f, -1f), "04_telegraph_line_game_camera.png");
-            if (Environment.GetEnvironmentVariable("PD_BOSS_DBG") == "1")
-            {
-                var rs = st.Arena.GetComponentsInChildren<Renderer>(true);
-                var off = new List<Renderer>();
-                foreach (var r in rs) if (r.enabled && r.gameObject.name == "RootTelegraph") { r.enabled = false; off.Add(r); }
-                Log.AppendLine("  dbg telegraph renderers=" + off.Count);
-                GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_without_telegraph.png");
-                foreach (var r in off) r.enabled = true;
-                var dm = GenesisVfxKit.DecalMaterial(2, 0);
-                if (dm != null) { dm.SetFloat("_Dbg", 1f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_decal_uv.png"); dm.SetFloat("_Dbg", 2f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_alpha_green.png"); dm.SetFloat("_Dbg", 3f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_fade_prog_mode.png"); dm.SetFloat("_Dbg", 4f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_cracks_filled_e.png"); dm.SetFloat("_Dbg", 0f); Log.AppendLine("  dbg decal color=" + dm.GetColor("_Color") + " c2=" + dm.GetColor("_Color2") + " mode=" + dm.GetFloat("_Mode") + " cs=" + dm.GetFloat("_CrackScale") + " kw=" + string.Join(",", dm.shaderKeywords) + " inst=" + dm.enableInstancing); }
-                foreach (var r in off) Log.AppendLine("  dbg tele pos=" + r.transform.position.ToString("F2") + " scale=" + r.transform.lossyScale.ToString("F2") + " mat=" + r.sharedMaterial.name + " shape=" + r.sharedMaterial.GetFloat("_Shape") + " mode=" + r.sharedMaterial.GetFloat("_Mode"));
-            }
+            // início / meio / fim do windup (varredura do Boss até a ponta)
+            TeleAt(st, 0.12f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "04s_telegraph_line_start.png");
+            TeleAt(st, 0.55f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "04_telegraph_line_game_camera.png");
+            Shot(L(-3.2f, 7.5f, 3.6f), L(0.2f, 8.5f, 0f), P("04c_telegraph_line_closeup_mid.png"));
             Shot(st.Vis.CoreWorldPos + _R * new Vector3(-2.6f, 1.5f, 3.0f), st.Vis.CoreWorldPos + Up(-0.3f), P("05_telegraph_crystal_closeup.png"));
+            TeleAt(st, 0.95f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "04e_telegraph_line_end.png");
             g.ResolveRootStrike(new (string, float, float)[0]);
             g.DrainEvents();
             Settle(st, 2.2f); // raízes da linha recuam
             g.BeginRootStrike(_O.x, _O.z, tgt.x, tgt.z);
-            g.RootStrike.TelegraphRemaining = g.RootStrike.TelegraphTotal * 0.3f;
-            Settle(st, 0.2f);
             Log.AppendLine("  2º golpe forma=" + g.RootStrike.Shape);
-            GameShot(L(0f, 5f), Dir(-0.3f, -1f), "06_telegraph_cone_game_camera.png");
+            TeleAt(st, 0.12f); GameShot(L(0f, 5f), Dir(-0.3f, -1f), "06s_telegraph_cone_start.png");
+            TeleAt(st, 0.55f); GameShot(L(0f, 5f), Dir(-0.3f, -1f), "06_telegraph_cone_game_camera.png");
+            Shot(L(-3.5f, 5.5f, 4.0f), L(0f, 5.5f, 0f), P("06c_telegraph_cone_closeup_mid.png"));
+            TeleAt(st, 0.95f); GameShot(L(0f, 5f), Dir(-0.3f, -1f), "06e_telegraph_cone_end.png");
+        }
+
+        /// <summary>Põe o windup do golpe atual no progresso pedido (0..1) e avança um quadro curto.</summary>
+        private static void TeleAt(Stage st, float p)
+        {
+            var rs = st.Brain.Genesis.RootStrike;
+            rs.TelegraphRemaining = rs.TelegraphTotal * (1f - p);
+            Settle(st, 0.05f);
+            Log.AppendLine(string.Format(Inv, "  tele prog={0:F2}", rs.TelegraphProgress01));
         }
 
         private static void CapRoots()
