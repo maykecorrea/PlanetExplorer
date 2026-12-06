@@ -683,7 +683,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "gemea_celeste", DisplayName = "Selene Vaelor (Gêmea Celeste)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_08A_SeleneVaelor",
-                IdleClip = "parado", CombatIdleClip = "blessing",
+                IdleClip = "Idle_Authored_gemea_celeste", IdleClipFallback = "parado", CombatIdleClip = "blessing",
                 WalkClip = "ANDARDOHEROI1", RunClip = "Running",
                 Attack1Clip = "Magic Heal", Attack2Clip = "blessing", Attack3Clip = "Sword_and_Shield_Pack_sword and shield casting (2)",
                 DodgeClip = "Capoeira_Pack_esquiva 2", CastDefaultClip = "Magic Heal",
