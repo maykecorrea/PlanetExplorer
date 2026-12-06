@@ -82,8 +82,12 @@ namespace PlanetDiscover.Presentation.UI
                 RenderSingleFrame();
         }
 
+        /// <summary>Render do palco adiado enquanto o overlay de loading está visível (t564u).</summary>
+        public static bool DeferRenderUnderLoading = true;
+
         private void Update()
         {
+            if (_renderPending && !_deferRender && !MapTransitionLoadingController.OverlayVisible) { _renderPending = false; RenderSingleFrame(); }
             if (_equipPulseRemaining <= 0f) return;
             _equipPulseRemaining = Mathf.Max(0f, _equipPulseRemaining - Time.unscaledDeltaTime);
             float norm = _equipPulseRemaining / EquipPulseDuration;
@@ -597,6 +601,9 @@ namespace PlanetDiscover.Presentation.UI
         public void RenderSingleFrame()
         {
             if (_deferRender) { _renderPending = true; return; }
+            // t564u: com o loading na tela o RT não aparece — o 1º render do palco (SSAO/Copy Color) fica para depois
+            // que o overlay fechar (Update), fora dos frames do vídeo.
+            if (DeferRenderUnderLoading && Application.isPlaying && MapTransitionLoadingController.OverlayVisible) { _renderPending = true; return; }
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
             bool keyWas = _keyLight != null && _keyLight.enabled;
