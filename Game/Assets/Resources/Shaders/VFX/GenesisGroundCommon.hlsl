@@ -74,12 +74,17 @@
                     border = max(border, smoothstep(0.96, 1.0, v)); // borda do fim (antes: invertido → área inteira acesa)
                     float filled = step(v, prog);
                     float front = exp(-((v - prog) * 22.0) * ((v - prog) * 22.0)) * step(0.001, prog) * step(prog, 0.999);
+                    // rede de rachaduras (duas escalas) só onde a frente já passou; preenchimento quase só escurece o chão
                     float e = VoronoiEdge(w * 1.1);
-                    float cracks = (1.0 - smoothstep(0.0, 0.05, e)) * filled;
+                    float e2 = VoronoiEdge(w * 2.3 + 7.1);
+                    float cracks = max(1.0 - smoothstep(0.0, 0.11, e), (1.0 - smoothstep(0.0, 0.07, e2)) * 0.55);
+                    cracks *= filled * smoothstep(0.3, 0.6, N2(w * 0.8) + 0.25 * filled);
+                    float core = 1.0 - smoothstep(0.0, 0.5, abs(u - 0.5)); // faixa central levemente mais viva
                     float flick = 0.8 + 0.2 * sin(t * 20.0);
-                    half3 c = _Color.rgb * (0.015 + 0.03 * filled + border * 0.7 * flick + cracks * 0.8) + _Color2.rgb * front * 1.0;
+                    half3 c = _Color.rgb * (0.006 * filled * core + border * 0.5 * flick + cracks * 0.75 * (0.75 + 0.25 * sin(t * 6.0 + v * 9.0)))
+                            + _Color2.rgb * front * 0.7;
                     float m = edgeMaskSoft(u, v);
-                    float a = saturate(0.05 + 0.1 * filled + border * 0.4 + cracks * 0.3) * fade * m;
+                    float a = saturate(0.25 * filled + border * 0.4 + cracks * 0.4 + front * 0.3) * fade * m;
                     return half4(c * fade * m, a);
                 }
                         }
