@@ -851,6 +851,7 @@ namespace PlanetDiscover.Presentation
             "psionico",
             "cronomante_estelar",
             "ronin_cristal",
+            "saqueador",
         };
 
         private static void AddClassProfile(

@@ -509,6 +509,13 @@ namespace PlanetDiscover.Presentation
             Add("saqueador", AxeIdle, 0.78f, 0.6f, "Saqueador (O Enforcado): base larga à espreita, peito aberto, lâmina recuada, olhos varrendo").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.FacingFix = 0.85f; c.BladedDegrees = 10f; c.BreathPeriod = 4.4f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 6.0f; c.SwayAmount = 0.016f; c.MaxArmOutDegrees = 18f; })
                 .Heroic(0.9f);
+            MakeAuthored(_map["saqueador"], "Idle_Authored_saqueador", new UnityEngine.Vector3(0.1357f, 0.1108f, 0.0241f), 0.0f,
+                "Saqueador (O Enforcado): base larga à espreita, lâmina curta baixa à frente, punho livre à frente")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.3004f, 1.0072f, 0.0859f), new UnityEngine.Vector3(-0.1539f, -0.9241f, 0.3498f), new UnityEngine.Vector3(-0.9867f, 0.1622f, -0.0056f),
+                    new UnityEngine.Vector3(-0.1005f, -0.5839f, 0.8056f),
+                    new UnityEngine.Vector3(-0.2509f, 0.9338f, 0.0957f), new UnityEngine.Vector3(-0.0000f, -0.9578f, 0.2873f), new UnityEngine.Vector3(1.0000f, 0.0000f, 0.0000f))
+                .GripRotation(-0.00000f, 0.00000f, -0.16338f, 0.98656f);
             Add("cavaleiro_vazio", UnarmedIdle, 0.68f, 0.4f, "Cavaleiro do Vazio (A Morte): ereto e ameaçador, espada cravada, as duas mãos no pomo, respiração pesada").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.BreathPeriod = 4.6f; c.BreathAmount = 1.6f; c.SwayAmount = 0.01f; })
                 .Heroic(1.05f);

@@ -31,7 +31,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_09_Psionico.fbx (perfil psionico) — pose autorada Blender aprovada (Psiônico (O Eremita): haste atravessada nas duas mãos, cabeça baixa recolhida); falta Unity do lote
 - [~] Class_10_CronomanteEstelar.fbx (perfil cronomante_estelar) — pose autorada Blender aprovada (Cronomante (A Roda da Fortuna): foice-ampulheta erguida em pé, mão livre aberta à frente, tempo dilatado); falta Unity do lote
 - [~] Class_11_RoninCristal.fbx (perfil ronin_cristal) — pose autorada Blender aprovada (Ronin de Cristal (A Justiça): zanshin, lâmina longa recuada e baixa, braço livre pendente, imóvel); falta Unity do lote
-- [ ] Class_12_Saqueador.fbx
+- [~] Class_12_Saqueador.fbx (perfil saqueador) — pose autorada Blender aprovada (Saqueador (O Enforcado): base larga à espreita, lâmina curta baixa à frente, punho livre à frente); falta Unity do lote
 - [ ] Class_13_CavaleiroVazio.fbx
 - [ ] Class_14_OraculoQuantico.fbx
 - [ ] Class_15_ArcanistaPlasma.fbx
