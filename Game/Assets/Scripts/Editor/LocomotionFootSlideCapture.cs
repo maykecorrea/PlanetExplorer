@@ -203,10 +203,18 @@ namespace PlanetDiscover.EditorTools
                                 Vector3 cc = cent[lg] / cnt[lg];
                                 // casa pata↔perna do rig durante o aquecimento (no 1º quadro o rig ainda não inicializou e
                                 // todas as pernas apontavam para a 0: "plantado" de todas era o da perna 0)
-                                if (rig != null && f < warm)
+                                if (rig != null && f == warm - 1 && lg == 0)
                                 {
-                                    rigLeg[lg] = -1;
-                                    float bd = 9e9f; for (int q = 0; q < 4; q++) { float dd = (rig.FootWorld(q) - cc).sqrMagnitude; if (dd < bd) { bd = dd; rigLeg[lg] = q; } }
+                                    // atribuição 1:1 (permutação de menor distância HORIZONTAL somada) com o rig já inicializado
+                                    var cs = new Vector3[4]; for (int z = 0; z < 4; z++) cs[z] = cnt[z] > 0 ? cent[z] / cnt[z] : Vector3.one * 1e4f;
+                                    float bestSum = float.MaxValue; int[] bestP = null;
+                                    foreach (var perm in Perms4())
+                                    {
+                                        float sum = 0f;
+                                        for (int z = 0; z < 4; z++) { Vector3 d = rig.FootWorld(perm[z]) - cs[z]; d.y = 0f; sum += d.magnitude; }
+                                        if (sum < bestSum) { bestSum = sum; bestP = perm; }
+                                    }
+                                    for (int z = 0; z < 4; z++) rigLeg[z] = bestP[z];
                                     if (f == warm - 1) Debug.Log($"[WolfMap] {sc.Name} sole{lg} c={cc:F3} -> leg{rigLeg[lg]} feet {rig.FootWorld(0):F3} {rig.FootWorld(1):F3} {rig.FootWorld(2):F3} {rig.FootWorld(3):F3}");
                                 }
                                 bool planted;
@@ -254,6 +262,12 @@ namespace PlanetDiscover.EditorTools
             if (bs < 0.15f) return new Vector2(footVel.x, footVel.z).magnitude < 1.2f; // girando parado: balanço é rápido
             Vector3 m = new Vector3(bodyVel.x, 0f, bodyVel.z) / bs;
             return Vector3.Dot(new Vector3(footVel.x, 0f, footVel.z), m) < 0.5f * bs;
+        }
+
+        private static IEnumerable<int[]> Perms4()
+        {
+            for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) for (int c = 0; c < 4; c++) for (int d = 0; d < 4; d++)
+                if (a != b && a != c && a != d && b != c && b != d && c != d) yield return new[] { a, b, c, d };
         }
 
         private static int[] ClusterSoles(Vector3[] v, List<int> soles)
