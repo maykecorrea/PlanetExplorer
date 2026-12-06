@@ -64,6 +64,11 @@ namespace PlanetDiscover.Presentation
         private readonly bool[] _stepping = new bool[2];
         private readonly Quaternion[] _lockRot = { Quaternion.identity, Quaternion.identity };
         private readonly Vector3[] _stepTo = new Vector3[2];
+        // apoio travado: ponta do pé e altura do tornozelo no momento da trava (pivô calcanhar -> dedos ao tirar o calcanhar)
+        private readonly Vector3[] _lockToe = new Vector3[2];
+        private readonly float[] _lockAnkleH = new float[2];
+        public const float ToePivotHipFrac = 0.06f;
+        public static bool ToePivotEnabled = true;
         private readonly float[] _stepT = new float[2];
         private readonly float[] _stepLift = new float[2];
         private readonly Vector3[] _stepFrom = new Vector3[2];
@@ -169,6 +174,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 cur = _foot[i].position;
                     _lockPos[i] = Vector3.Lerp(cur, new Vector3(o.X, cur.y, o.Z), _pinWeight);
                     _lockRot[i] = _foot[i].rotation;
+                    _lockToe[i] = ToeBone(i).position + (_lockPos[i] - cur); _lockAnkleH[i] = cur.y - rootPos.y;
                     _locked[i] = true; _lockW[i] = 1f; _stepping[i] = false; _stepLift[i] = 0f;
                 }
                 _pinWeight = 0f; _planner.Release();
@@ -184,10 +190,11 @@ namespace PlanetDiscover.Presentation
 
             // pose animada dos pés antes de mexer na bacia
             var animFoot = new Vector3[2]; var animRot = new Quaternion[2];
-            for (int i = 0; i < 2; i++) { animFoot[i] = _foot[i].position; animRot[i] = _foot[i].rotation; }
+            var animToe = new Vector3[2];
+            for (int i = 0; i < 2; i++) { animFoot[i] = _foot[i].position; animRot[i] = _foot[i].rotation; animToe[i] = ToeBone(i).position; }
 
             // 3) trava do pé de apoio andando
-            UpdateStanceLocks(dt, hipH, rootPos.y, animFoot, animRot);
+            UpdateStanceLocks(dt, hipH, rootPos.y, animFoot, animRot, animToe);
 
             if (Mathf.Abs(_pelvis) < 1e-4f && _pinWeight <= 0f && _lockW[0] <= 0f && _lockW[1] <= 0f
                 && Mathf.Abs(_offset[0]) < 1e-4f && Mathf.Abs(_offset[1]) < 1e-4f)
@@ -200,7 +207,18 @@ namespace PlanetDiscover.Presentation
                 Vector3 pinned = new Vector3(o.X, animFoot[i].y, o.Z);
                 Vector3 target = Vector3.Lerp(animFoot[i], pinned, _pinWeight);
                 float lw = _lockW[i] * (1f - _pinWeight);
-                if (lw > 0f) { target.x = Mathf.Lerp(target.x, _lockPos[i].x, lw); target.z = Mathf.Lerp(target.z, _lockPos[i].z, lw); }
+                if (lw > 0f)
+                {
+                    Vector3 lp = _lockPos[i];
+                    if (ToePivotEnabled && !_stepping[i] && !_anim.StanceLockIsStagger && _toes[i] != null)
+                    {
+                        // calcanhar subindo no clip (saída do passo): o pivô passa para os dedos, que ficam onde travaram;
+                        // o tornozelo vai para onde a ponta travada manda (senão os dedos varrem o chão)
+                        float w = Mathf.Clamp01((animFoot[i].y - rootPos.y - _lockAnkleH[i]) / (ToePivotHipFrac * hipH));
+                        if (w > 0f) lp = Vector3.Lerp(lp, _lockToe[i] - (animToe[i] - animFoot[i]), w);
+                    }
+                    target.x = Mathf.Lerp(target.x, lp.x, lw); target.z = Mathf.Lerp(target.z, lp.z, lw);
+                }
                 target.y = animFoot[i].y + _offset[i] + _planner.Lift(i) * _pinWeight + _stepLift[i] * lw;
                 Quaternion rot = animRot[i];
                 if (_anim.StanceLockIsStagger && lw > 0f)
@@ -220,7 +238,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void UpdateStanceLocks(float dt, float hipH, float groundY, Vector3[] animFoot, Quaternion[] animRot)
+        private void UpdateStanceLocks(float dt, float hipH, float groundY, Vector3[] animFoot, Quaternion[] animRot, Vector3[] animToe)
         {
             bool stagger = _anim.StanceLockIsStagger;
             bool allowed = StanceLockEnabled && _anim.StanceLockAllowed && (_bodySpeed >= PinMaxBodySpeed || stagger) && _pinWeight <= 0f;
@@ -249,7 +267,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 to = _stepTo[i];
                     _lockPos[i] = new Vector3(Mathf.Lerp(_stepFrom[i].x, to.x, e), to.y, Mathf.Lerp(_stepFrom[i].z, to.z, e));
                     _stepLift[i] = Mathf.Sin(Mathf.PI * t) * RecoveryStepLiftHipFrac * hipH;
-                    if (t >= 1f) { _stepping[i] = false; _stepLift[i] = 0f; _lockPos[i] = to; _lockRot[i] = animRot[i]; } // pousa e trava ali
+                    if (t >= 1f) { _stepping[i] = false; _stepLift[i] = 0f; _lockPos[i] = to; _lockRot[i] = animRot[i]; _lockToe[i] = animToe[i] + (to - animFoot[i]); _lockAnkleH[i] = animFoot[i].y - groundY; } // pousa e trava ali
                 }
                 else if (_locked[i])
                 {
@@ -274,7 +292,7 @@ namespace PlanetDiscover.Presentation
                 else if (low && _lockW[i] <= 0.01f && (stagger || vAnim < LockSpeedFrac * _bodySpeed + LockSpeedBase))
                 {
                     // só um pé novo por vez se o outro já está travado e animado no ar não importa; trava aqui
-                    _locked[i] = true; _lockPos[i] = animFoot[i]; _lockRot[i] = animRot[i]; StanceLocks++;
+                    _locked[i] = true; _lockPos[i] = animFoot[i]; _lockRot[i] = animRot[i]; _lockToe[i] = animToe[i]; _lockAnkleH[i] = animFoot[i].y - groundY; StanceLocks++;
                 }
                 float rate = _locked[i] ? dt / LockBlendSeconds : dt / UnlockBlendSeconds;
                 _lockW[i] = Mathf.MoveTowards(_lockW[i], _locked[i] ? 1f : 0f, rate);

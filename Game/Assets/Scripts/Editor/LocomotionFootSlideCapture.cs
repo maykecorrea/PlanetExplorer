@@ -144,6 +144,13 @@ namespace PlanetDiscover.EditorTools
                         var mf = root.GetComponentInChildren<MeshFilter>();
                         Mesh srcMesh = smr != null ? smr.sharedMesh : mf.sharedMesh;
                         var v0 = srcMesh.vertices;
+                        if (smr != null)
+                        {
+                            // sola pela altura de MUNDO (o nó da malha do rig do Blender vem girado: y local não é "para cima")
+                            var bk = new Mesh(); smr.BakeMesh(bk, true); var bv0 = bk.vertices; UnityEngine.Object.DestroyImmediate(bk);
+                            v0 = new Vector3[bv0.Length];
+                            for (int i = 0; i < bv0.Length; i++) v0[i] = root.InverseTransformPoint(smr.transform.TransformPoint(bv0[i]));
+                        }
                         float minY = float.MaxValue; foreach (var v in v0) minY = Mathf.Min(minY, v.y);
                         float maxY = float.MinValue; foreach (var v in v0) maxY = Mathf.Max(maxY, v.y);
                         var soles = new List<int>();
