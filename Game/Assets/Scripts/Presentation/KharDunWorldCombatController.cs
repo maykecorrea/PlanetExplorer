@@ -1462,7 +1462,10 @@ namespace PlanetDiscover.Presentation
             if (isBarrage && isCenterBolt && e.Rng != null && e.Rng.NextDouble() < KharDunLavaWolfRules.MagmaBarrageBurnChance)
             {
                 if (unit.Statuses != null)
+                {
                     MapStatusRules.ApplyOrRefresh(unit.Statuses, StatusEffectType.Burn, 6.0f);
+                    BindStatusVfx(tt, unit); // ícone de Queimadura sobre a cabeça do alvo
+                }
                 FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.1f, 0, DamagePopupKind.Fire, false, false, "QUEIMADURA!");
             }
         }

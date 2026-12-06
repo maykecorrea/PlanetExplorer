@@ -128,6 +128,17 @@ namespace PlanetDiscover.Presentation
             c.BindUnit(u);
         }
 
+        /// <summary>
+        /// Garante o controlador de ícones/VFX de status no herói/parceiro sempre que houver status ativo.
+        /// (Antes só o ApplyPartyStatus ligava o controlador; debuffs vindos de golpes de monstro, poções ou troca de modelo nunca mostravam ícone.)
+        /// </summary>
+        private static void EnsureStatusVfxBound(Transform t, CombatUnitState u)
+        {
+            if (t == null || u == null || u.Statuses == null || u.Statuses.Count == 0 || !Application.isPlaying) return;
+            var c = t.GetComponent<AetherStatusVfx3DController>();
+            if (c == null || !ReferenceEquals(c.BoundUnit, u)) BindStatusVfx(t, u);
+        }
+
         private static void StatusPopup(Vector3 at, StatusEffectType t, float height)
             => FloatingDamageNumberSystem.Spawn(at + Vector3.up * height, 0, DamagePopupKind.Status, false, false, t.ToString());
 
@@ -383,6 +394,8 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             TickPartyStatus(hero, _scene.HeroTransform, dt);
             TickPartyStatus(PartnerUnit, _scene.PartnerTransform, dt);
+            EnsureStatusVfxBound(_scene.HeroTransform, hero);
+            EnsureStatusVfxBound(_scene.PartnerTransform, PartnerUnit);
             if (hero != null)
             {
                 float hm = MapStatusRules.ActionSpeedMultiplier(hero.Statuses);

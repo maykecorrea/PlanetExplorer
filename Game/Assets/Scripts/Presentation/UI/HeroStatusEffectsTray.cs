@@ -379,7 +379,7 @@ namespace PlanetDiscover.Presentation.UI
                     StatusType = st.Type,
                     RemainingSeconds = st.RemainingSeconds,
                     TotalSeconds = 0f,
-                    Accent = isDebuff ? CosmicTheme.Life : CosmicTheme.Cyan
+                    Accent = StatusEffectIconCatalog.IsMapped(st.Type) ? StatusEffectIconCatalog.RimColor(st.Type) : (isDebuff ? CosmicTheme.Life : CosmicTheme.Cyan)
                 };
 
                 if (isDebuff) outNegative.Add(entry);
@@ -687,8 +687,11 @@ namespace PlanetDiscover.Presentation.UI
             return loaded;
         }
 
+        /// <summary>Ícone oficial do efeito (catálogo único, o mesmo da fileira sobre a cabeça); sem catálogo cai na arte antiga.</summary>
         public static string ResolveStatusIconResourcePath(StatusEffectType type, bool isDebuff)
         {
+            string official = StatusEffectIconCatalog.ResourcePath(type);
+            if (!string.IsNullOrEmpty(official)) return official;
             if (isDebuff)
                 return $"Textures/VFX/Debuffs/sigil_{type.ToString().ToLowerInvariant()}";
 

@@ -34,6 +34,24 @@ namespace PlanetDiscover.Editor
 
             var importer = (TextureImporter)assetImporter;
 
+            // Ícones de status (fx_*.png, 128 px, usados em billboard no mundo): COM mipmaps + trilinear (escalam com a distância),
+            // compressão normal com crunch (arquivos pequenos no WebGL).
+            if (normalized.Contains("Resources/Textures/UI/StatusEffects/fx_"))
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.filterMode = FilterMode.Trilinear;
+                importer.anisoLevel = 4;
+                importer.maxTextureSize = 128;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+                importer.crunchedCompression = true;
+                importer.compressionQuality = 80;
+                return;
+            }
+
             // Otimização automática para todas as texturas 2D de UI (Zero MipMap blur + Qualidade Máxima sem blocos Crunch)
             if (normalized.Contains("Resources/Textures/UI/"))
             {
