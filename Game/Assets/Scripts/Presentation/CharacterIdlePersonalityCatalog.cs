@@ -599,7 +599,7 @@ namespace PlanetDiscover.Presentation
             Add("nucleo_primordial", AxeLook1, 0.8f, 0.4f, "Núcleo Primordial (O Mundo): soberano, ponta da espada no chão, escudo ao lado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.FacingFix = 1f; c.BreathPeriod = 4.9f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.06f; c.HeadLookPeriod = 11f; })
                 .Heroic(0.9f);
-            MakeAuthored(_map["nucleo_primordial"], "Idle_Authored_nucleo_primordial", new UnityEngine.Vector3(0.0364f, 0.0317f, 0.0024f), 0.0f,
+            MakeAuthored(_map["nucleo_primordial"], "Idle_Authored_nucleo_primordial", new UnityEngine.Vector3(0.0312f, 0.0272f, 0.0021f), 0.0f,
                 "Núcleo Primordial (O Mundo): soberano, ponta da espada à frente ao centro, escudo erguido junto ao corpo")
                 .HandTargets(
                     new UnityEngine.Vector3(0.1459f, 0.9770f, 0.1447f), new UnityEngine.Vector3(0.3006f, -0.6952f, 0.6529f), new UnityEngine.Vector3(0.7488f, -0.2520f, -0.6131f),
