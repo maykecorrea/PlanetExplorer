@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Story
 {
@@ -235,11 +236,12 @@ namespace PlanetDiscover.Core.Story
             AddEncounterGroup("E4", 28, 22, 4);
             AddEncounterGroup("E5", 21, 24, 5);
 
-            // 2 Baús do Tesouro (Quadrados Norte e Sul)
-            AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, 21, 5, 180f, 0,
-                "chest_cube", "Baú Norte no bolso acima do loop superior (abre 1 vez).");
-            AddSocket("Socket_Chest_C_South", KharDunCenarioCSocketCategory.TreasureChest, 21, 34, -90f, 0,
-                "chest_cube", "Baú Sul no corredor sem saída abaixo do cruzamento E5 (abre 1 vez).");
+            // 2 Baús do Tesouro (Quadrados Norte e Sul).
+            // Yaw automático: a frente (fechadura) olha para o corredor de chegada, não para a parede.
+            AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, 21, 5, ChestYaw(21, 5), 0,
+                "chest_cube", "Baú Norte no bolso acima do loop superior (abre 1 vez). Frente para o sul.");
+            AddSocket("Socket_Chest_C_South", KharDunCenarioCSocketCategory.TreasureChest, 21, 34, ChestYaw(21, 34), 0,
+                "chest_cube", "Baú Sul no corredor sem saída abaixo do cruzamento E5 (abre 1 vez). Frente para o norte.");
 
             // GENERAL (Estrela no Portão Oeste — Lv. 5): Colosso de Pedra da Crosta (luta bem mais hard + drops superiores!)
             AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, 13, 13, 90f, 5,
@@ -268,7 +270,10 @@ namespace PlanetDiscover.Core.Story
                 "monster_besta_crosta", $"Encontro {tag} — inimigo 3 (Lv.{Math.Min(MaxNormalEnemyLevel, baseLevel + 1)}).");
         }
 
-        private void AddSocket(string name, KharDunCenarioCSocketCategory cat, int gx, int gy, float yaw, int enemyLv, string assetId, string notes)
+        private float ChestYaw(int gx, int gy)
+            => TreasureChestApproachFacing.ComputeYawDegrees(Walkable, Width, Height, gx, gy);
+
+                private void AddSocket(string name, KharDunCenarioCSocketCategory cat, int gx, int gy, float yaw, int enemyLv, string assetId, string notes)
         {
             Sockets.Add(new KharDunCenarioCSocketDef
             {

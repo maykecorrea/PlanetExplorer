@@ -225,7 +225,8 @@ namespace PlanetDiscover.Presentation
                 ? groundYSampler(new Vector3(node.WorldX, node.WorldY, node.WorldZ), node.WorldY)
                 : node.WorldY;
             go.transform.position = new Vector3(node.WorldX, spawnY, node.WorldZ);
-            go.transform.rotation = Quaternion.Euler(0f, (index * 55f) % 360f, 0f);
+            _ = index;
+            go.transform.rotation = Quaternion.Euler(0f, TreasureChestApproachFacing.DefaultCameraFacingYawDegrees, 0f);
 
             // Pivot filho exclusivo para o balanço lateral (esquerda ↔ direita) não interferir na posição base
             var visualPivot = new GameObject("ChestVisualPivot").transform;
