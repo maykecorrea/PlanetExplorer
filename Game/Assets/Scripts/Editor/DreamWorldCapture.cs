@@ -189,5 +189,46 @@ namespace PlanetDiscover.Editor
             EditorApplication.update -= ImpactTick;
             EditorApplication.Exit(LoadingPreloadImpactProbe.Done ? 0 : 2);
         }
+
+        // ------------------------------------------------------------------ caminho real loading → sonho (PlayMode em batch)
+        private const string PathKey = "PD_DREAM_PATH_RUNNING";
+
+        public static void RunLoadingPath()
+        {
+            SessionState.SetBool(PathKey, true);
+            EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            EditorApplication.EnterPlaymode();
+        }
+
+        [InitializeOnLoadMethod]
+        private static void HookPath()
+        {
+            if (!SessionState.GetBool(PathKey, false)) return;
+            EditorApplication.update -= PathTick;
+            EditorApplication.update += PathTick;
+        }
+
+        private static double _pathStarted;
+        private static void PathTick()
+        {
+            if (!EditorApplication.isPlaying) return;
+            if (_pathStarted <= 0)
+            {
+                _pathStarted = EditorApplication.timeSinceStartup;
+                var probe = new GameObject("[DreamLoadingPathProbe]").AddComponent<DreamLoadingPathProbe>();
+                int.TryParse(Env("PD_DREAM_CRYSTALS", "1"), out probe.Crystals);
+                probe.MeasureWake = Env("PD_DREAM_WAKE", "0") == "1";
+                probe.ReturnScene = Env("PD_DREAM_RETURN", "Scene_KharDun_CenarioB");
+                UnityEngine.Object.DontDestroyOnLoad(probe.gameObject);
+            }
+            bool timeout = EditorApplication.timeSinceStartup - _pathStarted > 600;
+            if (!DreamLoadingPathProbe.Done && !timeout) return;
+            string outDir = Env("PD_DREAM_CAPS", "/var/tmp/dream_caps");
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, Env("PD_DREAM_PATH_OUT", "loading_path.txt")), DreamLoadingPathProbe.Report ?? "TIMEOUT sem relatório");
+            SessionState.SetBool(PathKey, false);
+            EditorApplication.update -= PathTick;
+            EditorApplication.Exit(DreamLoadingPathProbe.Done ? 0 : 2);
+        }
     }
 }
