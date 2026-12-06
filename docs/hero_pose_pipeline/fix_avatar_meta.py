@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""fix_avatar_meta.py <id...> : o clip autorado retargeta com o AVATAR DO PRÓPRIO MODELO (CopyFromOther), não com o Hero_TPose_Avatar:
-com o T-pose masculino o corpo descia 5-12 cm (pés afundados) em quem tem outra proporção."""
+"""fix_avatar_meta.py <id...> : o clip autorado (Idle_Authored_<id>.fbx) usa o AVATAR GERADO DO PRÓPRIO ARQUIVO (CreateFromThisModel,
+human/skeleton vazios = auto-mapeamento Mixamo, igual aos .meta dos modelos) e altura Original (heightFromFeet 0).
+Antes: CopyFromOther Hero_TPose_Avatar (masculino) + Feet -> o corpo descia a altura do tornozelo (5-12 cm) em quem tem outra proporção.
+O HeroModelAndAnimationImporter faz o mesmo no import (IsAuthoredIdle). Kael (Hero_HeroicIdle_Sword, aprovado) não é tocado."""
 import sys, re, json
 REPO = "/var/tmp/pe_heropose/Game/Assets"; R = "/var/tmp/hero_pose_authored"
-L = {x["id"]: x for x in json.load(open(f"{R}/loadouts.json"))}; C = json.load(open(f"{R}/characters.json"))["characters"]
-for i in [x for x in sys.argv[1:] if x != "hero_prince_anu"]:  # Kael: meta aprovado, não mexe
-    model = L[i]["model"]; mg = re.search(r"^guid: (\w+)", open(f"{REPO}/Resources/{model}.fbx.meta").read(), re.M).group(1)
-    p = f"{REPO}/Resources/Animations/Hero/{C[i]['action']}.fbx.meta"; s = open(p).read()
-    s2 = re.sub(r"lastHumanDescriptionAvatarSource: \{fileID: 9000000, guid: \w+, type: 3\}",
-                f"lastHumanDescriptionAvatarSource: {{fileID: 9000000, guid: {mg}, type: 3}}", s)
-    assert s2 != s or mg in s, i
-    # altura do corpo: "Original" (a do clip, já com pés no chão no Blender). Com "Feet" o Unity estimava a altura do pé ~0
-    # nesses avatares e o corpo descia exatamente a altura do tornozelo (paladina 12,1 cm).
-    s2 = s2.replace("heightFromFeet: 1", "heightFromFeet: 0")
-    open(p, "w").write(s2); print(i, model, mg)
+C = json.load(open(f"{R}/characters.json"))["characters"]
+for i in [x for x in sys.argv[1:] if x != "hero_prince_anu"]:
+    act = C[i]["action"]
+    if not act.startswith("Idle_Authored_"): continue
+    p = f"{REPO}/Resources/Animations/Hero/{act}.fbx.meta"; s = open(p).read()
+    s = re.sub(r"(  humanDescription:\n    serializedVersion: \d+\n)    human:\n.*?(    armTwist:)", r"\1    human: []\n    skeleton: []\n\2", s, flags=re.S)
+    s = re.sub(r"  lastHumanDescriptionAvatarSource: \{[^}]*\}", "  lastHumanDescriptionAvatarSource: {instanceID: 0}", s)
+    s = re.sub(r"(?m)^  avatarSetup: \d", "  avatarSetup: 1", s)
+    s = s.replace("heightFromFeet: 1", "heightFromFeet: 0")
+    assert "human: []" in s and "avatarSetup: 1" in s, i
+    open(p, "w").write(s); print(i, act, "own-avatar + Original height")
