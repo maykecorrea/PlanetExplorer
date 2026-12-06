@@ -42,6 +42,9 @@ namespace PlanetDiscover.Presentation
         public Vector3 MuzzleWorldPosition =>
             transform.position + Vector3.up * (Size * 0.56f) + transform.forward * (Size * 0.82f);
 
+        /// <summary>Só para capturas antes/depois e diagnóstico: false = comportamento antigo (corpo inteiro, sem pernas).</summary>
+        public static bool ProceduralLegsEnabled = true;
+
         public static KharDunLavaWolfAnimator Attach(Transform visual)
         {
             if (visual == null) return null;
@@ -95,7 +98,8 @@ namespace PlanetDiscover.Presentation
 
             // Mayke pt499u: "ele nem mexe as pata, ele desliza no chão" — o FBX não tem esqueleto:
             // cria pernas procedurais (ossos + pesos em tempo de execução) e pisadas com o pé travado no chão.
-            anim._rig = ProceduralQuadrupedRig.TryBuild(wrapper.transform, visual, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
+            if (ProceduralLegsEnabled)
+                anim._rig = ProceduralQuadrupedRig.TryBuild(wrapper.transform, visual, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
 
             return anim;
         }

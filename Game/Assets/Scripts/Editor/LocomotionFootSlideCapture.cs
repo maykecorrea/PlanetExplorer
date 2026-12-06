@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace PlanetDiscover.EditorTools
+{
+    /// <summary>
+    /// Mayke pt499u — medição de foot sliding + tiras de quadros (antes/depois) por ator:
+    /// Lobo de Magma (sem pernas × pernas procedurais), bípede Mixamo (monstro e herói: caminho antigo × direcional),
+    /// monstro Legacy (Walk 1,0x × casado/ré) e caranguejo comum.
+    /// Saída: /var/tmp/locomotion_caps/{before,after}/&lt;ator&gt;_&lt;cena&gt;_fNN.png e measure.csv.
+    /// Uso: -executeMethod PlanetDiscover.EditorTools.LocomotionFootSlideCapture.Run
+    /// </summary>
+    public static class LocomotionFootSlideCapture
+    {
+        private const float Dt = 1f / 30f;
+        private const int Frames = 90;          // 3 s por cena
+        private const int StripFrames = 8;
+        private static string Root => Environment.GetEnvironmentVariable("PD_LOCO_OUT") ?? "/var/tmp/locomotion_caps";
+        private static RenderTexture _rt;
+        private static Camera _cam;
+        private static readonly StringBuilder Csv = new StringBuilder();
+
+        private struct Scenario
+        {
+            public string Name; public Vector3 LocalVel; public float YawRate;
+            public Scenario(string n, Vector3 v, float w) { Name = n; LocalVel = v; YawRate = w; }
+        }
+
+        public static void Run()
+        {
+            int fails = 0;
+            Csv.Clear();
+            Csv.AppendLine("actor,scenario,variant,ground_speed_mps,planted_max_mps,planted_mean_mps,steps,notes");
+            try
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                SetupStage();
+                fails += Guard("lava_wolf", () => CaptureWolf());
+                fails += Guard("biped_monster", () => CaptureBiped("cavern_stone_monster", "Models/KharDun/cavern_stone_monster", 2.0f));
+                fails += Guard("hero_male", () => CaptureBiped("hero_male", "Models/Characters/Hero_Male_Base", 1.8f));
+                fails += Guard("legacy_slag_hound", () => CaptureLegacy("slag_hound", "Models/Monsters/monster_slag_hound"));
+                fails += Guard("common_crab", () => CaptureCrab());
+            }
+            catch (Exception ex) { Debug.LogError("[LocoCapture] " + ex); fails++; }
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(Path.Combine(Root, "measure.csv"), Csv.ToString());
+            Debug.Log("[LocoCapture] measure.csv\n" + Csv);
+            if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 3);
+        }
+
+        private static int Guard(string what, Action a)
+        {
+            try { a(); return 0; }
+            catch (Exception ex) { Debug.LogError($"[LocoCapture] {what}: {ex}"); Csv.AppendLine($"{what},ERROR,,,,,,\"{ex.Message.Replace('"', '\'')}\""); return 1; }
+        }
+
+        private static void SetupStage()
+        {
+            var lightGo = new GameObject("Sun");
+            var l = lightGo.AddComponent<Light>(); l.type = LightType.Directional; l.intensity = 1.3f;
+            lightGo.transform.rotation = Quaternion.Euler(45f, -35f, 0f);
+            var fill = new GameObject("Fill").AddComponent<Light>(); fill.type = LightType.Directional; fill.intensity = 0.5f;
+            fill.transform.rotation = Quaternion.Euler(20f, 150f, 0f);
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Ground"; ground.transform.localScale = Vector3.one * 20f;
+            var gm = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            gm.color = new Color(0.32f, 0.30f, 0.30f);
+            ground.GetComponent<Renderer>().sharedMaterial = gm;
+            // marcas no chão (grade) para ver deslize
+            for (int i = -10; i <= 10; i++)
+            {
+                var m = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                UnityEngine.Object.DestroyImmediate(m.GetComponent<Collider>());
+                m.transform.position = new Vector3(0f, 0.002f, i * 0.5f);
+                m.transform.localScale = new Vector3(40f, 0.004f, 0.02f);
+                m.GetComponent<Renderer>().sharedMaterial = gm;
+                var mm = new Material(gm) { color = new Color(0.7f, 0.7f, 0.65f) };
+                m.GetComponent<Renderer>().sharedMaterial = mm;
+            }
+            _cam = new GameObject("CaptureCam").AddComponent<Camera>();
+            _cam.clearFlags = CameraClearFlags.SolidColor; _cam.backgroundColor = new Color(0.08f, 0.08f, 0.1f);
+            _cam.fieldOfView = 35f;
+            _rt = new RenderTexture(384, 384, 24);
+            _cam.targetTexture = _rt;
+        }
+
+        private static void Frame(Transform subject, float size, string variant, string actor, string scenario, int idx)
+        {
+            Vector3 c = subject.position + Vector3.up * size * 0.45f;
+            // câmera lateral fixa ao mundo (eixo X) para o deslize aparecer contra a grade
+            _cam.transform.position = c + new Vector3(size * 3.2f, size * 0.6f, 0f);
+            _cam.transform.LookAt(c);
+            _cam.Render();
+            RenderTexture.active = _rt;
+            var tex = new Texture2D(_rt.width, _rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, _rt.width, _rt.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            string dir = Path.Combine(Root, variant);
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, $"{actor}_{scenario}_f{idx:00}.png"), tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+        }
+
+        private static readonly Scenario[] QuadScenarios =
+        {
+            new Scenario("chase", new Vector3(0, 0, 4.5f), 0f),
+            new Scenario("backstep", new Vector3(0, 0, -2.35f), 0f),
+            new Scenario("strafe", new Vector3(1.8f, 0, 0), 0f),
+            new Scenario("turn", Vector3.zero, 150f),
+        };
+
+        // ---------------- Lobo ----------------
+        private static void CaptureWolf()
+        {
+            foreach (bool legs in new[] { false, true })
+            {
+                string variant = legs ? "after" : "before";
+                foreach (var sc in QuadScenarios)
+                {
+                    var prefab = Resources.Load<GameObject>("Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
+                    var visual = UnityEngine.Object.Instantiate(prefab).transform;
+                    visual.position = Vector3.zero;
+                    HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(visual, 1.25f);
+                    KharDunLavaWolfAnimator.ProceduralLegsEnabled = legs;
+                    var wolf = KharDunLavaWolfAnimator.Attach(visual);
+                    KharDunLavaWolfAnimator.ProceduralLegsEnabled = true;
+                    try
+                    {
+                        var root = wolf.transform;
+                        // pés: vértices mais baixos da malha (antes/depois medidos do mesmo jeito)
+                        var smr = root.GetComponentInChildren<SkinnedMeshRenderer>();
+                        var mf = root.GetComponentInChildren<MeshFilter>();
+                        Mesh srcMesh = smr != null ? smr.sharedMesh : mf.sharedMesh;
+                        var v0 = srcMesh.vertices;
+                        float minY = float.MaxValue; foreach (var v in v0) minY = Mathf.Min(minY, v.y);
+                        float maxY = float.MinValue; foreach (var v in v0) maxY = Mathf.Max(maxY, v.y);
+                        var soles = new List<int>();
+                        for (int i = 0; i < v0.Length; i++) if (v0[i].y < minY + 0.03f * (maxY - minY)) soles.Add(i);
+                        var legOf = ClusterSoles(v0, soles);
+                        var baked = new Mesh();
+                        var prev = new Vector3[4]; var prevLow = new bool[4];
+                        float maxSlip = 0f, sumSlip = 0f; int nSlip = 0, steps = 0;
+                        float groundY = float.MaxValue;
+                        Vector3 vel = Vector3.zero;
+                        int stripEvery = Frames / StripFrames;
+                        for (int f = 0; f < Frames; f++)
+                        {
+                            Vector3 target = root.rotation * sc.LocalVel;
+                            vel = Vector3.MoveTowards(vel, target, 20f * Dt);
+                            root.position += vel * Dt;
+                            root.rotation = Quaternion.Euler(0f, sc.YawRate * Dt, 0f) * root.rotation;
+                            wolf.Step(Dt);
+                            Vector3[] bv; Transform bt;
+                            if (smr != null) { smr.BakeMesh(baked, true); bv = baked.vertices; bt = smr.transform; }
+                            else { bv = v0; bt = mf.transform; }
+                            var cent = new Vector3[4]; var cnt = new int[4]; float[] lowY = { 9e9f, 9e9f, 9e9f, 9e9f };
+                            for (int k = 0; k < soles.Count; k++)
+                            {
+                                int lg = legOf[k]; Vector3 w = bt.TransformPoint(bv[soles[k]]);
+                                cent[lg] += w; cnt[lg]++; lowY[lg] = Mathf.Min(lowY[lg], w.y);
+                            }
+                            if (f <= 3) for (int lg = 0; lg < 4; lg++) groundY = Mathf.Min(groundY, lowY[lg]);
+                            for (int lg = 0; lg < 4; lg++)
+                            {
+                                if (cnt[lg] == 0) continue;
+                                Vector3 cc = cent[lg] / cnt[lg];
+                                bool low = lowY[lg] < groundY + 0.03f; // apoiado = sola no chão
+                                if (f > 3 && low && prevLow[lg])
+                                {
+                                    Vector3 d = cc - prev[lg]; d.y = 0f;
+                                    float s = d.magnitude / Dt; maxSlip = Mathf.Max(maxSlip, s); sumSlip += s; nSlip++;
+                                }
+                                if (!low && prevLow[lg]) steps++;
+                                prev[lg] = cc; prevLow[lg] = low;
+                            }
+                            if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(root, 1.25f, variant, "lava_wolf", sc.Name, f / stripEvery);
+                        }
+                        UnityEngine.Object.DestroyImmediate(baked);
+                        Csv.AppendLine($"lava_wolf,{sc.Name},{variant},{(sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.45f):F2},{maxSlip:F3},{(nSlip > 0 ? sumSlip / nSlip : 0f):F3},{steps},{(legs ? (wolf.Legs != null ? "procedural legs" : "RIG FAILED") : "rigless whole-body")}");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(wolf.gameObject); }
+                }
+            }
+        }
+
+        private static int[] ClusterSoles(Vector3[] v, List<int> soles)
+        {
+            // 4 quadrantes pelo centro das solas (frente/trás em Z local, esq/dir em X local)
+            Vector3 c = Vector3.zero; foreach (int i in soles) c += v[i]; c /= Mathf.Max(1, soles.Count);
+            var r = new int[soles.Count];
+            for (int k = 0; k < soles.Count; k++) { var p = v[soles[k]]; r[k] = (p.z >= c.z ? 0 : 2) + (p.x >= c.x ? 1 : 0); }
+            return r;
+        }
+
+        private static readonly Scenario[] BipedScenarios =
+        {
+            new Scenario("forward", new Vector3(0, 0, 2.0f), 0f),
+            new Scenario("backstep", new Vector3(0, 0, -1.3f), 0f),
+            new Scenario("strafe", new Vector3(1.2f, 0, 0), 0f),
+            new Scenario("turn", Vector3.zero, 140f),
+        };
+
+        // ---------------- Bípede (HeroAnimationController) ----------------
+        private static void CaptureBiped(string actor, string path, float height)
+        {
+            foreach (bool directional in new[] { false, true })
+            {
+                string variant = directional ? "after" : "before";
+                foreach (var sc in BipedScenarios)
+                {
+                    var prefab = Resources.Load<GameObject>(path);
+                    if (prefab == null) throw new Exception("sem prefab " + path);
+                    var go = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
+                    HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, height);
+                    var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                    anim.LoadAllClipsFromResources();
+                    anim.EvaluateGraphStepForBatch(0.05f);
+                    try
+                    {
+                        var animator = go.GetComponentInChildren<Animator>();
+                        Transform lf = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftToes) ?? animator.GetBoneTransform(HumanBodyBones.LeftFoot) : null;
+                        Transform rf = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightToes) ?? animator.GetBoneTransform(HumanBodyBones.RightFoot) : null;
+                        if (lf == null || rf == null) throw new Exception("sem ossos de pé humanoides");
+                        Vector3 vel = Vector3.zero, pl = lf.position, pr = rf.position;
+                        float maxSlip = 0f, sum = 0f; int n = 0, steps = 0; bool prevLeftLow = true;
+                        float minFootY = Mathf.Min(lf.position.y, rf.position.y);
+                        int stripEvery = Frames / StripFrames;
+                        for (int f = 0; f < Frames; f++)
+                        {
+                            Vector3 target = go.transform.rotation * sc.LocalVel;
+                            vel = Vector3.MoveTowards(vel, target, 20f * Dt);
+                            go.transform.position += vel * Dt;
+                            go.transform.rotation = Quaternion.Euler(0f, sc.YawRate * Dt, 0f) * go.transform.rotation;
+                            if (directional) anim.SetDirectionalLocomotion(vel, go.transform.forward, 0f, Dt, 6f);
+                            else anim.SetExplorationLocomotion(Mathf.Clamp01(vel.magnitude / 6f), false, 0f, Dt, vel.magnitude);
+                            anim.EvaluateGraphStepForBatch(Dt);
+                            Vector3 nl = lf.position, nr = rf.position;
+                            if (f > 10)
+                            {
+                                bool leftLow = nl.y <= nr.y;
+                                Vector3 a = leftLow ? nl : nr, b = leftLow ? pl : pr;
+                                // só conta quando o pé mais baixo está de fato no chão (até 4 cm do mínimo)
+                                if (Mathf.Min(nl.y, nr.y) < minFootY + 0.04f)
+                                {
+                                    Vector3 d = a - b; d.y = 0f;
+                                    float s = d.magnitude / Dt; maxSlip = Mathf.Max(maxSlip, s); sum += s; n++;
+                                }
+                                if (leftLow != prevLeftLow) steps++;
+                                prevLeftLow = leftLow;
+                            }
+                            else minFootY = Mathf.Min(minFootY, Mathf.Min(nl.y, nr.y));
+                            pl = nl; pr = nr;
+                            if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(go.transform, height, variant, actor, sc.Name, f / stripEvery);
+                        }
+                        float gs = sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.2f;
+                        Csv.AppendLine($"{actor},{sc.Name},{variant},{gs:F2},{maxSlip:F3},{(n > 0 ? sum / n : 0f):F3},{steps},clip={anim.CurrentClipName} pb={anim.CurrentPlaybackSpeed:F2}");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(go); }
+                }
+            }
+        }
+
+        // ---------------- Legacy Animation (arena) ----------------
+        private static void CaptureLegacy(string actor, string path)
+        {
+            foreach (bool matched in new[] { false, true })
+            {
+                string variant = matched ? "after" : "before";
+                foreach (var sc in new[] { new Scenario("forward", new Vector3(0, 0, 2.0f), 0f), new Scenario("backstep", new Vector3(0, 0, -1.2f), 0f) })
+                {
+                    var prefab = Resources.Load<GameObject>(path);
+                    if (prefab == null) throw new Exception("sem prefab " + path);
+                    var go = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
+                    HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, 1.4f);
+                    var mob = go.GetComponent<MonsterAnimationController>() ?? go.AddComponent<MonsterAnimationController>();
+                    mob.Initialize();
+                    var legacy = go.GetComponentInChildren<Animation>();
+                    try
+                    {
+                        Vector3 vel = Vector3.zero;
+                        int stripEvery = Frames / StripFrames;
+                        for (int f = 0; f < Frames; f++)
+                        {
+                            Vector3 target = go.transform.rotation * sc.LocalVel;
+                            vel = Vector3.MoveTowards(vel, target, 20f * Dt);
+                            go.transform.position += vel * Dt;
+                            if (matched) mob.SetLocomotion(vel, go.transform.forward); else mob.SetMoving(vel.magnitude > 0.1f);
+                            if (legacy != null)
+                            {
+                                foreach (AnimationState st in legacy) if (legacy.IsPlaying(st.name)) st.time += Dt * st.speed;
+                                legacy.Sample();
+                            }
+                            if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(go.transform, 1.4f, variant, actor, sc.Name, f / stripEvery);
+                        }
+                        Csv.AppendLine($"{actor},{sc.Name},{variant},{sc.LocalVel.magnitude:F2},,,,walk speed={mob.CurrentLoopSpeed:F2} native={mob.NativeWalkSpeed:F2} (estimated)");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(go); }
+                }
+            }
+        }
+
+        // ---------------- Caranguejo comum ----------------
+        private static void CaptureCrab()
+        {
+            foreach (var sc in new[] { new Scenario("forward", new Vector3(0, 0, 2.5f), 0f), new Scenario("backstep", new Vector3(0, 0, -1.5f), 0f) })
+            {
+                var prefab = Resources.Load<GameObject>("Models/KharDun/" + KharDunCrabRules.CommonCrabAssetId);
+                var visual = UnityEngine.Object.Instantiate(prefab).transform;
+                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(visual, 1.0f);
+                var crab = KharDunCrabCreatureAnimator.Attach(visual);
+                try
+                {
+                    var root = crab.transform;
+                    Vector3 vel = Vector3.zero;
+                    int stripEvery = Frames / StripFrames;
+                    for (int f = 0; f < Frames; f++)
+                    {
+                        Vector3 target = root.rotation * sc.LocalVel;
+                        vel = Vector3.MoveTowards(vel, target, 20f * Dt);
+                        root.position += vel * Dt;
+                        crab.Step(Dt);
+                        if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(root, 1.0f, "after", "common_crab", sc.Name, f / stripEvery);
+                    }
+                    Csv.AppendLine($"common_crab,{sc.Name},after,{sc.LocalVel.magnitude:F2},,,,clips={crab.UsingClips} sideYaw={crab.SideYawDeg:F0}");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(crab.gameObject); }
+            }
+        }
+    }
+}
