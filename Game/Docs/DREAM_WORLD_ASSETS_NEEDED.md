@@ -46,9 +46,9 @@ Legenda: **Fases** E = Errante, L = Lúcido, P = Pesadelo. "Dim." = tamanho do p
 ### Fogueira (ponto de chegada)
 | Slot | Fases | Dim. | Pivô | No mundo | Tris | Texturas | Placeholder |
 |---|---|---|---|---|---|---|---|
-| `Prop_FlameCrystal` | E L P | 1.1 × 2.2 × 1.1 | base-centro | 1, gira | ≤ 1 k | 512 + emissivo | cristal da "chama que não queima" |
-| `Prop_OrbitStone` (×9) | E L P | 0.9 × 0.6 × 0.9 | centro | 1 | ≤ 500 | 512 | pedras que orbitam a fogueira |
-| `Prop_BellFlower` (×14) | E L (some no P) | 1.3 × 2.0 × 1.3 | base-centro, haste em +Y, sino aberto para baixo a ~1.5 m | 0.8–1.5 | ≤ 1.5 k | 512 | flor-sino de luz |
+| `Prop_FlameCrystal` | E L P | 1.3 × 2.75 × 1.05 (y −0.55 a 2.2) | base-centro | 1, gira | ≤ 1 k | 512 + emissivo | cristal da "chama que não queima" |
+| `Prop_OrbitStone` (×9) | E L P | 0.8 × 0.75 × 0.8 | centro | 1 | ≤ 500 | 512 | pedras que orbitam a fogueira |
+| `Prop_BellFlower` (×14) | E L (some no P) | 1.26 × 1.97 × 1.26 | base-centro, haste em +Y, sino aberto para baixo a ~1.5 m | 0.8–1.5 | ≤ 1.5 k | 512 | flor-sino de luz |
 | `Prop_BellBud` | E L | 0.32 × 0.32 × 0.32 | base | filho da flor | ≤ 200 | emissivo | botão luminoso dentro do sino |
 | VFX `HearthFire` | E L P | raio ~0.7 m, sobe ~2.5 m | no centro da fogueira (+0.8 m) | — | ≤ 200 partículas | 512 flipbook | chamas violetas (partículas) |
 
@@ -56,17 +56,17 @@ Legenda: **Fases** E = Errante, L = Lúcido, P = Pesadelo. "Dim." = tamanho do p
 | Slot | Fases | Dim. | Pivô | No mundo | Tris | Texturas | Placeholder |
 |---|---|---|---|---|---|---|---|
 | `HourglassFrame` (×3) | E L P | 8.5 × 17.35 × 8.5 (y −0.6 a 16.75) | base-centro, Y-up | 1.25 / 0.95 / 0.75 | ≤ 12 k / ≤ 3 k | 2048 metal | moldura com colunas torcidas, pés e finials |
-| `Prop_Glass` | E L P | ≈ 7 × 16 × 7 (bulbos) | base-centro (mesmo da moldura) | idem | ≤ 3 k | vidro (transparente) | bulbos de vidro |
+| `Prop_Glass` | E L P | 7.2 × 15 × 7.2 (bulbos, y 0 a 15) | base-centro (mesmo da moldura) | idem | ≤ 3 k | vidro (transparente) | bulbos de vidro |
 | `Prop_SandTop` | E L P | 6 × 4.6 × 6 (y 9 a 13.6) | base-centro da ampulheta | idem | ≤ 1 k | 1024 | areia que cai para cima |
-| `Prop_GiantTeacup`, `Prop_TeacupHandle`, `Prop_TeacupLake` | E L (some no P) | xícara ≈ 15 × 5 × 15; alça raio 2.2; lago disco r 6.1 | base-centro | 1 | ≤ 6 k | 2048 porcelana | xícara gigante com lago de chá |
-| `Prop_TalkingVase`, `Prop_VaseEye` | E L | ≈ 1.5 × 2.5 × 1.5 | base-centro | 1 | ≤ 3 k | 1024 | vaso falante (leva ao Jardim) |
+| `Prop_GiantTeacup`, `Prop_TeacupHandle`, `Prop_TeacupLake` | E L (some no P) | xícara 14.4 × 6.4 × 14.4; alça 5.4 × 5.4 × 1 (a +7.4 m em X); lago disco r 6.1 a y 4.6 | base-centro | 1 | ≤ 6 k | 2048 porcelana | xícara gigante com lago de chá |
+| `Prop_TalkingVase`, `Prop_VaseEye` | E L | vaso 2.5 × 2.7 × 2.5; olho disco r 0.22 | base-centro | 1.1 | ≤ 3 k | 1024 | vaso falante (leva ao Jardim) |
 
 ### Biblioteca e escada impossível
 | Slot | Fases | Dim. | Pivô | No mundo | Tris | Texturas | Placeholder |
 |---|---|---|---|---|---|---|---|
 | `BookCover` | E L P | 1.16 × 1.01 × 1.11 (cubo ~1 normalizado; X largura, Y altura, Z espessura) | centro; lombada em +X | escala (largura, altura, espessura): livros soltos (4.2, 5.2, 1.1); pilar de livros empilhados | ≤ 1.2 k | 1024 couro | capa de livro com nervuras e placa |
 | `BookPages` | E L P | 0.94 × 0.95 × 0.82 | centro, dentro da capa | idem | ≤ 300 | 512 papel | bloco de páginas |
-| `StairStep` | E L P | 2.66 × 2.26 × 1.33 (y −0.88 a 1.38 com balaústre) | centro do piso do degrau; balaústre/orbe em +X | 1 (espiral ~30 degraus) · 0.77/0.7/0.8 na escada de Escher | ≤ 1.5 k / ≤ 400 | 1024 | degrau com voluta e balaústre (BoxCollider) |
+| `StairStep` (×82) | E L P | 2.66 × 2.26 × 1.33 (y −0.88 a 1.38 com balaústre) | centro do piso do degrau; balaústre/orbe em +X | 1 (espiral) · (0.77, 0.7, 0.8) nos 24 degraus da escada de Escher | ≤ 1.5 k / ≤ 400 | 1024 | degrau com voluta e balaústre (BoxCollider) |
 | `AbyssPillar` | E L P | 2.34 × 2.0 × 2.43 (raio 1, altura 2, centro) | centro | patamar (2.7, 0.2, 2.7) · pilares do abismo (1.6, 6, 1.6) · piso do salão (20, 0.15, 20) | ≤ 3 k | 2048 | pilar/disco genérico (MeshCollider) |
 | `Beam` | E L P | 1.12³ (cubo unitário chanfrado) | centro | (0.5, 0.5, 10.5): arestas do cubo de Escher | ≤ 300 | 512 | viga |
 | `DoorFrame` (arco) | E L P | ver Salão | base-centro | (1.28, 1.08, 1.28) | — | — | arco de entrada da biblioteca |
@@ -82,16 +82,16 @@ Legenda: **Fases** E = Errante, L = Lúcido, P = Pesadelo. "Dim." = tamanho do p
 ### Mar que cai para cima / Ilha do céu
 | Slot | Fases | Dim. | Pivô | No mundo | Tris | Texturas | Placeholder |
 |---|---|---|---|---|---|---|---|
-| `Prop_MirrorLake` | E L P | disco r 16 (plano XZ) | centro | 1 | ≤ 1 k | 2048 água | lago espelho |
-| `Prop_HangingStem` | E L | 0.5 × 5 × 0.5, pende para −Y | topo | 1 | ≤ 300 | 512 | caule pendurado sob ilhas invertidas |
-| `Prop_LiftRing` | E L P | toro r 2.4 | centro (plano XZ) | 1 | ≤ 800 | emissivo | anel do elevador de luz |
-| `Prop_SkyCrystal` | E L P | ≈ 1.6 × 7 × 1.6 | base | 1 | ≤ 500 | emissivo | cristais flutuantes |
+| `Prop_MirrorLake` | E L P | disco r 16 (malha no plano XY local; o objeto é girado 90° em X para deitar) | centro | 1 | ≤ 1 k | 2048 água | lago espelho |
+| `Prop_HangingStem` (×15) | E L | 0.5 × 5 × 0.5, pende para −Y | topo | 1 | ≤ 300 | 512 | caule pendurado sob ilhas invertidas |
+| `Prop_LiftRing` | E L P | toro r 2.52 × 0.24 (plano XY local, girado 90° em X) | centro | 1 | ≤ 800 | emissivo | anel do elevador de luz |
+| `Prop_SkyCrystal` (×8) | E L P | até ≈ 11.6 × 32.5 × 10.8 (cristal longo, inclinado) | base | 1 | ≤ 800 | emissivo | cristais flutuantes |
 
 ### Coração do Casulo
 | Slot | Fases | Dim. | Pivô | No mundo | Tris | Texturas | Placeholder |
 |---|---|---|---|---|---|---|---|
 | `Cocoon` | E L P | 13.4 × 16.7 × 13.3 (y −0.17 a 16.5) | base-centro | 1, inclinado ~6° | ≤ 15 k / ≤ 4 k | 2048 seda + emissivo | casulo orgânico com fios em espiral e raízes (MeshCollider) |
-| `Prop_ButterflyWing` | E L | disco r 5 | base da asa | 1 | ≤ 1 k | 1024 translúcido | asas de borboleta |
+| `Prop_ButterflyWing` (×6) | E L | disco r 5 (plano XY) | centro da asa | (0.6, 1.4, 1) | ≤ 1 k | 1024 translúcido | asas de borboleta |
 
 ### Baú, chave e Abismo (Pesadelo)
 | Slot | Fases | Dim. | Pivô | No mundo | Tris | Texturas | Placeholder |
@@ -134,3 +134,44 @@ probe de ambiente/reflexo. Se quiser trocar algum destes por arte, peça um slot
 ## 6. Personagens
 Herói, Koor e pet vêm dos modelos do jogo (não são assets do sonho). O sonho só acrescenta luz: rim + fill que seguem o
 herói numa light layer exclusiva dos atores (layer 5) e reflexo/ambiente por fase.
+
+## Apêndice — placeholders medidos (gerado por `DreamAssetsImporter.DumpPlaceholderReport`)
+Instâncias no mundo e triângulos da LOD0 do placeholder atual (todas as fases montam as mesmas peças; o controlador esconde
+o que não pertence à fase — ex.: flores, xícara e vaso somem no Pesadelo; pilares e baús raros só no Pesadelo).
+| Slot | Instâncias | Tris placeholder | Bounds locais (min → max) | Escala no mundo |
+|---|---|---|---|---|
+| `AbyssPillar` | 6 | 334 | (-1.17, -1.00, -1.21) → (1.17, 1.00, 1.21) | (1.60, 0.15, 1.60)..(20.00, 6.00, 20.00) |
+| `Beam` | 12 | 1368 | (-0.56, -0.50, -0.56) → (0.56, 0.50, 0.56) | (0.50, 0.50, 10.50)..(0.50, 0.50, 10.50) |
+| `BookCover` | 30 | 2978 | (-0.60, -0.51, -0.56) → (0.55, 0.51, 0.56) | (4.20, 4.70, 1.10)..(5.20, 5.20, 1.50) |
+| `BookPages` | 30 | 3128 | (-0.49, -0.47, -0.41) → (0.45, 0.47, 0.41) | (4.20, 4.70, 1.10)..(5.20, 5.20, 1.50) |
+| `ChestBody` | 8 | 3022 | (-0.71, -0.51, -0.49) → (0.71, 0.42, 0.53) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `ChestLid` | 8 | 488 | (-0.68, -0.08, -0.50) → (0.68, 0.25, 0.50) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Cocoon` | 1 | 9126 | (-6.82, -0.17, -6.70) → (6.53, 16.00, 6.56) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `DoorFrame` | 6 | 10016 | (-1.33, 0.00, -0.26) → (1.33, 5.10, 0.26) | (0.90, 0.90, 0.90)..(1.28, 1.26, 1.28) |
+| `DoorLeaf` | 5 | 11656 | (-0.95, -1.53, -0.14) → (0.95, 1.53, 0.14) | (0.90, 0.90, 0.90)..(1.26, 1.26, 1.26) |
+| `HourglassFrame` | 3 | 11992 | (-4.25, -0.60, -4.25) → (4.25, 16.75, 4.25) | (0.75, 0.75, 0.75)..(1.25, 1.25, 1.25) |
+| `IslandA` | 15 | 4380 | (-1.01, -1.39, -1.05) → (1.04, 0.00, 1.05) | (2.00, 2.40, 2.00)..(34.00, 19.80, 34.00) |
+| `IslandA_Roots` | 3 | 2420 | (-0.80, -1.42, -0.66) → (0.83, -0.22, 0.60) | (9.00, 10.80, 9.00)..(34.00, 19.80, 34.00) |
+| `IslandB` | 14 | 4380 | (-1.07, -1.25, -1.05) → (1.06, 0.00, 1.07) | (2.00, 2.40, 2.00)..(27.00, 27.00, 27.00) |
+| `IslandB_Roots` | 2 | 2552 | (-0.71, -1.45, -0.64) → (0.71, -0.22, 0.80) | (7.00, 9.90, 7.00)..(27.00, 27.00, 27.00) |
+| `IslandC` | 16 | 4380 | (-1.02, -1.26, -1.07) → (1.05, 0.01, 1.03) | (2.00, 2.40, 2.00)..(36.00, 30.60, 36.00) |
+| `IslandC_Roots` | 4 | 2464 | (-0.64, -1.41, -0.71) → (0.71, -0.24, 0.78) | (21.00, 23.40, 21.00)..(36.00, 30.60, 36.00) |
+| `Key` | 1 | 4218 | (-4.35, -17.30, -0.88) → (4.35, 4.35, 0.88) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_BellBud` | 14 | 12 | (-0.12, -0.08, -0.15) → (0.14, 0.32, 0.15) | (0.80, 0.80, 0.80)..(1.50, 1.50, 1.50) |
+| `Prop_BellFlower` | 14 | 5376 | (-0.63, 0.00, -0.63) → (0.63, 1.97, 0.63) | (0.80, 0.80, 0.80)..(1.50, 1.50, 1.50) |
+| `Prop_ButterflyWing` | 6 | 24 | (-5.00, -5.00, 0.00) → (5.00, 5.00, 0.00) | (0.60, 1.40, 1.00)..(0.60, 1.40, 1.00) |
+| `Prop_FlameCrystal` | 1 | 14 | (-0.65, -0.55, -0.51) → (0.63, 2.20, 0.54) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_GiantTeacup` | 1 | 864 | (-7.20, 0.00, -7.20) → (7.20, 6.40, 7.20) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_Glass` | 3 | 720 | (-3.60, 0.00, -3.60) → (3.60, 15.00, 3.60) | (0.75, 0.75, 0.75)..(1.25, 1.25, 1.25) |
+| `Prop_HangingStem` | 15 | 32 | (-0.25, -5.00, -0.25) → (0.25, 0.00, 0.25) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_LiftRing` | 1 | 576 | (-2.52, -2.52, -0.12) → (2.52, 2.52, 0.12) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_MirrorLake` | 1 | 56 | (-16.00, -16.00, 0.00) → (16.00, 16.00, 0.00) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_OrbitStone` | 9 | 12 | (-0.33, -0.15, -0.42) → (0.46, 0.60, 0.38) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_SandTop` | 3 | 144 | (-3.00, 9.00, -3.00) → (3.00, 13.60, 3.00) | (0.75, 0.75, 0.75)..(1.25, 1.25, 1.25) |
+| `Prop_SkyCrystal` | 8 | 12 | (-6.88, -6.50, -5.03) → (4.69, 26.00, 5.72) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_TalkingVase` | 1 | 448 | (-1.25, 0.00, -1.24) → (1.26, 2.70, 1.26) | (1.10, 1.10, 1.10)..(1.10, 1.10, 1.10) |
+| `Prop_TeacupHandle` | 1 | 672 | (-2.70, -2.70, -0.50) → (2.70, 2.70, 0.50) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_TeacupLake` | 1 | 40 | (-6.10, -6.10, 0.00) → (6.10, 6.10, 0.00) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
+| `Prop_VaseEye` | 1 | 20 | (-0.22, -0.22, 0.00) → (0.22, 0.22, 0.00) | (1.10, 1.10, 1.10)..(1.10, 1.10, 1.10) |
+| `StairStep` | 82 | 2500 | (-1.33, -0.88, -0.67) → (1.33, 1.38, 0.67) | (0.77, 0.70, 0.80)..(1.00, 1.00, 1.00) |
+| `WallPanel` | 18 | 13854 | (-3.30, -2.40, -0.48) → (3.30, 2.40, 0.48) | (1.00, 1.00, 1.00)..(1.00, 1.00, 1.00) |
