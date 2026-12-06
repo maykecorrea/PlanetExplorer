@@ -34,6 +34,17 @@ namespace PlanetDiscover.Core
         private static readonly Dictionary<string, string> ItemFlavorExact =
             new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // Vael-Mora (fase 3)
+            ["Despertado pelo Núcleo do Pêndulo: libera a Alternância Temporal (Passado ↔ Presente) no Salão Octogonal."] = "Awakened by the Pendulum Core: unlocks Temporal Shift (Past ↔ Present) in the Octagonal Hall.",
+            ["Gravada no Anel Dimensional ao estabilizar o Núcleo do Pêndulo. Prova de boa-fé diante da Serpente de 3 Cabeças."] = "Recorded in the Dimensional Ring when the Pendulum Core was stabilized. Proof of good faith before the Three-Headed Serpent.",
+            ["Primeira chave do Portão de Luz de Vael-Mora."] = "First key to Vael-Mora's Gate of Light.",
+            ["Segunda chave do Portão de Luz de Vael-Mora."] = "Second key to Vael-Mora's Gate of Light.",
+            ["Terceira chave do Portão de Luz de Vael-Mora."] = "Third key to Vael-Mora's Gate of Light.",
+            ["Drop do Gigante Árvore vencido em combate: bônus direto de ataque/quebra de postura para forjar/equipar."] = "Dropped by the Tree Giant when defeated in combat: a direct attack/posture-break bonus to forge or equip.",
+            ["Drop da Serpente de 3 Cabeças vencida em combate: bônus de dano crítico contra alvos em Stagger."] = "Dropped by the Three-Headed Serpent when defeated in combat: bonus critical damage against Staggered targets.",
+            ["Drop do Slime Cósmico vencido em combate: infusão de dano corrosivo na arma."] = "Dropped by the Cosmic Slime when defeated in combat: infuses the weapon with corrosive damage.",
+            ["Colar raro do bolsão secreto do Labirinto do Abismo. Equipado: +15% de velocidade de nado e −10% na recarga do Anel Dimensional."] = "Rare necklace from the Abyss Labyrinth's secret pocket. Equipped: +15% swim speed and −10% Dimensional Ring cooldown.",
+            ["Nódulo coletável da Margem dos Destroços."] = "Collectible nodule from the Wreckage Shore.",
             ["(2 peças): +12% Resistência Elemental e +10% Ganho de TP"] = "(2-piece): +12% Elemental Resistance & +10% TP Gain",
             ["(2 peças): +14% dano elemental e -10% custo de MP"] = "(2-piece): +14% elemental damage & -10% MP cost",
             ["(2 peças): +6% ATQ e +6% DEF em combate"] = "(2-piece): +6% ATK & +6% DEF in combat",

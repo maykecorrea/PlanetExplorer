@@ -1,3 +1,4 @@
+using PlanetDiscover.Core;
 using System;
 using System.IO;
 using NUnit.Framework;
@@ -12,6 +13,23 @@ namespace PlanetDiscover.Tests.EditMode
 {
     public class CenarioCCollapseAndEvacuationTests
     {
+        // Os textos esperados são PT-BR; o idioma persistido (PlayerPrefs compartilhado entre execuções/capturas EN) não pode vazar.
+        private GameLanguage _savedLanguageForPtAssertions;
+
+        [SetUp]
+        public void PinPortugueseLanguage()
+        {
+            GameSettingsManager.EnsureLoaded();
+            _savedLanguageForPtAssertions = GameSettingsManager.CurrentLanguage;
+            GameSettingsManager.SetLanguage(GameLanguage.BR);
+        }
+
+        [TearDown]
+        public void RestoreLanguage()
+        {
+            GameSettingsManager.SetLanguage(_savedLanguageForPtAssertions);
+        }
+
         [Test]
         public void CenarioC_PostBossCollapse_DoorDilemma_SaveKoor_DwarfTalk_25sEscape_AndMinimapTargets()
         {

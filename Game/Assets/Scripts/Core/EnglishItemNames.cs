@@ -19,6 +19,17 @@ namespace PlanetDiscover.Core
             new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Anel 1"] = "Ring 1",
+            // Vael-Mora (fase 3)
+            ["Anel Dimensional (ressonante)"] = "Dimensional Ring (resonant)",
+            ["Memória Intacta de ANU"] = "Intact Memory of ANU",
+            ["Chave 1 — Seiva do Gigante Árvore"] = "Key 1 — Sap of the Tree Giant",
+            ["Chave 2 — Julgamento da Serpente"] = "Key 2 — Judgment of the Serpent",
+            ["Chave 3 — Núcleo do Abismo"] = "Key 3 — Core of the Abyss",
+            ["Núcleo de Casca de Vidro"] = "Glass-Bark Core",
+            ["Escama Trifásica"] = "Triphasic Scale",
+            ["Amostra de Plasma Estelar"] = "Stellar Plasma Sample",
+            ["Amuleto da Corrente Abissal"] = "Abyssal Current Amulet",
+            ["Cristal Ciano de Vael-Mora"] = "Vael-Mora Cyan Crystal",
             ["Anel 2"] = "Ring 2",
             ["Arma Principal"] = "Main Weapon",
             ["Escudo / Mão Sec."] = "Shield / Off-Hand",

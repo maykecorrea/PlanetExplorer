@@ -1,3 +1,4 @@
+using PlanetDiscover.Core;
 using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Story;
@@ -8,6 +9,23 @@ namespace PlanetDiscover.Tests
 {
     public class Chapter01KharDunTests
     {
+        // Os textos esperados são PT-BR; o idioma persistido (PlayerPrefs compartilhado entre execuções/capturas EN) não pode vazar.
+        private GameLanguage _savedLanguageForPtAssertions;
+
+        [SetUp]
+        public void PinPortugueseLanguage()
+        {
+            GameSettingsManager.EnsureLoaded();
+            _savedLanguageForPtAssertions = GameSettingsManager.CurrentLanguage;
+            GameSettingsManager.SetLanguage(GameLanguage.BR);
+        }
+
+        [TearDown]
+        public void RestoreLanguage()
+        {
+            GameSettingsManager.SetLanguage(_savedLanguageForPtAssertions);
+        }
+
         // Desde o Victory Beat (1.2s + modal "Coletar Despojos"), a vitória não volta ao mapa no mesmo Tick.
         // Simula o fim do beat / clique do jogador para retornar a FarmAndExplore (27/11/2026).
         private static void FinishArenaVictoryBeat(GameSession session)

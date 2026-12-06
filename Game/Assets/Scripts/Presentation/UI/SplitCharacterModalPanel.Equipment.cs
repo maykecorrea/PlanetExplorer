@@ -1111,10 +1111,12 @@ namespace PlanetDiscover.Presentation.UI
 
             var box = CreateReadableDarkBox("equip_gems_box");
             BuildGemSocketHostsSection(box); // engaste por item equipado (GemSockets.cs)
+            int beforeBag = box.childCount;
             BuildGemInventoryAndFusionSection(box);
-            // Sem gemas na bolsa a seção não desenha nada: antes o painel ficava em branco sob o título "11 ESPAÇOS",
-            // parecendo que os espaços tinham sumido ao voltar da aba de gemas. Mostra sempre um estado vazio explicativo.
-            if (box.childCount == 0) box.Add(BuildGemsEmptyState());
+            // Sem gemas na bolsa a seção da bolsa não desenha nada: antes o painel ficava em branco sob o título "11 ESPAÇOS",
+            // parecendo que os espaços tinham sumido ao voltar da aba de gemas. Mostra sempre um estado vazio explicativo
+            // (abaixo da lista de encaixes, que sempre desenha o próprio título).
+            if (box.childCount == beforeBag) box.Add(BuildGemsEmptyState());
             scroll.Add(box);
             parent.Add(scroll);
         }
@@ -1135,7 +1137,7 @@ namespace PlanetDiscover.Presentation.UI
             glyph.style.marginBottom = 6;
             wrap.Add(glyph);
 
-            var title = new Label("Nenhuma gema na bolsa");
+            var title = new Label(GT("Nenhuma gema na bolsa", "No gems in your bag"));
             title.style.fontSize = 16;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = CosmicTheme.TextTitle;
@@ -1143,7 +1145,7 @@ namespace PlanetDiscover.Presentation.UI
             title.style.marginBottom = 8;
             wrap.Add(title);
 
-            var body = new Label("Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos.");
+            var body = new Label(GT("Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos.", "Gems and runes drop from monsters, chests and quests. Combine 2 identical gems 2→1 here and set them into your equipment sockets."));
             body.style.fontSize = 12.5f;
             body.style.whiteSpace = WhiteSpace.Normal;
             body.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -1151,7 +1153,7 @@ namespace PlanetDiscover.Presentation.UI
             body.style.marginBottom = 10;
             wrap.Add(body);
 
-            var hint = new Label("Use ← VOLTAR AOS 11 ESPAÇOS para trocar equipamentos.");
+            var hint = new Label(GT("Use ← VOLTAR AOS 11 ESPAÇOS para trocar equipamentos.", "Use ← BACK TO 11 SLOTS to swap equipment."));
             hint.style.fontSize = 11f;
             hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             hint.style.color = new Color(0.45f, 0.94f, 1.00f, 1f);
