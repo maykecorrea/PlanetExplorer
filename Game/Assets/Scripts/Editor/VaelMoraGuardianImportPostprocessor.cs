@@ -8,18 +8,20 @@ namespace PlanetDiscover.Editor
     /// Importação do boss final da Fase 3 (Assets/Resources/Models/VaelMora/boss_guardiao_cristal.fbx):
     /// rig Legacy (componente Animation, padrão dos monstros), clipes com nome limpo e wrap correto,
     /// LOD0/LOD1/LOD2 pelo sufixo _LODn (LODGroup automático) e texturas PBR em Resources/Textures/VaelMora/Boss/.
+    /// Chamado de dentro do MonsterModelImportPostprocessor (um AssetPostprocessor novo mudaria o hash de
+    /// importação e reimportaria todas as texturas/modelos do projeto).
     /// </summary>
-    public sealed class VaelMoraGuardianImportPostprocessor : AssetPostprocessor
+    public static class VaelMoraGuardianImportPostprocessor
     {
         public const string ModelPath = "Assets/Resources/Models/VaelMora/boss_guardiao_cristal";
         public const string TextureFolder = "Assets/Resources/Textures/VaelMora/Boss/";
         private static readonly string[] Loops = { "Idle", "Walk", "Cast" };
 
-        private bool IsModel => assetPath.Replace("\\", "/").StartsWith(ModelPath, StringComparison.OrdinalIgnoreCase);
+        private static bool IsModel(string assetPath) => assetPath.Replace("\\", "/").StartsWith(ModelPath, StringComparison.OrdinalIgnoreCase);
 
-        private void OnPreprocessModel()
+        public static bool PreprocessModel(string assetPath, AssetImporter assetImporter)
         {
-            if (!IsModel) return;
+            if (!IsModel(assetPath)) return false;
             var im = (ModelImporter)assetImporter;
             im.bakeAxisConversion = false;
             im.animationType = ModelImporterAnimationType.Legacy;
@@ -33,14 +35,15 @@ namespace PlanetDiscover.Editor
             im.optimizeMeshPolygons = true; im.optimizeMeshVertices = true;
             im.animationCompression = ModelImporterAnimationCompression.KeyframeReductionAndCompression;
             im.skinWeights = ModelImporterSkinWeights.Standard;
+            return true;
         }
 
-        private void OnPreprocessAnimation()
+        public static bool PreprocessAnimation(string assetPath, AssetImporter assetImporter)
         {
-            if (!IsModel) return;
+            if (!IsModel(assetPath)) return false;
             var im = (ModelImporter)assetImporter;
             var clips = im.defaultClipAnimations;
-            if (clips == null || clips.Length == 0) return;
+            if (clips == null || clips.Length == 0) return true;
             for (int i = 0; i < clips.Length; i++)
             {
                 string n = MonsterModelImportPostprocessor.CleanTakeName(clips[i].name);
@@ -50,12 +53,13 @@ namespace PlanetDiscover.Editor
                 clips[i].wrapMode = loop ? WrapMode.Loop : (n == "Death" ? WrapMode.ClampForever : WrapMode.Once);
             }
             im.clipAnimations = clips;
+            return true;
         }
 
-        private void OnPreprocessTexture()
+        public static bool PreprocessTexture(string assetPath, AssetImporter assetImporter)
         {
             string p = assetPath.Replace("\\", "/");
-            if (!p.StartsWith(TextureFolder, StringComparison.OrdinalIgnoreCase)) return;
+            if (!p.StartsWith(TextureFolder, StringComparison.OrdinalIgnoreCase)) return false;
             var ti = (TextureImporter)assetImporter;
             string l = p.ToLowerInvariant();
             ti.textureType = l.Contains("_normal") ? TextureImporterType.NormalMap : TextureImporterType.Default;
@@ -63,6 +67,7 @@ namespace PlanetDiscover.Editor
             ti.mipmapEnabled = true;
             ti.maxTextureSize = 2048;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            return true;
         }
     }
 }
