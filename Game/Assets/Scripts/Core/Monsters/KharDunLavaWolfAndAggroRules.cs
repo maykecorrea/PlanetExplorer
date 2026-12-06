@@ -64,6 +64,15 @@ namespace PlanetDiscover.Core.Monsters
             return skillCooldown <= 0f && targetDistance <= FireSpitAttackRangeMeters + 1.5f;
         }
 
+        /// <summary>Inclinação do corpo na direção do passo (graus; + = nariz para baixo): leve à frente, para trás ao dar ré.</summary>
+        public static float LocomotionLeanDeg(float localForwardSpeed, float maxSpeed)
+        {
+            if (maxSpeed <= 0.01f) return 0f;
+            float u = localForwardSpeed / maxSpeed;
+            u = u < -1f ? -1f : (u > 1f ? 1f : u);
+            return u >= 0f ? 4.5f * u : 6.0f * u; // ré: traseiro abaixa e peito sobe (peso nas patas de trás)
+        }
+
         public static LavaWolfGaitPose EvaluatePose(
             float time,
             float speed,

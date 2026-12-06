@@ -1,0 +1,353 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.Monsters;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Rig procedural de pernas para quadrúpedes cujo FBX veio SEM esqueleto (ex.: Besta da Crosta / Lobo de Magma).
+    /// Em tempo de execução:
+    /// 1) acha as 4 pernas na malha (vértices baixos agrupados em 4 quadrantes, k-means no plano XZ);
+    /// 2) troca o MeshRenderer por um SkinnedMeshRenderer com 1 osso de corpo + 1 osso por perna (pivô no quadril,
+    ///    peso 1 no pé → 0 na coxa/ombro, cauda e cabeça ficam no corpo);
+    /// 3) a cada quadro o <see cref="QuadrupedFootPlanner"/> decide onde cada pé pisa (trote diagonal, pé TRAVADO no
+    ///    chão enquanto apoiado, passos de ré/lado, passos ao virar no lugar) e um IK de 1 osso + extensão leva o pé
+    ///    até o alvo, com raycast para o chão irregular (foot IK).
+    /// Resultado: o bicho anda de verdade em qualquer direção — nunca desliza com as patas paradas.
+    /// </summary>
+    public sealed class ProceduralQuadrupedRig : MonoBehaviour
+    {
+        public const int LegCount = QuadrupedFootPlanner.LegCount;
+        private const float LowBandFrac = 0.22f;      // vértices abaixo disso (fração da altura) = pés/canelas
+        private const float FullWeightFrac = 0.28f;   // até aqui peso 1 na perna
+        private const float ZeroWeightFrac = 0.52f;   // daqui para cima peso 0 (corpo)
+        private const float HipFrac = 0.48f;          // pivô do quadril/ombro
+        private const float MaxLegSwingDeg = 58f;
+        private const float GroundProbeFrac = 0.40f;  // foot IK: desvio máximo do chão sob o pé (fração da perna)
+
+        public bool Active { get; private set; }
+        public float LegLengthWorld { get; private set; }
+        public QuadrupedFootPlanner Planner { get; private set; }
+        public SkinnedMeshRenderer Skin { get; private set; }
+        /// <summary>Velocidade máxima de um pé APOIADO no último segundo (m/s) — diagnóstico de foot sliding.</summary>
+        public float MaxPlantedFootSpeedRecent { get; private set; }
+        public float GaitBob => Active && Planner != null ? Planner.GaitBob : 0f;
+
+        private Transform _wrapper;
+        private Transform _meshT;
+        private readonly Transform[] _legBones = new Transform[LegCount];
+        private readonly Vector3[] _hipLocal = new Vector3[LegCount];      // no espaço da malha
+        private readonly Vector3[] _footRestLocal = new Vector3[LegCount]; // no espaço da malha
+        private readonly GaitVec[] _homes = new GaitVec[LegCount];
+        private readonly Vector3[] _prevFoot = new Vector3[LegCount];
+        private readonly bool[] _prevPlanted = new bool[LegCount];
+        private float _footYOffsetFromWrapper;
+        private float _diagTimer;
+        private bool _needReset = true;
+        private readonly RaycastHit[] _hits = new RaycastHit[8];
+
+        public Vector3 FootWorld(int leg) => Planner != null ? ToV(Planner.Foot(leg)) : Vector3.zero;
+        public bool IsFootPlanted(int leg) => Planner != null && !Planner.IsSwinging(leg);
+        public Transform LegBone(int leg) => _legBones[leg];
+
+        /// <summary>Cria o rig se a malha estática tiver 4 pernas reconhecíveis. Retorna null (sem mudar nada) se não.</summary>
+        public static ProceduralQuadrupedRig TryBuild(Transform wrapper, Transform body, string resourcesFallbackPath = null)
+        {
+            if (wrapper == null || body == null) return null;
+            var existing = wrapper.GetComponent<ProceduralQuadrupedRig>();
+            if (existing != null) return existing;
+            if (body.GetComponentInChildren<SkinnedMeshRenderer>(true) != null) return null; // já tem rig de verdade
+
+            MeshFilter best = null;
+            foreach (var mf in body.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null || mf.GetComponent<MeshRenderer>() == null) continue;
+                if (best == null || mf.sharedMesh.vertexCount > best.sharedMesh.vertexCount) best = mf;
+            }
+            if (best == null) return null;
+            Mesh src = best.sharedMesh;
+            // Static batching troca a malha por "Combined Mesh": usa a original de Resources
+            if ((!src.isReadable || src.name.StartsWith("Combined Mesh")) && !string.IsNullOrEmpty(resourcesFallbackPath))
+            {
+                var prefab = Resources.Load<GameObject>(resourcesFallbackPath);
+                var pmf = prefab != null ? prefab.GetComponentInChildren<MeshFilter>(true) : null;
+                if (pmf != null && pmf.sharedMesh != null) src = pmf.sharedMesh;
+            }
+            if (!src.isReadable)
+            {
+                Debug.LogWarning($"[ProceduralQuadrupedRig] Malha '{src.name}' sem Read/Write: pernas procedurais desligadas (marque isReadable no .fbx.meta).");
+                return null;
+            }
+
+            var rig = wrapper.gameObject.AddComponent<ProceduralQuadrupedRig>();
+            if (!rig.Build(wrapper, best, src))
+            {
+                Destroy(rig);
+                return null;
+            }
+            return rig;
+        }
+
+        private bool Build(Transform wrapper, MeshFilter mf, Mesh src)
+        {
+            _wrapper = wrapper;
+            _meshT = mf.transform;
+            Vector3[] verts = src.vertices;
+            int n = verts.Length;
+            if (n < 64) return false;
+
+            Matrix4x4 wrapFromMesh = wrapper.worldToLocalMatrix * _meshT.localToWorldMatrix;
+            Matrix4x4 meshFromWrap = wrapFromMesh.inverse;
+            var w = new Vector3[n];
+            float minY = float.MaxValue, maxY = float.MinValue;
+            for (int i = 0; i < n; i++)
+            {
+                w[i] = wrapFromMesh.MultiplyPoint3x4(verts[i]);
+                if (w[i].y < minY) minY = w[i].y;
+                if (w[i].y > maxY) maxY = w[i].y;
+            }
+            float h = maxY - minY;
+            if (h < 1e-4f) return false;
+
+            // --- 4 aglomerados no plano XZ com os vértices baixos ---
+            var low = new List<int>();
+            for (int i = 0; i < n; i++) if (w[i].y < minY + LowBandFrac * h) low.Add(i);
+            if (low.Count < 16) return false;
+            var zs = new List<float>(low.Count);
+            foreach (int i in low) zs.Add(w[i].z);
+            zs.Sort();
+            float zMed = zs[zs.Count / 2];
+            float fxSum = 0, bxSum = 0; int fc = 0, bc = 0;
+            foreach (int i in low) { if (w[i].z >= zMed) { fxSum += w[i].x; fc++; } else { bxSum += w[i].x; bc++; } }
+            float fxMean = fc > 0 ? fxSum / fc : 0f, bxMean = bc > 0 ? bxSum / bc : 0f;
+            // pernas: 0 = dianteira esq., 1 = dianteira dir., 2 = traseira esq., 3 = traseira dir.
+            var center = new Vector2[LegCount];
+            var cnt = new int[LegCount];
+            var label = new int[low.Count];
+            for (int k = 0; k < low.Count; k++)
+            {
+                Vector3 p = w[low[k]];
+                bool front = p.z >= zMed;
+                bool right = p.x >= (front ? fxMean : bxMean);
+                label[k] = (front ? 0 : 2) + (right ? 1 : 0);
+            }
+            for (int iter = 0; iter < 7; iter++)
+            {
+                for (int c = 0; c < LegCount; c++) { center[c] = Vector2.zero; cnt[c] = 0; }
+                for (int k = 0; k < low.Count; k++) { Vector3 p = w[low[k]]; center[label[k]] += new Vector2(p.x, p.z); cnt[label[k]]++; }
+                for (int c = 0; c < LegCount; c++)
+                {
+                    if (cnt[c] < 4) return false; // não tem 4 pernas separadas
+                    center[c] /= cnt[c];
+                }
+                if (iter == 6) break;
+                for (int k = 0; k < low.Count; k++)
+                {
+                    Vector3 p = w[low[k]];
+                    var q = new Vector2(p.x, p.z);
+                    int bestC = 0; float bd = float.MaxValue;
+                    for (int c = 0; c < LegCount; c++) { float d = (q - center[c]).sqrMagnitude; if (d < bd) { bd = d; bestC = c; } }
+                    label[k] = bestC;
+                }
+            }
+            // reetiqueta pela posição final (frente = z maior, direita = x maior) para os pares diagonais
+            int[] order = { 0, 1, 2, 3 };
+            System.Array.Sort(order, (a, b) => center[b].y.CompareTo(center[a].y)); // z desc
+            int fl = center[order[0]].x <= center[order[1]].x ? order[0] : order[1];
+            int fr = fl == order[0] ? order[1] : order[0];
+            int bl = center[order[2]].x <= center[order[3]].x ? order[2] : order[3];
+            int br = bl == order[2] ? order[3] : order[2];
+            int[] remap = new int[LegCount];
+            remap[fl] = 0; remap[fr] = 1; remap[bl] = 2; remap[br] = 3;
+            var c2 = new Vector2[LegCount];
+            for (int c = 0; c < LegCount; c++) c2[remap[c]] = center[c];
+            center = c2;
+            var radius = new float[LegCount];
+            var rms = new float[LegCount]; var rc = new int[LegCount];
+            for (int k = 0; k < low.Count; k++)
+            {
+                int c = remap[label[k]];
+                Vector3 p = w[low[k]];
+                rms[c] += (new Vector2(p.x, p.z) - center[c]).sqrMagnitude; rc[c]++;
+            }
+            for (int c = 0; c < LegCount; c++) radius[c] = Mathf.Max(0.06f * h, 2.2f * Mathf.Sqrt(rms[c] / Mathf.Max(1, rc[c])));
+            // pernas sobrepostas (malha que não é quadrúpede) → desiste
+            if (Vector2.Distance(center[0], center[1]) < 0.5f * (radius[0] + radius[1]) ||
+                Vector2.Distance(center[0], center[2]) < 0.5f * (radius[0] + radius[2])) return false;
+
+            // --- pesos ---
+            var bw = new BoneWeight[n];
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 p = w[i];
+                float yr = (p.y - minY) / h;
+                float wt = 0f; int leg = 0;
+                if (yr < ZeroWeightFrac)
+                {
+                    var q = new Vector2(p.x, p.z);
+                    float bd = float.MaxValue;
+                    for (int c = 0; c < LegCount; c++) { float d = (q - center[c]).magnitude; if (d < bd) { bd = d; leg = c; } }
+                    float ry = radius[leg] * (1f + 1.2f * yr);
+                    float wv = 1f - SmoothStep(FullWeightFrac, ZeroWeightFrac, yr);
+                    float wh = 1f - SmoothStep(0.7f * ry, ry, bd);
+                    wt = Mathf.Clamp01(wv * wh);
+                }
+                if (wt >= 0.5f)
+                    bw[i] = new BoneWeight { boneIndex0 = leg + 1, weight0 = wt, boneIndex1 = 0, weight1 = 1f - wt };
+                else
+                    bw[i] = new BoneWeight { boneIndex0 = 0, weight0 = 1f - wt, boneIndex1 = leg + 1, weight1 = wt };
+            }
+
+            // --- ossos ---
+            var bones = new Transform[LegCount + 1];
+            var bodyBone = new GameObject("AutoRig_Body").transform;
+            bodyBone.SetParent(_meshT, false);
+            bones[0] = bodyBone;
+            string[] names = { "AutoRig_Leg_FL", "AutoRig_Leg_FR", "AutoRig_Leg_HL", "AutoRig_Leg_HR" };
+            for (int c = 0; c < LegCount; c++)
+            {
+                Vector3 hipW = new Vector3(center[c].x, minY + HipFrac * h, center[c].y);
+                Vector3 footW = new Vector3(center[c].x, minY, center[c].y);
+                _hipLocal[c] = meshFromWrap.MultiplyPoint3x4(hipW);
+                _footRestLocal[c] = meshFromWrap.MultiplyPoint3x4(footW);
+                var b = new GameObject(names[c]).transform;
+                b.SetParent(_meshT, false);
+                b.localPosition = _hipLocal[c];
+                b.localRotation = Quaternion.identity;
+                b.localScale = Vector3.one;
+                _legBones[c] = b;
+                bones[c + 1] = b;
+            }
+            var bind = new Matrix4x4[bones.Length];
+            for (int i = 0; i < bones.Length; i++) bind[i] = bones[i].worldToLocalMatrix * _meshT.localToWorldMatrix;
+
+            Mesh m = Instantiate(src);
+            m.name = src.name + "_autoRig";
+            m.boneWeights = bw;
+            m.bindposes = bind;
+
+            var mr = mf.GetComponent<MeshRenderer>();
+            Material[] mats = mr.sharedMaterials;
+            var shadows = mr.shadowCastingMode;
+            bool receive = mr.receiveShadows;
+            GameObject go = mf.gameObject;
+            DestroyImmediate(mr);
+            DestroyImmediate(mf);
+            var smr = go.AddComponent<SkinnedMeshRenderer>();
+            smr.sharedMesh = m;
+            smr.bones = bones;
+            smr.rootBone = _meshT;
+            smr.sharedMaterials = mats;
+            smr.shadowCastingMode = shadows;
+            smr.receiveShadows = receive;
+            smr.quality = SkinQuality.Bone2;
+            smr.updateWhenOffscreen = false;
+            Bounds lb = m.bounds;
+            lb.Expand(lb.size.magnitude * 0.35f);
+            smr.localBounds = lb;
+            Skin = smr;
+
+            float scaleY = Mathf.Abs(wrapper.lossyScale.y);
+            LegLengthWorld = Mathf.Max(0.05f, HipFrac * h * scaleY);
+            _footYOffsetFromWrapper = minY * scaleY;
+            Planner = new QuadrupedFootPlanner(LegLengthWorld);
+            Active = true;
+            _needReset = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Avança pisadas + IK. Chamar DEPOIS de aplicar a pose do corpo (sobe/desce, inclinação) no quadro.
+        /// bodyVelocity = velocidade real do corpo no mundo (m/s). disabled = morto/congelado → pernas em repouso.
+        /// </summary>
+        public void Tick(float dt, Vector3 bodyVelocity, bool disabled)
+        {
+            if (!Active || _meshT == null) return;
+            if (disabled)
+            {
+                for (int c = 0; c < LegCount; c++)
+                {
+                    if (_legBones[c] == null) continue;
+                    _legBones[c].localPosition = _hipLocal[c];
+                    _legBones[c].localRotation = Quaternion.identity;
+                }
+                _needReset = true;
+                return;
+            }
+            if (dt <= 0f) return;
+
+            for (int c = 0; c < LegCount; c++)
+            {
+                Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]);
+                _homes[c] = new GaitVec(hipW.x, SampleGround(hipW), hipW.z);
+            }
+            if (_needReset) { Planner.Reset(_homes); _needReset = false; for (int c = 0; c < LegCount; c++) { _prevFoot[c] = ToV(_homes[c]); _prevPlanted[c] = true; } }
+            else Planner.Step(dt, _homes, new GaitVec(bodyVelocity.x, 0f, bodyVelocity.z));
+
+            _diagTimer += dt;
+            if (_diagTimer > 1f) { _diagTimer = 0f; MaxPlantedFootSpeedRecent = 0f; }
+            for (int c = 0; c < LegCount; c++)
+            {
+                Vector3 target = ToV(Planner.Foot(c));
+                bool planted = !Planner.IsSwinging(c);
+                if (planted && _prevPlanted[c])
+                {
+                    Vector3 d = target - _prevFoot[c]; d.y = 0f;
+                    MaxPlantedFootSpeedRecent = Mathf.Max(MaxPlantedFootSpeedRecent, d.magnitude / dt);
+                }
+                _prevFoot[c] = target;
+                _prevPlanted[c] = planted;
+                SolveLeg(c, target);
+            }
+        }
+
+        private void SolveLeg(int c, Vector3 target)
+        {
+            var bone = _legBones[c];
+            if (bone == null) return;
+            // começa da pose de repouso sob a pose atual do corpo
+            bone.localPosition = _hipLocal[c];
+            bone.localRotation = Quaternion.identity;
+            Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]);
+            Vector3 footRestW = _meshT.TransformPoint(_footRestLocal[c]);
+            Vector3 a = footRestW - hipW;
+            Vector3 b = target - hipW;
+            float la = a.magnitude, lb = b.magnitude;
+            if (la < 1e-4f || lb < 1e-4f) return;
+            Quaternion rot = Quaternion.FromToRotation(a, b);
+            rot.ToAngleAxis(out float ang, out Vector3 axis);
+            if (ang > 180f) ang -= 360f;
+            if (Mathf.Abs(ang) > MaxLegSwingDeg) rot = Quaternion.AngleAxis(Mathf.Sign(ang) * MaxLegSwingDeg, axis);
+            bone.rotation = rot * bone.rotation;
+            // diferença de comprimento: encolhe (joelho dobrando ao levantar/subir degrau) ou estica pouco
+            float delta = Mathf.Clamp(lb - la, -0.45f * la, 0.12f * la);
+            bone.position = hipW + (rot * a).normalized * delta;
+        }
+
+        private float SampleGround(Vector3 hipW)
+        {
+            float fallback = _wrapper.position.y + _footYOffsetFromWrapper;
+            float up = LegLengthWorld * 0.9f;
+            int count = Physics.RaycastNonAlloc(new Ray(hipW + Vector3.up * up * 0.2f, Vector3.down), _hits,
+                up * 3f, ~0, QueryTriggerInteraction.Ignore);
+            float bestY = float.NaN; float bestDist = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                var col = _hits[i].collider;
+                if (col == null || col.transform.IsChildOf(_wrapper)) continue;
+                if (col.GetComponentInParent<HeroAnimationController>() != null) continue; // nunca pisar em outro personagem
+                if (_hits[i].distance < bestDist) { bestDist = _hits[i].distance; bestY = _hits[i].point.y; }
+            }
+            if (float.IsNaN(bestY)) return fallback;
+            float lim = LegLengthWorld * GroundProbeFrac;
+            return Mathf.Clamp(bestY, fallback - lim, fallback + lim);
+        }
+
+        private static Vector3 ToV(GaitVec g) => new Vector3(g.X, g.Y, g.Z);
+        private static float SmoothStep(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+    }
+}

@@ -17,6 +17,9 @@ namespace PlanetDiscover.Presentation
         public bool Frozen { get; set; }
         public bool CombatAlert { get; set; }
         public float CurrentSpeed => _speed;
+        /// <summary>Pernas procedurais (auto-rig + trote diagonal com pé travado). Null se a malha não permitir.</summary>
+        public ProceduralQuadrupedRig Legs => _rig;
+        public Vector3 CurrentVelocity => _velocity;
         public float DeathDurationSeconds => KharDunLavaWolfRules.DeathSeconds;
 
         private Vector3 _baseLocalPos;
@@ -24,6 +27,8 @@ namespace PlanetDiscover.Presentation
         private Vector3 _baseLocalScale = Vector3.one;
         private Vector3 _lastPos;
         private float _speed;
+        private Vector3 _velocity;
+        private ProceduralQuadrupedRig _rig;
         private float _clock;
         private float _spitT = -1f;
         private float _hitT = -1f;
@@ -88,6 +93,10 @@ namespace PlanetDiscover.Presentation
             l.shadows = LightShadows.None;
             anim._mouthGlowLight = l;
 
+            // Mayke pt499u: "ele nem mexe as pata, ele desliza no chão" — o FBX não tem esqueleto:
+            // cria pernas procedurais (ossos + pesos em tempo de execução) e pisadas com o pé travado no chão.
+            anim._rig = ProceduralQuadrupedRig.TryBuild(wrapper.transform, visual, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
+
             return anim;
         }
 
@@ -126,11 +135,13 @@ namespace PlanetDiscover.Presentation
         {
             _spitT = _hitT = _deathT = -1f;
             _speed = 0f;
+            _velocity = Vector3.zero;
             _mouthGlowTimer = 0f;
             ClearActiveMuzzleCharge();
             _lastPos = transform.position;
             if (_mouthGlowLight != null) _mouthGlowLight.intensity = 0f;
             ApplyPose(new LavaWolfGaitPose { ScalePulse = 1f });
+            if (_rig != null) _rig.Tick(0f, Vector3.zero, true); // replanta os pés no próximo quadro
         }
 
         private void ClearActiveMuzzleCharge()
@@ -157,6 +168,7 @@ namespace PlanetDiscover.Presentation
             _lastPos = p;
             float instSpeed = d.magnitude / dt;
             _speed = Mathf.Lerp(_speed, instSpeed, Mathf.Clamp01(dt * 12f));
+            _velocity = d / dt;
 
             _clock += dt;
             if (_spitT >= 0f)
@@ -191,9 +203,25 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            var pose = KharDunLavaWolfRules.EvaluatePose(_clock + _phase, _speed, _spitT, _hitT, _deathT, Size, CombatAlert);
+            bool legs = _rig != null && _rig.Active;
+            // Com pernas de verdade a locomoção vem das pisadas: o corpo só respira/reage e sobe/desce com os passos
+            // (o "galope" de corpo inteiro sem pernas era o que parecia deslizar).
+            var pose = KharDunLavaWolfRules.EvaluatePose(_clock + _phase, legs ? 0f : _speed, _spitT, _hitT, _deathT, Size, CombatAlert);
+            if (legs && _deathT < 0f)
+            {
+                float move = Mathf.Clamp01(_speed / KharDunLavaWolfRules.MoveSpeedMetersPerSecond);
+                pose.BobY += _rig.GaitBob * 0.035f * Size * (0.4f + 0.6f * move);
+                pose.PitchDeg += KharDunLavaWolfRules.LocomotionLeanDeg(LocalForwardSpeed(), KharDunLavaWolfRules.MoveSpeedMetersPerSecond);
+            }
             ApplyPose(pose);
+            if (_rig != null) _rig.Tick(dt, _velocity, _deathT >= 0f);
             return pose;
+        }
+
+        private float LocalForwardSpeed()
+        {
+            Vector3 f = transform.forward; f.y = 0f;
+            return f.sqrMagnitude > 1e-4f ? Vector3.Dot(_velocity, f.normalized) : 0f;
         }
 
         private void ApplyPose(LavaWolfGaitPose pose)
