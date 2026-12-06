@@ -341,7 +341,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(w.Teleporters.Exists(t => t.name == "VaseTp" && t.Mode == SurrealTeleporter.TriggerMode.OnInteractTalk));
                 var front = w.Teleporters.Find(t => t.name == "DoorFrontTp"); var back = w.Teleporters.Find(t => t.name == "DoorBackTp");
                 Assert.IsNotNull(front); Assert.IsNotNull(back);
-                Assert.AreNotEqual(front.Destination, back.Destination, "porta solta: duas faces, duas regiões");
+                Assert.IsFalse(ReferenceEquals(front.Destination, back.Destination), "porta solta: duas faces, duas regiões");
+                Assert.AreEqual("Anchor_Library", front.Destination.name); Assert.AreEqual("Anchor_Cocoon", back.Destination.name);
                 Assert.AreEqual(2, w.HiddenBridges.Count);
                 Assert.GreaterOrEqual(w.Interactables.FindAll(i => i.T.name.StartsWith("DreamChest_")).Count, 4);
                 Assert.Greater(w.FissureObjects.Count, 0);
