@@ -155,6 +155,8 @@ namespace PlanetDiscover.Presentation
             var wp = CharacterWeaponAttachmentController.PredictLoadoutModelPaths(leader, profileId);
             wpn = wp.Count;
             foreach (var p in wp) todo.Add((p, typeof(GameObject)));
+            // t563u: texturas PBR extraídas das armas (PreserveOrUpgradeWeaponMaterials as pede com Resources.Load)
+            foreach (var p in wp) foreach (var t in CharacterWeaponAttachmentController.PredictWeaponTexturePaths(p)) todo.Add((t, typeof(Texture2D)));
             foreach (var (path, type) in todo)
             {
                 reqs.Add(Resources.LoadAsync(path, type));
@@ -165,6 +167,14 @@ namespace PlanetDiscover.Presentation
                 while (!reqs[i].isDone) { clk.Before(); yield return null; clk.After(); }
                 if (reqs[i].asset != null) WarmKeep.Add(reqs[i].asset);
             }
+            // cache de clips do controlador (Awake/LoadAll do spawn viram consultas) — um caminho por vez, no orçamento
+            foreach (var p in HeroAnimationController.PredictClipResourcePaths(null, false))
+            {
+                HeroAnimationController.WarmFirstClip(p);
+                if (clk.FrameMs >= 3.0) { clk.Before(); yield return null; clk.After(); }
+            }
+            if (clk.FrameMs >= 2.0) { clk.Before(); yield return null; clk.After(); }
+            WeaponSwingTrailController.PrewarmShared(); // shader + textura procedural do rastro (estáticos)
             LastPrewarmReport = $"modelo={(prefab != null ? modelPath : "-")} texturas={tex} clips={clips} armas={wpn} frames={clk.Frames} maior_fatia={Math.Max(clk.MaxSlice, clk.FrameMs):0.0}ms";
         }
 
@@ -273,8 +283,10 @@ namespace PlanetDiscover.Presentation
                 if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
             }
             PrepareCharacterRenderersAndAnimator(heroGo);
-            ScaleUprightToTargetHeight(heroGo.transform, targetHeight);
             Mark("prep");
+            if (sliced) { clk.Before(); yield return null; clk.After(); }
+            ScaleUprightToTargetHeight(heroGo.transform, targetHeight);
+            Mark("scale");
 
             if (sliced)
             {
@@ -296,7 +308,11 @@ namespace PlanetDiscover.Presentation
             // clip do estado com instant=true, então o estado final é o mesmo do caminho síncrono).
             if (sliced) { Mark("clips.awake"); clk.Before(); yield return null; clk.After(); }
             animCtrl.LoadAllClipsFromResources();
+            Mark("clips.load");
+            if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
             animCtrl.ApplyProfile(profileId, combatStance);
+            Mark("clips.profile");
+            if (sliced) { clk.Before(); yield return null; clk.After(); }
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
             Mark("clips");
 
