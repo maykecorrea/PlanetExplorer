@@ -28,7 +28,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_06_Sintetizador.fbx (perfil sintetizador) — pose autorada Blender aprovada (Sintetizador (Os Enamorados): espada-lira em pé ao lado, quadril marcado, mão livre aberta baixa); falta Unity do lote
 - [~] Class_07_LancadorOrbital.fbx (perfil lancador_orbital) — pose autorada Blender aprovada (Lançador Orbital (O Carro): lança em pé com o braço alto, joelhos carregados, punho livre baixo); falta Unity do lote
 - [~] Class_08_Cibermonge.fbx (perfil cibermonge) — pose autorada Blender aprovada (Cibermonge (A Força): guarda de punhos erguida à frente do peito, base de luta); falta Unity do lote
-- [ ] Class_09_Psionico.fbx
+- [~] Class_09_Psionico.fbx (perfil psionico) — pose autorada Blender aprovada (Psiônico (O Eremita): haste atravessada nas duas mãos, cabeça baixa recolhida); falta Unity do lote
 - [ ] Class_10_CronomanteEstelar.fbx
 - [ ] Class_11_RoninCristal.fbx
 - [ ] Class_12_Saqueador.fbx

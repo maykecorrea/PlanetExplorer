@@ -848,6 +848,7 @@ namespace PlanetDiscover.Presentation
             "sintetizador",
             "lancador_orbital",
             "cibermonge",
+            "psionico",
         };
 
         private static void AddClassProfile(
