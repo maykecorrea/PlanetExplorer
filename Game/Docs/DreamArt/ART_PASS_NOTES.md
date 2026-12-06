@@ -96,3 +96,26 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
 - [x] Suíte completa após t562u (r10f, 05782f14): 1265 testes (+5 novos), 1240 ok, 25 falhas = exatamente as 25 do baseline r9; 0 novas, 0 consertadas.
 - Escopo (Mayke): no sonho só a BASE (sistemas, layout com placeholders, teleportes, fases, loading, performance). Nenhum passe de arte;
   o que existe é placeholder e é trocado pelos slots `Resources/DreamAssets`. O rim/fill do Pesadelo é sistema de luz (perfil), não asset.
+
+## t563u — ativação gradual, vídeo sem travar, spawn ≤ 16 ms (medição r12f, editor batch + llvmpipe)
+
+Caminho real (cena vazia → loading → sonho → acordar em Khar-Dûn), 2 voltas (`PD_DREAM_LAPS=2`, `path_r12f.txt` em /var/tmp/dream_caps).
+
+| métrica | antes | volta 1 (fria) | volta 2 (quente) |
+|---|---|---|---|
+| frame ao acordar em Khar-Dûn | ~4100 ms | pior 562 ms | pior 132 ms |
+| 1º frame do sonho (Gate) | 315–403 ms | 72.5 ms | 18.1 ms |
+| fase Dream | — | pior 6.4 ms | pior 2.2 ms |
+| frames > 50 ms com vídeo visível | — | 14 | 7 |
+| spawn do herói, maior fatia | 145–200 ms → 27 ms (t562u) | 9.9 ms | 0.9 ms |
+
+O que entrou:
+- Troca de cena aditiva (`AdditiveSceneSwap`): carrega a nova cena em Additive, desativa as raízes antigas filho a filho com orçamento, move objetos soltos, troca a cena ativa e descarrega a antiga com `UnloadSceneAsync`. Some o `GC.Collect` + `UnloadUnusedAssets` de 321 ms do `LoadSceneMode.Single`. `UnloadUnusedAssets` roda antes de o overlay aparecer; a integração roda com `backgroundLoadingPriority=BelowNormal`.
+- Warm-up durante o loading: glyphs do overlay, blit em tamanho real da nebulosa antes de ficar visível, ícones CosmicNeon fatiados (`WarmAllSliced`), shaders do sonho via `ShaderVariantCollection.WarmUpProgressively` (`LoadingShaderPrewarm`; URP fica de fora no editor porque lá compila de forma síncrona). Câmeras da cena antiga pausadas enquanto o overlay está opaco.
+- Inicialização de Khar-Dûn fatiada em coroutines: HUD/modais, baús, vitals, GameplayUi (theme/stage/…/journal), Hero3DInspectionStage (rig → probe → modelo → arma+animação → 1º render), trilho direito/minimapa (UI → bake), party.
+- Spawn do herói: texturas de arma, clipes (cache `FirstClipCache`) e trilha pré-aquecidos; materiais da arma aplicados num frame separado; preparar/escalar e clipes/perfil/postura em frames separados. O comportamento final é o mesmo do caminho síncrono (testes de paridade).
+
+O que ainda passa de 50 ms, e por quê (não sai num player com GPU real):
+- volta 1: custo de primeira vez do editor (JIT, `FontAsset.OnValidate` do UITK, compilação dos shaders URP, 1º render da StageCamera).
+- volta 2: `Graphics.Blit` da nebulosa e `Canvas.PreRender` de 109–132 ms são a CPU esperando o llvmpipe, que rasteriza na CPU; o 1º render da StageCamera (SSAO/Copy Color, ~50 ms de DrawProcedural) é a mesma coisa; `EditorLoop` de 114–153 ms é só do editor; `GC.MarkDependencies` de 47–54 ms no descarregamento cresce com o número de objetos carregados no editor. Sobra um passo do init de Khar-Dûn com ~50 ms de script próprio, que ainda dá para fatiar.
+- Fechar de verdade a meta de 50 ms exige medir num player de desenvolvimento com GPU (não feito aqui: sem build).
