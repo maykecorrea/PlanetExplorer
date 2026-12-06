@@ -549,7 +549,7 @@ namespace PlanetDiscover.Presentation
             Add("atirador_fotons", SsIdle2, 0.95f, 0.2f, "Atirador de Fótons (A Torre): rifle baixo nas duas mãos, cano à frente-baixo, imóvel e preciso").Cfg(c =>
             { c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 4.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.05f; c.HeadLookPeriod = 8f; })
                 .Heroic(0.8f);
-            MakeAuthored(_map["atirador_fotons"], "Idle_Authored_atirador_fotons", new UnityEngine.Vector3(0.0400f, 0.0361f, 0.0224f), 0.0f,
+            MakeAuthored(_map["atirador_fotons"], "Idle_Authored_atirador_fotons", new UnityEngine.Vector3(0.0340f, 0.0307f, 0.0191f), 0.0f,
                 "Atirador de Fótons (A Torre): rifle baixo nas duas mãos com o cano à frente, base quadrada")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2354f, 0.8913f, 0.1016f), new UnityEngine.Vector3(-0.3482f, -0.7898f, 0.5049f), new UnityEngine.Vector3(-0.9366f, 0.3161f, -0.1515f),
