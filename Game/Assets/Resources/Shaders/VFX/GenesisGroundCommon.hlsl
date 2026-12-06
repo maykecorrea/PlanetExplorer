@@ -8,6 +8,7 @@
                 half _Dark;
                 float _CrackScale;
             CBUFFER_END
+            float _Dbg; // depuração (só usado pelo harness de captura)
             UNITY_INSTANCING_BUFFER_START(GenesisGroundProps)
                 UNITY_DEFINE_INSTANCED_PROP(float, _Fade)
                 UNITY_DEFINE_INSTANCED_PROP(float, _Progress)
@@ -83,6 +84,7 @@
                     float flick = 0.8 + 0.2 * sin(t * 20.0);
                     half3 c = _Color.rgb * (0.006 * filled * core + border * 0.5 * flick + cracks * 0.75 * (0.75 + 0.25 * sin(t * 6.0 + v * 9.0)))
                             + _Color2.rgb * front * 0.7;
+                    if (_Dbg > 3.5) return half4(saturate(cracks), filled, saturate(e), 1) * 0.5;
                     float m = edgeMaskSoft(u, v);
                     float a = saturate(0.25 * filled + border * 0.4 + cracks * 0.4 + front * 0.3) * fade * m;
                     return half4(c * fade * m, a);

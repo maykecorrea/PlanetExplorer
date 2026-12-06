@@ -40,7 +40,6 @@ Shader "PlanetDiscover/VFX/GenesisGroundDecal"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             float _Shape;
             float _HalfAngle;
-            float _Dbg;
             #include "GenesisGroundCommon.hlsl"
 
             struct A { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -93,9 +92,9 @@ Shader "PlanetDiscover/VFX/GenesisGroundDecal"
                     }
                     v = r;
                 }
-                if (_Dbg > 2.5) return half4(fade, prog, _Mode * 0.5, 1) * 0.5;
-                if (_Dbg > 1.5) { half4 dc = GenesisGroundPattern(u, v, wpos.xz, fade, prog); return half4(dc.a, saturate(dc.g), 0, 1) * 0.5; }
-                if (_Dbg > 0.5) return half4(saturate(u), saturate(v), saturate(lp.y + 0.5), 1) * 0.5;
+                if (_Dbg > 2.5 && _Dbg < 3.5) return half4(fade, prog, _Mode * 0.5, 1) * 0.5;
+                if (_Dbg > 1.5 && _Dbg < 2.5) { half4 dc = GenesisGroundPattern(u, v, wpos.xz, fade, prog); return half4(dc.a, saturate(dc.g), 0, 1) * 0.5; }
+                if (_Dbg > 0.5 && _Dbg < 1.5) return half4(saturate(u), saturate(v), saturate(lp.y + 0.5), 1) * 0.5;
                 half4 c = GenesisGroundPattern(u, v, wpos.xz, fade, prog);
                 return c * (half)(upK * hK);
             }
