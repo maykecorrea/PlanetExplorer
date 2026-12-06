@@ -130,8 +130,8 @@ namespace PlanetDiscover.Presentation
             if (s.Shape == GenesisRootShape.Line)
             {
                 var side = Vector3.Cross(Vector3.up, d);
-                for (float t = 1.2f; t <= CrabGenesisTuning.RootLineLength; t += 0.85f)
-                    for (int k = 0; k < 2; k++)
+                for (float t = 1.2f; t <= CrabGenesisTuning.RootLineLength; t += 1.15f)
+                    for (int k = 0; k < (rng.NextDouble() < 0.55 ? 2 : 1); k++)
                     {
                         float off = ((float)rng.NextDouble() * 2f - 1f) * CrabGenesisTuning.RootLineHalfWidth * 0.8f;
                         AddRoot(o + d * t + side * off, d, t / CrabGenesisTuning.RootLineLength * 0.35f, 1.3f + (float)rng.NextDouble() * 1.3f, rng);
@@ -194,8 +194,8 @@ namespace PlanetDiscover.Presentation
             // arco inclina para fora da linha/leque, com variação
             float yaw = Mathf.Atan2(outward.x, outward.z) * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 110f;
             r.T.rotation = Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 16f, yaw, ((float)rng.NextDouble() - 0.5f) * 16f);
-            float w = 0.85f + 0.35f * (float)rng.NextDouble();
-            r.T.localScale = new Vector3(w * height * 0.75f, height, w * height * 0.75f);
+            float w = 0.9f + 0.35f * (float)rng.NextDouble();
+            r.T.localScale = new Vector3(w * height * 0.95f, height, w * height * 0.95f);
             r.Age = 0f; r.Delay = delay; r.Life = life; r.Started = false;
             GenesisVfxKit.SetRootState(r.R, 0f, 1f);
             _roots.Add(r);
@@ -278,9 +278,29 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate() => Tick(Time.deltaTime);
 
+        private Light _lairLight;
+
+        /// <summary>Luz do covil: o Cristal da Gênese ilumina a arena (verde-esmeralda suave), 1 luz só, sem sombra.</summary>
+        private void TickLairLight()
+        {
+            if (BossCorePosition == null) { if (_lairLight != null) _lairLight.enabled = false; return; }
+            if (_lairLight == null)
+            {
+                _lairLight = new GameObject("GenesisLairLight").AddComponent<Light>();
+                _lairLight.transform.SetParent(transform, false);
+                _lairLight.type = LightType.Point; _lairLight.shadows = LightShadows.None;
+                _lairLight.color = Color.Lerp(GenesisVfxKit.Emerald, new Color(1f, 0.95f, 0.8f), 0.45f);
+                _lairLight.range = 17f;
+            }
+            _lairLight.enabled = true;
+            _lairLight.transform.position = BossCorePosition() + Vector3.up * 2.5f;
+            _lairLight.intensity = 1.6f + 0.25f * Mathf.Sin(_time * 1.9f);
+        }
+
         public void Tick(float dt)
         {
             _time += dt;
+            TickLairLight();
             TickRoots(dt);
             TickCracks(dt);
             if (_g == null) return;

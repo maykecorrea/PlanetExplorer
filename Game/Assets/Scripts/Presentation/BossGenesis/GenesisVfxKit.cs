@@ -493,12 +493,12 @@ namespace PlanetDiscover.Presentation
             float gold = variant % 3 == 0 ? 0.08f : (variant % 3 == 1 ? 0.95f : 0.55f);
             var main = new List<Vector3>
             {
-                new Vector3(0f, -0.55f, -0.08f),
-                new Vector3(0.02f, 0.0f, 0f),
-                new Vector3(curl * 0.3f, 0.42f, lean * 0.35f),
-                new Vector3(curl * 0.55f, 0.78f, lean * 0.75f),
-                new Vector3(curl * 0.4f, 1.0f, lean * 1.15f),
-                new Vector3(curl * 0.05f, 0.95f, lean * 1.35f),
+                new Vector3(0f, -0.45f, -0.05f),
+                new Vector3(0.02f, 0.05f, 0f),
+                new Vector3(curl * 0.18f, 0.45f, lean * 0.22f),
+                new Vector3(curl * 0.32f, 0.8f, lean * 0.5f),
+                new Vector3(curl * 0.22f, 1.08f, lean * 0.78f),
+                new Vector3(curl * -0.05f, 1.22f, lean * 0.95f),
             };
             AddRoot(mb, main, 0.2f, 0.02f, gold, 1f, variant * 0.37f, 8, 1.4f, 0f, 1f, 6, 0.2f);
             for (int k = 0; k < 2; k++)

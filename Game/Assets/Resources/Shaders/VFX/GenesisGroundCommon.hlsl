@@ -77,9 +77,9 @@
                     float e = VoronoiEdge(w * _CrackScale * 1.2);
                     float cracks = (1.0 - smoothstep(0.0, 0.05, e)) * filled;
                     float flick = 0.8 + 0.2 * sin(t * 20.0);
-                    half3 c = _Color.rgb * (0.05 + 0.12 * filled + border * 0.8 * flick + cracks * 0.9) + _Color2.rgb * front * 1.2;
+                    half3 c = _Color.rgb * (0.015 + 0.03 * filled + border * 0.7 * flick + cracks * 0.8) + _Color2.rgb * front * 1.0;
                     float m = edgeMaskSoft(u, v);
-                    float a = saturate(0.08 + 0.12 * filled + border * 0.45 + cracks * 0.35) * fade * m;
+                    float a = saturate(0.05 + 0.1 * filled + border * 0.4 + cracks * 0.3) * fade * m;
                     return half4(c * fade * m, a);
                 }
                         }

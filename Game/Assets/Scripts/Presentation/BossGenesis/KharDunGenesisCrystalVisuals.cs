@@ -163,7 +163,8 @@ namespace PlanetDiscover.Presentation
             _treeMat = GenesisVfxKit.NewEmissiveRootMaterial(GenesisVfxKit.Hdr(GenesisVfxKit.Gold, 1.2f), "GenesisTree_Inst");
             _wrapMat = GenesisVfxKit.NewEmissiveRootMaterial(GenesisVfxKit.Hdr(GenesisVfxKit.RootWhite, 0.35f), "GenesisWrap_Inst");
             _coreMat = GenesisVfxKit.NewEmissiveRootMaterial(GenesisVfxKit.Hdr(new Color(1f, 0.9f, 0.62f), 3f), "GenesisCore_Inst");
-            _seamMat = GenesisVfxKit.NewEmissiveRootMaterial(GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 2.2f), "GenesisSeam_Inst");
+            _seamMat = GenesisVfxKit.NewEmissiveRootMaterial(GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 1.0f), "GenesisSeam_Inst");
+            _seamMat.SetColor("_WhiteColor", new Color(0.04f, 0.16f, 0.08f)); _seamMat.SetColor("_GoldColor", new Color(0.04f, 0.16f, 0.08f));
             _seamMat.SetColor("_BarkDark", new Color(0.02f, 0.08f, 0.04f));
 
             // núcleo: semente incandescente + raízes brancas que a envolvem
@@ -171,7 +172,7 @@ namespace PlanetDiscover.Presentation
             _coreTf.SetParent(_crystalRoot, false);
             _coreTf.localPosition = coreLocal;
             var seed = GenesisVfxKit.MeshObject("CoreSeed", _coreTf, GenesisVfxKit.RockChunkMesh(77), _coreMat);
-            seed.transform.localScale = Vector3.one * 0.34f * s;
+            seed.transform.localScale = Vector3.one * 0.2f * s;
             var wrap = new GenesisVfxKit.MeshBuilder();
             var rng = new System.Random(23);
             for (int k = 0; k < 7; k++)
@@ -296,7 +297,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 dd = Quaternion.Euler(0f, aS + Mathf.Sin(u * 5f + k) * 3f, 0f) * Vector3.forward;
                     seam.Add(OnDome(_shellRoot, dd * Mathf.Lerp(rIn * 0.9f, rOut * 1.02f, u), 0.035f * s));
                 }
-                GenesisVfxKit.AddRoot(seams, seam, 0.05f * s, 0.016f * s, 0f, 1f, k * 0.7f, 5, 0.2f);
+                GenesisVfxKit.AddRoot(seams, seam, 0.032f * s, 0.022f * s, 0f, 1f, k * 0.7f, 5, 0.2f);
 
                 // raiz branca/dourada que sai da fenda e escorre pela couraça (com uma gavinha)
                 var rc = new List<Vector3>();
@@ -446,7 +447,7 @@ namespace PlanetDiscover.Presentation
             _telegraph01 = Approach(_telegraph01, g.IsTelegraphing && !dead ? 1f : 0f, dt * 7f);
             _tree01 = Approach(_tree01, g.IsInnerTreeLit ? 1f : 0f, dt * 1.5f);
             _hard01 = Approach(_hard01, g.IsShellHardened ? 1f : 0f, dt * 0.8f);
-            _core01 = Approach(_core01, g.IsCoreExposed && !dead ? 1f : 0f, dt * 4f);
+            _core01 = Approach(_core01, g.IsCoreExposed && !dead ? 1f : 0f, dt * 1.6f); // placas abrem em ~0,6 s (animação visível)
             _stagger01 = Approach(_stagger01, g.IsStaggered && !dead ? 1f : 0f, dt * 5f);
             _dead01 = Approach(_dead01, dead ? 1f : 0f, dt * 0.7f);
 
@@ -477,11 +478,11 @@ namespace PlanetDiscover.Presentation
             _treeMat.SetFloat(GenesisVfxKit.PulseId, tele);
             _wrapMat.SetColor(GenesisVfxKit.BaseEmissionId, Color.Lerp(GenesisVfxKit.Hdr(GenesisVfxKit.RootWhite, 0.3f + 0.5f * _tree01), GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 1.6f), tele) * life);
             _wrapMat.SetFloat(GenesisVfxKit.PulseId, tele);
-            _coreMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(Color.Lerp(new Color(1f, 0.85f, 0.5f), Color.white, 0.5f * core), (1.3f + 0.9f * _tree01 + 1.8f * core) * breathe * life));
+            _coreMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(Color.Lerp(new Color(1f, 0.85f, 0.5f), Color.white, 0.5f * core), (0.9f + 0.5f * _tree01 + 1.0f * core) * breathe * life));
             _coreTf.localScale = Vector3.one * (1f + 0.35f * core);
 
             // fendas e raízes da casca
-            _seamMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, (1.3f + 0.5f * Mathf.Sin(_time * 1.6f) + 3.5f * tele + 3.5f * core) * life));
+            _seamMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, (0.7f + 0.25f * Mathf.Sin(_time * 1.6f) + 1.8f * tele + 1.6f * core) * life));
             GenesisVfxKit.SetRootState(_crackRootsR, 1f, tele * life);
             GenesisVfxKit.SetRootState(_hardRootsR, Mathf.SmoothStep(0f, 1f, _hard01), tele * 0.6f * life);
 

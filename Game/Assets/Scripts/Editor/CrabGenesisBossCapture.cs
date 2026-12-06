@@ -40,6 +40,7 @@ namespace PlanetDiscover.Editor
         private static Vector3 _O;            // posição do Boss (spawn real do jogo)
         private static Quaternion _R;         // frente do Boss
         private static Vector3 _heroHome, _partnerHome;
+        private static bool _loggedAtmo;
 
         public static void Run()
         {
@@ -246,6 +247,14 @@ namespace PlanetDiscover.Editor
             _ctrl.EnsureDarkCavernRuntimeAtmosphere(); // clima/lanterna da zona onde o herói está (arena do Boss)
             var zone = UnityEngine.Object.FindFirstObjectByType<KharDunZoneAtmosphere>();
             if (zone != null) zone.ApplyAt(hero);
+            if (!_loggedAtmo)
+            {
+                _loggedAtmo = true;
+                float pe = float.NaN;
+                foreach (var vol in UnityEngine.Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+                    if (vol.sharedProfile != null && vol.sharedProfile.TryGet(out ColorAdjustments ca)) pe = ca.postExposure.value;
+                Log.AppendLine(string.Format(Inv, "  atmo zone={0} sky={1} eq={2} fog={3:F4} postExp={4:F2}", zone != null, RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.fogDensity, pe));
+            }
             for (int i = 0; i < 6; i++) Animate(0.1f);
         }
 
@@ -393,9 +402,9 @@ namespace PlanetDiscover.Editor
             Vector3 core = st.Vis.CoreWorldPos;
             Shot(core + _R * new Vector3(-2.8f, 1.8f, 3.2f), core + Up(-0.25f), P("16a_phase3_before_exposed.png"));
             g.OnChargeFinished();
-            Settle(st, 0.25f);
+            Settle(st, 0.3f);
             Shot(core + _R * new Vector3(-2.8f, 1.8f, 3.2f), core + Up(-0.25f), P("16b_plates_opening_0p25s.png"));
-            Settle(st, 1.0f);
+            Settle(st, 0.5f);
             Shot(core + _R * new Vector3(-2.8f, 1.8f, 3.2f), core + Up(-0.25f), P("16_phase3_core_exposed_closeup.png"));
             GameShot(L(0f, 3f), Dir(0.35f, -1f), "17_phase3_core_exposed_game_camera.png");
         }
