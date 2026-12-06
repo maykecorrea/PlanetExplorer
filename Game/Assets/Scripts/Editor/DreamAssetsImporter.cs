@@ -109,6 +109,55 @@ namespace PlanetDiscover.Editor
             return sb.ToString();
         }
 
+        /// <summary>Batch: monta o mundo em cada fase e grava, por slot, quantas instâncias, bounds locais do placeholder,
+        /// escalas de mundo, triângulos e se está ativo na fase → base do DREAM_WORLD_ASSETS_NEEDED.md.
+        /// Saída: $PD_DREAM_CAPS/placeholder_slots.txt (ou Temp/).</summary>
+        public static void DumpPlaceholderReport()
+        {
+            var sb = new StringBuilder();
+            DreamBudget.RunSync(DreamKit.Load());
+            foreach (DreamTier tier in System.Enum.GetValues(typeof(DreamTier)))
+            {
+                var root = new GameObject("SlotDump");
+                var w = DreamWorldBuilder.Build(root.transform, tier, tier == DreamTier.Pesadelo ? 7 : 3);
+                sb.AppendLine($"## {tier}");
+                var rows = new SortedDictionary<string, List<Transform>>();
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    string n = t.name; int us = n.LastIndexOf('_');
+                    string b = us > 0 && int.TryParse(n.Substring(us + 1), out _) ? n.Substring(0, us) : n;
+                    string key = null;
+                    if (System.Array.IndexOf(DreamAssetSlots.PropSlots, b) >= 0 && t.GetComponent<MeshFilter>() != null) key = "Prop_" + b;
+                    else if (t.name == "LOD0" && t.parent != null)
+                    {
+                        var mf = t.GetComponent<MeshFilter>();
+                        if (mf != null && mf.sharedMesh != null) { var mn = mf.sharedMesh.name; key = mn.EndsWith("_LOD0") ? mn.Substring(0, mn.Length - 5) : mn; }
+                    }
+                    if (key == null) continue;
+                    if (!rows.TryGetValue(key, out var l)) rows[key] = l = new List<Transform>();
+                    l.Add(t);
+                }
+                foreach (var kv in rows)
+                {
+                    var t0 = kv.Value[0]; var mf = t0.GetComponent<MeshFilter>(); var m = mf.sharedMesh;
+                    Vector3 smin = Vector3.one * 1e9f, smax = Vector3.zero; int active = 0;
+                    foreach (var t in kv.Value)
+                    {
+                        var ls = t.name == "LOD0" ? t.parent.lossyScale : t.lossyScale; ls = new Vector3(Mathf.Abs(ls.x), Mathf.Abs(ls.y), Mathf.Abs(ls.z));
+                        smin = Vector3.Min(smin, ls); smax = Vector3.Max(smax, ls);
+                        if (t.gameObject.activeInHierarchy) active++;
+                    }
+                    var pv = m.bounds; 
+                    sb.AppendLine($"{kv.Key}\tinst={kv.Value.Count}\tativos={active}\tlocal_min={pv.min:F2}\tlocal_max={pv.max:F2}\tescala_mundo={smin:F2}..{smax:F2}\ttris={m.triangles.Length / 3}\tex={t0.parent?.name}/{t0.name}");
+                }
+                Object.DestroyImmediate(root); DreamMaterials.ReleaseAll();
+            }
+            string dir = System.Environment.GetEnvironmentVariable("PD_DREAM_CAPS"); if (string.IsNullOrEmpty(dir)) dir = "Temp";
+            File.WriteAllText(Path.Combine(dir, "placeholder_slots.txt"), sb.ToString());
+            Debug.Log("[DreamAssets] placeholder_slots.txt gravado em " + dir);
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         private static Bounds RendererBounds(GameObject go)
         {
             var b = new Bounds(); bool has = false;
