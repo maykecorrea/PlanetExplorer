@@ -420,7 +420,7 @@ namespace PlanetDiscover.Presentation
             Add("terraformador", Soldier, 0.85f, 0.65f, "Terraformador (A Imperatriz): apoiado no cajado com as duas mãos, enraizado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.0f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.05f; })
                 .P("Spine Left-Right", 0.04f).Heroic(0.85f);
-            MakeAuthored(_map["terraformador"], "Idle_Authored_terraformador", new UnityEngine.Vector3(-0.0139f, 0.5281f, 0.0228f), 0.0f,
+            MakeAuthored(_map["terraformador"], "Idle_Authored_terraformador", new UnityEngine.Vector3(-0.0120f, 0.4560f, 0.0197f), 0.0f,
                 "Terraformador (A Imperatriz): apoiado na foice em pé com as duas mãos, base enraizada")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2254f, 0.8745f, 0.1433f), new UnityEngine.Vector3(-0.0007f, -0.9920f, 0.1259f), new UnityEngine.Vector3(-0.8815f, 0.0601f, 0.4683f),
