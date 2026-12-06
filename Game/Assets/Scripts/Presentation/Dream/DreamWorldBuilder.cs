@@ -384,9 +384,13 @@ namespace PlanetDiscover.Presentation.Dream
                 float a = i * 2.39996f; float r = 6f + (i % 5) * 2.6f;
                 var p = Hearth + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                 var stem = Obj("BellFlower_" + i, w.StaticRoot,
-                    DreamMeshes.Lathe(P(0.05f, 0f, 0.04f, 1.1f, 0.06f, 1.4f, 0.45f, 1.55f, 0.5f, 1.85f, 0.05f, 2.05f), 10, "Bell", new Color(0.5f, 0.9f, 0.7f), new Color(1f, 0.8f, 1f)),
+                    DreamMeshes.Lathe(P(0.07f, 0f, 0.05f, 0.6f, 0.04f, 1.3f, 0.06f, 1.75f, 0.2f, 1.97f, 0.42f, 1.92f, 0.56f, 1.72f, 0.63f, 1.45f, 0.52f, 1.5f), 24, "Bell", new Color(0.5f, 0.9f, 0.7f), new Color(1f, 0.8f, 1f)),
                     _isleCocoon, p, Quaternion.Euler(Mathf.Sin(i) * 12f, i * 40f, Mathf.Cos(i) * 12f), Vector3.one * (0.8f + (i % 3) * 0.35f));
                 w.CalmOnly.Add(stem);
+                // botão de luz pendurado dentro do sino (lê como flor-lanterna, não poste preto)
+                var bud = Obj("BellBud", stem.transform, DreamMeshes.Crystal(0.32f, 0.16f, 6, 40 + i, "Bud", Color.white), i % 3 == 0 ? _veilCyan : _veilGold,
+                    new Vector3(0f, 1.38f, 0f), Quaternion.identity, Vector3.one, false);
+                bud.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             // fissuras no chão (6º cristal)
             for (int i = 0; i < 5; i++)
