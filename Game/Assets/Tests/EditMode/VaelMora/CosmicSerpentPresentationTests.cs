@@ -31,5 +31,30 @@ namespace PlanetDiscover.Tests.VaelMora
             }
             finally { Object.DestroyImmediate(hud.gameObject); }
         }
+    
+        [Test]
+        public void VfxUnderlay_DarkTwinDrawnFirst_BoostedAndDiesWithMain()
+        {
+            var v = TreeVfx.Ensure(null);
+            try
+            {
+                int n0 = TreeVfx.ActiveCount;
+                v.UnderlayPrefix = "Textures/VFX/Serpent/"; v.UnderlayDarkness = VaelMoraSceneRuntimeController.SerpentUnderlayDarkness; v.UnderlayBoost = 1.35f; v.UnderlayBillboards = false;
+                var fx = v.Spawn("Textures/VFX/Serpent/" + VaelMoraSceneRuntimeController.SerpentVfxSlots[0], Vector3.zero, 4f, Color.white, 1f, TreeVfx.Facing.Ground, 1f);
+                Assert.IsNotNull(fx.Shadow); Assert.IsTrue(fx.Shadow.IsShadow);
+                Assert.AreEqual(3039, fx.Shadow.R.sharedMaterial.renderQueue);
+                Assert.AreEqual(0f, fx.Shadow.R.sharedMaterial.GetFloat("_Additive"));
+                Assert.AreEqual(1.35f, fx.Intensity, 1e-4);
+                Assert.AreEqual(n0 + 2, TreeVfx.ActiveCount);
+                var bb = v.Spawn("Textures/VFX/Serpent/" + VaelMoraSceneRuntimeController.SerpentVfxSlots[0], Vector3.zero, 4f, Color.white, 1f, TreeVfx.Facing.Billboard, 1f);
+                Assert.IsNull(bb.Shadow);
+                var other = v.Spawn("Textures/VFX/Glob/glob_warning_silhouette", Vector3.zero, 4f, Color.white, 1f, TreeVfx.Facing.Ground, 1f);
+                Assert.IsNull(other.Shadow);
+                v.Step(0.5f); Assert.Greater(fx.Shadow.T.localScale.x, fx.T.localScale.x);
+                v.Step(0.6f); v.Step(0.01f);
+                Assert.AreEqual(n0, TreeVfx.ActiveCount);
+            }
+            finally { Object.DestroyImmediate(v.gameObject); }
+        }
     }
 }

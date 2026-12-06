@@ -33,6 +33,17 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private Vector3 SerpAltarW => VaelMoraVisuals.W(VaelMoraLayout.SerpentAltar, _serpFloorY);
         private Vector3 SW(float x, float z, float up = 0f) => SerpAltarW + _serpX * x + _serpZ * z + Vector3.up * up;
+        /// <summary>Topo do altar de julgamento (3 cilindros: raios 9 / 6,5 / 4) acima do chão — os decais iam por baixo dele e sumiam.</summary>
+        public static float SerpentAltarTop(float d) => d < 4f ? 2.45f : d < 6.5f ? 1.65f : d < 9f ? 0.85f : 0f;
+        /// <summary>Ponto de chão para decal: em cima do degrau do altar que estiver ali.</summary>
+        private Vector3 SWg(float x, float z, float up) => SW(x, z, SerpentAltarTop(Mathf.Sqrt(x * x + z * z)) + up);
+        /// <summary>Feixe de chão nivelado no ponto mais alto (pontas e meio) para não atravessar os degraus do altar.</summary>
+        private TreeVfx.Fx GBeam(TreeVfx v, string slot, Vector3 a, Vector3 b, float width, Color tint, float life, float intensity = 1f)
+        {
+            var m = SL((a + b) * 0.5f); float y = Mathf.Max(Mathf.Max(a.y, b.y), _serpFloorY + SerpentAltarTop(m.magnitude) + 0.05f);
+            if (Mathf.Abs(a.y - b.y) < 3f) { a.y = y; b.y = y; }
+            return v.SpawnBeam(slot, a, b, width, tint, life, intensity);
+        }
         private Vector2 SL(Vector3 w) { var d = w - SerpAltarW; return new Vector2(Vector3.Dot(d, _serpX), Vector3.Dot(d, _serpZ)); }
         private static readonly int[] SideToRig = { 0, 1, 2 }; // Esquerda→cabeça 0, Meio→1, Direita→2 (rig)
 
@@ -49,12 +60,44 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_treeVfx == null) { _treeVfx = TreeVfx.Ensure(World.SurfaceRoot); _treeVfx.Cam = _cam; }
             if (_serpHud == null) _serpHud = CosmicSerpentHud.Create(_cam);
             _serpHud.Show(true);
+            // contraste: decais/feixes da Serpente ganham sub-brilho escuro + ganho; mármore da praça escurecido durante a luta
+            _treeVfx.UnderlayPrefix = SV; _treeVfx.UnderlayDarkness = SerpentUnderlayDarkness; _treeVfx.UnderlayBoost = SerpentVfxBoost; _treeVfx.UnderlayBillboards = false;
+            GradeSerpentPlaza(true);
             if (World.SerpentRoot != null && SerpentRematch) World.SerpentRoot.localScale = Vector3.one * Mathf.Min(CosmicSerpentFight.RematchScale, 3f); // placeholder: escala limitada para caber no covil
+        }
+
+        public const float SerpentUnderlayDarkness = 0.6f, SerpentVfxBoost = 1.35f, SerpentPlazaGrade = 0.5f;
+        private readonly List<Renderer> _serpGraded = new List<Renderer>();
+        public int SerpentGradedCount => _serpGraded.Count;
+
+        /// <summary>Escurece o albedo do chão claro da praça (só renderers pequenos atingidos por raios dentro da arena), restaurando ao fim.</summary>
+        private void GradeSerpentPlaza(bool on)
+        {
+            var mpb = new MaterialPropertyBlock();
+            foreach (var r in _serpGraded) if (r != null) r.SetPropertyBlock(null);
+            _serpGraded.Clear();
+            if (!on) return;
+            float R = CosmicSerpentFight.ArenaRadiusStart + 6f; var c0 = SW(0f, 0f);
+            var area = new Bounds(c0, new Vector3(R * 2f, 6f, R * 2f));
+            foreach (var r in World.SurfaceRoot.GetComponentsInChildren<Renderer>())
+            {   // chão claro da praça/covil (malhas sem colisor incluídas); terreno inteiro, Serpente e VFX ficam de fora
+                if (r is ParticleSystemRenderer || !r.enabled || r.sharedMaterial == null || r.bounds.size.magnitude > 400f || r.bounds.size.magnitude < 8f || !area.Intersects(r.bounds)) continue;
+                if (World.SerpentRoot != null && r.transform.IsChildOf(World.SerpentRoot)) continue;
+                if (_treeVfx != null && r.transform.IsChildOf(_treeVfx.transform)) continue;
+                var b = r.bounds; if (b.size.y > Mathf.Max(b.size.x, b.size.z) * 0.6f) continue; // só pisos (chatos), não paredes/colunas
+                var m = r.sharedMaterial; string prop = m.HasProperty("_BaseColor") ? "_BaseColor" : (m.HasProperty("_Color") ? "_Color" : null);
+                if (prop == null) continue;
+                var c = m.GetColor(prop); if (c.r + c.g + c.b < 1.2f) continue; // só superfícies claras
+                mpb.Clear(); mpb.SetColor(prop, new Color(c.r * SerpentPlazaGrade, c.g * SerpentPlazaGrade * 1.02f, c.b * SerpentPlazaGrade * 1.08f, c.a));
+                r.SetPropertyBlock(mpb); _serpGraded.Add(r);
+            }
         }
 
         private void EndSerpentCombat()
         {
             if (_serpHud != null) _serpHud.Show(false);
+            if (_treeVfx != null && _treeVfx.UnderlayPrefix == SV) _treeVfx.UnderlayPrefix = null;
+            GradeSerpentPlaza(false);
             SerpentCombat = null; _serpDodgeLockT = 0f;
         }
 
@@ -122,8 +165,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void PresentSerpentEvent(CosmicSerpentEvent e, Vector3 feet, VaelMoraSerpentRig rig)
         {
             var v = _treeVfx; float s = SerpentCombat.Scale > 1f ? 1.5f : 1f;
-            var green = new Color(0.35f, 1.4f, 0.6f); var white = new Color(1.25f, 1.3f, 1.4f); var violet = new Color(0.9f, 0.5f, 1.4f);
-            var p = SW(e.X, e.Z, 0.05f);
+            var green = new Color(0.35f, 1.4f, 0.6f); var white = new Color(1.0f, 1.25f, 1.6f); /* gelo azulado: contraste de matiz com o mármore */ var violet = new Color(0.9f, 0.5f, 1.4f);
+            var p = SWg(e.X, e.Z, 0.05f);
             switch (e.Kind)
             {
                 case CosmicSerpentEventKind.HeadWarn:
@@ -137,11 +180,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         case CosmicSerpentSkill.BoteSeco:
                             rig.SetPose(2, VaelMoraSerpentRig.HeadPose.SlamWindup, feet + Vector3.up * 10f);
-                            v.SpawnBeam(SV + "serp_z1_emerald_danger_corridor", SW(e.X * 0.2f, CosmicSerpentFight.ArenaRadiusStart, 0.05f), p, CosmicSerpentFight.StrikeHalfWidth * 2f * s, green, CosmicSerpentFight.StrikeAt, 1f);
+                            GBeam(v, SV + "serp_z1_emerald_danger_corridor", SWg(e.X * 0.2f, CosmicSerpentFight.ArenaRadiusStart, 0.05f), p, CosmicSerpentFight.StrikeHalfWidth * 2f * s, green, CosmicSerpentFight.StrikeAt, 1f);
                             break;
                         case CosmicSerpentSkill.MarteloDePedra:
                             rig.SetPose(1, VaelMoraSerpentRig.HeadPose.SlamWindup, SW(0f, 0f, 16f));
-                            v.Spawn(SV + "serp_z2_glowing_silver_circular", SW(0f, 0f, 0.05f), CosmicSerpentFight.SlamRadius * 2f * s, white, CosmicSerpentFight.SlamAt, TreeVfx.Facing.Ground, 1.1f);
+                            v.Spawn(SV + "serp_z2_glowing_silver_circular", SWg(0f, 0f, 0.05f), CosmicSerpentFight.SlamRadius * 2f * s, white, CosmicSerpentFight.SlamAt, TreeVfx.Facing.Ground, 1.1f);
                             v.Spawn(SV + "serp_z2_downward_pressure_column", SW(0f, 0f, 7f), 14f, white, CosmicSerpentFight.SlamAt, TreeVfx.Facing.Billboard, 0.8f);
                             break;
                         case CosmicSerpentSkill.GotejoCorrosivo:
@@ -149,13 +192,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                             break;
                         case CosmicSerpentSkill.SoproDeOzonio:
                             rig.SetPose(1, VaelMoraSerpentRig.HeadPose.Lean, SW(0f, CosmicSerpentFight.ArenaRadiusStart * 0.8f, 9f));
-                            v.SpawnBeam(SV + "serp_z4_ground_decal_breath", SW(0f, SerpentCombat.ArenaRadius, 0.05f), SW(e.X * 1.5f, e.Z - 6f, 0.05f), 12f * s, white, CosmicSerpentFight.BreathAt, 0.9f);
+                            GBeam(v, SV + "serp_z4_ground_decal_breath", SWg(0f, SerpentCombat.ArenaRadius, 0.05f), SWg(e.X * 1.5f, e.Z - 6f, 0.05f), 12f * s, white, CosmicSerpentFight.BreathAt, 0.9f);
                             break;
                         case CosmicSerpentSkill.CercoTresLinguas:
                             for (int i = 0; i < 3; i += 2) rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Sweep, SW(i == 0 ? -14f : 14f, 6f, 6f));
                             float R = SerpentCombat.ArenaRadius, gi = CosmicSerpentFight.PincerGapInner, go = CosmicSerpentFight.PincerGapOuter;
-                            v.SpawnBeam(SV + "serp_z5_glowing_serpent_lanes", SW(0f, R, 0.05f), SW(0f, -R, 0.05f), gi * 2f, green, CosmicSerpentFight.PincerAt, 1f);
-                            foreach (float sg in new[] { -1f, 1f }) v.SpawnBeam(SV + "serp_z5_glowing_serpent_lanes", SW(sg * (go + R) * 0.5f, R, 0.05f), SW(sg * (go + R) * 0.5f, -R, 0.05f), R - go, green, CosmicSerpentFight.PincerAt, 1f);
+                            GBeam(v, SV + "serp_z5_glowing_serpent_lanes", SWg(0f, R, 0.05f), SWg(0f, -R, 0.05f), gi * 2f, green, CosmicSerpentFight.PincerAt, 1f);
+                            foreach (float sg in new[] { -1f, 1f }) GBeam(v, SV + "serp_z5_glowing_serpent_lanes", SWg(sg * (go + R) * 0.5f, R, 0.05f), SWg(sg * (go + R) * 0.5f, -R, 0.05f), R - go, green, CosmicSerpentFight.PincerAt, 1f);
                             EdgeWarnIfOffscreen(rig.Heads[0].position, CosmicSerpentFight.PincerAt); EdgeWarnIfOffscreen(rig.Heads[2].position, CosmicSerpentFight.PincerAt);
                             break;
                     }
@@ -169,8 +212,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 case CosmicSerpentEventKind.StrikeLine:
                 {
-                    var a = SW(e.X, e.Z, 0.05f); var b = SW(e.X2, e.Z2, 0.05f);
-                    v.SpawnBeam(SV + (e.Skill == CosmicSerpentSkill.JuizoTresBocas ? "serp_z6_green_energy_strike" : "serp_z1_green_windline_game"), a, b, CosmicSerpentFight.StrikeHalfWidth * 2.4f * s, green, 0.6f, 1.4f);
+                    var a = SWg(e.X, e.Z, 0.05f); var b = SWg(e.X2, e.Z2, 0.05f);
+                    GBeam(v, SV + (e.Skill == CosmicSerpentSkill.JuizoTresBocas ? "serp_z6_green_energy_strike" : "serp_z1_green_windline_game"), a, b, CosmicSerpentFight.StrikeHalfWidth * 2.4f * s, green, 0.6f, 1.4f);
                     HeadDown(rig, 2, b, 0.8f);
                     _audio.Play(_audio.DeepImpact, 0.9f, 1.2f);
                     break;
@@ -220,10 +263,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     foreach (float sg in new[] { -1f, 1f })
                     {
                         float x = sg * (e.X2 + SerpentCombat.ArenaRadius) * 0.5f;
-                        v.SpawnBeam(SV + "serp_z5_dual_energy_slash", SW(x, SerpentCombat.ArenaRadius, 0.05f), SW(x, -SerpentCombat.ArenaRadius, 0.05f), SerpentCombat.ArenaRadius - e.X2, green, 0.5f, 1.3f);
+                        GBeam(v, SV + "serp_z5_dual_energy_slash", SWg(x, SerpentCombat.ArenaRadius, 0.05f), SWg(x, -SerpentCombat.ArenaRadius, 0.05f), SerpentCombat.ArenaRadius - e.X2, green, 0.5f, 1.3f);
                         HeadDown(rig, sg < 0 ? 0 : 2, SW(x, 2f), 0.9f);
                     }
-                    v.SpawnBeam(SV + "serp_z5_serpent_pincer_attack", SW(0f, SerpentCombat.ArenaRadius, 0.05f), SW(0f, -SerpentCombat.ArenaRadius, 0.05f), e.X * 2f, green, 0.5f, 1.3f);
+                    GBeam(v, SV + "serp_z5_serpent_pincer_attack", SWg(0f, SerpentCombat.ArenaRadius, 0.05f), SWg(0f, -SerpentCombat.ArenaRadius, 0.05f), e.X * 2f, green, 0.5f, 1.3f);
                     _audio.Play(_audio.DeepImpact, 1f, 1.1f);
                     break;
                 case CosmicSerpentEventKind.HeadsHidden:
@@ -243,7 +286,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case CosmicSerpentEventKind.FloodHalf:
                 {   // metade inundada: z·sinal > 0
                     float R = SerpentCombat.ArenaRadius; float zc = e.Index * R * 0.5f;
-                    v.SpawnBeam(SV + "serp_z6_iridescent_venom_flooding", SW(-R, zc, 0.05f), SW(R, zc, 0.05f), R, violet, e.Value, 1.1f);
+                    GBeam(v, SV + "serp_z6_iridescent_venom_flooding", SWg(-R, zc, 0.05f), SWg(R, zc, 0.05f), R, violet, e.Value, 1.1f);
                     rig.SetPose(0, VaelMoraSerpentRig.HeadPose.Spit, SW(-8f, zc, 18f));
                     break;
                 }

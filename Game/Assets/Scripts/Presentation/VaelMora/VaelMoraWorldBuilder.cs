@@ -495,6 +495,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float ang = 200f + i * 22f;
                 var pos = new Vector3(al.X + Mathf.Cos(ang * Mathf.Deg2Rad) * 22f, 0f, al.Z + Mathf.Sin(ang * Mathf.Deg2Rad) * 22f);
                 var wall = SlotOrPrim(w, "covil_muralha_gravada", root, G(pos.x, pos.z), 5f, PrimitiveType.Cube, new Vector3(6f, 5f, 1f), Basalt, -ang + 90f);
+                var wrs = wall.GetComponentsInChildren<Renderer>(); var wb = wrs.Length > 0 ? wrs[0].bounds : new Bounds(wall.transform.position, Vector3.one); foreach (var wr in wrs) wb.Encapsulate(wr.bounds); // a arte do slot é uma placa gravada deitada: ajustada por altura virava um piso de 64 m × 5 m que cobria a arena (herói e decais por baixo)
+                if (wb.size.y < 0.35f * Mathf.Max(wb.size.x, wb.size.z)) { wall.transform.rotation = Quaternion.Euler(0f, -ang + 90f, 0f) * Quaternion.Euler(90f, 0f, 0f); wall.transform.position = G(pos.x, pos.z); FitHeight(wall, 5f); }
             }
             // caminho silencioso: ossos antigos e colunas quebradas (ZERO mobs)
             var path = VaelMoraLayout.GetRoute("passagem_ruinas_covil");

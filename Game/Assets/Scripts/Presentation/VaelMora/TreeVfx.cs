@@ -31,6 +31,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             public Facing Face; public Vector3 A, B; public float Width; public Transform Follow; public bool Alive;
             /// <summary>Flipbook: troca de textura ao longo da vida (null = quadro único).</summary>
             public string[] Frames;
+            /// <summary>Sombra escura (sub-brilho) que segue este efeito; AlphaMul escala o _Fade (sombra = escuridão).</summary>
+            public Fx Shadow; public float AlphaMul = 1f, ShadowGrow = 1.15f; public bool IsShadow;
             public float Fade01 => Mathf.Clamp01(Age / Mathf.Max(1e-3f, FadeIn)) * Mathf.Clamp01((Life - Age) / Mathf.Max(1e-3f, FadeOut));
         }
 
@@ -45,6 +47,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static string DebugDump() { var sb = new System.Text.StringBuilder(); if (_inst != null) foreach (var f in _inst._active) sb.Append(f.Slot).Append(' ').Append(f.Face).Append(f.T.position.ToString("0.00")).Append(f.T.lossyScale.ToString("0.0")).Append(f.R.enabled && f.T.gameObject.activeInHierarchy ? "" : " OFF").Append(" | "); return sb.ToString(); }
         public static int ActiveCount => _inst != null ? _inst._active.Count : 0;
         public Camera Cam;
+        /// <summary>Contraste em chão claro / sobre o corpo do boss: efeitos cujo slot começa com <see cref="UnderlayPrefix"/> ganham
+        /// uma cópia escura (alpha, preto) desenhada antes (fila 3039) e um ganho de intensidade (ainda limitado por MaxLayerIntensity e pelo orçamento).</summary>
+        public string UnderlayPrefix; public float UnderlayDarkness, UnderlayBoost = 1f; public bool UnderlayBillboards;
+        public const string DarkSuffix = "#dark";
 
         public static TreeVfx Ensure(Transform parent)
         {
@@ -64,11 +70,13 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Material Mat(string slot)
         {
             if (_mats.TryGetValue(slot, out var m)) return m;
+            bool dark = slot.EndsWith(DarkSuffix); string texSlot = dark ? slot.Substring(0, slot.Length - DarkSuffix.Length) : slot;
             var sh = Resources.Load<Shader>(ShaderResource) ?? Shader.Find("PlanetDiscover/VFX/TreeSprite") ?? Shader.Find("Universal Render Pipeline/Unlit");
             m = new Material(sh) { name = "tree_" + slot };
-            var tex = Resources.Load<Texture2D>(ResPath(slot));
+            var tex = Resources.Load<Texture2D>(ResPath(texSlot));
             if (tex != null) { tex.wrapMode = TextureWrapMode.Clamp; m.SetTexture("_MainTex", tex); m.SetTexture("_BaseMap", tex); }
             m.SetFloat("_Peak", Peak);
+            if (dark) { m.SetFloat("_Additive", 0f); m.renderQueue = 3039; }
             _mats[slot] = m; return m;
         }
 
@@ -89,9 +97,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             var fx = _pool.Count > 0 ? _pool.Pop() : NewFx();
             fx.Slot = slot; fx.Age = 0f; fx.Life = life; fx.FadeIn = Mathf.Min(0.12f, life * 0.3f); fx.FadeOut = Mathf.Min(0.35f, life * 0.4f);
             fx.SizeFrom = fx.SizeTo = size; fx.Aspect = 1f; fx.Spin = 0f; fx.UvFrom = fx.UvTo = 1f; fx.Tint = tint; fx.Face = face; fx.Follow = null; fx.Frames = null;
+            fx.Shadow = null; fx.AlphaMul = 1f; fx.IsShadow = false;
+            bool under = !string.IsNullOrEmpty(UnderlayPrefix) && UnderlayDarkness > 0f && slot.StartsWith(UnderlayPrefix) && !slot.EndsWith(DarkSuffix) && (face != Facing.Billboard || UnderlayBillboards);
+            if (under) intensity *= UnderlayBoost;
             fx.Intensity = Mathf.Min(MaxLayerIntensity, intensity); fx.Alive = true;
             fx.T.gameObject.SetActive(true); fx.T.position = pos; fx.R.sharedMaterial = Mat(slot);
             fx.T.rotation = face == Facing.Ground ? Quaternion.Euler(90f, Random.Range(0f, 360f), 0f) : Quaternion.identity;
+            if (under)
+            {
+                var sh = _pool.Count > 0 ? _pool.Pop() : NewFx();
+                sh.Slot = slot + DarkSuffix; sh.Age = 0f; sh.Life = life; sh.FadeIn = fx.FadeIn; sh.FadeOut = fx.FadeOut; sh.Face = Facing.Fixed; sh.Follow = null; sh.Frames = null;
+                sh.SizeFrom = sh.SizeTo = size; sh.Aspect = 1f; sh.Spin = 0f; sh.UvFrom = sh.UvTo = 1f; sh.Tint = Color.black; sh.Intensity = 0f; sh.Alive = true;
+                sh.Shadow = null; sh.IsShadow = true; sh.AlphaMul = UnderlayDarkness; sh.ShadowGrow = face == Facing.Beam ? 1.25f : 1.15f;
+                sh.T.gameObject.SetActive(true); sh.R.sharedMaterial = Mat(sh.Slot);
+                _active.Insert(0, sh); fx.Shadow = sh;
+            }
             _active.Add(fx); Apply(fx);
             return fx;
         }
@@ -110,7 +130,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var fx = Spawn(frames[0], pos, size, tint, life, face, intensity); fx.Frames = frames; return fx;
         }
 
-        public void Kill(Fx fx) { if (fx != null && fx.Alive) fx.Age = Mathf.Max(fx.Age, fx.Life - fx.FadeOut); }
+        public void Kill(Fx fx) { if (fx != null && fx.Alive) { fx.Age = Mathf.Max(fx.Age, fx.Life - fx.FadeOut); if (fx.Shadow != null && fx.Shadow.Alive) fx.Shadow.Age = fx.Age; } }
 
         private Fx NewFx()
         {
@@ -131,7 +151,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 var fx = _active[i];
                 fx.Age += dt;
-                if (fx.Age >= fx.Life) { fx.Alive = false; fx.T.gameObject.SetActive(false); _active.RemoveAt(i); _pool.Push(fx); continue; }
+                if (fx.Age >= fx.Life) { if (fx.Shadow != null && fx.Shadow.IsShadow) fx.Shadow.Age = fx.Shadow.Life = 0f; fx.Shadow = null; fx.Alive = false; fx.T.gameObject.SetActive(false); _active.RemoveAt(i); _pool.Push(fx); continue; }
                 total += fx.Intensity * fx.Fade01;
             }
             LastBudgetScale = total > IntensityBudget ? IntensityBudget / total : 1f;
@@ -170,10 +190,19 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (fx.Frames != null && fx.Frames.Length > 0) { var fm = Mat(fx.Frames[Mathf.Min(fx.Frames.Length - 1, (int)(k * fx.Frames.Length))]); if (fx.R.sharedMaterial != fm) fx.R.sharedMaterial = fm; }
             fx.R.GetPropertyBlock(_mpb);
             _mpb.SetColor("_TintColor", fx.Tint);
-            _mpb.SetFloat("_Fade", fx.Fade01);
+            _mpb.SetFloat("_Fade", fx.Fade01 * fx.AlphaMul);
             _mpb.SetFloat("_Intensity", fx.Intensity * LastBudgetScale);
             _mpb.SetFloat("_UVScale", Mathf.Lerp(fx.UvFrom, fx.UvTo, k));
             fx.R.SetPropertyBlock(_mpb);
+            var sh = fx.Shadow;
+            if (sh != null && sh.Alive && sh.IsShadow)
+            {   // sombra: mesmo quad, um pouco maior, logo atrás (chão: 1 cm abaixo; feixe/billboard: afastado da câmera)
+                sh.Age = fx.Age; sh.Life = fx.Life; sh.FadeIn = fx.FadeIn; sh.FadeOut = fx.FadeOut;
+                var back = fx.Face == Facing.Ground ? Vector3.down * 0.01f : (cam != null ? (fx.T.position - cam.transform.position).normalized * 0.05f : Vector3.zero);
+                sh.T.SetPositionAndRotation(fx.T.position + back, fx.T.rotation);
+                var ls = fx.T.localScale; sh.T.localScale = fx.Face == Facing.Beam ? new Vector3(ls.x * 1.04f, ls.y * sh.ShadowGrow, 1f) : new Vector3(ls.x * sh.ShadowGrow, ls.y * sh.ShadowGrow, 1f);
+                sh.R.GetPropertyBlock(_mpb); _mpb.SetColor("_TintColor", Color.black); _mpb.SetFloat("_Fade", sh.Fade01 * sh.AlphaMul); _mpb.SetFloat("_Intensity", 0f); _mpb.SetFloat("_UVScale", Mathf.Lerp(fx.UvFrom, fx.UvTo, k)); sh.R.SetPropertyBlock(_mpb);
+            }
         }
     }
 }

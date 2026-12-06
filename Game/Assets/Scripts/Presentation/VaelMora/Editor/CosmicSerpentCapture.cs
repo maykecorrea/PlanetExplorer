@@ -65,7 +65,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Tick(0.5f); Shot("06a_juizo_inundacao");
             for (int i = 0; i < 600 && !F.MidDownIsSpecialWindow; i++) Tick(1f / 30f);
             Tick(0.3f); Shot("06b_juizo_cabeca_caida");
-            Debug.Log("[SerpCap] ok " + dir);
+            Debug.Log("[SerpCap] graded=" + ctrl.SerpentGradedCount); Debug.Log("[SerpCap] ok " + dir);
         }
     }
 }
