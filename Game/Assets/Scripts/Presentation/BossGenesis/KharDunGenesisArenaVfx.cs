@@ -283,7 +283,7 @@ namespace PlanetDiscover.Presentation
         // Rig barato, sem sombra: luz-chave do lado da câmera (silhueta e casca), contraluz atrás do Boss (recorte da
         // silhueta), preenchimento do chão da arena e um volume local que levanta a exposição só dentro do covil.
         // As luzes seguem a câmera que está renderizando (beginCameraRendering), então valem em qualquer yaw.
-        public static float KeyIntensity = 26f, RimIntensity = 22f, FillIntensity = 24f, ExposureLift = 0.45f;
+        public static float KeyIntensity = 17f, RimIntensity = 22f, FillIntensity = 24f, ExposureLift = 0.45f;
 
         private Light _keyLight, _rimLight, _fillLight;
         private UnityEngine.Rendering.Volume _liftVolume;

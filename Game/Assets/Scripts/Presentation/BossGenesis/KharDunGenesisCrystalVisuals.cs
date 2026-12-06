@@ -497,7 +497,7 @@ namespace PlanetDiscover.Presentation
 
             _coreLight.color = Color.Lerp(Color.Lerp(GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 0.35f * _tree01), new Color(1f, 0.92f, 0.7f), core);
             // luz real do cristal na casca e no chão (sem sombra); escala p/ atenuação 1/d² do URP
-            _coreLight.intensity = (8f + 3f * _tree01 + 8f * tele + 5f * core) * life;
+            _coreLight.intensity = (6f + 2f * _tree01 + 8f * tele + 5f * core) * life;
             _baseLight.intensity = (6f + 8f * tele + 6f * core) * life;
             if (_coreMotes != null) { var em = _coreMotes.emission; em.rateOverTime = (6f + 10f * _tree01 + 12f * core) * life; }
 
