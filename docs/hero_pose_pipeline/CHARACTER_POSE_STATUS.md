@@ -7,7 +7,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] hero_princess_anu — Hero_Female_Base.fbx — void_greatsword + escudo nácar — pose autorada (Blender aprovado: peso numa perna, cabeça inclinada, ponta no chão ao lado do pé, escudo baixo junto ao quadril; palma toca o cabo sem penetrar) → Idle_Authored_hero_princess_anu.fbx, MakeAuthored+HandTargets, IdleClip/AfkClip com fallback. FALTA: validação Unity (captura+teste) no lote 1
 
 ## Lendários (Resources/Models/Characters/Legendaries)
-- [ ] Legendary_01_AngelicaSolis.fbx (perfil paladina_solar)
+- [~] Legendary_01_AngelicaSolis.fbx (perfil paladina_solar) — pose autorada Blender aprovada (base quadrada, ponta da espada no chão à frente do pé, escudo ao lado, queixo erguido) → Idle_Authored_paladina_solar + MakeAuthored/HandTargets/GripRotation; falta Unity do lote 1
 - [ ] Legendary_02_ValeriusKorr.fbx (perfil grao_arquiteto_lamina)
 - [ ] Legendary_03_DanteFerros.fbx (perfil engenheiro_balistico)
 - [ ] Legendary_04_LucienVey.fbx (perfil inquisidor_psionico)

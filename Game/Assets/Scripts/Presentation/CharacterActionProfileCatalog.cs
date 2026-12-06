@@ -550,7 +550,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "paladina_solar", DisplayName = "Angelica Solis (Paladina Solar)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_01_AngelicaSolis",
-                IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)",
+                IdleClip = "Idle_Authored_paladina_solar", IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield block idle",
                 WalkClip = "ANDARDOHEROI1",
                 RunClip = "Running",
