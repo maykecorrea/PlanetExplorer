@@ -125,7 +125,7 @@ namespace PlanetDiscover.EditorTools
             return fails;
         }
 
-        /// <summary>Bounds de mundo dos vértices de verdade (malha deformada assada), sem confiar no localBounds do SMR.</summary>
+        /// <summary>Bounds de mundo dos vértices na pose de bind (sem confiar no localBounds do SMR).</summary>
         private static Bounds WorldMeshBounds(GameObject go)
         {
             bool has = false; var b = new Bounds();
@@ -133,7 +133,7 @@ namespace PlanetDiscover.EditorTools
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 Vector3[] vs; Matrix4x4 m;
-                if (r is SkinnedMeshRenderer sk) { sk.BakeMesh(tmp, true); vs = tmp.vertices; m = Matrix4x4.TRS(sk.transform.position, sk.transform.rotation, Vector3.one); }
+                if (r is SkinnedMeshRenderer sk) { if (sk.sharedMesh == null) continue; vs = sk.sharedMesh.vertices; m = sk.transform.localToWorldMatrix; } // pose de bind (o nó padrão do FBX vem no 1º quadro de um take)
                 else { var mf = r.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue; vs = mf.sharedMesh.vertices; m = r.transform.localToWorldMatrix; }
                 foreach (var v in vs) { var w = m.MultiplyPoint3x4(v); if (!has) { b = new Bounds(w, Vector3.zero); has = true; } else b.Encapsulate(w); }
             }
