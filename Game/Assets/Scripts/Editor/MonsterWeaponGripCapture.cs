@@ -23,10 +23,40 @@ namespace PlanetDiscover.Editor
             {
                 foreach (var g in MonsterEmbeddedWeaponGrips.All)
                     AssetDatabase.ImportAsset("Assets/Resources/Models/Monsters/" + g.ModelId + ".fbx", ImportAssetOptions.ForceUpdate);
-                foreach (var g in MonsterEmbeddedWeaponGrips.All) Capture(g, outDir);
+                if (Environment.GetEnvironmentVariable("MWC_ARMED") == "1") { CaptureArmed(outDir); }
+                else foreach (var g in MonsterEmbeddedWeaponGrips.All) Capture(g, outDir);
             }
             catch (Exception e) { Debug.LogError("[MWC] " + e); code = 1; }
             EditorApplication.Exit(code);
+        }
+
+        /// <summary>MWC_ARMED=1: como na arena (wrapper + MonsterWeaponRig.AttachIfArmed da espécie), 1 quadro do Idle, frente e lado.</summary>
+        static void CaptureArmed(string outDir)
+        {
+            foreach (var (model, species) in new[] { ("monster_iron_general", "ferrum_iron_general"), ("monster_rift_reaper", "rift_dimensional_reaper") })
+            {
+                var wrapper = new GameObject("Mob_" + species);
+                var inst = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Models/Monsters/" + model), wrapper.transform);
+                var rig = MonsterWeaponRig.AttachIfArmed(wrapper, species, 30, 0);
+                int catalog = 0; foreach (var t in wrapper.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("MonsterWeapon_")) catalog++;
+                Debug.Log($"[MWC] armado {model}/{species}: rig={(rig != null)} armas do catálogo={catalog}");
+                var camGo = new GameObject("MWC_Cam"); var cam = camGo.AddComponent<Camera>();
+                var lightGo = new GameObject("MWC_Light"); var light = lightGo.AddComponent<Light>(); light.type = LightType.Directional; light.intensity = 1.3f;
+                lightGo.transform.rotation = Quaternion.Euler(40f, 150f, 0f);
+                var rt = new RenderTexture(640, 640, 24); var read = new Texture2D(640, 640, TextureFormat.RGB24, false);
+                cam.orthographic = true; cam.orthographicSize = 2.3f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.6f, 0.66f);
+                cam.targetTexture = rt;
+                var anim = inst.GetComponentInChildren<Animation>(true); anim["Idle"].clip.SampleAnimation(anim.gameObject, 0f);
+                Vector3 c = new Vector3(-0.9f, 1.8f, 0f);
+                foreach (var view in new[] { "front", "side" })
+                {
+                    cam.transform.position = c + (view == "front" ? new Vector3(0, 0, -8f) : new Vector3(-8f, 0, 0)); cam.transform.LookAt(c); cam.Render();
+                    var prev = RenderTexture.active; RenderTexture.active = rt; read.ReadPixels(new Rect(0, 0, 640, 640), 0, 0); read.Apply(); RenderTexture.active = prev;
+                    File.WriteAllBytes(Path.Combine(outDir, $"armed_{model}_{view}.png"), read.EncodeToPNG());
+                }
+                UnityEngine.Object.DestroyImmediate(wrapper); UnityEngine.Object.DestroyImmediate(camGo); UnityEngine.Object.DestroyImmediate(lightGo);
+                rt.Release(); UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(read);
+            }
         }
 
         static void Capture(MonsterEmbeddedWeaponGrips.Grip g, string outDir)

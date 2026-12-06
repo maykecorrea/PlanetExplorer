@@ -162,3 +162,11 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
   - **Mesma rodada:** MonsterAuthoredIdleTests 18/18.
   - **Capturas:** /var/tmp/monster_idles/runs/w1/caps, 7 clipes × 4 instantes × frente/lado, e folhas sheet_*_{front,side}.png.
   - **Aberto:** em arena, MonsterWeaponCatalog também arma ferrum_iron_general (Map → mangual). MonsterWeaponRig.FindHandBone não acha mão em rigs "Bone.0xx" e prende o mangual na raiz. Não mexido aqui.
+- **Sem segunda arma do catálogo nos monstros com arma embutida (21:15).**
+  - **Confirmado antes da correção** (f0, sonda MonsterCatalogWeaponProbe só na bancada): `AttachIfArmed` armava ferrum_iron_general com wpn_mon_void_cleaver_axe e rift_dimensional_reaper com wpn_mon_crystal_spear (variante 0). As armas ficavam presas na raiz do modelo, porque FindHandBone dava null nas duas mãos dos rigs "Bone.0xx".
+  - **Correção:**
+    - `MonsterWeaponRig.AttachIfArmed` não arma (devolve null e limpa o rig) quando `MonsterEmbeddedWeaponGrips.TryFindEmbedded` acha a arma embutida já na mão; funciona também com wrapper. Os chamadores (arena, KharDun, captura) já tratam null.
+    - `FindHandBone` usa a tabela de pegas: lado da arma = HandBone (esquerda, −X, o modelo olha para +Z), outro lado = OtherHandBone. iron_general: Bone.016 / Bone.037; rift_reaper: Bone.003 / Bone.040.
+  - **Teste MonsterEmbeddedWeaponCatalogTests:** os 2 monstros ficam sem arma do catálogo e com a arma embutida na mão, e as mãos certas são achadas. Controle: o paladino continua armado na mão.
+  - **f1:** 37/37, com MonsterWeaponCatalogTests, MonsterWeaponClawTrailTests, MonsterEmbeddedWeaponTests e MonsterAuthoredIdleTests.
+  - **Captura como na arena** (wrapper + AttachIfArmed): runs/f1/caps/armed_*.png, só a arma embutida, 0 armas do catálogo.
