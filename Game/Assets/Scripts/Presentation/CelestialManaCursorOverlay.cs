@@ -84,7 +84,10 @@ namespace PlanetDiscover.Presentation
         private void EnsureBuilt()
         {
             if (_canvas == null || _cursorRt == null)
+            {
+                GameCursorTheme.PrewarmCursorTextures();
                 Build();
+            }
             SubscribeSettings(true);
         }
 

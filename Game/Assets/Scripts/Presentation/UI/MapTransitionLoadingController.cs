@@ -838,6 +838,24 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
         public static bool PrewarmShadersUnderLoading = true;
+        public static string LastPostFadeCleanupReport { get; private set; } = "";
+
+        /// <summary>
+        /// Resources.UnloadUnusedAssets da troca aditiva só depois do loading fechar e o fade terminar (t564u) — nunca
+        /// com o vídeo na tela. Se outra transição começar antes, ela faz a limpeza antes de mostrar o overlay.
+        /// </summary>
+        private IEnumerator PostFadeAssetCleanup()
+        {
+            yield return null; yield return null;
+            if (_isTransitioning || OverlayVisible) yield break;
+            var op = Loading.AdditiveSceneSwap.StartPendingAssetCleanup();
+            if (op == null) yield break;
+            Loading.FrameTag.Stage = "cleanup.postfade";
+            var sw = System.Diagnostics.Stopwatch.StartNew(); int frames = 0;
+            while (!op.isDone) { frames++; yield return null; }
+            if (Loading.FrameTag.Stage == "cleanup.postfade") Loading.FrameTag.Stage = "";
+            LastPostFadeCleanupReport = (LastPostFadeCleanupReport.Length > 0 ? LastPostFadeCleanupReport + " | " : "") + $"frames={frames} parede={sw.Elapsed.TotalMilliseconds:0}ms";
+        }
         public static string LastOverlayWarmReport { get; private set; } = "";
         private readonly HashSet<string> _overlayWarmed = new HashSet<string>();
 
@@ -1080,6 +1098,7 @@ namespace PlanetDiscover.Presentation.UI
                 foreach (var cam in _pausedCameras) if (cam != null) cam.enabled = true;
                 _pausedCameras.Clear();
                 _isTransitioning = false;
+                if (Application.isPlaying && isActiveAndEnabled) StartCoroutine(PostFadeAssetCleanup());
             }
         }
 

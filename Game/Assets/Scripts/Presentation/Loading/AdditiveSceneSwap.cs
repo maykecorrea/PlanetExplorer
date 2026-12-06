@@ -121,15 +121,24 @@ namespace PlanetDiscover.Presentation.Loading
             _report.Append($"descarregar_antiga: frames={frames} parede={sw.Elapsed.TotalMilliseconds:0}ms");
         }
 
+        private static AsyncOperation _cleanupOp;
+
         /// <summary>
-        /// Limpeza de assets da troca anterior — chamada no início da transição seguinte, antes do vídeo aparecer
-        /// (no editor: 28–58 ms de GC.MarkDependencies num frame; fora do vídeo).
+        /// Limpeza de assets da troca anterior (Resources.UnloadUnusedAssets: no editor 28–75 ms de GC.MarkDependencies
+        /// num frame). Nunca com o vídeo na tela (t564u): roda depois que o loading fechou e o fade terminou
+        /// (<see cref="StartPendingAssetCleanup"/>) ou, se outra transição vier antes, no começo dela, antes do overlay.
+        /// Devolve a operação em curso, se já houver uma.
         /// </summary>
-        public static AsyncOperation UnloadUnusedAssetsBeforeNextTransition()
+        public static AsyncOperation StartPendingAssetCleanup()
         {
+            if (_cleanupOp != null && !_cleanupOp.isDone) return _cleanupOp;
+            _cleanupOp = null;
             if (!PendingAssetCleanup) return null;
             PendingAssetCleanup = false;
-            return Resources.UnloadUnusedAssets();
+            return _cleanupOp = Resources.UnloadUnusedAssets();
         }
+
+        /// <summary>Mesmo que <see cref="StartPendingAssetCleanup"/> (o início da transição seguinte espera por ela).</summary>
+        public static AsyncOperation UnloadUnusedAssetsBeforeNextTransition() => StartPendingAssetCleanup();
     }
 }
