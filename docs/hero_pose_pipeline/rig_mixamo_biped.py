@@ -107,7 +107,9 @@ def weapon_info(wo):
     while lo > 0 and thin[lo - 1]: lo -= 1
     while hi < nsl - 1 and thin[hi + 1]: hi += 1
     ylo, yhi = ymin + lo*step, ymin + (hi + 1)*step
-    yc = max((ylo + yhi) / 2, yhi - 0.11 / scale) if thin[k0] else 0.0       # perto da guarda, como o Kael
+    k_or = min(max(0, int((0 - ymin) / step)), nsl - 1)
+    if thin[k_or]: yc = 0.0                                                     # a origem da arma É a pega do jogo
+    else: yc = (ylo + yhi) / 2                                                  # origem fora do cabo: meio do trecho fino mais próximo
     near = [v.co for v in me.vertices if abs(v.co.y - yc) < 0.03 / scale]
     if len(near) < 6: near = sorted(me.vertices, key=lambda v: abs(v.co.y - yc))[:max(6, len(me.vertices)//50)]; near = [v.co for v in near]
     cx = sum(c.x for c in near) / len(near); cz = sum(c.z for c in near) / len(near)
@@ -193,6 +195,7 @@ def arm_lens(side):
     n = SN(side); ua, fa, hd = P(n + "Arm"), P(n + "ForeArm"), P(n + "Hand")
     return ua, fa, hd, (REST_W[fa.name].translation - REST_W[ua.name].translation).length, (REST_W[hd.name].translation - REST_W[fa.name].translation).length
 
+GRIP_SOL = {}
 def hold_weapon(side, gt, d_t, n_t, pole, dev_free=22.0, w_blade=1.6, free=None):
     ua, fa, hand, Lu, Lf = arm_lens(side); S = head(ua)
     i = INFO[side]; wo = i["obj"]
@@ -204,24 +207,36 @@ def hold_weapon(side, gt, d_t, n_t, pole, dev_free=22.0, w_blade=1.6, free=None)
     else:                                                                    # encaixe livre: eixo do cabo e ponto na palma dados no referencial da mão
         blade_loc, hl = free; sc_h = 1.0
     perp1 = d_t.cross(U if abs(d_t.dot(U)) < 0.95 else F).normalized(); perp2 = d_t.cross(perp1).normalized()
-    R0 = blade_loc.rotation_difference(d_t).to_matrix()
-    def ev(p):
-        phi, a, bb = p
+    Zh = Vector((0, 0, 1))
+    def axis_of(th, flip):
+        a = Matrix.Rotation(math.radians(th), 3, Zh) @ blade_loc
+        return -a if flip else a
+    def ev(p, flip=False):
+        phi, a, bb = p[:3]; th = p[3] if (free is not None and len(p) > 3) else 0.0
+        bl = axis_of(th, flip) if free is not None else blade_loc
+        R0 = bl.rotation_difference(d_t).to_matrix()
         Rh = Matrix.Rotation(math.radians(phi), 3, d_t) @ Matrix.Rotation(math.radians(a), 3, perp1) @ Matrix.Rotation(math.radians(bb), 3, perp2) @ R0
         Wp = gt - Rh @ (hl * sc_h)
         E = two_bone(S, Wp, Lu, Lf, pole); fdir = (Wp - E).normalized()
         hy = Rh @ Vector((0, 1, 0)); hz = Rh @ Vector((0, 0, 1))
-        dev = ang(fdir, hy); berr = ang(Rh @ blade_loc, d_t)
+        dev = ang(fdir, hy); berr = ang(Rh @ bl, d_t)
         palm = hz - fdir*hz.dot(fdir); nt = n_t - fdir*n_t.dot(fdir); pron = ang(palm, nt)
         reach = (Wp - S).length - (Lu + Lf)*0.995
         cost = max(0, dev - dev_free)**2*0.5 + berr*w_blade + max(0, pron - 50)*0.6 + max(0, reach)*4e4
+        if free is not None: cost += max(0, abs(th) - 25)*0.4 + (3.0 if flip else 0.0)
         return cost, Wp, E, Rh, dev, pron, berr
     best = None
-    for st in ((0, 0, 0), (60, 0, 0), (-60, 0, 0), (120, 0, 0), (-120, 0, 0), (180, 0, 0)):
-        p, cst = nm(lambda q: ev(q)[0], list(st), [25, 10, 10], 200)
-        if best is None or cst < best[1]: best = (p, cst)
-    cost, Wp, E, Rh, dev, pron, berr = ev(best[0])
+    flips = (False, True) if (free is not None and CFG.get("grip_auto_flip", True)) else (False,)
+    for fl in flips:
+        for st in ((0, 0, 0), (60, 0, 0), (-60, 0, 0), (120, 0, 0), (-120, 0, 0), (180, 0, 0)):
+            x0 = list(st) + ([0.0] if free is not None else []); stp = [25, 10, 10] + ([15] if free is not None else [])
+            p, cst = nm(lambda q: ev(q, fl)[0], x0, stp, 260)
+            if best is None or cst < best[1]: best = (p, cst, fl)
+    cost, Wp, E, Rh, dev, pron, berr = ev(best[0], best[2])
     swing_to(ua, E - S); swing_to(fa, Wp - head(fa)); set_orient(hand, Rh)
+    if free is not None:
+        th = best[0][3]; GRIP_SOL[side] = (axis_of(th, best[2]), Matrix.Rotation(math.radians(th), 3, Zh))
+        return dict(cost=round(cost, 1), dev=round(dev, 1), pron=round(pron, 1), blade_err=round(berr, 1), grip_th=round(th, 1), grip_flip=best[2], _Rh=Rh)
     return dict(cost=round(cost, 1), dev=round(dev, 1), pron=round(pron, 1), blade_err=round(berr, 1), _Rh=Rh)
 
 def place_hand(side, Wp, fingers_dir, palm_dir, pole):
@@ -359,6 +374,9 @@ def free_grip_frame(side):
     gx = (gx - ax*gx.dot(ax)).normalized(); return ax, gx, gp
 def place_weapon_free(side, gt, slide):
     i = INFO[side]; hand = P(SN(side) + "Hand"); ax, gx, gp = free_grip_frame(side)
+    if side in GRIP_SOL:
+        ax, Rth = GRIP_SOL[side]; gx = Rth @ gx
+        if ax.dot(Rth @ free_grip_frame(side)[0]) < 0: gx = -gx
     Rh = W(hand).to_3x3().normalized(); Y = (Rh @ ax).normalized(); X = (Rh @ gx); X = (X - Y*X.dot(Y)).normalized(); Z = X.cross(Y)
     Rw = Matrix((X, Y, Z)).transposed(); scw = i["scale"]
     hp = W(hand).translation + Rh @ gp
@@ -430,9 +448,19 @@ def do_hand(side, mode, sign, rinfo):
         return {"mode": mode}
     gt, dd, nt, pole, slide = mode_targets(mode, side, info)
     if c.get("free_grip", True):
-        ax, gx, gp = free_grip_frame(side)
-        r = hold_weapon(side, gt, dd, nt, pole, c.get("dev_free", 22), c.get("w_blade", 1.6), free=(ax, gp))
-        place_weapon_free(side, gt, slide)
+        # profundidade da pega ajustada à malha da mão (dedos sem peso: a palma modelada tem de encostar no cabo sem entrar)
+        for it in range(4):
+            ax, gx, gp = free_grip_frame(side)
+            r = hold_weapon(side, gt, dd, nt, pole, c.get("dev_free", 22), c.get("w_blade", 1.6), free=(ax, gp))
+            place_weapon_free(side, gt, slide)
+            ct = hand_contact(side)
+            if not c.get("grip_auto_depth", True) or ct is None or ct["gap_mm"] > 1000: break
+            g = ct["gap_mm"]; z0 = list(c.get("grip_point_free", KAEL_GRIP_H))
+            if g > 2.0: z0[2] -= g / 1000.0
+            elif ct["inside"] > 6 or g < -4.0: z0[2] += max(0.002, (-g - 1.0) / 1000.0)
+            else: break
+            z0[2] = max(0.008, min(0.06, z0[2])); c["grip_point_free"] = z0
+        r["grip_z"] = round(c.get("grip_point_free", KAEL_GRIP_H)[2], 4)
     else:
         if abs(slide) > 1e-4: seat_weapon(side, slide)
         r = hold_weapon(side, gt, dd, nt, pole, c.get("dev_free", 22), c.get("w_blade", 1.6))
@@ -458,6 +486,8 @@ def hand_contact(side):
     if gi is None: return None
     dg = bpy.context.evaluated_depsgraph_get(); me = MESH.evaluated_get(dg).to_mesh(); mw = MESH.matrix_world
     P0, D = w_axis(side); r = INFO[side]["r"]; half = 0.06
+    hb = W(P(SN(side) + "Hand")); hp = hb.translation + hb.to_3x3().normalized() @ free_grip_frame(side)[2]
+    P0 = P0 + D*(hp - P0).dot(D)                                                # centro = projeção da palma no eixo (vale com deslize)
     touch = inside = 0; dmin = 9
     for v in MESH.data.vertices:
         if not any(g.group == gi.index and g.weight > 0.5 for g in v.groups): continue
@@ -496,7 +526,7 @@ def render_set(tag, hR, hL):
         sg = -1 if side == "R" else 1
         for k, off in (("a", Vector((sg, -0.8, 0.35))), ("c", Vector((-sg, -1.0, 0.25)))):
             cam = bpy.data.objects[f"CAM_Hand{side}{k}"]; t = bpy.data.objects[f"HandTgt{side}{k}"]
-            t.location = hp; cam.location = hp + off.normalized()*0.55; shot(cam, f"hand{side}{k}", (540, 675))
+            t.location = hp; cam.location = hp + off.normalized()*0.95; shot(cam, f"hand{side}{k}", (540, 675))
     import subprocess
     subprocess.run(["python3", __file__.rsplit('/',1)[0] + "/sheet.py", OUTDIR, tag], check=True)
     return f"{OUTDIR}/{tag}_sheet.png"

@@ -15,7 +15,7 @@ namespace PlanetDiscover.Editor
     /// <summary>
     /// Captura do protagonista no palco 3D da Ficha (Hero3DInspectionStage) de frente, 3/4, lado e costas + medidas da mão/espada
     /// (espaço local do herói, comparável ao Blender). Env: HPC_TAG (BEFORE usa o idle procedural de antes; AFTER = pose autorada),
-    /// HPC_OUT (pasta), HPC_ID (padrão hero_prince_anu). Batch: -executeMethod PlanetDiscover.Editor.HeroPoseStageCapture.Run
+    /// HPC_OUT (pasta), HPC_ID (padrão hero_prince_anu) ou HPC_IDS=a,b,c (lote: uma subpasta por perfil). Batch: -executeMethod PlanetDiscover.Editor.HeroPoseStageCapture.Run
     /// </summary>
     public static class HeroPoseStageCapture
     {
@@ -27,8 +27,31 @@ namespace PlanetDiscover.Editor
             int code = 0;
             string tag = Environment.GetEnvironmentVariable("HPC_TAG") ?? "AFTER";
             string outDir = Environment.GetEnvironmentVariable("HPC_OUT") ?? "/var/tmp/hero_pose_caps/unity_" + tag;
-            string id = Environment.GetEnvironmentVariable("HPC_ID") ?? "hero_prince_anu";
+            string ids = Environment.GetEnvironmentVariable("HPC_IDS");
+            string single = Environment.GetEnvironmentVariable("HPC_ID") ?? "hero_prince_anu";
             Directory.CreateDirectory(outDir);
+            var all = new StringBuilder();
+            try
+            {
+                if (string.IsNullOrEmpty(ids)) code |= CaptureOne(single, tag, outDir, all);
+                else foreach (var id in ids.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string d = Path.Combine(outDir, id.Trim()); Directory.CreateDirectory(d);
+                        code |= CaptureOne(id.Trim(), tag, d, all);
+                    }
+            }
+            finally
+            {
+                File.WriteAllText(Path.Combine(outDir, "metrics_all.txt"), all.ToString());
+                Debug.Log("[HeroPoseStageCapture] done code=" + code + "\n" + all);
+                EditorApplication.Exit(code);
+            }
+        }
+
+        /// <summary>Captura um perfil (4 vistas x 3 instantes) e grava metrics.txt na pasta; devolve 0/1.</summary>
+        static int CaptureOne(string id, string tag, string outDir, StringBuilder all)
+        {
+            int code = 0;
             var report = new StringBuilder();
             GameObject host = null;
             try
@@ -79,7 +102,6 @@ namespace PlanetDiscover.Editor
                         File.WriteAllBytes(Path.Combine(outDir, $"{tag}_{v.Item1}_f{f}.png"), tex.EncodeToPNG());
                         UnityEngine.Object.DestroyImmediate(tex);
                     }
-                    // medidas com o herói de frente (yaw 0) para o espaço local ser estável
                     stage.RotateCharacter(0f - (float)yawField.GetValue(stage));
                     anim.EvaluateGraphStepForBatch(0f);
                     report.AppendLine($"frame {f} t={t:F2} " + Measure(animator, hero));
@@ -91,9 +113,9 @@ namespace PlanetDiscover.Editor
             {
                 try { if (host != null) UnityEngine.Object.DestroyImmediate(host); } catch { }
                 File.WriteAllText(Path.Combine(outDir, "metrics.txt"), report.ToString());
-                Debug.Log("[HeroPoseStageCapture] done code=" + code + "\n" + report);
-                EditorApplication.Exit(code);
+                all.Append(report);
             }
+            return code;
         }
 
         static string Measure(Animator a, GameObject hero)

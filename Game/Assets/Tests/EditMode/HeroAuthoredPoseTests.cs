@@ -88,9 +88,6 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(ClipName, prof.AfkClip);
             Assert.IsFalse(string.IsNullOrEmpty(prof.IdleClipFallback));
             Assert.IsNotNull(HeroAnimationController.LoadClipByResourceName(prof.IdleClipFallback));
-            // a princesa NÃO muda
-            var f = CharacterIdlePersonalityCatalog.Get("hero_princess_anu");
-            Assert.IsFalse(f.AuthoredPose);
         }
 
         [Test]

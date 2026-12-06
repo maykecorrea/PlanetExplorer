@@ -265,8 +265,10 @@ namespace PlanetDiscover.Editor
                     && norm.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)))
             {
                 ConfigureHeroCharacterImporter(importer);
-                if (!IsKharDunHumanoidFbx(norm))
-                    HeroFingerMapper.EnsureFingersMapped(importer); // 30 falanges Humanoid (mãos animadas pelos clips; protagonistas, Classes e Lendários)
+                // 30 falanges Humanoid só nos protagonistas: as malhas de Classes/Lendários não têm pesos de dedo (mão modelada rígida),
+                // mapear não muda o visual e reserializaria 32 .meta.
+                if (norm.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase) || norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase))
+                    HeroFingerMapper.EnsureFingersMapped(importer);
             }
             else if (norm.Equals(HeroTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
             {
