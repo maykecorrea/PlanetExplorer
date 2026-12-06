@@ -1967,7 +1967,9 @@ namespace PlanetDiscover.Presentation
         public float StrideCalib(AnimationClip clip)
         {
             if (!_rigSigDone) { _rigSig = BipedStrideCalibration.RigSignature(this); _rigSigDone = true; }
-            return clip != null ? BipedStrideCalibration.Factor(_rigSig, clip.name) : 1f;
+            if (clip == null) return 1f;
+            // clips Mixamo se chamam todos "mixamo.com": a chave é o nome do recurso
+            return BipedStrideCalibration.Factor(_rigSig, _clipResourceNameByClip.TryGetValue(clip, out var rn) ? rn : clip.name);
         }
         public string RigSignature { get { if (!_rigSigDone) { _rigSig = BipedStrideCalibration.RigSignature(this); _rigSigDone = true; } return _rigSig; } }
 
