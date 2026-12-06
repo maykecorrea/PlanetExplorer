@@ -589,7 +589,7 @@ namespace PlanetDiscover.Presentation
             Add("holografico", UnarmedIdle, 0.95f, 0.3f, "Holográfico (O Julgamento): orbe na mão, tremida de holograma no corpo (sem estalo de membro)").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.Animated; c.GlitchAmount = 0.45f; c.BreathPeriod = 3.9f; c.SwayAmount = 0.02f; c.FacingFix = 0.9f; })
                 .Heroic(0.85f);
-            MakeAuthored(_map["holografico"], "Idle_Authored_holografico", new UnityEngine.Vector3(0.0116f, 0.0056f, 0.1830f), 0.0f,
+            MakeAuthored(_map["holografico"], "Idle_Authored_holografico", new UnityEngine.Vector3(0.0100f, 0.0048f, 0.1580f), 0.0f,
                 "Holográfico (O Julgamento): orbe estendido à frente, mão livre na cintura")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2153f, 0.9619f, 0.2921f), new UnityEngine.Vector3(-0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(0.0613f, 0.9869f, -0.1489f),
