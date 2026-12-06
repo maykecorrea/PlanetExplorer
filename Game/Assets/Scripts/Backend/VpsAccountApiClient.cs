@@ -50,6 +50,9 @@ namespace PlanetDiscover.Backend
     [Serializable] internal sealed class VpsForgotPasswordBody { public string login; public string email; }
     [Serializable] internal sealed class VpsResetPasswordBody { public string login; public string email; public string code; public string newPassword; }
     [Serializable] internal sealed class VpsPutSaveBody { public VpsSaveDataDto data; public int baseVersion; }
+    /// <summary>Formato legado (sem manifesto de gemas): JsonUtility não serializa null, então o campo some só com outro DTO.</summary>
+    [Serializable] internal sealed class VpsLegacySaveDataDto { public string format; public string content; }
+    [Serializable] internal sealed class VpsPutLegacySaveBody { public VpsLegacySaveDataDto data; public int baseVersion; }
     [Serializable] internal sealed class VpsDeleteSaveBody { public int baseVersion; }
 
     /// <summary>Resultado tipado de uma chamada: status HTTP + DTO (nunca expõe o token em log).</summary>
@@ -181,18 +184,58 @@ namespace PlanetDiscover.Backend
         public void GetSaveAsync(string token, string slot, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
             _http.SendAsync(Req("GET", SlotPath(slot), token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
 
-        private VpsHttpRequest PutReq(string token, string slot, string rawContent, int baseVersion) =>
-            Req("PUT", SlotPath(slot), token, new VpsPutSaveBody
+        private VpsHttpRequest PutReq(string token, string slot, string rawContent, int baseVersion, PlanetDiscover.Core.Items.GemLoadoutManifest gems)
+        {
+            if (gems == null)
+                return Req("PUT", SlotPath(slot), token, new VpsPutLegacySaveBody
+                {
+                    data = new VpsLegacySaveDataDto { format = SaveFormat, content = rawContent },
+                    baseVersion = baseVersion
+                });
+            return Req("PUT", SlotPath(slot), token, new VpsPutSaveBody
             {
-                data = new VpsSaveDataDto { format = SaveFormat, content = rawContent, gems = GemSaveManifestBuilder.TryBuildFromRaw(rawContent, slot) },
+                data = new VpsSaveDataDto { format = SaveFormat, content = rawContent, gems = gems },
                 baseVersion = baseVersion
             });
+        }
 
-        public void PutSaveAsync(string token, string slot, string rawContent, int baseVersion, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
-            _http.SendAsync(PutReq(token, slot, rawContent, baseVersion), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+        /// <summary>
+        /// O manifesto de gemas é opcional: a validação oficial é local (GemSocketRules). Se o servidor recusar
+        /// o manifesto (422 invalid_gem_sockets, 413, 400 de corpo), o save é reenviado uma vez no formato legado,
+        /// para que gemas nunca bloqueiem um save — vale também para VPS antigas sem o módulo de gemas.
+        /// </summary>
+        internal static bool ShouldRetryWithoutGems(VpsHttpResponse r) =>
+            r != null && (r.Status == 422 || r.Status == 413 || (r.Status == 400 && !string.IsNullOrEmpty(r.Body) && r.Body.Contains("invalid_data")));
 
-        public VpsResult<VpsSaveResponseDto> PutSaveBlocking(string token, string slot, string rawContent, int baseVersion, int timeoutSeconds) =>
-            Parse<VpsSaveResponseDto>(_http.SendBlocking(PutReq(token, slot, rawContent, baseVersion), timeoutSeconds));
+        private static PlanetDiscover.Core.Items.GemLoadoutManifest BuildGems(string rawContent, string slot)
+        {
+            var m = GemSaveManifestBuilder.TryBuildFromRaw(rawContent, slot);
+            return m != null && m.heroes != null && m.heroes.Count > 0 ? m : null;
+        }
+
+        public void PutSaveAsync(string token, string slot, string rawContent, int baseVersion, Action<VpsResult<VpsSaveResponseDto>> onDone)
+        {
+            var gems = BuildGems(rawContent, slot);
+            _http.SendAsync(PutReq(token, slot, rawContent, baseVersion, gems), SaveTimeoutSeconds, r =>
+            {
+                if (gems != null && ShouldRetryWithoutGems(r))
+                {
+                    _http.SendAsync(PutReq(token, slot, rawContent, baseVersion, null), SaveTimeoutSeconds,
+                        r2 => onDone?.Invoke(Parse<VpsSaveResponseDto>(r2)));
+                    return;
+                }
+                onDone?.Invoke(Parse<VpsSaveResponseDto>(r));
+            });
+        }
+
+        public VpsResult<VpsSaveResponseDto> PutSaveBlocking(string token, string slot, string rawContent, int baseVersion, int timeoutSeconds)
+        {
+            var gems = BuildGems(rawContent, slot);
+            var r = _http.SendBlocking(PutReq(token, slot, rawContent, baseVersion, gems), timeoutSeconds);
+            if (gems != null && ShouldRetryWithoutGems(r))
+                r = _http.SendBlocking(PutReq(token, slot, rawContent, baseVersion, null), timeoutSeconds);
+            return Parse<VpsSaveResponseDto>(r);
+        }
 
         public void DeleteSaveAsync(string token, string slot, int baseVersion, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
             _http.SendAsync(Req("DELETE", SlotPath(slot), token, new VpsDeleteSaveBody { baseVersion = baseVersion }), SaveTimeoutSeconds,
