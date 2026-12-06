@@ -25,7 +25,7 @@ namespace PlanetDiscover.Presentation.Dream
         public float NebulaAmount = 1f;
         // luz e atmosfera
         public Color MoonLight, AmbSky, AmbEquator, AmbGround, Fog, FogLow, FogMid, FogHigh, Shaft, Rim, Fill, RegionTint;
-        public float MoonIntensity = 1.2f, FogDensity = 0.0026f, RimIntensity = 2.2f, FillIntensity = 0.9f, RegionTintK = 0.3f, RegionIntensityK = 1f, ShaftIntensity = 0.3f;
+        public float MoonIntensity = 1.2f, FogDensity = 0.0026f, RimIntensity = 2.2f, FillIntensity = 0.9f, RimRange = 7.5f, FillRange = 9f, RegionTintK = 0.3f, RegionIntensityK = 1f, ShaftIntensity = 0.3f;
         // pós
         public float Exposure, Contrast = 22f, Saturation, BloomIntensity = 0.65f, Vignette = 0.32f, Chroma = 0.08f;
         public Color ColorFilter = Color.white, SplitShadows, SplitHighlights, BloomTint = Color.white, VignetteColor = Color.black;
@@ -109,7 +109,7 @@ namespace PlanetDiscover.Presentation.Dream
             MoonLight = C(0.86f, 0.64f, 0.60f), MoonIntensity = 1.15f,
             AmbSky = C(0.15f, 0.10f, 0.11f), AmbEquator = C(0.11f, 0.065f, 0.06f), AmbGround = C(0.03f, 0.014f, 0.014f),
             Fog = C(0.075f, 0.032f, 0.034f), FogDensity = 0.0024f, FogLow = C(0.07f, 0.015f, 0.02f), FogMid = C(0.17f, 0.07f, 0.06f), FogHigh = C(0.24f, 0.13f, 0.08f),
-            Shaft = C(1.0f, 0.62f, 0.32f), ShaftIntensity = 0.17f, Rim = C(1.0f, 0.62f, 0.26f), RimIntensity = 15f, Fill = C(0.66f, 0.64f, 0.72f), FillIntensity = 9f,
+            Shaft = C(1.0f, 0.62f, 0.32f), ShaftIntensity = 0.17f, Rim = C(1.0f, 0.62f, 0.26f), RimIntensity = 24f, RimRange = 10f, Fill = C(0.70f, 0.68f, 0.76f), FillIntensity = 18f, FillRange = 14f, // t562u: Koor/pet a 2–3 m do herói também recebem
             RegionTint = C(0.80f, 0.40f, 0.36f), RegionTintK = 0.35f, RegionIntensityK = 0.5f,
             Exposure = 0.15f, Contrast = 18f, Saturation = -14f, BloomIntensity = 0.65f, BloomTint = C(1f, 0.7f, 0.45f), ColorFilter = C(0.97f, 0.96f, 0.97f),
             SplitShadows = C(0.30f, 0.17f, 0.19f), SplitHighlights = C(0.95f, 0.80f, 0.55f), VignetteColor = C(0.03f, 0.0f, 0.0f), Vignette = 0.36f, Chroma = 0.12f,
