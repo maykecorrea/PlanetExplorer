@@ -56,6 +56,7 @@ namespace PlanetDiscover.Presentation.Dream
             DreamBudget.CurrentStep = "materials"; CreateMaterials(Palette);
             if (DreamBudget.Over) yield return null;
             DreamBudget.CurrentStep = "font"; var _ = LabelFont;
+            if (_ != null) _.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZÁÂÃÉÊÍÓÔÕÚÇabcdefghijklmnopqrstuvwxyzáâãéêíóôõúç ·-", 48); // rasteriza a fonte aqui, não no 1º rótulo
             if (DreamBudget.Over) yield return null;
 
             DreamBudget.CurrentStep = "hearth"; yield return BuildHearth(w);

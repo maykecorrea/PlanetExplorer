@@ -144,6 +144,19 @@ namespace PlanetDiscover.Presentation.Dream
                         if (string.IsNullOrWhiteSpace(path)) continue;
                         var rq = Resources.LoadAsync<GameObject>(path);
                         while (!rq.isDone) yield return null;
+                        if (rq.asset != null) _prefetched.Add(rq.asset);
+                    }
+                    // clipes de animação (o Koor/herói chamam LoadAllClipsFromResources síncrono: ~1,7 s no 1º uso)
+                    DreamBudget.CurrentStep = "actor-clips";
+                    var reqs = new List<ResourceRequest>();
+                    foreach (var kv in HeroAnimationController.ClipResourceNames)
+                        reqs.Add(Resources.LoadAsync<AnimationClip>("Animations/Hero/" + kv.Value));
+                    reqs.Add(Resources.LoadAsync<AnimationClip>("Animations/Hero/masculinocorrendo"));
+                    reqs.Add(Resources.LoadAsync<AnimationClip>("Animations/Hero/IdleSOLDADOPARADO"));
+                    foreach (var rq in reqs)
+                    {
+                        while (!rq.isDone) yield return null;
+                        if (rq.asset != null) _prefetched.Add(rq.asset);
                     }
                     yield return null;
                 }
@@ -281,6 +294,7 @@ namespace PlanetDiscover.Presentation.Dream
         }
 
         private Cubemap _envCube;
+        private readonly List<Object> _prefetched = new List<Object>(); // segura os assets pré-carregados até o spawn
 
         /// <summary>Cubemap 16² HDR em gradiente (céu ambiente -> névoa do horizonte com o acento do rim -> chão), gerado na CPU (~0,2 ms).</summary>
         public static Cubemap MakeEnvCube(DreamPalette p)
@@ -403,7 +417,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (c != null) _hiddenBridgeColliders.Add(c);
                 if (night)
                 {
-                    if (r != null) { r.enabled = true; r.sharedMaterial.SetFloat("_Reveal", 1f); r.sharedMaterial.SetColor("_Color", (_pal ?? DreamPalette.Pesadelo()).VeilSoft * 0.8f); }
+                    if (r != null) { r.enabled = true; r.sharedMaterial.SetFloat("_Reveal", 1f); var vp = _pal ?? DreamPalette.Pesadelo(); r.sharedMaterial.SetColor("_Color", vp.VeilSoft * 0.6f); r.sharedMaterial.SetColor("_RimColor", vp.VeilFissure * 0.5f); r.sharedMaterial.SetFloat("_Alpha", 0.35f); }
                     if (c != null) c.enabled = true;
                 }
                 else
@@ -466,7 +480,9 @@ namespace PlanetDiscover.Presentation.Dream
         {
             var p = World.PartnerSpawn;
             float g = SampleGround(p + Vector3.up * 2f) ?? p.y;
+            var sw = System.Diagnostics.Stopwatch.StartNew(); string tl = "";
             var prefab = Resources.Load<GameObject>(ValeriusModelResourcePath);
+            tl += $" load={sw.Elapsed.TotalMilliseconds:0}"; sw.Restart();
             GameObject go;
             if (prefab != null) go = Instantiate(prefab, World.Root);
             else { go = GameObject.CreatePrimitive(PrimitiveType.Capsule); go.transform.SetParent(World.Root, false); }
@@ -475,10 +491,14 @@ namespace PlanetDiscover.Presentation.Dream
             PrepActor(go.transform);
             if (prefab != null)
             {
+                tl += $" inst={sw.Elapsed.TotalMilliseconds:0}"; sw.Restart();
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
                 HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters);
+                tl += $" prep={sw.Elapsed.TotalMilliseconds:0}"; sw.Restart();
             }
             _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(go.transform, "grao_arquiteto_lamina", g, out _partnerFoot, _hero);
+            tl += $" config={sw.Elapsed.TotalMilliseconds:0}";
+            World.Log.Add("[DreamActors] partner breakdown ms:" + tl);
             _partner = go.transform;
             _partner.position = new Vector3(p.x, g + _partnerFoot, p.z);
             PrepActor(_partner);
