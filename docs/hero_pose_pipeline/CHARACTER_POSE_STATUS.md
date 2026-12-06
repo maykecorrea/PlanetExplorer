@@ -30,7 +30,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_08_Cibermonge.fbx (perfil cibermonge) — pose autorada Blender aprovada (Cibermonge (A Força): guarda de punhos erguida à frente do peito, base de luta); falta Unity do lote
 - [~] Class_09_Psionico.fbx (perfil psionico) — pose autorada Blender aprovada (Psiônico (O Eremita): haste atravessada nas duas mãos, cabeça baixa recolhida); falta Unity do lote
 - [~] Class_10_CronomanteEstelar.fbx (perfil cronomante_estelar) — pose autorada Blender aprovada (Cronomante (A Roda da Fortuna): foice-ampulheta erguida em pé, mão livre aberta à frente, tempo dilatado); falta Unity do lote
-- [ ] Class_11_RoninCristal.fbx
+- [~] Class_11_RoninCristal.fbx (perfil ronin_cristal) — pose autorada Blender aprovada (Ronin de Cristal (A Justiça): zanshin, lâmina longa recuada e baixa, braço livre pendente, imóvel); falta Unity do lote
 - [ ] Class_12_Saqueador.fbx
 - [ ] Class_13_CavaleiroVazio.fbx
 - [ ] Class_14_OraculoQuantico.fbx

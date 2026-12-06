@@ -499,6 +499,13 @@ namespace PlanetDiscover.Presentation
             Add("ronin_cristal", SsIdle4, 0.65f, 0.1f, "Ronin de Cristal (A Justiça): zanshin — lâmina recuada, imóvel, respiração profunda").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 6.0f; c.BreathAmount = 1.3f; c.SwayAmount = 0.005f; c.HeadLookAmount = 0f; c.FacingFix = 0.9f; c.BladedDegrees = 8f; })
                 .Heroic(0.85f);
+            MakeAuthored(_map["ronin_cristal"], "Idle_Authored_ronin_cristal", new UnityEngine.Vector3(0.0329f, -0.0127f, 0.0091f), 0.0f,
+                "Ronin de Cristal (A Justiça): zanshin, lâmina longa recuada e baixa, braço livre pendente, imóvel")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2524f, 0.8481f, -0.0221f), new UnityEngine.Vector3(0.5209f, -0.8525f, -0.0434f), new UnityEngine.Vector3(-0.8468f, -0.5225f, 0.0997f),
+                    new UnityEngine.Vector3(0.3055f, -0.6312f, -0.7129f),
+                    new UnityEngine.Vector3(-0.2278f, 0.8501f, 0.0271f), new UnityEngine.Vector3(-0.0494f, -0.9877f, 0.1482f), new UnityEngine.Vector3(0.9798f, -0.0191f, 0.1990f))
+                .GripRotation(0.00000f, 0.00000f, -0.73886f, 0.67386f);
             Add("saqueador", AxeIdle, 0.78f, 0.6f, "Saqueador (O Enforcado): base larga à espreita, peito aberto, lâmina recuada, olhos varrendo").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.FacingFix = 0.85f; c.BladedDegrees = 10f; c.BreathPeriod = 4.4f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 6.0f; c.SwayAmount = 0.016f; c.MaxArmOutDegrees = 18f; })
                 .Heroic(0.9f);

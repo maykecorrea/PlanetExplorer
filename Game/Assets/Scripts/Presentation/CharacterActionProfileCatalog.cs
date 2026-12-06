@@ -850,6 +850,7 @@ namespace PlanetDiscover.Presentation
             "cibermonge",
             "psionico",
             "cronomante_estelar",
+            "ronin_cristal",
         };
 
         private static void AddClassProfile(
