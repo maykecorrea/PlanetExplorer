@@ -260,8 +260,12 @@ namespace PlanetDiscover.Presentation.Party
         /// </summary>
         public bool ContinueAfterExternalCutscene()
         {
-            if (Flow.Stage == PartyJoinStage.Cutscene) return Flow.NotifyCutsceneFinished();
-            return Flow.Begin(Progress, BuildDialogue(), playCutscene: false);
+            bool ok;
+            if (Flow.Stage == PartyJoinStage.Cutscene) ok = Flow.NotifyCutsceneFinished();
+            else ok = Flow.Begin(Progress, BuildDialogue(), playCutscene: false);
+            if (IsValeriusInParty && Progress != null && Progress.ValeriusJoinModalSeen)
+                Scene?.NotifyCompanionsHeroRelocated(CompanionRelocateReason.CutsceneEnd);
+            return ok;
         }
 
         /// <summary>Versão estática do gancho (para quem não tem referência ao diretor).</summary>
@@ -599,24 +603,41 @@ namespace PlanetDiscover.Presentation.Party
         {
             if (!IsValeriusInParty) return;
             Flow.RestoreFollowing();
-            AdoptValeriusAsPartner(snapNearHero: true);
+            // Sempre pelo serviço único: se o placeholder já foi adotado (B/C) ainda assim
+            // puxa o parceiro para o herói (antes o Adopt saía cedo e só a morte o movia).
+            Scene?.NotifyCompanionsHeroRelocated(CompanionRelocateReason.SaveLoad);
         }
 
         private Transform FindValeriusActor()
         {
             if (Scene == null) return null;
-            if (Scene.PartnerTransform != null) return Scene.PartnerTransform;
-            var go = GameObject.Find(ValeriusSceneNpcName);
-            return go != null ? go.transform : null;
+            return CompanionEscortService.FindExistingPartnerActor(Scene.PartnerTransform);
         }
 
-        /// <summary>Cenário A: o NPC da Entrada da Caverna vira o parceiro (B/C já têm o Preview_Korr_* próprio).</summary>
+        /// <summary>
+        /// Adota o NPC/placeholder da cena ou instancia um Runtime_Partner se a cena não tiver
+        /// (Cenário A na saída da caverna, mapas sem Preview_Korr). Solta poses de morro/joelho.
+        /// </summary>
         public void AdoptValeriusAsPartner(bool snapNearHero)
         {
-            if (Scene == null || Scene.PartnerTransform != null) return;
-            var go = GameObject.Find(ValeriusSceneNpcName);
-            if (go == null) return;
-            Scene.AdoptPartnerActor(go.transform, PartyCompanionIds.ValeriusLegendaryId);
+            if (Scene == null) return;
+            if (Scene.PartnerTransform == null)
+            {
+                var existing = CompanionEscortService.FindExistingPartnerActor(null);
+                if (existing != null)
+                {
+                    CompanionEscortService.ReleaseStationaryPoses(existing);
+                    Scene.AdoptPartnerActor(existing, PartyCompanionIds.ValeriusLegendaryId);
+                }
+                else
+                {
+                    Scene.SpawnRuntimePartnerBesideHero();
+                }
+            }
+            else
+            {
+                CompanionEscortService.ReleaseStationaryPoses(Scene.PartnerTransform);
+            }
             if (snapNearHero) Scene.SnapPartnerNearHero();
         }
 
@@ -717,14 +738,19 @@ namespace PlanetDiscover.Presentation.Party
             }
 
             float distGoal = Flat(goal, pp);
+            bool hasPath = true;
+            if (distHero > CompanionEscortRules.NoPathTeleportMeters && Scene.NavGraph != null)
+                hasPath = CompanionEscortService.HasNavigablePath(Scene.NavGraph, pp.x, pp.z, goal.x, goal.z);
             var gait = PartnerFollowRules.DecideGait(distGoal, distHero);
+            if (CompanionEscortRules.ShouldSoftTeleport(distHero, hasPath))
+                gait = PartnerFollowGait.Teleport;
             if (combat && gait != PartnerFollowGait.Teleport)
                 gait = distGoal <= stop ? PartnerFollowGait.Idle : (distGoal > 2.5f ? PartnerFollowGait.Run : PartnerFollowGait.Walk);
             LastGait = gait;
 
             if (gait == PartnerFollowGait.Teleport)
             {
-                Scene.SnapPartnerNearHero();
+                Scene.NotifyCompanionsHeroRelocated(CompanionRelocateReason.StuckOrNoPath);
                 _path.Clear();
                 LastVelocity = Vector3.zero;
                 return;

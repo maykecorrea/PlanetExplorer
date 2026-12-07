@@ -15,6 +15,8 @@ namespace PlanetDiscover.Presentation
         public const float DefaultMaleHeightMeters = 1.82f;
         public const float DefaultFemaleHeightMeters = 1.74f;
         public const float DefaultPartnerHeightMeters = 2.02f;
+        public const string ValeriusModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr";
+        public const string RuntimeValeriusPartnerName = "Runtime_Partner_ValeriusKorr";
 
         public delegate bool WalkableQuery(Vector3 worldPos, out float gridGroundY);
 
@@ -215,6 +217,49 @@ namespace PlanetDiscover.Presentation
             float groundY = SampleGroundY(partnerTransform.position, fallbackGroundY, partnerTransform, ignoreOther);
             partnerTransform.position = new Vector3(partnerTransform.position.x, groundY + footOffsetY, partnerTransform.position.z);
             return anim;
+        }
+
+        /// <summary>
+        /// Instancia o parceiro a partir do modelo (ou cápsula de fallback em EditMode) quando a cena
+        /// não tem placeholder (Cenário A sem NPC, mapas novos, load). Quem posiciona é o CompanionEscortService.
+        /// </summary>
+        public static GameObject SpawnRuntimePartnerActor(
+            string modelResourcePath,
+            string objectName,
+            Vector3 position,
+            float yawDegrees,
+            Transform parent,
+            string profileId,
+            float fallbackGroundY,
+            out float footOffsetY,
+            Transform ignoreOther = null)
+        {
+            footOffsetY = 0f;
+            var prefab = !string.IsNullOrEmpty(modelResourcePath) ? Resources.Load<GameObject>(modelResourcePath) : null;
+            GameObject go;
+            if (prefab != null)
+            {
+                go = UnityEngine.Object.Instantiate(prefab, parent);
+            }
+            else
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                if (parent != null) go.transform.SetParent(parent, false);
+                var col = go.GetComponent<Collider>();
+                if (col != null)
+                {
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(col);
+                    else UnityEngine.Object.DestroyImmediate(col);
+                }
+            }
+            go.name = string.IsNullOrEmpty(objectName) ? RuntimeValeriusPartnerName : objectName;
+            go.transform.position = position;
+            go.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
+            go.transform.localScale = Vector3.one;
+            if (prefab != null)
+                ScaleUprightToTargetHeight(go.transform, DefaultPartnerHeightMeters);
+            ConfigureExistingPartnerActor(go.transform, profileId, fallbackGroundY, out footOffsetY, ignoreOther);
+            return go;
         }
 
         /// <summary>
