@@ -633,6 +633,7 @@ namespace PlanetDiscover.Presentation
             {
                 _target = null;
                 _queuedSlot = -1;
+                CancelAutoRetarget();
                 if (_scene.SetClickMoveDestination(ground, 0.2f)) ShowClickMarker(ground);
                 _repathHeroTimer = 0.25f;
             }
@@ -653,7 +654,7 @@ namespace PlanetDiscover.Presentation
             if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto ou clique recente na UI (não fecha-por-teclado)
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool movingWithKeys = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
-            if (movingWithKeys) { _target = null; _queuedSlot = -1; } // WASD cancela para permitir desviar livremente
+            if (movingWithKeys) { _target = null; _queuedSlot = -1; CancelAutoRetarget(); } // WASD cancela para permitir desviar livremente
 
             int slot = SkillHotbarInput.TryReadPressedSlot();
             if (slot < 0 && UIInputBlocker.WorldRightPressedThisFrame()) slot = 1; // botão direito em cima da UI não solta skill
@@ -665,7 +666,7 @@ namespace PlanetDiscover.Presentation
             bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
             bool attackKeyPressed = DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame);
             if (!movingWithKeys && ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, _target != null && IsAlive(_target)))
-                _target = FindNearestAlive(HeroPos, attackKeyHeld ? 7.5f : 4f);
+                _target = FindAutoTarget(HeroPos, attackKeyHeld ? 7.5f : 4f, false);
 
             if (DesktopInputRouter.WasUsePotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
             {
@@ -722,7 +723,7 @@ namespace PlanetDiscover.Presentation
             }
             if (TryFreeCastSlot(s)) return; // área em volta de si / mira no chão: sem alvo
             var tgt = _hovered ?? _target;
-            if (tgt == null || !IsAlive(tgt)) tgt = FindNearestAlive(HeroPos, Mathf.Max(6f, SlotRangeMeters(s) + 2f));
+            if (tgt == null || !IsTargetable(tgt)) tgt = FindAutoTarget(HeroPos, Mathf.Max(6f, SlotRangeMeters(s) + 2f), false) ?? (IsAlive(tgt) ? tgt : null);
             if (tgt == null) { _scene.Toast($"Sem alvo para {s.DisplayName}."); return; }
             _target = tgt;
             _queuedSlot = slotIndex;
@@ -789,31 +790,36 @@ namespace PlanetDiscover.Presentation
         // ===== Herói: andar até o alvo e atacar =====
         private void TickHeroEngage(float dt)
         {
+            TickAutoToastCooldown(dt);
+            TickAutoRetarget(dt);
             if (_target == null) return;
-            if (!IsAlive(_target)) { _target = null; _queuedSlot = -1; return; }
+            if (!IsAlive(_target)) { LoseTargetOnDeath(_target); return; }
             if (_scene.HeroInputLockSeconds > 0f) return;
+            if (_autoTargetRef != _target) ResetAutoApproachState(_target);
 
             var slots = _queuedSlot >= 0 ? Session.GetActiveHeroSkillBarSlots(Hero) : null;
             ClassSkillBarSlotData slot = slots != null && _queuedSlot < slots.Count ? slots[_queuedSlot] : null;
-            float range = SlotRangeMeters(slot);
-            if (_target.IsBoss) range += 2.2f; // corpo enorme do Colosso
+            // Alcance medido até a SUPERFÍCIE do corpo (Colosso: raio 2,2 m); "range" = equivalente centro-a-centro
+            float reachSurface = SlotRangeMeters(slot);
+            float bodyRadius = TargetBodyRadius(_target);
+            float range = reachSurface + bodyRadius;
 
             Vector3 tp = EnemyPos(_target);
-            if (FlatDist(HeroPos, tp) > range)
+            bool inReach = AutoCombatRules.InReach(Flat2(HeroPos), Flat2(tp), bodyRadius, reachSurface, _autoInReach);
+            _autoInReach = inReach;
+            var autoAct = AutoCombatRules.Decide(IsTargetable(_target), IsHeroRooted, inReach);
+            if (autoAct == AutoCombatAction.Hold)
             {
-                _repathHeroTimer -= dt;
-                if (!_scene.IsClickMoving || _repathHeroTimer <= 0f)
-                {
-                    _repathHeroTimer = 0.3f;
-                    if (!_scene.SetClickMoveDestination(tp, range * 0.85f))
-                    {
-                        _scene.Toast("Sem caminho andável até o alvo.");
-                        _target = null;
-                        _queuedSlot = -1;
-                    }
-                }
+                // Boss sumido no Especial / herói enraizado: mantém o alvo (não corre atrás do pivô invisível) e retoma depois
+                _scene.ClearClickMove();
                 return;
             }
+            if (autoAct == AutoCombatAction.Approach)
+            {
+                TickAutoApproach(dt, _target, tp, bodyRadius, reachSurface);
+                return;
+            }
+            _autoPathFailures = 0;
 
             _scene.ClearClickMove();
             var mouse = UnityEngine.InputSystem.Mouse.current;
@@ -858,7 +864,7 @@ namespace PlanetDiscover.Presentation
                 StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
                 // Clique simples = 1 golpe em alvo parado; segurar Espaço/clique, clicar de novo durante o golpe
                 // (buffer) ou alvo já agressivo mantém o ataque
-                if (!chained && _target == tgt && tgt.State == EnemyState.Idle) _target = null;
+                if (_target == tgt && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.IsBoss, tgt.IsGenesisNode, tgt.State == EnemyState.Idle)) _target = null;
             }
         }
 
@@ -1790,7 +1796,7 @@ namespace PlanetDiscover.Presentation
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
             if (e.IsBoss) ResetGenesisPresentation();
             BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
-            if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
+            LoseTargetOnDeath(e);
             e.AttackImpactTimer = -1f;
             e.Knockback = Vector3.zero;
             if (!e.IsBoss && e.Anim != null)

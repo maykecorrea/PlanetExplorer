@@ -119,7 +119,7 @@ namespace PlanetDiscover.Presentation
                     var u = isPartner ? PartnerUnit : Hero;
                     if (u == null) continue;
                     ApplyDamageToParty(u, isPartner, outcome.DamageDealt, from, hitStop: false);
-                    if (!isPartner) { _scene.ClearClickMove(); _target = null; }
+                    if (!isPartner) _scene.ClearClickMove(); // mantém o alvo: depois das raízes o herói retoma o ataque (antes soltava o Colosso)
                 }
                 DesktopInputRouter.TriggerRumble(0.55f, 0.75f, 0.3f);
                 HD2DCameraRig.TriggerGlobalMicroShake(0.22f, 0.35f);
@@ -264,7 +264,7 @@ namespace PlanetDiscover.Presentation
                 brain.DamageVitalNode(e.GenesisNodeIndex, brain.Genesis.Nodes[e.GenesisNodeIndex].Hp, out _);
             e.State = EnemyState.Dead;
             e.Hp = 0;
-            if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
+            LoseTargetOnDeath(e);
             return true;
         }
 
