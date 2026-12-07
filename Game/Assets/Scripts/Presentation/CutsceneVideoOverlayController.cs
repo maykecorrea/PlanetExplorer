@@ -29,7 +29,11 @@ namespace PlanetDiscover.Presentation
         public const string Chapter01CenarioBCrystalVideoRelativePath = "Videos/khardun_cenarioB_crystal_green.mp4";
         public const string Chapter01DwarfShipRepairCueId = "cenarioA_dwarf_ship_repair";
         public const string Chapter01DwarfShipRepairVideoRelativePath = "Videos/khardun_dwarf_ship_repair.mp4";
-        public const bool MuteVideoKeepGameBgm = true; // Som do vídeo removido: mantém sempre a trilha/som de fundo do próprio game!
+        /// <summary>
+        /// Padrão das cutscenes in-game (Koor Falls, etc.): o vídeo fica mudo e a BGM do jogo continua.
+        /// Exceções com áudio nativo e BGM suspensa: abertura, conserto da nave e a derrota do Colosso.
+        /// </summary>
+        public const bool MuteVideoKeepGameBgm = true;
 
         private Canvas _canvas;
         private RawImage _screenImage;
@@ -242,7 +246,18 @@ namespace PlanetDiscover.Presentation
             return Path.Combine(Application.streamingAssetsPath, rel);
         }
 
-        public bool TryPlayCutscene(string cueIdOrRelativePath, Action onFinished = null)
+        public static bool IsChapter01BossVictoryVideo(string cueIdOrRelativePath)
+        {
+            if (string.IsNullOrWhiteSpace(cueIdOrRelativePath)) return false;
+            string normalized = cueIdOrRelativePath.Replace('\\', '/');
+            return string.Equals(cueIdOrRelativePath, Chapter01EndingCueId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cueIdOrRelativePath, Chapter01EndingCueIdLegacy, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cueIdOrRelativePath, KharDunCenarioCBossDilemmaState.TremorVideoCueId, StringComparison.OrdinalIgnoreCase)
+                || normalized.EndsWith(Chapter01EndingVideoRelativePath, StringComparison.OrdinalIgnoreCase)
+                || normalized.EndsWith("khardun_cenarioC_ending.mp4", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool TryPlayCutscene(string cueIdOrRelativePath, Action onFinished = null, bool? playVideoAudio = null)
         {
             string fullPath = ResolveVideoAbsolutePath(cueIdOrRelativePath);
             if (!File.Exists(fullPath))
@@ -257,7 +272,8 @@ namespace PlanetDiscover.Presentation
                 _skipButtonLabel.text = OpeningVideoCatalog.GetSkipButtonLabel(GameSettingsManager.CurrentLanguage);
             _onFinished = onFinished;
             _onStoryCompleted = null;
-            BeginPlayback(fullPath, hideHud: false, playVideoAudio: false);
+            bool audio = playVideoAudio ?? IsChapter01BossVictoryVideo(cueIdOrRelativePath);
+            BeginPlayback(fullPath, hideHud: false, playVideoAudio: audio);
             return true;
         }
 
