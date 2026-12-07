@@ -386,6 +386,47 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Overlay_AttackStep_RendersPlayStationSquareAsVectorIcon_NotRawTofuText()
+        {
+            var holder = new GameObject("TutorialOverlayAttackHolder");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var overlay = holder.AddComponent<GameplayTutorialOverlay>();
+                overlay.Initialize(uiMgr, new GameSession(31));
+
+                Assert.IsTrue(overlay.TryAutoStart(new PlayerJourneyProgressState(), true, false, false));
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.Move));
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.CameraRotate));
+                Assert.AreEqual(GameplayTutorialStep.Attack, overlay.Flow.CurrentStep);
+
+                var keys = uiMgr.Root.Q("gameplay_tutorial_keys");
+                Assert.IsNotNull(keys);
+                var padLabel = keys.Q<Label>("gameplay_tutorial_pad_label");
+                Assert.IsNotNull(padLabel, "A linha do controle deve mostrar o marcador CONTROLE.");
+                Assert.AreEqual("CONTROLE", padLabel.text);
+
+                var psSquare = keys.Q<Label>("gameplay_tutorial_pad_icon_pssquare");
+                Assert.IsNotNull(psSquare, "O botão Quadrado do PlayStation deve ser desenhado como ícone vetorial.");
+                Assert.IsTrue(psSquare.ClassListContains("pd-keycap-vector"));
+                Assert.AreEqual("", psSquare.text, "Não pode deixar o caractere Unicode □ cru na fonte (vira quadradinho tofu).");
+
+                Assert.AreEqual("Click", PlanetDiscover.Core.EnglishTextCatalog.Translate("Clique"));
+                Assert.AreEqual("CONTROLLER", PlanetDiscover.Core.EnglishTextCatalog.Translate("CONTROLE"));
+                Assert.AreEqual(
+                    "Click an enemy or press Space to attack.",
+                    PlanetDiscover.Core.EnglishTextCatalog.Translate("Clique em um inimigo ou aperte Espaço para atacar."));
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
         public void Settings_HasReviewTutorialButton()
         {
             var holder = new GameObject("SettingsReviewHolder");

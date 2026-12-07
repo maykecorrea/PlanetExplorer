@@ -557,16 +557,16 @@ namespace PlanetDiscover.Presentation.UI
             if (caps == null || row == null) return;
             for (int i = 0; i < caps.Length; i++)
             {
-                var cap = new Label(caps[i]) { pickingMode = PickingMode.Ignore };
-                cap.AddToClassList("pd-keycap");
-                cap.AddToClassList("pd-keycap-pad");
+                var cap = CreateKeycapElement(
+                    caps[i],
+                    isGamepad: true,
+                    PdOrnateFrameStyle.SummaryPadGlyphSize,
+                    PdOrnateFrameStyle.SummaryPadGlyphFontSize,
+                    "pd-keycap", "pd-keycap-pad");
                 if (_keycapArt != null)
                 {
-                    PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt,
-                        PdOrnateFrameStyle.SummaryPadGlyphSize,
-                        PdOrnateFrameStyle.SummaryPadGlyphFontSize);
                     cap.AddToClassList("pd-tut-pad-glyph");
-                    cap.style.opacity = 0.78f;
+                    cap.style.opacity = 0.88f;
                     if (i == 0) cap.style.marginLeft = 10;
                 }
                 row.Add(cap);
@@ -615,7 +615,22 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var pad = NewKeyRow();
                 pad.style.marginTop = 8;
-                AddCaps(pad, copy.GamepadCaps, "pd-keycap", "pd-keycap-pad");
+                var padTag = new Label("CONTROLE")
+                {
+                    name = "gameplay_tutorial_pad_label",
+                    pickingMode = PickingMode.Ignore
+                };
+                padTag.style.fontSize = 11;
+                padTag.style.unityFontStyleAndWeight = FontStyle.Bold;
+                padTag.style.color = new Color(0.70f, 0.75f, 0.84f, 0.85f);
+                padTag.style.marginRight = 10;
+                padTag.style.marginTop = 0;
+                padTag.style.marginBottom = 0;
+                padTag.style.paddingLeft = 0;
+                padTag.style.paddingRight = 0;
+                padTag.style.flexShrink = 0;
+                pad.Add(padTag);
+                AddCaps(pad, copy.GamepadCaps, 0, 0, isGamepad: true, "pd-keycap", "pd-keycap-pad");
                 _keysRow.Add(pad);
             }
 
@@ -636,24 +651,167 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private void AddCaps(VisualElement row, string[] caps, params string[] classes)
-            => AddCaps(row, caps, 0, 0, classes);
+            => AddCaps(row, caps, 0, 0, isGamepad: false, classes);
 
         private void AddCaps(VisualElement row, string[] caps, int size, int font, params string[] classes)
+            => AddCaps(row, caps, size, font, isGamepad: false, classes);
+
+        private void AddCaps(VisualElement row, string[] caps, int size, int font, bool isGamepad, params string[] classes)
         {
             if (caps == null || row == null) return;
             for (int i = 0; i < caps.Length; i++)
             {
-                var cap = new Label(caps[i]) { pickingMode = PickingMode.Ignore };
-                for (int c = 0; c < classes.Length; c++)
-                    cap.AddToClassList(classes[c]);
-                if (_keycapArt != null)
-                    PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt, size, font);
+                var cap = CreateKeycapElement(caps[i], isGamepad, size, font, classes);
                 if (size > 0 && size <= PdOrnateFrameStyle.SummaryKeycapSize)
                 {
                     cap.style.marginRight = 4;
                     cap.style.marginBottom = 0;
                 }
                 row.Add(cap);
+            }
+        }
+
+        private enum VectorPadSymbol
+        {
+            None = 0,
+            PsSquare,
+            PsCross,
+            PsCircle,
+            PsTriangle,
+            DpadDown
+        }
+
+        private static VectorPadSymbol ResolveVectorPadSymbol(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return VectorPadSymbol.None;
+            switch (raw.Trim())
+            {
+                case "□": return VectorPadSymbol.PsSquare;
+                case "✕": return VectorPadSymbol.PsCross;
+                case "○": return VectorPadSymbol.PsCircle;
+                case "△": return VectorPadSymbol.PsTriangle;
+                case "↓": return VectorPadSymbol.DpadDown;
+                default: return VectorPadSymbol.None;
+            }
+        }
+
+        private Label CreateKeycapElement(string rawText, bool isGamepad, int size, int font, params string[] classes)
+        {
+            var symbol = isGamepad ? ResolveVectorPadSymbol(rawText) : VectorPadSymbol.None;
+            var cap = new Label(symbol == VectorPadSymbol.None ? (rawText ?? "") : "")
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            for (int c = 0; c < classes.Length; c++)
+                cap.AddToClassList(classes[c]);
+            if (_keycapArt != null)
+                PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt, size, font);
+
+            if (symbol != VectorPadSymbol.None)
+            {
+                cap.name = "gameplay_tutorial_pad_icon_" + symbol.ToString().ToLowerInvariant();
+                cap.AddToClassList("pd-keycap-vector");
+                cap.generateVisualContent += ctx => DrawVectorPadSymbol(ctx, symbol);
+            }
+            return cap;
+        }
+
+        /// <summary>
+        /// Desenha os ícones de PlayStation (□ ✕ ○ △) e D-Pad (↓) em vetor limpo via Painter2D,
+        /// evitando o glifo Unicode minúsculo/tofu da fonte padrão dentro da tecla.
+        /// </summary>
+        private static void DrawVectorPadSymbol(MeshGenerationContext ctx, VectorPadSymbol symbol)
+        {
+            var rect = ctx.visualElement.contentRect;
+            if (rect.width < 8f || rect.height < 8f) return;
+
+            var painter = ctx.painter2D;
+            var center = new Vector2(rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f);
+            float minDim = Mathf.Min(rect.width, rect.height);
+            float discR = minDim * 0.34f;
+            float stroke = Mathf.Clamp(minDim * 0.055f, 1.6f, 2.8f);
+
+            Color accent;
+            switch (symbol)
+            {
+                case VectorPadSymbol.PsSquare:   accent = new Color(0.93f, 0.49f, 0.77f, 1f); break; // Rosa PlayStation
+                case VectorPadSymbol.PsCross:    accent = new Color(0.45f, 0.73f, 1.00f, 1f); break; // Azul PlayStation
+                case VectorPadSymbol.PsCircle:   accent = new Color(1.00f, 0.46f, 0.46f, 1f); break; // Vermelho PlayStation
+                case VectorPadSymbol.PsTriangle: accent = new Color(0.35f, 0.92f, 0.74f, 1f); break; // Verde PlayStation
+                default:                         accent = new Color(0.94f, 0.83f, 0.53f, 1f); break; // Dourado D-Pad
+            }
+
+            // Disco circular de botão de controle (identifica visualmente botão PlayStation)
+            if (symbol != VectorPadSymbol.DpadDown)
+            {
+                painter.fillColor = new Color(0.08f, 0.09f, 0.14f, 0.92f);
+                painter.BeginPath();
+                painter.Arc(center, discR, 0f, 360f);
+                painter.ClosePath();
+                painter.Fill();
+
+                painter.strokeColor = new Color(accent.r, accent.g, accent.b, 0.45f);
+                painter.lineWidth = Mathf.Max(1.1f, stroke * 0.55f);
+                painter.BeginPath();
+                painter.Arc(center, discR, 0f, 360f);
+                painter.ClosePath();
+                painter.Stroke();
+            }
+
+            painter.strokeColor = accent;
+            painter.lineWidth = stroke;
+            painter.lineCap = LineCap.Round;
+            painter.lineJoin = LineJoin.Round;
+
+            float r = discR * 0.50f;
+            switch (symbol)
+            {
+                case VectorPadSymbol.PsSquare:
+                    painter.BeginPath();
+                    painter.MoveTo(new Vector2(center.x - r, center.y - r));
+                    painter.LineTo(new Vector2(center.x + r, center.y - r));
+                    painter.LineTo(new Vector2(center.x + r, center.y + r));
+                    painter.LineTo(new Vector2(center.x - r, center.y + r));
+                    painter.ClosePath();
+                    painter.Stroke();
+                    break;
+
+                case VectorPadSymbol.PsCross:
+                    painter.BeginPath();
+                    painter.MoveTo(new Vector2(center.x - r, center.y - r));
+                    painter.LineTo(new Vector2(center.x + r, center.y + r));
+                    painter.MoveTo(new Vector2(center.x + r, center.y - r));
+                    painter.LineTo(new Vector2(center.x - r, center.y + r));
+                    painter.Stroke();
+                    break;
+
+                case VectorPadSymbol.PsCircle:
+                    painter.BeginPath();
+                    painter.Arc(center, r * 1.05f, 0f, 360f);
+                    painter.ClosePath();
+                    painter.Stroke();
+                    break;
+
+                case VectorPadSymbol.PsTriangle:
+                    painter.BeginPath();
+                    painter.MoveTo(new Vector2(center.x, center.y - r * 1.1f));
+                    painter.LineTo(new Vector2(center.x + r * 1.1f, center.y + r * 0.85f));
+                    painter.LineTo(new Vector2(center.x - r * 1.1f, center.y + r * 0.85f));
+                    painter.ClosePath();
+                    painter.Stroke();
+                    break;
+
+                case VectorPadSymbol.DpadDown:
+                    float stem = discR * 0.72f;
+                    float head = discR * 0.48f;
+                    painter.BeginPath();
+                    painter.MoveTo(new Vector2(center.x, center.y - stem));
+                    painter.LineTo(new Vector2(center.x, center.y + stem));
+                    painter.MoveTo(new Vector2(center.x - head, center.y + stem - head));
+                    painter.LineTo(new Vector2(center.x, center.y + stem));
+                    painter.LineTo(new Vector2(center.x + head, center.y + stem - head));
+                    painter.Stroke();
+                    break;
             }
         }
 
