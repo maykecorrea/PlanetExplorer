@@ -418,6 +418,7 @@ namespace PlanetDiscover.Presentation
             ScaleToHeight(go, species.Contains("stone") ? 2.05f : 1.95f);
             KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, "Models/KharDun/" + species);
             HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, HeroMotionState.MonsterIdle2, 0.25f + (index % 7) * 0.31f, true);
+            MonsterEmberGlow.AttachIfSupported(go.transform, species);
             go.SetActive(false);
             _waveVisualPool.Add(go);
             _waveVisualSpecies.Add(species);
