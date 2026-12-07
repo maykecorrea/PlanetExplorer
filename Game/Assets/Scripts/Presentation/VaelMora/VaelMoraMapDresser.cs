@@ -289,6 +289,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.transform.localScale = new Vector3(pl.ScaleX, pl.ScaleY, pl.ScaleZ);
             AddCollider(go, pl);
             AddRaisedPathColliders(go, pl.Collider, GroundY);
+            // ponte colossal de raízes: o convés arqueado do Mayke (colisor caminhável) substitui o convés reto do greybox,
+            // cuja ponta era um degrau de 0,64 m que barrava o herói (só desliga quando a arte existe)
+            if (pl.Piece == "vm_root_arch_bridge" && pl.Collider == VmPieceCollider.WalkableArch && World != null)
+                HideRenderers(FindDeep(World.SurfaceRoot, "RootBridge_ponte_raizes_clareira"), true);
             Instantiated++;
         }
 
@@ -319,6 +323,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var bc = go.AddComponent<BoxCollider>(); bc.center = b.center; bc.size = new Vector3(b.size.x * 0.82f, b.size.y, b.size.z * 0.82f);
                     break;
                 }
+                case VmPieceCollider.WalkableArch: AddWalkableArch(go); break;
                 case VmPieceCollider.WalkableMesh:
                 {
                     var lod1 = LodMeshes(go, "_LOD1"); if (lod1.Count == 0) lod1 = LodMeshes(go, "_LOD0");
@@ -364,6 +369,56 @@ namespace PlanetDiscover.Presentation.VaelMora
                 mesh.RecalculateBounds();
                 var mc = holder.AddComponent<MeshCollider>(); mc.convex = true; mc.sharedMesh = mesh;
             }
+        }
+
+        /// <summary>
+        /// Convés caminhável de uma ponte arqueada de raízes: a malha do Mayke é cheia de nós/buracos (a cápsula do herói travava);
+        /// amostra o topo da LOD1 no eixo central (fatias de 0,5 m), filtra (mediana + média) e limita a inclinação a ~35°,
+        /// e gera uma faixa lisa (MeshCollider) que acompanha o arco visual.
+        /// </summary>
+        public static void AddWalkableArch(GameObject go, float halfWidthWorld = 2.6f)
+        {
+            var lods = LodMeshes(go, "_LOD1"); if (lods.Count == 0) lods = LodMeshes(go, "_LOD0");
+            if (lods.Count == 0) return;
+            var t = go.transform; var sc = t.lossyScale; float hw = halfWidthWorld / Mathf.Max(0.01f, sc.x), core = 1.2f / Mathf.Max(0.01f, sc.x);
+            float z0 = float.MaxValue, z1 = float.MinValue; var pts = new List<Vector3>();
+            foreach (var mf in lods)
+            {
+                var m = t.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                foreach (var v in mf.sharedMesh.vertices) { var l = m.MultiplyPoint3x4(v); pts.Add(l); z0 = Mathf.Min(z0, l.z); z1 = Mathf.Max(z1, l.z); }
+            }
+            const float bin = 0.5f; float binL = bin / Mathf.Max(0.01f, sc.z);
+            int n = Mathf.Max(2, Mathf.CeilToInt((z1 - z0) / binL) + 1);
+            var top = new float[n]; for (int i = 0; i < n; i++) top[i] = float.NaN;
+            foreach (var l in pts)
+            {
+                if (Mathf.Abs(l.x) > core) continue;
+                int i = Mathf.Clamp(Mathf.RoundToInt((l.z - z0) / binL), 0, n - 1);
+                if (float.IsNaN(top[i]) || l.y > top[i]) top[i] = l.y;
+            }
+            // buracos: interpola; pontas sem amostra ficam com a vizinha
+            int first = System.Array.FindIndex(top, x => !float.IsNaN(x)); if (first < 0) return;
+            for (int i = 0; i < first; i++) top[i] = top[first];
+            for (int i = first + 1; i < n; i++)
+                if (float.IsNaN(top[i]))
+                {
+                    int j = i; while (j < n && float.IsNaN(top[j])) j++;
+                    for (int k = i; k < j; k++) top[k] = j < n ? Mathf.Lerp(top[i - 1], top[j], (k - i + 1f) / (j - i + 1f)) : top[i - 1];
+                    i = j - 1;
+                }
+            var med = new float[n]; var win = new float[5];
+            for (int i = 0; i < n; i++) { for (int k = 0; k < 5; k++) win[k] = top[Mathf.Clamp(i + k - 2, 0, n - 1)]; System.Array.Sort(win); med[i] = win[2]; }
+            var y = new float[n];
+            for (int i = 0; i < n; i++) { float acc = 0f; for (int k = -2; k <= 2; k++) acc += med[Mathf.Clamp(i + k, 0, n - 1)]; y[i] = acc / 5f; }
+            float maxRise = bin * Mathf.Tan(35f * Mathf.Deg2Rad) / Mathf.Max(0.01f, sc.y);
+            for (int i = 1; i < n; i++) y[i] = Mathf.Min(y[i], y[i - 1] + maxRise);
+            for (int i = n - 2; i >= 0; i--) y[i] = Mathf.Min(y[i], y[i + 1] + maxRise);
+            var verts = new Vector3[n * 2]; var tris = new int[(n - 1) * 6];
+            for (int i = 0; i < n; i++) { float z = z0 + i * binL; verts[i * 2] = new Vector3(-hw, y[i], z); verts[i * 2 + 1] = new Vector3(hw, y[i], z); }
+            for (int i = 0; i < n - 1; i++) { int a = i * 2; tris[i * 6] = a; tris[i * 6 + 1] = a + 2; tris[i * 6 + 2] = a + 1; tris[i * 6 + 3] = a + 1; tris[i * 6 + 4] = a + 2; tris[i * 6 + 5] = a + 3; }
+            var mesh = new Mesh { name = "vm_walkable_arch_collider", vertices = verts, triangles = tris }; mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            var holder = new GameObject("WalkableArchCollider"); holder.transform.SetParent(t, false);
+            holder.AddComponent<MeshCollider>().sharedMesh = mesh;
         }
 
         private static List<MeshFilter> LodMeshes(GameObject go, string suffix)

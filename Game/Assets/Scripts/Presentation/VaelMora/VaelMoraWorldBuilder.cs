@@ -510,7 +510,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var root = new GameObject("Center_PortaoDeLuz").transform; root.SetParent(w.SurfaceRoot, false);
             w.GateRoot = root;
             var c = VaelMoraLayout.Center;
-            Prim(PrimitiveType.Cylinder, "Gate_Island_Platform", root, new Vector3(c.X, -0.6f, c.Z), new Vector3(VaelMoraLayout.GateIslandRadius * 2f, 0.9f, VaelMoraLayout.GateIslandRadius * 2f), Stone, true);
+            // cilindro achatado: CapsuleCollider vira esfera de 15 m (domo invisível que barrava o herói vindo das pontes) → MeshCollider
+            FlatCyl(Prim(PrimitiveType.Cylinder, "Gate_Island_Platform", root, new Vector3(c.X, -0.6f, c.Z), new Vector3(VaelMoraLayout.GateIslandRadius * 2f, 0.9f, VaelMoraLayout.GateIslandRadius * 2f), Stone, true));
             var arch = SlotOrPrim(w, "portao_de_luz_arco", root, new Vector3(c.X, 0.3f, c.Z + 4f), 12f, PrimitiveType.Cube, new Vector3(8f, 12f, 1.5f), Stone);
             for (int i = 0; i < 3; i++)
             {
