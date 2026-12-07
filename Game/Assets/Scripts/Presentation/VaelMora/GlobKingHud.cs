@@ -15,13 +15,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float FrameSrcW = 1188f, FrameSrcH = 504f, WindowX0 = 234f, WindowX1 = 955f;
         public static readonly Color Green = new Color(0.35f, 1f, 0.55f), Violet = new Color(0.6f, 0.35f, 1f), Crimson = new Color(0.9f, 0.12f, 0.35f);
 
-        private Image _fill, _frame, _arrowL, _arrowR; private Text _title; private GameObject _root;
+        private Image _fill, _frame, _arrowL, _arrowR, _dashEdge; private Text _title; private GameObject _root;
         private Sprite _frame1, _frame12, _grad1, _grad12;
         public bool HasMaykeFrames => _frame1 != null && _frame12 != null;
         public bool Form12x { get; private set; }
         public float Hp01 { get; private set; } = 1f;
         public string Title => _title != null ? _title.text : null;
         public bool ArrowsOn => _arrowL != null && _arrowL.enabled;
+        public bool DashEdgeOn => _dashEdge != null && _dashEdge.enabled;
+        public float DashEdgeSide { get; private set; }
 
         public static GlobKingHud Create(Camera cam) { var go = new GameObject("GlobKing_HUD"); var h = go.AddComponent<GlobKingHud>(); h.Build(cam); return h; }
 
@@ -46,6 +48,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _title = Txt("Title", rt, new Vector2(0f, -BarHeight * 0.5f - 58f)); // abaixo da moldura
             var at = Load("glob_current_arrows");
             _arrowL = Arrow("CurrentArrows_L", at, 0f); _arrowR = Arrow("CurrentArrows_R", at, 1f);
+            _dashEdge = Arrow("TitanDashEdge", at, 1f); _dashEdge.rectTransform.sizeDelta = new Vector2(300f, 420f);
             Show(false);
         }
 
@@ -58,7 +61,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var i = go.AddComponent<Image>(); i.sprite = s; i.raycastTarget = false; i.color = s != null ? Color.white : new Color(0.4f, 1f, 1f, 0.6f); i.enabled = false; return i;
         }
 
-        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) Arrows(false, 1f); }
+        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) { Arrows(false, 1f); DashEdge(false, 1f); } }
 
         /// <param name="dirX">+1 = correnteza puxa para a direita (arte aponta para a esquerda → espelha).</param>
         public void Arrows(bool on, float dirX)
@@ -69,6 +72,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                 a.enabled = on; a.rectTransform.localScale = new Vector3(dirX > 0f ? -1f : 1f, 1f, 1f);
                 if (on) a.color = new Color(1f, 1f, 1f, 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 9f));
             }
+        }
+
+        /// <summary>Titã 12x fora do quadro: setas carmesim pulsando na borda de onde a Arrancada vem (side +1 = direita), apontando para dentro.</summary>
+        public void DashEdge(bool on, float side)
+        {
+            if (_dashEdge == null) return;
+            _dashEdge.enabled = on; DashEdgeSide = side; if (!on) return;
+            var r = _dashEdge.rectTransform; float ax = side > 0f ? 1f : 0f;
+            r.anchorMin = r.anchorMax = new Vector2(ax, 0.32f); r.pivot = new Vector2(ax, 0.5f); r.anchoredPosition = Vector2.zero;
+            r.localScale = new Vector3(side > 0f ? 1f : -1f, 1f, 1f);   // arte aponta para a esquerda: da direita, aponta para dentro
+            float k = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 12f);
+            _dashEdge.color = new Color(1f, 0.25f + 0.2f * k, 0.4f, 0.7f + 0.3f * k);
         }
 
         public void Set(float hp01, bool form12x, string title)

@@ -14,7 +14,8 @@ namespace PlanetDiscover.Presentation.VaelMora
     public sealed partial class VaelMoraSceneRuntimeController
     {
         public GlobKingFight GlobCombat { get; private set; }
-        private GlobKingHud _globHud;
+        private GlobKingHud _globHud; private float _globDashWarnT, _globDashWarnSide = 1f;
+        public GlobKingHud DebugGlobHud => _globHud;
         private readonly List<GlobEvent> _globEv = new List<GlobEvent>();
         private bool _globVideoDone;
         private const string GV = "Textures/VFX/Glob/";
@@ -87,10 +88,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             GlobCombat.Tick(dt, l.x, l.y, _swimInvulnT > 0f || _invulnT > 0f, GlobSheltered(l.x, l.y), _globEv);
             foreach (var e in _globEv) PresentGlobEvent(e);
             PlaceGlobBody(dt);
+            GlobModelPlace(dt);
             // câmera: puxa para o centro da arena (referência mostra a câmara inteira)
             _sideTarget.position = Vector3.Lerp(LabToWorld(SwimX, SwimY), GW(1f, 0f), 0.7f);
             RenderSettings.fog = true; RenderSettings.fogColor = new Color(0.05f, 0.24f, 0.26f);
             _globHud.Arrows(GlobCombat.VortexActive, Mathf.Sign(GlobCombat.BossX - l.x));
+            _globDashWarnT -= dt; _globHud.DashEdge(_globDashWarnT > 0f, _globDashWarnSide);
             bool f2 = GlobCombat.Form == 2;
             _globHud.Set(GlobCombat.Hp / (float)GlobCombat.MaxHp, f2, f2 ? LocalizationCatalog.T("REI GLOB — O FUNDO DO RIO", "KING GLOB — THE RIVERBED", Lang) : LocalizationCatalog.T("O GLOB — O GRANDE COMEDOR", "THE GLOB — THE GREAT DEVOURER", Lang));
             if (GlobCombat.Defeated) { Slime.ApplyDamageToBody(1 << 24); EndGlobCombat(); if (Slime.IsResolved) OnSlimeResolved(); }
@@ -123,6 +126,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var l = GL; float hr = (GlobCombat.CoreExposed ? 4.5f : 3.5f) * GlobCombat.GeoScale;
             if ((new Vector2(GlobCombat.BossX, GlobCombat.BossY) - l).magnitude > reach + hr) return false;
             int d = GlobCombat.Damage(raw);
+            if (d > 0) GlobModel?.PlayHit();
             if (d > 0 && GlobCombat.CoreExposed && _treeVfx != null) _treeVfx.Spawn(GV + "glob_z6_crystal_fracture_lines", GW(GlobCombat.BossX, GlobCombat.BossY, -1f), 5f, new Color(0.7f, 1.4f, 1.5f), 0.4f, TreeVfx.Facing.Billboard, 1.2f);
             return true;
         }
@@ -132,6 +136,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var v = _treeVfx; float g = GlobCombat.GeoScale; var p = GW(e.X, e.Y, -0.5f);
             var green = GlobTint(new Color(0.4f, 1.4f, 0.5f)); var cyan = GlobTint(new Color(0.5f, 1.3f, 1.4f)); var violet = GlobTint(new Color(0.9f, 0.5f, 1.4f)); var gold = GlobTint(new Color(1.4f, 1.1f, 0.4f));
             float floor = GlobKingFight.FloorY, ceil = GlobKingFight.CeilY;
+            GlobModelEvent(e);
             switch (e.Kind)
             {
                 case GlobEventKind.WallSlam:
@@ -148,6 +153,23 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 case GlobEventKind.Compress:
                     v.Spawn(GV + "glob_z2_spring_compression_vfx", p, 9f * g, green, e.Value, TreeVfx.Facing.Billboard, 1f);
+                    if (GlobCombat.Form == 2)
+                    {   // titã fora do quadro: faixa inteira da investida no chão (estilo dos avisos da forma 1, escalado) + seta na borda
+                        float band = GlobKingFight.CrestHeight * g;
+                        // faixa: o mesmo rastro da investida da forma 1, cobrindo o caminho inteiro; postes de aviso (colunas da Chuva) a cada ~6 m
+                        for (int k = 0; k < 3; k++)
+                        {   // em 3 trechos: o rastro esticado num quad só concentra o brilho no meio
+                            float xa = Mathf.Lerp(e.X, e.X2, k / 3f), xb = Mathf.Lerp(e.X, e.X2, (k + 1) / 3f);
+                            v.SpawnBeam(GV + "glob_z2_slime_trail_game", GW(xa, floor + band * 0.5f, -0.3f), GW(xb, floor + band * 0.5f, -0.3f), band, green, e.Value, 0.9f);
+                        }
+                        int posts = Mathf.Max(3, Mathf.RoundToInt(Mathf.Abs(e.X - e.X2) / 6f));
+                        for (int k = 0; k <= posts; k++)
+                        {
+                            float x = Mathf.Lerp(e.X, e.X2, k / (float)posts);
+                            v.SpawnBeam(GV + "glob_z1_underwater_warning_column", GW(x, floor + band, -0.35f), GW(x, floor, -0.35f), 1.6f * g, green, e.Value, 0.7f);
+                        }
+                        _globDashWarnT = e.Value + 0.35f; _globDashWarnSide = e.X >= GL.x ? 1f : -1f;
+                    }
                     break;
                 case GlobEventKind.DashStart:
                     v.SpawnBeam(GV + "glob_z2_slime_trail_game", GW(e.X, floor + 1f, -0.2f), GW(e.X2, floor + 1f, -0.2f), GlobKingFight.CrestHeight * g, green, e.Value + 0.6f, 0.8f);
@@ -253,6 +275,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_bossVideo != null) _bossVideo.Step(dt);
             if (!BossVideoBlocking) { TickGlobKing(dt); SyncGlobProjectiles(); PlaceSwimmers(dt); }
             if (_treeVfx != null) _treeVfx.Step(dt);
+            DebugStepBossModels(dt);
         }
         public void DebugForceGlobSkill(GlobSkill s)
         {

@@ -29,6 +29,9 @@ namespace PlanetDiscover.Core.VaelMora
     {
         public const float MinX = -21f, MaxX = 23f, FloorY = -11f, CeilY = 13f, HomeX = 16.5f, HomeY = -3f; // casam com a arte glob_ref (caverna à direita)
         public const float LaneWarn = 1.1f, LaneHalf = 1.6f, LaneEnd = 1.8f;
+        /// <summary>12x: o titã está fora do quadro — aviso de faixa no chão mais longo (≥1 s antes do impacto mais cedo).</summary>
+        public const float Compress12xSeconds = 1.3f;
+        public float CompressNow => Form == 2 ? Compress12xSeconds : CompressSeconds;
         public const float CompressSeconds = 0.8f, DashSeconds = 1.0f, CrestHeight = 5f, BodyHalf = 3f, DashEnd = 2.6f;
         public const float VortexSeconds = 4f, PullForce = 5f, MouthRadius = 3f, OrbSpeed = 4f, OrbRadius = 1f;
         public const float BubbleLife = 4f, BubbleRadius = 1.1f, CloudSeconds = 3f, CloudRadius = 2.2f, CloudTick = 0.5f;
@@ -139,7 +142,7 @@ namespace PlanetDiscover.Core.VaelMora
                 }
                 case GlobSkill.Arrancada:
                     BossX = HomeX; BossY = FloorY + CrestHeight * g * 0.5f; Move(ev);
-                    ev.Add(new GlobEvent { Kind = GlobEventKind.Compress, Skill = s, X = BossX, Y = BossY, Value = CompressSeconds }); break;
+                    ev.Add(new GlobEvent { Kind = GlobEventKind.Compress, Skill = s, X = BossX, Y = BossY, X2 = MinX + 2f, Value = CompressNow }); break;
                 case GlobSkill.Vortice:
                     ev.Add(new GlobEvent { Kind = GlobEventKind.VortexStart, Skill = s, X = MouthX, Y = BossY, Value = VortexSeconds });
                     int n = 3 + _rng.Next(2);
@@ -177,14 +180,14 @@ namespace PlanetDiscover.Core.VaelMora
 
         private void TickDash(float prev, float hx, float hy, bool inv, List<GlobEvent> ev)
         {
-            float g = GeoScale;
-            if (prev < CompressSeconds && SkillT >= CompressSeconds) ev.Add(new GlobEvent { Kind = GlobEventKind.DashStart, Skill = Current, X = BossX, Y = BossY, X2 = MinX + 2f, Value = DashSeconds });
-            if (SkillT >= CompressSeconds && SkillT < CompressSeconds + DashSeconds)
+            float g = GeoScale, c = CompressNow;
+            if (prev < c && SkillT >= c) ev.Add(new GlobEvent { Kind = GlobEventKind.DashStart, Skill = Current, X = BossX, Y = BossY, X2 = MinX + 2f, Value = DashSeconds });
+            if (SkillT >= c && SkillT < c + DashSeconds)
             {
-                float k = (SkillT - CompressSeconds) / DashSeconds; BossX = HomeX + (MinX + 2f - HomeX) * k; Move(ev);
+                float k = (SkillT - c) / DashSeconds; BossX = HomeX + (MinX + 2f - HomeX) * k; Move(ev);
                 if (!_hit && !inv && Math.Abs(hx - BossX) <= BodyHalf * g && hy <= FloorY + CrestHeight * g) { _hit = true; Hit(ev, DmgDash, hx, hy); }
             }
-            if (prev < CompressSeconds + DashSeconds && SkillT >= CompressSeconds + DashSeconds) ev.Add(new GlobEvent { Kind = GlobEventKind.DashEnd, Skill = Current, X = BossX, Y = BossY });
+            if (prev < c + DashSeconds && SkillT >= c + DashSeconds) ev.Add(new GlobEvent { Kind = GlobEventKind.DashEnd, Skill = Current, X = BossX, Y = BossY });
             if (SkillT >= DashEnd) { Home(ev); End(); }
         }
 

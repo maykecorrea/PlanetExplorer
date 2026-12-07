@@ -19,6 +19,15 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             EditorApplication.Exit(code);
         }
 
+        private static string GlobDbg(VaelMoraSceneRuntimeController ctrl)
+        {
+            var m = ctrl.GlobModel; if (m == null) return "model=null";
+            var b = new Bounds(); bool first = true;
+            foreach (var r in m.GetComponentsInChildren<SkinnedMeshRenderer>()) { if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds); }
+            var mpb = new MaterialPropertyBlock(); var r0 = m.GetComponentInChildren<SkinnedMeshRenderer>(); r0.GetPropertyBlock(mpb);
+            return $"rim={m.Rim:0.00} hasRim={m.HasRim} mpbRim={mpb.GetFloat("_RimStrength"):0.00} mats={r0.sharedMaterials.Length} bounds={b.center} size={b.size} anim={m.Current}";
+        }
+
         public static void Capture(string dir)
         {
             Directory.CreateDirectory(dir);
@@ -46,7 +55,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 var tex = new Texture2D(1600, 900, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0); tex.Apply();
                 cam.targetTexture = null; RenderTexture.active = null;
                 File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
-                Debug.Log($"[GlobCap] {name} hero={ctrl.DebugGlobArenaPos} form={F.Form} hp={F.Hp}/{F.MaxHp} skill={F.Current} boss=({F.BossX:0.0},{F.BossY:0.0}) fx={TreeVfx.ActiveCount}");
+                Debug.Log($"[GlobCap] {name} hero={ctrl.DebugGlobArenaPos} form={F.Form} hp={F.Hp}/{F.MaxHp} skill={F.Current} boss=({F.BossX:0.0},{F.BossY:0.0}) fx={TreeVfx.ActiveCount} {GlobDbg(ctrl)}");
                 UnityEngine.Object.DestroyImmediate(tex); rt.Release();
             }
             void Wait() { for (int i = 0; i < 400 && F.Current != GlobSkill.Nenhuma; i++) Tick(1f / 30f); }
@@ -64,7 +73,12 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Tick(0.3f); Shot("06b_nucleo_exposto");
             F.Damage(999999); for (int i = 0; i < 400 && F.Form == 1; i++) Tick(1f / 30f);
             Tick(1.5f); Shot("07_forma_12x");
-            ctrl.DebugForceGlobSkill(GlobSkill.ChuvaSucata); Tick(0.7f); Shot("07b_12x_chuva_carmesim");
+            ctrl.DebugForceGlobSkill(GlobSkill.ChuvaSucata); Tick(0.7f); Shot("07b_12x_chuva_carmesim"); Wait();
+            // titã 12x fora do quadro: cada ataque precisa continuar legível pelos avisos/efeitos
+            ctrl.DebugForceGlobSkill(GlobSkill.Arrancada); Tick(0.2f); Shot("08a_12x_arrancada_aviso"); Tick(0.8f); Shot("08a2_12x_arrancada_aviso_0.3s_antes"); Tick(0.8f); Shot("08b_12x_arrancada"); Wait();
+            ctrl.DebugForceGlobSkill(GlobSkill.Vortice); Tick(1.5f); Shot("09_12x_vortice"); Wait();
+            ctrl.DebugForceGlobSkill(GlobSkill.JatoBolhas); Tick(2f); Shot("10_12x_jato_bolhas"); Wait();
+            ctrl.DebugForceGlobSkill(GlobSkill.Esmagamento); Tick(0.7f); Shot("11a_12x_esmagamento_silhueta"); Tick(0.9f); Shot("11b_12x_esmagamento_ondas"); Wait();
             Debug.Log("[GlobCap] ok " + dir);
         }
     }

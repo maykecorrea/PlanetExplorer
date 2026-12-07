@@ -754,6 +754,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             BuildGlobArena(w, root);
             var slime = BuildGlobPlaceholder(root, new Vector3(GlobKingFight.HomeX, GlobKingFight.HomeY, 0f));
             w.CosmicSlime = slime.transform;
+            AttachGlobModel(slime.transform);
             w.PlaceholderLog.Add("boss_rei_glob: procedural (silhueta do Video_04: gigante cristalino ciano/violeta)");
             var key = Prim(PrimitiveType.Cube, "Slime_HeldKey3", slime.transform, new Vector3(0f, 0.1f, 0f), Vector3.one * 0.12f, Gold(true), false);
             var crysPos = new[] { new Vector3(-13f, 9.5f, 0f), new Vector3(8f, 9.5f, 0f), new Vector3(-6f, -5.6f, 0f), new Vector3(6.5f, -3.2f, 0f) }; // sobre as plataformas da arte
@@ -839,6 +840,22 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         /// <summary>Placeholder do Rei Glob na silhueta do Video_04_GlobForma12x: gigante cristalino ciano/violeta, núcleo no peito, espinhos de cristal.</summary>
+        /// <summary>Altura do Glob em unidades da esfera do corpo (a esfera tem 7 m de diâmetro na forma 1): ~6,3 m de altura, ~7,6 m de largura.</summary>
+        public const float GlobModelHeightUnits = 1.15f, GlobModelFootUnits = -0.5f;   // do tamanho da esfera+espinhos do placeholder
+
+        /// <summary>Modelo real do Rei Glob (BOSSSLIME) dentro do corpo do placeholder: a esfera vira só colisor/escala da luta
+        /// (posição/escala/titã 12x seguem funcionando), o modelo encara a câmera (−Z) com os pés na base da esfera.</summary>
+        private static void AttachGlobModel(Transform body)
+        {
+            var spec = VaelMoraBossModels.Glob;
+            var m = VaelMoraBossModel.Spawn(spec, body, new Vector3(0f, GlobModelFootUnits, 0f), Quaternion.Euler(0f, 180f, 0f));
+            if (m == null) return;
+            m.transform.localScale = Vector3.one * (GlobModelHeightUnits / spec.FbxHeight);
+            foreach (var r in body.GetComponentsInChildren<Renderer>(true)) if (!r.transform.IsChildOf(m.transform)) r.enabled = false;
+            m.SetTint(VaelMoraBossModels.GlobArenaTint);
+            m.EnableRim(VaelMoraBossModels.GlobRim, VaelMoraBossModels.GlobRimBase);
+        }
+
         private static GameObject BuildGlobPlaceholder(Transform parent, Vector3 localPos)
         {
             var body = Lit("glob_body_solid", new Color(0.12f, 0.55f, 0.65f), 0.9f, 0f, new Color(0.15f, 0.9f, 1.1f));

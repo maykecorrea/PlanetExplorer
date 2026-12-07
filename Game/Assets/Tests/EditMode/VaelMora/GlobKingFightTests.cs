@@ -45,6 +45,21 @@ namespace PlanetDiscover.Tests.VaelMora
         }
 
         [Test]
+        public void Arrancada12x_TitanOffscreen_FullLaneWarnedAtLeast1sBeforeEarliestImpact()
+        {
+            var f = new GlobKingFight { TransitionLength = 0.5f }; f.Damage(999999); Run(f, 1.5f, t => (0f, 0f)); Assert.AreEqual(2, f.Form);
+            Run(f, 3f, t => (GlobKingFight.MinX + 1f, GlobKingFight.CeilY - 1f), inv: true);
+            for (int i = 0; i < 2000 && f.Current != GlobSkill.Nenhuma; i++) Run(f, Dt, t => (GlobKingFight.MinX + 1f, GlobKingFight.CeilY - 1f), inv: true);
+            _ev.Clear(); float hx = GlobKingFight.HomeX - 4f, hy = GlobKingFight.FloorY + 1f;   // pior caso: herói colado na toca do titã
+            f.Force(GlobSkill.Arrancada, hx, hy, _ev);
+            var c = _ev.Single(e => e.Kind == GlobEventKind.Compress);
+            Assert.GreaterOrEqual(c.Value, 1f); Assert.AreEqual(GlobKingFight.MinX + 2f, c.X2, 1e-4, "aviso cobre a faixa inteira até o fim da investida");
+            float t0 = -1f, tt = 0f; for (int i = 0; i < 200 && t0 < 0f; i++) { _ev.Clear(); f.Tick(Dt, hx, hy, false, false, _ev); tt += Dt; if (Hits(_ev) > 0) t0 = tt; }
+            Assert.GreaterOrEqual(t0, 1f, "impacto mais cedo ≥ 1 s depois do aviso");
+            Assert.AreEqual(0.8f, new GlobKingFight().CompressNow, 1e-4, "forma 1 inalterada");
+        }
+
+        [Test]
         public void VorticeDoComedor_Pulls4s_WithOrbs_ShelterBlocks()
         {
             var f = Forced(GlobSkill.Vortice, -10f, 0f);

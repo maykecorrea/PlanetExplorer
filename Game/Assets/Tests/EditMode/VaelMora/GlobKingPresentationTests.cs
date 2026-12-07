@@ -34,6 +34,8 @@ namespace PlanetDiscover.Tests.VaelMora
                 hud.Set(0.8f, false, "O GLOB — O GRANDE COMEDOR"); Assert.IsFalse(hud.Form12x);
                 hud.Set(1f, true, "REI GLOB — O FUNDO DO RIO"); Assert.IsTrue(hud.Form12x); Assert.AreEqual("REI GLOB — O FUNDO DO RIO", hud.Title);
                 hud.Arrows(true, 1f); Assert.IsTrue(hud.ArrowsOn); hud.Arrows(false, 1f); Assert.IsFalse(hud.ArrowsOn);
+                hud.DashEdge(true, 1f); Assert.IsTrue(hud.DashEdgeOn); Assert.AreEqual(1f, hud.DashEdgeSide); Assert.IsFalse(hud.ArrowsOn, "seta do titã é separada das setas da correnteza");
+                hud.Show(false); Assert.IsFalse(hud.DashEdgeOn, "some com o HUD");
             }
             finally { Object.DestroyImmediate(hud.gameObject); }
         }
