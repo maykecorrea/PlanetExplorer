@@ -245,6 +245,19 @@ namespace PlanetDiscover.Presentation.UI
             badge.pickingMode = PickingMode.Ignore;
             card.Add(badge);
 
+            var titleRow = new VisualElement
+            {
+                name = "LangCardTitleRow_" + lang,
+                pickingMode = PickingMode.Ignore
+            };
+            titleRow.style.flexDirection = FlexDirection.Row;
+            titleRow.style.alignItems = Align.Center;
+            titleRow.style.justifyContent = Justify.Center;
+            titleRow.style.marginBottom = 8;
+
+            var flag = LanguageFlagIcons.CreateToolkitFlag(lang, width: 34f, height: 23f, marginRight: 10f);
+            titleRow.Add(flag);
+
             var title = new Label(OpeningVideoCatalog.GetLanguageNativeName(lang))
             {
                 name = "LangCardTitle_" + lang,
@@ -254,8 +267,9 @@ namespace PlanetDiscover.Presentation.UI
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = CosmicTheme.TextTitle;
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
-            title.style.marginBottom = 8;
-            card.Add(title);
+            title.style.marginBottom = 0;
+            titleRow.Add(title);
+            card.Add(titleRow);
 
             var desc = new Label(OpeningVideoCatalog.GetLanguageVideoSummary(lang))
             {
@@ -295,6 +309,9 @@ namespace PlanetDiscover.Presentation.UI
             chipSkin.Chamfer = CosmicTheme.ChamferBadge;
             chipSkin.DeepObsidianFill = true;
             CosmicUi.AddHoverAura(chip, pressScale: true);
+
+            var flag = LanguageFlagIcons.CreateToolkitFlag(lang, width: 24f, height: 16f, marginRight: 8f);
+            chip.Add(flag);
 
             var lbl = new Label($"{OpeningVideoCatalog.GetLanguageBadgeCode(lang)} · {OpeningVideoCatalog.GetLanguageNativeName(lang)}")
             {

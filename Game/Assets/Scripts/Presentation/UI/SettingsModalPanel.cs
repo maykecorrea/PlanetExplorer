@@ -608,10 +608,31 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     GameSettingsManager.SetLanguage(l);
                     RefreshOptionChips();
-                }) { text = GameSettingsManager.GetLanguageButtonLabel(l) };
-                b.style.minWidth = 96;
+                }) { text = string.Empty };
+                b.name = "settings_lang_btn_" + l;
+                b.style.flexDirection = FlexDirection.Row;
+                b.style.alignItems = Align.Center;
+                b.style.justifyContent = Justify.Center;
+                b.style.minWidth = 108;
                 b.style.marginRight = 6;
                 b.style.marginBottom = 6;
+
+                var flag = LanguageFlagIcons.CreateToolkitFlag(l, width: 22f, height: 15f, marginRight: 7f);
+                b.Add(flag);
+
+                var codeLbl = new Label(GameSettingsManager.GetLanguageButtonLabel(l))
+                {
+                    name = "settings_lang_lbl_" + l,
+                    pickingMode = PickingMode.Ignore
+                };
+                codeLbl.style.fontSize = 13;
+                codeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                codeLbl.style.marginLeft = 0;
+                codeLbl.style.marginRight = 0;
+                codeLbl.style.paddingLeft = 0;
+                codeLbl.style.paddingRight = 0;
+                b.Add(codeLbl);
+
                 _langButtons.Add((l, b));
                 langRow.Add(b);
             }
@@ -1281,7 +1302,13 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var (scale, btn) in _bloomPresetButtons)
                 PDDesignSystem.ApplyTabPillStyle(btn, active: Mathf.Abs(GameSettingsManager.BloomIntensityScale - scale) < 0.06f);
             foreach (var (lang, btn) in _langButtons)
-                PDDesignSystem.ApplyTabPillStyle(btn, active: GameSettingsManager.CurrentLanguage == lang);
+            {
+                bool active = GameSettingsManager.CurrentLanguage == lang;
+                PDDesignSystem.ApplyTabPillStyle(btn, active: active);
+                var lbl = btn.Q<Label>("settings_lang_lbl_" + lang);
+                if (lbl != null)
+                    lbl.style.color = active ? PDDesignSystem.GoldTitle : PDDesignSystem.TextMuted;
+            }
         }
     }
 }

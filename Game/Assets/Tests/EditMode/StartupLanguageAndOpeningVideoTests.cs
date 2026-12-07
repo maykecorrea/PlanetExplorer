@@ -6,6 +6,7 @@ using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -161,6 +162,52 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.EndsWith(OpeningVideoCatalog.OpeningVideoEnFileName, enPath);
             Assert.IsTrue(File.Exists(ptPath), "Vídeo de abertura PT-BR deve estar instalado em StreamingAssets/Videos/: " + ptPath);
             Assert.IsTrue(File.Exists(enPath), "Vídeo de abertura EN deve estar instalado em StreamingAssets/Videos/: " + enPath);
+        }
+
+        [Test]
+        public void LanguageFlagIcons_GeneratesCrispFlagsForAll7Languages_AndPanelsDisplayThem()
+        {
+            foreach (GameLanguage lang in System.Enum.GetValues(typeof(GameLanguage)))
+            {
+                var tex = LanguageFlagIcons.GetFlagTexture(lang);
+                Assert.IsNotNull(tex, "Textura da bandeira ausente para " + lang);
+                Assert.AreEqual(LanguageFlagIcons.TextureWidth, tex.width);
+                Assert.AreEqual(LanguageFlagIcons.TextureHeight, tex.height);
+
+                var sprite = LanguageFlagIcons.GetFlagSprite(lang);
+                Assert.IsNotNull(sprite, "Sprite da bandeira ausente para " + lang);
+            }
+
+            var go = new GameObject("LanguageFlagsUiTestHost");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+
+                var startup = go.AddComponent<StartupLanguageSelectionPanel>();
+                startup.Initialize(ui);
+                foreach (GameLanguage lang in System.Enum.GetValues(typeof(GameLanguage)))
+                {
+                    var flagEl = startup.ModalCard.Q("LangFlag_" + lang);
+                    Assert.IsNotNull(flagEl, "Bandeira ausente na tela inicial para " + lang);
+                    Assert.IsNotNull(flagEl.style.backgroundImage.value.texture, "Textura da bandeira vazia na tela inicial para " + lang);
+                }
+
+                var settings = go.AddComponent<SettingsModalPanel>();
+                settings.Initialize(ui);
+                settings.Open(returnToMainMenu: false, initialTabIndex: 2);
+                foreach (GameLanguage lang in System.Enum.GetValues(typeof(GameLanguage)))
+                {
+                    var btn = ui.Root.Q<UnityEngine.UIElements.Button>("settings_lang_btn_" + lang);
+                    Assert.IsNotNull(btn, "Botão de idioma ausente nas Configurações para " + lang);
+                    var flagEl = btn.Q("LangFlag_" + lang);
+                    Assert.IsNotNull(flagEl, "Bandeira ausente nas Configurações para " + lang);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
         }
 
         [Test]

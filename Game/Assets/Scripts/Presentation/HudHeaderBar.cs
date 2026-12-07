@@ -855,13 +855,63 @@ namespace PlanetDiscover.Presentation
             {
                 GameLanguage lang = langs[i];
                 Transform targetRow = i < 4 ? row1.transform : row2.transform;
-                var btn = CreateHeaderButton(targetRow, GameSettingsManager.GetLanguageButtonLabel(lang), new Color(0.14f, 0.24f, 0.40f), () =>
+                var btn = CreateLanguageHeaderButton(targetRow, lang, new Color(0.14f, 0.24f, 0.40f), () =>
                 {
                     GameSettingsManager.SetLanguage(lang);
                     RefreshOptionsLabels();
                 });
                 _optLangBgs[i] = btn.GetComponent<Image>();
             }
+        }
+
+        private Button CreateLanguageHeaderButton(Transform parent, GameLanguage lang, Color bg, Action onClick)
+        {
+            string label = GameSettingsManager.GetLanguageButtonLabel(lang);
+            var go = new GameObject("Btn_Lang_" + lang, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<Image>().color = bg;
+            var btn = go.GetComponent<Button>();
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            var content = new GameObject("Content", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            content.transform.SetParent(go.transform, false);
+            var crt = (RectTransform)content.transform;
+            crt.anchorMin = Vector2.zero;
+            crt.anchorMax = Vector2.one;
+            crt.offsetMin = new Vector2(6f, 2f);
+            crt.offsetMax = new Vector2(-6f, -2f);
+            var hl = content.GetComponent<HorizontalLayoutGroup>();
+            hl.childAlignment = TextAnchor.MiddleCenter;
+            hl.spacing = 6f;
+            hl.childForceExpandWidth = false;
+            hl.childForceExpandHeight = false;
+            hl.childControlWidth = true;
+            hl.childControlHeight = true;
+
+            var flagGo = new GameObject("LangFlag_" + lang, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            flagGo.transform.SetParent(content.transform, false);
+            var fle = flagGo.GetComponent<LayoutElement>();
+            fle.preferredWidth = 22f;
+            fle.preferredHeight = 15f;
+            fle.flexibleWidth = 0f;
+            var flagImg = flagGo.GetComponent<Image>();
+            flagImg.sprite = PlanetDiscover.Presentation.UI.LanguageFlagIcons.GetFlagSprite(lang);
+            flagImg.preserveAspect = true;
+            flagImg.color = Color.white;
+            flagImg.raycastTarget = false;
+
+            var txtGo = new GameObject("Txt", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+            txtGo.transform.SetParent(content.transform, false);
+            var txt = txtGo.GetComponent<Text>();
+            txt.font = _font;
+            txt.text = label;
+            txt.fontSize = 13;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = TextAnchor.MiddleLeft;
+            txt.color = Color.white;
+            txt.raycastTarget = false;
+
+            return btn;
         }
 
         private void RefreshOptionsLabels()
