@@ -445,12 +445,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if ((new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude < reach + 4.5f)
                 {
                     bool wasPeace = Slime.Phase != GuardianPhase.Combate;
+                    if (!wasPeace && GlobCombat != null) { if (StrikeGlob(reach, HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef))) hit = true; goto glob_done; }
                     Slime.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef));
                     if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.slime_angry"), 2.5f); _slimeAtkCd = 2f; }
                     if (Slime.IsResolved) OnSlimeResolved();
                     hit = true;
                 }
             }
+            glob_done:
             if (hit)
             {
                 _audio.Play(_audio.DeepImpact, _atkHeavy ? 1f : 0.7f, _atkHeavy ? 0.75f : 0.9f);
@@ -587,6 +589,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             Slime.Tick(dt);
             if (World.CosmicSlime == null || Slime.IsResolved) return;
+            if (Slime.Phase == GuardianPhase.Combate) { TickGlobKing(dt); SyncGlobProjectiles(); return; } // Rei Glob (GUARDIANS_DESIGN §3)
             float pulse = Slime.InStableWindow ? 0.92f : 1.08f;
             World.CosmicSlime.localScale = Vector3.Lerp(World.CosmicSlime.localScale, new Vector3(10f, 8f, 8f) * pulse, 1f - Mathf.Exp(-10f * dt));
             for (int i = 0; i < World.SlimeChamberCrystals.Count; i++)
@@ -622,6 +625,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (!Slime.CommitTo(Progress)) return;
             if (_slimeWaveFx != null) _slimeWaveFx.SetActive(false);
+            EndGlobCombat();
             _hud.SetProgress(-1f, null);
             System.Action finish = () => { _hud.Banner(Ui("vaelmora.ui.key3"), 3f); _returnT = 4f; _hud.Toast(Ui("vaelmora.ui.bubble_return"), 4f); RefreshWorldFromProgress(); };
             if (Slime.Outcome == GuardianOutcome.ConvencidoEmPaz)

@@ -234,25 +234,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (World.GiantTree != null && !Tree.IsResolved && Vector3.Distance(Flat(feet), Flat(World.GiantTree.position)) < 9f)
             {
                 bool wasPeace = Tree.Phase != GuardianPhase.Combate;
-                Tree.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.TreeLevel, VaelMoraCombatRules.TreeDef));
-                if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.tree_angry"), 2.5f); _treeAtkCd = 2f; }
+                Tree.ApplyDamageToBody(TreeTrunkDamage(HeroHitOn(VaelMoraCombatRules.TreeLevel, VaelMoraCombatRules.TreeDef)));
+                if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.tree_angry"), 2.5f); PlayBossVideo(BossVideoHook.TreeIntro, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang), () => { if (TreeFight == null) BeginTreeFight(feet); }, null); } // ataque direto: mesma intro
                 hitAny = true;
                 if (Tree.IsResolved) OnTreeResolved();
             }
-            // Cabeças da Serpente (só quando abaixadas)
+            if (StrikeTreeBoss(feet, reach)) hitAny = true;
+            // Serpente Cósmica: HP compartilhado nas 3 cabeças (escamas ×0,4; cabeça do meio abaixada ×1/×2)
             if (World.SerpentRoot != null && !SerpentFight.IsResolved)
             {
                 var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
-                for (int i = 0; i < 3 && rig != null; i++)
-                {
-                    var hp = rig.Heads[i].position;
-                    if (Vector3.Distance(hp, feet + Vector3.up * 1f) > reach + 4.5f) continue;
-                    if (SerpentFight.Phase == GuardianPhase.Adormecido) { SerpentFight.BeginFight(false); _hud.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f); }
-                    SerpentFight.DamageHead((SerpentHead)i, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef));
-                    hitAny = true;
-                    if (SerpentFight.Heads[i].Down) rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Down, HeadGround(i, feet));
-                    if (SerpentFight.IsResolved) OnSerpentResolved();
-                }
+                bool near = false;
+                for (int i = 0; i < 3 && rig != null; i++) if (Vector3.Distance(rig.Heads[i].position, feet + Vector3.up) <= reach + 4.5f) near = true;
+                if (near && SerpentFight.Phase == GuardianPhase.Adormecido) { SerpentFight.BeginFight(false); _hud.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f); }
+                if (SerpentFight.Phase == GuardianPhase.Combate && SerpentCombat == null) BeginSerpentCombat(feet);
+                if (StrikeSerpentCombat(feet, reach, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef))) hitAny = true;
             }
             ResolveArenaStrike(feet, heavy, reach, ref hitAny);
             if (hitAny) _audio.Play(_audio.Impact, heavy ? 0.9f : 0.6f, heavy ? 0.8f : 1f);
@@ -281,9 +277,6 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ================================================================ Gigante Árvore
-        private float _treeAtkCd = 3f, _treeSlamT = -1f;
-        private Vector3 _treeSlamPos;
-        private GameObject _treeSlamFx;
 
         private void InteractTree()
         {
@@ -292,12 +285,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 bool neg = Tree.Approach(Progress.HasCristalDaGeneseViva);
                 if (neg)
-                    PlayScene(VaelMoraDialogueCatalog.Cena3GiganteArvore, false, () => { Tree.AcceptPeaceQuest(); _hud.Toast(Ui("vaelmora.ui.tree_quest"), 4f); });
+                    OpenTreeChoice(); // [Negociar] / [Atacar] ("O rei de ANU nunca se curva")
                 else
                 {
                     var first = VaelMoraDialogueCatalog.Cena3GiganteArvore.Lines[0];
                     PlayLines(new List<VaelMoraLine> { new VaelMoraLine { Key = first.Key + ".hostil", Speaker = first.Speaker, DirectionPt = first.DirectionPt, TextPt = "Mais botas de ferro… mais fogo…", TextEn = "More iron boots… more fire…", Seconds = 3f } },
-                        () => { _hud.Banner(Ui("vaelmora.ui.tree_no_crystal"), 3f); _treeAtkCd = 2f; });
+                        () => { _hud.Banner(Ui("vaelmora.ui.tree_no_crystal"), 3f); });
                 }
                 return;
             }
@@ -329,34 +322,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Tree.Outcome == GuardianOutcome.VencidoEmCombate && World.GiantTree != null)
                 World.GiantTree.rotation = Quaternion.Euler(0f, World.GiantTree.eulerAngles.y, 12f); // colosso tomba de lado
             _hud.Banner(Ui("vaelmora.ui.key1"), 3f);
-            if (_treeSlamFx != null) _treeSlamFx.SetActive(false);
+            EndTreeFight();
             RefreshWorldFromProgress();
         }
 
         private void TickGuardiansSurface(float dt, Vector3 feet)
         {
-            // Árvore: golpe de raiz telegrafado (círculo no chão)
-            if (Tree.Phase == GuardianPhase.Combate && World.GiantTree != null && Vector3.Distance(Flat(feet), Flat(World.GiantTree.position)) < 45f)
-            {
-                _treeAtkCd -= dt;
-                if (_treeSlamT < 0f && _treeAtkCd <= 0f)
-                {
-                    _treeSlamT = 1.2f; _treeSlamPos = feet;
-                    if (_treeSlamFx == null) _treeSlamFx = VaelMoraVisuals.Prim(PrimitiveType.Cylinder, "FX_TreeRootSlam_Telegraph", World.SurfaceRoot, Vector3.zero, new Vector3(7f, 0.03f, 7f), VaelMoraVisuals.Fresnel("telegraph", new Color(1f, 0.25f, 0.2f), 0.6f), false);
-                    _treeSlamFx.SetActive(true); _treeSlamFx.transform.position = feet + Vector3.up * 0.06f;
-                }
-                if (_treeSlamT >= 0f)
-                {
-                    _treeSlamT -= dt;
-                    if (_treeSlamT < 0f)
-                    {
-                        if (Vector3.Distance(Flat(feet), Flat(_treeSlamPos)) < 3.5f) DamageHero(Hazard(300f), _treeSlamPos);
-                        _treeSlamFx.SetActive(false); _treeAtkCd = 3.2f; _audio.Play(_audio.DeepImpact, 0.8f);
-                    }
-                }
-                _hud.SetProgress(Tree.Hp / (float)Tree.MaxHp, LocalizationCatalog.T("Gigante Árvore", "Giant Tree", Lang));
-            }
-            TickSerpentFight(dt, feet);
+            TickTreeBoss(dt, feet); // Árvore Ancestral: AncestralTreeFight (GUARDIANS_DESIGN §1)
+            TickCosmicSerpent(dt, feet); // combate novo (GUARDIANS_DESIGN §2); TickSerpentFight antigo fica sem uso
         }
 
         // ================================================================ Serpente: Tribunal + luta

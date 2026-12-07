@@ -265,6 +265,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Mode != VmMode.Dialogue && Mode != VmMode.Tribunal && Mode != VmMode.Dead && Keyboard.current != null && GameInputBindings.KeyWasPressed(Keyboard.current, TacticalPauseKey))
                 ToggleTacticalPause();
             float dt = TacticalPaused ? 0f : rawDt;
+            if (BossVideoBlocking) return; // vídeo de boss em tela cheia: jogo congelado até o crossfade
 
             switch (Mode)
             {
@@ -305,9 +306,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool sprint = GameInputBindings.IsHeld(GameInputAction.SprintDodge) && wish.sqrMagnitude > 0.01f;
             _dodgeCd -= dt; _dodgeT -= dt; _invulnT -= dt;
-            if (GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f)
+            if (GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f && !SerpentDodgeLocked)
             {
-                _dodgeT = 0.3f; _dodgeCd = 0.8f; _invulnT = 0.35f; _heroAnim?.TriggerDodge();
+                NotifySerpentDodge();
+                _dodgeT = 0.3f; _dodgeCd = 0.8f * SerpentDodgeCooldownScale; _invulnT = 0.35f; _heroAnim?.TriggerDodge();
                 if (Mode == VmMode.Arena) NotifyVaelDash(_hero.position, wish);
             }
             float speed = (_dodgeT > 0f ? 14f : (sprint ? SprintSpeed : WalkSpeed)) * (Mode == VmMode.Arena ? VaelMoveScale : 1f);
