@@ -171,6 +171,8 @@ namespace PlanetDiscover.Presentation.UI
             return null;
         }
 
+        private static GameLanguage UiLang => GameSettingsManager.CurrentLanguage;
+
         public void Open(CharacterModalTab tab = CharacterModalTab.Attributes)
         {
             _activeTab = tab;
@@ -228,10 +230,16 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (IsSkillLevelUpModalOpen)
             {
-                if (DesktopInputRouter.WasCloseModalPressed()
-                    || (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)))
+                if (DesktopInputRouter.WasCloseModalPressed())
                 {
-                    CloseSkillLevelUpModal();
+                    CancelPendingSkillUpgrade();
+                }
+                else if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                {
+                    if (_skillUpgradeConsumed)
+                        CloseSkillLevelUpModal();
+                    else
+                        ConfirmPendingSkillUpgrade();
                 }
                 return;
             }
@@ -1053,8 +1061,8 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // 2. ABA DE HABILIDADES — ÁRVORE CÓSMICA DE EVOLUÇÃO (DUAL-TREE CONSTELLATION AAA)
         // =========================================================================
-        public const float SkillTreeNodeSize = 104f;
-        public const float SkillTreeCapstoneSize = 118f;
+        public const float SkillTreeNodeSize = 148f;
+        public const float SkillTreeCapstoneSize = 164f;
         private float _savedSkillTreeScrollY;
 
         private void BuildSkillTreeView(VisualElement root)
@@ -1104,9 +1112,10 @@ namespace PlanetDiscover.Presentation.UI
             treeScroll.style.flexShrink = 1;
             treeScroll.style.minHeight = 0;
             treeScroll.style.marginBottom = CosmicTheme.Space8;
+            treeScroll.style.minHeight = 340;
             treeScroll.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
-            treeScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            treeScroll.mouseWheelScrollSize = 56f;
+            treeScroll.horizontalScrollerVisibility = ScrollerVisibility.Auto;
+            treeScroll.mouseWheelScrollSize = 72f;
             treeScroll.contentContainer.style.flexDirection = FlexDirection.Column;
             treeScroll.contentContainer.style.flexGrow = 0;
             treeScroll.contentContainer.style.flexShrink = 0;
@@ -1133,7 +1142,7 @@ namespace PlanetDiscover.Presentation.UI
             treeCanvasFrame.style.paddingLeft = treeCanvasFrame.style.paddingRight = CosmicTheme.Space12;
             treeCanvasFrame.style.paddingTop = CosmicTheme.Space12;
             treeCanvasFrame.style.paddingBottom = CosmicTheme.Space16;
-            treeCanvasFrame.style.overflow = Overflow.Hidden;
+            treeCanvasFrame.style.overflow = Overflow.Visible;
 
             // Camada de fundo: nebulosa índigo/ciano + campo de estrelas + meridiano central brilhante
             var starfieldBg = new VisualElement { name = "skill_tree_starfield_bg", pickingMode = PickingMode.Ignore };
@@ -1223,14 +1232,14 @@ namespace PlanetDiscover.Presentation.UI
             bHeader.Add(underline);
             pane.Add(bHeader);
 
-            // Grade lógica de constelação com desenhos GRANDES e nítidos (104px / 118px Suprema) + rolagem suave até o fim
+            // Grade lógica de constelação com quadrados grandes (148px / 164px Suprema) + rolagem até o fim
             const float NodeSize = SkillTreeNodeSize;
             const float CapstoneSize = SkillTreeCapstoneSize;
-            const float ColStep = 178f;
-            const float RowStep = 156f;
-            const float PadX = 38f;
-            const float PadTop = 18f;
-            const float PadBottom = 68f;
+            const float ColStep = 236f;
+            const float RowStep = 228f;
+            const float PadX = 48f;
+            const float PadTop = 24f;
+            const float PadBottom = 96f;
 
             int cols = Mathf.Max(3, branch.Columns);
             int rows = Mathf.Max(1, branch.Rows);
@@ -1345,7 +1354,7 @@ namespace PlanetDiscover.Presentation.UI
             var shape = SkillTreeSystem.GetNodeVisualShape(node);
             bool isSelected = string.Equals(_selectedSkillId, node.SkillId, StringComparison.OrdinalIgnoreCase);
 
-            float containerW = 148f;
+            float containerW = Mathf.Max(size + 16f, 200f);
             var wrapper = new VisualElement { name = $"skill_node_{node.SkillId}" };
             wrapper.style.position = Position.Absolute;
             wrapper.style.left = center.x - containerW * 0.5f;
@@ -1390,24 +1399,25 @@ namespace PlanetDiscover.Presentation.UI
                     break;
             }
 
-            // Fundo + miniatura real 256x256 recortada conforme a forma
+            // Arte preenchendo o quadrado de ponta a ponta (sem disco circular atrás)
             var iconClip = new VisualElement { pickingMode = PickingMode.Ignore };
-            float inset = shape == SkillNodeVisualShape.DiamondCapstone ? 6f : 4f;
+            float inset = shape == SkillNodeVisualShape.DiamondCapstone ? 3f : 2f;
             iconClip.style.position = Position.Absolute;
             iconClip.style.left = inset;
             iconClip.style.top = inset;
             iconClip.style.right = inset;
             iconClip.style.bottom = inset;
             iconClip.style.overflow = Overflow.Hidden;
-            SetBorderRadius(iconClip.style, shape == SkillNodeVisualShape.CirclePassive ? size * 0.5f : 7f);
+            SetBorderRadius(iconClip.style, shape == SkillNodeVisualShape.DiamondCapstone ? 10f : 8f);
             iconClip.style.backgroundColor = new Color(0.03f, 0.05f, 0.11f, 0.96f);
 
             Texture2D skillTex = ResolveSkillIconTexture(node);
             if (skillTex != null)
             {
                 iconClip.style.backgroundImage = new StyleBackground(skillTex);
+                iconClip.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 iconClip.style.unityBackgroundImageTintColor = state == SkillNodeUnlockState.Locked
-                    ? new Color(0.44f, 0.48f, 0.58f, 0.72f)
+                    ? new Color(0.70f, 0.74f, 0.82f, 0.92f)
                     : Color.white;
             }
             nodeBox.Add(iconClip);
@@ -1423,15 +1433,15 @@ namespace PlanetDiscover.Presentation.UI
             };
             nodeBox.Add(frameOverlay);
 
-            // Cadeado vetorial procedural (Painter2D, sem emoji) no canto superior direito quando bloqueado
+            // Cadeado pequeno no canto, sem cobrir a arte
             if (state == SkillNodeUnlockState.Locked)
             {
                 var lockGlyph = new VisualElement { name = $"skill_node_lock_{node.SkillId}", pickingMode = PickingMode.Ignore };
                 lockGlyph.style.position = Position.Absolute;
-                lockGlyph.style.right = -2;
-                lockGlyph.style.top = -2;
-                lockGlyph.style.width = 20;
-                lockGlyph.style.height = 20;
+                lockGlyph.style.right = 3;
+                lockGlyph.style.top = 3;
+                lockGlyph.style.width = 16;
+                lockGlyph.style.height = 16;
                 lockGlyph.generateVisualContent += ctx => DrawVectorLockIcon(ctx, lockGlyph.contentRect);
                 nodeBox.Add(lockGlyph);
             }
@@ -1439,10 +1449,10 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var readyDot = new Label("+") { pickingMode = PickingMode.Ignore };
                 readyDot.style.position = Position.Absolute;
-                readyDot.style.right = -3;
-                readyDot.style.top = -3;
-                readyDot.style.width = 20;
-                readyDot.style.height = 20;
+                readyDot.style.right = 3;
+                readyDot.style.top = 3;
+                readyDot.style.width = 18;
+                readyDot.style.height = 18;
                 readyDot.style.fontSize = 13;
                 readyDot.style.unityFontStyleAndWeight = FontStyle.Bold;
                 readyDot.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -1452,15 +1462,14 @@ namespace PlanetDiscover.Presentation.UI
                 nodeBox.Add(readyDot);
             }
 
-            // Selo de nível no canto inferior direito (ex: 1/5, 5/5)
-            var rankPill = new Label($"{curRank}/{node.MaxRank}") { pickingMode = PickingMode.Ignore };
-            rankPill.style.position = Position.Absolute;
-            rankPill.style.right = -5;
-            rankPill.style.bottom = -4;
-            rankPill.style.paddingLeft = rankPill.style.paddingRight = 6;
-            rankPill.style.paddingTop = rankPill.style.paddingBottom = 2;
+            // Selo de nível logo abaixo do quadrado (não sobrepõe a arte)
+            var rankPill = new Label($"{curRank}/{node.MaxRank}") { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_{node.SkillId}" };
+            rankPill.style.marginTop = 3;
+            rankPill.style.paddingLeft = rankPill.style.paddingRight = 7;
+            rankPill.style.paddingTop = rankPill.style.paddingBottom = 1;
             rankPill.style.fontSize = 11;
             rankPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            rankPill.style.unityTextAlign = TextAnchor.MiddleCenter;
             rankPill.style.backgroundColor = new Color(0.02f, 0.05f, 0.12f, 0.96f);
             rankPill.style.color = state == SkillNodeUnlockState.Maxed
                 ? CosmicTheme.Gold
@@ -1470,7 +1479,6 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(rankPill.style, 1f);
             SetBorderColor(rankPill.style, borderColor);
             SetBorderRadius(rankPill.style, 4f);
-            nodeBox.Add(rankPill);
 
             // Eventos: Hover, Clique esquerdo (seleciona / duplo clique evolui), Clique direito (evolui direto)
             nodeBox.RegisterCallback<PointerEnterEvent>(_ => { hovered = true; frameOverlay.MarkDirtyRepaint(); });
@@ -1501,10 +1509,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
             });
 
-            // Legenda nítida sob o nó ampliado
-            var shortLbl = new Label(FormatShortSkillTreeLabel(node.TitlePt)) { pickingMode = PickingMode.Ignore };
-            shortLbl.style.fontSize = 11.5f;
-            shortLbl.style.marginTop = 6;
+            // Legenda nítida sob o selo de nível (título limpo, sem tag crua)
+            var shortLbl = new Label(FormatShortSkillTreeLabel(SkillTreeSystem.GetLocalizedSkillTitle(node, UiLang))) { pickingMode = PickingMode.Ignore };
+            shortLbl.userData = PreLocalizedText.Marker;
+            shortLbl.style.fontSize = 12;
+            shortLbl.style.marginTop = 2;
             shortLbl.style.maxWidth = containerW;
             shortLbl.style.whiteSpace = WhiteSpace.Normal;
             shortLbl.style.unityTextAlign = TextAnchor.UpperCenter;
@@ -1516,13 +1525,19 @@ namespace PlanetDiscover.Presentation.UI
                     : CosmicTheme.TextTitle);
 
             wrapper.Add(nodeBox);
+            wrapper.Add(rankPill);
             wrapper.Add(shortLbl);
             return wrapper;
         }
 
         private VisualElement _skillLevelUpBackdrop;
+        private SkillTreeNodeDefinition _pendingSkillUpgradeNode;
+        private int _pendingSkillUpgradeOldRank;
+        private bool _skillUpgradeConfirmBusy;
+        private bool _skillUpgradeConsumed;
 
         public bool IsSkillLevelUpModalOpen => _skillLevelUpBackdrop != null && _skillLevelUpBackdrop.parent != null;
+        public bool IsSkillUpgradeAwaitingConfirmation => IsSkillLevelUpModalOpen && !_skillUpgradeConsumed;
 
         public void CloseSkillLevelUpModal()
         {
@@ -1531,42 +1546,63 @@ namespace PlanetDiscover.Presentation.UI
                 _skillLevelUpBackdrop.RemoveFromHierarchy();
                 _skillLevelUpBackdrop = null;
             }
+            _pendingSkillUpgradeNode = null;
+            _pendingSkillUpgradeOldRank = 0;
+            _skillUpgradeConfirmBusy = false;
+            _skillUpgradeConsumed = false;
         }
 
-        private void TryUpgradeSkillFromTree(SkillTreeNodeDefinition node)
+        public void CancelPendingSkillUpgrade()
         {
-            if (node == null) return;
-            int oldRank = SkillTreeSystem.GetRank(_unit, node.SkillId);
-            if (SkillTreeSystem.TryUnlockOrUpgrade(_unit, node.SkillId, out string reason))
-            {
-                int newRank = SkillTreeSystem.GetRank(_unit, node.SkillId);
-                TriggerPedestalEnergyPulse(EquipmentSlot.Weapon);
-                RefreshActiveTabContent();
-                ShowSkillLevelUpModal(node, oldRank, newRank);
-            }
-            else
-            {
-                _feedback?.ShowToast(reason, CombatFeedbackStyle.NormalDamage, 1.5f);
-                RefreshActiveTabContent();
-            }
+            if (_skillUpgradeConsumed) return;
+            CloseSkillLevelUpModal();
         }
 
         /// <summary>
-        /// Modal limpo e elegante de alerta ao evoluir uma habilidade na Árvore:
-        /// título "Skill X Lvl Up!", imagem grande da skill centralizada e resumo claro do que melhorou,
-        /// seguindo fielmente a identidade visual vidro-escuro + ciano/ouro do software.
+        /// Abre o modal de confirmação (sim/não) antes de gastar JP. Não altera rank nem pontos.
+        /// Clique em APRENDER/EVOLUIR, duplo clique ou clique direito caem aqui.
+        /// </summary>
+        private void TryUpgradeSkillFromTree(SkillTreeNodeDefinition node)
+        {
+            if (node == null || _unit == null || _skillUpgradeConfirmBusy) return;
+            if (!SkillTreeSystem.CanUnlockOrUpgrade(_unit, node.SkillId, UiLang, out string reason))
+            {
+                _feedback?.ShowToast(reason, CombatFeedbackStyle.NormalDamage, 1.5f);
+                RefreshActiveTabContent();
+                return;
+            }
+
+            ShowSkillUpgradeConfirmModal(node);
+        }
+
+        public void ShowSkillUpgradeConfirmModal(SkillTreeNodeDefinition node)
+        {
+            if (node == null || _unit == null) return;
+            int oldRank = SkillTreeSystem.GetRank(_unit, node.SkillId);
+            int newRank = Mathf.Min(node.MaxRank, oldRank + 1);
+            if (oldRank >= node.MaxRank) return;
+            ShowSkillLevelUpModal(node, oldRank, newRank);
+        }
+
+        /// <summary>
+        /// Modal de confirmação antes do gasto de JP: título "Aprender X?" / "Evoluir X para o Nível N?",
+        /// custo, melhorias atuais→próximo, botões CONFIRMAR e CANCELAR. Nada é gasto até confirmar.
         /// </summary>
         public void ShowSkillLevelUpModal(SkillTreeNodeDefinition node, int oldRank, int newRank)
         {
             if (node == null || _overlay == null) return;
             CloseSkillLevelUpModal();
 
-            var summary = SkillTreeSystem.BuildUpgradeSummary(_unit, node, oldRank, newRank);
+            _pendingSkillUpgradeNode = node;
+            _pendingSkillUpgradeOldRank = Math.Max(0, oldRank);
+            _skillUpgradeConsumed = false;
+            _skillUpgradeConfirmBusy = false;
+
+            var lang = UiLang;
+            var summary = SkillTreeSystem.BuildUpgradeSummary(_unit, node, oldRank, newRank, lang);
             bool isMaxed = summary.NewRank >= summary.MaxRank;
             Color primaryAccent = isMaxed || node.IsCapstone ? CosmicTheme.Gold : CosmicTheme.Cyan;
-            var shape = SkillTreeSystem.GetNodeVisualShape(node);
 
-            // Backdrop suave escuro (clicar fora também fecha)
             var backdrop = new VisualElement { name = "skill_level_up_alert_backdrop" };
             backdrop.pickingMode = PickingMode.Position;
             backdrop.style.position = Position.Absolute;
@@ -1579,11 +1615,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (evt.target == backdrop)
                 {
                     evt.StopPropagation();
-                    CloseSkillLevelUpModal();
+                    CancelPendingSkillUpgrade();
                 }
             });
 
-            // Janela principal limpa (identidade visual cósmica vidro-escuro + borda sutil + folga p/ textos maiores)
             var card = new VisualElement { name = "skill_level_up_alert_modal" };
             card.pickingMode = PickingMode.Position;
             card.style.flexDirection = FlexDirection.Column;
@@ -1601,15 +1636,17 @@ namespace PlanetDiscover.Presentation.UI
             card.style.borderTopColor = primaryAccent;
             SetBorderRadius(card.style, 12f);
 
-            // Efeito de luz ambiental bem suave atrás do modal
             PDDesignSystem.AttachSoftModalBacklight(
                 backdrop,
                 card,
                 primaryAccent,
                 new Color(0.56f, 0.38f, 0.96f, 1f));
 
-            // 1) Kicker discreto
-            var kicker = new Label("✦  EVOLUÇÃO DE HABILIDADE  ✦");
+            var kicker = new Label("✦  " + LocalizationCatalog.Get("skills.confirm.kicker", lang) + "  ✦")
+            {
+                name = "skill_level_up_kicker",
+                userData = PreLocalizedText.Marker
+            };
             kicker.style.fontSize = 10;
             kicker.style.letterSpacing = 2.2f;
             kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -1617,8 +1654,30 @@ namespace PlanetDiscover.Presentation.UI
             kicker.style.marginBottom = 4;
             card.Add(kicker);
 
-            // 2) Título principal: "Skill <Nome> Lvl Up!"
-            var headline = new Label(summary.Headline) { name = "skill_level_up_headline" };
+            if (summary.IsSpeciesSkill && !string.IsNullOrEmpty(summary.SpeciesChipLabel))
+            {
+                var speciesChip = new Label(summary.SpeciesChipLabel)
+                {
+                    name = "skill_level_up_species_chip",
+                    userData = PreLocalizedText.Marker
+                };
+                speciesChip.style.fontSize = 10;
+                speciesChip.style.unityFontStyleAndWeight = FontStyle.Bold;
+                speciesChip.style.letterSpacing = 1.1f;
+                speciesChip.style.color = CosmicTheme.Gold;
+                speciesChip.style.backgroundColor = new Color(0.08f, 0.07f, 0.03f, 0.94f);
+                speciesChip.style.paddingLeft = 10;
+                speciesChip.style.paddingRight = 10;
+                speciesChip.style.paddingTop = 2;
+                speciesChip.style.paddingBottom = 2;
+                speciesChip.style.marginBottom = 8;
+                SetBorderWidth(speciesChip.style, 1f);
+                SetBorderColor(speciesChip.style, new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.85f));
+                SetBorderRadius(speciesChip.style, 8f);
+                card.Add(speciesChip);
+            }
+
+            var headline = new Label(summary.Headline) { name = "skill_level_up_headline", userData = PreLocalizedText.Marker };
             headline.style.fontSize = 21;
             headline.style.unityFontStyleAndWeight = FontStyle.Bold;
             headline.style.color = new Color(1.00f, 0.93f, 0.66f, 1f);
@@ -1633,78 +1692,86 @@ namespace PlanetDiscover.Presentation.UI
             };
             card.Add(headline);
 
-            // 3) Pílula de transição de nível ("Nível 1 → Nível 2 / 5")
-            var levelPill = new Label(summary.LevelTransitionText) { name = "skill_level_up_transition" };
+            var levelPill = new Label(summary.LevelTransitionText) { name = "skill_level_up_transition", userData = PreLocalizedText.Marker };
             levelPill.style.fontSize = 11.5f;
             levelPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             levelPill.style.color = isMaxed ? CosmicTheme.Gold : CosmicTheme.TextTitle;
             levelPill.style.paddingLeft = 14; levelPill.style.paddingRight = 14;
             levelPill.style.paddingTop = 4; levelPill.style.paddingBottom = 4;
-            levelPill.style.marginBottom = 16;
+            levelPill.style.marginBottom = 8;
             levelPill.style.backgroundColor = new Color(0.055f, 0.095f, 0.195f, 0.92f);
             SetBorderWidth(levelPill.style, 1f);
             SetBorderColor(levelPill.style, new Color(primaryAccent.r, primaryAccent.g, primaryAccent.b, 0.55f));
             SetBorderRadius(levelPill.style, 12f);
             card.Add(levelPill);
 
-            // 4) IMAGEM GRANDE DA HABILIDADE NO CENTRO DO MODAL (144x144 dentro de palco 168x168 com halo suave)
+            var costPill = new Label(summary.CostText) { name = "skill_level_up_jp_cost", userData = PreLocalizedText.Marker };
+            costPill.style.fontSize = 12.5f;
+            costPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            costPill.style.color = CosmicTheme.Gold;
+            costPill.style.marginBottom = 16;
+            card.Add(costPill);
+
+            // Ícone grande preenchendo o quadro (sem disco teal atrás)
             var iconStage = new VisualElement { name = "skill_level_up_icon_stage", pickingMode = PickingMode.Ignore };
-            iconStage.style.width = 168;
-            iconStage.style.height = 168;
+            iconStage.style.width = 176;
+            iconStage.style.height = 176;
             iconStage.style.position = Position.Relative;
             iconStage.style.justifyContent = Justify.Center;
             iconStage.style.alignItems = Align.Center;
             iconStage.style.marginBottom = 16;
 
-            var softAura = new VisualElement { pickingMode = PickingMode.Ignore };
-            softAura.style.position = Position.Absolute;
-            softAura.style.left = -22; softAura.style.top = -22; softAura.style.right = -22; softAura.style.bottom = -22;
-            softAura.generateVisualContent += ctx =>
-            {
-                Rect r = softAura.contentRect;
-                if (r.width < 12f) return;
-                var p = ctx.painter2D;
-                Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.5f);
-                float maxR = Mathf.Min(r.width, r.height) * 0.5f;
-                for (int i = 5; i >= 0; i--)
-                {
-                    float t = (i + 1f) / 6f;
-                    float a = (1f - t) * (1f - t) * 0.11f + 0.012f;
-                    p.fillColor = new Color(primaryAccent.r, primaryAccent.g, primaryAccent.b, a);
-                    p.BeginPath(); p.Arc(c, maxR * t, 0f, 360f); p.ClosePath(); p.Fill();
-                }
-            };
-            iconStage.Add(softAura);
-
             var iconFrame = new VisualElement { name = "skill_level_up_icon_frame", pickingMode = PickingMode.Ignore };
-            iconFrame.style.width = 148;
-            iconFrame.style.height = 148;
-            iconFrame.style.paddingTop = iconFrame.style.paddingBottom = 6;
-            iconFrame.style.paddingLeft = iconFrame.style.paddingRight = 6;
+            iconFrame.style.width = 168;
+            iconFrame.style.height = 168;
+            iconFrame.style.paddingTop = iconFrame.style.paddingBottom = 0;
+            iconFrame.style.paddingLeft = iconFrame.style.paddingRight = 0;
             iconFrame.style.backgroundColor = new Color(0.024f, 0.042f, 0.092f, 0.96f);
             iconFrame.style.overflow = Overflow.Hidden;
             SetBorderWidth(iconFrame.style, 2f);
             SetBorderColor(iconFrame.style, primaryAccent);
-            SetBorderRadius(iconFrame.style, shape == SkillNodeVisualShape.CirclePassive ? 74f : 12f);
+            SetBorderRadius(iconFrame.style, 12f);
 
             var skillIconEl = new VisualElement { name = "skill_level_up_icon_image", pickingMode = PickingMode.Ignore };
             skillIconEl.style.width = Length.Percent(100);
             skillIconEl.style.height = Length.Percent(100);
-            SetBorderRadius(skillIconEl.style, shape == SkillNodeVisualShape.CirclePassive ? 68f : 8f);
+            SetBorderRadius(skillIconEl.style, 10f);
             var skillTex = ResolveSkillIconTexture(node);
             if (skillTex != null)
             {
                 skillIconEl.style.backgroundImage = new StyleBackground(skillTex);
-                skillIconEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                skillIconEl.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
             iconFrame.Add(skillIconEl);
             iconStage.Add(iconFrame);
 
-            // Selo limpo de nível no canto inferior direito do ícone grande
-            var rankBadge = new Label($"Nv. {summary.NewRank}/{summary.MaxRank}") { pickingMode = PickingMode.Ignore };
+            var burst = new VisualElement { name = "skill_level_up_success_burst", pickingMode = PickingMode.Ignore };
+            burst.style.position = Position.Absolute;
+            burst.style.left = -10; burst.style.top = -10; burst.style.right = -10; burst.style.bottom = -10;
+            burst.style.display = DisplayStyle.None;
+            burst.generateVisualContent += ctx =>
+            {
+                Rect r = burst.contentRect;
+                if (r.width < 8f) return;
+                var painter = ctx.painter2D;
+                Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.5f);
+                float maxR = Mathf.Min(r.width, r.height) * 0.5f;
+                painter.fillColor = new Color(primaryAccent.r, primaryAccent.g, primaryAccent.b, 0.16f);
+                painter.BeginPath(); painter.Arc(c, maxR, 0f, 360f); painter.ClosePath(); painter.Fill();
+                painter.lineWidth = 2.2f;
+                painter.strokeColor = new Color(1f, 0.92f, 0.55f, 0.85f);
+                painter.BeginPath(); painter.Arc(c, maxR * 0.72f, 0f, 360f); painter.ClosePath(); painter.Stroke();
+            };
+            iconStage.Add(burst);
+
+            var rankBadge = new Label($"Nv. {summary.NewRank}/{summary.MaxRank}")
+            {
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
             rankBadge.style.position = Position.Absolute;
-            rankBadge.style.right = 4;
-            rankBadge.style.bottom = 4;
+            rankBadge.style.right = 6;
+            rankBadge.style.bottom = 6;
             rankBadge.style.paddingLeft = 8; rankBadge.style.paddingRight = 8;
             rankBadge.style.paddingTop = 2; rankBadge.style.paddingBottom = 2;
             rankBadge.style.fontSize = 11;
@@ -1718,7 +1785,6 @@ namespace PlanetDiscover.Presentation.UI
 
             card.Add(iconStage);
 
-            // 5) Bloco "O QUE MELHOROU NO UPGRADE" embaixo da imagem
             var upgradesBox = new VisualElement { name = "skill_level_up_improvements_box" };
             upgradesBox.style.width = Length.Percent(100);
             upgradesBox.style.paddingTop = 12;
@@ -1731,7 +1797,11 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(upgradesBox.style, new Color(0.28f, 0.56f, 0.84f, 0.36f));
             SetBorderRadius(upgradesBox.style, 8f);
 
-            var upgradesTitle = new Label("MELHORIAS DO UPGRADE");
+            var upgradesTitle = new Label(LocalizationCatalog.Get("skills.confirm.improvements", lang))
+            {
+                name = "skill_level_up_improvements_title",
+                userData = PreLocalizedText.Marker
+            };
             upgradesTitle.style.fontSize = 10;
             upgradesTitle.style.letterSpacing = 1.4f;
             upgradesTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -1754,7 +1824,7 @@ namespace PlanetDiscover.Presentation.UI
                 bullet.style.color = new Color(0.28f, 0.96f, 0.62f, 1f);
                 bullet.style.flexShrink = 0;
 
-                var lineLbl = new Label(line) { pickingMode = PickingMode.Ignore };
+                var lineLbl = new Label(line) { pickingMode = PickingMode.Ignore, userData = PreLocalizedText.Marker };
                 lineLbl.style.fontSize = 12;
                 lineLbl.style.unityFontStyleAndWeight = i == 0 || isSpecial ? FontStyle.Bold : FontStyle.Normal;
                 lineLbl.style.color = isSpecial
@@ -1768,40 +1838,172 @@ namespace PlanetDiscover.Presentation.UI
                 upgradesBox.Add(row);
             }
 
-            if (!string.IsNullOrWhiteSpace(node.DescriptionPt))
+            string desc = SkillTreeSystem.GetLocalizedSkillDescription(node, lang);
+            if (!string.IsNullOrWhiteSpace(desc))
             {
-                var desc = new Label(node.DescriptionPt);
-                desc.style.fontSize = 10.5f;
-                desc.style.color = CosmicTheme.TextMuted;
-                desc.style.whiteSpace = WhiteSpace.Normal;
-                desc.style.marginTop = 8;
-                desc.style.paddingTop = 7;
-                desc.style.borderTopWidth = 1;
-                desc.style.borderTopColor = new Color(0.28f, 0.48f, 0.72f, 0.24f);
-                upgradesBox.Add(desc);
+                var descLbl = new Label(desc) { userData = PreLocalizedText.Marker };
+                descLbl.style.fontSize = 10.5f;
+                descLbl.style.color = CosmicTheme.TextMuted;
+                descLbl.style.whiteSpace = WhiteSpace.Normal;
+                descLbl.style.marginTop = 8;
+                descLbl.style.paddingTop = 7;
+                descLbl.style.borderTopWidth = 1;
+                descLbl.style.borderTopColor = new Color(0.28f, 0.48f, 0.72f, 0.24f);
+                upgradesBox.Add(descLbl);
             }
 
             card.Add(upgradesBox);
 
-            // 6) Botão CONTINUAR (limpo, no padrão cósmico do software)
-            var okBtn = new Button(CloseSkillLevelUpModal) { name = "skill_level_up_continue_btn", text = "CONTINUAR" };
+            var btnRow = new VisualElement { name = "skill_level_up_btn_row" };
+            btnRow.style.flexDirection = FlexDirection.Row;
+            btnRow.style.justifyContent = Justify.Center;
+            btnRow.style.alignItems = Align.Center;
+
+            var cancelBtn = new Button(CancelPendingSkillUpgrade)
+            {
+                name = "skill_level_up_cancel_btn",
+                text = LocalizationCatalog.Get("skills.confirm.cancel", lang),
+                userData = PreLocalizedText.Marker
+            };
+            cancelBtn.style.width = 168;
+            cancelBtn.style.height = 36;
+            cancelBtn.style.marginRight = 14;
+            cancelBtn.style.fontSize = 12.5f;
+            cancelBtn.style.letterSpacing = 1.2f;
+            cancelBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            cancelBtn.style.color = CosmicTheme.TextTitle;
+            cancelBtn.style.backgroundColor = new Color(0.10f, 0.14f, 0.22f, 0.96f);
+            SetBorderWidth(cancelBtn.style, 1.5f);
+            SetBorderColor(cancelBtn.style, new Color(0.45f, 0.55f, 0.70f, 0.75f));
+            SetBorderRadius(cancelBtn.style, 7f);
+
+            var okBtn = new Button(() => ConfirmPendingSkillUpgrade())
+            {
+                name = "skill_level_up_confirm_btn",
+                text = LocalizationCatalog.Get("skills.confirm.confirm", lang),
+                userData = PreLocalizedText.Marker
+            };
+            okBtn.AddToClassList("pd-btn-primary");
             okBtn.style.width = 188;
             okBtn.style.height = 36;
             okBtn.style.fontSize = 12.5f;
             okBtn.style.letterSpacing = 1.4f;
             okBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            okBtn.style.color = CosmicTheme.TextTitle;
-            okBtn.style.backgroundColor = new Color(0.08f, 0.24f, 0.42f, 0.95f);
+            okBtn.style.color = Color.black;
+            okBtn.style.backgroundColor = new Color(0.32f, 0.94f, 0.82f, 0.98f);
             SetBorderWidth(okBtn.style, 1.5f);
             SetBorderColor(okBtn.style, primaryAccent);
             SetBorderRadius(okBtn.style, 7f);
-            card.Add(okBtn);
+
+            btnRow.Add(cancelBtn);
+            btnRow.Add(okBtn);
+            card.Add(btnRow);
             PDDesignSystem.BoostMenuTypography(card);
 
             backdrop.Add(card);
             _overlay.Add(backdrop);
             backdrop.BringToFront();
             _skillLevelUpBackdrop = backdrop;
+        }
+
+        /// <summary>
+        /// Confirma o aprendizado/evolução: gasta JP exatamente uma vez (sessão quando houver, senão fallback local).
+        /// </summary>
+        public bool ConfirmPendingSkillUpgrade()
+        {
+            if (!IsSkillLevelUpModalOpen || _skillUpgradeConsumed || _skillUpgradeConfirmBusy)
+                return false;
+            if (_pendingSkillUpgradeNode == null || _unit == null)
+                return false;
+
+            _skillUpgradeConfirmBusy = true;
+            var node = _pendingSkillUpgradeNode;
+            var lang = UiLang;
+            try
+            {
+                if (!SkillTreeSystem.CanUnlockOrUpgrade(_unit, node.SkillId, lang, out string reason))
+                {
+                    _feedback?.ShowToast(reason, CombatFeedbackStyle.NormalDamage, 1.5f);
+                    CloseSkillLevelUpModal();
+                    RefreshActiveTabContent();
+                    return false;
+                }
+
+                bool ok;
+                string msg;
+                var session = ResolveSession();
+                if (session != null && !string.IsNullOrEmpty(_unit.UnitId) && session.FindRosterUnit(_unit.UnitId) != null)
+                {
+                    var result = session.UnlockOrUpgradeUnitSkill(_unit.UnitId, node.SkillId);
+                    ok = result != null && result.Ok;
+                    msg = result != null ? result.Message : reason;
+                    if (ok)
+                    {
+                        var rosterUnit = session.FindRosterUnit(_unit.UnitId);
+                        if (rosterUnit != null && !ReferenceEquals(rosterUnit, _unit))
+                            _unit = rosterUnit;
+                    }
+                }
+                else
+                {
+                    ok = SkillTreeSystem.TryUnlockOrUpgrade(_unit, node.SkillId, lang, out msg);
+                }
+
+                if (!ok)
+                {
+                    _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 1.5f);
+                    CloseSkillLevelUpModal();
+                    RefreshActiveTabContent();
+                    return false;
+                }
+
+                _skillUpgradeConsumed = true;
+                TriggerPedestalEnergyPulse(EquipmentSlot.Weapon);
+                PlaySkillUpgradeSuccessFeedback(lang, _pendingSkillUpgradeOldRank <= 0);
+                return true;
+            }
+            finally
+            {
+                _skillUpgradeConfirmBusy = false;
+            }
+        }
+
+        private void PlaySkillUpgradeSuccessFeedback(GameLanguage lang, bool wasUnlock)
+        {
+            if (_skillLevelUpBackdrop == null) return;
+
+            var burst = _skillLevelUpBackdrop.Q("skill_level_up_success_burst");
+            if (burst != null)
+                burst.style.display = DisplayStyle.Flex;
+
+            var icon = _skillLevelUpBackdrop.Q("skill_level_up_icon_image");
+            if (icon != null)
+                icon.style.unityBackgroundImageTintColor = new Color(1.05f, 1.00f, 0.82f, 1f);
+
+            var headline = _skillLevelUpBackdrop.Q<Label>("skill_level_up_headline");
+            if (headline != null)
+            {
+                headline.text = LocalizationCatalog.Get(
+                    wasUnlock ? "skills.confirm.success_learn" : "skills.confirm.success_upgrade", lang);
+            }
+
+            var cancelBtn = _skillLevelUpBackdrop.Q<Button>("skill_level_up_cancel_btn");
+            if (cancelBtn != null)
+                cancelBtn.style.display = DisplayStyle.None;
+
+            var confirmBtn = _skillLevelUpBackdrop.Q<Button>("skill_level_up_confirm_btn");
+            if (confirmBtn != null)
+                confirmBtn.SetEnabled(false);
+
+            var capturedBackdrop = _skillLevelUpBackdrop;
+            capturedBackdrop.schedule.Execute(() =>
+            {
+                if (_skillLevelUpBackdrop == capturedBackdrop)
+                {
+                    CloseSkillLevelUpModal();
+                    RefreshActiveTabContent();
+                }
+            }).ExecuteLater(700);
         }
 
         private VisualElement BuildSkillTreeInspector(SkillTreeNodeDefinition selectedNode, List<SkillTreeNodeDefinition> visibleNodes)
@@ -1821,8 +2023,10 @@ namespace PlanetDiscover.Presentation.UI
             inspector.name = "skill_tree_inspector";
             inspector.style.flexDirection = FlexDirection.Row;
             inspector.style.alignItems = Align.Stretch;
-            inspector.style.paddingLeft = inspector.style.paddingRight = CosmicTheme.Space12;
-            inspector.style.paddingTop = inspector.style.paddingBottom = CosmicTheme.Space12;
+            inspector.style.paddingLeft = CosmicTheme.Space12;
+            inspector.style.paddingRight = 64;
+            inspector.style.paddingTop = CosmicTheme.Space12;
+            inspector.style.paddingBottom = 14;
 
             // --- Coluna Esquerda: Ícone grande + Nome + Descrição + Poder ---
             var leftCol = new VisualElement();
@@ -1834,17 +2038,21 @@ namespace PlanetDiscover.Presentation.UI
             leftCol.style.minWidth = 0;
 
             var bigIconWrap = new VisualElement();
-            bigIconWrap.style.width = 56;
-            bigIconWrap.style.height = 56;
+            bigIconWrap.style.width = 76;
+            bigIconWrap.style.height = 76;
             bigIconWrap.style.flexShrink = 0;
             bigIconWrap.style.marginRight = CosmicTheme.Space12;
             bigIconWrap.style.overflow = Overflow.Hidden;
             SetBorderWidth(bigIconWrap.style, 1.5f);
             SetBorderColor(bigIconWrap.style, accent);
-            SetBorderRadius(bigIconWrap.style, selectedNode.Kind == SkillKind.Passive ? 28f : 8f);
+            SetBorderRadius(bigIconWrap.style, 8f);
             bigIconWrap.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.96f);
             var iconTex = ResolveSkillIconTexture(selectedNode);
-            if (iconTex != null) bigIconWrap.style.backgroundImage = new StyleBackground(iconTex);
+            if (iconTex != null)
+            {
+                bigIconWrap.style.backgroundImage = new StyleBackground(iconTex);
+                bigIconWrap.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            }
 
             var textCol = new VisualElement();
             textCol.style.flexGrow = 1;
@@ -1857,7 +2065,7 @@ namespace PlanetDiscover.Presentation.UI
             nameRow.style.flexWrap = Wrap.Wrap;
             nameRow.style.marginBottom = 3;
 
-            var tName = new Label(selectedNode.TitlePt);
+            var tName = new Label(SkillTreeSystem.GetLocalizedSkillTitle(selectedNode, UiLang)) { userData = PreLocalizedText.Marker };
             tName.style.fontSize = 14.5f;
             tName.style.color = CosmicTheme.Gold;
             tName.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -1884,10 +2092,27 @@ namespace PlanetDiscover.Presentation.UI
             rankBadge.style.color = curRank >= selectedNode.MaxRank ? CosmicTheme.Gold : new Color(0.45f, 0.96f, 0.78f, 1f);
 
             nameRow.Add(tName);
+            if (SkillTreeSystem.TryGetSkillFamilyChip(
+                    LocalizationCatalog.IsPortuguese(UiLang) ? selectedNode.TitlePt : selectedNode.TitleEn,
+                    UiLang, out string speciesChip))
+            {
+                var speciesPill = new Label(speciesChip) { name = "skill_inspector_species_chip", userData = PreLocalizedText.Marker };
+                speciesPill.style.fontSize = 9;
+                speciesPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                speciesPill.style.color = CosmicTheme.Gold;
+                speciesPill.style.backgroundColor = new Color(0.08f, 0.07f, 0.03f, 0.94f);
+                speciesPill.style.paddingLeft = speciesPill.style.paddingRight = 6;
+                speciesPill.style.paddingTop = speciesPill.style.paddingBottom = 1;
+                speciesPill.style.marginRight = 6;
+                SetBorderWidth(speciesPill.style, 1f);
+                SetBorderColor(speciesPill.style, CosmicTheme.Gold);
+                SetBorderRadius(speciesPill.style, 4f);
+                nameRow.Add(speciesPill);
+            }
             nameRow.Add(kindPill);
             nameRow.Add(rankBadge);
 
-            var tDesc = new Label(selectedNode.DescriptionPt);
+            var tDesc = new Label(SkillTreeSystem.GetLocalizedSkillDescription(selectedNode, UiLang)) { userData = PreLocalizedText.Marker };
             tDesc.style.fontSize = 11.5f;
             tDesc.style.color = new Color(0.88f, 0.92f, 0.98f, 0.96f);
             tDesc.style.whiteSpace = WhiteSpace.Normal;
@@ -1945,7 +2170,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     string preId = selectedNode.PrerequisiteSkillIds[i];
                     var preNode = SkillTreeSystem.GetNode(preId);
-                    string preTitle = preNode != null ? preNode.TitlePt : preId;
+                    string preTitle = preNode != null ? SkillTreeSystem.GetLocalizedSkillTitle(preNode, UiLang) : preId;
                     int preCur = SkillTreeSystem.GetRank(_unit, preId);
                     bool preOk = preCur >= reqPreRank;
 
@@ -2012,22 +2237,21 @@ namespace PlanetDiscover.Presentation.UI
         private static string FormatShortSkillTreeLabel(string title)
         {
             if (string.IsNullOrEmpty(title)) return "";
-            string s = title
-                .Replace("[Espécie] ", "")
+            string s = SkillTreeSystem.StripTitlePrefixTags(title)
                 .Replace("[★ T1] ", "T1 · ")
                 .Replace("[★★ T2] ", "T2 · ")
                 .Replace("[★★★ T3] ", "T3 · ")
                 .Replace(" (24h)", "")
                 .Replace(" (48h)", "")
                 .Replace(" (78h)", "");
-            return s.Length > 24 ? s.Substring(0, 23) + "…" : s;
+            return s.Length > 26 ? s.Substring(0, 25) + "…" : s;
         }
 
         private string BuildSkillNodeHoverTooltip(SkillTreeNodeDefinition node, int curRank, SkillNodeUnlockState state)
         {
             string status = state == SkillNodeUnlockState.Maxed ? "Nível máximo"
                 : (state == SkillNodeUnlockState.Learned ? $"Nível {curRank}/{node.MaxRank}"
-                : (state == SkillNodeUnlockState.Available ? "Pronta para evoluir (duplo clique)"
+                : (state == SkillNodeUnlockState.Available ? "Pronta para evoluir (confirmação)"
                 : (state == SkillNodeUnlockState.NeedJp ? $"Precisa de {node.JpCostPerRank} JP"
                 : "Bloqueada — veja os requisitos abaixo")));
             return $"{node.TitlePt} · {status}\nNível exigido: {node.RequiredLevel} · {node.JpCostPerRank} JP";
@@ -2164,7 +2388,17 @@ namespace PlanetDiscover.Presentation.UI
                 p.BeginPath();
                 if (shape == SkillNodeVisualShape.CirclePassive)
                 {
-                    p.Arc(r.center, Mathf.Min(r.width, r.height) * 0.5f, 0f, 360f);
+                    // Passivas também ficam em quadrado (cantos um pouco mais arredondados), sem disco circular
+                    float c = Mathf.Max(chamfer, 12f);
+                    p.MoveTo(new Vector2(r.xMin + c, r.yMin));
+                    p.LineTo(new Vector2(r.xMax - c, r.yMin));
+                    p.LineTo(new Vector2(r.xMax, r.yMin + c));
+                    p.LineTo(new Vector2(r.xMax, r.yMax - c));
+                    p.LineTo(new Vector2(r.xMax - c, r.yMax));
+                    p.LineTo(new Vector2(r.xMin + c, r.yMax));
+                    p.LineTo(new Vector2(r.xMin, r.yMax - c));
+                    p.LineTo(new Vector2(r.xMin, r.yMin + c));
+                    p.ClosePath();
                 }
                 else
                 {

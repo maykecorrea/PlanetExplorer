@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
@@ -148,11 +149,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("skill_node_anu_corte_soberano"), "Nó raiz Corte Soberano deve estar montado.");
                 var rootBox = panel.Q("skill_node_box_anu_corte_soberano");
                 Assert.IsNotNull(rootBox);
-                Assert.GreaterOrEqual(rootBox.style.width.value.value, 100f, "Desenho da habilidade deve ser grande (>= 100px) para leitura clara.");
+                Assert.GreaterOrEqual(rootBox.style.width.value.value, 140f, "Desenho da habilidade deve ser grande (>= 140px) para leitura clara.");
                 Assert.IsNotNull(panel.Q("skill_node_anu_espiral_borboleta"), "Nó supremo Espiral da Borboleta deve estar montado.");
                 var capBox = panel.Q("skill_node_box_anu_espiral_borboleta");
                 Assert.IsNotNull(capBox);
-                Assert.GreaterOrEqual(capBox.style.width.value.value, 112f, "Nó supremo deve ser ainda maior (>= 112px).");
+                Assert.GreaterOrEqual(capBox.style.width.value.value, 160f, "Nó supremo deve ser ainda maior (>= 160px).");
                 Assert.IsNotNull(panel.Q("skill_node_lock_anu_espiral_borboleta"), "Nó supremo bloqueado deve exibir cadeado vetorial.");
                 Assert.IsNotNull(panel.Q("skill_tree_inspector"), "Inspetor inferior de evolução deve existir.");
                 var upgradeBtn = panel.Q<Button>("skill_tree_upgrade_btn");
@@ -177,11 +178,16 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void SkillUpgrade_ShowsLevelUpAlertModal_WithLargeIconAndImprovements()
+        public void SkillUpgrade_ShowsConfirmModal_WithLocalizedTitleAndFullIcon()
         {
-            var holder = new GameObject("SkillLvlUpModalTestHolder");
+            var holder = new GameObject("SkillConfirmModalTestHolder");
+            var prevLang = GameSettingsManager.CurrentLanguage;
+            var prevActive = LocalizationCatalog.ActiveLanguage;
             try
             {
+                GameSettingsManager.SetLanguage(GameLanguage.BR);
+                LocalizationCatalog.ActiveLanguage = GameLanguage.BR;
+
                 var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
                 uiMgr.EnsureInitialized();
                 var modal = holder.AddComponent<SplitCharacterModalPanel>();
@@ -191,44 +197,182 @@ namespace PlanetDiscover.Tests.EditMode
                 hero.Level = 10;
                 hero.JobPoints = 500;
                 hero.SetSkillRank("anu_corte_soberano", 1);
-                hero.SetSkillRank("anu_lamina_destino", 1);
+                hero.SetSkillRank("anu_lamina_astral", 1);
 
-                var node = SkillTreeSystem.GetNode("anu_lamina_destino");
+                var node = SkillTreeSystem.GetNode("anu_lamina_astral");
                 Assert.IsNotNull(node);
 
-                // Resumo puro: 1 -> 2 aumenta poder e libera "Quebra do Casulo" na árvore!
-                var summary = SkillTreeSystem.BuildUpgradeSummary(hero, node, oldRank: 1, newRank: 2);
-                Assert.AreEqual($"Skill {node.TitlePt} Lvl Up!", summary.Headline);
+                var summary = SkillTreeSystem.BuildUpgradeSummary(hero, node, oldRank: 1, newRank: 2, GameLanguage.BR);
+                StringAssert.Contains("Evoluir", summary.Headline);
+                StringAssert.Contains("Nível 2", summary.Headline);
+                Assert.IsFalse(summary.Headline.Contains("Lvl Up"), "Headline não deve misturar inglês (Lvl Up).");
+                Assert.IsFalse(summary.Headline.Contains("[Species]"));
+                Assert.IsFalse(summary.Headline.Contains("[Espécie]"));
                 Assert.GreaterOrEqual(summary.ImprovementLines.Count, 2);
                 Assert.IsTrue(summary.NewlyUnlockedSkillTitles.Exists(t => t.IndexOf("Casulo", System.StringComparison.OrdinalIgnoreCase) >= 0),
                     "Subir Lâmina do Destino para Nv.2 deve listar Quebra do Casulo como caminho liberado.");
 
-                // Abre modal visual de alerta "Skill X Lvl Up!"
+                var enSummary = SkillTreeSystem.BuildUpgradeSummary(hero, node, oldRank: 1, newRank: 2, GameLanguage.EN);
+                StringAssert.Contains("Evolve", enSummary.Headline);
+                Assert.IsFalse(enSummary.Headline.Contains("Evoluir"));
+                Assert.IsFalse(enSummary.ImprovementLines.Exists(l => l.IndexOf("Poder", System.StringComparison.Ordinal) >= 0),
+                    "Resumo EN não deve misturar frases em português.");
+
                 modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
-                modal.ShowSkillLevelUpModal(node, oldRank: 1, newRank: 2);
+                int jpBefore = hero.JobPoints;
+                int rankBefore = SkillTreeSystem.GetRank(hero, node.SkillId);
+                modal.ShowSkillUpgradeConfirmModal(node);
                 Assert.IsTrue(modal.IsSkillLevelUpModalOpen);
+                Assert.IsTrue(modal.IsSkillUpgradeAwaitingConfirmation);
+                Assert.AreEqual(jpBefore, hero.JobPoints, "Abrir o modal de confirmação não pode gastar JP.");
+                Assert.AreEqual(rankBefore, SkillTreeSystem.GetRank(hero, node.SkillId));
 
                 var backdrop = uiMgr.Root.Q("skill_level_up_alert_backdrop");
                 Assert.IsNotNull(backdrop);
-                Assert.IsNotNull(backdrop.Q(PDDesignSystem.SoftModalBacklightName), "Luz suave atrás do modal de Skill Lvl Up.");
+                Assert.IsNotNull(backdrop.Q(PDDesignSystem.SoftModalBacklightName), "Luz suave atrás do modal de confirmação.");
                 var headline = backdrop.Q<Label>("skill_level_up_headline");
                 Assert.IsNotNull(headline);
-                StringAssert.Contains("Lvl Up!", headline.text);
+                StringAssert.Contains("Evoluir", headline.text);
+                Assert.IsFalse(headline.text.Contains("Lvl Up"));
+                Assert.IsFalse(headline.text.Contains("[Species]"));
+                Assert.IsFalse(headline.text.Contains("[Espécie]"));
+                Assert.IsNotNull(backdrop.Q("skill_level_up_jp_cost"));
+                Assert.IsNotNull(backdrop.Q<Button>("skill_level_up_confirm_btn"));
+                Assert.IsNotNull(backdrop.Q<Button>("skill_level_up_cancel_btn"));
+                Assert.IsNull(backdrop.Q("skill_level_up_continue_btn"), "Modal de confirmação não deve ter só CONTINUAR.");
                 var iconFrame = backdrop.Q("skill_level_up_icon_frame");
                 Assert.IsNotNull(iconFrame);
-                Assert.GreaterOrEqual(iconFrame.style.width.value.value, 140f, "Imagem da skill deve aparecer grande no centro do modal.");
+                Assert.GreaterOrEqual(iconFrame.style.width.value.value, 160f, "Imagem da skill deve preencher um quadro grande no centro do modal.");
+                Assert.AreEqual(0f, iconFrame.style.paddingTop.value.value, "Ícone deve preencher o quadro, sem padding de disco.");
                 Assert.IsNotNull(backdrop.Q("skill_level_up_improvements_box"));
+                Assert.IsNull(backdrop.Q("skill_level_up_icon_stage")?.Q("skill_level_up_soft_aura"));
 
                 modal.CloseSkillLevelUpModal();
                 Assert.IsFalse(modal.IsSkillLevelUpModalOpen);
+                Assert.AreEqual(jpBefore, hero.JobPoints);
                 modal.Close();
             }
             finally
             {
+                GameSettingsManager.SetLanguage(prevLang);
+                LocalizationCatalog.ActiveLanguage = prevActive;
                 UnityEngine.Object.DestroyImmediate(holder);
                 HudSafeArea.ResetForTests();
                 GameCursorTheme.ResetUiPointerForTests();
             }
+        }
+
+        [Test]
+        public void SkillUpgradeConfirm_CancelSpendsNothing()
+        {
+            var holder = new GameObject("SkillConfirmCancelTestHolder");
+            var prevLang = GameSettingsManager.CurrentLanguage;
+            try
+            {
+                GameSettingsManager.SetLanguage(GameLanguage.BR);
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr);
+
+                var hero = PrepareUpgradeableLaminaHero(modal);
+                var node = SkillTreeSystem.GetNode("anu_lamina_astral");
+                int jpBefore = hero.JobPoints;
+                int rankBefore = SkillTreeSystem.GetRank(hero, node.SkillId);
+
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
+                modal.ShowSkillUpgradeConfirmModal(node);
+                Assert.IsTrue(modal.IsSkillUpgradeAwaitingConfirmation);
+
+                modal.CancelPendingSkillUpgrade();
+                Assert.IsFalse(modal.IsSkillLevelUpModalOpen);
+                Assert.AreEqual(jpBefore, hero.JobPoints, "Cancelar não pode gastar JP.");
+                Assert.AreEqual(rankBefore, SkillTreeSystem.GetRank(hero, node.SkillId), "Cancelar não pode alterar o nível da habilidade.");
+                modal.Close();
+            }
+            finally
+            {
+                GameSettingsManager.SetLanguage(prevLang);
+                UnityEngine.Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void SkillUpgradeConfirm_ConfirmSpendsExactlyOnce()
+        {
+            var holder = new GameObject("SkillConfirmOnceTestHolder");
+            var prevLang = GameSettingsManager.CurrentLanguage;
+            try
+            {
+                GameSettingsManager.SetLanguage(GameLanguage.BR);
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr);
+
+                var hero = PrepareUpgradeableLaminaHero(modal);
+                var node = SkillTreeSystem.GetNode("anu_lamina_astral");
+                Assert.IsNotNull(node);
+                int jpBefore = hero.JobPoints;
+                int rankBefore = SkillTreeSystem.GetRank(hero, node.SkillId);
+                int cost = node.JpCostPerRank;
+
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
+                modal.ShowSkillUpgradeConfirmModal(node);
+                Assert.AreEqual(jpBefore, hero.JobPoints);
+                Assert.AreEqual(rankBefore, SkillTreeSystem.GetRank(hero, node.SkillId));
+
+                Assert.IsTrue(modal.ConfirmPendingSkillUpgrade());
+                Assert.AreEqual(rankBefore + 1, SkillTreeSystem.GetRank(hero, node.SkillId));
+                Assert.AreEqual(jpBefore - cost, hero.JobPoints, "Confirmar deve gastar exatamente o custo de JP uma vez.");
+                Assert.IsFalse(modal.IsSkillUpgradeAwaitingConfirmation);
+
+                Assert.IsFalse(modal.ConfirmPendingSkillUpgrade(), "Reentrar no confirmar não pode gastar de novo.");
+                Assert.AreEqual(jpBefore - cost, hero.JobPoints);
+                Assert.AreEqual(rankBefore + 1, SkillTreeSystem.GetRank(hero, node.SkillId));
+                modal.Close();
+            }
+            finally
+            {
+                GameSettingsManager.SetLanguage(prevLang);
+                UnityEngine.Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void SkillUnlockConfirm_AndSpeciesTitle_UsesChipInsteadOfRawTag()
+        {
+            SkillTreeSystem.EnsureInitialized();
+            var node = SkillTreeSystem.GetNode("skill_species_prism_shard");
+            Assert.IsNotNull(node);
+
+            var summaryBr = SkillTreeSystem.BuildUpgradeSummary(null, node, oldRank: 0, newRank: 1, GameLanguage.BR);
+            StringAssert.Contains("Aprender", summaryBr.Headline);
+            Assert.IsTrue(summaryBr.IsSpeciesSkill);
+            Assert.AreEqual("Espécie", summaryBr.SpeciesChipLabel);
+            Assert.IsFalse(summaryBr.Headline.Contains("["));
+            Assert.IsFalse(summaryBr.SkillTitle.Contains("["));
+            StringAssert.Contains("Estilhaço", summaryBr.Headline);
+
+            var summaryEn = SkillTreeSystem.BuildUpgradeSummary(null, node, oldRank: 0, newRank: 1, GameLanguage.EN);
+            StringAssert.Contains("Learn", summaryEn.Headline);
+            Assert.AreEqual("Species", summaryEn.SpeciesChipLabel);
+            Assert.IsFalse(summaryEn.Headline.Contains("[Species]"));
+            StringAssert.Contains("Prismatic Shard", summaryEn.Headline);
+        }
+
+        private static CombatUnitState PrepareUpgradeableLaminaHero(SplitCharacterModalPanel modal)
+        {
+            var hero = modal.CurrentUnit;
+            hero.Level = 10;
+            hero.JobPoints = 500;
+            hero.SetSkillRank("anu_corte_soberano", 1);
+            hero.SetSkillRank("anu_lamina_astral", 1);
+            return hero;
         }
     }
 }

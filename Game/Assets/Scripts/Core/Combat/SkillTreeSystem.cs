@@ -35,11 +35,17 @@ namespace PlanetDiscover.Core.Combat
     {
         public string SkillId;
         public string SkillTitlePt;
+        public string SkillTitle;
+        public bool IsSpeciesSkill;
+        public string SpeciesChipLabel;
+        public bool IsUnlock;
+        public int JpCost;
         public int OldRank;
         public int NewRank;
         public int MaxRank;
         public string Headline;
         public string LevelTransitionText;
+        public string CostText;
         public List<string> ImprovementLines = new List<string>();
         public List<string> NewlyUnlockedSkillTitles = new List<string>();
     }
@@ -1283,7 +1289,74 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Constrói o resumo claro do que melhorou ao evoluir uma habilidade (usado no modal de alerta "Skill X Lvl Up!").
+        /// Remove tags cruas de prefixo ([Espécie], [Species], tiers) do título exibido.
+        /// </summary>
+        public static string StripTitlePrefixTags(string title)
+        {
+            if (string.IsNullOrEmpty(title)) return string.Empty;
+            string s = title.Trim();
+            string[] prefixes =
+            {
+                "[Espécie]", "[Especie]", "[Species]",
+                "[★ T1]", "[★★ T2]", "[★★★ T3]",
+                "[T1]", "[T2]", "[T3]"
+            };
+            bool stripped;
+            do
+            {
+                stripped = false;
+                for (int i = 0; i < prefixes.Length; i++)
+                {
+                    if (s.StartsWith(prefixes[i], StringComparison.OrdinalIgnoreCase))
+                    {
+                        s = s.Substring(prefixes[i].Length).TrimStart();
+                        stripped = true;
+                    }
+                }
+            } while (stripped);
+            return s;
+        }
+
+        public static bool TryGetSkillFamilyChip(string rawTitle, GameLanguage language, out string chipLabel)
+        {
+            chipLabel = string.Empty;
+            if (string.IsNullOrEmpty(rawTitle)) return false;
+            string t = rawTitle.TrimStart();
+            if (t.StartsWith("[Espécie]", StringComparison.OrdinalIgnoreCase) ||
+                t.StartsWith("[Especie]", StringComparison.OrdinalIgnoreCase) ||
+                t.StartsWith("[Species]", StringComparison.OrdinalIgnoreCase))
+            {
+                chipLabel = LocalizationCatalog.Get("skills.species_chip", language);
+                return !string.IsNullOrEmpty(chipLabel);
+            }
+            return false;
+        }
+
+        public static string GetLocalizedSkillTitle(SkillTreeNodeDefinition node, GameLanguage language, bool stripTags = true)
+        {
+            if (node == null) return string.Empty;
+            string raw = LocalizationCatalog.IsPortuguese(language)
+                ? (node.TitlePt ?? node.TitleEn ?? "")
+                : (node.TitleEn ?? node.TitlePt ?? "");
+            if (!LocalizationCatalog.IsPortuguese(language))
+                raw = LocalizationCatalog.TranslateText(raw, language);
+            return stripTags ? StripTitlePrefixTags(raw) : raw;
+        }
+
+        public static string GetLocalizedSkillDescription(SkillTreeNodeDefinition node, GameLanguage language)
+        {
+            if (node == null) return string.Empty;
+            string raw = LocalizationCatalog.IsPortuguese(language)
+                ? (node.DescriptionPt ?? node.DescriptionEn ?? "")
+                : (node.DescriptionEn ?? node.DescriptionPt ?? "");
+            if (!LocalizationCatalog.IsPortuguese(language))
+                raw = LocalizationCatalog.TranslateText(raw, language);
+            return raw ?? string.Empty;
+        }
+
+        /// <summary>
+        /// Constrói o resumo do que vai melhorar ao aprender ou evoluir uma habilidade
+        /// (modal de confirmação sim/não, antes de gastar JP).
         /// </summary>
         public static SkillUpgradeSummary BuildUpgradeSummary(
             CombatUnitState unit,
@@ -1291,20 +1364,46 @@ namespace PlanetDiscover.Core.Combat
             int oldRank,
             int newRank)
         {
+            return BuildUpgradeSummary(unit, node, oldRank, newRank, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static SkillUpgradeSummary BuildUpgradeSummary(
+            CombatUnitState unit,
+            SkillTreeNodeDefinition node,
+            int oldRank,
+            int newRank,
+            GameLanguage language)
+        {
             EnsureInitialized();
+            string rawTitle = node == null
+                ? ""
+                : (LocalizationCatalog.IsPortuguese(language) ? (node.TitlePt ?? "") : (node.TitleEn ?? node.TitlePt ?? ""));
+            string displayTitle = string.IsNullOrEmpty(rawTitle)
+                ? (LocalizationCatalog.IsPortuguese(language) ? "Habilidade" : "Skill")
+                : StripTitlePrefixTags(rawTitle);
+            if (string.IsNullOrEmpty(displayTitle))
+                displayTitle = LocalizationCatalog.IsPortuguese(language) ? "Habilidade" : "Skill";
+
             var summary = new SkillUpgradeSummary
             {
                 SkillId = node?.SkillId ?? "",
-                SkillTitlePt = node?.TitlePt ?? "Habilidade",
+                SkillTitlePt = node?.TitlePt ?? displayTitle,
+                SkillTitle = displayTitle,
+                IsUnlock = oldRank <= 0,
+                JpCost = node != null ? Math.Max(0, node.JpCostPerRank) : 0,
                 OldRank = Math.Max(0, oldRank),
                 NewRank = Math.Max(1, newRank),
                 MaxRank = node != null ? Math.Max(1, node.MaxRank) : 5
             };
-
-            summary.Headline = $"Skill {summary.SkillTitlePt} Lvl Up!";
-            summary.LevelTransitionText = summary.OldRank <= 0
-                ? $"Nova Habilidade Desbloqueada  ·  Nível {summary.NewRank}/{summary.MaxRank}"
-                : $"Nível {summary.OldRank}  →  Nível {summary.NewRank} / {summary.MaxRank}";
+            summary.IsSpeciesSkill = TryGetSkillFamilyChip(rawTitle, language, out string chip);
+            summary.SpeciesChipLabel = chip;
+            summary.CostText = LocalizationCatalog.Format("skills.confirm.cost", language, summary.JpCost);
+            summary.Headline = summary.IsUnlock
+                ? LocalizationCatalog.Format("skills.confirm.learn_title", language, displayTitle)
+                : LocalizationCatalog.Format("skills.confirm.upgrade_title", language, displayTitle, summary.NewRank);
+            summary.LevelTransitionText = summary.IsUnlock
+                ? LocalizationCatalog.Format("skills.confirm.new_skill", language, summary.NewRank, summary.MaxRank)
+                : LocalizationCatalog.Format("skills.confirm.level_transition", language, summary.OldRank, summary.NewRank, summary.MaxRank);
 
             if (node == null) return summary;
 
@@ -1312,35 +1411,38 @@ namespace PlanetDiscover.Core.Combat
             float newMult = GetRankPowerMultiplier(summary.NewRank);
             int totalBonusPct = (int)Math.Round((newMult - 1f) * 100f);
             int stepGainPct = (int)Math.Round((newMult - oldMult) * 100f);
+            string newMultText = FormatMultiplier(newMult, language);
+            string oldMultText = FormatMultiplier(oldMult, language);
 
             bool isPassive = node.Kind == SkillKind.Passive;
-            if (summary.OldRank <= 0)
+            if (summary.IsUnlock)
             {
-                summary.ImprovementLines.Add($"Poder inicial ativado: multiplicador ×{newMult:0.00}");
+                summary.ImprovementLines.Add(LocalizationCatalog.Format("skills.confirm.power_unlock", language, newMultText));
                 if (isPassive)
-                    summary.ImprovementLines.Add("Bônus passivo ativo permanentemente no personagem");
+                    summary.ImprovementLines.Add(LocalizationCatalog.Get("skills.confirm.passive_on", language));
                 else
                     summary.ImprovementLines.Add(node.MpCost > 0
-                        ? $"Liberada para uso em combate (Custo: {node.MpCost} MP)"
-                        : "Liberada para uso em combate (Sem custo de MP)");
+                        ? LocalizationCatalog.Format("skills.confirm.combat_mp", language, node.MpCost)
+                        : LocalizationCatalog.Get("skills.confirm.combat_free", language));
             }
             else
             {
-                summary.ImprovementLines.Add($"Potência da habilidade: ×{oldMult:0.00} → ×{newMult:0.00} (+{Math.Max(1, stepGainPct)}%)");
+                summary.ImprovementLines.Add(LocalizationCatalog.Format(
+                    "skills.confirm.power_up", language, oldMultText, newMultText, Math.Max(1, stepGainPct)));
                 if (isPassive)
-                    summary.ImprovementLines.Add($"Efeito passivo fortalecido (+{totalBonusPct}% sobre a base)");
+                    summary.ImprovementLines.Add(LocalizationCatalog.Format("skills.confirm.passive_up", language, totalBonusPct));
                 else
                     summary.ImprovementLines.Add(node.MpCost > 0
-                        ? $"Eficiência de dano/efeito elevada para +{totalBonusPct}% mantendo {node.MpCost} MP"
-                        : $"Eficiência de dano/efeito elevada para +{totalBonusPct}% (0 MP)");
+                        ? LocalizationCatalog.Format("skills.confirm.efficiency_mp", language, totalBonusPct, node.MpCost)
+                        : LocalizationCatalog.Format("skills.confirm.efficiency_free", language, totalBonusPct));
             }
 
             if (node.IsCapstone)
-                summary.ImprovementLines.Add("★ Habilidade Suprema amplificada no ápice da constelação");
+                summary.ImprovementLines.Add(LocalizationCatalog.Get("skills.confirm.capstone", language));
             if (summary.NewRank >= summary.MaxRank)
-                summary.ImprovementLines.Add($"★ Maestria máxima alcançada ({summary.NewRank}/{summary.MaxRank})");
+                summary.ImprovementLines.Add(LocalizationCatalog.Format("skills.confirm.mastery", language, summary.NewRank, summary.MaxRank));
 
-            // Detecta quais nós filhos da árvore acabaram de ter o pré-requisito desta skill liberado
+            // Detecta quais nós filhos da árvore terão o pré-requisito desta skill liberado
             for (int i = 0; i < _nodes.Count; i++)
             {
                 var child = _nodes[i];
@@ -1352,10 +1454,11 @@ namespace PlanetDiscover.Core.Combat
                     {
                         if (string.Equals(child.PrerequisiteSkillIds[k], node.SkillId, StringComparison.OrdinalIgnoreCase))
                         {
-                            if (!summary.NewlyUnlockedSkillTitles.Contains(child.TitlePt))
+                            string childTitle = GetLocalizedSkillTitle(child, language);
+                            if (!summary.NewlyUnlockedSkillTitles.Contains(childTitle))
                             {
-                                summary.NewlyUnlockedSkillTitles.Add(child.TitlePt);
-                                summary.ImprovementLines.Add($"✦ Caminho liberado na árvore: {child.TitlePt}");
+                                summary.NewlyUnlockedSkillTitles.Add(childTitle);
+                                summary.ImprovementLines.Add(LocalizationCatalog.Format("skills.confirm.path_unlock", language, childTitle));
                             }
                             break;
                         }
@@ -1364,6 +1467,12 @@ namespace PlanetDiscover.Core.Combat
             }
 
             return summary;
+        }
+
+        private static string FormatMultiplier(float value, GameLanguage language)
+        {
+            string raw = value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            return LocalizationCatalog.IsPortuguese(language) ? raw.Replace('.', ',') : raw;
         }
     }
 }
