@@ -27,7 +27,7 @@ namespace PlanetDiscover.Core.VaelMora
         {
             // Ruínas externas (anel 35–50 m do centro das ruínas, longe do pedestal, da elite e da Passagem Partida)
             P(VaelMoraMobKind.SlimeRapido, "slime_rapido_ruinas_1", VaelMoraZone.RuinasAfundadas, 318f, 232f, 326f, 218f, 312f, 222f),
-            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_ruinas_2", VaelMoraZone.RuinasAfundadas, 326f, 280f, 314f, 270f),
+            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_ruinas_2", VaelMoraZone.RuinasAfundadas, 330f, 276f, 328f, 267f),
             P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_ruinas_1", VaelMoraZone.RuinasAfundadas, 338f, 212f),
             P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_ruinas_2", VaelMoraZone.RuinasAfundadas, 390f, 232f),
             P(VaelMoraMobKind.SlimeBruto, "slime_bruto_ruinas", VaelMoraZone.RuinasAfundadas, 394f, 252f, 398f, 238f),
@@ -35,10 +35,10 @@ namespace PlanetDiscover.Core.VaelMora
             P(VaelMoraMobKind.SlimeRapido, "slime_rapido_abismo", VaelMoraZone.AbismoSubmerso, 330f, 92f, 342f, 100f),
             P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_abismo", VaelMoraZone.AbismoSubmerso, 304f, 100f),
             P(VaelMoraMobKind.SlimeBruto, "slime_bruto_abismo", VaelMoraZone.AbismoSubmerso, 316f, 124f, 306f, 116f),
-            // Bosque de Vidro: Guardiões errantes (1 e 3 no corredor sem árvores (z≈255) que vem da ponte de raízes; 2 entre as árvores a oeste da trilha de raízes)
-            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_1", VaelMoraZone.BosqueDeVidro, 126f, 256f, 144f, 254f, 134f, 250f),
-            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_2", VaelMoraZone.BosqueDeVidro, 154f, 284f, 157f, 273f, 162f, 290f),
-            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_3", VaelMoraZone.BosqueDeVidro, 172f, 255f, 182f, 253f, 176f, 261f),
+            // Bosque de Vidro: Guardiões errantes nas clareiras (folga ≥ 6 m de troncos e da trilha): oeste do corredor, sudoeste e sudeste
+            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_1", VaelMoraZone.BosqueDeVidro, 120f, 255f, 132f, 252f, 124f, 259f),
+            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_2", VaelMoraZone.BosqueDeVidro, 130f, 220f, 128f, 212f, 135f, 224f),
+            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_3", VaelMoraZone.BosqueDeVidro, 168f, 238f, 171f, 233f, 169f, 246f),
         };
 
         /// <summary>Caminho final (Portão de Luz e as 4 pontes) ou Covil da Serpente (zona, Passagem Partida, atalho leste do Templo).</summary>
