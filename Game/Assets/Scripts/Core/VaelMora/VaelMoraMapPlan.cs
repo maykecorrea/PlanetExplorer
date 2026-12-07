@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace PlanetDiscover.Core.VaelMora
 {
     /// <summary>Como a peça colide no mapa (o colisor é criado na apresentação, nunca vem do prefab).</summary>
-    public enum VmPieceCollider { None = 0, Trunk = 1, Box = 2, WalkableMesh = 3 }
+    public enum VmPieceCollider { None = 0, Trunk = 1, Box = 2, WalkableMesh = 3, RaisedDeck = 4, RootRamp = 5 }
 
     /// <summary>Em qual camada temporal do Templo a peça existe (Ambas = sempre).</summary>
     public enum VmTimeLayerMask { Ambas = 0, Passado = 1, Presente = 2 }
@@ -65,11 +65,11 @@ namespace PlanetDiscover.Core.VaelMora
         {
             P("vm_glass_tree_a", "ARVORE CRYSTAL 2", VmPieceCollider.Trunk, 0.55f),
             P("vm_glass_tree_b", "arvore crystal", VmPieceCollider.Trunk, 0.5f),
-            P("vm_root_walkway", "PONTEVERDE", VmPieceCollider.None),
+            P("vm_root_walkway", "PONTEVERDE", VmPieceCollider.RaisedDeck),
             P("vm_root_arch_bridge", "ponte verde", VmPieceCollider.WalkableMesh),
             P("vm_marble_bridge", "PONTE", VmPieceCollider.WalkableMesh),
             P("vm_broken_bridge", "ponte quebrada", VmPieceCollider.None),
-            P("vm_green_stairs", "ESCADAVERDE", VmPieceCollider.None),
+            P("vm_green_stairs", "ESCADAVERDE", VmPieceCollider.RootRamp),
             P("vm_ruined_building", "CONSTRUÇÕES DESTRUIDAS", VmPieceCollider.Box),
             P("vm_slime_castle", "casteloslime", VmPieceCollider.None),
             P("vm_temple_arch", "contrução.glb", VmPieceCollider.None),
@@ -176,15 +176,25 @@ namespace PlanetDiscover.Core.VaelMora
                 trees.Add(p);
                 Add(L, rng.NextDouble() < 0.55 ? "vm_glass_tree_a" : "vm_glass_tree_b", "bosque", p, 0f, false, R(0f, 360f), R(0.75f, 1.25f));
             }
+            // Trilha Elevada de Raízes: dois tabuleiros (sul/norte) com vão no corredor z≈255; rampas de raízes (ESCADAVERDE)
+            // descem do tabuleiro ao chão nas duas pontas externas e nas duas bordas do vão — herói e mobs cruzam o corredor
+            // pelo chão, ou sobem a rampa e andam por cima; nunca atravessam (colisores RaisedDeck/RootRamp no dresser).
             var trail = VaelMoraLayout.GetRoute("flanco_raizes_bosque").Shape;
-            int seg = (int)Math.Ceiling(trail.Length / 13.2f);
-            for (int i = 0; i < seg; i++)
+            float tLen = trail.Length, tCross = RootTrailCrossingS();
+            var tDir = new VmVec2((trail.B.X - trail.A.X) / tLen, (trail.B.Z - trail.A.Z) / tLen);
+            var tSpans = new[] { (0f, tCross - RootTrailGapHalf), (tCross + RootTrailGapHalf, tLen) };
+            foreach (var (ts0, ts1) in tSpans)
             {
-                float t = (i + 0.5f) / seg;
-                Add(L, "vm_root_walkway", "bosque", Lerp(trail.A, trail.B, t), 0.4f, false, YawOf(trail.A, trail.B), 1f, 1f, trail.Length / seg / 14f * 1.04f);
+                int tSeg = (int)Math.Ceiling((ts1 - ts0) / 13.2f);
+                for (int i = 0; i < tSeg; i++)
+                {
+                    float ts = ts0 + (i + 0.5f) * (ts1 - ts0) / tSeg;
+                    Add(L, "vm_root_walkway", "bosque", trail.A + tDir * ts, RootDeckY, false, YawOf(trail.A, trail.B), sx: 1f, sy: 1f, sz: (ts1 - ts0) / tSeg / 14f * 1.04f);
+                }
+                // rampa: ponta alta (local +Z, virada para o tabuleiro) encosta na borda dele, ponta baixa (local -Z) no chão, para fora
+                AddRamp(L, trail.A + tDir * ts0, tDir * -1f);
+                AddRamp(L, trail.A + tDir * ts1, tDir);
             }
-            Add(L, "vm_green_stairs", "bosque", Lerp(trail.A, trail.B, -0.07f), 0f, false, YawOf(trail.A, trail.B) + 180f, 0.8f);
-            Add(L, "vm_green_stairs", "bosque", Lerp(trail.A, trail.B, 1.07f), 0f, false, YawOf(trail.A, trail.B), 0.8f);
             Add(L, "vm_glass_tree_a", "bosque", VaelMoraLayout.GlassForestSwallowedDrone, 0f, false, 40f, 1.1f);
             for (int i = 0; i < 9; i++)
             {
@@ -343,6 +353,23 @@ namespace PlanetDiscover.Core.VaelMora
         private static VmMapAnchor A(string id, float x, float z, float y, float yaw, string t) => new VmMapAnchor { Id = id, Pos = new VmVec2(x, z), Y = y, Yaw = yaw, TargetPt = t };
         private static VmVec2 V(float x, float z) => new VmVec2(x, z);
         private static VmVec2 Mid(VmVec2 a, VmVec2 b) => new VmVec2((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f);
+        /// <summary>Altura do pé do tabuleiro (vm_root_walkway) acima do chão; o piso do tabuleiro fica em ≈ +3,05 local.</summary>
+        public const float RootDeckY = 0.4f, RootDeckLocalTop = 3.05f;
+        /// <summary>Corredor que cruza a trilha (z) e meio-vão (m, ao longo da trilha) deixado aberto no chão.</summary>
+        public const float RootTrailCorridorZ = 255f, RootTrailGapHalf = 12f;
+        /// <summary>Rampa de raízes (vm_green_stairs reparada, 3,4 × 9 m): escala vertical, afundamento e meio-comprimento.</summary>
+        public const float RampScaleY = 1.2f, RampSinkY = -1.63f, RampHalfLen = 4.5f, RampHighOffset = 4.0f;
+
+        /// <summary>Distância (m) ao longo da trilha de raízes onde ela cruza o corredor z=255.</summary>
+        public static float RootTrailCrossingS()
+        {
+            var t = VaelMoraLayout.GetRoute("flanco_raizes_bosque").Shape;
+            return (RootTrailCorridorZ - t.A.Z) / (t.B.Z - t.A.Z) * t.Length;
+        }
+
+        private static void AddRamp(List<VmPlacement> l, VmVec2 deckEnd, VmVec2 outward) =>
+            Add(l, "vm_green_stairs", "bosque", deckEnd + outward * RampHighOffset, RampSinkY, false, YawOf(outward, new VmVec2(0f, 0f)), sx: 1f, sy: RampScaleY, sz: 1f);
+
         private static VmVec2 Lerp(VmVec2 a, VmVec2 b, float t) => new VmVec2(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
         private static VmVec2 Normal(VmVec2 a, VmVec2 b) { var d = b - a; float l = Math.Max(1e-4f, d.Length); return new VmVec2(-d.Z / l, d.X / l); }
         /// <summary>Yaw Unity (graus, 0 = +Z, horário) apontando de a para b.</summary>

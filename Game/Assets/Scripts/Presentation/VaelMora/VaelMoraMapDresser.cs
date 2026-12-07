@@ -288,6 +288,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.transform.SetPositionAndRotation(new Vector3(pl.Pos.X, y, pl.Pos.Z), Quaternion.Euler(pl.Pitch, pl.Yaw, pl.Roll));
             go.transform.localScale = new Vector3(pl.ScaleX, pl.ScaleY, pl.ScaleZ);
             AddCollider(go, pl);
+            AddRaisedPathColliders(go, pl.Collider, GroundY);
             Instantiated++;
         }
 
@@ -324,6 +325,44 @@ namespace PlanetDiscover.Presentation.VaelMora
                     foreach (var mf in lod1) { var mc = mf.gameObject.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh; }
                     break;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Colisores sólidos da Trilha Elevada de Raízes (sem atravessar): RaisedDeck = bloco do chão até o piso do tabuleiro
+        /// + duas guardas laterais; RootRamp = cunha convexa da borda do tabuleiro (ponta alta, local +Z) até o chão (ponta baixa, local -Z).
+        /// </summary>
+        public static void AddRaisedPathColliders(GameObject go, VmPieceCollider kind, Func<VmVec2, float> groundAt)
+        {
+            if (kind == VmPieceCollider.RaisedDeck)
+            {
+                const float top = VaelMoraMapPlan.RootDeckLocalTop, bottom = -3f;
+                var body = go.AddComponent<BoxCollider>(); body.center = new Vector3(0f, (top + bottom) * 0.5f, 0f); body.size = new Vector3(4.5f, top - bottom, 14f);
+                for (int sgn = -1; sgn <= 1; sgn += 2)
+                {
+                    var rail = go.AddComponent<BoxCollider>(); rail.center = new Vector3(sgn * 1.8f, top + 0.6f, 0f); rail.size = new Vector3(0.9f, 1.2f, 14f);
+                }
+            }
+            else if (kind == VmPieceCollider.RootRamp)
+            {
+                var t = go.transform; Vector3 f = t.forward, r = t.right, p = t.position;
+                float hl = VaelMoraMapPlan.RampHalfLen * t.lossyScale.z, hw = 1.3f;
+                Vector3 hi = p + f * (hl + 0.3f), lo = p - f * hl;
+                float yHi = groundAt(new VmVec2(hi.x, hi.z)) + VaelMoraMapPlan.RootDeckY + VaelMoraMapPlan.RootDeckLocalTop - 0.05f;
+                float yLo = groundAt(new VmVec2(lo.x, lo.z)) + 0.02f;
+                float yBot = Mathf.Min(yLo, groundAt(new VmVec2(hi.x, hi.z))) - 1.5f;
+                var w = new[]
+                {
+                    new Vector3(hi.x, yHi, hi.z) - r * hw, new Vector3(hi.x, yHi, hi.z) + r * hw, new Vector3(lo.x, yLo, lo.z) - r * hw, new Vector3(lo.x, yLo, lo.z) + r * hw,
+                    new Vector3(hi.x, yBot, hi.z) - r * hw, new Vector3(hi.x, yBot, hi.z) + r * hw, new Vector3(lo.x, yBot, lo.z) - r * hw, new Vector3(lo.x, yBot, lo.z) + r * hw,
+                };
+                var holder = new GameObject("RampCollider"); holder.transform.SetParent(t, false);
+                var v = new Vector3[8]; for (int i = 0; i < 8; i++) v[i] = holder.transform.InverseTransformPoint(w[i]);
+                var mesh = new Mesh { name = "vm_root_ramp_collider" };
+                mesh.vertices = v;
+                mesh.triangles = new[] { 0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5 };
+                mesh.RecalculateBounds();
+                var mc = holder.AddComponent<MeshCollider>(); mc.convex = true; mc.sharedMesh = mesh;
             }
         }
 

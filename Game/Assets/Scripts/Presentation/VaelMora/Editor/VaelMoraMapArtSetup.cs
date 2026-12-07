@@ -248,6 +248,8 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Shot("04_bosque_vidro", W(214f, 15f, 238f), W(150f, 3f, 262f), 60f);
             Shot("04b_bosque_trilha_raizes", W(132f, 7f, 206f), W(158f, 4f, 254f), 58f);
             Shot("04c_bosque_drone", W(186f, 5f, 240f), W(160f, 4f, 266f), 55f);
+            Shot("04d_trilha_travessia_corredor", W(172f, 1.9f, 256f), W(157f, 2.2f, 255f), 62f);
+            Shot("04e_trilha_vao_rampas_alto", W(146f, 6.5f, 258f), W(160f, 1.2f, 252f), 64f);
             Shot("05_ponte_raizes_clareira", W(112f, 16f, 212f), W(98f, 4f, 258f), 60f);
             Shot("06_ruinas", W(288f, 8f, 230f), W(352f, 4f, 256f), 60f);
             Shot("06b_ruinas_pedestal", W(340f, 4f, 222f), W(352f, 2f, 238f), 58f);
