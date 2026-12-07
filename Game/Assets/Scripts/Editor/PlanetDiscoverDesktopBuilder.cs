@@ -168,7 +168,8 @@ namespace PlanetDiscover.Editor
             "Assets/Scenes/Scene_KharDun_CenarioB.unity",
             "Assets/Scenes/Scene_KharDun_CenarioC.unity",
             "Assets/Scenes/Scene_MotherShip_Base.unity",
-            "Assets/Scenes/Scene_VaelMora.unity"
+            "Assets/Scenes/Scene_VaelMora.unity",
+            "Assets/Scenes/Scene_DreamWorld.unity" // Mundo dos Sonhos (feat/dream-world): DreamWorldDirector carrega pelo nome
         };
 
         public static string[] EnsureAllPlayableScenesInBuildSettings()
