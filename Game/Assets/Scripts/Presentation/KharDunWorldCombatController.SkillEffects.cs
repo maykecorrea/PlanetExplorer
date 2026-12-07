@@ -128,6 +128,17 @@ namespace PlanetDiscover.Presentation
             c.BindUnit(u);
         }
 
+        /// <summary>
+        /// Garante o controlador de ícones/VFX de status no herói/parceiro sempre que houver status ativo.
+        /// (Antes só o ApplyPartyStatus ligava o controlador; debuffs vindos de golpes de monstro, poções ou troca de modelo nunca mostravam ícone.)
+        /// </summary>
+        private static void EnsureStatusVfxBound(Transform t, CombatUnitState u)
+        {
+            if (t == null || u == null || u.Statuses == null || u.Statuses.Count == 0 || !Application.isPlaying) return;
+            var c = t.GetComponent<AetherStatusVfx3DController>();
+            if (c == null || !ReferenceEquals(c.BoundUnit, u)) BindStatusVfx(t, u);
+        }
+
         private static void StatusPopup(Vector3 at, StatusEffectType t, float height)
             => FloatingDamageNumberSystem.Spawn(at + Vector3.up * height, 0, FloatingDamageNumberSystem.ResolveKindFromStatus(t), false, false, t.ToString());
 
@@ -383,11 +394,16 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             TickPartyStatus(hero, _scene.HeroTransform, dt);
             TickPartyStatus(PartnerUnit, _scene.PartnerTransform, dt);
+            EnsureStatusVfxBound(_scene.HeroTransform, hero);
+            EnsureStatusVfxBound(_scene.PartnerTransform, PartnerUnit);
             if (hero != null)
             {
                 float hm = MapStatusRules.ActionSpeedMultiplier(hero.Statuses);
                 if (hm > 1f) _basicCd = Mathf.Max(0f, _basicCd - dt * (hm - 1f)); // Haste: +50% cadência do ataque básico
+                else if (hm < 1f) _basicCd += dt * (1f - hm);                       // Slow: -50% cadência (recarga corre mais devagar)
+                _scene.HeroStatusMoveMultiplier = MapStatusRules.MoveSpeedMultiplier(hero.Statuses); // Slow 0,5x; Stop/Petrify/Stun/Sleep/Immobilize 0x
             }
+            else _scene.HeroStatusMoveMultiplier = 1f;
 
             _statusKeys.Clear();
             foreach (var kv in _enemyStatus) _statusKeys.Add(kv.Key);
@@ -445,28 +461,50 @@ namespace PlanetDiscover.Presentation
         {
             if (u?.Statuses == null || u.Statuses.Count == 0) return;
             if (u.IsDowned || u.CurrentHp <= 0) { u.Statuses.Clear(); return; }
-            var r = MapStatusRules.Tick(u.Statuses, dt, u.MaxHp);
+            var r = MapStatusRules.TickParty(u.Statuses, dt, u.MaxHp);
             if (r.Heal > 0 && u.CurrentHp < u.MaxHp) HealUnit(u, r.Heal, t);
-            if (r.Damage > 0) ApplyPartyDot(u, t, r.Damage, DamagePopupKind.Poison);
-            if (u.CurrentHp > 0 && r.BurnDamage > 0) ApplyPartyDot(u, t, r.BurnDamage, DamagePopupKind.Fire);
+            // DoT no herói/parceiro: Poison (verde) e Burn (laranja) por tick de 2 s; nunca passa de 1 HP (só golpe de monstro nocauteia).
+            if (r.Damage > 0) ApplyPartyDotTicks(u, t, StatusEffectType.Poison, r.Damage, DamagePopupKind.Poison);
+            if (r.BurnDamage > 0) ApplyPartyDotTicks(u, t, StatusEffectType.Burn, r.BurnDamage, DamagePopupKind.Fire);
         }
 
-        /// <summary>DoT no grupo: veneno/queimadura com a cor do elemento, sem i-frames nem sangue de golpe físico.</summary>
-        private void ApplyPartyDot(CombatUnitState unit, Transform t, int dmg, DamagePopupKind kind)
+        private void ApplyPartyDotTicks(CombatUnitState u, Transform t, StatusEffectType type, int ticks, DamagePopupKind kind)
         {
-            if (unit == null || dmg <= 0 || unit.IsDowned) return;
-            unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
-            bool isPartner = t != null && _scene != null && t == _scene.PartnerTransform;
-            TryReraise(unit, isPartner);
-            if (t != null)
-                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, kind, mergeTicks: true);
-            if (unit.CurrentHp > 0) return;
-            if (isPartner)
+            float res = u.GetEffectiveResistanceForStatus(type);
+            int per = MapStatusRules.PartyDotDamage(type, u.MaxHp, res);
+            for (int i = 0; i < ticks; i++)
             {
-                unit.IsDowned = true;
-                return;
+                int hp = u.CurrentHp;
+                int dealt = MapStatusRules.ApplyDotKeepingOneHp(ref hp, per);
+                u.CurrentHp = hp;
+                if (dealt <= 0) continue;
+                if (t != null && Application.isPlaying)
+                {
+                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * (1.6f + 0.15f * i), dealt, kind, mergeTicks: true);
+                    TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.10f, 1.05f);
+                }
             }
-            OnHeroDefeated();
+        }
+
+        /// <summary>Golpe de monstro do mapa: rola o status da espécie (WorldMonsterStatusRules) no herói/parceiro atingido.</summary>
+        private void TryMonsterHitInflictStatus(WorldEnemy e, CombatUnitState unit, bool isPartner)
+        {
+            if (e == null || e.IsBoss || unit == null) return; // chefe único tem cérebro próprio
+            var offer = WorldMonsterStatusRules.Resolve(e.SpeciesId, e.Rank, e.Rng != null ? e.Rng.NextDouble() : 0.5);
+            if (offer.IsNone) return;
+            InflictOfferOnParty(offer, unit, isPartner, e.Rng ?? Session?.Rng);
+        }
+
+        /// <summary>Aplica a oferta (chance → resistência → imunidade/equipamento) e liga o ícone na cabeça. true = status entrou/renovou.</summary>
+        private bool InflictOfferOnParty(WorldMonsterStatusRules.Offer offer, CombatUnitState unit, bool isPartner, System.Random rng)
+        {
+            var outcome = WorldMonsterStatusRules.TryInflict(unit, offer, rng);
+            if (outcome != WorldMonsterStatusRules.Outcome.Applied && outcome != WorldMonsterStatusRules.Outcome.Refreshed) return false;
+            Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
+            BindStatusVfx(t, unit); // ícone sobre a cabeça do alvo
+            if (t != null && Application.isPlaying && outcome == WorldMonsterStatusRules.Outcome.Applied)
+                StatusPopup(t.position, offer.Type, 2.1f);
+            return true;
         }
 
         private void ApplyEnemyCrowdControl(WorldEnemy e, CombatUnitState u, float dt)

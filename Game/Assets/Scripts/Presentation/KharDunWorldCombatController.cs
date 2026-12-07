@@ -1465,12 +1465,16 @@ namespace PlanetDiscover.Presentation
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.EffectiveDef, false, mult);
             ApplyDamageToParty(unit, tpOk, dmg, e.T != null ? e.T.position : impactPos, element: ElementType.Fire);
 
-            // Habilidade Rajada de Magma tem chance de aplicar Queimadura (Burn)!
-            if (isBarrage && isCenterBolt && e.Rng != null && e.Rng.NextDouble() < KharDunLavaWolfRules.MagmaBarrageBurnChance)
+            // Habilidade Rajada de Magma tem chance de aplicar Queimadura (Burn) — agora respeita resistência a Fogo, imunidade e equipamento.
+            if (isBarrage && isCenterBolt && e.Rng != null)
             {
-                if (unit.Statuses != null)
-                    MapStatusRules.ApplyOrRefresh(unit.Statuses, StatusEffectType.Burn, 6.0f);
-                FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.1f, 0, DamagePopupKind.Fire, false, false, "QUEIMADURA!");
+                var burn = new WorldMonsterStatusRules.Offer
+                {
+                    Type = StatusEffectType.Burn, Seconds = 6.0f, Element = ElementType.Fire,
+                    BaseChance = KharDunLavaWolfRules.MagmaBarrageBurnChance
+                };
+                if (InflictOfferOnParty(burn, unit, tpOk, e.Rng))
+                    FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.1f, 0, DamagePopupKind.Fire, false, false, "QUEIMADURA!");
             }
         }
 
@@ -1648,6 +1652,8 @@ namespace PlanetDiscover.Presentation
                 VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, element, false, spawnBlood: element == ElementType.Physical, intensity: 0.8f, allowHitStop: hitStop);
                 TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
             }
+            // InflictsStatus do monstro (projétil do Lobo de Lava já rola o seu próprio Burn em ApplyWolfFireProjectileImpact)
+            if (monsterHit != null && !monsterHit.IsRangedFireWolf && unit.CurrentHp > 0) TryMonsterHitInflictStatus(monsterHit, unit, isPartner);
             if (isPartner)
             {
                 var pa = _scene.PartnerAnimator;

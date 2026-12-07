@@ -423,6 +423,8 @@ namespace PlanetDiscover.Presentation
         // 7,0 m/s: a corrida de espada e escudo do Príncipe/Princesa casa com o chão a ~1,5x (medido no Blender);
         // a 9,5 m/s o pé patinava ~40% (precisaria 2,1x). Sprint (×1,38 = 9,7 m/s) usa o clip "Running" a ~1,3x.
         public float HeroMoveSpeed = 7.0f;
+        /// <summary>Multiplicador de status sobre a velocidade do herói (1 = normal). Definido a cada frame pelo controlador de combate.</summary>
+        public float HeroStatusMoveMultiplier = 1f;
 
         /// <summary>
         /// Velocidade base × Speed do herói (Fluxo de Movimento, +1%/pt, teto +30% em SpeedStatRules).
@@ -2032,6 +2034,7 @@ namespace PlanetDiscover.Presentation
                 // Speed · Fluxo de Movimento (+1%/pt): escala a velocidade real; a animação recebe a velocidade
                 // medida (actualVelocity) e casa a passada do clip com ela — sem patinar (ver EffectiveHeroMoveSpeed).
                 float spd = isSprinting ? EffectiveHeroMoveSpeed * 1.38f : EffectiveHeroMoveSpeed;
+                spd *= HeroStatusMoveMultiplier; // Slow 0,5x / congelado 0x (KharDunWorldCombatController.TickMapStatuses)
                 Vector3 delta = dir * (spd * dt);
 
                 if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(CameraFocusPoint, delta, IsWorldPointWalkableForMove, out Vector3 nextPos, out float gridY))

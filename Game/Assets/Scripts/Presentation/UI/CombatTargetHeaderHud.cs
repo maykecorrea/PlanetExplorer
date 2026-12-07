@@ -693,7 +693,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_debuffHudTexCache.TryGetValue(type, out var cached))
                 return cached;
             string low = type.ToString().ToLowerInvariant();
-            var tex = Resources.Load<Texture2D>($"Textures/VFX/Debuffs/sigil_{low}")
+            var tex = StatusEffectIconCatalog.LoadTexture(type)
+                   ?? Resources.Load<Texture2D>($"Textures/VFX/Debuffs/sigil_{low}")
                    ?? Resources.Load<Texture2D>($"Textures/UI/StatusEffects/sigil_{low}");
             _debuffHudTexCache[type] = tex;
             return tex;
