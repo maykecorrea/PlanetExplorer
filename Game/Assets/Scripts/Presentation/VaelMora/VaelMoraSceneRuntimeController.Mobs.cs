@@ -65,20 +65,95 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             var to = Flat(target - mp);
             if (to.sqrMagnitude > 0.01f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(to.normalized), 1f - Mathf.Exp(-4f * dt));
-            float moved = StepMob(m, mp, to.normalized * speed * dt) ? speed : 0f;
+            float moved = StepMob(m, mp, to.normalized * speed * dt, target) ? speed : 0f;
             m.Rig?.SetMove(moved);
         }
 
-        /// <summary>Anda no chão (degrau até 1 m); devolve false se bloqueado.</summary>
-        private bool StepMob(SurfaceMob m, Vector3 mp, Vector3 step)
+        private static int _navAStarFrame = -1;
+
+        /// <summary>Prepara a navegação do mob (raio do corpo + predicados sem alocação por quadro).</summary>
+        private void InitMobNav(SurfaceMob m)
         {
-            var np = mp + step;
-            var flat = new VmVec2(np.x, np.z);
-            if (VaelMoraLayout.IsAcidWater(flat) || VaelMoraLayout.IsChasm(flat) || VaelMoraMobPlacement.IsForbidden(flat)) return false;
-            if (IsPhase3SurfaceMob(m.Kind) && VaelMoraMobPlacement.TreeClearance(flat) < VaelMoraMobPlacement.BodyRadius(m.Kind) && VaelMoraMobPlacement.TreeClearance(flat) < VaelMoraMobPlacement.TreeClearance(new VmVec2(mp.x, mp.z))) return false;
-            float gy = ProbeGround(np, out bool f);
-            if (!f || gy - mp.y > 1f || mp.y - gy > 3f) return false;
-            np.y = gy; m.T.position = np;
+            m.Body = VaelMoraMobPlacement.BodyRadius(m.Kind);
+            float body = m.Body;
+            m.CoreBlocked = p => VaelMoraMobObstacles.Blocked(p, body);
+            m.CellBlocked = p => MobCellBlocked(m, p);
+        }
+
+        /// <summary>Célula proibida para este mob agora: regras do mapa + degrau/queda + colisores reais (troncos, destroços, greybox).</summary>
+        private bool MobCellBlocked(SurfaceMob m, VmVec2 p)
+        {
+            if (m.CoreBlocked(p)) return true;
+            var w = new Vector3(p.X, m.NavY, p.Z);
+            float gy = ProbeGround(w, out bool f);
+            if (!f || gy - m.NavY > 1f || m.NavY - gy > 3f) return true;
+            float r = Mathf.Min(m.Body, 0.8f);
+            return Physics.CheckCapsule(new Vector3(p.X, gy + 0.6f + r, p.Z), new Vector3(p.X, gy + 1.8f, p.Z), r, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>
+        /// Anda no chão; com <paramref name="goal"/> (perseguição/ronda) e linha reta bloqueada, segue um caminho A* (refeito a cada 0,75 s
+        /// ou se o alvo andou 3 m) — contorna a Trilha Elevada de Raízes e destroços. Sempre passa pelo desvio local (leque) antes de pisar.
+        /// <paramref name="steer"/> = false (investida): só reto. Devolve false se não andou.
+        /// </summary>
+        private bool StepMob(SurfaceMob m, Vector3 mp, Vector3 step, Vector3? goal = null, bool steer = true)
+        {
+            if (m.CellBlocked == null) InitMobNav(m);
+            var fs = Flat(step); float len = fs.magnitude;
+            if (len < 1e-5f) return false;
+            m.NavY = mp.y;
+            var pos = new VmVec2(mp.x, mp.z);
+            var desired = new VmVec2(fs.x, fs.z);
+            m.Detouring = false;
+            if (goal.HasValue && steer)
+            {
+                var g = new VmVec2(goal.Value.x, goal.Value.z);
+                // reta livre? (cache de 0,25 s); alvo em terreno proibido (ponte/Covil/ácido) → só desvio local, sem A*
+                if (Time.time - m.LineT > 0.25f) { m.LineT = Time.time; m.LineOk = VaelMoraMobSteering.LineClear(pos, g, m.CoreBlocked); }
+                if (!m.LineOk && !m.CoreBlocked(g))
+                {
+                    float retry = m.PathReached ? 0.75f : 2.5f;
+                    bool stale = m.Path == null || Time.time - m.PathTime > retry || VmVec2.Distance(m.PathGoal, g) > 3f;
+                    if (stale && _navAStarFrame != Time.frameCount)
+                    {   // no máximo 1 A* por quadro no mapa todo
+                        _navAStarFrame = Time.frameCount;
+                        m.Path = VaelMoraMobSteering.FindPath(pos, g, m.CoreBlocked); m.PathIdx = 0; m.PathTime = Time.time; m.PathGoal = g;
+                        m.PathReached = VaelMoraMobSteering.LastReached;
+                    }
+                    if (m.Path != null && m.Path.Count > 0)
+                    {
+                        while (m.PathIdx < m.Path.Count - 1 && VmVec2.Distance(pos, m.Path[m.PathIdx]) < 1.0f) m.PathIdx++;
+                        var wp = m.Path[m.PathIdx] - pos;
+                        if (wp.Length > 0.05f) { desired = wp * (len / wp.Length); m.Detouring = true; }
+                    }
+                }
+                else if (m.LineOk) m.Path = null;
+            }
+            VmVec2 next;
+            if (m.CoreBlocked(pos) && !VaelMoraLayout.IsAcidWater(pos))
+            {   // começou encostado num obstáculo (empurrão/hit): só aceita passo que aumente a folga
+                next = pos + desired;
+                if (VaelMoraMobObstacles.Clearance(next) < VaelMoraMobObstacles.Clearance(pos)) next = pos + VaelMoraMobSteering.Rotate(desired, 180f);
+                if (VaelMoraLayout.IsAcidWater(next) || VaelMoraLayout.IsChasm(next) || VaelMoraMobPlacement.IsForbidden(next)) return false;
+            }
+            else if (steer)
+            {
+                int side = m.SteerSide;
+                bool ok = VaelMoraMobSteering.Choose(pos, desired, len, Mathf.Max(len, 1.4f), ref side, m.CellBlocked, out next);
+                m.SteerSide = side;
+                if (!ok) return false;
+            }
+            else
+            {
+                next = pos + desired;
+                if (m.CellBlocked(next)) return false;
+            }
+            float gy = ProbeGround(new Vector3(next.X, mp.y, next.Z), out bool f);
+            if (!f) return false;
+            var np = new Vector3(next.X, gy, next.Z);
+            m.MoveDir = Flat(np - mp);
+            if ((next - (pos + desired)).Length > 0.01f) m.Detouring = true;
+            m.T.position = np;
             return true;
         }
 
@@ -93,7 +168,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (m.DashT > 0f)
                     {
                         m.DashT -= dt;
-                        StepMob(m, mp, m.DashDir * RapidoDashSpeed * dt);
+                        StepMob(m, mp, m.DashDir * RapidoDashSpeed * dt, null, false);
                         m.Rig?.SetMove(RapidoDashSpeed);
                         if (!m.DashHit && Vector3.Distance(m.T.position, feet) < 1.7f) { m.DashHit = true; DamageHero(MobHitOnHero(m.Def, 1.5f), m.T.position); }
                         return;
@@ -109,7 +184,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     // circula o herói enquanto espera o bote
                     var side = Vector3.Cross(Vector3.up, dir) * (Mathf.Sin(Time.time * 0.7f + m.Home.x) > 0f ? 1f : -1f);
                     var want = d > 6f ? dir : (d < 4f ? -dir * 0.6f + side : side);
-                    m.Rig?.SetMove(StepMob(m, mp, want.normalized * m.Def.MoveSpeed * 0.8f * dt) ? m.Def.MoveSpeed * 0.8f : 0f);
+                    m.Rig?.SetMove(StepMob(m, mp, want.normalized * m.Def.MoveSpeed * 0.8f * dt, d > 6f ? feet : (Vector3?)null) ? m.Def.MoveSpeed * 0.8f : 0f);
                     return;
 
                 case VaelMoraMobKind.SlimeAtirador:
@@ -120,7 +195,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         return;
                     }
                     if (d < AtiradorMinRange) { m.Rig?.SetMove(StepMob(m, mp, -dir * m.Def.MoveSpeed * dt) ? m.Def.MoveSpeed : 0f); }
-                    else if (d > AtiradorMaxRange) { m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt) ? m.Def.MoveSpeed : 0f); }
+                    else if (d > AtiradorMaxRange) { m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt, feet) ? m.Def.MoveSpeed : 0f); }
                     else m.Rig?.SetMove(0f);
                     if (m.AtkCd <= 0f && d <= AtiradorMaxRange + 2f) BeginTelegraph(m, AtiradorTelegraph);
                     return;
@@ -138,7 +213,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         }
                         return;
                     }
-                    if (d > 2.6f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt) ? m.Def.MoveSpeed : 0f);
+                    if (d > 2.6f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt, feet) ? m.Def.MoveSpeed : 0f);
                     else m.Rig?.SetMove(0f);
                     if (m.AtkCd <= 0f && d < 3.4f) BeginTelegraph(m, BrutoSlamTelegraph);
                     return;
@@ -154,7 +229,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         }
                         return;
                     }
-                    if (d > 2.4f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt) ? m.Def.MoveSpeed : 0f);
+                    if (d > 2.4f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt, feet) ? m.Def.MoveSpeed : 0f);
                     else m.Rig?.SetMove(0f);
                     if (m.AtkCd <= 0f && d < GuardiaoReach - 0.3f) BeginTelegraph(m, GuardiaoTelegraph);
                     return;
@@ -208,5 +283,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+
+        /// <summary>Luz local da Criatura da Fossa: verde-água, do lado da câmera do labirinto (−Z), sem sombra — recorta a silhueta contra as rochas.</summary>
+        public static Light AddFossaLight(Transform root)
+        {
+            var lgo = new GameObject("FossaBioluz");
+            lgo.transform.SetParent(root, false);
+            lgo.transform.localPosition = new Vector3(0f, 0.6f, -2.2f);
+            var l = lgo.AddComponent<Light>();
+            l.type = LightType.Point; l.color = new Color(0.30f, 1f, 0.85f); l.range = 8f; l.intensity = 5f;
+            l.shadows = LightShadows.None; l.renderMode = LightRenderMode.ForcePixel;
+            return l;
+        }
     }
 }

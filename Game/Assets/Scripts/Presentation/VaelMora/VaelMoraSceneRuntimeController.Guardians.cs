@@ -25,6 +25,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             public int HeavyHits; public TextMesh Label;
             // fase 3 (modelos do Mayke): rig por script, ronda, investida
             public VaelMoraMobRig Rig; public Vector3[] Patrol; public int PatrolIdx; public float PatrolWait, DeathT, DashT; public Vector3 DashDir; public bool DashHit;
+            // navegação (fase 3): caminho A* em volta da trilha de raízes/destroços + desvio local
+            public List<VmVec2> Path; public int PathIdx; public float PathTime = -99f; public VmVec2 PathGoal; public int SteerSide = 1;
+            public bool Detouring; public Vector3 MoveDir; public float NavY; public float Body = 0.5f;
+            public float LineT = -99f; public bool LineOk = true, PathReached = true;
+            public System.Func<VmVec2, bool> CoreBlocked, CellBlocked;
         }
 
         public readonly List<SurfaceMob> SurfaceMobs = new List<SurfaceMob>();
@@ -151,7 +156,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (d < valBest) { valBest = d; valTarget = m; }
                     var to = Flat(feet - mp);
-                    if (to.sqrMagnitude > 0.01f && m.DashT <= 0f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(to.normalized), 1f - Mathf.Exp(-6f * dt));
+                    { var face = m.Detouring && m.MoveDir.sqrMagnitude > 0.01f ? m.MoveDir : to; if (face.sqrMagnitude > 0.01f && m.DashT <= 0f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(face.normalized), 1f - Mathf.Exp(-6f * dt)); }
                     if (IsPhase3SurfaceMob(m.Kind)) TickPhase3Mob(m, d, to, mp, feet, dt);
                     else
                     {
