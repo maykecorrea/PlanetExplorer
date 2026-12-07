@@ -221,6 +221,23 @@ namespace PlanetDiscover.Presentation
             _meshRenderer.sortingOrder = 180;
         }
 
+        /// <summary>Shader e textura procedural compartilhados já prontos (t563u).</summary>
+        public static bool SharedReady => _sharedTrailShader != null && _sharedSmearEchoTexture != null;
+
+        /// <summary>Cria os recursos estáticos do rastro (shader + textura) fora do frame do spawn — mesmo resultado.</summary>
+        public static void PrewarmShared()
+        {
+            if (_sharedTrailShader == null)
+            {
+                _sharedTrailShader = Shader.Find("Sprites/Default")
+                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Unlit/Transparent");
+            }
+            if (_sharedSmearEchoTexture == null)
+                _sharedSmearEchoTexture = BuildSmearEchoTexture();
+        }
+
         private static Material CreateTrailMaterial()
         {
             if (_sharedTrailShader == null)

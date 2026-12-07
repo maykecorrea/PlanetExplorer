@@ -65,7 +65,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_whiteSprite == null)
                 {
                     var tex = Texture2D.whiteTexture;
-                    _whiteSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                    _whiteSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                     _whiteSprite.name = "PD_HudWhiteSprite";
                 }
                 return _whiteSprite;

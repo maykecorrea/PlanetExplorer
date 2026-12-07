@@ -1,3 +1,4 @@
+using System.Collections;
 using System;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Story;
@@ -33,23 +34,51 @@ namespace PlanetDiscover.Presentation.Input
 
         public void EnsureInitialized(GameSession session)
         {
+            var e = EnsureInitializedCore(session, false);
+            while (e.MoveNext()) { }
+        }
+
+        /// <summary>Mesma inicialização, uma parte por frame (sob o loading, t563u).</summary>
+        public static IEnumerator EnsureSliced(GameObject host, GameSession session, Action<GameplayUiRuntime> onDone)
+        {
+            if (host == null) { onDone?.Invoke(null); yield break; }
+            var runtime = host.GetComponent<GameplayUiRuntime>() ?? host.AddComponent<GameplayUiRuntime>();
+            yield return null;
+            var e = runtime.EnsureInitializedCore(session, true);
+            while (e.MoveNext()) yield return e.Current;
+            onDone?.Invoke(runtime);
+        }
+
+        /// <summary>Tempos (ms) das partes da última inicialização.</summary>
+        public static string LastInitTimings { get; private set; } = "";
+
+        private IEnumerator EnsureInitializedCore(GameSession session, bool sliced)
+        {
             // BuildHost() é chamado em Update() a cada frame para ler atalhos: quando já inicializado,
             // NÃO pode recriar o DOM da ficha nem o loadout 3D do palco 120x/s (travava o menu e a idle!).
             if (IsReady)
             {
                 if (session != null) SyncHeroStageModel(session);
-                return;
+                yield break;
             }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var tl = new System.Text.StringBuilder();
+            void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "após gu." + k; }
 
             Theme = GetComponent<UI.UIThemeAndPanelManager>() ?? FindFirstObjectByType<UI.UIThemeAndPanelManager>();
             if (Theme == null) Theme = gameObject.AddComponent<UI.UIThemeAndPanelManager>();
             Theme.EnsureInitialized();
+            M("theme"); if (sliced) { yield return null; sw.Restart(); }
 
             HeroStage = GetComponent<UI.Hero3DInspectionStage>() ?? gameObject.AddComponent<UI.Hero3DInspectionStage>();
-            HeroStage.EnsureBuilt();
+            if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "gu.stage.add"; yield return null; sw.Restart(); }
+            if (sliced) { var hs = HeroStage.EnsureBuiltSliced(); while (hs.MoveNext()) { yield return hs.Current; } }
+            else HeroStage.EnsureBuilt();
+            M("stage"); if (sliced) { yield return null; sw.Restart(); }
 
             Feedback = GetComponent<UI.CombatFloatingFeedbackController>() ?? gameObject.AddComponent<UI.CombatFloatingFeedbackController>();
             Feedback.Initialize(Theme);
+            M("feedback"); if (sliced) { yield return null; sw.Restart(); }
 
             var hero = session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0
                 ? session.PlayerSquad[0]
@@ -61,17 +90,23 @@ namespace PlanetDiscover.Presentation.Input
                 session != null ? session.MedicalBackpack : null);
             if (session != null)
                 CharacterModal.SetSession(session);
+            M("character"); if (sliced) { yield return null; sw.Restart(); }
 
             Bestiary = GetComponent<UI.BestiaryCodexPanel>() ?? gameObject.AddComponent<UI.BestiaryCodexPanel>();
             Bestiary.Initialize(Theme, session != null ? session.Bestiary : null);
+            M("bestiary"); if (sliced) { yield return null; sw.Restart(); }
 
             Settings = GetComponent<UI.SettingsModalPanel>() ?? gameObject.AddComponent<UI.SettingsModalPanel>();
             Settings.Initialize(Theme);
+            M("settings"); if (sliced) { yield return null; sw.Restart(); }
 
             BuildJournal();
+            M("journal"); if (sliced) { yield return null; sw.Restart(); }
             IsReady = true;
             RefreshCharacter(session);
             UI.LowHpBloodOverlay.Ensure().BindSession(session);
+            M("refresh");
+            LastInitTimings = tl.ToString().Trim();
         }
 
         public void RefreshCharacter(GameSession session)

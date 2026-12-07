@@ -203,6 +203,33 @@ namespace PlanetDiscover.Presentation
             return mm;
         }
 
+        /// <summary>Mesmo <see cref="Build"/>, um frame entre UI, bake do mapa e o 1º tick (sob o loading, t563u).</summary>
+        public static System.Collections.IEnumerator BuildSliced(Transform canvasRoot, Font font, IKharDunMinimapSource source, Action<KharDunHudMinimap> onDone)
+        {
+            if (canvasRoot == null || source == null) { onDone?.Invoke(null); yield break; }
+            var existing = canvasRoot.GetComponentInChildren<KharDunHudMinimap>(true);
+            if (existing != null) { existing._src = source; existing.Rebake(force: true); onDone?.Invoke(existing); yield break; }
+            var go = new GameObject(RootName, typeof(RectTransform), typeof(KharDunHudMinimap));
+            go.transform.SetParent(canvasRoot, false);
+            var mm = go.GetComponent<KharDunHudMinimap>();
+            mm._src = source;
+            mm._font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            mm.BuildUi();
+            onDone?.Invoke(mm);
+            PlanetDiscover.Presentation.Loading.FrameTag.Init = "mm.ui";
+            mm.enabled = false; // sem LateUpdate/Tick antes do bake
+            yield return null;
+            var rb = mm.RebakeSliced(true, 4.0); // bake por pixel ≤ 4 ms/frame (t564u: era ~50 ms num frame)
+            while (rb.MoveNext()) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "mm.bake"; yield return rb.Current; }
+            PlanetDiscover.Presentation.Loading.FrameTag.Init = "mm.bake.end";
+            yield return null;
+            mm.enabled = true;
+            mm.ApplyMode();
+            mm.Tick(0f, forceMarkers: true);
+            HudSafeArea.Changed -= mm.OnInsetChanged;
+            HudSafeArea.Changed += mm.OnInsetChanged;
+        }
+
         public void CycleMode() => SetMode(NextMode(_mode));
 
         public void SetMode(KharDunMinimapMode mode)
@@ -428,16 +455,39 @@ namespace PlanetDiscover.Presentation
 
         public void Rebake(bool force)
         {
+            var e = RebakeCore(force, 0.0);
+            while (e.MoveNext()) { }
+        }
+
+        /// <summary>Rebake com o bake por pixel espalhado em frames (≤ budgetMs cada; 0 = tudo de uma vez) — t564u.</summary>
+        public System.Collections.IEnumerator RebakeSliced(bool force, double budgetMs) => RebakeCore(force, budgetMs);
+
+        private System.Collections.IEnumerator RebakeCore(bool force, double budgetMs)
+        {
             var nav = _src?.Nav;
-            if (nav == null) return;
+            if (nav == null) yield break;
             int sig = Signature(nav);
-            if (!force && sig == _bakedSignature) return;
+            if (!force && sig == _bakedSignature) yield break;
             _bakedSignature = sig;
             if (_zone != null) _zone.text = (_src.ZoneTitle ?? "").ToUpperInvariant();
 
             _texW = nav.Width + 2 * PadCells;
             _texH = nav.Height + 2 * PadCells;
-            var px = BakeBase(nav, _src.IsCave, PadCells, PixelsPerCell);
+            Color32[] px;
+            if (budgetMs <= 0) px = BakeBase(nav, _src.IsCave, PadCells, PixelsPerCell);
+            else
+            {
+                int w = _texW * PixelsPerCell, h = _texH * PixelsPerCell;
+                px = new Color32[w * h];
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                for (int y = 0; y < h; )
+                {
+                    int y1 = Mathf.Min(h, y + 4);
+                    BakeRows(px, nav, _src.IsCave, PadCells, PixelsPerCell, y, y1);
+                    y = y1;
+                    if (y < h && sw.Elapsed.TotalMilliseconds >= budgetMs) { yield return null; sw.Restart(); }
+                }
+            }
             if (_baseTex != null) DestroyTex(_baseTex);
             _baseTex = new Texture2D(_texW * PixelsPerCell, _texH * PixelsPerCell, TextureFormat.RGBA32, false)
             {
@@ -474,9 +524,17 @@ namespace PlanetDiscover.Presentation
         /// <summary>Pixels da textura base (Y da textura = sul→norte). Público para teste.</summary>
         public static Color32[] BakeBase(WalkGridNavGraph nav, bool cave, int pad, int ppc)
         {
+            int h = (nav.Height + 2 * pad) * ppc;
+            var px = new Color32[(nav.Width + 2 * pad) * ppc * h];
+            BakeRows(px, nav, cave, pad, ppc, 0, h);
+            return px;
+        }
+
+        /// <summary>Linhas [y0, y1) da textura base — mesmo resultado de <see cref="BakeBase"/> feito em pedaços (t564u).</summary>
+        public static void BakeRows(Color32[] px, WalkGridNavGraph nav, bool cave, int pad, int ppc, int y0, int y1)
+        {
             int cw = nav.Width + 2 * pad, ch = nav.Height + 2 * pad;
             int w = cw * ppc, h = ch * ppc;
-            var px = new Color32[w * h];
             Color voidA = cave ? new Color(0.010f, 0.016f, 0.032f, 1f) : new Color(0.016f, 0.022f, 0.042f, 1f);
             Color voidB = cave ? new Color(0.022f, 0.030f, 0.060f, 1f) : new Color(0.030f, 0.036f, 0.066f, 1f);
             Color floorLo = cave ? new Color(0.060f, 0.135f, 0.180f, 1f) : new Color(0.150f, 0.150f, 0.150f, 1f);
@@ -490,7 +548,7 @@ namespace PlanetDiscover.Presentation
             Color contour = new Color(0.62f, 0.86f, 0.98f, 1f);
             Color gridC = new Color(0.30f, 0.55f, 0.85f, 1f);
 
-            for (int py = 0; py < h; py++)
+            for (int py = Mathf.Max(0, y0); py < Mathf.Min(h, y1); py++)
             {
                 int cyTex = py / ppc;                       // célula na textura (0 = sul)
                 int gy = (nav.Height - 1) - (cyTex - pad);  // célula no grafo (0 = norte)
@@ -540,7 +598,6 @@ namespace PlanetDiscover.Presentation
                     px[py * w + pxi] = c;
                 }
             }
-            return px;
         }
 
         private static float Hash(int x, int y)

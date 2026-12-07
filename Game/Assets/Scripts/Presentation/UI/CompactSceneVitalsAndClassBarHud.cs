@@ -1,3 +1,4 @@
+using System.Collections;
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
@@ -111,25 +112,49 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Initialize(Transform canvasRoot, GameSession session, Font font = null, bool showSkillSlots = true)
         {
+            var e = InitializeCore(canvasRoot, session, font, showSkillSlots, false);
+            while (e.MoveNext()) { }
+        }
+
+        /// <summary>Mesma montagem de <see cref="Initialize"/>, uma parte por frame (sob o loading, t563u).</summary>
+        public IEnumerator InitializeSliced(Transform canvasRoot, GameSession session, Font font = null, bool showSkillSlots = true)
+            => InitializeCore(canvasRoot, session, font, showSkillSlots, true);
+
+        /// <summary>Tempos (ms) das partes da última montagem.</summary>
+        public static string LastInitTimings { get; private set; } = "";
+
+        private IEnumerator InitializeCore(Transform canvasRoot, GameSession session, Font font, bool showSkillSlots, bool sliced)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var tl = new System.Text.StringBuilder();
+            void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "vitals." + k; }
             _session = session;
             _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _showSkillSlots = showSkillSlots;
             _canvas = canvasRoot != null ? canvasRoot.GetComponentInParent<Canvas>() : null;
 
             BuildTopLeftIdentityCard(canvasRoot);
+            M("card"); if (sliced) { yield return null; sw.Restart(); }
             _statusTray = HeroStatusEffectsTray.Build(canvasRoot, _font, "HeroStatusEffectsTray");
             PositionStatusEffectsTray();
+            M("tray"); if (sliced) { yield return null; sw.Restart(); }
             BuildBottomVitalsAndSkillsDock(canvasRoot);
+            M("dock"); if (sliced) { yield return null; sw.Restart(); }
             if (_showSkillSlots)
             {
                 _crystalHints = VitalCrystalHintOverlay.Build(canvasRoot, _font);
                 _crystalHints?.Bind(_session, null);
             }
+            M("hints"); if (sliced) { yield return null; sw.Restart(); }
             HudShortcutsMenu.Install(canvasRoot, _font);
+            M("shortcuts"); if (sliced) { yield return null; sw.Restart(); }
             Refresh(_session);
+            M("refresh"); if (sliced) { yield return null; sw.Restart(); }
             Canvas.ForceUpdateCanvases();
             _hpView?.RefreshInsets();
             _mpView?.RefreshInsets();
+            M("layout");
+            LastInitTimings = tl.ToString().Trim();
         }
 
         public void BindSession(GameSession session)

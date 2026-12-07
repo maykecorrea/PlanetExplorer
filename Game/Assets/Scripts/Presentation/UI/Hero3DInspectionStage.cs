@@ -82,8 +82,12 @@ namespace PlanetDiscover.Presentation.UI
                 RenderSingleFrame();
         }
 
+        /// <summary>Render do palco adiado enquanto o overlay de loading está visível (t564u).</summary>
+        public static bool DeferRenderUnderLoading = true;
+
         private void Update()
         {
+            if (_renderPending && !_deferRender && !MapTransitionLoadingController.OverlayVisible) { _renderPending = false; RenderSingleFrame(); }
             if (_equipPulseRemaining <= 0f) return;
             _equipPulseRemaining = Mathf.Max(0f, _equipPulseRemaining - Time.unscaledDeltaTime);
             float norm = _equipPulseRemaining / EquipPulseDuration;
@@ -123,6 +127,13 @@ namespace PlanetDiscover.Presentation.UI
 
         public void EnsureBuilt()
         {
+            EnsureStageRenderTexture();
+            if (_stageRoot != null) return;
+            BuildRig();
+        }
+
+        private void EnsureStageRenderTexture()
+        {
             if (_renderTex == null)
             {
                 // MSAA 4x -> 2x -> 1x só quando a GPU suporta exatamente a contagem pedida para este formato.
@@ -149,9 +160,10 @@ namespace PlanetDiscover.Presentation.UI
                 };
                 _renderTex.Create();
             }
+        }
 
-            if (_stageRoot != null) return;
-
+        private void BuildRig()
+        {
             _stageRoot = new GameObject("Hero3DInspectionStageRoot");
             _stageRoot.transform.position = StageOrigin;
 
@@ -214,9 +226,46 @@ namespace PlanetDiscover.Presentation.UI
 
             // Cubemap HDR procedural de estúdio cósmico (softbox superior + painel dourado + faixa ciano)
             // para reflexos metálicos realistas nas armaduras PBR 2K sem custo de render em tempo real!
+            if (_slicedBuild) { _slicedSpawnPending = true; return; } // EnsureBuiltSliced faz o probe e o spawn em frames próprios
             EnsureStudioReflectionProbe();
 
             SpawnOrRefreshHeroModelForProfile("Models/Characters/Hero_Male_Base", "hero_prince_anu");
+        }
+
+        [NonSerialized] private bool _slicedBuild, _slicedSpawnPending, _deferRender, _renderPending;
+
+        /// <summary>
+        /// Mesmo resultado de <see cref="EnsureBuilt"/>, em 4 frames (t563u): rig/RT · probe de estúdio · herói+arma ·
+        /// 1º render da câmera do palco — sob a tela de loading, sem um frame único de 60–600 ms.
+        /// </summary>
+        public System.Collections.IEnumerator EnsureBuiltSliced()
+        {
+            bool fresh = _stageRoot == null;
+            if (_renderTex == null)
+            {
+                EnsureStageRenderTexture(); // t564u: RT MSAA (consulta de suporte + Create) num frame próprio
+                PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.rt";
+                yield return null;
+            }
+            _slicedBuild = true;
+            try { EnsureBuilt(); } finally { _slicedBuild = false; }
+            PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.rig";
+            if (!fresh || !_slicedSpawnPending) yield break;
+            _slicedSpawnPending = false;
+            yield return null;
+            EnsureStudioReflectionProbe();
+            PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.probe";
+            yield return null;
+            _deferRender = true;
+            try
+            {
+                var sp = SpawnOrRefreshCore("Models/Characters/Hero_Male_Base", "hero_prince_anu", null, true);
+                int spi = 0;
+                while (sp.MoveNext()) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.spawn" + (spi++); _deferRender = false; yield return sp.Current; _deferRender = true; }
+                PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.spawn.end";
+            }
+            finally { _deferRender = false; }
+            if (_renderPending) { _renderPending = false; yield return null; RenderSingleFrame(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "stage.render"; }
         }
 
         private void EnsureStudioReflectionProbe()
@@ -327,10 +376,17 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SpawnOrRefreshHeroModelForProfile(string characterResourcePath, string profileOrClassId, CombatUnitState unit = null)
         {
+            var e = SpawnOrRefreshCore(characterResourcePath, profileOrClassId, unit, false);
+            while (e.MoveNext()) { }
+        }
+
+        private System.Collections.IEnumerator SpawnOrRefreshCore(string characterResourcePath, string profileOrClassId, CombatUnitState unit, bool sliced)
+        {
             EnsureBuilt();
             if (!string.IsNullOrEmpty(profileOrClassId))
                 _activeProfileId = profileOrClassId;
             SpawnHeroInstanceInternal(characterResourcePath);
+            if (sliced) yield return null; // t563u: modelo · arma+animação em frames separados
 
             if (_weaponController != null)
             {
@@ -544,6 +600,10 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RenderSingleFrame()
         {
+            if (_deferRender) { _renderPending = true; return; }
+            // t564u: com o loading na tela o RT não aparece — o 1º render do palco (SSAO/Copy Color) fica para depois
+            // que o overlay fechar (Update), fora dos frames do vídeo.
+            if (DeferRenderUnderLoading && Application.isPlaying && MapTransitionLoadingController.OverlayVisible) { _renderPending = true; return; }
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
             bool keyWas = _keyLight != null && _keyLight.enabled;

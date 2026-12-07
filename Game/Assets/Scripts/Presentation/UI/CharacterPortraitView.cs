@@ -349,7 +349,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
             tex.Apply(false, false);
-            _runtimeCircleMask = Sprite.Create(tex, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f), n);
+            _runtimeCircleMask = Sprite.Create(tex, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f), n, 0, SpriteMeshType.FullRect);
             _runtimeCircleMask.name = "ui_circle_mask_runtime";
             return _runtimeCircleMask;
         }

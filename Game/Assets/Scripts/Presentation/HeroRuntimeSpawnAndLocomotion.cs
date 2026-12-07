@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using UnityEngine;
@@ -38,6 +40,9 @@ namespace PlanetDiscover.Presentation
         /// calcula `footOffsetY` exato dos renderers, aterra no piso 3D real via Raycast e conecta `HeroAnimationController`
         /// + `CharacterWeaponAttachmentController`.
         /// </summary>
+        /// <summary>Tempos (ms) das etapas do último spawn do herói — diagnóstico de travadas (load/inst/prep/clips/comp/weapon/foot).</summary>
+        public static string LastSpawnTimings { get; private set; } = "";
+
         public static SpawnedHeroRig SpawnOrReplaceRuntimeHero(
             GameObject existingPlaceholder,
             Vector3 fallbackSpawnPos,
@@ -47,6 +52,149 @@ namespace PlanetDiscover.Presentation
             bool combatStance = false,
             bool equipWeapon = true)
         {
+            SpawnedHeroRig rig = null;
+            var it = SpawnCore(existingPlaceholder, fallbackSpawnPos, fallbackYawDegrees, session, parent, combatStance, equipWeapon,
+                sliced: false, budgetMs: 0f, onDone: r => rig = r);
+            while (it.MoveNext()) { }
+            return rig;
+        }
+
+        /// <summary>
+        /// Variante fatiada (corrotina) do spawn compartilhado, para rodar sob a tela de loading: o modelo, as texturas PBR do
+        /// personagem, os clips do perfil e a arma são pré-carregados com Resources.LoadAsync, e as etapas
+        /// (instanciar / materiais+escala / animação / componentes / arma / aterrar) caem em frames separados respeitando
+        /// <paramref name="budgetMs"/>. É o MESMO código do caminho síncrono (que roda sem pausas), então o herói final é igual.
+        /// <paramref name="onDone"/> recebe o rig no último passo. Fora do Play Mode os pré-carregamentos viram cargas síncronas.
+        /// </summary>
+        public static IEnumerator SpawnOrReplaceRuntimeHeroSliced(
+            GameObject existingPlaceholder,
+            Vector3 fallbackSpawnPos,
+            float fallbackYawDegrees,
+            GameSession session,
+            Action<SpawnedHeroRig> onDone,
+            Transform parent = null,
+            bool combatStance = false,
+            bool equipWeapon = true,
+            float budgetMs = 4f)
+        {
+            return SpawnCore(existingPlaceholder, fallbackSpawnPos, fallbackYawDegrees, session, parent, combatStance, equipWeapon,
+                sliced: true, budgetMs: budgetMs, onDone: onDone);
+        }
+
+        /// <summary>Maior fatia (ms de trabalho num único frame) e nº de frames do último spawn fatiado.</summary>
+        public static double LastSpawnMaxSliceMs { get; private set; }
+        public static int LastSpawnFrames { get; private set; }
+
+        private sealed class SliceClock
+        {
+            public readonly System.Diagnostics.Stopwatch Stage = System.Diagnostics.Stopwatch.StartNew();
+            public readonly System.Diagnostics.Stopwatch Frame = System.Diagnostics.Stopwatch.StartNew();
+            public double MaxSlice; public int Frames = 1;
+            public double FrameMs => Frame.Elapsed.TotalMilliseconds;
+            public void Before() { Stage.Stop(); MaxSlice = Math.Max(MaxSlice, FrameMs); Frames++; }
+            public void After() { Frame.Restart(); Stage.Start(); }
+        }
+
+        private static IEnumerator PrefetchAsync<T>(List<string> paths, List<UnityEngine.Object> keep, SliceClock clk) where T : UnityEngine.Object
+        {
+            if (!Application.isPlaying || paths == null) yield break;
+            var reqs = new List<ResourceRequest>(paths.Count);
+            for (int i = 0; i < paths.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(paths[i])) reqs.Add(Resources.LoadAsync<T>(paths[i]));
+                if (clk.FrameMs >= 3.0) { clk.Before(); yield return null; clk.After(); } // pedir também custa: lotes no orçamento
+            }
+            for (int i = 0; i < reqs.Count; i++)
+            {
+                while (!reqs[i].isDone) { clk.Before(); yield return null; clk.After(); }
+                if (reqs[i].asset != null) keep.Add(reqs[i].asset);
+            }
+        }
+
+        // Assets pré-carregados por PrewarmSpawnAssets (tela de loading) — segurados até o próximo spawn terminar.
+        private static readonly List<UnityEngine.Object> WarmKeep = new List<UnityEngine.Object>();
+        public static string LastPrewarmReport { get; private set; } = "";
+
+        /// <summary>
+        /// Pré-carrega com Resources.LoadAsync (sem efeitos colaterais) o que o próximo <see cref="SpawnOrReplaceRuntimeHero"/>
+        /// vai pedir: modelo do herói, texturas PBR, clips do perfil e modelos da arma. Roda sob a tela de loading, antes de
+        /// ativar a cena; o spawn síncrono das cenas (Khar-Dûn, Nave-Mãe, Vael'Mora) passa a acertar o cache.
+        /// </summary>
+        public static IEnumerator PrewarmSpawnAssets(GameSession session, bool combatStance = false)
+        {
+            if (!Application.isPlaying) yield break;
+            var clk = new SliceClock();
+            GameSettingsManager.EnsureLoaded();
+            bool isFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+            if (session != null && session.Journey != null && session.Journey.HeroCreated && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+                isFemale = session.Journey.HeroIsFemale;
+            string modelPath = GameSettingsManager.GetHeroModelResourcePath();
+            string profileId = GameSettingsManager.GetActiveHeroProfileId();
+            string basePath = isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
+            if (string.IsNullOrWhiteSpace(modelPath)) modelPath = basePath;
+            if (string.IsNullOrWhiteSpace(profileId)) profileId = isFemale ? "hero_princess_anu" : "hero_prince_anu";
+
+            int before = WarmKeep.Count;
+            var pf = PrefetchAsync<GameObject>(new List<string> { modelPath }, WarmKeep, clk);
+            while (pf.MoveNext()) yield return pf.Current;
+            GameObject prefab = WarmKeep.Count > before ? WarmKeep[WarmKeep.Count - 1] as GameObject : null;
+            int tex = 0, clips = 0, wpn = 0;
+            // texturas + clips + armas pedidos de uma vez (a fila de I/O trabalha em paralelo ao LoadSceneAsync)
+            // (o próprio Resources.LoadAsync custa ~0,3 ms por chamada no editor: os pedidos saem em lotes dentro do orçamento)
+            var reqs = new List<ResourceRequest>(80);
+            var todo = new List<(string path, Type type)>(80);
+            if (prefab != null)
+            {
+                var tp = AAAVisualMaterialUpgrader.PredictCharacterTexturePaths(prefab, isFemale ? "Runtime_Hero_Female" : "Runtime_Hero_Male");
+                tex = tp.Count;
+                foreach (var p in tp) todo.Add((p, typeof(Texture2D)));
+            }
+            CombatUnitState leader = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+            var cp = HeroAnimationController.PredictClipResourcePaths(profileId, combatStance);
+            cp.AddRange(HeroAnimationController.PredictWeaponStyleClipPaths(CharacterWeaponAttachmentController.PredictMotionStyle(leader, profileId)));
+            clips = cp.Count;
+            foreach (var p in cp) todo.Add((p, typeof(AnimationClip)));
+            var wp = CharacterWeaponAttachmentController.PredictLoadoutModelPaths(leader, profileId);
+            wpn = wp.Count;
+            foreach (var p in wp) todo.Add((p, typeof(GameObject)));
+            // t563u: texturas PBR extraídas das armas (PreserveOrUpgradeWeaponMaterials as pede com Resources.Load)
+            foreach (var p in wp) foreach (var t in CharacterWeaponAttachmentController.PredictWeaponTexturePaths(p)) todo.Add((t, typeof(Texture2D)));
+            foreach (var (path, type) in todo)
+            {
+                reqs.Add(Resources.LoadAsync(path, type));
+                if (clk.FrameMs >= 3.0) { clk.Before(); yield return null; clk.After(); }
+            }
+            for (int i = 0; i < reqs.Count; i++)
+            {
+                while (!reqs[i].isDone) { clk.Before(); yield return null; clk.After(); }
+                if (reqs[i].asset != null) WarmKeep.Add(reqs[i].asset);
+            }
+            // cache de clips do controlador (Awake/LoadAll do spawn viram consultas) — um caminho por vez, no orçamento
+            foreach (var p in HeroAnimationController.PredictClipResourcePaths(null, false))
+            {
+                HeroAnimationController.WarmFirstClip(p);
+                if (clk.FrameMs >= 3.0) { clk.Before(); yield return null; clk.After(); }
+            }
+            if (clk.FrameMs >= 2.0) { clk.Before(); yield return null; clk.After(); }
+            WeaponSwingTrailController.PrewarmShared(); // shader + textura procedural do rastro (estáticos)
+            LastPrewarmReport = $"modelo={(prefab != null ? modelPath : "-")} texturas={tex} clips={clips} armas={wpn} frames={clk.Frames} maior_fatia={Math.Max(clk.MaxSlice, clk.FrameMs):0.0}ms";
+        }
+
+        private static IEnumerator SpawnCore(
+            GameObject existingPlaceholder,
+            Vector3 fallbackSpawnPos,
+            float fallbackYawDegrees,
+            GameSession session,
+            Transform parent,
+            bool combatStance,
+            bool equipWeapon,
+            bool sliced,
+            float budgetMs,
+            Action<SpawnedHeroRig> onDone)
+        {
+            var clk = new SliceClock(); var swT = clk.Stage; var tl = new System.Text.StringBuilder();
+            var keep = sliced ? new List<UnityEngine.Object>(32) : null;
+            void Mark(string k) { tl.Append(k).Append('=').Append(swT.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); swT.Restart(); }
             GameSettingsManager.EnsureLoaded();
 
             // Sincroniza gênero caso a sessão tenha HeroIsFemale gravado no save/criação de herói
@@ -80,6 +228,11 @@ namespace PlanetDiscover.Presentation
                 profileId = isFemale ? "hero_princess_anu" : "hero_prince_anu";
 
             float targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
+            if (sliced)
+            {
+                var pf = PrefetchAsync<GameObject>(new List<string> { modelPath }, keep, clk);
+                while (pf.MoveNext()) yield return pf.Current;
+            }
             var prefab = Resources.Load<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -88,6 +241,7 @@ namespace PlanetDiscover.Presentation
                 if (prefab != null) modelPath = altPath;
             }
 
+            Mark("load");
             GameObject heroGo;
             if (prefab != null)
             {
@@ -122,15 +276,47 @@ namespace PlanetDiscover.Presentation
             heroGo.transform.rotation = Quaternion.Euler(0f, spawnYaw, 0f);
             heroGo.transform.localScale = Vector3.one;
 
+            Mark("inst");
+            if (sliced)
+            {
+                if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
+                var pf = PrefetchAsync<Texture2D>(AAAVisualMaterialUpgrader.PredictCharacterTexturePaths(heroGo, heroGo.name), keep, clk);
+                while (pf.MoveNext()) yield return pf.Current;
+                if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
+            }
             PrepareCharacterRenderersAndAnimator(heroGo);
+            Mark("prep");
+            if (sliced) { clk.Before(); yield return null; clk.After(); }
             ScaleUprightToTargetHeight(heroGo.transform, targetHeight);
+            Mark("scale");
 
+            if (sliced)
+            {
+                if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
+                var clipPaths = HeroAnimationController.PredictClipResourcePaths(profileId, combatStance);
+                if (equipWeapon)
+                {
+                    CombatUnitState lu = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+                    clipPaths.AddRange(HeroAnimationController.PredictWeaponStyleClipPaths(CharacterWeaponAttachmentController.PredictMotionStyle(lu, profileId)));
+                }
+                var pf = PrefetchAsync<AnimationClip>(clipPaths, keep, clk);
+                while (pf.MoveNext()) yield return pf.Current;
+                if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
+            }
             // Conecta animação Mixamo padrão (Idle / Walk / Run / Sprint / Attack)
             var animCtrl = heroGo.GetComponent<HeroAnimationController>()
-                ?? heroGo.AddComponent<HeroAnimationController>();
+                ?? heroGo.AddComponent<HeroAnimationController>(); // Awake: clips + PlayableGraph
+            // Fatiado: o perfil entra no frame seguinte (Start/Update com perfil nulo são inertes; ApplyProfile re-toca o
+            // clip do estado com instant=true, então o estado final é o mesmo do caminho síncrono).
+            if (sliced) { Mark("clips.awake"); clk.Before(); yield return null; clk.After(); }
             animCtrl.LoadAllClipsFromResources();
+            Mark("clips.load");
+            if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
             animCtrl.ApplyProfile(profileId, combatStance);
+            Mark("clips.profile");
+            if (sliced) { clk.Before(); yield return null; clk.After(); }
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
+            Mark("clips");
 
             // Movimento secundário das dreads (andar/correr, golpe e dano) — inerte em modelos sem cadeias Dread_/Hair_.
             if (heroGo.GetComponent<ZeroGDreadlockPhysics>() == null)
@@ -140,6 +326,8 @@ namespace PlanetDiscover.Presentation
             if (heroGo.GetComponent<SkillVfxLayers>() == null)
                 heroGo.AddComponent<SkillVfxLayers>();
 
+            Mark("comp");
+            if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
             // Conecta arma equipada (ou arma padrão do protagonista)
             CharacterWeaponAttachmentController weaponCtrl = null;
             if (equipWeapon)
@@ -149,15 +337,28 @@ namespace PlanetDiscover.Presentation
                 CombatUnitState leaderUnit = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
                     ? session.PlayerSquad[0]
                     : null;
-                weaponCtrl.ApplyLoadoutForUnit(leaderUnit, profileId, session?.WeaponEnchants);
+                if (sliced)
+                {
+                    var wp = weaponCtrl.ApplyLoadoutForUnitSliced(leaderUnit, profileId, session?.WeaponEnchants);
+                    while (wp.MoveNext()) { clk.Before(); yield return wp.Current; clk.After(); }
+                }
+                else weaponCtrl.ApplyLoadoutForUnit(leaderUnit, profileId, session?.WeaponEnchants);
             }
 
+            Mark("weapon");
+            if (equipWeapon) tl.Append("[").Append(CharacterWeaponAttachmentController.LastAttachTimings).Append("] ");
+            if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
             // Recalcula footOffsetY após escala e aterra com precisão sobre o piso 3D real
             float footOffsetY = ComputeFootOffsetY(heroGo.transform);
             float groundY = SampleGroundY(spawnPos, fallbackSpawnPos.y, heroGo.transform, null);
             heroGo.transform.position = new Vector3(spawnPos.x, groundY + footOffsetY, spawnPos.z);
+            Mark("foot");
+            LastSpawnTimings = tl.ToString().Trim();
+            LastSpawnMaxSliceMs = Math.Max(clk.MaxSlice, clk.FrameMs);
+            LastSpawnFrames = clk.Frames;
+            WarmKeep.Clear();
 
-            return new SpawnedHeroRig
+            onDone?.Invoke(new SpawnedHeroRig
             {
                 RootObject = heroGo,
                 Transform = heroGo.transform,
@@ -167,7 +368,7 @@ namespace PlanetDiscover.Presentation
                 ProfileId = profileId,
                 ModelResourcePath = modelPath,
                 IsFemale = isFemale
-            };
+            });
         }
 
         private static bool IsValeriusKorrPartner(string profileId, string actorName)

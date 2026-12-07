@@ -43,7 +43,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!Enabled) { Debug.LogWarning("[VaelMora] desligado neste build (use -vaelmora ou VAELMORA=1)."); return false; }
             if (SceneManager.GetActiveScene().name == SceneName) return false;
             if (!Application.CanStreamedLevelBeLoaded(SceneName)) { Debug.LogWarning("[VaelMora] cena fora do build: " + SceneName); return false; }
-            SceneManager.LoadScene(SceneName, LoadSceneMode.Single);
+            // tela de loading em vídeo como todas as outras (t546u); fallback síncrono se o host não existir
+            if (!PlanetDiscover.Presentation.UI.MapTransitionLoadingController.TransitionToScene(SceneName, VaelMoraIds.LoadingMapId))
+                SceneManager.LoadScene(SceneName, LoadSceneMode.Single);
             return true;
         }
 

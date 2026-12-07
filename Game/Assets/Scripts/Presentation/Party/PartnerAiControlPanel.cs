@@ -306,7 +306,7 @@ namespace PlanetDiscover.Presentation.Party
                     var iconTex = PlanetDiscover.Presentation.UI.OrnateUiFrames.Load(PartyUiKit.ModeIconPath((PartnerAiMode)v));
                     if (iconTex != null)
                     {
-                        iconImg.sprite = Sprite.Create(iconTex, new Rect(0, 0, iconTex.width, iconTex.height), new Vector2(0.5f, 0.5f));
+                        iconImg.sprite = Sprite.Create(iconTex, new Rect(0, 0, iconTex.width, iconTex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                         iconImg.color = Color.white;
                     }
                     var glow = iconRt.gameObject.AddComponent<Outline>();
@@ -561,7 +561,7 @@ namespace PlanetDiscover.Presentation.Party
             var icon = PlanetDiscover.Presentation.UI.OrnateUiFrames.Load(PartyUiKit.ModeIconPath(mode));
             if (icon != null)
             {
-                gem.sprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), new Vector2(0.5f, 0.5f));
+                gem.sprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 gem.color = Color.white;
                 label.text = "";
                 return;

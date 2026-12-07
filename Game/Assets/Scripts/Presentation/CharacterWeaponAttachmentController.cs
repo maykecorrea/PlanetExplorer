@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
@@ -292,9 +293,27 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void ApplyLoadoutForUnit(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants = null)
         {
-            _activeProfileId = fallbackProfileId;
-            ResolveDefaultLoadoutForProfile(fallbackProfileId, out string mainPath, out string offPath, out bool dualWield);
-            int mainEnhanceLv = 0;
+            var it = ApplyLoadoutForUnitCore(unit, fallbackProfileId, weaponEnchants, sliced: false);
+            while (it.MoveNext()) { }
+        }
+
+        /// <summary>
+        /// Mesma montagem de <see cref="ApplyLoadoutForUnit"/>, mas fatiada em frames (corrotina): o modelo da arma é
+        /// pré-carregado com Resources.LoadAsync e instanciar / rastro / aura / estilo de movimento caem em frames separados.
+        /// O estado final é idêntico ao do caminho síncrono (o caminho síncrono roda este mesmo código sem pausas).
+        /// </summary>
+        public IEnumerator ApplyLoadoutForUnitSliced(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants = null)
+        {
+            return ApplyLoadoutForUnitCore(unit, fallbackProfileId, weaponEnchants, sliced: true);
+        }
+
+        /// <summary>Resolve (sem efeitos colaterais) quais modelos de arma <see cref="ApplyLoadoutForUnit"/> vai montar.</summary>
+        public static void ResolveLoadoutForUnit(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants,
+            out string activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv)
+        {
+            activeProfileId = fallbackProfileId;
+            ResolveDefaultLoadoutForProfile(fallbackProfileId, out mainPath, out offPath, out dualWield);
+            mainEnhanceLv = 0;
 
             if (unit != null)
             {
@@ -328,13 +347,39 @@ namespace PlanetDiscover.Presentation
             bool unitIsValerius = unit != null && (IsValeriusProfile(unit.UnitId) || IsValeriusProfile(unit.ArcanaClassId));
             if ((IsValeriusProfile(fallbackProfileId) || unitIsValerius) && (unit == null || string.IsNullOrEmpty(unit.EquippedWeaponId)))
             {
-                _activeProfileId = "party_valerius";
+                activeProfileId = "party_valerius";
                 mainPath = ValeriusLavaBladeResourcePath;
                 offPath = null;
                 dualWield = false;
             }
 
-            AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv);
+        }
+
+        /// <summary>Caminhos normalizados de Resources dos modelos de arma do loadout (para pré-carregar com LoadAsync).</summary>
+        public static List<string> PredictLoadoutModelPaths(CombatUnitState unit, string fallbackProfileId)
+        {
+            ResolveLoadoutForUnit(unit, fallbackProfileId, null, out _, out string main, out string off, out bool dual, out _);
+            var list = new List<string>(2);
+            string r = NormalizeModelPath(main), l = NormalizeModelPath(dual ? main : off);
+            if (!string.IsNullOrEmpty(r)) list.Add(r);
+            if (!string.IsNullOrEmpty(l) && l != r) list.Add(l);
+            return list;
+        }
+
+        /// <summary>Estilo de movimento que o loadout vai aplicar (mesma regra do fim de AttachWeapons).</summary>
+        public static WeaponMotionStyle PredictMotionStyle(CombatUnitState unit, string fallbackProfileId)
+        {
+            ResolveLoadoutForUnit(unit, fallbackProfileId, null, out _, out string main, out string off, out bool dual, out _);
+            string left = NormalizeModelPath(dual ? main : off);
+            bool shield = !dual && !string.IsNullOrEmpty(off) && !string.IsNullOrEmpty(left);
+            return WeaponMotionStyleCatalog.ResolveStyleForWeapon(NormalizeModelPath(main), shield);
+        }
+
+        private IEnumerator ApplyLoadoutForUnitCore(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants, bool sliced)
+        {
+            ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants, out _activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv);
+            var att = AttachWeaponsCore(mainPath, dualWield ? mainPath : offPath, !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv, sliced);
+            while (att.MoveNext()) yield return att.Current;
             ApplyValeriusLavaLookIfNeeded();
 
             // Cristais do Destino engastados na Espada do Destino tingem e acendem a aura da lâmina
@@ -370,6 +415,40 @@ namespace PlanetDiscover.Presentation
 
         public void AttachWeapons(string rightHandResourcePath, string leftHandResourcePath = null, bool isOffhandShield = false, int enhanceLevel = 0)
         {
+            var it = AttachWeaponsCore(rightHandResourcePath, leftHandResourcePath, isOffhandShield, enhanceLevel, sliced: false);
+            while (it.MoveNext()) { }
+        }
+
+        // Pré-carrega o modelo (LoadAsync) para que o Resources.Load dentro de InstantiateOnHandBone vire acerto de cache.
+        private static IEnumerator PrefetchModelAsync(string resourcePath, List<UnityEngine.Object> keep)
+        {
+            if (string.IsNullOrEmpty(resourcePath) || !Application.isPlaying) yield break;
+            var rq = Resources.LoadAsync<GameObject>(resourcePath);
+            // t563u: as texturas que PreserveOrUpgradeWeaponMaterials vai pedir saem junto (o Load síncrono vira cache)
+            var tex = new List<ResourceRequest>(5);
+            foreach (var t in PredictWeaponTexturePaths(resourcePath)) tex.Add(Resources.LoadAsync<Texture2D>(t));
+            while (!rq.isDone) yield return null;
+            if (rq.asset != null) keep.Add(rq.asset);
+            foreach (var t in tex) { while (!t.isDone) yield return null; if (t.asset != null) keep.Add(t.asset); }
+        }
+
+        /// <summary>Caminhos de textura que <see cref="PreserveOrUpgradeWeaponMaterials"/> consulta para o modelo.</summary>
+        public static List<string> PredictWeaponTexturePaths(string resourcePath)
+        {
+            var list = new List<string>(5);
+            string key = ExtractWeaponBaseName(NormalizeModelPath(resourcePath));
+            if (string.IsNullOrEmpty(key)) return list;
+            list.Add($"Textures/Weapons/{key}_albedo"); list.Add($"Textures/Weapons/{key}_texture_diffuse");
+            list.Add($"Textures/Weapons/{key}_normal"); list.Add($"Textures/Weapons/{key}_texture_normal");
+            list.Add($"Textures/Weapons/{key}_emissive");
+            return list;
+        }
+
+        private IEnumerator AttachWeaponsCore(string rightHandResourcePath, string leftHandResourcePath, bool isOffhandShield, int enhanceLevel, bool sliced)
+        {
+            var keep = sliced ? new List<UnityEngine.Object>(2) : null;
+            var aw = System.Diagnostics.Stopwatch.StartNew(); var at = new System.Text.StringBuilder();
+            void AM(string k) { at.Append(k).Append('=').Append(aw.Elapsed.TotalMilliseconds.ToString("0.0")).Append(' '); aw.Restart(); }
             string normRight = NormalizeModelPath(rightHandResourcePath);
             string normLeft = NormalizeModelPath(leftHandResourcePath);
 
@@ -382,13 +461,34 @@ namespace PlanetDiscover.Presentation
                 _activeRightModelPath = normRight;
                 if (!string.IsNullOrEmpty(normRight))
                 {
-                    _rightHandWeapon = InstantiateOnHandBone(normRight, isLeftHand: false, isShield: false);
+                    if (sliced) { var pf = PrefetchModelAsync(normRight, keep); while (pf.MoveNext()) yield return pf.Current; }
+                    aw.Restart();
+                    _rightHandWeapon = InstantiateOnHandBone(normRight, isLeftHand: false, isShield: false, deferMaterials: sliced);
+                    AM("r.inst"); at.Append('{').Append(LastInstantiateTimings).Append("} ");
+                    if (sliced && _rightHandWeapon != null)
+                    {
+                        // materiais no frame seguinte — nada entre a instância e este ponto lê os materiais
+                        yield return null; aw.Restart();
+                        PreserveOrUpgradeWeaponMaterials(_rightHandWeapon, normRight);
+                        AM("r.mats");
+                    }
+                    if (sliced) yield return null;
+                    aw.Restart();
                     if (_rightHandWeapon != null)
                     {
+                        if (sliced && !WeaponSwingTrailController.SharedReady)
+                        {
+                            WeaponSwingTrailController.PrewarmShared(); AM("r.trailwarm");
+                            yield return null; aw.Restart();
+                        }
                         _rightTrail = _rightHandWeapon.AddComponent<WeaponSwingTrailController>();
                         _rightTrail.ConfigureForWeapon(_rightHandWeapon.transform, normRight);
+                        AM("r.trail");
+                        if (sliced) yield return null;
+                        aw.Restart();
                         _rightBladeAura = _rightHandWeapon.AddComponent<WeaponBladeAuraController>();
                         _rightBladeAura.ConfigureForWeapon(_rightHandWeapon.transform, normRight, enhanceLevel);
+                        AM("r.aura");
                     }
                 }
             }
@@ -407,11 +507,15 @@ namespace PlanetDiscover.Presentation
                 _activeLeftIsShield = isOffhandShield;
                 if (!string.IsNullOrEmpty(normLeft))
                 {
-                    _leftHandWeaponOrShield = InstantiateOnHandBone(normLeft, isLeftHand: true, isShield: isOffhandShield);
+                    if (sliced) { yield return null; var pf = PrefetchModelAsync(normLeft, keep); while (pf.MoveNext()) yield return pf.Current; }
+                    _leftHandWeaponOrShield = InstantiateOnHandBone(normLeft, isLeftHand: true, isShield: isOffhandShield, deferMaterials: sliced);
+                    if (sliced && _leftHandWeaponOrShield != null) { yield return null; PreserveOrUpgradeWeaponMaterials(_leftHandWeaponOrShield, normLeft); }
+                    if (sliced) yield return null;
                     if (_leftHandWeaponOrShield != null && !isOffhandShield)
                     {
                         _leftTrail = _leftHandWeaponOrShield.AddComponent<WeaponSwingTrailController>();
                         _leftTrail.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft);
+                        if (sliced) yield return null;
                         _leftBladeAura = _leftHandWeaponOrShield.AddComponent<WeaponBladeAuraController>();
                         _leftBladeAura.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft, enhanceLevel);
                     }
@@ -422,6 +526,8 @@ namespace PlanetDiscover.Presentation
                 _leftBladeAura?.SetEnhanceLevel(enhanceLevel);
             }
 
+            if (sliced) yield return null;
+            aw.Restart();
             // Sincroniza automaticamente a biomecânica de movimento (combo 3-hits, pulo, agachar, bloqueio,
             // locomoção 8-direções e sacar/guardar) com a categoria exata da arma 3D equipada na mão!
             var heroAnim = GetComponent<HeroAnimationController>();
@@ -431,11 +537,27 @@ namespace PlanetDiscover.Presentation
                 var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(_activeRightModelPath, hasShield);
                 heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
             }
+            AM("style");
+            LastAttachTimings = at.ToString().Trim();
         }
 
-        private GameObject InstantiateOnHandBone(string resourcePath, bool isLeftHand, bool isShield)
+        /// <summary>Tempos (ms) das etapas do último AttachWeapons — diagnóstico (r.inst/r.trail/r.aura/style).</summary>
+        public static string LastAttachTimings { get; private set; } = "";
+
+        public static string LastInstantiateTimings { get; private set; } = "";
+
+        private GameObject InstantiateOnHandBone(string resourcePath, bool isLeftHand, bool isShield, bool deferMaterials = false)
+        {
+            var iw = System.Diagnostics.Stopwatch.StartNew(); var it = new System.Text.StringBuilder();
+            void IM(string k) { it.Append(k).Append('=').Append(iw.Elapsed.TotalMilliseconds.ToString("0.0")).Append(' '); iw.Restart(); }
+            try { return InstantiateOnHandBoneCore(resourcePath, isLeftHand, isShield, deferMaterials, IM); }
+            finally { LastInstantiateTimings = it.ToString().Trim(); }
+        }
+
+        private GameObject InstantiateOnHandBoneCore(string resourcePath, bool isLeftHand, bool isShield, bool deferMaterials, Action<string> IM)
         {
             var prefab = Resources.Load<GameObject>(resourcePath);
+            IM("load");
             if (prefab == null) return null;
 
             // Escudos são afivelados no antebraço esquerdo (mixamorig:LeftForeArm) para não girarem com o pulso durante golpes Slash!
@@ -444,12 +566,15 @@ namespace PlanetDiscover.Presentation
                 : FindHandBone(isLeftHand);
             if (bone == null) bone = transform;
 
+            IM("bone");
             var inst = Instantiate(prefab, bone, false);
             inst.name = isLeftHand ? (isShield ? "EquippedShield_L" : "EquippedWeapon_L") : "EquippedWeapon_R";
+            IM("inst");
 
             // Remove colliders que possam interferir no raycast/física
             var cols = inst.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < cols.Length; i++) SafeDestroy(cols[i]);
+            IM("cols");
 
             // Compensa a escala do osso pai (ex: Armature Mixamo com scale 0.01) para manter 1.0m = 1.0m real!
             Vector3 parentLossy = bone.lossyScale;
@@ -500,7 +625,10 @@ namespace PlanetDiscover.Presentation
                 inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeftHand ? -52f : 52f);
             }
 
+            IM("pose");
+            if (deferMaterials) return inst; // o chamador fatiado aplica no frame seguinte
             PreserveOrUpgradeWeaponMaterials(inst, resourcePath);
+            IM("mats");
             return inst;
         }
 

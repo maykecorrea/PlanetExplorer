@@ -369,6 +369,41 @@ namespace PlanetDiscover.Presentation
             return _loadedClips.TryGetValue(state, out var clip) ? clip : null;
         }
 
+        /// <summary>
+        /// Caminhos de Resources dos clips que <see cref="LoadAllClipsFromResources"/> + <see cref="ApplyProfile"/> vão pedir
+        /// para este perfil (sem os que já estão no cache compartilhado). O spawn fatiado pré-carrega isto com LoadAsync.
+        /// </summary>
+        public static List<string> PredictClipResourcePaths(string profileId, bool combatStance)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var kv in ClipResourceNames) set.Add("Animations/Hero/" + kv.Value);
+            set.Add("Animations/Hero/masculinocorrendo");
+            set.Add("Animations/Hero/IdleSOLDADOPARADO");
+            var prof = string.IsNullOrEmpty(profileId) ? null : CharacterActionProfileCatalog.GetProfile(profileId);
+            if (prof != null)
+            {
+                foreach (var n in new[] { prof.IdleClip, prof.CombatIdleClip, prof.WalkClip, prof.RunClip, prof.RunStopClip, prof.StrafeClip,
+                             prof.Attack1Clip, prof.Attack2Clip, prof.Attack3Clip, prof.DodgeClip, prof.BlockClip, prof.CastDefaultClip,
+                             prof.VictoryClip, prof.HitClip, prof.DeathClip })
+                    if (!string.IsNullOrEmpty(n) && !_sharedClipCache.ContainsKey(n)) set.Add("Animations/Hero/" + n);
+            }
+            return new List<string>(set);
+        }
+
+        /// <summary>Clips que <see cref="ApplyWeaponMotionStyle"/> vai pedir para o estilo (campos *Clip do preset), fora do cache.</summary>
+        public static List<string> PredictWeaponStyleClipPaths(WeaponMotionStyle style)
+        {
+            var list = new List<string>();
+            var preset = WeaponMotionStyleCatalog.GetPreset(style);
+            if (preset == null) return list;
+            var seen = new HashSet<string>(StringComparer.Ordinal) { "Running" };
+            foreach (var f in preset.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+                if (f.FieldType == typeof(string) && f.Name.EndsWith("Clip", StringComparison.Ordinal) && f.GetValue(preset) is string v && !string.IsNullOrEmpty(v))
+                    seen.Add(v);
+            foreach (var v in seen) if (!_sharedClipCache.ContainsKey(v)) list.Add("Animations/Hero/" + v);
+            return list;
+        }
+
         public static AnimationClip LoadClipByResourceName(string clipResourceName)
         {
             if (string.IsNullOrEmpty(clipResourceName)) return null;
@@ -1347,7 +1382,31 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        // t563u: em Play o conteúdo de Resources não muda — o resultado (inclusive "não existe", que custava um LoadAll)
+        // fica em cache por caminho. Awake/ApplyProfile de cada spawn viram consultas de dicionário.
+        private static readonly Dictionary<string, AnimationClip> FirstClipCache = new Dictionary<string, AnimationClip>(StringComparer.Ordinal);
+        public static int FirstClipCacheMisses { get; private set; }
+
         private static AnimationClip LoadFirstClip(string resourcePath)
+        {
+            if (!Application.isPlaying) return LoadFirstClipUncached(resourcePath);
+            // vivo, ou "não existe" (null de verdade); um clip destruído (null do Unity) é recarregado
+            if (FirstClipCache.TryGetValue(resourcePath, out var cached) && (cached != null || ReferenceEquals(cached, null)))
+                return cached;
+            FirstClipCacheMisses++;
+            var c = LoadFirstClipUncached(resourcePath);
+            FirstClipCache[resourcePath] = c;
+            return c;
+        }
+
+        /// <summary>Pré-preenche o cache de clips (sob o loading), um caminho por chamada.</summary>
+        public static void WarmFirstClip(string resourcePath)
+        {
+            if (!Application.isPlaying || string.IsNullOrEmpty(resourcePath) || FirstClipCache.ContainsKey(resourcePath)) return;
+            FirstClipCache[resourcePath] = LoadFirstClipUncached(resourcePath);
+        }
+
+        private static AnimationClip LoadFirstClipUncached(string resourcePath)
         {
             var clip = Resources.Load<AnimationClip>(resourcePath);
             if (clip != null && !clip.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase))

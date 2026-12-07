@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -42,6 +43,21 @@ namespace PlanetDiscover.Presentation
         public const string InteractCursorPath = "Textures/UI/panels/icon_cursor_interact";
         public const string AuraShaderPath = "Shaders/UI/UI_CelestialManaCursor";
         public const string AuraShaderName = "UI/CelestialManaCursor";
+
+        private static readonly List<ResourceRequest> CursorPrewarm = new List<ResourceRequest>();
+
+        /// <summary>
+        /// Pede (assíncrono) todas as texturas de cursor e as mantém vivas (t564u). Sem isso a 1ª troca de modo do
+        /// cursor durante um loading fazia Resources.Load síncrono — que espera a fila de carregamento em segundo plano
+        /// (18–20 ms de IntegrateAllThreadedObjects com o vídeo na tela) — e o UnloadUnusedAssets da troca de cena
+        /// descarregava as não usadas.
+        /// </summary>
+        public static void PrewarmCursorTextures()
+        {
+            if (CursorPrewarm.Count > 0 || !Application.isPlaying) return;
+            foreach (var path in new[] { SwordCursorPath, ArrowCursorPath, MoveCursorPath, HandCursorPath, HandGrabCursorPath, InteractCursorPath })
+                CursorPrewarm.Add(Resources.LoadAsync<Texture2D>(path));
+        }
 
         /// <summary>Hotspot em pixels do cursor do SO (origem no canto superior esquerdo). Ponta da espada no PNG 128×128.</summary>
         public static readonly Vector2 SwordHotspot = new Vector2(4f, 4f);

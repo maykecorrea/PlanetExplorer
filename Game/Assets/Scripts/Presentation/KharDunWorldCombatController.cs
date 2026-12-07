@@ -2167,7 +2167,7 @@ namespace PlanetDiscover.Presentation
         private static void SetupFill(Image img)
         {
             if (_whiteSprite == null)
-                _whiteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0.5f));
+                _whiteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
             img.sprite = _whiteSprite; // Image Filled precisa de sprite: usa a textura branca embutida (nenhuma arte nova)
             img.type = Image.Type.Filled;
             img.fillMethod = Image.FillMethod.Horizontal;

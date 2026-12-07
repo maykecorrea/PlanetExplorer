@@ -420,7 +420,7 @@ namespace PlanetDiscover.Presentation
                 }
                 tex.SetPixels32(px);
                 tex.Apply(false, true);
-                _triangle = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 1f), 100f);
+                _triangle = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 1f), 100f, 0, SpriteMeshType.FullRect);
                 _triangle.name = "PD_BalloonTail";
                 return _triangle;
             }
