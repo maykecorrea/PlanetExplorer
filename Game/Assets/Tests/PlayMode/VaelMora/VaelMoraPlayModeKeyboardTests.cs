@@ -134,8 +134,8 @@ namespace PlanetDiscover.Tests.VaelMora.PlayMode
                 float sh0 = ctrl.ArenaFight.Shield;
                 for (int k = 0; k < 3; k++) { yield return Tap(Key.G); yield return new WaitForSeconds(1.5f); }
                 Assert.IsTrue(!ctrl.ArenaFight.ShieldUp || ctrl.ArenaFight.Shield < sh0, "golpes pesados atingem o escudo do Guardião");
-                yield return Tap(Key.Z);
-                Assert.Greater(ctrl.ArenaFight.RingCooldownRemaining, 0f, "Z = Anel desacelera o Guardião");
+                yield return Tap(Key.U);
+                Assert.Greater(ctrl.ArenaFight.RingCooldownRemaining, 0f, "U = Anel desacelera o Guardião");
                 Assert.Greater(ctrl.HeroHp, 0f);
             }
             finally

@@ -23,5 +23,25 @@ namespace PlanetDiscover.Core.VaelMora
             !string.IsNullOrEmpty(env) && (env == "1" || string.Equals(env, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(env, "on", StringComparison.OrdinalIgnoreCase));
 
         public static bool Resolve(bool isEditor, string[] args, string env) => isEditor || HasFlag(args) || EnvEnabled(env);
+
+        /// <summary>
+        /// Portão da história: Vael-Mora (3ª fase) abre no build de jogador depois que a fase anterior termina
+        /// (Khar-Dûn concluída: Colosso vencido e embarque na Nave-Mãe → <c>Journey.Chapter01Completed</c>).
+        /// A Nave-Mãe liga este portão ao mandar o grupo para Vael-Mora.
+        /// </summary>
+        public static bool StoryGateOpen { get; private set; }
+
+        /// <summary>Vael-Mora aparece no mapa estelar da Nave-Mãe só com a fase anterior concluída.</summary>
+        public static bool IsUnlockedByStory(bool previousPhaseCompleted) => previousPhaseCompleted;
+
+        /// <summary>Abre o portão (só com a fase anterior concluída). Retorna se ficou aberto.</summary>
+        public static bool OpenStoryGate(bool previousPhaseCompleted)
+        {
+            if (IsUnlockedByStory(previousPhaseCompleted)) StoryGateOpen = true;
+            return StoryGateOpen;
+        }
+
+        /// <summary>Somente testes.</summary>
+        public static void ResetStoryGateForTests() => StoryGateOpen = false;
     }
 }

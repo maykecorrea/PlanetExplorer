@@ -29,8 +29,8 @@ namespace PlanetDiscover.Core.Dream
             "The campfire is gone… and the sky has an eye.");
 
         public static readonly DreamLine ArrivalLucid = new DreamLine(
-            "Espera… eu estou sonhando. O Anel Dimensional responde. [Z]",
-            "Wait… I'm dreaming. The Dimensional Ring answers. [Z]");
+            "Espera… eu estou sonhando. O Anel Dimensional responde. [U]",
+            "Wait… I'm dreaming. The Dimensional Ring answers. [U]");
 
         public static readonly DreamLine ArrivalNightmare = new DreamLine(
             "Sete cristais… e a Noite Eterna achou a porta do meu sonho.",
@@ -71,7 +71,7 @@ namespace PlanetDiscover.Core.Dream
         public static readonly DreamLine HudLucido = new DreamLine("SONHO LÚCIDO", "LUCID DREAM");
         public static readonly DreamLine HudPesadelo = new DreamLine("PESADELO", "NIGHTMARE");
         public static readonly DreamLine HudHint = new DreamLine("[F] interagir · Shift correr · Botão direito/Ctrl girar câmera", "[F] interact · Shift run · Right mouse/Ctrl rotate camera");
-        public static readonly DreamLine HudHintLucid = new DreamLine("[Z] Anel Dimensional", "[Z] Dimensional Ring");
+        public static readonly DreamLine HudHintLucid = new DreamLine("[U] Anel Dimensional", "[U] Dimensional Ring");
         public static readonly DreamLine HudHintNightmare = new DreamLine("[Espaço] atacar", "[Space] attack");
 
         public static readonly DreamLine[] RegionNames =

@@ -236,6 +236,7 @@ namespace PlanetDiscover.Presentation
             if (_rig == null || !_rig.IsSkeletal) return;
             if (_clips == null) _clips = Body != null ? Body.GetComponentInChildren<Animation>(true) : null;
             if (_clips == null) return;
+            if (!_authoredTried) TryAddAuthoredIdle();
             string want; float spd = 1f;
             float walkRef = 1.0f * Size, runRef = 2.6f * Size;
             if (_deathT >= 0f) want = "Idle";
@@ -248,6 +249,8 @@ namespace PlanetDiscover.Presentation
                 string n = s.name; int bar = n.LastIndexOf('|'); if (bar >= 0) n = n.Substring(bar + 1);
                 if (string.Equals(n, want, System.StringComparison.OrdinalIgnoreCase)) { st = s; break; }
             }
+            // Parado: o idle autorado no Blender (respiração, peso, cabeça, cauda; pés travados) substitui o "Idle" do rig.
+            if (want == "Idle" && _clips[AuthoredIdleClipName] != null) st = _clips[AuthoredIdleClipName];
             if (st == null) return;
             st.wrapMode = WrapMode.Loop;
             st.speed = _deathT >= 0f ? 0f : spd;
@@ -259,6 +262,21 @@ namespace PlanetDiscover.Presentation
                 st.time += dt * st.speed;
                 _clips.Sample();
             }
+        }
+
+        /// <summary>Clip Legacy autorado (Resources/Animations/Monsters/Idle_Authored_monster_besta_crosta), importado pelo
+        /// MonsterModelImportPostprocessor com as curvas remapeadas para o esqueleto do modelo.</summary>
+        public const string AuthoredIdleClipName = "Idle_Authored";
+        public bool HasAuthoredIdle => _clips != null && _clips[AuthoredIdleClipName] != null;
+        private bool _authoredTried;
+
+        private void TryAddAuthoredIdle()
+        {
+            _authoredTried = true;
+            var clip = Resources.Load<AnimationClip>("Animations/Monsters/Idle_Authored_" + KharDunLavaWolfRules.WolfAssetId);
+            if (clip == null || !clip.legacy || _clips[AuthoredIdleClipName] != null) return;
+            _clips.AddClip(clip, AuthoredIdleClipName);
+            _clips[AuthoredIdleClipName].wrapMode = WrapMode.Loop;
         }
 
         private float LocalForwardSpeed()

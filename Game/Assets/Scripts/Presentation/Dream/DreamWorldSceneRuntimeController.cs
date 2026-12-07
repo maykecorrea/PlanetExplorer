@@ -807,7 +807,7 @@ namespace PlanetDiscover.Presentation.Dream
         private void TickLucidRing()
         {
             var kb = Keyboard.current;
-            if (kb == null || !kb.zKey.wasPressedThisFrame) return;
+            if (kb == null || !kb.uKey.wasPressedThisFrame) return; // U: Z é da Pausa Tática (DS-16)
             if (Tier != DreamTier.Lucido) { _hud?.ShowLine(L(DreamLines.RingNotLucid), 2.5f); return; }
             float before = SleepRemaining; float total = _lucidExtended;
             SleepRemaining = DreamWorldRules.ApplyLucidExtension(Tier, SleepRemaining, ref total);

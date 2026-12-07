@@ -3227,7 +3227,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private void RelocateCompanionsIntoBossArena()
         {
-            // [merge fix/companion-follow] NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
+            NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
             KeepPartnerInsideBossArena();
         }
 

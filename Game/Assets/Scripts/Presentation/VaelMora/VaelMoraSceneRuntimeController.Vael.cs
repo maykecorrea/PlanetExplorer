@@ -23,6 +23,9 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private IVaelArena FindVaelArena()
         {
+            // arena final (feat/phase3-arena): adaptador VaelArenaRig → IVaelArena com os 4 nichos ativos
+            var adapted = VaelArenaRigAdapter.Attach(World.ArenaRig);
+            if (adapted != null) return adapted;
             foreach (var mb in World.Root.GetComponentsInChildren<MonoBehaviour>(true)) if (mb is IVaelArena a && !(mb is VaelArenaProxy)) return a;
             var proxy = VaelArenaProxy.Build(World.GuardianArenaRoot, World.GuardianArenaCenter, VaelMoraWorldBuilder.ArenaRadius - 2f);
             proxy.BossSpawn.localPosition = new Vector3(0f, 0.6f, 0f); // estrado central da greybox
@@ -34,6 +37,14 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.ModelResourcePath) == null && Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.PrefabResourcePath) == null) return false;
             if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(false);
+            if (Vael != null)
+            {   // queda na luta → respawn no vestíbulo reinicia o boss: o anterior (presenter, câmera, HUD e modelo) sai de cena
+                Vael.OnDefeated -= OnArenaGuardianDefeated;
+                Vael.Cam?.Deactivate();
+                if (Vael.Model != null) Destroy(Vael.Model.gameObject);
+                Destroy(Vael.gameObject);
+                Vael = null;
+            }
             Vael = VaelBossPresenter.Create(FindVaelArena(), this, World.GuardianArenaRoot);
             Vael.OnDefeated += OnArenaGuardianDefeated;
             _vaelBegun = false;
@@ -44,7 +55,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (Vael == null) return;
             if (!_vaelBegun && Vector3.Distance(Flat(feet), Flat(World.GuardianArenaCenter)) < VaelMoraWorldBuilder.ArenaPillarRing + 6f)
-            { _vaelBegun = true; Vael.Begin(); }
+            { _vaelBegun = true; Vael.Begin(); SealArena(true); } // sem checkpoint: a passagem sul fecha até a vitória/queda
             if (_vaelBegun) Vael.Tick(dt);
         }
 
@@ -54,6 +65,6 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ---- depuração
-        public void DebugBeginVael() { if (Vael != null && !_vaelBegun) { _vaelBegun = true; Vael.Begin(); } }
+        public void DebugBeginVael() { if (Vael != null && !_vaelBegun) { _vaelBegun = true; Vael.Begin(); SealArena(true); } }
     }
 }

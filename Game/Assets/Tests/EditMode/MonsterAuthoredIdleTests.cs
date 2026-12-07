@@ -18,7 +18,7 @@ namespace PlanetDiscover.Tests.EditMode
             "monster_abyssal_eye", "monster_abyssal_paladin", "monster_anu_titan", "monster_eclipse_hollow_knight", "monster_iron_general",
             "monster_mecha_bee", "monster_mecha_flamingo", "monster_mecha_frog", "monster_mecha_raccoon", "monster_mechanical_dragon",
             "monster_obsidian_hound", "monster_photon_scorpion", "monster_rift_reaper", "monster_shadow_inquisitor", "monster_shroom_warden",
-            "monster_slag_hound", "monster_venom_stalker", "monster_void_beetle",
+            "monster_slag_hound", "monster_venom_stalker", "monster_void_beetle", "monster_carnivore_plant", "monster_crystal_wyvern",
         };
         static readonly HashSet<string> Hover = new HashSet<string> { "monster_abyssal_eye" };
 

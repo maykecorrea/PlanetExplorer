@@ -26,8 +26,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public bool PlayArrivalCutscene = true;
         [Tooltip("Somente para testes/capturas sem Khar-Dûn: finge que o herói trouxe o Cristal da Gênese Viva.")]
         public bool DebugAssumeGenesisCrystal;
-        public Key TimeShiftKey = Key.Z;
-        public Key TacticalPauseKey = Key.U;
+        public Key TimeShiftKey = Key.U; // Z é da Pausa Tática no jogo todo (DS-16); Alternância Temporal / Anel = U
+        public Key TacticalPauseKey = Key.Z; // mesma tecla da Pausa Tática do mapa (GameInputAction.TacticalPause)
 
         public const float WalkSpeed = 6.2f, SprintSpeed = 9f;
         public const float HeroRadius = 0.38f;
@@ -671,7 +671,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             sb.Append(Ui("vaelmora.ui.keys")).Append(' ').Append(Progress.KeysOwned).Append("/3");
             if (Progress.KeysInserted.Count > 0) sb.Append("  (").Append(Progress.KeysInserted.Count).Append(' ').Append(Ui("vaelmora.ui.inserted")).Append(')');
             sb.Append('\n');
-            if (Temple.Time.Awakened) sb.Append("[Z] ").Append(Temple.IsPast ? Ui("vaelmora.ui.layer_past") : Ui("vaelmora.ui.layer_present")).Append('\n');
+            if (Temple.Time.Awakened) sb.Append("[U] ").Append(Temple.IsPast ? Ui("vaelmora.ui.layer_past") : Ui("vaelmora.ui.layer_present")).Append('\n');
             if (Progress.HasAcidImmunity) sb.Append(Ui("vaelmora.ui.immunity")).Append('\n');
             if (Progress.HasMemoriaIntactaAnu) sb.Append(Ui("vaelmora.ui.memory")).Append('\n');
             sb.Append(Ui("vaelmora.ui.potions")).Append(' ').Append(_potions);

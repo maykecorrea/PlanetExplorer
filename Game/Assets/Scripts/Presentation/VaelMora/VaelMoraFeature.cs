@@ -21,6 +21,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             get
             {
                 if (_override.HasValue) return _override.Value;
+                if (VaelMoraFeatureRules.StoryGateOpen) return true; // fase anterior concluída (Nave-Mãe → Vael-Mora)
                 if (!_cached.HasValue) _cached = Resolve();
                 return _cached.Value;
             }
