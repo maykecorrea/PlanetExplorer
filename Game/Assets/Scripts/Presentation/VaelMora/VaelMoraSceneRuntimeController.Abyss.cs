@@ -142,7 +142,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var go = new GameObject("AbyssMob_" + b.Kind); go.transform.SetParent(World.LabyrinthRoot, false);
             go.transform.position = LabToWorld(b.X, b.Y);
             var vis = CreateMobVisual(b.Kind, go.transform, out var rig);
-            if (rig != null) { rig.ExtraEmission = new Color(0.55f, 0.62f, 0.58f, 1f); var lp = vis.transform.localPosition; lp.y += b.Kind == VaelMoraMobKind.SlimeEspinhoCristal ? -0.6f : -1.2f; vis.transform.localPosition = lp; }
+            if (rig != null && b.Kind == VaelMoraMobKind.CriaturaDaFossa) AddFossaLight(go.transform);
+            if (rig != null) { if (b.Kind != VaelMoraMobKind.CriaturaDaFossa) rig.ExtraEmission = new Color(0.55f, 0.62f, 0.58f, 1f); var lp = vis.transform.localPosition; lp.y += b.Kind == VaelMoraMobKind.SlimeEspinhoCristal ? -0.6f : -1.2f; vis.transform.localPosition = lp; }
             else vis.transform.localPosition = Vector3.zero;
             var s = new AbyssSlime { Brain = b, Go = go, Label = MakeLabel(go.transform, rig != null ? MobHeight(b.Kind) - 0.8f : 1.6f), Rig = rig, Visual = vis.transform };
             AbyssSlimes.Add(s);

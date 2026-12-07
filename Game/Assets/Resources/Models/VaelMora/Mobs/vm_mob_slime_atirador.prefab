@@ -914,6 +914,7 @@ MonoBehaviour:
   Archetype: 1
   Height: 1.9
   Stride: 0.9
+  ExtraEmission: {r: 0, g: 0, b: 0, a: 0}
 --- !u!1 &8741300066393586887
 GameObject:
   m_ObjectHideFlags: 0

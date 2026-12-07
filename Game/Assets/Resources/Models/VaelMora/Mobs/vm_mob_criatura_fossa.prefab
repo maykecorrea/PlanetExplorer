@@ -202,6 +202,7 @@ SkinnedMeshRenderer:
   m_RendererPriority: 0
   m_Materials:
   - {fileID: 2100000, guid: d07be8cf9b5c777b4a5ad9061a7d302b, type: 2}
+  - {fileID: 2100000, guid: 6e586bba675a8535f9fec5a695f99652, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -392,6 +393,7 @@ MonoBehaviour:
   Archetype: 0
   Height: 2.6
   Stride: 1.2
+  ExtraEmission: {r: 0, g: 0, b: 0, a: 0}
 --- !u!1 &2953901723915122332
 GameObject:
   m_ObjectHideFlags: 0
@@ -514,6 +516,7 @@ SkinnedMeshRenderer:
   m_RendererPriority: 0
   m_Materials:
   - {fileID: 2100000, guid: d07be8cf9b5c777b4a5ad9061a7d302b, type: 2}
+  - {fileID: 2100000, guid: 6e586bba675a8535f9fec5a695f99652, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

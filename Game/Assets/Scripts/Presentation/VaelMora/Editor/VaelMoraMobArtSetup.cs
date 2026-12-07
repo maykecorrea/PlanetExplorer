@@ -62,7 +62,10 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 var lods = new SkinnedMeshRenderer[3];
                 foreach (var r in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
-                    r.sharedMaterial = mat; r.updateWhenOffscreen = false; r.skinnedMotionVectors = false; r.quality = SkinQuality.Bone4;
+                    var glow = GlowMaterialFor(a.Id, tex);
+                    bool lod2 = r.name.EndsWith("_LOD2");
+                    r.sharedMaterials = glow != null && !lod2 ? new[] { mat, glow } : new[] { mat };
+                    r.updateWhenOffscreen = false; r.skinnedMotionVectors = false; r.quality = SkinQuality.Bone4;
                     for (int i = 0; i < 3; i++) if (r.name.EndsWith("_LOD" + i)) lods[i] = r;
                 }
                 // frente = +Z: se a cabeça ficou atrás do pé, gira o modelo
@@ -123,9 +126,34 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             if (nrm != null) { m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP"); }
             if (msk != null) { m.SetTexture("_MetallicGlossMap", msk); m.EnableKeyword("_METALLICSPECGLOSSMAP"); m.SetFloat("_Smoothness", 0.8f); m.SetFloat("_SmoothnessTextureChannel", 0f); }
             // cristais/núcleos do albedo acendem de leve (lê no labirinto escuro e no crepúsculo do Bosque)
-            m.EnableKeyword("_EMISSION"); m.SetTexture("_EmissionMap", alb); m.SetColor("_EmissionColor", new Color(0.10f, 0.12f, 0.12f));
+            // com mapa _emis (cristais recortados do albedo: guardião, criatura da Fossa) só os acentos acendem
+            if (tex.TryGetValue(id + "_emis", out var emis) && emis != null) { m.EnableKeyword("_EMISSION"); m.SetTexture("_EmissionMap", emis); m.SetColor("_EmissionColor", new Color(0.35f, 0.38f, 0.38f)); }
+            else { m.EnableKeyword("_EMISSION"); m.SetTexture("_EmissionMap", alb); m.SetColor("_EmissionColor", new Color(0.10f, 0.12f, 0.12f)); }
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             m.enableInstancing = false; EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Passe aditivo de brilho (PlanetDiscover/VaelMora/MobGlow): acentos que pulsam + aro. Só quem tem mapa _emis.</summary>
+        public static Material GlowMaterialFor(string id, Dictionary<string, Texture2D> tex)
+        {
+            if (!tex.TryGetValue(id + "_emis", out var emis) || emis == null) return null;
+            string path = ArtDir + "/Materials/Mob_" + id + "_glow.mat";
+            var sh = Shader.Find("PlanetDiscover/VaelMora/MobGlow");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+            m.shader = sh; m.SetTexture("_GlowMap", emis);
+            if (id.Contains("fossa"))
+            {   // bioluminescência da Fossa: verde-água, pulso lento, aro forte (silhueta contra as rochas escuras)
+                m.SetColor("_GlowColor", new Color(1.3f, 1.7f, 1.6f)); m.SetFloat("_GlowBase", 0.9f); m.SetFloat("_PulseAmp", 1.0f); m.SetFloat("_PulseSpeed", 1.3f);
+                m.SetColor("_RimColor", new Color(0.22f, 0.95f, 0.82f) * 0.85f); m.SetFloat("_RimPower", 2.8f); m.SetFloat("_RimPulse", 0.45f);
+            }
+            else
+            {   // guardião: cristais ciano que pulsam em onda subindo pelo corpo, aro discreto
+                m.SetColor("_GlowColor", new Color(1.1f, 1.45f, 1.7f)); m.SetFloat("_GlowBase", 0.35f); m.SetFloat("_PulseAmp", 1.5f); m.SetFloat("_PulseSpeed", 1.9f);
+                m.SetColor("_RimColor", new Color(0.16f, 0.5f, 0.7f)); m.SetFloat("_RimPower", 3.2f); m.SetFloat("_RimPulse", 0.6f);
+            }
+            EditorUtility.SetDirty(m);
             return m;
         }
 
@@ -156,7 +184,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             var tmp = new GameObject("BAKE_" + mob.name);
             tmp.transform.SetPositionAndRotation(smr0.transform.position, smr0.transform.rotation);
             tmp.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = tmp.AddComponent<MeshRenderer>(); mr.sharedMaterial = smr0.sharedMaterial;
+            var mr = tmp.AddComponent<MeshRenderer>(); mr.sharedMaterials = smr0.sharedMaterials;
             var mpb = new MaterialPropertyBlock(); smr0.GetPropertyBlock(mpb); mr.SetPropertyBlock(mpb);
             foreach (var r in smrs) r.enabled = false;
             return tmp;
