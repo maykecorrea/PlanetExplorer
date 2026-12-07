@@ -653,6 +653,8 @@ namespace PlanetDiscover.Presentation
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
             EnsureDarkCavernRuntimeAtmosphere();
             EnsureCaveEntranceNeonGlow();
+            // Cristais e fogos iluminam de verdade (monstros e herói em volta), pisos do KharDunLightingProfile.
+            KharDunSourceLightRig.Apply(IsDarkCavernScene);
             if (createHudAndModals)
             {
                 EnsureHudAndModals();

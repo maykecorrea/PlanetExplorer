@@ -39,25 +39,34 @@ namespace PlanetDiscover.Presentation
             public float ShadowDistance;
         }
 
+        // 06/12 (Mayke: "luz maior nos cristais ... ao ponto de iluminar os monstros, e nos fogos"): cristal e fogo
+        // ILUMINAM a cena. Valores medidos na câmera tática (URP: irradiância = I·janela/d²) para acender monstro/herói
+        // a 6–10 m da fonte sem estourar o chão perto dela. O KharDunSourceLightRig aplica estes pisos no load do mapa.
+
+        /// <summary>Altura (m) da luz de cristal acima do chão do cristal: poça larga, sem ponto quente embaixo.</summary>
+        public const float CrystalLightHeight = 3.0f;
+        /// <summary>Altura (m) da luz do fogo acima da base da fogueira/braseiro.</summary>
+        public const float FireLightHeight = 2.2f;
+
         /// <summary>Fogueira (nave/acampamento): laranja quente #FF9A4D.</summary>
         public static readonly LightPreset Campfire = new LightPreset
         {
-            Color = Hex(0xFF9A4D), Intensity = 3.0f, Range = 9.5f, Mode = KharDunEnvLight.Mode.Fire,
+            Color = Hex(0xFF9A4D), Intensity = 16.0f, Range = 12.0f, Mode = KharDunEnvLight.Mode.Fire,
             Priority = 2.5f, AllowShadows = true, ShadowDistance = DefaultShadowDistance
         };
 
-        /// <summary>Lanterna de mina: ~2200K (#FF9227), poça quente visível no chão e na parede (3,5–5 m). Intensidade 12: a lâmpada fica a ~2 m do chão (queda quadrática); 6 mal pintava o piso.</summary>
+        /// <summary>Lanterna de mina: ~2200K (#FF9227). Alcance 9 m (antes 5: a poça parava antes do monstro ao lado); a lâmpada fica a ~2,5 m do chão.</summary>
         public static readonly LightPreset CaveLantern = new LightPreset
         {
-            Color = Hex(0xFF9227), Intensity = 12.0f, Range = 5.0f, Mode = KharDunEnvLight.Mode.Torch,
+            Color = Hex(0xFF9227), Intensity = 16.0f, Range = 9.0f, Mode = KharDunEnvLight.Mode.Torch,
             Priority = 2.2f, AllowShadows = true, ShadowDistance = 11f
         };
 
-        /// <summary>Cristal: ponto frio pequeno #5CCBFF (o cristal brilha pela emissão, a luz só "lambe" o chão).</summary>
+        /// <summary>Cristal: luz fria #5CCBFF que acende monstro e herói em volta (antes 1,6/5,5 só "lambia" o chão).</summary>
         public static readonly LightPreset Crystal = new LightPreset
         {
-            Color = Hex(0x5CCBFF), Intensity = 1.6f, Range = 5.5f, Mode = KharDunEnvLight.Mode.CrystalPulse,
-            Priority = 1.4f, AllowShadows = false, ShadowDistance = 0f
+            Color = Hex(0x5CCBFF), Intensity = 22.0f, Range = 12.0f, Mode = KharDunEnvLight.Mode.CrystalPulse,
+            Priority = 1.6f, AllowShadows = false, ShadowDistance = 0f
         };
 
         /// <summary>Rebote da lava no chão (arena do boss): #FF6A2B, flicker lento.</summary>

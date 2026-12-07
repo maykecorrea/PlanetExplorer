@@ -20,6 +20,7 @@ namespace PlanetDiscover.Presentation
         {
             if (e == null || e.T == null) return;
             if (e.IsBoss) return; // chefes de corpo especial (caranguejo etc.) ficam de fora
+            KharDunMonsterReadability.Apply(e.T.gameObject); // piso de albedo + contorno (antes da arma: arma fica com o material dela)
             int variantIndex = MonsterWeaponCatalog.IsHumanoidCompatible(e.SpeciesId) ? _armedMonsterVariantCursor++ : -1;
             var rig = MonsterWeaponRig.AttachIfArmed(e.T.gameObject, e.SpeciesId, e.Level, variantIndex);
             e.WeaponRig = rig;

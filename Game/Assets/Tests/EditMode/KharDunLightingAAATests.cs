@@ -191,9 +191,9 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.IsFalse(KharDunLightingProfile.Crystal.AllowShadows, "cristal nunca faz sombra");
             Assert.IsFalse(KharDunLightingProfile.MagmaBounce.AllowShadows);
-            Assert.LessOrEqual(KharDunLightingProfile.Crystal.Range, 6f, "luz de cristal é pequena");
-            Assert.That(KharDunLightingProfile.CaveLantern.Range, Is.InRange(3.5f, 5.0f), "lanterna = poça 3,5–5 m no chão/parede");
-            Assert.That(KharDunLightingProfile.CaveLantern.Intensity, Is.InRange(10.0f, 16.0f), "intensidade de poça visível a 2 m do chão, sem estourar");
+            Assert.That(KharDunLightingProfile.Crystal.Range, Is.InRange(8f, 14f), "06/12: luz de cristal alcança monstro a 6–10 m (antes ≤ 6 só lambia o chão)");
+            Assert.That(KharDunLightingProfile.CaveLantern.Range, Is.InRange(7f, 11f), "06/12: a poça da lanterna chega no monstro ao lado (antes 3,5–5 m)");
+            Assert.That(KharDunLightingProfile.CaveLantern.Intensity, Is.InRange(10.0f, 24.0f), "intensidade de poça visível a 2 m do chão, sem estourar");
             Assert.Greater(KharDunLightingProfile.CaveLantern.Color.r, KharDunLightingProfile.CaveLantern.Color.g);
             Assert.Greater(KharDunLightingProfile.CaveLantern.Color.g, KharDunLightingProfile.CaveLantern.Color.b + 0.15f, "cor ~2200K, quente");
             Assert.AreEqual(KharDunEnvLight.Mode.Torch, KharDunLightingProfile.CaveLantern.Mode);
