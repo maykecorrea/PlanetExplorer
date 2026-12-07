@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Story
 {
@@ -375,6 +376,9 @@ namespace PlanetDiscover.Core.Story
             }
         }
 
+        private float ChestYaw(int gx, int gy)
+            => TreasureChestApproachFacing.ComputeYawDegrees(Walkable, Width, Height, gx, gy);
+
         private void AddSocket(string name, KharDunSocketCategory cat, int gx, int gy, float yawDeg = 0f, string notes = "", int enemyLv = 0, string enemyAsset = "")
         {
             Sockets.Add(new KharDunSocketDef
@@ -406,7 +410,7 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_Encounter_C1_Enemy_01", KharDunSocketCategory.EncounterEnemy, 19, 6, 225f, "Batedor C1 #1 (Lv.1)", 1, "khardun_scout_weak");
             AddSocket("Socket_Encounter_C1_Enemy_02", KharDunSocketCategory.EncounterEnemy, 22, 5, 240f, "Batedor C1 #2 (Lv.1)", 1, "khardun_scout_weak");
             AddSocket("Socket_Encounter_C1_Enemy_03", KharDunSocketCategory.EncounterEnemy, 21, 9, 270f, "Batedor C1 #3 (Lv.2)", 2, "khardun_scout_strong");
-            AddSocket("Socket_Chest_C", KharDunSocketCategory.Chest, 36, 14, 0f, "Baú C (bolso sem saída sul do caminho norte)");
+            AddSocket("Socket_Chest_C", KharDunSocketCategory.Chest, 36, 14, ChestYaw(36, 14), "Baú C (bolso sem saída sul do caminho norte)");
             AddSocket("Socket_MiniBoss_C", KharDunSocketCategory.MiniBoss, 38, 4, 245f, "Mini Chefe C (Lv.3 · Elite da Crosta)", 3, "monster_devorador_crosta");
             AddSocket("Socket_Checkpoint_C", KharDunSocketCategory.Checkpoint, 52, 6, 180f, "Checkpoint Norte");
 
@@ -424,7 +428,7 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_Encounter_M3_Enemy_03", KharDunSocketCategory.EncounterEnemy, 43, 23, 270f, "Batedor M3 #3 (Lv.2)", 2, "khardun_scout_strong");
 
             AddSocket("Socket_MiniBoss_M", KharDunSocketCategory.MiniBoss, 52, 20, 270f, "Mini Chefe M (Lv.3 · Campeão da Horda)", 3, "khardun_scout_strong");
-            AddSocket("Socket_Chest_M", KharDunSocketCategory.Chest, 51, 28, 0f, "Baú M (bolso sem saída sul do caminho central)");
+            AddSocket("Socket_Chest_M", KharDunSocketCategory.Chest, 51, 28, ChestYaw(51, 28), "Baú M (bolso sem saída sul do caminho central)");
 
             // 3.4 Caminho de Baixo (Sul) — Faixa Cenário A: Lv. 1..3
             AddSocket("Socket_Encounter_B1_Enemy_01", KharDunSocketCategory.EncounterEnemy, 17, 30, 330f, "Batedor B1 #1 (Lv.1)", 1, "khardun_scout_weak");

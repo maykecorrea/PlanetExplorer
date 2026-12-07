@@ -100,6 +100,8 @@ namespace PlanetDiscover.Presentation
         {
             if (visualRoot == null || closed == null) return null;
             if (closed.parent != visualRoot) closed.SetParent(visualRoot, true);
+            // A frente (fechadura) acompanha o socket — o yaw velho do prefab de cenário não prevalece.
+            PlanetDiscover.Core.Items.TreasureChestApproachFacing.AlignModelLocalYawToSocket(closed);
             ApplyUniformWorldScale(closed, WorldScaleFor(kind));
             closed.gameObject.SetActive(true);
             return closed;

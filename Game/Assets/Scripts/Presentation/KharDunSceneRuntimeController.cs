@@ -943,6 +943,11 @@ namespace PlanetDiscover.Presentation
                         inter.Configure(child.name, TreasureChestKind.Common, $"Baú do Tesouro ({child.name})", child, null, light, null);
                     }
 
+                    if (TryComputeChestApproachYaw(child.position, out float chestYaw))
+                    {
+                        var sceneClosed = TreasureChestModelFit.FindSceneClosedChestNear(child.position);
+                        TreasureChestApproachFacing.Orient(child, sceneClosed, chestYaw);
+                    }
                     TreasureChestWorldController.TryAttachOpenModel(inter);
                     bool alreadyOpened =
                         (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(child.name))
@@ -963,6 +968,33 @@ namespace PlanetDiscover.Presentation
         private static Material _cachedCrystalClusterCyanMat;
         private static Material _cachedCrystalClusterVioletMat;
         private static Material _cachedCrystalClusterAmberMat;
+
+        /// <summary>Yaw que aponta a frente do baú para o corredor de chegada na grade andável desta cena.</summary>
+        private bool TryComputeChestApproachYaw(Vector3 worldPos, out float yaw)
+        {
+            yaw = TreasureChestApproachFacing.DefaultCameraFacingYawDegrees;
+            if (_gridA != null)
+            {
+                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioAGridData.TileSizeMeters);
+                int gy = (KharDunCenarioAGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioAGridData.TileSizeMeters);
+                if (gx < 0 || gy < 0 || gx >= KharDunCenarioAGridData.Width || gy >= KharDunCenarioAGridData.Height)
+                    return false;
+                yaw = TreasureChestApproachFacing.ComputeYawDegrees(
+                    _gridA.Walkable, KharDunCenarioAGridData.Width, KharDunCenarioAGridData.Height, gx, gy);
+                return true;
+            }
+            if (_gridC != null)
+            {
+                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioCGridData.TileSizeMeters);
+                int gy = (KharDunCenarioCGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioCGridData.TileSizeMeters);
+                if (gx < 0 || gy < 0 || gx >= KharDunCenarioCGridData.Width || gy >= KharDunCenarioCGridData.Height)
+                    return false;
+                yaw = TreasureChestApproachFacing.ComputeYawDegrees(
+                    _gridC.Walkable, KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height, gx, gy);
+                return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// Posição de cantinho ("de cantinho" encostado nas paredes rochosas # externas da caverna)
