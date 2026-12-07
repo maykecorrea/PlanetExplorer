@@ -39,6 +39,20 @@ namespace PlanetDiscover.Presentation
         public bool HasLegacyAnimation => _anim != null && _anim.GetClipCount() > 0;
         public int LoadedClipCount => _anim != null ? _anim.GetClipCount() : 0;
 
+        /// <summary>Pasta (Resources) dos idles Legacy autorados no Blender por modelo: Idle_Authored_&lt;modelo&gt;.fbx.</summary>
+        public const string AuthoredIdleResourceFolder = "Animations/Monsters/";
+        public const string AuthoredIdleClipName = "Idle_Authored";
+        private bool _hasAuthoredIdle;
+        public bool HasAuthoredIdle => _hasAuthoredIdle;
+        public string ModelId { get; private set; }
+
+        /// <param name="modelId">nome do FBX do modelo (ex.: monster_mecha_bee); sem ele, tenta o nome do objeto.</param>
+        public void Initialize(string modelId)
+        {
+            ModelId = modelId;
+            Initialize();
+        }
+
         public void Initialize()
         {
             _initialScale = transform.localScale;
@@ -66,6 +80,7 @@ namespace PlanetDiscover.Presentation
                 _anim.playAutomatically = false;
                 _anim.cullingType = AnimationCullingType.AlwaysAnimate;
                 IndexAvailableClips();
+                TryAddAuthoredIdle();
                 ConfigureWrapMode("Idle", WrapMode.Loop);
                 ConfigureWrapMode("Walk", WrapMode.Loop);
                 ConfigureWrapMode("Attack", WrapMode.Once);
@@ -136,9 +151,32 @@ namespace PlanetDiscover.Presentation
                 _resolvedClipNames["Idle"] = firstClip;
         }
 
+        /// <summary>
+        /// Idle Legacy autorado no Blender (respiração e peso por espécie, pés presos na pose de base do Idle original):
+        /// Resources/Animations/Monsters/Idle_Authored_&lt;modelo&gt;. Se existir, "Idle" passa a tocar ele; o Idle original continua no componente.
+        /// </summary>
+        private void TryAddAuthoredIdle()
+        {
+            _hasAuthoredIdle = false;
+            string id = ModelId;
+            if (string.IsNullOrEmpty(id)) id = _anim.gameObject.name.Replace("(Clone)", "").Trim();
+            if (string.IsNullOrEmpty(id)) return;
+            int slash = id.LastIndexOf('/');
+            if (slash >= 0) id = id.Substring(slash + 1);
+            ModelId = id;
+            var clip = Resources.Load<AnimationClip>(AuthoredIdleResourceFolder + "Idle_Authored_" + id);
+            if (clip == null || !clip.legacy) return;
+            if (_anim[AuthoredIdleClipName] == null) _anim.AddClip(clip, AuthoredIdleClipName);
+            _anim[AuthoredIdleClipName].wrapMode = WrapMode.Loop;
+            _resolvedClipNames[AuthoredIdleClipName] = AuthoredIdleClipName;
+            _hasAuthoredIdle = true;
+        }
+
         private string ResolveClipName(string desired)
         {
             if (_anim == null || string.IsNullOrEmpty(desired)) return null;
+            if (_hasAuthoredIdle && string.Equals(desired, "Idle", StringComparison.OrdinalIgnoreCase) && _anim[AuthoredIdleClipName] != null)
+                return AuthoredIdleClipName;
             if (_anim[desired] != null) return desired;
             if (_resolvedClipNames.TryGetValue(desired, out string mapped) && _anim[mapped] != null)
                 return mapped;

@@ -121,7 +121,8 @@ namespace PlanetDiscover.Tests.EditMode
                 // mão direita encostada na haste (distância do centro da palma até a reta da haste)
                 var hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
                 Vector3 palm = hand.position + hand.rotation * new Vector3(-0.01f, 0.068f, 0.02f);
-                Vector3 rel = palm - weapon.position;
+                // eixo real da haste: centro da malha da arma na altura da palma (a haste pode não passar pela origem do modelo)
+                Vector3 rel = palm - ShaftCenterNear(weapon, axis, palm);
                 float dist = Vector3.ProjectOnPlane(rel, axis).magnitude;
                 Assert.Less(dist, 0.07f, "a mão segura a haste");
                 // pés no chão
@@ -130,6 +131,21 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Greater(footY - go.transform.position.y, -0.02f, "pé não afunda no chão");
             }
             finally { Object.DestroyImmediate(go); }
+        }
+
+        static Vector3 ShaftCenterNear(Transform weapon, Vector3 axis, Vector3 p)
+        {
+            Vector3 sum = Vector3.zero; int n = 0; float h = Vector3.Dot(p, axis);
+            foreach (var mf in weapon.GetComponentsInChildren<MeshFilter>())
+            {
+                var m = mf.sharedMesh; if (m == null) continue;
+                foreach (var v in m.vertices)
+                {
+                    Vector3 w = mf.transform.TransformPoint(v);
+                    if (Mathf.Abs(Vector3.Dot(w, axis) - h) < 0.02f) { sum += w; n++; }
+                }
+            }
+            return n >= 6 ? sum / n : weapon.position;
         }
 
         [Test]

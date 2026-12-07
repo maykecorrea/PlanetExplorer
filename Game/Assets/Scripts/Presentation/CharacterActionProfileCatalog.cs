@@ -308,6 +308,8 @@ namespace PlanetDiscover.Presentation
 
         // Movimentos personalizados (reaproveitando os padrões onde faz sentido + postura própria por herói/classe!)
         public string IdleClip = "parado";
+        /// <summary>Idle usado quando <see cref="IdleClip"/> não existe no projeto (ex.: pose autorada ainda não importada).</summary>
+        public string IdleClipFallback;
         public string CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle";
         public string WalkClip = "ANDARDOHEROI1";
         public string RunClip = "Running";
@@ -508,7 +510,8 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hero_prince_anu", DisplayName = "Príncipe de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Male_Base", HasZeroGDreads = true,
-                IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                // Idle épico posado à mão no Blender (dedos Humanoid); sem o FBX no projeto, cai no idle de antes.
+                IdleClip = CharacterIdlePersonalityCatalog.HeroicIdleSword, IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
                 // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
                 // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
@@ -518,7 +521,7 @@ namespace PlanetDiscover.Presentation
                 Attack3Clip = "ataquecriticalandaumacasapratras",
                 DodgeClip = "Capoeira_Pack_esquiva 1", BlockClip = "Sword_and_Shield_Pack_sword and shield block",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield power up",
-                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = "Sword_and_Shield_Pack_sword and shield idle (3)",
+                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = CharacterIdlePersonalityCatalog.HeroicIdleSword,
                 Attack1Speed = 1.12f, Attack2Speed = 1.18f, Attack3Speed = 1.06f, SpineLeanDegrees = -2f, StrikeLungeMeters = 0.28f,
                 PhilosophySignature = "Soberania em Despertar — esgrima real fluida e determinada com Dreads Zero-G."
             });
@@ -527,7 +530,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hero_princess_anu", DisplayName = "Princesa de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Female_Base", HasZeroGDreads = true,
-                IdleClip = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                IdleClip = "Idle_Authored_hero_princess_anu", IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
                 // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
                 // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
@@ -537,7 +540,7 @@ namespace PlanetDiscover.Presentation
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",
                 DodgeClip = "Capoeira_Pack_esquiva 2", BlockClip = "Sword_and_Shield_Pack_sword and shield block (2)",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield casting",
-                VictoryClip = "COMEMORACAO", AfkClip = "Sword_and_Shield_Pack_sword and shield idle (2)",
+                VictoryClip = "COMEMORACAO", AfkClip = "Idle_Authored_hero_princess_anu",
                 Attack1Speed = 1.18f, Attack2Speed = 1.24f, Attack3Speed = 1.14f, SpineLeanDegrees = -3f, StrikeLungeMeters = 0.32f,
                 PhilosophySignature = "Graça Estelar — cortes ascendentes ágeis combinados com giros harmônicos."
             });
@@ -547,7 +550,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "paladina_solar", DisplayName = "Angelica Solis (Paladina Solar)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_01_AngelicaSolis",
-                IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)",
+                IdleClip = "Idle_Authored_paladina_solar", IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield block idle",
                 WalkClip = "ANDARDOHEROI1",
                 RunClip = "Running",
@@ -566,7 +569,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "grao_arquiteto_lamina", DisplayName = "Valerius Korr (Grão-Arquiteto da Lâmina)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr",
-                IdleClip = "Pro_Melee_Axe_Pack_standing idle",
+                IdleClip = "Idle_Authored_grao_arquiteto_lamina", IdleClipFallback = "Pro_Melee_Axe_Pack_standing idle",
                 CombatIdleClip = "Pro_Melee_Axe_Pack_standing idle looking ver. 1",
                 WalkClip = "Pro_Melee_Axe_Pack_standing walk forward",
                 RunClip = "Pro_Melee_Axe_Pack_standing run forward",
@@ -585,7 +588,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "engenheiro_balistico", DisplayName = "Dante Ferros (Engenheiro Balístico)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_03_DanteFerros",
-                IdleClip = "Longbow_Locomotion_Pack_standing idle 01",
+                IdleClip = "Idle_Authored_engenheiro_balistico", IdleClipFallback = "Longbow_Locomotion_Pack_standing idle 01",
                 CombatIdleClip = "IdleSOLDADOPARADO",
                 WalkClip = "Longbow_Locomotion_Pack_standing walk forward",
                 RunClip = "Longbow_Locomotion_Pack_standing run forward",
@@ -604,7 +607,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "inquisidor_psionico", DisplayName = "Lucien Vey (Inquisidor Psiônico)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_04_LucienVey",
-                IdleClip = "IdleSOLDADOPARADO",
+                IdleClip = "Idle_Authored_inquisidor_psionico", IdleClipFallback = "IdleSOLDADOPARADO",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
                 WalkClip = "ANDARDOHEROI1",
                 RunClip = "Running",
@@ -623,7 +626,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hibrida_draconica", DisplayName = "Nyra Astria (Híbrida Dracônica)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_05_NyraAstria",
-                IdleClip = "Capoeira_Pack_ginga variation 1",
+                IdleClip = "Idle_Authored_hibrida_draconica", IdleClipFallback = "Capoeira_Pack_ginga variation 1",
                 CombatIdleClip = "Capoeira_Pack_ginga variation 2",
                 WalkClip = "Capoeira_Pack_ginga forward",
                 RunClip = "Running",
@@ -642,7 +645,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "quebradora_sistemas", DisplayName = "Rhea Voss (Quebradora de Sistemas)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_06_RheaVoss",
-                IdleClip = "Capoeira_Pack_ginga variation 3",
+                IdleClip = "Idle_Authored_quebradora_sistemas", IdleClipFallback = "Capoeira_Pack_ginga variation 3",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (2)",
                 WalkClip = "Capoeira_Pack_ginga sideways 1",
                 RunClip = "Running",
@@ -661,7 +664,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "mercenario_dimensional", DisplayName = "Kieran Ashvale (Mercenário Dimensional)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_07_KieranAshvale",
-                IdleClip = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1",
+                IdleClip = "Idle_Authored_mercenario_dimensional", IdleClipFallback = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1",
                 CombatIdleClip = "Pro_Melee_Axe_Pack_standing idle looking ver. 2",
                 WalkClip = "Pro_Melee_Axe_Pack_unarmed walk forward",
                 RunClip = "Pro_Melee_Axe_Pack_unarmed run forward",
@@ -680,7 +683,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "gemea_celeste", DisplayName = "Selene Vaelor (Gêmea Celeste)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_08A_SeleneVaelor",
-                IdleClip = "parado", CombatIdleClip = "blessing",
+                IdleClip = "Idle_Authored_gemea_celeste", IdleClipFallback = "parado", CombatIdleClip = "blessing",
                 WalkClip = "ANDARDOHEROI1", RunClip = "Running",
                 Attack1Clip = "Magic Heal", Attack2Clip = "blessing", Attack3Clip = "Sword_and_Shield_Pack_sword and shield casting (2)",
                 DodgeClip = "Capoeira_Pack_esquiva 2", CastDefaultClip = "Magic Heal",
@@ -693,7 +696,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "gemeo_abissal", DisplayName = "Noxian Vaelor (Gêmeo Abissal)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_08B_NoxianVaelor",
-                IdleClip = "IdleSOLDADOPARADO", CombatIdleClip = "MONSTROPARADO",
+                IdleClip = "Idle_Authored_gemeo_abissal", IdleClipFallback = "IdleSOLDADOPARADO", CombatIdleClip = "MONSTROPARADO",
                 WalkClip = "ANDARDOHEROI1", RunClip = "Running",
                 Attack1Clip = "MAGONEGRO", Attack2Clip = "MAGIADEDEBUFF", Attack3Clip = "Standing Melee Attack Downward",
                 DodgeClip = "Capoeira_Pack_esquiva 3", CastDefaultClip = "MAGONEGRO",
@@ -706,7 +709,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "corsario_estelar", DisplayName = "Darian Locke (Corsário Estelar)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_09_DarianLocke",
-                IdleClip = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2",
+                IdleClip = "Idle_Authored_corsario_estelar", IdleClipFallback = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2",
                 CombatIdleClip = "Longbow_Locomotion_Pack_standing idle 01",
                 WalkClip = "Longbow_Locomotion_Pack_standing walk forward",
                 RunClip = "Longbow_Locomotion_Pack_standing run forward",
@@ -832,6 +835,34 @@ namespace PlanetDiscover.Presentation
                 1.02f, 1.08f, 0.96f, -4f, 0.30f, "Arcano XXI (O Mundo) — síntese suprema unindo espada soberana e energia cósmica.");
         }
 
+        // Idles autorados por classe (Blender, docs/hero_pose_pipeline): IdleClip = Idle_Authored_<id>, fallback = idle antigo.
+        // Um id por linha; o pipeline (wire.py) acrescenta aqui a cada personagem fechado.
+        private static readonly HashSet<string> AuthoredClassIdles = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "sucateiro",
+            "bio_alquimista",
+            "luminar",
+            "terraformador",
+            "vanguarda",
+            "emissario",
+            "sintetizador",
+            "lancador_orbital",
+            "cibermonge",
+            "psionico",
+            "cronomante_estelar",
+            "ronin_cristal",
+            "saqueador",
+            "cavaleiro_vazio",
+            "oraculo_quantico",
+            "arcanista_plasma",
+            "atirador_fotons",
+            "tecela_neon",
+            "espectro_fase",
+            "invocador_cosmico",
+            "holografico",
+            "nucleo_primordial",
+        };
+
         private static void AddClassProfile(
             string id, string modelPath, string idle, string walk, string run,
             string atk1, string atk2, string atk3, string cast,
@@ -842,7 +873,8 @@ namespace PlanetDiscover.Presentation
                 ProfileId = id,
                 DisplayName = id,
                 ModelResourcePath = modelPath,
-                IdleClip = idle,
+                IdleClip = AuthoredClassIdles.Contains(id) ? "Idle_Authored_" + id : idle,
+                IdleClipFallback = AuthoredClassIdles.Contains(id) ? idle : null,
                 CombatIdleClip = idle,
                 WalkClip = walk,
                 RunClip = run,

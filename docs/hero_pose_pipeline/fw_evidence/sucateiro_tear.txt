@@ -1,0 +1,31 @@
+{
+ "Right": {
+  "edges": 1279,
+  "bad_edges": 2,
+  "worst_ratio": 2.18,
+  "collapsed_faces": 0,
+  "region": 426
+ },
+ "Left": {
+  "edges": 978,
+  "bad_edges": 0,
+  "worst_ratio": 1.29,
+  "collapsed_faces": 0,
+  "region": 329
+ }
+}{
+ "Right": {
+  "edges": 1279,
+  "bad_edges": 33,
+  "worst_ratio": 6.57,
+  "collapsed_faces": 2,
+  "region": 426
+ },
+ "Left": {
+  "edges": 978,
+  "bad_edges": 4,
+  "worst_ratio": 3.6,
+  "collapsed_faces": 0,
+  "region": 329
+ }
+}

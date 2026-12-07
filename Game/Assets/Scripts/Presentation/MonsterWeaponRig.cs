@@ -37,6 +37,12 @@ namespace PlanetDiscover.Presentation
         {
             if (go == null) return null;
             var existing = go.GetComponent<MonsterWeaponRig>();
+            // Modelo que já traz a arma na mão (martelo do iron_general, vara do rift_reaper): sem segunda arma do catálogo.
+            if (MonsterEmbeddedWeaponGrips.TryFindEmbedded(go.transform, out _, out _))
+            {
+                if (existing != null) existing.Clear();
+                return null;
+            }
             bool armed = variantIndex >= 0
                 ? MonsterWeaponCatalog.TryGetLoadoutForInstance(speciesId, level, variantIndex, out var loadout)
                 : MonsterWeaponCatalog.TryGetLoadout(speciesId, level, out loadout);
@@ -206,6 +212,10 @@ namespace PlanetDiscover.Presentation
                 var t = FindRecursive(transform, candidates[i]);
                 if (t != null) return t;
             }
+
+            // rigs "Bone.0xx" (iron_general, rift_reaper): mãos pela tabela de pegas das armas embutidas
+            var mapped = MonsterEmbeddedWeaponGrips.FindHand(transform, isLeftHand);
+            if (mapped != null) return mapped;
 
             var anim = GetComponentInChildren<Animator>();
             if (anim != null && anim.isHuman)

@@ -25,6 +25,8 @@ namespace PlanetDiscover.Presentation
         public IdleWeaponCarry ActiveCarry { get; private set; }
         public float LastFacingCorrectionDeg { get; private set; }
         public float LastGroundShiftMeters { get; private set; }
+        /// <summary>Altura de bind do osso mais baixo do pé (diagnóstico de captura).</summary>
+        public float RestFootHeightMeters => _restFootHeight;
 
         private Animator _animator;
         private HeroAnimationController _anim;
@@ -160,6 +162,12 @@ namespace PlanetDiscover.Presentation
         private void Tick(float dt)
         {
             if (Personality == null || !EnsureRig()) return;
+            if (Personality.AuthoredPose && _anim != null
+                && string.Equals(_anim.ActiveClipResourceName, Personality.ClipName, StringComparison.OrdinalIgnoreCase))
+            {
+                TickAuthored(dt);
+                return;
+            }
             if (PoseUnchangedSinceLastWrite())
             {
                 // Pose já com a camada (Animator não reavaliou). Só reposiciona se a arma da mão foi trocada.
@@ -181,6 +189,73 @@ namespace PlanetDiscover.Presentation
             _lastHipsRot = _hips.localRotation; _lastHipsPos = _hips.localPosition;
             _lastRHandRot = _rHand.localRotation; _lastLHandRot = _lHand.localRotation;
             _wroteLast = true;
+        }
+
+        /// <summary>
+        /// Pose autorada à mão: o clip é a verdade. Nenhum músculo, facing, largura de base, vertical, braço ou IK da arma é tocado;
+        /// só o encaixe da espada na palma (o clip foi posado com o cabo sob os nós dos dedos fechados).
+        /// Fora do idle (andar, golpe, bloqueio) a arma volta ao encaixe padrão.
+        /// </summary>
+        private void TickAuthored(float dt)
+        {
+            Weight = IsIdleNow() ? 1f : 0f;
+            _wroteLast = false;
+            RefreshWeapon();
+            bool on = Weight > 0.5f;
+            if (_weapon != null)
+            {
+                if (on && ActiveWeaponFamily != IdleWeaponFamily.None) ApplyAuthoredGrip();
+                else RestoreWeapon();
+            }
+            if (on && Personality.AuthoredHandIK) ApplyAuthoredHandIK();
+        }
+
+        /// <summary>IK de mão para os alvos do Blender: posição (2 ossos, cotovelo segue o do clip), up da mão, e giro em torno do up até a lâmina alinhar.</summary>
+        private void ApplyAuthoredHandIK()
+        {
+            var p = Personality; Transform root = transform;
+            if (_rUpper != null && _rLower != null && _rHand != null && p.AuthoredRHandPos != Vector3.zero)
+            {
+                SolveTwoBone(_rUpper, _rLower, _rHand, root.TransformPoint(p.AuthoredRHandPos), _rLower.position, 1f);
+                AlignHand(_rHand, root.TransformDirection(p.AuthoredRHandUp), root.TransformDirection(p.AuthoredRHandFwd));
+                if (_weapon != null && ActiveWeaponFamily != IdleWeaponFamily.None && p.AuthoredBladeDir != Vector3.zero)
+                {
+                    Vector3 up = _rHand.up, want = Vector3.ProjectOnPlane(root.TransformDirection(p.AuthoredBladeDir), up), have = Vector3.ProjectOnPlane(_weapon.up, up);
+                    if (want.sqrMagnitude > 1e-6f && have.sqrMagnitude > 1e-6f)
+                        _rHand.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(have, want, up), up) * _rHand.rotation;
+                }
+            }
+            if (_lUpper != null && _lLower != null && _lHand != null && p.AuthoredLHandPos != Vector3.zero)
+            {
+                SolveTwoBone(_lUpper, _lLower, _lHand, root.TransformPoint(p.AuthoredLHandPos), _lLower.position, 1f);
+                AlignHand(_lHand, root.TransformDirection(p.AuthoredLHandUp), root.TransformDirection(p.AuthoredLHandFwd));
+            }
+        }
+
+        private static void AlignHand(Transform hand, Vector3 up, Vector3 fwd)
+        {
+            if (up.sqrMagnitude < 1e-6f) return;
+            hand.rotation = Quaternion.FromToRotation(hand.up, up.normalized) * hand.rotation;
+            Vector3 want = Vector3.ProjectOnPlane(fwd, hand.up), have = Vector3.ProjectOnPlane(hand.forward, hand.up);
+            if (want.sqrMagnitude > 1e-6f && have.sqrMagnitude > 1e-6f)
+                hand.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(have, want, hand.up), hand.up) * hand.rotation;
+        }
+
+        /// <summary>Encaixe padrão + <see cref="IdlePersonality.AuthoredGripOffsetMeters"/> (convertido para o espaço local do osso da mão, como o encaixe padrão).</summary>
+        private void ApplyAuthoredGrip()
+        {
+            Transform parent = _weapon.parent;
+            if (parent == null) return;
+            Vector3 ps = parent.lossyScale;
+            float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
+            Vector3 d = Personality.AuthoredGripOffsetMeters;
+            Vector3 local = new Vector3(
+                Mathf.Abs(ps.x) > 0.0001f ? d.x / ps.x : d.x,
+                Mathf.Abs(ps.y) > 0.0001f ? d.y / ps.y : d.y,
+                Mathf.Abs(ps.z) > 0.0001f ? d.z / ps.z : d.z) * rootScale;
+            _weapon.localPosition = _weaponDefPos + local;
+            // giro em torno do eixo dos dedos (+Y da mão) antes do encaixe padrão de 52°: devolve a lâmina ao ângulo posado no Blender
+            _weapon.localRotation = Personality.AuthoredGripRotation * Quaternion.Euler(0f, Personality.AuthoredGripTwistDegrees, 0f) * _weaponDefRot;
         }
 
         // ---------------------------------------------------------------- músculos

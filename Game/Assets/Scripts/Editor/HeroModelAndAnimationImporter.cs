@@ -241,6 +241,8 @@ namespace PlanetDiscover.Editor
                 imp.bakeAxisConversion = false;
                 imp.humanDescription = new HumanDescription(); // Rebuild clean Avatar from new canonical T-Pose FBX!
                 imp.SaveAndReimport();
+                if (Array.IndexOf(HeroFingerMapper.HeroModelPaths, path) >= 0 && HeroFingerMapper.EnsureFingersMapped(imp))
+                    imp.SaveAndReimport(); // o auto-mapper perde os 30 dedos (4 juntas por dedo): remapeia
             }
             EnsurePrincipalHeroV2Material(isFemale: false);
             EnsurePrincipalHeroV2Material(isFemale: true);
@@ -263,6 +265,10 @@ namespace PlanetDiscover.Editor
                     && norm.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)))
             {
                 ConfigureHeroCharacterImporter(importer);
+                // 30 falanges Humanoid só nos protagonistas: as malhas de Classes/Lendários não têm pesos de dedo (mão modelada rígida),
+                // mapear não muda o visual e reserializaria 32 .meta.
+                if (norm.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase) || norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase))
+                    HeroFingerMapper.EnsureFingersMapped(importer);
             }
             else if (norm.Equals(HeroTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
             {
@@ -307,7 +313,7 @@ namespace PlanetDiscover.Editor
                 clips[i].keepOriginalOrientation = true;
                 clips[i].lockRootHeightY = true;
                 clips[i].keepOriginalPositionY = true;
-                clips[i].heightFromFeet = true; // Planta ambos os pés exatamente no solo Y=0 (zero flutuação/afundamento!)
+                clips[i].heightFromFeet = !IsAuthoredIdle(norm); // Planta ambos os pés no solo Y=0; idle autorado: altura Original (já vem com os pés no chão do Blender)
                 clips[i].lockRootPositionXZ = false; // Permite descartar delta horizontal via applyRootMotion=false (In-Place real!)
                 clips[i].keepOriginalPositionXZ = true;
             }
@@ -560,9 +566,27 @@ namespace PlanetDiscover.Editor
             return null;
         }
 
+        internal static bool IsAuthoredIdle(string path) =>
+            !string.IsNullOrEmpty(path) && Path.GetFileName(path).StartsWith("Idle_Authored_", StringComparison.OrdinalIgnoreCase);
+
         private static void ConfigureHeroAnimationImporter(ModelImporter importer, string assetNormPath = null)
         {
             importer.animationType = ModelImporterAnimationType.Human;
+            // Idles autorados (Idle_Authored_<id>.fbx) são posados no esqueleto do PRÓPRIO personagem no Blender: o .meta aponta o avatar
+            // do próprio modelo (fix_avatar_meta.py). Com o T-Pose masculino o "Feet" calculava a altura com a proporção errada
+            // e o corpo descia a altura do tornozelo (5-12 cm) em quem tem outra proporção.
+            if (IsAuthoredIdle(assetNormPath))
+            {
+                // respeita o avatar escolhido no .meta pelo pipeline (fix_avatar_meta.py); sem fonte, gera do próprio arquivo
+                if (!(importer.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && importer.sourceAvatar != null))
+                {
+                    importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                    importer.sourceAvatar = null;
+                }
+                importer.importAnimation = true;
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+                return;
+            }
             // REGRA DE OURO DO MOVIMENTO LIMPO:
             // TODAS as 188 animações Mixamo em Animations/Hero/ compartilham o MESMO Avatar T-Pose simétrico
             // (`Hero_TPose_Avatar.fbx`), impedindo que bind-poses tortos de frame 0 (como Running.fbx com pé 135°
@@ -631,7 +655,7 @@ namespace PlanetDiscover.Editor
                     foreach (var c in animImporter.clipAnimations)
                     {
                         bool frameMismatch = hasTrimRange && (Mathf.Abs(c.firstFrame - wantFirst) > 0.5f || Mathf.Abs(c.lastFrame - wantLast) > 0.5f);
-                        if (c.loopTime != wantLoop || c.lockRootPositionXZ || !c.lockRootHeightY || !c.lockRootRotation || !c.heightFromFeet || frameMismatch)
+                        if (c.loopTime != wantLoop || c.lockRootPositionXZ || !c.lockRootHeightY || !c.lockRootRotation || c.heightFromFeet == IsAuthoredIdle(path) || frameMismatch)
                         {
                             clipsOk = false;
                             break;
@@ -639,7 +663,7 @@ namespace PlanetDiscover.Editor
                     }
                 }
 
-                bool avatarOk = wantCopyTPose
+                bool avatarOk = IsAuthoredIdle(path) ? true : wantCopyTPose
                     ? (animImporter.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && animImporter.sourceAvatar == tposeAvatar)
                     : (animImporter.avatarSetup == ModelImporterAvatarSetup.CreateFromThisModel && animImporter.sourceAvatar == null);
 
