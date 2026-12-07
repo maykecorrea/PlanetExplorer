@@ -22,7 +22,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float AureliaTrailDelay = 0.4f, ValeriusTrailDelay = 0.8f;
         public const float AureliaZ = 1.1f, ValeriusZ = -0.9f;
 
-        public sealed class AbyssSlime { public Slime2DBrain Brain; public GameObject Go; public TextMesh Label; public GameObject Cloud; public readonly List<GameObject> ShardGos = new List<GameObject>(); }
+        public sealed class AbyssSlime { public Slime2DBrain Brain; public GameObject Go; public TextMesh Label; public GameObject Cloud; public readonly List<GameObject> ShardGos = new List<GameObject>(); public VaelMoraMobRig Rig; public Transform Visual; public float DeathT, Facing = 1f; public SlimeAiState LastState; }
         public readonly List<AbyssSlime> AbyssSlimes = new List<AbyssSlime>();
         private float _diveT;
         private bool _inBossChamber, _slimeIntroDone;
@@ -88,7 +88,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (sp.Where != VmMobSpawnKind.Abyss) continue;
                 var lp = sp.transform.position - World.LabyrinthOrigin;
-                var brain = Slime2DBrain.Create(sp.Kind, lp.x, lp.y, sp.Kind == VaelMoraMobKind.SlimeDivisorMeduso ? 4f : 6f);
+                var brain = Slime2DBrain.Create(sp.Kind, lp.x, lp.y, sp.Kind == VaelMoraMobKind.SlimeDivisorMeduso ? 4f : sp.Kind == VaelMoraMobKind.CriaturaDaFossa ? 5f : 6f);
                 brain.MaxHp = brain.Hp = MobMaxHp(VaelMoraMobCatalog.Get(sp.Kind)); // vida pela curva real do nível
                 AddAbyssSlime(brain);
             }
@@ -138,9 +138,13 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private AbyssSlime AddAbyssSlime(Slime2DBrain b)
         {
-            var go = ProceduralMob(b.Kind, World.LabyrinthRoot);
+            // raiz = posição da IA 2D; filho = visual (arte do Mayke com rig, pé ~meia célula abaixo do centro; ou procedural)
+            var go = new GameObject("AbyssMob_" + b.Kind); go.transform.SetParent(World.LabyrinthRoot, false);
             go.transform.position = LabToWorld(b.X, b.Y);
-            var s = new AbyssSlime { Brain = b, Go = go, Label = MakeLabel(go.transform, 1.6f) };
+            var vis = CreateMobVisual(b.Kind, go.transform, out var rig);
+            if (rig != null) { rig.ExtraEmission = new Color(0.55f, 0.62f, 0.58f, 1f); var lp = vis.transform.localPosition; lp.y += b.Kind == VaelMoraMobKind.SlimeEspinhoCristal ? -0.6f : -1.2f; vis.transform.localPosition = lp; }
+            else vis.transform.localPosition = Vector3.zero;
+            var s = new AbyssSlime { Brain = b, Go = go, Label = MakeLabel(go.transform, rig != null ? MobHeight(b.Kind) - 0.8f : 1.6f), Rig = rig, Visual = vis.transform };
             AbyssSlimes.Add(s);
             return s;
         }
@@ -408,7 +412,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (b.State == SlimeAiState.Morto) continue;
                 float dx = b.X - SwimX, dy = b.Y - SwimY;
                 if ((!around && dx * face < -0.6f) || dx * dx + dy * dy > reach * reach) continue;
-                b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind)));
+                if (b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind))) > 0 && b.State != SlimeAiState.Morto) s.Rig?.PlayHit();
                 hit = true;
             }
             // parede de cristal rachada: só golpe pesado/stagger/explosão
@@ -484,10 +488,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var was = b.State;
                 b.Tick(dt, SwimX, SwimY, los, blocked, safe);
                 if (b.SpawnedMinis.Count > 0) { spawned.AddRange(b.SpawnedMinis); b.SpawnedMinis.Clear(); }
-                s.Go.SetActive(b.State != SlimeAiState.Morto);
                 s.Go.transform.position = LabToWorld(b.X, b.Y);
-                if (b.State == SlimeAiState.Telegrafando || b.State == SlimeAiState.Contraindo) s.Go.transform.localScale = Vector3.one * (1f + 0.15f * Mathf.Sin(Time.time * 30f));
-                else s.Go.transform.localScale = Vector3.one;
+                if (s.Rig != null) AnimateAbyssMob(s, was, dt);
+                else
+                {
+                    s.Go.SetActive(b.State != SlimeAiState.Morto);
+                    if (b.State == SlimeAiState.Telegrafando || b.State == SlimeAiState.Contraindo) s.Go.transform.localScale = Vector3.one * (1f + 0.15f * Mathf.Sin(Time.time * 30f));
+                    else s.Go.transform.localScale = Vector3.one;
+                }
                 var def = VaelMoraMobCatalog.Get(b.Kind);
                 if (b.State != SlimeAiState.Morto)
                 {
@@ -522,6 +530,31 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             foreach (var m in spawned) AddAbyssSlime(m);
+        }
+
+        /// <summary>Estados da IA 2D → rig: patrulha anda, telegrafia = preparo do ataque, investida = golpe, contração = dano, morto = morte animada.</summary>
+        private void AnimateAbyssMob(AbyssSlime s, SlimeAiState was, float dt)
+        {
+            var b = s.Brain;
+            if (b.State == SlimeAiState.Morto)
+            {
+                if (was != SlimeAiState.Morto || s.DeathT == 0f) { if (s.DeathT == 0f) s.Rig.PlayDeath(); }
+                s.DeathT += dt;
+                if (s.Label != null) s.Label.text = "";
+                s.Go.SetActive(s.DeathT < VaelMoraMobRig.DeathSeconds);
+                return;
+            }
+            s.Go.SetActive(true);
+            if (b.State == SlimeAiState.Telegrafando && was != SlimeAiState.Telegrafando)
+                s.Rig.PlayAttack(b.Kind == VaelMoraMobKind.SlimeEspinhoCristal ? Slime2DBrain.SpineTelegraph : Slime2DBrain.DashTelegraph);
+            if (b.State == SlimeAiState.Contraindo && was != SlimeAiState.Contraindo) s.Rig.PlayHit();
+            float speed = Mathf.Sqrt(b.Vx * b.Vx + b.Vy * b.Vy);
+            s.Rig.SetMove(b.State == SlimeAiState.Patrulha || b.State == SlimeAiState.Investida ? Mathf.Min(speed, 6f) : 0f);
+            // de perfil para a câmera lateral, levemente virado para ela; na telegrafia encara o herói
+            if (b.State == SlimeAiState.Telegrafando) s.Facing = Mathf.Sign(SwimX - b.X + 0.001f);
+            else if (Mathf.Abs(b.Vx) > 0.1f) s.Facing = Mathf.Sign(b.Vx);
+            var want = Quaternion.Euler(0f, s.Facing > 0f ? 90f + 25f : -90f - 25f, 0f);
+            s.Visual.localRotation = Quaternion.Slerp(s.Visual.localRotation, want, 1f - Mathf.Exp(-8f * dt));
         }
 
         private bool ShardBlocked(float x, float y)

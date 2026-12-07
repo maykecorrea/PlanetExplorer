@@ -270,6 +270,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(162f, 238f, 3.4f), "broto_3");
             AddMob(root, VaelMoraMobKind.TroncoEscudo, G(176f, 262f), "tronco_1");
             AddMob(root, VaelMoraMobKind.FlorEsporoTecelaDeRaiz, G(186f, 270f), "flor_1");
+            AddPlacedMobs(root, VaelMoraZone.BosqueDeVidro);
+        }
+
+        /// <summary>Mobs comuns da fase 3 (modelos do Mayke) pela tabela <see cref="VaelMoraMobPlacement.Surface"/>.</summary>
+        private static void AddPlacedMobs(Transform parent, VaelMoraZone zone)
+        {
+            foreach (var p in VaelMoraMobPlacement.Surface)
+            {
+                if (p.Zone != zone) continue;
+                AddMob(parent, p.Kind, G(p.Pos.X, p.Pos.Z), p.Id);
+                var s = parent.Find("MobSpawn_" + p.Id).GetComponent<VaelMoraMobSpawn>();
+                s.Patrol = new Vector3[p.Patrol.Length];
+                for (int i = 0; i < p.Patrol.Length; i++) s.Patrol[i] = G(p.Patrol[i].X, p.Patrol[i].Z);
+            }
         }
 
         private static void AddMob(Transform parent, VaelMoraMobKind k, Vector3 pos, string id, VmMobSpawnKind where = VmMobSpawnKind.Surface)
@@ -306,6 +320,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Interact(t, SerpentTribunal.RuinsInscriptionIds[i], VmInteractKind.Inscription, 2.8f, i);
             }
             AddMob(root, VaelMoraMobKind.SentinelaEliteDeAnu, G(VaelMoraLayout.RuinsEliteSpot.X, VaelMoraLayout.RuinsEliteSpot.Z), "elite_ruinas");
+            AddPlacedMobs(root, VaelMoraZone.RuinasAfundadas);
             // pegadas militares (narrativa ambiental do banter do Valerius)
             for (int i = 0; i < 10; i++)
                 Prim(PrimitiveType.Cube, "BootPrint_" + i, root, G(344f + i * 1.3f, 252f + (i % 2) * 0.5f, 0.03f), new Vector3(0.3f, 0.02f, 0.5f), Lit("print", new Color(0.2f, 0.18f, 0.16f)), false);
@@ -481,6 +496,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // píer de pedra da margem seca até o ponto de mergulho (a lagoa em si é ácido letal)
             Deck(root, "DivePier", new VmCapsule("pier", new VmVec2(332f, 111f), new VmVec2(d.X - 1.5f, d.Z - 1.5f), 2f), 0.25f, 0.7f, Basalt);
             w.PlaceholderLog.Add("abismo_pier_mergulho: procedural");
+            AddPlacedMobs(root, VaelMoraZone.AbismoSubmerso);
             var ring = Prim(PrimitiveType.Cylinder, "DivePoint_Ring", root, new Vector3(d.X, AcidSurfaceY + 0.1f, d.Z), new Vector3(6f, 0.05f, 6f), Fresnel("dive", new Color(0.3f, 1f, 0.6f), 0.5f), false);
             Interact(ring, "abyss_dive", VmInteractKind.DivePoint, 5f);
             var bubble = Prim(PrimitiveType.Sphere, "PressureBubble_Glimpse", root, new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, -6f, VaelMoraLayout.AbyssLagoonCenter.Z), new Vector3(30f, 14f, 30f), Fresnel("bubble", new Color(0.6f, 0.4f, 1f), 0.35f), false);
@@ -612,6 +628,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     case AbyssMarkerKind.SlimeAcidoComum: AddMob(mid, VaelMoraMobKind.SlimeAcidoComum, root.TransformPoint(p), m.Id, VmMobSpawnKind.Abyss); break;
                     case AbyssMarkerKind.SlimeEspinhoCristal: AddMob(mid, VaelMoraMobKind.SlimeEspinhoCristal, root.TransformPoint(p + Vector3.up * 1.4f), m.Id, VmMobSpawnKind.Abyss); break;
                     case AbyssMarkerKind.SlimeDivisorMeduso: AddMob(mid, VaelMoraMobKind.SlimeDivisorMeduso, root.TransformPoint(p), m.Id, VmMobSpawnKind.Abyss); break;
+                    case AbyssMarkerKind.CriaturaDaFossa: AddMob(mid, VaelMoraMobKind.CriaturaDaFossa, root.TransformPoint(p), m.Id, VmMobSpawnKind.Abyss); break;
                 }
             }
             // primeiro plano (sem colisão) e fundo profundo (ruínas na névoa)

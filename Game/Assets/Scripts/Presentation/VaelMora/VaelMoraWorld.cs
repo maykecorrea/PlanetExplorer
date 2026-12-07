@@ -26,6 +26,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public VaelMoraMobKind Kind;
         public VmMobSpawnKind Where;
         public string Id;
+        /// <summary>Ronda em coordenadas do mundo (y é reprojetado no chão em runtime). Vazio = parado até ver o herói.</summary>
+        public Vector3[] Patrol = new Vector3[0];
     }
 
     /// <summary>Referências do mundo gerado (preenchidas pelo VaelMoraWorldBuilder).</summary>
