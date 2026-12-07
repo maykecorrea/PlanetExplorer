@@ -2276,7 +2276,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     int reflected = Math.Max(1, (int)Math.Round(mitigated * reflectPct));
                     ApplyDamage(target, attacker, reflected, isPhysical: false, ignoreShadows: true,
-                        element: ElementType.Cosmic, allowReflect: false);
+                        element: element, allowReflect: false);
                     Log($"🪞 CONTRA-PULSO DE ARMADURA! {target.Name} refletiu {reflected} dano de volta para {attacker.Name}!");
                 }
             }

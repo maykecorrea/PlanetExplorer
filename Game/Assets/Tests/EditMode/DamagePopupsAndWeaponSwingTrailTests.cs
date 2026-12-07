@@ -11,7 +11,7 @@ namespace PlanetDiscover.Tests.EditMode
     public class DamagePopupsAndWeaponSwingTrailTests
     {
         [Test]
-        public void DamageColors_MatchExactElementalPalette_PhysicalWhite_IceBlue_LightningDarkYellow_PoisonGreen_AndDistinct()
+        public void DamageColors_MatchExactElementalPalette_PhysicalWhite_IceCyan_LightningViolet_PoisonGreen_AndDistinct()
         {
             Color phys = FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Physical);
             Color ice = FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Ice);
@@ -22,33 +22,34 @@ namespace PlanetDiscover.Tests.EditMode
             Color light = FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Light);
             Color heal = FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Heal);
 
-            // Físico = branco
+            // Físico = branco exclusivo
             Assert.GreaterOrEqual(phys.r, 0.98f);
             Assert.GreaterOrEqual(phys.g, 0.98f);
             Assert.GreaterOrEqual(phys.b, 0.98f);
 
-            // Gelo = azul
+            // Gelo = ciano do painel
             Assert.Greater(ice.b, 0.90f);
             Assert.Greater(ice.b, ice.r);
 
-            // Raio = amarelo escuro / âmbar elétrico
-            Assert.Greater(lightning.r, 0.75f);
-            Assert.That(lightning.g, Is.InRange(0.45f, 0.70f));
-            Assert.Less(lightning.b, 0.15f);
+            // Raio = violeta do painel (0xA77BFF)
+            Assert.Greater(lightning.b, lightning.g);
+            Assert.Greater(lightning.r, 0.55f);
+            Assert.Greater(lightning.b, 0.90f);
 
-            // Veneno = verde
+            // Veneno = verde do painel (0x7AE552)
             Assert.Greater(poison.g, 0.78f);
-            Assert.Greater(poison.g, poison.r * 2f);
-            Assert.Greater(poison.g, poison.b * 2f);
+            Assert.Greater(poison.g, poison.r);
+            Assert.Greater(poison.g, poison.b);
 
-            // Fogo = laranja, Sombra = roxo, Luz = dourado claro, Cura = esmeralda
+            // Fogo = laranja, Sombra = roxo, Luz = dourado claro, Cura = menta (distinta do veneno)
             Assert.Greater(fire.r, 0.90f);
             Assert.Less(fire.b, 0.25f);
             Assert.Greater(dark.b, 0.85f);
             Assert.Greater(dark.r, 0.55f);
             Assert.Greater(light.r, 0.95f);
             Assert.Greater(light.g, 0.88f);
-            Assert.Greater(heal.g, 0.85f);
+            Assert.Greater(heal.g, 0.90f);
+            Assert.AreNotEqual(ColorUtility.ToHtmlStringRGB(heal), ColorUtility.ToHtmlStringRGB(poison));
 
             // Todos os tipos principais possuem cores visualmente distintas entre si
             var kinds = new[]
@@ -56,7 +57,7 @@ namespace PlanetDiscover.Tests.EditMode
                 DamagePopupKind.Physical, DamagePopupKind.Ice, DamagePopupKind.Lightning,
                 DamagePopupKind.Poison, DamagePopupKind.Fire, DamagePopupKind.Water,
                 DamagePopupKind.Earth, DamagePopupKind.Wind, DamagePopupKind.Light,
-                DamagePopupKind.Dark, DamagePopupKind.Cosmic, DamagePopupKind.Heal
+                DamagePopupKind.Dark, DamagePopupKind.Cosmic, DamagePopupKind.Heal, DamagePopupKind.Mana
             };
             var seen = new HashSet<string>();
             foreach (var k in kinds)

@@ -208,21 +208,31 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void DamagePopup_Critical_PullsElementColorTowardGold_ButNormalKeepsPalette()
+        public void DamagePopup_Critical_KeepsSameHueBrighter_PhysicalStaysWhite()
         {
             var crit = FloatingDamageNumberSystem.Spawn(Vector3.zero, 99, DamagePopupKind.Physical, isCritical: true);
             var norm = FloatingDamageNumberSystem.Spawn(Vector3.zero, 99, DamagePopupKind.Physical);
+            var fireCrit = FloatingDamageNumberSystem.Spawn(Vector3.zero, 99, DamagePopupKind.Fire, isCritical: true);
+            Color fireBase = FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Fire);
             try
             {
                 Assert.AreEqual(DamagePopupCategory.Critical, crit.Category);
-                Assert.Less(crit.MainColor.b, 0.80f, "Crítico físico deve ficar dourado, não branco puro.");
+                Assert.AreEqual(FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Physical), crit.MainColor, "Crítico físico permanece branco.");
                 Assert.AreEqual(FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Physical), norm.MainColor);
                 Assert.AreEqual("99!", crit.DisplayedText);
+                Assert.Greater(fireCrit.MainColor.g, fireBase.g, "Crítico elemental clareia o mesmo matiz.");
+                Assert.Greater(fireCrit.MainColor.b, fireBase.b);
+                Color.RGBToHSV(fireBase, out float h0, out _, out _);
+                Color.RGBToHSV(fireCrit.MainColor, out float h1, out _, out _);
+                float hueDelta = Mathf.Abs(h0 - h1);
+                hueDelta = Mathf.Min(hueDelta, 1f - hueDelta);
+                Assert.Less(hueDelta, 0.04f, "Crítico não pode trocar o matiz do elemento (ex.: puxar para ouro).");
             }
             finally
             {
                 Object.DestroyImmediate(crit.gameObject);
                 Object.DestroyImmediate(norm.gameObject);
+                Object.DestroyImmediate(fireCrit.gameObject);
             }
         }
 
