@@ -9,7 +9,7 @@ namespace PlanetDiscover.Presentation
     /// - Reproduz todas as 10 animações embutidas no FBX (`boss_colosso_caranguejo_cosmico.fbx`):
     ///   Idle, Walk, Run, Attack1, Attack2 (STUN!), Attack3, Charge, HitReact, Death e Special (`Swim Run`).
     /// - Executa o VFX 3D do Especial ("Bolão de Luz & Retorno Devastador"):
-    ///   cria uma esfera gigante brilhante de energia cósmica + anel de alerta no chão (raio 7,5m),
+    ///   telegraph rúnico projetado no chão (raio = raio de dano 7,5m) + núcleo de plasma (ColossoPowerVfx),
     ///   faz o Boss recuar/sumir durante o delay exato de 2,0s e retornar com explosão colossal!
     /// </summary>
     public sealed class KharDunCrabBossController : MonoBehaviour
@@ -25,13 +25,12 @@ namespace PlanetDiscover.Presentation
         private Renderer[] _bossRenderers;
         private CrabBossMoveKind _lastPlayedMove = (CrabBossMoveKind)(-1);
 
-        // VFX 3D do Especial "Bolão de Luz e Energia" (2.0s delay!)
-        private GameObject _energyOrbRoot;
-        private GameObject _energyOrbSphere;
-        private GameObject _energyBlastRing;
-        private Light _energyOrbLight;
-        private float _impactFlashTimer;
-        private Light _impactFlashLight;
+        // VFX AAA do Especial "Bolão de Luz e Energia" (2.0s delay): telegraph rúnico, núcleo de plasma, impacto em pool
+        private ColossoPowerVfx _powerVfx;
+        private Vector3 _lastTargetPos;
+
+        /// <summary>VFX do Especial (para harness/testes).</summary>
+        public ColossoPowerVfx PowerVfx => _powerVfx;
 
         public void Initialize(CrabBossCombatBrain brain)
         {
@@ -84,24 +83,15 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // 3) Atualiza o Bolão de Luz e Energia + anel de impacto no chão (Raio 7.5m, Delay 2.0s)
-            UpdateEnergyOrbVfx(dt);
+            // 3) Bolão de Luz: telegraph (raio = raio de dano), carga, hold de antecipação e impacto (Raio 7.5m, Delay 2.0s)
+            _lastTargetPos = targetWorldPos;
+            if (_powerVfx != null) _powerVfx.Tick(Brain.ActiveLightOrb, dt, targetWorldPos);
         }
 
+        /// <summary>Gancho do combate no dano massivo do retorno; o VFX já estoura no Tick (não duplica).</summary>
         public void TriggerReturnImpactFlash(Vector3 impactCenter)
         {
-            if (_impactFlashLight == null)
-            {
-                var go = new GameObject("BossSpecialImpactFlash");
-                _impactFlashLight = go.AddComponent<Light>();
-                _impactFlashLight.type = LightType.Point;
-                _impactFlashLight.color = new Color(0.95f, 0.52f, 1.0f);
-                _impactFlashLight.range = 34f;
-            }
-            _impactFlashLight.transform.position = impactCenter + Vector3.up * 2.4f;
-            _impactFlashLight.intensity = 45f;
-            _impactFlashLight.enabled = true;
-            _impactFlashTimer = 0.55f;
+            if (_powerVfx != null) _powerVfx.NotifyGameplayImpact(impactCenter, Brain.ActiveLightOrb.RadiusMeters, _lastTargetPos);
         }
 
         private void SyncWorldPositionImmediate()
@@ -160,88 +150,15 @@ namespace PlanetDiscover.Presentation
             KharDunCrabMaterials.ApplyBossMaterial(gameObject);
         }
 
+        /// <summary>Monta o VFX AAA do Especial (ColossoPowerVfx). Nome mantido para não conflitar com fix/boss-arena-no-checkpoint.</summary>
         private void BuildEnergyOrbVfx()
         {
-            _energyOrbRoot = new GameObject("BossSpecial_BolaoDeLuz_VFX");
-            _energyOrbRoot.SetActive(false);
-
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-
-            // Esfera gigante brilhante de luz & energia cósmica (Bolão de Luz!)
-            _energyOrbSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _energyOrbSphere.name = "CosmicLightEnergyOrb";
-            _energyOrbSphere.transform.SetParent(_energyOrbRoot.transform, false);
-            _energyOrbSphere.transform.localPosition = Vector3.up * 2.2f;
-            _energyOrbSphere.transform.localScale = Vector3.one * 3.2f;
-            Destroy(_energyOrbSphere.GetComponent<Collider>());
-            var orbMat = new Material(sh);
-            if (orbMat.HasProperty("_BaseColor")) orbMat.SetColor("_BaseColor", new Color(0.86f, 0.56f, 1.0f));
-            if (orbMat.HasProperty("_EmissionColor"))
-            {
-                orbMat.EnableKeyword("_EMISSION");
-                orbMat.SetColor("_EmissionColor", new Color(0.95f, 0.48f, 1.0f) * 3.4f);
-            }
-            _energyOrbSphere.GetComponent<Renderer>().sharedMaterial = orbMat;
-
-            // Disco de alerta de dano em área no chão (diâmetro = 2 * 7.5m = 15m!)
-            _energyBlastRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            _energyBlastRing.name = "BlastAreaWarningDisc";
-            _energyBlastRing.transform.SetParent(_energyOrbRoot.transform, false);
-            _energyBlastRing.transform.localPosition = Vector3.up * 0.08f;
-            float diam = CrabBossCombatBrain.SpecialOrbRadiusMeters * 2.0f;
-            _energyBlastRing.transform.localScale = new Vector3(diam, 0.04f, diam);
-            Destroy(_energyBlastRing.GetComponent<Collider>());
-            var ringMat = new Material(sh);
-            if (ringMat.HasProperty("_BaseColor")) ringMat.SetColor("_BaseColor", new Color(1.0f, 0.16f, 0.28f));
-            if (ringMat.HasProperty("_EmissionColor"))
-            {
-                ringMat.EnableKeyword("_EMISSION");
-                ringMat.SetColor("_EmissionColor", new Color(1.0f, 0.22f, 0.18f) * 2.2f);
-            }
-            _energyBlastRing.GetComponent<Renderer>().sharedMaterial = ringMat;
-
-            var lightGo = new GameObject("OrbPointLight");
-            lightGo.transform.SetParent(_energyOrbRoot.transform, false);
-            lightGo.transform.localPosition = Vector3.up * 3.2f;
-            _energyOrbLight = lightGo.AddComponent<Light>();
-            _energyOrbLight.type = LightType.Point;
-            _energyOrbLight.color = new Color(0.92f, 0.52f, 1.0f);
-            _energyOrbLight.range = 28f;
-            _energyOrbLight.intensity = 22f;
-        }
-
-        private void UpdateEnergyOrbVfx(float dt)
-        {
-            if (_impactFlashTimer > 0f && _impactFlashLight != null)
-            {
-                _impactFlashTimer -= dt;
-                _impactFlashLight.intensity = Mathf.Max(0f, (_impactFlashTimer / 0.55f) * 45f);
-                if (_impactFlashTimer <= 0f) _impactFlashLight.enabled = false;
-            }
-
-            if (_energyOrbRoot == null) return;
-            var orb = Brain.ActiveLightOrb;
-            if (!orb.IsActive)
-            {
-                if (_energyOrbRoot.activeSelf) _energyOrbRoot.SetActive(false);
-                return;
-            }
-
-            if (!_energyOrbRoot.activeSelf) _energyOrbRoot.SetActive(true);
-            float gy = Brain.SampleElevation(orb.CenterX, orb.CenterZ);
-            _energyOrbRoot.transform.position = new Vector3(orb.CenterX, gy, orb.CenterZ);
-
-            // Pulsa freneticamente à medida que os 2,0s chegam perto do impacto!
-            float prog = orb.ProgressNormalized;
-            float pulse = 1.0f + Mathf.Sin(Time.time * (10f + prog * 18f)) * 0.16f;
-            _energyOrbSphere.transform.localScale = Vector3.one * (2.6f + prog * 2.4f) * pulse;
-            _energyOrbLight.intensity = 16f + prog * 24f;
+            if (_powerVfx == null) _powerVfx = ColossoPowerVfx.Create((x, z) => Brain != null ? Brain.SampleElevation(x, z) : 0f);
         }
 
         private void OnDestroy()
         {
-            if (_energyOrbRoot != null) Destroy(_energyOrbRoot);
-            if (_impactFlashLight != null) Destroy(_impactFlashLight.gameObject);
+            if (_powerVfx != null) Destroy(_powerVfx.gameObject);
         }
     }
 }
