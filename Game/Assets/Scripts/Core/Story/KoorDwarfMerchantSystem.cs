@@ -46,7 +46,11 @@ namespace PlanetDiscover.Core.Story
         public string NpcId = "npc_generic_merchant";
         public string DisplayName = "Comerciante";
         public float BuyMarkupMultiplier = 1.0f;
-        public int AffinityXp = 0;
+        /// <summary>XP de afinidade (fracionário: vender rende só frações). Saves antigos com inteiro carregam normalmente.</summary>
+        public float AffinityXp = 0f;
+        /// <summary>Dia (UTC) e XP de venda já ganho nele — teto diário anti-farm.</summary>
+        public int SellXpDayKey = 0;
+        public float SellXpToday = 0f;
         /// <summary>
         /// Deslocamento permanente de nível por escolhas/diálogos (ex.: abandonar a Cidade do Koor derruba para Lv. -3).
         /// </summary>
@@ -54,7 +58,7 @@ namespace PlanetDiscover.Core.Story
         public List<MerchantStockEntry> Stock = new List<MerchantStockEntry>();
         public List<MerchantBuybackEntry> BuybackItems = new List<MerchantBuybackEntry>();
 
-        private static readonly int[] AffinityThresholds = { 0, 500, 2000, 6000, 15000 };
+        private static readonly float[] AffinityThresholds = MerchantAffinityRules.LevelThresholds;
         private static readonly int[] AffinityDiscountPercents = { 0, 5, 10, 15, 20 };
 
         public int BaseTradeAffinityLevel
@@ -109,10 +113,32 @@ namespace PlanetDiscover.Core.Story
             if (AffinityLevel >= MaxAffinityLevel) return 1f;
             int baseLv = BaseTradeAffinityLevel;
             if (baseLv >= AffinityThresholds.Length) return 1f;
-            int curBase = AffinityThresholds[baseLv - 1];
-            int nextReq = AffinityThresholds[baseLv];
-            int span = Math.Max(1, nextReq - curBase);
-            return Math.Max(0f, Math.Min(1f, (float)(AffinityXp - curBase) / span));
+            float curBase = AffinityThresholds[baseLv - 1];
+            float nextReq = AffinityThresholds[baseLv];
+            float span = Math.Max(0.0001f, nextReq - curBase);
+            return Math.Max(0f, Math.Min(1f, (AffinityXp - curBase) / span));
+        }
+
+        /// <summary>XP já acumulado dentro do nível-base atual (ex.: 12,4 de 100).</summary>
+        public float AffinityXpIntoLevel
+        {
+            get
+            {
+                int baseLv = BaseTradeAffinityLevel;
+                if (baseLv >= AffinityThresholds.Length) return 0f;
+                return Math.Max(0f, AffinityXp - AffinityThresholds[baseLv - 1]);
+            }
+        }
+
+        /// <summary>XP necessário neste nível-base para chegar ao próximo (0 quando já no máximo).</summary>
+        public float AffinityXpSpanForNextLevel
+        {
+            get
+            {
+                int baseLv = BaseTradeAffinityLevel;
+                if (baseLv >= AffinityThresholds.Length) return 0f;
+                return AffinityThresholds[baseLv] - AffinityThresholds[baseLv - 1];
+            }
         }
 
         public void ApplyAffinityLevelPenaltyToHostile(int targetHostileLevel = MinAffinityLevel)
@@ -138,10 +164,40 @@ namespace PlanetDiscover.Core.Story
             return Math.Max(1, (int)Math.Ceiling(raw * (1.0 - discPct / 100.0)));
         }
 
+        /// <summary>COMPRA: fonte principal de afinidade (0,05 XP por Soberano gasto).</summary>
         public void RecordTradeAffinity(int sovereignsVolume)
         {
-            if (sovereignsVolume > 0)
-                AffinityXp = Math.Min(1000000, AffinityXp + sovereignsVolume);
+            AddAffinityXp(MerchantAffinityRules.ComputeBuyXp(sovereignsVolume));
+        }
+
+        public void AddAffinityXp(float xp)
+        {
+            if (xp <= 0f) return;
+            AffinityXp = Math.Min(MerchantAffinityRules.MaxAffinityXp, MerchantAffinityRules.Round(AffinityXp + xp));
+        }
+
+        /// <summary>
+        /// VENDA: só uma pitada de XP por TRANSAÇÃO (por tier, com retorno decrescente, teto por transação e teto diário).
+        /// Retorna o XP realmente concedido.
+        /// </summary>
+        public float RecordSellAffinity(IList<KeyValuePair<EquipmentRarityTier, int>> units, int dayKey = -1)
+        {
+            if (units == null || units.Count == 0) return 0f;
+            if (dayKey < 0) dayKey = MerchantAffinityRules.CurrentDayKey();
+            if (SellXpDayKey != dayKey)
+            {
+                SellXpDayKey = dayKey;
+                SellXpToday = 0f;
+            }
+
+            float gain = MerchantAffinityRules.ComputeSellTransactionXp(units);
+            float room = Math.Max(0f, MerchantAffinityRules.SellXpDailyCap - SellXpToday);
+            if (gain > room) gain = room;
+            if (gain <= 0f) return 0f;
+
+            SellXpToday = MerchantAffinityRules.Round(SellXpToday + gain);
+            AddAffinityXp(gain);
+            return gain;
         }
 
         public static int ComputeBuybackUnitPrice(int soldUnitSovereigns)
@@ -269,6 +325,15 @@ namespace PlanetDiscover.Core.Story
 
         public bool TrySellItem(InventorySystem inventory, string itemId, int quantity, out int goldReceived, out string message)
         {
+            return TrySellItem(inventory, itemId, quantity, true, out goldReceived, out message);
+        }
+
+        /// <summary>
+        /// Venda com controle de afinidade: <paramref name="grantAffinity"/> = false é usado pelo VENDER SUCATA,
+        /// que soma todas as peças e concede o XP UMA vez só (<see cref="RecordSellAffinity"/>).
+        /// </summary>
+        public bool TrySellItem(InventorySystem inventory, string itemId, int quantity, bool grantAffinity, out int goldReceived, out string message)
+        {
             goldReceived = 0;
             if (inventory == null)
             {
@@ -303,7 +368,11 @@ namespace PlanetDiscover.Core.Story
             int unitSell = ComputeSellValue(def.BasePrice);
             goldReceived = unitSell * quantity;
             inventory.Gold += goldReceived;
-            RecordTradeAffinity(goldReceived);
+            if (grantAffinity)
+                RecordSellAffinity(new List<KeyValuePair<EquipmentRarityTier, int>>
+                {
+                    new KeyValuePair<EquipmentRarityTier, int>(def.RarityTier, quantity)
+                });
 
             // Registra na 3ª aba BUY BACK (+5% para recomprar enquanto estiver na Nave!)
             if (BuybackItems == null) BuybackItems = new List<MerchantBuybackEntry>();

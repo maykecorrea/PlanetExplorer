@@ -270,8 +270,8 @@ namespace PlanetDiscover.Tests.EditMode
             // 3. Afinidade do Mercador evolui com compras/vendas e aplica desconto de 5% no Nível 2
             Assert.AreEqual(1, shop.AffinityLevel);
             Assert.AreEqual(0, shop.AffinityDiscountPercent);
-            shop.RecordTradeAffinity(600);
-            Assert.GreaterOrEqual(shop.AffinityLevel, 2, "Negociar 500+ Soberanos deve subir a Afinidade do Mercador para Nv. 2+.");
+            shop.RecordTradeAffinity(2000); // 0,05 XP por Soberano gasto: Nv. 2 = 100 XP (≈2.000 Sob. em compras)
+            Assert.GreaterOrEqual(shop.AffinityLevel, 2, "Gastar ~2.000 Soberanos em compras deve subir a Afinidade do Mercador para Nv. 2+.");
             Assert.GreaterOrEqual(shop.AffinityDiscountPercent, 5, "Afinidade Nv. 2 deve conceder pelo menos 5% de desconto.");
             int discountedHpPrice = shop.GetBuyPrice("pot_heal");
             Assert.Less(discountedHpPrice, 53, "Desconto de afinidade deve reduzir o preço efetivo abaixo dos 53 Sob. iniciais.");

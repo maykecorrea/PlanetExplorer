@@ -207,11 +207,18 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _rootContainer;
         private VisualElement _leftColumn;
         private VisualElement _categoryTabsRow;
-        private Label _sortButtonLabel;
+        private ShopChip _sortChip;
         private ScrollView _listScroll;
         private Label _backpackLabel;
-        private VisualElement _sellJunkBtn;
-        private Label _sellJunkLabel;
+        private ShopActionButton _sellJunkBtn;
+        private VisualElement _backpackBar;
+        private ShopGlyph _goldCoin;
+        private Label _affinityXpLabel;
+        private Label _affinityHintLabel;
+        private float _cardHeight = ShopLayoutMath.DefaultCardHeight;
+        private bool _resetScrollNext = true;
+        private string _inspectorShownKey;
+        private readonly List<CardRefs> _cards = new List<CardRefs>();
         private Label _quoteLabel;
         private Label _goldNumberLabel;
         private Label _affinityLabel;
@@ -258,6 +265,7 @@ namespace PlanetDiscover.Presentation.UI
             _activeMode = mode;
             _selectedRowKey = string.Empty;
             _rowQuantities.Clear();
+            _resetScrollNext = true;
             RefreshAll();
         }
 
@@ -284,6 +292,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RefreshAll()
         {
+            _inspectorShownKey = null;
             RebuildLeftMedallions();
             RebuildCategoryTabs();
             UpdateSortButtonText();
@@ -366,55 +375,49 @@ namespace PlanetDiscover.Presentation.UI
             centerCol.style.marginRight = 14;
             centerCol.style.overflow = Overflow.Hidden;
 
-            // Linha 1: 5 Abas de Categoria (altura travada com flexShrink = 0 para nunca esmagar!)
+            // Linha 1: 5 abas de categoria (altura travada; cada aba ocupa uma fatia igual)
             _categoryTabsRow = new VisualElement();
             _categoryTabsRow.style.flexDirection = FlexDirection.Row;
-            _categoryTabsRow.style.justifyContent = Justify.SpaceBetween;
-            _categoryTabsRow.style.alignItems = Align.Center;
+            _categoryTabsRow.style.alignItems = Align.Stretch;
             _categoryTabsRow.style.flexShrink = 0;
-            _categoryTabsRow.style.minHeight = 32;
-            _categoryTabsRow.style.paddingLeft = 4;
-            _categoryTabsRow.style.paddingRight = 4;
-            _categoryTabsRow.style.marginBottom = 6;
+            _categoryTabsRow.style.height = 38;
+            _categoryTabsRow.style.marginBottom = 8;
             _categoryTabsRow.style.borderBottomWidth = 1;
             _categoryTabsRow.style.borderBottomColor = new Color(0.56f, 0.46f, 0.28f, 0.52f);
             centerCol.Add(_categoryTabsRow);
 
-            // Linha 2: Busca (esquerda) + Ordenar (direita) lado a lado sem sobreposição!
+            // Linha 2: Busca (esquerda) + Ordenar (direita)
             var toolsRow = new VisualElement();
             toolsRow.style.flexDirection = FlexDirection.Row;
             toolsRow.style.justifyContent = Justify.SpaceBetween;
             toolsRow.style.alignItems = Align.Center;
             toolsRow.style.flexShrink = 0;
-            toolsRow.style.height = 32;
-            toolsRow.style.marginBottom = 8;
+            toolsRow.style.height = 36;
+            toolsRow.style.marginBottom = 10;
 
             var searchWrap = new VisualElement();
             searchWrap.style.flexDirection = FlexDirection.Row;
             searchWrap.style.alignItems = Align.Center;
             searchWrap.style.flexGrow = 1;
             searchWrap.style.flexShrink = 1;
-            searchWrap.style.minWidth = 140;
-            searchWrap.style.maxWidth = 300;
-            searchWrap.style.height = 30;
+            searchWrap.style.minWidth = 160;
+            searchWrap.style.maxWidth = 340;
+            searchWrap.style.height = 34;
             searchWrap.style.marginRight = 10;
             searchWrap.style.paddingLeft = 10;
             searchWrap.style.paddingRight = 10;
             searchWrap.style.backgroundColor = new Color(0.045f, 0.055f, 0.075f, 0.94f);
-            SetBorder(searchWrap, 1.3f, _theme.BronzeBorderDark);
+            SetBorder(searchWrap, 1.4f, _theme.BronzeBorderDark);
             SetRadius(searchWrap, 5f);
 
-            var searchIcon = new Label("⌕");
-            searchIcon.pickingMode = PickingMode.Ignore;
-            searchIcon.style.fontSize = 14;
-            searchIcon.style.color = new Color(0.76f, 0.72f, 0.62f);
-            searchIcon.style.marginRight = 5;
+            var searchIcon = new ShopGlyph(ShopGlyphKind.Search, 17f, new Color(0.80f, 0.74f, 0.60f, 1f));
+            searchIcon.style.marginRight = 8;
             searchWrap.Add(searchIcon);
 
             _searchField = new TextField();
             _searchField.name = "ShopSearchField";
             _searchField.style.flexGrow = 1;
-            _searchField.style.height = 24;
+            _searchField.style.height = 26;
             _searchField.style.marginLeft = 0; _searchField.style.marginRight = 0;
             _searchField.style.marginTop = 0; _searchField.style.marginBottom = 0;
             var textInput = _searchField.Q(TextField.textInputUssName);
@@ -423,18 +426,18 @@ namespace PlanetDiscover.Presentation.UI
                 textInput.style.backgroundColor = Color.clear;
                 SetBorder(textInput, 0f, Color.clear);
                 textInput.style.color = new Color(0.94f, 0.92f, 0.86f);
-                textInput.style.fontSize = 12f;
-                textInput.style.paddingLeft = 2;
-                textInput.style.paddingTop = 2;
+                textInput.style.fontSize = 13f;
+                textInput.style.paddingLeft = 0;
+                textInput.style.paddingTop = 0;
+                textInput.style.paddingBottom = 0;
+                textInput.style.unityTextAlign = TextAnchor.MiddleLeft;
             }
 
-            var placeholder = new Label("Buscar item...");
-            placeholder.pickingMode = PickingMode.Ignore;
+            var placeholder = ShopUi.MakeLabel(ShopText.SearchPlaceholder, 12.5f, new Color(0.58f, 0.56f, 0.52f));
             placeholder.style.position = Position.Absolute;
-            placeholder.style.left = 28;
-            placeholder.style.top = 6;
-            placeholder.style.fontSize = 11.5f;
-            placeholder.style.color = new Color(0.58f, 0.56f, 0.52f);
+            placeholder.style.left = 36;
+            placeholder.style.top = 0;
+            placeholder.style.bottom = 0;
             searchWrap.Add(_searchField);
             searchWrap.Add(placeholder);
 
@@ -442,48 +445,37 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _searchQuery = evt.newValue ?? string.Empty;
                 placeholder.style.display = string.IsNullOrEmpty(_searchQuery) ? DisplayStyle.Flex : DisplayStyle.None;
+                _resetScrollNext = true;
                 RebuildItemList();
                 RefreshInspector(_inspectedRow);
             });
 
             toolsRow.Add(searchWrap);
 
-            var sortBtn = new VisualElement();
-            sortBtn.style.height = 30;
-            sortBtn.style.minWidth = 142;
-            sortBtn.style.flexShrink = 0;
-            sortBtn.style.paddingLeft = 12;
-            sortBtn.style.paddingRight = 12;
-            sortBtn.style.alignItems = Align.Center;
-            sortBtn.style.justifyContent = Justify.Center;
-            sortBtn.style.backgroundColor = new Color(0.07f, 0.08f, 0.10f, 0.95f);
-            SetBorder(sortBtn, 1.3f, _theme.BronzeBorderDark);
-            SetRadius(sortBtn, 5f);
-
-            _sortButtonLabel = new Label("▼ Ordenar: Nome");
-            _sortButtonLabel.pickingMode = PickingMode.Ignore;
-            _sortButtonLabel.style.fontSize = 11.5f;
-            _sortButtonLabel.style.color = new Color(0.88f, 0.84f, 0.76f);
-            sortBtn.Add(_sortButtonLabel);
-
-            sortBtn.RegisterCallback<ClickEvent>(_ =>
+            _sortChip = new ShopChip(ShopText.SortLabel(_sortMode), 34f, 150f);
+            _sortChip.style.flexDirection = FlexDirection.Row;
+            var sortChevron = new ShopGlyph(ShopGlyphKind.Chevron, 14f, ShopUi.Gold);
+            sortChevron.style.marginRight = 6;
+            _sortChip.Insert(0, sortChevron);
+            _sortChip.Clicked = () =>
             {
                 _sortMode = (ShopSortMode)(((int)_sortMode + 1) % 4);
                 UpdateSortButtonText();
+                _resetScrollNext = true;
                 RebuildItemList();
-            });
-            toolsRow.Add(sortBtn);
+            };
+            toolsRow.Add(_sortChip);
             centerCol.Add(toolsRow);
 
-            // Painel Principal da Lista de Itens (moldura obsidiana limpa com minHeight = 0 p/ scroll real sem empurrar o rodapé!)
+            // Painel principal da lista (minHeight = 0 para scroll real sem empurrar o rodapé)
             var listFrame = new VisualElement();
             listFrame.style.flexGrow = 1;
             listFrame.style.flexShrink = 1;
             listFrame.style.minHeight = 0;
             listFrame.style.paddingLeft = 10;
-            listFrame.style.paddingRight = 10;
+            listFrame.style.paddingRight = 6;
             listFrame.style.paddingTop = 10;
-            listFrame.style.paddingBottom = 10;
+            listFrame.style.paddingBottom = 0;
             listFrame.style.backgroundColor = new Color(0.036f, 0.044f, 0.060f, 0.93f);
             listFrame.style.overflow = Overflow.Hidden;
             SetBorder(listFrame, 1.8f, _theme.BronzeBorder);
@@ -494,51 +486,39 @@ namespace PlanetDiscover.Presentation.UI
             _listScroll.style.flexShrink = 1;
             _listScroll.style.minHeight = 0;
             _listScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
-            _listScroll.contentContainer.style.paddingRight = 6;
-            _listScroll.contentContainer.style.paddingBottom = 8;
+            _listScroll.mouseWheelScrollSize = 150f;
+            _listScroll.contentContainer.style.paddingRight = 8;
+            _listScroll.contentContainer.style.paddingBottom = 0;
+            // Altura dos cards acompanha a viewport: ~4 itens preenchem o espaço sem sobra vazia.
+            _listScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => OnListViewportChanged());
             listFrame.Add(_listScroll);
             centerCol.Add(listFrame);
 
-            // Rodapé central fixo dentro da moldura (flexShrink = 0): Mochila X/80 + VENDER SUCATA
+            // Rodapé central: Mochila X/Y (com barra) + VENDER SUCATA
             var footerRow = new VisualElement();
             footerRow.style.flexDirection = FlexDirection.Row;
             footerRow.style.justifyContent = Justify.FlexEnd;
             footerRow.style.alignItems = Align.Center;
             footerRow.style.flexShrink = 0;
-            footerRow.style.height = 36;
+            footerRow.style.height = 42;
             footerRow.style.marginTop = 8;
 
-            _backpackLabel = new Label("Mochila: 0/80");
-            _backpackLabel.style.fontSize = 14f;
-            _backpackLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _backpackLabel.style.color = new Color(0.88f, 0.84f, 0.74f);
-            _backpackLabel.style.marginRight = 14;
+            _backpackLabel = ShopUi.MakeLabel(ShopText.Backpack(0, 80), 14f, new Color(0.88f, 0.84f, 0.74f), true, TextAnchor.MiddleRight);
+            _backpackLabel.style.marginRight = 10;
             footerRow.Add(_backpackLabel);
+
+            _backpackBar = ShopUi.MakeBar(110f, 6f, 0f, ShopUi.Teal, new Color(0.10f, 0.12f, 0.15f, 1f));
+            _backpackBar.style.marginRight = 18;
+            _backpackBar.style.flexShrink = 0;
+            footerRow.Add(_backpackBar);
 
             if (_theme.ShowJunkSellButton)
             {
-                _sellJunkBtn = new VisualElement();
-                _sellJunkBtn.style.height = 32;
-                _sellJunkBtn.style.minWidth = 166;
-                _sellJunkBtn.style.paddingLeft = 14;
-                _sellJunkBtn.style.paddingRight = 14;
-                _sellJunkBtn.style.alignItems = Align.Center;
-                _sellJunkBtn.style.justifyContent = Justify.Center;
-                _sellJunkBtn.style.backgroundColor = new Color(0.11f, 0.10f, 0.09f, 0.96f);
-                SetBorder(_sellJunkBtn, 1.4f, _theme.BronzeBorder);
-                SetRadius(_sellJunkBtn, 5f);
-
-                _sellJunkLabel = new Label("⚙ VENDER SUCATA");
-                _sellJunkLabel.pickingMode = PickingMode.Ignore;
-                _sellJunkLabel.style.fontSize = 12f;
-                _sellJunkLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-                _sellJunkLabel.style.color = new Color(0.94f, 0.88f, 0.74f);
-                _sellJunkBtn.Add(_sellJunkLabel);
-
-                _sellJunkBtn.RegisterCallback<ClickEvent>(_ => OnSellAllJunkClicked());
+                _sellJunkBtn = new ShopActionButton(ShopActionLook.Neutral, ShopText.SellJunk, 36f, 12.5f, true);
+                _sellJunkBtn.style.minWidth = 196;
+                _sellJunkBtn.Clicked = OnSellAllJunkClicked;
                 footerRow.Add(_sellJunkBtn);
             }
-
             centerCol.Add(footerRow);
             _rootContainer.Add(centerCol);
 
@@ -554,17 +534,15 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.style.alignItems = Align.Stretch;
 
             // Título do Vendedor
-            var vendorHeader = new Label($"{_theme.VendorDisplayName} — {_theme.VendorSubtitle}");
+            var vendorHeader = ShopUi.MakeLabel(
+                $"{_theme.VendorDisplayName} — {ShopText.Data(_theme.VendorSubtitle)}",
+                15f, new Color(0.95f, 0.88f, 0.68f), true, TextAnchor.MiddleCenter);
             vendorHeader.style.flexShrink = 0;
-            vendorHeader.style.fontSize = 14f;
-            vendorHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
-            vendorHeader.style.color = new Color(0.95f, 0.88f, 0.68f);
-            vendorHeader.style.unityTextAlign = TextAnchor.MiddleCenter;
-            vendorHeader.style.marginBottom = 2;
+            vendorHeader.style.marginBottom = 4;
             vendorHeader.style.whiteSpace = WhiteSpace.Normal;
             rightCol.Add(vendorHeader);
 
-            // Retrato Circular centralizado com Moldura Oficial Google Flow (proporcional p/ dar amplo espaço ao Inspetor)
+            // Retrato circular grande com a moldura oficial
             var portraitWrap = new VisualElement();
             portraitWrap.style.flexShrink = 0;
             portraitWrap.style.alignItems = Align.Center;
@@ -572,64 +550,58 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.Add(portraitWrap);
 
             // Fala reativa em itálico
-            _quoteLabel = new Label(_currentQuote);
-            _quoteLabel.style.flexShrink = 0;
-            _quoteLabel.style.fontSize = 11.5f;
+            _quoteLabel = ShopUi.MakeLabel(ShopText.Quote(_currentQuote), 12f, new Color(0.86f, 0.82f, 0.74f), false, TextAnchor.MiddleCenter);
             _quoteLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
-            _quoteLabel.style.color = new Color(0.86f, 0.82f, 0.74f);
-            _quoteLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _quoteLabel.style.flexShrink = 0;
             _quoteLabel.style.whiteSpace = WhiteSpace.Normal;
             _quoteLabel.style.marginTop = 2;
-            _quoteLabel.style.marginBottom = 6;
-            _quoteLabel.style.minHeight = 28;
+            _quoteLabel.style.marginBottom = 8;
+            _quoteLabel.style.minHeight = 34;
             rightCol.Add(_quoteLabel);
 
             // Bloco SEU SALDO
-            var balanceTitle = new Label("SEU SALDO");
+            var balanceTitle = ShopUi.MakeLabel(ShopText.BalanceCaption, 11.5f, new Color(0.82f, 0.78f, 0.70f), true, TextAnchor.MiddleCenter);
             balanceTitle.style.flexShrink = 0;
-            balanceTitle.style.fontSize = 11.5f;
-            balanceTitle.style.color = new Color(0.82f, 0.78f, 0.70f);
-            balanceTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
             rightCol.Add(balanceTitle);
 
             var goldRow = new VisualElement();
             goldRow.style.flexShrink = 0;
             goldRow.style.flexDirection = FlexDirection.Row;
-            goldRow.style.alignItems = Align.FlexEnd;
+            goldRow.style.alignItems = Align.Center;
             goldRow.style.justifyContent = Justify.Center;
-            goldRow.style.marginTop = 1;
-            goldRow.style.marginBottom = 4;
+            goldRow.style.marginTop = 3;
+            goldRow.style.marginBottom = 8;
 
-            _goldNumberLabel = new Label("0");
-            _goldNumberLabel.style.fontSize = 25;
-            _goldNumberLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _goldNumberLabel.style.color = _theme.AccentGold;
-            _goldNumberLabel.style.marginRight = 6;
+            _goldCoin = new ShopGlyph(ShopGlyphKind.Coin, 28f, _theme.AccentGold);
+            _goldCoin.style.marginRight = 9;
+            goldRow.Add(_goldCoin);
 
-            var goldUnit = new Label("SOBERANOS");
-            goldUnit.style.fontSize = 13.5f;
-            goldUnit.style.unityFontStyleAndWeight = FontStyle.Bold;
-            goldUnit.style.color = new Color(0.96f, 0.85f, 0.56f);
-            goldUnit.style.marginBottom = 3;
-
+            _goldNumberLabel = ShopUi.MakeLabel("0", 31f, _theme.AccentGold, true, TextAnchor.MiddleLeft);
+            _goldNumberLabel.style.marginRight = 8;
             goldRow.Add(_goldNumberLabel);
+
+            var goldUnit = ShopUi.MakeLabel(ShopText.SovereignsUpper, 13.5f, new Color(0.96f, 0.85f, 0.56f), true, TextAnchor.MiddleLeft);
             goldRow.Add(goldUnit);
             rightCol.Add(goldRow);
 
-            // Bloco AFINIDADE + Barra Energética Oficial
-            _affinityLabel = new Label("AFINIDADE: Nv. 1 — (+5% Desconto no Nv. 2)");
-            _affinityLabel.style.flexShrink = 0;
-            _affinityLabel.style.fontSize = 11f;
-            _affinityLabel.style.color = new Color(0.84f, 0.78f, 0.66f);
-            _affinityLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _affinityLabel.style.marginBottom = 4;
-            rightCol.Add(_affinityLabel);
+            // Bloco AFINIDADE: título + XP (12,4 / 100) + barra + dica do próximo nível
+            var affinityHead = new VisualElement();
+            affinityHead.style.flexShrink = 0;
+            affinityHead.style.flexDirection = FlexDirection.Row;
+            affinityHead.style.justifyContent = Justify.SpaceBetween;
+            affinityHead.style.alignItems = Align.Center;
+            affinityHead.style.marginBottom = 4;
+            _affinityLabel = ShopUi.MakeLabel(ShopText.AffinityTitle(1), 11.5f, new Color(0.84f, 0.78f, 0.66f), true);
+            _affinityXpLabel = ShopUi.MakeLabel(string.Empty, 11.5f, new Color(0.84f, 0.90f, 0.96f), true, TextAnchor.MiddleRight);
+            affinityHead.Add(_affinityLabel);
+            affinityHead.Add(_affinityXpLabel);
+            rightCol.Add(affinityHead);
 
             var affinityTrack = new VisualElement();
             affinityTrack.style.flexShrink = 0;
             affinityTrack.style.width = Length.Percent(100);
             affinityTrack.style.height = 22;
-            affinityTrack.style.marginBottom = 8;
+            affinityTrack.style.marginBottom = 4;
             affinityTrack.style.position = Position.Relative;
             affinityTrack.style.justifyContent = Justify.Center;
 
@@ -655,7 +627,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _affinityFillClip = new VisualElement { pickingMode = PickingMode.Ignore };
             _affinityFillClip.style.height = Length.Percent(100);
-            _affinityFillClip.style.width = Length.Percent(14);
+            _affinityFillClip.style.width = Length.Percent(0);
             _affinityFillClip.style.overflow = Overflow.Hidden;
 
             var barFillTex = LoadTex(_theme.AffinityBarFillPath);
@@ -672,6 +644,12 @@ namespace PlanetDiscover.Presentation.UI
             fillWell.Add(_affinityFillClip);
             affinityTrack.Add(fillWell);
             rightCol.Add(affinityTrack);
+
+            _affinityHintLabel = ShopUi.MakeLabel(string.Empty, 11f, new Color(0.70f, 0.76f, 0.80f), false, TextAnchor.MiddleCenter);
+            _affinityHintLabel.style.flexShrink = 0;
+            _affinityHintLabel.style.whiteSpace = WhiteSpace.Normal;
+            _affinityHintLabel.style.marginBottom = 8;
+            rightCol.Add(_affinityHintLabel);
 
             // Caixa do Inspetor de Item — moldura limpa sem retângulo deformado embutido, aproveitando 100% do espaço!
             var inspectorWrap = new VisualElement();
@@ -727,11 +705,11 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                buyBadge = discountPct > 0 ? $"[-{discountPct}%]" : "[0% JUROS]";
+                buyBadge = discountPct > 0 ? $"[-{discountPct}%]" : ShopText.ZeroInterestBadge;
             }
 
             _leftColumn.Add(BuildMedallionBannerButton(
-                title: "COMPRAR",
+                title: ShopText.BuyTitle,
                 subBadge: buyBadge,
                 iconResourcePath: _theme.BuyMedallionIconPath,
                 isCloseKeycap: false,
@@ -740,7 +718,7 @@ namespace PlanetDiscover.Presentation.UI
                 onClick: () => SetMode(ShopModeTab.Buy)));
 
             _leftColumn.Add(BuildMedallionBannerButton(
-                title: "VENDER",
+                title: ShopText.SellTitle,
                 subBadge: "[25%]",
                 iconResourcePath: _theme.SellMedallionIconPath,
                 isCloseKeycap: false,
@@ -752,7 +730,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int bbCount = shop?.BuybackItems != null ? shop.BuybackItems.Count : 0;
                 _leftColumn.Add(BuildMedallionBannerButton(
-                    title: "BUY BACK",
+                    title: ShopText.BuyBackTitle,
                     subBadge: bbCount > 0 ? $"[+5% · {bbCount}]" : "[+5%]",
                     iconResourcePath: _theme.BuyBackMedallionIconPath,
                     isCloseKeycap: false,
@@ -762,7 +740,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _leftColumn.Add(BuildMedallionBannerButton(
-                title: _theme.ShowBackToHubLabel ? "VOLTAR" : "FECHAR",
+                title: _theme.ShowBackToHubLabel ? ShopText.BackTitle : ShopText.CloseTitle,
                 subBadge: "ESC",
                 iconResourcePath: _theme.CloseMedallionIconPath,
                 isCloseKeycap: true,
@@ -871,7 +849,7 @@ namespace PlanetDiscover.Presentation.UI
             textCol.style.paddingLeft = 2;
             textCol.style.paddingRight = 22;
 
-            var titleLbl = new Label(title);
+            var titleLbl = ShopUi.MakeLabel(title, 17f, Color.white, true, TextAnchor.MiddleCenter);
             titleLbl.pickingMode = PickingMode.Ignore;
             titleLbl.style.fontSize = compactHeight ? 15.5f : 17.5f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -889,7 +867,7 @@ namespace PlanetDiscover.Presentation.UI
                 keycap.style.justifyContent = Justify.Center;
                 ApplyStretchedBackdrop(keycap, _theme.SquareButtonFramePath, new Color(0.18f, 0.17f, 0.15f, 0.95f), _theme.BronzeBorder);
 
-                var escLbl = new Label(subBadge);
+                var escLbl = ShopUi.MakeLabel(subBadge, 13f, Color.white, true, TextAnchor.MiddleCenter);
                 escLbl.pickingMode = PickingMode.Ignore;
                 escLbl.style.fontSize = 13;
                 escLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -899,7 +877,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var subLbl = new Label(subBadge);
+                var subLbl = ShopUi.MakeLabel(subBadge, 15f, Color.white, true, TextAnchor.MiddleCenter);
                 subLbl.pickingMode = PickingMode.Ignore;
                 subLbl.style.marginTop = 2;
                 subLbl.style.fontSize = compactHeight ? 14 : 15.5f;
@@ -924,58 +902,98 @@ namespace PlanetDiscover.Presentation.UI
             if (_categoryTabsRow == null) return;
             _categoryTabsRow.Clear();
 
-            AddCategoryTab("TODOS", ShopCategoryFilter.All);
-            AddCategoryTab("CONSUMÍVEIS", ShopCategoryFilter.Consumables);
-            AddCategoryTab("MATERIAIS", ShopCategoryFilter.Materials);
-            AddCategoryTab("EQUIPAMENTOS", ShopCategoryFilter.Equipment);
-            AddCategoryTab("OUTROS", ShopCategoryFilter.Other);
+            AddCategoryTab(ShopCategoryFilter.All);
+            AddCategoryTab(ShopCategoryFilter.Consumables);
+            AddCategoryTab(ShopCategoryFilter.Materials);
+            AddCategoryTab(ShopCategoryFilter.Equipment);
+            AddCategoryTab(ShopCategoryFilter.Other);
         }
 
-        private void AddCategoryTab(string label, ShopCategoryFilter filter)
+        private void AddCategoryTab(ShopCategoryFilter filter)
         {
             bool active = _activeCategory == filter;
-            var tab = new Button(() =>
+            Color idleText = new Color(0.76f, 0.74f, 0.70f);
+            Color activeText = new Color(0.99f, 0.90f, 0.60f);
+
+            var tab = new VisualElement();
+            tab.style.flexGrow = 1;
+            tab.style.flexBasis = 0;
+            tab.style.alignItems = Align.Center;
+            tab.style.justifyContent = Justify.Center;
+            tab.style.position = Position.Relative;
+            tab.style.backgroundColor = active ? new Color(0.95f, 0.78f, 0.36f, 0.11f) : Color.clear;
+
+            var lbl = ShopUi.MakeLabel(ShopText.CategoryLabel(filter), 13.5f, active ? activeText : idleText, active, TextAnchor.MiddleCenter);
+            tab.Add(lbl);
+
+            var underline = new VisualElement { pickingMode = PickingMode.Ignore };
+            underline.style.position = Position.Absolute;
+            underline.style.left = 8; underline.style.right = 8; underline.style.bottom = 0;
+            underline.style.height = active ? 3f : 0f;
+            underline.style.backgroundColor = _theme.AccentGold;
+            tab.Add(underline);
+
+            tab.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                if (active) return;
+                tab.style.backgroundColor = new Color(1f, 1f, 1f, 0.05f);
+                lbl.style.color = ShopUi.TextMain;
+                underline.style.height = 2f;
+                underline.style.backgroundColor = ShopUi.WithAlpha(_theme.AccentGold, 0.5f);
+            });
+            tab.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                if (active) return;
+                tab.style.backgroundColor = Color.clear;
+                lbl.style.color = idleText;
+                underline.style.height = 0f;
+            });
+            tab.RegisterCallback<ClickEvent>(_ =>
             {
                 _activeCategory = filter;
+                _resetScrollNext = true;
                 RebuildCategoryTabs();
                 RebuildItemList();
                 RefreshInspector(_inspectedRow);
-            }) { text = label };
-
-            tab.style.backgroundColor = active ? new Color(0.95f, 0.78f, 0.36f, 0.11f) : Color.clear;
-            SetBorder(tab, 0f, Color.clear);
-            tab.style.borderBottomWidth = active ? 3f : 0f;
-            tab.style.borderBottomColor = active ? _theme.AccentGold : Color.clear;
-            tab.style.color = active ? new Color(0.99f, 0.90f, 0.60f) : new Color(0.76f, 0.74f, 0.70f);
-            tab.style.fontSize = 13;
-            tab.style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
-            tab.style.paddingLeft = 8;
-            tab.style.paddingRight = 8;
-            tab.style.paddingTop = 4;
-            tab.style.paddingBottom = 6;
-            tab.style.marginBottom = -1;
+            });
             _categoryTabsRow.Add(tab);
         }
 
         private void UpdateSortButtonText()
         {
-            if (_sortButtonLabel == null) return;
-            string modeLabel;
-            switch (_sortMode)
+            if (_sortChip == null) return;
+            _sortChip.SetText(ShopText.SortLabel(_sortMode));
+        }
+
+        private void OnListViewportChanged()
+        {
+            if (_listScroll == null) return;
+            float vh = _listScroll.contentViewport.layout.height;
+            if (float.IsNaN(vh) || vh <= 1f) return;
+            float h = ShopLayoutMath.ComputeCardHeight(vh);
+            if (Mathf.Abs(h - _cardHeight) < 2f) return;
+            _cardHeight = h;
+            float icon = ShopLayoutMath.ComputeIconSize(h);
+            for (int i = 0; i < _cards.Count; i++)
             {
-                case ShopSortMode.PriceAsc: modeLabel = "Preço ↑"; break;
-                case ShopSortMode.PriceDesc: modeLabel = "Preço ↓"; break;
-                case ShopSortMode.RarityDesc: modeLabel = "Raridade"; break;
-                default: modeLabel = "Nome"; break;
+                var c = _cards[i];
+                if (c.Root != null) c.Root.style.height = h;
+                if (c.IconBox != null)
+                {
+                    c.IconBox.style.width = icon;
+                    c.IconBox.style.height = icon;
+                }
             }
-            _sortButtonLabel.text = $"▼ Ordenar: {modeLabel}";
         }
 
         private void RebuildItemList()
         {
             if (_listScroll == null) return;
+            float keepY = _resetScrollNext ? 0f : _listScroll.scrollOffset.y;
+            _resetScrollNext = false;
             _listScroll.Clear();
             _visibleRows.Clear();
+            _cards.Clear();
 
             var session = _sessionProvider?.Invoke();
             var shop = ResolveShop();
@@ -990,14 +1008,7 @@ namespace PlanetDiscover.Presentation.UI
                 var emptyBox = new VisualElement();
                 emptyBox.style.paddingTop = 48;
                 emptyBox.style.alignItems = Align.Center;
-                string emptyMsg = _activeMode == ShopModeTab.Sell
-                    ? "Nenhum item correspondente na mochila para vender."
-                    : (_activeMode == ShopModeTab.BuyBack
-                        ? "Nenhum item em Buy Back nesta visita."
-                        : "Nenhum item encontrado neste filtro.");
-                var emptyLbl = new Label(emptyMsg);
-                emptyLbl.style.fontSize = 14;
-                emptyLbl.style.color = new Color(0.68f, 0.70f, 0.74f);
+                var emptyLbl = ShopUi.MakeLabel(ShopText.EmptyList(_activeMode), 14f, new Color(0.68f, 0.70f, 0.74f), false, TextAnchor.MiddleCenter);
                 emptyBox.Add(emptyLbl);
                 _listScroll.Add(emptyBox);
                 return;
@@ -1021,155 +1032,181 @@ namespace PlanetDiscover.Presentation.UI
 
             for (int i = 0; i < _visibleRows.Count; i++)
                 _listScroll.Add(BuildShopItemCard(_visibleRows[i], inv, shop));
+
+            if (keepY > 0.5f)
+            {
+                float y = keepY;
+                _listScroll.schedule.Execute(() => _listScroll.scrollOffset = new Vector2(0f, y)).ExecuteLater(1);
+            }
+        }
+
+        /// <summary>Referências vivas de um card para atualizar quantidade/total/estado sem reconstruir a lista.</summary>
+        private sealed class CardRefs
+        {
+            public string Key;
+            public UniversalShopRowModel Row;
+            public int Quantity;
+            public bool Hover;
+            public Color RarityBorder;
+            public VisualElement Root;
+            public VisualElement IconBox;
+            public Label QtyLabel;
+            public Label TotalCaption;
+            public Label TotalValue;
+            public Label PriceValue;
+            public ShopActionButton Action;
+            public ShopGlyphButton Minus;
+            public ShopGlyphButton Plus;
+            public ShopChip Max;
         }
 
         private VisualElement BuildShopItemCard(UniversalShopRowModel row, InventorySystem inv, NpcMerchantShop shop)
         {
             string rowKey = GetRowKey(row);
-            bool isSelected = string.Equals(rowKey, _selectedRowKey, StringComparison.OrdinalIgnoreCase);
-
             int maxAllowed = UniversalShopLogic.ComputeMaxActionQuantity(row, inv);
-            int currentQty = _rowQuantities.TryGetValue(rowKey, out int savedQty) ? savedQty : 1;
-            currentQty = Mathf.Clamp(currentQty, 1, Math.Max(1, maxAllowed));
-            _rowQuantities[rowKey] = currentQty;
-
+            int savedQty = _rowQuantities.TryGetValue(rowKey, out int sq) ? sq : 1;
+            var c = new CardRefs
+            {
+                Key = rowKey,
+                Row = row,
+                Quantity = ShopLayoutMath.ClampQuantity(savedQty, maxAllowed),
+                RarityBorder = GetRarityBorderColor(row.Rarity)
+            };
+            _rowQuantities[rowKey] = c.Quantity;
+            bool isSelected = string.Equals(rowKey, _selectedRowKey, StringComparison.OrdinalIgnoreCase);
             bool outOfStock = row.Mode == ShopModeTab.Buy && row.MaxStock > 0 && row.AvailableQuantity <= 0;
-            bool canAfford = row.Mode == ShopModeTab.Sell || (inv != null && inv.Gold >= row.EffectiveUnitPrice * currentQty);
-            bool actionEnabled = !outOfStock && canAfford && row.AvailableQuantity > 0;
+            int owned = inv != null ? inv.GetCount(row.ItemId) : 0;
+            float iconSize = ShopLayoutMath.ComputeIconSize(_cardHeight);
 
             var card = new VisualElement();
-            card.style.minHeight = 96;
+            c.Root = card;
+            card.style.height = _cardHeight;
             card.style.flexShrink = 0;
-            card.style.marginBottom = 7;
-            card.style.paddingLeft = 12;
-            card.style.paddingRight = 12;
-            card.style.paddingTop = 9;
-            card.style.paddingBottom = 9;
+            card.style.marginBottom = ShopLayoutMath.CardGap;
+            card.style.paddingLeft = 16;
+            card.style.paddingRight = 14;
+            card.style.paddingTop = ShopLayoutMath.CardPadding;
+            card.style.paddingBottom = ShopLayoutMath.CardPadding;
             card.style.flexDirection = FlexDirection.Row;
             card.style.alignItems = Align.Center;
             card.style.position = Position.Relative;
-            card.style.backgroundColor = isSelected
-                ? new Color(0.055f, 0.145f, 0.175f, 0.96f)
-                : new Color(0.050f, 0.060f, 0.082f, 0.95f);
-            SetBorder(card, isSelected ? 2.2f : 1.3f, isSelected ? _theme.AccentCyan : _theme.BronzeBorder);
-            SetRadius(card, 6f);
+            card.style.overflow = Overflow.Hidden;
+            SetRadius(card, 7f);
 
-            // 1. Ícone do item com BORDA PRÓPRIA CERTINHA EM TORNO DO ITEM (zero caixa esticada desalinhada!)
-            var iconBox = BuildShopItemIconElement(row.ItemId, row.Rarity, 68f, hasBuiltInSlotFrame: false, highlightCyan: isSelected);
-            iconBox.style.marginRight = 12;
+            // Faixa de raridade na lateral esquerda
+            var accent = new VisualElement { pickingMode = PickingMode.Ignore };
+            accent.style.position = Position.Absolute;
+            accent.style.left = 0; accent.style.top = 0; accent.style.bottom = 0;
+            accent.style.width = 5;
+            accent.style.backgroundColor = c.RarityBorder;
+            card.Add(accent);
+
+            // 1. Arte do item ocupando todo o quadrado (sem disco/medalhão)
+            var iconBox = BuildShopItemIconElement(row.ItemId, row.Rarity, iconSize, hasBuiltInSlotFrame: false, highlightCyan: isSelected);
+            iconBox.style.marginRight = 16;
+            c.IconBox = iconBox;
             card.Add(iconBox);
 
-            // 2. Bloco Centro-Esquerda: Nome + Estoque + Preço Base
+            // 2. Nome + raridade + estoque + preço base
             var infoCol = new VisualElement();
             infoCol.style.flexGrow = 1;
             infoCol.style.flexShrink = 1;
             infoCol.style.minWidth = 0;
             infoCol.style.flexDirection = FlexDirection.Column;
             infoCol.style.justifyContent = Justify.Center;
-            infoCol.style.marginRight = 8;
+            infoCol.style.marginRight = 6;
 
-            var nameLbl = new Label(row.DisplayName);
-            nameLbl.style.fontSize = 15.5f;
-            nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            nameLbl.style.color = new Color(0.96f, 0.93f, 0.86f);
+            var nameLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), 18f,
+                row.Rarity == EquipmentRarityTier.Normal ? ShopUi.TextMain : GetRarityColor(row.Rarity), true);
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
             infoCol.Add(nameLbl);
 
-            string stockText;
-            if (row.Mode == ShopModeTab.Buy)
-                stockText = row.MaxStock > 0 ? $"Estoque: {row.AvailableQuantity}/{row.MaxStock}" : "Estoque: Ilimitado";
-            else if (row.Mode == ShopModeTab.Sell)
-                stockText = $"Na mochila: ×{row.AvailableQuantity}";
-            else
-                stockText = $"Disponível: ×{row.AvailableQuantity}";
+            var pillRow = new VisualElement();
+            pillRow.style.flexDirection = FlexDirection.Row;
+            pillRow.style.alignItems = Align.Center;
+            pillRow.style.marginTop = 4;
+            pillRow.Add(BuildRarityPill(row.Rarity));
+            if (row.Mode == ShopModeTab.Buy && owned > 0)
+            {
+                var ownedLbl = ShopUi.MakeLabel(ShopText.OwnedChip(owned), 11.5f, new Color(0.45f, 0.92f, 1.0f));
+                ownedLbl.style.marginLeft = 8;
+                pillRow.Add(ownedLbl);
+            }
+            infoCol.Add(pillRow);
 
-            var stockLbl = new Label(stockText);
-            stockLbl.style.fontSize = 13.5f;
-            stockLbl.style.color = outOfStock ? new Color(0.96f, 0.44f, 0.44f) : new Color(0.78f, 0.74f, 0.66f);
-            stockLbl.style.marginTop = 2;
+            var stockLbl = ShopUi.MakeLabel(ShopText.StockLine(row.Mode, row.AvailableQuantity, row.MaxStock), 13.5f,
+                outOfStock ? ShopUi.Danger : new Color(0.80f, 0.76f, 0.68f));
+            stockLbl.style.marginTop = 8;
             infoCol.Add(stockLbl);
+
+            if (row.Mode == ShopModeTab.Buy && row.MaxStock > 0)
+            {
+                var stockBar = ShopUi.MakeBar(120f, 5f, ShopLayoutMath.Ratio01(row.AvailableQuantity, row.MaxStock),
+                    outOfStock ? ShopUi.Danger : ShopUi.Teal, new Color(0.10f, 0.12f, 0.15f, 1f));
+                stockBar.style.marginTop = 3;
+                infoCol.Add(stockBar);
+            }
 
             var oldPriceRow = new VisualElement();
             oldPriceRow.style.flexDirection = FlexDirection.Row;
             oldPriceRow.style.alignItems = Align.Center;
-            oldPriceRow.style.marginTop = 2;
+            oldPriceRow.style.marginTop = 6;
 
             if (row.Mode == ShopModeTab.Buy && (row.HasPriceMarkup || row.HasPriceDiscount))
             {
-                var preLbl = new Label("Preço ");
-                preLbl.style.fontSize = 13.5f;
-                preLbl.style.color = new Color(0.74f, 0.70f, 0.62f);
+                var preLbl = ShopUi.MakeLabel(ShopText.OldPriceCaption + " ", 13.5f, new Color(0.74f, 0.70f, 0.62f));
                 oldPriceRow.Add(preLbl);
-                oldPriceRow.Add(BuildStrikethroughPriceLabel($"{row.NormalBasePrice:N0} Sob.", row.HasPriceMarkup));
-            }
-            else if (row.Mode == ShopModeTab.Sell)
-            {
-                var baseLbl = new Label($"Valor base: {row.NormalBasePrice:N0} Sob.");
-                baseLbl.style.fontSize = 12.5f;
-                baseLbl.style.color = new Color(0.66f, 0.64f, 0.58f);
-                oldPriceRow.Add(baseLbl);
-            }
-            else if (row.Mode == ShopModeTab.BuyBack)
-            {
-                var soldLbl = new Label($"Vendido por: {row.NormalBasePrice:N0} Sob.");
-                soldLbl.style.fontSize = 12.5f;
-                soldLbl.style.color = new Color(0.74f, 0.70f, 0.62f);
-                oldPriceRow.Add(soldLbl);
+                oldPriceRow.Add(BuildStrikethroughPriceLabel(ShopText.Price(row.NormalBasePrice), row.HasPriceMarkup));
             }
             else
             {
-                var baseLbl = new Label($"Preço base: {row.NormalBasePrice:N0} Sob.");
-                baseLbl.style.fontSize = 12.5f;
-                baseLbl.style.color = new Color(0.66f, 0.64f, 0.58f);
-                oldPriceRow.Add(baseLbl);
+                string baseText = row.Mode == ShopModeTab.Sell ? ShopText.SellBaseValue(row.NormalBasePrice)
+                    : (row.Mode == ShopModeTab.BuyBack ? ShopText.SoldFor(row.NormalBasePrice) : ShopText.BasePrice(row.NormalBasePrice));
+                oldPriceRow.Add(ShopUi.MakeLabel(baseText, 12.5f, new Color(0.70f, 0.67f, 0.60f)));
             }
             infoCol.Add(oldPriceRow);
             card.Add(infoCol);
 
-            // 3. Divisor vertical dourado fino
-            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
-            divider.style.width = 1;
-            divider.style.height = 68;
-            divider.style.backgroundColor = new Color(0.72f, 0.60f, 0.38f, 0.38f);
-            divider.style.marginRight = 10;
-            card.Add(divider);
+            // 3. Divisor vertical dourado
+            card.Add(BuildVerticalDivider());
 
-            // 4. Bloco Centro-Direita: Preço Atual + Sublabel
+            // 4. Preço atual (destaque) + observação de markup
             var priceCol = new VisualElement();
-            priceCol.style.width = 122;
+            priceCol.style.width = 168;
             priceCol.style.flexShrink = 0;
             priceCol.style.flexDirection = FlexDirection.Column;
             priceCol.style.justifyContent = Justify.Center;
-            priceCol.style.marginRight = 8;
+            priceCol.style.marginLeft = 14;
+            priceCol.style.marginRight = 14;
 
-            string priceHeader = row.Mode == ShopModeTab.Sell
-                ? "Você recebe"
-                : (row.Mode == ShopModeTab.BuyBack ? "Recompra" : "Preço atual");
-            var priceHeadLbl = new Label(priceHeader);
-            priceHeadLbl.style.fontSize = 11.5f;
-            priceHeadLbl.style.color = new Color(0.78f, 0.74f, 0.66f);
-            priceCol.Add(priceHeadLbl);
+            priceCol.Add(ShopUi.MakeLabel(ShopText.PriceCaption(row.Mode), 10.5f, new Color(0.78f, 0.74f, 0.66f), true));
 
-            var currentPriceLbl = new Label($"{row.EffectiveUnitPrice:N0} Sob.");
-            currentPriceLbl.style.fontSize = 16.5f;
-            currentPriceLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            currentPriceLbl.style.color = row.Mode == ShopModeTab.Sell
-                ? new Color(0.42f, 0.94f, 0.64f)
-                : new Color(0.98f, 0.92f, 0.76f);
-            priceCol.Add(currentPriceLbl);
+            var priceLine = new VisualElement();
+            priceLine.style.flexDirection = FlexDirection.Row;
+            priceLine.style.alignItems = Align.Center;
+            priceLine.style.marginTop = 3;
+            var coin = new ShopGlyph(ShopGlyphKind.Coin, 22f, ShopUi.Gold);
+            coin.style.marginRight = 7;
+            priceLine.Add(coin);
+            c.PriceValue = ShopUi.MakeLabel(ShopLayoutMath.FormatAmount(row.EffectiveUnitPrice, ShopText.IsPt), 28f,
+                row.Mode == ShopModeTab.Sell ? ShopUi.Jade : new Color(0.98f, 0.92f, 0.76f), true);
+            priceLine.Add(c.PriceValue);
+            var unitLbl = ShopUi.MakeLabel(ShopText.SovShort, 12f, new Color(0.84f, 0.78f, 0.62f), true);
+            unitLbl.style.marginLeft = 5;
+            unitLbl.style.marginTop = 8;
+            priceLine.Add(unitLbl);
+            priceCol.Add(priceLine);
 
-            var reasonLbl = new Label(BuildPriceSublabel(row, shop));
-            reasonLbl.style.fontSize = 10f;
-            reasonLbl.style.color = row.HasPriceDiscount
-                ? _theme.AccentCyan
-                : (row.HasPriceMarkup ? new Color(0.94f, 0.76f, 0.44f) : new Color(0.70f, 0.76f, 0.80f));
-            reasonLbl.style.whiteSpace = WhiteSpace.Normal;
-            priceCol.Add(reasonLbl);
+            var noteLbl = ShopUi.MakeLabel(ShopText.PriceNote(row, shop, _theme.MarkupReasonText, _theme.ZeroMarkupReasonText), 11.5f,
+                row.HasPriceDiscount ? _theme.AccentCyan : (row.HasPriceMarkup ? new Color(0.94f, 0.76f, 0.44f) : new Color(0.70f, 0.76f, 0.80f)));
+            noteLbl.style.whiteSpace = WhiteSpace.Normal;
+            noteLbl.style.marginTop = 5;
+            priceCol.Add(noteLbl);
             card.Add(priceCol);
 
-            // 5. Bloco Direita: Linha 1 [- 01 + MÁX] lado a lado + Linha 2 Botão COMPRAR limpo (ZERO corte vertical!)
+            // 5. Controles: stepper [−] 01 [+] [MÁX], total e botão de ação
             var controlsCol = new VisualElement();
-            controlsCol.style.width = 148;
+            controlsCol.style.width = 206;
             controlsCol.style.flexShrink = 0;
             controlsCol.style.flexDirection = FlexDirection.Column;
             controlsCol.style.alignItems = Align.Stretch;
@@ -1178,150 +1215,165 @@ namespace PlanetDiscover.Presentation.UI
             var stepperRow = new VisualElement();
             stepperRow.style.flexDirection = FlexDirection.Row;
             stepperRow.style.alignItems = Align.Center;
-            stepperRow.style.justifyContent = Justify.SpaceBetween;
-            stepperRow.style.height = 26;
-            stepperRow.style.marginBottom = 6;
+            stepperRow.style.height = 30;
+            stepperRow.style.marginBottom = 8;
 
-            var minusBtn = BuildMicroStepperButton("-", () =>
-            {
-                int q = Math.Max(1, (_rowQuantities.TryGetValue(rowKey, out int cur) ? cur : 1) - 1);
-                _rowQuantities[rowKey] = q;
-                _selectedRowKey = rowKey;
-                RebuildItemList();
-            });
+            c.Minus = new ShopGlyphButton(ShopGlyphKind.Minus, 30f);
+            c.Minus.Clicked = () => ChangeQuantity(c, c.Quantity - 1);
 
-            var qtyLbl = new Label(currentQty.ToString("00"));
-            qtyLbl.style.fontSize = 13.5f;
-            qtyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            qtyLbl.style.color = new Color(0.96f, 0.93f, 0.86f);
-            qtyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-            qtyLbl.style.minWidth = 26;
+            var qtyBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            qtyBox.style.flexGrow = 1;
+            qtyBox.style.height = 30;
+            qtyBox.style.alignItems = Align.Center;
+            qtyBox.style.justifyContent = Justify.Center;
+            c.QtyLabel = ShopUi.MakeLabel(ShopLayoutMath.FormatQuantity(c.Quantity), 15f, ShopUi.TextMain, true, TextAnchor.MiddleCenter);
+            qtyBox.Add(c.QtyLabel);
 
-            var plusBtn = BuildMicroStepperButton("+", () =>
-            {
-                int cap = Math.Max(1, UniversalShopLogic.ComputeMaxActionQuantity(row, inv));
-                int q = Math.Min(cap, (_rowQuantities.TryGetValue(rowKey, out int cur) ? cur : 1) + 1);
-                _rowQuantities[rowKey] = q;
-                _selectedRowKey = rowKey;
-                RebuildItemList();
-            });
+            c.Plus = new ShopGlyphButton(ShopGlyphKind.Plus, 30f);
+            c.Plus.Clicked = () => ChangeQuantity(c, c.Quantity + 1);
 
-            var maxBtn = new Button(() =>
-            {
-                _rowQuantities[rowKey] = Math.Max(1, UniversalShopLogic.ComputeMaxActionQuantity(row, inv));
-                _selectedRowKey = rowKey;
-                RebuildItemList();
-            }) { text = "MÁX" };
-            maxBtn.style.height = 24;
-            maxBtn.style.minWidth = 40;
-            maxBtn.style.paddingLeft = 6;
-            maxBtn.style.paddingRight = 6;
-            maxBtn.style.paddingTop = 0;
-            maxBtn.style.paddingBottom = 0;
-            maxBtn.style.marginLeft = 4;
-            maxBtn.style.marginRight = 0;
-            maxBtn.style.marginTop = 0;
-            maxBtn.style.marginBottom = 0;
-            maxBtn.style.backgroundColor = new Color(0.09f, 0.14f, 0.18f, 0.96f);
-            SetBorder(maxBtn, 1.2f, _theme.BronzeBorderDark);
-            SetRadius(maxBtn, 4f);
-            maxBtn.style.color = new Color(0.88f, 0.92f, 0.96f);
-            maxBtn.style.fontSize = 10f;
-            maxBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            c.Max = new ShopChip(ShopText.MaxChip, 30f, 52f);
+            c.Max.style.marginLeft = 8;
+            c.Max.Clicked = () => ChangeQuantity(c, int.MaxValue);
 
-            stepperRow.Add(minusBtn);
-            stepperRow.Add(qtyLbl);
-            stepperRow.Add(plusBtn);
-            stepperRow.Add(maxBtn);
+            stepperRow.Add(c.Minus);
+            stepperRow.Add(qtyBox);
+            stepperRow.Add(c.Plus);
+            stepperRow.Add(c.Max);
             controlsCol.Add(stepperRow);
 
-            int totalCost = row.EffectiveUnitPrice * currentQty;
-            string actVerb = row.Mode == ShopModeTab.Sell
-                ? "VENDER"
-                : (row.Mode == ShopModeTab.BuyBack ? "RECOMPRAR" : "COMPRAR");
-            string actDelta = row.Mode == ShopModeTab.Sell
-                ? $"+ {totalCost:N0} Sob."
-                : $"- {totalCost:N0} Sob.";
+            var totalRow = new VisualElement();
+            totalRow.style.flexDirection = FlexDirection.Row;
+            totalRow.style.justifyContent = Justify.SpaceBetween;
+            totalRow.style.alignItems = Align.Center;
+            totalRow.style.height = 18;
+            totalRow.style.marginBottom = 6;
+            c.TotalCaption = ShopUi.MakeLabel(string.Empty, 12f, new Color(0.74f, 0.72f, 0.66f));
+            c.TotalValue = ShopUi.MakeLabel(string.Empty, 13.5f, ShopUi.Gold, true, TextAnchor.MiddleRight);
+            totalRow.Add(c.TotalCaption);
+            totalRow.Add(c.TotalValue);
+            controlsCol.Add(totalRow);
 
-            var actionBtn = new VisualElement();
-            actionBtn.style.height = 42;
-            actionBtn.style.flexDirection = FlexDirection.Column;
-            actionBtn.style.alignItems = Align.Center;
-            actionBtn.style.justifyContent = Justify.Center;
-            actionBtn.style.paddingTop = 3;
-            actionBtn.style.paddingBottom = 3;
-            actionBtn.style.opacity = actionEnabled ? 1f : 0.48f;
-            actionBtn.style.backgroundColor = row.Mode == ShopModeTab.Sell
-                ? new Color(0.09f, 0.22f, 0.16f, 0.96f)
-                : new Color(0.09f, 0.19f, 0.22f, 0.96f);
-            SetBorder(actionBtn, 1.5f, isSelected ? _theme.AccentCyan : _theme.BronzeBorder);
-            SetRadius(actionBtn, 5f);
-
-            var actTitle = new Label(outOfStock ? "ESGOTADO" : actVerb);
-            actTitle.pickingMode = PickingMode.Ignore;
-            actTitle.style.fontSize = 11.5f;
-            actTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            actTitle.style.color = new Color(0.98f, 0.95f, 0.86f);
-            actTitle.style.marginBottom = 1;
-
-            var actSub = new Label(actDelta);
-            actSub.pickingMode = PickingMode.Ignore;
-            actSub.style.fontSize = 10f;
-            actSub.style.color = row.Mode == ShopModeTab.Sell
-                ? new Color(0.62f, 0.98f, 0.74f)
-                : new Color(0.94f, 0.88f, 0.72f);
-
-            actionBtn.Add(actTitle);
-            actionBtn.Add(actSub);
-
-            actionBtn.RegisterCallback<ClickEvent>(evt =>
+            var look = row.Mode == ShopModeTab.Sell ? ShopActionLook.Sell : ShopActionLook.Buy;
+            c.Action = new ShopActionButton(look, ShopText.ActionVerb(row.Mode), 46f, 15f, true);
+            c.Action.Clicked = () =>
             {
-                evt.StopPropagation();
-                _selectedRowKey = rowKey;
-                ExecuteRowAction(row, currentQty);
-            });
-
-            controlsCol.Add(actionBtn);
+                _selectedRowKey = c.Key;
+                ExecuteRowAction(c.Row, c.Quantity);
+            };
+            controlsCol.Add(c.Action);
             card.Add(controlsCol);
 
-            // Hover alimenta o Inspetor da direita sem flash neon agressivo; clique seleciona o card
-            card.RegisterCallback<MouseEnterEvent>(_ => RefreshInspector(row));
-            card.RegisterCallback<MouseLeaveEvent>(_ => RefreshInspector(_inspectedRow));
+            _cards.Add(c);
+            UpdateCardDynamic(c);
+            ApplyCardVisual(c);
+
+            card.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                c.Hover = true;
+                ApplyCardVisual(c);
+                RefreshInspector(row);
+            });
+            card.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                c.Hover = false;
+                ApplyCardVisual(c);
+                RefreshInspector(_inspectedRow);
+            });
             card.RegisterCallback<ClickEvent>(_ =>
             {
-                if (!string.Equals(_selectedRowKey, rowKey, StringComparison.OrdinalIgnoreCase))
-                {
-                    _selectedRowKey = rowKey;
-                    _inspectedRow = row;
-                    RebuildItemList();
-                    RefreshInspector(row);
-                }
+                if (!string.Equals(_selectedRowKey, c.Key, StringComparison.OrdinalIgnoreCase))
+                    SelectRow(c.Row);
             });
 
             return card;
         }
 
-        private string BuildPriceSublabel(UniversalShopRowModel row, NpcMerchantShop shop)
+        private void ChangeQuantity(CardRefs c, int desired)
         {
-            if (row.Mode == ShopModeTab.Sell)
-                return "(Venda 25%)";
-            if (row.Mode == ShopModeTab.BuyBack)
-                return "(+5% Taxa Buy Back)";
-
-            int affDiscount = shop != null ? shop.AffinityDiscountPercent : 0;
-            int affSurcharge = shop != null ? shop.AffinitySurchargePercent : 0;
-            if (affSurcharge > 0 && shop != null && shop.BuyMarkupMultiplier <= 1.001f)
-                return $"(+{affSurcharge}% Hostil Nv. {shop.AffinityLevel})";
-            if (row.HasPriceMarkup)
-                return $"(+{row.MarkupOrDiscountPercent}% {_theme.MarkupReasonText})";
-            if (row.HasPriceDiscount)
-                return $"(-{Math.Abs(row.MarkupOrDiscountPercent)}% Afinidade Nv. {shop?.AffinityLevel ?? 2})";
-            if (shop != null && shop.BuyMarkupMultiplier <= 1.001f)
-                return $"({_theme.ZeroMarkupReasonText})";
-            if (affDiscount > 0)
-                return $"(-{affDiscount}% Afinidade)";
-            return "(Preço Base)";
+            var inv = _sessionProvider?.Invoke()?.Inventory;
+            int cap = UniversalShopLogic.ComputeMaxActionQuantity(c.Row, inv);
+            c.Quantity = ShopLayoutMath.ClampQuantity(desired, cap);
+            _rowQuantities[c.Key] = c.Quantity;
+            if (!string.Equals(_selectedRowKey, c.Key, StringComparison.OrdinalIgnoreCase))
+                SelectRow(c.Row);
+            UpdateCardDynamic(c);
         }
+
+        private void SelectRow(UniversalShopRowModel row)
+        {
+            _selectedRowKey = GetRowKey(row);
+            _inspectedRow = row;
+            for (int i = 0; i < _cards.Count; i++)
+                ApplyCardVisual(_cards[i]);
+            RefreshInspector(row);
+        }
+
+        /// <summary>Atualiza quantidade, total, estado (pronto / sem saldo / esgotado) e steppers de um card.</summary>
+        private void UpdateCardDynamic(CardRefs c)
+        {
+            var inv = _sessionProvider?.Invoke()?.Inventory;
+            var row = c.Row;
+            int gold = inv != null ? inv.Gold : 0;
+            int cap = UniversalShopLogic.ComputeMaxActionQuantity(row, inv);
+            c.Quantity = ShopLayoutMath.ClampQuantity(c.Quantity, cap);
+
+            var state = ShopLayoutMath.ResolveActionState(row.Mode, gold, row.EffectiveUnitPrice, c.Quantity, row.AvailableQuantity, row.MaxStock);
+            int total = ShopLayoutMath.ComputeTotalPrice(row.EffectiveUnitPrice, c.Quantity);
+            bool sell = row.Mode == ShopModeTab.Sell;
+
+            ShopUi.SetText(c.QtyLabel, ShopLayoutMath.FormatQuantity(c.Quantity));
+            ShopUi.SetText(c.TotalCaption, ShopText.TotalCaption(row.Mode) + ":");
+            ShopUi.SetText(c.TotalValue, (sell ? "+" : string.Empty) + ShopText.Price(total));
+            c.TotalValue.style.color = state == ShopActionState.CannotAfford ? ShopUi.Danger : (sell ? ShopUi.Jade : ShopUi.Gold);
+            c.PriceValue.style.color = state == ShopActionState.CannotAfford ? ShopUi.Danger
+                : (sell ? ShopUi.Jade : new Color(0.98f, 0.92f, 0.76f));
+
+            c.Action.SetText(state == ShopActionState.SoldOut ? ShopText.SoldOut : ShopText.ActionVerb(row.Mode));
+            c.Action.Interactive = ShopLayoutMath.IsActionEnabled(state);
+
+            bool stepperOn = state != ShopActionState.SoldOut && state != ShopActionState.Empty;
+            c.Minus.Interactive = stepperOn && c.Quantity > 1;
+            c.Plus.Interactive = stepperOn && c.Quantity < cap;
+            c.Max.Interactive = c.Plus.Interactive;
+        }
+
+        private void ApplyCardVisual(CardRefs c)
+        {
+            bool sel = string.Equals(c.Key, _selectedRowKey, StringComparison.OrdinalIgnoreCase);
+            c.Root.style.backgroundColor = sel
+                ? new Color(0.055f, 0.145f, 0.175f, 0.96f)
+                : (c.Hover ? new Color(0.068f, 0.090f, 0.120f, 0.97f) : new Color(0.050f, 0.060f, 0.082f, 0.95f));
+            SetBorder(c.Root, sel ? 2.2f : 1.4f,
+                sel ? _theme.AccentCyan : (c.Hover ? ShopUi.WithAlpha(_theme.AccentGold, 0.75f) : _theme.BronzeBorder));
+            if (c.IconBox != null)
+                SetBorder(c.IconBox, sel ? 2.4f : 2f, sel ? _theme.AccentCyan : c.RarityBorder);
+        }
+
+        private VisualElement BuildVerticalDivider()
+        {
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
+            divider.style.width = 1;
+            divider.style.alignSelf = Align.Stretch;
+            divider.style.marginTop = 6;
+            divider.style.marginBottom = 6;
+            divider.style.backgroundColor = new Color(0.72f, 0.60f, 0.38f, 0.40f);
+            return divider;
+        }
+
+        private VisualElement BuildRarityPill(EquipmentRarityTier rarity)
+        {
+            var pill = new VisualElement { pickingMode = PickingMode.Ignore };
+            pill.style.alignSelf = Align.FlexStart;
+            pill.style.paddingLeft = 8; pill.style.paddingRight = 8;
+            pill.style.paddingTop = 2; pill.style.paddingBottom = 2;
+            pill.style.backgroundColor = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            SetBorder(pill, 1f, GetRarityBorderColor(rarity));
+            SetRadius(pill, 4f);
+            pill.Add(ShopUi.MakeLabel(ShopText.RarityLabel(rarity), 10.5f, GetRarityColor(rarity), true, TextAnchor.MiddleCenter));
+            return pill;
+        }
+
 
         // =========================================================================
         // 4. EXECUÇÃO DAS TRANSAÇÕES (COMPRAR / VENDER / BUY BACK / SUCATA)
@@ -1402,7 +1454,7 @@ namespace PlanetDiscover.Presentation.UI
             bool ok = UniversalShopLogic.TrySellAllJunk(shop, session.Inventory, out int count, out int earned, out string msg);
             if (ok)
             {
-                _currentQuote = $"\"Recolhi {count}x peças de sucata por +{earned:N0} Soberanos!\"";
+                _currentQuote = ShopText.JunkSoldQuote(count, earned);
                 _onTradeCompleted?.Invoke();
             }
             else
@@ -1419,8 +1471,8 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private VisualElement BuildOrnateCircularPortrait()
         {
-            const float outerSize = 146f;
-            const float innerSize = 100f;
+            const float outerSize = 196f;
+            const float innerSize = 134f;
 
             var container = new VisualElement();
             container.style.width = outerSize;
@@ -1472,36 +1524,45 @@ namespace PlanetDiscover.Presentation.UI
             int gold = session?.Inventory != null ? session.Inventory.Gold : 0;
 
             if (_quoteLabel != null)
-                _quoteLabel.text = _currentQuote;
+                ShopUi.SetText(_quoteLabel, ShopText.Quote(_currentQuote));
 
             if (_goldNumberLabel != null)
-                _goldNumberLabel.text = gold.ToString("N0").Replace(',', '.');
+                ShopUi.SetText(_goldNumberLabel, ShopLayoutMath.FormatAmount(gold, ShopText.IsPt));
 
             if (_affinityLabel != null && _affinityFillClip != null)
             {
                 int lv = shop != null ? shop.AffinityLevel : 1;
-                int curDisc = shop != null ? shop.AffinityDiscountPercent : 0;
                 int surcharge = shop != null ? shop.AffinitySurchargePercent : 0;
+                int curDisc = shop != null ? shop.AffinityDiscountPercent : 0;
                 int nextDisc = shop != null ? shop.NextAffinityDiscountPercent : 5;
                 float pct = shop != null ? shop.GetAffinityProgress01() : 0f;
+                bool pt = ShopText.IsPt;
 
                 if (lv < 0)
                 {
-                    _affinityLabel.text = $"AFINIDADE HOSTIL: Nv. {lv} (+{surcharge}% Mais Caro)";
+                    ShopUi.SetText(_affinityLabel, ShopText.AffinityHostile(lv));
                     _affinityLabel.style.color = new Color(0.98f, 0.38f, 0.38f);
+                    ShopUi.SetText(_affinityXpLabel, string.Empty);
+                    ShopUi.SetText(_affinityHintLabel, ShopText.AffinityHostileHint(surcharge));
                     _affinityFillClip.style.width = Length.Percent(0f);
                 }
                 else if (lv >= NpcMerchantShop.MaxAffinityLevel)
                 {
-                    _affinityLabel.text = $"AFINIDADE MÁXIMA: Nv. {lv} (-{curDisc}% Desconto)";
+                    ShopUi.SetText(_affinityLabel, ShopText.AffinityMax(lv));
                     _affinityLabel.style.color = _theme.AccentGold;
+                    ShopUi.SetText(_affinityXpLabel, MerchantAffinityRules.FormatXp(shop != null ? shop.AffinityXp : 0f, pt) + " XP");
+                    ShopUi.SetText(_affinityHintLabel, ShopText.AffinityMaxHint(curDisc));
                     _affinityFillClip.style.width = Length.Percent(100f);
                 }
                 else
                 {
-                    _affinityLabel.text = $"AFINIDADE: Nv. {lv} — (+{nextDisc}% Desconto no Nv. {lv + 1})";
+                    ShopUi.SetText(_affinityLabel, ShopText.AffinityTitle(lv));
                     _affinityLabel.style.color = new Color(0.82f, 0.87f, 0.94f);
-                    _affinityFillClip.style.width = Length.Percent(pct > 0.001f ? Mathf.Clamp(pct * 100f, 6f, 100f) : 0f);
+                    float into = shop != null ? shop.AffinityXpIntoLevel : 0f;
+                    float span = shop != null ? shop.AffinityXpSpanForNextLevel : 100f;
+                    ShopUi.SetText(_affinityXpLabel, MerchantAffinityRules.FormatXp(into, pt) + " / " + ShopLayoutMath.FormatAmount(Mathf.RoundToInt(span), pt) + " XP");
+                    ShopUi.SetText(_affinityHintLabel, ShopText.AffinityNextHint(nextDisc, lv + 1));
+                    _affinityFillClip.style.width = Length.Percent(pct > 0.001f ? Mathf.Clamp(pct * 100f, 4f, 100f) : 0f);
                 }
             }
         }
@@ -1511,28 +1572,37 @@ namespace PlanetDiscover.Presentation.UI
             var inv = _sessionProvider?.Invoke()?.Inventory;
             UniversalShopLogic.ComputeBackpackCellUsage(inv, out int used, out int total);
             if (_backpackLabel != null)
-                _backpackLabel.text = $"Mochila: {used}/{total}";
+                ShopUi.SetText(_backpackLabel, ShopText.Backpack(used, total));
+            if (_backpackBar != null)
+            {
+                var fill = _backpackBar.Q<VisualElement>("ShopBarFill");
+                if (fill != null)
+                {
+                    float r = ShopLayoutMath.Ratio01(used, total);
+                    fill.style.width = Length.Percent(r * 100f);
+                    fill.style.backgroundColor = r >= 0.9f ? ShopUi.Danger : ShopUi.Teal;
+                }
+            }
 
-            if (_sellJunkLabel != null && _sellJunkBtn != null)
+            if (_sellJunkBtn != null)
             {
                 int junkQty = UniversalShopLogic.CountQuickSellJunkItems(inv, out int estGold);
-                _sellJunkLabel.text = junkQty > 0
-                    ? $"⚙ VENDER SUCATA ({junkQty} · +{estGold:N0})"
-                    : "⚙ VENDER SUCATA";
-                _sellJunkBtn.style.opacity = junkQty > 0 ? 1f : 0.78f;
+                _sellJunkBtn.SetText(junkQty > 0 ? ShopText.SellJunkCount(junkQty, estGold) : ShopText.SellJunk);
+                _sellJunkBtn.Interactive = junkQty > 0;
             }
         }
 
         private void RefreshInspector(UniversalShopRowModel row)
         {
             if (_inspectorContent == null) return;
+            string key = row == null ? "none" : GetRowKey(row);
+            if (key == _inspectorShownKey && _inspectorContent.childCount > 0) return;
+            _inspectorShownKey = key;
             _inspectorContent.Clear();
 
             if (row == null)
             {
-                var hint = new Label("Passe o mouse ou clique em um item para inspecionar detalhes, atributos, peso e efeitos.");
-                hint.style.fontSize = 12.5f;
-                hint.style.color = new Color(0.66f, 0.70f, 0.74f);
+                var hint = ShopUi.MakeLabel(ShopText.InspectorHint, 12.5f, new Color(0.66f, 0.70f, 0.74f));
                 hint.style.whiteSpace = WhiteSpace.Normal;
                 _inspectorContent.Add(hint);
                 return;
@@ -1542,14 +1612,14 @@ namespace PlanetDiscover.Presentation.UI
             topSection.style.flexDirection = FlexDirection.Column;
             topSection.style.flexGrow = 1;
 
-            // 1. Cabeçalho: Ícone 76×76 com borda certinha na cor da raridade + Nome + Raridade + Peso/Categoria
+            // 1. Cabeçalho: arte grande + nome + raridade + peso
             var headRow = new VisualElement();
             headRow.style.flexDirection = FlexDirection.Row;
             headRow.style.alignItems = Align.Center;
-            headRow.style.marginBottom = 10;
+            headRow.style.marginBottom = 12;
 
-            var icon = BuildShopItemIconElement(row.ItemId, row.Rarity, 74f, hasBuiltInSlotFrame: false, highlightCyan: false);
-            icon.style.marginRight = 12;
+            var icon = BuildShopItemIconElement(row.ItemId, row.Rarity, 104f, hasBuiltInSlotFrame: false, highlightCyan: false);
+            icon.style.marginRight = 14;
             headRow.Add(icon);
 
             var titleCol = new VisualElement();
@@ -1557,10 +1627,7 @@ namespace PlanetDiscover.Presentation.UI
             titleCol.style.flexShrink = 1;
             titleCol.style.minWidth = 0;
 
-            var nameLbl = new Label(row.DisplayName);
-            nameLbl.style.fontSize = 15.5f;
-            nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            nameLbl.style.color = new Color(0.97f, 0.94f, 0.87f);
+            var nameLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), 18f, new Color(0.97f, 0.94f, 0.87f), true);
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
             titleCol.Add(nameLbl);
 
@@ -1568,66 +1635,57 @@ namespace PlanetDiscover.Presentation.UI
             badgeRow.style.flexDirection = FlexDirection.Row;
             badgeRow.style.alignItems = Align.Center;
             badgeRow.style.flexWrap = Wrap.Wrap;
-            badgeRow.style.marginTop = 4;
+            badgeRow.style.marginTop = 6;
 
-            var rarityBadge = new Label(UniversalShopLogic.FormatRarityLabel(row.Rarity));
-            rarityBadge.style.fontSize = 10.5f;
-            rarityBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
-            rarityBadge.style.color = GetRarityColor(row.Rarity);
-            rarityBadge.style.backgroundColor = new Color(0.08f, 0.10f, 0.14f, 0.95f);
-            rarityBadge.style.paddingLeft = 7; rarityBadge.style.paddingRight = 7;
-            rarityBadge.style.paddingTop = 2; rarityBadge.style.paddingBottom = 2;
-            SetBorder(rarityBadge, 1f, GetRarityBorderColor(row.Rarity));
-            SetRadius(rarityBadge, 4f);
-            rarityBadge.style.marginRight = 6;
-            badgeRow.Add(rarityBadge);
+            var rarityPill = BuildRarityPill(row.Rarity);
+            rarityPill.style.marginRight = 8;
+            badgeRow.Add(rarityPill);
 
             var def = row.Definition;
             if (def != null)
-            {
-                var weightLbl = new Label($"Peso {def.Weight:0.0}kg");
-                weightLbl.style.fontSize = 10.5f;
-                weightLbl.style.color = new Color(0.72f, 0.76f, 0.82f);
-                badgeRow.Add(weightLbl);
-            }
+                badgeRow.Add(ShopUi.MakeLabel(ShopText.Weight(def.Weight), 11.5f, new Color(0.72f, 0.76f, 0.82f)));
             titleCol.Add(badgeRow);
             headRow.Add(titleCol);
             topSection.Add(headRow);
 
-            // 2. Cartão dedicado de Atributos & Efeitos (preenche o corpo do inspetor com leitura AAA!)
-            string effectHeadline = BuildItemEffectSummary(def);
-            if (!string.IsNullOrEmpty(effectHeadline))
+            // 2. Cartão de atributos e efeitos (uma linha por efeito, com marcador em losango)
+            var effectLines = BuildItemEffectLines(def);
+            if (effectLines.Count > 0)
             {
                 var statsCard = new VisualElement();
                 statsCard.style.backgroundColor = new Color(0.03f, 0.045f, 0.07f, 0.94f);
-                statsCard.style.paddingLeft = 10; statsCard.style.paddingRight = 10;
-                statsCard.style.paddingTop = 8; statsCard.style.paddingBottom = 8;
-                statsCard.style.marginBottom = 10;
+                statsCard.style.paddingLeft = 12; statsCard.style.paddingRight = 12;
+                statsCard.style.paddingTop = 9; statsCard.style.paddingBottom = 9;
+                statsCard.style.marginBottom = 12;
                 SetBorder(statsCard, 1.2f, new Color(0.32f, 0.62f, 0.72f, 0.55f));
                 SetRadius(statsCard, 5f);
 
-                var statsTitle = new Label("ATRIBUTOS & EFEITOS");
-                statsTitle.style.fontSize = 10f;
-                statsTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-                statsTitle.style.color = _theme.AccentGold;
-                statsTitle.style.marginBottom = 4;
+                var statsTitle = ShopUi.MakeLabel(ShopText.StatsTitle, 10.5f, _theme.AccentGold, true);
+                statsTitle.style.marginBottom = 6;
                 statsCard.Add(statsTitle);
 
-                var effLbl = new Label(effectHeadline);
-                effLbl.style.fontSize = 12.5f;
-                effLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                effLbl.style.color = new Color(0.90f, 0.96f, 1.0f);
-                effLbl.style.whiteSpace = WhiteSpace.Normal;
-                statsCard.Add(effLbl);
+                for (int i = 0; i < effectLines.Count; i++)
+                {
+                    var line = new VisualElement();
+                    line.style.flexDirection = FlexDirection.Row;
+                    line.style.alignItems = Align.Center;
+                    line.style.marginTop = i == 0 ? 0 : 4;
+                    var bullet = new ShopGlyph(ShopGlyphKind.Diamond, 10f, _theme.AccentCyan);
+                    bullet.style.marginRight = 7;
+                    line.Add(bullet);
+                    var effLbl = ShopUi.MakeLabel(effectLines[i], 13f, new Color(0.90f, 0.96f, 1.0f), true);
+                    effLbl.style.whiteSpace = WhiteSpace.Normal;
+                    effLbl.style.flexShrink = 1;
+                    line.Add(effLbl);
+                    statsCard.Add(line);
+                }
                 topSection.Add(statsCard);
             }
 
-            // 3. Bloco de Descrição Completa (ocupa confortavelmente o restante do espaço)
+            // 3. Descrição completa
             if (!string.IsNullOrEmpty(row.Description))
             {
-                var descLbl = new Label(row.Description);
-                descLbl.style.fontSize = 12f;
-                descLbl.style.color = new Color(0.80f, 0.82f, 0.85f);
+                var descLbl = ShopUi.MakeLabel(ShopText.Data(row.Description), 12.5f, new Color(0.80f, 0.82f, 0.85f));
                 descLbl.style.whiteSpace = WhiteSpace.Normal;
                 descLbl.style.marginBottom = 10;
                 topSection.Add(descLbl);
@@ -1635,7 +1693,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _inspectorContent.Add(topSection);
 
-            // 4. Rodapé fixo do Inspetor (Valor Base · Preço Atual · Na Mochila — zero espaço vazio!)
+            // 4. Rodapé fixo: valor base · preço atual · na mochila
             var inv = _sessionProvider?.Invoke()?.Inventory;
             int ownedQty = inv != null ? inv.GetCount(row.ItemId) : 0;
 
@@ -1649,9 +1707,9 @@ namespace PlanetDiscover.Presentation.UI
             bottomStrip.style.borderTopWidth = 1;
             bottomStrip.style.borderTopColor = new Color(0.62f, 0.50f, 0.30f, 0.48f);
 
-            bottomStrip.Add(BuildInspectorStatChip("VALOR BASE", $"{row.NormalBasePrice:N0} Sob.", new Color(0.84f, 0.80f, 0.72f)));
-            bottomStrip.Add(BuildInspectorStatChip("PREÇO ATUAL", $"{row.EffectiveUnitPrice:N0} Sob.", _theme.AccentGold));
-            bottomStrip.Add(BuildInspectorStatChip("NA MOCHILA", $"×{ownedQty}", new Color(0.45f, 0.92f, 1.0f)));
+            bottomStrip.Add(BuildInspectorStatChip(ShopText.BaseValueCaption, ShopText.Price(row.NormalBasePrice), new Color(0.84f, 0.80f, 0.72f)));
+            bottomStrip.Add(BuildInspectorStatChip(ShopText.CurrentPriceCaption, ShopText.Price(row.EffectiveUnitPrice), _theme.AccentGold));
+            bottomStrip.Add(BuildInspectorStatChip(ShopText.InBackpackCaption, "×" + ownedQty, new Color(0.45f, 0.92f, 1.0f)));
             _inspectorContent.Add(bottomStrip);
         }
 
@@ -1660,37 +1718,33 @@ namespace PlanetDiscover.Presentation.UI
             var col = new VisualElement();
             col.style.flexDirection = FlexDirection.Column;
             col.style.alignItems = Align.Center;
-            var k = new Label(label);
-            k.style.fontSize = 9.5f;
-            k.style.color = new Color(0.62f, 0.65f, 0.70f);
-            var v = new Label(value);
-            v.style.fontSize = 12f;
-            v.style.unityFontStyleAndWeight = FontStyle.Bold;
-            v.style.color = valueColor;
-            col.Add(k);
+            col.Add(ShopUi.MakeLabel(label, 9.5f, new Color(0.62f, 0.65f, 0.70f), false, TextAnchor.MiddleCenter));
+            var v = ShopUi.MakeLabel(value, 12.5f, valueColor, true, TextAnchor.MiddleCenter);
+            v.style.marginTop = 2;
             col.Add(v);
             return col;
         }
 
-        private static string BuildItemEffectSummary(ItemDefinition def)
+        private static List<string> BuildItemEffectLines(ItemDefinition def)
         {
-            if (def == null) return string.Empty;
             var parts = new List<string>();
-            if (def.HealHp > 0) parts.Add($"Recupera {def.HealHp} PV instantaneamente.");
-            if (def.RestoreMp > 0) parts.Add($"Restaura {def.RestoreMp} PM.");
+            if (def == null) return parts;
+            if (def.HealHp > 0) parts.Add(ShopText.EffectHeal(def.HealHp));
+            if (def.RestoreMp > 0) parts.Add(ShopText.EffectMana(def.RestoreMp));
             if (def.CtBoost > 0.01f)
             {
                 int ctPct = def.CtBoost > 1f ? Mathf.RoundToInt(def.CtBoost) : Mathf.RoundToInt(def.CtBoost * 100f);
-                parts.Add($"Acelera Turno (+{ctPct}% CT).");
+                parts.Add(ShopText.EffectCt(ctPct));
             }
-            if (def.BonusAtk != 0) parts.Add($"ATQ +{def.BonusAtk}");
-            if (def.BonusMag != 0) parts.Add($"MAG +{def.BonusMag}");
-            if (def.BonusDef != 0) parts.Add($"DEF +{def.BonusDef}");
-            if (def.BonusMDef != 0) parts.Add($"DEFM +{def.BonusMDef}");
-            if (def.GemSlots > 0) parts.Add($"{def.GemSlots} Slot(s) de Gema");
-            if (!string.IsNullOrEmpty(def.SpecialEffect)) parts.Add(def.SpecialEffect);
-            return string.Join(" · ", parts);
+            if (def.BonusAtk != 0) parts.Add(ShopText.StatAtk + " +" + def.BonusAtk);
+            if (def.BonusMag != 0) parts.Add(ShopText.StatMag + " +" + def.BonusMag);
+            if (def.BonusDef != 0) parts.Add(ShopText.StatDef + " +" + def.BonusDef);
+            if (def.BonusMDef != 0) parts.Add(ShopText.StatMDef + " +" + def.BonusMDef);
+            if (def.GemSlots > 0) parts.Add(ShopText.EffectGemSlots(def.GemSlots));
+            if (!string.IsNullOrEmpty(def.SpecialEffect)) parts.Add(ShopText.Data(def.SpecialEffect));
+            return parts;
         }
+
 
         // =========================================================================
         // 6. HELPERS DE UI, CACHE DE TEXTURAS & ÍCONES AAA DA LOJA
@@ -1702,21 +1756,23 @@ namespace PlanetDiscover.Presentation.UI
             bool hasBuiltInSlotFrame,
             bool highlightCyan = false)
         {
+            // Quadrado com a ARTE ocupando todo o espaço: sem disco/medalhão atrás, só um fundo escuro na cor da raridade.
+            Color rb = GetRarityBorderColor(rarity);
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.width = size;
             box.style.height = size;
             box.style.flexShrink = 0;
             box.style.alignItems = Align.Center;
             box.style.justifyContent = Justify.Center;
-            box.style.backgroundColor = Color.black;
+            box.style.backgroundColor = new Color(rb.r * 0.16f + 0.02f, rb.g * 0.16f + 0.02f, rb.b * 0.16f + 0.03f, 1f);
             box.style.overflow = Overflow.Hidden;
-            box.style.paddingLeft = 4;
-            box.style.paddingRight = 4;
-            box.style.paddingTop = 4;
-            box.style.paddingBottom = 4;
-            SetRadius(box, 6f);
+            box.style.paddingLeft = 3;
+            box.style.paddingRight = 3;
+            box.style.paddingTop = 3;
+            box.style.paddingBottom = 3;
+            SetRadius(box, 7f);
             if (!hasBuiltInSlotFrame)
-                SetBorder(box, highlightCyan ? 2.2f : 1.8f, highlightCyan ? _theme.AccentCyan : GetRarityBorderColor(rarity));
+                SetBorder(box, highlightCyan ? 2.4f : 2f, highlightCyan ? _theme.AccentCyan : rb);
 
             var tex = ResolveShopItemTexture(itemId);
             if (tex != null)
@@ -1724,7 +1780,6 @@ namespace PlanetDiscover.Presentation.UI
                 var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 img.style.width = Length.Percent(100);
                 img.style.height = Length.Percent(100);
-                img.style.backgroundColor = Color.black;
                 box.Add(img);
             }
             return box;
@@ -1741,10 +1796,7 @@ namespace PlanetDiscover.Presentation.UI
             wrap.style.position = Position.Relative;
             wrap.style.justifyContent = Justify.Center;
 
-            var lbl = new Label(text);
-            lbl.pickingMode = PickingMode.Ignore;
-            lbl.style.fontSize = 13.5f;
-            lbl.style.color = new Color(0.76f, 0.72f, 0.65f);
+            var lbl = ShopUi.MakeLabel(text, 13.5f, new Color(0.76f, 0.72f, 0.65f));
             wrap.Add(lbl);
 
             var line = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1767,30 +1819,6 @@ namespace PlanetDiscover.Presentation.UI
             return wrap;
         }
 
-        private VisualElement BuildMicroStepperButton(string glyph, Action onClick)
-        {
-            var b = new VisualElement();
-            b.style.width = 24;
-            b.style.height = 24;
-            b.style.alignItems = Align.Center;
-            b.style.justifyContent = Justify.Center;
-            b.style.position = Position.Relative;
-            ApplyStretchedBackdrop(b, _theme.SquareButtonFramePath, new Color(0.11f, 0.12f, 0.15f, 0.95f), _theme.BronzeBorderDark);
-
-            var lbl = new Label(glyph);
-            lbl.pickingMode = PickingMode.Ignore;
-            lbl.style.fontSize = 14;
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.color = new Color(0.94f, 0.90f, 0.80f);
-            b.Add(lbl);
-
-            b.RegisterCallback<ClickEvent>(evt =>
-            {
-                evt.StopPropagation();
-                onClick?.Invoke();
-            });
-            return b;
-        }
 
         private void ApplyStretchedBackdrop(VisualElement target, string texPath, Color fallbackFill, Color fallbackBorder)
         {

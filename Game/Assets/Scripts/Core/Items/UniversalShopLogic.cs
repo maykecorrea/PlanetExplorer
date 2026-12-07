@@ -389,14 +389,20 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
+            // Afinidade: o lote inteiro conta como UMA transação (retorno decrescente + tetos) — não dá pra farmar com sucata.
+            var affinityUnits = new List<KeyValuePair<EquipmentRarityTier, int>>();
             for (int i = 0; i < toSell.Count; i++)
             {
-                if (shop.TrySellItem(inventory, toSell[i].Id, toSell[i].Qty, out int earned, out _))
+                if (shop.TrySellItem(inventory, toSell[i].Id, toSell[i].Qty, false, out int earned, out _))
                 {
                     itemsSold += toSell[i].Qty;
                     totalSovereigns += earned;
+                    var soldDef = ItemCatalog.Get(toSell[i].Id);
+                    affinityUnits.Add(new KeyValuePair<EquipmentRarityTier, int>(
+                        soldDef != null ? soldDef.RarityTier : EquipmentRarityTier.Normal, toSell[i].Qty));
                 }
             }
+            shop.RecordSellAffinity(affinityUnits);
 
             if (itemsSold <= 0)
             {
