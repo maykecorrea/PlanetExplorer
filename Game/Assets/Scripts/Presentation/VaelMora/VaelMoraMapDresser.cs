@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// Fora do Play (capturas/testes) monta tudo de uma vez (<see cref="BuildImmediate"/>).
     /// Não mexe na lógica do layout: pontes e trilhas continuam com o colisor do greybox como rede de segurança.
     /// </summary>
-    public sealed class VaelMoraMapDresser : MonoBehaviour
+    public sealed partial class VaelMoraMapDresser : MonoBehaviour
     {
         public const string GroundDetailTexture = "Textures/VaelMoraMap/T_Map_GroundDetail";
         public const string GroundNormalTexture = "Textures/VaelMoraMap/T_Map_GroundDetail_N";
@@ -112,6 +112,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             mesh.uv = uv;
             var col = mesh.colors; if (col == null || col.Length != v.Length) { col = new Color[v.Length]; for (int i = 0; i < col.Length; i++) col[i] = Color.gray; }
             var wp = gt.localToWorldMatrix;
+            if (DressTerrainShader(gt, mesh, col)) return; // shader de camadas (round 2); abaixo fica o caminho antigo como reserva
             for (int i = 0; i < v.Length; i++) { var w = wp.MultiplyPoint3x4(v[i]); col[i] = GroundTint(w.x, w.z, col[i]); }
             mesh.colors = col; mesh.RecalculateTangents();
             var mat = new Material(mr.sharedMaterial) { name = "VM_GroundDetail" };
@@ -129,7 +130,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             ("clareira_acesso", new Color(0.22f, 0.30f, 0.25f)), ("ruinas", new Color(0.42f, 0.40f, 0.37f)), ("templo", new Color(0.48f, 0.46f, 0.43f)),
             ("covil", new Color(0.25f, 0.24f, 0.28f)), ("abismo", new Color(0.20f, 0.29f, 0.27f)), ("portao", new Color(0.38f, 0.39f, 0.37f)),
         };
-        public static Color GroundTint(float x, float z, Color old)
+        public static Color GroundTint(float x, float z, Color old, bool wetDarken = true)
         {
             var p = new VmVec2(x, z);
             Color acc = new Color(0.28f, 0.31f, 0.29f) * 0.35f; float wsum = 0.35f;
@@ -145,7 +146,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             c = Color.Lerp(c, new Color(c.r * 0.8f, c.g * 0.92f, c.b * 1.05f), Mathf.Clamp01(n2 * 1.4f - 0.5f)); // véus violeta/ciano
             if (VaelMoraLayout.IsAcidWater(p)) return old * 0.55f;
             bool wet = false; for (int k = 0; k < 8 && !wet; k++) { float a = k * Mathf.PI / 4f; wet = VaelMoraLayout.IsAcidWater(new VmVec2(x + Mathf.Cos(a) * 4f, z + Mathf.Sin(a) * 4f)); }
-            if (wet) c = new Color(c.r * 0.55f, c.g * 0.7f, c.b * 0.62f);
+            if (wet && wetDarken) c = new Color(c.r * 0.55f, c.g * 0.7f, c.b * 0.62f);
             float lum = old.r * 0.3f + old.g * 0.59f + old.b * 0.11f; if (lum < 0.08f) c *= 0.35f; // ravina/fundos escuros continuam escuros
             c.a = 1f; return c;
         }
@@ -165,13 +166,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 RenderSettings.skybox = m;
             }
             ApplyFog();
+            if (DressAcidShader()) { } else {
             // rio ácido: verde mais fundo/escuro com brilho só na borda (ref.: canais verde-ácido luminosos, não uma placa clara)
             var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface"); var am = acid != null ? acid.GetComponent<Renderer>()?.sharedMaterial : null;
             if (am != null && am.HasProperty("_ShallowColor"))
             {
                 am.SetColor("_ShallowColor", new Color(0.10f, 0.62f, 0.34f, 0.82f)); am.SetColor("_DeepColor", new Color(0.01f, 0.14f, 0.09f, 0.96f));
                 am.SetColor("_FresnelColor", new Color(0.35f, 1f, 0.55f, 1f));
-            }
+            } }
             var vgo = new GameObject("Map_GlobalVolume"); vgo.transform.SetParent(_root, false);
             _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 1f;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -181,7 +183,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var vg = prof.Add<Vignette>(true); vg.intensity.value = 0.24f; vg.color.value = new Color(0.05f, 0.03f, 0.08f);
             var smh = prof.Add<ShadowsMidtonesHighlights>(true); smh.shadows.value = new Vector4(0.92f, 0.9f, 1.08f, 0f); smh.highlights.value = new Vector4(1.04f, 1f, 0.96f, 0f);
             _volume.sharedProfile = prof;
-            foreach (var cam in Camera.allCameras) { var cd = cam.GetComponent<UniversalAdditionalCameraData>(); if (cd != null) cd.renderPostProcessing = true; }
+            foreach (var cam in Camera.allCameras) EnableCameraFeatures(cam);
         }
 
         /// <summary>O controlador do Abismo restaura a névoa padrão da superfície ao sair do labirinto; o mapa reaplica a dele.</summary>
@@ -210,6 +212,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Prepare();
             foreach (var p in VaelMoraMapPlan.Pieces) if (!_prefabs.ContainsKey(p.Id)) _prefabs[p.Id] = Resources.Load<GameObject>(VaelMoraMapPlan.ResourceDir + p.Id);
             foreach (var pl in VaelMoraMapPlan.Placements) Place(pl);
+            BuildFx(true);
             foreach (var k in _chunkRoots.Keys) _chunkOn[k] = true;
             Done = true;
             Log.Add($"dresser: {Instantiated} peças, {MissingPrefabs} sem prefab");
@@ -243,6 +246,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _chunkOn[c.Def.Id] = true;
             }
             WorstSliceMs = Mathf.Max(WorstSliceMs, (float)sw.Elapsed.TotalMilliseconds);
+            yield return BuildFxAsync(sw);
             Done = true;
             Log.Add($"dresser async: {Instantiated} peças, pior fatia {WorstSliceMs:0.0} ms");
         }
@@ -341,6 +345,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (surface && def) ApplyFog();
                 if (_volume != null) _volume.weight = surface ? 1f : 0f;
             }
+            if (Done && Focus != null) TickSteam(Focus());
             if (!Done || Focus == null || _chunkRoots.Count == 0) return;
             var sw = Stopwatch.StartNew();
             // um chunk avaliado por quadro (round-robin) → no máximo uma troca de estado por quadro
