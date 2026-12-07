@@ -1,0 +1,181 @@
+using NUnit.Framework;
+using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.Input;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>Órbita 360° da câmera (t532u): clique direito vs arrastar, Ctrl, yaw livre, pitch seguro e zoom inalterado.</summary>
+    public sealed class CameraOrbitTests
+    {
+        private static CameraOrbitGestureState.Result Step(CameraOrbitGestureState g, float t, bool pressed, bool held, bool released,
+            Vector2 delta, bool ctrl = false, bool blocked = false, bool modal = false) =>
+            g.Update(t, pressed, held, released, ctrl, delta, blocked, modal);
+
+        [Test]
+        public void ShortRightClick_WithoutMovement_IsAClick_AndNeverOrbits()
+        {
+            var g = new CameraOrbitGestureState();
+            var a = Step(g, 1.00f, true, true, false, Vector2.zero);
+            Assert.IsFalse(a.RightClick, "O clique só vale ao soltar.");
+            Assert.AreEqual(Vector2.zero, a.OrbitDelta);
+            var b = Step(g, 1.10f, false, false, true, new Vector2(2f, 1f));
+            Assert.IsTrue(b.RightClick);
+            Assert.AreEqual(Vector2.zero, b.OrbitDelta);
+        }
+
+        [Test]
+        public void RightDrag_PastThreshold_Orbits_AndNeverClicks()
+        {
+            var g = new CameraOrbitGestureState();
+            Step(g, 1.00f, true, true, false, Vector2.zero);
+            var a = Step(g, 1.02f, false, true, false, new Vector2(10f, 0f));
+            Assert.AreEqual(new Vector2(10f, 0f), a.OrbitDelta);
+            Assert.IsTrue(a.Orbiting);
+            var b = Step(g, 1.05f, false, true, false, new Vector2(4f, 3f));
+            Assert.AreEqual(new Vector2(4f, 3f), b.OrbitDelta);
+            var c = Step(g, 1.40f, false, false, true, Vector2.zero);
+            Assert.IsFalse(c.RightClick, "Arrastou: soltar não dispara skill nem picker.");
+            Assert.IsFalse(g.IsOrbiting);
+        }
+
+        [Test]
+        public void SmallJitterUnderSixPixels_StillAClick_ButSixOrMoreIsADrag()
+        {
+            var g = new CameraOrbitGestureState();
+            Step(g, 0f, true, true, false, Vector2.zero);
+            Step(g, 0.05f, false, true, false, new Vector2(2f, 2f)); // 2,8 px
+            Assert.IsTrue(Step(g, 0.10f, false, false, true, new Vector2(1f, 1f)).RightClick);
+
+            var h = new CameraOrbitGestureState();
+            Step(h, 0f, true, true, false, Vector2.zero);
+            var r = Step(h, 0.05f, false, true, false, new Vector2(6f, 0f));
+            Assert.AreEqual(CameraOrbitGestureState.ClickMaxPixels, 6f);
+            Assert.IsTrue(r.Orbiting);
+            Assert.IsFalse(Step(h, 0.10f, false, false, true, Vector2.zero).RightClick);
+        }
+
+        [Test]
+        public void HeldTooLongWithoutMoving_IsNotAClick()
+        {
+            var g = new CameraOrbitGestureState();
+            Step(g, 0f, true, true, false, Vector2.zero);
+            Assert.IsFalse(Step(g, CameraOrbitGestureState.ClickMaxSeconds + 0.3f, false, false, true, Vector2.zero).RightClick);
+        }
+
+        [Test]
+        public void PressStartedOverUiOrModal_NeverClicksNorOrbits()
+        {
+            var g = new CameraOrbitGestureState();
+            Step(g, 0f, true, true, false, Vector2.zero, blocked: true);
+            var drag = Step(g, 0.05f, false, true, false, new Vector2(40f, 0f), blocked: true);
+            Assert.AreEqual(Vector2.zero, drag.OrbitDelta, "Ponteiro sobre UI não inicia órbita (a UI trata o clique direito).");
+            Assert.IsFalse(Step(g, 0.10f, false, false, true, Vector2.zero).RightClick);
+
+            var m = new CameraOrbitGestureState();
+            var r = Step(m, 0f, true, true, false, new Vector2(30f, 0f), modal: true);
+            Assert.IsFalse(r.Orbiting);
+            Assert.IsFalse(Step(m, 0.05f, false, false, true, Vector2.zero, modal: true).RightClick);
+        }
+
+        [Test]
+        public void DragStartedInWorld_KeepsOrbitingOverHud_ButModalCancelsIt()
+        {
+            var g = new CameraOrbitGestureState();
+            Step(g, 0f, true, true, false, Vector2.zero);
+            Step(g, 0.02f, false, true, false, new Vector2(12f, 0f));
+            // O ponteiro passa por cima do HUD (worldBlocked só vale no aperto).
+            var over = Step(g, 0.04f, false, true, false, new Vector2(5f, 0f), blocked: true);
+            Assert.AreEqual(new Vector2(5f, 0f), over.OrbitDelta);
+            var modal = Step(g, 0.06f, false, true, false, new Vector2(5f, 0f), modal: true);
+            Assert.AreEqual(Vector2.zero, modal.OrbitDelta);
+            Assert.IsFalse(g.IsOrbiting);
+        }
+
+        [Test]
+        public void CtrlPlusMouseMove_Orbits_WithoutAnyButton()
+        {
+            var g = new CameraOrbitGestureState();
+            var r = Step(g, 0f, false, false, false, new Vector2(7f, -3f), ctrl: true);
+            Assert.AreEqual(new Vector2(7f, -3f), r.OrbitDelta);
+            Assert.IsTrue(r.Orbiting);
+            Assert.AreEqual(new Vector2(2f, 0f), Step(g, 0.016f, false, false, false, new Vector2(2f, 0f), ctrl: true).OrbitDelta);
+            var up = Step(g, 0.032f, false, false, false, new Vector2(9f, 9f), ctrl: false);
+            Assert.AreEqual(Vector2.zero, up.OrbitDelta, "Soltou o Ctrl: acabou a órbita.");
+        }
+
+        [Test]
+        public void Ctrl_OverUi_DoesNotStart_ButOnceStartedSurvivesHudHover_AndTinyJitterIgnored()
+        {
+            var g = new CameraOrbitGestureState();
+            Assert.AreEqual(Vector2.zero, Step(g, 0f, false, false, false, new Vector2(20f, 0f), ctrl: true, blocked: true).OrbitDelta);
+            Assert.AreEqual(Vector2.zero, Step(g, 0.01f, false, false, false, new Vector2(0.2f, 0f), ctrl: true).OrbitDelta, "Tremor < 0,5 px não gira (correr com Ctrl).");
+            Step(g, 0.02f, false, false, false, new Vector2(5f, 0f), ctrl: true);
+            var over = Step(g, 0.03f, false, false, false, new Vector2(5f, 0f), ctrl: true, blocked: true);
+            Assert.AreEqual(new Vector2(5f, 0f), over.OrbitDelta);
+        }
+
+        [Test]
+        public void RightDragWithCtrl_AppliesDeltaOnlyOnce()
+        {
+            var g = new CameraOrbitGestureState();
+            Step(g, 0f, true, true, false, Vector2.zero, ctrl: true);
+            var r = Step(g, 0.02f, false, true, false, new Vector2(10f, 0f), ctrl: true);
+            Assert.AreEqual(new Vector2(10f, 0f), r.OrbitDelta);
+        }
+
+        [Test]
+        public void Yaw_IsFree360_NoClamp()
+        {
+            float yaw = -35f;
+            for (int i = 0; i < 100; i++) yaw = CameraOrbitRules.ApplyYaw(yaw, 100f);
+            Assert.Greater(yaw, 360f * 4f, "Várias voltas completas, sem batente.");
+            Assert.AreEqual(100f * CameraOrbitRules.YawDegreesPerPixel, CameraOrbitRules.ApplyYaw(0f, 100f), 1e-4f);
+            Assert.Less(CameraOrbitRules.ApplyYaw(0f, -5000f), -360f);
+        }
+
+        [Test]
+        public void Pitch_StaysInSafeBand_NeverUnderGroundNorUpsideDown()
+        {
+            float p = 38f;
+            for (int i = 0; i < 400; i++) p = CameraOrbitRules.ApplyPitch(p, 50f);
+            Assert.AreEqual(CameraOrbitRules.MinPitchDegrees, p, 1e-4f);
+            for (int i = 0; i < 400; i++) p = CameraOrbitRules.ApplyPitch(p, -50f);
+            Assert.AreEqual(CameraOrbitRules.MaxPitchDegrees, p, 1e-4f);
+            Assert.GreaterOrEqual(CameraOrbitRules.MinPitchDegrees, 20f);
+            Assert.LessOrEqual(CameraOrbitRules.MaxPitchDegrees, 70f);
+            Assert.AreEqual(38f, CameraOrbitRules.ClampPitch(38f), "O pitch padrão (38°) cabe na faixa.");
+        }
+
+        [Test]
+        public void Damping_IsFrameRateIndependent_AndInUnitRange()
+        {
+            float one = CameraOrbitRules.DampingFactor(1f / 30f);
+            float two = 1f - Mathf.Pow(1f - CameraOrbitRules.DampingFactor(1f / 60f), 2f);
+            Assert.AreEqual(one, two, 1e-4f, "Dois frames de 60 FPS = um de 30 FPS.");
+            Assert.AreEqual(0f, CameraOrbitRules.DampingFactor(0f));
+            Assert.LessOrEqual(CameraOrbitRules.DampingFactor(10f), 1f);
+        }
+
+        [Test]
+        public void Zoom_IsUnchanged_SameFormulaAndLimits()
+        {
+            // Fórmula original: Clamp(dist − delta·14, min, max) com os limites do controlador (12–40).
+            Assert.AreEqual(14f, CameraOrbitRules.ZoomUnitsPerDelta);
+            Assert.AreEqual(24f - 0.5f * 14f, CameraOrbitRules.ApplyZoom(24f, 0.5f, 12f, 40f), 1e-4f);
+            Assert.AreEqual(40f, CameraOrbitRules.ApplyZoom(39f, -3f, 12f, 40f), "Zoom out continua limitado em 40 m.");
+            Assert.AreEqual(12f, CameraOrbitRules.ApplyZoom(13f, 3f, 12f, 40f), "Zoom in continua limitado em 12 m.");
+
+            var go = new GameObject("CamOrbitZoomProbe");
+            try
+            {
+                var ctrl = go.AddComponent<KharDunSceneRuntimeController>();
+                Assert.AreEqual(12f, ctrl.MinCameraDistance);
+                Assert.AreEqual(40f, ctrl.MaxCameraDistance);
+                Assert.AreEqual(24f, ctrl.CameraDistance);
+                Assert.AreEqual(38f, ctrl.CameraPitchDegrees);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+    }
+}

@@ -192,7 +192,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f)
                 Notify(GameplayTutorialAction.Move);
-            if (DesktopInputRouter.WasCameraRotateLeftPressed() || DesktopInputRouter.WasCameraRotateRightPressed())
+            if (DesktopInputRouter.WasCameraRotateLeftPressed() || DesktopInputRouter.WasCameraRotateRightPressed()
+                || PlanetDiscover.Presentation.Input.CameraOrbitInput.IsOrbiting)
                 Notify(GameplayTutorialAction.CameraRotate);
 
             var mouse = Mouse.current;
@@ -207,7 +208,7 @@ namespace PlanetDiscover.Presentation.UI
                  kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame ||
                  kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame))
                 Notify(GameplayTutorialAction.Skill);
-            if (PlanetDiscover.Presentation.Input.UIInputBlocker.WorldRightPressedThisFrame())
+            if (PlanetDiscover.Presentation.Input.CameraOrbitInput.WorldRightClickThisFrame())
                 Notify(GameplayTutorialAction.Skill);
 
             if (DesktopInputRouter.WasUsePotionPressed())
