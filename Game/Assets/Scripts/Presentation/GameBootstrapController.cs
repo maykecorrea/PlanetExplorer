@@ -976,8 +976,11 @@ namespace PlanetDiscover.Presentation
             float waterMult = _surfaceRenderer != null && _surfaceRenderer.WaterController != null
                 ? _surfaceRenderer.WaterController.WaterMovementSpeedMultiplier
                 : 1.0f;
-            float moveSpeed = (_isHeroCrouching ? crouchSpeed : (isWalking ? walkSpeed : (isSprinting ? sprintSpeed : runSpeed))) * waterMult;
-            _lastStrideSpeedMult = waterMult * (_isHeroCrouching ? 0.85f : 1.0f);
+            // Speed · Fluxo de Movimento do herói (+1%/pt, teto +30%): escala a velocidade E a passada do clip
+            // na mesma proporção (este caminho anima por strideSpeedMultiplier), então os pés não patinam.
+            float speedStatMult = Session != null ? Session.HeroMovementSpeedMultiplier : 1f;
+            float moveSpeed = (_isHeroCrouching ? crouchSpeed : (isWalking ? walkSpeed : (isSprinting ? sprintSpeed : runSpeed))) * waterMult * speedStatMult;
+            _lastStrideSpeedMult = waterMult * speedStatMult * (_isHeroCrouching ? 0.85f : 1.0f);
             const float accelRate = 28.0f;
             const float brakeDecelRate = 11.0f; // Desaceleracao fisica (~0.42s) sincronizada com masculinocorreepara!
 

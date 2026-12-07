@@ -735,6 +735,8 @@ namespace PlanetDiscover.Presentation.Party
             {
                 float speed = PartnerFollowRules.SpeedFor(gait, distGoal);
                 if (combat && gait == PartnerFollowGait.Walk) speed = Mathf.Max(speed, 3.2f);
+                // O grupo acompanha o Speed do líder (senão o parceiro fica para trás e a formação estica)
+                if (Scene.Session != null) speed *= Scene.Session.HeroMovementSpeedMultiplier;
                 Vector3 wp = NextWaypoint(pp, goal, dt);
                 Vector3 dir = wp - pp; dir.y = 0f;
                 float len = dir.magnitude;
@@ -765,7 +767,7 @@ namespace PlanetDiscover.Presentation.Party
                 partner.rotation = Quaternion.Slerp(partner.rotation, Quaternion.LookRotation(face.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
 
             LastVelocity = vel;
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, vel, groundY, dt, false, Scene.HeroMoveSpeed);
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, vel, groundY, dt, false, Scene.EffectiveHeroMoveSpeed);
         }
 
         private Vector3 NextWaypoint(Vector3 from, Vector3 goal, float dt)

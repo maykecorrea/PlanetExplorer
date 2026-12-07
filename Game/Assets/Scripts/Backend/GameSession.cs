@@ -84,6 +84,12 @@ namespace PlanetDiscover.Backend
         public LivestockSystem Livestock { get; private set; }
         public BaseUpgradeManager Upgrades { get; private set; }
         public ResourceMineSystem ResourceMine { get; private set; }
+
+        /// <summary>Speed do herói (PlayerSquad[0]) · Ritmo de Colheita &amp; Mineração — mina e fazenda.</summary>
+        public float HeroHarvestSpeedMultiplier => SpeedStatRules.LeaderHarvestMultiplier(PlayerSquad);
+
+        /// <summary>Speed do herói (PlayerSquad[0]) · Fluxo de Movimento — velocidade de locomoção.</summary>
+        public float HeroMovementSpeedMultiplier => SpeedStatRules.LeaderMovementMultiplier(PlayerSquad);
         public BarracksAndFleetSystem BarracksAndFleet { get; private set; }
         public HangarFleetManager Hangar { get; private set; }
         public MedicalBackpackState MedicalBackpack { get; private set; }
@@ -913,7 +919,7 @@ namespace PlanetDiscover.Backend
                 Clock.Tick(deltaSeconds, paused: false);
 
                 // 1. Mineração em tempo real
-                if (ResourceMine.TickMining(Galaxy, Inventory, deltaSeconds, out string mineLog) > 0 && !string.IsNullOrEmpty(mineLog))
+                if (ResourceMine.TickMining(Galaxy, Inventory, deltaSeconds, out string mineLog, HeroHarvestSpeedMultiplier) > 0 && !string.IsNullOrEmpty(mineLog))
                 {
                     Log(mineLog);
                     OnStateChanged?.Invoke();
@@ -2547,7 +2553,8 @@ namespace PlanetDiscover.Backend
                     planet.Biome,
                     Clock.CurrentSeason,
                     Upgrades.GreenhouseLevel,
-                    Events.CropGrowthMultiplier);
+                    Events.CropGrowthMultiplier,
+                    HeroHarvestSpeedMultiplier);
             }
 
             int prodCount = Livestock.AdvanceDay(
@@ -2556,7 +2563,7 @@ namespace PlanetDiscover.Backend
                 Rng,
                 Events.CurrentEvent?.EventType == SpecialEventType.BioBloom ? 1.5f : 1.0f);
 
-            int minedCount = ResourceMine.AdvanceDay(Galaxy, Inventory);
+            int minedCount = ResourceMine.AdvanceDay(Galaxy, Inventory, HeroHarvestSpeedMultiplier);
 
             // 1. Consumo Diário de Comida das Tropas (+Tropas = +Comida por Dia)
             string foodLog = BarracksAndFleet.ConsumeDailyTroopFood(PlayerSquad, Inventory, ResourceMine);
@@ -4127,7 +4134,8 @@ namespace PlanetDiscover.Backend
                 PositionZ = -4.5f,
                 FacingYawDeg = 0f,
                 AttackRange = CombatLogicSettings.Active.MeleeAttackRangeLogical,
-                MoveSpeedMetersPerSec = CombatLogicSettings.Active.HeroCombatMoveSpeed,
+                // Speed · Fluxo de Movimento do herói (+1%/pt, teto +30%); a passada é casada pela velocidade real
+                MoveSpeedMetersPerSec = CombatLogicSettings.Active.HeroCombatMoveSpeed * (heroSrc != null ? heroSrc.SpeedMovementMultiplier : 1f),
                 JumpHeight = leaderSpec != null ? leaderSpec.JumpHeight : 1.6f,
                 MaxMovePoints = CombatLogicSettings.Active.CombatMaxMovePoints,
                 MovePoints = CombatLogicSettings.Active.CombatMaxMovePoints,
