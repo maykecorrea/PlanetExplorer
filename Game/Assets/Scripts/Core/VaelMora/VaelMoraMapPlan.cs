@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace PlanetDiscover.Core.VaelMora
 {
     /// <summary>Como a peça colide no mapa (o colisor é criado na apresentação, nunca vem do prefab).</summary>
-    public enum VmPieceCollider { None = 0, Trunk = 1, Box = 2, WalkableMesh = 3, RaisedDeck = 4, RootRamp = 5 }
+    public enum VmPieceCollider { None = 0, Trunk = 1, Box = 2, WalkableMesh = 3, RaisedDeck = 4, RootRamp = 5, WalkableArch = 6 }
 
     /// <summary>Em qual camada temporal do Templo a peça existe (Ambas = sempre).</summary>
     public enum VmTimeLayerMask { Ambas = 0, Passado = 1, Presente = 2 }
@@ -66,7 +66,7 @@ namespace PlanetDiscover.Core.VaelMora
             P("vm_glass_tree_a", "ARVORE CRYSTAL 2", VmPieceCollider.Trunk, 0.55f),
             P("vm_glass_tree_b", "arvore crystal", VmPieceCollider.Trunk, 0.5f),
             P("vm_root_walkway", "PONTEVERDE", VmPieceCollider.RaisedDeck),
-            P("vm_root_arch_bridge", "ponte verde", VmPieceCollider.WalkableMesh),
+            P("vm_root_arch_bridge", "ponte verde", VmPieceCollider.WalkableArch),
             P("vm_marble_bridge", "PONTE", VmPieceCollider.WalkableMesh),
             P("vm_broken_bridge", "ponte quebrada", VmPieceCollider.None),
             P("vm_green_stairs", "ESCADAVERDE", VmPieceCollider.RootRamp),
@@ -143,7 +143,7 @@ namespace PlanetDiscover.Core.VaelMora
             {
                 var r = VaelMoraLayout.GetRoute(id); var m = Mid(r.Shape.A, r.Shape.B);
                 float len = r.Shape.Length + 2f * VaelMoraLayout.BridgeHalfWidth;
-                Add(L, "vm_marble_bridge", "portao", m, -0.4f, true, YawOf(r.Shape.A, r.Shape.B), 0.62f, 0.85f, len / 34f);
+                Add(L, "vm_marble_bridge", "portao", m, -0.4f, true, YawOf(r.Shape.A, r.Shape.B), sx: 0.62f, sy: 0.85f, sz: len / 34f);
             }
             for (int i = 0; i < 4; i++) // colunas do mármore partidas nas diagonais da ilha
             {
@@ -155,7 +155,7 @@ namespace PlanetDiscover.Core.VaelMora
             VmVec2[] cry = { V(200, 70), V(204, 75), V(300, 82), V(306, 76), V(314, 52), V(190, 40), V(196, 45), V(284, 112), V(214, 104), V(322, 94), V(178, 66), V(330, 70) };
             for (int i = 0; i < cry.Length; i++) Add(L, "vm_crystal_mineral", "margem", cry[i], 0f, false, i * 53f, R(0.8f, 1.7f));
             VmVec2[] deb = { V(222, 90), V(233, 97), V(288, 58), V(297, 40), V(206, 58), V(270, 96), V(214, 30), V(318, 36), V(186, 86), V(312, 112) };
-            for (int i = 0; i < deb.Length; i++) Add(L, Debris[i % Debris.Length], "margem", deb[i], -0.2f, false, i * 71f, R(1.1f, 1.8f), R(-8f, 8f), R(-10f, 10f));
+            for (int i = 0; i < deb.Length; i++) Add(L, Debris[i % Debris.Length], "margem", deb[i], -0.2f, false, i * 71f, R(1.1f, 1.8f), pitch: R(-8f, 8f), roll: R(-10f, 10f));
             VmVec2[] mtree = { V(176, 96), V(318, 116), V(200, 124), V(300, 128), V(168, 50), V(334, 46) };
             for (int i = 0; i < mtree.Length; i++) Add(L, i % 2 == 0 ? "vm_glass_tree_b" : "vm_glass_tree_a", "margem", mtree[i], 0f, false, i * 67f, R(0.65f, 0.9f));
             // colunas que guiam do acampamento até a Ponte Sul
@@ -205,14 +205,14 @@ namespace PlanetDiscover.Core.VaelMora
 
             // ---------------- Clareira: ponte colossal de raízes sobre a ravina (ponte verde do Mayke)
             var rb = VaelMoraLayout.GetRoute("ponte_raizes_clareira").Shape;
-            Add(L, "vm_root_arch_bridge", "clareira_acesso", Mid(rb.A, rb.B), -0.6f, true, YawOf(rb.A, rb.B), 0.72f, 0.55f, 1f);
+            Add(L, "vm_root_arch_bridge", "clareira_acesso", Mid(rb.A, rb.B), -0.6f, true, YawOf(rb.A, rb.B), sx: 0.72f, sy: 0.55f, sz: 1f);
 
             // ---------------- 3 Ruínas Afundadas
             Add(L, "vm_ruined_building", "ruinas", V(326, 294), 0f, false, 200f, 1.05f);
             Add(L, "vm_ruined_building", "ruinas", V(394, 224), 0f, false, 20f, 0.9f);
             Add(L, "vm_ruined_building", "ruinas", V(388, 298), -0.5f, false, 120f, 0.75f);
             Add(L, "vm_temple_arch", "ruinas", V(307, 250), 0f, false, 90f, 1.15f);
-            Add(L, "vm_broken_bridge", "ruinas", V(318, 322), -2.4f, true, 135f, 0.55f, 0.8f, 1f);
+            Add(L, "vm_broken_bridge", "ruinas", V(318, 322), -2.4f, true, 135f, sx: 0.55f, sy: 0.8f, sz: 1f);
             var ped = VaelMoraLayout.RuinsPrismPedestal;
             for (int i = 0; i < 4; i++)
             {
@@ -220,7 +220,7 @@ namespace PlanetDiscover.Core.VaelMora
                 Add(L, i == 2 ? "vm_debris_08" : "vm_debris_05", "ruinas", new VmVec2(ped.X + (float)Math.Cos(a) * 9f, ped.Z + (float)Math.Sin(a) * 9f), 0f, false, i * 90f, 1.25f);
             }
             VmVec2[] rdeb = { V(338, 226), V(362, 262), V(346, 300), V(372, 244), V(318, 274), V(384, 260), V(330, 252), V(356, 212), V(398, 248), V(352, 286), V(342, 270), V(320, 236) };
-            for (int i = 0; i < rdeb.Length; i++) Add(L, Debris[(i * 2 + 1) % Debris.Length], "ruinas", rdeb[i], -0.25f, false, i * 47f, R(1.2f, 2.1f), R(-12f, 12f), R(-14f, 14f));
+            for (int i = 0; i < rdeb.Length; i++) Add(L, Debris[(i * 2 + 1) % Debris.Length], "ruinas", rdeb[i], -0.25f, false, i * 47f, R(1.2f, 2.1f), pitch: R(-12f, 12f), roll: R(-14f, 14f));
             for (int i = 0; i < 5; i++) Add(L, "vm_crystal_mineral", "ruinas", V(312 + i * 19, 214 + (i % 2) * 88), 0f, false, i * 70f, R(0.7f, 1.2f));
             Add(L, "vm_glass_tree_b", "ruinas", V(404, 270), 0f, false, 30f, 0.8f);
             Add(L, "vm_glass_tree_a", "ruinas", V(338, 314), 0f, false, 210f, 0.7f);
@@ -243,7 +243,7 @@ namespace PlanetDiscover.Core.VaelMora
                 double a = ang * Math.PI / 180.0; float rr = R(26.5f, 29f);
                 var p = new VmVec2(cl.X + (float)Math.Cos(a) * rr, cl.Z + (float)Math.Sin(a) * rr);
                 if (!FreeGround(p, 1.5f)) continue;
-                Add(L, "vm_crystal_mineral", "clareira", p, 0f, false, R(0f, 360f), R(1.1f, 1.9f), R(-10f, 10f), R(-10f, 10f));
+                Add(L, "vm_crystal_mineral", "clareira", p, 0f, false, R(0f, 360f), R(1.1f, 1.9f), pitch: R(-10f, 10f), roll: R(-10f, 10f));
             }
 
             // ---------------- 4 Templo do Pêndulo: pórticos de mármore (contrução) por fora das paredes octogonais
@@ -258,13 +258,13 @@ namespace PlanetDiscover.Core.VaelMora
                 var wall = c + dir * (hr + 1.6f); // fachada sobre a linha da parede (colisor do greybox continua)
                 if (south || east)
                 {
-                    Add(L, "vm_temple_arch", "templo", wall, 0f, false, yaw, 0.98f, 1.2f, 0.55f); // pórtico: o vão do arco é a passagem
-                    for (int s2 = -1; s2 <= 1; s2 += 2) Add(L, "vm_temple_arch", "templo", wall + tan * (s2 * wallSide * 0.36f), 0f, false, yaw, 0.76f, 1.2f, 0.55f);
+                    Add(L, "vm_temple_arch", "templo", wall, 0f, false, yaw, sx: 0.98f, sy: 1.2f, sz: 0.55f); // pórtico: o vão do arco é a passagem
+                    for (int s2 = -1; s2 <= 1; s2 += 2) Add(L, "vm_temple_arch", "templo", wall + tan * (s2 * wallSide * 0.36f), 0f, false, yaw, sx: 0.76f, sy: 1.2f, sz: 0.55f);
                 }
-                else for (int s2 = -1; s2 <= 1; s2 += 2) Add(L, "vm_temple_arch", "templo", wall + tan * (s2 * wallSide * 0.25f), 0f, false, yaw, 1.3f, 1.2f, 0.55f);
+                else for (int s2 = -1; s2 <= 1; s2 += 2) Add(L, "vm_temple_arch", "templo", wall + tan * (s2 * wallSide * 0.25f), 0f, false, yaw, sx: 1.3f, sy: 1.2f, sz: 0.55f);
                 // coluna monumental em cada vértice do octógono (esconde as emendas)
                 double av = i * Math.PI / 4; var vtx = new VmVec2(c.X + (float)Math.Cos(av) * (hr / (float)Math.Cos(Math.PI / 8) + 1.2f), c.Z + (float)Math.Sin(av) * (hr / (float)Math.Cos(Math.PI / 8) + 1.2f));
-                Add(L, "vm_debris_08", "templo", vtx, 0f, false, i * 45f, 2.4f, 3.4f, 2.4f);
+                Add(L, "vm_debris_08", "templo", vtx, 0f, false, i * 45f, sx: 2.4f, sy: 3.4f, sz: 2.4f);
             }
             for (int i = 0; i < 10; i++) // escombros do teto só no Presente, no anel do salão (fora do fosso e da ponte)
             {
@@ -288,7 +288,7 @@ namespace PlanetDiscover.Core.VaelMora
                 float t = 0.1f + i * 0.16f; var p = Lerp(pass.A, pass.B, t);
                 var n = Normal(pass.A, pass.B); float side = i % 2 == 0 ? 1f : -1f;
                 Add(L, i % 3 == 0 ? "vm_debris_05" : "vm_debris_08", "covil", p + n * (side * (pass.HalfWidth + 3.5f)), 0f, false, i * 60f, R(1.1f, 1.5f));
-                Add(L, Debris[(i + 3) % Debris.Length], "covil", p + n * (-side * (pass.HalfWidth + 5f)), -0.3f, false, i * 33f, R(1f, 1.6f), R(-10f, 10f), R(-15f, 15f));
+                Add(L, Debris[(i + 3) % Debris.Length], "covil", p + n * (-side * (pass.HalfWidth + 5f)), -0.3f, false, i * 33f, R(1f, 1.6f), pitch: R(-10f, 10f), roll: R(-15f, 15f));
             }
 
             for (int i = 0; i < 18; i++) // lajes partidas da Passagem Partida (o convés liso do greybox fica só como colisor)
@@ -376,6 +376,8 @@ namespace PlanetDiscover.Core.VaelMora
         public static float YawOf(VmVec2 a, VmVec2 b) => (float)(Math.Atan2(b.X - a.X, b.Z - a.Z) * 180.0 / Math.PI);
         private static float DeltaAngle(float a, float b) { float d = (b - a) % 360f; if (d > 180f) d -= 360f; if (d < -180f) d += 360f; return d; }
 
+        // Atenção: Add(..., yaw, a, b, c) com 3 floats posicionais cai NESTE overload (escala uniforme a, pitch b, roll c).
+        // Para escala por eixo use args nomeados (sx:, sy:, sz:) — o teste MapPlan_NonUniformScaleCallSites confere.
         private static void Add(List<VmPlacement> l, string piece, string chunk, VmVec2 p, float y, bool abs, float yaw, float s, float pitch = 0f, float roll = 0f) =>
             Add(l, piece, chunk, p, y, abs, yaw, s, s, s, pitch, roll);
 
