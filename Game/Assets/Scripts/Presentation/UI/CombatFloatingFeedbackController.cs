@@ -53,6 +53,7 @@ namespace PlanetDiscover.Presentation.UI
         public void ShowToast(string message, CombatFeedbackStyle style = CombatFeedbackStyle.AchievementToast, float duration = 2.8f)
         {
             if (_feedbackLayer == null || string.IsNullOrEmpty(message)) return;
+            if (PlanetDiscover.Core.Combat.CombatHitAnnouncement.ShouldSuppressToast(message)) return;
 
             var badge = new Label(PlanetDiscover.Core.LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage));
             badge.pickingMode = PickingMode.Ignore;

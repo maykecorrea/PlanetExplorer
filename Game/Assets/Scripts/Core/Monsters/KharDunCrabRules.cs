@@ -29,6 +29,8 @@ namespace PlanetDiscover.Core.Monsters
         public const string CommonCrabDisplayName = "Caranguejo de Lava da Crosta";
         public const string BossAssetId = "boss_colosso_caranguejo_cosmico";
         public const string BossObjectName = "Boss_Colosso_Caranguejo_Cosmico";
+        /// <summary>Prefab Variant do FBX sem a coroa de espadas (gerada em editor pelo KharDunBossCrownMeshBaker).</summary>
+        public const string BossCleanPrefabResource = "Prefabs/KharDun/boss_colosso_caranguejo_cosmico_clean";
         public const string BossSocketName = "Socket_Boss_ColossoSubterraneo";
 
         /// <summary>Meia-largura (m) da arena do Boss em volta do socket — igual ao BoundsHalfExtent do cérebro do Boss.</summary>

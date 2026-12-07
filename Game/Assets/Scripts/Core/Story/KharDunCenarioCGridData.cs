@@ -67,6 +67,42 @@ namespace PlanetDiscover.Core.Story
         public const float TileSizeMeters = 1.6f;
         public const float HeightStepMeters = 0.45f;
 
+        /// <summary>Contagem de tiles BossArena na planta original (x 4..10, y 9..36 + ligação). Usada nos testes de expansão.</summary>
+        public const int LegacyBossArenaTileCount = 201;
+
+        // Portão de 1 tile entre o vestíbulo e a câmara (barreira fecha aqui).
+        public const int GateMinX = 16;
+        public const int GateMaxX = 16;
+        public const int GateMinY = 16;
+        public const int GateMaxY = 19;
+
+        // Segundo acesso à câmara: a boca da Galeria Lateral (x=16, y=34..37). Sem fechá-la, a barreira do
+        // portão principal seria contornável pelo corredor da galeria (e a luta teria duas portas abertas).
+        public const int GateBMinX = 16;
+        public const int GateBMaxX = 16;
+        public const int GateBMinY = 34;
+        public const int GateBMaxY = 37;
+
+        /// <summary>Quantidade de acessos à câmara que a barreira de luta sela.</summary>
+        public const int BossArenaGateCount = 2;
+
+        /// <summary>Retângulo (em tiles) do acesso <paramref name="index"/> (0 = portão do vestíbulo, 1 = boca da galeria).</summary>
+        public static void GetBossArenaGate(int index, out int minX, out int minY, out int maxX, out int maxY)
+        {
+            if (index == 0) { minX = GateMinX; minY = GateMinY; maxX = GateMaxX; maxY = GateMaxY; }
+            else { minX = GateBMinX; minY = GateBMinY; maxX = GateBMaxX; maxY = GateBMaxY; }
+        }
+
+        public static bool IsAnyBossArenaGateTile(int gx, int gy)
+        {
+            for (int i = 0; i < BossArenaGateCount; i++)
+            {
+                GetBossArenaGate(i, out var x0, out var y0, out var x1, out var y1);
+                if (gx >= x0 && gx <= x1 && gy >= y0 && gy <= y1) return true;
+            }
+            return false;
+        }
+
         public const int MinEnemyLevel = 4;
         public const int MaxNormalEnemyLevel = 5;
         public const int BossEnemyLevel = 6;
@@ -132,7 +168,7 @@ namespace PlanetDiscover.Core.Story
             // 5. Loop Superior (Norte do pilar rochoso central)
             CarvePath(31, 11, 26, 9, 2, KharDunCenarioCTileKind.Corridor, 1);
             CarveArena(23, 6, 29, 12, 1, 2); // Encontro E3 (triângulo topo)
-            CarvePath(23, 9, 14, 11, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarvePath(23, 9, 20, 14, 2, KharDunCenarioCTileKind.Corridor, 1);
 
             // 5a. Baú Norte (quadrado acima do loop superior: x 19..23, y 3..7)
             CarveRect(19, 3, 23, 7, KharDunCenarioCTileKind.ChestPocket, 2);
@@ -151,27 +187,32 @@ namespace PlanetDiscover.Core.Story
             CarveRect(18, 28, 21, 37, KharDunCenarioCTileKind.Corridor, 1);
             CarveRect(19, 33, 23, 36, KharDunCenarioCTileKind.ChestPocket, 2);
 
-            // 6c. Subida do Cruzamento Sul (E5) para o Portão Oeste do Mini-Chefe (estrela)
-            CarvePath(19, 22, 14, 15, 2, KharDunCenarioCTileKind.Corridor, 1);
+            // 6c. Subida do Cruzamento Sul (E5) para o vestíbulo do Mini-Chefe (leste da arena ampliada)
+            CarvePath(19, 22, 20, 20, 2, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 7. Arena do Mini-Chefe (Estrela no portão oeste: x 10..16, y 10..17)
-            CarveRect(10, 10, 16, 17, KharDunCenarioCTileKind.MiniBossArena, 1);
-            CarveRect(11, 11, 14, 13, KharDunCenarioCTileKind.MiniBossArena, 2);
+            // 7. Vestíbulo do Mini-Chefe (estrela), FORA da câmara do Boss, a leste da entrada.
+            CarveRect(17, 13, 22, 20, KharDunCenarioCTileKind.MiniBossArena, 1);
+            CarveRect(18, 15, 21, 18, KharDunCenarioCTileKind.MiniBossArena, 2);
 
-            // 8. Grande Câmara Vertical do BOSS (Extremo Oeste: x 4..10, y 9..36 — "BOSS" em amarelo no esboço!)
-            CarveRect(4, 9, 10, 36, KharDunCenarioCTileKind.BossArena, 1);
-            // Plataforma central do Colosso Subterrâneo + degraus táticos norte/sul
-            CarveRect(5, 18, 9, 26, KharDunCenarioCTileKind.BossArena, 2);
-            CarveRect(5, 11, 8, 14, KharDunCenarioCTileKind.BossArena, 0);
-            // Ligação direta da Arena do Mini-Chefe para a Câmara do BOSS
-            CarveRect(9, 12, 11, 16, KharDunCenarioCTileKind.BossArena, 1);
+            // 8. Grande Câmara do BOSS ampliada (~2,7× a área antiga).
+            //    Antiga: x 4..10, y 9..36 (~201 tiles). Nova: x 1..15, y 3..40, menos a fenda de magma.
+            CarveRect(1, 3, 15, 40, KharDunCenarioCTileKind.BossArena, 1);
+            CarveRect(4, 16, 12, 26, KharDunCenarioCTileKind.BossArena, 2); // plataforma central
+            CarveRect(3, 8, 8, 13, KharDunCenarioCTileKind.BossArena, 0);  // degraus tático norte
+            CarveRect(3, 30, 8, 35, KharDunCenarioCTileKind.BossArena, 0); // degraus tático sul
 
-            // 9. Fenda de Magma na borda oeste/sudoeste da Câmara do BOSS (para onde rola o fragmento de cristal!)
-            CarveRect(2, 28, 4, 36, KharDunCenarioCTileKind.MagmaRift, -3, walkable: false);
+            // Portão de 1 tile (x=16, y=16..19) entre vestíbulo e câmara — aqui fecha a barreira.
+            CarveRect(GateMinX, GateMinY, GateMaxX, GateMaxY, KharDunCenarioCTileKind.MiniBossArena, 1);
 
-            // 10. Galeria Lateral Desabando (liga o flanco sudeste da arena do BOSS em direção ao abrigo de Korr!)
-            CarvePath(10, 34, 16, 36, 1, KharDunCenarioCTileKind.CollapsingGallery, 1);
-            CarveRect(11, 33, 15, 37, KharDunCenarioCTileKind.CollapsingGallery, 1);
+            // 9. Fenda de Magma na borda oeste (pit, não-andável)
+            CarveRect(1, 28, 2, 38, KharDunCenarioCTileKind.MagmaRift, -3, walkable: false);
+
+            // 10. Galeria Lateral Desabando (leste/sudeste da arena, rumo ao abrigo de Korr — fora da luta)
+            CarvePath(16, 35, 26, 35, 1, KharDunCenarioCTileKind.CollapsingGallery, 1);
+            CarveRect(16, 34, 21, 37, KharDunCenarioCTileKind.CollapsingGallery, 1);
+            // O raio do CarvePath vazava 1 tile da galeria para dentro da câmara (x=15): devolve à arena,
+            // para que a boca da galeria seja exatamente a coluna x=16 (GateB) e a barreira a sele de ponta a ponta.
+            CarveRect(GateBMinX - 1, GateBMinY, GateBMinX - 1, GateBMaxY, KharDunCenarioCTileKind.BossArena, 1);
         }
 
         private void CarveRect(int x0, int y0, int x1, int y1, KharDunCenarioCTileKind kind, int elev, bool walkable = true)
@@ -244,19 +285,19 @@ namespace PlanetDiscover.Core.Story
                 "chest_cube", "Baú Sul no corredor sem saída abaixo do cruzamento E5 (abre 1 vez). Frente para o norte.");
 
             // GENERAL (Estrela no Portão Oeste — Lv. 5): Colosso de Pedra da Crosta (luta bem mais hard + drops superiores!)
-            AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, 13, 13, 90f, 5,
+            AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, 20, 17, 90f, 5,
                 "monster_colosso_pedra_general", "GENERAL (Patente General · Lv. 5): Colosso de Pedra da Crosta guardando o acesso oeste para a Câmara do BOSS (drops melhores, não renasce).");
 
             // Portão / Entrada do BOSS — Auto-Checkpoint obrigatório ao entrar no Boss (não sobrescreve os 4 slots manuais!)
-            AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 10, 14, -90f, 0,
-                "checkpoint_boss_entry_auto", "Auto-Checkpoint disparado ao entrar na câmara do BOSS Único (se morrer no Boss ou estourar os 7s da decisão, renasce aqui!).");
+            AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 18, 16, -90f, 0,
+                "checkpoint_boss_entry_auto", "Auto-Checkpoint FORA da câmara do BOSS (vestíbulo da entrada). Se morrer no Boss ou estourar os 7s da decisão, renasce aqui — nunca dentro da luta.");
 
-            // Câmara Vertical do BOSS ÚNICO (Extremo Oeste)
-            AddSocket("Socket_Boss_ColossoSubterraneo", KharDunCenarioCSocketCategory.FinalBoss, 7, 22, 90f, BossEnemyLevel,
-                "boss_colosso_caranguejo_cosmico", "BOSS ÚNICO DA 1ª FASE (Lv. 6): Colosso Caranguejo Cósmico das Espadas (meio biológico, meio cristal, com espadas cravadas nas costas!).");
-            AddSocket("Socket_MagmaRift_CrystalDrop", KharDunCenarioCSocketCategory.MagmaRiftCrystal, 4, 32, 90f, 0,
+            // Câmara Vertical do BOSS ÚNICO (Extremo Oeste) — centro da arena ampliada
+            AddSocket("Socket_Boss_ColossoSubterraneo", KharDunCenarioCSocketCategory.FinalBoss, 8, 21, 90f, BossEnemyLevel,
+                "boss_colosso_caranguejo_cosmico", "BOSS ÚNICO DA 1ª FASE (Lv. 6): Colosso Caranguejo Cósmico das Espadas (meio biológico, meio cristal).");
+            AddSocket("Socket_MagmaRift_CrystalDrop", KharDunCenarioCSocketCategory.MagmaRiftCrystal, 2, 32, 90f, 0,
                 "cristal_destino_02", "Fenda de Magma: para onde rola o fragmento de cristal indispensável para o núcleo da nave.");
-            AddSocket("Socket_CollapsingGallery_Korr", KharDunCenarioCSocketCategory.CollapsingGalleryTrigger, 13, 35, 90f, 0,
+            AddSocket("Socket_CollapsingGallery_Korr", KharDunCenarioCSocketCategory.CollapsingGalleryTrigger, 18, 35, 90f, 0,
                 "collapsing_gallery_trigger", "Galeria lateral que começa a desabar durante o tremor — ligada ao abrigo das crias e feridos da tribo de Korr!");
         }
 
@@ -315,6 +356,86 @@ namespace PlanetDiscover.Core.Story
                     q.Enqueue((nx, ny));
                 }
             }
+            return false;
+        }
+
+        public KharDunCenarioCSocketDef FindSocket(string name)
+        {
+            for (int i = 0; i < Sockets.Count; i++)
+                if (Sockets[i] != null && string.Equals(Sockets[i].Name, name, StringComparison.Ordinal))
+                    return Sockets[i];
+            return null;
+        }
+
+        public bool InBounds(int gx, int gy) => gx >= 0 && gy >= 0 && gx < Width && gy < Height;
+
+        public bool IsBossArenaTile(int gx, int gy) =>
+            InBounds(gx, gy) && Kinds[gx, gy] == KharDunCenarioCTileKind.BossArena;
+
+        public bool IsBossArenaGateTile(int gx, int gy) => IsAnyBossArenaGateTile(gx, gy);
+
+        /// <summary>Célula da luta (chão da câmara ou a fenda de magma do bolso oeste). O portão e o vestíbulo ficam de fora.</summary>
+        public bool IsBossFightCell(int gx, int gy)
+        {
+            if (!InBounds(gx, gy)) return false;
+            var k = Kinds[gx, gy];
+            if (k == KharDunCenarioCTileKind.BossArena) return true;
+            return k == KharDunCenarioCTileKind.MagmaRift && gx <= 15;
+        }
+
+        public int CountTiles(KharDunCenarioCTileKind kind)
+        {
+            int n = 0;
+            for (int x = 0; x < Width; x++)
+            for (int y = 0; y < Height; y++)
+                if (Kinds[x, y] == kind) n++;
+            return n;
+        }
+
+        public void GetBossArenaCellBounds(out int minX, out int minY, out int maxX, out int maxY)
+        {
+            minX = Width; minY = Height; maxX = -1; maxY = -1;
+            for (int x = 0; x < Width; x++)
+            for (int y = 0; y < Height; y++)
+            {
+                if (!IsBossArenaTile(x, y)) continue;
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+        }
+
+        /// <summary>AABB mundo da câmara (apenas tiles BossArena), para clamp da IA, câmera e telegraphs.</summary>
+        public void GetBossArenaWorldAabb(out float minX, out float minZ, out float maxX, out float maxZ)
+        {
+            GetBossArenaCellBounds(out int gx0, out int gy0, out int gx1, out int gy1);
+            minX = GridToWorldX(gx0) - TileSizeMeters * 0.5f;
+            maxX = GridToWorldX(gx1) + TileSizeMeters * 0.5f;
+            // Y de grid cresce para o sul; Z mundo é invertido.
+            float zAtGy0 = GridToWorldZ(gy0);
+            float zAtGy1 = GridToWorldZ(gy1);
+            minZ = Math.Min(zAtGy0, zAtGy1) - TileSizeMeters * 0.5f;
+            maxZ = Math.Max(zAtGy0, zAtGy1) + TileSizeMeters * 0.5f;
+        }
+
+        public static bool TryWorldToCell(float wx, float wz, out int gx, out int gy)
+        {
+            gx = (int)Math.Floor(wx / TileSizeMeters);
+            gy = (Height - 1) - (int)Math.Floor(wz / TileSizeMeters);
+            return gx >= 0 && gy >= 0 && gx < Width && gy < Height;
+        }
+
+        /// <summary>Tile que, na planta antiga, já era chão (não precisa de piso gerado em runtime).</summary>
+        public static bool WasLegacyWestWalkable(int x, int y)
+        {
+            // Câmara antiga x 4..10, y 9..36 + ligação 9..11, 12..16
+            if (x >= 4 && x <= 10 && y >= 9 && y <= 36) return true;
+            if (x >= 9 && x <= 11 && y >= 12 && y <= 16) return true;
+            // Mini-chefe antigo x 10..16, y 10..17
+            if (x >= 10 && x <= 16 && y >= 10 && y <= 17) return true;
+            // Galeria antiga
+            if (x >= 10 && x <= 16 && y >= 33 && y <= 37) return true;
             return false;
         }
     }

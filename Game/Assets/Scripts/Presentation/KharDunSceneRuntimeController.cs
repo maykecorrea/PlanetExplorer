@@ -482,6 +482,10 @@ namespace PlanetDiscover.Presentation
         private Text _toastText;
         private float _toastTimer;
         private bool _bossEntryTriggered;
+        private readonly CenarioCBossArenaLockdown _arenaLockdown = new CenarioCBossArenaLockdown();
+        private CenarioCBossArenaBarrierView _arenaBarrier;
+        public KharDunCenarioCGridData GridC => _gridC;
+        public CenarioCBossArenaLockdown ArenaLockdown => _arenaLockdown;
 
         private GameObject _nearestInteractable;
         private string _nearestInteractableName = "";
@@ -639,6 +643,16 @@ namespace PlanetDiscover.Presentation
             }
             else _gridC = KharDunCenarioCGridData.Build();
             BuildNavGraph();
+            if (_gridC != null)
+            {
+                _arenaBarrier = CenarioCBossArenaBarrierView.Ensure(transform, _nav);
+                bool inside = false;
+                if (HeroTransform != null && KharDunCenarioCGridData.TryWorldToCell(HeroTransform.position.x, HeroTransform.position.z, out int hx, out int hy))
+                    inside = _gridC.IsBossFightCell(hx, hy);
+                bool defeated = IsColossoAlreadyDefeated;
+                _arenaLockdown.Reconcile(inside, defeated);
+                _arenaBarrier.SetSolid(_arenaLockdown.BarrierActive, instant: true);
+            }
 
             // Morro da Meditação de Valerius Korr (antes do herói: o chão da escada/platô precisa existir no spawn/snap)
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
@@ -810,6 +824,8 @@ namespace PlanetDiscover.Presentation
         {
             if (_nav == null) return;
             WalkGridPropOccupancy.Refresh(_nav, _heroActor, _partnerActor);
+            if (_arenaBarrier != null && _arenaLockdown != null && _arenaLockdown.BarrierActive)
+                _arenaBarrier.SetSolid(true, instant: true);
         }
 
         private void BuildNavGraph()
@@ -1297,6 +1313,10 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < cpSockets.Count; i++)
             {
                 Transform cpSock = cpSockets[i];
+                if (_gridC != null
+                    && KharDunCenarioCGridData.TryWorldToCell(cpSock.position.x, cpSock.position.z, out int cgx, out int cgy)
+                    && _gridC.IsBossFightCell(cgx, cgy))
+                    continue; // nunca instala checkpoint dentro da câmara do Colosso
                 if (CheckpointMonolithVisual.FindOn(cpSock) == null && cpPrefab != null)
                 {
                     var inst = Instantiate(cpPrefab, cpSock, false);
@@ -3078,6 +3098,54 @@ namespace PlanetDiscover.Presentation
             ShowToast(res.Message);
         }
 
+        /// <summary>Herói cruzou o chão da câmara: fecha a barreira (se o Boss ainda está vivo) e garante o auto-save da entrada.</summary>
+        public void NotifyBossArenaSealed()
+        {
+            NotifyBossEngaged();
+            if (_arenaLockdown == null) return;
+            bool wasSealed = _arenaLockdown.BarrierActive;
+            _arenaLockdown.OnPlayerEnteredArena(IsColossoAlreadyDefeated);
+            if (_arenaBarrier == null) _arenaBarrier = CenarioCBossArenaBarrierView.Ensure(transform, _nav);
+            _arenaBarrier.SetSolid(_arenaLockdown.BarrierActive);
+            if (_arenaLockdown.BarrierActive && !wasSealed)
+            {
+                RelocateCompanionsIntoBossArena();
+                HD2DCameraRig.TriggerGlobalMicroShake(0.34f, 0.45f); // cue de entrada: o portão se fecha
+            }
+        }
+
+        /// <summary>
+        /// GANCHO DE MERGE (fix/companion-follow 66e30962): é o ponto único chamado quando a barreira da luta FECHA.
+        /// Hoje só aplica <see cref="KeepPartnerInsideBossArena"/>. Ao mergear fix/companion-follow, adicione a linha
+        /// <c>NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);</c> ANTES da chamada abaixo (o serviço de escolta
+        /// posiciona pet+parceiro atrás do herói; a chamada seguinte garante que o parceiro ficou em chão da câmara e não preso do lado de fora).
+        /// </summary>
+        private void RelocateCompanionsIntoBossArena()
+        {
+            // [merge fix/companion-follow] NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
+            KeepPartnerInsideBossArena();
+        }
+
+        /// <summary>Parceiro que ficou do lado de fora quando a barreira fechou aparece ao lado do herói, dentro da câmara.</summary>
+        private void KeepPartnerInsideBossArena()
+        {
+            if (_partnerActor == null || _heroActor == null || _gridC == null) return;
+            Vector3 pp = _partnerActor.position;
+            if (KharDunCenarioCGridData.TryWorldToCell(pp.x, pp.z, out int px, out int py) && _gridC.IsBossFightCell(px, py)) return;
+            Vector3 h = _heroActor.position;
+            for (int ring = 0; ring < 3; ring++)
+            for (int a = 0; a < 8; a++)
+            {
+                float ang = a * 45f * Mathf.Deg2Rad, rad = 1.6f + 0.8f * ring;
+                var q = new Vector3(h.x + Mathf.Cos(ang) * rad, _currentHeroGroundY, h.z + Mathf.Sin(ang) * rad);
+                if (!KharDunCenarioCGridData.TryWorldToCell(q.x, q.z, out int gx, out int gy) || !_gridC.IsBossFightCell(gx, gy)) continue;
+                if (!IsWorldPointStandable(q, out float gridY)) continue;
+                float y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(q, gridY, _partnerActor, _heroActor);
+                _partnerActor.position = new Vector3(q.x, y + _partnerFootOffsetY, q.z);
+                return;
+            }
+        }
+
         public void NotifyEnemySocketCleared(string socketName)
         {
             var light = GameObject.Find($"Light_{socketName}");
@@ -3258,6 +3326,9 @@ namespace PlanetDiscover.Presentation
         {
             if (Session != null && !string.IsNullOrEmpty(Session.LastCheckpointSocketName))
                 _lastSafeSocketName = Session.LastCheckpointSocketName;
+            _bossEntryTriggered = false;
+            _arenaLockdown?.OnPlayerDeathOrRewind();
+            _arenaBarrier?.SetSolid(false, instant: true);
             SyncSceneVisualsWithProgress();
             RespawnHeroAtLastSafePoint(releaseInputLock: false);
             HeroInputLockSeconds = Mathf.Max(HeroInputLockSeconds,
@@ -3848,6 +3919,8 @@ namespace PlanetDiscover.Presentation
         public void OnCenarioCColossoDefeated()
         {
             if (Session == null) Session = new GameSession();
+            _arenaLockdown?.OnBossDefeated();
+            _arenaBarrier?.SetSolid(false);
             Session.CompleteCenarioCBossAndPlayTremorVideo();
 
             if (CutsceneVideoOverlay == null)
@@ -4426,6 +4499,8 @@ namespace PlanetDiscover.Presentation
 
         private void ShowToast(string msg)
         {
+            if (CombatHitAnnouncement.ShouldSuppressToast(msg))
+                return;
             if (_toastText != null)
             {
                 _toastText.text = msg;

@@ -123,7 +123,6 @@ namespace PlanetDiscover.Presentation
                 }
                 DesktopInputRouter.TriggerRumble(0.55f, 0.75f, 0.3f);
                 HD2DCameraRig.TriggerGlobalMicroShake(0.22f, 0.35f);
-                if (!string.IsNullOrEmpty(outcome.Summary)) _scene.Toast(outcome.Summary);
                 return true;
             }
             if (targetedPartner && outcome.DamageDealt > 0)
@@ -131,7 +130,6 @@ namespace PlanetDiscover.Presentation
                 bool landed = !BossStrikeMissedByBlind(outcome.IsMassiveSpecialHit);
                 if (outcome.Move == CrabBossMoveKind.Charge) _boss.Boss.RaiseChargeImpact(landed);
                 if (landed) ApplyDamageToParty(PartnerUnit, true, outcome.DamageDealt, from);
-                if (!string.IsNullOrEmpty(outcome.Summary)) _scene.Toast(outcome.Summary.Replace("herói", PartnerUnit.Name));
                 return true;
             }
             return false;

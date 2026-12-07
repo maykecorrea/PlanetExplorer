@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_EnvF1_Glow_Mat_LS_Crystal_389_Sombra2_T2_389
+  m_Shader: {fileID: 4800000, guid: 78bb5ee7b6ee1299d9c1334b876760fa, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 1
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _EmissionStrength: 0.8
+    - _Facet: 0.85
+    - _FacetVariation: 0.6
+    - _HeightRange: 1.4
+    - _PulseAmount: 0.22
+    - _PulseSpeed: 1.1
+    - _RimPower: 3
+    - _RimStrength: 1
+    - _Smoothness: 0.92
+    - _TipBoost: 1.4
+    m_Colors:
+    - _BaseColor: {r: 0.049999997, g: 0.11299998, b: 0.13, a: 1}
+    - _CoreColor: {r: 0.616, g: 1.2655998, b: 1.4, a: 1.4}
+    - _DeepColor: {r: 0.012499999, g: 0.029999996, b: 0.052, a: 1}
+    - _RimColor: {r: 0.984, g: 1.4943999, b: 1.6, a: 1.6}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

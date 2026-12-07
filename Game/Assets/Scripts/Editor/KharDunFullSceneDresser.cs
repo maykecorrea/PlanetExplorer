@@ -24,7 +24,7 @@ namespace PlanetDiscover.EditorTools
     /// - Otimização Desktop 60 FPS: Static batching + Occluder/Occludee + GPU Instancing (enableInstancing = true) + LODGroup + sombras em tempo real na luz direcional.
     /// - Captura automática dos prints de cima e câmeras táticas 3/4 (38°) de todos os cenários!
     /// </summary>
-    public static class KharDunFullSceneDresser
+    public static partial class KharDunFullSceneDresser
     {
         public const string ModelsRoot = "Assets/Resources/Models/KharDun";
         public const string TexturesRoot = "Assets/Resources/Textures/KharDun";
@@ -938,8 +938,8 @@ namespace PlanetDiscover.EditorTools
                         lib.SpawnProp("cristal_destino_02", rootBoss.transform, pos + Vector3.up * 2.4f, 0f, 2.3f, false, true, new Color(0.28f, 1.0f, 0.88f) * 1.65f);
                         lib.SpawnProp("prop_crystal_cluster", rootBoss.transform, WorldPosCAtWorldXZ(grid, pos.x + 2.4f, pos.z + 2.6f), 35f, 1.8f, true, true, new Color(1.0f, 0.42f, 0.12f) * 1.25f);
                         CreateCrystalPointLight(rootBoss.transform, "Light_MagmaRift_Glow", pos + new Vector3(1.8f, 3.6f, 0f), new Color(1.0f, 0.36f, 0.10f), 36f, 24.0f);
-                        CreateCrystalPointLight(rootBoss.transform, "Light_MagmaRift_North", WorldPosC(grid, 3, 29) + Vector3.up * 2.6f, new Color(1.0f, 0.34f, 0.08f), 26f, 18.0f);
-                        CreateCrystalPointLight(rootBoss.transform, "Light_MagmaRift_South", WorldPosC(grid, 3, 35) + Vector3.up * 2.6f, new Color(1.0f, 0.34f, 0.08f), 26f, 18.0f);
+                        CreateCrystalPointLight(rootBoss.transform, "Light_MagmaRift_North", WorldPosC(grid, 2, 30) + Vector3.up * 2.6f, new Color(1.0f, 0.34f, 0.08f), 26f, 18.0f);
+                        CreateCrystalPointLight(rootBoss.transform, "Light_MagmaRift_South", WorldPosC(grid, 2, 36) + Vector3.up * 2.6f, new Color(1.0f, 0.34f, 0.08f), 26f, 18.0f);
                         break;
 
                     case KharDunCenarioCSocketCategory.CollapsingGalleryTrigger:
@@ -970,6 +970,8 @@ namespace PlanetDiscover.EditorTools
                 lib.SpawnProp("prop_crystal_cluster", rootActors.transform, cPos, i * 55f, 1.85f, true, true, c * 1.20f);
             }
 
+            BuildBossArenaLights(rootBoss.transform, grid);   // câmara ampliada: luzes de luta + pilares do portão (mesmo que o bake incremental)
+            BuildBossGatePylons(lib, rootBoss.transform, grid);
             ApplyPhase1EnvironmentSafe(KharDunPhase1EnvironmentPass.Cenario.C);
             SaveSceneSafe(scene, KharDunCenarioCBuilder.ScenePath);
 
