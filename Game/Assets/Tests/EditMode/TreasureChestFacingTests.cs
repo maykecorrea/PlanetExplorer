@@ -94,7 +94,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void FrontDirection_IdentityYawPointsAlongPlusZ()
         {
-            Vector3 f = TreasureChestApproachFacing.FrontDirection(0f);
+            Vector3 f = PlanetDiscover.Presentation.TreasureChestFacingTransforms.FrontDirection(0f);
             Assert.That(f.x, Is.EqualTo(0f).Within(1e-5f));
             Assert.That(f.y, Is.EqualTo(0f).Within(1e-5f));
             Assert.That(f.z, Is.EqualTo(1f).Within(1e-5f));
@@ -118,7 +118,7 @@ namespace PlanetDiscover.Tests.EditMode
         private static void AssertApproachIsWalkable(
             List<string> failures, bool[,] walkable, int w, int h, int gx, int gy, float yaw, string name)
         {
-            Vector3 front = TreasureChestApproachFacing.FrontDirection(yaw);
+            Vector3 front = PlanetDiscover.Presentation.TreasureChestFacingTransforms.FrontDirection(yaw);
             int fx = gx + (int)Math.Round(front.x);
             // Grid Y cresce para o sul; world +Z (norte) é -gridY.
             int fy = gy - (int)Math.Round(front.z);

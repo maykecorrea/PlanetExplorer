@@ -1072,7 +1072,7 @@ namespace PlanetDiscover.Presentation
                     if (TryComputeChestApproachYaw(child.position, out float chestYaw))
                     {
                         var sceneClosed = TreasureChestModelFit.FindSceneClosedChestNear(child.position);
-                        TreasureChestApproachFacing.Orient(child, sceneClosed, chestYaw);
+                        TreasureChestFacingTransforms.Orient(child, sceneClosed, chestYaw);
                     }
                     TreasureChestWorldController.TryAttachOpenModel(inter);
                     bool alreadyOpened =
