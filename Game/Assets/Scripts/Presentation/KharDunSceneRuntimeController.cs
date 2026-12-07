@@ -1788,6 +1788,7 @@ namespace PlanetDiscover.Presentation
         {
             // Cena saindo com modal aberto não pode deixar o portão estático fechado para a próxima cena.
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            UIInputBlocker.SetSoftMenuOpen(SoftMenuGateOwner, false);
         }
 
         private void Update()
@@ -1821,21 +1822,23 @@ namespace PlanetDiscover.Presentation
                     _tutorial.Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
             }
 
-            // + diálogo/modal/painel da party; a confirmação "Pular tutorial?" também é modal.
-            bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking || tutorialOwnsInput;
-            // Portão central: com modal aberto nada de jogo passa; ao fechar, o clique/tecla que fechou é engolido.
-            UIInputBlocker.SetModalOpen(ModalGateOwner, modalBlocking);
+            // Menus NÃO pausam o mundo (t536u): loja, inventário, ficha, mapa, bestiário, baú, saves e configurações
+            // só travam o input do herói; monstros, combate, status e spawns seguem. Só cutscene/vídeo, loading,
+            // tutorial bloqueante e eventos roteirizados congelam (MenuWorldRules / Game/Docs/NO_PAUSE_MENUS.md).
+            var menuWorld = UpdateMenuWorldGate(tutorialOwnsInput);
 
-            if (modalBlocking)
+            if (!MenuWorldRules.ShouldTickWorld(menuWorld))
             {
                 _worldCombat?.ForceExitTacticalPause();
                 if (_heroAnim != null)
                     HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, _currentHeroGroundY, Time.unscaledDeltaTime, false, HeroMoveSpeed);
                 return;
             }
+            // Menu aberto + Pausa Tática [Z] explícita: a pausa termina (o mundo volta a andar com o menu aberto).
+            if (menuWorld.AnyMenuOpen) _worldCombat?.ForceExitTacticalPause();
 
             // Pausa Tática [Z] do combate do mapa (feat/boss-genese): tempo parado, só mira/fila; nada anda.
-            if (!cutsceneOrSlowMo && _worldCombat != null && _worldCombat.TickTacticalPauseFrame()) return;
+            if (!menuWorld.AnyMenuOpen && !cutsceneOrSlowMo && _worldCombat != null && _worldCombat.TickTacticalPauseFrame()) return;
 
             // Não anula o hit-stop do HD2DCameraRig (ele mesmo devolve a escala ao terminar).
             if (Time.timeScale < 0.99f && !HD2DCameraRig.IsGlobalHitStopActive)
@@ -1849,15 +1852,15 @@ namespace PlanetDiscover.Presentation
             }
             bool chestClicked = HandleMouseChestClick();
             _worldCombat?.HandlePointer(chestClicked);
-            UpdateHeroAndCamera(dt);
+            UpdateHeroAndCamera(dt, menuWorld.AnyMenuOpen);
             TickCameraSpiritVfx(Time.unscaledDeltaTime);
             TickHiddenCaveDoorAnimation(dt);
             TickCenarioCCavernCollapseSequence(dt);
             TickReturnJourneyProximity();
             UpdatePetCompanion(dt);
             ScanNearestInteractable();
-            if (TickValeriusIntroTrigger()) return;
-            _worldCombat?.Tick(dt);
+            if (!menuWorld.AnyMenuOpen && TickValeriusIntroTrigger()) return; // cutscene não começa com menu aberto
+            _worldCombat?.Tick(dt); // IA, combate, spawns e status seguem com menu aberto
             UpdateSceneBgm(Time.unscaledDeltaTime);
 
             bool hadInteractable = !string.IsNullOrEmpty(_nearestInteractableName);
@@ -1945,21 +1948,23 @@ namespace PlanetDiscover.Presentation
             return moved;
         }
 
-        private void UpdateHeroAndCamera(float dt)
+        /// <param name="menuOpen">Menu aberto (o mundo roda): WASD/zoom/giro de câmera por teclado são ignorados;
+        /// o caminho de clique/auto-approach em curso continua (auto-ataque segue o alvo).</param>
+        private void UpdateHeroAndCamera(float dt, bool menuOpen = false)
         {
             // Rotação 90° em 90° (Q/E ou LB/RB) + Analógico Direito + Zoom (Scroll ou RightStick Y)
-            if (DesktopInputRouter.WasCameraRotateLeftPressed()) _targetYawDegrees -= 90f;
-            if (DesktopInputRouter.WasCameraRotateRightPressed()) _targetYawDegrees += 90f;
-            Vector2 rStick = DesktopInputRouter.GetRightStickVector();
+            if (!menuOpen && DesktopInputRouter.WasCameraRotateLeftPressed()) _targetYawDegrees -= 90f;
+            if (!menuOpen && DesktopInputRouter.WasCameraRotateRightPressed()) _targetYawDegrees += 90f;
+            Vector2 rStick = menuOpen ? Vector2.zero : DesktopInputRouter.GetRightStickVector();
             if (Mathf.Abs(rStick.x) > 0.05f) _targetYawDegrees += rStick.x * 110f * dt;
             _currentYawDegrees = Mathf.LerpAngle(_currentYawDegrees, _targetYawDegrees, Mathf.Clamp01(dt * 10f));
 
-            float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+            float zoomDelta = menuOpen ? 0f : DesktopInputRouter.GetCameraZoomDelta(dt); // scroll é da lista do menu
             if (Mathf.Abs(zoomDelta) > 0.001f)
                 CameraDistance = Mathf.Clamp(CameraDistance - zoomDelta * 14f, MinCameraDistance, MaxCameraDistance);
 
-            Vector2 move = DesktopInputRouter.GetMoveVector();
-            bool isSprinting = DesktopInputRouter.IsSprintHeld();
+            Vector2 move = menuOpen ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool isSprinting = !menuOpen && DesktopInputRouter.IsSprintHeld();
             // Shift/RT apertado em combate foi esquiva: segurar não vira corrida; só corre de novo soltando e apertando
             if (_sprintNeedsRelease)
             {
