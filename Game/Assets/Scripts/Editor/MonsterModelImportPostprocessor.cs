@@ -19,6 +19,7 @@ namespace PlanetDiscover.Editor
 
         private void OnPreprocessModel()
         {
+            if (VaelMoraBossModelImport.PreprocessModel(assetPath, assetImporter)) return; // Guardiões da Fase 3 (modelos reais)
             string norm = assetPath.Replace("\\", "/");
             if (!norm.StartsWith(MonsterModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
 
@@ -41,6 +42,7 @@ namespace PlanetDiscover.Editor
 
         private void OnPreprocessAnimation()
         {
+            if (VaelMoraBossModelImport.PreprocessAnimation(assetPath, assetImporter)) return; // Guardiões da Fase 3 (modelos reais)
             string norm = assetPath.Replace("\\", "/");
             if (!norm.StartsWith(MonsterModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
 
@@ -63,6 +65,7 @@ namespace PlanetDiscover.Editor
 
         private void OnPreprocessTexture()
         {
+            if (VaelMoraBossModelImport.PreprocessTexture(assetPath, assetImporter)) return; // Guardiões da Fase 3 (modelos reais)
             string norm = assetPath.Replace("\\", "/");
             if (!norm.StartsWith(MonsterTexturesFolder, StringComparison.OrdinalIgnoreCase)) return;
 

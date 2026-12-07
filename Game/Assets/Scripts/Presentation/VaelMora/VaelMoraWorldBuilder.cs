@@ -429,7 +429,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             Prim(PrimitiveType.Cylinder, "Arena_Circle", root, G(a.X, a.Z, 0.05f), new Vector3(36f, 0.05f, 36f), Lit("clearing_moss", new Color(0.28f, 0.45f, 0.26f)), false);
             var tree = SlotOrPrim(w, "boss_gigante_arvore", root, G(a.X, a.Z), 28f, PrimitiveType.Capsule, new Vector3(6f, 14f, 6f), Lit("bark_big", new Color(0.32f, 0.26f, 0.2f)), 90f);
             w.GiantTree = tree.transform;
-            if (tree.name.StartsWith("PROC_")) { tree.GetComponent<Renderer>().enabled = false; w.GiantTree = BuildTreantPlaceholder(root, G(a.X, a.Z)).transform; } // capsula fica só como colisor
+            if (tree.name.StartsWith("PROC_"))
+            {
+                tree.GetComponent<Renderer>().enabled = false; // capsula fica só como colisor
+                // modelo real (monstro33d): suporte com frente −Z (o runtime gira o suporte para o herói); o FBX olha para +Z
+                var holder = new GameObject("Boss_ArvoreAncestral").transform; holder.SetParent(root, false); holder.position = G(a.X, a.Z);
+                var model = VaelMoraBossModel.Spawn(VaelMoraBossModels.Tree, holder, Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
+                if (model != null) { w.GiantTree = holder; w.PlaceholderLog.Add("boss_gigante_arvore: modelo real boss_arvore_ancestral (28 m, LOD0/1/2)"); }
+                else { Object.DestroyImmediate(holder.gameObject); w.GiantTree = BuildTreantPlaceholder(root, G(a.X, a.Z)).transform; }
+            }
             Interact(Anchor(root, "Tree_Talk", G(a.X + 9f, a.Z, 1f)), "tree_talk", VmInteractKind.TreeTalk, 7f);
             for (int i = 0; i < VaelMoraLayout.GiantTreeAcidPockets.Length; i++)
             {

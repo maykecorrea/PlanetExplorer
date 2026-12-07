@@ -69,6 +69,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_bossVideo != null) _bossVideo.Step(dt);
             if (!BossVideoBlocking) TickTreeBoss(dt, DebugHeroFeet);
             if (_treeVfx != null) _treeVfx.Step(dt);
+            DebugStepBossModels(dt);
         }
         public void DebugForceTreeSkill(TreeSkill s)
         {
@@ -96,6 +97,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var away = Flat(World.GiantTree.position - feet); // placeholder olha para o herói (frente do treant = −Z local)
                 if (away.sqrMagnitude > 1f) World.GiantTree.rotation = Quaternion.LookRotation(away.normalized, Vector3.up);
             }
+            TreeModelBegin();
         }
 
         private void EndTreeFight()
@@ -139,6 +141,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 TreeFight.DamageSoldier(s, HeroHitOn(VaelMoraCombatRules.TreeLevel, VaelMoraCombatRules.TreeDef / 2), _treeEv);
                 hit = true;
             }
+            if (hit) TreeModel?.PlayHit();
             return hit;
         }
 
@@ -148,6 +151,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var v = _treeVfx; var p = TreeW(e.X, e.Z, 0.08f);
             var em = new Color(0.3f, 1.4f, 0.6f); var gold = new Color(1.4f, 1.1f, 0.4f); var glass = new Color(1.1f, 1.3f, 1.25f); var acid = new Color(0.55f, 1.4f, 0.2f);
+            TreeModelEvent(e); TreeSoldierModelEvent(e);
             switch (e.Kind)
             {
                 case TreeEventKind.SkillStart:
@@ -274,7 +278,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             LateUpdateTreeWaves();
             foreach (var s in TreeFight.Soldiers)
             {
-                if (!_treeSoldierGo.TryGetValue(s.Id, out var go) || go == null)
+                if ((!_treeSoldierGo.TryGetValue(s.Id, out var go) || go == null) && (go = CreateTreeSoldierModel(s)) != null) _treeSoldierGo[s.Id] = go;
+                if (go != null && go.GetComponentInChildren<VaelMoraBossModel>(true) != null)
+                {   // modelo real: pés no chão, frente +Z para o herói
+                    var feetPos = TreeW(s.X, s.Z, 0f);
+                    if (!TreeSoldierModelTick(s, go, feetPos, Time.deltaTime > 0f ? Time.deltaTime : 1f / 30f)) continue;
+                    go.transform.position = feetPos;
+                    var toHero = Flat(_hero.position - feetPos);
+                    if (toHero.sqrMagnitude > 0.01f) go.transform.rotation = Quaternion.LookRotation(toHero);
+                    continue;
+                }
+                if (go == null)
                 {
                     // placeholder: soldado de madeira-vidro (modelo do Mayke pendente)
                     go = VaelMoraVisuals.Prim(PrimitiveType.Capsule, (s.Archer ? "PH_SoldadoArqueiro_" : "PH_SoldadoLanceiro_") + s.Id, World.SurfaceRoot, Vector3.zero, new Vector3(0.9f, 1.1f, 0.9f) * s.Scale,
