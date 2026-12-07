@@ -74,6 +74,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         private GameLanguage Lang => GameSettingsManager.CurrentLanguage;
         private string HeroName => "Portador";
 
+        /// <summary>Mapa da fase 3 com a arte do Mayke (streaming por chunks).</summary>
+        public VaelMoraMapDresser MapDresser { get; private set; }
+
         private void Awake()
         {
             Instance = this;
@@ -107,6 +110,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             InitCombatBridge();
 
             World = VaelMoraWorldBuilder.Build(transform);
+            MapDresser = VaelMoraMapDresser.Attach(World, () => _hero != null ? _hero.position : VaelMoraVisuals.W(VaelMoraLayout.PlayerSpawn, 0f));
             SetupLightingAndAtmosphere();
             SetupCameras();
             _hud = VaelMoraHud.Create(_cam);

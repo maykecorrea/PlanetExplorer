@@ -149,6 +149,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public static void OverrideMaterials(GameObject go, Material m)
         {
+            if (go != null && go.name.StartsWith("ART_", System.StringComparison.Ordinal)) return; // arte final do Mayke mantém os próprios materiais
             if (go == null || m == null) return;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
