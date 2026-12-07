@@ -328,6 +328,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         // ------------------------------------------------------------------ 4 Templo do Pêndulo (Sala dos Dois Tempos)
         public const float TempleIslandRadius = 8f;
+        /// <summary>Altura de cada nível do Altar de Julgamento (topo do nível t = AltarStep·(t+1)); ≤ 0,55 m para a cápsula do herói subir.</summary>
+        public const float AltarStep = 0.45f;
         public const float TemplePitOuterRadius = 20f;
         public const float TemplePitFloorY = -2.5f;
         public static readonly Vector2 TempleBridgeGapZ = new Vector2(408f, 418f);
@@ -464,8 +466,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var root = new GameObject("Zone6_CovilDaSerpente").transform; root.SetParent(w.SurfaceRoot, false);
             var al = VaelMoraLayout.SerpentAltar;
-            for (int t = 0; t < 3; t++) // altar de julgamento em 3 níveis
-                Prim(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, 0.4f + t * 0.8f), new Vector3(18f - t * 5f, 0.4f, 18f - t * 5f), Basalt, true);
+            for (int t = 0; t < 3; t++) // altar de julgamento em 3 níveis — degraus de 0,45 m (o herói sobe até o raio de fala do altar)
+                Prim(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, AltarStep * (t + 1) - 0.4f), new Vector3(18f - t * 5f, 0.4f, 18f - t * 5f), Basalt, true);
             Interact(Anchor(root, "Altar_Talk", G(al.X, al.Z, 2.5f)), "serpent_altar", VmInteractKind.SerpentAltar, 6f);
             for (int i = 0; i < 5; i++) // muralhas gravadas
             {
