@@ -68,6 +68,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // contraste: decais/feixes da Serpente ganham sub-brilho escuro + ganho; mármore da praça escurecido durante a luta
             _treeVfx.UnderlayPrefix = SV; _treeVfx.UnderlayDarkness = SerpentUnderlayDarkness; _treeVfx.UnderlayBoost = SerpentVfxBoost; _treeVfx.UnderlayBillboards = false;
             GradeSerpentPlaza(true);
+            SerpentModelBegin();
             if (World.SerpentRoot != null && SerpentRematch) World.SerpentRoot.localScale = Vector3.one * Mathf.Min(CosmicSerpentFight.RematchScale, 3f); // placeholder: escala limitada para caber no covil
         }
 
@@ -121,7 +122,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void TickCosmicSerpent(float dt, Vector3 feet)
         {
-            if (SerpentFight.Phase != GuardianPhase.Combate) { if (SerpentCombat != null) EndSerpentCombat(); return; }
+            if (SerpentFight.Phase != GuardianPhase.Combate) { if (SerpentCombat != null) EndSerpentCombat(); if (SerpentCamBlend > 0f) SerpentCameraFraming(dt, false); return; }
             if (World.SerpentRoot == null) return;
             if (SerpentCombat == null) BeginSerpentCombat(feet);
             var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
@@ -142,6 +143,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _serpHud.Edges(_serpEdgeT > 0f && _serpEdgeSide < 0, _serpEdgeT > 0f && _serpEdgeSide > 0);
             _serpHud.Set(SerpentCombat.Hp / (float)SerpentCombat.MaxHp, SerpentCombat.WarnHead.HasValue ? (int)SerpentCombat.WarnHead.Value : _serpLit,
                 SerpentRematch ? LocalizationCatalog.T("SERPENTE CÓSMICA — DEZ VEZES MAIOR", "COSMIC SERPENT — TENFOLD", Lang) : LocalizationCatalog.T("SERPENTE CÓSMICA", "COSMIC SERPENT", Lang));
+            SerpentCameraFraming(dt, !SerpentCombat.Defeated);
             if (SerpentCombat.Defeated) ResolveSerpentCombat();
         }
 
@@ -156,6 +158,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (Vector3.Distance(rig.Heads[i].position, feet + Vector3.up) > reach + 4.5f * Mathf.Max(1f, World.SerpentRoot.localScale.x)) continue;
                 SerpentCombat.Damage((SerpentSide)i, raw); hit = true;
             }
+            if (hit) SerpentModel?.Model?.PlayHit();
             if (hit && SerpentCombat.Defeated) ResolveSerpentCombat();
             return hit;
         }
@@ -163,6 +166,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ResolveSerpentCombat()
         {
             for (int i = 0; i < 3; i++) SerpentFight.DamageHead((SerpentHead)i, 1 << 24);
+            SerpentModel?.Model?.PlayDeath();
             EndSerpentCombat();
             if (SerpentFight.IsResolved) OnSerpentResolved();
         }
@@ -185,6 +189,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var v = _treeVfx; float s = SerpentCombat.Scale > 1f ? 1.5f : 1f;
             var green = new Color(0.35f, 1.4f, 0.6f); var white = new Color(1.0f, 1.25f, 1.6f); /* gelo azulado: contraste de matiz com o mármore */ var violet = new Color(0.9f, 0.5f, 1.4f);
             var p = SWg(e.X, e.Z, 0.05f);
+            SerpentModelEvent(e);
             switch (e.Kind)
             {
                 case CosmicSerpentEventKind.HeadWarn:
@@ -328,7 +333,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ---------------------------------------------------------------- debug (captura/testes em editor)
         /// <summary>Anda um passo pela mesma regra do jogo (TryMove: subida máx. 0,75 m) e devolve os pés.</summary>
         public Vector3 DebugWalk(Vector3 delta) { Physics.SyncTransforms(); var f = DebugHeroFeet; if (TryMove(f, delta, out var r)) { _hero.position = r + Vector3.up * _heroFoot; PlaceOnGround(_hero, _heroFoot); } return DebugHeroFeet; }
-        public void DebugTickSerpent(float dt) { TickCosmicSerpent(dt, DebugHeroFeet); if (_treeVfx != null) _treeVfx.Step(dt); var r = World.SerpentRoot != null ? World.SerpentRoot.GetComponent<VaelMoraSerpentRig>() : null; if (r != null) r.Step(dt); }
+        public void DebugTickSerpent(float dt) { TickCosmicSerpent(dt, DebugHeroFeet); if (_treeVfx != null) _treeVfx.Step(dt); var r = World.SerpentRoot != null ? World.SerpentRoot.GetComponent<VaelMoraSerpentRig>() : null; if (r != null) r.Step(dt); DebugStepBossModels(dt); }
         public void DebugForceSerpentSkill(CosmicSerpentSkill s)
         {
             if (SerpentCombat == null || World.SerpentRoot == null) return;

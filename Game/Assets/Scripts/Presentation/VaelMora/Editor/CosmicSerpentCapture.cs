@@ -58,17 +58,34 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 Debug.Log($"[SerpCap] {name} feet={ctrl.DebugHeroFeet} hp={F.Hp}/{F.MaxHp} skill={F.Current} stage={F.SpecialStage} fx={TreeVfx.ActiveCount} :: {TreeVfx.DebugDump()}");
                 UnityEngine.Object.DestroyImmediate(tex); rt.Release();
             }
+            // câmera do jogo (mesma regra do runtime): recua/sobe até herói + cabeças + corpo caberem no quadro
+            var pts = new System.Collections.Generic.List<Vector3>();
+            void ShotGame(string name)
+            {
+                var feet = ctrl.DebugHeroFeet; var sm = ctrl.SerpentModel; pts.Clear(); sm.FramingPoints(pts); pts.Add(feet + Vector3.up * 2f);
+                var to = sm.transform.position - feet; float yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                float s = VaelMoraSceneRuntimeController.SerpentFrameFit(feet, yaw, pts, 16f / 9f);
+                VaelMoraSceneRuntimeController.SerpentCamPose(feet, yaw, s, out var pos, out var rot);
+                cam.transform.SetPositionAndRotation(pos, rot); cam.fieldOfView = VaelMoraSceneRuntimeController.SerpentCamFov;
+                var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
+                cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt;
+                var tex = new Texture2D(1600, 900, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0); tex.Apply();
+                cam.targetTexture = null; RenderTexture.active = null;
+                File.WriteAllBytes(Path.Combine(dir, "cam_" + name + ".png"), tex.EncodeToPNG());
+                Debug.Log($"[SerpCap] cam_{name} fit={s:0.00} pos={pos}");
+                UnityEngine.Object.DestroyImmediate(tex); rt.Release();
+            }
             void Wait() { for (int i = 0; i < 300 && F.Current != CosmicSerpentSkill.Nenhuma; i++) Tick(1f / 30f); }
 
-            Shot("00_visao_geral", 45f, 35f); Shot("00b_topo", -1f, 0f); Tick(0.5f);
-            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.BoteSeco); Tick(0.6f); Shot("01a_bote_finta"); Tick(0.45f); Shot("01b_bote"); Wait();
-            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.MarteloDePedra); Tick(1.35f); Shot("02_martelo_cabeca_baixa"); Wait();
+            Shot("00_visao_geral", 45f, 35f); ShotGame("00_repouso"); Shot("00b_topo", -1f, 0f); Tick(0.5f);
+            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.BoteSeco); Tick(0.6f); Shot("01a_bote_finta"); Tick(0.45f); Shot("01b_bote"); ShotGame("01b_bote"); Wait();
+            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.MarteloDePedra); Tick(1.35f); Shot("02_martelo_cabeca_baixa"); ShotGame("02_martelo_cabeca_baixa"); Wait();
             ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.GotejoCorrosivo); Tick(0.9f); Shot("03_gotejo"); Wait();
-            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.SoproDeOzonio); Tick(1.3f); Shot("04_sopro"); Wait();
-            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.CercoTresLinguas); Tick(0.9f); Shot("05a_cerco_aviso"); Tick(0.45f); Shot("05b_cerco"); Wait();
+            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.SoproDeOzonio); Tick(1.3f); Shot("04_sopro"); ShotGame("04_sopro"); Wait();
+            ctrl.DebugForceSerpentSkill(CosmicSerpentSkill.CercoTresLinguas); Tick(0.9f); Shot("05a_cerco_aviso"); Tick(0.45f); Shot("05b_cerco"); ShotGame("05b_cerco"); Wait();
             F.Damage(SerpentSide.Esquerda, Mathf.CeilToInt(F.MaxHp * 0.36f / CosmicSerpentFight.ScaleArmor));
             for (int i = 0; i < 600 && F.SpecialStage < 2; i++) Tick(1f / 30f);
-            Tick(0.5f); Shot("06a_juizo_inundacao");
+            Tick(0.5f); Shot("06a_juizo_inundacao"); ShotGame("06a_juizo_inundacao");
             for (int i = 0; i < 600 && !F.MidDownIsSpecialWindow; i++) Tick(1f / 30f);
             Tick(0.3f); Shot("06b_juizo_cabeca_caida");
             Debug.Log("[SerpCap] grade=" + ctrl.SerpentGradeActive); Debug.Log("[SerpCap] ok " + dir);

@@ -528,7 +528,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             w.PlaceholderLog.Add("covil_ossos_antigos: procedural");
             var sp = new GameObject("Serpent_Colossus").transform; sp.SetParent(root, false);
             w.SerpentRoot = sp;
-            VaelMoraSerpentRig.Build(sp, w);
+            var serpRig = VaelMoraSerpentRig.Build(sp, w);
+            if (VaelMoraSerpentModel.Attach(serpRig) != null) w.PlaceholderLog.Add("boss_serpente_tres_cabecas: modelo real boss_serpente_cosmica (IK sobre o rig de gameplay)");
         }
 
         // ------------------------------------------------------------------ 7 Abismo (superfície)
