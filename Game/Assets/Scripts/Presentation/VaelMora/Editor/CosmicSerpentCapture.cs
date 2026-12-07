@@ -35,7 +35,13 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             ctrl.DebugTeleport(new Vector3(al.X, 60f, al.Z));
             ctrl.SerpentFight.BeginFight(false);
             ctrl.DebugTickSerpent(0.02f);
-            ctrl.DebugTeleport(ctrl.DebugSerpentLocalToWorld(2f, -5f) + Vector3.up * 30f);
+            // herói entra andando pela praça e sobe os degraus do altar pela mesma regra do jogo (TryMove), sem teleporte para dentro do altar
+            Physics.SyncTransforms();
+            ctrl.DebugTeleport(ctrl.DebugSerpentLocalToWorld(2f, -14f) + Vector3.up * 3f);
+            var walkFrom = ctrl.DebugHeroFeet; var walkDir = ctrl.DebugSerpentLocalToWorld(2f, -5f) - ctrl.DebugSerpentLocalToWorld(2f, -14f); walkDir.y = 0f;
+            for (int i = 0; i < 36; i++) ctrl.DebugWalk(walkDir / 36f);
+            float gy = VaelMoraWorldBuilder.TerrainHeight(VaelMoraLayout.SerpentAltar.X, VaelMoraLayout.SerpentAltar.Z);
+            Debug.Log($"[SerpCap] walk from={walkFrom} to={ctrl.DebugHeroFeet} aboveTerrain={ctrl.DebugHeroFeet.y - gy:0.00} expectedStep={VaelMoraSceneRuntimeController.SerpentAltarTop(5.4f):0.00}");
             var F = ctrl.SerpentCombat;
 
             void Tick(float s) { for (float t = 0f; t < s; t += 1f / 30f) ctrl.DebugTickSerpent(1f / 30f); }
@@ -65,7 +71,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Tick(0.5f); Shot("06a_juizo_inundacao");
             for (int i = 0; i < 600 && !F.MidDownIsSpecialWindow; i++) Tick(1f / 30f);
             Tick(0.3f); Shot("06b_juizo_cabeca_caida");
-            Debug.Log("[SerpCap] graded=" + ctrl.SerpentGradedCount); Debug.Log("[SerpCap] ok " + dir);
+            Debug.Log("[SerpCap] grade=" + ctrl.SerpentGradeActive); Debug.Log("[SerpCap] ok " + dir);
         }
     }
 }

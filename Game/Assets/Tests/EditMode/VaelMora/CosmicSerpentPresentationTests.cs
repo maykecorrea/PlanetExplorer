@@ -56,5 +56,17 @@ namespace PlanetDiscover.Tests.VaelMora
             }
             finally { Object.DestroyImmediate(v.gameObject); }
         }
+    
+        [Test]
+        public void SerpentAltar_StepsClimbable_DecalsSitOnTheStep_CorridorReadable()
+        {   // TryMove: subida máx. 0,75 m e cápsula começando 0,55 m acima dos pés → degrau tem de ser < 0,55
+            Assert.Less(VaelMoraWorldBuilder.AltarStep, 0.55f);
+            var R = VaelMoraWorldBuilder.AltarTierRadius;
+            Assert.AreEqual(0f, VaelMoraSceneRuntimeController.SerpentAltarTop(R[0] + 0.1f));
+            Assert.AreEqual(VaelMoraWorldBuilder.AltarStep, VaelMoraSceneRuntimeController.SerpentAltarTop(R[0] - 0.1f), 1e-4);
+            Assert.AreEqual(3f * VaelMoraWorldBuilder.AltarStep, VaelMoraSceneRuntimeController.SerpentAltarTop(0f), 1e-4);
+            Assert.Greater(VaelMoraSceneRuntimeController.SerpentCorridorShadowGrow, 1.25f);
+            Assert.Greater(VaelMoraSceneRuntimeController.SerpentCorridorEdgeWidth, 1f);
+        }
     }
 }

@@ -34,13 +34,18 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Vector3 SerpAltarW => VaelMoraVisuals.W(VaelMoraLayout.SerpentAltar, _serpFloorY);
         private Vector3 SW(float x, float z, float up = 0f) => SerpAltarW + _serpX * x + _serpZ * z + Vector3.up * up;
         /// <summary>Topo do altar de julgamento (3 cilindros: raios 9 / 6,5 / 4) acima do chão — os decais iam por baixo dele e sumiam.</summary>
-        public static float SerpentAltarTop(float d) => d < 4f ? 2.45f : d < 6.5f ? 1.65f : d < 9f ? 0.85f : 0f;
+        public static float SerpentAltarTop(float d)
+        {
+            var R = VaelMoraWorldBuilder.AltarTierRadius; float s = VaelMoraWorldBuilder.AltarStep;
+            return d < R[2] ? 3f * s : d < R[1] ? 2f * s : d < R[0] ? s : 0f;
+        }
         /// <summary>Ponto de chão para decal: em cima do degrau do altar que estiver ali.</summary>
         private Vector3 SWg(float x, float z, float up) => SW(x, z, SerpentAltarTop(Mathf.Sqrt(x * x + z * z)) + up);
         /// <summary>Feixe de chão nivelado no ponto mais alto (pontas e meio) para não atravessar os degraus do altar.</summary>
         private TreeVfx.Fx GBeam(TreeVfx v, string slot, Vector3 a, Vector3 b, float width, Color tint, float life, float intensity = 1f)
         {
-            var m = SL((a + b) * 0.5f); float y = Mathf.Max(Mathf.Max(a.y, b.y), _serpFloorY + SerpentAltarTop(m.magnitude) + 0.05f);
+            float y = Mathf.Max(a.y, b.y);
+            for (int i = 0; i <= 12; i++) y = Mathf.Max(y, _serpFloorY + SerpentAltarTop(SL(Vector3.Lerp(a, b, i / 12f)).magnitude) + 0.05f); // degrau mais alto sob o feixe
             if (Mathf.Abs(a.y - b.y) < 3f) { a.y = y; b.y = y; }
             return v.SpawnBeam(slot, a, b, width, tint, life, intensity);
         }
@@ -49,7 +54,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void BeginSerpentCombat(Vector3 feet)
         {
-            _serpFloorY = ProbeGround(VaelMoraVisuals.W(VaelMoraLayout.SerpentAltar, feet.y + 30f), out bool f); if (!f) _serpFloorY = feet.y;
+            _serpFloorY = VaelMoraWorldBuilder.TerrainHeight(VaelMoraLayout.SerpentAltar.X, VaelMoraLayout.SerpentAltar.Z); // terreno, não o topo do altar (decais somam o degrau)
             var rig = World.SerpentRoot != null ? World.SerpentRoot.GetComponent<VaelMoraSerpentRig>() : null;
             if (rig != null)
             {
@@ -66,32 +71,45 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (World.SerpentRoot != null && SerpentRematch) World.SerpentRoot.localScale = Vector3.one * Mathf.Min(CosmicSerpentFight.RematchScale, 3f); // placeholder: escala limitada para caber no covil
         }
 
-        public const float SerpentUnderlayDarkness = 0.6f, SerpentVfxBoost = 1.35f, SerpentPlazaGrade = 0.5f;
-        private readonly List<Renderer> _serpGraded = new List<Renderer>();
-        public int SerpentGradedCount => _serpGraded.Count;
+        public const float SerpentCorridorShadowGrow = 1.7f, SerpentCorridorEdgeWidth = 1.4f;
+        public const float SerpentUnderlayDarkness = 0.6f, SerpentVfxBoost = 1.35f, SerpentPlazaGrade = 0.82f;
 
         /// <summary>Escurece o albedo do chão claro da praça (só renderers pequenos atingidos por raios dentro da arena), restaurando ao fim.</summary>
+        private GameObject _serpGrade;
+        /// <summary>Gradação de pedra escura sob a arena (chão cinza do terreno): disco alpha com textura de pedra gerada,
+        /// fila 3030 — antes das sombras (3039) e dos VFX (3040), por cima do terreno.</summary>
         private void GradeSerpentPlaza(bool on)
         {
-            var mpb = new MaterialPropertyBlock();
-            foreach (var r in _serpGraded) if (r != null) r.SetPropertyBlock(null);
-            _serpGraded.Clear();
-            if (!on) return;
-            float R = CosmicSerpentFight.ArenaRadiusStart + 6f; var c0 = SW(0f, 0f);
-            var area = new Bounds(c0, new Vector3(R * 2f, 6f, R * 2f));
-            foreach (var r in World.SurfaceRoot.GetComponentsInChildren<Renderer>())
-            {   // chão claro da praça/covil (malhas sem colisor incluídas); terreno inteiro, Serpente e VFX ficam de fora
-                if (r is ParticleSystemRenderer || !r.enabled || r.sharedMaterial == null || r.bounds.size.magnitude > 400f || r.bounds.size.magnitude < 8f || !area.Intersects(r.bounds)) continue;
-                if (World.SerpentRoot != null && r.transform.IsChildOf(World.SerpentRoot)) continue;
-                if (_treeVfx != null && r.transform.IsChildOf(_treeVfx.transform)) continue;
-                var b = r.bounds; if (b.size.y > Mathf.Max(b.size.x, b.size.z) * 0.6f) continue; // só pisos (chatos), não paredes/colunas
-                var m = r.sharedMaterial; string prop = m.HasProperty("_BaseColor") ? "_BaseColor" : (m.HasProperty("_Color") ? "_Color" : null);
-                if (prop == null) continue;
-                var c = m.GetColor(prop); if (c.r + c.g + c.b < 1.2f) continue; // só superfícies claras
-                mpb.Clear(); mpb.SetColor(prop, new Color(c.r * SerpentPlazaGrade, c.g * SerpentPlazaGrade * 1.02f, c.b * SerpentPlazaGrade * 1.08f, c.a));
-                r.SetPropertyBlock(mpb); _serpGraded.Add(r);
+            if (!on) { if (_serpGrade != null) _serpGrade.SetActive(false); return; }
+            if (_serpGrade == null)
+            {
+                const int N = 256; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "serp_stone_grade", wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[N * N];
+                for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+                {
+                    float u = x / (N - 1f) * 2f - 1f, w = y / (N - 1f) * 2f - 1f, r = Mathf.Sqrt(u * u + w * w);
+                    float n = Mathf.PerlinNoise(x * 0.06f, y * 0.06f) * 0.6f + Mathf.PerlinNoise(x * 0.22f, y * 0.22f) * 0.4f;
+                    float crack = Mathf.Abs(Mathf.PerlinNoise(x * 0.035f + 7f, y * 0.035f + 3f) - 0.5f) < 0.018f ? 0.55f : 1f; // veios
+                    float a = Mathf.Clamp01((1f - r) / 0.22f) * SerpentPlazaGrade;
+                    float v = (0.07f + 0.07f * n) * crack;
+                    px[y * N + x] = new Color(v * 0.95f, v, v * 1.08f, a);
+                }
+                tex.SetPixels32(px); tex.Apply(false, true);
+                var sh = Resources.Load<Shader>(TreeVfx.ShaderResource) ?? Shader.Find("PlanetDiscover/VFX/TreeSprite");
+                var m = new Material(sh) { name = "serp_stone_grade", renderQueue = 3030 };
+                m.SetTexture("_MainTex", tex); m.SetFloat("_Additive", 0f); m.SetColor("_TintColor", Color.white); m.SetFloat("_Intensity", 1f); m.SetFloat("_Peak", 4f); m.SetFloat("_Fade", 1f); m.SetFloat("_UVScale", 1f);
+                _serpGrade = GameObject.CreatePrimitive(PrimitiveType.Quad); _serpGrade.name = "Serpent_StoneGrade";
+                Object.DestroyImmediate(_serpGrade.GetComponent<Collider>());
+                var mr = _serpGrade.GetComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _serpGrade.transform.SetParent(World.SurfaceRoot, true);
             }
+            _serpGrade.SetActive(true);
+            float d = (CosmicSerpentFight.ArenaRadiusStart + 8f) * 2f;
+            _serpGrade.transform.position = SW(0f, 0f, 0.12f);
+            _serpGrade.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            _serpGrade.transform.localScale = new Vector3(d, d, 1f);
         }
+        public bool SerpentGradeActive => _serpGrade != null && _serpGrade.activeSelf;
 
         private void EndSerpentCombat()
         {
@@ -180,7 +198,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         case CosmicSerpentSkill.BoteSeco:
                             rig.SetPose(2, VaelMoraSerpentRig.HeadPose.SlamWindup, feet + Vector3.up * 10f);
-                            GBeam(v, SV + "serp_z1_emerald_danger_corridor", SWg(e.X * 0.2f, CosmicSerpentFight.ArenaRadiusStart, 0.05f), p, CosmicSerpentFight.StrikeHalfWidth * 2f * s, green, CosmicSerpentFight.StrikeAt, 1f);
+                        {   // corredor do Bote Seco: faixa + brilho largo nas duas bordas + sombra escura larga por baixo (lê em qualquer chão)
+                            var ca = SWg(e.X * 0.2f, CosmicSerpentFight.ArenaRadiusStart, 0.05f); float hw = CosmicSerpentFight.StrikeHalfWidth * s;
+                            var cor = GBeam(v, SV + "serp_z1_emerald_danger_corridor", ca, p, hw * 2f, green, CosmicSerpentFight.StrikeAt, 1.3f);
+                            if (cor.Shadow != null) { cor.Shadow.ShadowGrow = SerpentCorridorShadowGrow; cor.Shadow.AlphaMul = 0.85f; }
+                            var side = Vector3.Cross(Vector3.up, (p - ca).normalized) * hw;
+                            foreach (float sg in new[] { -1f, 1f })
+                                GBeam(v, SV + "serp_z5_glowing_serpent_lanes", cor.A + side * sg, cor.B + side * sg, SerpentCorridorEdgeWidth, green, CosmicSerpentFight.StrikeAt, 1.6f);
+                        }
                             break;
                         case CosmicSerpentSkill.MarteloDePedra:
                             rig.SetPose(1, VaelMoraSerpentRig.HeadPose.SlamWindup, SW(0f, 0f, 16f));
@@ -301,6 +326,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ---------------------------------------------------------------- debug (captura/testes em editor)
+        /// <summary>Anda um passo pela mesma regra do jogo (TryMove: subida máx. 0,75 m) e devolve os pés.</summary>
+        public Vector3 DebugWalk(Vector3 delta) { Physics.SyncTransforms(); var f = DebugHeroFeet; if (TryMove(f, delta, out var r)) { _hero.position = r + Vector3.up * _heroFoot; PlaceOnGround(_hero, _heroFoot); } return DebugHeroFeet; }
         public void DebugTickSerpent(float dt) { TickCosmicSerpent(dt, DebugHeroFeet); if (_treeVfx != null) _treeVfx.Step(dt); var r = World.SerpentRoot != null ? World.SerpentRoot.GetComponent<VaelMoraSerpentRig>() : null; if (r != null) r.Step(dt); }
         public void DebugForceSerpentSkill(CosmicSerpentSkill s)
         {

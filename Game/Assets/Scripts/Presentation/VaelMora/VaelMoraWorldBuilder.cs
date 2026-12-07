@@ -41,6 +41,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ------------------------------------------------------------------ terreno
+        /// <summary>Altar de julgamento da Serpente: altura de cada degrau e raios dos 3 níveis (antes 0,8 m — o herói não subia, ficava "dentro").</summary>
+        public const float AltarStep = 0.5f; // < 0,55: o teste de cápsula do TryMove começa 0,55 m acima dos pés
+        public static readonly float[] AltarTierRadius = { 9f, 6.5f, 4f };
+        /// <summary>Altura do terreno procedural (sem altar/props).</summary>
+        public static float TerrainHeight(float x, float z) => GroundHeight(x, z);
+
         private static float GroundHeight(float x, float z)
         {
             var p = new VmVec2(x, z);
@@ -487,8 +493,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var root = new GameObject("Zone6_CovilDaSerpente").transform; root.SetParent(w.SurfaceRoot, false);
             var al = VaelMoraLayout.SerpentAltar;
-            for (int t = 0; t < 3; t++) // altar de julgamento em 3 níveis
-                Prim(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, 0.4f + t * 0.8f), new Vector3(18f - t * 5f, 0.4f, 18f - t * 5f), Basalt, true);
+            for (int t = 0; t < 3; t++) // altar de julgamento em 3 níveis — degraus de AltarStep (< 0,75 m, subida máxima do herói)
+            {
+                var tier = Prim(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, AltarStep * 0.5f + t * AltarStep), new Vector3(AltarTierRadius[t] * 2f, AltarStep * 0.5f, AltarTierRadius[t] * 2f), Basalt, true);
+                // o CapsuleCollider do cilindro achatado vira uma esfera de raio 9 m (bloqueava/“engolia” o herói): colisor da malha real
+                var cc = tier.GetComponent<CapsuleCollider>(); if (cc != null) { Object.DestroyImmediate(cc); tier.AddComponent<MeshCollider>().sharedMesh = tier.GetComponent<MeshFilter>().sharedMesh; }
+            }
             Interact(Anchor(root, "Altar_Talk", G(al.X, al.Z, 2.5f)), "serpent_altar", VmInteractKind.SerpentAltar, 6f);
             for (int i = 0; i < 5; i++) // muralhas gravadas
             {
