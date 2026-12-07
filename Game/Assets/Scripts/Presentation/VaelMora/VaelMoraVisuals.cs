@@ -149,6 +149,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public static void OverrideMaterials(GameObject go, Material m)
         {
+            if (go != null && go.name.StartsWith("ART_", System.StringComparison.Ordinal)) return; // arte final do Mayke mantém os próprios materiais
             if (go == null || m == null) return;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
@@ -168,8 +169,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.transform.localScale = scale;
             if (mat != null) go.GetComponent<Renderer>().sharedMaterial = mat;
             if (!keepCollider) Object.DestroyImmediate(go.GetComponent<Collider>());
+            else if (t == PrimitiveType.Cylinder && IsFlattenedCylinder(scale))
+            {
+                // cilindro achatado: o CapsuleCollider do primitivo vira uma ESFERA de raio = metade do diâmetro (domo invisível
+                // que barra/levanta o herói) → MeshCollider com a malha do cilindro (topo plano andável)
+                Object.DestroyImmediate(go.GetComponent<CapsuleCollider>());
+                go.AddComponent<MeshCollider>().sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
+            }
             return go;
         }
+
+        /// <summary>Cilindro (primitivo: altura 2·sy, raio 0,5·max(sx,sz)) cujo CapsuleCollider degeneraria em esfera.</summary>
+        public static bool IsFlattenedCylinder(Vector3 scale) => Mathf.Abs(scale.y) < 0.5f * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
 
         public static Vector3 W(VmVec2 p, float y = 0f) => new Vector3(p.X, y, p.Z);
     }

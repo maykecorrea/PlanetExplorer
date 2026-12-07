@@ -23,6 +23,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             public Transform T; public Vector3 Home; public int Hp;
             public float Timer, AtkCd, Fuse, SnareCd; public bool Telegraph, Alive = true, Aggro, ShieldBroken, HitThisFrame;
             public int HeavyHits; public TextMesh Label;
+            // fase 3 (modelos do Mayke): rig por script, ronda, investida
+            public VaelMoraMobRig Rig; public Vector3[] Patrol; public int PatrolIdx; public float PatrolWait, DeathT, DashT; public Vector3 DashDir; public bool DashHit;
+            // navegação (fase 3): caminho A* em volta da trilha de raízes/destroços + desvio local
+            public List<VmVec2> Path; public int PathIdx; public float PathTime = -99f; public VmVec2 PathGoal; public int SteerSide = 1;
+            public bool Detouring; public Vector3 MoveDir; public float NavY; public float Body = 0.5f;
+            public float LineT = -99f; public bool LineOk = true, PathReached = true;
+            public System.Func<VmVec2, bool> CoreBlocked, CellBlocked;
         }
 
         public readonly List<SurfaceMob> SurfaceMobs = new List<SurfaceMob>();
@@ -33,11 +40,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (sp.Where == VmMobSpawnKind.Abyss) continue;
                 var def = VaelMoraMobCatalog.Get(sp.Kind);
-                var go = VaelMoraVisuals.InstantiateSlot(def.AssetSlotId, sp.transform, out _);
-                if (go == null) go = ProceduralMob(sp.Kind, sp.transform);
-                else VaelMoraVisuals.FitHeight(go, MobHeight(sp.Kind));
-                go.transform.localPosition = Vector3.zero;
-                var m = new SurfaceMob { Kind = sp.Kind, Def = def, Id = sp.Id, T = sp.transform, Home = sp.transform.position, Hp = MobMaxHp(def) };
+                var go = CreateMobVisual(sp.Kind, sp.transform, out var rig);
+                if (rig == null) go.transform.localPosition = Vector3.zero;
+                if (IsPhase3SurfaceMob(sp.Kind)) { float gy = ProbeGround(sp.transform.position + Vector3.up * 3f, out bool gf); if (gf) sp.transform.position = new Vector3(sp.transform.position.x, gy, sp.transform.position.z); }
+                var m = new SurfaceMob { Kind = sp.Kind, Def = def, Id = sp.Id, T = sp.transform, Home = sp.transform.position, Hp = MobMaxHp(def), Rig = rig, Patrol = sp.Patrol };
                 m.Label = MakeLabel(sp.transform, MobHeight(sp.Kind) + 0.8f);
                 SurfaceMobs.Add(m);
             }
@@ -54,6 +60,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VaelMoraMobKind.SentinelaEliteDeAnu: return 4.2f;
                 case VaelMoraMobKind.SentinelaDeCristal: return 2.8f;
                 case VaelMoraMobKind.SlimeDivisorMeduso: return 3f;
+                case VaelMoraMobKind.SlimeMiniDivisor: return 1.5f;
+                case VaelMoraMobKind.CriaturaDaFossa: return 2.6f;
+                case VaelMoraMobKind.SlimeBruto: return 2.7f;
+                case VaelMoraMobKind.SlimeAtirador: return 1.9f;
+                case VaelMoraMobKind.SlimeRapido: return 1.5f;
+                case VaelMoraMobKind.GuardiaoCristalBosque: return 3f;
                 default: return 1.4f;
             }
         }
@@ -84,6 +96,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 case VaelMoraMobKind.SentinelaEliteDeAnu:
                 case VaelMoraMobKind.SentinelaDeCristal:
+                case VaelMoraMobKind.GuardiaoCristalBosque:
+                case VaelMoraMobKind.CriaturaDaFossa:
+                case VaelMoraMobKind.SlimeBruto:
                     float h = MobHeight(k);
                     VaelMoraVisuals.Prim(PrimitiveType.Capsule, "Body", root.transform, new Vector3(0f, h * 0.5f, 0f), new Vector3(h * 0.35f, h * 0.5f, h * 0.35f), k == VaelMoraMobKind.SentinelaDeCristal ? glass : VaelMoraVisuals.Stone, false);
                     VaelMoraVisuals.Prim(PrimitiveType.Sphere, "Eye", root.transform, new Vector3(0f, h * 0.8f, h * 0.17f), Vector3.one * 0.35f, VaelMoraVisuals.Gold(true), false);
@@ -131,14 +146,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (!m.Alive || !m.T.gameObject.activeInHierarchy) continue;
                 var mp = m.T.position;
                 float d = Vector3.Distance(Flat(mp), Flat(feet));
+                if (m.Rig != null) m.Rig.enabled = d < MobRigCullDistance;
+                if (d > MobRigCullDistance && !m.Aggro) continue;
                 if (!m.Aggro && d < (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? 18f : 13f) && Mathf.Abs(mp.y - feet.y) < 8f) m.Aggro = true;
-                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 40f) { m.Aggro = false; m.Hp = MobMaxHp(m.Def); }
+                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 40f) { m.Aggro = false; m.Hp = MobMaxHp(m.Def); m.Telegraph = false; m.DashT = 0f; }
                 float hurtR = 2.8f;
+                if (!m.Aggro && IsPhase3SurfaceMob(m.Kind)) TickMobIdle(m, mp, dt);
                 if (m.Aggro)
                 {
                     if (d < valBest) { valBest = d; valTarget = m; }
                     var to = Flat(feet - mp);
-                    if (to.sqrMagnitude > 0.01f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(to.normalized), 1f - Mathf.Exp(-6f * dt));
+                    { var face = m.Detouring && m.MoveDir.sqrMagnitude > 0.01f ? m.MoveDir : to; if (face.sqrMagnitude > 0.01f && m.DashT <= 0f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(face.normalized), 1f - Mathf.Exp(-6f * dt)); }
+                    if (IsPhase3SurfaceMob(m.Kind)) TickPhase3Mob(m, d, to, mp, feet, dt);
+                    else
+                    {
                     if (m.Kind == VaelMoraMobKind.BrotoDeVidro)
                     {
                         if (TreeMobRules.TickBrotoFuse(ref m.Fuse, dt, d < 3f, m.HitThisFrame))
@@ -180,6 +201,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             }
                         }
                     }
+                    }
                 }
                 m.HitThisFrame = false;
                 if (m.Label != null)
@@ -188,6 +210,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     m.Label.transform.rotation = cam.rotation;
                 }
             }
+            TickMobShots(dt, feet);
+            TickMobDeaths(dt);
             // party lite: Valerius pressiona o alvo mais próximo; Aurelia cura
             if (valTarget != null && !_pendingChain)
             {
@@ -258,11 +282,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             m.Hp -= dmg;
             if (m.Hp <= 0) KillMob(m);
+            else m.Rig?.PlayHit();
         }
 
         private void KillMob(SurfaceMob m)
         {
-            m.Alive = false; m.T.gameObject.SetActive(false);
+            m.Alive = false; m.Telegraph = false; m.DashT = 0f;
+            if (m.Label != null) m.Label.text = "";
+            if (m.Rig != null && m.T.gameObject.activeInHierarchy) { m.Rig.enabled = true; m.Rig.PlayDeath(); m.DeathT = VaelMoraMobRig.DeathSeconds; }
+            else m.T.gameObject.SetActive(false);
         }
 
         private void AlertSentinels()

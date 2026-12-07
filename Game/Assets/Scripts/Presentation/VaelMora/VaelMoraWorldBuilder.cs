@@ -42,7 +42,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         // ------------------------------------------------------------------ terreno
         /// <summary>Altar de julgamento da Serpente: altura de cada degrau e raios dos 3 níveis (antes 0,8 m — o herói não subia, ficava "dentro").</summary>
-        public const float AltarStep = 0.5f; // < 0,55: o teste de cápsula do TryMove começa 0,55 m acima dos pés
+        public const float AltarStep = 0.45f; // topo do nível t = AltarStep·(t+1); < 0,55: o teste de cápsula do TryMove começa 0,55 m acima dos pés
         public static readonly float[] AltarTierRadius = { 9f, 6.5f, 4f };
         /// <summary>Altura do terreno procedural (sem altar/props).</summary>
         public static float TerrainHeight(float x, float z) => GroundHeight(x, z);
@@ -276,6 +276,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(162f, 238f, 3.4f), "broto_3");
             AddMob(root, VaelMoraMobKind.TroncoEscudo, G(176f, 262f), "tronco_1");
             AddMob(root, VaelMoraMobKind.FlorEsporoTecelaDeRaiz, G(186f, 270f), "flor_1");
+            AddPlacedMobs(root, VaelMoraZone.BosqueDeVidro);
+        }
+
+        /// <summary>Mobs comuns da fase 3 (modelos do Mayke) pela tabela <see cref="VaelMoraMobPlacement.Surface"/>.</summary>
+        private static void AddPlacedMobs(Transform parent, VaelMoraZone zone)
+        {
+            foreach (var p in VaelMoraMobPlacement.Surface)
+            {
+                if (p.Zone != zone) continue;
+                AddMob(parent, p.Kind, G(p.Pos.X, p.Pos.Z), p.Id);
+                var s = parent.Find("MobSpawn_" + p.Id).GetComponent<VaelMoraMobSpawn>();
+                s.Patrol = new Vector3[p.Patrol.Length];
+                for (int i = 0; i < p.Patrol.Length; i++) s.Patrol[i] = G(p.Patrol[i].X, p.Patrol[i].Z);
+            }
         }
 
         private static void AddMob(Transform parent, VaelMoraMobKind k, Vector3 pos, string id, VmMobSpawnKind where = VmMobSpawnKind.Surface)
@@ -312,6 +326,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Interact(t, SerpentTribunal.RuinsInscriptionIds[i], VmInteractKind.Inscription, 2.8f, i);
             }
             AddMob(root, VaelMoraMobKind.SentinelaEliteDeAnu, G(VaelMoraLayout.RuinsEliteSpot.X, VaelMoraLayout.RuinsEliteSpot.Z), "elite_ruinas");
+            AddPlacedMobs(root, VaelMoraZone.RuinasAfundadas);
             // pegadas militares (narrativa ambiental do banter do Valerius)
             for (int i = 0; i < 10; i++)
                 Prim(PrimitiveType.Cube, "BootPrint_" + i, root, G(344f + i * 1.3f, 252f + (i % 2) * 0.5f, 0.03f), new Vector3(0.3f, 0.02f, 0.5f), Lit("print", new Color(0.2f, 0.18f, 0.16f)), false);
@@ -540,6 +555,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // píer de pedra da margem seca até o ponto de mergulho (a lagoa em si é ácido letal)
             Deck(root, "DivePier", new VmCapsule("pier", new VmVec2(332f, 111f), new VmVec2(d.X - 1.5f, d.Z - 1.5f), 2f), 0.25f, 0.7f, Basalt);
             w.PlaceholderLog.Add("abismo_pier_mergulho: procedural");
+            AddPlacedMobs(root, VaelMoraZone.AbismoSubmerso);
             var ring = Prim(PrimitiveType.Cylinder, "DivePoint_Ring", root, new Vector3(d.X, AcidSurfaceY + 0.1f, d.Z), new Vector3(6f, 0.05f, 6f), Fresnel("dive", new Color(0.3f, 1f, 0.6f), 0.5f), false);
             Interact(ring, "abyss_dive", VmInteractKind.DivePoint, 5f);
             var bubble = Prim(PrimitiveType.Sphere, "PressureBubble_Glimpse", root, new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, -6f, VaelMoraLayout.AbyssLagoonCenter.Z), new Vector3(30f, 14f, 30f), Fresnel("bubble", new Color(0.6f, 0.4f, 1f), 0.35f), false);
@@ -553,7 +569,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var root = new GameObject("Center_PortaoDeLuz").transform; root.SetParent(w.SurfaceRoot, false);
             w.GateRoot = root;
             var c = VaelMoraLayout.Center;
-            Prim(PrimitiveType.Cylinder, "Gate_Island_Platform", root, new Vector3(c.X, -0.6f, c.Z), new Vector3(VaelMoraLayout.GateIslandRadius * 2f, 0.9f, VaelMoraLayout.GateIslandRadius * 2f), Stone, true);
+            // cilindro achatado: CapsuleCollider vira esfera de 15 m (domo invisível que barrava o herói vindo das pontes) → MeshCollider
+            FlatCyl(Prim(PrimitiveType.Cylinder, "Gate_Island_Platform", root, new Vector3(c.X, -0.6f, c.Z), new Vector3(VaelMoraLayout.GateIslandRadius * 2f, 0.9f, VaelMoraLayout.GateIslandRadius * 2f), Stone, true));
             var arch = SlotOrPrim(w, "portao_de_luz_arco", root, new Vector3(c.X, 0.3f, c.Z + 4f), 12f, PrimitiveType.Cube, new Vector3(8f, 12f, 1.5f), Stone);
             for (int i = 0; i < 3; i++)
             {
@@ -671,6 +688,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     case AbyssMarkerKind.SlimeAcidoComum: AddMob(mid, VaelMoraMobKind.SlimeAcidoComum, root.TransformPoint(p), m.Id, VmMobSpawnKind.Abyss); break;
                     case AbyssMarkerKind.SlimeEspinhoCristal: AddMob(mid, VaelMoraMobKind.SlimeEspinhoCristal, root.TransformPoint(p + Vector3.up * 1.4f), m.Id, VmMobSpawnKind.Abyss); break;
                     case AbyssMarkerKind.SlimeDivisorMeduso: AddMob(mid, VaelMoraMobKind.SlimeDivisorMeduso, root.TransformPoint(p), m.Id, VmMobSpawnKind.Abyss); break;
+                    case AbyssMarkerKind.CriaturaDaFossa: AddMob(mid, VaelMoraMobKind.CriaturaDaFossa, root.TransformPoint(p), m.Id, VmMobSpawnKind.Abyss); break;
                 }
             }
             // primeiro plano (sem colisão) e fundo profundo (ruínas na névoa)

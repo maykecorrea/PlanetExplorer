@@ -7,6 +7,8 @@ namespace PlanetDiscover.Core.VaelMora
     {
         // Labirinto do Abismo (2.5D)
         SlimeAcidoComum = 0, SlimeEspinhoCristal = 1, SlimeDivisorMeduso = 2, SlimeMiniDivisor = 3,
+        // Fossa Baixa do labirinto: criatura abissal (MONSTRO1 do Mayke)
+        CriaturaDaFossa = 5,
         // Bosque de Vidro / Clareira (árvores)
         BrotoDeVidro = 10, TroncoEscudo = 11, FlorEsporoTecelaDeRaiz = 12,
         // Patrulha do Bosque
@@ -14,7 +16,11 @@ namespace PlanetDiscover.Core.VaelMora
         // Elite opcional das Ruínas
         SentinelaEliteDeAnu = 30,
         // Templo (só no Passado)
-        SentinelaDeCristal = 40
+        SentinelaDeCristal = 40,
+        // Slimes de superfície (modelos do Mayke): Ruínas externas e rota do Abismo
+        SlimeBruto = 50, SlimeAtirador = 51, SlimeRapido = 52,
+        // Guardião de Cristal errante do Bosque de Vidro (monstro43d do Mayke; os soldados da Árvore são do branch da luta)
+        GuardiaoCristalBosque = 60
     }
 
     public sealed class VaelMoraMobDef
@@ -41,6 +47,12 @@ namespace PlanetDiscover.Core.VaelMora
             D(VaelMoraMobKind.DroneOrdemCrepuscular, "Drone da Ordem Crepuscular", "Twilight Order Drone", "Patrulha do Bosque de Vidro por waypoints.", 13, 300, 32, 14, 3.6f, slot: "mob_drone_ordem_crepuscular"),
             D(VaelMoraMobKind.SentinelaEliteDeAnu, "Sentinela Elite de ANU", "ANU Elite Sentinel", "Encontro opcional de elite nas Ruínas Afundadas (marcador de caveira do blueprint).", 18, 2200, 52, 28, 2.8f, elite: true, slot: "mob_sentinela_elite_anu"),
             D(VaelMoraMobKind.SentinelaDeCristal, "Sentinela de Cristal", "Crystal Sentinel", "Patrulha o Salão Octogonal SOMENTE no Passado.", 16, 700, 44, 22, 3.0f, slot: "mob_sentinela_de_cristal"),
+            // ---- fase 3, modelos do Mayke (nível 14–17 = faixa da fase; vida/ataque/defesa pela curva oficial × papel)
+            D(VaelMoraMobKind.CriaturaDaFossa, "Criatura da Fossa", "Trench Creature", "Fera abissal da Fossa Baixa: ronda o bolsão do baú e investe pesado (telegrafada) quando o herói entra no alcance.", 17, 1500, 50, 26, 2.0f, elite: true, slot: "mob_criatura_fossa"),
+            D(VaelMoraMobKind.SlimeBruto, "Slime Bruto", "Brute Slime", "Tanque lento: ergue os braços (0,8 s) e esmaga o chão num raio de 4 m.", 16, 980, 50, 26, 1.8f, slot: "mob_slime_bruto"),
+            D(VaelMoraMobKind.SlimeAtirador, "Slime Atirador", "Gunner Slime", "Mantém 7–13 m, mira (0,7 s) e cospe uma bolha ácida em linha reta; foge se o herói colar.", 15, 320, 42, 10, 2.4f, slot: "mob_slime_atirador"),
+            D(VaelMoraMobKind.SlimeRapido, "Slime Rápido", "Swift Slime", "Corredor: circula, agacha (0,35 s) e dá o bote a 12 m/s; frágil.", 14, 230, 36, 8, 5.2f, slot: "mob_slime_rapido"),
+            D(VaelMoraMobKind.GuardiaoCristalBosque, "Guardião de Cristal", "Crystal Guardian", "Ronda o Bosque de Vidro por waypoints; golpe de garras telegrafado (0,55 s) em arco à frente.", 16, 860, 46, 22, 2.4f, slot: "mob_guardiao_cristal_bosque"),
         };
 
         private static VaelMoraMobDef D(VaelMoraMobKind k, string pt, string en, string beh, int lv, int hp, int atk, int def, float spd, bool elite = false, bool priority = false, string slot = null) =>

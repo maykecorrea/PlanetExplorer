@@ -9,7 +9,7 @@ namespace PlanetDiscover.Core.VaelMora
         CorrenteDescendente = 6, SaidaParaBoss = 7
     }
 
-    public enum AbyssMarkerKind { BauDeReliquia = 0, AncoraDeLuz = 1, ArcoDeAnu = 2, Cristal = 3, SlimeAcidoComum = 4, SlimeEspinhoCristal = 5, SlimeDivisorMeduso = 6 }
+    public enum AbyssMarkerKind { BauDeReliquia = 0, AncoraDeLuz = 1, ArcoDeAnu = 2, Cristal = 3, SlimeAcidoComum = 4, SlimeEspinhoCristal = 5, SlimeDivisorMeduso = 6, CriaturaDaFossa = 7 }
 
     public sealed class AbyssMarker
     {
@@ -30,7 +30,7 @@ namespace PlanetDiscover.Core.VaelMora
     /// Linha 0 = topo. Legenda: # rocha (colisor de caixa liso) · . água · E entrada (poço de mergulho) · T corrente termal (sobe)
     /// · W parede de cristal quebrável · S bolsão secreto (névoa até quebrar a parede) · D corrente descendente (rota secreta, mão única)
     /// · B túnel para a Câmara do Boss · C baú de relíquia · A Âncora de Luz · R arco de ANU (cobertura) · x cristal
-    /// · 1 Slime Ácido Comum · 2 Slime Espinho-Cristal (teto/parede) · 3 Slime Divisor/Meduso (elite).
+    /// · 1 Slime Ácido Comum · 2 Slime Espinho-Cristal (teto/parede) · 3 Slime Divisor/Meduso (elite) · 4 Criatura da Fossa (Fossa Baixa).
     /// </summary>
     public static class VaelMoraAbyssLabyrinth
     {
@@ -54,7 +54,7 @@ namespace PlanetDiscover.Core.VaelMora
             "##..............1.......x..............................#####",
             "##.......x.........x.................................C.#####",
             "############################........########################",
-            "############################.1....1.########################",
+            "############################.1..4.1.########################",
             "############################...C....########################",
             "############################################################",
         };
@@ -133,6 +133,7 @@ namespace PlanetDiscover.Core.VaelMora
                         case '1': k = AbyssMarkerKind.SlimeAcidoComum; id = $"slime1_{slime++}"; break;
                         case '2': k = AbyssMarkerKind.SlimeEspinhoCristal; id = $"slime2_{slime++}"; break;
                         case '3': k = AbyssMarkerKind.SlimeDivisorMeduso; id = $"slime3_{slime++}"; break;
+                        case '4': k = AbyssMarkerKind.CriaturaDaFossa; id = $"fossa_{slime++}"; break;
                         default: continue;
                     }
                     list.Add(new AbyssMarker { Kind = k, Col = c, Row = r, Id = id });
