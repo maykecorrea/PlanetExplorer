@@ -135,6 +135,9 @@ namespace PlanetDiscover.Tests.EditMode
         public void Classify_ProtagonistSkills_FromRegistryText()
         {
             var session = new PlanetDiscover.Backend.GameSession(9001);
+            // Barra livre: aprende as 8 skills do Herdeiro de ANU para elas aparecerem na barra.
+            foreach (var e in PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.ResolveSkillPool(session.PlayerSquad[0], null, out _, out _))
+                session.PlayerSquad[0].SetSkillRank(e.Id, 1);
             var slots = session.GetActiveHeroSkillBarSlots(session.PlayerSquad[0]);
             SkillDeliverySpec Get(string id) { foreach (var s in slots) if (s.SkillId == id) return SkillDeliveryRules.ForSlot(s); return null; }
 

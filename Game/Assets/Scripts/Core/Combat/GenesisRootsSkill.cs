@@ -13,7 +13,7 @@ namespace PlanetDiscover.Core.Combat
     /// Habilidade Ativa da Espada do Destino desbloqueada pelo Cristal da Gênese Viva (recompensa do 1º Boss):
     /// "Raízes da Gênese" — o [Portador] crava a Espada do Destino no solo e solta uma onda de raízes douradas e
     /// esmeralda à frente. Dano moderado + Enraizamento (comum: preso; pesado/chefe: lento).
-    /// Fica num espaço próprio de relíquia (tecla 5 em Khar-Dûn), fora da barra de 8 da classe.
+    /// Fica num espaço próprio de relíquia (tecla [X] em Khar-Dûn, remapeável), fora da barra de 8 da classe.
     /// </summary>
     public static class GenesisRootsSkill
     {
@@ -64,8 +64,14 @@ namespace PlanetDiscover.Core.Combat
             "Awakens the Genesis Roots skill in the Sword of Destiny. " +
             "Near the ship's receiver, the golden sap pulses toward Vael-Mora — as if the roots recognized a glass swamp we have yet to see.";
 
-        public const string UnlockToastPt = "✦ CRISTAL DA GÊNESE VIVA obtido! A Espada do Destino aprendeu RAÍZES DA GÊNESE [5]. As raízes apontam para Vael-Mora…";
-        public const string UnlockToastEn = "✦ LIVING GENESIS CRYSTAL obtained! The Sword of Destiny learned GENESIS ROOTS [5]. The roots point toward Vael-Mora…";
+        public const string UnlockToastPt = "✦ CRISTAL DA GÊNESE VIVA obtido! A Espada do Destino aprendeu RAÍZES DA GÊNESE [{0}]. As raízes apontam para Vael-Mora…";
+        public const string UnlockToastEn = "✦ LIVING GENESIS CRYSTAL obtained! The Sword of Destiny learned GENESIS ROOTS [{0}]. The roots point toward Vael-Mora…";
+        public const string DefaultKeycap = "X";
+        public static string FormatUnlockToast(bool english, string keycap = null)
+        {
+            string cap = string.IsNullOrWhiteSpace(keycap) ? DefaultKeycap : keycap.Trim();
+            return string.Format(english ? UnlockToastEn : UnlockToastPt, cap);
+        }
 
         public static string Name(bool english) => english ? NameEn : NamePt;
         public static string Description(bool english, string bearerName = null)

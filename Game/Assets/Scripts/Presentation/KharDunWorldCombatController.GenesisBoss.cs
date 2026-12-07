@@ -14,7 +14,7 @@ namespace PlanetDiscover.Presentation
     /// feat/boss-genese — o 1º Boss (Devorador de Crosta) com o Cristal da Gênese Viva no combate do mapa:
     /// zonas de acerto (pinças/corpo), Pausa Tática [Z], Raízes Sísmicas (Enraizado + corte por aliado [F]/ataque),
     /// Nódulos Vitais (inimigos estáticos que curam/blindam o Boss; ao morrer deixam a Poça Luminosa), núcleo exposto,
-    /// Quebra de Postura e a recompensa (relíquia + skill Raízes da Gênese [5]). Regras em <see cref="CrabGenesisMechanics"/>.
+    /// Quebra de Postura e a recompensa (relíquia + skill Raízes da Gênese [X]). Regras em <see cref="CrabGenesisMechanics"/>.
     /// Sem leash, sem timeout de aggro; loot/XP do Boss continuam no OnEnemyKilled.
     /// </summary>
     public sealed partial class KharDunWorldCombatController
@@ -441,7 +441,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Chamado pelo Update da cena ANTES do passo de movimento. true = em pausa (a cena para aqui neste frame).
-        /// Em pausa: Time.timeScale = 0; clique escolhe alvo/pinça; [1–4]/[5] enfileiram; [Z]/Esc retomam.
+        /// Em pausa: Time.timeScale = 0; clique escolhe alvo/pinça; [1–8] e a relíquia [X] enfileiram; [Z]/Esc retomam.
         /// </summary>
         public bool TickTacticalPauseFrame()
         {
@@ -459,7 +459,7 @@ namespace PlanetDiscover.Presentation
                 else if (toggle)
                 {
                     if (CanTacticalPause) EnterTacticalPause(teach: false);
-                    else _scene.Toast("Pausa Tática [Z]: só durante um combate.");
+                    else _scene.Toast($"Pausa Tática [{GameInputBindings.KeycapOf(GameInputAction.TacticalPause)}]: só durante um combate.");
                 }
                 if (!_tacticalPaused) return false;
             }
@@ -479,12 +479,12 @@ namespace PlanetDiscover.Presentation
             }
             if (keysOk)
             {
-                if (GameInputBindings.WasPressed(GameInputAction.Skill1)) _pauseQueuedSlot = 0;
-                else if (GameInputBindings.WasPressed(GameInputAction.Skill2)) _pauseQueuedSlot = 1;
-                else if (GameInputBindings.WasPressed(GameInputAction.Skill3)) _pauseQueuedSlot = 2;
-                else if (GameInputBindings.WasPressed(GameInputAction.Skill4)) _pauseQueuedSlot = 3;
-                if (GameInputBindings.WasPressed(GameInputAction.Skill5) && GenesisRootsSkill.IsUnlocked(Hero)) _pauseQueuedRelic = true;
+                int pressed = SkillHotbarInput.TryReadPressedSlot();
+                if (pressed >= 0) _pauseQueuedSlot = pressed;
+                if (GameInputBindings.WasPressed(GameInputAction.GenesisRoots) && GenesisRootsSkill.IsUnlocked(Hero))
+                    _pauseQueuedRelic = true;
             }
+            TryQueueRelicClick();
             UpdateUi(0f);
             UpdateGenesisHud();
             return true;
@@ -498,7 +498,7 @@ namespace PlanetDiscover.Presentation
             _scene.ClearClickMove();
             Time.timeScale = 0f;
             if (teach)
-                _scene.Toast("PAUSA TÁTICA [Z]: o tempo parou. Clique na pinça ESMERALDA para focar o ponto fraco, enfileire [1–4] e aperte [Z] para retomar.");
+                _scene.Toast($"PAUSA TÁTICA [{GameInputBindings.KeycapOf(GameInputAction.TacticalPause)}]: o tempo parou. Clique na pinça ESMERALDA para focar o ponto fraco, enfileire [1–8] ou a relíquia [{GameInputBindings.KeycapOf(GameInputAction.GenesisRoots)}] e aperte [{GameInputBindings.KeycapOf(GameInputAction.TacticalPause)}] para retomar.");
         }
 
         private void ExitTacticalPause(bool runQueue)
@@ -515,7 +515,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Modal abriu/troca de cena: sai da pausa sem disparar a fila.</summary>
         public void ForceExitTacticalPause() { if (_tacticalPaused) ExitTacticalPause(runQueue: false); }
 
-        // ===================== Recompensa + skill Raízes da Gênese [5] =====================
+        // ===================== Recompensa + skill Raízes da Gênese [X] =====================
 
         private void GrantGenesisReward()
         {
@@ -523,7 +523,7 @@ namespace PlanetDiscover.Presentation
             if (hero == null || Session == null) return;
             if (!GenesisRootsSkill.GrantFromBossDefeat(hero, Session.Inventory)) return;
             bool en = Session.ActiveLanguage == GameLanguage.EN;
-            _scene.Toast(en ? GenesisRootsSkill.UnlockToastEn : GenesisRootsSkill.UnlockToastPt);
+            _scene.Toast(GenesisRootsSkill.FormatUnlockToast(en, GameInputBindings.KeycapOf(GameInputAction.GenesisRoots)));
         }
 
         /// <summary>Saves que já derrotaram o Boss antes desta versão: entrega a relíquia/skill sem cerimônia.</summary>
@@ -618,6 +618,17 @@ namespace PlanetDiscover.Presentation
             _genesisVfx.transform.SetParent(transform, true);
         }
 
+        private void TryQueueRelicClick()
+        {
+            if (_relicRoot == null || !_relicRoot.activeSelf || Hero == null || !GenesisRootsSkill.IsUnlocked(Hero)) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            if (!RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_relicRoot.transform, mouse.position.ReadValue(), null))
+                return;
+            if (_tacticalPaused) _pauseQueuedRelic = true;
+            else if (!UIInputBlocker.AreGameplayKeysBlocked) TryCastGenesisRoots();
+        }
+
         // ===================== HUD: postura, faixa da Gênese, botão da relíquia =====================
 
         private void EnsureGenesisHud()
@@ -640,7 +651,11 @@ namespace PlanetDiscover.Presentation
             _relicRoot = MakeRect("RelicSkill", _canvas.transform, new Vector2(64f, 64f), new Color(0.03f, 0.12f, 0.08f, 0.85f));
             var rrt = (RectTransform)_relicRoot.transform;
             rrt.anchorMin = rrt.anchorMax = new Vector2(0.5f, 0f); rrt.pivot = new Vector2(0.5f, 0f);
-            rrt.anchoredPosition = new Vector2(330f, 22f);
+            // Logo à direita da barra de 8 slots (760 px, centro inferior).
+            float relicX = InventorySidebarLayout.SkillBarWidth * 0.5f + 10f + 32f;
+            rrt.anchoredPosition = new Vector2(relicX, InventorySidebarLayout.SkillBarBottom + 16f);
+            var relicHit = _relicRoot.GetComponent<Image>();
+            if (relicHit != null) relicHit.raycastTarget = true;
             var icon = Resources.Load<Texture2D>(GenesisRootsSkill.IconResource);
             if (icon != null)
             {
@@ -680,10 +695,12 @@ namespace PlanetDiscover.Presentation
             _postureRoot.SetActive(bossOn);
 
             string banner = null;
+            string relicCap = GameInputBindings.KeycapOf(GameInputAction.GenesisRoots);
+            string zCap = GameInputBindings.KeycapOf(GameInputAction.TacticalPause);
             if (_tacticalPaused)
-                banner = (en ? "⏸ TACTICAL PAUSE — click a target or the EMERALD claw · [1–5] queue · [Z] resume"
-                             : "⏸ PAUSA TÁTICA — clique num alvo ou na pinça ESMERALDA · [1–5] enfileira · [Z] retoma")
-                         + (_pauseQueuedSlot >= 0 ? $"   ▶ {(en ? "queued" : "na fila")}: [{_pauseQueuedSlot + 1}]" : (_pauseQueuedRelic ? $"   ▶ {(en ? "queued" : "na fila")}: [5]" : ""));
+                banner = (en ? $"⏸ TACTICAL PAUSE — click a target or the EMERALD claw · [1–8] queue · [{relicCap}] relic · [{zCap}] resume"
+                             : $"⏸ PAUSA TÁTICA — clique num alvo ou na pinça ESMERALDA · [1–8] enfileira · [{relicCap}] relíquia · [{zCap}] retoma")
+                         + (_pauseQueuedSlot >= 0 ? $"   ▶ {(en ? "queued" : "na fila")}: [{_pauseQueuedSlot + 1}]" : (_pauseQueuedRelic ? $"   ▶ {(en ? "queued" : "na fila")}: [{relicCap}]" : ""));
             else if (IsHeroRooted)
                 banner = (en ? "ROOTED! " : "ENRAIZADO! ") + $"{Genesis.RootRemaining(HeroUnitId):0.0}s — " + (en ? "your ally can cut you free" : "seu aliado pode cortar as raízes");
             else if (CanCutAllyRootsNow)
@@ -691,7 +708,7 @@ namespace PlanetDiscover.Presentation
             else if (bossOn && Genesis.IsCoreExposed)
                 banner = (en ? "CORE EXPOSED! " : "NÚCLEO EXPOSTO! ") + $"×{CrabGenesisTuning.CoreExposedDamageMultiplier:0.0} — {Genesis.CoreExposedRemaining:0.0}s";
             else if (bossOn && (Genesis.Claws[0].IsWeakPoint || Genesis.Claws[1].IsWeakPoint))
-                banner = en ? "Claw regenerating: focus the EMERALD weak point ([Z] Tactical Pause)" : "Pinça regenerando: foque o ponto fraco ESMERALDA ([Z] Pausa Tática)";
+                banner = en ? $"Claw regenerating: focus the EMERALD weak point ([{zCap}] Tactical Pause)" : $"Pinça regenerando: foque o ponto fraco ESMERALDA ([{zCap}] Pausa Tática)";
             _genesisBanner.gameObject.SetActive(banner != null);
             if (banner != null) _genesisBanner.text = banner;
 
@@ -702,11 +719,18 @@ namespace PlanetDiscover.Presentation
             {
                 float cd = hero.GetSkillCooldown(GenesisRootsSkill.SkillId);
                 _relicCdFill.fillAmount = Mathf.Clamp01(cd / GenesisRootsSkill.CooldownSeconds);
-                _relicLabel.text = cd > 0.05f ? $"{cd:0}" : "[5]";
+                string cap = GameInputBindings.KeycapOf(GameInputAction.GenesisRoots);
+                _relicLabel.text = cd > 0.05f ? $"{cd:0}" : $"[{cap}]";
                 var mouse = UnityEngine.InputSystem.Mouse.current;
                 bool over = mouse != null && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_relicRoot.transform, mouse.position.ReadValue(), null);
                 _relicTooltip.gameObject.SetActive(over);
-                if (over) _relicTooltip.text = $"<b>{GenesisRootsSkill.Name(en)}</b>\n{GenesisRootsSkill.Description(en, hero.Name)}";
+                if (over)
+                    _relicTooltip.text = $"<b>{GenesisRootsSkill.Name(en)}</b>  [{cap}]\n{GenesisRootsSkill.Description(en, hero.Name)}";
+                if (over && mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.AreGameplayKeysBlocked)
+                {
+                    if (_tacticalPaused) _pauseQueuedRelic = true;
+                    else TryCastGenesisRoots();
+                }
             }
         }
     }

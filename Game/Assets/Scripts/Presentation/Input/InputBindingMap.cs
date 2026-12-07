@@ -55,7 +55,9 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Poção de Mana (T).</summary>
         ManaPotion = 41,
         /// <summary>Pausa Tática no combate do mapa (Z): congela a luta para escolher alvo/ponto fraco e enfileirar habilidades (feat/boss-genese).</summary>
-        TacticalPause = 42
+        TacticalPause = 42,
+        /// <summary>Relíquia Raízes da Gênese (X). Fora da barra 1–8; não conflita com Agachar (X só na superfície).</summary>
+        GenesisRoots = 43
     }
 
     [Flags]
@@ -127,11 +129,12 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Skill2, "Habilidade 2", "Combate", Key.Digit2, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "Botão direito do mouse também usa a habilidade 2 no mundo.", "Usa a habilidade do slot 2 da barra da classe. No mundo, o botão direito do mouse também vale."),
             new GameInputActionInfo(GameInputAction.Skill3, "Habilidade 3", "Combate", Key.Digit3, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 3 da barra da classe."),
             new GameInputActionInfo(GameInputAction.Skill4, "Habilidade 4", "Combate", Key.Digit4, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 4 da barra da classe."),
-            new GameInputActionInfo(GameInputAction.Skill5, "Habilidade 5 / Relíquia", "Combate", Key.Digit5, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "No mapa de Khar-Dûn: habilidade de relíquia (Raízes da Gênese, após o 1º chefe).", "Usa a habilidade do slot 5 da barra da classe (arena tática ou mapa estelar). No mapa de Khar-Dûn solta a habilidade de relíquia da Espada do Destino (Raízes da Gênese), liberada ao derrotar o Devorador de Crosta."),
-            new GameInputActionInfo(GameInputAction.TacticalPause, "Pausa Tática", "Combate", Key.Z, GameInputContext.WorldCombat, "Só em combate.", "Congela o combate do mapa: clique num alvo ou no ponto fraco esmeralda (pinça em regeneração) para focar e enfileire habilidades [1–5]. Aperte de novo para retomar."),
-            new GameInputActionInfo(GameInputAction.Skill6, "Habilidade 6", "Combate", Key.Digit6, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 6 da barra da classe na arena tática."),
-            new GameInputActionInfo(GameInputAction.Skill7, "Habilidade 7", "Combate", Key.Digit7, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 7 da barra da classe na arena tática."),
-            new GameInputActionInfo(GameInputAction.Skill8, "Habilidade 8", "Combate", Key.Digit8, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 8 da barra da classe na arena tática."),
+            new GameInputActionInfo(GameInputAction.Skill5, "Habilidade 5", "Combate", Key.Digit5, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 5 da barra da classe."),
+            new GameInputActionInfo(GameInputAction.Skill6, "Habilidade 6", "Combate", Key.Digit6, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 6 da barra da classe."),
+            new GameInputActionInfo(GameInputAction.Skill7, "Habilidade 7", "Combate", Key.Digit7, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 7 da barra da classe."),
+            new GameInputActionInfo(GameInputAction.Skill8, "Habilidade 8", "Combate", Key.Digit8, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 8 da barra da classe."),
+            new GameInputActionInfo(GameInputAction.GenesisRoots, "Raízes da Gênese (relíquia)", "Combate", Key.X, GameInputContext.WorldCombat, "Tecla própria, fora da barra 1–8. X não conflita com Agachar (só na superfície).", "Solta a habilidade de relíquia da Espada do Destino (Raízes da Gênese), liberada ao derrotar o Devorador de Crosta. Padrão: [X]."),
+            new GameInputActionInfo(GameInputAction.TacticalPause, "Pausa Tática", "Combate", Key.Z, GameInputContext.WorldCombat, "Só em combate.", "Congela o combate do mapa: clique num alvo ou no ponto fraco esmeralda (pinça em regeneração) para focar e enfileire habilidades [1–8] ou a relíquia [X]. Aperte de novo para retomar."),
             new GameInputActionInfo(GameInputAction.Potion, "Poção de Vida", "Combate", Key.R, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de vida da mochila ou inventário."),
             new GameInputActionInfo(GameInputAction.ManaPotion, "Poção de Mana", "Combate", Key.T, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de mana da mochila ou inventário."),
             new GameInputActionInfo(GameInputAction.Jump, "Pular", "Superfície", Key.Space, GameInputContext.PlanetSurface, "Mesma tecla padrão do ataque; só vale na exploração de superfície, não em Khar-Dûn.", "Pula na exploração da superfície (fora de Khar-Dûn)."),

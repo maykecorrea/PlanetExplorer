@@ -14,6 +14,8 @@ namespace PlanetDiscover.Core.Combat
         public bool HasSkill;
         public string SkillId = "";
         public string ShortLabel = "";
+        /// <summary>Rótulo curto em inglês (a HUD escolhe pelo idioma; o PT é o <see cref="ShortLabel"/>).</summary>
+        public string ShortLabelEn = "";
         public string DisplayName = "";
         public string Description = "";
         public string OwnerClassId = "";
@@ -36,6 +38,11 @@ namespace PlanetDiscover.Core.Combat
         public bool AppliesKnockback;
         public ElementType Element = ElementType.Physical;
         public StatusEffectType InflictsStatus = StatusEffectType.None;
+        /// <summary>
+        /// True se a habilidade só resolve na arena tática (grid). Na exploração do mapa o uso deve
+        /// avisar com <c>hotbar.tactical_only</c> em vez de falhar em silêncio.
+        /// </summary>
+        public bool IsTacticalOnly;
 
         public bool IsOnCooldown => CooldownRemainingSeconds > 0.05f;
         public string LockReasonPt => RequiresSkillTreeUnlock
@@ -61,6 +68,29 @@ namespace PlanetDiscover.Core.Combat
 
         public static string BearerHonorific(bool isFemale) =>
             isFemale ? "Portadora de ANU" : "Portador de ANU";
+
+        /// <summary>
+        /// Skills that only resolve on the tactical arena grid. Class-bar skills with a world
+        /// delivery path return false. A slot may also set <see cref="ClassSkillBarSlotData.IsTacticalOnly"/>.
+        /// </summary>
+        public static bool IsTacticalOnlySkill(string skillId)
+        {
+            if (string.IsNullOrWhiteSpace(skillId)) return false;
+            return false;
+        }
+
+        public static bool IsTacticalOnly(ClassSkillBarSlotData slot)
+        {
+            if (slot == null || !slot.HasSkill) return false;
+            return slot.IsTacticalOnly || IsTacticalOnlySkill(slot.SkillId);
+        }
+
+        /// <summary>Reason to block a world/exploration cast, or null if the slot may proceed.</summary>
+        public static string WorldUseBlockReason(ClassSkillBarSlotData slot, PlanetDiscover.Core.GameLanguage language)
+        {
+            if (!IsTacticalOnly(slot)) return null;
+            return PlanetDiscover.Core.LocalizationCatalog.Get("hotbar.tactical_only", language);
+        }
 
         public static bool IsProtagonistClassName(string className)
         {
@@ -312,26 +342,20 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Resolve os EXATOS 8 slots da barra de skills conectados EXCLUSIVAMENTE à classe ativa do personagem.
-        /// Nunca mistura skills de outras classes nem duplica golpe básico em slots vazios!
+        /// Todas as skills da classe ativa (o "pool" que o jogador pode ligar aos 8 slots), na ordem do catálogo.
+        /// Inclui o golpe básico livre quando a classe não o traz. Nunca mistura classes.
         /// </summary>
-        public static List<ClassSkillBarSlotData> ResolveSkillBarSlots(
-            CombatUnitState unit,
-            string overrideClassId = null,
-            Func<string, float> cooldownRemainingProvider = null,
-            int? levelOverride = null)
+        public static List<ArcanaSkillEntry> ResolveSkillPool(CombatUnitState unit, string overrideClassId,
+            out string classId, out string className)
         {
             AetherChroniclesCatalog.EnsureInitialized();
+            classId = ResolveEffectiveClassId(unit, overrideClassId);
+            className = "";
 
-            string classId = ResolveEffectiveClassId(unit, overrideClassId);
-            int unitLevel = Math.Max(1, levelOverride ?? (unit != null ? unit.Level : 1));
-            var slots = new List<ClassSkillBarSlotData>(MaxBarSlots);
-
-            // 1. Verifica se é um Arquétipo Lendário (para quando controlar um Herói Lendário)
+            // 1. Arquétipo Lendário (quando controlar um Herói Lendário)
             var leg = AetherChroniclesCatalog.GetLegendary(classId);
             if (leg != null && leg.UniqueSkills != null)
             {
-                // Slot 0 sempre inclui golpe básico livre da classe/lendário se a 1ª skill não for golpe básico livre
                 var entries = new List<ArcanaSkillEntry>();
                 if (leg.UniqueSkills.Count == 0 || !IsBasicFreeSkill(leg.UniqueSkills[0].Id))
                 {
@@ -348,8 +372,9 @@ namespace PlanetDiscover.Core.Combat
                     });
                 }
                 entries.AddRange(leg.UniqueSkills);
-                FillSlotsFromEntries(slots, entries, leg.Id, leg.Name, unit, unitLevel, cooldownRemainingProvider);
-                return slots;
+                classId = leg.Id;
+                className = leg.Name;
+                return entries;
             }
 
             // 2. Classe do Protagonista (`herdeiro_anu`), Classe Especial Secreta (`arconte_eter`) ou uma das 22 Classes Arcanas
@@ -357,7 +382,7 @@ namespace PlanetDiscover.Core.Combat
             if (arc != null && arc.ActiveSkills != null)
             {
                 var entries = new List<ArcanaSkillEntry>();
-                // Se a 1ª habilidade da classe NÃO for golpe básico oficial (mesmo custando 0 MP!), coloca Golpe Básico Livre no Slot 1
+                // Se a 1ª habilidade da classe NÃO for golpe básico oficial (mesmo custando 0 MP!), coloca Golpe Básico Livre
                 // para que TODA skill especial preserve seu Cooldown real e o jogador sempre tenha 1 ataque básico livre!
                 if (!string.Equals(arc.Id, ProtagonistClassId, StringComparison.OrdinalIgnoreCase) &&
                     (arc.ActiveSkills.Count == 0 || !IsBasicFreeSkill(arc.ActiveSkills[0].Id)))
@@ -375,28 +400,104 @@ namespace PlanetDiscover.Core.Combat
                     });
                 }
                 entries.AddRange(arc.ActiveSkills);
-                FillSlotsFromEntries(slots, entries, arc.Id, arc.Name, unit, unitLevel, cooldownRemainingProvider);
+                classId = arc.Id;
+                className = arc.Name;
+                return entries;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Resolve os 8 slots da barra de skills da classe ativa do personagem.
+        /// - Com <paramref name="unit"/>: vale o vínculo livre skill→slot do personagem (<see cref="SkillHotbarBindings"/>):
+        ///   skill aprendida entra no próximo slot livre, o jogador reordena; slot sem skill vem vazio.
+        /// - Sem unit (ou classe de arena diferente da do personagem): ordem do catálogo, só leitura.
+        /// Nunca mistura skills de outras classes nem duplica golpe básico em slots vazios!
+        /// </summary>
+        public static List<ClassSkillBarSlotData> ResolveSkillBarSlots(
+            CombatUnitState unit,
+            string overrideClassId = null,
+            Func<string, float> cooldownRemainingProvider = null,
+            int? levelOverride = null)
+        {
+            int unitLevel = Math.Max(1, levelOverride ?? (unit != null ? unit.Level : 1));
+            var slots = new List<ClassSkillBarSlotData>(MaxBarSlots);
+
+            var pool = ResolveSkillPool(unit, overrideClassId, out string classId, out string className);
+            if (pool == null)
+            {
+                // Fallback seguro (nunca deveria ocorrer)
+                for (int i = 0; i < MaxBarSlots; i++)
+                    slots.Add(new ClassSkillBarSlotData { SlotIndex = i, HasSkill = false });
                 return slots;
             }
 
-            // Fallback seguro (nunca deveria ocorrer)
-            for (int i = 0; i < MaxBarSlots; i++)
-                slots.Add(new ClassSkillBarSlotData { SlotIndex = i, HasSkill = false });
+            var map = new int[MaxBarSlots];
+            for (int i = 0; i < MaxBarSlots; i++) map[i] = -1;
+            bool useBindings = unit != null &&
+                (string.IsNullOrWhiteSpace(overrideClassId) ||
+                 string.Equals(overrideClassId.Trim(), ResolveEffectiveClassId(unit, null), StringComparison.OrdinalIgnoreCase));
+            if (useBindings)
+            {
+                SkillHotbarBindings.Sync(unit, pool);
+                for (int i = 0; i < MaxBarSlots; i++)
+                    map[i] = SkillHotbarBindings.IndexOfSkill(pool, SkillHotbarBindings.GetBoundId(unit, i));
+            }
+            else
+            {
+                for (int i = 0; i < MaxBarSlots && i < pool.Count; i++) map[i] = i;
+            }
+
+            FillSlotsFromEntries(slots, pool, map, classId, className, unit, unitLevel, cooldownRemainingProvider);
             return slots;
+        }
+
+        /// <summary>
+        /// Todas as skills desbloqueadas do personagem (para o modal de troca): cada uma com custo, recarga
+        /// e o slot em que está agora (<c>SlotIndex</c>, -1 = fora da barra).
+        /// </summary>
+        public static List<ClassSkillBarSlotData> ResolveUnlockedSkills(
+            CombatUnitState unit,
+            Func<string, float> cooldownRemainingProvider = null,
+            int? levelOverride = null)
+        {
+            var result = new List<ClassSkillBarSlotData>();
+            if (unit == null) return result;
+            var pool = ResolveSkillPool(unit, null, out string classId, out string className);
+            if (pool == null) return result;
+            SkillHotbarBindings.Sync(unit, pool);
+
+            var map = new int[pool.Count];
+            for (int i = 0; i < pool.Count; i++) map[i] = i;
+            var all = new List<ClassSkillBarSlotData>(pool.Count);
+            FillSlotsFromEntries(all, pool, map, classId, className, unit,
+                Math.Max(1, levelOverride ?? unit.Level), cooldownRemainingProvider, pool.Count);
+            for (int i = 0; i < all.Count; i++)
+            {
+                var d = all[i];
+                if (d == null || !d.HasSkill || !d.IsUnlocked) continue;
+                d.SlotIndex = SkillHotbarBindings.FindSlot(unit, d.SkillId);
+                result.Add(d);
+            }
+            return result;
         }
 
         private static void FillSlotsFromEntries(
             List<ClassSkillBarSlotData> slots,
             List<ArcanaSkillEntry> entries,
+            int[] entryIndexForSlot,
             string classId,
             string className,
             CombatUnitState unit,
             int unitLevel,
-            Func<string, float> cooldownRemainingProvider)
+            Func<string, float> cooldownRemainingProvider,
+            int slotCount = MaxBarSlots)
         {
-            for (int i = 0; i < MaxBarSlots; i++)
+            for (int i = 0; i < slotCount; i++)
             {
-                if (i >= entries.Count || entries[i] == null)
+                int entryIdx = i < entryIndexForSlot.Length ? entryIndexForSlot[i] : -1;
+                if (entryIdx < 0 || entryIdx >= entries.Count || entries[entryIdx] == null)
                 {
                     slots.Add(new ClassSkillBarSlotData
                     {
@@ -408,8 +509,8 @@ namespace PlanetDiscover.Core.Combat
                     continue;
                 }
 
-                var sk = entries[i];
-                bool isBasic = IsBasicFreeSkill(sk.Id, i, sk.MpCost);
+                var sk = entries[entryIdx];
+                bool isBasic = IsBasicFreeSkill(sk.Id, entryIdx, sk.MpCost);
                 bool isSingleTargetUlt = SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id);
                 bool isAoeOrUlt = !isSingleTargetUlt && (sk.RequiredLevel >= 45 || sk.MpCost >= 24 ||
                     (sk.Mechanics != null && (sk.Mechanics.IndexOf("área", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -423,7 +524,7 @@ namespace PlanetDiscover.Core.Combat
                     ? 0f
                     : (sk.CooldownSeconds > 0.01f
                         ? sk.CooldownSeconds
-                        : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, i));
+                        : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, entryIdx));
 
                 int tpCost = ComputeTpCost(sk);
                 int reqLevel = Math.Max(1, sk.RequiredLevel);
@@ -452,7 +553,8 @@ namespace PlanetDiscover.Core.Combat
                     SlotIndex = i,
                     HasSkill = true,
                     SkillId = sk.Id,
-                    ShortLabel = MakeShortLabel(sk.Name),
+                    ShortLabel = ShortLabelFor(sk.Id, sk.Name, false),
+                    ShortLabelEn = ShortLabelFor(sk.Id, sk.Name, true),
                     DisplayName = sk.Name,
                     Description = sk.Mechanics ?? "",
                     OwnerClassId = classId,
@@ -556,23 +658,48 @@ namespace PlanetDiscover.Core.Combat
             return 0;
         }
 
-        private static string MakeShortLabel(string fullName)
+        private static readonly Dictionary<string, string[]> ShortLabelTable =
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                // { PT, EN } — nomes curtos de verdade (a HUD nunca corta no meio da palavra)
+                ["anu_corte_soberano"]      = new[] { "CORTE", "SLASH" },
+                ["skill_basic_strike"]      = new[] { "GOLPE", "STRIKE" },
+                ["anu_lamina_astral"]       = new[] { "LÂMINA", "BLADE" },
+                ["anu_passo_dimensional"]   = new[] { "PASSO", "STEP" },
+                ["anu_terceiro_olho"]       = new[] { "3º OLHO", "3RD EYE" },
+                ["anu_quebra_casulo"]       = new[] { "CASULO", "COCOON" },
+                ["anu_ressonancia_cristal"] = new[] { "CRISTAL", "CRYSTAL" },
+                ["anu_julgamento_anu"]      = new[] { "JULGAMENTO", "JUDGMENT" },
+                ["anu_espiral_borboleta"]   = new[] { "BORBOLETA", "BUTTERFLY" },
+                ["eter_campo_gravidade"]    = new[] { "GRAVIDADE", "GRAVITY" },
+                ["eter_corrente_astral"]    = new[] { "CORRENTE", "CHAIN" },
+                ["eter_cadeia_entropia"]    = new[] { "ENTROPIA", "ENTROPY" },
+                ["eter_meteoro_dual"]       = new[] { "METEORO", "METEOR" },
+            };
+
+        public const int ShortLabelMaxChars = 10;
+
+        /// <summary>Rótulo curto da skill para o slot: tabela própria (PT/EN) ou a 1ª palavra relevante do nome.</summary>
+        public static string ShortLabelFor(string skillId, string fullName, bool english)
+        {
+            if (!string.IsNullOrEmpty(skillId) && ShortLabelTable.TryGetValue(skillId, out var pair))
+                return english ? pair[1] : pair[0];
+            return MakeShortLabel(fullName);
+        }
+
+        /// <summary>Sem cortar palavra: pula artigos/preposições iniciais e usa a 1ª palavra (limite 10 letras; se passar, a HUD encolhe a fonte).</summary>
+        public static string MakeShortLabel(string fullName)
         {
             if (string.IsNullOrWhiteSpace(fullName)) return "SKILL";
-            string cleaned = fullName
-                .Replace("Despertar do ", "")
-                .Replace("Ressonância do ", "")
-                .Replace("Espiral da ", "")
-                .Replace("Lâmina do ", "")
-                .Replace("Quebra do ", "")
-                .Replace("Julgamento de ", "Julg. ")
-                .Replace("Corte ", "")
-                .Replace("Passo ", "")
-                .Trim();
-            if (cleaned.Length <= 7) return cleaned.ToUpperInvariant();
-            int sp = cleaned.IndexOf(' ');
-            if (sp >= 3 && sp <= 7) return cleaned.Substring(0, sp).ToUpperInvariant();
-            return cleaned.Substring(0, 7).ToUpperInvariant();
+            var words = fullName.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string pick = words[0];
+            for (int i = 0; i < words.Length; i++)
+            {
+                string w = words[i];
+                bool filler = w.Length <= 3 && !char.IsDigit(w[0]);
+                if (!filler) { pick = w; break; }
+            }
+            return pick.ToUpperInvariant();
         }
     }
 }

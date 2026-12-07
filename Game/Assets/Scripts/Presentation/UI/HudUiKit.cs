@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -69,6 +70,86 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 return _whiteSprite;
             }
+        }
+
+        private static Sprite _lockSprite;
+        /// <summary>
+        /// Cadeado desenhado (forma UI, não glifo de fonte). Usado no slot travado da barra.
+        /// Não depende do atlas de frames (o checkout/esparso pode não trazer um ícone de trava).
+        /// </summary>
+        public static Sprite LockSprite
+        {
+            get
+            {
+                if (_lockSprite == null) _lockSprite = CreateLockSprite();
+                return _lockSprite;
+            }
+        }
+
+        public static Sprite CreateLockSprite(int size = 32)
+        {
+            size = Math.Max(16, size);
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var clear = new Color(0f, 0f, 0f, 0f);
+            var body = new Color(0.78f, 0.84f, 0.95f, 1f);
+            var shade = new Color(0.18f, 0.22f, 0.32f, 1f);
+            var ring = new Color(0.07f, 0.10f, 0.18f, 0.92f);
+            var px = new Color[size * size];
+            for (int i = 0; i < px.Length; i++) px[i] = clear;
+
+            void Plot(int x, int y, Color c)
+            {
+                if ((uint)x >= (uint)size || (uint)y >= (uint)size) return;
+                px[y * size + x] = c;
+            }
+
+            void FillCircle(float cx, float cy, float r, Color c, bool ringOnly = false, float inner = 0f)
+            {
+                int x0 = (int)(cx - r - 1), x1 = (int)(cx + r + 1);
+                int y0 = (int)(cy - r - 1), y1 = (int)(cy + r + 1);
+                float r2 = r * r, i2 = inner * inner;
+                for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+                    float d = dx * dx + dy * dy;
+                    if (d > r2) continue;
+                    if (ringOnly && d < i2) continue;
+                    Plot(x, y, c);
+                }
+            }
+
+            float s = size / 32f;
+            // Fundo circular escuro (mesmo recorte do cadeado da árvore)
+            FillCircle(size * 0.5f, size * 0.5f, size * 0.48f, ring);
+            // Arco do cadeado (parte de cima)
+            float shackleCx = size * 0.5f, shackleCy = size * 0.62f;
+            FillCircle(shackleCx, shackleCy, 7.2f * s, body, ringOnly: true, inner: 4.4f * s);
+            // Corta a parte de baixo do anel (fica só o arco)
+            int cutY = (int)(size * 0.52f);
+            for (int y = 0; y < cutY; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int i = y * size + x;
+                if (px[i].a > 0.5f && px[i].r > 0.5f) px[i] = ring;
+            }
+            // Corpo
+            int bx0 = (int)(size * 0.28f), bx1 = (int)(size * 0.72f);
+            int by0 = (int)(size * 0.18f), by1 = (int)(size * 0.55f);
+            for (int y = by0; y <= by1; y++)
+            for (int x = bx0; x <= bx1; x++)
+                Plot(x, y, body);
+            // Buraco da chave
+            FillCircle(size * 0.5f, size * 0.38f, 2.1f * s, shade);
+
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            tex.name = "PD_HudLockIcon";
+            var sprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sprite.name = "PD_HudLockSprite";
+            return sprite;
         }
 
         public static bool CheapMotion => PerformanceProfile.IsLowSpec;

@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation
     /// Combate em TEMPO REAL no próprio mapa de Khar-Dûn (Opção A — 27/11/2026, substitui a Arena Paralela):
     /// - Clique no inimigo: herói anda até ele (A* no grid andável) e ataca; segurar o clique continua atacando.
     /// - Clique no chão: anda até o ponto (marcador); WASD cancela o caminho. Segurar no chão = segue o cursor.
-    /// - Habilidades 1–4 (slots 1–4 da barra da classe) + botão direito (slot 2). R = Poção.
+    /// - Habilidades 1–8 (slots da barra da classe) + botão direito (slot 2). Relíquia Raízes da Gênese em [X]. R = Poção.
     /// - Inimigos: aggro pelos sentidos FFXI (Visão/Som) ou ao tomar dano → perseguem por rampas → atacam. Nunca desistem (sem leash, sem timeout de aggro); só param se o herói morrer, teleportar ou trocar de cena.
     ///   Alvo = maior inimizade (EnmityTable) entre herói e parceiro.
     /// - Dano = curva documentada (CombatEarlyGameBalanceSystem) × altura (TacticalTerrainRules) × arco Frente/Flanco/Costas.
@@ -158,9 +158,25 @@ namespace PlanetDiscover.Presentation
         private CombatUnitState Hero => Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
         private CombatUnitState PartnerUnit => _scene != null && _scene.PartnerTransform != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
 
+        private System.Func<int, bool> _hotbarCaster;
+
+        /// <summary>
+        /// Clique num slot da barra = mesma ação da tecla de atalho (TryUseSlot: nível/skill aprendida, silêncio,
+        /// MP, recarga, alvo). Fica de fora com herói caído ou ação travada.
+        /// </summary>
+        public bool TryCastHotbarSlot(int slotIndex)
+        {
+            if (_scene == null || Hero == null || _heroDeathTimer > 0f || _scene.HeroInputLockSeconds > 0f) return false;
+            if (slotIndex < 0 || slotIndex >= PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.MaxBarSlots) return false;
+            TryUseSlot(slotIndex);
+            return true;
+        }
+
         public void Bind(KharDunSceneRuntimeController scene)
         {
             _scene = scene;
+            if (_hotbarCaster == null) _hotbarCaster = TryCastHotbarSlot;
+            PlanetDiscover.Presentation.UI.SkillHotbarInput.Register(_hotbarCaster);
             ApplyDocumentedBalanceCurve(force: true);
             BuildEnemiesFromSockets();
             SpawnCrabBossIfNeeded();
@@ -174,8 +190,15 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void OnEnable()
+        {
+            if (_scene != null && _hotbarCaster != null)
+                PlanetDiscover.Presentation.UI.SkillHotbarInput.Register(_hotbarCaster);
+        }
+
         private void OnDisable()
         {
+            PlanetDiscover.Presentation.UI.SkillHotbarInput.Unregister(_hotbarCaster);
             GameCursorTheme.SetSoftwareCursorDesired(false);
             GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
         }
@@ -632,14 +655,10 @@ namespace PlanetDiscover.Presentation
             bool movingWithKeys = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
             if (movingWithKeys) { _target = null; _queuedSlot = -1; } // WASD cancela para permitir desviar livremente
 
-            int slot = -1;
-            if (GameInputBindings.WasPressed(GameInputAction.Skill1)) slot = 0;
-            else if (GameInputBindings.WasPressed(GameInputAction.Skill2)) slot = 1;
-            else if (GameInputBindings.WasPressed(GameInputAction.Skill3)) slot = 2;
-            else if (GameInputBindings.WasPressed(GameInputAction.Skill4)) slot = 3;
+            int slot = SkillHotbarInput.TryReadPressedSlot();
             if (slot < 0 && UIInputBlocker.WorldRightPressedThisFrame()) slot = 1; // botão direito em cima da UI não solta skill
             if (slot >= 0) TryUseSlot(slot);
-            if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TryCastGenesisRoots(); // relíquia: Raízes da Gênese [5]
+            if (GameInputBindings.WasPressed(GameInputAction.GenesisRoots)) TryCastGenesisRoots();
 
             // Espaço / botão do controle (clique OU segurando apertado):
             // ataca continuamente sem precisar ficar clicando — e ao abater um alvo, já engata no próximo inimigo vivo próximo!
@@ -687,6 +706,8 @@ namespace PlanetDiscover.Presentation
             var s = slots[slotIndex];
             if (!s.HasSkill) { _scene.Toast($"Slot {slotIndex + 1} vazio para a classe atual."); return; }
             if (!s.IsUnlocked) { _scene.Toast(s.LockReasonPt); return; }
+            string tacticalBlock = ClassSkillBarAndCooldownSystem.WorldUseBlockReason(s, Session != null ? Session.ActiveLanguage : PlanetDiscover.Core.GameLanguage.BR);
+            if (!string.IsNullOrEmpty(tacticalBlock)) { _scene.Toast(tacticalBlock); return; }
             if (Hero.GetSkillCooldown(s.SkillId) > 0.01f) return;
             if (HeroSkillBlockedByStatus(s)) return; // Silence: só o básico
             if (Hero.CurrentMp < s.MpCost) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
@@ -1877,7 +1898,7 @@ namespace PlanetDiscover.Presentation
             if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 
             if (e.IsBoss) _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.VictoryCelebration, 2.0f);
-            if (e.IsBoss) GrantGenesisReward(); // Cristal da Gênese Viva + Raízes da Gênese [5] (loot/XP do Boss seguem acima)
+            if (e.IsBoss) GrantGenesisReward(); // Cristal da Gênese Viva + Raízes da Gênese [X] (loot/XP do Boss seguem acima)
             ApplyDocumentedBalanceCurve(force: false);
         }
 

@@ -45,6 +45,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Ctrl", TutorialKeyLabels.GetDefault(TutorialKeyAction.Sprint));
             Assert.AreEqual("T", TutorialKeyLabels.GetDefault(TutorialKeyAction.ManaPotion));
             Assert.AreEqual("Alt", TutorialKeyLabels.GetDefault(TutorialKeyAction.Walk));
+            Assert.AreEqual("X", TutorialKeyLabels.GetDefault(TutorialKeyAction.GenesisRoots));
+            Assert.AreEqual("X", TutorialKeyLabels.GetDefault(TutorialKeyAction.Crouch));
+            Assert.AreEqual("Z", TutorialKeyLabels.GetDefault(TutorialKeyAction.TacticalPause));
+            Assert.AreEqual(Key.X, map.GetKey(GameInputAction.GenesisRoots));
+            Assert.AreEqual(Key.Digit5, map.GetKey(GameInputAction.Skill5));
         }
 
         [Test]

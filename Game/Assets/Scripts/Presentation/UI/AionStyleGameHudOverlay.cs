@@ -1132,7 +1132,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (!data.IsUnlocked)
                     {
-                        uiSlot.CostText.text = data.RequiresSkillTreeUnlock ? "JP" : $"Nv.{data.RequiredLevel}";
+                        uiSlot.CostText.text = $"Nv.{data.RequiredLevel}";
                         uiSlot.CostText.color = new Color(0.86f, 0.72f, 0.42f);
                     }
                     else if (data.TpCost > 0)
@@ -1201,7 +1201,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (uiSlot.CooldownOverlay != null) uiSlot.CooldownOverlay.fillAmount = 1f;
                 if (uiSlot.CooldownText != null)
                 {
-                    uiSlot.CooldownText.text = data.RequiresSkillTreeUnlock ? "JP" : $"Nv.{data.RequiredLevel}";
+                    uiSlot.CooldownText.text = $"Nv.{data.RequiredLevel}";
                     uiSlot.CooldownText.fontSize = 11;
                     uiSlot.CooldownText.color = new Color(0.86f, 0.78f, 0.52f);
                 }

@@ -622,6 +622,12 @@ namespace PlanetDiscover.Core.Combat
         public List<EquippedGemSocketEntry> SocketedGems = new List<EquippedGemSocketEntry>(); // Gemas engastadas (0..5 por slot)
 
         public List<string> UnlockedSkillIds = new List<string>();
+        /// <summary>Barra de habilidades (8 slots, "" = vazio): quais skills estão ligadas a cada hotkey. Salvo por personagem.</summary>
+        public List<string> HotbarSkillIds = new List<string>();
+        /// <summary>Skills já oferecidas à barra (para não reaparecerem depois que o jogador as tirou do slot).</summary>
+        public List<string> HotbarKnownSkillIds = new List<string>();
+        /// <summary>0 = save antigo (migra a ordem fixa antiga na 1ª leitura); 1 = vínculos livres.</summary>
+        public int HotbarVersion;
         public List<SkillRankEntry> SkillRanks = new List<SkillRankEntry>();
         public List<JobProgressEntry> JobProgress = new List<JobProgressEntry>();
         public List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
@@ -2541,7 +2547,8 @@ namespace PlanetDiscover.Core.Combat
             if (unit == null) return list;
 
             // 1. Prioriza EXCLUSIVAMENTE as skills desbloqueadas da classe ativa do personagem (sem misturar outras classes!)
-            var classSlots = ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(unit);
+            // (todas as desbloqueadas da classe, estejam ou não na barra: a barra é só atalho)
+            var classSlots = ClassSkillBarAndCooldownSystem.ResolveUnlockedSkills(unit);
             var addedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < classSlots.Count; i++)
             {
