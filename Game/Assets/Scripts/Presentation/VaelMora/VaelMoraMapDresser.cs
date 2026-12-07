@@ -284,6 +284,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var parent = ChunkRoot(pl.Chunk, pl.Layer);
             var go = Object.Instantiate(prefab, parent, false);
             go.name = pl.Piece;
+            VaelMoraVisuals.SetupFbxLodGroupIfNeeded(go);
+            VaelMoraVisuals.ApplyMapPiecePbr(go, pl.Piece);
             float y = pl.AbsoluteY ? pl.Y : GroundY(pl.Pos) + pl.Y;
             go.transform.SetPositionAndRotation(new Vector3(pl.Pos.X, y, pl.Pos.Z), Quaternion.Euler(pl.Pitch, pl.Yaw, pl.Roll));
             go.transform.localScale = new Vector3(pl.ScaleX, pl.ScaleY, pl.ScaleZ);

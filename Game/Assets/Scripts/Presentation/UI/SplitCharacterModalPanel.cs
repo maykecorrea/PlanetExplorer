@@ -81,6 +81,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _headerWeightLabel;
         private VisualElement _headerSovereignsChip;
         private Label _headerSovereignsLabel;
+        private VisualElement _headerOrganicChip;
+        private Label _headerOrganicLabel;
         private VisualElement _headerSkillSpentChip;
         private Label _headerSkillSpentLabel;
         private VisualElement _headerSkillJpChip;
@@ -105,6 +107,7 @@ namespace PlanetDiscover.Presentation.UI
         public CombatUnitState CurrentUnit => _unit;
         public VisualElement HeaderWeightChipElement => _headerWeightChip;
         public VisualElement HeaderSovereignsChipElement => _headerSovereignsChip;
+        public VisualElement HeaderOrganicChipElement => _headerOrganicChip;
         public VisualElement ItemContextMenuElement => _itemContextMenu;
         public VisualElement HoverCompareTooltipElement => _hoverCompareTooltip;
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
@@ -395,12 +398,14 @@ namespace PlanetDiscover.Presentation.UI
 
             _headerWeightChip = BuildHeaderWeightChip(out _headerWeightLabel);
             _headerSovereignsChip = BuildHeaderSovereignsChip(out _headerSovereignsLabel);
+            _headerOrganicChip = BuildHeaderOrganicChip(out _headerOrganicLabel);
             _headerSkillSpentChip = BuildHeaderSkillBadgeChip("skill_tree_spent_badge", "EVOLUÇÃO: 0 / 0", CosmicTheme.Cyan, CosmicTheme.TextTitle, "Pontos evoluídos na árvore de habilidades", out _headerSkillSpentLabel);
             _headerSkillJpChip = BuildHeaderSkillBadgeChip("skill_tree_jp_badge", "0 JP DISPONÍVEIS", CosmicTheme.Gold, CosmicTheme.Gold, "Pontos de Classe (JP) disponíveis para evoluir habilidades", out _headerSkillJpLabel);
             _headerSkillSpentChip.style.display = DisplayStyle.None;
             _headerSkillJpChip.style.display = DisplayStyle.None;
             headerStatsRow.Add(_headerWeightChip);
             headerStatsRow.Add(_headerSovereignsChip);
+            headerStatsRow.Add(_headerOrganicChip);
             headerStatsRow.Add(_headerSkillSpentChip);
             headerStatsRow.Add(_headerSkillJpChip);
 
@@ -2582,6 +2587,35 @@ namespace PlanetDiscover.Presentation.UI
             return chip;
         }
 
+        private VisualElement BuildHeaderOrganicChip(out Label valueLabel)
+        {
+            Color organicAccent = CosmicTheme.Hex(0x4ADE80);
+            var chip = new VisualElement { name = "header_organic_chip" };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.paddingLeft = CosmicTheme.Space8;
+            chip.style.paddingRight = CosmicTheme.Space12;
+            chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
+            chip.tooltip = "Matéria Orgânica";
+            CosmicSkin.Attach(chip, CosmicSurface.Badge, organicAccent).Chamfer = CosmicTheme.ChamferBadge;
+
+            var orgIcon = CosmicUi.ResourceIcon(CosmicTheme.IconOrganic, 24f, organicAccent);
+            orgIcon.name = "header_organic_icon";
+            orgIcon.style.marginRight = CosmicTheme.Space8;
+            chip.Add(orgIcon);
+
+            valueLabel = new Label("0 Orgânicos") { name = "header_organic_label" };
+            valueLabel.style.fontSize = CosmicTheme.FontValue;
+            valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valueLabel.style.color = organicAccent;
+            valueLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            valueLabel.style.marginTop = valueLabel.style.marginBottom = 0;
+            chip.Add(valueLabel);
+
+            return chip;
+        }
+
         private VisualElement BuildHeaderSkillBadgeChip(
             string chipName,
             string initialText,
@@ -2672,6 +2706,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_headerSovereignsLabel != null)
             {
                 _headerSovereignsLabel.text = $"{gold:N0} Soberanos";
+            }
+            if (_headerOrganicLabel != null)
+            {
+                int organic = _session?.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
+                _headerOrganicLabel.text = $"{organic:N0} Orgânicos";
             }
 
             bool showSkillHeaderBadges = _activeTab == CharacterModalTab.SkillTree;
@@ -4975,12 +5014,13 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildConsumablesView(VisualElement root)
         {
-            // Layout AAA Cósmico Neon inspirado na referência:
+            // Layout AAA Cósmico Neon:
             // Título brilhante + Barra de Vitais (HP/MP com barras de progresso + Mochila Médica dourada)
-            // + Grade 2 Colunas de Cards Chanfrados com ícone 64x64 brilhante, descrição legível, xN dourado e botão USAR neon!
+            // + Grade 2 Colunas de Cards Chanfrados com vitrine 148x148 (>500% área visual), textos organizados, xN dourado e botão USAR neon!
             var titleRow = new VisualElement { name = "consumables_title_row" };
             titleRow.style.flexDirection = FlexDirection.Row;
             titleRow.style.alignItems = Align.Center;
+            titleRow.style.flexShrink = 0;
             titleRow.style.marginBottom = CosmicTheme.Space8;
 
             var title = CosmicUi.Title("✦  POÇÕES & CONSUMÍVEIS RÁPIDOS", CosmicTheme.TextTitle, 24);
@@ -5012,6 +5052,7 @@ namespace PlanetDiscover.Presentation.UI
                 statusRow.style.flexDirection = FlexDirection.Row;
                 statusRow.style.flexWrap = Wrap.Wrap;
                 statusRow.style.alignItems = Align.Stretch;
+                statusRow.style.flexShrink = 0;
                 statusRow.style.marginBottom = CosmicTheme.Space12;
 
                 float hpPct = _unit.MaxHp > 0 ? Mathf.Clamp01((float)_unit.CurrentHp / _unit.MaxHp) : 0f;
@@ -5083,18 +5124,30 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var topDivider = CosmicUi.Divider(CosmicTheme.Cyan, 8f);
+            topDivider.style.flexShrink = 0;
             topDivider.style.marginBottom = CosmicTheme.Space8;
             root.Add(topDivider);
 
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "character_tab_scroll" };
             scroll.style.flexGrow = 1;
+            scroll.style.flexShrink = 1;
+            scroll.style.flexBasis = 0;
             scroll.style.minHeight = 0;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.mouseWheelScrollSize = 72f;
+            scroll.contentContainer.style.flexGrow = 0;
+            scroll.contentContainer.style.flexShrink = 0;
 
             var cardsGrid = new VisualElement { name = "consumables_cards_grid" };
+            cardsGrid.style.width = Length.Percent(100);
             cardsGrid.style.flexDirection = FlexDirection.Row;
             cardsGrid.style.flexWrap = Wrap.Wrap;
             cardsGrid.style.justifyContent = Justify.SpaceBetween;
-            cardsGrid.style.paddingRight = CosmicTheme.Space4;
+            cardsGrid.style.alignItems = Align.Stretch;
+            cardsGrid.style.flexShrink = 0;
+            cardsGrid.style.paddingRight = CosmicTheme.Space8;
+            cardsGrid.style.paddingBottom = 28;
 
             bool anyItem = false;
 
@@ -5269,32 +5322,67 @@ namespace PlanetDiscover.Presentation.UI
             return CosmicTheme.Cyan;
         }
 
+        private static string ResolveConsumableCategoryBadge(string itemId, ItemDefinition def)
+        {
+            var buff = PotionBuffSystem.Get(itemId);
+            if (buff != null)
+            {
+                switch (buff.Category)
+                {
+                    case PotionBuffCategory.OffensivePhysical: return "BUFF FÍSICO";
+                    case PotionBuffCategory.OffensiveMagical:  return "BUFF MÁGICO";
+                    case PotionBuffCategory.DefensiveGuard:    return "DEFESA";
+                    case PotionBuffCategory.VitalityRegen:     return "VITALIDADE";
+                    case PotionBuffCategory.AgilityHaste:      return "AGILIDADE";
+                    case PotionBuffCategory.PrecisionCritical: return "PRECISÃO / CRÍT.";
+                    case PotionBuffCategory.StatusImmunity:    return "PURIFICAÇÃO";
+                    case PotionBuffCategory.ProgressionAndLoot:return "XP / SAQUE";
+                    case PotionBuffCategory.CosmicElixir:      return "ELIXIR CÓSMICO";
+                }
+            }
+            if (!string.IsNullOrEmpty(itemId) && itemId.IndexOf("heal", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "VIDA & MANA";
+            if (!string.IsNullOrEmpty(itemId) && itemId.IndexOf("mana", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "MANA";
+            if (def != null && def.Category == ItemCategory.Food)
+                return "ALIMENTO";
+            return "CONSUMÍVEL";
+        }
+
         private void AddConsumableRow(VisualElement parent, string itemId, int qty, string sourceTag)
         {
             var def = ItemCatalog.Get(itemId);
             Color accent = ResolveConsumableAccentColor(itemId, def);
 
             var card = new VisualElement { name = "consumable_card_" + itemId };
-            card.style.width = Length.Percent(48.8f);
-            card.style.minHeight = 94;
+            card.style.width = Length.Percent(49.2f);
+            card.style.minHeight = 172;
+            card.style.flexShrink = 0;
             card.style.flexDirection = FlexDirection.Row;
-            card.style.alignItems = Align.Center;
+            card.style.alignItems = Align.Stretch;
             card.style.marginBottom = CosmicTheme.Space12;
-            CosmicUi.SetPadding(card, CosmicTheme.Space12, CosmicTheme.Space12);
+            CosmicUi.SetPadding(card, 12, 14);
             CosmicSkin.Attach(card, CosmicSurface.Panel, CosmicTheme.Cyan).Chamfer = CosmicTheme.ChamferButton;
             CosmicUi.AddHoverAura(card);
 
-            // Moldura chanfrada 64x64 com aura da categoria da poção (igual aos ícones brilhantes do print AAA)
+            // Vitrine grande 148x148 (>500% de área visual) em fundo preto puro com borda neon da categoria
             Texture2D tex = ResolveItemIconTexture(itemId);
             var thumb = new VisualElement { name = "consumable_thumb" };
-            thumb.style.width = 64;
-            thumb.style.height = 64;
-            thumb.style.marginRight = CosmicTheme.Space12;
+            thumb.style.width = 148;
+            thumb.style.height = 148;
+            thumb.style.marginRight = 16;
             thumb.style.flexShrink = 0;
+            thumb.style.alignSelf = Align.Center;
             thumb.style.justifyContent = Justify.Center;
             thumb.style.alignItems = Align.Center;
-            CosmicUi.SetPadding(thumb, CosmicTheme.Space4, CosmicTheme.Space4);
-            CosmicSkin.Attach(thumb, CosmicSurface.Slot, accent).Chamfer = CosmicTheme.ChamferBadge;
+            thumb.style.backgroundColor = Color.black;
+            thumb.style.paddingTop = 3;
+            thumb.style.paddingBottom = 3;
+            thumb.style.paddingLeft = 3;
+            thumb.style.paddingRight = 3;
+            SetBorderWidth(thumb.style, 2f);
+            SetBorderColor(thumb.style, CosmicTheme.WithAlpha(accent, 0.92f));
+            SetBorderRadius(thumb.style, 8f);
             if (tex != null)
             {
                 var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
@@ -5304,43 +5392,98 @@ namespace PlanetDiscover.Presentation.UI
             }
             card.Add(thumb);
 
+            // Coluna central: título limpo + bloco de efeito organizado com barra lateral neon + etiquetas de origem/categoria
             var info = new VisualElement();
             info.style.flexGrow = 1;
             info.style.flexShrink = 1;
-            info.style.marginRight = CosmicTheme.Space8;
+            info.style.minWidth = 0;
+            info.style.flexDirection = FlexDirection.Column;
+            info.style.justifyContent = Justify.SpaceBetween;
+            info.style.paddingTop = 4;
+            info.style.paddingBottom = 4;
+            info.style.marginRight = 12;
 
-            var nameLbl = new Label($"{(def != null ? def.Name : itemId)} [{sourceTag}]");
-            nameLbl.style.fontSize = 14;
+            var topInfo = new VisualElement();
+            topInfo.style.flexDirection = FlexDirection.Column;
+
+            var nameLbl = new Label(def != null ? def.Name : itemId);
+            nameLbl.style.fontSize = 17;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             nameLbl.style.color = CosmicTheme.TextTitle;
             nameLbl.style.textShadow = CosmicUi.Glow(accent, 5f, 0.35f);
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
-            nameLbl.style.marginBottom = CosmicTheme.Space4;
+            nameLbl.style.marginBottom = 8;
+            topInfo.Add(nameLbl);
 
             string descText = def != null && !string.IsNullOrEmpty(def.Description)
                 ? def.Description
                 : BuildConsumableEffectFallback(def);
-            var descLbl = new Label(descText);
-            descLbl.style.fontSize = 11;
-            descLbl.style.color = Color.Lerp(accent, CosmicTheme.TextBody, 0.55f);
-            descLbl.style.whiteSpace = WhiteSpace.Normal;
+            var effectBox = new VisualElement();
+            effectBox.style.paddingLeft = 10;
+            effectBox.style.paddingTop = 4;
+            effectBox.style.paddingBottom = 4;
+            effectBox.style.borderLeftWidth = 2.5f;
+            effectBox.style.borderLeftColor = CosmicTheme.WithAlpha(accent, 0.85f);
+            effectBox.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.55f);
+            SetBorderRadius(effectBox.style, 4f);
 
-            info.Add(nameLbl);
-            info.Add(descLbl);
+            var descLbl = new Label(descText);
+            descLbl.style.fontSize = 13;
+            descLbl.style.color = Color.Lerp(accent, CosmicTheme.TextTitle, 0.72f);
+            descLbl.style.whiteSpace = WhiteSpace.Normal;
+            effectBox.Add(descLbl);
+            topInfo.Add(effectBox);
+            info.Add(topInfo);
+
+            // Rodapé organizado com etiquetas (Categoria + Bolsa/Mochila)
+            var tagsRow = new VisualElement();
+            tagsRow.style.flexDirection = FlexDirection.Row;
+            tagsRow.style.flexWrap = Wrap.Wrap;
+            tagsRow.style.alignItems = Align.Center;
+            tagsRow.style.marginTop = 8;
+
+            var catPill = new Label(ResolveConsumableCategoryBadge(itemId, def));
+            catPill.style.fontSize = 10.5f;
+            catPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            catPill.style.color = accent;
+            catPill.style.backgroundColor = CosmicTheme.WithAlpha(accent, 0.14f);
+            SetBorderWidth(catPill.style, 1f);
+            SetBorderColor(catPill.style, CosmicTheme.WithAlpha(accent, 0.48f));
+            SetBorderRadius(catPill.style, 4f);
+            catPill.style.paddingLeft = 7; catPill.style.paddingRight = 7;
+            catPill.style.paddingTop = 2; catPill.style.paddingBottom = 2;
+            catPill.style.marginRight = 6;
+            tagsRow.Add(catPill);
+
+            var srcPill = new Label(sourceTag.ToUpperInvariant());
+            srcPill.style.fontSize = 10.5f;
+            srcPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            srcPill.style.color = CosmicTheme.TextMuted;
+            srcPill.style.backgroundColor = new Color(0.06f, 0.10f, 0.18f, 0.85f);
+            SetBorderWidth(srcPill.style, 1f);
+            SetBorderColor(srcPill.style, CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.30f));
+            SetBorderRadius(srcPill.style, 4f);
+            srcPill.style.paddingLeft = 7; srcPill.style.paddingRight = 7;
+            srcPill.style.paddingTop = 2; srcPill.style.paddingBottom = 2;
+            tagsRow.Add(srcPill);
+
+            info.Add(tagsRow);
             card.Add(info);
 
-            // Coluna direita: quantidade em ouro (x2) + botão USAR neon chanfrado
+            // Coluna direita: quantidade em ouro grande (x7) acima do botão USAR neon chanfrado
             var rightCol = new VisualElement();
-            rightCol.style.flexDirection = FlexDirection.Row;
+            rightCol.style.flexDirection = FlexDirection.Column;
+            rightCol.style.justifyContent = Justify.Center;
             rightCol.style.alignItems = Align.Center;
             rightCol.style.flexShrink = 0;
+            rightCol.style.minWidth = 106;
 
             var qtyLbl = new Label($"x{qty}");
-            qtyLbl.style.fontSize = 16;
+            qtyLbl.style.fontSize = 22;
             qtyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             qtyLbl.style.color = CosmicTheme.Gold;
             qtyLbl.style.textShadow = CosmicUi.Glow(CosmicTheme.GoldDeep, 6f, 0.55f);
-            qtyLbl.style.marginRight = CosmicTheme.Space12;
+            qtyLbl.style.marginBottom = 10;
             qtyLbl.style.flexShrink = 0;
             rightCol.Add(qtyLbl);
 
@@ -5352,9 +5495,9 @@ namespace PlanetDiscover.Presentation.UI
                     bool ok = TryConsumeItem(capturedId, out string msg);
                     _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
                     if (ok) RefreshActiveTabContent();
-                }, height: 34f);
-                useBtn.style.minWidth = 82;
-                useBtn.style.paddingLeft = useBtn.style.paddingRight = CosmicTheme.Space12;
+                }, height: 40f);
+                useBtn.style.minWidth = 100;
+                useBtn.style.paddingLeft = useBtn.style.paddingRight = CosmicTheme.Space16;
                 useBtn.style.flexShrink = 0;
                 rightCol.Add(useBtn);
             }

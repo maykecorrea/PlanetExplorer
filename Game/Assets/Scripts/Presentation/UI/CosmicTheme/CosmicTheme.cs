@@ -79,6 +79,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string IconSovereigns = "Textures/UI/panels/loot_screen_04_icon_sovereign_coins";
         public const string IconMetals = "Textures/UI/panels/icon_resource_metal";
         public const string IconMinerals = "Textures/UI/panels/icon_resource_mineral";
+        public const string IconOrganic = "Textures/UI/panels/icon_resource_organic";
         public const string IconCrystalDust = "Textures/UI/panels/icon_crystal_dust";
         public const string IconExperience = "Textures/UI/panels/icon_xp";
 

@@ -85,6 +85,8 @@ namespace PlanetDiscover.Core.VaelMora
         public const float SerpentBodyHeight = 150f;
         /// <summary>Altar de julgamento em 3 níveis (onde as cabeças descem).</summary>
         public static readonly VmVec2 SerpentAltar = new VmVec2(420f, 380f);
+        /// <summary>Raio livre do rio de ácido em volta do altar da Serpente (arena r = 18 m + margem de borda segura).</summary>
+        public const float SerpentArenaSafeRadius = 21.5f;
 
         public static readonly VmVec2 LandingShip = new VmVec2(250f, 34f);
         public static readonly VmVec2 ScannerOutpost = new VmVec2(272f, 70f);
@@ -168,6 +170,7 @@ namespace PlanetDiscover.Core.VaelMora
         public static bool IsAcidWater(VmVec2 p, bool eastShortcutOpen)
         {
             if (VmVec2.Distance(p, Center) <= GateIslandRadius) return false;
+            if (VmVec2.Distance(p, SerpentAltar) <= SerpentArenaSafeRadius) return false;
             if (IsOnBridge(p, eastShortcutOpen)) return false;
             if (VmVec2.Distance(p, Center) <= CentralPoolRadius) return true;
             if (VmVec2.Distance(p, AbyssLagoonCenter) <= AbyssLagoonRadius) return true;

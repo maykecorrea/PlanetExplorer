@@ -48,7 +48,12 @@ namespace PlanetDiscover.Tests.EditMode
             for (int x = KharDunCenarioAGridData.MeditationHillMinX; x <= KharDunCenarioAGridData.MeditationHillMaxX; x++)
             for (int y = KharDunCenarioAGridData.MeditationHillMinY; y <= KharDunCenarioAGridData.MeditationHillMaxY; y++)
                 if (g.Walkable[x, y]) walk++;
-            Assert.AreEqual(KharDunCenarioAGridData.MeditationPlateauCells.Length + 10, walk, "só platô (9) + 10 células da trilha dentro do retângulo do pico são andáveis");
+            int shoulderInsideHill = 0;
+            foreach (var c in KharDunCenarioAGridData.MeditationStairShoulderCells)
+                if (c.x >= KharDunCenarioAGridData.MeditationHillMinX && c.x <= KharDunCenarioAGridData.MeditationHillMaxX &&
+                    c.y >= KharDunCenarioAGridData.MeditationHillMinY && c.y <= KharDunCenarioAGridData.MeditationHillMaxY)
+                    shoulderInsideHill++;
+            Assert.AreEqual(KharDunCenarioAGridData.MeditationPlateauCells.Length + 10 + shoulderInsideHill, walk, "só platô (9) + trilha alargada (2 tiles de largura) dentro do retângulo do pico são andáveis");
             // trilha sinuosa: muda de direção pelo menos 2 vezes (não é uma escada reta)
             int turns = 0;
             for (int i = 2; i < stairs.Length; i++)

@@ -85,9 +85,29 @@ namespace PlanetDiscover.Core.VaelMora
             P("vm_debris_06", "destroços do templo/6", VmPieceCollider.Box),
             P("vm_debris_07", "destroços do templo/7", VmPieceCollider.Box),
             P("vm_debris_08", "destroços do templo/8", VmPieceCollider.Box),
+            P("vm_debris_09", "destroços do templo/9", VmPieceCollider.Box),
             P("vm_debris_10", "destroços do templo/10", VmPieceCollider.Box),
+            P("vm_debris_11", "destroços do templo/11", VmPieceCollider.Box),
+            P("vm_debris_12", "destroços do templo/12", VmPieceCollider.Box),
+            P("vm_debris_13", "destroços do templo/13", VmPieceCollider.Box),
+            P("vm_debris_14", "destroços do templo/14", VmPieceCollider.Box),
             P("vm_debris_15", "destroços do templo/15", VmPieceCollider.Box),
+            P("vm_debris_16", "destroços do templo/16", VmPieceCollider.Box),
             P("vm_debris_17", "destroços do templo/17", VmPieceCollider.Box),
+            // Covil da Serpente — peças oficiais (TOCA DA SERPENTE)
+            P("vm_serpent_altar", "TOCA DA SERPENTE/ALTARSSERPENT", VmPieceCollider.None),
+            P("vm_serpent_ribs", "TOCA DA SERPENTE/COSTELAS DE SERPENTE", VmPieceCollider.Box),
+            P("vm_serpent_skull", "TOCA DA SERPENTE/CRANIO SERPENTE", VmPieceCollider.Box),
+            P("vm_serpent_wall_arch", "TOCA DA SERPENTE/PAREDE COM FURO NO MEIO", VmPieceCollider.Box),
+            P("vm_serpent_wall_straight", "TOCA DA SERPENTE/PAREDE SERPENTE", VmPieceCollider.Box),
+            P("vm_serpent_wall_corner", "TOCA DA SERPENTE/PAREDE TORTA", VmPieceCollider.Box),
+            P("vm_serpent_pillar", "TOCA DA SERPENTE/PILAR SERPENTE", VmPieceCollider.Box),
+            P("vm_serpent_wall_tall", "TOCA DA SERPENTE/parede fina grande", VmPieceCollider.Box),
+            P("vm_serpent_wall_broken", "TOCA DA SERPENTE/parede", VmPieceCollider.Box),
+            // Portão de Luz — 3 encaixes de chave (fechaduras)
+            P("vm_gate_lock_tree", "fechaduras/ARVORE", VmPieceCollider.None),
+            P("vm_gate_lock_serpent", "fechaduras/serpente", VmPieceCollider.None),
+            P("vm_gate_lock_glob", "fechaduras/GLOB", VmPieceCollider.None),
         };
 
         /// <summary>Slots do registro (<see cref="VaelMoraAssetSlots"/>) que passam a apontar para arte do Mayke (prefab com o nome do slot).</summary>
@@ -100,7 +120,12 @@ namespace PlanetDiscover.Core.VaelMora
             { "drone_engolido_pelo_vidro", "vm_drone_robo" }, { "portao_de_luz_arco", "vm_temple_arch" },
         };
 
-        private static readonly string[] Debris = { "vm_debris_01", "vm_debris_02", "vm_debris_03", "vm_debris_04", "vm_debris_06", "vm_debris_07", "vm_debris_10", "vm_debris_15", "vm_debris_17" };
+        private static readonly string[] Debris =
+        {
+            "vm_debris_01", "vm_debris_02", "vm_debris_03", "vm_debris_04", "vm_debris_06", "vm_debris_07",
+            "vm_debris_09", "vm_debris_10", "vm_debris_11", "vm_debris_12", "vm_debris_13", "vm_debris_14",
+            "vm_debris_15", "vm_debris_16", "vm_debris_17"
+        };
 
         public static VmMapPiece GetPiece(string id)
         {
@@ -111,7 +136,7 @@ namespace PlanetDiscover.Core.VaelMora
         public static readonly VmMapChunk[] Chunks =
         {
             C("margem", 250f, 100f, 95f), C("bosque", 150f, 254f, 70f), C("clareira_acesso", 100f, 258f, 30f), C("clareira", 55f, 262f, 50f),
-            C("ruinas", 350f, 262f, 70f), C("templo", 250f, 432f, 52f), C("covil", 395f, 330f, 60f),
+            C("ruinas", 350f, 262f, 70f), C("templo", 250f, 432f, 52f), C("covil", 405f, 345f, 85f),
             C("abismo", 410f, 100f, 70f), C("portao", 250f, 250f, 60f),
         };
 
@@ -302,6 +327,73 @@ namespace PlanetDiscover.Core.VaelMora
                     var v = L[L.Count - 1]; v.Collider = VmPieceCollider.None; L[L.Count - 1] = v; // piso visual: o convés do greybox é o chão
                 }
             }
+
+            // ---------------- Covil da Serpente — Planta oficial vista de cima (TOCA DA SERPENTE, origem = altar 420,380; +Z local = rumo ao penhasco 468,468)
+            var al = VaelMoraLayout.SerpentAltar;
+            var toCliff = VaelMoraLayout.SerpentBodyBase - al;
+            float cliffLen = Math.Max(1e-4f, toCliff.Length);
+            var sZ = new VmVec2(toCliff.X / cliffLen, toCliff.Z / cliffLen); // +Z local (cabeças)
+            var sX = new VmVec2(sZ.Z, -sZ.X);                                // +X local (direita)
+            float baseYaw = YawOf(al, VaelMoraLayout.SerpentBodyBase);       // ~28,6°
+            VmVec2 SL(float lx, float lz) => new VmVec2(al.X + sX.X * lx + sZ.X * lz, al.Z + sX.Z * lx + sZ.Z * lz);
+
+            // #5 Altar da Serpente no topo do Altar de Julgamento (ponto focal central, sem colisão bloqueante para manter degraus andáveis)
+            Add(L, "vm_serpent_altar", "covil", SL(0f, 0f), 1.32f, false, baseYaw + 180f, 0.95f);
+
+            // #4 Pilares com serpente enrolada: 2 flanqueando a entrada sul (sem bloquear o acesso) + 2 no arco nordeste
+            Add(L, "vm_serpent_pillar", "covil", SL(-8.0f, -23.5f), -0.15f, false, baseYaw + 20f, 1.05f);
+            Add(L, "vm_serpent_pillar", "covil", SL(9.5f, -24.0f), -0.15f, false, baseYaw - 20f, 1.05f);
+            Add(L, "vm_serpent_pillar", "covil", SL(8.0f, 23.0f), -0.15f, false, baseYaw + 150f, 1.05f);
+            Add(L, "vm_serpent_pillar", "covil", SL(12.5f, 20.5f), -0.15f, false, baseYaw + 135f, 1.05f);
+
+            // #1 Paredes retas: anel r ≈ 24 m no lado leste/sudeste, voltadas para o centro da arena
+            (float lx, float lz, string piece)[] eastWalls =
+            {
+                (17.5f,  16.5f, "vm_serpent_wall_straight"),
+                (21.2f,  11.0f, "vm_serpent_wall_tall"),
+                (23.5f,   5.0f, "vm_serpent_wall_straight"),
+                (24.0f,  -1.2f, "vm_serpent_wall_straight"),
+                (23.2f,  -7.2f, "vm_serpent_wall_tall"),
+                (17.5f, -17.0f, "vm_serpent_wall_straight"),
+                (21.0f, -20.5f, "vm_serpent_wall_straight"),
+            };
+            foreach (var ew in eastWalls)
+            {
+                var wp = SL(ew.lx, ew.lz);
+                Add(L, ew.piece, "covil", wp, -0.15f, false, YawOf(wp, al), 1.15f);
+            }
+
+            // #2 Parede de canto em L no sudeste, ligando o arco leste à lateral sul
+            {
+                var cp = SL(21.5f, -12.5f);
+                Add(L, "vm_serpent_wall_corner", "covil", cp, -0.15f, false, YawOf(cp, al) + 45f, 1.2f);
+            }
+
+            // #3 Paredes quebradas nas pontas abertas: nordeste (próximo à ponte) e sudoeste (beira do ácido, fora da entrada)
+            foreach (var bw in new[]
+            {
+                (4.5f,  26.5f, "vm_serpent_wall_broken", 1.05f),
+                (14.5f, 19.0f, "vm_serpent_wall_arch",   1.10f),
+                (-11.5f, -18.5f, "vm_serpent_wall_broken", 1.05f),
+                (-15.0f, -15.5f, "vm_serpent_wall_arch",   1.05f),
+            })
+            {
+                var wp = SL(bw.Item1, bw.Item2);
+                Add(L, bw.Item3, "covil", wp, -0.15f, false, YawOf(wp, al), bw.Item4);
+            }
+
+            // #6 Crânio de serpente gigante (~3,6 m, lado leste/nordeste fora do piso de combate)
+            {
+                var sp = SL(23.0f, 3.2f);
+                Add(L, "vm_serpent_skull", "covil", sp, -0.1f, false, YawOf(sp, al) - 15f, 1.05f);
+            }
+
+            // #8 Costelas gigantes (~6 m) no sudeste atrás das paredes + arcada óssea atrás do anel leste + ossos nos flancos da entrada sul
+            Add(L, "vm_serpent_ribs", "covil", SL(27.0f, -16.5f), -0.25f, false, baseYaw + 90f, 1.15f);
+            Add(L, "vm_serpent_ribs", "covil", SL(28.0f, 1.5f), -0.25f, false, baseYaw + 12f, 1.25f);
+            Add(L, "vm_serpent_ribs", "covil", SL(27.5f, -5.5f), -0.25f, false, baseYaw - 15f, 1.15f);
+            Add(L, "vm_serpent_ribs", "covil", SL(-15.5f, -24.5f), -0.35f, false, baseYaw + 55f, 0.72f);
+            Add(L, "vm_serpent_ribs", "covil", SL(15.5f, -21.5f), -0.35f, false, baseYaw - 48f, 0.72f);
 
             // ---------------- Abismo Submerso: castelo do Glob meio afundado na lagoa (casteloslime) + cristais no píer
             var lag = VaelMoraLayout.AbyssLagoonCenter; var dive = VaelMoraLayout.AbyssDivePoint;

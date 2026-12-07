@@ -419,7 +419,7 @@ namespace PlanetDiscover.Presentation
         public Vector3 CameraFocusPoint;
         public float CameraPitchDegrees = 38f;
         public float CameraDistance = 24f;
-        public float MinCameraDistance = 12f;
+        public float MinCameraDistance = 3.2f;
         public float MaxCameraDistance = 40f;
         // 7,0 m/s: a corrida de espada e escudo do Príncipe/Princesa casa com o chão a ~1,5x (medido no Blender);
         // a 9,5 m/s o pé patinava ~40% (precisaria 2,1x). Sprint (×1,38 = 9,7 m/s) usa o clip "Running" a ~1,3x.
@@ -3839,8 +3839,12 @@ namespace PlanetDiscover.Presentation
             }
 
             dist = ResolveCameraCollision(rot, pitch, dist, immediate);
-            TacticalCamera.transform.position = _cameraVisualFocusPoint - (rot * Vector3.forward) * dist;
-            TacticalCamera.transform.LookAt(_cameraVisualFocusPoint + Vector3.up * 1.1f);
+            float closeT = 1f - Mathf.InverseLerp(MinCameraDistance, 9.5f, dist);
+            float effectivePitch = Mathf.Lerp(pitch, Mathf.Min(pitch, 18f), closeT);
+            Quaternion effectiveRot = Quaternion.Euler(effectivePitch, yaw, 0f);
+            float lookHeight = Mathf.Lerp(1.1f, 1.55f, closeT);
+            TacticalCamera.transform.position = _cameraVisualFocusPoint + Vector3.up * Mathf.Lerp(0f, 0.35f, closeT) - (effectiveRot * Vector3.forward) * dist;
+            TacticalCamera.transform.LookAt(_cameraVisualFocusPoint + Vector3.up * lookHeight);
         }
 
         /// <summary>

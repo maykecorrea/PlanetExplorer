@@ -51,6 +51,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var p = new VmVec2(x, z);
             if (VaelMoraLayout.ClearingChasm.Contains(p)) return RavineY;
+            if (VmVec2.Distance(p, VaelMoraLayout.Center) <= VaelMoraLayout.GateIslandRadius + 2f) return 0.15f; // ilha central plana abaixo da plataforma (+0,30 m): evita herói flutuando 40 cm sobre picos de ruído
             if (VaelMoraLayout.IsAcidWater(p, false) && !VaelMoraLayout.IsOnBridge(p, false)) return ChannelFloorY;
             float n = Mathf.PerlinNoise(x * 0.02f, z * 0.02f) * 1.4f + Mathf.PerlinNoise(x * 0.08f, z * 0.08f) * 0.35f;
             // bordas do mapa sobem (moldura natural)
@@ -143,10 +144,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 switch (r.Kind)
                 {
                     case VmRouteKind.Ponte:
-                        var d = Deck(root, "Bridge_" + r.Id, r.Shape, 0.25f, 0.7f, Stone);
-                        for (int s = -1; s <= 1; s += 2) // parapeitos
+                        // topo em y = -0,05 + 0,35 = +0,30 m (nivelado com Gate_Island_Platform) sem invadir o interior da ilha
+                        var midP = new Vector3((r.Shape.A.X + r.Shape.B.X) * 0.5f, -0.05f, (r.Shape.A.Z + r.Shape.B.Z) * 0.5f);
+                        var dirP = new Vector3(r.Shape.B.X - r.Shape.A.X, 0f, r.Shape.B.Z - r.Shape.A.Z);
+                        var d = Prim(PrimitiveType.Cube, "Bridge_" + r.Id, root, midP, new Vector3(r.Shape.HalfWidth * 2f, 0.7f, dirP.magnitude), Stone, true, Quaternion.LookRotation(dirP));
+                        for (int s = -1; s <= 1; s += 2) // parapeitos só sobre a água (sem invadir a ilha central)
                         {
-                            var rail = Prim(PrimitiveType.Cube, "Rail", d.transform, new Vector3(s * 0.47f, 1.1f, 0f), new Vector3(0.06f, 1.6f, 1f), Stone, true);
+                            var rail = Prim(PrimitiveType.Cube, "Rail", d.transform, new Vector3(s * 0.47f, 1.1f, 0.06f), new Vector3(0.06f, 1.6f, 0.84f), Stone, true);
                         }
                         break;
                     case VmRouteKind.PonteDeRaizes:
@@ -523,14 +527,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var cc = tier.GetComponent<CapsuleCollider>(); if (cc != null) { Object.DestroyImmediate(cc); tier.AddComponent<MeshCollider>().sharedMesh = tier.GetComponent<MeshFilter>().sharedMesh; }
             }
             Interact(Anchor(root, "Altar_Talk", G(al.X, al.Z, 2.5f)), "serpent_altar", VmInteractKind.SerpentAltar, 6f);
-            for (int i = 0; i < 5; i++) // muralhas gravadas
-            {
-                float ang = 200f + i * 22f;
-                var pos = new Vector3(al.X + Mathf.Cos(ang * Mathf.Deg2Rad) * 22f, 0f, al.Z + Mathf.Sin(ang * Mathf.Deg2Rad) * 22f);
-                var wall = SlotOrPrim(w, "covil_muralha_gravada", root, G(pos.x, pos.z), 5f, PrimitiveType.Cube, new Vector3(6f, 5f, 1f), Basalt, -ang + 90f);
-                var wrs = wall.GetComponentsInChildren<Renderer>(); var wb = wrs.Length > 0 ? wrs[0].bounds : new Bounds(wall.transform.position, Vector3.one); foreach (var wr in wrs) wb.Encapsulate(wr.bounds); // a arte do slot é uma placa gravada deitada: ajustada por altura virava um piso de 64 m × 5 m que cobria a arena (herói e decais por baixo)
-                if (wb.size.y < 0.35f * Mathf.Max(wb.size.x, wb.size.z)) { wall.transform.rotation = Quaternion.Euler(0f, -ang + 90f, 0f) * Quaternion.Euler(90f, 0f, 0f); wall.transform.position = G(pos.x, pos.z); FitHeight(wall, 5f); }
-            }
+            // Muralhas provisórias removidas: o anel de paredes, pilares, altar, crânio e costelas oficiais (TOCA DA SERPENTE)
+            // são montados pelo VaelMoraMapPlan/VaelMoraMapDresser deixando a entrada sul (Entrance_CovilSerpente) totalmente aberta.
             // caminho silencioso: ossos antigos e colunas quebradas (ZERO mobs)
             var path = VaelMoraLayout.GetRoute("passagem_ruinas_covil");
             for (int i = 0; i < 12; i++)
@@ -572,16 +570,32 @@ namespace PlanetDiscover.Presentation.VaelMora
             // cilindro achatado: CapsuleCollider vira esfera de 15 m (domo invisível que barrava o herói vindo das pontes) → MeshCollider
             FlatCyl(Prim(PrimitiveType.Cylinder, "Gate_Island_Platform", root, new Vector3(c.X, -0.6f, c.Z), new Vector3(VaelMoraLayout.GateIslandRadius * 2f, 0.9f, VaelMoraLayout.GateIslandRadius * 2f), Stone, true));
             var arch = SlotOrPrim(w, "portao_de_luz_arco", root, new Vector3(c.X, 0.3f, c.Z + 4f), 12f, PrimitiveType.Cube, new Vector3(8f, 12f, 1.5f), Stone);
+            string[] lockPieces = { "vm_gate_lock_tree", "vm_gate_lock_serpent", "vm_gate_lock_glob" };
+            bool anyLockArt = false;
             for (int i = 0; i < 3; i++)
             {
                 float a = (210f + i * 60f) * Mathf.Deg2Rad;
                 var pos = new Vector3(c.X + Mathf.Cos(a) * 7f, 0.3f, c.Z + Mathf.Sin(a) * 7f);
                 var sock = Prim(PrimitiveType.Cylinder, "KeySocket_" + i, root, pos + Vector3.up * 0.7f, new Vector3(1.2f, 0.7f, 1.2f), Stone, true);
-                var gem = Prim(PrimitiveType.Sphere, "KeySocketGlow_" + i, sock.transform, new Vector3(0f, 1.1f, 0f), new Vector3(0.6f, 0.9f, 0.6f), Gold(false), false);
+                var lockPrefab = Resources.Load<GameObject>(VaelMoraMapPlan.ResourceDir + lockPieces[i]);
+                if (lockPrefab != null)
+                {
+                    anyLockArt = true;
+                    var sr = sock.GetComponent<Renderer>(); if (sr != null) sr.enabled = false;
+                    var art = Object.Instantiate(lockPrefab, root, false);
+                    art.name = "ART_" + lockPieces[i];
+                    art.transform.position = pos;
+                    art.transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(c.X - pos.x, c.Z - pos.z) * Mathf.Rad2Deg + 180f, 0f);
+                    foreach (var col in art.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
+                    SetupFbxLodGroupIfNeeded(art);
+                    ApplyMapPiecePbr(art, lockPieces[i]);
+                    FitHeight(art, 2.25f);
+                }
+                var gem = Prim(PrimitiveType.Sphere, "KeySocketGlow_" + i, sock.transform, new Vector3(0f, 1.45f, 0f), new Vector3(0.48f, 0.72f, 0.48f), Gold(false), false);
                 w.KeySocketGlows.Add(gem.GetComponent<Renderer>());
                 Interact(sock, "gate_socket_" + i, VmInteractKind.KeySocket, 3f, i);
             }
-            w.PlaceholderLog.Add("portao_encaixe_chave: procedural");
+            w.PlaceholderLog.Add(anyLockArt ? "portao_encaixe_chave: ARTE FINAL (fechaduras Árvore/Serpente/Glob)" : "portao_encaixe_chave: procedural");
             var portal = Prim(PrimitiveType.Quad, "GatePortal_Light", root, new Vector3(c.X, 5.5f, c.Z + 4f), new Vector3(6.2f, 9.5f, 1f), Fresnel("portal", new Color(1f, 0.9f, 0.6f), 0.0f), false);
             portal.SetActive(false);
             Interact(Anchor(root, "Gate_Enter", new Vector3(c.X, 1f, c.Z + 3f)), "gate_enter", VmInteractKind.GateEnter, 3.5f);

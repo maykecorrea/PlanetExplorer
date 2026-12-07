@@ -42,11 +42,16 @@ namespace PlanetDiscover.Presentation
         private static int CellXOf(float x) => Mathf.FloorToInt(x / T);
         private static int CellYOf(float z) => KharDunCenarioAGridData.Height - 1 - Mathf.FloorToInt(z / T);
 
-        // Área do maciço (mundo): retângulo do grid + sobra para dentro das paredes leste (x 71) e sul (y 34)
+        // Área do maciço (mundo): retângulo do grid + sobra larga para sustentar a ponte/passagem lateral 3× mais larga
         private static float MassifX0 => CellMinX(KharDunCenarioAGridData.MeditationHillMinX);
-        private static float MassifX1 => CellMinX(KharDunCenarioAGridData.MeditationHillMaxX) + T + 1.0f;
-        private static float MassifZ0 => CellMinZ(KharDunCenarioAGridData.MeditationHillMaxY) - 0.9f;
+        private static float MassifX1 => CellMinX(KharDunCenarioAGridData.MeditationHillMaxX) + T + 3.6f;
+        private static float MassifZ0 => CellMinZ(KharDunCenarioAGridData.MeditationHillMaxY) - 3.6f;
         private static float MassifZ1 => CellMinZ(KharDunCenarioAGridData.MeditationHillMinY) + T;
+
+        // Meia-largura do leito plano da passagem lateral (3× o antigo ~0,75 m -> ~5,7 m planos + transição)
+        private const float WidePathFlatHalfWidth = 2.85f;
+        private const float WidePathBlendWidth = 1.15f;
+        private const float WidePathShoulderStart = 3.05f;
 
         // Cume a noroeste do platô (atrás do Valerius, visto da câmera tática sudeste)
         private static readonly Vector2 Summit = new Vector2(105.4f * K, 30.4f * K);
@@ -72,18 +77,28 @@ namespace PlanetDiscover.Presentation
         private static float[] _pathLen;
         private static float _pathTotal;
 
-        /// <summary>Linha central da trilha: borda de entrada da 1ª célula, centros das células, borda do platô.</summary>
+        /// <summary>
+        /// Linha central da passagem lateral alargada (centrada na faixa dupla de 2 tiles = 6,4 m):
+        /// corre na divisa entre y=32 e y=33 no trecho sul, faz curva ampla na quina sudeste (x=69..70, y=32..33),
+        /// sobe pela divisa entre x=69 e x=70 na face leste e entra no platô por (68..69, 28).
+        /// </summary>
         private static void EnsurePath()
         {
             if (_pathPts != null) return;
-            var cells = KharDunCenarioAGridData.MeditationStairCells;
-            var pts = new List<Vector2>();
-            Vector3 c0 = CellCenter(cells[0].x, cells[0].y, 0f);
-            pts.Add(new Vector2(c0.x - T * 0.5f, c0.z));
-            foreach (var c in cells) { Vector3 cc = CellCenter(c.x, c.y, 0f); pts.Add(new Vector2(cc.x, cc.z)); }
-            var last = cells[cells.Length - 1];
-            Vector3 cl = CellCenter(last.x, last.y, 0f);
-            pts.Add(new Vector2(cl.x, cl.z + T * 0.5f)); // entra no platô pelo norte de (68,29)
+            float southCenterZ = CellMinZ(32);                  // divisa exata entre y=32 e y=33
+            float eastCenterX = CellMinX(69) + T * 0.85f;       // centrado na faixa dupla x=69..70
+            float entryRowZ = CellCenter(68, 29, 0f).z;         // linha y=29 de entrada ao platô
+            float entryColX = CellCenter(68, 29, 0f).x;
+            float plateauEntryZ = CellMinZ(28);                 // borda sul do platô (y=28)
+
+            var pts = new List<Vector2>
+            {
+                new Vector2(CellMinX(63), southCenterZ),
+                new Vector2(eastCenterX, southCenterZ),
+                new Vector2(eastCenterX, entryRowZ),
+                new Vector2(entryColX, entryRowZ),
+                new Vector2(entryColX, plateauEntryZ)
+            };
             _pathPts = pts.ToArray();
             _pathLen = new float[_pathPts.Length];
             for (int i = 1; i < _pathPts.Length; i++) _pathLen[i] = _pathLen[i - 1] + Vector2.Distance(_pathPts[i - 1], _pathPts[i]);
@@ -170,10 +185,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private static bool IsPathCell(int gx, int gy)
-        {
-            foreach (var c in KharDunCenarioAGridData.MeditationStairCells) if (c.x == gx && c.y == gy) return true;
-            return false;
-        }
+            => KharDunCenarioAGridData.IsMeditationStairCell(gx, gy);
 
         /// <summary>Altura do piso andável do pico em (x,z), ou NaN fora da trilha/platô.</summary>
         public static float WalkSurfaceY(float x, float z)
@@ -558,9 +570,9 @@ namespace PlanetDiscover.Presentation
         {
             var p = new Vector2(x, z);
             float h = ConeHeight(x, z);
-            // ombro: dentro da espiral a rocha sobe a partir da trilha (a trilha é um corte na encosta, não um aterro)
+            // ombro: dentro da espiral a rocha sobe somente após a faixa larga de 3× (nunca invade o piso andável)
             float d = ProjectOnPath(p, out float u, out Vector2 dir);
-            if (u > 0.2f && d < 5.5f)
+            if (u > 0.2f && d < 8.5f)
             {
                 Vector2 inner = new Vector2(-dir.y, dir.x); // trilha vira sempre à esquerda: o miolo fica à esquerda
                 Vector2 q = PointOnPath(u);
@@ -568,15 +580,15 @@ namespace PlanetDiscover.Presentation
                 float hp = PathHeightAtLength(u);
                 if (sgn > 0.3f)
                 {
-                    float shoulder = hp + 0.3f + Mathf.Max(0f, d - 0.8f) * (0.78f + 0.25f * Mathf.PerlinNoise(x * 0.5f + 9f, z * 0.5f));
+                    float shoulder = hp + 0.3f + Mathf.Max(0f, d - WidePathShoulderStart) * (0.78f + 0.25f * Mathf.PerlinNoise(x * 0.5f + 9f, z * 0.5f));
                     shoulder = Mathf.Min(shoulder, PlateauY - 0.35f);
-                    float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 4.2f) / 1.3f));
+                    float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 6.8f) / 1.7f));
                     h = Mathf.Max(h, Mathf.Lerp(h, shoulder, fade));
                 }
                 else if (sgn < -0.3f)
                 {
-                    // lado de fora: barranco íngreme da trilha até o chão
-                    float bank = hp - Mathf.Max(0f, d - 0.8f) * 2.4f;
+                    // lado de fora: barranco íngreme só depois da borda externa da passagem alargada
+                    float bank = hp - Mathf.Max(0f, d - WidePathShoulderStart) * 2.2f;
                     h = Mathf.Max(h, bank);
                 }
             }
@@ -619,14 +631,14 @@ namespace PlanetDiscover.Presentation
             float h = NaturalHeight(x, z);
             flatWeight = 0f;
 
-            // trilha: leito de 1,5 m; borda arredondada para a rocha de cada lado
+            // trilha/ponte lateral: leito largo (3× o antigo ~1,5 m -> ~5,7 m planos + borda suave para a rocha)
             float d = ProjectOnPath(p, out float u, out _);
             float hp = PathHeightAtLength(u) - 0.06f;
-            if (d < 2.0f)
+            if (d < WidePathFlatHalfWidth + WidePathBlendWidth + 0.8f)
             {
                 float dv = DistToVisualPath(p);
-                float wv = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dv - 0.66f) / 0.65f));
-                float wc = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 0.55f) / 0.5f)); // núcleo da faixa andável
+                float wv = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dv - WidePathFlatHalfWidth) / WidePathBlendWidth));
+                float wc = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - (WidePathFlatHalfWidth - 0.2f)) / WidePathBlendWidth)); // núcleo da faixa andável dupla
                 float w = Mathf.Max(wv, wc);
                 h = Mathf.Lerp(h, hp, w);
                 flatWeight = Mathf.Max(flatWeight, wv);
@@ -760,6 +772,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
             foreach (var c in KharDunCenarioAGridData.MeditationStairCells) AddCell(c.x, c.y);
+            foreach (var c in KharDunCenarioAGridData.MeditationStairShoulderCells) AddCell(c.x, c.y);
             foreach (var c in KharDunCenarioAGridData.MeditationPlateauCells) AddCell(c.x, c.y);
             var mesh = new Mesh { name = "ValeriusPeak_WalkSurface" };
             mesh.SetVertices(verts);
@@ -770,7 +783,7 @@ namespace PlanetDiscover.Presentation
             res.ColliderCount++;
         }
 
-        // ------------------------------------------------------------------ lajes da trilha
+        // ------------------------------------------------------------------ lajes da trilha (3× mais larga)
         private static void BuildPathSlabs(Transform parent, Result res)
         {
             var mat = EnvPropMaterial("prop_cliff_ledge_block");
@@ -778,30 +791,35 @@ namespace PlanetDiscover.Presentation
             group.SetParent(parent, false);
             var rng = new System.Random(4127);
             float slope = Mathf.Atan2(PlateauY - GroundY, _pathTotal) * Mathf.Rad2Deg;
-            // lajes de ~1,0–1,4 m em passos irregulares ao longo do traçado visual (sobrepostas, giradas, inclinadas)
+            // Ponte/passagem lateral 3× mais larga: 2 faixas paralelas + lajes largas (2,8–3,7 m) cobrindo ~5,5 m de largura total
             EnsureVisualPath();
             float visTotal = _visLen[_visLen.Length - 1];
-            for (float sl = 0.4f; sl < visTotal - 0.25f; sl += 0.62f + (float)rng.NextDouble() * 0.22f)
+            float[] lateralOffsets = { -1.35f, 1.35f };
+            for (float sl = 0.6f; sl < visTotal - 0.35f; sl += 1.45f + (float)rng.NextDouble() * 0.45f)
             {
-                Vector2 p = VisualPointAt(sl, out Vector2 dir);
+                Vector2 center = VisualPointAt(sl, out Vector2 dir);
                 Vector2 side = new Vector2(-dir.y, dir.x);
-                p += side * (((float)rng.NextDouble() - 0.5f) * 0.22f);
-                ProjectOnPath(p, out float u, out _);
-                float yTop = PathHeightAtLength(u) + 0.01f;
-                var go = SpawnProp("prop_cliff_ledge_block", group);
-                if (go == null) break;
-                if (mat != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = mat;
-                float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 40f;
-                float thick = 0.24f + (float)rng.NextDouble() * 0.08f;
-                float foot = 1.0f + (float)rng.NextDouble() * 0.45f;
-                FitAndPlace(go, new Vector3(p.x, 0f, p.y), 0f, thick, foot, 0f, 0f);
-                go.transform.rotation = Quaternion.AngleAxis(slope, new Vector3(side.x, 0f, side.y)) * Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 4f, yaw, ((float)rng.NextDouble() - 0.5f) * 4f);
-                Bounds bb = RenderBounds(go);
-                // algumas lajes um tiquinho mais baixas: a trilha não fica com cara de calçada
-                float drop = (float)rng.NextDouble() < 0.3f ? 0.05f : 0f;
-                go.transform.position += new Vector3(p.x - bb.center.x, yTop - drop - (bb.center.y + thick * 0.5f), p.y - bb.center.z);
-                SetNoCollision(go);
-                res.PropCount++;
+                for (int lane = 0; lane < lateralOffsets.Length; lane++)
+                {
+                    float jitterAlong = ((float)rng.NextDouble() - 0.5f) * 0.35f;
+                    float jitterSide = ((float)rng.NextDouble() - 0.5f) * 0.30f;
+                    Vector2 p = center + dir * jitterAlong + side * (lateralOffsets[lane] + jitterSide);
+                    ProjectOnPath(p, out float u, out _);
+                    float yTop = PathHeightAtLength(u) + 0.01f;
+                    var go = SpawnProp("prop_cliff_ledge_block", group);
+                    if (go == null) return;
+                    if (mat != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = mat;
+                    float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 26f;
+                    float thick = 0.28f + (float)rng.NextDouble() * 0.08f;
+                    float foot = 2.85f + (float)rng.NextDouble() * 0.85f;
+                    FitAndPlace(go, new Vector3(p.x, 0f, p.y), 0f, thick, foot, 0f, 0f);
+                    go.transform.rotation = Quaternion.AngleAxis(slope, new Vector3(side.x, 0f, side.y)) * Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 3f, yaw, ((float)rng.NextDouble() - 0.5f) * 3f);
+                    Bounds bb = RenderBounds(go);
+                    float drop = (float)rng.NextDouble() < 0.25f ? 0.04f : 0f;
+                    go.transform.position += new Vector3(p.x - bb.center.x, yTop - drop - (bb.center.y + thick * 0.5f), p.y - bb.center.z);
+                    SetNoCollision(go);
+                    res.PropCount++;
+                }
             }
         }
 

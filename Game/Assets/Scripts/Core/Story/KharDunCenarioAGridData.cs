@@ -345,6 +345,25 @@ namespace PlanetDiscover.Core.Story
             (69, 32, 9), (69, 31, 10), (69, 30, 11), (69, 29, 12), (68, 29, 13)
         };
 
+        /// <summary>
+        /// Faixa externa paralela que triplica a largura útil da ponte/passagem lateral (2 tiles = 6,4 m andáveis),
+        /// evitando bloqueio de movimento, quedas de parceiro e travamento com o Caranguejo/A*.
+        /// </summary>
+        public static readonly (int x, int y, int elev)[] MeditationStairShoulderCells =
+        {
+            (63, 33, 3), (64, 33, 4), (65, 33, 5), (66, 33, 6), (67, 33, 7), (68, 33, 8),
+            (69, 33, 9), (70, 33, 9), (70, 32, 9),
+            (70, 31, 10), (70, 30, 11), (70, 29, 12),
+            (69, 28, 13)
+        };
+
+        public static bool IsMeditationStairCell(int x, int y)
+        {
+            foreach (var c in MeditationStairCells) if (c.x == x && c.y == y) return true;
+            foreach (var c in MeditationStairShoulderCells) if (c.x == x && c.y == y) return true;
+            return false;
+        }
+
         public static bool IsMeditationPlateauCell(int x, int y)
         {
             foreach (var c in MeditationPlateauCells) if (c.x == x && c.y == y) return true;
@@ -369,6 +388,12 @@ namespace PlanetDiscover.Core.Story
                 ElevationSteps[c.x, c.y] = MeditationPlateauElevation;
             }
             foreach (var c in MeditationStairCells)
+            {
+                Kinds[c.x, c.y] = KharDunTileKind.EastPersonagem;
+                Walkable[c.x, c.y] = true;
+                ElevationSteps[c.x, c.y] = c.elev;
+            }
+            foreach (var c in MeditationStairShoulderCells)
             {
                 Kinds[c.x, c.y] = KharDunTileKind.EastPersonagem;
                 Walkable[c.x, c.y] = true;

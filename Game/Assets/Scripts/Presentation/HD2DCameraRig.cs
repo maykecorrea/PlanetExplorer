@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation
     {
         public Camera TargetCamera;
         public float Distance = 19.5f;
-        public float MinDistance = 8f;
+        public float MinDistance = 3.2f;
         public float MaxDistance = 44f;
         public float PitchDegrees = 48f;
         public float YawDegrees = 45f;
@@ -23,7 +23,7 @@ namespace PlanetDiscover.Presentation
         // mantendo rotação livre 360° (Yaw) sem nunca expor o vazio fora do cenário!
         public bool IsMonsterMapHeightLocked = true;
         public float LockedPitchDegrees = 48f;
-        public float LockedMinDistance = 16.5f;
+        public float LockedMinDistance = 3.2f;
         public float LockedMaxDistance = 23.0f;
         public bool EnableFocusBoundsClamp = false;
         public Vector2 FocusMinXZ = new Vector2(-28f, -28f);

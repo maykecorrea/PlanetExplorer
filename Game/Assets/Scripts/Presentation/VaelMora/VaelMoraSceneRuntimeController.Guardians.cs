@@ -427,6 +427,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _hud.Banner(Ui("vaelmora.ui.tribunal_fail") + "\n" + FailReasonText(Tribunal.FailReason), 3.5f);
                     SerpentFight.BeginFight(true);
                     for (int i = 0; i < 3; i++) rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Idle, rig.RestPosition(i));
+                    if (BossVideoHook.Exists(BossVideoHook.SerpentIntro))
+                        PlayBossVideo(BossVideoHook.SerpentIntro, LocalizationCatalog.T("SERPENTE CÓSMICA", "COSMIC SERPENT", Lang), () => { if (SerpentCombat == null) BeginSerpentCombat(DebugHeroFeet); }, null);
                     break;
             }
         }

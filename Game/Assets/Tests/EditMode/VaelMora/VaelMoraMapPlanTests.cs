@@ -105,5 +105,36 @@ namespace PlanetDiscover.Tests.VaelMora
             Assert.AreSame(m, go.GetComponent<Renderer>().sharedMaterial);
             Object.DestroyImmediate(go); Object.DestroyImmediate(m);
         }
+
+        [Test]
+        public void SerpentArena_IsCompletelyDry_AndCentralIsland_HasNo40cmTerrainBump()
+        {
+            var al = VaelMoraLayout.SerpentAltar;
+            for (int deg = 0; deg < 360; deg += 15)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                foreach (float r in new[] { 0f, 9f, 18f, 20f })
+                {
+                    var p = new VmVec2(al.X + Mathf.Cos(rad) * r, al.Z + Mathf.Sin(rad) * r);
+                    Assert.IsFalse(VaelMoraLayout.IsAcidWater(p, false), $"Rio de ácido invadiu o Covil em r={r}, ang={deg}° ({p})");
+                }
+            }
+
+            var center = VaelMoraLayout.Center;
+            for (int deg = 0; deg < 360; deg += 30)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                foreach (float r in new[] { 0f, 6f, 12f, 14.5f })
+                {
+                    float h = VaelMoraWorldBuilder.TerrainHeight(center.X + Mathf.Cos(rad) * r, center.Z + Mathf.Sin(rad) * r);
+                    Assert.LessOrEqual(h, 0.25f, $"Terreno na ilha central passou acima da plataforma (+0,30 m) em r={r}, ang={deg}°: h={h}");
+                }
+            }
+
+            foreach (var id in new[] { "vm_debris_09", "vm_debris_11", "vm_debris_12", "vm_debris_13", "vm_debris_14", "vm_debris_16",
+                                       "vm_serpent_altar", "vm_serpent_pillar", "vm_serpent_wall_straight", "vm_serpent_wall_corner",
+                                       "vm_serpent_skull", "vm_serpent_ribs", "vm_gate_lock_tree", "vm_gate_lock_serpent", "vm_gate_lock_glob" })
+                Assert.IsNotNull(VaelMoraMapPlan.GetPiece(id), "Peça não registrada: " + id);
+        }
     }
 }

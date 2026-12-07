@@ -183,5 +183,87 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static bool IsFlattenedCylinder(Vector3 scale) => Mathf.Abs(scale.y) < 0.5f * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
 
         public static Vector3 W(VmVec2 p, float y = 0f) => new Vector3(p.X, y, p.Z);
+
+        private const string MapPieceTextureDir = "Textures/VaelMora/Map/";
+
+        /// <summary>
+        /// Configura um LODGroup automático em FBXs brutos que tenham filhos _LOD0/_LOD1 sem LODGroup no prefab,
+        /// evitando renderização dupla de LOD0 + LOD1 sobrepostos.
+        /// </summary>
+        public static void SetupFbxLodGroupIfNeeded(GameObject go)
+        {
+            if (go == null || go.GetComponent<LODGroup>() != null) return;
+            var lod0 = new List<Renderer>();
+            var lod1 = new List<Renderer>();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name.EndsWith("_LOD0", System.StringComparison.Ordinal)) lod0.Add(r);
+                else if (r.name.EndsWith("_LOD1", System.StringComparison.Ordinal)) lod1.Add(r);
+            }
+            if (lod0.Count == 0 || lod1.Count == 0) return;
+            var grp = go.AddComponent<LODGroup>();
+            grp.SetLODs(new[]
+            {
+                new LOD(0.12f, lod0.ToArray()),
+                new LOD(0.012f, lod1.ToArray())
+            });
+            grp.RecalculateBounds();
+        }
+
+        /// <summary>
+        /// Aplica material URP Lit PBR em cache a partir de Resources/Textures/VaelMora/Map/&lt;pieceId&gt;_*
+        /// (albedo, normal, mask [R=Metallic, A=Smoothness] e emit) quando as texturas existem.
+        /// </summary>
+        public static bool ApplyMapPiecePbr(GameObject go, string pieceId)
+        {
+            if (go == null || string.IsNullOrEmpty(pieceId)) return false;
+            string key = "map_pbr_" + pieceId;
+            if (!Cache.TryGetValue(key, out var mat) || mat == null)
+            {
+                var albedo = Resources.Load<Texture2D>(MapPieceTextureDir + pieceId + "_albedo");
+                if (albedo == null) return false;
+                mat = new Material(LitShader) { name = "VM_Map_" + pieceId };
+                mat.SetTexture("_BaseMap", albedo);
+                mat.SetTexture("_MainTex", albedo);
+                mat.SetColor("_BaseColor", Color.white);
+
+                var normal = Resources.Load<Texture2D>(MapPieceTextureDir + pieceId + "_normal");
+                if (normal != null)
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.SetFloat("_BumpScale", 1f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                var mask = Resources.Load<Texture2D>(MapPieceTextureDir + pieceId + "_mask");
+                if (mask != null)
+                {
+                    mat.SetTexture("_MetallicGlossMap", mask);
+                    mat.SetFloat("_Metallic", 1f);
+                    mat.SetFloat("_Smoothness", 1f);
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                }
+                else
+                {
+                    mat.SetFloat("_Metallic", 0.08f);
+                    mat.SetFloat("_Smoothness", 0.35f);
+                }
+                var emit = Resources.Load<Texture2D>(MapPieceTextureDir + pieceId + "_emit");
+                if (emit != null)
+                {
+                    mat.SetTexture("_EmissionMap", emit);
+                    mat.SetColor("_EmissionColor", new Color(1.4f, 1.5f, 1.5f, 1f));
+                    mat.EnableKeyword("_EMISSION");
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                }
+                Cache[key] = mat;
+            }
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                r.sharedMaterials = mats;
+            }
+            return true;
+        }
     }
 }
