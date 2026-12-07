@@ -17,7 +17,7 @@ namespace PlanetDiscover.Core.Story
     {
         None = 0,
         SaveCidadeDoKoor = 1,      // Opção 1: Salvar todos da Vila de Koor e dar a volta (fala com O Anão -> 25s para sair pela entrada -> GANHA LEALDADE DE KORR!)
-        AbandonCityGoDirect = 2    // Opção 2: Sair o mais rápido possível da caverna sem olhar para trás (vídeo da vila caindo -> escape rápido -> efeito futuro com Korr!)
+        AbandonCityGoDirect = 2    // Opção 2: abandono — transição curta + herói na saída da caverna (Cenário A); vídeo da vila caindo; cicatriz futura com Korr
     }
 
     /// <summary>
@@ -29,7 +29,9 @@ namespace PlanetDiscover.Core.Story
     ///    - Se passar de 7s sem escolher -> MORRE no desabamento e volta ao Checkpoint da entrada do Boss (precisa matar o Boss de novo!).
     ///    - Opção 1 (Salvar todos da Vila de Koor e dar a volta): saída da frente bloqueia, minimapa guia de volta até O Anão na cidade;
     ///      ao conversar com O Anão inicia contagem regressiva de 25,0s para sair pelo caminho de entrada original (se zerar, morre e enfrenta o Boss de novo!).
-    ///    - Opção 2 (Sair o mais rápido possível da caverna sem olhar para trás): toca o vídeo da queda da Vila de Koor ("cenarioC_koor_falls") e embarca na nave.
+    ///    - Opção 2 (Sair o mais rápido possível da caverna sem olhar para trás): transição curta de desabamento
+    ///      (flash/tremor + vídeo da queda da Vila de Koor) e o herói é colocado direto na saída da caverna
+    ///      (arco do Cenário A), sem atravessar o mapa em evacuação; o fluxo segue como se já tivesse saído.
     /// </summary>
     [Serializable]
     public sealed class KharDunCenarioCBossDilemmaState

@@ -1731,9 +1731,39 @@ namespace PlanetDiscover.Backend
             if (!CenarioCBossDilemma.TryChooseOption(choice, out string banner))
                 return ActionResult.Fail(banner);
 
+            if (choice == CenarioCDilemmaChoice.AbandonCityGoDirect)
+                ConfirmCenarioCAbandonEscapeToCaveExit();
+            else
+                Chapter01Trilogy?.UpdateObjectiveAfterCenarioCDilemma(CenarioCBossDilemma);
+
             OnCenarioCDilemmaResolved?.Invoke(choice, banner);
-            Chapter01Trilogy?.UpdateObjectiveAfterCenarioCDilemma(CenarioCBossDilemma);
             return ActionResult.Success(banner);
+        }
+
+        /// <summary>
+        /// Opção 2 — abandonar a vila: cancela timers/ameaças de evacuação, grava o checkpoint
+        /// na saída da caverna e coloca o herói (estado + coordenadas) no arco do Cenário A.
+        /// Idempotente; a apresentação só faz a transição visual e o load da cena.
+        /// </summary>
+        public void ConfirmCenarioCAbandonEscapeToCaveExit()
+        {
+            if (CenarioCBossDilemma == null) return;
+
+            CenarioCAbandonEscapeRules.ApplyEscapeState(CenarioCBossDilemma, Chapter01Trilogy);
+            if (Chapter01 != null)
+                Chapter01.CurrentMap = CenarioCAbandonEscapeRules.CaveExitMap;
+
+            if (CenarioCAbandonEscapeRules.TryResolveCaveExitWorldPosition(out float x, out _, out float z, out float yaw))
+            {
+                HeroWorldX = x;
+                HeroWorldZ = z;
+                HeroYawDegrees = yaw;
+                HeroMapTile = new TileCoord((int)Math.Round(x), (int)Math.Round(z));
+            }
+
+            RememberCheckpointSnapshot(CenarioCAbandonEscapeRules.CaveExitSocketId);
+            CurrentSaveLocationLabel = CenarioCAbandonEscapeRules.CaveExitCheckpointLabel;
+            OnStateChanged?.Invoke();
         }
 
         /// <summary>

@@ -344,6 +344,8 @@ namespace PlanetDiscover.Core
             ["Nave ANU Acidentada — Embarcar na Nave-Mãe"] = "Crashed ANU Ship — Board the Mothership",
             ["Você escapou do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera (Cenário A) para falar com O Anão e consertar a nave!"] = "You escaped the collapse! Travel back through the maps to the Crashed Ship in the Crater (Stage A) to speak with The Dwarf and repair the ship!",
             ["Você escapou do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera (Cenário A) para partir."] = "You escaped the collapse! Travel back through the maps to the Crashed Ship in the Crater (Stage A) to depart.",
+            ["Você saiu da caverna! Siga até a Nave Acidentada na Cratera para partir."] = "You made it out of the cave! Head to the Crashed Ship in the Crater to depart.",
+            ["Você saiu da caverna! A Vila de Koor ficou para trás. Siga até a Nave Acidentada na Cratera."] = "You made it out of the cave! Koor Village was left behind. Head to the Crashed Ship in the Crater.",
 
             // --- Nave-Mãe (3 Convéses) & Mapa Estelar Holográfico ---
             ["NAVE-MÃE"] = "MOTHERSHIP",

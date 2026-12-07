@@ -3766,19 +3766,7 @@ namespace PlanetDiscover.Presentation
         {
             if (choice == CenarioCDilemmaChoice.AbandonCityGoDirect)
             {
-                CavernCollapseRocks?.SetCollapseActive(false);
-                SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
-                if (CutsceneVideoOverlay == null)
-                    CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
-
-                CutsceneVideoOverlay.TryPlayCutscene(
-                    KharDunCenarioCBossDilemmaState.KoorFallsVideoCueId,
-                    onFinished: () =>
-                    {
-                        if (Session?.CenarioCBossDilemma != null)
-                            Session.CenarioCBossDilemma.KoorFallsVideoPlayed = true;
-                        CompleteCenarioCEscapeToReturnJourney();
-                    });
+                BeginCenarioCAbandonEscapeToCaveExit();
                 return;
             }
 
@@ -3856,6 +3844,73 @@ namespace PlanetDiscover.Presentation
             else if (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsEvacuationHudVisible)
             {
                 SlowMoDilemmaOverlay.UpdateEvacuationCountdownHud(false, 0f);
+            }
+        }
+
+        /// <summary>
+        /// Opção 2 (abandonar todos): para pedras/timers, toca o vídeo da vila caindo (se existir)
+        /// e uma transição curta de desabamento, depois coloca o grupo na saída da caverna (Cenário A).
+        /// Se o vídeo faltar, a transição ainda corre — não há softlock.
+        /// </summary>
+        private void BeginCenarioCAbandonEscapeToCaveExit()
+        {
+            CavernCollapseRocks?.SetCollapseActive(false);
+            SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
+            Session?.ConfirmCenarioCAbandonEscapeToCaveExit();
+            CombatCameraFeel.TriggerShake(
+                CenarioCAbandonEscapeTransition.ShakeAmplitude,
+                CenarioCAbandonEscapeTransition.ShakeDurationSeconds);
+
+            Action finish = FinishCenarioCAbandonEscapeToCaveExit;
+            if (CutsceneVideoOverlay == null)
+                CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+
+            bool playing = CutsceneVideoOverlay.TryPlayCutscene(
+                KharDunCenarioCBossDilemmaState.KoorFallsVideoCueId,
+                onFinished: () =>
+                {
+                    if (Session?.CenarioCBossDilemma != null)
+                        Session.CenarioCBossDilemma.KoorFallsVideoPlayed = true;
+                    PlayCenarioCAbandonCollapseTransition(finish);
+                });
+            if (!playing)
+                PlayCenarioCAbandonCollapseTransition(finish);
+        }
+
+        private void PlayCenarioCAbandonCollapseTransition(Action onFinished)
+        {
+            var fx = GetComponent<CenarioCAbandonEscapeTransition>() ?? gameObject.AddComponent<CenarioCAbandonEscapeTransition>();
+            fx.Play(onFinished);
+        }
+
+        /// <summary>
+        /// Fecha a fuga por abandono: checkpoint e spawn na saída da caverna (arco do Cenário A).
+        /// Não transita pelo Cenário B. Em Edit Mode só atualiza o estado / socket pendente.
+        /// </summary>
+        private void FinishCenarioCAbandonEscapeToCaveExit()
+        {
+            if (MapTransitionLoadingController.IsAnyTransitioning) return;
+
+            CavernCollapseRocks?.SetCollapseActive(false);
+            SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
+            Session?.ConfirmCenarioCAbandonEscapeToCaveExit();
+
+            SharedPhase1Session = Session;
+            PendingReturnSpawnSocketId = CenarioCAbandonEscapeRules.CaveExitSocketId;
+            _lastSafeSocketName = CenarioCAbandonEscapeRules.CaveExitSocketId;
+            if (Application.isPlaying)
+                SyncSceneVisualsWithProgress();
+
+            ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                "Você saiu da caverna! A Vila de Koor ficou para trás. Siga até a Nave Acidentada na Cratera.",
+                "You made it out of the cave! Koor Village was left behind. Head to the Crashed Ship in the Crater."));
+
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(SceneNameA))
+            {
+                MapTransitionLoadingController.TransitionToScene(
+                    SceneNameA,
+                    CenarioCAbandonEscapeRules.CaveExitMapTransitionId,
+                    Session);
             }
         }
 

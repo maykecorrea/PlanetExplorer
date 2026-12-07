@@ -178,7 +178,7 @@ namespace PlanetDiscover.Core.Story
             {
                 ActiveObjectiveText = !dilemma.KorrCityAbandoned
                     ? "Você escapou do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera (Cenário A) para falar com O Anão e consertar a nave!"
-                    : "Você escapou do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera (Cenário A) para partir.";
+                    : "Você saiu da caverna! Siga até a Nave Acidentada na Cratera para partir.";
                 return;
             }
             if (dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor)

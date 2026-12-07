@@ -279,5 +279,141 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(session.CenarioCBossDilemma.BacktrackEscapeCompleted);
             }
         }
+
+        [Test]
+        public void CenarioC_AbandonEveryone_PlacesPartyAtCaveExit_CancelsTimers_AndKeepsConsequenceFlags()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "pd_cenarioC_abandon_exit_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using (var session = new GameSession())
+                {
+                    session.Inventory.Gold = 640;
+                    Assert.IsTrue(session.EnterCenarioCBossArenaWithAutoCheckpoint(tempDir).Ok);
+                    session.CompleteCenarioCBossAndPlayTremorVideo();
+                    session.BeginCenarioCCavernCollapseToDoor();
+                    session.BeginCenarioCSlowMoDecision();
+
+                    Assert.IsTrue(session.ChooseCenarioCDilemmaOption(CenarioCDilemmaChoice.AbandonCityGoDirect).Ok);
+
+                    var dilemma = session.CenarioCBossDilemma;
+                    Assert.AreEqual(CenarioCDilemmaChoice.AbandonCityGoDirect, dilemma.ChosenOption);
+                    Assert.AreEqual(CenarioCBossSequencePhase.DecisionResolved, dilemma.Phase);
+                    Assert.IsTrue(dilemma.KorrCityAbandoned, "A cicatriz de abandono com Korr precisa permanecer.");
+                    Assert.IsFalse(dilemma.KorrLoyaltyEarned);
+                    Assert.AreEqual(KharDunCenarioCBossDilemmaState.ConsequenceKorrAbandonedFuture, dilemma.FutureKorrConsequenceTag);
+                    Assert.IsFalse(dilemma.DirectExitSealed);
+                    Assert.IsFalse(dilemma.MustBacktrackThroughEntry);
+                    Assert.IsFalse(dilemma.AwaitingDwarfEvacuationTalk);
+                    Assert.IsFalse(dilemma.EvacuationCountdownActive, "Nenhum timer de evacuação pode ficar pendente após abandonar.");
+                    Assert.IsFalse(dilemma.IsCavernCollapsing);
+                    Assert.IsTrue(dilemma.PendingReturnToCrashedShip, "O fluxo segue como se o herói já tivesse saído da caverna.");
+                    Assert.AreEqual(0f, dilemma.RemainingEvacuationSeconds, 0.001f);
+                    Assert.IsFalse(session.TickCenarioCEvacuationEscape(25f, tempDir), "Tick de evacuação não deve matar nem rebobinar após o abandono.");
+                    Assert.IsTrue(dilemma.BossDefeated, "O abandono não pode devolver o jogador à luta do Boss.");
+                    Assert.AreEqual(640, session.Inventory.Gold);
+
+                    Assert.AreEqual(Chapter01MapId.Map1_KharDunSurface, session.Chapter01Trilogy.ActiveMap);
+                    if (session.Chapter01 != null)
+                        Assert.AreEqual(Chapter01MapId.Map1_KharDunSurface, session.Chapter01.CurrentMap);
+                    Assert.AreEqual(CenarioCAbandonEscapeRules.CaveExitSocketId, session.LastCheckpointSocketName);
+                    Assert.AreEqual(CenarioCAbandonEscapeRules.CaveExitCheckpointLabel, session.CurrentSaveLocationLabel);
+                    Assert.IsTrue(
+                        CenarioCAbandonEscapeRules.IsNearCaveExit(session.HeroWorldX, session.HeroWorldZ),
+                        $"Herói deveria estar na saída da caverna, não em ({session.HeroWorldX:0.00}, {session.HeroWorldZ:0.00}).");
+
+                    Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                        KharDunSceneKind.CenarioA_CrateraDaNave,
+                        session.Chapter01Trilogy,
+                        dilemma,
+                        out string sockA, out _, out string lblA));
+                    Assert.AreEqual("Socket_CrashedShip", sockA);
+                    Assert.AreEqual("NAVE ACIDENTADA", lblA);
+
+                    Assert.AreEqual(CenarioCAbandonEscapeRules.CaveExitSceneName, KharDunSceneRuntimeController.SceneNameA);
+                    Assert.AreEqual("Socket_CaveEntrance_Arch", CenarioCAbandonEscapeRules.CaveExitSocketId);
+
+                    // Recompensas / flags persistem no save; O Anão NÃO é resgatado.
+                    Assert.IsTrue(session.SaveToManualSlot(1, session.CurrentSaveLocationLabel, tempDir).Ok);
+                    using (var loaded = new GameSession())
+                    {
+                        Assert.IsTrue(loaded.LoadFromManualSlot(1, tempDir).Ok);
+                        Assert.IsTrue(loaded.CenarioCBossDilemma.KorrCityAbandoned);
+                        Assert.AreEqual(KharDunCenarioCBossDilemmaState.ConsequenceKorrAbandonedFuture, loaded.CenarioCBossDilemma.FutureKorrConsequenceTag);
+                        Assert.IsTrue(loaded.CenarioCBossDilemma.PendingReturnToCrashedShip);
+                        Assert.IsFalse(loaded.CenarioCBossDilemma.EvacuationCountdownActive);
+                        Assert.AreEqual(CenarioCAbandonEscapeRules.CaveExitSocketId, loaded.LastCheckpointSocketName);
+                        Assert.IsTrue(CenarioCAbandonEscapeRules.IsNearCaveExit(loaded.HeroWorldX, loaded.HeroWorldZ));
+                    }
+
+                    session.CompleteCenarioCBacktrackEscapeToShip();
+                    Assert.IsFalse(session.KoorDwarfMerchant.IsRescuedToShipEngineRoom);
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void CenarioC_SaveKoorChoice_StillRequiresEvacuation_DoesNotTeleportToCaveExit()
+        {
+            using (var session = new GameSession())
+            {
+                session.CompleteCenarioCBossAndPlayTremorVideo();
+                session.BeginCenarioCCavernCollapseToDoor();
+                session.BeginCenarioCSlowMoDecision();
+                Assert.IsTrue(session.ChooseCenarioCDilemmaOption(CenarioCDilemmaChoice.SaveCidadeDoKoor).Ok);
+                Assert.IsTrue(session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk);
+                Assert.IsTrue(session.CenarioCBossDilemma.IsCavernCollapsing);
+                Assert.IsFalse(session.CenarioCBossDilemma.PendingReturnToCrashedShip);
+                Assert.IsFalse(CenarioCAbandonEscapeRules.IsNearCaveExit(session.HeroWorldX, session.HeroWorldZ));
+                Assert.AreNotEqual(CenarioCAbandonEscapeRules.CaveExitSocketId, session.LastCheckpointSocketName);
+            }
+        }
+
+        [Test]
+        public void AbandonEscapeRules_ResolvesCaveExitInFrontOfArch_TowardCrashedShip()
+        {
+            Assert.IsTrue(CenarioCAbandonEscapeRules.TryResolveCaveExitWorldPosition(out float x, out float y, out float z, out float yaw));
+            var grid = KharDunCenarioAGridData.Build();
+            var arch = grid.Sockets.Find(s => s.Name == "Socket_CaveEntrance_Arch");
+            Assert.IsNotNull(arch);
+            float archX = KharDunCenarioAGridData.GridToWorldX(arch.GridX);
+            float archZ = KharDunCenarioAGridData.GridToWorldZ(arch.GridY);
+            float dist = Mathf.Sqrt((x - archX) * (x - archX) + (z - archZ) * (z - archZ));
+            Assert.AreEqual(CenarioCAbandonEscapeRules.CaveExitStandoffMeters, dist, 0.05f);
+            Assert.GreaterOrEqual(y, 0f);
+            Assert.GreaterOrEqual(yaw, 0f);
+            Assert.Less(yaw, 360.001f);
+            Assert.IsTrue(CenarioCAbandonEscapeRules.IsNearCaveExit(x, z, 0.1f));
+        }
+
+        [Test]
+        public void AbandonEscapeTransition_CompletesImmediatelyInEditMode_WithFlashAndNoRaycast()
+        {
+            var host = new GameObject("AbandonEscapeTransitionTestHost");
+            try
+            {
+                var fx = host.AddComponent<CenarioCAbandonEscapeTransition>();
+                bool done = false;
+                fx.Play(() => done = true);
+                Assert.IsTrue(done, "Em Edit Mode a transição precisa completar no mesmo instante.");
+                Assert.IsTrue(fx.Completed);
+                Assert.IsFalse(fx.IsPlaying);
+                Assert.Greater(fx.PeakFlashAlpha, 0.5f);
+                Assert.AreEqual(1f, fx.CurrentAlpha, 0.001f);
+
+                var veil = host.GetComponentInChildren<UnityEngine.UI.Image>(true);
+                Assert.IsNotNull(veil);
+                Assert.IsFalse(veil.raycastTarget, "O véu da transição não pode bloquear cliques.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                Time.timeScale = 1f;
+            }
+        }
     }
 }
