@@ -586,6 +586,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_camPivot != null) _camPivot.position = _hero.position;
             _respawn = _hero.position;
             Mode = VmMode.Arena;
+            SetArenaAtmosphere(true);
             var mods = Progress.BuildCrystalGuardianModifiers();
             BeginArenaFight(mods);
             var lines = new List<string>();

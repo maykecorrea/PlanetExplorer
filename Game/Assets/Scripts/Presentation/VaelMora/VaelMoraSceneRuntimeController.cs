@@ -260,6 +260,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (!Initialized) return;
             float rawDt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (_arenaAtmo && (Mode == VmMode.Surface || Mode == VmMode.Abyss)) SetArenaAtmosphere(false); // saiu da arena
 
             if (Mode != VmMode.Dialogue && Mode != VmMode.Tribunal && Mode != VmMode.Dead && Keyboard.current != null && GameInputBindings.KeyWasPressed(Keyboard.current, TacticalPauseKey))
                 ToggleTacticalPause();

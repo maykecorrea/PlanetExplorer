@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public float GalaxySpeedMultiplier = 1f;
         public VaelArenaPalette Palette { get; private set; } = VaelArenaPalette.Azul;
 
-        private MaterialPropertyBlock _mpb;
+        private MaterialPropertyBlock _mpb, _empty;
         private readonly Dictionary<Renderer, int> _glowSlot = new Dictionary<Renderer, int>();
         private float[] _ringK = new float[0];
         private Color[] _ringColor = new Color[0];
@@ -98,7 +98,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_mpb == null) Init();
             Palette = p; _floorK = intensity;
             var c = PaletteHdr[(int)p] * intensity;
-            Apply(Mandala, c); Apply(FloorStone, c);
+            Apply(Mandala, c); Apply(FloorStone, c); Apply(FloorOverlay, c * 0.7f);
             for (int i = 0; i < Rings.Length; i++) { _ringColor[i] = PaletteHdr[(int)p]; _ringK[i] = intensity; Apply(Rings[i], c); }
         }
 
@@ -124,7 +124,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             foreach (var r in Niches[i].CrystalRenderers)
             {
                 if (r == null) continue;
-                if (Mathf.Approximately(k, 1f) && !hdr.HasValue) { r.SetPropertyBlock(null); continue; }
+                if (Mathf.Approximately(k, 1f) && !hdr.HasValue)
+                {
+                    // volta ao material: limpa o bloco geral E os blocos por submesh (senão o brilho anterior fica preso)
+                    _empty ??= new MaterialPropertyBlock(); r.SetPropertyBlock(null);
+                    for (int s = 0; s < r.sharedMaterials.Length; s++) r.SetPropertyBlock(_empty, s);
+                    continue;
+                }
                 for (int s = 0; s < r.sharedMaterials.Length; s++)
                 {
                     var m = r.sharedMaterials[s]; if (m == null || !m.IsKeywordEnabled("_EMISSION")) continue;

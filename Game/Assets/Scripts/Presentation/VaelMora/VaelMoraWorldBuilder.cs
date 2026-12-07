@@ -850,14 +850,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < 8; i++)
             {
                 float t0 = i / 8f * Mathf.PI * 2f;
-                ArenaLight(root, "Arena_RingLight_" + i, LightType.Point, new Vector3(Mathf.Sin(t0) * 31f, 8f, Mathf.Cos(t0) * 31f), Vector3.zero, new Color(0.62f, 0.55f, 1f), 14f, 22f);
+                ArenaLight(root, "Arena_RingLight_" + i, LightType.Point, new Vector3(Mathf.Sin(t0) * 31f, 12f, Mathf.Cos(t0) * 31f), Vector3.zero, new Color(0.62f, 0.55f, 1f), 7f, 22f);
             }
             // luz cósmica rasante na muralha (12 spots altos, de dentro para fora e para baixo): lê o entalhe dos arcos e pilastras
             for (int i = 0; i < 12; i++)
             {
                 float t0 = (i + 0.5f) * Mathf.PI * 2f / 12f; var d = new Vector3(Mathf.Sin(t0), 0f, Mathf.Cos(t0));
-                ArenaLight(root, "Arena_WallGrazer_" + i, LightType.Spot, d * 31f + Vector3.up * 24f, d * ArenaWallRadius + Vector3.up * 3f,
-                    i % 2 == 0 ? new Color(0.55f, 0.62f, 1f) : new Color(0.7f, 0.55f, 1f), 210f, 42f, 62f);
+                ArenaLight(root, "Arena_WallGrazer_" + i, LightType.Spot, d * 31f + Vector3.up * 24f, d * ArenaWallRadius + Vector3.up * 8.5f,
+                    i % 2 == 0 ? new Color(0.55f, 0.62f, 1f) : new Color(0.7f, 0.55f, 1f), 230f, 42f, 40f);
             }
             rig.Init();
             w.PlaceholderLog.Add("arena_boss_final: ARTE FINAL (nicho/cristal do Mayke, floor_circle, sky_ceiling)");

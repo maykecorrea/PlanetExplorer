@@ -95,7 +95,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
         /// (r 812 px da imagem = 37 m). Transparente (só as linhas), emissão endereçável pela paleta do rig.</summary>
         private static void AddFloorOverlay(GameObject floor, Material mat)
         {
-            const float r0 = 13.05f, r1 = 38.5f, y = 0.05f, half = 37f * 1024f / 812f; const int seg = 256;
+            const float r0 = 13.05f, r1 = 40.9f, y = 0.05f, half = 37f * 1024f / 812f; const int seg = 256;
             var v = new Vector3[seg * 2]; var uv = new Vector2[seg * 2]; var nrm = new Vector3[seg * 2]; var tri = new int[seg * 6];
             for (int i = 0; i < seg; i++)
             {
@@ -167,7 +167,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 });
             }
             // piso/teto/runas a partir das imagens do Mayke
-            d["Hub_FloorStone"] = Mat("Arena_FloorStone", m => { m.SetTexture("_BaseMap", T("FloorStone")); m.SetColor("_BaseColor", new Color(0.46f, 0.48f, 0.58f)); m.SetFloat("_Smoothness", 0.5f); m.SetFloat("_Metallic", 0f); });
+            d["Hub_FloorStone"] = Mat("Arena_FloorStone", m => { m.SetTexture("_BaseMap", T("FloorStone")); m.SetColor("_BaseColor", new Color(0.46f, 0.48f, 0.58f)); m.SetFloat("_Smoothness", 0.38f); m.SetFloat("_Metallic", 0f); });
             d["Hub_FloorCircle"] = Mat("Arena_FloorCircle", m => { m.SetTexture("_BaseMap", T("FloorCircle")); m.SetColor("_BaseColor", Color.white); m.SetFloat("_Smoothness", 0.7f); m.SetFloat("_Metallic", 0.15f); Emission(m, new Color(1.8f, 1.8f, 2.1f), T("FloorCircle_Emit")); });
             d["Hub_Runes"] = Mat("Arena_Runes", m => { m.SetTexture("_BaseMap", T("Runes")); m.SetColor("_BaseColor", Color.white); m.SetFloat("_Smoothness", 0.6f); Emission(m, new Color(2.6f, 2.8f, 3.4f), T("Runes_Emit")); });
             d["Hub_Bronze"] = Mat("Arena_Bronze", m => { m.SetColor("_BaseColor", new Color(0.55f, 0.38f, 0.24f)); m.SetFloat("_Metallic", 0.9f); m.SetFloat("_Smoothness", 0.62f); });
@@ -176,7 +176,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             d["Arena_FloorOverlay"] = Mat("Arena_FloorOverlay", m =>
             {
                 Transparent(m); m.SetTexture("_BaseMap", T("FloorMandala")); m.SetColor("_BaseColor", Color.white);
-                m.SetColor("_BaseColor", new Color(0.72f, 0.72f, 0.8f, 1f)); m.SetFloat("_Smoothness", 0.3f); m.SetFloat("_Metallic", 0.1f); m.SetFloat("_EnvironmentReflections", 0f); m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF"); m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 20;
+                m.SetColor("_BaseColor", new Color(0.72f, 0.72f, 0.8f, 1f)); m.SetFloat("_Smoothness", 0.3f); m.SetFloat("_Metallic", 0.1f); m.SetFloat("_EnvironmentReflections", 0f); m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF"); m.SetFloat("_SpecularHighlights", 0f); m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF"); m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 20;
                 Emission(m, new Color(0.95f, 0.9f, 1.2f), T("FloorMandala_Emit"));
             });
             d["Arena_GodRay"] = Mat("Arena_GodRay", m =>
@@ -213,6 +213,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             foreach (var v in Object.FindObjectsByType<CinemachineCamera>(FindObjectsSortMode.None)) v.enabled = false;
             var w = ctrl.World;
             w.GuardianArenaRoot.gameObject.SetActive(true);
+            ctrl.DebugArenaAtmosphere(true);
             var rep = new StringBuilder("[ArenaArt] relatório\n");
             var niche = Resources.Load<GameObject>("Models/VaelMora/arena_nicho_arco");
             if (niche != null) foreach (var mf in niche.GetComponentsInChildren<MeshFilter>(true)) rep.AppendLine($"bounds {mf.name} {mf.sharedMesh.bounds.min:F3} {mf.sharedMesh.bounds.max:F3} tris={mf.sharedMesh.triangles.Length / 3}");

@@ -212,6 +212,30 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         public void DebugSealArena(bool on) => SealArena(on);
+        public void DebugArenaAtmosphere(bool on) => SetArenaAtmosphere(on);
+
+        private bool _arenaAtmo;
+        /// <summary>Noite cósmica da arena de Vael: sem o sol/ambiente/neblina verdes da superfície (piso escuro nas bordas como a ref.).</summary>
+        private void SetArenaAtmosphere(bool on)
+        {
+            if (on == _arenaAtmo || (on && !VaelMoraWorldBuilder.ArenaArtActive)) return;
+            _arenaAtmo = on;
+            if (_sunLight != null) _sunLight.intensity = on ? 0.18f : 1.25f;
+            if (on)
+            {
+                RenderSettings.ambientSkyColor = new Color(0.16f, 0.16f, 0.30f);
+                RenderSettings.ambientEquatorColor = new Color(0.07f, 0.07f, 0.14f);
+                RenderSettings.ambientGroundColor = new Color(0.02f, 0.02f, 0.04f);
+                RenderSettings.fogColor = new Color(0.03f, 0.03f, 0.07f); RenderSettings.fogStartDistance = 80f; RenderSettings.fogEndDistance = 400f;
+            }
+            else
+            {
+                RenderSettings.ambientSkyColor = new Color(0.55f, 0.72f, 0.66f);
+                RenderSettings.ambientEquatorColor = new Color(0.36f, 0.48f, 0.40f);
+                RenderSettings.ambientGroundColor = new Color(0.16f, 0.2f, 0.16f);
+                RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f;
+            }
+        }
         public void DebugKillHero() { bool g = DebugGodMode; DebugGodMode = false; _invulnT = 0f; DamageHero(HeroMaxHp * 10f, _hero.position); DebugGodMode = g; }
 
         // ---- ganchos de teste/depuração
