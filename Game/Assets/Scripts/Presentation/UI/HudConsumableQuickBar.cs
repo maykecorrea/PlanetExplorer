@@ -449,13 +449,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (index == 0)
             {
-                // Preferir o rótulo do roteador (R no teclado; LT/↓ no gamepad). O nome da ação no rebind é "Potion".
+                // Preferir o rótulo do roteador (R no teclado; LT/↓ no gamepad). Sem glifo, a tecla real do InputBindingMap (ação Potion), não o literal DefaultKeycaps.
                 string glyph = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.UsePotion);
                 if (!string.IsNullOrEmpty(glyph))
                 {
                     glyph = glyph.Replace("[", "").Replace("]", "").Trim();
                     if (glyph.Length > 0 && glyph.Length <= 6) return glyph.Split('/')[0].Trim();
                 }
+                string pk = PlanetDiscover.Presentation.Input.GameInputBindings.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.Potion);
+                if (!string.IsNullOrEmpty(pk)) return pk;
             }
             if (index == 1)
             {

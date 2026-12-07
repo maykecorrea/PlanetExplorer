@@ -193,7 +193,7 @@ namespace PlanetDiscover.Presentation.UI
 
             float minSide = Mathf.Min(r.width, r.height);
             // Nebulosa: manchas suaves concêntricas que derivam devagar (dentro do chanfro).
-            if (_surface != CosmicSurface.Badge)
+            if (_surface != CosmicSurface.Badge && _surface != CosmicSurface.Slot)   // slot de item: sem manchas circulares atrás da arte
             {
                 for (int b = 0; b < 3; b++)
                 {
@@ -217,19 +217,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // Slot: brilho radial da raridade.
-            if (_surface == CosmicSurface.Slot)
-            {
-                var c = r.center;
-                float rad = minSide * 0.5f;
-                for (int ring = 10; ring >= 1; ring--)
-                {
-                    p2.fillColor = CosmicTheme.WithAlpha(_accent, 0.036f * (0.8f + 0.4f * pulse + 0.4f * _hover));
-                    p2.BeginPath();
-                    p2.Arc(c, rad * Mathf.Sqrt(ring / 10f), 0f, 360f);
-                    p2.Fill();
-                }
-            }
+            // Slot: (removido) o brilho radial da raridade desenhava um DISCO atrás da arte do item — a raridade já aparece na borda/moldura.
 
             // Estrelas cintilando.
             if (_surface != CosmicSurface.Badge)

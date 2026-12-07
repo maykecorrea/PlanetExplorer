@@ -73,13 +73,50 @@ namespace PlanetDiscover.Presentation.UI
             return !string.IsNullOrEmpty(bound) ? bound : "N";
         }
 
-        /// <summary>Tecla atual do rebind de Poção de Mana (padrão: T).</summary>
+        /// <summary>
+        /// Tecla da poção de mana no dock rápido, alinhada ao slot que ela ocupa.
+        /// Sem cristal de vida à frente, a mana cai no slot 0 e usa a tecla da ação Poção
+        /// (InputBindingMap, padrão R) — não um literal e não sempre ManaPotion (T).
+        /// Sem mana no inventário/barra, convenção do 2º slot (ManaPotion / T).
+        /// </summary>
         public static string ResolveManaKeycap(GameSession session, HudConsumableQuickBar bar)
         {
-            string bound = GameInputBindings.KeycapOf(GameInputAction.ManaPotion);
-            if (!string.IsNullOrEmpty(bound))
-                return bound;
-            return HudConsumableQuickBar.KeycapLabel(1);
+            int slot = ResolveManaSlotIndex(session, bar);
+            string cap = HudConsumableQuickBar.KeycapLabel(slot);
+            if (!string.IsNullOrEmpty(cap))
+                return cap;
+            var action = slot == 0 ? GameInputAction.Potion : GameInputAction.ManaPotion;
+            string bound = GameInputBindings.KeycapOf(action);
+            return !string.IsNullOrEmpty(bound) ? bound : HudConsumableQuickBar.KeycapLabel(1);
+        }
+
+        /// <summary>
+        /// Índice do dock onde a primeira poção de mana entra (ListUsableConsumables
+        /// ou atribuição atual da barra). -1 não é usado: sem mana, retorna 1 (convenção T).
+        /// </summary>
+        public static int ResolveManaSlotIndex(GameSession session, HudConsumableQuickBar bar)
+        {
+            if (bar != null)
+            {
+                for (int i = 0; i < HudConsumableQuickBar.SlotCount; i++)
+                {
+                    if (IsManaCrystalItem(bar.ItemIdAt(i)))
+                        return i;
+                }
+            }
+
+            if (session != null)
+            {
+                var ids = HudConsumableQuickBar.ListUsableConsumables(session);
+                int limit = Math.Min(ids.Count, HudConsumableQuickBar.SlotCount);
+                for (int i = 0; i < limit; i++)
+                {
+                    if (IsManaCrystalItem(ids[i]))
+                        return i;
+                }
+            }
+
+            return 1;
         }
 
         public static int CountLifeCrystals(GameSession session) => CountBy(session, IsLifeCrystalItem);

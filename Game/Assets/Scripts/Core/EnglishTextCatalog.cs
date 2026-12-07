@@ -713,6 +713,10 @@ namespace PlanetDiscover.Core
             ["1. Encaixar Gema"] = "1. Socket Gem",
             ["2. Uso Rápido"] = "2. Quick Use",
             ["3. Descartar"] = "3. Discard",
+            ["Alimento"] = "Food",
+            ["Recurso"] = "Resource",
+            ["1. Descartar"] = "1. Discard",
+            ["2. Descartar"] = "2. Discard",
             ["1. Equipar"] = "1. Equip",
             ["2. Ver na Aba Equip."] = "2. View in Gear Tab",
             ["2. Descartar"] = "2. Discard",
@@ -1582,7 +1586,23 @@ namespace PlanetDiscover.Core
         // =====================================================================
         private static readonly (string Pt, string En)[] PhraseGlossary =
         {
-            // Expressões compostas de atributos, skills, profissões e UI (SEMPRE antes de palavras soltas!)
+            // Rótulos de categoria de item (tooltip/modal) — frases inteiras ANTES do glossário de palavras soltas ("Monstro" -> "Monster" gerava "Espólio de Monster")
+            ("Poder Habilidade", "Skill Power"),
+            ("Poder de Habilidade", "Skill Power"),
+            ("Vel. Ataque", "Attack Speed"),
+            ("Res. Elemental", "Elemental Res."),
+            ("Res. Efeitos", "Effect Res."),
+            ("Espólio de Monstros", "Monster Loot"),
+            ("Espólio de Monstro", "Monster Loot"),
+            ("Gema de Encaixe", "Socketable Gem"),
+            ("Elixir / Poção de Buff", "Buff Elixir / Potion"),
+            ("Poção / Consumível", "Potion / Consumable"),
+            ("Refeição Especial", "Special Meal"),
+            ("Semente Agrícola", "Farming Seed"),
+            ("Colheita Orgânica", "Organic Harvest"),
+            ("Produto Animal", "Animal Product"),
+            ("Minério / Metal", "Ore / Metal"),
+            ("Componente de Nave", "Ship Component"),
             // Nomes de equipamento (ex.: "Colar de Impacto de Escudo [T2 · Raro]" -> "Necklace of Shield Impact [T2 · Rare]")
             ("Impacto de Escudo", "Shield Impact"),
             ("Ruptura de Couraça", "Armor Rupture"),

@@ -218,13 +218,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(VitalCrystalHintRules.DismissLabel, "Não visualizar mais esta dica");
 
             var session = new GameSession(39103);
-            // Sem poções: mana cai no 2º slot (T), por convenção — R é a poção de vida.
-            Assert.AreEqual("T", VitalCrystalHintRules.ResolveManaKeycap(session, null));
+            // Sem poções: mana cai no 2º slot, por convenção — o 1º é a poção de vida.
+            // Tecla do slot vem do InputBindingMap (ManaPotion), não de um literal.
+            Assert.AreEqual(HudConsumableQuickBar.KeycapLabel(1), VitalCrystalHintRules.ResolveManaKeycap(session, null));
 
             session.Inventory.AddItem("pot_heal", 2);
             session.Inventory.AddItem("pot_mana", 1);
-            Assert.AreEqual("T", VitalCrystalHintRules.ResolveManaKeycap(session, null),
-                "Com vida no slot 0 (R), mana ocupa o slot 1 (T).");
+            Assert.AreEqual(HudConsumableQuickBar.KeycapLabel(1), VitalCrystalHintRules.ResolveManaKeycap(session, null),
+                "Com vida no slot 0, mana ocupa o slot 1 (tecla ManaPotion do mapa).");
 
             // Sem poção de vida, a de mana ocupa o slot 0 e usa a tecla da Poção (R).
             var onlyMana = new GameSession(39104);

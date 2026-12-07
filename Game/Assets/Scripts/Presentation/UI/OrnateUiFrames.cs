@@ -53,7 +53,7 @@ namespace PlanetDiscover.Presentation.UI
             SlimRowGemInset(rowWidth) + SlimRowGemClearance;
 
         public const float ItemSlotSize = 34f;
-        public const float ItemSlotIconInset = 7f;
+        public const float ItemSlotIconInset = 2f;   // ~6% de folga; a arte preenche o slot
         public const float ItemSlotGlowInset = 5f;
 
         private static readonly Texture2D[] Cache = new Texture2D[8];
@@ -178,7 +178,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (glow == null) return;
             glow.AddToClassList(ItemSlotGlowUssClass);
-            glow.style.backgroundColor = new Color(rarityGlow.r, rarityGlow.g, rarityGlow.b, 0.38f);
+            glow.style.backgroundColor = Color.clear;   // sem placa/disco preenchido atrás da arte; fica só o anel fino de raridade
             glow.style.borderTopColor = new Color(rarityGlow.r, rarityGlow.g, rarityGlow.b, 0.70f);
             glow.style.borderBottomColor = new Color(rarityGlow.r, rarityGlow.g, rarityGlow.b, 0.70f);
             glow.style.borderLeftColor = new Color(rarityGlow.r, rarityGlow.g, rarityGlow.b, 0.70f);

@@ -43,8 +43,8 @@ namespace PlanetDiscover.Core.Combat
         public const float SlowMoveMultiplier = 0.5f;
         public const ElementType Element = ElementType.Earth;
         public const string IconResource = "Textures/UI/Skills/relic_raizes_genese";
-        /// <summary>Ícone provisório (render do próprio VFX/cristal 3D) até a arte do Google Flow.</summary>
-        public const bool IconIsPlaceholder = true;
+        /// <summary>Relíquia e skill: arte exclusiva do Google Flow (cristal vivo com coração dourado e raízes/folhas). O ícone da skill (256², vinheta e anel ouro/esmeralda no molde dos ícones de classe) é um recorte composto dessa pintura — não uma ilustração exclusiva pintada do zero como as das classes.</summary>
+        public const bool IconIsPlaceholder = false;
 
         public const string DescriptionPt =
             "O [Portador] crava a Espada do Destino no solo e dispara uma onda de raízes douradas e esmeralda à frente (8 m). " +
@@ -172,7 +172,7 @@ namespace PlanetDiscover.Core.Combat
             };
         }
 
-        /// <summary>Item da relíquia (registrado no ItemCatalog). Miniatura provisória = render do cristal 3D.</summary>
+        /// <summary>Item da relíquia (registrado no ItemCatalog). Miniatura = arte exclusiva do Flow (fundo preto recortado para alfa, 512²).</summary>
         public static ItemDefinition BuildRelicItem()
         {
             return new ItemDefinition

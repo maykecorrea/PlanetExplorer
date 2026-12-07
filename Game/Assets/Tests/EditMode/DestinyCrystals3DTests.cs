@@ -43,8 +43,8 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var icon = Resources.Load<Texture2D>(def.IconResourcePath);
                 Assert.IsNotNull(icon, $"Ícone UI 256×256 ausente em Resources: {def.IconResourcePath}");
-                Assert.AreEqual(256, icon.width, $"Largura do ícone {def.IconResourcePath} deveria ser 256.");
-                Assert.AreEqual(256, icon.height, $"Altura do ícone {def.IconResourcePath} deveria ser 256.");
+                Assert.GreaterOrEqual(icon.width, 256, $"Largura do ícone {def.IconResourcePath} deveria ser >= 256 (arte do Mayke em 512).");
+                Assert.AreEqual(icon.width, icon.height, $"Ícone {def.IconResourcePath} deve ser quadrado.");
 
                 if (!def.UsesMultiMaterialPbr)
                 {

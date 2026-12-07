@@ -57,6 +57,8 @@ namespace PlanetDiscover.Core.Items
         public GameLanguage PreferredLanguage = GameLanguage.BR;
         public List<ItemStack> Stacks = new List<ItemStack>();
         public List<InventoryGridPlacement> GridPlacements = new List<InventoryGridPlacement>();
+        /// <summary>Itens que não couberam na grade após migrar pilhas ilegais (ex.: equipamento com Quantity &gt; MaxStack em save antigo). Persistido no save; sem perda.</summary>
+        public List<ItemStack> OverflowMailbox = new List<ItemStack>();
 
         public event Action<InventoryRejectReason, string> OnInventoryCapacityExceeded;
 
@@ -576,6 +578,7 @@ namespace PlanetDiscover.Core.Items
                     GridPlacements.RemoveAt(i);
             }
 
+            TryClaimOverflowMailbox();
             return true;
         }
 
@@ -583,6 +586,8 @@ namespace PlanetDiscover.Core.Items
         {
             if (Stacks == null) Stacks = new List<ItemStack>();
             if (GridPlacements == null) GridPlacements = new List<InventoryGridPlacement>();
+            if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
+            SplitOversizedStacks();
 
             for (int i = Stacks.Count - 1; i >= 0; i--)
             {
@@ -626,38 +631,136 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
-            if (!needsRebuild) return;
+            if (!needsRebuild)
+            {
+                TryClaimOverflowMailbox();
+                return;
+            }
 
             GridPlacements.Clear();
             bool[,] rebuilt = new bool[GridColumns, GridRows];
+            var kept = new List<ItemStack>();
             for (int i = 0; i < Stacks.Count; i++)
             {
-                var s = Stacks[i];
-                var def = ItemCatalog.Get(s.ItemId);
+                var st = Stacks[i];
+                var def = ItemCatalog.Get(st.ItemId);
                 int w = def != null ? Math.Max(1, def.GridWidth) : 1;
                 int h = def != null ? Math.Max(1, def.GridHeight) : 1;
                 if (!TryFindOpenCellOnMatrix(rebuilt, w, h, out int gx, out int gy))
                 {
-                    gx = 0;
-                    gy = 0;
+                    if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
+                    OverflowMailbox.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = st.Quantity });
+                    continue;
                 }
-                else
-                {
-                    MarkMatrix(rebuilt, gx, gy, w, h, true);
-                }
-
+                MarkMatrix(rebuilt, gx, gy, w, h, true);
+                kept.Add(st);
                 GridPlacements.Add(new InventoryGridPlacement
                 {
                     PlacementId = Guid.NewGuid().ToString("N").Substring(0, 10),
-                    ItemId = s.ItemId,
-                    Quality = s.Quality,
-                    Quantity = s.Quantity,
+                    ItemId = st.ItemId,
+                    Quality = st.Quality,
+                    Quantity = st.Quantity,
                     GridX = gx,
                     GridY = gy,
                     Width = w,
                     Height = h
                 });
             }
+            Stacks = kept;
+            TryClaimOverflowMailbox();
+        }
+
+        /// <summary>
+        /// Saves antigos podiam ter equipamento (e qualquer item) com Quantity &gt; MaxStack.
+        /// Parte em entradas legais; o que não cabe na grade vai para <see cref="OverflowMailbox"/> (sem perda de item).
+        /// </summary>
+        public int SplitOversizedStacks()
+        {
+            if (Stacks == null) Stacks = new List<ItemStack>();
+            int extraStacks = 0;
+            for (int i = 0; i < Stacks.Count; i++)
+            {
+                var st = Stacks[i];
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                var def = ItemCatalog.Get(st.ItemId);
+                int max = def != null ? Math.Max(1, def.MaxStack) : Math.Max(1, st.Quantity);
+                if (st.Quantity <= max) continue;
+                int extra = st.Quantity - max;
+                st.Quantity = max;
+                while (extra > 0)
+                {
+                    int chunk = Math.Min(max, extra);
+                    Stacks.Insert(i + 1, new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = chunk });
+                    extra -= chunk;
+                    extraStacks++;
+                    i++;
+                }
+            }
+            return extraStacks;
+        }
+
+        /// <summary>Tenta devolver itens da caixa de transbordo à grade quando houver espaço.</summary>
+        public int TryClaimOverflowMailbox()
+        {
+            if (OverflowMailbox == null || OverflowMailbox.Count == 0) return 0;
+            if (Stacks == null) Stacks = new List<ItemStack>();
+            if (GridPlacements == null) GridPlacements = new List<InventoryGridPlacement>();
+
+            int claimed = 0;
+            var still = new List<ItemStack>();
+            bool[,] matrix = BuildOccupancyMatrix();
+            for (int i = 0; i < OverflowMailbox.Count; i++)
+            {
+                var st = OverflowMailbox[i];
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                var def = ItemCatalog.Get(st.ItemId);
+                int w = def != null ? Math.Max(1, def.GridWidth) : 1;
+                int h = def != null ? Math.Max(1, def.GridHeight) : 1;
+                int max = def != null ? Math.Max(1, def.MaxStack) : Math.Max(1, st.Quantity);
+                int remaining = st.Quantity;
+                while (remaining > 0)
+                {
+                    int chunk = Math.Min(max, remaining);
+                    if (!TryFindOpenCellOnMatrix(matrix, w, h, out int gx, out int gy))
+                    {
+                        still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
+                        remaining = 0;
+                        break;
+                    }
+                    MarkMatrix(matrix, gx, gy, w, h, true);
+                    var placed = new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = chunk };
+                    Stacks.Add(placed);
+                    GridPlacements.Add(new InventoryGridPlacement
+                    {
+                        PlacementId = Guid.NewGuid().ToString("N").Substring(0, 10),
+                        ItemId = placed.ItemId,
+                        Quality = placed.Quality,
+                        Quantity = placed.Quantity,
+                        GridX = gx,
+                        GridY = gy,
+                        Width = w,
+                        Height = h
+                    });
+                    claimed += chunk;
+                    remaining -= chunk;
+                }
+            }
+            OverflowMailbox = still;
+            return claimed;
+        }
+
+        public int GetOverflowQuantity(string itemId = null)
+        {
+            if (OverflowMailbox == null) return 0;
+            int n = 0;
+            for (int i = 0; i < OverflowMailbox.Count; i++)
+            {
+                var st = OverflowMailbox[i];
+                if (st == null || st.Quantity <= 0) continue;
+                if (itemId != null && st.ItemId != itemId) continue;
+                n += st.Quantity;
+            }
+            return n;
         }
 
         private void EmitCapacityExceeded(InventoryRejectReason reason)

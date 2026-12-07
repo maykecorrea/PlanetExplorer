@@ -184,7 +184,7 @@ namespace PlanetDiscover.Tests.EditMode
                     var tip = modal.HoverCompareTooltipElement;
                     Assert.IsNotNull(tip);
                     Assert.AreEqual(DisplayStyle.Flex, tip.style.display.value);
-                    Assert.IsNotNull(tip.Q("hover_tooltip_icon_box"), "Tooltip AAA deve exibir ícone grande do equipamento.");
+                    Assert.IsNotNull(tip.Q("hover_tooltip_art_col"), "Tooltip AAA deve exibir a arte GRANDE do equipamento na coluna lateral.");
                     Assert.IsNotNull(tip.Q("hover_tooltip_verdict_banner"), "Tooltip AAA deve exibir faixa de veredito tático.");
                     var statGrid = tip.Q("hover_tooltip_stat_grid");
                     Assert.IsNotNull(statGrid, "Tooltip AAA deve exibir grade de atributos em 2 colunas.");

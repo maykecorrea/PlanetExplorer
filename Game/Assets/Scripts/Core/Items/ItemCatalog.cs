@@ -413,7 +413,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Espada equilibrada da Nave-Mãe.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 140,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 4.5f,
                 GridWidth = 1,
                 GridHeight = 3,
@@ -431,7 +431,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Espada de plasma de alta precisão e corte rápido.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 260,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 5.0f,
                 GridWidth = 1,
                 GridHeight = 3,
@@ -452,7 +452,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Machado pesado de alto impacto físico e dano crítico brutal.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 290,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 7.5f,
                 GridWidth = 2,
                 GridHeight = 3,
@@ -473,7 +473,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Escudo de mão secundária com placa de reentrada reforçada.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 210,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 6.0f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -493,7 +493,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Cajado canalizador com núcleo de cristal; amplia Poder Mágico e alcance.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 280,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 4.5f,
                 GridWidth = 1,
                 GridHeight = 3,
@@ -514,7 +514,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Arco de longo alcance com flechas energizadas.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 250,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 4.5f,
                 GridWidth = 2,
                 GridHeight = 3,
@@ -537,7 +537,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Rifle de precisão extrema a longa distância com alto crítico.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 340,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 8.0f,
                 GridWidth = 2,
                 GridHeight = 3,
@@ -560,7 +560,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Par de pistolas ágeis que aumentam muito a velocidade e crítico.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 310,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 4.0f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -584,7 +584,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Livro de Magia arcana que eleva muito a Inteligência (Poder Mágico) e MP.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 330,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 3.5f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -606,7 +606,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Relíquia cósmica de dano mágico colossal, alcance e crítico arcano.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 420,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 4.0f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -632,7 +632,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Armadura peitoral recuperada da Nave-Mãe.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 240,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 10.0f,
                 GridWidth = 2,
                 GridHeight = 3,
@@ -649,7 +649,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Proteção assimétrica de ombro combinando casco espacial e carapaça.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 150,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 4.0f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -666,7 +666,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Antebraço com computador de punho e bobinas estabilizadoras.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 145,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 3.0f,
                 GridWidth = 2,
                 GridHeight = 1,
@@ -685,7 +685,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Revestimento articulado para braço superior.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 140,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 3.5f,
                 GridWidth = 2,
                 GridHeight = 1,
@@ -704,7 +704,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Proteção de perna, canela e joelho que facilita escalada.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 165,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 5.5f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -722,7 +722,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Botas leves de explorador que aumentam agilidade e defesa.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 175,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 4.0f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -743,7 +743,7 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 380,
                 VisualAssetId = "cosmic_cocar_headpiece",
-                MaxStack = 5,
+                MaxStack = 1,
                 Weight = 3.0f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -762,7 +762,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Amuleto de cristal nativo que eleva Inteligência e Mana máxima.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 220,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 0.8f,
                 GridWidth = 1,
                 GridHeight = 1,
@@ -780,7 +780,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Anel energético que aumenta velocidade, ataque e chance crítica.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 210,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 0.4f,
                 GridWidth = 1,
                 GridHeight = 1,
@@ -799,7 +799,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Arma oculta de punho: bônus letal em flanco, costas e crítico.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 320,
-                MaxStack = 10,
+                MaxStack = 1,
                 Weight = 2.5f,
                 GridWidth = 2,
                 GridHeight = 1,
@@ -905,7 +905,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Compartimento tático inicial com espaço para 20 itens de cura.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 100,
-                MaxStack = 5,
+                MaxStack = 1,
                 Weight = 3.5f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -922,7 +922,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Mochila expandida com compartimento térmico para 50 itens de cura.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 350,
-                MaxStack = 5,
+                MaxStack = 1,
                 Weight = 4.5f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -939,7 +939,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Mochila de expedição orbital com capacidade máxima para 150 itens de cura.",
                 Category = ItemCategory.Equipment,
                 BasePrice = 850,
-                MaxStack = 5,
+                MaxStack = 1,
                 Weight = 5.5f,
                 GridWidth = 2,
                 GridHeight = 2,
@@ -1242,9 +1242,9 @@ namespace PlanetDiscover.Core.Items
 
             // 7 Fragmentos dos Cristais do Destino + Anel que Conecta as Dimensões (Grupo A)
             Add(new ItemDefinition { Id = "frag_01_materia", Name = "Fragmento 1 — Cristal da Matéria (Khar-Dûn)", Description = "Primeiro fragmento da Espada do Destino: obsidiana e ouro com relâmpagos prateados.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_02_vida", Name = "Fragmento 2 — Cristal da Vida Solar (Vael-Mora)", Description = "Segundo fragmento da Espada do Destino: losango solar em astrolábio de ouro.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_03_energia", Name = "Fragmento 3 — Cristal Cinético (Ferrum-IX)", Description = "Terceiro fragmento da Espada do Destino: núcleo atômico rubi-âmbar em giroscópio III/VII.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_04_mente", Name = "Fragmento 4 — Cristal da Memória (Nó-Zero)", Description = "Quarto fragmento da Espada do Destino: diapasão harmônico com 4 cordas de luz.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_02_vida", Name = "Fragmento 2 — Cristal da Chama Solar (Vael-Mora)", Description = "Segundo fragmento da Espada do Destino: núcleo solar rubi em astrolábio octogonal de ouro.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_03_energia", Name = "Fragmento 3 — Cristal Cinético (Ferrum-IX)", Description = "Terceiro fragmento da Espada do Destino: pilar cinético de cristal ciano sobre base dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_04_mente", Name = "Fragmento 4 — Cristal da Memória (Nó-Zero)", Description = "Quarto fragmento da Espada do Destino: prisma de cristal suspenso em anéis de ouro, guardião da memória.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
             Add(new ItemDefinition { Id = "frag_05_tempo", Name = "Fragmento 5 — Cristal do Futuro (Miragem de Vidro)", Description = "Quinto fragmento da Espada do Destino: obelisco de ametista com constelações e 3º Olho.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
             Add(new ItemDefinition { Id = "frag_06_espaco", Name = "Fragmento 6 — Cristal da Adaptação (Selva de Vyr)", Description = "Sexto fragmento da Espada do Destino: bio-cristal esmeralda com a Árvore da Vida dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
             Add(new ItemDefinition { Id = "frag_07_convergencia", Name = "Fragmento 7 — Cristal da Penumbra (Santuário do Eclipse)", Description = "Sétimo fragmento da Espada do Destino: crescentes gêmeos de Luz Solar e Vazio Violeta.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
@@ -1311,6 +1311,11 @@ namespace PlanetDiscover.Core.Items
         {
             if (string.IsNullOrEmpty(def.ThumbnailResourcePath))
                 def.ThumbnailResourcePath = "Textures/UI/Items/" + def.Id;
+
+            // Equipamento NUNCA empilha: cada peça tem seus próprios encaixes de gema/qualidade e ocupa a grade sozinha
+            // (eq_exoarmor & cia estavam com MaxStack 5-10 por engano). Saves antigos com pilha > 1 continuam válidos.
+            if (def.Category == ItemCategory.Equipment || def.EquipSlot != EquipmentSlot.None)
+                def.MaxStack = 1;
 
             // Regra oficial do Inventário 10x8 (estilo Champions of Norrath):
             // 1º Armas de 1 mão ocupam EXATAMENTE 1x1 (1 quadrado).

@@ -871,8 +871,8 @@ namespace PlanetDiscover.Presentation.UI
                 slot.style.justifyContent = Justify.Center;
                 slot.style.position = Position.Relative;
                 slot.style.overflow = Overflow.Hidden;
-                slot.style.paddingLeft = 4; slot.style.paddingRight = 4;
-                slot.style.paddingTop = 4; slot.style.paddingBottom = 4;
+                slot.style.paddingLeft = 3; slot.style.paddingRight = 3;
+                slot.style.paddingTop = 3; slot.style.paddingBottom = 3;
                 SetForgeBorder(slot, isSel ? 2.2f : 1.2f, isSel ? cyanAccent : new Color(0.24f, 0.34f, 0.46f, 0.78f), 5f);
 
                 if (!string.IsNullOrEmpty(wId))
@@ -1131,16 +1131,16 @@ namespace PlanetDiscover.Presentation.UI
                 altarStage.Add(altarBg);
             }
 
-            // Medallion luminoso central exibindo a Arma Selecionada dentro do Anel de Energia
+            // Caixa da arma selecionada (retângulo arredondado, sem disco/medallion circular atrás da arte)
             var weaponFocalBox = new VisualElement { pickingMode = PickingMode.Ignore };
             weaponFocalBox.style.width = 136;
             weaponFocalBox.style.height = 136;
             weaponFocalBox.style.backgroundColor = new Color(0.01f, 0.02f, 0.04f, 0.76f);
             weaponFocalBox.style.alignItems = Align.Center;
             weaponFocalBox.style.justifyContent = Justify.Center;
-            weaponFocalBox.style.paddingLeft = 10; weaponFocalBox.style.paddingRight = 10;
-            weaponFocalBox.style.paddingTop = 10; weaponFocalBox.style.paddingBottom = 10;
-            SetForgeBorder(weaponFocalBox, 2.4f, stageAuraColor, 68f);
+            weaponFocalBox.style.paddingLeft = 6; weaponFocalBox.style.paddingRight = 6;
+            weaponFocalBox.style.paddingTop = 6; weaponFocalBox.style.paddingBottom = 6;
+            SetForgeBorder(weaponFocalBox, 2.4f, stageAuraColor, 10f);
 
             if (wpnPreviewTex != null)
             {
