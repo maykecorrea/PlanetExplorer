@@ -128,6 +128,7 @@ namespace PlanetDiscover.Core.Items
                         var entry = shop.Stock[i];
                         if (entry == null || string.IsNullOrEmpty(entry.ItemId)) continue;
                         var def = ItemCatalog.Get(entry.ItemId);
+                        if (def != null && !HistoricalItemRules.CanListInShop(def)) continue; // históricos/Pets nunca à venda
                         var cat = ClassifyCategory(def);
                         string rawName = !string.IsNullOrEmpty(entry.DisplayName) ? entry.DisplayName : (def?.Name ?? entry.ItemId);
                         string name = Tr(rawName);
@@ -189,7 +190,7 @@ namespace PlanetDiscover.Core.Items
                     foreach (var kv in counts)
                     {
                         var def = ItemCatalog.Get(kv.Key);
-                        if (def == null) continue;
+                        if (def == null || !HistoricalItemRules.CanListInShop(def)) continue; // históricos/Pets fora da lista de venda
                         var cat = ClassifyCategory(def);
                         string name = Tr(def.Name);
                         string desc = Tr(def.Description ?? string.Empty);
@@ -229,6 +230,7 @@ namespace PlanetDiscover.Core.Items
                         var bb = shop.BuybackItems[i];
                         if (bb == null || bb.Quantity <= 0) continue;
                         var def = ItemCatalog.Get(bb.ItemId);
+                        if (def != null && !HistoricalItemRules.CanListInShop(def)) continue;
                         var cat = ClassifyCategory(def);
                         string rawName = !string.IsNullOrEmpty(bb.DisplayName) ? bb.DisplayName : (def?.Name ?? bb.ItemId);
                         string name = Tr(rawName);
@@ -316,6 +318,7 @@ namespace PlanetDiscover.Core.Items
         public static bool IsQuickSellJunk(ItemDefinition def)
         {
             if (def == null) return false;
+            if (HistoricalItemRules.IsProtected(def)) return false; // históricos/Pets nunca são sucata
             if (GemSocketManager.IsGem(def.Id)) return false;
             if (def.Category == ItemCategory.Consumable || def.Category == ItemCategory.Food) return false;
             if (def.Category == ItemCategory.Seed || def.Category == ItemCategory.Crop) return false;

@@ -209,7 +209,7 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       }
 
       // Engaste de Gemas: regras públicas + validação/simulação pura de um manifesto (sem tocar no banco).
-      if (pathname === '/api/gems/rules' || pathname === '/api/gems/validate' || pathname === '/api/gems/simulate') {
+      if (pathname === '/api/gems/rules' || pathname === '/api/gems/validate' || pathname === '/api/gems/simulate' || pathname === '/api/items/check') {
         const gemRules = options.gemRules === undefined ? getDefaultGemRules() : options.gemRules;
         if (!gemRules) return sendJson(res, 503, { ok: false, code: 'gems_unavailable', error: 'Catálogo de gemas indisponível.' });
         if (req.method === 'GET' && pathname === '/api/gems/rules') {
@@ -219,6 +219,12 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
           const body = await readBody(req);
           const report = gemRules.validateManifest(body?.gems ?? body);
           return sendJson(res, report.ok ? 200 : 422, { ok: report.ok, ...report });
+        }
+        if (req.method === 'POST' && pathname === '/api/items/check') {
+          // { action: 'sell'|'discard'|'list'|'trade', itemId } → 422 item_protected para históricos/Pets
+          const body = await readBody(req);
+          const out = gemRules.validateItemAction({ action: body?.action, itemId: body?.itemId });
+          return sendJson(res, out.ok ? 200 : (out.code === 'item_protected' ? 422 : 400), out);
         }
         if (req.method === 'POST' && pathname === '/api/gems/simulate') {
           // { state: { level, equipped, sockets, bag }, action: 'socket'|'unsocket'|'unequip', slot, index, gem }

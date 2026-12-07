@@ -577,7 +577,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (st == null || st.Quantity <= 0) continue;
                     var def = ItemCatalog.Get(st.ItemId);
-                    if (def == null) continue;
+                    if (def == null || !def.CanSell) continue; // históricos/Pets fora da lista de venda
                     int sellPrice = trade.GetSellPrice(st.ItemId, st.Quality, currentPlanet);
                     bool highDem = currentPlanet.HighDemandItemIds.Contains(st.ItemId);
                     string sid = st.ItemId;

@@ -763,7 +763,11 @@ namespace PlanetDiscover.Core.Combat
                     attacker.CurrentMp = Math.Min(attacker.MaxMp, attacker.CurrentMp + regenMp);
             }
             if (skill.CooldownSeconds > 0f)
-                attacker.SetSkillCooldown(skill.Id, skill.CooldownSeconds);
+            {
+                // Cristal do Passado: reduz a recarga (GearPassiveSummary.CooldownReductionPercent)
+                float cdr = attacker.IsPlayerTeam ? GearPassiveEffectsEngine.Evaluate(attacker).CooldownReductionPercent : 0f;
+                attacker.SetSkillCooldown(skill.Id, skill.CooldownSeconds * (1f - Math.Max(0f, Math.Min(0.60f, cdr))));
+            }
             if (targetCenter != attacker.Position)
             {
                 attacker.Facing = WorldMath.DirectionFromDelta(targetCenter.X - attacker.Position.X, targetCenter.Z - attacker.Position.Z, attacker.Facing);
@@ -871,7 +875,8 @@ namespace PlanetDiscover.Core.Combat
 
                 float healRankMult = SkillTreeSystem.GetRankPowerMultiplier(attacker.GetSkillRank(skill.Id));
                 float healNecklaceMult = attacker.GetEquippedSkillPowerMultiplier(skill.Id);
-                int healAmt = Math.Max(10, (int)Math.Round((attacker.EffectiveMag * 1.4f + 15) * skill.PowerMultiplier * healRankMult * healNecklaceMult));
+                float healGearMult = 1f + GearPassiveEffectsEngine.Evaluate(attacker).HealingBonusPercent; // Cristal da Vida
+                int healAmt = Math.Max(10, (int)Math.Round((attacker.EffectiveMag * 1.4f + 15) * skill.PowerMultiplier * healRankMult * healNecklaceMult * healGearMult));
                 if (revivedNow)
                     target.CurrentHp = Math.Max(target.MaxHp / 2, healAmt);
                 else
@@ -967,6 +972,7 @@ namespace PlanetDiscover.Core.Combat
                 : 1.0f;
             float defenseMitigation = (skill.IsMagical ? target.EffectiveDef * 0.45f : target.EffectiveDef * 0.65f) * penMult * pressagioDefMult;
             float gearOffenseMult = 1.0f + (skill.IsMagical ? attackerGear.MagicalDamageBonusPercent : attackerGear.PhysicalDamageBonusPercent);
+            if (skill.Element == ElementType.Fire) gearOffenseMult += attackerGear.FireDamageBonusPercent; // Cristal da Chama Solar
             if (attackerGear.ExecuteBelow50HpBonusPercent > 0f && target.MaxHp > 0 && ((float)target.CurrentHp / target.MaxHp) < 0.50f)
                 gearOffenseMult += attackerGear.ExecuteBelow50HpBonusPercent;
 

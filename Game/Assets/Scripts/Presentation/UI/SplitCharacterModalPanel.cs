@@ -3297,7 +3297,9 @@ namespace PlanetDiscover.Presentation.UI
                 }, height: 54f);
                 discardBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardBtn);
-                actionsList.Add(discardBtn);
+                var discardDef = ItemCatalog.Get(capturedItemId);
+                if (HistoricalItemRules.CanDiscard(discardDef)) actionsList.Add(discardBtn);
+                else if (discardDef != null) actionsList.Add(BuildHistoricalSeal(discardDef)); // histórico/Pet: sem "Descartar"
             }
             else
             {
@@ -3375,7 +3377,9 @@ namespace PlanetDiscover.Presentation.UI
                 }, height: 54f);
                 discardBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardBtn);
-                actionsList.Add(discardBtn);
+                var discardDef = ItemCatalog.Get(capturedItemId);
+                if (HistoricalItemRules.CanDiscard(discardDef)) actionsList.Add(discardBtn);
+                else if (discardDef != null) actionsList.Add(BuildHistoricalSeal(discardDef)); // histórico/Pet: sem "Descartar"
             }
 
             _itemContextMenu.Add(actionsList);
@@ -3534,9 +3538,43 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        /// <summary>Selo da camada HISTÓRICO / ÚNICO (ou do Pet) + "Não pode ser vendido ou descartado".</summary>
+        private static VisualElement BuildHistoricalSeal(ItemDefinition def)
+        {
+            bool pt = GemUiPt;
+            var teal = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            var gold = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
+            var seal = new VisualElement { name = "item_historical_seal", pickingMode = PickingMode.Ignore };
+            seal.style.flexDirection = FlexDirection.Row;
+            seal.style.flexWrap = Wrap.Wrap;
+            seal.style.alignItems = Align.Center;
+            seal.style.marginTop = 3;
+            seal.style.marginBottom = 2;
+            if (def != null && def.IsHistorical)
+            {
+                var tag = new Label("◆ " + HistoricalItemRules.TierLabel(pt)) { name = "item_historical_tier", pickingMode = PickingMode.Ignore };
+                tag.style.fontSize = 11f;
+                tag.style.unityFontStyleAndWeight = FontStyle.Bold;
+                tag.style.color = teal;
+                tag.style.backgroundColor = new Color(0.02f, 0.12f, 0.12f, 1f);
+                tag.style.paddingLeft = 6; tag.style.paddingRight = 6; tag.style.paddingTop = 1; tag.style.paddingBottom = 1;
+                tag.style.marginRight = 6;
+                SetBorderWidth(tag.style, 1f);
+                SetBorderColor(tag.style, gold);
+                SetBorderRadius(tag.style, 4f);
+                seal.Add(tag);
+            }
+            var note = new Label("🔒 " + HistoricalItemRules.NoSellNote(pt)) { name = "item_historical_note", pickingMode = PickingMode.Ignore };
+            note.style.fontSize = 10.5f;
+            note.style.color = gold;
+            seal.Add(note);
+            return seal;
+        }
+
         private static Color GetAaaItemTitleColor(ItemDefinition def)
         {
             if (def == null) return new Color(0.24f, 0.86f, 1.00f, 1f);
+            if (def.IsHistorical) return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
             if (def.RarityTier >= EquipmentRarityTier.Epic)
                 return CosmicTheme.RarityColor(def.RarityTier);
             if (def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack)
@@ -3760,6 +3798,12 @@ namespace PlanetDiscover.Presentation.UI
             }
             var def = ItemCatalog.Get(itemId);
             string displayName = def != null ? def.Name : itemId;
+            if (def != null && !def.CanDiscard)
+            {
+                message = HistoricalItemRules.DiscardRefusal(def, GemUiPt);
+                if (!GemUiPt && !string.IsNullOrEmpty(def.Name)) message = message.Replace(def.Name, PlanetDiscover.Core.EnglishTextCatalog.Translate(def.Name));
+                return false;
+            }
             if (_inventory.RemoveItem(itemId, 1))
             {
                 RefreshHeaderResourceIndicators();
@@ -3966,7 +4010,10 @@ namespace PlanetDiscover.Presentation.UI
             titleStack.Add(titleLbl);
 
             string slotOrCat = isEquip ? report.TargetSlotDisplayName : FormatItemCategoryPtBr(def);
-            var metaLbl = new Label($"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} Soberanos")
+            bool sellProtected = def != null && def.IsSellProtected;
+            var metaLbl = new Label(sellProtected
+                ? $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg"
+                : $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} Soberanos")
             {
                 name = "hover_tooltip_meta",
                 pickingMode = PickingMode.Ignore
@@ -3975,6 +4022,7 @@ namespace PlanetDiscover.Presentation.UI
             metaLbl.style.color = new Color(0.68f, 0.78f, 0.88f, 0.96f);
             metaLbl.style.whiteSpace = WhiteSpace.Normal;
             titleStack.Add(metaLbl);
+            if (sellProtected) titleStack.Add(BuildHistoricalSeal(def));
 
             if (isEquip && (def.RequiredLevel > 1 || def.GemSlots > 0 || def.RarityTier > EquipmentRarityTier.Normal))
             {

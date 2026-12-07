@@ -336,6 +336,15 @@ namespace PlanetDiscover.Presentation
 
             AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv);
             ApplyValeriusLavaLookIfNeeded();
+
+            // Cristais do Destino engastados na Espada do Destino tingem e acendem a aura da lâmina
+            if (_rightBladeAura != null)
+            {
+                if (unit != null && DestinyCrystalGems.TryGetAuraResonance(unit, out float cr, out float cg, out float cb, out int crystalCount))
+                    _rightBladeAura.ApplyDestinyResonance(new Color(cr, cg, cb, 1f), crystalCount);
+                else if (_rightBladeAura.DestinyResonanceCount > 0)
+                    _rightBladeAura.ApplyDestinyResonance(Color.white, 0);
+            }
         }
 
         public void ApplyLoadoutForProfile(string profileOrClassId, int enhanceLevel = 0)

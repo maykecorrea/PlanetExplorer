@@ -919,7 +919,7 @@ namespace PlanetDiscover.Presentation
                     foreach (var st in s.Inventory.Stacks)
                     {
                         var def = ItemCatalog.Get(st.ItemId);
-                        if (def == null || def.Category == ItemCategory.Seed) continue;
+                        if (def == null || def.Category == ItemCategory.Seed || !def.CanSell) continue; // históricos/Pets nunca à venda
                         int sell = s.Trade.GetSellPrice(st.ItemId, st.Quality, planet);
                         string sid = st.ItemId;
                         var qual = st.Quality;

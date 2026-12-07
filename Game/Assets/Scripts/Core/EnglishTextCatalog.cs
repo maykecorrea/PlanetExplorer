@@ -1332,6 +1332,9 @@ namespace PlanetDiscover.Core
             ["Nenhum item correspondente na mochila para vender."] = "No matching items in your backpack to sell.",
             ["Nenhum item em Buy Back nesta visita."] = "No items in Buy Back during this visit.",
             ["Nenhuma sucata ou equipamento comum sobrando na mochila."] = "No junk or spare common gear left in your backpack.",
+            ["HISTÓRICO / ÚNICO"] = "HISTORICAL / UNIQUE",
+            ["Não pode ser vendido ou descartado"] = "Cannot be sold or discarded",
+            ["Itens históricos e Pets não estão à venda."] = "Historical items and Pets are not for sale.",
             ["Passe o mouse ou clique em um item para inspecionar detalhes, peso e efeitos."] = "Hover or click an item to inspect details, weight and effects.",
             ["\"Suprimentos raros custam caro por aqui.\""] = "\"Rare supplies don't come cheap down here.\"",
             ["\"Subterrâneo perigoso... +50% nas poções e pago 25% no que você trouxer.\""] = "\"Dangerous underground... +50% on potions and I pay 25% for whatever you bring.\"",
@@ -1494,6 +1497,12 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^(.+?) aplicado em (.+?)!$", "$1 applied to $2!"),
             new RegexRule(@"^(.+?) está muito longe para (.+?)!$", "$1 is too far for $2!"),
             new RegexRule(@"^Peso:\s*(.+?)kg · Valor Base:\s*(.+?) Sob\.(.*)$", "Weight: $1kg · Base Value: $2 Sov.$3"),
+            new RegexRule(@"^(.+) é um item histórico e não pode ser vendido\.$", "$1 is a historical item and cannot be sold."),
+            new RegexRule(@"^(.+) é um item histórico e não pode ser descartado\.$", "$1 is a historical item and cannot be discarded."),
+            new RegexRule(@"^(.+) é um Pet companheiro e não pode ser vendido\.$", "$1 is a companion Pet and cannot be sold."),
+            new RegexRule(@"^(.+) é um Pet companheiro e não pode ser descartado\.$", "$1 is a companion Pet and cannot be discarded."),
+            new RegexRule(@"^(.+) é um item histórico e não está à venda\.$", "$1 is a historical item and is not for sale."),
+            new RegexRule(@"^(.+) é um Pet companheiro e não está à venda\.$", "$1 is a companion Pet and is not for sale."),
             new RegexRule(@"^Sucata vendida:\s*(\d+)x itens por \+(.+?) Soberanos!$", "Junk sold: $1× items for +$2 Sovereigns!"),
             new RegexRule(@"^EQUIPAR · (.+)$", "EQUIP · $1"),
             new RegexRule(@"^EQUIPADO:\s*(.+)$", "EQUIPPED: $1"),
@@ -1840,6 +1849,13 @@ namespace PlanetDiscover.Core
             ("Baú do Tesouro", "Treasure Chest"),
             ("Pó de Cristal", "Crystal Dust"),
             ("Cristais do Destino", "Crystals of Destiny"),
+            ("Cristal do Destino", "Destiny Crystal"),
+            ("Cristal da Chama Solar", "Solar Flame Crystal"),
+            ("Cristal Cinético", "Kinetic Crystal"),
+            ("Cristal do Passado", "Crystal of the Past"),
+            ("Cristal do Futuro", "Crystal of the Future"),
+            ("Cristal da Vida", "Crystal of Life"),
+            ("Cristais da Polaridade", "Crystals of Polarity"),
             ("Cristal da Gênese Viva", "Living Genesis Crystal"),
             ("Raízes da Gênese", "Genesis Roots"),
             ("Nódulos Vitais", "Vital Nodes"),
@@ -2073,6 +2089,10 @@ namespace PlanetDiscover.Core
             // 1. Match exato completo (inclusive multi-linha!)
             if (Exact.TryGetValue(text, out string exactHit))
                 return exactHit;
+            // 1b. Cristais do Destino (nome/descrição/efeito gerados pelo catálogo canônico)
+            string crystalHit = PlanetDiscover.Core.Items.DestinyCrystalGems.TryTranslateToEnglish(text);
+            if (crystalHit != null)
+                return crystalHit;
 
             string trimmed = text.Trim();
             if (trimmed.Length != text.Length && Exact.TryGetValue(trimmed, out string trimmedHit))
