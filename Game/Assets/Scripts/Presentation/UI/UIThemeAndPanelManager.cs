@@ -199,7 +199,18 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Dictionary<ExclusivePanelId, VisualElement> _panels = new Dictionary<ExclusivePanelId, VisualElement>();
         private readonly Dictionary<string, Texture2D> _textureCache = new Dictionary<string, Texture2D>();
 
-        public ExclusivePanelId ActivePanel { get; private set; } = ExclusivePanelId.None;
+        private ExclusivePanelId _activePanel = ExclusivePanelId.None;
+        public ExclusivePanelId ActivePanel
+        {
+            get => _activePanel;
+            private set
+            {
+                _activePanel = value;
+                MenuOpenState.ReportExclusivePanel(this, value); // estado central: HUD (rádio…) some com menu aberto
+            }
+        }
+
+        private void OnDestroy() => MenuOpenState.ReleaseExclusivePanel(this);
         public VisualElement Root => _root;
 
         /// <summary>

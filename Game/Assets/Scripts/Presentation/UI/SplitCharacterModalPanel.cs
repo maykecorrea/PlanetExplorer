@@ -48,6 +48,9 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _heroStageSquare;
         private Label _heroInfoName;
         private Label _heroInfoLevel;
+        private CombatPowerPlaque _combatPowerPlaque;
+        /// <summary>Placa de Poder de Combate do pedestal (testes/capturas).</summary>
+        public CombatPowerPlaque CombatPowerPlaqueElement => _combatPowerPlaque;
         private Label _heroInfoVitals;
         private VisualElement _heroHpBarFill;
         private VisualElement _heroMpBarFill;
@@ -186,6 +189,7 @@ namespace PlanetDiscover.Presentation.UI
             ApplySidebarLayoutFromOverlay();
             SyncTabActiveVisuals();
             RefreshActiveTabContent();
+            _combatPowerPlaque?.PlayOpen(Time.realtimeSinceStartup); // número do Poder de Combate conta de 0 ao valor ao abrir
         }
 
         public void Close()
@@ -855,6 +859,12 @@ namespace PlanetDiscover.Presentation.UI
             // Personagem 3D lateral permanece EXCLUSIVAMENTE na aba EQUIPAMENTOS.
             // Todas as outras abas expandem para 100% da largura da tela!
             bool showRightHeroCol = _activeTab == CharacterModalTab.Equipment;
+            if (_combatPowerPlaque != null)
+            {
+                bool wasHidden = _combatPowerPlaque.Suspended;
+                _combatPowerPlaque.Suspended = !showRightHeroCol;
+                if (showRightHeroCol && wasHidden) _combatPowerPlaque.PlayOpen(Time.realtimeSinceStartup); // volta à 2ª tela: a contagem sobe de novo
+            }
             if (_rightHeroContainer != null)
             {
                 _rightHeroContainer.style.display = showRightHeroCol ? DisplayStyle.Flex : DisplayStyle.None;
@@ -982,6 +992,7 @@ namespace PlanetDiscover.Presentation.UI
                 _heroHpBarValue.text = $"HP {curHp}/{maxHp}";
             if (_heroMpBarValue != null)
                 _heroMpBarValue.text = $"MP {curMp}/{maxMp}";
+            _combatPowerPlaque?.Refresh(Time.realtimeSinceStartup);
         }
 
         // =========================================================================
@@ -5667,6 +5678,11 @@ namespace PlanetDiscover.Presentation.UI
             _heroPedestalPulseOverlay.style.top = 0; _heroPedestalPulseOverlay.style.bottom = 0;
             _heroPedestalPulseOverlay.generateVisualContent += ctx => PaintPedestalEquipEnergyPulse(ctx, _heroPedestalPulseOverlay.contentRect);
             stage.Add(_heroPedestalPulseOverlay);
+
+            // CAMADA 5 (t510u): PLACA DE PODER DE COMBATE gravada no lábio frontal do pedestal; a faísca do anel
+            // zodiacal passa ATRÁS do herói e à frente da plataforma.
+            _combatPowerPlaque = new CombatPowerPlaque(() => _unit);
+            _combatPowerPlaque.AttachTo(stage, _hero3DImage);
 
             // Coluna direita limpa: SÓ o personagem no palco (sem colunas de equipamentos ao redor do herói)
             _orbitalLeftCol = null;

@@ -697,9 +697,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(statsSummary);
                 Assert.AreEqual(0f, statsSummary.style.flexShrink.value, 0.001f, "Container de status não pode encolher e vazar bordas.");
 
-                var powerCard = panel.Q("levelup_combat_power_card");
-                Assert.IsNotNull(powerCard);
-                Assert.AreEqual(0f, powerCard.style.flexShrink.value, 0.001f, "Card de Poder de Combate não pode colidir com Resistências.");
+                // t510u: o Poder de Combate saiu da aba Atributos e vive na placa dourada do pedestal (palco 3D do herói).
+                Assert.IsNull(panel.Q("levelup_combat_power_card"), "A caixa antiga de Poder de Combate não pode ficar na aba Atributos.");
+                Assert.IsNotNull(panel.Q(CombatPowerPlaque.RootName), "A placa de Poder de Combate fica no pedestal do herói.");
+                Assert.IsNotNull(panel.Q("levelup_change_summary"), "O resumo completo da mudança do atributo aparece embaixo (t509u).");
                 modal.Close();
             }
             finally

@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation;
 using UnityEngine;
@@ -321,6 +322,9 @@ namespace PlanetDiscover.Presentation.UI
             commitBar.style.flexShrink = 0;
             scroll.Add(commitBar);
 
+            // ── Resumo COMPLETO da mudança do atributo selecionado (t509u) ──
+            scroll.Add(BuildAttributeChangeSummaryBlock(_selectedAttribute));
+
             // ── Grade Inferior de Status Derivados & Resistências Elementais (altura automática sem corte/sobreposição!) ──
             scroll.Add(BuildDerivedStatsAndResistancesSection(_selectedAttribute, unspent));
         }
@@ -549,6 +553,27 @@ namespace PlanetDiscover.Presentation.UI
             valueWrap.style.alignItems = Align.Center;
             valueWrap.style.flexShrink = 0;
 
+            // "+N" PERSISTENTE: pontos já SALVOS (dourado) continuam na carta depois de SALVAR; rascunho (verde) soma ao lado.
+            int savedInvested = _unit != null ? Math.Max(0, _unit.GetCommittedAttribute(attr) - CombatUnitState.BaseAttributeBaseline) : 0;
+            Label savedBadge = null;
+            if (savedInvested > 0)
+            {
+                savedBadge = new Label($"+{savedInvested}") { name = "attr_saved_" + key, pickingMode = PickingMode.Ignore };
+                savedBadge.style.fontSize = 12;
+                savedBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                savedBadge.style.color = CosmicTheme.Hex(0xFFE08A);
+                savedBadge.style.backgroundColor = new Color(0.24f, 0.17f, 0.04f, 0.92f);
+                SetBorderWidth(savedBadge.style, 1f);
+                SetBorderColor(savedBadge.style, CosmicTheme.Hex(0xFFD05E));
+                SetBorderRadius(savedBadge.style, 6f);
+                savedBadge.style.paddingLeft = 6;
+                savedBadge.style.paddingRight = 6;
+                savedBadge.style.paddingTop = 2;
+                savedBadge.style.paddingBottom = 2;
+                savedBadge.style.marginRight = 6;
+                valueWrap.Add(savedBadge);
+            }
+
             if (pendingDraft > 0)
             {
                 var draftBadge = new Label($"+{pendingDraft}") { name = "attr_draft_" + key, pickingMode = PickingMode.Ignore };
@@ -566,6 +591,15 @@ namespace PlanetDiscover.Presentation.UI
                 draftBadge.style.marginRight = 8;
                 valueWrap.Add(draftBadge);
             }
+            else if (savedBadge != null)
+            {
+                savedBadge.style.marginRight = 8;
+            }
+            if (savedInvested > 0 || pendingDraft > 0)
+                card.tooltip = GetAttributeExplanation(attr) + "\n" + LocalizationCatalog.T(
+                    $"Investido: +{savedInvested} salvo(s)" + (pendingDraft > 0 ? $" · +{pendingDraft} em rascunho" : ""),
+                    $"Invested: +{savedInvested} saved" + (pendingDraft > 0 ? $" · +{pendingDraft} draft" : ""),
+                    GameSettingsManager.CurrentLanguage);
 
             var valLbl = new Label(value.ToString()) { name = "attr_val_" + key };
             valLbl.AddToClassList("pd-attr-val");
@@ -924,13 +958,29 @@ namespace PlanetDiscover.Presentation.UI
             float dropBonusPct = _unit != null ? _unit.DropBonusChancePercent : 0f;
             float mpRegen = _unit != null ? _unit.PassiveMpRegenPerSecond : 0f;
             float maxWeight = _inventory != null ? _inventory.MaxWeight : 175f;
-            int dexNextSteps = _unit != null && ((_unit.DexDelta + 1) % 2 == 0) ? 1 : 0;
+            // t509u: bônus PERMANENTE dos atributos em cada status ("139 (+4)") — continua visível depois de SALVAR —
+            // e prévia EXATA do próximo ponto do atributo selecionado ("→ 143 (+4)").
+            var lang = GameSettingsManager.CurrentLanguage;
+            var attrBonus = AttributeChangeSummary.AttributeBonusTotals(_unit);
+            var nextPt = showPreview ? AttributeChangeSummary.NextPointDelta(_unit, selectedAttr) : default;
+            var selectedFx = AttributeChangeSummary.EffectsOf(selectedAttr);
 
-            string critPreview = null;
-            if (showPreview && selectedAttr == CoreAttributeType.Dexterity && dexNextSteps > 0)
-                critPreview = $"→ {(critPct + 1f).ToString("F1", PtBr)}% (+1%)";
-            else if (showPreview && selectedAttr == CoreAttributeType.Dharma)
-                critPreview = $"→ {(critPct + 0.5f).ToString("F1", PtBr)}% (+0,5%)";
+            string Pv(AttributeStatKind k, float cur, float d)
+            {
+                if (d <= 0.0001f) return null;
+                return $"→ {AttributeChangeSummary.FormatValue(k, cur + d, lang)} ({AttributeChangeSummary.FormatDelta(k, d, lang)})";
+            }
+            string Bn(AttributeStatKind k, float b)
+            {
+                if (_unit == null || b <= 0.0001f) return null;
+                return $"({AttributeChangeSummary.FormatDelta(k, b, lang)})";
+            }
+            bool Hl(AttributeStatKind k)
+            {
+                for (int i = 0; i < selectedFx.Length; i++)
+                    if (selectedFx[i].kind == k) return true;
+                return false;
+            }
 
             // ── COLUNA ESQUERDA: LISTA AAA DE STATUS DE COMBATE (altura automática sem corte!) ──
             var combatPanel = new VisualElement { name = "levelup_derived_stats_row" };
@@ -953,48 +1003,39 @@ namespace PlanetDiscover.Presentation.UI
             int rowIdx = 0;
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Hp, CosmicTheme.Life,
                 "HP Máximo", maxHp.ToString(),
-                showPreview && selectedAttr == CoreAttributeType.Stamina ? $"→ {maxHp + 8} (+8)" : null,
-                selectedAttr == CoreAttributeType.Stamina);
+                Pv(AttributeStatKind.MaxHp, maxHp, nextPt.MaxHp), Hl(AttributeStatKind.MaxHp), Bn(AttributeStatKind.MaxHp, attrBonus.MaxHp));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Mp, CosmicTheme.Mana,
                 "MP Máximo", maxMp.ToString(),
-                showPreview && selectedAttr == CoreAttributeType.Intelligence ? $"→ {maxMp + 4} (+4)" : null,
-                selectedAttr == CoreAttributeType.Intelligence);
+                Pv(AttributeStatKind.MaxMp, maxMp, nextPt.MaxMp), Hl(AttributeStatKind.MaxMp), Bn(AttributeStatKind.MaxMp, attrBonus.MaxMp));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.PhysAtk, CosmicTheme.Gold,
                 "Dano Físico", atk.ToString(),
-                showPreview && selectedAttr == CoreAttributeType.Strength ? $"→ {atk + 2} (+2)" : null,
-                selectedAttr == CoreAttributeType.Strength);
+                Pv(AttributeStatKind.PhysDamage, atk, nextPt.Atk), Hl(AttributeStatKind.PhysDamage), Bn(AttributeStatKind.PhysDamage, attrBonus.Atk));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.MagAtk, CosmicTheme.Cyan,
                 "Dano Mágico", mag.ToString(),
-                showPreview && selectedAttr == CoreAttributeType.Intelligence ? $"→ {mag + 2} (+2)" : null,
-                selectedAttr == CoreAttributeType.Intelligence);
+                Pv(AttributeStatKind.MagicDamage, mag, nextPt.Mag), Hl(AttributeStatKind.MagicDamage), Bn(AttributeStatKind.MagicDamage, attrBonus.Mag));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Defense, CosmicTheme.Hex(0x4EE88B),
                 "Defesa Física", def.ToString(),
-                showPreview && selectedAttr == CoreAttributeType.Stamina ? $"→ {def + 1} (+1)" : null,
-                selectedAttr == CoreAttributeType.Stamina);
+                Pv(AttributeStatKind.Defense, def, nextPt.Def), Hl(AttributeStatKind.Defense), Bn(AttributeStatKind.Defense, attrBonus.Def));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Speed, CosmicTheme.Hex(0x3EE5D4),
                 "Velocidade", spd.ToString(),
-                showPreview && selectedAttr == CoreAttributeType.Dexterity && dexNextSteps > 0 ? $"→ {spd + 1} (+1)" : null,
-                selectedAttr == CoreAttributeType.Dexterity);
+                Pv(AttributeStatKind.Speed, spd, nextPt.Speed), Hl(AttributeStatKind.Speed), Bn(AttributeStatKind.Speed, attrBonus.Speed));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Crit, CosmicTheme.Hex(0xFFB84D),
                 "Chance de Crítico", $"{critPct.ToString("F1", PtBr)}%",
-                critPreview,
-                selectedAttr == CoreAttributeType.Dexterity || selectedAttr == CoreAttributeType.Dharma);
+                Pv(AttributeStatKind.CritChance, critPct, nextPt.CritPct), Hl(AttributeStatKind.CritChance), Bn(AttributeStatKind.CritChance, attrBonus.CritPct));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.DropBonus, CosmicTheme.Hex(0x52F0A8),
                 "Bônus de Drop", $"+{dropBonusPct.ToString("F1", PtBr)}%",
-                showPreview && selectedAttr == CoreAttributeType.Dharma ? $"→ +{(dropBonusPct + 0.1f).ToString("F1", PtBr)}% (+0,1%)" : null,
-                selectedAttr == CoreAttributeType.Dharma);
+                Pv(AttributeStatKind.DropBonus, dropBonusPct, nextPt.DropPct), Hl(AttributeStatKind.DropBonus), Bn(AttributeStatKind.DropBonus, attrBonus.DropPct));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.ManaRegen, CosmicTheme.Hex(0x6CE2FF),
                 "Regen. de Mana", $"+{mpRegen.ToString("F1", PtBr)}/s",
-                showPreview && selectedAttr == CoreAttributeType.Wisdom ? $"→ +{(mpRegen + 0.2f).ToString("F1", PtBr)}/s (+0,2)" : null,
-                selectedAttr == CoreAttributeType.Wisdom);
+                Pv(AttributeStatKind.ManaRegen, mpRegen, nextPt.ManaRegen), Hl(AttributeStatKind.ManaRegen), Bn(AttributeStatKind.ManaRegen, attrBonus.ManaRegen));
 
             int speedInvested = _unit != null ? _unit.SpeedStatDelta : 0;
             float movePct = SpeedStatRules.MovementBonusPercent(speedInvested);
@@ -1008,8 +1049,10 @@ namespace PlanetDiscover.Presentation.UI
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Weight, CosmicTheme.Hex(0xD8B46C),
                 "Peso Máximo", $"{Mathf.RoundToInt(maxWeight)} kg",
-                showPreview && selectedAttr == CoreAttributeType.Strength ? $"→ {Mathf.RoundToInt(maxWeight) + 4} kg (+4)" : null,
-                selectedAttr == CoreAttributeType.Strength);
+                nextPt.WeightBonus > 0.0001f
+                    ? $"→ {Mathf.RoundToInt(maxWeight + nextPt.WeightBonus)} kg ({AttributeChangeSummary.FormatDelta(AttributeStatKind.MaxWeight, nextPt.WeightBonus, lang)})"
+                    : null,
+                Hl(AttributeStatKind.MaxWeight), Bn(AttributeStatKind.MaxWeight, attrBonus.WeightBonus));
 
             // ── COLUNA DIREITA: LISTA AAA DE RESISTÊNCIAS ELEMENTAIS + PODER DE COMBATE ──
             var resPanel = new VisualElement { name = "levelup_resistances_row" };
@@ -1047,51 +1090,7 @@ namespace PlanetDiscover.Presentation.UI
             AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Cosmic, ElementalColorPalette.ForResistance(ElementalResistanceSlot.Cosmic), "Cósmico", fCosmic,
                 highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Cosmic);
 
-            // Rodapé de Poder de Combate dentro da coluna direita — margem fixa (NUNCA sobrepõe as resistências!)
-            float sumRes = fFire + fIce + fPoison + fLightning + fCosmic;
-            int combatPower = Mathf.RoundToInt(maxHp * 0.65f + maxMp * 0.55f + atk * 4.5f + mag * 4.5f + def * 3.2f + spd * 2.5f + critPct * 6f + mpRegen * 18f + sumRes * 2f);
-            var powerCard = new VisualElement { name = "levelup_combat_power_card" };
-            powerCard.style.marginTop = 12;
-            powerCard.style.flexShrink = 0;
-            powerCard.style.flexDirection = FlexDirection.Row;
-            powerCard.style.alignItems = Align.Center;
-            powerCard.style.justifyContent = Justify.SpaceBetween;
-            powerCard.style.paddingLeft = 12;
-            powerCard.style.paddingRight = 14;
-            powerCard.style.paddingTop = 10;
-            powerCard.style.paddingBottom = 10;
-            powerCard.style.backgroundColor = new Color(0.07f, 0.09f, 0.17f, 0.92f);
-            SetBorderWidth(powerCard.style, 1.2f);
-            SetBorderColor(powerCard.style, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.58f));
-            SetBorderRadius(powerCard.style, 8f);
-
-            var powerLeft = new VisualElement { pickingMode = PickingMode.Ignore };
-            powerLeft.style.flexDirection = FlexDirection.Column;
-            var powerKicker = new Label("⚡ PODER DE COMBATE");
-            powerKicker.style.fontSize = 10.5f;
-            powerKicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            powerKicker.style.letterSpacing = 1.1f;
-            powerKicker.style.color = CosmicTheme.Hex(0xFFD980);
-            powerKicker.style.marginTop = powerKicker.style.marginBottom = 0;
-
-            var powerSub = new Label(_unit != null ? $"Nível {_unit.Level}  ·  {_unit.Name}" : "Herói de ANU");
-            powerSub.style.fontSize = 11f;
-            powerSub.style.color = CosmicTheme.TextMuted;
-            powerSub.style.marginTop = 2;
-            powerSub.style.marginBottom = 0;
-            powerLeft.Add(powerKicker);
-            powerLeft.Add(powerSub);
-
-            var powerVal = new Label(combatPower.ToString("N0"));
-            powerVal.style.fontSize = 22f;
-            powerVal.style.unityFontStyleAndWeight = FontStyle.Bold;
-            powerVal.style.color = CosmicTheme.Hex(0xFFF3C4);
-            powerVal.style.textShadow = CosmicUi.Glow(CosmicTheme.Gold, 8f, 0.72f);
-            powerVal.style.marginTop = powerVal.style.marginBottom = 0;
-
-            powerCard.Add(powerLeft);
-            powerCard.Add(powerVal);
-            resPanel.Add(powerCard);
+            // Poder de Combate saiu daqui (t510u): vive na placa dourada do pedestal da ficha (CombatPowerPlaque).
 
             container.Add(combatPanel);
             container.Add(resPanel);
@@ -1145,7 +1144,8 @@ namespace PlanetDiscover.Presentation.UI
             string label,
             string value,
             string deltaPreview,
-            bool highlighted)
+            bool highlighted,
+            string persistentBonus = null)
         {
             var row = new VisualElement();
             row.AddToClassList("pd-status-pill");
@@ -1225,6 +1225,19 @@ namespace PlanetDiscover.Presentation.UI
             valLbl.style.textShadow = highlighted ? CosmicUi.Glow(accent, 6f, 0.55f) : default;
             valLbl.style.marginTop = valLbl.style.marginBottom = 0;
             row.Add(valLbl);
+
+            // "(+N)" PERMANENTE do bônus de atributos ao lado do valor — não some depois de SALVAR
+            if (!string.IsNullOrEmpty(persistentBonus))
+            {
+                var bonusLbl = new Label($" {persistentBonus}") { name = "stat_attr_bonus" };
+                bonusLbl.pickingMode = PickingMode.Ignore;
+                bonusLbl.style.fontSize = 12.5f;
+                bonusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                bonusLbl.style.color = CosmicTheme.Hex(0x58E3A8);
+                bonusLbl.style.marginTop = bonusLbl.style.marginBottom = 0;
+                row.tooltip = "Bônus vindo dos atributos";
+                row.Add(bonusLbl);
+            }
 
             if (!string.IsNullOrEmpty(deltaPreview))
             {
@@ -1509,10 +1522,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             switch (attr)
             {
-                case CoreAttributeType.Strength: return "+2 Dano Físico  ·  +4 kg Peso Máx.";
+                case CoreAttributeType.Strength: return "+2 Dano Físico  ·  +2,5 kg Peso Máx.";
                 case CoreAttributeType.Intelligence: return "+2 Dano Mágico  ·  +4 MP Máx.";
                 case CoreAttributeType.Dexterity: return "+1 Velocidade  ·  +1% Crítico (a cada 2 pts)";
-                case CoreAttributeType.Stamina: return "+8 HP Máx.  ·  +1 Defesa Física";
+                case CoreAttributeType.Stamina: return "+8 HP Máx.  ·  +1 Defesa Física  ·  +1,5 kg Peso Máx.";
                 case CoreAttributeType.Dharma: return "+0,1% Drop Bônus  ·  +0,5% Crítico";
                 case CoreAttributeType.Resistance: return "+0,5% Resist. Elemental (aleatória)";
                 case CoreAttributeType.Wisdom: return "+0,2 Mana/s (Regen. Passiva)";
