@@ -56,6 +56,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         public readonly List<Transform> ArenaPillars = new List<Transform>();
         public readonly List<Transform> ArenaRootCovers = new List<Transform>();
         public Transform CrystalGuardian, CrystalGuardianShield;
+        /// <summary>Barreira da entrada da arena (ativa = selada) e checkpoint do vestíbulo (fora da câmara).</summary>
+        public Transform ArenaBarrier, ArenaCheckpoint;
+        /// <summary>Ganchos da arena final para o boss (anéis da mandala, nichos, paleta do chão, céu).</summary>
+        public VaelArenaRig ArenaRig;
         public readonly List<string> PlaceholderLog = new List<string>();
     }
 }

@@ -39,7 +39,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (f == null || _arenaDone) return;
             if (Vael != null) { TickVael(dt, feet); return; }
             var c = World.GuardianArenaCenter;
-            if (!f.Started && Vector3.Distance(Flat(feet), Flat(c)) < VaelMoraWorldBuilder.ArenaPillarRing + 3f) { f.Begin(); _hud.Banner(Ui("vaelmora.ui.crystal_guardian"), 2.5f); if (GuardianBoss != null) GuardianBoss.PlayIntro(); }
+            if (!f.Started && Vector3.Distance(Flat(feet), Flat(c)) < VaelMoraWorldBuilder.ArenaPillarRing + 3f) { f.Begin(); SealArena(true); _hud.Banner(Ui("vaelmora.ui.crystal_guardian"), 2.5f); if (GuardianBoss != null) GuardianBoss.PlayIntro(); }
+            if (ArenaSealed && World.ArenaBarrier != null) // pulso da barreira
+            {
+                var mr = World.ArenaBarrier.GetComponent<MeshRenderer>();
+                if (mr != null) { _barrierMpb ??= new MaterialPropertyBlock(); float k = 0.75f + 0.25f * Mathf.Sin(Time.time * 3.1f); _barrierMpb.SetColor("_EmissionColor", new Color(0.2f, 0.14f, 0.5f) * k); /* sem estourar o tonemap */ mr.SetPropertyBlock(_barrierMpb); }
+            }
             f.Tick(dt, _arenaEvents);
             foreach (var e in _arenaEvents)
             {
@@ -179,6 +184,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_arenaDone) return;
             _arenaDone = true;
+            SealArena(false);
             ClearArenaTelegraphs();
             if (World.CrystalGuardian != null && Vael == null)
             {
@@ -195,6 +201,64 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud.Banner(Ui("vaelmora.ui.guardian_defeated"), 4f);
             _audio.Play(_audio.Chime, 1f, 0.8f);
         }
+
+        // ---- arena sem checkpoint (padrão fix/boss-arena-no-checkpoint): entrada selada durante a luta, retorno no vestíbulo
+        private MaterialPropertyBlock _barrierMpb;
+        /// <summary>Barreira da passagem sul ativa (colisor sólido + véu): ninguém sai/entra enquanto a luta corre.</summary>
+        public bool ArenaSealed => World != null && World.ArenaBarrier != null && World.ArenaBarrier.gameObject.activeSelf;
+
+        /// <summary>Entrada da arena: vestíbulo (checkpoint fora da câmara) quando a arena final existe; senão a entrada greybox.</summary>
+        public Vector3 ArenaEntryLocal => VaelMoraWorldBuilder.ArenaArtActive ? VaelMoraWorldBuilder.ArenaCheckpointLocal : VaelMoraWorldBuilder.ArenaEntranceLocal;
+
+        private void SealArena(bool sealedOn)
+        {
+            if (World == null || World.ArenaBarrier == null) return;
+            World.ArenaBarrier.gameObject.SetActive(sealedOn);
+            if (sealedOn) _audio?.Play(_audio.DeepImpact, 0.8f, 0.6f);
+        }
+
+        /// <summary>Queda na luta: volta ao vestíbulo, barreira abre e o boss reinicia com vida cheia (sem checkpoint na câmara).</summary>
+        private void RespawnOutsideArena()
+        {
+            ClearArenaTelegraphs();
+            SealArena(false);
+            var c = World.GuardianArenaCenter; var entry = ArenaEntryLocal;
+            _hero.position = c + entry + new Vector3(0f, _heroFoot, 0f); _hero.rotation = Quaternion.identity; _camYaw = 0f;
+            _respawn = _hero.position;
+            _heroAnim?.SetCombatStance(false, false);
+            _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
+            _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
+            if (_camPivot != null) _camPivot.position = _hero.position;
+            Mode = VmMode.Arena;
+            if (!_arenaDone) BeginArenaFight(Progress.BuildCrystalGuardianModifiers());
+        }
+
+        public void DebugSealArena(bool on) => SealArena(on);
+        public void DebugArenaAtmosphere(bool on) => SetArenaAtmosphere(on);
+
+        private bool _arenaAtmo;
+        /// <summary>Noite cósmica da arena de Vael: sem o sol/ambiente/neblina verdes da superfície (piso escuro nas bordas como a ref.).</summary>
+        private void SetArenaAtmosphere(bool on)
+        {
+            if (on == _arenaAtmo || (on && !VaelMoraWorldBuilder.ArenaArtActive)) return;
+            _arenaAtmo = on;
+            if (_sunLight != null) _sunLight.intensity = on ? 0.18f : 1.25f;
+            if (on)
+            {
+                RenderSettings.ambientSkyColor = new Color(0.16f, 0.16f, 0.30f);
+                RenderSettings.ambientEquatorColor = new Color(0.07f, 0.07f, 0.14f);
+                RenderSettings.ambientGroundColor = new Color(0.02f, 0.02f, 0.04f);
+                RenderSettings.fogColor = new Color(0.03f, 0.03f, 0.07f); RenderSettings.fogStartDistance = 80f; RenderSettings.fogEndDistance = 400f;
+            }
+            else
+            {
+                RenderSettings.ambientSkyColor = new Color(0.55f, 0.72f, 0.66f);
+                RenderSettings.ambientEquatorColor = new Color(0.36f, 0.48f, 0.40f);
+                RenderSettings.ambientGroundColor = new Color(0.16f, 0.2f, 0.16f);
+                RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f;
+            }
+        }
+        public void DebugKillHero() { bool g = DebugGodMode; DebugGodMode = false; _invulnT = 0f; DamageHero(HeroMaxHp * 10f, _hero.position); DebugGodMode = g; }
 
         // ---- ganchos de teste/depuração
         public void DebugEnterArena() { Progress.GateOpened = true; EnterGate(); }
