@@ -1,0 +1,364 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.VaelMora
+{
+    /// <summary>Como a peça colide no mapa (o colisor é criado na apresentação, nunca vem do prefab).</summary>
+    public enum VmPieceCollider { None = 0, Trunk = 1, Box = 2, WalkableMesh = 3 }
+
+    /// <summary>Em qual camada temporal do Templo a peça existe (Ambas = sempre).</summary>
+    public enum VmTimeLayerMask { Ambas = 0, Passado = 1, Presente = 2 }
+
+    /// <summary>Peça 3D do Mayke (pasta "ASSET" do Drive de 06/12/2026), já otimizada (LOD0/LOD1) em Resources/Models/VaelMora/Map.</summary>
+    public sealed class VmMapPiece
+    {
+        public string Id;          // nome do prefab (Resources/Models/VaelMora/Map/<Id>)
+        public string SourcePt;    // de onde veio na pasta do Mayke
+        public VmPieceCollider Collider;
+        public float TrunkRadius;  // só Trunk (m, antes da escala)
+    }
+
+    public struct VmPlacement
+    {
+        public string Piece;
+        public string Chunk;
+        public VmVec2 Pos;
+        /// <summary>Altura: se <see cref="AbsoluteY"/> é falso, é deslocamento a partir do chão (raycast).</summary>
+        public float Y;
+        public bool AbsoluteY;
+        public float Yaw, Pitch, Roll;
+        public float ScaleX, ScaleY, ScaleZ;
+        public VmPieceCollider Collider;
+        public VmTimeLayerMask Layer;
+    }
+
+    public sealed class VmMapAnchor
+    {
+        public string Id;
+        public VmVec2 Pos;
+        public float Y;
+        public float Yaw;
+        public string TargetPt;
+    }
+
+    public sealed class VmMapChunk
+    {
+        public string Id;
+        public VmVec2 Center;
+        public float Radius;
+    }
+
+    /// <summary>
+    /// Plano de set dressing da fase 3 (Vael-Mora) com os modelos do Mayke, por cima do layout canônico
+    /// (<see cref="VaelMoraLayout"/>, blueprint 500×500 do Mayke). Determinístico (semente fixa), C# puro e testável.
+    /// A apresentação (VaelMoraMapDresser) instancia por chunks com orçamento por quadro e liga/desliga por distância.
+    /// </summary>
+    public static class VaelMoraMapPlan
+    {
+        public const string ResourceDir = "Models/VaelMora/Map/";
+        public const float StreamInRadius = 190f;
+        public const float StreamOutRadius = 225f;
+        /// <summary>Folga mínima entre uma peça sólida e a linha dourada (caminho principal) de cada território.</summary>
+        public const float PathClearance = 4.5f;
+
+        public static readonly VmMapPiece[] Pieces =
+        {
+            P("vm_glass_tree_a", "ARVORE CRYSTAL 2", VmPieceCollider.Trunk, 0.55f),
+            P("vm_glass_tree_b", "arvore crystal", VmPieceCollider.Trunk, 0.5f),
+            P("vm_root_walkway", "PONTEVERDE", VmPieceCollider.None),
+            P("vm_root_arch_bridge", "ponte verde", VmPieceCollider.WalkableMesh),
+            P("vm_marble_bridge", "PONTE", VmPieceCollider.WalkableMesh),
+            P("vm_broken_bridge", "ponte quebrada", VmPieceCollider.None),
+            P("vm_green_stairs", "ESCADAVERDE", VmPieceCollider.None),
+            P("vm_ruined_building", "CONSTRUÇÕES DESTRUIDAS", VmPieceCollider.Box),
+            P("vm_slime_castle", "casteloslime", VmPieceCollider.None),
+            P("vm_temple_arch", "contrução.glb", VmPieceCollider.None),
+            P("vm_prism_pedestal", "Pedestal de Prisma Secundário.glb", VmPieceCollider.Box),
+            P("vm_scanner_outpost", "Posto Avançado de Escaneamento (Scanner Outpost).glb", VmPieceCollider.Box),
+            P("vm_crystal_mineral", "crystal mineral.glb", VmPieceCollider.Box),
+            P("vm_drone_robo", "ROBO", VmPieceCollider.None),
+            P("vm_debris_01", "destroços do templo/1", VmPieceCollider.Box),
+            P("vm_debris_02", "destroços do templo/2", VmPieceCollider.Box),
+            P("vm_debris_03", "destroços do templo/3", VmPieceCollider.Box),
+            P("vm_debris_04", "destroços do templo/4", VmPieceCollider.Box),
+            P("vm_debris_05", "destroços do templo/5", VmPieceCollider.Box),
+            P("vm_debris_06", "destroços do templo/6", VmPieceCollider.Box),
+            P("vm_debris_07", "destroços do templo/7", VmPieceCollider.Box),
+            P("vm_debris_08", "destroços do templo/8", VmPieceCollider.Box),
+            P("vm_debris_10", "destroços do templo/10", VmPieceCollider.Box),
+            P("vm_debris_15", "destroços do templo/15", VmPieceCollider.Box),
+            P("vm_debris_17", "destroços do templo/17", VmPieceCollider.Box),
+        };
+
+        /// <summary>Slots do registro (<see cref="VaelMoraAssetSlots"/>) que passam a apontar para arte do Mayke (prefab com o nome do slot).</summary>
+        public static readonly Dictionary<string, string> SlotArt = new Dictionary<string, string>
+        {
+            { "arvore_vidro_a", "vm_glass_tree_a" }, { "arvore_vidro_b", "vm_glass_tree_b" },
+            { "scanner_outpost", "vm_scanner_outpost" }, { "cristal_ciano_nodulo", "vm_crystal_mineral" },
+            { "pilar_anu_quebrado", "vm_debris_08" }, { "bloco_caido_cobertura", "vm_debris_03" },
+            { "pedestal_prisma_secundario", "vm_prism_pedestal" }, { "templo_pedestal_prisma", "vm_prism_pedestal" },
+            { "drone_engolido_pelo_vidro", "vm_drone_robo" }, { "portao_de_luz_arco", "vm_temple_arch" },
+        };
+
+        private static readonly string[] Debris = { "vm_debris_01", "vm_debris_02", "vm_debris_03", "vm_debris_04", "vm_debris_06", "vm_debris_07", "vm_debris_10", "vm_debris_15", "vm_debris_17" };
+
+        public static VmMapPiece GetPiece(string id)
+        {
+            foreach (var p in Pieces) if (p.Id == id) return p;
+            return null;
+        }
+
+        public static readonly VmMapChunk[] Chunks =
+        {
+            C("margem", 250f, 100f, 95f), C("bosque", 150f, 254f, 70f), C("clareira_acesso", 100f, 258f, 30f), C("clareira", 55f, 262f, 50f),
+            C("ruinas", 350f, 262f, 70f), C("templo", 250f, 432f, 52f), C("covil", 395f, 330f, 60f),
+            C("abismo", 410f, 100f, 70f), C("portao", 250f, 250f, 60f),
+        };
+
+        /// <summary>Entradas/âncoras para as áreas de boss que já existem em outros branches (ver MAP_NOTES.md).</summary>
+        public static readonly VmMapAnchor[] Anchors =
+        {
+            A("Entrance_ClareiraArvore", 84f, 260f, 0f, 270f, "Clareira Ancestral (Árvore) — arena em VaelMoraLayout.GiantTreeArena (55,262), feat/phase3-tree-boss"),
+            A("Entrance_CovilSerpente", 412f, 360f, 0f, 30f, "Covil da Serpente — altar VaelMoraLayout.SerpentAltar (420,380), feat/phase3-tree-boss"),
+            A("Entrance_AbismoGlob", 372f, 132f, 0f, 135f, "Mergulho do Abismo (AbyssDivePoint) → Labirinto 2D → câmara/arena 2D do Glob, feat/phase3-tree-boss"),
+            A("Entrance_TemploPendulo", 250f, 396f, 0f, 0f, "Pórtico do Templo do Pêndulo (TemplePortico)"),
+            A("Entrance_ArenaVael", 250f, 254f, 0.3f, 0f, "Portão de Luz (3 chaves) → salão circular de Vael (250,0,640), vestíbulo ArenaCheckpointLocal (0,0,-45.8), feat/phase3-arena"),
+            A("Hook_TunelSecreto_Ruinas", 386f, 300f, 0f, 340f, "Boca do túnel subterrâneo de flanco (blueprint) — lado Ruínas; lógica do túnel ainda não existe"),
+            A("Hook_TunelSecreto_Templo", 286f, 452f, 0f, 250f, "Saída do túnel de flanco — lado leste do Templo"),
+            A("Spawn_Margem", 250f, 58f, 0f, 0f, "Chegada (VaelMoraLayout.PlayerSpawn)"),
+        };
+
+        private static List<VmPlacement> _cache;
+
+        public static IReadOnlyList<VmPlacement> Placements => _cache ?? (_cache = Build());
+
+        public static List<VmPlacement> Build()
+        {
+            var L = new List<VmPlacement>(400);
+            var rng = new Random(3003);
+            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+
+            // ---------------- Portão de Luz: 4 pontes de mármore (ponte PONTE do Mayke, convés arqueado caminhável)
+            foreach (var id in new[] { "ponte_norte", "ponte_sul", "ponte_leste", "ponte_oeste" })
+            {
+                var r = VaelMoraLayout.GetRoute(id); var m = Mid(r.Shape.A, r.Shape.B);
+                float len = r.Shape.Length + 2f * VaelMoraLayout.BridgeHalfWidth;
+                Add(L, "vm_marble_bridge", "portao", m, -0.4f, true, YawOf(r.Shape.A, r.Shape.B), 0.62f, 0.85f, len / 34f);
+            }
+            for (int i = 0; i < 4; i++) // colunas do mármore partidas nas diagonais da ilha
+            {
+                double a = Math.PI / 4 + i * Math.PI / 2;
+                Add(L, i % 2 == 0 ? "vm_debris_08" : "vm_debris_05", "portao", new VmVec2(250f + (float)Math.Cos(a) * 11.5f, 250f + (float)Math.Sin(a) * 11.5f), -0.15f, true, i * 90f + 20f, 1.15f);
+            }
+
+            // ---------------- 1 Margem dos Destroços
+            VmVec2[] cry = { V(200, 70), V(204, 75), V(300, 82), V(306, 76), V(314, 52), V(190, 40), V(196, 45), V(284, 112), V(214, 104), V(322, 94), V(178, 66), V(330, 70) };
+            for (int i = 0; i < cry.Length; i++) Add(L, "vm_crystal_mineral", "margem", cry[i], 0f, false, i * 53f, R(0.8f, 1.7f));
+            VmVec2[] deb = { V(222, 90), V(233, 97), V(288, 58), V(297, 40), V(206, 58), V(270, 96), V(214, 30), V(318, 36), V(186, 86), V(312, 112) };
+            for (int i = 0; i < deb.Length; i++) Add(L, Debris[i % Debris.Length], "margem", deb[i], -0.2f, false, i * 71f, R(1.1f, 1.8f), R(-8f, 8f), R(-10f, 10f));
+            VmVec2[] mtree = { V(176, 96), V(318, 116), V(200, 124), V(300, 128), V(168, 50), V(334, 46) };
+            for (int i = 0; i < mtree.Length; i++) Add(L, i % 2 == 0 ? "vm_glass_tree_b" : "vm_glass_tree_a", "margem", mtree[i], 0f, false, i * 67f, R(0.65f, 0.9f));
+            // colunas que guiam do acampamento até a Ponte Sul
+            foreach (float z in new[] { 150f, 178f })
+                for (int s = -1; s <= 1; s += 2) Add(L, z < 160f ? "vm_debris_05" : "vm_debris_08", "margem", V(250f + s * 9f, z), 0f, false, z + s * 30f, 1.3f);
+
+            // ---------------- 2 Bosque de Vidro (+ floresta densa, trilha elevada de raízes, drone engolido)
+            var z2 = VaelMoraLayout.GetZone(VaelMoraZone.BosqueDeVidro);
+            var trees = new List<VmVec2>();
+            for (int tries = 0; tries < 900 && trees.Count < 52; tries++)
+            {
+                double a = rng.NextDouble() * Math.PI * 2; float rr = (float)Math.Sqrt(rng.NextDouble()) * (z2.Radius + 12f);
+                var p = new VmVec2(z2.Center.X + (float)Math.Cos(a) * rr, z2.Center.Z + (float)Math.Sin(a) * rr);
+                if (!FreeGround(p, 3.5f) || NearRoute("flanco_raizes_bosque", p, 5f) || Math.Abs(p.Z - 255f) < 6f && p.X > 112f && p.X < 206f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.GlassForestSwallowedDrone) < 8f) continue;
+                bool close = false; foreach (var q in trees) if (VmVec2.Distance(p, q) < 7.5f) { close = true; break; }
+                if (close) continue;
+                trees.Add(p);
+                Add(L, rng.NextDouble() < 0.55 ? "vm_glass_tree_a" : "vm_glass_tree_b", "bosque", p, 0f, false, R(0f, 360f), R(0.75f, 1.25f));
+            }
+            var trail = VaelMoraLayout.GetRoute("flanco_raizes_bosque").Shape;
+            int seg = (int)Math.Ceiling(trail.Length / 13.2f);
+            for (int i = 0; i < seg; i++)
+            {
+                float t = (i + 0.5f) / seg;
+                Add(L, "vm_root_walkway", "bosque", Lerp(trail.A, trail.B, t), 0.4f, false, YawOf(trail.A, trail.B), 1f, 1f, trail.Length / seg / 14f * 1.04f);
+            }
+            Add(L, "vm_green_stairs", "bosque", Lerp(trail.A, trail.B, -0.07f), 0f, false, YawOf(trail.A, trail.B) + 180f, 0.8f);
+            Add(L, "vm_green_stairs", "bosque", Lerp(trail.A, trail.B, 1.07f), 0f, false, YawOf(trail.A, trail.B), 0.8f);
+            Add(L, "vm_glass_tree_a", "bosque", VaelMoraLayout.GlassForestSwallowedDrone, 0f, false, 40f, 1.1f);
+            for (int i = 0; i < 9; i++)
+            {
+                var p = new VmVec2(R(116f, 198f), R(210f, 300f));
+                if (!FreeGround(p, 3f)) continue;
+                Add(L, "vm_crystal_mineral", "bosque", p, 0f, false, R(0f, 360f), R(0.6f, 1.3f));
+            }
+
+            // ---------------- Clareira: ponte colossal de raízes sobre a ravina (ponte verde do Mayke)
+            var rb = VaelMoraLayout.GetRoute("ponte_raizes_clareira").Shape;
+            Add(L, "vm_root_arch_bridge", "clareira_acesso", Mid(rb.A, rb.B), -0.6f, true, YawOf(rb.A, rb.B), 0.72f, 0.55f, 1f);
+
+            // ---------------- 3 Ruínas Afundadas
+            Add(L, "vm_ruined_building", "ruinas", V(326, 294), 0f, false, 200f, 1.05f);
+            Add(L, "vm_ruined_building", "ruinas", V(394, 224), 0f, false, 20f, 0.9f);
+            Add(L, "vm_ruined_building", "ruinas", V(388, 298), -0.5f, false, 120f, 0.75f);
+            Add(L, "vm_temple_arch", "ruinas", V(307, 250), 0f, false, 90f, 1.15f);
+            Add(L, "vm_broken_bridge", "ruinas", V(318, 322), -2.4f, true, 135f, 0.55f, 0.8f, 1f);
+            var ped = VaelMoraLayout.RuinsPrismPedestal;
+            for (int i = 0; i < 4; i++)
+            {
+                double a = Math.PI / 4 + i * Math.PI / 2;
+                Add(L, i == 2 ? "vm_debris_08" : "vm_debris_05", "ruinas", new VmVec2(ped.X + (float)Math.Cos(a) * 9f, ped.Z + (float)Math.Sin(a) * 9f), 0f, false, i * 90f, 1.25f);
+            }
+            VmVec2[] rdeb = { V(338, 226), V(362, 262), V(346, 300), V(372, 244), V(318, 274), V(384, 260), V(330, 252), V(356, 212), V(398, 248), V(352, 286), V(342, 270), V(320, 236) };
+            for (int i = 0; i < rdeb.Length; i++) Add(L, Debris[(i * 2 + 1) % Debris.Length], "ruinas", rdeb[i], -0.25f, false, i * 47f, R(1.2f, 2.1f), R(-12f, 12f), R(-14f, 14f));
+            for (int i = 0; i < 5; i++) Add(L, "vm_crystal_mineral", "ruinas", V(312 + i * 19, 214 + (i % 2) * 88), 0f, false, i * 70f, R(0.7f, 1.2f));
+            Add(L, "vm_glass_tree_b", "ruinas", V(404, 270), 0f, false, 30f, 0.8f);
+            Add(L, "vm_glass_tree_a", "ruinas", V(338, 314), 0f, false, 210f, 0.7f);
+
+            // ---------------- Clareira Ancestral (ref. clareira_arvore_base.jpg): anel de árvores de vidro escuras + cristais na borda.
+            // O centro (r < 26: árvore-chefe, canais ácidos, platôs) é do feat/phase3-tree-boss; aqui só a moldura, com a entrada leste livre.
+            var cl = new VmVec2(55f, 262f);
+            for (int i = 0; i < 22; i++)
+            {
+                float ang = i * 360f / 22f + R(-5f, 5f);
+                if (Math.Abs(DeltaAngle(ang, 0f)) < 24f) continue; // chegada pela ponte de raízes
+                float rr = R(31f, 40f); double a = ang * Math.PI / 180.0;
+                var p = new VmVec2(cl.X + (float)Math.Cos(a) * rr, cl.Z + (float)Math.Sin(a) * rr);
+                if (!FreeGround(p, 3f)) continue;
+                Add(L, i % 3 == 0 ? "vm_glass_tree_b" : "vm_glass_tree_a", "clareira", p, 0f, false, R(0f, 360f), R(0.95f, 1.3f));
+            }
+            for (int i = 0; i < 14; i++)
+            {
+                float ang = i * 360f / 14f + 12f; if (Math.Abs(DeltaAngle(ang, 0f)) < 14f) continue;
+                double a = ang * Math.PI / 180.0; float rr = R(26.5f, 29f);
+                var p = new VmVec2(cl.X + (float)Math.Cos(a) * rr, cl.Z + (float)Math.Sin(a) * rr);
+                if (!FreeGround(p, 1.5f)) continue;
+                Add(L, "vm_crystal_mineral", "clareira", p, 0f, false, R(0f, 360f), R(1.1f, 1.9f), R(-10f, 10f), R(-10f, 10f));
+            }
+
+            // ---------------- 4 Templo do Pêndulo: pórticos de mármore (contrução) por fora das paredes octogonais
+            var c = VaelMoraLayout.TempleHallCenter; float hr = VaelMoraLayout.TempleHallRadius;
+            float wallSide = 2f * hr * (float)Math.Tan(Math.PI / 8);
+            for (int i = 0; i < 8; i++)
+            {
+                double a = i * Math.PI / 4 + Math.PI / 8; float ang = (float)(a * 180.0 / Math.PI);
+                bool south = Math.Abs(DeltaAngle(ang, 270f)) < 25f, east = Math.Abs(DeltaAngle(ang, 0f)) < 25f;
+                var dir = new VmVec2((float)Math.Cos(a), (float)Math.Sin(a)); var tan = new VmVec2(-dir.Z, dir.X);
+                float yaw = (float)(Math.Atan2(dir.X, dir.Z) * 180.0 / Math.PI);
+                var wall = c + dir * (hr + 1.6f); // fachada sobre a linha da parede (colisor do greybox continua)
+                if (south || east)
+                {
+                    Add(L, "vm_temple_arch", "templo", wall, 0f, false, yaw, 0.98f, 1.2f, 0.55f); // pórtico: o vão do arco é a passagem
+                    for (int s2 = -1; s2 <= 1; s2 += 2) Add(L, "vm_temple_arch", "templo", wall + tan * (s2 * wallSide * 0.36f), 0f, false, yaw, 0.76f, 1.2f, 0.55f);
+                }
+                else for (int s2 = -1; s2 <= 1; s2 += 2) Add(L, "vm_temple_arch", "templo", wall + tan * (s2 * wallSide * 0.25f), 0f, false, yaw, 1.3f, 1.2f, 0.55f);
+                // coluna monumental em cada vértice do octógono (esconde as emendas)
+                double av = i * Math.PI / 4; var vtx = new VmVec2(c.X + (float)Math.Cos(av) * (hr / (float)Math.Cos(Math.PI / 8) + 1.2f), c.Z + (float)Math.Sin(av) * (hr / (float)Math.Cos(Math.PI / 8) + 1.2f));
+                Add(L, "vm_debris_08", "templo", vtx, 0f, false, i * 45f, 2.4f, 3.4f, 2.4f);
+            }
+            for (int i = 0; i < 10; i++) // escombros do teto só no Presente, no anel do salão (fora do fosso e da ponte)
+            {
+                double a = R(0f, (float)(Math.PI * 2)); float rr = R(22f, 31f);
+                var p = new VmVec2(c.X + (float)Math.Cos(a) * rr, c.Z + (float)Math.Sin(a) * rr);
+                if (Math.Abs(p.X - c.X) < 5f && p.Z < c.Z) continue;
+                AddL(L, Debris[i % Debris.Length], "templo", p, 0f, false, R(0f, 360f), R(1f, 1.6f), VmTimeLayerMask.Presente, R(-15f, 15f), R(-20f, 20f));
+            }
+            for (int i = 0; i < 8; i++) // colunas inteiras no Passado / tocos no Presente
+            {
+                double a = i * Math.PI / 4; var p = new VmVec2(c.X + (float)Math.Cos(a) * 30.5f, c.Z + (float)Math.Sin(a) * 30.5f);
+                if (Math.Abs(DeltaAngle((float)(a * 180 / Math.PI), 270f)) < 10f) continue;
+                AddL(L, "vm_debris_05", "templo", p, 0f, false, i * 45f, 1.6f, VmTimeLayerMask.Passado);
+                AddL(L, "vm_debris_08", "templo", p, 0f, false, i * 45f, 1.1f, VmTimeLayerMask.Presente);
+            }
+
+            // ---------------- Covil: caminho silencioso (sem mobs perto do covil — só ruína e silêncio)
+            var pass = VaelMoraLayout.GetRoute("passagem_ruinas_covil").Shape;
+            for (int i = 0; i < 6; i++)
+            {
+                float t = 0.1f + i * 0.16f; var p = Lerp(pass.A, pass.B, t);
+                var n = Normal(pass.A, pass.B); float side = i % 2 == 0 ? 1f : -1f;
+                Add(L, i % 3 == 0 ? "vm_debris_05" : "vm_debris_08", "covil", p + n * (side * (pass.HalfWidth + 3.5f)), 0f, false, i * 60f, R(1.1f, 1.5f));
+                Add(L, Debris[(i + 3) % Debris.Length], "covil", p + n * (-side * (pass.HalfWidth + 5f)), -0.3f, false, i * 33f, R(1f, 1.6f), R(-10f, 10f), R(-15f, 15f));
+            }
+
+            for (int i = 0; i < 18; i++) // lajes partidas da Passagem Partida (o convés liso do greybox fica só como colisor)
+            {
+                float t = (i + 0.5f) / 18f; var n = Normal(pass.A, pass.B);
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    if ((i * 7 + k * 3) % 9 == 0) continue; // falhas na passagem
+                    var p = Lerp(pass.A, pass.B, t) + n * (k * 2.2f + R(-0.4f, 0.4f));
+                    Add(L, i % 3 == 0 ? "vm_debris_01" : "vm_debris_02", "covil", p, 0.08f, false, YawOf(pass.A, pass.B) + R(-7f, 7f), 2.0f, 3.2f, 0.42f, -90f, R(-3f, 3f));
+                    var v = L[L.Count - 1]; v.Collider = VmPieceCollider.None; L[L.Count - 1] = v; // piso visual: o convés do greybox é o chão
+                }
+            }
+
+            // ---------------- Abismo Submerso: castelo do Glob meio afundado na lagoa (casteloslime) + cristais no píer
+            var lag = VaelMoraLayout.AbyssLagoonCenter; var dive = VaelMoraLayout.AbyssDivePoint;
+            var castle = new VmVec2(lag.X + 20f, lag.Z - 16f);
+            Add(L, "vm_slime_castle", "abismo", castle, -3.2f, true, YawOf(castle, dive), 1.45f);
+            for (int i = 0; i < 6; i++)
+            {
+                double a = 2.2 + i * 0.32; var p = new VmVec2(lag.X + (float)Math.Cos(a) * (VaelMoraLayout.AbyssLagoonRadius + 5f), lag.Z + (float)Math.Sin(a) * (VaelMoraLayout.AbyssLagoonRadius + 5f));
+                if (!FreeGround(p, 2f)) continue;
+                Add(L, "vm_crystal_mineral", "abismo", p, 0f, false, i * 61f, R(0.9f, 1.6f));
+            }
+            // Templo: o enigma Passado/Presente usa colisores próprios (PastSolids/PresentFloors) — o dressing ali é só visual.
+            for (int i = 0; i < L.Count; i++) if (L[i].Chunk == "templo") { var v = L[i]; v.Collider = VmPieceCollider.None; L[i] = v; }
+            return L;
+        }
+
+        // ------------------------------------------------------------------ regras usadas pelo plano e pelos testes
+        /// <summary>Terra firme fora da água/ravina, dentro do mapa, longe de pontes e da linha dourada.</summary>
+        public static bool FreeGround(VmVec2 p, float margin)
+        {
+            if (!VaelMoraLayout.IsInsideMap(p) || p.X < 22f || p.Z < 22f || p.X > VaelMoraLayout.Size - 22f || p.Z > VaelMoraLayout.Size - 22f) return false;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    var q = new VmVec2(p.X + dx * margin, p.Z + dz * margin);
+                    if (VaelMoraLayout.IsAcidWater(q) || VaelMoraLayout.ClearingChasm.Contains(q)) return false;
+                }
+            return DistanceToGoldenPaths(p) > PathClearance;
+        }
+
+        public static float DistanceToGoldenPaths(VmVec2 p)
+        {
+            float best = float.MaxValue;
+            foreach (VaelMoraGuardian g in new[] { VaelMoraGuardian.GiganteArvore, VaelMoraGuardian.SerpenteTresCabecas, VaelMoraGuardian.SlimeCosmico })
+            {
+                var line = VaelMoraLayout.GoldenLineFor(g);
+                for (int i = 0; i + 1 < line.Length; i++) best = Math.Min(best, new VmCapsule("g", line[i], line[i + 1], 0f).DistanceTo(p));
+            }
+            return best;
+        }
+
+        private static bool NearRoute(string id, VmVec2 p, float d) { var r = VaelMoraLayout.GetRoute(id); return r != null && r.Shape.DistanceTo(p) < r.Shape.HalfWidth + d; }
+
+        public static VmMapChunk GetChunk(string id) { foreach (var c in Chunks) if (c.Id == id) return c; return null; }
+
+        // ------------------------------------------------------------------ helpers
+        private static VmMapPiece P(string id, string src, VmPieceCollider col, float trunk = 0f) => new VmMapPiece { Id = id, SourcePt = src, Collider = col, TrunkRadius = trunk };
+        private static VmMapChunk C(string id, float x, float z, float r) => new VmMapChunk { Id = id, Center = new VmVec2(x, z), Radius = r };
+        private static VmMapAnchor A(string id, float x, float z, float y, float yaw, string t) => new VmMapAnchor { Id = id, Pos = new VmVec2(x, z), Y = y, Yaw = yaw, TargetPt = t };
+        private static VmVec2 V(float x, float z) => new VmVec2(x, z);
+        private static VmVec2 Mid(VmVec2 a, VmVec2 b) => new VmVec2((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f);
+        private static VmVec2 Lerp(VmVec2 a, VmVec2 b, float t) => new VmVec2(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
+        private static VmVec2 Normal(VmVec2 a, VmVec2 b) { var d = b - a; float l = Math.Max(1e-4f, d.Length); return new VmVec2(-d.Z / l, d.X / l); }
+        /// <summary>Yaw Unity (graus, 0 = +Z, horário) apontando de a para b.</summary>
+        public static float YawOf(VmVec2 a, VmVec2 b) => (float)(Math.Atan2(b.X - a.X, b.Z - a.Z) * 180.0 / Math.PI);
+        private static float DeltaAngle(float a, float b) { float d = (b - a) % 360f; if (d > 180f) d -= 360f; if (d < -180f) d += 360f; return d; }
+
+        private static void Add(List<VmPlacement> l, string piece, string chunk, VmVec2 p, float y, bool abs, float yaw, float s, float pitch = 0f, float roll = 0f) =>
+            Add(l, piece, chunk, p, y, abs, yaw, s, s, s, pitch, roll);
+
+        private static void Add(List<VmPlacement> l, string piece, string chunk, VmVec2 p, float y, bool abs, float yaw, float sx, float sy, float sz, float pitch = 0f, float roll = 0f) =>
+            l.Add(new VmPlacement { Piece = piece, Chunk = chunk, Pos = p, Y = y, AbsoluteY = abs, Yaw = yaw, Pitch = pitch, Roll = roll, ScaleX = sx, ScaleY = sy, ScaleZ = sz, Collider = GetPiece(piece).Collider, Layer = VmTimeLayerMask.Ambas });
+
+        private static void AddL(List<VmPlacement> l, string piece, string chunk, VmVec2 p, float y, bool abs, float yaw, float s, VmTimeLayerMask layer, float pitch = 0f, float roll = 0f)
+        {
+            Add(l, piece, chunk, p, y, abs, yaw, s, pitch, roll);
+            var v = l[l.Count - 1]; v.Layer = layer; l[l.Count - 1] = v;
+        }
+    }
+}
