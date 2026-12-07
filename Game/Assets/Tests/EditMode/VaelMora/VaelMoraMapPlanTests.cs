@@ -53,7 +53,7 @@ namespace PlanetDiscover.Tests.VaelMora
             {
                 var r = VaelMoraLayout.GetRoute(id);
                 var mid = new VmVec2((r.Shape.A.X + r.Shape.B.X) / 2f, (r.Shape.A.Z + r.Shape.B.Z) / 2f);
-                Assert.IsTrue(VaelMoraMapPlan.Placements.Any(p => p.Collider == VmPieceCollider.WalkableMesh && VmVec2.Distance(p.Pos, mid) < 1f), id);
+                Assert.IsTrue(VaelMoraMapPlan.Placements.Any(p => (p.Collider == VmPieceCollider.WalkableMesh || p.Collider == VmPieceCollider.WalkableArch) && VmVec2.Distance(p.Pos, mid) < 1f), id);
             }
         }
 
