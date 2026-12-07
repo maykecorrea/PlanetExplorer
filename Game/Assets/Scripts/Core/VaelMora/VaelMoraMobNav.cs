@@ -6,7 +6,7 @@ namespace PlanetDiscover.Core.VaelMora
     /// <summary>
     /// Obstáculos do mapa para os mobs (em XZ): troncos das árvores de vidro (raio visual das raízes), peças com colisor Box
     /// (destroços, cristais, pedestal, posto, prédios — pegada medida nos prefabs do Mayke) e a Trilha Elevada de Raízes
-    /// (só visual, sem colisor — o mob não atravessa; a travessia é pelo corredor z≈255 que o plano deixa aberto).
+    /// (tabuleiros e rampas sólidos, mesmos retângulos dos colisores RaisedDeck/RootRamp; a travessia é pelo vão do corredor z≈255).
     /// </summary>
     public static class VaelMoraMobObstacles
     {
@@ -21,8 +21,8 @@ namespace PlanetDiscover.Core.VaelMora
         };
         /// <summary>Meia-largura da Trilha Elevada de Raízes (peça vm_root_walkway tem 4,5 m de largura).</summary>
         public const float RootTrailHalfWidth = 2.4f;
-        /// <summary>Faixa do corredor que cruza a trilha (z, sem árvores no plano) — mobs passam por baixo/ao lado aí.</summary>
-        public const float CorridorZ = 255f, CorridorHalf = 6f;
+        /// <summary>Corredor que cruza a trilha (z): vão no chão entre as rampas — mobs e herói passam por ali.</summary>
+        public const float CorridorZ = VaelMoraMapPlan.RootTrailCorridorZ;
 
         private enum K { Circle, Rect, Segment }
         private struct Ob { public K Kind; public float X, Z, R, Hx, Hz, Cos, Sin; public VmVec2 A, B; }
@@ -41,23 +41,18 @@ namespace PlanetDiscover.Core.VaelMora
                 if (pc == null) continue;
                 if (pc.Collider == VmPieceCollider.Trunk)
                     _obs.Add(new Ob { Kind = K.Circle, X = pl.Pos.X, Z = pl.Pos.Z, R = pc.TrunkRadius * Math.Max(pl.ScaleX, pl.ScaleZ) * VaelMoraMobPlacement.TrunkVisualFactor });
+                else if (pc.Collider == VmPieceCollider.RaisedDeck || pc.Collider == VmPieceCollider.RootRamp)
+                {
+                    // Trilha Elevada: tabuleiro (4,5 × 14 m) e rampas (3,4 × 9 m) são sólidos — o mob contorna e cruza pelo vão do corredor
+                    var fr = pc.Collider == VmPieceCollider.RaisedDeck ? (X: RootTrailHalfWidth * 2f, Z: 14f) : (X: 3.42f, Z: 9f);
+                    double y = pl.Yaw * Math.PI / 180.0;
+                    _obs.Add(new Ob { Kind = K.Rect, X = pl.Pos.X, Z = pl.Pos.Z, Hx = fr.X * 0.5f * pl.ScaleX, Hz = fr.Z * 0.5f * pl.ScaleZ, Cos = (float)Math.Cos(y), Sin = (float)Math.Sin(y) });
+                }
                 else if (pc.Collider == VmPieceCollider.Box && Footprint.TryGetValue(pc.Id, out var f))
                 {
                     double y = pl.Yaw * Math.PI / 180.0;
                     _obs.Add(new Ob { Kind = K.Rect, X = pl.Pos.X, Z = pl.Pos.Z, Hx = f.X * 0.5f * pl.ScaleX, Hz = f.Z * 0.5f * pl.ScaleZ, Cos = (float)Math.Cos(y), Sin = (float)Math.Sin(y) });
                 }
-            }
-            var trail = VaelMoraLayout.GetRoute("flanco_raizes_bosque");
-            if (trail != null)
-            {
-                var a = trail.Shape.A; var b = trail.Shape.B; var ab = b - a;
-                var a2 = a - ab * 0.07f; var b2 = b + ab * 0.07f; // escadas verdes nas pontas
-                // corta o trecho que atravessa o corredor (z ≈ 255)
-                float t0 = (CorridorZ - CorridorHalf - a2.Z) / (b2.Z - a2.Z), t1 = (CorridorZ + CorridorHalf - a2.Z) / (b2.Z - a2.Z);
-                if (t0 > t1) { var tt = t0; t0 = t1; t1 = tt; }
-                var d = b2 - a2;
-                if (t0 > 0f) _obs.Add(new Ob { Kind = K.Segment, A = a2, B = a2 + d * Math.Min(1f, t0), R = RootTrailHalfWidth });
-                if (t1 < 1f) _obs.Add(new Ob { Kind = K.Segment, A = a2 + d * Math.Max(0f, t1), B = b2, R = RootTrailHalfWidth });
             }
             _grid = new Dictionary<long, List<int>>();
             for (int i = 0; i < _obs.Count; i++)
