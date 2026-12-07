@@ -143,6 +143,7 @@ namespace PlanetDiscover.Presentation
             var shortcutsMenu = PlanetDiscover.Presentation.UI.HudShortcutsMenu.Install(canvasGo.transform, _font, () => _ctrl != null ? _ctrl.BuildShortcutHost() : null);
             DockShortcutsToggleOnSkillBar(canvasGo.transform, shortcutsMenu);
             LootFeedOverlay.Ensure();
+            LowHpBloodOverlay.Ensure().BindSession(_ctrl != null ? _ctrl.Session : null);
 
             CharacterModal = gameObject.AddComponent<CharacterSheetModal>();
             CharacterModal.Initialize(_ctrl, canvasGo.transform, _font);

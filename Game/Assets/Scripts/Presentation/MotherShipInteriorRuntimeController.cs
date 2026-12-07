@@ -2376,6 +2376,7 @@ namespace PlanetDiscover.Presentation
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             compactHud.Initialize(cGo.transform, _session, font, showSkillSlots: false);
             LootFeedOverlay.Ensure();
+            LowHpBloodOverlay.Ensure().BindSession(_session);
 
             // Modal Mapa Estelar Holográfico (Deck 1) com rolagem suave para todos os 11 planetas + cabeçalho imperial
             _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", "MAPA ESTELAR HOLOGRÁFICO — CONQUISTA & COLÔNIAS",
