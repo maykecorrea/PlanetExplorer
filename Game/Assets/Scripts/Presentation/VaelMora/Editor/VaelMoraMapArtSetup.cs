@@ -108,7 +108,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 bool normal = n.EndsWith("_normal") || n.EndsWith("_N"), mask = n.EndsWith("_mask");
                 ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 ti.sRGBTexture = !(normal || mask);
-                ti.mipmapEnabled = true; ti.streamingMipmaps = true; ti.anisoLevel = 4;
+                ti.mipmapEnabled = true; ti.streamingMipmaps = true; ti.anisoLevel = n.StartsWith("T_Map_Layer") ? 8 : 4;
                 ti.maxTextureSize = n.StartsWith("T_Map_") ? 1024 : (n.Contains("debris") || n.Contains("drone") || mask ? 1024 : 2048);
                 ti.wrapMode = n.StartsWith("T_Map_") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
                 ti.textureCompression = TextureImporterCompression.Compressed;
@@ -245,9 +245,9 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             Shot("01b_margem_scanner", W(262f, 3f, 60f), W(272f, 3f, 70f), 55f);
             Shot("02_ponte_sul_portao", W(250f, 6f, 180f), W(250f, 4f, 250f), 58f);
             Shot("03_portao_de_luz", W(232f, 9f, 226f), W(250f, 5f, 252f), 58f);
-            Shot("04_bosque_vidro", W(204f, 6f, 246f), W(150f, 6f, 260f), 60f);
+            Shot("04_bosque_vidro", W(214f, 15f, 238f), W(150f, 3f, 262f), 60f);
             Shot("04b_bosque_trilha_raizes", W(132f, 7f, 206f), W(158f, 4f, 254f), 58f);
-            Shot("04c_bosque_drone", W(182f, 5f, 244f), W(160f, 4f, 266f), 55f);
+            Shot("04c_bosque_drone", W(186f, 5f, 240f), W(160f, 4f, 266f), 55f);
             Shot("05_ponte_raizes_clareira", W(112f, 16f, 212f), W(98f, 4f, 258f), 60f);
             Shot("06_ruinas", W(288f, 8f, 230f), W(352f, 4f, 256f), 60f);
             Shot("06b_ruinas_pedestal", W(340f, 4f, 222f), W(352f, 2f, 238f), 58f);
