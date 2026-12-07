@@ -388,9 +388,48 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Tick dos status (antes do TickEnemies): DoT/regen por tick (4 s = 1 turno), Doom, CC nos inimigos, Haste no herói.</summary>
+        // ===================== Skillchain no mapa (DS-15 E) =====================
+        private readonly Dictionary<WorldEnemy, ActiveSkillchainState> _chainStates = new Dictionary<WorldEnemy, ActiveSkillchainState>();
+        private readonly List<WorldEnemy> _chainKeys = new List<WorldEnemy>();
+        /// <summary>Disparado quando um cast fecha uma cadeia (nome pt, nível 1..4, posição) — HUD/áudio podem ouvir.</summary>
+        public event Action<string, int, Vector3> SkillchainFormed;
+
+        /// <summary>Cadeia por alvo: propriedades pelo elemento da skill (ClassSkillChainRules); o bônus entra no total do cast
+        /// (cai na última parte do split, junto do golpe final) e o fechamento vira golpe "crítico" para hit-stop e impacto.</summary>
+        private int ApplySkillchain(WorldEnemy e, ClassSkillBarSlotData slot, int total, ref bool crit)
+        {
+            if (slot == null || slot.IsHeal || slot.IsSelfOrPartyBuff || total <= 0) return total;
+            if (!_chainStates.TryGetValue(e, out var st)) { st = new ActiveSkillchainState(); _chainStates[e] = st; }
+            var r = ClassSkillChainRules.ApplyHit(st, slot.Element, slot.IsBasicFreeSkill, total);
+            Vector3 at = e.T != null ? e.T.position : EnemyPos(e);
+            float h = Mathf.Min(e.Height, 3.2f) + 1.0f;
+            if (r.MagicBurst) StatusPopupText(at, "Magic Burst!", h + 0.45f);
+            if (r.Chain.Formed)
+            {
+                string name = ClassSkillChainRules.PropertyNamePt(r.Chain.ResultingSkillchain);
+                StatusPopupText(at, "Skillchain: " + name + "!", h);
+                crit = true; // hit-stop e impacto de crítico no fechamento
+                SkillchainFormed?.Invoke(name, r.Chain.Level, at);
+            }
+            return r.TotalDamage;
+        }
+
+        private void TickSkillchains(float dt)
+        {
+            _chainKeys.Clear();
+            foreach (var kv in _chainStates) _chainKeys.Add(kv.Key);
+            foreach (var e in _chainKeys)
+            {
+                var st = _chainStates[e];
+                st.Tick(dt);
+                if (!IsAlive(e) || (st.OpenProperty == SkillchainProperty.None && !st.IsMagicBurstOpen)) _chainStates.Remove(e);
+            }
+        }
+
         private void TickMapStatuses(float dt)
         {
             TickPressagioAura(dt);
+            TickSkillchains(dt);
             var hero = Hero;
             TickPartyStatus(hero, _scene.HeroTransform, dt);
             TickPartyStatus(PartnerUnit, _scene.PartnerTransform, dt);
@@ -734,6 +773,7 @@ namespace PlanetDiscover.Presentation
             if (!L.Splits.TryGetValue(e, out var sp))
             {
                 int total = ComputeSkillTotalDamage(e, SkillPowerAgainst(L.Slot, e), L.Slot.Element, out bool crit, out RelativeArc arc);
+                total = ApplySkillchain(e, L.Slot, total, ref crit);
                 sp = new DamageSplit { Parts = SkillHitRules.SplitTotal(total, L.PartCount), Crit = crit, Arc = arc };
                 L.Splits[e] = sp;
                 WakeOnPhysicalHit(e, L.Slot.Element);

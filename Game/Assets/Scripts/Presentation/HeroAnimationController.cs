@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -73,7 +74,13 @@ namespace PlanetDiscover.Presentation
         BlockIdle,
         HitReactLeft,
         HitReactRight,
-        HitReactGut
+        HitReactGut,
+        // Andar direcional com passada medida (ré/lado sem moonwalk; também usados como passos ao virar no lugar)
+        WalkBackward,
+        WalkStrafeLeft,
+        WalkStrafeRight,
+        // Trote (corrida leve desarmada, 2,4 m/s medidos): cobre o buraco entre o teto do andar (~1,6 m/s) e o piso da corrida (~3,2 m/s)
+        Jog
     }
 
     /// <summary>
@@ -165,6 +172,10 @@ namespace PlanetDiscover.Presentation
             { HeroMotionState.HitReactLeft,           "Pro_Melee_Axe_Pack_standing react large from left" },
             { HeroMotionState.HitReactRight,          "Pro_Melee_Axe_Pack_standing react large from right" },
             { HeroMotionState.HitReactGut,            "Pro_Melee_Axe_Pack_standing react large gut" },
+            { HeroMotionState.WalkBackward,           "Pro_Melee_Axe_Pack_unarmed walk back" },
+            { HeroMotionState.WalkStrafeLeft,         "Pro_Melee_Axe_Pack_standing walk left" },
+            { HeroMotionState.WalkStrafeRight,        "Pro_Melee_Axe_Pack_standing walk right" },
+            { HeroMotionState.Jog,                    "Pro_Melee_Axe_Pack_unarmed run forward" },
         };
 
         public HeroMotionState CurrentState { get; private set; } = HeroMotionState.IdleOrStop;
@@ -253,6 +264,7 @@ namespace PlanetDiscover.Presentation
         public const float MinGaitPlayback = 0.60f;
         public const float MaxGaitPlayback = 1.75f;
         public const float WalkRunHysteresis = 0.10f;
+        public const float WalkMaxPlaybackBeforeJog = 1.55f;
         public const float GaitSyncBlendSeconds = 0.22f;
         private float _hipsHeightMeters = -1f;
         private float _hipsHeightScaleY = -1f;
@@ -361,6 +373,7 @@ namespace PlanetDiscover.Presentation
                 _graph.Evaluate(step);
                 ApplyStanceBodyYawCorrection();
                 if (_idleDriver != null && _idleDriver.enabled) _idleDriver.ApplyNow(step);
+                if (_footPlanting != null && _footPlanting.enabled) _footPlanting.ApplyNow(step);
             }
         }
 
@@ -440,6 +453,9 @@ namespace PlanetDiscover.Presentation
             var p = ActiveWeaponPreset;
             OverrideStateClip(HeroMotionState.SoldierIdle, p.CombatIdleClip);
             OverrideStateClip(HeroMotionState.RunBackward, p.RunBackClip);
+            OverrideStateClip(HeroMotionState.WalkBackward, p.WalkBackClip);
+            OverrideStateClip(HeroMotionState.WalkStrafeLeft, p.WalkLeftClip);
+            OverrideStateClip(HeroMotionState.WalkStrafeRight, p.WalkRightClip);
             OverrideStateClip(HeroMotionState.StrafeSide, p.RunLeftClip);
             OverrideStateClip(HeroMotionState.StrafeLeft, p.RunLeftClip);
             OverrideStateClip(HeroMotionState.StrafeRight, p.RunRightClip);
@@ -1286,7 +1302,7 @@ namespace PlanetDiscover.Presentation
             float dt = Mathf.Clamp(Time.deltaTime, 0.001f, 0.05f);
             float yaw = transform.eulerAngles.y;
             float targetBank = 0f;
-            if (_hasPrevYaw && (CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.SprintForward))
+            if (_hasPrevYaw && (CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.SprintForward || CurrentState == HeroMotionState.Jog))
             {
                 float yawDelta = Mathf.DeltaAngle(_prevYawDeg, yaw);
                 float yawVel = yawDelta / dt; // graus/seg
@@ -1310,6 +1326,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_animator == null) return;
             if (CurrentState != HeroMotionState.RunForward &&
+                CurrentState != HeroMotionState.Jog &&
                 CurrentState != HeroMotionState.HeroWalk1 &&
                 CurrentState != HeroMotionState.RunStopTransition &&
                 CurrentState != HeroMotionState.RunBackward &&
@@ -1441,9 +1458,10 @@ namespace PlanetDiscover.Presentation
             _mixer = AnimationMixerPlayable.Create(_graph, MixerSlotCount);
 
             var output = AnimationPlayableOutput.Create(_graph, "HeroAnimOut", _animator);
-            output.SetSourcePlayable(_mixer);
+            output.SetSourcePlayable(BuildDirectionalRoot());
             _graph.Play();
             _graphInitialized = true;
+            _footPlanting = HumanoidFootPlanting.Attach(this, _animator);
         }
 
         private static bool IsLoopingLocomotionState(HeroMotionState st)
@@ -1456,6 +1474,10 @@ namespace PlanetDiscover.Presentation
                    st == HeroMotionState.StrafeSide ||
                    st == HeroMotionState.StrafeLeft ||
                    st == HeroMotionState.StrafeRight ||
+                   st == HeroMotionState.WalkBackward ||
+                   st == HeroMotionState.WalkStrafeLeft ||
+                   st == HeroMotionState.WalkStrafeRight ||
+                   st == HeroMotionState.Jog ||
                    st == HeroMotionState.CrouchIdle ||
                    st == HeroMotionState.CrouchWalk ||
                    st == HeroMotionState.CrouchBlock ||
@@ -1683,7 +1705,7 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     next = EvaluateLocomotionState(rawInputX, rawInputZ, effectiveDeltaY, 0f, UseFemaleAfkDance, isWalkMode, true);
-                    if (groundSpeedMetersPerSec > 0.05f && (next == HeroMotionState.HeroWalk1 || next == HeroMotionState.RunForward))
+                    if (groundSpeedMetersPerSec > 0.05f && (next == HeroMotionState.HeroWalk1 || next == HeroMotionState.RunForward || next == HeroMotionState.Jog))
                         next = SelectGaitBySpeed(groundSpeedMetersPerSec, isSprintMode);
                     else if (next == HeroMotionState.RunForward && isSprintMode)
                         next = HeroMotionState.SprintForward;
@@ -1834,23 +1856,52 @@ namespace PlanetDiscover.Presentation
                     next = HeroMotionState.RunBackward;
                 else if (Mathf.Abs(rightDot) > 0.65f && Mathf.Abs(fwdDot) < 0.55f)
                     next = rightDot < 0f ? HeroMotionState.StrafeLeft : HeroMotionState.StrafeRight;
-                else if (speed < 2.2f)
-                    next = HeroMotionState.HeroWalk1;
-                else if (speed > 4.6f)
-                    next = HeroMotionState.SprintForward;
                 else
-                    next = HeroMotionState.RunForward;
+                    next = SelectGaitBySpeed(speed, false); // andar / trote / corrida / sprint pela passada medida
             }
+
+            // Fora do eixo e na faixa do andar: blend direcional 2D (F/B/L/R na mesma fase, passada casada)
+            if (speed >= 0.22f)
+            {
+                Quaternion fr = Quaternion.Euler(0f, facingYawDeg, 0f);
+                Vector3 f3 = fr * Vector3.forward, r3 = fr * Vector3.right;
+                Vector2 local = new Vector2(Vector3.Dot(r3, flatVel), Vector3.Dot(f3, flatVel)) / speed;
+                if (Vector2.Angle(local, Vector2.up) > DirectionalBlendMinAngleDeg && TryEnterDirectionalBlend(local, speed, dt))
+                {
+                    IsInCombatStance = true;
+                    return;
+                }
+            }
+
+            // Ré/lado devagar: andar de ré/de lado com passada medida (a corrida de ré a 0,8x patinava)
+            next = PreferMeasuredDirectionalWalk(next, speed);
 
             if (next != CurrentState)
             {
                 HeroMotionState prev = CurrentState;
                 CurrentState = next;
-                PlayClipForCurrentState(instant: false, previousState: prev);
+                PlayClipForCurrentState(instant: false, previousState: prev, startNormalizedTime: ComputeGaitSyncStartTime(prev, next));
             }
 
-            float speedFactor = speed < 0.22f ? 1.0f : Mathf.Clamp(speed / 3.5f, 0.78f, 1.42f);
+            float clipV = speed < 0.22f ? -1f : GetStateGroundSpeedAtUnitPlayback(CurrentState);
+            float speedFactor = speed < 0.22f ? 1.0f
+                : clipV > 0f ? LocomotionGaitRules.StrideMatchedPlayback(speed, clipV)
+                : Mathf.Clamp(speed / 3.5f, 0.78f, 1.42f);
             SetActiveLocomotionPlaybackSpeed(speedFactor);
+        }
+
+        private HeroMotionState PreferMeasuredDirectionalWalk(HeroMotionState next, float speed)
+        {
+            HeroMotionState walk;
+            if (next == HeroMotionState.RunBackward) walk = HeroMotionState.WalkBackward;
+            else if (next == HeroMotionState.StrafeLeft) walk = HeroMotionState.WalkStrafeLeft;
+            else if (next == HeroMotionState.StrafeRight) walk = HeroMotionState.WalkStrafeRight;
+            else return next;
+            float walkV = GetStateGroundSpeedAtUnitPlayback(walk);
+            if (walkV <= 0f) return next;
+            float runV = GetStateGroundSpeedAtUnitPlayback(next);
+            bool walkFits = speed <= LocomotionGaitRules.MaxSlideFreeSpeed(walkV);
+            return (walkFits || runV <= 0f) ? walk : next;
         }
 
         private void SetActiveLocomotionPlaybackSpeed(float targetSpeed)
@@ -1913,7 +1964,9 @@ namespace PlanetDiscover.Presentation
         {
             return st == HeroMotionState.HeroWalk1 || st == HeroMotionState.RunForward || st == HeroMotionState.SprintForward ||
                    st == HeroMotionState.RunBackward || st == HeroMotionState.StrafeSide || st == HeroMotionState.StrafeLeft ||
-                   st == HeroMotionState.StrafeRight || st == HeroMotionState.CrouchWalk || st == HeroMotionState.MutantWalk;
+                   st == HeroMotionState.StrafeRight || st == HeroMotionState.CrouchWalk || st == HeroMotionState.MutantWalk ||
+                   st == HeroMotionState.WalkBackward || st == HeroMotionState.WalkStrafeLeft || st == HeroMotionState.WalkStrafeRight ||
+                   st == HeroMotionState.Jog;
         }
 
         /// <summary>
@@ -1966,15 +2019,26 @@ namespace PlanetDiscover.Presentation
         {
             if (!_loadedClips.TryGetValue(st, out var clip) || clip == null) return -1f;
             if (!TryGetClipMotion(clip, out var d) || d.StrideSpeedNorm < 0.5f) return -1f;
-            return d.StrideSpeedNorm * CharacterHipsHeightMeters;
+            return d.StrideSpeedNorm * CharacterHipsHeightMeters * StrideCalib(clip);
         }
+
+        private string _rigSig; private bool _rigSigDone;
+        /// <summary>Correção de passada deste rig para o clip (BipedStrideCalibration; 1 = rig do herói / não medido).</summary>
+        public float StrideCalib(AnimationClip clip)
+        {
+            if (!_rigSigDone) { _rigSig = BipedStrideCalibration.RigSignature(this); _rigSigDone = true; }
+            if (clip == null) return 1f;
+            // clips Mixamo se chamam todos "mixamo.com": a chave é o nome do recurso
+            return BipedStrideCalibration.Factor(_rigSig, _clipResourceNameByClip.TryGetValue(clip, out var rn) ? rn : clip.name);
+        }
+        public string RigSignature { get { if (!_rigSigDone) { _rigSig = BipedStrideCalibration.RigSignature(this); _rigSigDone = true; } return _rigSig; } }
 
         public bool TryGetStrideMatchedPlayback(AnimationClip clip, float groundSpeed, out float playback)
         {
             playback = 1f;
             if (clip == null || groundSpeed <= 0.05f) return false;
             if (!TryGetClipMotion(clip, out var d) || d.StrideSpeedNorm < 0.5f) return false;
-            float clipSpeed = d.StrideSpeedNorm * CharacterHipsHeightMeters;
+            float clipSpeed = d.StrideSpeedNorm * CharacterHipsHeightMeters * StrideCalib(clip);
             if (clipSpeed < 0.05f) return false;
             playback = Mathf.Clamp(groundSpeed / clipSpeed, MinGaitPlayback, MaxGaitPlayback);
             return true;
@@ -1992,7 +2056,21 @@ namespace PlanetDiscover.Presentation
             float sV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.SprintForward);
             if (rV <= 0f) return sprintHeld ? HeroMotionState.SprintForward : HeroMotionState.RunForward;
 
-            if (wV > 0f && wV < rV)
+            // Faixa morta: o andar não chega sem patinar (teto) até onde a corrida começa (piso) → entra o trote.
+            float jV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.Jog);
+            if (JogGaitEnabled && LocomotionGaitRules.NeedsIntermediateGait(wV, rV) && jV > wV && jV < rV)
+            {
+                // trote só onde a corrida ainda patinaria: assim que o Run casa a passada (≥ piso), volta a correr
+                float wj = Mathf.Sqrt(wV * jV), jr = Mathf.Min(Mathf.Sqrt(jV * rV), rV * LocomotionGaitRules.GaitMinPlayback);
+                float tw = CurrentState == HeroMotionState.HeroWalk1 ? wj * (1f + WalkRunHysteresis) : wj * (1f - WalkRunHysteresis);
+                // andar acima de ~1,55x patina mais do que um trote lento: a histerese não segura o andar além disso
+                tw = Mathf.Min(tw, wV * WalkMaxPlaybackBeforeJog);
+                if (groundSpeed < tw) return HeroMotionState.HeroWalk1;
+                bool wasJog = CurrentState == HeroMotionState.Jog;
+                float tj = wasJog ? Mathf.Min(jr * (1f + WalkRunHysteresis), jV * MaxGaitPlayback) : jr;
+                if (groundSpeed < tj && !sprintHeld) return HeroMotionState.Jog;
+            }
+            else if (wV > 0f && wV < rV)
             {
                 float threshold = Mathf.Sqrt(wV * rV);
                 bool wasWalking = CurrentState == HeroMotionState.HeroWalk1;
@@ -2066,6 +2144,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private void PlayOnPool(AnimationClip clip, float speed, bool instant, float blendSeconds, float startNormalizedTime)
         {
+            CancelDirectionalBlendForClip(instant ? 0.02f : blendSeconds);
             int nextSlot = -1;
             for (int i = 0; i < MixerSlotCount; i++)
                 if (!_pool[i].IsValid()) { nextSlot = i; break; }
@@ -2140,6 +2219,7 @@ namespace PlanetDiscover.Presentation
         private void UpdateCrossfadeAndLoop(float dt)
         {
             if (!_graphInitialized || !_mixer.IsValid()) return;
+            TickDirectionalBlend(dt);
 
             if (_blendProgress < 1f)
             {

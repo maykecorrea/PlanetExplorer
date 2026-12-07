@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -27,6 +28,11 @@ namespace PlanetDiscover.Presentation
         private float _deathElapsed;
         private bool _deathFinished;
 
+        private ProceduralQuadrupedRig _legRig;
+        private Vector3 _lastRootPos; private bool _hasLastRoot; private Vector3 _rootVel;
+        public ProceduralQuadrupedRig LegRig => _legRig;
+        /// <summary>Pernas por IK + trava de pé (round 5): a passada sai do IK (stride warping), o clip só no tempo natural.</summary>
+        public bool LegIkActive => _legRig != null && _legRig.Active;
         public string CurrentClipState => _currentState;
         public bool IsDead => _isDead;
         public float DeathElapsedSeconds => _deathElapsed;
@@ -47,6 +53,13 @@ namespace PlanetDiscover.Presentation
             }
 
             EnforceAlwaysVisible(gameObject);
+
+            // Round 5: rigs do pack 2 com cadeias de perna catalogadas → pés travados por IK (o Walk quase não anda)
+            if (_legRig == null)
+            {
+                var spec = MonsterLegRigCatalog.Find(transform);
+                if (spec != null) _legRig = ProceduralQuadrupedRig.TryBuildFromSpec(transform, transform, spec);
+            }
 
             if (_anim != null)
             {
@@ -133,6 +146,10 @@ namespace PlanetDiscover.Presentation
             if (string.Equals(desired, "Walk", StringComparison.OrdinalIgnoreCase) &&
                 _resolvedClipNames.TryGetValue("Run", out string runMapped) && _anim[runMapped] != null)
                 return runMapped;
+            // voadores rigados no round 3 (serpe): o ciclo de deslocamento chama "Fly"
+            if (string.Equals(desired, "Walk", StringComparison.OrdinalIgnoreCase) &&
+                _resolvedClipNames.TryGetValue("Fly", out string flyMapped) && _anim[flyMapped] != null)
+                return flyMapped;
 
             return null;
         }
@@ -151,6 +168,59 @@ namespace PlanetDiscover.Presentation
             string desired = isMoving ? "Walk" : "Idle";
             if (!string.Equals(_currentState, desired, StringComparison.OrdinalIgnoreCase))
                 PlayLoop(desired);
+            if (!isMoving) SetLoopSpeed(1f);
+        }
+
+        /// <summary>Velocidade (m/s) em que o Walk não patina a 1,0x. ≤0 = estimada pela altura do bicho e duração do clip.</summary>
+        public float NativeWalkSpeed { get; set; } = -1f;
+        /// <summary>true = NativeWalkSpeed veio da medida do clip (não da estimativa).</summary>
+        public bool NativeWalkMeasured { get; private set; }
+        public LocalMoveDirection LastLocalMoveDirection { get; private set; }
+        public float CurrentLoopSpeed { get; private set; } = 1f;
+
+        /// <summary>
+        /// Walk com passada casada à velocidade real e TOCADO AO CONTRÁRIO ao andar de ré (o FBX só tem Walk):
+        /// nada de Walk a 1,0x em qualquer velocidade nem andar para frente enquanto recua.
+        /// </summary>
+        public void SetLocomotion(Vector3 worldVelocity, Vector3 facingForward)
+        {
+            if (_isDead || _oneShotLockTimer > 0f) return;
+            facingForward.y = 0f;
+            var dir = LocomotionGaitRules.Classify(worldVelocity.x, worldVelocity.z, facingForward.x, facingForward.z, LastLocalMoveDirection);
+            LastLocalMoveDirection = dir;
+            if (dir == LocalMoveDirection.Idle) { SetMoving(false); return; }
+            if (!string.Equals(_currentState, "Walk", StringComparison.OrdinalIgnoreCase)) PlayLoop("Walk");
+            float speed = new Vector2(worldVelocity.x, worldVelocity.z).magnitude;
+            float native = NativeWalkSpeed > 0f ? NativeWalkSpeed : EstimateNativeWalkSpeed();
+            // stride warping: com IK nas pernas a passada escala no planner; o clip (tronco/braços) fica no tempo natural
+            // (sapo: o deslocamento sai dos saltos plantados do ProceduralRiglessGait; o Walk é o pulo no lugar)
+            var hop = GetComponent<ProceduralRiglessGait>();
+            bool hopFeet = hop != null && hop.KeepFeetPlanted;
+            float pb = LegIkActive || hopFeet ? 1f : LocomotionGaitRules.StrideMatchedPlayback(speed, native);
+            SetLoopSpeed(dir == LocalMoveDirection.Backward ? -pb : pb);
+        }
+
+        /// <summary>Heurística sem medida: uma passada (ciclo do Walk) ≈ 0,8 × altura do bicho.</summary>
+        public float EstimateNativeWalkSpeed()
+        {
+            string resolved = ResolveClipName("Walk");
+            var st = (_anim != null && !string.IsNullOrEmpty(resolved)) ? _anim[resolved] : null;
+            float len = st != null && st.clip != null ? Mathf.Max(0.2f, st.clip.length) : 1f;
+            float h = 1.6f;
+            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b)) h = Mathf.Max(0.3f, b.size.y);
+            // passada medida do clip (MonsterStrideTable); a heurística 0,8 × altura por ciclo só se não foi medido
+            if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, transform, h, out float measured)) { NativeWalkSpeed = measured; NativeWalkMeasured = true; return measured; }
+            NativeWalkSpeed = 0.8f * h / len;
+            return NativeWalkSpeed;
+        }
+
+        private void SetLoopSpeed(float speed)
+        {
+            CurrentLoopSpeed = speed;
+            if (_anim == null) return;
+            string resolved = ResolveClipName(_currentState);
+            var st = !string.IsNullOrEmpty(resolved) ? _anim[resolved] : null;
+            if (st != null) st.speed = speed;
         }
 
         public void TriggerAction(string clipName, float lockDuration = 0.68f)
@@ -261,6 +331,17 @@ namespace PlanetDiscover.Presentation
                 // Impede que root-motion embutido em algum clipe Legacy arraste o mesh para fora do pivô/piso
                 _lockedVisualChild.localPosition = _initialVisualLocalPos;
             }
+            TickLegs(Time.deltaTime);
+        }
+
+        /// <summary>IK das pernas depois da pose do clip (LateUpdate). Público para captura em editor.</summary>
+        public void TickLegs(float dt)
+        {
+            if (_legRig == null || dt <= 0f) return;
+            Vector3 p = transform.position;
+            if (_hasLastRoot) _rootVel = Vector3.Lerp(_rootVel, (p - _lastRootPos) / dt, Mathf.Clamp01(dt * 15f));
+            _lastRootPos = p; _hasLastRoot = true;
+            _legRig.Tick(dt, _rootVel, _isDead);
         }
     }
 }

@@ -17,6 +17,9 @@ namespace PlanetDiscover.Presentation
         public bool Frozen { get; set; }
         public bool CombatAlert { get; set; }
         public float CurrentSpeed => _speed;
+        /// <summary>Pernas procedurais (auto-rig + trote diagonal com pé travado). Null se a malha não permitir.</summary>
+        public ProceduralQuadrupedRig Legs => _rig;
+        public Vector3 CurrentVelocity => _velocity;
         public float DeathDurationSeconds => KharDunLavaWolfRules.DeathSeconds;
 
         private Vector3 _baseLocalPos;
@@ -24,6 +27,8 @@ namespace PlanetDiscover.Presentation
         private Vector3 _baseLocalScale = Vector3.one;
         private Vector3 _lastPos;
         private float _speed;
+        private Vector3 _velocity;
+        private ProceduralQuadrupedRig _rig;
         private float _clock;
         private float _spitT = -1f;
         private float _hitT = -1f;
@@ -36,6 +41,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Posição aproximada da boca do lobo no mundo para disparar o cuspe de fogo.</summary>
         public Vector3 MuzzleWorldPosition =>
             transform.position + Vector3.up * (Size * 0.56f) + transform.forward * (Size * 0.82f);
+
+        /// <summary>Só para capturas antes/depois e diagnóstico: false = comportamento antigo (corpo inteiro, sem pernas).</summary>
+        public static bool ProceduralLegsEnabled = true;
 
         public static KharDunLavaWolfAnimator Attach(Transform visual)
         {
@@ -88,6 +96,11 @@ namespace PlanetDiscover.Presentation
             l.shadows = LightShadows.None;
             anim._mouthGlowLight = l;
 
+            // Mayke pt499u: "ele nem mexe as pata, ele desliza no chão" — o FBX não tem esqueleto:
+            // cria pernas procedurais (ossos + pesos em tempo de execução) e pisadas com o pé travado no chão.
+            if (ProceduralLegsEnabled)
+                anim._rig = ProceduralQuadrupedRig.TryBuild(wrapper.transform, visual, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
+
             return anim;
         }
 
@@ -126,11 +139,13 @@ namespace PlanetDiscover.Presentation
         {
             _spitT = _hitT = _deathT = -1f;
             _speed = 0f;
+            _velocity = Vector3.zero;
             _mouthGlowTimer = 0f;
             ClearActiveMuzzleCharge();
             _lastPos = transform.position;
             if (_mouthGlowLight != null) _mouthGlowLight.intensity = 0f;
             ApplyPose(new LavaWolfGaitPose { ScalePulse = 1f });
+            if (_rig != null) _rig.Tick(0f, Vector3.zero, true); // replanta os pés no próximo quadro
         }
 
         private void ClearActiveMuzzleCharge()
@@ -157,6 +172,7 @@ namespace PlanetDiscover.Presentation
             _lastPos = p;
             float instSpeed = d.magnitude / dt;
             _speed = Mathf.Lerp(_speed, instSpeed, Mathf.Clamp01(dt * 12f));
+            _velocity = d / dt;
 
             _clock += dt;
             if (_spitT >= 0f)
@@ -191,9 +207,64 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            var pose = KharDunLavaWolfRules.EvaluatePose(_clock + _phase, _speed, _spitT, _hitT, _deathT, Size, CombatAlert);
+            bool legs = _rig != null && _rig.Active;
+            // Com pernas de verdade a locomoção vem das pisadas: o corpo só respira/reage e sobe/desce com os passos
+            // (o "galope" de corpo inteiro sem pernas era o que parecia deslizar).
+            var pose = KharDunLavaWolfRules.EvaluatePose(_clock + _phase, legs ? 0f : _speed, _spitT, _hitT, _deathT, Size, CombatAlert);
+            if (legs && _deathT < 0f)
+            {
+                float move = Mathf.Clamp01(_speed / KharDunLavaWolfRules.MoveSpeedMetersPerSecond);
+                pose.BobY += _rig.GaitBob * 0.035f * Size * (0.4f + 0.6f * move);
+                pose.PitchDeg += KharDunLavaWolfRules.LocomotionLeanDeg(LocalForwardSpeed(), KharDunLavaWolfRules.MoveSpeedMetersPerSecond);
+            }
             ApplyPose(pose);
+            DriveSkeletalClips(dt);
+            if (_rig != null) _rig.Tick(dt, _velocity, _deathT >= 0f);
             return pose;
+        }
+
+        private Animation _clips;
+        private string _clipNow;
+
+        /// <summary>
+        /// Rig do Blender (round 3): Idle/Walk/Run animam coluna, cabeça, cauda e mandíbula; as pernas vêm do IK do
+        /// ProceduralQuadrupedRig por cima (pés travados). Cadência do clip acompanha a velocidade real.
+        /// Walk/Run foram autorados a 1,0 e 2,6 alturas do corpo por segundo.
+        /// </summary>
+        private void DriveSkeletalClips(float dt)
+        {
+            if (_rig == null || !_rig.IsSkeletal) return;
+            if (_clips == null) _clips = Body != null ? Body.GetComponentInChildren<Animation>(true) : null;
+            if (_clips == null) return;
+            string want; float spd = 1f;
+            float walkRef = 1.0f * Size, runRef = 2.6f * Size;
+            if (_deathT >= 0f) want = "Idle";
+            else if (_speed < 0.15f) want = "Idle";
+            else if (_speed < Mathf.Sqrt(walkRef * runRef)) { want = "Walk"; spd = Mathf.Clamp(_speed / walkRef, 0.5f, 1.9f); }
+            else { want = "Run"; spd = Mathf.Clamp(_speed / runRef, 0.6f, 1.8f); }
+            AnimationState st = null;
+            foreach (AnimationState s in _clips)
+            {
+                string n = s.name; int bar = n.LastIndexOf('|'); if (bar >= 0) n = n.Substring(bar + 1);
+                if (string.Equals(n, want, System.StringComparison.OrdinalIgnoreCase)) { st = s; break; }
+            }
+            if (st == null) return;
+            st.wrapMode = WrapMode.Loop;
+            st.speed = _deathT >= 0f ? 0f : spd;
+            if (_clipNow != st.name) { _clips.CrossFade(st.name, 0.25f); _clipNow = st.name; }
+            if (!Application.isPlaying)
+            {
+                // fora do Play (capturas/testes de editor) o Animation não avança sozinho: avança e amostra o clip aqui
+                foreach (AnimationState s in _clips) { bool on = s == st; s.enabled = on; s.weight = on ? 1f : 0f; }
+                st.time += dt * st.speed;
+                _clips.Sample();
+            }
+        }
+
+        private float LocalForwardSpeed()
+        {
+            Vector3 f = transform.forward; f.y = 0f;
+            return f.sqrMagnitude > 1e-4f ? Vector3.Dot(_velocity, f.normalized) : 0f;
         }
 
         private void ApplyPose(LavaWolfGaitPose pose)

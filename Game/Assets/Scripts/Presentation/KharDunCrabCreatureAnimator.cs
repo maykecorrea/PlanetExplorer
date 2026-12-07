@@ -32,6 +32,7 @@ namespace PlanetDiscover.Presentation
         private Quaternion _baseLocalRot = Quaternion.identity;
         private Vector3 _lastPos;
         private float _speed;
+        private float _moveAngleLocal;
         private float _clock;
         private float _attackT = -1f, _hitT = -1f, _deathT = -1f;
         private float _phase;
@@ -126,6 +127,14 @@ namespace PlanetDiscover.Presentation
             _lastPos = p;
             float instSpeed = d.magnitude / dt;
             _speed = Mathf.Lerp(_speed, instSpeed, Mathf.Clamp01(dt * 12f));
+            // Direção real do passo relativa ao rosto do wrapper (ré/empurrão de separação: o lado certo lidera)
+            if (instSpeed > 0.15f)
+            {
+                Vector3 f = transform.forward; f.y = 0f;
+                float ang = f.sqrMagnitude > 1e-4f ? Vector3.SignedAngle(f, d, Vector3.up) : 0f;
+                _moveAngleLocal = Mathf.LerpAngle(_moveAngleLocal, ang, Mathf.Clamp01(dt * 10f));
+            }
+            else _moveAngleLocal = Mathf.LerpAngle(_moveAngleLocal, 0f, Mathf.Clamp01(dt * 4f));
 
             _clock += dt;
             if (_attackT >= 0f)
@@ -161,7 +170,8 @@ namespace PlanetDiscover.Presentation
             if (Body == null || !UsingClips) return;
             float scale = Mathf.Abs(Body.lossyScale.x);
             var mix = KharDunCrabClipRules.EvaluateMixWithAlert(_speed, _attackT, _hitClipT, _deathT, scale, _alert, out bool guard);
-            _sideYaw = dt > 0f ? KharDunCrabClipRules.SmoothYaw(_sideYaw, mix.SideYawTargetDeg, dt) : mix.SideYawTargetDeg;
+            float sideTarget = KharDunCrabClipRules.SideYawForMove(mix.SideYawTargetDeg, _moveAngleLocal, _sideYaw);
+            _sideYaw = dt > 0f ? KharDunCrabClipRules.SmoothYaw(_sideYaw, sideTarget, dt) : sideTarget;
             Body.localPosition = _baseLocalPos;
             Body.localRotation = Quaternion.Euler(0f, _sideYaw, 0f) * _baseLocalRot;
             // Guarda: o clipe attack fica segurado no quadro de antecipação (sem disparar o evento Impact)

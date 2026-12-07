@@ -81,6 +81,7 @@ namespace PlanetDiscover.Presentation
                         Quaternion.LookRotation(lookDir.normalized, Vector3.up),
                         Mathf.Clamp01(dt * 8f));
                 }
+                MatchLocomotionPlayback(dt);
             }
 
             // 3) Bolão de Luz: telegraph (raio = raio de dano), carga, hold de antecipação e impacto (Raio 7.5m, Delay 2.0s)
@@ -98,6 +99,40 @@ namespace PlanetDiscover.Presentation
         {
             float groundY = Brain.SampleElevation(Brain.PosX, Brain.PosZ);
             transform.position = new Vector3(Brain.PosX, groundY + FootOffsetY, Brain.PosZ);
+        }
+
+        private Vector3 _lastLocoPos;
+        private bool _hasLastLocoPos;
+        private float _nativeWalkSpeed = -1f, _nativeRunSpeed = -1f;
+
+        /// <summary>
+        /// Walk/Run do boss com passada casada à velocidade real (antes 1,0x fixo) e tocados ao contrário quando ele
+        /// recua encarando o herói. Passada nativa estimada (≈0,8 × altura por ciclo) — o FBX não tem medida.
+        /// </summary>
+        private void MatchLocomotionPlayback(float dt)
+        {
+            Vector3 p = transform.position;
+            if (!_hasLastLocoPos || dt <= 0f) { _lastLocoPos = p; _hasLastLocoPos = true; return; }
+            Vector3 d = p - _lastLocoPos; d.y = 0f;
+            _lastLocoPos = p;
+            if (_legacyAnim == null || Brain == null) return;
+            var move = Brain.CurrentMove;
+            if (move != CrabBossMoveKind.Walk && move != CrabBossMoveKind.Run) return;
+            AnimationState st = null;
+            foreach (AnimationState s in _legacyAnim) { if (s != null && _legacyAnim.IsPlaying(s.name) && s.weight > 0.5f) { st = s; break; } }
+            if (st == null || st.clip == null) return;
+            float speed = d.magnitude / dt;
+            ref float native = ref (move == CrabBossMoveKind.Run ? ref _nativeRunSpeed : ref _nativeWalkSpeed);
+            if (native <= 0f)
+            {
+                float h = 3f;
+                if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b)) h = Mathf.Max(0.5f, b.size.y);
+                if (!MonsterStrideTable.TryGetNativeSpeed(st.clip, transform, h, out native))
+                    native = (move == CrabBossMoveKind.Run ? 1.2f : 0.8f) * h / Mathf.Max(0.1f, st.clip.length);
+            }
+            float pb = PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, native);
+            bool backing = speed > 0.15f && Vector3.Dot(d, transform.forward) < -0.3f * d.magnitude;
+            st.speed = backing ? -pb : pb;
         }
 
         private void PlayAnimationForMove(CrabBossMoveKind move, bool force)

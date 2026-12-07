@@ -42,6 +42,7 @@ namespace PlanetDiscover.Core.Monsters
         public const float MagmaBarrageBurnChance = 0.55f;
 
         public const float HitReactSeconds = 0.26f;
+        public const float HitAttackSeconds = 0.05f;
         public const float DeathSeconds = 1.15f;
 
         private static bool Has(string s, string part) =>
@@ -62,6 +63,15 @@ namespace PlanetDiscover.Core.Monsters
         public static bool ShouldCastMagmaBarrage(float skillCooldown, float targetDistance)
         {
             return skillCooldown <= 0f && targetDistance <= FireSpitAttackRangeMeters + 1.5f;
+        }
+
+        /// <summary>Inclinação do corpo na direção do passo (graus; + = nariz para baixo): leve à frente, para trás ao dar ré.</summary>
+        public static float LocomotionLeanDeg(float localForwardSpeed, float maxSpeed)
+        {
+            if (maxSpeed <= 0.01f) return 0f;
+            float u = localForwardSpeed / maxSpeed;
+            u = u < -1f ? -1f : (u > 1f ? 1f : u);
+            return u >= 0f ? 4.5f * u : 6.0f * u; // ré: traseiro abaixa e peito sobe (peso nas patas de trás)
         }
 
         public static LavaWolfGaitPose EvaluatePose(
@@ -126,7 +136,9 @@ namespace PlanetDiscover.Core.Monsters
             // Recuo ao receber golpe
             if (hitT >= 0f && hitT < HitReactSeconds)
             {
-                float u = 1f - Clamp01(hitT / HitReactSeconds);
+                // entra em 0,05 s (antes: tranco de 0,29 m num quadro só — o corpo "pulava" e as patas eram replantadas)
+                float u = hitT < HitAttackSeconds ? Smooth01(hitT / HitAttackSeconds)
+                    : 1f - Clamp01((hitT - HitAttackSeconds) / (HitReactSeconds - HitAttackSeconds));
                 p.ForwardOffset -= 0.22f * s * u;
                 p.PitchDeg -= 12f * u;
                 p.RollDeg += 11f * u;
@@ -148,6 +160,7 @@ namespace PlanetDiscover.Core.Monsters
         }
 
         private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+        private static float Smooth01(float v) { v = Clamp01(v); return v * v * (3f - 2f * v); }
     }
 
     public enum EnemyPriorityTargetKind

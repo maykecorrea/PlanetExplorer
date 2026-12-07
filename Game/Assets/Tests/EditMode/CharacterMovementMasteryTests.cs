@@ -238,7 +238,9 @@ namespace PlanetDiscover.Tests
 
                 // Arena 360° — Locomoção Direcional 8-Vias (Frente, Trás, Strafe Esq/Dir)
                 anim.UpdateArenaCombatLocomotion(new Vector3(0f, 0f, 3.5f), 0f, 0f, 0.1f);
-                Assert.AreEqual(HeroMotionState.RunForward, anim.CurrentState);
+                // frente = família de corrida para frente; com quadril padrão (1 m, sem rig) 3,5 m/s fica abaixo do piso
+                // de playback do Running (patinaria), então a marcha casada é o trote (Jog) — também "frente".
+                Assert.That(anim.CurrentState, Is.EqualTo(HeroMotionState.RunForward).Or.EqualTo(HeroMotionState.Jog));
                 anim.UpdateArenaCombatLocomotion(new Vector3(0f, 0f, -3.5f), 0f, 0f, 0.1f);
                 Assert.AreEqual(HeroMotionState.RunBackward, anim.CurrentState);
                 anim.UpdateArenaCombatLocomotion(new Vector3(-3.5f, 0f, 0f), 0f, 0f, 0.1f);

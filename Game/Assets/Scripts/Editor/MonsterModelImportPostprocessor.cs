@@ -16,6 +16,8 @@ namespace PlanetDiscover.Editor
         private const string MonsterTexturesFolder = "Assets/Resources/Textures/Monsters/";
 
         private static readonly string[] LoopClips = { "Idle", "Walk", "Run" };
+        /// <summary>Modelos com <c>ReweightSole</c>/<c>SpikeLegs</c> no MonsterLegRigCatalog (pesos refeitos numa cópia da malha).</summary>
+        public static readonly string[] ReadableForSoleReweight = { "monster_slag_hound", "monster_shroom_warden", "monster_venom_stalker", "monster_photon_scorpion" };
 
         private void OnPreprocessModel()
         {
@@ -33,7 +35,8 @@ namespace PlanetDiscover.Editor
             importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
             importer.importCameras = false;
             importer.importLights = false;
-            importer.isReadable = false;
+            // round 5: rigs cuja sola é repesada em runtime (ProceduralQuadrupedRig.ReweightSoles) precisam de Read/Write
+            importer.isReadable = Array.IndexOf(ReadableForSoleReweight, System.IO.Path.GetFileNameWithoutExtension(norm)) >= 0;
             importer.meshCompression = ModelImporterMeshCompression.Medium;
             importer.optimizeMeshPolygons = true;
             importer.optimizeMeshVertices = true;

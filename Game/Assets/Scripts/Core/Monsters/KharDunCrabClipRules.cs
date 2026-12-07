@@ -200,6 +200,21 @@ namespace PlanetDiscover.Core.Monsters
         public static bool CrossesImpact(float t0, float t1) => t0 < AttackImpactSeconds && t1 >= AttackImpactSeconds;
 
         /// <summary>Suaviza o giro de lado (exponencial, independe de fps).</summary>
+        /// <summary>
+        /// Giro de lado somado à direção REAL do passo (graus, relativo ao rosto): andando de ré ou empurrado de lado
+        /// o flanco que lidera o clipe walk aponta para onde o corpo vai (antes ficava -90° fixo e o bicho deslizava).
+        /// Escolhe o ângulo equivalente mais próximo do atual para não dar volta inteira.
+        /// </summary>
+        public static float SideYawForMove(float sideYawTarget, float moveAngleLocalDeg, float currentYaw)
+        {
+            if (Math.Abs(sideYawTarget) < 1e-3f) return 0f; // parado/bote: encara o alvo
+            float walkW = Math.Abs(sideYawTarget / SideWalkYawDeg);
+            float t = sideYawTarget + moveAngleLocalDeg * walkW;
+            while (t - currentYaw > 180f) t -= 360f;
+            while (t - currentYaw < -180f) t += 360f;
+            return t;
+        }
+
         public static float SmoothYaw(float current, float target, float dt, float sharpness = 10f)
         {
             if (dt <= 0f) return current;

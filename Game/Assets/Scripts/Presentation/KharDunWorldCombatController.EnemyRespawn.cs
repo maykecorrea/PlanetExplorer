@@ -145,6 +145,8 @@ namespace PlanetDiscover.Presentation
             ResetAwareness(e);
             e.AttackOnPartner = false;
             e.Knockback = Vector3.zero;
+            e.WolfRetreat = RetreatStyle.None;
+            e.WolfRetreatTimer = 0f;
             e.DyingTimer = 0f;
             e.ShowBarTimer = 0f;
             e.Path.Clear();

@@ -297,9 +297,29 @@ namespace PlanetDiscover.Presentation
             _liveHeroObject.transform.rotation = Quaternion.Euler(0f, session.HeroYawDegrees, 0f);
             PotionLiquidAuraController.BindHero(_liveHeroObject.transform, () =>
                 session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null);
+            // Passada casada com a velocidade REAL medida no transform (não com input × multiplicador): qualquer
+            // multiplicador de velocidade (Speed/Fluxo de Movimento, água, buffs) muda o deslocamento e o clip acompanha.
+            Vector3 heroPosNow = _liveHeroObject.transform.position;
+            float measuredSpeed = -1f;
+            if (_hasLiveHeroPrevPos && dt > 0f)
+            {
+                Vector3 d = heroPosNow - _liveHeroPrevPos; d.y = 0f;
+                float v = d.magnitude / dt;
+                if (v < LocomotionTeleportSpeed) measuredSpeed = v; // teleporte/troca de mapa não vira passada
+            }
+            _liveHeroPrevPos = heroPosNow; _hasLiveHeroPrevPos = true;
+            _liveHeroMeasuredSpeed = measuredSpeed < 0f ? 0f : Mathf.Lerp(_liveHeroMeasuredSpeed, measuredSpeed, dt > 0f ? Mathf.Clamp01(dt * 18f) : 1f);
             if (LiveHeroAnimator != null && dt > 0f)
-                LiveHeroAnimator.UpdateLocomotion(rawInputX, rawInputZ, hy, dt, isWalkMode, isSprintMode, isCrouching, strideSpeedMultiplier);
+                LiveHeroAnimator.UpdateLocomotion(rawInputX, rawInputZ, hy, dt, isWalkMode, isSprintMode, isCrouching, strideSpeedMultiplier,
+                    groundSpeedMetersPerSec: _liveHeroMeasuredSpeed > 0.05f ? _liveHeroMeasuredSpeed : -1f);
         }
+
+        private const float LocomotionTeleportSpeed = 25f;
+        private Vector3 _liveHeroPrevPos;
+        private bool _hasLiveHeroPrevPos;
+        private float _liveHeroMeasuredSpeed;
+        /// <summary>Velocidade horizontal real do herói na superfície (m/s), a mesma que casa a passada do clip.</summary>
+        public float LiveHeroMeasuredSpeed => _liveHeroMeasuredSpeed;
 
         public void Rebuild(
             GameSession session,
@@ -545,6 +565,13 @@ namespace PlanetDiscover.Presentation
                             mobAnim.Initialize();
                             _arenaMonsterAnimators[c.UnitId] = mobAnim;
                         }
+                        // Sem rig/clips (Planta Carnívora, Serpe-Cristal...): marcha procedural — saltos plantados no chão
+                        // ou voo que nunca encosta — em vez de deslizar rígido pela arena.
+                        // Com rig do Blender (round 3) a marcha continua procedural por cima dos clips (planta salta plantada,
+                        // serpe nunca encosta no chão), mexendo no nó do esqueleto.
+                        bool flyer = mobProf != null && (mobProf.StartsFloatingPermanent || mobProf.Archetype == MonsterArchetypeKind.AerialWyvern);
+                        if (ProceduralRiglessGait.WantsGait(go, flyer))
+                            ProceduralRiglessGait.Attach(go, flyer ? ProceduralRiglessGait.Mode.Hover : ProceduralRiglessGait.Mode.Hop);
                         string arenaSpecies = ResolveArenaMonsterWeaponSpeciesId(resPath, c.MonsterProfileId);
                         if (MonsterWeaponCatalog.IsHumanoidCompatible(arenaSpecies))
                             MonsterWeaponRig.AttachIfArmed(go, arenaSpecies, Math.Max(1, c.Level), arenaArmedMobIdx++);
@@ -1484,7 +1511,8 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (!c.IsPlayerTeam && _arenaMonsterAnimators.TryGetValue(c.UnitId, out var mobAnim) && mobAnim != null)
                 {
-                    mobAnim.SetMoving(c.MovedThisTick);
+                    // passada casada à velocidade real + Walk ao contrário quando recua (sem moonwalk)
+                    mobAnim.SetLocomotion(c.MovedThisTick || frameVel.sqrMagnitude > 0.04f ? frameVel : Vector3.zero, go.transform.forward);
                 }
                 _combatUnitPositions[c.UnitId] = go.transform.position;
                 if (c.UnitId == session.ArenaLeaderUnitId && _waterController != null)
