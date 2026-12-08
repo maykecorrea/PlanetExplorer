@@ -43,6 +43,59 @@ namespace PlanetDiscover.EditorTools
             return tr[tr.Count - 1];
         }
 
+        // ---------------------------------------------------------------- arte 2D do Flow (terreno)
+        public const string Flow2DTerrainDir = "Assets/Art/KharDun/Flow2D/Terrain";
+        private const string FlowSand = Flow2DTerrainDir + "/kd_flow_sand_ripples.png";
+        private const string FlowSandN = Flow2DTerrainDir + "/kd_flow_sand_ripples_normal.png";
+        private const string FlowSlab = Flow2DTerrainDir + "/kd_flow_rock_slab.png";
+        private const string FlowSlabN = Flow2DTerrainDir + "/kd_flow_rock_slab_normal.png";
+        private const string FlowGravel = Flow2DTerrainDir + "/kd_flow_gravel.png";
+        private const string FlowGravelN = Flow2DTerrainDir + "/kd_flow_gravel_normal.png";
+        private const string FlowTrail = Flow2DTerrainDir + "/kd_flow_trail_dirt.png";
+        private const string FlowTrailN = Flow2DTerrainDir + "/kd_flow_trail_dirt_normal.png";
+        private const string FlowAsh = Flow2DTerrainDir + "/kd_flow_volcanic_ash.png";
+        private const string FlowAshN = Flow2DTerrainDir + "/kd_flow_volcanic_ash_normal.png";
+
+        /// <summary>Import das texturas de terreno do Flow: repeat, mips, aniso 8, 2048, normais como NormalMap linear.</summary>
+        private static void EnsureFlow2DTerrainImports()
+        {
+            foreach (var path in new[] { FlowSand, FlowSandN, FlowSlab, FlowSlabN, FlowGravel, FlowGravelN, FlowTrail, FlowTrailN, FlowAsh, FlowAshN })
+            {
+                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (imp == null) { Debug.LogWarning($"[AAA Fase1] textura Flow ausente: {path}"); continue; }
+                bool normal = path.EndsWith("_normal.png");
+                var type = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                bool dirty = imp.textureType != type || imp.wrapMode != TextureWrapMode.Repeat || !imp.mipmapEnabled
+                             || imp.anisoLevel != 8 || imp.maxTextureSize != 2048 || imp.sRGBTexture == normal;
+                if (!dirty) continue;
+                imp.textureType = type;
+                imp.sRGBTexture = !normal;
+                imp.wrapMode = TextureWrapMode.Repeat;
+                imp.mipmapEnabled = true;
+                imp.filterMode = FilterMode.Trilinear;
+                imp.anisoLevel = 8;
+                imp.maxTextureSize = 2048;
+                imp.textureCompression = TextureImporterCompression.CompressedHQ;
+                imp.SaveAndReimport();
+            }
+        }
+
+        /// <summary>UV1.y do chão: 0 no miolo da trilha nave->caverna, 1 a partir de ~6,5 m dela (máscara da textura de trilha).</summary>
+        private static List<Vector2> _trailCache;
+        private static float ZoneATrailDist01(float x, float z)
+        {
+            var tr = _trailCache ??= ZoneATrailWorld();
+            var p = new Vector2(x, z);
+            float best = float.MaxValue;
+            for (int i = 1; i < tr.Count; i++)
+            {
+                Vector2 a = tr[i - 1], ab = tr[i] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                best = Mathf.Min(best, Vector2.Distance(p, a + ab * t));
+            }
+            return Mathf.Clamp01((best - 1.4f) / 5.0f);
+        }
+
         private static float TrailLength(List<Vector2> tr)
         {
             float L = 0f;

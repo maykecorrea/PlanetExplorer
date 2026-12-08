@@ -258,10 +258,19 @@ namespace PlanetDiscover.EditorTools
             // AAA Fase 1 (item 1): 5 faixas de bioma com as texturas que já existem no projeto
             if (m.HasProperty("_BandEnable"))
             {
-                m.SetTexture("_SandMap", Tex(TexSand));
-                m.SetTexture("_SandNormal", Tex(TexSandN));
-                m.SetTexture("_StoneMap", Tex(TexSlate));
-                m.SetTexture("_StoneNormal", Tex(TexSlateN));
+                // Arte 2D do Flow (dono): versões tileáveis + normais em Assets/Art/KharDun/Flow2D/Terrain
+                EnsureFlow2DTerrainImports();
+                m.SetTexture("_SandMap", Tex(FlowSand));
+                m.SetTexture("_SandNormal", Tex(FlowSandN));
+                m.SetTexture("_StoneMap", Tex(FlowSlab));
+                m.SetTexture("_StoneNormal", Tex(FlowSlabN));
+                if (m.HasProperty("_GravelMap")) { m.SetTexture("_GravelMap", Tex(FlowGravel)); m.SetTexture("_GravelNormal", Tex(FlowGravelN)); }
+                if (m.HasProperty("_TrailMap")) { m.SetTexture("_TrailMap", Tex(FlowTrail)); m.SetTexture("_TrailNormal", Tex(FlowTrailN)); }
+                if (m.HasProperty("_CharAshMap")) { m.SetTexture("_CharAshMap", Tex(FlowAsh)); m.SetTexture("_CharAshNormal", Tex(FlowAshN)); }
+                if (m.HasProperty("_SandScale")) m.SetFloat("_SandScale", 9f);
+                // a areia do Flow é laranja saturada (média 234/176/104): baixa para ocre de entardecer (sat desert 0..+8 no grade)
+                if (m.HasProperty("_SandTint")) m.SetColor("_SandTint", new Color(0.82f, 0.76f, 0.70f, 1f));
+                if (m.HasProperty("_StoneScale")) m.SetFloat("_StoneScale", 6.5f);
                 m.SetTexture("_CliffMap", Tex(TexTerracotta));
                 m.SetTexture("_CliffNormal", Tex(TexTerracottaN));
                 var e = KharDunZoneAHeightField.BandEdges;
@@ -311,7 +320,7 @@ namespace PlanetDiscover.EditorTools
                     verts[k] = p;
                     norms[k] = hf.NormalAtVertex(gx, gz);
                     uvs[k] = new Vector2(p.x, p.z);
-                    uvBand[k] = new Vector2(KharDunZoneAHeightField.BandCoord(p.x, p.z), 0f);
+                    uvBand[k] = new Vector2(KharDunZoneAHeightField.BandCoord(p.x, p.z), ZoneATrailDist01(p.x, p.z));
                     cols[k] = ZoneAVertexColor(hf, p, hf.RockAtVertex(gx, gz), hf.AoAtVertex(gx, gz));
                 }
                 var tris = new int[(nx - 1) * (nz - 1) * 6];
@@ -398,7 +407,7 @@ namespace PlanetDiscover.EditorTools
                 hgt[iz * nx + ix] = y;
                 verts.Add(new Vector3(x, y, z));
                 uvs.Add(new Vector2(x, z));
-                uvBand.Add(new Vector2(KharDunZoneAHeightField.BandCoord(x, z), 0f));
+                uvBand.Add(new Vector2(KharDunZoneAHeightField.BandCoord(x, z), 1f));
             }
             var norms = new Vector3[nx * nz];
             for (int iz = 0; iz < nz; iz++)

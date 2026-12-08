@@ -80,6 +80,16 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         [Normal] _CliffNormal("Penhasco Normal", 2D) = "bump" {}
         _CliffTint("Penhasco Tint", Color) = (0.92,0.84,0.76,1)
         _CliffScale("Penhasco: metros por repeticao", Float) = 7.0
+        _GravelMap("Cascalho A2 (Flow)", 2D) = "grey" {}
+        [Normal] _GravelNormal("Cascalho Normal", 2D) = "bump" {}
+        _GravelScale("Cascalho: metros por repeticao", Float) = 4.5
+        _TrailMap("Trilha batida com pegadas (Flow)", 2D) = "grey" {}
+        [Normal] _TrailNormal("Trilha Normal", 2D) = "bump" {}
+        _TrailScale("Trilha: metros por repeticao", Float) = 5.0
+        _TrailStrength("Trilha: forca (UV1.y = 0 no miolo)", Range(0,1)) = 0.85
+        _CharAshMap("Cinza vulcanica A4/A5 (Flow)", 2D) = "grey" {}
+        [Normal] _CharAshNormal("Cinza vulcanica Normal", 2D) = "bump" {}
+        _CharAshScale("Cinza vulcanica: metros por repeticao", Float) = 6.0
         [HDR] _CharVeinGlow("Veios ciano A4 (abaixo do bloom)", Color) = (0.03,0.18,0.26,1)
 
         [Header(Kit de rochas (props sem cor de vertice))]
@@ -109,6 +119,12 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         TEXTURE2D(_StoneNormal);
         TEXTURE2D(_CliffMap);
         TEXTURE2D(_CliffNormal);
+        TEXTURE2D(_GravelMap);
+        TEXTURE2D(_GravelNormal);
+        TEXTURE2D(_TrailMap);
+        TEXTURE2D(_TrailNormal);
+        TEXTURE2D(_CharAshMap);
+        TEXTURE2D(_CharAshNormal);
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
@@ -155,6 +171,10 @@ Shader "PlanetDiscover/KharDun/DryEarth"
             half4 _CliffTint;
             float _CliffScale;
             half4 _CharVeinGlow;
+            float _GravelScale;
+            float _TrailScale;
+            half _TrailStrength;
+            float _CharAshScale;
         CBUFFER_END
         ENDHLSL
 
@@ -202,6 +222,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 float4 shadowCoord : TEXCOORD4;
             #endif
                 float  band       : TEXCOORD5;
+                float  trail      : TEXCOORD6;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -229,6 +250,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 o.fogFactor = ComputeFogFactor(vp.positionCS.z);
                 // faixa: malha do chão/montanha traz UV1.x; o kit de rochas (sem UV1) usa o X do mundo (o ruído entra no frag)
                 o.band = _KitMode > 0.5h ? vp.positionWS.x : input.uv1.x;
+                o.trail = _KitMode > 0.5h ? 1.0 : input.uv1.y; // 0 = miolo da trilha nave->caverna, 1 = longe
             #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
                 o.shadowCoord = GetShadowCoord(vp);
             #endif
@@ -377,6 +399,17 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                     groundTN = normalize(lerp(groundTN, nSt, wStone * (1.0h - volcW * 0.7h)));
                     groundH = lerp(groundH, stoneH, wStone);
 
+                    // A2: cascalho (Flow) em manchas entre areia e laje
+                    float2 uvGr = Rot(P.xz, 2.03) / _GravelScale + float2(0.27, 0.66);
+                    half3 grav = SAMPLE_TEXTURE2D(_GravelMap, sampler_AshMap, uvGr).rgb;
+                    half3 nGr = UnpackNormalScale(SAMPLE_TEXTURE2D(_GravelNormal, sampler_AshMap, uvGr), 1.0h);
+                    nGr = half3(Rot(nGr.xy, -2.03), nGr.z);
+                    half gravMask = saturate(bW2 * (0.42h + (macro.r - 0.5h) * 1.2h) + bW1 * 0.10h + bW3 * 0.15h);
+                    half wGrav = saturate((gravMask - 0.5h) * 3.0h + (Luma(grav) * 1.6h - groundH) * 0.6h + 0.5h) * step(0.02h, gravMask) * (1.0h - volcW);
+                    groundCol = lerp(groundCol, grav * half3(1.04h, 1.0h, 0.95h), wGrav);
+                    groundTN = normalize(lerp(groundTN, nGr, wGrav));
+                    groundH = lerp(groundH, Luma(grav) * 1.6h, wGrav);
+
                     // A4/A5 "Char": chão vira basalto escuro + cinza; o basalto entra pelo topo (mapa projetado de cima)
                     // 2 escalas giradas misturadas pelo macro: quebra a malha regular das placas (não vira "piso")
                     float2 uvC1 = Rot(P.xz, 0.9) / _RockScale + 0.17;
@@ -395,11 +428,29 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                     half cl = Luma(charTop.rgb);
                     // veio do arquivo é ciano claro: vira fresta escura; o ciano volta só como emissivo fraco (abaixo do bloom)
                     half3 charCol = lerp(charTop.rgb * half3(1.10h, 1.00h, 0.90h), half3(cl, cl, cl) * 0.45h, saturate(cvein * 1.2h));
-                    charCol = lerp(charCol, ashCol * 0.9h, 0.30h * macro.g); // cinza assentada entre as placas
+                    // cinza vulcânica (Flow) assentada entre as placas
+                    float2 uvCA = Rot(P.xz, 1.21) / _CharAshScale + float2(0.44, 0.08);
+                    half3 cash = SAMPLE_TEXTURE2D(_CharAshMap, sampler_AshMap, uvCA).rgb;
+                    half3 nCA = UnpackNormalScale(SAMPLE_TEXTURE2D(_CharAshNormal, sampler_AshMap, uvCA), 0.9h);
+                    nCA = half3(Rot(nCA.xy, -1.21), nCA.z);
+                    half caW = saturate(0.25h + (macro.g - 0.5h) * 1.1h + bW5 * 0.25h);
+                    charCol = lerp(charCol, cash * 1.35h, caW);
+                    charN = normalize(lerp(charN, nCA, caW));
                     groundCol = lerp(groundCol, charCol, wChar);
                     groundTN = normalize(lerp(groundTN, charN, wChar));
                     groundH = lerp(groundH, charH, wChar);
-                    charVein = cvein * wChar * (bW4 + bW5);
+                    charVein = cvein * wChar * (bW4 + bW5) * (1.0h - caW);
+
+                    // trilha batida com pegadas (Flow): miolo da trilha nave->caverna (UV1.y), some na A4/A5
+                    float2 uvTr = Rot(P.xz, 0.31) / _TrailScale + float2(0.52, 0.13);
+                    half3 trc = SAMPLE_TEXTURE2D(_TrailMap, sampler_AshMap, uvTr).rgb;
+                    half3 nTr = UnpackNormalScale(SAMPLE_TEXTURE2D(_TrailNormal, sampler_AshMap, uvTr), 0.9h);
+                    nTr = half3(Rot(nTr.xy, -0.31), nTr.z);
+                    half trailCore = 1.0h - smoothstep(0.0h, 1.0h, saturate(input.trail + (macro2.r - 0.5h) * 0.5h));
+                    half wTrail = trailCore * _TrailStrength * saturate(bW1 + bW2 + bW3 + bW4 * 0.4h) * flatG * (1.0h - volcW * 0.8h);
+                    groundCol = lerp(groundCol, trc * half3(1.0h, 0.97h, 0.93h), wTrail);
+                    groundTN = normalize(lerp(groundTN, nTr, wTrail));
+                    groundH = lerp(groundH, Luma(trc) * 1.4h, wTrail);
                 }
 
                 // ---------------- basalto (triplanar)
