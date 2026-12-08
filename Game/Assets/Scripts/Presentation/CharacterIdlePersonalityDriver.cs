@@ -217,8 +217,9 @@ namespace PlanetDiscover.Presentation
             if (_rUpper != null && _rLower != null && _rHand != null && p.AuthoredRHandPos != Vector3.zero)
             {
                 SolveTwoBone(_rUpper, _rLower, _rHand, root.TransformPoint(p.AuthoredRHandPos), _rLower.position, 1f);
-                AlignHand(_rHand, root.TransformDirection(p.AuthoredRHandUp), root.TransformDirection(p.AuthoredRHandFwd));
-                if (_weapon != null && ActiveWeaponFamily != IdleWeaponFamily.None && p.AuthoredBladeDir != Vector3.zero)
+                bool hasWeapon = _weapon != null && ActiveWeaponFamily != IdleWeaponFamily.None;
+                AlignHandWithForearmTwist(_rLower, _rHand, root.TransformDirection(p.AuthoredRHandUp), root.TransformDirection(p.AuthoredRHandFwd), preserveExactOrientation: hasWeapon);
+                if (hasWeapon && p.AuthoredBladeDir != Vector3.zero)
                 {
                     Vector3 up = _rHand.up, want = Vector3.ProjectOnPlane(root.TransformDirection(p.AuthoredBladeDir), up), have = Vector3.ProjectOnPlane(_weapon.up, up);
                     if (want.sqrMagnitude > 1e-6f && have.sqrMagnitude > 1e-6f)
@@ -228,17 +229,69 @@ namespace PlanetDiscover.Presentation
             if (_lUpper != null && _lLower != null && _lHand != null && p.AuthoredLHandPos != Vector3.zero)
             {
                 SolveTwoBone(_lUpper, _lLower, _lHand, root.TransformPoint(p.AuthoredLHandPos), _lLower.position, 1f);
-                AlignHand(_lHand, root.TransformDirection(p.AuthoredLHandUp), root.TransformDirection(p.AuthoredLHandFwd));
+                AlignHandWithForearmTwist(_lLower, _lHand, root.TransformDirection(p.AuthoredLHandUp), root.TransformDirection(p.AuthoredLHandFwd), preserveExactOrientation: false);
             }
         }
 
-        private static void AlignHand(Transform hand, Vector3 up, Vector3 fwd)
+        /// <summary>
+        /// Alinha a mão ao alvo (up/fwd) dividindo a torção axial (pronação/supinação) no antebraço (72%)
+        /// em vez de torcer 100% no punho — elimina distorção "candy-wrapper" no antebraço/mão sem mover a posição da mão.
+        /// </summary>
+        private static void AlignHandWithForearmTwist(Transform lower, Transform hand, Vector3 up, Vector3 fwd, bool preserveExactOrientation)
         {
             if (up.sqrMagnitude < 1e-6f) return;
-            hand.rotation = Quaternion.FromToRotation(hand.up, up.normalized) * hand.rotation;
-            Vector3 want = Vector3.ProjectOnPlane(fwd, hand.up), have = Vector3.ProjectOnPlane(hand.forward, hand.up);
-            if (want.sqrMagnitude > 1e-6f && have.sqrMagnitude > 1e-6f)
-                hand.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(have, want, hand.up), hand.up) * hand.rotation;
+            Quaternion wantRot = Quaternion.FromToRotation(hand.up, up.normalized) * hand.rotation;
+            Vector3 handUp = wantRot * Vector3.up;
+            Vector3 handFwd = wantRot * Vector3.forward;
+            Vector3 wantF = Vector3.ProjectOnPlane(fwd, handUp);
+            Vector3 haveF = Vector3.ProjectOnPlane(handFwd, handUp);
+            if (wantF.sqrMagnitude > 1e-6f && haveF.sqrMagnitude > 1e-6f)
+                wantRot = Quaternion.AngleAxis(Vector3.SignedAngle(haveF, wantF, handUp), handUp) * wantRot;
+
+            if (lower == null)
+            {
+                hand.rotation = wantRot;
+                return;
+            }
+
+            Vector3 forearmAxisW = hand.position - lower.position;
+            if (forearmAxisW.sqrMagnitude < 1e-6f)
+            {
+                hand.rotation = wantRot;
+                return;
+            }
+            Vector3 localAxis = lower.InverseTransformDirection(forearmAxisW.normalized).normalized;
+            Quaternion rel = Quaternion.Inverse(lower.rotation) * wantRot;
+            if (rel.w < 0f) rel = new Quaternion(-rel.x, -rel.y, -rel.z, -rel.w);
+
+            Vector3 qv = new Vector3(rel.x, rel.y, rel.z);
+            Vector3 proj = Vector3.Project(qv, localAxis);
+            Quaternion twist = new Quaternion(proj.x, proj.y, proj.z, rel.w);
+            float tLenSq = twist.x * twist.x + twist.y * twist.y + twist.z * twist.z + twist.w * twist.w;
+            if (tLenSq > 1e-8f)
+            {
+                float inv = 1f / Mathf.Sqrt(tLenSq);
+                twist = new Quaternion(twist.x * inv, twist.y * inv, twist.z * inv, twist.w * inv);
+                if (twist.w < 0f) twist = new Quaternion(-twist.x, -twist.y, -twist.z, -twist.w);
+            }
+            else
+            {
+                twist = Quaternion.identity;
+            }
+            Quaternion swing = Quaternion.Inverse(twist) * rel;
+            if (swing.w < 0f) swing = new Quaternion(-swing.x, -swing.y, -swing.z, -swing.w);
+
+            // Transfere 72% da torção axial para o antebraço (mantém hand.position exato pois o eixo passa pela mão)
+            Quaternion forearmTwist = Quaternion.Slerp(Quaternion.identity, twist, 0.72f);
+            Quaternion wristTwist = Quaternion.Inverse(forearmTwist) * twist;
+            lower.rotation = lower.rotation * forearmTwist;
+
+            if (!preserveExactOrientation)
+            {
+                wristTwist = Quaternion.RotateTowards(Quaternion.identity, wristTwist, 26f);
+                swing = Quaternion.RotateTowards(Quaternion.identity, swing, 32f);
+            }
+            hand.rotation = lower.rotation * wristTwist * swing;
         }
 
         /// <summary>Encaixe padrão + <see cref="IdlePersonality.AuthoredGripOffsetMeters"/> (convertido para o espaço local do osso da mão, como o encaixe padrão).</summary>

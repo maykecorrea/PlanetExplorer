@@ -133,21 +133,21 @@ namespace PlanetDiscover.Presentation.UI
                 _warningPill.style.display = DisplayStyle.None;
             }
 
-            // Prompt de órbita planetária
-            bool canDock = tel.IsInDockingOrbit && !string.IsNullOrEmpty(tel.DominantBodyId) &&
+            // Prompt de entrada no planeta ao se aproximar ([F] Entrar)
+            bool canDock = !_flightCtrl.IsInsideMockPlanet && tel.IsInDockingOrbit && !string.IsNullOrEmpty(tel.DominantBodyId) &&
                            !string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.CentralSunId, StringComparison.OrdinalIgnoreCase);
             _dockCard.style.display = canDock ? DisplayStyle.Flex : DisplayStyle.None;
             if (canDock)
             {
-                var rec = _session?.PlanetConquest?.GetRecord(tel.DominantBodyId);
-                bool conquered = rec != null && rec.IsConquered;
+                bool conquered = _flightCtrl.IsPlanetColonized(tel.DominantBodyId);
+                int guards = _flightCtrl.CountAliveEnemiesNearPlanet(tel.DominantBodyId);
                 _dockTitle.text = $"ÓRBITA DE {tel.DominantBodyName.ToUpperInvariant()}";
                 _dockSub.text = conquered
-                    ? $"Colônia Nv.{rec.ColonyLevel} ativa · Distância: {tel.DistanceToDominantBody:0} m"
-                    : $"Planeta pronto para operação de conquista · Distância: {tel.DistanceToDominantBody:0} m";
-                _dockLandBtn.text = conquered
-                    ? "[F] POUSAR NA COLÔNIA"
-                    : "[F] INICIAR CONQUISTA / POUSO";
+                    ? $"Colônia ativa · Distância: {tel.DistanceToDominantBody:0} m"
+                    : (guards > 0
+                        ? $"Guardiãs inimigas na órbita: {guards} · Distância: {tel.DistanceToDominantBody:0} m"
+                        : $"Órbita livre · Distância: {tel.DistanceToDominantBody:0} m");
+                _dockLandBtn.text = $"[F] ENTRAR EM {tel.DominantBodyName.ToUpperInvariant()}";
             }
 
             // Atualiza distâncias no radar (~5x/s para zero GC desnecessário)

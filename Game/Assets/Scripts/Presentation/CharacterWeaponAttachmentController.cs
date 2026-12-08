@@ -614,15 +614,15 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                // Empunhadura anatômica na palma: lâmina sai limpa pelo lado do polegar (~38° para baixo/frente no idle,
-                // e ângulo pronto de combate para frente/cima em guarda — zero espada atravessada para trás!)
+                // Empunhadura anatômica cravada no centro da palma: lâmina sai limpa pelo lado do polegar
+                // apontando para frente (~12° abaixo da horizontal no idle, sem atravessar a coxa nem flutuar fora da mão)
                 float weaponScale = isFemaleFrame ? 0.76f : 0.84f;
                 inst.transform.localScale = targetScale * weaponScale;
                 inst.transform.localPosition = new Vector3(
-                    (isLeftHand ? 0.010f : -0.010f) * invX * rootScale,
-                    0.068f * invY * rootScale,
-                    0.020f * invZ * rootScale);
-                inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeftHand ? -52f : 52f);
+                    (isLeftHand ? 0.008f : -0.008f) * invX * rootScale,
+                    0.042f * invY * rootScale,
+                    0.028f * invZ * rootScale);
+                inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeftHand ? -78f : 78f);
             }
 
             IM("pose");

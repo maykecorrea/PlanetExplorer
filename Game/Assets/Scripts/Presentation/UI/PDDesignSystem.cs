@@ -278,6 +278,14 @@ namespace PlanetDiscover.Presentation.UI
 
             btn.RegisterCallback<MouseEnterEvent>(_ =>
             {
+                if (HasCustomBackgroundArt(btn))
+                {
+                    btn.style.backgroundColor = Color.clear;
+                    SetUniformBorder(btn, 0f, Color.clear);
+                    SetUniformRadius(btn, 0f);
+                    btn.style.unityBackgroundImageTintColor = new Color(1.08f, 1.05f, 0.98f, 1f);
+                    return;
+                }
                 btn.style.backgroundColor = bgHover;
                 SetUniformBorder(btn, 1f, borderHover);
                 if (variant == PDButtonStyle.Neutral || variant == PDButtonStyle.Ghost)
@@ -285,10 +293,37 @@ namespace PlanetDiscover.Presentation.UI
             });
             btn.RegisterCallback<MouseLeaveEvent>(_ =>
             {
+                if (HasCustomBackgroundArt(btn))
+                {
+                    btn.style.backgroundColor = Color.clear;
+                    SetUniformBorder(btn, 0f, Color.clear);
+                    SetUniformRadius(btn, 0f);
+                    btn.style.unityBackgroundImageTintColor = Color.white;
+                    return;
+                }
                 btn.style.backgroundColor = bg;
                 SetUniformBorder(btn, 1f, border);
                 btn.style.color = fg;
             });
+        }
+
+        public static bool HasCustomBackgroundArt(VisualElement el)
+        {
+            if (el == null) return false;
+            if (el.ClassListContains("pd-has-art-bg")
+                || el.ClassListContains("pd-frame-btn-gold")
+                || el.ClassListContains("pd-frame-btn-ghost")
+                || el.ClassListContains("pd-frame-keycap")
+                || el.ClassListContains("pd-frame-card"))
+                return true;
+            var bi = el.style.backgroundImage;
+            if (bi.keyword == StyleKeyword.Undefined)
+            {
+                var v = bi.value;
+                if (v.texture != null || v.sprite != null || v.vectorImage != null || v.renderTexture != null)
+                    return true;
+            }
+            return false;
         }
 
         public static void ApplyTabPillStyle(Button btn, bool active)

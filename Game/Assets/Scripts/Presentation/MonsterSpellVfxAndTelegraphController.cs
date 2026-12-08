@@ -310,6 +310,14 @@ namespace PlanetDiscover.Presentation
     {
         private static readonly int PropFillProgress = Shader.PropertyToID("_FillProgress");
         private static readonly int PropAlpha = Shader.PropertyToID("_Alpha");
+        private static readonly System.Collections.Generic.List<ElementalMonsterGroundEffectRunner> _activeTelegraphs
+            = new System.Collections.Generic.List<ElementalMonsterGroundEffectRunner>();
+
+        /// <summary>Telegraphs ativos de magia em área de monstros (usado pela IA de parceiros para sair da área).</summary>
+        public static System.Collections.Generic.IReadOnlyList<ElementalMonsterGroundEffectRunner> ActiveTelegraphs => _activeTelegraphs;
+
+        public Vector3 WorldCenter { get; private set; }
+        public float RadiusMeters { get; private set; }
 
         private Material _mat;
         private float _duration;
@@ -327,6 +335,10 @@ namespace PlanetDiscover.Presentation
         {
             _duration = Mathf.Max(0.20f, durationSeconds);
             _scorchMode = scorchMode;
+            WorldCenter = worldPos;
+            RadiusMeters = Mathf.Max(0.7f, radiusMeters);
+            if (!scorchMode && !_activeTelegraphs.Contains(this))
+                _activeTelegraphs.Add(this);
 
             Vector3 grounded = worldPos;
             if (Physics.Raycast(worldPos + Vector3.up * 2.0f, Vector3.down, out RaycastHit hit, 6.0f))
@@ -369,6 +381,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            _activeTelegraphs.Remove(this);
             if (_mat != null)
             {
                 if (Application.isPlaying) Destroy(_mat);

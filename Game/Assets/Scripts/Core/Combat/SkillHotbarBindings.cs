@@ -67,18 +67,21 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>
         /// Migra (save antigo), limpa vínculos inválidos (skill fora da classe/bloqueada/duplicada) e põe
         /// skills recém-desbloqueadas no próximo slot livre. Idempotente e barato (chamado todo frame pelo HUD).
+        /// <paramref name="autoFillCount"/> limita quantas entradas iniciais do pool entram sozinhas no Sync
+        /// (as extras de cura/ofício/espécie continuam 100% selecionáveis no picker e entram sozinhas no 1º upgrade via <see cref="BindNewlyLearnedSkill"/>).
         /// </summary>
-        public static void Sync(CombatUnitState unit, List<ArcanaSkillEntry> pool)
+        public static void Sync(CombatUnitState unit, List<ArcanaSkillEntry> pool, int autoFillCount = -1)
         {
             if (unit == null || pool == null) return;
             EnsureShape(unit);
+            int autoLimit = autoFillCount >= 0 ? Math.Min(autoFillCount, pool.Count) : pool.Count;
 
             if (unit.HotbarVersion < CurrentVersion)
             {
                 // Migração: a ordem fixa antiga vira os vínculos iniciais; só o que já está desbloqueado.
                 for (int i = 0; i < SlotCount; i++) unit.HotbarSkillIds[i] = "";
                 unit.HotbarKnownSkillIds.Clear();
-                for (int i = 0; i < SlotCount && i < pool.Count; i++)
+                for (int i = 0; i < SlotCount && i < autoLimit; i++)
                 {
                     var sk = pool[i];
                     if (!IsUnlockedFor(unit, sk, i)) continue;
@@ -105,8 +108,8 @@ namespace PlanetDiscover.Core.Combat
                 }
             }
 
-            // Skill nova (desbloqueada e nunca oferecida) -> próximo slot livre.
-            for (int p = 0; p < pool.Count; p++)
+            // Skill nova da classe (desbloqueada e nunca oferecida) -> próximo slot livre.
+            for (int p = 0; p < autoLimit; p++)
             {
                 var sk = pool[p];
                 if (!IsUnlockedFor(unit, sk, p)) continue;
@@ -136,10 +139,10 @@ namespace PlanetDiscover.Core.Combat
         /// Põe a skill no slot. Se ela já estava em outro slot, os dois trocam de lugar;
         /// senão substitui a que estava lá (que sai da barra, continua aprendida).
         /// </summary>
-        public static bool Assign(CombatUnitState unit, List<ArcanaSkillEntry> pool, int slot, string skillId)
+        public static bool Assign(CombatUnitState unit, List<ArcanaSkillEntry> pool, int slot, string skillId, int autoFillCount = -1)
         {
             if (unit == null || pool == null || slot < 0 || slot >= SlotCount || string.IsNullOrEmpty(skillId)) return false;
-            Sync(unit, pool);
+            Sync(unit, pool, autoFillCount);
             int idx = IndexOfSkill(pool, skillId);
             if (idx < 0 || !IsUnlockedFor(unit, pool[idx], idx)) return false;
             string canonical = pool[idx].Id;
@@ -161,6 +164,30 @@ namespace PlanetDiscover.Core.Combat
             if (string.IsNullOrEmpty(unit.HotbarSkillIds[slot])) return false;
             unit.HotbarSkillIds[slot] = "";
             return true;
+        }
+
+        /// <summary>
+        /// Chamado na 1ª vez que uma magia ativa é habilitada (rank 0 → 1) ou ao equipar rápido:
+        /// coloca automaticamente no primeiro espaço vazio da barra (slots 1–8), se houver.
+        /// Retorna o índice 0..7 atribuído (ou o slot onde já estava), ou -1 se a barra estiver cheia / fora do pool.
+        /// </summary>
+        public static int BindNewlyLearnedSkill(CombatUnitState unit, string skillId)
+        {
+            if (unit == null || string.IsNullOrEmpty(skillId)) return -1;
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(unit, null, out _, out _, out int primaryCount);
+            if (pool == null) return -1;
+            Sync(unit, pool, primaryCount);
+            int idx = IndexOfSkill(pool, skillId);
+            if (idx < 0 || !IsUnlockedFor(unit, pool[idx], idx)) return -1;
+            string canonical = pool[idx].Id;
+            int existing = FindSlot(unit, canonical);
+            if (existing >= 0) return existing;
+            int free = FirstFreeSlot(unit);
+            if (free < 0) return -1;
+            unit.HotbarSkillIds[free] = canonical;
+            if (!ContainsId(unit.HotbarKnownSkillIds, canonical))
+                unit.HotbarKnownSkillIds.Add(canonical);
+            return free;
         }
     }
 }

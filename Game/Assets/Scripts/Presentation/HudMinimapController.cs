@@ -51,7 +51,10 @@ namespace PlanetDiscover.Presentation
         private const float MapViewSize = 204f;
         private const float BorderThickness = 2f;
         private const int WindowRadiusTiles = 24; // Janela 49x49 tiles ao redor do herói
+        private const int RevealRadiusTiles = 10; // Raio de descoberta da névoa de guerra ao redor do herói
         private const int PixelsPerTile = 4;
+
+        private static readonly Dictionary<string, HashSet<long>> ExploredTilesByMap = new Dictionary<string, HashSet<long>>();
 
         private static readonly Color ObsidianBg = new Color(0.04f, 0.06f, 0.11f, 0.94f);
         private static readonly Color SolarGoldBorder = new Color(0.76f, 0.59f, 0.24f, 0.92f);
@@ -77,8 +80,11 @@ namespace PlanetDiscover.Presentation
         private Sprite _diamondSprite;
 
         private string _lastBakedSignature = "";
+        private string _currentFogMapKey = "";
         private int _bakedCenterX;
         private int _bakedCenterZ;
+        private int _lastRevealTileX = int.MinValue;
+        private int _lastRevealTileZ = int.MinValue;
         private float _zoomLevel = 1.65f; // 1.0x .. 3.2x
         private bool _showCoordsInFooter;
 
@@ -498,16 +504,20 @@ namespace PlanetDiscover.Presentation
                     _clockFooterText.text = $"{session.Clock.Hour:00}:{session.Clock.Minute:00}";
             }
 
-            // 3. Re-bake da textura da janela local quando o planeta/chunks mudarem ou herói andar > 6 tiles
+            // 3. Névoa de Guerra (oculta o mapa até o herói passar por lá) + Re-bake suave da textura local
             int heroTileX = Mathf.RoundToInt(session.HeroWorldX);
             int heroTileZ = Mathf.RoundToInt(session.HeroWorldZ);
-            bool movedFar = Mathf.Abs(heroTileX - _bakedCenterX) > 6 || Mathf.Abs(heroTileZ - _bakedCenterZ) > 6;
+            string mapKey = $"{planet?.PlanetId ?? "sector"}_{grid.Seed}";
+            _currentFogMapKey = mapKey;
+            bool fogChanged = RevealTilesAroundHero(mapKey, heroTileX, heroTileZ);
+
+            bool movedFar = Mathf.Abs(heroTileX - _bakedCenterX) > 3 || Mathf.Abs(heroTileZ - _bakedCenterZ) > 3;
             string sig = $"{planet?.PlanetId}_{grid.Seed}_{grid.Biome}_{grid.ModifiedChunkCount}";
-            if (_mapTexture == null || sig != _lastBakedSignature || movedFar)
+            if (_mapTexture == null || sig != _lastBakedSignature || movedFar || fogChanged)
             {
                 _bakedCenterX = heroTileX;
                 _bakedCenterZ = heroTileZ;
-                BakeGridTexture(grid, planet != null ? planet.Biome : grid.Biome, _bakedCenterX, _bakedCenterZ);
+                BakeGridTexture(grid, planet != null ? planet.Biome : grid.Biome, _bakedCenterX, _bakedCenterZ, mapKey, heroTileX, heroTileZ);
                 _lastBakedSignature = sig;
             }
 
@@ -537,7 +547,42 @@ namespace PlanetDiscover.Presentation
             RefreshMarkers(session, grid, windowSpan);
         }
 
-        private void BakeGridTexture(WorldGrid3D grid, PlanetBiome biome, int centerX, int centerZ)
+        private static long PackTileCoord(int tx, int tz) => ((long)tx << 32) ^ (uint)tz;
+
+        private bool RevealTilesAroundHero(string mapKey, int heroTileX, int heroTileZ)
+        {
+            if (!ExploredTilesByMap.TryGetValue(mapKey, out var set))
+            {
+                set = new HashSet<long>();
+                ExploredTilesByMap[mapKey] = set;
+                _lastRevealTileX = int.MinValue;
+                _lastRevealTileZ = int.MinValue;
+            }
+            if (heroTileX == _lastRevealTileX && heroTileZ == _lastRevealTileZ)
+                return false;
+            _lastRevealTileX = heroTileX;
+            _lastRevealTileZ = heroTileZ;
+
+            int r2 = RevealRadiusTiles * RevealRadiusTiles;
+            for (int dz = -RevealRadiusTiles; dz <= RevealRadiusTiles; dz++)
+            {
+                for (int dx = -RevealRadiusTiles; dx <= RevealRadiusTiles; dx++)
+                {
+                    if (dx * dx + dz * dz <= r2)
+                        set.Add(PackTileCoord(heroTileX + dx, heroTileZ + dz));
+                }
+            }
+            return true;
+        }
+
+        private bool IsTileExplored(string mapKey, int tx, int tz)
+        {
+            return !string.IsNullOrEmpty(mapKey)
+                && ExploredTilesByMap.TryGetValue(mapKey, out var set)
+                && set.Contains(PackTileCoord(tx, tz));
+        }
+
+        private void BakeGridTexture(WorldGrid3D grid, PlanetBiome biome, int centerX, int centerZ, string mapKey, int heroTileX, int heroTileZ)
         {
             int tiles = WindowRadiusTiles * 2 + 1;
             int texSize = tiles * PixelsPerTile;
@@ -557,6 +602,9 @@ namespace PlanetDiscover.Presentation
             var pixels = new Color[texSize * texSize];
             int minX = centerX - WindowRadiusTiles;
             int minZ = centerZ - WindowRadiusTiles;
+            ExploredTilesByMap.TryGetValue(mapKey, out var exploredSet);
+            int liveR2 = RevealRadiusTiles * RevealRadiusTiles;
+            Color fogShroud = new Color(0.018f, 0.028f, 0.060f, 1f);
 
             for (int tzOff = 0; tzOff < tiles; tzOff++)
             {
@@ -564,20 +612,37 @@ namespace PlanetDiscover.Presentation
                 for (int txOff = 0; txOff < tiles; txOff++)
                 {
                     int tx = minX + txOff;
-                    var cell = grid.PeekTile(tx, tz);
-                    Color c = ResolveCellColor(cell, biome);
+                    bool explored = exploredSet != null && exploredSet.Contains(PackTileCoord(tx, tz));
+                    Color c;
+                    if (!explored)
+                    {
+                        // Território inexplorado: 100% oculto até o jogador passar
+                        bool gridDot = (tx % 6 == 0) && (tz % 6 == 0);
+                        c = gridDot ? new Color(0.055f, 0.085f, 0.145f, 1f) : fogShroud;
+                    }
+                    else
+                    {
+                        var cell = grid.PeekTile(tx, tz);
+                        c = ResolveCellColor(cell, biome);
 
-                    // Sombreamento suave de relevo (hill-shade) baseado na diferença de elevação vizinha
-                    float slope = (cell.Height - grid.PeekTile(tx + 1, tz).Height) * 0.08f
-                                + (cell.Height - grid.PeekTile(tx, tz + 1).Height) * 0.06f;
-                    c.r = Mathf.Clamp01(c.r + slope);
-                    c.g = Mathf.Clamp01(c.g + slope);
-                    c.b = Mathf.Clamp01(c.b + slope);
+                        // Sombreamento suave de relevo (hill-shade) baseado na diferença de elevação vizinha
+                        float slope = (cell.Height - grid.PeekTile(tx + 1, tz).Height) * 0.08f
+                                    + (cell.Height - grid.PeekTile(tx, tz + 1).Height) * 0.06f;
+                        c.r = Mathf.Clamp01(c.r + slope);
+                        c.g = Mathf.Clamp01(c.g + slope);
+                        c.b = Mathf.Clamp01(c.b + slope);
 
-                    if (cell.Structure != null && cell.Structure.Kind != StructureKind.None)
-                        c = Color.Lerp(c, new Color(0.62f, 0.72f, 0.84f, 1f), 0.72f);
-                    else if (cell.ResourceNode != ResourceNodeType.None)
-                        c = Color.Lerp(c, new Color(0.20f, 0.88f, 0.96f, 1f), 0.50f);
+                        if (cell.Structure != null && cell.Structure.Kind != StructureKind.None)
+                            c = Color.Lerp(c, new Color(0.62f, 0.72f, 0.84f, 1f), 0.72f);
+                        else if (cell.ResourceNode != ResourceNodeType.None)
+                            c = Color.Lerp(c, new Color(0.20f, 0.88f, 0.96f, 1f), 0.50f);
+
+                        // Memória explorada fora da visão imediata fica levemente escurecida para destacar o halo atual
+                        int ddx = tx - heroTileX;
+                        int ddz = tz - heroTileZ;
+                        if (ddx * ddx + ddz * ddz > liveR2)
+                            c = Color.Lerp(c, fogShroud, 0.42f);
+                    }
 
                     int basePy = tzOff * PixelsPerTile;
                     int basePx = txOff * PixelsPerTile;
@@ -716,6 +781,14 @@ namespace PlanetDiscover.Presentation
                 }
 
                 var data = _frameMarkers[i];
+                // Esconde inimigos, portais e construções em território ainda não explorado (missão e aliados atravessam névoa)
+                if (data.Kind != MinimapMarkerKind.QuestObjective
+                    && data.Kind != MinimapMarkerKind.Ally
+                    && !IsTileExplored(_currentFogMapKey, Mathf.RoundToInt(data.WorldX), Mathf.RoundToInt(data.WorldZ)))
+                {
+                    if (go.activeSelf) go.SetActive(false);
+                    continue;
+                }
                 float nx = (data.WorldX - (_bakedCenterX - WindowRadiusTiles)) / windowSpan;
                 float nz = (data.WorldZ - (_bakedCenterZ - WindowRadiusTiles)) / windowSpan;
                 bool outOfWindow = nx < 0f || nx > 1f || nz < 0f || nz > 1f;

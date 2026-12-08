@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation
     /// - Cinturão de 84 Asteroides físicos com colisão elástica 3D
     /// - Poeira espacial de velocidade, rastro iônico, turbina dinâmica e câmera 3ª pessoa com FOV adaptativo.
     /// </summary>
-    public sealed class SpaceFlightWorld3DController : MonoBehaviour
+    public sealed partial class SpaceFlightWorld3DController : MonoBehaviour
     {
         public SpaceFlightPhysicsWorld PhysicsWorld { get; private set; }
         public bool IsActive { get; private set; }
@@ -116,7 +116,7 @@ namespace PlanetDiscover.Presentation
                 {
                     _flightCamera.clearFlags = CameraClearFlags.SolidColor;
                     _flightCamera.backgroundColor = new Color(0.008f, 0.012f, 0.028f, 1f);
-                    _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, 1600f);
+                    _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, 2400f);
                 }
 
                 if (!string.IsNullOrWhiteSpace(spawnNearPlanetId))
@@ -155,6 +155,7 @@ namespace PlanetDiscover.Presentation
             BuildDeepStarfield();
             BuildCentralSun();
             BuildAllPlanets();
+            BuildEnemyPlanetGuards();
             BuildAsteroidBelt();
             BuildPlayerMothership();
 
@@ -165,6 +166,11 @@ namespace PlanetDiscover.Presentation
 
         public void StepAndSync(float deltaTime, bool readLiveInput)
         {
+            if (IsInsideMockPlanet)
+            {
+                TickMockPlanetInterior(deltaTime);
+                return;
+            }
             if (!IsActive || PhysicsWorld == null) return;
 
             SpaceFlightControlInput input = default;
@@ -173,6 +179,7 @@ namespace PlanetDiscover.Presentation
 
             PhysicsWorld.Step(input, deltaTime);
             SyncAllVisuals(deltaTime);
+            TickEnemyPlanetGuardsAndCombat(deltaTime, readLiveInput);
             UpdateChaseCamera(deltaTime);
         }
 
@@ -273,11 +280,12 @@ namespace PlanetDiscover.Presentation
             if (tel.IsInDockingOrbit && !string.IsNullOrEmpty(tel.DominantBodyId) &&
                 !string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.CentralSunId, StringComparison.OrdinalIgnoreCase))
             {
-                OnRequestLandOrConquerPlanet?.Invoke(tel.DominantBodyId);
+                var body = PhysicsWorld.GetBody(tel.DominantBodyId);
+                HandlePlanetEntryRequest(body);
                 return;
             }
 
-            OnToastMessage?.Invoke("Aproxime-se da órbita de um planeta (ou use [TAB] Dobra Quântica) para iniciar o pouso/conquista!");
+            OnToastMessage?.Invoke("Aproxime-se de um planeta (ou use [TAB] Dobra Quântica) até aparecer [F] para entrar!");
         }
 
         public void RefreshConquestRings()
@@ -363,8 +371,12 @@ namespace PlanetDiscover.Presentation
                 pivot.transform.localPosition = ToV3(body.Position);
                 _planetRoots[body.BodyId] = pivot.transform;
 
-                int idx = Mathf.Clamp(body.VisualPlanetIndex, 1, 11);
-                var prefab = Resources.Load<GameObject>($"Models/Planets/planet_{idx}");
+                int idx = Mathf.Clamp(body.VisualPlanetIndex, 1, 26);
+                string cosmosModelPath = idx == 26
+                    ? "Models/Planets/Cosmos/planet_cosmos_jupiter"
+                    : $"Models/Planets/Cosmos/planet_cosmos_{idx:00}";
+                var prefab = Resources.Load<GameObject>(cosmosModelPath)
+                          ?? Resources.Load<GameObject>($"Models/Planets/planet_{((idx - 1) % 11) + 1}");
                 GameObject meshObj;
                 if (prefab != null)
                 {
@@ -394,10 +406,18 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx)
         {
-            var albedo = Resources.Load<Texture2D>($"Textures/Planets/planet_{idx}_albedo")
-                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{idx}_tex");
-            var normal = Resources.Load<Texture2D>($"Textures/Planets/planet_{idx}_normal");
-            var emissive = Resources.Load<Texture2D>($"Textures/Planets/planet_{idx}_emissive");
+            string cosmosTexPrefix = idx == 26
+                ? "Textures/Planets/Cosmos/planet_cosmos_jupiter"
+                : $"Textures/Planets/Cosmos/planet_cosmos_{idx:00}";
+            int legacyIdx = ((idx - 1) % 11) + 1;
+
+            var albedo = Resources.Load<Texture2D>($"{cosmosTexPrefix}_albedo")
+                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_albedo")
+                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_tex");
+            var normal = Resources.Load<Texture2D>($"{cosmosTexPrefix}_normal")
+                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_normal");
+            var emissive = Resources.Load<Texture2D>($"{cosmosTexPrefix}_emissive")
+                        ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive");
 
             Material mat;
             if (_realisticPlanetShader != null && albedo != null)
@@ -528,16 +548,18 @@ namespace PlanetDiscover.Presentation
             pivotGo.transform.SetParent(_shipRoot.transform, false);
             _shipVisualPivot = pivotGo.transform;
 
-            var prefab = Resources.Load<GameObject>("Models/Buildings/mothership_droplet_flight");
+            // Nave Base de Voo Cósmico (NAVE PRINCIPAL/nave -> ship_cosmic_base).
+            // A nave em forma de gota (mothership_droplet_flight) é reservada EXCLUSIVAMENTE para colonização de planetas!
+            var prefab = Resources.Load<GameObject>("Models/Ships/ship_cosmic_base");
             GameObject model;
             if (prefab != null)
             {
                 model = Instantiate(prefab, _shipVisualPivot);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.identity;
-                NormalizeVisualRadius(model, 1.75f);
+                NormalizeVisualRadius(model, 2.35f);
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
-                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(model, "mothership_droplet_flight");
+                ApplyShipPbrTextures(model, "ship_cosmic_base");
             }
             else
             {
@@ -698,7 +720,8 @@ namespace PlanetDiscover.Presentation
             if (_cameraShakeTimer > 0f)
             {
                 _cameraShakeTimer -= dt;
-                desiredPos += UnityEngine.Random.insideUnitSphere * (_cameraShakePower * Mathf.Clamp01(_cameraShakeTimer * 3.5f));
+                if (GameSettingsManager.ScreenShakeEnabled)
+                    desiredPos += UnityEngine.Random.insideUnitSphere * (_cameraShakePower * Mathf.Clamp01(_cameraShakeTimer * 3.5f));
             }
 
             _flightCamera.transform.position = Vector3.SmoothDamp(_flightCamera.transform.position, desiredPos, ref _cameraVel, 0.08f, float.PositiveInfinity, dt);

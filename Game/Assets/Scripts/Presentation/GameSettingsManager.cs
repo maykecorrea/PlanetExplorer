@@ -43,6 +43,7 @@ namespace PlanetDiscover.Presentation
         private const string KeyBloomScale = "PD_Set_BloomScale";
         private const string KeyGamepadRumble = "PD_Set_GamepadRumble";
         private const string KeyCursorManaAura = "PD_Set_CursorManaAura";
+        private const string KeyScreenShake = "PD_Set_ScreenShake";
         private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
         public const string KeyHideLifeCrystalHint = "PD_Set_HideLifeCrystalHint";
         public const string KeyHideManaCrystalHint = "PD_Set_HideManaCrystalHint";
@@ -67,6 +68,8 @@ namespace PlanetDiscover.Presentation
         public static bool GamepadRumbleEnabled { get; private set; } = true;
         /// <summary>Aura azul de mana celestial no cursor de espada. Ligada por padrão.</summary>
         public static bool CursorManaAuraEnabled { get; private set; } = true;
+        /// <summary>Balanço/tremor da tela (Camera Shake) ao acertar golpes, habilidades e impactos. Ligado por padrão.</summary>
+        public static bool ScreenShakeEnabled { get; private set; } = true;
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
         /// <summary>Ordenação da grade do inventário (persistida): Manual / tier maior→menor / tier menor→maior.</summary>
@@ -132,6 +135,7 @@ namespace PlanetDiscover.Presentation
             BloomIntensityScale = Mathf.Clamp(PlayerPrefs.GetFloat(KeyBloomScale, 0.55f), 0f, 1f);
             GamepadRumbleEnabled = PlayerPrefs.GetInt(KeyGamepadRumble, 1) != 0;
             CursorManaAuraEnabled = PlayerPrefs.GetInt(KeyCursorManaAura, 1) != 0;
+            ScreenShakeEnabled = PlayerPrefs.GetInt(KeyScreenShake, 1) != 0;
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             LocalizationCatalog.ActiveLanguage = CurrentLanguage;
@@ -212,6 +216,20 @@ namespace PlanetDiscover.Presentation
             OnSettingsChanged?.Invoke();
         }
 
+        public static void SetScreenShakeEnabled(bool enabled)
+        {
+            EnsureLoaded();
+            ScreenShakeEnabled = enabled;
+            PlayerPrefs.SetInt(KeyScreenShake, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            if (!enabled)
+            {
+                HD2DCameraRig.CancelGlobalShake();
+                CombatCameraFeel.CancelShake();
+            }
+            OnSettingsChanged?.Invoke();
+        }
+
         public static void ResetToDefaults()
         {
             EnsureLoaded();
@@ -226,6 +244,7 @@ namespace PlanetDiscover.Presentation
             BloomIntensityScale = 0.55f;
             GamepadRumbleEnabled = true;
             CursorManaAuraEnabled = true;
+            ScreenShakeEnabled = true;
             ResolutionTier = GraphicsResolutionTier.High;
             CurrentLanguage = GameLanguage.BR;
             PlayerPrefs.SetFloat(KeyMusicVol, MusicVolume);
@@ -239,6 +258,7 @@ namespace PlanetDiscover.Presentation
             PlayerPrefs.SetFloat(KeyBloomScale, BloomIntensityScale);
             PlayerPrefs.SetInt(KeyGamepadRumble, 1);
             PlayerPrefs.SetInt(KeyCursorManaAura, 1);
+            PlayerPrefs.SetInt(KeyScreenShake, 1);
             PlayerPrefs.SetInt(KeyResTier, (int)ResolutionTier);
             PlayerPrefs.SetInt(KeyLanguage, (int)CurrentLanguage);
             CombatLogicSettings.Active.ResetToDefaults();

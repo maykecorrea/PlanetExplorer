@@ -370,10 +370,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(0f, el.style.borderTopWidth.value, 0.01f);
             Assert.IsNotNull(el.style.backgroundImage.value.texture);
 
-            var btn = new Button();
+            var btn = PDDesignSystem.CreateButton("Próximo", PDButtonStyle.Gold, null, PdOrnateFrameStyle.ButtonHeight);
             PdOrnateFrameStyle.ApplyGoldButton(btn, tex);
             Assert.IsTrue(btn.ClassListContains("pd-frame-btn-gold"));
+            Assert.IsTrue(btn.ClassListContains("pd-has-art-bg"));
+            Assert.IsFalse(btn.ClassListContains("pd-btn-gold"), "Deve remover pd-btn-gold para não vazar fundo amarelo/borda branca nos cantos chanfrados.");
+            Assert.IsTrue(PDDesignSystem.HasCustomBackgroundArt(btn));
+            Assert.AreEqual(0f, btn.style.backgroundColor.value.a, 0.001f);
             Assert.AreEqual(0f, btn.style.borderLeftWidth.value, 0.01f);
+            Assert.AreEqual(0f, btn.style.borderTopLeftRadius.value.value, 0.01f);
 
             var ghost = new Button();
             PdOrnateFrameStyle.ApplyGhostButton(ghost, tex);

@@ -1,6 +1,7 @@
 using System;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -195,10 +196,17 @@ namespace PlanetDiscover.Presentation.Party
             bool isValerius = IsValeriusLine(line);
             bool isHero = !narrator && !isValerius;
 
+            Texture leftTex = isValerius
+                ? (_valeriusTex ?? CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false))
+                : null;
+            Texture rightTex = isHero
+                ? (CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false) ?? _heroTex ?? CharacterPortraitView.LoadPreferred("hero"))
+                : null;
+
             _leftPortrait.gameObject.SetActive(isValerius);
             _rightPortrait.gameObject.SetActive(isHero);
-            ApplyPortrait(_leftRaw, _leftFallback, _valeriusTex, "V");
-            ApplyPortrait(_rightRaw, _rightFallback, _heroTex, string.IsNullOrEmpty(_heroName) ? "K" : _heroName.Substring(0, 1));
+            ApplyPortrait(_leftRaw, _leftFallback, leftTex, "V");
+            ApplyPortrait(_rightRaw, _rightFallback, rightTex, string.IsNullOrEmpty(_heroName) ? "K" : _heroName.Substring(0, 1));
 
             _namePlate.gameObject.SetActive(true);
             _nameText.text = narrator ? "Crônicas de ANU" : CurrentSpeaker;
@@ -243,7 +251,7 @@ namespace PlanetDiscover.Presentation.Party
 
         private static void ApplyPortrait(RawImage raw, Text fallback, Texture tex, string initial)
         {
-            raw.texture = tex;
+            CharacterPortraitView.ApplyUnstretched(raw, tex);
             raw.color = tex != null ? Color.white : new Color(0f, 0f, 0f, 0f);
             fallback.text = tex != null ? "" : initial;
         }

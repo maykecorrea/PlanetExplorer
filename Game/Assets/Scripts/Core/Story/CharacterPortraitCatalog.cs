@@ -115,6 +115,7 @@ namespace PlanetDiscover.Core.Story
                 case "noxian_vaelor": return "Noxian Vaelor";
                 case "darian_locke": return "Darian Locke";
                 case "arquiteto_malakor": return "Arquiteto Malakor";
+                case "aurelia": return "Aurelia";
                 case "cibermonge_companion": return "Cibermonge";
                 case "aria": return "Aria";
                 case "koor_dwarf": return "Anão de Koor";
@@ -248,6 +249,8 @@ namespace PlanetDiscover.Core.Story
                     case 'ç': c = 'c'; break;
                     case 'ñ': c = 'n'; break;
                 }
+                if (c == '[' || c == ']' || c == '(' || c == ')' || c == ':' || c == ',')
+                    continue;
                 if (c == ' ' || c == '-' || c == '.' || c == '/')
                     sb.Append('_');
                 else
@@ -267,7 +270,9 @@ namespace PlanetDiscover.Core.Story
             "bb900844", "196cdaef", "4758318f", "fd78da61",
             "49147482", "57d3329a", "f37b024a", "18b24b36",
             "23196c21", "9523c0b2", "a141f97e", "a905beb8",
-            "0ee45017", "b0e8765d", "953ddc38", "a26a8dc9"
+            "0ee45017", "b0e8765d", "953ddc38", "a26a8dc9",
+            "6f29c492", "c51a78ac", "e08f60fa", "746dfa0a",
+            "3e73807c", "0977b08b"
         };
 
         // Personagem nomeado -> asset canônico (sem pasta). Usado no relatório e na validação de unicidade.
@@ -287,6 +292,7 @@ namespace PlanetDiscover.Core.Story
             { "noxian_vaelor", "char_portrait_9523c0b2" },
             { "darian_locke", "char_portrait_5b9c9047" },
             { "arquiteto_malakor", "char_portrait_7127419f" },
+            { "aurelia", "char_portrait_6f29c492" },
             { "cibermonge_companion", "char_portrait_196cdaef" },
             { "aria", "char_portrait_8622c235" },
             { "koor_dwarf", "portrait_npc_koor_dwarf" }
@@ -417,7 +423,68 @@ namespace PlanetDiscover.Core.Story
                 { "dwarf_blacksmith", "portrait_npc_koor_dwarf" },
                 { "koor_dwarf_merchant", "portrait_npc_koor_dwarf" },
                 { "npc_koor", "portrait_npc_koor_dwarf" },
-                { "npc_koor_dwarf_merchant", "portrait_npc_koor_dwarf" }
+                { "npc_koor_dwarf", "portrait_npc_koor_dwarf" },
+                { "npc_koor_dwarf_merchant", "portrait_npc_koor_dwarf" },
+                { "gurim_korr", "portrait_npc_koor_dwarf" },
+
+                { "aurelia", "char_portrait_6f29c492" },
+                { "aurelia_solis", "char_portrait_6f29c492" },
+                { "leg_aurelia", "char_portrait_6f29c492" },
+                { "party_aurelia", "char_portrait_6f29c492" },
+
+                // Monstros / Bosses (ICONES PERSONAGENS - MONSTROS BOSS/MOSTROS)
+                { "gigante_arvore", "portrait_boss_gigante_arvore" },
+                { "o_gigante_arvore", "portrait_boss_gigante_arvore" },
+                { "arvore_ancestral", "portrait_boss_gigante_arvore" },
+                { "boss_arvore", "portrait_boss_gigante_arvore" },
+                { "boss_arovre", "portrait_boss_gigante_arvore" },
+                { "ancestral_tree", "portrait_boss_gigante_arvore" },
+                { "giant_tree", "portrait_boss_gigante_arvore" },
+                { "portrait_boss_gigante_arvore", "portrait_boss_gigante_arvore" },
+
+                { "guardiao_do_cristal", "portrait_boss_guardiao_cristal" },
+                { "o_guardiao_do_cristal", "portrait_boss_guardiao_cristal" },
+                { "guardiao_cristal", "portrait_boss_guardiao_cristal" },
+                { "boss_gigante", "portrait_boss_guardiao_cristal" },
+                { "crystal_guardian", "portrait_boss_guardiao_cristal" },
+                { "guardian", "portrait_boss_guardiao_cristal" },
+                { "vael", "portrait_boss_guardiao_cristal" },
+                { "vael_o_mestre_do_tempo", "portrait_boss_guardiao_cristal" },
+                { "boss_vael", "portrait_boss_guardiao_cristal" },
+                { "portrait_boss_guardiao_cristal", "portrait_boss_guardiao_cristal" },
+
+                { "slime_cosmico", "portrait_boss_glob_king" },
+                { "o_slime_cosmico", "portrait_boss_glob_king" },
+                { "cosmic_slime", "portrait_boss_glob_king" },
+                { "boss_glob", "portrait_boss_glob_king" },
+                { "glob_king", "portrait_boss_glob_king" },
+                { "rei_glob", "portrait_boss_glob_king" },
+                { "portrait_boss_glob_king", "portrait_boss_glob_king" },
+
+                { "serpente", "portrait_boss_serpente_cosmica" },
+                { "serpente_cosmica", "portrait_boss_serpente_cosmica" },
+                { "serpente_de_3_cabecas", "portrait_boss_serpente_cosmica" },
+                { "a_serpente_de_3_cabecas", "portrait_boss_serpente_cosmica" },
+                { "cabeca_do_passado", "portrait_boss_serpente_cosmica" },
+                { "cabeca_do_presente", "portrait_boss_serpente_cosmica" },
+                { "cabeca_do_futuro", "portrait_boss_serpente_cosmica" },
+                { "three_headed_serpent", "portrait_boss_serpente_cosmica" },
+                { "cosmic_serpent", "portrait_boss_serpente_cosmica" },
+                { "past_head", "portrait_boss_serpente_cosmica" },
+                { "present_head", "portrait_boss_serpente_cosmica" },
+                { "future_head", "portrait_boss_serpente_cosmica" },
+                { "portrait_boss_serpente_cosmica", "portrait_boss_serpente_cosmica" },
+
+                { "colosso_caranguejo", "portrait_boss_colosso_caranguejo" },
+                { "colosso_caranguejo_cosmico", "portrait_boss_colosso_caranguejo" },
+                { "colosso_caranguejo_das_espadas", "portrait_boss_colosso_caranguejo" },
+                { "crab_boss", "portrait_boss_colosso_caranguejo" },
+                { "boss_colosso_caranguejo", "portrait_boss_colosso_caranguejo" },
+                { "portrait_boss_colosso_caranguejo", "portrait_boss_colosso_caranguejo" },
+
+                { "colosso_subterraneo", "portrait_boss_colosso_subterraneo" },
+                { "boss_colosso_subterraneo", "portrait_boss_colosso_subterraneo" },
+                { "portrait_boss_colosso_subterraneo", "portrait_boss_colosso_subterraneo" }
             };
         }
     }

@@ -158,9 +158,8 @@ namespace PlanetDiscover.Presentation.UI
             int dmgPct = _session.Hangar.FlagshipStructuralDamagePercent;
             if (dmgPct > 0)
             {
-                var (met, sov) = _session.Hangar.GetFlagshipRepairCost();
                 _repairFlagshipBtn.style.display = DisplayStyle.Flex;
-                _repairFlagshipBtn.text = $"REPARAR NAVE-MÃE (-{dmgPct}% CASCO · {met}M / {sov:N0} SOB.)";
+                _repairFlagshipBtn.text = $"CASCO NAVE-MÃE (-{dmgPct}%) · REPARE NO HANGAR DA BASE";
             }
             else
             {
@@ -533,15 +532,12 @@ namespace PlanetDiscover.Presentation.UI
             footer.style.marginTop = 12;
             _briefingPanel.Add(footer);
 
-            _repairFlagshipBtn = CreateBtn("REPARAR NAVE-MÃE", new Color(0.54f, 0.32f, 0.12f, 0.96f));
+            _repairFlagshipBtn = CreateBtn("REPARE NO HANGAR DA BASE", new Color(0.54f, 0.32f, 0.12f, 0.96f));
             _repairFlagshipBtn.style.height = 40;
             _repairFlagshipBtn.style.marginRight = 10;
             _repairFlagshipBtn.clicked += () =>
             {
-                var res = _session.RepairFlagshipStructuralDamage();
-                _onToast?.Invoke(res.Message);
-                _lastBriefingSig = null;
-                RefreshNow();
+                _onToast?.Invoke("Reparo da Nave-Mãe e da Frota é feito no prédio Hangar do Planeta Base (Terra Nova).");
             };
             footer.Add(_repairFlagshipBtn);
 

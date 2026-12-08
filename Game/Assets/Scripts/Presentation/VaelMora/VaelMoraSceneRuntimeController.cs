@@ -266,9 +266,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             float rawDt = Mathf.Min(Time.deltaTime, 0.05f);
             if (_arenaAtmo && (Mode == VmMode.Surface || Mode == VmMode.Abyss)) SetArenaAtmosphere(false); // saiu da arena
 
-            if (Mode != VmMode.Dialogue && Mode != VmMode.Tribunal && Mode != VmMode.Dead && Keyboard.current != null && GameInputBindings.KeyWasPressed(Keyboard.current, TacticalPauseKey))
-                ToggleTacticalPause();
-            float dt = TacticalPaused ? 0f : rawDt;
+            float dt = rawDt;
             if (BossVideoBlocking) return; // vídeo de boss em tela cheia: jogo congelado até o crossfade
 
             switch (Mode)
@@ -284,14 +282,6 @@ namespace PlanetDiscover.Presentation.VaelMora
             ApplyAmuletEffects();
             TickBanter(dt);
             UpdateHudStatus();
-        }
-
-        private void ToggleTacticalPause()
-        {
-            TacticalPaused = !TacticalPaused;
-            if (Mode == VmMode.Abyss) { if (TacticalPaused) _swim.Pause(); else _swim.Resume(); }
-            foreach (var a in new[] { _heroAnim, _aurAnim, _valAnim }) if (a != null) a.SetPlaybackFrozen(TacticalPaused);
-            _hud.SetPause(TacticalPaused, VaelMoraDialogueCatalog.UiText("vaelmora.ui.tactical_pause", Lang));
         }
 
         // ================================================================ superfície

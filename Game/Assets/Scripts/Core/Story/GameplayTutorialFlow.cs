@@ -111,10 +111,10 @@ namespace PlanetDiscover.Core.Story
                     new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), L(TutorialKeyAction.SkillMouse2) },
                     Array.Empty<string>(),
                     "Dir. = habilidade 2"),
-                Row(TutorialSummaryGroup.Combat, "Poção",
-                    new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion) },
+                Row(TutorialSummaryGroup.Combat, "Poções / Atalhos",
+                    new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", "H" },
                     new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad), L(TutorialKeyAction.PadPotionPs) },
-                    "Vida e Mana"),
+                    "Inventário [I] → Botão direito na poção → Uso Rápido"),
                 Row(TutorialSummaryGroup.Combat, "Interagir",
                     new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
                     new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) },
@@ -212,11 +212,11 @@ namespace PlanetDiscover.Core.Story
                         Array.Empty<string>());
                 case GameplayTutorialStep.Potion:
                     return new GameplayTutorialStepCopy(
-                        step, "Poção",
-                        $"Aperte {L(TutorialKeyAction.Potion)} para beber uma Poção de Vida.",
-                        new[] { L(TutorialKeyAction.Potion) },
+                        step, "Poções nos Atalhos",
+                        $"Você escolhe qual poção vai em cada tecla! Abra o Inventário ({L(TutorialKeyAction.Inventory)}), clique com o botão direito (ou 2×) em uma poção e selecione \"2. Uso Rápido\" para colocá-la em {L(TutorialKeyAction.Potion)}, {L(TutorialKeyAction.ManaPotion)}, G, V ou H.",
+                        new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", "H" },
                         new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad) },
-                        $"No PlayStation: {L(TutorialKeyAction.PadPotionPs)} ou para baixo no direcional.");
+                        $"Você também pode clicar direto nos slots da barra lateral de itens para trocar a poção de cada atalho.");
                 case GameplayTutorialStep.Interact:
                     return new GameplayTutorialStepCopy(
                         step, "Abrir o baú",

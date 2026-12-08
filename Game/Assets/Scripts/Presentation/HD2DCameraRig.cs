@@ -126,8 +126,20 @@ namespace PlanetDiscover.Presentation
             if (_activeInstance == this) _activeInstance = null;
         }
 
+        public static void CancelGlobalShake()
+        {
+            if (_activeInstance != null)
+            {
+                _activeInstance._shakeAmplitude = 0f;
+                _activeInstance._shakeRemaining = 0f;
+                _activeInstance._shakeDuration = 0f;
+            }
+            CombatCameraFeel.CancelShake();
+        }
+
         public static void TriggerGlobalMicroShake(float amplitude = 0.28f, float duration = 0.18f)
         {
+            if (!GameSettingsManager.ScreenShakeEnabled) return;
             if (_activeInstance != null)
                 _activeInstance.TriggerMicroShake(amplitude, duration);
             else
@@ -144,6 +156,7 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerMicroShake(float amplitude = 0.28f, float duration = 0.18f)
         {
+            if (!GameSettingsManager.ScreenShakeEnabled) return;
             _shakeAmplitude = Mathf.Max(_shakeAmplitude, Mathf.Clamp(amplitude, 0.04f, 0.95f));
             _shakeDuration = Mathf.Max(0.05f, duration);
             _shakeRemaining = Mathf.Max(_shakeRemaining, _shakeDuration);
@@ -254,15 +267,23 @@ namespace PlanetDiscover.Presentation
             Vector3 shakeOffset = Vector3.zero;
             if (_shakeRemaining > 0f && !IsStarMapView)
             {
-                _shakeRemaining = Mathf.Max(0f, _shakeRemaining - Time.unscaledDeltaTime);
-                float decay = _shakeDuration > 0.001f ? (_shakeRemaining / _shakeDuration) : 0f;
-                float mag = _shakeAmplitude * decay * decay;
-                float seed = Time.unscaledTime * 58f;
-                shakeOffset = new Vector3(
-                    (Mathf.PerlinNoise(seed, 1.7f) - 0.5f) * 2f * mag,
-                    (Mathf.PerlinNoise(3.1f, seed) - 0.5f) * 2f * mag * 0.7f,
-                    (Mathf.PerlinNoise(seed, 7.3f) - 0.5f) * 2f * mag);
-                if (_shakeRemaining <= 0f) _shakeAmplitude = 0f;
+                if (!GameSettingsManager.ScreenShakeEnabled)
+                {
+                    _shakeRemaining = 0f;
+                    _shakeAmplitude = 0f;
+                }
+                else
+                {
+                    _shakeRemaining = Mathf.Max(0f, _shakeRemaining - Time.unscaledDeltaTime);
+                    float decay = _shakeDuration > 0.001f ? (_shakeRemaining / _shakeDuration) : 0f;
+                    float mag = _shakeAmplitude * decay * decay;
+                    float seed = Time.unscaledTime * 58f;
+                    shakeOffset = new Vector3(
+                        (Mathf.PerlinNoise(seed, 1.7f) - 0.5f) * 2f * mag,
+                        (Mathf.PerlinNoise(3.1f, seed) - 0.5f) * 2f * mag * 0.7f,
+                        (Mathf.PerlinNoise(seed, 7.3f) - 0.5f) * 2f * mag);
+                    if (_shakeRemaining <= 0f) _shakeAmplitude = 0f;
+                }
             }
 
             TargetCamera.transform.position = Vector3.Lerp(TargetCamera.transform.position, camPos, t == 1f ? 1f : Mathf.Min(1f, t * 1.4f)) + shakeOffset;

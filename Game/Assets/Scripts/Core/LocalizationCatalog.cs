@@ -411,23 +411,30 @@ namespace PlanetDiscover.Core
 
         public static bool IsEnglishActive => IsEnglishLike(ActiveLanguage);
 
-        /// <summary>Seletor bilíngue imediato (PT-BR/PT vs EN) respeitando o idioma ativo.</summary>
-        public static string T(string pt, string en) =>
-            IsPortuguese(ActiveLanguage) ? (pt ?? string.Empty) : (en ?? pt ?? string.Empty);
+        /// <summary>Seletor multilíngue imediato respeitando o idioma ativo (todos os 7 idiomas do sistema).</summary>
+        public static string T(string pt, string en) => T(pt, en, ActiveLanguage);
 
-        /// <summary>Seletor bilíngue explícito por GameLanguage.</summary>
-        public static string T(string pt, string en, GameLanguage lang) =>
-            IsPortuguese(lang) ? (pt ?? string.Empty) : (en ?? pt ?? string.Empty);
+        /// <summary>Seletor multilíngue explícito por GameLanguage (BR, EN, PT, FR, AL, CH, AR).</summary>
+        public static string T(string pt, string en, GameLanguage lang)
+        {
+            if (lang == GameLanguage.BR)
+                return pt ?? string.Empty;
+            if (lang == GameLanguage.EN)
+                return en ?? pt ?? string.Empty;
+            return MultiLanguageTextCatalog.Translate(pt ?? en ?? string.Empty, lang, en);
+        }
 
-        /// <summary>Traduz qualquer texto PT-BR de UI/jogo para Inglês quando o idioma ativo não for português.</summary>
+        /// <summary>Traduz qualquer texto PT-BR de UI/jogo para o idioma ativo (todos os 7 idiomas).</summary>
         public static string TranslateText(string text) => TranslateText(text, ActiveLanguage);
 
-        /// <summary>Traduz qualquer texto PT-BR de UI/jogo para Inglês quando <paramref name="lang"/> não for português.</summary>
+        /// <summary>Traduz qualquer texto PT-BR de UI/jogo para <paramref name="lang"/> (BR, EN, PT, FR, AL, CH, AR).</summary>
         public static string TranslateText(string text, GameLanguage lang)
         {
-            if (string.IsNullOrEmpty(text) || IsPortuguese(lang))
+            if (string.IsNullOrEmpty(text) || lang == GameLanguage.BR)
                 return text ?? string.Empty;
-            return EnglishTextCatalog.Translate(text);
+            if (lang == GameLanguage.EN)
+                return EnglishTextCatalog.Translate(text);
+            return MultiLanguageTextCatalog.Translate(text, lang);
         }
 
         public static IEnumerable<string> AllGameplayKeys => GameplayEn.Keys;
@@ -454,11 +461,16 @@ namespace PlanetDiscover.Core
             if (settingsMap.TryGetValue(key, out string settingsVal))
                 return settingsVal;
 
-            if (IsPortuguese(lang) && GameplayPt.TryGetValue(key, out string ptVal))
-                return ptVal;
+            if (lang == GameLanguage.BR && GameplayPt.TryGetValue(key, out string brVal))
+                return brVal;
 
-            if (GameplayEn.TryGetValue(key, out string enVal))
-                return enVal;
+            if (lang == GameLanguage.EN && GameplayEn.TryGetValue(key, out string enDirect))
+                return enDirect;
+
+            GameplayPt.TryGetValue(key, out string ptVal);
+            GameplayEn.TryGetValue(key, out string enVal);
+            if (!string.IsNullOrEmpty(ptVal) || !string.IsNullOrEmpty(enVal))
+                return MultiLanguageTextCatalog.Translate(ptVal ?? enVal, lang, enVal);
 
             return key;
         }

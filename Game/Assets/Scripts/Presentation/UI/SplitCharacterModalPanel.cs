@@ -203,6 +203,7 @@ namespace PlanetDiscover.Presentation.UI
             CancelActiveBagDrag();
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
+            CloseQuickUseSlotPicker();
             CloseSkillLevelUpModal();
             CloseSkillHotbarPicker();
             CloseAutoLevelUpDestinyModal();
@@ -275,6 +276,11 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
+                if (IsQuickUseSlotPickerOpen)
+                {
+                    CloseQuickUseSlotPicker();
+                    return;
+                }
                 if (IsItemContextMenuOpen)
                 {
                     CloseItemContextMenu();
@@ -826,6 +832,7 @@ namespace PlanetDiscover.Presentation.UI
             CancelActiveBagDrag();
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
+            CloseQuickUseSlotPicker();
             CloseSkillLevelUpModal();
             CloseSkillHotbarPicker();
             if (tab != CharacterModalTab.Professions)
@@ -1541,7 +1548,7 @@ namespace PlanetDiscover.Presentation.UI
                     _selectedSkillId = capturedNode.SkillId;
 
                     if (isDoubleClick)
-                        TryUpgradeSkillFromTree(capturedNode);
+                        OnSkillNodeDoubleClicked(capturedNode);
                     else
                         RefreshActiveTabContent();
                 }
@@ -1969,6 +1976,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 bool ok;
                 string msg;
+                bool hadExplicitRankBefore = _unit.SkillRanks != null &&
+                    _unit.SkillRanks.Exists(r => string.Equals(r.SkillId, node.SkillId, StringComparison.OrdinalIgnoreCase) && r.Rank > 0);
                 var session = ResolveSession();
                 if (session != null && !string.IsNullOrEmpty(_unit.UnitId) && session.FindRosterUnit(_unit.UnitId) != null)
                 {
@@ -1996,8 +2005,21 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 _skillUpgradeConsumed = true;
+                bool wasFirstLearn = _pendingSkillUpgradeOldRank <= 0;
+                if ((wasFirstLearn || !hadExplicitRankBefore) && node.Kind == SkillKind.Active)
+                {
+                    int boundSlot = SkillHotbarBindings.BindNewlyLearnedSkill(_unit, node.SkillId);
+                    if (boundSlot >= 0)
+                    {
+                        _feedback?.ShowToast(
+                            HL("hotbar.assign.done", SkillTreeSystem.GetLocalizedSkillTitle(node, lang), boundSlot + 1),
+                            CombatFeedbackStyle.AchievementToast,
+                            2.0f);
+                    }
+                }
+                RefreshActiveTabContent();
                 TriggerPedestalEnergyPulse(EquipmentSlot.Weapon);
-                PlaySkillUpgradeSuccessFeedback(lang, _pendingSkillUpgradeOldRank <= 0);
+                PlaySkillUpgradeSuccessFeedback(lang, wasFirstLearn);
                 return true;
             }
             finally
@@ -3383,14 +3405,13 @@ namespace PlanetDiscover.Presentation.UI
                 actionsList.Add(useBtn);
                 }
 
-                // 2º Uso Rápido (anexa ao menu de acesso rápido do HUD) — apenas para consumíveis/comida/suprimentos
+                // 2º Uso Rápido (abre seletor de slot R/T/G/V mostrando ocupados e aviso de substituição)
                 if (isUsable)
                 {
                 var quickBtn = CosmicUi.EnergyButton($"{actionNo}. Uso Rápido", CosmicTheme.Cyan, () =>
                 {
                     CloseItemContextMenu();
-                    bool pinned = AttachItemToQuickUseMenu(capturedItemId, out string qMsg);
-                    _feedback?.ShowToast(qMsg, pinned ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                    OpenQuickUseSlotPicker(capturedItemId);
                 }, height: 54f);
                 quickBtn.name = "ctx_btn_quick_use";
                 StyleItemContextButton(quickBtn);
@@ -3826,6 +3847,481 @@ namespace PlanetDiscover.Presentation.UI
 
             message = $"{displayName} marcado para Uso Rápido (sem barra rápida ativa nesta cena).";
             return false;
+        }
+
+        private VisualElement _quickUseSlotPickerBackdrop;
+        public bool IsQuickUseSlotPickerOpen => _quickUseSlotPickerBackdrop != null && _quickUseSlotPickerBackdrop.parent != null;
+
+        public void CloseQuickUseSlotPicker()
+        {
+            if (_quickUseSlotPickerBackdrop != null)
+            {
+                _quickUseSlotPickerBackdrop.RemoveFromHierarchy();
+                _quickUseSlotPickerBackdrop = null;
+            }
+        }
+
+        private readonly struct QuickUseSlotSnapshot
+        {
+            public readonly int Index;
+            public readonly string Keycap;
+            public readonly string ItemId;
+            public readonly int Count;
+
+            public QuickUseSlotSnapshot(int index, string keycap, string itemId, int count)
+            {
+                Index = index;
+                Keycap = keycap;
+                ItemId = itemId;
+                Count = count;
+            }
+        }
+
+        private List<QuickUseSlotSnapshot> ResolveCurrentQuickUseSlots()
+        {
+            int slotCount = HudConsumableQuickBar.SlotCount;
+            var result = new List<QuickUseSlotSnapshot>(slotCount);
+
+            HudSideItemsDock activeSideDock = null;
+            var sideDocks = UnityEngine.Object.FindObjectsByType<HudSideItemsDock>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < sideDocks.Length; i++)
+            {
+                if (sideDocks[i] != null)
+                {
+                    activeSideDock = sideDocks[i];
+                    break;
+                }
+            }
+
+            HudConsumableQuickBar activeQuickBar = null;
+            if (activeSideDock == null)
+            {
+                var quickBars = UnityEngine.Object.FindObjectsByType<HudConsumableQuickBar>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (int i = 0; i < quickBars.Length; i++)
+                {
+                    if (quickBars[i] != null)
+                    {
+                        activeQuickBar = quickBars[i];
+                        break;
+                    }
+                }
+            }
+
+            for (int i = 0; i < slotCount; i++)
+            {
+                string keycap = activeSideDock != null
+                    ? HudSideItemsDock.KeycapFor(i)
+                    : (i < HudConsumableQuickBar.DefaultKeycaps.Length ? HudConsumableQuickBar.DefaultKeycaps[i] : (i + 1).ToString());
+                string curId = activeSideDock != null
+                    ? activeSideDock.ItemAt(i)
+                    : (activeQuickBar != null ? activeQuickBar.ItemIdAt(i) : null);
+                int count = (!string.IsNullOrEmpty(curId) && _session != null)
+                    ? HudConsumableQuickBar.CountOf(_session, curId)
+                    : (!string.IsNullOrEmpty(curId) && _inventory != null ? _inventory.GetCount(curId) : 0);
+                if (count <= 0) curId = null;
+                result.Add(new QuickUseSlotSnapshot(i, keycap, curId, count));
+            }
+            return result;
+        }
+
+        public bool AttachItemToQuickUseSlot(string itemId, int slotIndex, out string replacedItemId, out string keycap, out string message)
+        {
+            replacedItemId = "";
+            keycap = "";
+            var def = ItemCatalog.Get(itemId);
+            string displayName = def != null ? def.Name : itemId;
+            bool pt = GemUiPt;
+            if (!pt && !string.IsNullOrEmpty(displayName))
+                displayName = PlanetDiscover.Core.EnglishTextCatalog.Translate(displayName);
+
+            if (!IsUsableInventoryItem(def))
+            {
+                message = pt
+                    ? $"{displayName} não pode ser anexado ao Uso Rápido."
+                    : $"{displayName} cannot be assigned to Quick Use.";
+                return false;
+            }
+
+            bool assignedAny = false;
+            string boundKey = "";
+            string firstReplaced = "";
+
+            var sideDocks = UnityEngine.Object.FindObjectsByType<HudSideItemsDock>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < sideDocks.Length; i++)
+            {
+                if (sideDocks[i] != null && sideDocks[i].AssignSlot(slotIndex, itemId, out string rep, out string k))
+                {
+                    assignedAny = true;
+                    if (string.IsNullOrEmpty(boundKey)) boundKey = k;
+                    if (string.IsNullOrEmpty(firstReplaced) && !string.IsNullOrEmpty(rep)) firstReplaced = rep;
+                }
+            }
+
+            var quickBars = UnityEngine.Object.FindObjectsByType<HudConsumableQuickBar>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < quickBars.Length; i++)
+            {
+                if (quickBars[i] != null)
+                {
+                    string prev = quickBars[i].ItemIdAt(slotIndex);
+                    if (string.IsNullOrEmpty(firstReplaced) && !string.IsNullOrEmpty(prev) && !string.Equals(prev, itemId, StringComparison.OrdinalIgnoreCase))
+                        firstReplaced = prev;
+                    quickBars[i].AssignSlot(slotIndex, itemId);
+                    assignedAny = true;
+                    if (string.IsNullOrEmpty(boundKey))
+                        boundKey = slotIndex >= 0 && slotIndex < HudConsumableQuickBar.DefaultKeycaps.Length
+                            ? HudConsumableQuickBar.DefaultKeycaps[slotIndex]
+                            : (slotIndex + 1).ToString();
+                }
+            }
+
+            replacedItemId = firstReplaced;
+            keycap = boundKey;
+
+            if (assignedAny)
+            {
+                if (!string.IsNullOrEmpty(firstReplaced))
+                {
+                    var repDef = ItemCatalog.Get(firstReplaced);
+                    string repName = repDef != null ? repDef.Name : firstReplaced;
+                    if (!pt && !string.IsNullOrEmpty(repName))
+                        repName = PlanetDiscover.Core.EnglishTextCatalog.Translate(repName);
+                    message = pt
+                        ? $"{displayName} colocado em [{boundKey}] (substituiu {repName})."
+                        : $"{displayName} assigned to [{boundKey}] (replaced {repName}).";
+                }
+                else
+                {
+                    message = pt
+                        ? $"{displayName} colocado no slot [{boundKey}]!"
+                        : $"{displayName} assigned to slot [{boundKey}]!";
+                }
+                return true;
+            }
+
+            message = pt
+                ? $"{displayName} marcado para Uso Rápido (sem barra rápida ativa nesta cena)."
+                : $"{displayName} marked for Quick Use (no active quick bar in this scene).";
+            return false;
+        }
+
+        public void OpenQuickUseSlotPicker(string itemId)
+        {
+            CloseQuickUseSlotPicker();
+            if (_overlay == null || string.IsNullOrEmpty(itemId)) return;
+
+            var def = ItemCatalog.Get(itemId);
+            if (!IsUsableInventoryItem(def))
+            {
+                bool ptErr = GemUiPt;
+                string errName = def != null ? def.Name : itemId;
+                _feedback?.ShowToast(
+                    ptErr ? $"{errName} não pode ser anexado ao Uso Rápido." : $"{errName} cannot be assigned to Quick Use.",
+                    CombatFeedbackStyle.NormalDamage, 2.0f);
+                return;
+            }
+
+            bool pt = GemUiPt;
+            string itemName = def != null ? def.Name : itemId;
+            if (!pt && !string.IsNullOrEmpty(itemName))
+                itemName = PlanetDiscover.Core.EnglishTextCatalog.Translate(itemName);
+            int itemQty = _session != null ? HudConsumableQuickBar.CountOf(_session, itemId) : (_inventory != null ? _inventory.GetCount(itemId) : 0);
+
+            var backdrop = new VisualElement { name = "quick_use_slot_picker_backdrop" };
+            backdrop.AddToClassList(CosmicThemeApplier.SkipClass);
+            backdrop.pickingMode = PickingMode.Position;
+            backdrop.style.position = Position.Absolute;
+            backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
+            backdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.78f);
+            backdrop.style.alignItems = Align.Center;
+            backdrop.style.justifyContent = Justify.Center;
+            backdrop.RegisterCallback<MouseDownEvent>(evt =>
+            {
+                if (evt.target == backdrop)
+                {
+                    CloseQuickUseSlotPicker();
+                    evt.StopPropagation();
+                }
+            });
+
+            var card = new VisualElement { name = "quick_use_slot_picker_card" };
+            card.AddToClassList(CosmicThemeApplier.SkipClass);
+            card.style.width = 560;
+            card.style.maxWidth = Length.Percent(92);
+            card.style.backgroundColor = new Color(0.040f, 0.062f, 0.115f, 0.99f);
+            SetBorderWidth(card.style, 2f);
+            SetBorderColor(card.style, new Color(0.32f, 0.84f, 0.98f, 0.92f));
+            SetBorderRadius(card.style, 12f);
+            card.style.paddingLeft = 22; card.style.paddingRight = 22;
+            card.style.paddingTop = 18; card.style.paddingBottom = 18;
+            card.style.flexDirection = FlexDirection.Column;
+
+            var title = new Label(pt ? "ESCOLHER SLOT DE USO RÁPIDO" : "CHOOSE QUICK USE SLOT");
+            title.style.fontSize = 17;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.color = new Color(0.98f, 0.86f, 0.44f, 1f);
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            title.style.marginBottom = 4;
+            card.Add(title);
+
+            var subtitle = new Label(pt
+                ? "Selecione em qual atalho do HUD este item ficará. Slots ocupados serão substituídos."
+                : "Choose which HUD shortcut slot to place this item in. Occupied slots will be replaced.");
+            subtitle.style.fontSize = 11.5f;
+            subtitle.style.color = new Color(0.74f, 0.84f, 0.94f, 1f);
+            subtitle.style.unityTextAlign = TextAnchor.MiddleCenter;
+            subtitle.style.whiteSpace = WhiteSpace.Normal;
+            subtitle.style.marginBottom = 12;
+            card.Add(subtitle);
+
+            // Faixa do item sendo equipado
+            var selectedRow = new VisualElement();
+            selectedRow.style.flexDirection = FlexDirection.Row;
+            selectedRow.style.alignItems = Align.Center;
+            selectedRow.style.backgroundColor = new Color(0.065f, 0.105f, 0.175f, 0.96f);
+            SetBorderWidth(selectedRow.style, 1.2f);
+            SetBorderColor(selectedRow.style, new Color(0.28f, 0.78f, 0.96f, 0.75f));
+            SetBorderRadius(selectedRow.style, 8f);
+            selectedRow.style.paddingLeft = 12; selectedRow.style.paddingRight = 12;
+            selectedRow.style.paddingTop = 8; selectedRow.style.paddingBottom = 8;
+            selectedRow.style.marginBottom = 14;
+
+            var selThumb = new VisualElement();
+            selThumb.style.width = 44; selThumb.style.height = 44;
+            selThumb.style.marginRight = 12;
+            selThumb.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 1f);
+            SetBorderWidth(selThumb.style, 1f);
+            SetBorderColor(selThumb.style, new Color(0.36f, 0.86f, 1f, 0.65f));
+            SetBorderRadius(selThumb.style, 6f);
+            var selTex = ResolveItemIconTexture(itemId);
+            if (selTex != null)
+            {
+                var selImg = new Image { image = selTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                selImg.style.width = Length.Percent(100); selImg.style.height = Length.Percent(100);
+                selThumb.Add(selImg);
+            }
+            selectedRow.Add(selThumb);
+
+            var selInfo = new VisualElement();
+            selInfo.style.flexGrow = 1;
+            var selTag = new Label(pt ? "ITEM SELECIONADO" : "SELECTED ITEM");
+            selTag.style.fontSize = 10f;
+            selTag.style.unityFontStyleAndWeight = FontStyle.Bold;
+            selTag.style.color = new Color(0.45f, 0.90f, 1f, 1f);
+            selInfo.Add(selTag);
+
+            var selNameLbl = new Label($"{itemName}  (x{Mathf.Max(1, itemQty)})");
+            selNameLbl.style.fontSize = 14f;
+            selNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            selNameLbl.style.color = Color.white;
+            selInfo.Add(selNameLbl);
+            selectedRow.Add(selInfo);
+            card.Add(selectedRow);
+
+            // Lista dos 4 slots disponíveis (R, T, G, V)
+            var slots = ResolveCurrentQuickUseSlots();
+            var listWrap = new VisualElement();
+            listWrap.style.flexDirection = FlexDirection.Column;
+            listWrap.style.marginBottom = 14;
+
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var slot = slots[i];
+                bool isEmpty = string.IsNullOrEmpty(slot.ItemId);
+                bool isSameItem = !isEmpty && string.Equals(slot.ItemId, itemId, StringComparison.OrdinalIgnoreCase);
+                bool willReplace = !isEmpty && !isSameItem;
+
+                string occupiedName = "";
+                if (!isEmpty)
+                {
+                    var occDef = ItemCatalog.Get(slot.ItemId);
+                    occupiedName = occDef != null ? occDef.Name : slot.ItemId;
+                    if (!pt && !string.IsNullOrEmpty(occupiedName))
+                        occupiedName = PlanetDiscover.Core.EnglishTextCatalog.Translate(occupiedName);
+                }
+
+                int capturedSlotIndex = slot.Index;
+                var rowBtn = new Button(() =>
+                {
+                    CloseQuickUseSlotPicker();
+                    bool ok = AttachItemToQuickUseSlot(itemId, capturedSlotIndex, out _, out _, out string qMsg);
+                    _feedback?.ShowToast(qMsg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
+                    RebuildLeftContent();
+                });
+                rowBtn.name = $"quick_use_slot_option_{slot.Index}";
+                rowBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+                rowBtn.style.flexDirection = FlexDirection.Row;
+                rowBtn.style.alignItems = Align.Center;
+                rowBtn.style.justifyContent = Justify.SpaceBetween;
+                rowBtn.style.minHeight = 64;
+                rowBtn.style.marginBottom = 8;
+                rowBtn.style.paddingLeft = 12; rowBtn.style.paddingRight = 12;
+                rowBtn.style.paddingTop = 8; rowBtn.style.paddingBottom = 8;
+                rowBtn.style.backgroundImage = StyleKeyword.None;
+
+                Color baseBg = isSameItem
+                    ? new Color(0.11f, 0.14f, 0.08f, 0.96f)
+                    : (willReplace ? new Color(0.14f, 0.085f, 0.055f, 0.96f) : new Color(0.055f, 0.105f, 0.155f, 0.96f));
+                Color borderCol = isSameItem
+                    ? new Color(0.95f, 0.80f, 0.32f, 0.90f)
+                    : (willReplace ? new Color(0.96f, 0.56f, 0.22f, 0.90f) : new Color(0.28f, 0.86f, 0.96f, 0.85f));
+                Color hoverBg = isSameItem
+                    ? new Color(0.16f, 0.20f, 0.10f, 1f)
+                    : (willReplace ? new Color(0.20f, 0.115f, 0.065f, 1f) : new Color(0.085f, 0.165f, 0.235f, 1f));
+
+                rowBtn.style.backgroundColor = baseBg;
+                SetBorderWidth(rowBtn.style, 1.5f);
+                SetBorderColor(rowBtn.style, borderCol);
+                SetBorderRadius(rowBtn.style, 8f);
+                rowBtn.RegisterCallback<MouseEnterEvent>(_ => rowBtn.style.backgroundColor = hoverBg);
+                rowBtn.RegisterCallback<MouseLeaveEvent>(_ => rowBtn.style.backgroundColor = baseBg);
+
+                var leftWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+                leftWrap.style.flexDirection = FlexDirection.Row;
+                leftWrap.style.alignItems = Align.Center;
+                leftWrap.style.flexGrow = 1;
+                leftWrap.style.minWidth = 0;
+
+                // Badge do atalho ([R], [T], [G], [V])
+                var keyBadge = new Label($"[{slot.Keycap}]") { pickingMode = PickingMode.Ignore };
+                keyBadge.style.width = 44;
+                keyBadge.style.height = 44;
+                keyBadge.style.marginRight = 10;
+                keyBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
+                keyBadge.style.fontSize = 15;
+                keyBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                keyBadge.style.color = new Color(0.98f, 0.92f, 0.62f, 1f);
+                keyBadge.style.backgroundColor = new Color(0.03f, 0.05f, 0.10f, 1f);
+                SetBorderWidth(keyBadge.style, 1.5f);
+                SetBorderColor(keyBadge.style, borderCol);
+                SetBorderRadius(keyBadge.style, 7f);
+                leftWrap.Add(keyBadge);
+
+                // Miniatura do item atual do slot (ou vazio)
+                var curThumb = new VisualElement { pickingMode = PickingMode.Ignore };
+                curThumb.style.width = 42; curThumb.style.height = 42;
+                curThumb.style.marginRight = 10;
+                curThumb.style.backgroundColor = new Color(0.03f, 0.045f, 0.085f, 1f);
+                curThumb.style.alignItems = Align.Center;
+                curThumb.style.justifyContent = Justify.Center;
+                SetBorderWidth(curThumb.style, 1f);
+                SetBorderColor(curThumb.style, new Color(0.32f, 0.44f, 0.58f, 0.65f));
+                SetBorderRadius(curThumb.style, 6f);
+                if (!isEmpty)
+                {
+                    var occTex = ResolveItemIconTexture(slot.ItemId);
+                    if (occTex != null)
+                    {
+                        var occImg = new Image { image = occTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                        occImg.style.width = Length.Percent(100); occImg.style.height = Length.Percent(100);
+                        curThumb.Add(occImg);
+                    }
+                }
+                else
+                {
+                    var plusLbl = new Label("+") { pickingMode = PickingMode.Ignore };
+                    plusLbl.style.fontSize = 20;
+                    plusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    plusLbl.style.color = new Color(0.34f, 0.86f, 0.96f, 0.72f);
+                    curThumb.Add(plusLbl);
+                }
+                leftWrap.Add(curThumb);
+
+                // Texto central: Slot + item atual + aviso de substituição
+                var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
+                textCol.style.flexDirection = FlexDirection.Column;
+                textCol.style.flexShrink = 1;
+                textCol.style.minWidth = 0;
+
+                var slotHeaderLbl = new Label(pt
+                    ? $"Slot {slot.Index + 1}  ·  Tecla [{slot.Keycap}]"
+                    : $"Slot {slot.Index + 1}  ·  Key [{slot.Keycap}]") { pickingMode = PickingMode.Ignore };
+                slotHeaderLbl.style.fontSize = 11f;
+                slotHeaderLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                slotHeaderLbl.style.color = new Color(0.72f, 0.84f, 0.96f, 1f);
+                textCol.Add(slotHeaderLbl);
+
+                if (isEmpty)
+                {
+                    var emptyLbl = new Label(pt ? "Slot vazio — disponível" : "Empty slot — available") { pickingMode = PickingMode.Ignore };
+                    emptyLbl.style.fontSize = 13f;
+                    emptyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    emptyLbl.style.color = new Color(0.34f, 0.96f, 0.68f, 1f);
+                    textCol.Add(emptyLbl);
+                }
+                else if (isSameItem)
+                {
+                    var curLbl = new Label($"{occupiedName} (x{slot.Count})") { pickingMode = PickingMode.Ignore };
+                    curLbl.style.fontSize = 13f;
+                    curLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    curLbl.style.color = new Color(0.98f, 0.88f, 0.44f, 1f);
+                    textCol.Add(curLbl);
+                }
+                else
+                {
+                    var curLbl = new Label($"{occupiedName} (x{slot.Count})") { pickingMode = PickingMode.Ignore };
+                    curLbl.style.fontSize = 13f;
+                    curLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    curLbl.style.color = Color.white;
+                    textCol.Add(curLbl);
+
+                    var warnLbl = new Label(pt
+                        ? $"⚠ Vai substituir: {occupiedName}"
+                        : $"⚠ Will replace: {occupiedName}") { pickingMode = PickingMode.Ignore };
+                    warnLbl.style.fontSize = 11f;
+                    warnLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    warnLbl.style.color = new Color(1.0f, 0.66f, 0.28f, 1f);
+                    textCol.Add(warnLbl);
+                }
+
+                leftWrap.Add(textCol);
+                rowBtn.Add(leftWrap);
+
+                // Badge à direita com a ação
+                var actionPill = new Label(isSameItem
+                    ? (pt ? "✦ ATUAL" : "✦ CURRENT")
+                    : (willReplace ? (pt ? "⇄ SUBSTITUIR" : "⇄ REPLACE") : (pt ? "+ COLOCAR" : "+ PLACE"))) { pickingMode = PickingMode.Ignore };
+                actionPill.style.fontSize = 11f;
+                actionPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                actionPill.style.paddingLeft = 10; actionPill.style.paddingRight = 10;
+                actionPill.style.paddingTop = 5; actionPill.style.paddingBottom = 5;
+                actionPill.style.marginLeft = 8;
+                actionPill.style.flexShrink = 0;
+                actionPill.style.color = isSameItem
+                    ? new Color(0.98f, 0.88f, 0.44f, 1f)
+                    : (willReplace ? new Color(1.0f, 0.76f, 0.42f, 1f) : new Color(0.42f, 0.96f, 0.74f, 1f));
+                actionPill.style.backgroundColor = isSameItem
+                    ? new Color(0.24f, 0.20f, 0.06f, 0.95f)
+                    : (willReplace ? new Color(0.30f, 0.14f, 0.05f, 0.95f) : new Color(0.06f, 0.22f, 0.18f, 0.95f));
+                SetBorderWidth(actionPill.style, 1f);
+                SetBorderColor(actionPill.style, borderCol);
+                SetBorderRadius(actionPill.style, 5f);
+                rowBtn.Add(actionPill);
+
+                listWrap.Add(rowBtn);
+            }
+            card.Add(listWrap);
+
+            var cancelBtn = new Button(CloseQuickUseSlotPicker)
+            {
+                text = pt ? "CANCELAR (Esc)" : "CANCEL (Esc)"
+            };
+            cancelBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+            cancelBtn.style.height = 38;
+            cancelBtn.style.alignSelf = Align.Center;
+            cancelBtn.style.minWidth = 190;
+            cancelBtn.style.fontSize = 13;
+            cancelBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            cancelBtn.style.color = new Color(0.90f, 0.94f, 0.98f, 1f);
+            cancelBtn.style.backgroundImage = StyleKeyword.None;
+            cancelBtn.style.backgroundColor = new Color(0.12f, 0.16f, 0.26f, 0.98f);
+            SetBorderWidth(cancelBtn.style, 1.2f);
+            SetBorderColor(cancelBtn.style, new Color(0.42f, 0.56f, 0.74f, 0.85f));
+            SetBorderRadius(cancelBtn.style, 6f);
+            card.Add(cancelBtn);
+
+            backdrop.Add(card);
+            _quickUseSlotPickerBackdrop = backdrop;
+            _overlay.Add(backdrop);
         }
 
         public bool DiscardInventoryItem(string itemId, out string message)

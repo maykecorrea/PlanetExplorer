@@ -196,17 +196,7 @@ namespace PlanetDiscover.Presentation.Party
             _uiBuilt = true;
             UguiEventSystemBootstrap.Ensure();
 
-            ValeriusPortrait = PartnerPortraitRig.Create(transform, "ValeriusPortraitRig", PartnerPortraitRig.ValeriusModelPath,
-                PartyCompanionIds.ValeriusLegendaryId, 512, transparentBackground: true);
-            if (ValeriusPortrait != null)
-            {
-                // Enquadramento de busto épico (cabeça + ombreiras + peitoral) para recorte pop-out no modal de entrada.
-                ValeriusPortrait.FrameHeight01 = 0.79f;
-                ValeriusPortrait.FocusVerticalOffset = -0.14f;
-                ValeriusPortrait.Distance = 2.48f;
-                ValeriusPortrait.FieldOfView = 19.5f;
-                ValeriusPortrait.FrameCamera();
-            }
+            // Retratos 2D oficiais (ICONES PERSONAGENS - MONSTROS BOSS) substituem o rig 3D bugado.
             if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "party.portrait"; yield return null; }
 
             Dialogue = gameObject.AddComponent<PartyDialogueBoxPanel>();
@@ -243,34 +233,26 @@ namespace PlanetDiscover.Presentation.Party
             HudFrame.SetVisible(IsValeriusInParty);
         }
 
-        private PartnerPortraitRig EnsureHeroPortrait()
+        private Texture2D LoadValeriusPortrait2D()
         {
-            if (HeroPortrait != null) return HeroPortrait;
-            string model = GameSettingsManager.GetHeroModelResourcePath();
-            string profile = GameSettingsManager.GetActiveHeroProfileId();
-            if (string.IsNullOrWhiteSpace(model)) model = "Models/Characters/Hero_Male_Base";
-            HeroPortrait = PartnerPortraitRig.Create(transform, "HeroPortraitRig", model, profile, transparentBackground: true);
-            return HeroPortrait;
+            return CharacterPortraitView.LoadPreferred("valerius_korr")
+                ?? Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.ValeriusPortraitId));
         }
 
-        private PartnerPortraitRig EnsureValeriusDialoguePortrait()
+        private Texture2D LoadHeroPortrait2D()
         {
-            if (ValeriusDialoguePortrait != null) return ValeriusDialoguePortrait;
-            // a mesma malha e os mesmos materiais do Valerius que está na cena (armadura escura com rachaduras de lava)
-            var npcGo = GameObject.Find(ValeriusSceneNpcName);
-            var npc = npcGo != null ? npcGo.transform : FindValeriusActor();
-            ValeriusDialoguePortrait = npc != null
-                ? PartnerPortraitRig.CreateFromSceneInstance(transform, "ValeriusDialoguePortraitRig", npc.gameObject, PartyCompanionIds.ValeriusLegendaryId)
-                : PartnerPortraitRig.Create(transform, "ValeriusDialoguePortraitRig", PartnerPortraitRig.ValeriusModelPath,
-                    PartyCompanionIds.ValeriusLegendaryId, transparentBackground: true);
-            return ValeriusDialoguePortrait;
+            bool isFemale = Session?.Journey != null
+                ? Session.Journey.HeroIsFemale
+                : GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+            string pid = Session != null ? Session.HeroPortraitId : CharacterPortraitCatalog.ActivePlayerPortraitId;
+            CharacterPortraitCatalog.BindActiveHero(pid, isFemale);
+            return CharacterPortraitView.LoadPreferredPlayer(pid, isFemale);
         }
 
-        /// <summary>Capturas/testes em batch: renderiza agora os retratos da caixa de diálogo.</summary>
+        /// <summary>Compatibilidade com capturas/testes em batch (retratos agora são 2D instantâneos).</summary>
         public void RenderDialoguePortraitsNow(float advanceSeconds = 0.35f)
         {
-            ValeriusDialoguePortrait?.RenderNow(advanceSeconds);
-            HeroPortrait?.RenderNow(advanceSeconds);
+            // Retratos 2D não precisam de renderização de câmera 3D.
         }
 
         // ======================================================================================
@@ -353,12 +335,9 @@ namespace PlanetDiscover.Presentation.Party
             if (line == null || Dialogue == null) return;
             string heroName = Session?.Journey != null && !string.IsNullOrWhiteSpace(Session.Journey.HeroName) ? Session.Journey.HeroName
                 : Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0].Name : "Kael";
-            var heroRig = EnsureHeroPortrait();
-            var valRig = EnsureValeriusDialoguePortrait();
-            // render da malha dele; se o modelo não carregar, a arte 2D dele do catálogo (nunca o retrato de outro)
-            Texture valTex = valRig != null && valRig.HasModel ? (Texture)valRig.Texture
-                : Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.ValeriusPortraitId));
-            Dialogue.SetPortraits(valTex, heroRig != null ? heroRig.Texture : null, heroName);
+            Texture valTex = LoadValeriusPortrait2D();
+            Texture heroTex = LoadHeroPortrait2D();
+            Dialogue.SetPortraits(valTex, heroTex, heroName);
             bool firstLine = !Dialogue.IsOpen;
             Dialogue.ShowLine(line, Flow.DialogueIndex, Flow.Lines.Count);
             if (firstLine) FaceSpeakers();
@@ -424,7 +403,7 @@ namespace PlanetDiscover.Presentation.Party
         private void OpenJoinModal()
         {
             if (JoinModal == null) return;
-            JoinModal.Show(BuildJoinContent(), ValeriusPortrait != null ? ValeriusPortrait.Texture : null);
+            JoinModal.Show(BuildJoinContent(), LoadValeriusPortrait2D());
         }
 
         /// <summary>Continuar (false) ou Ver Controle da IA (true).</summary>
@@ -539,7 +518,7 @@ namespace PlanetDiscover.Presentation.Party
                     if (u == null) continue;
                     // Só exibe companheiros na barra quando já recrutados no grupo (ou quando há mais de 1 membro no squad)
                     if (i > 0 && !IsValeriusInParty && s.PlayerSquad.Count <= 1) continue;
-                    list.Add(BuildUnitMemberView(s, u, isLeader: i == 0, valeriusPortraitTex: ValeriusPortrait != null ? ValeriusPortrait.Texture : null));
+                    list.Add(BuildUnitMemberView(s, u, isLeader: i == 0, valeriusPortraitTex: LoadValeriusPortrait2D()));
                 }
             }
             if (list.Count <= 1 && IsValeriusInParty)
@@ -571,7 +550,7 @@ namespace PlanetDiscover.Presentation.Party
                 Hp = u != null ? u.CurrentHp : 0,
                 MaxHp = u != null ? u.MaxHp : 0,
                 IsDowned = u != null && (u.IsDowned || u.CurrentHp <= 0),
-                Portrait = ValeriusPortrait != null ? ValeriusPortrait.Texture : null,
+                Portrait = LoadValeriusPortrait2D(),
                 Mp = u != null ? u.CurrentMp : 0,
                 MaxMp = u != null ? u.MaxMp : 0,
                 PortraitKey = "valerius_korr",
@@ -589,7 +568,6 @@ namespace PlanetDiscover.Presentation.Party
         public void OpenAiPanel()
         {
             if (AiPanel == null || !IsValeriusInParty) return;
-            EnsureHeroPortrait();
             AiPanel.Open(Settings, BuildMemberViews());
             if (Tutorial.IsActive && Tutorial.Step == 1) { Tutorial.Next(Progress); ShowTutorialStep(Tutorial.Step); }
         }
@@ -747,8 +725,12 @@ namespace PlanetDiscover.Presentation.Party
                 HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, Vector3.zero, partner.position.y - Scene.PartnerFootOffsetY, Time.unscaledDeltaTime, false, Scene.HeroMoveSpeed);
                 return;
             }
-            // golpe comprometido: planta os pés até a recuperação
-            if (anim != null && anim.IsTimedActionActive && anim.IsActionCommitted) return;
+            bool urgentEvadeOrRetreat = Scene.WorldCombat != null && Scene.WorldCombat.IsPartnerUrgentMoving;
+            // Em evasão de AoE do Boss ou recuo com o herói, cancela imediatamente o golpe para correr!
+            if (urgentEvadeOrRetreat && anim != null && anim.IsTimedActionActive)
+                anim.CancelTimedAction(blendToIdle: false);
+            // golpe comprometido: planta os pés até a recuperação (exceto quando precisa escapar de AoE / recuar)
+            if (!urgentEvadeOrRetreat && anim != null && anim.IsTimedActionActive && anim.IsActionCommitted) return;
 
             var s = Settings ?? new PartnerAiSettings();
             Vector3 hp = hero.position, pp = partner.position;
@@ -776,7 +758,9 @@ namespace PlanetDiscover.Presentation.Party
             if (CompanionEscortRules.ShouldSoftTeleport(distHero, hasPath))
                 gait = PartnerFollowGait.Teleport;
             if (combat && gait != PartnerFollowGait.Teleport)
-                gait = distGoal <= stop ? PartnerFollowGait.Idle : (distGoal > 2.5f ? PartnerFollowGait.Run : PartnerFollowGait.Walk);
+                gait = distGoal <= stop ? PartnerFollowGait.Idle : (urgentEvadeOrRetreat || distGoal > 2.5f ? PartnerFollowGait.Run : PartnerFollowGait.Walk);
+            else if (urgentEvadeOrRetreat && gait != PartnerFollowGait.Teleport && distGoal > stop)
+                gait = PartnerFollowGait.Run;
             LastGait = gait;
 
             if (gait == PartnerFollowGait.Teleport)
@@ -792,9 +776,11 @@ namespace PlanetDiscover.Presentation.Party
             if (gait != PartnerFollowGait.Idle && distGoal > stop)
             {
                 float speed = PartnerFollowRules.SpeedFor(gait, distGoal);
-                if (combat && gait == PartnerFollowGait.Walk) speed = Mathf.Max(speed, 3.2f);
+                if (urgentEvadeOrRetreat) speed = Mathf.Max(speed, PartnerAiRules.EvadeRunSpeed);
+                else if (combat && gait == PartnerFollowGait.Walk) speed = Mathf.Max(speed, 3.2f);
                 // O grupo acompanha o Speed do líder (senão o parceiro fica para trás e a formação estica)
                 if (Scene.Session != null) speed *= Scene.Session.HeroMovementSpeedMultiplier;
+                if (urgentEvadeOrRetreat) _repathTimer = Mathf.Min(_repathTimer, 0.12f);
                 Vector3 wp = NextWaypoint(pp, goal, dt);
                 Vector3 dir = wp - pp; dir.y = 0f;
                 float len = dir.magnitude;

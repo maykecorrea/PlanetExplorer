@@ -342,15 +342,23 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Todas as skills da classe ativa (o "pool" que o jogador pode ligar aos 8 slots), na ordem do catálogo.
-        /// Inclui o golpe básico livre quando a classe não o traz. Nunca mistura classes.
+        /// Todas as skills ativas disponíveis para o personagem na barra (o "pool" que o jogador pode ligar aos 8 slots):
+        /// skills da classe ativa + quaisquer habilidades ativas desbloqueadas (curas, ofício, espécie, graduação — nunca passivas
+        /// e nunca skills exclusivas de outra classe Arcana/Lendária).
         /// </summary>
         public static List<ArcanaSkillEntry> ResolveSkillPool(CombatUnitState unit, string overrideClassId,
             out string classId, out string className)
         {
+            return ResolveSkillPool(unit, overrideClassId, out classId, out className, out _);
+        }
+
+        public static List<ArcanaSkillEntry> ResolveSkillPool(CombatUnitState unit, string overrideClassId,
+            out string classId, out string className, out int primaryClassSkillCount)
+        {
             AetherChroniclesCatalog.EnsureInitialized();
             classId = ResolveEffectiveClassId(unit, overrideClassId);
             className = "";
+            primaryClassSkillCount = 0;
 
             // 1. Arquétipo Lendário (quando controlar um Herói Lendário)
             var leg = AetherChroniclesCatalog.GetLegendary(classId);
@@ -372,6 +380,9 @@ namespace PlanetDiscover.Core.Combat
                     });
                 }
                 entries.AddRange(leg.UniqueSkills);
+                primaryClassSkillCount = entries.Count;
+                if (unit != null && string.IsNullOrWhiteSpace(overrideClassId))
+                    AppendUnlockedExtraActiveSkills(unit, entries, leg.Id);
                 classId = leg.Id;
                 className = leg.Name;
                 return entries;
@@ -400,12 +411,115 @@ namespace PlanetDiscover.Core.Combat
                     });
                 }
                 entries.AddRange(arc.ActiveSkills);
+                primaryClassSkillCount = entries.Count;
+                if (unit != null && string.IsNullOrWhiteSpace(overrideClassId))
+                    AppendUnlockedExtraActiveSkills(unit, entries, arc.Id);
                 classId = arc.Id;
                 className = arc.Name;
                 return entries;
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Inclui no pool selecionável da barra TODAS as habilidades ativas desbloqueadas do personagem
+        /// (curas como Bio-Cura / Pulso de Reanimação, habilidades de Ofício/Domínio, Espécie e Graduação)
+        /// presentes em <see cref="CombatUnitState.SkillRanks"/> ou <see cref="CombatUnitState.UnlockedSkillIds"/>.
+        /// Nunca inclui Passivas nem vaza skills exclusivas de outra Classe Arcana/Lendária.
+        /// </summary>
+        private static void AppendUnlockedExtraActiveSkills(
+            CombatUnitState unit,
+            List<ArcanaSkillEntry> entries,
+            string activeClassId)
+        {
+            if (unit == null || entries == null) return;
+
+            bool hasBasic = false;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i] != null && IsBasicFreeSkill(entries[i].Id, i, entries[i].MpCost))
+                {
+                    hasBasic = true;
+                    break;
+                }
+            }
+
+            var candidateIds = new List<string>();
+            if (unit.SkillRanks != null)
+            {
+                for (int i = 0; i < unit.SkillRanks.Count; i++)
+                {
+                    var sr = unit.SkillRanks[i];
+                    if (sr != null && sr.Rank > 0 && !string.IsNullOrEmpty(sr.SkillId))
+                        candidateIds.Add(sr.SkillId);
+                }
+            }
+            if (unit.UnlockedSkillIds != null)
+            {
+                for (int i = 0; i < unit.UnlockedSkillIds.Count; i++)
+                {
+                    string id = unit.UnlockedSkillIds[i];
+                    if (!string.IsNullOrEmpty(id))
+                        candidateIds.Add(id);
+                }
+            }
+
+            for (int i = 0; i < candidateIds.Count; i++)
+            {
+                string skillId = candidateIds[i];
+                if (string.IsNullOrEmpty(skillId)) continue;
+                if (hasBasic && IsBasicFreeSkill(skillId)) continue;
+
+                bool alreadyInPool = false;
+                for (int e = 0; e < entries.Count; e++)
+                {
+                    if (entries[e] != null && string.Equals(entries[e].Id, skillId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        alreadyInPool = true;
+                        break;
+                    }
+                }
+                if (alreadyInPool) continue;
+
+                var node = SkillTreeSystem.GetNode(skillId);
+                var jobSkill = JobCatalog.GetSkill(skillId);
+                if (node == null && jobSkill == null) continue;
+
+                // Nunca incluir Passivas na barra de habilidades
+                if ((node != null && node.Kind != SkillKind.Active) ||
+                    (jobSkill != null && jobSkill.Kind != SkillKind.Active) ||
+                    skillId.StartsWith("passive_", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                // Nunca mistura skills exclusivas de outra Classe Arcana ou Arquétipo Lendário
+                if (node != null && !string.IsNullOrEmpty(node.ArcanaClassId) &&
+                    !string.Equals(node.ArcanaClassId, activeClassId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (node != null && !string.IsNullOrEmpty(node.LegendaryId) &&
+                    !string.Equals(node.LegendaryId, activeClassId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                int reqLevel = node != null ? Math.Max(1, node.RequiredLevel) : 1;
+                int mpCost = jobSkill != null ? jobSkill.MpCost : (node != null ? node.MpCost : 0);
+                float powerMult = jobSkill != null ? jobSkill.PowerMultiplier : (node != null ? node.BasePowerMultiplier : 1f);
+                float cd = jobSkill != null && jobSkill.CooldownSeconds > 0.01f
+                    ? jobSkill.CooldownSeconds
+                    : ComputeScaledCooldownSeconds(skillId, reqLevel, mpCost, powerMult, false);
+
+                entries.Add(new ArcanaSkillEntry
+                {
+                    Id = node != null ? node.SkillId : jobSkill.Id,
+                    Name = jobSkill != null && !string.IsNullOrEmpty(jobSkill.Name) ? jobSkill.Name : node.TitlePt,
+                    Mechanics = jobSkill != null && !string.IsNullOrEmpty(jobSkill.Description) ? jobSkill.Description : node.DescriptionPt,
+                    MpCost = mpCost,
+                    RangeMax = Math.Max(1, jobSkill != null ? jobSkill.RangeMax : node.RangeMax),
+                    Element = jobSkill != null ? jobSkill.Element : node.Element,
+                    InflictsStatus = jobSkill != null ? jobSkill.InflictsStatus : node.InflictsStatus,
+                    RequiredLevel = reqLevel,
+                    CooldownSeconds = cd
+                });
+            }
         }
 
         /// <summary>
@@ -424,7 +538,7 @@ namespace PlanetDiscover.Core.Combat
             int unitLevel = Math.Max(1, levelOverride ?? (unit != null ? unit.Level : 1));
             var slots = new List<ClassSkillBarSlotData>(MaxBarSlots);
 
-            var pool = ResolveSkillPool(unit, overrideClassId, out string classId, out string className);
+            var pool = ResolveSkillPool(unit, overrideClassId, out string classId, out string className, out int primaryCount);
             if (pool == null)
             {
                 // Fallback seguro (nunca deveria ocorrer)
@@ -440,13 +554,13 @@ namespace PlanetDiscover.Core.Combat
                  string.Equals(overrideClassId.Trim(), ResolveEffectiveClassId(unit, null), StringComparison.OrdinalIgnoreCase));
             if (useBindings)
             {
-                SkillHotbarBindings.Sync(unit, pool);
+                SkillHotbarBindings.Sync(unit, pool, primaryCount);
                 for (int i = 0; i < MaxBarSlots; i++)
                     map[i] = SkillHotbarBindings.IndexOfSkill(pool, SkillHotbarBindings.GetBoundId(unit, i));
             }
             else
             {
-                for (int i = 0; i < MaxBarSlots && i < pool.Count; i++) map[i] = i;
+                for (int i = 0; i < MaxBarSlots && i < primaryCount; i++) map[i] = i;
             }
 
             FillSlotsFromEntries(slots, pool, map, classId, className, unit, unitLevel, cooldownRemainingProvider);
@@ -464,9 +578,9 @@ namespace PlanetDiscover.Core.Combat
         {
             var result = new List<ClassSkillBarSlotData>();
             if (unit == null) return result;
-            var pool = ResolveSkillPool(unit, null, out string classId, out string className);
+            var pool = ResolveSkillPool(unit, null, out string classId, out string className, out int primaryCount);
             if (pool == null) return result;
-            SkillHotbarBindings.Sync(unit, pool);
+            SkillHotbarBindings.Sync(unit, pool, primaryCount);
 
             var map = new int[pool.Count];
             for (int i = 0; i < pool.Count; i++) map[i] = i;
@@ -675,6 +789,16 @@ namespace PlanetDiscover.Core.Combat
                 ["eter_corrente_astral"]    = new[] { "CORRENTE", "CHAIN" },
                 ["eter_cadeia_entropia"]    = new[] { "ENTROPIA", "ENTROPY" },
                 ["eter_meteoro_dual"]       = new[] { "METEORO", "METEOR" },
+                ["skill_first_aid"]         = new[] { "BIO-CURA", "BIO-HEAL" },
+                ["skill_revive_spark"]      = new[] { "REVIVER", "REVIVE" },
+                ["skill_shield_bash"]       = new[] { "ESCUDO", "BASH" },
+                ["skill_aegis_guard"]       = new[] { "AEGIS", "AEGIS" },
+                ["skill_flare_burst"]       = new[] { "SOLAR", "SOLAR" },
+                ["skill_volt_chain"]        = new[] { "RAIO", "VOLT" },
+                ["skill_sniper_shot"]       = new[] { "ORBITAL", "SNIPE" },
+                ["skill_haste_pulse"]       = new[] { "HASTE", "HASTE" },
+                ["skill_holy_nova"]         = new[] { "NOVA", "NOVA" },
+                ["skill_meteor_drop"]       = new[] { "METEORO", "METEOR" },
             };
 
         public const int ShortLabelMaxChars = 10;

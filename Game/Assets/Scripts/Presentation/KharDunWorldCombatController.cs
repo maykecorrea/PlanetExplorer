@@ -541,7 +541,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Distância mínima do pivô do Boss até a parede da câmara: ~raio do corpo (2,2 m) menos folga, para o casco não entrar na rocha
         /// e sobrar chão andável para o herói contornar (anel de aproximação do auto-ataque).</summary>
-        public const float BossArenaWallInsetMeters = 2.0f;
+        public const float BossArenaWallInsetMeters = 1.0f;
 
         private CrabBossCombatBrain CreateBossBrain(Vector3 home)
         {
@@ -1124,6 +1124,8 @@ namespace PlanetDiscover.Presentation
             if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0) return;
             if (_partnerSkillCd > 0f) _partnerSkillCd -= dt;
             TickPartnerPotion(dt, p);
+            TickPartnerHazardAndDisengage(dt, pt.position);
+            if (IsPartnerSuppressingAttacks) return;
             _partnerAttackTimer += dt;
             if (_partnerAttackTimer < PartnerAttackInterval) return;
             // modo/alvo do painel (Seguir = nunca ataca; Passivo = só revida; Defensivo = só quem ameaça o grupo)

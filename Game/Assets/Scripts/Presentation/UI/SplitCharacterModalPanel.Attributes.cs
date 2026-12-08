@@ -218,7 +218,7 @@ namespace PlanetDiscover.Presentation.UI
 
             int unspent = _unit != null ? _unit.UnspentAttributePoints : 0;
 
-            // ── Cabeçalho fixo no topo: "SUBIR DE NÍVEL" + Emblema Escudo Cósmico de Pontos Restantes ──
+            // ── Cabeçalho fixo no topo: "SUBIR DE NÍVEL" + Card Explicativo do Atributo + Escudo de Pontos Restantes ──
             var headerRow = new VisualElement { name = "levelup_header_row" };
             headerRow.style.flexDirection = FlexDirection.Row;
             headerRow.style.alignItems = Align.Center;
@@ -228,9 +228,10 @@ namespace PlanetDiscover.Presentation.UI
 
             var titleCol = new VisualElement();
             titleCol.style.flexDirection = FlexDirection.Column;
-            titleCol.style.flexGrow = 1;
+            titleCol.style.flexGrow = 0;
             titleCol.style.flexShrink = 1;
-            titleCol.style.marginRight = 12;
+            titleCol.style.maxWidth = 340;
+            titleCol.style.marginRight = 14;
 
             var lvlTitle = new Label("SUBIR DE NÍVEL");
             lvlTitle.AddToClassList("pd-title");
@@ -253,8 +254,18 @@ namespace PlanetDiscover.Presentation.UI
             titleCol.Add(lvlTitle);
             titleCol.Add(subDesc);
 
+            // Painel Explicativo do atributo selecionado no topo (entre o título e o escudo de pontos)
+            var explainPanel = BuildAttributeExplanationPanel(_selectedAttribute, unspent);
+            explainPanel.style.flexGrow = 1;
+            explainPanel.style.flexShrink = 1;
+            explainPanel.style.minHeight = 62;
+            explainPanel.style.marginTop = 0;
+            explainPanel.style.marginBottom = 0;
+            explainPanel.style.marginRight = 16;
+
             var pointsCrest = BuildRemainingPointsCrest(unspent);
             headerRow.Add(titleCol);
+            headerRow.Add(explainPanel);
             headerRow.Add(pointsCrest);
             root.Add(headerRow);
 
@@ -266,7 +277,7 @@ namespace PlanetDiscover.Presentation.UI
             scroll.contentContainer.style.paddingRight = 6;
             scroll.contentContainer.style.paddingBottom = 10;
 
-            // ── Grade Balanceada em 2 Colunas dos 7 Atributos Primários + Painel Explicativo ──
+            // ── Grade Balanceada em 2 Colunas × 4 Linhas dos 8 Atributos (alinhamento simétrico) ──
             var attrGrid = new VisualElement { name = "levelup_attributes_list" };
             attrGrid.style.flexDirection = FlexDirection.Row;
             attrGrid.style.alignItems = Align.FlexStart;
@@ -298,24 +309,17 @@ namespace PlanetDiscover.Presentation.UI
             BuildAttributeRow(rightAttrCol, CoreAttributeType.Resistance, _unit != null ? _unit.GetAttribute(CoreAttributeType.Resistance) : 10, unspent);
             BuildAttributeRow(rightAttrCol, CoreAttributeType.Wisdom, _unit != null ? _unit.GetAttribute(CoreAttributeType.Wisdom) : 10, unspent);
 
-            // Painel Explicativo na 4ª posição da coluna direita — alinha exatamente com a base das 4 linhas da esquerda!
-            var explainPanel = BuildAttributeExplanationPanel(_selectedAttribute, unspent);
-            explainPanel.style.minHeight = 76;
-            explainPanel.style.marginTop = 0;
-            explainPanel.style.marginBottom = 8;
-            rightAttrCol.Add(explainPanel);
+            // SPEED na 4ª posição da coluna direita — fecha os 8 cards de status 100% alinhados (4×2)!
+            var speedHost = new VisualElement { name = "levelup_speed_card_host" };
+            speedHost.style.flexDirection = FlexDirection.Column;
+            speedHost.style.flexShrink = 0;
+            speedHost.style.marginBottom = 0;
+            BuildAttributeRow(speedHost, CoreAttributeType.Speed, _unit != null ? _unit.GetAttribute(CoreAttributeType.Speed) : 10, unspent);
+            rightAttrCol.Add(speedHost);
 
             attrGrid.Add(leftAttrCol);
             attrGrid.Add(rightAttrCol);
             scroll.Add(attrGrid);
-
-            // ── SPEED (t504u): cartão largo com o banner de fluxo; clicar abre o modal orgânico das 3 barras ──
-            var speedHost = new VisualElement { name = "levelup_speed_card_host" };
-            speedHost.style.flexDirection = FlexDirection.Column;
-            speedHost.style.flexShrink = 0;
-            speedHost.style.marginBottom = 4;
-            BuildAttributeRow(speedHost, CoreAttributeType.Speed, _unit != null ? _unit.GetAttribute(CoreAttributeType.Speed) : 10, unspent);
-            scroll.Add(speedHost);
 
             // ── Barra de Confirmação (SALVAR), Refazer Rascunho e Poção do Esquecimento ──
             var commitBar = BuildAttributeCommitAndOblivionBar();

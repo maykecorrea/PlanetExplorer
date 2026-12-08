@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +16,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Text _zone, _objective, _status, _prompt, _subtitle, _toast, _banner, _dlgSpeaker, _dlgDirection, _dlgText, _pause;
         private readonly List<Text> _options = new List<Text>();
         private Image _hpFill, _timerFill, _flash, _underwater, _dlgPanel, _subPanel, _lockBar;
+        private RawImage _dlgPortrait, _subPortrait;
         private RectTransform _flashRt;
         private float _toastT, _bannerT, _flashT, _flashDur;
         private Color _flashColor;
@@ -57,22 +59,37 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             _prompt = Txt("Prompt", 28, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(1200f, 44f), FontStyle.Bold);
             _subPanel = Img("SubtitlePanel", new Color(0f, 0f, 0f, 0.45f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(1300f, 84f));
-            _subtitle = Txt("Subtitle", 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(1260f, 84f));
+            _subPortrait = MakePortrait("SubtitlePortrait", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-598f, 150f), new Vector2(68f, 68f));
+            _subtitle = Txt("Subtitle", 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(34f, 150f), new Vector2(1180f, 84f));
             _toast = Txt("Toast", 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(1400f, 80f), FontStyle.Bold);
             _banner = Txt("Banner", 54, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(1700f, 90f), FontStyle.Bold);
 
             _dlgPanel = Img("DialoguePanel", new Color(0.02f, 0.05f, 0.06f, 0.82f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 190f), new Vector2(1500f, 330f));
-            _dlgSpeaker = Txt("DlgSpeaker", 30, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-10f, 320f), new Vector2(1420f, 40f), FontStyle.Bold);
-            _dlgDirection = Txt("DlgDirection", 20, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-10f, 284f), new Vector2(1420f, 30f), FontStyle.Italic);
-            _dlgText = Txt("DlgText", 26, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-10f, 220f), new Vector2(1420f, 100f));
+            _dlgPortrait = MakePortrait("DialoguePortrait", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-628f, 198f), new Vector2(188f, 188f));
+            _dlgSpeaker = Txt("DlgSpeaker", 30, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(96f, 320f), new Vector2(1210f, 40f), FontStyle.Bold);
+            _dlgDirection = Txt("DlgDirection", 20, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(96f, 284f), new Vector2(1210f, 30f), FontStyle.Italic);
+            _dlgText = Txt("DlgText", 26, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(96f, 220f), new Vector2(1210f, 100f));
             for (int i = 0; i < 4; i++)
-                _options.Add(Txt("Option" + i, 24, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-10f, 150f - i * 34f), new Vector2(1420f, 34f)));
+                _options.Add(Txt("Option" + i, 24, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(96f, 150f - i * 34f), new Vector2(1210f, 34f)));
             _timerFill = Img("TribunalTimer", new Color(1f, 0.75f, 0.3f, 0.9f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(1460f, 8f));
             _lockBar = Img("ProgressBar", new Color(1f, 0.9f, 0.5f, 0.9f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(420f, 14f));
             _lockText = Txt("ProgressLabel", 22, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -112f), new Vector2(900f, 30f));
             _pause = Txt("TacticalPause", 46, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(1200f, 80f), FontStyle.Bold);
             HideDialogue(); ShowSubtitle(null, null); ShowPrompt(null); SetPause(false, ""); SetProgress(-1f, null);
             _toast.text = ""; _banner.text = "";
+        }
+
+        private RawImage MakePortrait(string name, Vector2 aMin, Vector2 aMax, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = aMin; rt.anchorMax = aMax; rt.anchoredPosition = pos; rt.sizeDelta = size;
+            var raw = go.AddComponent<RawImage>();
+            raw.color = Color.white;
+            raw.raycastTarget = false;
+            raw.enabled = false;
+            return raw;
         }
 
         private Image Img(string name, Color c, Vector2 aMin, Vector2 aMax, Vector2 pos, Vector2 size)
@@ -127,6 +144,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             _subPanel.enabled = on;
             _subtitle.text = on ? (string.IsNullOrEmpty(speaker) ? text : $"<b>{speaker}:</b> {text}") : "";
             _subtitle.supportRichText = true;
+            if (_subPortrait != null)
+            {
+                Texture2D tex = on && !string.IsNullOrWhiteSpace(speaker)
+                    ? CharacterPortraitView.LoadForDialogueSpeaker(null, speaker, fallbackToHero: true)
+                    : null;
+                _subPortrait.enabled = tex != null;
+                if (tex != null) CharacterPortraitView.ApplyUnstretched(_subPortrait, tex);
+            }
         }
         public void Toast(string msg, float seconds = 3.5f) { _toast.text = msg ?? ""; _toastT = seconds; }
         public void Banner(string msg, float seconds = 3f) { _banner.text = msg ?? ""; _bannerT = seconds; }
@@ -147,6 +172,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dlgSpeaker.text = speaker ?? "";
             _dlgDirection.text = string.IsNullOrEmpty(direction) ? "" : "(" + direction + ")";
             _dlgText.text = text ?? "";
+            if (_dlgPortrait != null)
+            {
+                Texture2D tex = !string.IsNullOrWhiteSpace(speaker)
+                    ? CharacterPortraitView.LoadForDialogueSpeaker(null, speaker, fallbackToHero: true)
+                    : null;
+                _dlgPortrait.enabled = tex != null;
+                if (tex != null) CharacterPortraitView.ApplyUnstretched(_dlgPortrait, tex);
+            }
             for (int i = 0; i < _options.Count; i++)
                 _options[i].text = options != null && i < options.Count ? $"[{i + 1}] {options[i]}" : "";
             _timerFill.enabled = timer01 >= 0f;
@@ -160,6 +193,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void HideDialogue()
         {
             _dlgPanel.enabled = false; _timerFill.enabled = false;
+            if (_dlgPortrait != null) _dlgPortrait.enabled = false;
             _dlgSpeaker.text = _dlgDirection.text = _dlgText.text = "";
             foreach (var o in _options) o.text = "";
         }

@@ -1702,10 +1702,19 @@ namespace PlanetDiscover.Core.Cosmos
 
         /// <summary>
         /// Repara dano estrutural da Nave-Mãe (causado por Salto de Emergência aos 20% HP).
+        /// REGRA: Reparo de naves e da frota é exclusivo do prédio Hangar no Planeta Base (Terra Nova).
         /// REGRA PERMADEATH: NUNCA revive naves destruídas da frota — nave destruída é perdida para sempre!
         /// </summary>
         public bool RepairFlagshipHull(ResourceMineSystem resources, InventorySystem inv, out string reason)
+            => RepairFlagshipHull(BarracksAndFleetSystem.MainBasePlanetId, resources, inv, out reason);
+
+        public bool RepairFlagshipHull(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason)
         {
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            {
+                reason = "Reparo de naves e da Nave-Mãe só pode ser feito no Hangar do Planeta Base (Terra Nova)!";
+                return false;
+            }
             if (FlagshipStructuralDamagePercent <= 0)
             {
                 reason = "Casco da Nave-Mãe já está 100% íntegro.";
@@ -1714,13 +1723,147 @@ namespace PlanetDiscover.Core.Cosmos
             var (metals, sovereigns) = GetFlagshipRepairCost();
             if (inv == null || resources == null || inv.Gold < sovereigns || resources.Metals < metals)
             {
-                reason = $"Reparo estrutural da Nave-Mãe requer {metals} Metais e {sovereigns:N0} Soberanos.";
+                reason = $"Reparo estrutural da Nave-Mãe no Hangar requer {metals} Metais e {sovereigns:N0} Soberanos.";
                 return false;
             }
             inv.Gold -= sovereigns;
             resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
             FlagshipStructuralDamagePercent = 0;
-            reason = "Casco estrutural da Nave-Mãe 100% reparado!";
+            reason = "Hangar da Base: Casco estrutural da Nave-Mãe 100% reparado!";
+            return true;
+        }
+
+        public static (int metals, int sovereigns) GetCombatShipRepairCost(HangarShipInstance ship)
+        {
+            if (ship == null || ship.IsDestroyed) return (0, 0);
+            int missingHp = Math.Max(0, ship.MaxHp - ship.EffectiveCurrentHp);
+            if (missingHp <= 0) return (0, 0);
+            int metals = Math.Max(2, (int)Math.Ceiling(missingHp / 25.0));
+            int sovereigns = Math.Max(40, missingHp * 2);
+            return (metals, sovereigns);
+        }
+
+        public int DamagedCombatShipCount
+        {
+            get
+            {
+                int c = 0;
+                foreach (var s in CombatShips)
+                {
+                    if (s != null && !s.IsDestroyed && s.EffectiveCurrentHp < s.MaxHp) c++;
+                }
+                return c;
+            }
+        }
+
+        public bool NeedsAnyRepair => FlagshipStructuralDamagePercent > 0 || DamagedCombatShipCount > 0;
+
+        public (int metals, int sovereigns, int shipsToRepair, bool includesFlagship) GetFullFleetRepairSummary()
+        {
+            int totalMetals = 0;
+            int totalSovereigns = 0;
+            int shipsToRepair = 0;
+            bool includesFlagship = FlagshipStructuralDamagePercent > 0;
+
+            if (includesFlagship)
+            {
+                var (fm, fs) = GetFlagshipRepairCost();
+                totalMetals += fm;
+                totalSovereigns += fs;
+            }
+
+            foreach (var s in CombatShips)
+            {
+                if (s == null || s.IsDestroyed) continue;
+                var (sm, ss) = GetCombatShipRepairCost(s);
+                if (sm > 0 || ss > 0)
+                {
+                    totalMetals += sm;
+                    totalSovereigns += ss;
+                    shipsToRepair++;
+                }
+            }
+
+            return (totalMetals, totalSovereigns, shipsToRepair, includesFlagship);
+        }
+
+        /// <summary>
+        /// Repara uma nave sobrevivente danificada da frota no Hangar do Planeta Base.
+        /// Nunca revive naves destruídas (Permadeath).
+        /// </summary>
+        public bool RepairCombatShip(string shipId, string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason)
+        {
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            {
+                reason = "Reparo de frota só pode ser feito no Hangar do Planeta Base (Terra Nova)!";
+                return false;
+            }
+
+            var ship = CombatShips.Find(s => s.ShipId == shipId && !s.IsDestroyed);
+            if (ship == null)
+            {
+                reason = "Nave não encontrada ou destruída permanentemente.";
+                return false;
+            }
+
+            var (metals, sovereigns) = GetCombatShipRepairCost(ship);
+            if (metals <= 0 && sovereigns <= 0)
+            {
+                reason = $"{ship.Name} já está com o casco 100% íntegro.";
+                return false;
+            }
+
+            if (inv == null || resources == null || inv.Gold < sovereigns || resources.Metals < metals)
+            {
+                reason = $"Reparo de {ship.Name} requer {metals} Metais e {sovereigns:N0} Soberanos.";
+                return false;
+            }
+
+            inv.Gold -= sovereigns;
+            resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
+            ship.SurvivingHp = -1; // Casco 100% restaurado
+            reason = $"Hangar da Base: {ship.Name} reparada para 100% HP ({ship.MaxHp}/{ship.MaxHp})!";
+            return true;
+        }
+
+        /// <summary>
+        /// Repara de uma vez a Nave-Mãe e todas as naves sobreviventes danificadas no Hangar do Planeta Base.
+        /// </summary>
+        public bool RepairEntireFleet(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason)
+        {
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            {
+                reason = "Reparo da frota só pode ser feito no Hangar do Planeta Base (Terra Nova)!";
+                return false;
+            }
+
+            var (totalMetals, totalSovereigns, shipsToRepair, includesFlagship) = GetFullFleetRepairSummary();
+            if (shipsToRepair == 0 && !includesFlagship)
+            {
+                reason = "Toda a frota e a Nave-Mãe já estão 100% íntegras.";
+                return false;
+            }
+
+            if (inv == null || resources == null || inv.Gold < totalSovereigns || resources.Metals < totalMetals)
+            {
+                reason = $"Reparo total da frota requer {totalMetals} Metais e {totalSovereigns:N0} Soberanos.";
+                return false;
+            }
+
+            inv.Gold -= totalSovereigns;
+            resources.ConsumeResource(PlanetResourceType.Metals, totalMetals, inv);
+            FlagshipStructuralDamagePercent = 0;
+            foreach (var s in CombatShips)
+            {
+                if (s != null && !s.IsDestroyed && s.EffectiveCurrentHp < s.MaxHp)
+                    s.SurvivingHp = -1;
+            }
+
+            reason = includesFlagship && shipsToRepair > 0
+                ? $"Hangar da Base: Nave-Mãe e {shipsToRepair} nave(s) da frota reparadas para 100%!"
+                : includesFlagship
+                    ? "Hangar da Base: Casco estrutural da Nave-Mãe 100% reparado!"
+                    : $"Hangar da Base: {shipsToRepair} nave(s) da frota reparadas para 100%!";
             return true;
         }
 

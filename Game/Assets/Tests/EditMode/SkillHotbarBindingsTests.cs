@@ -118,13 +118,20 @@ namespace PlanetDiscover.Tests.EditMode
             var s = new GameSession(51405);
             var hero = s.PlayerSquad[0];
             Learn(hero, Passo, Olho, Casulo);
+            hero.SetSkillRank("passive_jp_boost", 1); // passiva: NUNCA aparece na barra/seletor
             var list = s.GetUnlockedHotbarSkills(hero);
-            Assert.AreEqual(5, list.Count);
+            Assert.IsTrue(list.Exists(d => d.SkillId == "skill_first_aid"), "Magia de cura (Bio-Cura) deve aparecer para selecionar na barra.");
+            Assert.IsFalse(list.Exists(d => d.SkillId == "passive_jp_boost"), "Passivas nunca devem aparecer no seletor da barra.");
+            Assert.AreEqual(6, list.Count);
             var passo = list.Find(d => d.SkillId == Passo);
             Assert.AreEqual(10, passo.MpCost);
             Assert.AreEqual(10f, passo.CooldownTotalSeconds, 0.01f);
             Assert.AreEqual(3, passo.RequiredLevel);
             Assert.AreEqual(2, passo.SlotIndex);
+
+            // Magia de cura pode ser colocada normalmente no Slot 5
+            Assert.IsTrue(s.AssignHotbarSlot(4, "skill_first_aid", hero).Ok);
+            Assert.AreEqual("skill_first_aid", BoundIds(s)[4]);
         }
 
         [Test]

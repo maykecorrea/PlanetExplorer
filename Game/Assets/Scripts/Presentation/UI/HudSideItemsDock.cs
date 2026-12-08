@@ -328,6 +328,36 @@ namespace PlanetDiscover.Presentation.UI
             return true;
         }
 
+        /// <summary>Anexa (fixa) um item consumível em um slot específico (0..3: R/T/G/V), substituindo o que estava lá.</summary>
+        public bool AssignSlot(int index, string itemId, out string replacedItemId, out string keycap)
+        {
+            replacedItemId = "";
+            keycap = "";
+            if (index < 0 || index >= _assigned.Length || string.IsNullOrEmpty(itemId)) return false;
+
+            string previous = _assigned[index];
+            if (!string.IsNullOrEmpty(previous) && !string.Equals(previous, itemId, StringComparison.OrdinalIgnoreCase))
+                replacedItemId = previous;
+
+            for (int i = 0; i < _assigned.Length; i++)
+            {
+                if (i == index) continue;
+                if (string.Equals(_assigned[i], itemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _assigned[i] = null;
+                    _pinned[i] = false;
+                }
+            }
+
+            _assigned[index] = itemId;
+            _pinned[index] = true;
+            keycap = KeycapFor(index);
+            _flash[index] = 1f;
+            if (_collapsed) SetCollapsed(false);
+            Refresh();
+            return true;
+        }
+
         private void AutoFill()
         {
             if (_session == null) return;

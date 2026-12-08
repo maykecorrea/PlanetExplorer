@@ -132,8 +132,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Socket_HiddenPortal_West", p);
             Assert.AreEqual("PORTAL OCULTO", lbl);
 
-            // Cenário C: Boss → Retorno obrigatório → Saída direta
+            // Cenário C: Falar com o Anão (Tutorial do Shopping) → Boss → Retorno obrigatório → Saída direta
             var dilemma = new KharDunCenarioCBossDilemmaState();
+            Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                KharDunSceneKind.CenarioC_CidadeDoKoorEColosso, progB, dilemma, out p, out _, out lbl));
+            Assert.AreEqual("Socket_NPC_DwarfMerchant", p);
+            Assert.AreEqual("FALAR COM O ANÃO", lbl);
+
+            Assert.IsTrue(progB.CompleteKoorDwarfShopTutorial());
             Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
                 KharDunSceneKind.CenarioC_CidadeDoKoorEColosso, progB, dilemma, out p, out _, out lbl));
             Assert.AreEqual("Socket_Boss_ColossoSubterraneo", p);

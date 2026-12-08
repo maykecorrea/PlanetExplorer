@@ -247,21 +247,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (incoming == null || incoming.Count == 0) return;
 
+            // Loot individual por bicho/baú: cada evento limpa o lote anterior em vez de acumular/somar uma coleção.
+            _rows.Clear();
             _incomingItems.Clear();
             bool addedVisible = false;
 
             for (int i = 0; i < incoming.Count; i++)
             {
                 var e = incoming[i];
-                if (e == null || e.Amount == 0f && e.Kind != LootFeedEntryKind.Item) continue;
+                if (e == null || (e.Amount == 0f && e.Kind != LootFeedEntryKind.Item)) continue;
 
                 if (e.IsCurrencyLike)
                 {
-                    if (TryMergeCurrency(e))
-                    {
-                        addedVisible = true;
-                        continue;
-                    }
                     if (e.Amount == 0f) continue;
                     InsertCurrencyCanonical(CloneFresh(e));
                     addedVisible = true;
@@ -287,12 +284,9 @@ namespace PlanetDiscover.Presentation.UI
             _incomingItems.Clear();
             if (!addedVisible) return;
 
-            if (_phase == Phase.Idle || _phase == Phase.Holding)
-            {
-                _phase = Phase.Holding;
-                _holdLeft = HoldSeconds;
-                _nextFadeIn = 0f;
-            }
+            _phase = Phase.Holding;
+            _holdLeft = HoldSeconds;
+            _nextFadeIn = 0f;
         }
 
         public void Tick(float unscaledDeltaTime)

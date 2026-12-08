@@ -2944,7 +2944,7 @@ namespace PlanetDiscover.Backend
             if (ActiveOrbitalBattle.TriggeredEmergencyJump)
             {
                 Hangar.FlagshipStructuralDamagePercent = Math.Min(80, Hangar.FlagshipStructuralDamagePercent + 35);
-                Log($"[NAVE-MÃE] Salto de Emergência (20% HP) causou dano estrutural ({Hangar.FlagshipStructuralDamagePercent}%). Repare com Metais + Soberanos!");
+                Log($"[NAVE-MÃE] Salto de Emergência (20% HP) causou dano estrutural ({Hangar.FlagshipStructuralDamagePercent}%). Repare no Hangar do Planeta Base com Metais + Soberanos!");
             }
 
             if (ActiveOrbitalBattle.PlayerVictory)
@@ -2975,8 +2975,33 @@ namespace PlanetDiscover.Backend
         {
             if (Hangar == null)
                 return ActionResult.Fail("Hangar indisponível.");
-            if (!Hangar.RepairFlagshipHull(ResourceMine, Inventory, out string msg))
+            string planetId = ActivePlanet != null ? ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+            if (!Hangar.RepairFlagshipHull(planetId, ResourceMine, Inventory, out string msg))
                 return ActionResult.Fail(msg ?? "Não foi possível reparar a Nave-Mãe.");
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult RepairHangarCombatShip(string shipId)
+        {
+            if (Hangar == null)
+                return ActionResult.Fail("Hangar indisponível.");
+            string planetId = ActivePlanet != null ? ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+            if (!Hangar.RepairCombatShip(shipId, planetId, ResourceMine, Inventory, out string msg))
+                return ActionResult.Fail(msg ?? "Não foi possível reparar a nave.");
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult RepairEntireFleetInHangar()
+        {
+            if (Hangar == null)
+                return ActionResult.Fail("Hangar indisponível.");
+            string planetId = ActivePlanet != null ? ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+            if (!Hangar.RepairEntireFleet(planetId, ResourceMine, Inventory, out string msg))
+                return ActionResult.Fail(msg ?? "Não foi possível reparar a frota.");
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4393,8 +4418,8 @@ namespace PlanetDiscover.Backend
             var unit = HotbarUnit(unitOverride);
             if (unit == null) return ActionResult.Fail("Sem personagem ativo.");
             if (slotIndex < 0 || slotIndex >= SkillHotbarBindings.SlotCount) return ActionResult.Fail("Slot de habilidade inválido.");
-            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(unit, null, out _, out _);
-            if (!SkillHotbarBindings.Assign(unit, pool, slotIndex, skillId))
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(unit, null, out _, out _, out int primaryCount);
+            if (!SkillHotbarBindings.Assign(unit, pool, slotIndex, skillId, primaryCount))
                 return ActionResult.Fail("Essa habilidade ainda não foi aprendida.");
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Habilidade no slot {slotIndex + 1}.");
@@ -4602,8 +4627,7 @@ namespace PlanetDiscover.Backend
         public void ToggleArenaPause()
         {
             if (ArenaCombat == null) return;
-            ArenaCombat.IsTacticalPaused = !ArenaCombat.IsTacticalPaused;
-            Log(ArenaCombat.IsTacticalPaused ? "Arena Livre PAUSADA (planeje posicionamento, WS e GearSwap)." : "Arena Livre RETOMADA.");
+            ArenaCombat.IsTacticalPaused = false;
             OnStateChanged?.Invoke();
         }
 

@@ -155,11 +155,29 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void StyleFramedButton(Button btn, Color label, float height)
         {
+            // Remove classes de botão chapado com background-color/borda para nunca vazar nos cantos chanfrados da arte 2D
+            btn.RemoveFromClassList("pd-btn-gold");
+            btn.RemoveFromClassList("pd-btn-ghost");
+            btn.RemoveFromClassList("pd-btn-primary");
+            btn.RemoveFromClassList("pd-btn-secondary");
+            btn.RemoveFromClassList("pd-btn-sapphire");
+            btn.RemoveFromClassList("pd-btn-neutral");
+            btn.RemoveFromClassList("pd-btn-danger");
+
             btn.style.backgroundColor = Color.clear;
+            btn.style.unityBackgroundImageTintColor = Color.white;
             btn.style.borderTopWidth = 0;
             btn.style.borderBottomWidth = 0;
             btn.style.borderLeftWidth = 0;
             btn.style.borderRightWidth = 0;
+            btn.style.borderTopColor = Color.clear;
+            btn.style.borderBottomColor = Color.clear;
+            btn.style.borderLeftColor = Color.clear;
+            btn.style.borderRightColor = Color.clear;
+            btn.style.borderTopLeftRadius = 0;
+            btn.style.borderTopRightRadius = 0;
+            btn.style.borderBottomLeftRadius = 0;
+            btn.style.borderBottomRightRadius = 0;
             btn.style.height = height;
             btn.style.minHeight = height;
             btn.style.minWidth = 150;

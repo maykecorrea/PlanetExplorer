@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // Hangar / StarMap / PvP labels
         private Label _hangarStatusLabel;
+        private VisualElement _hangarFleetAndRepairContainer;
         private Label _starMapStatusLabel;
         private VisualElement _starMapPreviewContainer;
         private string _selectedStarMapPlanetId = "planet_terra_verde";
@@ -48,6 +49,7 @@ namespace PlanetDiscover.Presentation.UI
             _session = session;
             if (session != null && _bestiaryState == null)
                 _bestiaryState = session.Bestiary;
+            RefreshHangarFleetAndRepairPanel();
             RefreshStarMapPlanetPreview();
         }
 
@@ -68,16 +70,17 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildHangarFleetPanel()
         {
-            var overlay = CreateShell("HANGAR & FROTA ORBITAL", "bg_hangar_panel", 1120, 680, out var body);
+            var overlay = CreateShell("HANGAR DA BASE — CONTROLE, CRIAÇÃO & REPARO DE FROTA", "bg_hangar_panel", 1160, 740, out var body);
 
-            _hangarStatusLabel = new Label("Triângulo Tático Orbital: Caça > Bombardeiro > Artilharia > Caça | Nave-Mãe Gota d'Água pronta");
+            _hangarStatusLabel = new Label("Hangar do Planeta Base: Crie, controle e repare sua Frota Orbital e a Nave-Mãe aqui.");
             _hangarStatusLabel.AddToClassList("pd-status-pill");
-            _hangarStatusLabel.style.marginBottom = 14;
+            _hangarStatusLabel.style.marginBottom = 12;
             body.Add(_hangarStatusLabel);
 
             var row = new VisualElement();
             row.style.flexDirection = FlexDirection.Row;
             row.style.flexWrap = Wrap.Wrap;
+            row.style.marginBottom = 12;
 
             AddShipCard(row, "CAÇA INTERCEPTADOR", "Vantagem contra Bombardeiro · Rápido e ágil", "InfantryFighter");
             AddShipCard(row, "BOMBARDEIRO TANQUE", "Vantagem contra Artilharia · Blindagem pesada", "TankBomber");
@@ -85,7 +88,152 @@ namespace PlanetDiscover.Presentation.UI
             AddShipCard(row, "NAVE-MÃE GOTA D'ÁGUA", "Conquista Planetária & QG Móvel", "Mothership");
 
             body.Add(row);
+
+            _hangarFleetAndRepairContainer = new VisualElement();
+            _hangarFleetAndRepairContainer.style.flexDirection = FlexDirection.Column;
+            _hangarFleetAndRepairContainer.style.flexGrow = 1;
+            _hangarFleetAndRepairContainer.style.backgroundColor = new Color(0.04f, 0.06f, 0.11f, 0.88f);
+            _hangarFleetAndRepairContainer.style.paddingLeft = 14;
+            _hangarFleetAndRepairContainer.style.paddingRight = 14;
+            _hangarFleetAndRepairContainer.style.paddingTop = 10;
+            _hangarFleetAndRepairContainer.style.paddingBottom = 10;
+            _hangarFleetAndRepairContainer.style.borderTopWidth = 1;
+            _hangarFleetAndRepairContainer.style.borderTopColor = new Color(0.32f, 0.68f, 0.90f, 0.65f);
+            body.Add(_hangarFleetAndRepairContainer);
+
+            RefreshHangarFleetAndRepairPanel();
             _ui.RegisterPanel(ExclusivePanelId.HangarFleet, overlay);
+        }
+
+        public void RefreshHangarFleetAndRepairPanel()
+        {
+            if (_hangarFleetAndRepairContainer == null) return;
+            _hangarFleetAndRepairContainer.Clear();
+
+            var hangar = _session?.Hangar;
+            if (hangar == null)
+            {
+                var info = new Label("Conecte uma sessão no Planeta Base para gerenciar e reparar sua frota no Hangar.");
+                info.AddToClassList("pd-subtitle");
+                _hangarFleetAndRepairContainer.Add(info);
+                return;
+            }
+
+            // Linha de cabeçalho: Nave-Mãe + Reparo Total da Frota
+            var topRow = new VisualElement();
+            topRow.style.flexDirection = FlexDirection.Row;
+            topRow.style.justifyContent = Justify.SpaceBetween;
+            topRow.style.alignItems = Align.Center;
+            topRow.style.marginBottom = 8;
+
+            int dmgPct = Mathf.Clamp(hangar.FlagshipStructuralDamagePercent, 0, 100);
+            int integrity = 100 - dmgPct;
+            var hullLbl = new Label($"NAVE-MÃE: Casco {integrity}% {(dmgPct > 0 ? $"(-{dmgPct}% dano estrutural)" : "(100% íntegra)")}  ·  Frota Ativa: {hangar.ActiveShipCount}  ·  Danificadas: {hangar.DamagedCombatShipCount}");
+            hullLbl.style.fontSize = 13;
+            hullLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            hullLbl.style.color = dmgPct > 0 || hangar.DamagedCombatShipCount > 0
+                ? new Color(1.0f, 0.68f, 0.34f)
+                : new Color(0.38f, 0.96f, 0.64f);
+            topRow.Add(hullLbl);
+
+            var btnGroup = new VisualElement();
+            btnGroup.style.flexDirection = FlexDirection.Row;
+
+            if (dmgPct > 0)
+            {
+                var (fMet, fSov) = hangar.GetFlagshipRepairCost();
+                var repairFlagshipBtn = new Button(() =>
+                {
+                    var res = _session.RepairFlagshipStructuralDamage();
+                    if (_hangarStatusLabel != null) _hangarStatusLabel.text = res.Message;
+                    RefreshHangarFleetAndRepairPanel();
+                }) { text = $"REPARAR NAVE-MÃE ({fMet}M · {fSov:N0} Sob.)" };
+                repairFlagshipBtn.AddToClassList("pd-btn-gold");
+                repairFlagshipBtn.style.marginRight = 8;
+                btnGroup.Add(repairFlagshipBtn);
+            }
+
+            if (hangar.NeedsAnyRepair)
+            {
+                var (allMet, allSov, _, _) = hangar.GetFullFleetRepairSummary();
+                var repairAllBtn = new Button(() =>
+                {
+                    var res = _session.RepairEntireFleetInHangar();
+                    if (_hangarStatusLabel != null) _hangarStatusLabel.text = res.Message;
+                    RefreshHangarFleetAndRepairPanel();
+                }) { text = $"REPARAR TODA A FROTA ({allMet}M · {allSov:N0} Sob.)" };
+                repairAllBtn.AddToClassList("pd-btn-primary");
+                btnGroup.Add(repairAllBtn);
+            }
+
+            topRow.Add(btnGroup);
+            _hangarFleetAndRepairContainer.Add(topRow);
+
+            // Lista de Controle & Reparo Individual da Frota
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.style.flexGrow = 1;
+            scroll.style.maxHeight = 260;
+
+            bool anyShip = false;
+            foreach (var ship in hangar.CombatShips)
+            {
+                if (ship == null || ship.IsDestroyed) continue;
+                anyShip = true;
+                string capturedId = ship.ShipId;
+
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.justifyContent = Justify.SpaceBetween;
+                row.style.alignItems = Align.Center;
+                row.style.paddingLeft = 10; row.style.paddingRight = 10;
+                row.style.paddingTop = 5; row.style.paddingBottom = 5;
+                row.style.marginBottom = 4;
+                row.style.backgroundColor = new Color(0.07f, 0.11f, 0.18f, 0.92f);
+
+                bool damaged = ship.EffectiveCurrentHp < ship.MaxHp;
+                var nameLbl = new Label($"{ship.Name} ({OrbitalBattleSimulation.GetRoleDisplayName(ship.Role)} T{ship.UpgradeTier})  ·  HP {ship.EffectiveCurrentHp}/{ship.MaxHp}  ·  [{(ship.AssignedToMarshalFleet ? "NA FROTA" : "RESERVA")}]");
+                nameLbl.style.fontSize = 12;
+                nameLbl.style.color = damaged ? new Color(1.0f, 0.74f, 0.40f) : new Color(0.88f, 0.94f, 1.0f);
+                row.Add(nameLbl);
+
+                var actions = new VisualElement();
+                actions.style.flexDirection = FlexDirection.Row;
+
+                var toggleBtn = new Button(() =>
+                {
+                    var res = _session.ToggleMarshalShip(capturedId);
+                    if (_hangarStatusLabel != null) _hangarStatusLabel.text = res.Message;
+                    RefreshHangarFleetAndRepairPanel();
+                }) { text = ship.AssignedToMarshalFleet ? "RECOLHER" : "ENVIAR P/ FROTA" };
+                toggleBtn.AddToClassList("pd-btn-secondary");
+                toggleBtn.style.marginRight = 6;
+                actions.Add(toggleBtn);
+
+                if (damaged)
+                {
+                    var (rm, rs) = HangarFleetManager.GetCombatShipRepairCost(ship);
+                    var repairShipBtn = new Button(() =>
+                    {
+                        var res = _session.RepairHangarCombatShip(capturedId);
+                        if (_hangarStatusLabel != null) _hangarStatusLabel.text = res.Message;
+                        RefreshHangarFleetAndRepairPanel();
+                    }) { text = $"REPARAR ({rm}M · {rs:N0} Sob.)" };
+                    repairShipBtn.AddToClassList("pd-btn-gold");
+                    actions.Add(repairShipBtn);
+                }
+
+                row.Add(actions);
+                scroll.Add(row);
+            }
+
+            if (!anyShip)
+            {
+                var emptyLbl = new Label("Nenhuma nave ativa no Hangar. Construa novas naves nos cards acima.");
+                emptyLbl.AddToClassList("pd-subtitle");
+                scroll.Add(emptyLbl);
+            }
+
+            _hangarFleetAndRepairContainer.Add(scroll);
         }
 
         private void AddShipCard(VisualElement parent, string title, string desc, string shipKey)
@@ -802,9 +950,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_dialogueBodyLabel != null) _dialogueBodyLabel.text = text;
             if (_dialoguePortraitElement != null)
             {
-                string key = !string.IsNullOrEmpty(characterId) ? characterId : "hero";
-                var tex = CharacterPortraitView.LoadForCharacter(key)
-                          ?? CharacterPortraitView.LoadForCharacter("hero");
+                var tex = CharacterPortraitView.LoadForDialogueSpeaker(characterId, speakerName, fallbackToHero: true);
                 CharacterPortraitView.SetUitkPhoto(_dialoguePortraitElement, tex);
             }
             _ui.OpenExclusive(ExclusivePanelId.StoryDialogue);

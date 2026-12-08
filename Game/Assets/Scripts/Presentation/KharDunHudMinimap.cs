@@ -57,15 +57,17 @@ namespace PlanetDiscover.Presentation
         public const string RootName = "PD_KharDunMinimap";
         public const int PadCells = 12;
         public const int PixelsPerCell = 8;
-        public const float RevealMeters = 26f;
+        public const float RevealMeters = 16f;
         public const float DefaultViewMeters = 84f;
         public const float MinViewMeters = 44f;
         public const float MaxViewMeters = 150f;
         public const float ExpandedWidth = 760f;
         private const int MarkerPool = 64;
         private const int MissionPathDotPool = 36;
+        private const string FogPrefPrefix = "PD_MinimapFogV2_";
 
         private static readonly Dictionary<string, float[]> FogMemory = new Dictionary<string, float[]>();
+        private static readonly HashSet<string> SavedFogKeys = new HashSet<string>();
 
         private IKharDunMinimapSource _src;
         private Font _font;
@@ -97,8 +99,12 @@ namespace PlanetDiscover.Presentation
         private Texture2D _baseTex;
         private Texture2D _fogTex;
         private float[] _fogCells;
+        private float[] _visionCells;
         private Color32[] _fogPx;
         private bool _fogDirty;
+        private bool _fogSavePending;
+        private float _fogSaveTimer;
+        private string _fogKey = "";
         private int _texW, _texH; // em células, com padding
         private int _bakedSignature = -1;
         private float _viewMeters = DefaultViewMeters;
@@ -167,8 +173,11 @@ namespace PlanetDiscover.Presentation
             var nav = _src?.Nav;
             if (nav != null && _fogCells != null && nav.WorldToCell(worldX, worldZ, out int bgx, out int bgy))
             {
-                if (RevealAround(_fogCells, _texW, _texH, PadCells, bgx, bgy, nav.Height, RevealMeters * 0.85f / nav.TileSize))
+                if (RevealAround(_fogCells, _texW, _texH, PadCells, bgx, bgy, nav.Height, RevealMeters * 0.95f / nav.TileSize))
+                {
                     _fogDirty = true;
+                    _fogSavePending = true;
+                }
             }
             Tick(0f, forceMarkers: true);
         }
@@ -258,6 +267,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            FlushFogPersistence();
             HudSafeArea.Changed -= OnInsetChanged;
             if (_baseTex != null) DestroyTex(_baseTex);
             if (_fogTex != null) DestroyTex(_fogTex);
@@ -500,11 +510,18 @@ namespace PlanetDiscover.Presentation
             _map.texture = _baseTex;
 
             string key = (_src.ZoneTitle ?? "zone") + "_" + nav.Width + "x" + nav.Height;
+            _fogKey = key;
             if (!FogMemory.TryGetValue(key, out _fogCells) || _fogCells == null || _fogCells.Length != _texW * _texH)
             {
                 _fogCells = new float[_texW * _texH];
+                if (Application.isPlaying)
+                    TryLoadFogFromPrefs(key, _fogCells);
                 FogMemory[key] = _fogCells;
             }
+            if (_visionCells == null || _visionCells.Length != _texW * _texH)
+                _visionCells = new float[_texW * _texH];
+            else
+                Array.Clear(_visionCells, 0, _visionCells.Length);
             if (_fogTex == null || _fogTex.width != _texW || _fogTex.height != _texH)
             {
                 if (_fogTex != null) DestroyTex(_fogTex);
@@ -517,6 +534,7 @@ namespace PlanetDiscover.Presentation
                 _fogPx = new Color32[_texW * _texH];
             }
             _fog.texture = _fogTex;
+            _fog.color = Color.white;
             _fogDirty = true;
             _lastHeroCellX = int.MinValue;
         }
@@ -632,6 +650,167 @@ namespace PlanetDiscover.Presentation
             return changed;
         }
 
+        /// <summary>
+        /// Linha de visão no grid (Bresenham): revela o chão acessível e a 1ª parede visível na borda,
+        /// mantendo corredores e salas atrás de paredes sólidas 100% ocultos até o jogador passar por lá.
+        /// </summary>
+        public static bool HasGridLineOfSight(WalkGridNavGraph nav, int x0, int y0, int x1, int y1)
+        {
+            if (nav == null) return true;
+            int dx = Mathf.Abs(x1 - x0), dy = Mathf.Abs(y1 - y0);
+            int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+            int err = dx - dy;
+            int x = x0, y = y0;
+            while (x != x1 || y != y1)
+            {
+                int e2 = err * 2;
+                if (e2 > -dy) { err -= dy; x += sx; }
+                if (e2 < dx) { err += dx; y += sy; }
+                if (x == x1 && y == y1) return true;
+                if (!nav.IsTerrainWalkable(x, y)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Técnica de Névoa de Guerra com Linha de Visão + Memória de Exploração:
+        /// atualiza a visão ativa (<paramref name="liveVision"/>) ao redor do herói e registra permanentemente
+        /// em <paramref name="explored"/> tudo que o jogador descobriu ao passar (sem vazar através de paredes).
+        /// </summary>
+        public static bool RevealWithLineOfSight(
+            float[] explored,
+            float[] liveVision,
+            WalkGridNavGraph nav,
+            int texW,
+            int texH,
+            int pad,
+            int heroGx,
+            int heroGyFromNorth,
+            float radiusCells)
+        {
+            if (explored == null || nav == null) return false;
+            if (liveVision != null && liveVision.Length == explored.Length)
+                Array.Clear(liveVision, 0, liveVision.Length);
+
+            bool newlyExplored = false;
+            int navHeight = nav.Height;
+            int cx = heroGx + pad;
+            int cy = (navHeight - 1 - heroGyFromNorth) + pad;
+            int r = Mathf.CeilToInt(radiusCells + 1.5f);
+
+            for (int y = cy - r; y <= cy + r; y++)
+            {
+                if (y < 0 || y >= texH) continue;
+                int gy = (navHeight - 1) - (y - pad);
+                for (int x = cx - r; x <= cx + r; x++)
+                {
+                    if (x < 0 || x >= texW) continue;
+                    int gx = x - pad;
+                    float d = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                    if (d > radiusCells + 1.25f) continue;
+
+                    bool visible = (gx == heroGx && gy == heroGyFromNorth)
+                        || HasGridLineOfSight(nav, heroGx, heroGyFromNorth, gx, gy);
+                    if (!visible) continue;
+
+                    float v = Mathf.Clamp01((radiusCells - d) / 1.8f + 0.35f);
+                    if (v <= 0.01f) continue;
+
+                    int idx = y * texW + x;
+                    if (liveVision != null && idx < liveVision.Length)
+                        liveVision[idx] = v;
+                    if (v > explored[idx] + 0.01f)
+                    {
+                        explored[idx] = v;
+                        newlyExplored = true;
+                    }
+                }
+            }
+            return newlyExplored;
+        }
+
+        private void RebuildFogTexture()
+        {
+            if (_fogTex == null || _fogCells == null || _fogPx == null) return;
+            for (int y = 0; y < _texH; y++)
+            {
+                int row = y * _texW;
+                for (int x = 0; x < _texW; x++)
+                {
+                    int i = row + x;
+                    float exp = _fogCells[i];
+                    float vis = (_visionCells != null && i < _visionCells.Length) ? _visionCells[i] : exp;
+
+                    if (exp <= 0.01f)
+                    {
+                        // 100% OCULTO (alpha = 255): nenhuma parede, corredor ou contorno vaza antes do usuário passar!
+                        float n = Hash(x, y);
+                        bool gridDot = (x % 6 == 0) && (y % 6 == 0);
+                        byte r = (byte)(gridDot ? 14 : (4 + (int)(n * 5f)));
+                        byte g = (byte)(gridDot ? 22 : (7 + (int)(n * 6f)));
+                        byte b = (byte)(gridDot ? 38 : (14 + (int)(n * 10f)));
+                        _fogPx[i] = new Color32(r, g, b, 255);
+                    }
+                    else
+                    {
+                        // Transição suave da borda inexplorada (255) -> memória já visitada (~92) -> visão ativa atual (0)
+                        float baseAlpha = Mathf.Lerp(255f, 92f, Mathf.Clamp01(exp));
+                        float finalAlpha = baseAlpha * (1f - Mathf.Clamp01(vis) * 0.96f);
+                        // Brilho ciano bem sutil na fronteira de descoberta (onde o mapa está sendo revelado)
+                        float frontier = exp < 0.85f ? Mathf.Sin(Mathf.Clamp01(exp / 0.85f) * Mathf.PI) : 0f;
+                        byte r = (byte)Mathf.RoundToInt(Mathf.Lerp(4f, 12f, frontier));
+                        byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(7f, 44f, frontier));
+                        byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(15f, 68f, frontier));
+                        _fogPx[i] = new Color32(r, g, b, (byte)Mathf.Clamp(Mathf.RoundToInt(finalAlpha), 0, 255));
+                    }
+                }
+            }
+            _fogTex.SetPixels32(_fogPx);
+            _fogTex.Apply(false, false);
+        }
+
+        private void FlushFogPersistence()
+        {
+            if (!_fogSavePending || !Application.isPlaying || _fogCells == null || string.IsNullOrEmpty(_fogKey))
+                return;
+            _fogSavePending = false;
+            try
+            {
+                int n = _fogCells.Length;
+                var bytes = new byte[(n + 7) >> 3];
+                for (int i = 0; i < n; i++)
+                {
+                    if (_fogCells[i] > 0.35f)
+                        bytes[i >> 3] |= (byte)(1 << (i & 7));
+                }
+                string prefKey = FogPrefPrefix + _fogKey;
+                PlayerPrefs.SetString(prefKey, Convert.ToBase64String(bytes));
+                SavedFogKeys.Add(prefKey);
+            }
+            catch { /* ignora em headless */ }
+        }
+
+        private static void TryLoadFogFromPrefs(string key, float[] target)
+        {
+            if (target == null || string.IsNullOrEmpty(key)) return;
+            try
+            {
+                string prefKey = FogPrefPrefix + key;
+                string raw = PlayerPrefs.GetString(prefKey, "");
+                if (string.IsNullOrEmpty(raw)) return;
+                byte[] bytes = Convert.FromBase64String(raw);
+                int n = target.Length;
+                if (bytes.Length != ((n + 7) >> 3)) return;
+                for (int i = 0; i < n; i++)
+                {
+                    if ((bytes[i >> 3] & (1 << (i & 7))) != 0)
+                        target[i] = 1f;
+                }
+                SavedFogKeys.Add(prefKey);
+            }
+            catch { /* ignora formato antigo ou corrompido */ }
+        }
+
         // ================== Tick ==================
         public void Tick(float dt, bool forceMarkers)
         {
@@ -646,22 +825,27 @@ namespace PlanetDiscover.Presentation
             var hero = _src.Hero;
             Vector3 hp = hero != null ? hero.position : new Vector3(nav.Width * nav.TileSize * 0.5f, 0f, nav.Height * nav.TileSize * 0.5f);
 
-            // Névoa
+            // Névoa de guerra (100% oculto até o jogador passar, com linha de visão e memória persistente)
             if (nav.WorldToCell(hp.x, hp.z, out int hgx, out int hgy) && (hgx != _lastHeroCellX || hgy != _lastHeroCellY))
             {
                 _lastHeroCellX = hgx; _lastHeroCellY = hgy;
-                if (RevealAround(_fogCells, _texW, _texH, PadCells, hgx, hgy, nav.Height, RevealMeters / nav.TileSize)) _fogDirty = true;
+                bool newly = RevealWithLineOfSight(_fogCells, _visionCells, nav, _texW, _texH, PadCells, hgx, hgy, RevealMeters / nav.TileSize);
+                _fogDirty = true; // visão ativa mudou de posição -> redesenha halo claro + memória
+                if (newly)
+                {
+                    _fogSavePending = true;
+                    _fogSaveTimer = 1.5f;
+                }
             }
             if (_fogDirty && _fogTex != null)
             {
                 _fogDirty = false;
-                for (int i = 0; i < _fogCells.Length; i++)
-                {
-                    float a = 1f - _fogCells[i];
-                    _fogPx[i] = new Color32(3, 5, 12, (byte)Mathf.RoundToInt(a * 236f));
-                }
-                _fogTex.SetPixels32(_fogPx);
-                _fogTex.Apply(false, false);
+                RebuildFogTexture();
+            }
+            if (_fogSavePending)
+            {
+                _fogSaveTimer -= dt;
+                if (_fogSaveTimer <= 0f) FlushFogPersistence();
             }
 
             // Janela de visão (em células da textura com padding)
@@ -836,13 +1020,13 @@ namespace PlanetDiscover.Presentation
                 }
             }
             Vector2 missionLocal = ToLocal(_missionWorldX, _missionWorldZ);
-            UpdateMissionRoutePathVisual(ToLocal, missionLocal, halfW, halfH);
+            UpdateMissionRoutePathVisual(nav, ToLocal, missionLocal, halfW, halfH);
 
             // ===== Norte de Missão em destaque (atualiza todo frame para rotação suave com a câmera!) =====
             UpdateMissionNorthVisual(missionLocal, hp, halfW, halfH);
         }
 
-        private void UpdateMissionRoutePathVisual(Func<float, float, Vector2> toLocal, Vector2 missionLocalPos, float halfW, float halfH)
+        private void UpdateMissionRoutePathVisual(WalkGridNavGraph nav, Func<float, float, Vector2> toLocal, Vector2 missionLocalPos, float halfW, float halfH)
         {
             int used = 0;
             if (_hasActiveMission && _missionPathPoints.Count >= 2 && _missionPathDots.Count > 0)
@@ -859,18 +1043,24 @@ namespace PlanetDiscover.Presentation
                     const float missionClearancePx = 16.0f;
 
                     float carry = spacingPx * 0.5f;
-                    Vector2 prev = toLocal(_missionPathPoints[0].X, _missionPathPoints[0].Z);
+                    Vector2 prevWorld = new Vector2(_missionPathPoints[0].X, _missionPathPoints[0].Z);
+                    Vector2 prev = toLocal(prevWorld.x, prevWorld.y);
                     for (int i = 1; i < _missionPathPoints.Count && used < maxDots; i++)
                     {
-                        Vector2 curr = toLocal(_missionPathPoints[i].X, _missionPathPoints[i].Z);
+                        Vector2 currWorld = new Vector2(_missionPathPoints[i].X, _missionPathPoints[i].Z);
+                        Vector2 curr = toLocal(currWorld.x, currWorld.y);
                         float segLen = Vector2.Distance(prev, curr);
-                        if (segLen < 0.25f) { prev = curr; continue; }
+                        if (segLen < 0.25f) { prev = curr; prevWorld = currWorld; continue; }
 
                         float d = carry;
                         while (d <= segLen && used < maxDots)
                         {
-                            Vector2 p = Vector2.Lerp(prev, curr, d / segLen);
-                            if (Mathf.Abs(p.x) <= limW && Mathf.Abs(p.y) <= limH
+                            float t = d / segLen;
+                            Vector2 p = Vector2.Lerp(prev, curr, t);
+                            Vector2 wp = Vector2.Lerp(prevWorld, currWorld, t);
+                            // Não entrega corredores ocultos: pontos da rota só aparecem em áreas já reveladas!
+                            if (IsRevealed(nav, wp.x, wp.y)
+                                && Mathf.Abs(p.x) <= limW && Mathf.Abs(p.y) <= limH
                                 && p.magnitude >= heroClearancePx
                                 && Vector2.Distance(p, missionLocalPos) >= missionClearancePx)
                             {
@@ -888,6 +1078,7 @@ namespace PlanetDiscover.Presentation
                         }
                         carry = d - segLen;
                         prev = curr;
+                        prevWorld = currWorld;
                     }
                 }
             }
@@ -1018,7 +1209,13 @@ namespace PlanetDiscover.Presentation
             return _fogCells[cy * _texW + cx] > 0.45f;
         }
 
-        public static void ClearFogMemoryForTests() => FogMemory.Clear();
+        public static void ClearFogMemoryForTests()
+        {
+            FogMemory.Clear();
+            foreach (var k in SavedFogKeys)
+                PlayerPrefs.DeleteKey(k);
+            SavedFogKeys.Clear();
+        }
     }
 
     /// <summary>Adaptador da cena real de Khar-Dûn para o minimapa.</summary>
@@ -1176,9 +1373,18 @@ namespace PlanetDiscover.Presentation
                     bool bossResolved = dilemma != null && dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved;
                     if (!bossResolved)
                     {
-                        primarySocket = "Socket_Boss_ColossoSubterraneo";
-                        fallbackSocket = "Socket_MiniBoss_C_Gate";
-                        label = "BOSS COLOSSO";
+                        if (prog != null && !prog.KoorDwarfShopTutorialCompleted)
+                        {
+                            primarySocket = "Socket_NPC_DwarfMerchant";
+                            fallbackSocket = "Socket_Boss_ColossoSubterraneo";
+                            label = "FALAR COM O ANÃO";
+                        }
+                        else
+                        {
+                            primarySocket = "Socket_Boss_ColossoSubterraneo";
+                            fallbackSocket = "Socket_MiniBoss_C_Gate";
+                            label = "BOSS COLOSSO";
+                        }
                     }
                     else if (dilemma.AwaitingDwarfEvacuationTalk)
                     {

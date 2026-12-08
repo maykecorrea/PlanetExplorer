@@ -127,18 +127,18 @@ namespace PlanetDiscover.Presentation.UI
 
         public void TickVitals(int hp, int maxHp, int mp, int maxMp)
         {
+            // Os popups fixos "Use Life/Mana Crystal" foram removidos porque o jogador escolhe livremente
+            // qual poção vai em cada hotkey (R, T, G, V, H). Mantemos apenas o aviso único da Base no mapa.
+            _life?.SetWanted(false);
+            _mana?.SetWanted(false);
+
             if (!_hudVisible)
             {
-                _life?.SetWanted(false);
-                _mana?.SetWanted(false);
                 _baseRest?.SetWanted(false);
                 return;
             }
 
             _tracker.TickWithInventory(hp, maxHp, mp, maxMp, _session);
-            RefreshToast(_life, CrystalHintKind.Life, _tracker.LifeVisible, VitalCrystalHintRules.ResolveLifeKeycap());
-            RefreshToast(_mana, CrystalHintKind.Mana, _tracker.ManaVisible,
-                VitalCrystalHintRules.ResolveManaKeycap(_session, _bar));
             RefreshToast(_baseRest, CrystalHintKind.BaseRest, _tracker.BaseRestVisible,
                 VitalCrystalHintRules.ResolveBaseMapKeycap());
         }

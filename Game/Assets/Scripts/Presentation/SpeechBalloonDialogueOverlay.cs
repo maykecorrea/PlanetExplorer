@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -19,6 +20,8 @@ namespace PlanetDiscover.Presentation
         private const float MaxTextWidth = 600f;
         private const float PadX = 26f, PadTop = 44f, PadBottom = 34f;
         private const float TailHeight = 26f;
+        private const float PortraitSize = 86f;
+        private const float PortraitPadRight = 18f;
 
         /// <summary>Algum diálogo em balão está aberto (o mapa trava o input enquanto isso).</summary>
         public static bool AnyActive { get; private set; }
@@ -34,7 +37,8 @@ namespace PlanetDiscover.Presentation
         private Camera _cam;
         private Action<bool> _onFinished;
         private Canvas _canvas;
-        private RectTransform _canvasRt, _balloon, _tail, _tailBorder;
+        private RectTransform _canvasRt, _balloon, _tail, _tailBorder, _portraitFrame;
+        private RawImage _portraitRaw;
         private Image _bg, _border;
         private Text _name, _text, _hint;
         private RectTransform _barTop, _barBottom;
@@ -168,7 +172,20 @@ namespace PlanetDiscover.Presentation
                 _name.text = role == EncounterSpeakerRole.Narrator ? "" : line.Speaker.ToUpperInvariant();
                 _name.color = role == EncounterSpeakerRole.Mentor ? new Color(1f, 0.74f, 0.36f) : new Color(0.62f, 0.9f, 1f);
                 _text.fontStyle = role == EncounterSpeakerRole.Narrator ? FontStyle.Italic : FontStyle.Normal;
-                SizeBalloonFor(line.Text, role);
+                Texture2D portraitTex = role == EncounterSpeakerRole.Narrator
+                    ? null
+                    : CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: role == EncounterSpeakerRole.Hero);
+                bool hasPortrait = portraitTex != null && _portraitFrame != null && _portraitRaw != null;
+                if (_portraitFrame != null)
+                {
+                    _portraitFrame.gameObject.SetActive(hasPortrait);
+                    if (hasPortrait)
+                    {
+                        CharacterPortraitView.ApplyUnstretched(_portraitRaw, portraitTex);
+                        _portraitRaw.color = Color.white;
+                    }
+                }
+                SizeBalloonFor(line.Text, role, hasPortrait);
                 _hint.text = _seq.IsLastLine ? "[Enter] fechar    [Esc] pular" : "[Enter] continuar    [Esc] pular";
                 if (Application.isPlaying)
                 {
@@ -188,7 +205,7 @@ namespace PlanetDiscover.Presentation
             Position();
         }
 
-        private void SizeBalloonFor(string full, EncounterSpeakerRole role)
+        private void SizeBalloonFor(string full, EncounterSpeakerRole role, bool hasPortrait = false)
         {
             var settings = _text.GetGenerationSettings(new Vector2(MaxTextWidth, 0f));
             settings.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -198,9 +215,14 @@ namespace PlanetDiscover.Presentation
             float h = _text.cachedTextGeneratorForLayout.GetPreferredHeight(full, settings) / _text.pixelsPerUnit;
             bool narrator = role == EncounterSpeakerRole.Narrator;
             float top = narrator ? 26f : PadTop;
-            _balloon.sizeDelta = new Vector2(w + PadX * 2f, h + top + PadBottom);
+            float leftPad = hasPortrait ? PadX + PortraitSize + PortraitPadRight : PadX;
+            float totalHeight = Mathf.Max(h + top + PadBottom, hasPortrait ? PortraitSize + 36f : 0f);
+            _balloon.sizeDelta = new Vector2(w + leftPad + PadX, totalHeight);
+            var nrt = _name.rectTransform;
+            nrt.offsetMin = new Vector2(leftPad, -40f);
+            nrt.offsetMax = new Vector2(-PadX, -12f);
             var trt = _text.rectTransform;
-            trt.offsetMin = new Vector2(PadX, PadBottom);
+            trt.offsetMin = new Vector2(leftPad, PadBottom);
             trt.offsetMax = new Vector2(-PadX, -top);
             _tail.gameObject.SetActive(!narrator);
             _tailBorder.gameObject.SetActive(!narrator);
@@ -279,6 +301,30 @@ namespace PlanetDiscover.Presentation
                 var inner = Panel(_balloon, "InnerGlow", new Color(1f, 0.78f, 0.45f, 0.06f), 6f);
                 inner.raycastTarget = false;
                 _tail = Tail(_balloon, "Tail", new Color(0.055f, 0.05f, 0.065f, 0.95f), 32f, 25f);
+
+                var pfGo = new GameObject("SpeakerPortraitFrame", typeof(RectTransform));
+                pfGo.transform.SetParent(_balloon, false);
+                _portraitFrame = (RectTransform)pfGo.transform;
+                _portraitFrame.anchorMin = new Vector2(0f, 0.5f);
+                _portraitFrame.anchorMax = new Vector2(0f, 0.5f);
+                _portraitFrame.pivot = new Vector2(0f, 0.5f);
+                _portraitFrame.anchoredPosition = new Vector2(PadX - 4f, 4f);
+                _portraitFrame.sizeDelta = new Vector2(PortraitSize, PortraitSize);
+                var pfBg = pfGo.AddComponent<Image>();
+                pfBg.sprite = RoundedSprite;
+                pfBg.type = Image.Type.Sliced;
+                pfBg.color = new Color(0.80f, 0.62f, 0.33f, 0.9f);
+                pfBg.raycastTarget = false;
+                var prGo = new GameObject("SpeakerPortraitPhoto", typeof(RectTransform));
+                prGo.transform.SetParent(_portraitFrame, false);
+                var prRt = (RectTransform)prGo.transform;
+                prRt.anchorMin = Vector2.zero;
+                prRt.anchorMax = Vector2.one;
+                prRt.offsetMin = new Vector2(3f, 3f);
+                prRt.offsetMax = new Vector2(-3f, -3f);
+                _portraitRaw = prGo.AddComponent<RawImage>();
+                _portraitRaw.raycastTarget = false;
+                _portraitFrame.gameObject.SetActive(false);
 
                 _name = MakeText(_balloon, "Speaker", font, 19, FontStyle.Bold, TextAnchor.UpperLeft);
                 var nrt = _name.rectTransform;

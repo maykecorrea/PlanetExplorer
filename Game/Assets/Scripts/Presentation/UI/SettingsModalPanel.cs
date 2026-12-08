@@ -64,6 +64,7 @@ namespace PlanetDiscover.Presentation.UI
         private Slider _clVictoryBeatSlider;
         private Label _clVictoryBeatLbl;
         private readonly List<(Func<bool> Getter, Button Btn)> _hintToggleButtons = new List<(Func<bool>, Button)>();
+        private Button _screenShakeToggleBtn;
         private VisualElement _settingsBackdrop;
         private Label _accountBadgeLbl;
         private PasswordRecoveryOverlayController _passwordRecoveryOverlay;
@@ -485,6 +486,17 @@ namespace PlanetDiscover.Presentation.UI
                 v => GameSettingsManager.SetCursorManaAuraEnabled(v));
             cursorCard.Add(auraRow);
             rightCol.Add(cursorCard);
+
+            var cameraCard = PDDesignSystem.CreateSectionCard("Câmera & Combate");
+            var (shakeRow, shakeBtn) = CreateLiveToggleRow(
+                "Balanço da Tela ao Bater (Screen Shake)",
+                "Ativa ou desliga o tremor/balanço da câmera ao acertar golpes, magias e impactos.",
+                () => GameSettingsManager.ScreenShakeEnabled,
+                v => GameSettingsManager.SetScreenShakeEnabled(v));
+            shakeBtn.name = "settings_screen_shake_toggle";
+            _screenShakeToggleBtn = shakeBtn;
+            cameraCard.Add(shakeRow);
+            rightCol.Add(cameraCard);
 
             page.Add(cols);
             return page;
@@ -910,6 +922,7 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.backgroundColor = on ? new Color(0.10f, 0.42f, 0.34f, 0.92f) : PDDesignSystem.NeutralBg;
                 btn.style.color = on ? PDDesignSystem.Emerald : PDDesignSystem.TextMuted;
             }
+            ApplyToggleVisual(_screenShakeToggleBtn, GameSettingsManager.ScreenShakeEnabled);
             RefreshAccountBadge();
             if (_clMeleeRangeSlider != null) _clMeleeRangeSlider.SetValueWithoutNotify(cl.MeleeAttackRangeLogical);
             if (_clMeleeRangeLbl != null) _clMeleeRangeLbl.text = $"{cl.MeleeAttackRangeLogical:0.00} ({cl.MeleeAttackRangeLogical * 1.60f:0.0}m visuais)";
@@ -1276,6 +1289,75 @@ namespace PlanetDiscover.Presentation.UI
 
             if (Application.isPlaying)
                 MapTransitionLoadingController.TransitionToScene("PlanetDiscover");
+        }
+
+        private static (VisualElement Row, Button ToggleBtn) CreateLiveToggleRow(
+            string labelText,
+            string descText,
+            Func<bool> getter,
+            Action<bool> setter)
+        {
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.justifyContent = Justify.SpaceBetween;
+            row.style.marginBottom = 8;
+            row.style.paddingBottom = 7;
+            row.style.borderBottomWidth = 1;
+            row.style.borderBottomColor = new Color(0.36f, 0.50f, 0.70f, 0.16f);
+
+            var left = new VisualElement();
+            left.style.flexDirection = FlexDirection.Column;
+            left.style.flexGrow = 1;
+            left.style.flexShrink = 1;
+            left.style.minWidth = 0;
+            left.style.paddingRight = 12;
+
+            var lbl = new Label(labelText);
+            lbl.style.color = PDDesignSystem.TextPrimary;
+            lbl.style.fontSize = 12;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            left.Add(lbl);
+
+            if (!string.IsNullOrEmpty(descText))
+            {
+                var desc = new Label(descText);
+                desc.style.color = PDDesignSystem.TextMuted;
+                desc.style.fontSize = 10.5f;
+                desc.style.marginTop = 1;
+                desc.style.whiteSpace = WhiteSpace.Normal;
+                left.Add(desc);
+            }
+            row.Add(left);
+
+            Button btn = null;
+            btn = new Button(() =>
+            {
+                bool next = !(getter != null && getter());
+                setter?.Invoke(next);
+                ApplyToggleVisual(btn, next);
+            });
+            btn.style.width = 108;
+            btn.style.height = 28;
+            btn.style.flexShrink = 0;
+            btn.style.fontSize = 11;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            PDDesignSystem.SetUniformRadius(btn, 6);
+            ApplyToggleVisual(btn, getter != null && getter());
+            row.Add(btn);
+
+            return (row, btn);
+        }
+
+        private static void ApplyToggleVisual(Button btn, bool on)
+        {
+            if (btn == null) return;
+            btn.text = on ? "ATIVADO" : "DESATIVADO";
+            btn.style.backgroundImage = StyleKeyword.None;
+            btn.style.backgroundColor = on ? new Color(0.10f, 0.42f, 0.34f, 0.92f) : PDDesignSystem.NeutralBg;
+            btn.style.color = on ? PDDesignSystem.Emerald : PDDesignSystem.TextMuted;
+            PDDesignSystem.SetUniformBorder(btn, 1f, on ? PDDesignSystem.Emerald : PDDesignSystem.NeutralBorder);
         }
 
         private void RefreshAccountBadge()

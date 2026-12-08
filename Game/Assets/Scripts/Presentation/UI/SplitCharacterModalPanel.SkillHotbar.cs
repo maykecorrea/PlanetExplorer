@@ -46,11 +46,22 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (node == null || _unit == null) return;
             int rank = SkillTreeSystem.GetRank(_unit, node.SkillId);
-            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _);
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _, out int primaryCount);
             bool inPool = SkillHotbarBindings.IndexOfSkill(pool, node.SkillId) >= 0;
             switch (DecideRightClick(rank, inPool))
             {
                 case SkillTreeRightClickAction.OpenHotkeyPicker:
+                    SkillHotbarBindings.Sync(_unit, pool, primaryCount);
+                    // Se ainda não está na barra e existe espaço vazio, vai direto para o 1º slot livre!
+                    if (SkillHotbarBindings.FindSlot(_unit, node.SkillId) < 0)
+                    {
+                        int freeSlot = SkillHotbarBindings.FirstFreeSlot(_unit);
+                        if (freeSlot >= 0)
+                        {
+                            AssignSkillToHotbarSlot(node, freeSlot);
+                            return;
+                        }
+                    }
                     RefreshActiveTabContent();
                     ShowSkillHotbarPicker(node);
                     break;
@@ -63,14 +74,50 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        /// <summary>
+        /// Duplo clique em um nó da árvore:
+        /// - Se já aprendida, lançável e fora da barra: vai direto para o 1º slot livre (ou abre seletor se a barra estiver cheia).
+        /// - Caso contrário: tenta aprender/evoluir normalmente (ou abre seletor se já estiver no nível máximo).
+        /// </summary>
+        private void OnSkillNodeDoubleClicked(SkillTreeNodeDefinition node)
+        {
+            if (node == null || _unit == null) return;
+            int rank = SkillTreeSystem.GetRank(_unit, node.SkillId);
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _, out int primaryCount);
+            bool inPool = SkillHotbarBindings.IndexOfSkill(pool, node.SkillId) >= 0;
+            if (rank > 0 && inPool)
+            {
+                SkillHotbarBindings.Sync(_unit, pool, primaryCount);
+                if (SkillHotbarBindings.FindSlot(_unit, node.SkillId) < 0)
+                {
+                    int freeSlot = SkillHotbarBindings.FirstFreeSlot(_unit);
+                    if (freeSlot >= 0)
+                    {
+                        AssignSkillToHotbarSlot(node, freeSlot);
+                        return;
+                    }
+                    RefreshActiveTabContent();
+                    ShowSkillHotbarPicker(node);
+                    return;
+                }
+                if (rank >= node.MaxRank)
+                {
+                    RefreshActiveTabContent();
+                    ShowSkillHotbarPicker(node);
+                    return;
+                }
+            }
+            TryUpgradeSkillFromTree(node);
+        }
+
         /// <summary>Selo da hotkey (1–8) no canto do nó aprendido + dica no tooltip.</summary>
         private void AddSkillNodeHotkeyBadge(VisualElement nodeBox, SkillTreeNodeDefinition node)
         {
             if (nodeBox == null || node == null || _unit == null) return;
             if (SkillTreeSystem.GetRank(_unit, node.SkillId) <= 0) return;
-            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _);
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _, out int primaryCount);
             if (SkillHotbarBindings.IndexOfSkill(pool, node.SkillId) < 0) return;
-            SkillHotbarBindings.Sync(_unit, pool);
+            SkillHotbarBindings.Sync(_unit, pool, primaryCount);
             nodeBox.tooltip = (nodeBox.tooltip ?? "") + "\n" + HL("hotbar.assign.hint");
 
             int slot = SkillHotbarBindings.FindSlot(_unit, node.SkillId);
@@ -106,8 +153,8 @@ namespace PlanetDiscover.Presentation.UI
             if (node == null || _unit == null || _overlay == null) return;
             CloseSkillHotbarPicker();
 
-            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out string classId, out _);
-            SkillHotbarBindings.Sync(_unit, pool);
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out string classId, out _, out int primaryCount);
+            SkillHotbarBindings.Sync(_unit, pool, primaryCount);
             int currentSlot = SkillHotbarBindings.FindSlot(_unit, node.SkillId);
             string skillName = SkillTreeSystem.GetLocalizedSkillTitle(node, UiLang);
             Color accent = CosmicTheme.Gold;
@@ -302,8 +349,8 @@ namespace PlanetDiscover.Presentation.UI
         private void AssignSkillToHotbarSlot(SkillTreeNodeDefinition node, int slot)
         {
             if (node == null || _unit == null) return;
-            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _);
-            bool ok = SkillHotbarBindings.Assign(_unit, pool, slot, node.SkillId);
+            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _, out int primaryCount);
+            bool ok = SkillHotbarBindings.Assign(_unit, pool, slot, node.SkillId, primaryCount);
             CloseSkillHotbarPicker();
             if (ok)
                 _feedback?.ShowToast(HL("hotbar.assign.done", SkillTreeSystem.GetLocalizedSkillTitle(node, UiLang), slot + 1),

@@ -49,9 +49,14 @@ namespace PlanetDiscover.Presentation
             if (_ownsTimeScale) { _ownsTimeScale = false; Time.timeScale = _timeScaleBefore; }
         }
 
+        public static void CancelShake()
+        {
+            _shakeAmp = _shakeRemaining = _shakeDuration = 0f;
+        }
+
         public static void TriggerShake(float amplitude, float duration)
         {
-            if (!CanRun) return;
+            if (!CanRun || !GameSettingsManager.ScreenShakeEnabled) return;
             _shakeAmp = Mathf.Max(_shakeAmp, Mathf.Clamp(amplitude, 0.04f, 0.95f));
             _shakeDuration = Mathf.Max(0.05f, duration);
             _shakeRemaining = Mathf.Max(_shakeRemaining, _shakeDuration);
@@ -81,7 +86,7 @@ namespace PlanetDiscover.Presentation
 
         public static Vector3 CurrentShakeOffset(float time)
         {
-            if (_shakeRemaining <= 0f) return Vector3.zero;
+            if (_shakeRemaining <= 0f || !GameSettingsManager.ScreenShakeEnabled) return Vector3.zero;
             float decay = _shakeDuration > 0.001f ? _shakeRemaining / _shakeDuration : 0f;
             float mag = _shakeAmp * decay * decay;
             float seed = time * 58f;

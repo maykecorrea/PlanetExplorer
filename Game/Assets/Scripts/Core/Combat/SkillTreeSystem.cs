@@ -985,6 +985,8 @@ namespace PlanetDiscover.Core.Combat
 
             var node = GetNode(skillId);
             int currentRank = GetRank(unit, skillId);
+            bool hadExplicitRank = unit.SkillRanks != null &&
+                unit.SkillRanks.Exists(r => string.Equals(r.SkillId, skillId, StringComparison.OrdinalIgnoreCase) && r.Rank > 0);
             int nextRank = currentRank + 1;
 
             if (node.JpCostPerRank > 0)
@@ -1002,6 +1004,11 @@ namespace PlanetDiscover.Core.Combat
 
             if (node.Kind == SkillKind.Passive && string.IsNullOrEmpty(unit.EquippedPassiveId))
                 unit.EquippedPassiveId = skillId;
+
+            // 1ª vez fazendo upgrade em uma magia ativa nova (rank 0 → 1, ou 1º upgrade explícito na árvore):
+            // envia automaticamente para o 1º espaço vazio da barra de magias!
+            if ((currentRank <= 0 || !hadExplicitRank) && node.Kind == SkillKind.Active)
+                SkillHotbarBindings.BindNewlyLearnedSkill(unit, skillId);
 
             string title = LocalizationCatalog.IsPortuguese(language) ? node.TitlePt : node.TitleEn;
             reason = LocalizationCatalog.IsPortuguese(language)

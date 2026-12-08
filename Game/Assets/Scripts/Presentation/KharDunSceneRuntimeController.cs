@@ -432,6 +432,11 @@ namespace PlanetDiscover.Presentation
         /// Também é a referência de normalização do blend de locomoção, então o gait (andar/correr) não muda
         /// de faixa: só a velocidade real sobe e o playback do clip acompanha a passada (TryGetStrideMatchedPlayback).
         /// </summary>
+        /// <summary>Velocidade atual do herói no plano XZ no último tick de movimento.</summary>
+        public Vector3 LastHeroVelocity { get; private set; }
+        /// <summary>True enquanto o herói segue um destino de clique-para-mover no mapa.</summary>
+        public bool HasActiveClickMove => _clickPath != null && _clickPath.Count > 0;
+
         public float EffectiveHeroMoveSpeed => HeroMoveSpeed * (Session != null ? Session.HeroMovementSpeedMultiplier : 1f);
 
         [Header("Referências do Clímax (Cenário B / C)")]
@@ -1739,6 +1744,15 @@ namespace PlanetDiscover.Presentation
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
             {
                 SyncCenarioCOpenCaveDoorsAura();
+                var d = Session?.CenarioCBossDilemma;
+                bool beforeBoss = d == null || d.Phase == CenarioCBossSequencePhase.NotEntered;
+                if (beforeBoss && !prog.Phase1Completed)
+                {
+                    prog.ActiveMap = Chapter01MapId.Map3_KharDunCenarioC;
+                    prog.ActiveObjectiveText = prog.KoorDwarfShopTutorialCompleted
+                        ? Chapter01TrilogyProgressState.CenarioCBossObjectiveText
+                        : Chapter01TrilogyProgressState.CenarioCTalkToDwarfObjectiveText;
+                }
             }
 
             if (_objectiveText != null)
@@ -1965,16 +1979,10 @@ namespace PlanetDiscover.Presentation
 
             if (!MenuWorldRules.ShouldTickWorld(menuWorld))
             {
-                _worldCombat?.ForceExitTacticalPause();
                 if (_heroAnim != null)
                     HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, _currentHeroGroundY, Time.unscaledDeltaTime, false, HeroMoveSpeed);
                 return;
             }
-            // Menu aberto + Pausa Tática [Z] explícita: a pausa termina (o mundo volta a andar com o menu aberto).
-            if (menuWorld.AnyMenuOpen) _worldCombat?.ForceExitTacticalPause();
-
-            // Pausa Tática [Z] do combate do mapa (feat/boss-genese): tempo parado, só mira/fila; nada anda.
-            if (!menuWorld.AnyMenuOpen && !cutsceneOrSlowMo && _worldCombat != null && _worldCombat.TickTacticalPauseFrame()) return;
 
             // Não anula o hit-stop do HD2DCameraRig (ele mesmo devolve a escala ao terminar).
             if (Time.timeScale < 0.99f && !HD2DCameraRig.IsGlobalHitStopActive)
@@ -2210,6 +2218,8 @@ namespace PlanetDiscover.Presentation
                 _currentHeroGroundY = realGroundY;
                 _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroFootOffsetY, CameraFocusPoint.z);
             }
+
+            LastHeroVelocity = actualVelocity;
 
             // Atualiza animação padrão Mixamo do herói (Idle / Walk / Run / Sprint)
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, actualVelocity, _currentHeroGroundY, dt, isSprinting, EffectiveHeroMoveSpeed);
@@ -3871,7 +3881,33 @@ namespace PlanetDiscover.Presentation
         public void OpenDwarfShopPanel()
         {
             EnsureHudAndModals();
-            _dwarfShopPanel.Open(Session);
+            _dwarfShopPanel.OnShopTutorialCompleted -= HandleDwarfShopTutorialCompleted;
+            _dwarfShopPanel.OnShopTutorialCompleted += HandleDwarfShopTutorialCompleted;
+            _dwarfShopPanel.Open(Session, onClosed: () =>
+            {
+                if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso &&
+                    Session?.Chapter01Trilogy != null &&
+                    !Session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted)
+                {
+                    bool newlyCompleted = Session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial();
+                    HandleDwarfShopTutorialCompleted(newlyCompleted);
+                }
+            });
+        }
+
+        private void HandleDwarfShopTutorialCompleted(bool newlyCompleted)
+        {
+            if (Session?.Chapter01Trilogy == null) return;
+            Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map3_KharDunCenarioC;
+            if (!Session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted)
+                newlyCompleted = Session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial() || newlyCompleted;
+            SyncSceneVisualsWithProgress();
+            if (newlyCompleted)
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "✦ Tutorial do Shopping concluído! Nova missão: enfrente o Colosso Subterrâneo (BOSS) a Oeste!",
+                    "✦ Shop Tutorial completed! New mission: face the Subterranean Colossus (BOSS) to the West!"));
+            }
         }
 
         /// <summary>

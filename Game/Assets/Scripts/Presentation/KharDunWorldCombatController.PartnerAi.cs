@@ -19,7 +19,274 @@ namespace PlanetDiscover.Presentation
         private readonly List<WorldEnemy> _partnerCandidateEnemies = new List<WorldEnemy>();
         private float _partnerSkillCd;
         private float _partnerPotionCd;
+        private float _partnerDisengageHoldTimer;
+        private bool _partnerLatchedBossRetreat;
+        private bool _partnerEvadingHazard;
         private WorldEnemy _partnerTarget;
+
+        /// <summary>
+        /// True quando o parceiro precisa reagir com urgência: escapando de AoE/investida do Boss
+        /// ou acompanhando o recuo/corrida do herói que parou de atacar.
+        /// </summary>
+        public bool IsPartnerUrgentMoving => _partnerEvadingHazard || _partnerDisengageHoldTimer > 0f;
+
+        /// <summary>True quando o parceiro está em modo de evasão de AoE ou recuando junto com o herói.</summary>
+        private bool IsPartnerSuppressingAttacks =>
+            _partnerEvadingHazard || (_partnerDisengageHoldTimer > 0f && !IsHeroRooted);
+
+        /// <summary>
+        /// Atualiza o estado de recuo acompanhado e evasão de perigos do parceiro:
+        /// 1) Se o herói parou de atacar e começou a correr/esquivar para longe, a IA para de atacar e corre junto!
+        /// 2) Se há poder em área do Boss (Bolão de Luz, Raízes Sísmicas, Investida ou telegraph elemental)
+        ///    sobre o parceiro, cancela o golpe na hora e corre para fora da área.
+        /// </summary>
+        private void TickPartnerHazardAndDisengage(float dt, Vector3 partnerPos)
+        {
+            if (_partnerDisengageHoldTimer > 0f)
+                _partnerDisengageHoldTimer = Mathf.Max(0f, _partnerDisengageHoldTimer - dt);
+
+            bool heroHasLiveTarget = _target != null && IsAlive(_target);
+            if (heroHasLiveTarget)
+            {
+                _partnerDisengageHoldTimer = 0f;
+                _partnerLatchedBossRetreat = false;
+            }
+            else if (_scene != null && !IsHeroRooted)
+            {
+                Vector3 heroPos = HeroPos;
+                bool bossLive = IsAlive(_boss) && _bossEngaged;
+                if (!bossLive)
+                    _partnerLatchedBossRetreat = false;
+                else if (_partnerLatchedBossRetreat && FlatDist(heroPos, EnemyPos(_boss)) <= 6.0f)
+                    _partnerLatchedBossRetreat = false;
+
+                Vector3 heroVel = _scene.LastHeroVelocity;
+                float heroSpeed = new Vector2(heroVel.x, heroVel.z).magnitude;
+                bool heroManualMove = heroSpeed >= 1.15f
+                    || DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.04f
+                    || _dodge.IsMoving
+                    || _scene.HasActiveClickMove;
+
+                if (heroManualMove)
+                {
+                    if (heroSpeed < 1.15f && _scene.HeroTransform != null)
+                    {
+                        Vector3 fwd = _scene.HeroTransform.forward;
+                        fwd.y = 0f;
+                        if (fwd.sqrMagnitude > 0.001f)
+                        {
+                            heroVel = fwd.normalized * Mathf.Max(3.5f, _scene.EffectiveHeroMoveSpeed);
+                            heroSpeed = heroVel.magnitude;
+                        }
+                    }
+
+                    float distHeroPartner = FlatDist(heroPos, partnerPos);
+                    if (TryFindPrimaryEngagedThreatPos(heroPos, out Vector3 threatPos))
+                    {
+                        if (_dodge.IsMoving || PartnerAiRules.IsHeroDisengagingFromThreat(
+                                heroHasLiveTarget: false,
+                                heroSpeed: heroSpeed,
+                                heroVelX: heroVel.x,
+                                heroVelZ: heroVel.z,
+                                heroX: heroPos.x,
+                                heroZ: heroPos.z,
+                                threatX: threatPos.x,
+                                threatZ: threatPos.z,
+                                distHeroToPartner: distHeroPartner))
+                        {
+                            _partnerDisengageHoldTimer = PartnerAiRules.DisengageHoldSeconds;
+                            if (bossLive) _partnerLatchedBossRetreat = true;
+                        }
+                    }
+                    else if (distHeroPartner > 5.0f)
+                    {
+                        _partnerDisengageHoldTimer = PartnerAiRules.DisengageHoldSeconds;
+                    }
+                }
+
+                // Enquanto o herói recuou para longe do Boss (ex.: curando/esperando AoE acabar) sem atacar,
+                // o parceiro permanece recuado com o herói em vez de voltar sozinho para morrer na AoE.
+                if (_partnerLatchedBossRetreat && bossLive)
+                    _partnerDisengageHoldTimer = Mathf.Max(_partnerDisengageHoldTimer, 0.25f);
+            }
+            else if (IsHeroRooted)
+            {
+                _partnerLatchedBossRetreat = false;
+            }
+
+            _partnerEvadingHazard = TryComputePartnerHazardEscape(partnerPos, out _);
+            if (IsPartnerSuppressingAttacks)
+            {
+                var pa = _scene?.PartnerAnimator;
+                if (pa != null && pa.IsTimedActionActive)
+                    pa.CancelTimedAction(blendToIdle: false);
+            }
+        }
+
+        private bool TryFindPrimaryEngagedThreatPos(Vector3 heroPos, out Vector3 threatPos)
+        {
+            if (IsAlive(_boss) && _bossEngaged)
+            {
+                threatPos = EnemyPos(_boss);
+                return true;
+            }
+            float best = float.MaxValue;
+            threatPos = Vector3.zero;
+            bool found = false;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!IsAlive(e) || (e.State != EnemyState.Chase && e.State != EnemyState.Attack)) continue;
+                Vector3 ep = EnemyPos(e);
+                float d = FlatDist(heroPos, ep);
+                if (d < best) { best = d; threatPos = ep; found = true; }
+            }
+            return found;
+        }
+
+        private bool IsPointInsideActiveHazard(Vector3 pt, float marginMeters)
+        {
+            return TryComputeHazardEscapeAt(pt, HeroPos, marginMeters, out _);
+        }
+
+        private bool TryComputePartnerHazardEscape(Vector3 partnerPos, out Vector3 safeGoal)
+        {
+            return TryComputeHazardEscapeAt(partnerPos, HeroPos, PartnerAiRules.HazardMarginMeters, out safeGoal);
+        }
+
+        private bool TryComputeHazardEscapeAt(Vector3 unitPos, Vector3 preferPos, float marginMeters, out Vector3 escapePos)
+        {
+            escapePos = unitPos;
+            var brain = BossBrain;
+            if (brain != null && IsBossActive && _bossEngaged && !brain.IsDead)
+            {
+                // 1) Bolão de Luz Especial (2s delay -> explosão massiva 7.5m): prioridade máxima!
+                if (brain.ActiveLightOrb.IsActive && !brain.ActiveLightOrb.HasDetonated)
+                {
+                    if (PartnerAiRules.TryComputeCircleHazardEscape(
+                            unitPos.x, unitPos.z,
+                            brain.ActiveLightOrb.CenterX, brain.ActiveLightOrb.CenterZ,
+                            brain.ActiveLightOrb.RadiusMeters,
+                            preferPos.x, preferPos.z,
+                            marginMeters,
+                            out float ex, out float ez))
+                    {
+                        escapePos = ResolveWalkableEscapePoint(unitPos, new Vector3(ex, unitPos.y, ez), new Vector3(brain.ActiveLightOrb.CenterX, unitPos.y, brain.ActiveLightOrb.CenterZ), preferPos);
+                        return true;
+                    }
+                }
+
+                // 2) Raízes Sísmicas (Linha ou Cone esmeralda no chão): nunca ficar parado dentro das raízes!
+                var rs = brain.Genesis?.RootStrike;
+                if (rs != null && rs.IsTelegraphing)
+                {
+                    bool hit = rs.Shape == GenesisRootShape.Line
+                        ? PartnerAiRules.TryComputeLaneHazardEscape(
+                            unitPos.x, unitPos.z,
+                            rs.OriginX, rs.OriginZ, rs.DirX, rs.DirZ,
+                            CrabGenesisTuning.RootLineLength, CrabGenesisTuning.RootLineHalfWidth,
+                            preferPos.x, preferPos.z, marginMeters,
+                            out float ex, out float ez)
+                        : PartnerAiRules.TryComputeConeHazardEscape(
+                            unitPos.x, unitPos.z,
+                            rs.OriginX, rs.OriginZ, rs.DirX, rs.DirZ,
+                            CrabGenesisTuning.RootConeRadius, CrabGenesisTuning.RootConeHalfAngleDeg,
+                            preferPos.x, preferPos.z, marginMeters,
+                            out ex, out ez);
+                    if (hit)
+                    {
+                        escapePos = ResolveWalkableEscapePoint(unitPos, new Vector3(ex, unitPos.y, ez), new Vector3(rs.OriginX, unitPos.y, rs.OriginZ), preferPos);
+                        return true;
+                    }
+                }
+
+                // 3) Investida Furiosa (Charge): sai da faixa da investida (exceto se o herói está enraizado esperando corte)
+                if (brain.CurrentMove == CrabBossMoveKind.Charge && brain.MoveStateTimer > 0f && !IsHeroRooted)
+                {
+                    Vector3 bossPos = new Vector3(brain.PosX, unitPos.y, brain.PosZ);
+                    Vector3 chargeTarget = BossTargetsPartner(brain) ? unitPos : preferPos;
+                    Vector3 dir = chargeTarget - bossPos; dir.y = 0f;
+                    if (dir.sqrMagnitude < 0.01f && _boss?.T != null) { dir = _boss.T.forward; dir.y = 0f; }
+                    if (dir.sqrMagnitude > 0.01f)
+                    {
+                        dir.Normalize();
+                        if (PartnerAiRules.TryComputeLaneHazardEscape(
+                                unitPos.x, unitPos.z,
+                                bossPos.x, bossPos.z, dir.x, dir.z,
+                                14f, 3.0f,
+                                preferPos.x, preferPos.z, marginMeters * 0.75f,
+                                out float ex, out float ez))
+                        {
+                            escapePos = ResolveWalkableEscapePoint(unitPos, new Vector3(ex, unitPos.y, ez), bossPos, preferPos);
+                            return true;
+                        }
+                    }
+                }
+
+                // 4) Golpes pesados em área do Boss (Pinça Esmagadora Stun / Varredura das Espadas) enquanto o herói já recuou
+                if ((brain.CurrentMove == CrabBossMoveKind.Attack2_PincerStun || brain.CurrentMove == CrabBossMoveKind.Attack3_SwordCleave)
+                    && brain.MoveStateTimer > 0.12f
+                    && !IsHeroRooted)
+                {
+                    Vector3 bossPos = new Vector3(brain.PosX, unitPos.y, brain.PosZ);
+                    if (FlatDist(preferPos, bossPos) > 6.2f &&
+                        PartnerAiRules.TryComputeCircleHazardEscape(
+                            unitPos.x, unitPos.z,
+                            bossPos.x, bossPos.z, 5.2f,
+                            preferPos.x, preferPos.z, 1.2f,
+                            out float ex, out float ez))
+                    {
+                        escapePos = ResolveWalkableEscapePoint(unitPos, new Vector3(ex, unitPos.y, ez), bossPos, preferPos);
+                        return true;
+                    }
+                }
+            }
+
+            // 5) Telegraphs circulares elementais de qualquer monstro/mini-boss
+            var telegraphs = ElementalMonsterGroundEffectRunner.ActiveTelegraphs;
+            for (int i = 0; i < telegraphs.Count; i++)
+            {
+                var tg = telegraphs[i];
+                if (tg == null) continue;
+                if (PartnerAiRules.TryComputeCircleHazardEscape(
+                        unitPos.x, unitPos.z,
+                        tg.WorldCenter.x, tg.WorldCenter.z,
+                        tg.RadiusMeters,
+                        preferPos.x, preferPos.z,
+                        marginMeters * 0.75f,
+                        out float ex, out float ez))
+                {
+                    escapePos = ResolveWalkableEscapePoint(unitPos, new Vector3(ex, unitPos.y, ez), tg.WorldCenter, preferPos);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private Vector3 ResolveWalkableEscapePoint(Vector3 from, Vector3 primary, Vector3 hazardOrigin, Vector3 heroPos)
+        {
+            var nav = Nav;
+            if (nav == null) return primary;
+            if (nav.WorldToCell(primary.x, primary.z, out int gx, out int gy) && nav.IsWalkable(gx, gy))
+                return primary;
+
+            // Tenta espelhar o escape para o outro lado ou recuar em direção ao herói
+            Vector3 mirrored = from - (primary - from);
+            if (nav.WorldToCell(mirrored.x, mirrored.z, out gx, out gy) && nav.IsWalkable(gx, gy))
+                return mirrored;
+
+            Vector3 away = from - hazardOrigin; away.y = 0f;
+            if (away.sqrMagnitude > 0.01f)
+            {
+                away.Normalize();
+                Vector3 back = from + away * 5.0f;
+                if (nav.WorldToCell(back.x, back.z, out gx, out gy) && nav.IsWalkable(gx, gy))
+                    return back;
+            }
+
+            return heroPos;
+        }
 
         private PartnerAiSettings PartnerAi
         {
@@ -35,6 +302,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Alvo atual escolhido pela IA do parceiro (null = só acompanhando).</summary>
         private WorldEnemy SelectPartnerTarget(Vector3 partnerPos)
         {
+            if (IsPartnerSuppressingAttacks) return null;
             var s = PartnerAi ?? new PartnerAiSettings();
             if (s.Mode == PartnerAiMode.Follow) return null;
             _partnerCandidates.Clear();
@@ -69,17 +337,51 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Para o seguir do parceiro (PartyCompanionDirector): se a IA quer lutar, devolve onde ficar (perto do alvo).
-        /// Falso = acompanhar o herói.
+        /// Para o seguir do parceiro (PartyCompanionDirector): se a IA quer lutar (ou precisa escapar de uma AoE),
+        /// devolve onde ir. Falso = acompanhar o herói (incluindo quando o herói parou de atacar e saiu correndo!).
         /// </summary>
         public bool TryGetPartnerCombatGoal(Vector3 partnerPos, out Vector3 goal, out float stopDistance)
         {
             goal = partnerPos;
             stopDistance = 0f;
             var p = PartnerUnit;
-            if (_scene == null || p == null || p.IsDowned || p.CurrentHp <= 0) { _partnerTarget = null; return false; }
-            // Gênese: herói preso = corre para cortar as raízes; pinça regenerando = vai ao ponto fraco
-            if (TryGetGenesisPartnerGoal(partnerPos, out goal, out stopDistance)) { _partnerTarget = SelectPartnerTarget(partnerPos); return true; }
+            if (_scene == null || p == null || p.IsDowned || p.CurrentHp <= 0) { _partnerTarget = null; _partnerEvadingHazard = false; return false; }
+
+            // 1) PRIORIDADE MÁXIMA: nunca ficar parado embaixo de poder em área do Boss (Bolão de Luz, Raízes Sísmicas, Investida, etc.)
+            if (TryComputePartnerHazardEscape(partnerPos, out Vector3 escapeGoal))
+            {
+                _partnerEvadingHazard = true;
+                _partnerTarget = null;
+                goal = escapeGoal;
+                stopDistance = 0.35f;
+                return true;
+            }
+            _partnerEvadingHazard = false;
+
+            // 2) Herói preso nas raízes da Gênese: corre para cortar as raízes (se fora de perigo imediato de Bolão de Luz)
+            if (IsHeroRooted && TryGetGenesisPartnerGoal(partnerPos, out goal, out stopDistance))
+            {
+                _partnerTarget = SelectPartnerTarget(partnerPos);
+                return true;
+            }
+
+            // 3) Herói parou de atacar e está correndo para longe: parceiro para de atacar e corre junto!
+            if (_partnerDisengageHoldTimer > 0f)
+            {
+                _partnerTarget = null;
+                return false;
+            }
+
+            // 4) Pinça regenerando (ponto fraco da Gênese) — mas nunca entra em cima de uma AoE ativa
+            if (TryGetGenesisPartnerGoal(partnerPos, out goal, out stopDistance))
+            {
+                if (!IsPointInsideActiveHazard(goal, PartnerAiRules.HazardMarginMeters * 0.6f))
+                {
+                    _partnerTarget = SelectPartnerTarget(partnerPos);
+                    return true;
+                }
+            }
+
             _partnerTarget = SelectPartnerTarget(partnerPos);
             if (_partnerTarget == null) return false;
             // Flanqueia: fica ao lado do inimigo (≈75° do eixo herói→inimigo), nunca empilhado atrás do herói
@@ -93,6 +395,18 @@ namespace PlanetDiscover.Presentation
             float ring = (_partnerTarget.IsBoss ? PartnerAiRules.BossMeleeRangeMeters : PartnerAiRules.MeleeRangeMeters) - 1.0f;
             Vector3 flank = (Quaternion.AngleAxis(75f * sign, Vector3.up) * toHero).normalized;
             goal = new Vector3(ep.x + flank.x * ring, ep.y, ep.z + flank.z * ring);
+
+            // Se o ponto de flanqueio cair dentro de uma AoE telegrafada ativa, tenta o flanco oposto; se ambos forem perigosos, acompanha o herói!
+            if (IsPointInsideActiveHazard(goal, PartnerAiRules.HazardMarginMeters * 0.6f))
+            {
+                Vector3 altFlank = (Quaternion.AngleAxis(-75f * sign, Vector3.up) * toHero).normalized;
+                Vector3 altGoal = new Vector3(ep.x + altFlank.x * ring, ep.y, ep.z + altFlank.z * ring);
+                if (!IsPointInsideActiveHazard(altGoal, PartnerAiRules.HazardMarginMeters * 0.6f))
+                    goal = altGoal;
+                else
+                    return false;
+            }
+
             stopDistance = 0.5f;
             return true;
         }
@@ -123,6 +437,9 @@ namespace PlanetDiscover.Presentation
             _bufferedAttack = false;
             _basicCd = 0f;
             _partnerTarget = null;
+            _partnerDisengageHoldTimer = 0f;
+            _partnerLatchedBossRetreat = false;
+            _partnerEvadingHazard = false;
             _partnerAttackTimer = Mathf.Min(_partnerAttackTimer, 0.35f);
 
             if (Hero != null) _appliedCurveLevel = Hero.Level;

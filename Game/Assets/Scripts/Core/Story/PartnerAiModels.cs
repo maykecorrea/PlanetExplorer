@@ -181,6 +181,230 @@ namespace PlanetDiscover.Core.Story
         public const float BossMeleeRangeMeters = 5.0f;
         public const float SkillCooldownSeconds = 10f;
         public const float PotionCooldownSeconds = 18f;
+        /// <summary>Margem de segurança fora de qualquer área telegrafada do Boss/inimigo.</summary>
+        public const float HazardMarginMeters = 1.85f;
+        /// <summary>Velocidade de fuga do parceiro ao escapar de AoE do Boss ou recuar com o herói.</summary>
+        public const float EvadeRunSpeed = 9.4f;
+        /// <summary>Janela de recuo contínuo após o herói parar de atacar e correr para longe.</summary>
+        public const float DisengageHoldSeconds = 0.85f;
+
+        /// <summary>
+        /// Retorna true quando o herói parou de atacar (sem alvo vivo) e está correndo para longe da ameaça
+        /// ou se afastando do parceiro — sinal claro de que a IA deve parar de atacar e correr junto!
+        /// </summary>
+        public static bool IsHeroDisengagingFromThreat(
+            bool heroHasLiveTarget,
+            float heroSpeed,
+            float heroVelX,
+            float heroVelZ,
+            float heroX,
+            float heroZ,
+            float threatX,
+            float threatZ,
+            float distHeroToPartner)
+        {
+            if (heroHasLiveTarget) return false;
+            if (heroSpeed < 1.15f) return false;
+
+            float ax = heroX - threatX;
+            float az = heroZ - threatZ;
+            float distThreat = (float)Math.Sqrt(ax * ax + az * az);
+            if (distThreat > 6.2f) return true;
+            if (distHeroToPartner > 5.0f) return true;
+
+            if (distThreat > 0.05f)
+            {
+                float invT = 1f / distThreat;
+                float invV = 1f / heroSpeed;
+                float awayDot = (ax * invT) * (heroVelX * invV) + (az * invT) * (heroVelZ * invV);
+                if (awayDot > 0.12f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Verifica se (unitX, unitZ) está dentro de um perigo circular (ex.: Bolão de Luz / anel elemental)
+        /// e devolve um ponto seguro fora do raio + margem, puxando na direção do herói quando possível.
+        /// </summary>
+        public static bool TryComputeCircleHazardEscape(
+            float unitX,
+            float unitZ,
+            float centerX,
+            float centerZ,
+            float radiusMeters,
+            float preferX,
+            float preferZ,
+            float safetyMargin,
+            out float escapeX,
+            out float escapeZ)
+        {
+            escapeX = unitX;
+            escapeZ = unitZ;
+            float safeR = radiusMeters + safetyMargin;
+            float dx = unitX - centerX;
+            float dz = unitZ - centerZ;
+            float distSq = dx * dx + dz * dz;
+            if (distSq >= safeR * safeR) return false;
+
+            float dirX, dirZ;
+            if (distSq > 0.04f)
+            {
+                float inv = 1f / (float)Math.Sqrt(distSq);
+                dirX = dx * inv;
+                dirZ = dz * inv;
+                // Puxa suavemente na direção do herói se o herói também estiver fora/do mesmo lado
+                float hx = preferX - centerX;
+                float hz = preferZ - centerZ;
+                float hLen = (float)Math.Sqrt(hx * hx + hz * hz);
+                if (hLen > safeR * 0.85f)
+                {
+                    float hdx = hx / hLen, hdz = hz / hLen;
+                    if (dirX * hdx + dirZ * hdz > -0.25f)
+                    {
+                        dirX = dirX * 0.65f + hdx * 0.35f;
+                        dirZ = dirZ * 0.65f + hdz * 0.35f;
+                        float n = (float)Math.Sqrt(dirX * dirX + dirZ * dirZ);
+                        if (n > 1e-4f) { dirX /= n; dirZ /= n; }
+                    }
+                }
+            }
+            else
+            {
+                float hx = preferX - centerX;
+                float hz = preferZ - centerZ;
+                float hLen = (float)Math.Sqrt(hx * hx + hz * hz);
+                if (hLen > 0.05f) { dirX = hx / hLen; dirZ = hz / hLen; }
+                else { dirX = 1f; dirZ = 0f; }
+            }
+
+            float targetDist = safeR + 2.2f;
+            escapeX = centerX + dirX * targetDist;
+            escapeZ = centerZ + dirZ * targetDist;
+            return true;
+        }
+
+        /// <summary>
+        /// Verifica se (unitX, unitZ) está na faixa reta de um golpe (Raízes em Linha / Investida Charge do Boss)
+        /// e calcula a esquiva lateral perpendicular mais curta para sair da faixa.
+        /// </summary>
+        public static bool TryComputeLaneHazardEscape(
+            float unitX,
+            float unitZ,
+            float originX,
+            float originZ,
+            float dirX,
+            float dirZ,
+            float lengthMeters,
+            float halfWidthMeters,
+            float preferX,
+            float preferZ,
+            float safetyMargin,
+            out float escapeX,
+            out float escapeZ)
+        {
+            escapeX = unitX;
+            escapeZ = unitZ;
+            float dLen = (float)Math.Sqrt(dirX * dirX + dirZ * dirZ);
+            if (dLen < 1e-4f) return false;
+            dirX /= dLen; dirZ /= dLen;
+
+            float dx = unitX - originX;
+            float dz = unitZ - originZ;
+            float along = dx * dirX + dz * dirZ;
+            if (along < -1.0f || along > lengthMeters + safetyMargin) return false;
+
+            // Perpendicular à direita: (-dirZ, dirX)
+            float perpX = -dirZ;
+            float perpZ = dirX;
+            float side = dx * perpX + dz * perpZ;
+            float safeHalf = halfWidthMeters + safetyMargin;
+            if (Math.Abs(side) >= safeHalf) return false;
+
+            float preferSide = (preferX - originX) * perpX + (preferZ - originZ) * perpZ;
+            float sign = Math.Abs(side) > 0.35f ? (side >= 0f ? 1f : -1f) : (preferSide >= 0f ? 1f : -1f);
+            float outDist = safeHalf + 2.1f;
+            float clampedAlong = Math.Max(0f, Math.Min(lengthMeters, along));
+            escapeX = originX + dirX * clampedAlong + perpX * (sign * outDist);
+            escapeZ = originZ + dirZ * clampedAlong + perpZ * (sign * outDist);
+            return true;
+        }
+
+        /// <summary>
+        /// Verifica se (unitX, unitZ) está dentro de um cone telegrafado (ex.: Raízes Sísmicas em Cone)
+        /// e calcula o ponto de fuga lateral/radial mais curto para fora do cone.
+        /// </summary>
+        public static bool TryComputeConeHazardEscape(
+            float unitX,
+            float unitZ,
+            float originX,
+            float originZ,
+            float dirX,
+            float dirZ,
+            float radiusMeters,
+            float halfAngleDeg,
+            float preferX,
+            float preferZ,
+            float safetyMargin,
+            out float escapeX,
+            out float escapeZ)
+        {
+            escapeX = unitX;
+            escapeZ = unitZ;
+            float dLen = (float)Math.Sqrt(dirX * dirX + dirZ * dirZ);
+            if (dLen < 1e-4f) return false;
+            dirX /= dLen; dirZ /= dLen;
+
+            float dx = unitX - originX;
+            float dz = unitZ - originZ;
+            float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+            float safeRadius = radiusMeters + safetyMargin;
+            if (dist >= safeRadius) return false;
+
+            float along = dx * dirX + dz * dirZ;
+            if (along < -0.8f) return false;
+
+            float perpX = -dirZ;
+            float perpZ = dirX;
+            float side = dx * perpX + dz * perpZ;
+            float halfRad = (float)(halfAngleDeg * Math.PI / 180.0);
+            float marginRad = (float)Math.Atan2(safetyMargin, Math.Max(1.6f, dist));
+            float expandedHalfRad = Math.Min((float)(Math.PI * 0.48), halfRad + marginRad);
+
+            if (dist > 0.05f)
+            {
+                float cos = along / dist;
+                if (cos < (float)Math.Cos(expandedHalfRad)) return false;
+            }
+
+            float preferSide = (preferX - originX) * perpX + (preferZ - originZ) * perpZ;
+            float sign = Math.Abs(side) > 0.35f ? (side >= 0f ? 1f : -1f) : (preferSide >= 0f ? 1f : -1f);
+
+            // Se já está perto da borda externa do cone, correr pra fora radialmente pode ser mais curto
+            float radialNeed = safeRadius + 1.8f - dist;
+            float edgeAngle = (halfRad + marginRad + 0.24f) * sign;
+            float ca = (float)Math.Cos(edgeAngle);
+            float sa = (float)Math.Sin(edgeAngle);
+            // Gira (dirX, dirZ) por edgeAngle no plano XZ
+            float sideDirX = dirX * ca - dirZ * sa;
+            float sideDirZ = dirX * sa + dirZ * ca;
+            float keepDist = Math.Max(3.2f, dist);
+            float sideEscX = originX + sideDirX * keepDist;
+            float sideEscZ = originZ + sideDirZ * keepDist;
+            float sideNeed = (float)Math.Sqrt((sideEscX - unitX) * (sideEscX - unitX) + (sideEscZ - unitZ) * (sideEscZ - unitZ));
+
+            if (radialNeed < sideNeed && dist > 1.0f)
+            {
+                float rDist = safeRadius + 2.0f;
+                escapeX = originX + (dx / dist) * rDist;
+                escapeZ = originZ + (dz / dist) * rDist;
+            }
+            else
+            {
+                escapeX = sideEscX;
+                escapeZ = sideEscZ;
+            }
+            return true;
+        }
 
         public static bool IsEligible(PartnerAiMode mode, in PartnerTargetCandidate c)
         {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.VaelMora;
 using Unity.Cinemachine;
@@ -139,8 +140,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             switch (e.Kind)
             {
                 case VaelEventKind.Line:
-                    Hud.Subtitle(VaelLines.Speaker, VaelLines.Get(e.LineId, _host.Language == GameLanguage.EN ? "en" : "pt"));
+                {
+                    string lineText = VaelLines.Get(e.LineId, _host.Language);
+                    Hud.Subtitle(VaelLines.Speaker, lineText);
+                    if (Application.isPlaying && !string.IsNullOrEmpty(lineText))
+                        VoiceLineService.EnsureGlobal()?.PlayLine("vael", lineText, VaelLines.AudioIdFor(e.LineId));
                     break;
+                }
                 case VaelEventKind.SkillStart:
                     if (Model != null) Model.PlaySkill(e.Skill);
                     if (e.Skill == VaelSkill.EcoDoPassado) vfx.Spawn("vael_eco_charge", boss + Vector3.up * 9f * S, 7f, VaelBossHud.Gold, VaelBossFight.EcoWindup, VaelVfx.Facing.Billboard, 1.4f);
@@ -368,7 +374,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (brain != null) brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, TransitionSeconds);
         }
         public void Deactivate() { Active = false; _v.Priority = 0; }
-        public void Shake(float amount) => _shake = Mathf.Max(_shake, amount);
+        public void Shake(float amount)
+        {
+            if (!GameSettingsManager.ScreenShakeEnabled) return;
+            _shake = Mathf.Max(_shake, amount);
+        }
         public void AutoChest(float seconds) => _autoChestT = Mathf.Max(_autoChestT, seconds);
         public void ToggleLock() => ManualLock = ManualLock == VaelLockTarget.Feet ? VaelLockTarget.Chest : VaelLockTarget.Feet;
 
@@ -397,7 +407,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             float pull = Mathf.Lerp(1f, PullBack, e);
             _follow.FollowOffset = new Vector3(1.2f * e, 7.5f * pull + (Lock == VaelLockTarget.Chest ? 2f : 0f), -11.5f * pull);
             _v.Lens.FieldOfView = Mathf.Lerp(FovFrom, FovTo, e);
-            if (_shake > 0f) { _shake = Mathf.MoveTowards(_shake, 0f, dt * 2.5f); _pivot.position += Random.insideUnitSphere * _shake * 0.35f; }
+            if (_shake > 0f)
+            {
+                if (!GameSettingsManager.ScreenShakeEnabled) _shake = 0f;
+                else { _shake = Mathf.MoveTowards(_shake, 0f, dt * 2.5f); _pivot.position += Random.insideUnitSphere * _shake * 0.35f; }
+            }
         }
         private float _scrollCd;
     }

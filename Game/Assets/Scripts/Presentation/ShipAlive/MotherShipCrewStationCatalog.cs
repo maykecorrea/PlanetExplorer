@@ -44,7 +44,6 @@ namespace PlanetDiscover.Presentation.ShipAlive
             { "party_selene",     "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1" },
             { "party_noxian",     "Sword_and_Shield_Pack_sword and shield idle (3)" },
             { "party_darian",     "Longbow_Locomotion_Pack_standing idle 01" },
-            { "koor_miner",       "IdleSOLDADOPARADO" },
             { "koor_scavenger",   "parado" },
         };
 
@@ -88,10 +87,6 @@ namespace PlanetDiscover.Presentation.ShipAlive
                     2.15f, 2.20f, 0.22f, 1.37f, "Reator de cristais",
                     "Cibermonge: medita no ritmo do pulso do reator.",
                     "Respire no tempo do reator. Inspira com a luz subindo, solta quando ela desce."),
-                S("koor_miner", null, "Minerador de Koor", "Models/KharDun/npc_koor_dwarf_merchant", D2,
-                    -1.60f, 6.40f, -4.58f, 6.15f, "Forja do Anão",
-                    "Família anã de Koor: ajuda o ferreiro na forja.",
-                    "O mestre diz que essa bigorna canta melhor no espaço. Eu acho que é saudade de casa.", true),
 
                 // ---------- Deck 1 — Ponte de Comando / Mapa holográfico ----------
                 S("party_darian", "corsario_estelar", "Darian Locke", "Models/Characters/Legendaries/Legendary_09_DarianLocke", D1,
@@ -131,21 +126,37 @@ namespace PlanetDiscover.Presentation.ShipAlive
             };
         }
 
+        public const string ShopDwarfModelResourcePath = "Models/KharDun/npc_koor_dwarf_merchant";
+
         /// <summary>
         /// Quem aparece: só membros recrutados (party/legendários/Valerius) e nunca o personagem controlado; a família
-        /// anã só quando o Anão está na nave. Pura e testável.
+        /// anã só quando o Anão está na nave. Nunca duplica o Anão do balcão/shopping nem nenhum modelo de personagem.
         /// </summary>
         public static List<CrewStation> SelectVisible(IEnumerable<CrewStation> all, Func<CrewStation, bool> isRecruited,
             string controlledProfileId, string controlledModelPath, bool dwarfPresent)
         {
             var list = new List<CrewStation>();
+            var usedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var usedMembers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var s in all)
             {
                 if (s == null) continue;
-                if (s.IsDwarfFamily) { if (dwarfPresent) list.Add(s); continue; }
-                if (isRecruited == null || !isRecruited(s)) continue;
-                if (!string.IsNullOrEmpty(controlledProfileId) && string.Equals(controlledProfileId, s.ProfileId, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!string.IsNullOrEmpty(controlledModelPath) && string.Equals(controlledModelPath, s.ModelResourcePath, StringComparison.OrdinalIgnoreCase)) continue;
+                // Nunca duplicar o Anão do Shopping (ele já fica atrás do balcão da oficina)
+                if (!string.IsNullOrEmpty(s.ModelResourcePath) &&
+                    string.Equals(s.ModelResourcePath, ShopDwarfModelResourcePath, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (s.IsDwarfFamily)
+                {
+                    if (!dwarfPresent) continue;
+                }
+                else
+                {
+                    if (isRecruited == null || !isRecruited(s)) continue;
+                    if (!string.IsNullOrEmpty(controlledProfileId) && string.Equals(controlledProfileId, s.ProfileId, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.IsNullOrEmpty(controlledModelPath) && string.Equals(controlledModelPath, s.ModelResourcePath, StringComparison.OrdinalIgnoreCase)) continue;
+                }
+                if (!string.IsNullOrEmpty(s.MemberId) && !usedMembers.Add(s.MemberId)) continue;
+                if (!string.IsNullOrEmpty(s.ModelResourcePath) && !usedModels.Add(s.ModelResourcePath)) continue;
                 list.Add(s);
             }
             return list;

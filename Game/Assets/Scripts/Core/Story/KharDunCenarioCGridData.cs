@@ -194,18 +194,17 @@ namespace PlanetDiscover.Core.Story
             CarveRect(17, 13, 22, 20, KharDunCenarioCTileKind.MiniBossArena, 1);
             CarveRect(18, 15, 21, 18, KharDunCenarioCTileKind.MiniBossArena, 2);
 
-            // 8. Grande Câmara do BOSS ampliada (~2,7× a área antiga).
-            //    Antiga: x 4..10, y 9..36 (~201 tiles). Nova: x 1..15, y 3..40, menos a fenda de magma.
-            CarveRect(1, 3, 15, 40, KharDunCenarioCTileKind.BossArena, 1);
-            CarveRect(4, 16, 12, 26, KharDunCenarioCTileKind.BossArena, 2); // plataforma central
-            CarveRect(3, 8, 8, 13, KharDunCenarioCTileKind.BossArena, 0);  // degraus tático norte
-            CarveRect(3, 30, 8, 35, KharDunCenarioCTileKind.BossArena, 0); // degraus tático sul
+            // 8. Grande Câmara do BOSS ampliada ao máximo do setor oeste (x 1..15, y 1..42).
+            CarveRect(1, 1, 15, 42, KharDunCenarioCTileKind.BossArena, 1);
+            CarveRect(4, 15, 13, 27, KharDunCenarioCTileKind.BossArena, 2); // plataforma central ampliada
+            CarveRect(3, 5, 9, 12, KharDunCenarioCTileKind.BossArena, 0);   // degraus tático norte
+            CarveRect(3, 30, 9, 38, KharDunCenarioCTileKind.BossArena, 0);  // degraus tático sul
 
             // Portão de 1 tile (x=16, y=16..19) entre vestíbulo e câmara — aqui fecha a barreira.
             CarveRect(GateMinX, GateMinY, GateMaxX, GateMaxY, KharDunCenarioCTileKind.MiniBossArena, 1);
 
-            // 9. Fenda de Magma na borda oeste (pit, não-andável)
-            CarveRect(1, 28, 2, 38, KharDunCenarioCTileKind.MagmaRift, -3, walkable: false);
+            // 9. Fenda de Magma na borda oeste extrema (pit estreito x=1, liberando mais área útil de combate)
+            CarveRect(1, 32, 1, 38, KharDunCenarioCTileKind.MagmaRift, -3, walkable: false);
 
             // 10. Galeria Lateral Desabando (leste/sudeste da arena, rumo ao abrigo de Korr — fora da luta)
             CarvePath(16, 35, 26, 35, 1, KharDunCenarioCTileKind.CollapsingGallery, 1);

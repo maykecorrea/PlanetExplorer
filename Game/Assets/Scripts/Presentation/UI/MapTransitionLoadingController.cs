@@ -459,25 +459,13 @@ namespace PlanetDiscover.Presentation.UI
                 _loreLabel.text = LocalizationCatalog.TranslateText(meta.LoreOrTip, GameSettingsManager.CurrentLanguage);
                 _barFill.style.backgroundColor = meta.AccentColor;
 
-                // Carrega a arte 16:9 exclusiva deste mapa (ou fallback temático)
-                Texture2D bg = Resources.Load<Texture2D>(meta.BackgroundResourcePath)
-                    ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_starmap_trade");
-                if (bg != null)
-                {
-                    _artBackground.style.backgroundImage = new StyleBackground(bg);
-                    _artBackground.style.opacity = 1f;
-                }
-                else
-                {
-                    _artBackground.style.backgroundImage = StyleKeyword.None;
-                    _artBackground.style.backgroundColor = new Color(meta.AccentColor.r * 0.12f, meta.AccentColor.g * 0.14f, meta.AccentColor.b * 0.22f, 1f);
-                }
+                // Somente vídeos nas transições (sem imagens estáticas)
+                _artBackground.style.backgroundImage = StyleKeyword.None;
+                _artBackground.style.backgroundColor = new Color(0.015f, 0.020f, 0.038f, 1f);
+                _artBackground.style.opacity = 1f;
             }
 
-            if (_artBackground != null && LoadingVideoRules.IsDreamMap(targetMapId))
-                _artBackground.style.backgroundImage = StyleKeyword.None;
-            StartBackdrop(meta, null, _artBackground != null && _artBackground.style.backgroundImage.keyword != StyleKeyword.None
-                                     && !LoadingVideoRules.IsDreamMap(targetMapId));
+            StartBackdrop(meta, null, hasStaticArt: false);
 
             UpdateProgress(0.05f, $"Entrando em {meta.Title}...");
             yield return null;
@@ -941,26 +929,15 @@ namespace PlanetDiscover.Presentation.UI
                     if (_globalTopBorder != null)
                         _globalTopBorder.color = new Color(meta.AccentColor.r, meta.AccentColor.g, meta.AccentColor.b, 0.85f);
 
-                    Texture2D bg = LoadingVideoRules.IsDreamMap(targetMapId) ? null
-                        : (Resources.Load<Texture2D>(meta.BackgroundResourcePath)
-                           ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_starmap_trade"));
-                    StartBackdrop(meta, targetSceneName, bg != null);
+                    // Somente vídeos nas transições (sem imagens estáticas)
+                    StartBackdrop(meta, targetSceneName, hasStaticArt: false);
                     if (_globalArtImage != null)
                     {
-                        if (bg != null)
-                        {
-                            _globalArtImage.texture = bg;
-                            _globalArtImage.enabled = true;
-                            if (_globalArtFitter != null && bg.height > 0)
-                                _globalArtFitter.aspectRatio = (float)bg.width / bg.height;
-                        }
-                        else
-                        {
-                            _globalArtImage.enabled = false;
-                            if (_globalFallbackBg != null)
-                                _globalFallbackBg.color = new Color(meta.AccentColor.r * 0.12f, meta.AccentColor.g * 0.14f, meta.AccentColor.b * 0.22f, 1f);
-                        }
+                        _globalArtImage.texture = null;
+                        _globalArtImage.enabled = false;
                     }
+                    if (_globalFallbackBg != null)
+                        _globalFallbackBg.color = new Color(0.015f, 0.020f, 0.038f, 1f);
                 }
 
                 // Pinta 2 frames na GPU ANTES de iniciar o carregamento para o jogador ver a tela imediatamente (zero sensação de travamento!)

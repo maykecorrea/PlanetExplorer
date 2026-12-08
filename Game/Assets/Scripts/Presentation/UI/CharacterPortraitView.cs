@@ -95,6 +95,38 @@ namespace PlanetDiscover.Presentation.UI
             return cut != null ? cut : LoadPlayerTexture(id, isFemale);
         }
 
+        /// <summary>
+        /// Resolve o retrato 2D (foto de perfil) de qualquer falante em conversas/diálogos.
+        /// Tenta primeiro portraitKey, depois speakerName (completo e trechos separados por '·', '—', ':'),
+        /// e por fim o retrato ativo do herói quando indicado.
+        /// </summary>
+        public static Texture2D LoadForDialogueSpeaker(string portraitKey, string speakerName, bool fallbackToHero = true)
+        {
+            if (!string.IsNullOrWhiteSpace(portraitKey))
+            {
+                var tex = LoadPreferred(portraitKey);
+                if (tex != null) return tex;
+            }
+
+            if (!string.IsNullOrWhiteSpace(speakerName))
+            {
+                var tex = LoadPreferred(speakerName);
+                if (tex != null) return tex;
+
+                // Tenta partes de títulos compostos (ex.: "TRIPULAÇÃO · VALERIUS", "Anão de Koor — Ferreiro")
+                string[] parts = speakerName.Split(new[] { '·', '—', '-', ':', '|' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string part = parts[i].Trim();
+                    if (string.IsNullOrEmpty(part)) continue;
+                    tex = LoadPreferred(part);
+                    if (tex != null) return tex;
+                }
+            }
+
+            return fallbackToHero ? LoadPreferred("hero") : null;
+        }
+
         private static bool IsCutout(Texture tex)
         {
             return tex != null && !string.IsNullOrEmpty(tex.name)

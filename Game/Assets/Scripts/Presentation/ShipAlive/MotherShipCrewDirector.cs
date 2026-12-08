@@ -46,10 +46,53 @@ namespace PlanetDiscover.Presentation.ShipAlive
         public static bool IsRecruited(GameSession session, CrewStation s)
         {
             if (session == null || s == null || s.IsDwarfFamily) return false;
-            if (session.Party != null && session.Party.Contains(s.MemberId)) return true;
-            if (!string.IsNullOrEmpty(s.ProfileId) && session.MainStory != null && session.MainStory.RecruitedLegendaryIds != null
-                && session.MainStory.RecruitedLegendaryIds.Contains(s.ProfileId)) return true;
-            if (s.MemberId == "party_valerius" && session.Chapter01Trilogy != null && session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr)) return true;
+
+            // 1. Recrutamento real na História Principal (MainStory.RecruitedLegendaryIds)
+            var recruitedLegendaries = session.MainStory != null ? session.MainStory.RecruitedLegendaryIds : null;
+            if (recruitedLegendaries != null && !string.IsNullOrEmpty(s.ProfileId))
+            {
+                for (int i = 0; i < recruitedLegendaries.Count; i++)
+                {
+                    string rid = recruitedLegendaries[i];
+                    if (string.IsNullOrEmpty(rid)) continue;
+                    if (string.Equals(rid, s.ProfileId, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    // Os gêmeos Selene/Noxian são recrutados juntos sob o id "gemeos_anomalia"
+                    if (string.Equals(rid, "gemeos_anomalia", StringComparison.OrdinalIgnoreCase)
+                        && (string.Equals(s.ProfileId, "gemea_celeste", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(s.ProfileId, "gemeo_abissal", StringComparison.OrdinalIgnoreCase)))
+                        return true;
+                }
+            }
+
+            // 2. Valerius Korr recrutado no Capítulo I (Khar-Dûn)
+            if (string.Equals(s.MemberId, "party_valerius", StringComparison.OrdinalIgnoreCase)
+                && session.Chapter01Trilogy != null
+                && (session.Chapter01Trilogy.ValeriusKorrRecruited
+                    || session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr)))
+            {
+                return true;
+            }
+
+            // 3. Unidade realmente presente no grupo da campanha (PlayerSquad / ReserveSquad — nunca o mock de arena session.Party!)
+            if (IsInCampaignSquad(session.PlayerSquad, s) || IsInCampaignSquad(session.ReserveSquad, s))
+                return true;
+
+            return false;
+        }
+
+        private static bool IsInCampaignSquad(List<PlanetDiscover.Core.Combat.CombatUnitState> squad, CrewStation s)
+        {
+            if (squad == null || s == null) return false;
+            for (int i = 0; i < squad.Count; i++)
+            {
+                var u = squad[i];
+                if (u == null) continue;
+                if (!string.IsNullOrEmpty(s.MemberId) && string.Equals(u.UnitId, s.MemberId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (!string.IsNullOrEmpty(s.ProfileId) && string.Equals(u.ArcanaClassId, s.ProfileId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
             return false;
         }
 

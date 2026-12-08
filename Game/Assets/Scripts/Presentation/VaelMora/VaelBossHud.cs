@@ -1,4 +1,5 @@
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -18,6 +19,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private Canvas _canvas; private RectTransform _root;
         private Image _hp, _ghost, _special, _vignette, _hourglass, _subBg, _faceL, _faceC, _faceR, _warn;
+        private RawImage _subPortrait;
         private Text _title, _sub;
         private float _subT, _warnT;
         private Color _hourglassTint;
@@ -115,9 +117,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hourglassTint = hgArt != null ? Color.white : Ice;
             _hourglass = Img("Hourglass", transform, hgArt ?? MakeSprite(64, (u, v) => (Mathf.Abs(u) < Mathf.Abs(v) * 0.8f + 0.08f && Mathf.Abs(v) < 0.9f && Mathf.Abs(u + v * 0.3f) > 0.04f) ? 1f : 0f), Clear(_hourglassTint), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(326, 28), new Vector2(370, 82));
             _hourglass.preserveAspect = true;
-            // legendas (terço inferior, acima da barra do jogador)
-            _subBg = Img("SubtitleBg", transform, _white, new Color(0, 0, 0, 0f), new Vector2(0.25f, 0.2f), new Vector2(0.75f, 0.2f), new Vector2(0, -22), new Vector2(0, 22));
-            _sub = Txt("Subtitle", _subBg.transform, body, 26, new Color(1f, 0.95f, 0.85f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(12, 0), new Vector2(-12, 0));
+            // legendas (terço inferior, acima da barra do jogador) + foto de perfil 2D do Vael
+            _subBg = Img("SubtitleBg", transform, _white, new Color(0, 0, 0, 0f), new Vector2(0.22f, 0.2f), new Vector2(0.78f, 0.2f), new Vector2(0, -34), new Vector2(0, 34));
+            var spGo = new GameObject("SubtitlePortrait", typeof(RectTransform));
+            spGo.transform.SetParent(_subBg.transform, false);
+            var spRt = (RectTransform)spGo.transform;
+            spRt.anchorMin = new Vector2(0f, 0.5f); spRt.anchorMax = new Vector2(0f, 0.5f); spRt.pivot = new Vector2(0f, 0.5f);
+            spRt.anchoredPosition = new Vector2(8f, 0f); spRt.sizeDelta = new Vector2(56f, 56f);
+            _subPortrait = spGo.AddComponent<RawImage>();
+            _subPortrait.raycastTarget = false;
+            _subPortrait.color = new Color(1f, 1f, 1f, 0f);
+            _sub = Txt("Subtitle", _subBg.transform, body, 26, new Color(1f, 0.95f, 0.85f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(72, 0), new Vector2(-12, 0));
             SetVisible(false);
         }
 
@@ -163,7 +173,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             float va = dilation ? Mathf.Clamp01(dilationRemaining / 0.4f) * 0.55f : Mathf.MoveTowards(_vignette.color.a, 0f, dt * 2f);
             _vignette.color = new Color(0.45f, 0.35f, 1f, va);
             _hourglass.color = Glow(_hourglassTint, dilation ? 1f : 0f);
-            if (_subT > 0f) { _subT -= dt; float a = Mathf.Clamp01(_subT / 0.3f) * Mathf.Clamp01((VaelLines.SubtitleSeconds - _subT) / 0.15f + 0.01f); _sub.color = new Color(1f, 0.95f, 0.85f, a); _subBg.color = new Color(0, 0, 0, 0.35f * a); }
+            if (_subT > 0f)
+            {
+                _subT -= dt;
+                float a = Mathf.Clamp01(_subT / 0.3f) * Mathf.Clamp01((VaelLines.SubtitleSeconds - _subT) / 0.15f + 0.01f);
+                _sub.color = new Color(1f, 0.95f, 0.85f, a);
+                _subBg.color = new Color(0, 0, 0, 0.35f * a);
+                if (_subPortrait != null && _subPortrait.texture != null)
+                    _subPortrait.color = new Color(1f, 1f, 1f, a);
+            }
             if (_warnT > 0f) { _warnT -= dt; var c = _warn.color; c.a = Mathf.Clamp01(_warnT / 0.25f) * (0.7f + 0.3f * Mathf.Sin(Time.time * 18f)); _warn.color = c; }
         }
 
@@ -174,6 +192,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (string.IsNullOrEmpty(text)) return;
             LastSubtitle = text; _sub.text = speaker + ":  " + text; _subT = VaelLines.SubtitleSeconds;
+            if (_subPortrait != null)
+            {
+                Texture2D tex = CharacterPortraitView.LoadForDialogueSpeaker("vael", speaker, fallbackToHero: false);
+                CharacterPortraitView.ApplyUnstretched(_subPortrait, tex);
+                _subPortrait.enabled = tex != null;
+            }
         }
 
         /// <summary>Meia-lua violeta na borda da tela, na direção do feixe que nasce fora da câmera (1,2 s antes).</summary>

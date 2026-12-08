@@ -33,9 +33,11 @@ namespace PlanetDiscover.Presentation.UI
         private sealed class TrackedEntry
         {
             public string OriginalPt;
-            public string LastAppliedEn;
+            public string LastAppliedText;
+            public GameLanguage LastAppliedLanguage = GameLanguage.BR;
             public string OriginalTooltipPt;
-            public string LastAppliedTooltipEn;
+            public string LastAppliedTooltipText;
+            public GameLanguage LastAppliedTooltipLanguage = GameLanguage.BR;
         }
 
         private const float CacheRefreshIntervalSeconds = 0.35f;
@@ -131,7 +133,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             GameLanguage lang = GameSettingsManager.CurrentLanguage;
             LocalizationCatalog.ActiveLanguage = lang;
-            if (LocalizationCatalog.IsPortuguese(lang)) return;
+            if (lang == GameLanguage.BR) return;
 
             if (_cacheDirty || Time.unscaledTime >= _nextCacheRefreshAt)
                 RefreshComponentCache();
@@ -150,9 +152,9 @@ namespace PlanetDiscover.Presentation.UI
                 _forceImmediateSweep = true;
             }
 
-            bool isPt = LocalizationCatalog.IsPortuguese(lang);
-            // Em português, só precisa varrer 1x ao trocar de EN -> PT para restaurar originais
-            if (isPt)
+            bool isBr = lang == GameLanguage.BR;
+            // Em PT-BR nativo, só precisa varrer 1x ao trocar de outro idioma -> BR para restaurar originais
+            if (isBr)
             {
                 if (!_forceImmediateSweep) return;
                 _forceImmediateSweep = false;
@@ -161,7 +163,7 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            // Em inglês, roda TODO FRAME (com cache de componentes) para eliminar 100% do flicker BR <-> EN!
+            // Nos demais 6 idiomas (EN, PT, FR, AL, CH, AR), roda TODO FRAME (com cache O(1)) sem flicker!
             if (_forceImmediateSweep || _cacheDirty || Time.unscaledTime >= _nextCacheRefreshAt)
             {
                 _forceImmediateSweep = false;
@@ -289,19 +291,25 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(current)) return;
 
             var entry = Tracked.GetOrCreateValue(element);
-            if (LocalizationCatalog.IsPortuguese(language))
+            if (language == GameLanguage.BR)
             {
-                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedText, StringComparison.Ordinal))
                     element.text = entry.OriginalPt;
+                entry.LastAppliedText = null;
+                entry.LastAppliedLanguage = GameLanguage.BR;
                 return;
             }
 
-            if (ReferenceEquals(current, entry.LastAppliedEn) || string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+            bool matchesLast = ReferenceEquals(current, entry.LastAppliedText)
+                || string.Equals(current, entry.LastAppliedText, StringComparison.Ordinal);
+            if (matchesLast && entry.LastAppliedLanguage == language)
                 return;
 
-            entry.OriginalPt = current;
-            string translated = EnglishTextCatalog.Translate(current);
-            entry.LastAppliedEn = translated;
+            string sourcePt = (entry.OriginalPt != null && matchesLast) ? entry.OriginalPt : current;
+            entry.OriginalPt = sourcePt;
+            string translated = LocalizationCatalog.TranslateText(sourcePt, language);
+            entry.LastAppliedText = translated;
+            entry.LastAppliedLanguage = language;
             if (!string.Equals(current, translated, StringComparison.Ordinal))
                 element.text = translated;
         }
@@ -312,19 +320,24 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(current)) return;
 
             var entry = Tracked.GetOrCreateValue(element);
-            if (LocalizationCatalog.IsPortuguese(language))
+            if (language == GameLanguage.BR)
             {
-                if (entry.OriginalTooltipPt != null && string.Equals(current, entry.LastAppliedTooltipEn, StringComparison.Ordinal))
+                if (entry.OriginalTooltipPt != null && string.Equals(current, entry.LastAppliedTooltipText, StringComparison.Ordinal))
                     element.tooltip = entry.OriginalTooltipPt;
+                entry.LastAppliedTooltipText = null;
+                entry.LastAppliedTooltipLanguage = GameLanguage.BR;
                 return;
             }
 
-            if (string.Equals(current, entry.LastAppliedTooltipEn, StringComparison.Ordinal))
+            bool matchesLast = string.Equals(current, entry.LastAppliedTooltipText, StringComparison.Ordinal);
+            if (matchesLast && entry.LastAppliedTooltipLanguage == language)
                 return;
 
-            entry.OriginalTooltipPt = current;
-            string translated = EnglishTextCatalog.Translate(current);
-            entry.LastAppliedTooltipEn = translated;
+            string sourcePt = (entry.OriginalTooltipPt != null && matchesLast) ? entry.OriginalTooltipPt : current;
+            entry.OriginalTooltipPt = sourcePt;
+            string translated = LocalizationCatalog.TranslateText(sourcePt, language);
+            entry.LastAppliedTooltipText = translated;
+            entry.LastAppliedTooltipLanguage = language;
             if (!string.Equals(current, translated, StringComparison.Ordinal))
                 element.tooltip = translated;
         }
@@ -338,19 +351,25 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(current)) return;
 
             var entry = Tracked.GetOrCreateValue(uiText);
-            if (LocalizationCatalog.IsPortuguese(language))
+            if (language == GameLanguage.BR)
             {
-                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedText, StringComparison.Ordinal))
                     uiText.text = entry.OriginalPt;
+                entry.LastAppliedText = null;
+                entry.LastAppliedLanguage = GameLanguage.BR;
                 return;
             }
 
-            if (ReferenceEquals(current, entry.LastAppliedEn) || string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+            bool matchesLast = ReferenceEquals(current, entry.LastAppliedText)
+                || string.Equals(current, entry.LastAppliedText, StringComparison.Ordinal);
+            if (matchesLast && entry.LastAppliedLanguage == language)
                 return;
 
-            entry.OriginalPt = current;
-            string translated = EnglishTextCatalog.Translate(current);
-            entry.LastAppliedEn = translated;
+            string sourcePt = (entry.OriginalPt != null && matchesLast) ? entry.OriginalPt : current;
+            entry.OriginalPt = sourcePt;
+            string translated = LocalizationCatalog.TranslateText(sourcePt, language);
+            entry.LastAppliedText = translated;
+            entry.LastAppliedLanguage = language;
             if (!string.Equals(current, translated, StringComparison.Ordinal))
                 uiText.text = translated;
         }
@@ -366,19 +385,25 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(current)) return;
 
             var entry = Tracked.GetOrCreateValue(tmpText);
-            if (LocalizationCatalog.IsPortuguese(language))
+            if (language == GameLanguage.BR)
             {
-                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedText, StringComparison.Ordinal))
                     _tmpTextProperty.SetValue(tmpText, entry.OriginalPt);
+                entry.LastAppliedText = null;
+                entry.LastAppliedLanguage = GameLanguage.BR;
                 return;
             }
 
-            if (ReferenceEquals(current, entry.LastAppliedEn) || string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+            bool matchesLast = ReferenceEquals(current, entry.LastAppliedText)
+                || string.Equals(current, entry.LastAppliedText, StringComparison.Ordinal);
+            if (matchesLast && entry.LastAppliedLanguage == language)
                 return;
 
-            entry.OriginalPt = current;
-            string translated = EnglishTextCatalog.Translate(current);
-            entry.LastAppliedEn = translated;
+            string sourcePt = (entry.OriginalPt != null && matchesLast) ? entry.OriginalPt : current;
+            entry.OriginalPt = sourcePt;
+            string translated = LocalizationCatalog.TranslateText(sourcePt, language);
+            entry.LastAppliedText = translated;
+            entry.LastAppliedLanguage = language;
             if (!string.Equals(current, translated, StringComparison.Ordinal))
                 _tmpTextProperty.SetValue(tmpText, translated);
         }

@@ -368,6 +368,20 @@ namespace PlanetDiscover.Presentation.UI
             if (tex != null)
             {
                 el.style.backgroundImage = new StyleBackground(tex);
+                el.AddToClassList("pd-has-art-bg");
+                if (el is Button)
+                {
+                    el.RemoveFromClassList("pd-btn-gold");
+                    el.RemoveFromClassList("pd-btn-ghost");
+                    el.RemoveFromClassList("pd-btn-primary");
+                    el.RemoveFromClassList("pd-btn-secondary");
+                    el.RemoveFromClassList("pd-btn-sapphire");
+                    el.RemoveFromClassList("pd-btn-neutral");
+                    el.RemoveFromClassList("pd-btn-danger");
+                    el.style.backgroundColor = Color.clear;
+                    PDDesignSystem.SetUniformBorder(el, 0f, Color.clear);
+                    PDDesignSystem.SetUniformRadius(el, 0f);
+                }
             }
         }
 

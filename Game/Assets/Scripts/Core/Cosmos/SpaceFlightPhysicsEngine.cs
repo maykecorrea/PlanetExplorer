@@ -347,37 +347,87 @@ namespace PlanetDiscover.Core.Cosmos
                 Velocity = CosmicVec3.Zero
             });
 
-            // 2. Os 11 Planetas em órbitas Keplerianas reais (3ª Lei de Kepler: omega = sqrt(mu / a^3))
-            // Raio orbital escalado para proporcionar 5-15 segundos de voo agradável entre vizinhos (ou 2s em Dobra)
+            // 2. Planetas da Campanha + Novos Planetas Espalhados por Todo o Cosmos (26 mundos 3D)
             int count = galaxy?.Planets != null ? galaxy.Planets.Count : 0;
             for (int i = 0; i < count; i++)
             {
                 var p = galaxy.Planets[i];
                 if (p == null) continue;
 
-                float semiMajor = 58f + i * 28f; // 58m .. 338m
+                float semiMajor = 58f + i * 26f;
                 float ecc = 0.02f + (i % 4) * 0.025f;
-                float incDeg = ((i % 2 == 0) ? 1f : -1f) * (2.5f + (i % 5) * 2.2f);
+                float incDeg = ((i % 2 == 0) ? 1f : -1f) * (2.5f + (i % 5) * 2.4f);
                 float initialAngle = (i * 1.18f) + 0.35f;
 
-                // Velocidade angular suavizada pela 3ª Lei de Kepler (planetas internos giram mais rápido!)
                 float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (semiMajor * semiMajor * semiMajor)) * 0.14f);
 
                 float surfaceR = p.Rarity == PlanetRarity.Legendary ? 9.5f
                                : p.Rarity == PlanetRarity.Rare ? 8.2f
                                : 7.0f;
-                float muPlanet = surfaceR * surfaceR * 22f; // gera poço gravitacional palpável e divertido perto do planeta
+                float muPlanet = surfaceR * surfaceR * 22f;
 
                 var body = new CelestialBodyPhysicsState
                 {
                     BodyId = p.PlanetId,
                     Name = p.Name,
                     IsStar = false,
-                    VisualPlanetIndex = (i % 11) + 1,
+                    VisualPlanetIndex = i + 1,
                     SurfaceRadius = surfaceR,
                     AtmosphereRadius = surfaceR + 3.2f,
-                    DockingOrbitRadius = surfaceR + 15.5f,
-                    GravityWellRadius = surfaceR + 48f,
+                    DockingOrbitRadius = surfaceR + 18.0f,
+                    GravityWellRadius = surfaceR + 52f,
+                    GravitationalParameter = muPlanet,
+                    SemiMajorAxis = semiMajor,
+                    Eccentricity = ecc,
+                    InclinationDeg = incDeg,
+                    OrbitalAngleRad = initialAngle,
+                    AngularSpeedRadPerSec = keplerOmega
+                };
+                EvaluateKeplerPositionAndVelocity(body);
+                Bodies.Add(body);
+            }
+
+            // 2b. Planetas Extras do Cosmos (modelos 12..25 + Júpiter espalhados em 3D pelo sistema inteiro)
+            var extraPlanets = new (string Id, string Name, int VisualIdx, float Radius)[]
+            {
+                ("cosmos_planet_12", "Vespera Prime",      12, 7.6f),
+                ("cosmos_planet_13", "Kaelor Abissal",     13, 8.4f),
+                ("cosmos_planet_14", "Orbe de Obsidiana",  14, 7.2f),
+                ("cosmos_planet_15", "Zefíria IV",         15, 8.0f),
+                ("cosmos_planet_16", "Cinturão de Ágata",  16, 7.5f),
+                ("cosmos_planet_17", "Nébula Draconis",    17, 9.2f),
+                ("cosmos_planet_18", "Tálassa Gelada",     18, 8.6f),
+                ("cosmos_planet_19", "Forja de Éter",      19, 7.8f),
+                ("cosmos_planet_20", "Santuário de Jade",  20, 8.3f),
+                ("cosmos_planet_21", "Escarpa Carmesim",   21, 7.4f),
+                ("cosmos_planet_22", "Aurelia Nova",       22, 8.8f),
+                ("cosmos_planet_23", "Bastião de Quartzo", 23, 7.9f),
+                ("cosmos_planet_24", "Horizonte Cinza",    24, 9.0f),
+                ("cosmos_planet_25", "Trono das Estrelas", 25, 9.6f),
+                ("cosmos_planet_jupiter", "Júpiter Titã",  26, 13.5f)
+            };
+            var cosmosRng = new Random(seed ^ 0x3C7E9);
+            for (int j = 0; j < extraPlanets.Length; j++)
+            {
+                var ep = extraPlanets[j];
+                // Espalha em todas as direções do cosmos (órbitas intermediárias e exteriores, +Y e -Y 3D)
+                float semiMajor = 95f + j * 42f + (float)(cosmosRng.NextDouble() * 18.0);
+                float ecc = 0.03f + (j % 4) * 0.02f;
+                float incDeg = ((j % 2 == 0) ? 1f : -1f) * (5f + (j % 6) * 3.0f);
+                float initialAngle = (float)(cosmosRng.NextDouble() * Math.PI * 2.0);
+                float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (semiMajor * semiMajor * semiMajor)) * 0.11f);
+                float muPlanet = ep.Radius * ep.Radius * 22f;
+
+                var body = new CelestialBodyPhysicsState
+                {
+                    BodyId = ep.Id,
+                    Name = ep.Name,
+                    IsStar = false,
+                    VisualPlanetIndex = ep.VisualIdx,
+                    SurfaceRadius = ep.Radius,
+                    AtmosphereRadius = ep.Radius + 3.5f,
+                    DockingOrbitRadius = ep.Radius + 19.0f,
+                    GravityWellRadius = ep.Radius + 56f,
                     GravitationalParameter = muPlanet,
                     SemiMajorAxis = semiMajor,
                     Eccentricity = ecc,

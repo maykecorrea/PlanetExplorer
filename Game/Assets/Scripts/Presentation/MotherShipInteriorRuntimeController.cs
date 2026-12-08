@@ -165,6 +165,7 @@ namespace PlanetDiscover.Presentation
         private GameObject _starMapOverlay;
         private Transform _starMapListRoot;
         private GameObject _dialogueOverlay;
+        private RawImage _dialoguePortrait;
         private Text _dialogueTitleText;
         private Text _dialogueBodyText;
         private GameObject _elevatorOverlay;
@@ -1909,6 +1910,12 @@ namespace PlanetDiscover.Presentation
             if (_dialogueOverlay == null) return;
             if (_dialogueTitleText != null) _dialogueTitleText.text = title;
             if (_dialogueBodyText != null) _dialogueBodyText.text = body;
+            if (_dialoguePortrait != null)
+            {
+                Texture2D tex = CharacterPortraitView.LoadForDialogueSpeaker(null, title, fallbackToHero: true);
+                _dialoguePortrait.enabled = tex != null;
+                if (tex != null) CharacterPortraitView.ApplyUnstretched(_dialoguePortrait, tex);
+            }
             _dialogueOverlay.SetActive(true);
             if (Application.isPlaying)
             {
@@ -2454,8 +2461,18 @@ namespace PlanetDiscover.Presentation
             _dialogueOverlay = BuildModalFrame(cGo.transform, "CrewDialogueOverlay", "COMUNICAÇÃO INTERNA DA NAVE-MÃE",
                 font, new Vector2(880f, 440f), CloseDialogueCard, out Transform dlgPanel);
             _dialogueTitleText = dlgPanel.Find("Title")?.GetComponent<Text>();
+            var dlgPortraitGo = new GameObject("SpeakerPortrait", typeof(RectTransform));
+            dlgPortraitGo.transform.SetParent(dlgPanel, false);
+            var dlgPortraitRt = (RectTransform)dlgPortraitGo.transform;
+            dlgPortraitRt.anchorMin = new Vector2(0.5f, 0.5f);
+            dlgPortraitRt.anchorMax = new Vector2(0.5f, 0.5f);
+            dlgPortraitRt.anchoredPosition = new Vector2(-335f, -15f);
+            dlgPortraitRt.sizeDelta = new Vector2(144f, 144f);
+            _dialoguePortrait = dlgPortraitGo.AddComponent<RawImage>();
+            _dialoguePortrait.raycastTarget = false;
+            _dialoguePortrait.enabled = false;
             _dialogueBodyText = CreateText(dlgPanel, "BodyText", "", font, 16, new Color(0.92f, 0.95f, 1.0f),
-                new Vector2(0f, -15f), new Vector2(800f, 300f));
+                new Vector2(85f, -15f), new Vector2(630f, 300f));
             _dialogueBodyText.alignment = TextAnchor.UpperLeft;
             _dialogueOverlay.SetActive(false);
 

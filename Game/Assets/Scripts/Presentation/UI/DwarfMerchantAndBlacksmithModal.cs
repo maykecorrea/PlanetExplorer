@@ -27,8 +27,7 @@ namespace PlanetDiscover.Presentation.UI
     {
         EnhanceWeapon = 0,
         DismantleGear = 1,
-        GemWorkshop = 2,
-        ShipRepair = 3
+        GemWorkshop = 2
     }
 
     /// <summary>
@@ -62,17 +61,31 @@ namespace PlanetDiscover.Presentation.UI
         private int _dwarfTalkIndex;
         private string _activeDwarfSpeech;
         private bool _showEnchantGlowGuidePopup;
+        private DismantleResultPopupData _dismantleResultPopup;
         private const string SeenEnchantGuidePrefKey = "PD_SeenBlacksmithEnchantGlowGuide_v1";
+
+        private sealed class DismantleResultPopupData
+        {
+            public string ItemId;
+            public string ItemName;
+            public int Tier;
+            public int SovereignFee;
+            public int MetalsYield;
+            public int MineralsYield;
+            public int NewMetalsTotal;
+            public int NewMineralsTotal;
+            public int NewSovereignsTotal;
+        }
         public const string EnchantGlowGuideTextureResourcePath = "Textures/UI/panels/guide_blacksmith_enchant_glow";
         public const string OfficialDwarfPortraitResourcePath = "Textures/UI/panels/npc_dwarf_blacksmith_portrait";
 
         private static readonly string[] DwarfLiveTalkLines =
         {
-            "\"Chega mais! Aqui na Sala de Máquinas não tem juros nem limite de poção. Quer negociar peças, temperar tua arma, lapidar gemas ou consertar o casco da Nave?\"",
+            "\"Chega mais! Aqui na Sala de Máquinas não tem juros nem limite de poção. Quer negociar peças, temperar tua arma ou lapidar gemas?\"",
             "\"Segredo de mestre: armas +2 já acendem o primeiro brilho da lâmina, e nos marcos +2, +4, +6, +8, +10 e +11 você abre os 6 slots de Runa!\"",
             "\"Achou duas Gemas iguais na mochila? Traz aqui na minha bigorna que eu fundo 2 em 1 para subir o Tier — Rubi, Safira, Esmeralda, Diamante, Ametista ou Opala!\"",
             "\"Equipamento sobrando pesando na bolsa? Desmonta comigo para extrair Metais e Minerais puros — e se vender por engano, eu seguro na aba Buy Back enquanto a Nave não decolar!\"",
-            "\"Se o combate orbital arranhar o casco da Nave-Mãe depois de um Salto de Emergência, traz os Metais aqui na aba Reparar Nave que eu soldo cada chapa nova em folha!\""
+            "\"Meu ofício é arma, armadura, gema e comércio — controle, criação e reparo de naves da frota ficam lá no Hangar do Planeta Base!\""
         };
 
         public DwarfModalView CurrentView => _view;
@@ -81,6 +94,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
         public bool IsVisibleOrClosing => _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.DwarfMerchantAndBlacksmith);
         public bool IsEnchantGlowGuideOpen => _showEnchantGlowGuidePopup;
+        public bool IsDismantleResultPopupOpen => _dismantleResultPopup != null;
         public event Action<GameSession> OnWeaponEnhanced;
         public event Action<bool> OnForgeActionPerformed;
         public event Action OnTradeCompleted;
@@ -128,6 +142,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Close()
         {
             _showEnchantGlowGuidePopup = false;
+            _dismantleResultPopup = null;
             ClearTradeCarts();
             _ui.CloseAll();
         }
@@ -139,6 +154,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (DesktopInputRouter.WasCloseModalPressed())
             {
+                if (_dismantleResultPopup != null)
+                {
+                    _dismantleResultPopup = null;
+                    RebuildView();
+                    return;
+                }
                 if (_showEnchantGlowGuidePopup)
                 {
                     CloseEnchantGlowGuide(markAsSeen: true);
@@ -152,6 +173,16 @@ namespace PlanetDiscover.Presentation.UI
                     return;
                 }
                 Close();
+                return;
+            }
+
+            if (_dismantleResultPopup != null)
+            {
+                if (DesktopInputRouter.WasInteractOrConfirmPressed())
+                {
+                    _dismantleResultPopup = null;
+                    RebuildView();
+                }
                 return;
             }
 
@@ -191,12 +222,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (DesktopInputRouter.WasTabPrevPressed())
                 {
-                    _forgeTab = (BlacksmithSubTab)(((int)_forgeTab + 3) % 4);
+                    _forgeTab = (BlacksmithSubTab)(((int)_forgeTab + 2) % 3);
                     RebuildView();
                 }
                 else if (DesktopInputRouter.WasTabNextPressed())
                 {
-                    _forgeTab = (BlacksmithSubTab)(((int)_forgeTab + 1) % 4);
+                    _forgeTab = (BlacksmithSubTab)(((int)_forgeTab + 1) % 3);
                     RebuildView();
                 }
             }
@@ -216,6 +247,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _contentRoot = new VisualElement();
             _contentRoot.AddToClassList("pd-panel");
+            _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
             _contentRoot.style.width = 1360;
             _contentRoot.style.height = 780;
             _contentRoot.style.maxWidth = Length.Percent(97);
@@ -238,7 +270,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_view == DwarfModalView.MerchantShop)
             {
                 // Modal da Loja Universal (3 colunas) 100% responsivo em qualquer resolução (720p -> 4K) sem cortes
+                _overlay.style.backgroundColor = StyleKeyword.Null;
                 _contentRoot.RemoveFromClassList("pd-panel");
+                _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
                 _contentRoot.style.width = Length.Percent(96);
                 _contentRoot.style.height = Length.Percent(92);
                 _contentRoot.style.maxWidth = 1580;
@@ -255,29 +289,31 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_view == DwarfModalView.BlacksmithForge)
             {
-                // Novo Modal AAA do Ferreiro (3 colunas responsivo): moldura obsidiana-aço com borda dourada limpa;
-                // o asset oficial `bg_blacksmith_forge_modal` agora brilha no centro como o ALTAR DE ENERGIA!
+                // Modal AAA do Ferreiro quase full-screen, 100% sólido/opaco (sem transparência) e protegido contra re-skin no clique
+                _overlay.style.backgroundColor = new Color(0.014f, 0.020f, 0.036f, 1.0f);
                 _contentRoot.RemoveFromClassList("pd-panel");
-                _contentRoot.style.width = Length.Percent(96);
-                _contentRoot.style.height = Length.Percent(92);
-                _contentRoot.style.maxWidth = 1480;
-                _contentRoot.style.maxHeight = 860;
+                _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
+                _contentRoot.style.width = Length.Percent(98.5f);
+                _contentRoot.style.height = Length.Percent(96.5f);
+                _contentRoot.style.maxWidth = StyleKeyword.None;
+                _contentRoot.style.maxHeight = StyleKeyword.None;
                 _contentRoot.style.backgroundImage = StyleKeyword.None;
-                _contentRoot.style.backgroundColor = new Color(0.032f, 0.044f, 0.068f, 0.98f);
+                _contentRoot.style.backgroundColor = new Color(0.032f, 0.044f, 0.068f, 1.0f);
                 _contentRoot.style.borderTopWidth = 2.2f; _contentRoot.style.borderBottomWidth = 2.2f;
                 _contentRoot.style.borderLeftWidth = 2.2f; _contentRoot.style.borderRightWidth = 2.2f;
-                var goldEdge = new Color(0.76f, 0.64f, 0.36f, 0.96f);
+                var goldEdge = new Color(0.80f, 0.67f, 0.36f, 1.0f);
                 _contentRoot.style.borderTopColor = goldEdge; _contentRoot.style.borderBottomColor = goldEdge;
                 _contentRoot.style.borderLeftColor = goldEdge; _contentRoot.style.borderRightColor = goldEdge;
                 _contentRoot.style.borderTopLeftRadius = 8; _contentRoot.style.borderTopRightRadius = 8;
                 _contentRoot.style.borderBottomLeftRadius = 8; _contentRoot.style.borderBottomRightRadius = 8;
-                _contentRoot.style.paddingLeft = 16; _contentRoot.style.paddingRight = 16;
-                _contentRoot.style.paddingTop = 12; _contentRoot.style.paddingBottom = 14;
+                _contentRoot.style.paddingLeft = 18; _contentRoot.style.paddingRight = 18;
+                _contentRoot.style.paddingTop = 14; _contentRoot.style.paddingBottom = 14;
                 _contentRoot.style.overflow = Overflow.Hidden;
                 BuildBlacksmithForgeView(_contentRoot);
                 return;
             }
 
+            _overlay.style.backgroundColor = StyleKeyword.Null;
             if (!_contentRoot.ClassListContains("pd-panel"))
                 _contentRoot.AddToClassList("pd-panel");
 
@@ -513,7 +549,7 @@ namespace PlanetDiscover.Presentation.UI
             titleMain.style.marginRight = 10;
             titleWrap.Add(titleMain);
 
-            var titleSub = new Label("— FORJA (+0→+11) · GEMAS · DESMONTAR · REPARO");
+            var titleSub = new Label("— FORJA (+0→+11) · GEMAS · DESMONTAR");
             titleSub.style.fontSize = 12;
             titleSub.style.color = new Color(0.72f, 0.78f, 0.86f);
             titleWrap.Add(titleSub);
@@ -576,19 +612,16 @@ namespace PlanetDiscover.Presentation.UI
             tabsBar.Add(BuildMiniTab("FORJA (+0→+11)", _forgeTab == BlacksmithSubTab.EnhanceWeapon, "Textures/UI/panels/icon_anvil_hammer_forge", () => { _forgeTab = BlacksmithSubTab.EnhanceWeapon; RebuildView(); }));
             tabsBar.Add(BuildMiniTab("GEMAS & RUNAS", _forgeTab == BlacksmithSubTab.GemWorkshop, "Textures/UI/panels/icon_rune_socket_slot", () => { _forgeTab = BlacksmithSubTab.GemWorkshop; RebuildView(); }));
             tabsBar.Add(BuildMiniTab("DESMONTAR", _forgeTab == BlacksmithSubTab.DismantleGear, "Textures/UI/panels/icon_tab_dismantle", () => { _forgeTab = BlacksmithSubTab.DismantleGear; RebuildView(); }));
-            int dmgPct = _session?.Hangar != null ? _session.Hangar.FlagshipStructuralDamagePercent : 0;
-            string repairLabel = dmgPct > 0 ? $"REPARAR NAVE (-{dmgPct}%)" : "REPARAR NAVE (100%)";
-            tabsBar.Add(BuildMiniTab(repairLabel, _forgeTab == BlacksmithSubTab.ShipRepair, "Textures/UI/panels/icon_anvil_hammer_forge", () => { _forgeTab = BlacksmithSubTab.ShipRepair; RebuildView(); }));
             navAndResRow.Add(tabsBar);
 
             var resBar = new VisualElement();
             resBar.style.flexDirection = FlexDirection.Row;
             resBar.style.alignItems = Align.Center;
             resBar.style.flexShrink = 0;
-            resBar.style.backgroundColor = new Color(0.05f, 0.07f, 0.11f, 0.94f);
+            resBar.style.backgroundColor = new Color(0.052f, 0.072f, 0.115f, 1.0f);
             resBar.style.paddingLeft = 10; resBar.style.paddingRight = 6;
             resBar.style.paddingTop = 4; resBar.style.paddingBottom = 4;
-            SetForgeBorder(resBar, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.65f), 5f);
+            SetForgeBorder(resBar, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.85f), 5f);
             resBar.Add(BuildResourceBadge("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"Soberanos: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_metal", $"Metais: {(_session?.ResourceMine?.Metals ?? 0):N0}", new Color(0.76f, 0.88f, 0.98f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_mineral", $"Minerais: {(_session?.ResourceMine?.Minerals ?? 0):N0}", new Color(0.42f, 0.94f, 1.0f)));
@@ -604,9 +637,6 @@ namespace PlanetDiscover.Presentation.UI
                 case BlacksmithSubTab.GemWorkshop:
                     BuildGemWorkshopSubView(root);
                     break;
-                case BlacksmithSubTab.ShipRepair:
-                    BuildShipRepairSubView(root);
-                    break;
                 default:
                     BuildEnhanceWeaponSubView(root);
                     break;
@@ -614,6 +644,218 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_showEnchantGlowGuidePopup)
                 root.Add(BuildEnchantGlowGuideModalOverlay());
+
+            if (_dismantleResultPopup != null)
+                root.Add(BuildDismantleResultModalOverlay(_dismantleResultPopup));
+        }
+
+        /// <summary>Modal centralizado AAA exibindo o resultado da desmontagem (item, taxa e Metais/Minerais recebidos).</summary>
+        private VisualElement BuildDismantleResultModalOverlay(DismantleResultPopupData data)
+        {
+            bool pt = GameSettingsManager.CurrentLanguage == PlanetDiscover.Core.GameLanguage.BR
+                   || GameSettingsManager.CurrentLanguage == PlanetDiscover.Core.GameLanguage.PT;
+
+            var backdrop = new VisualElement { name = "dismantle_result_modal_backdrop" };
+            backdrop.style.position = Position.Absolute;
+            backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
+            backdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.86f);
+            backdrop.style.alignItems = Align.Center;
+            backdrop.style.justifyContent = Justify.Center;
+            backdrop.RegisterCallback<MouseDownEvent>(evt =>
+            {
+                if (evt.target == backdrop)
+                {
+                    _dismantleResultPopup = null;
+                    RebuildView();
+                    evt.StopPropagation();
+                }
+            });
+
+            var card = new VisualElement { name = "dismantle_result_modal_card" };
+            card.style.width = 540;
+            card.style.maxWidth = Length.Percent(92);
+            card.style.paddingLeft = 24; card.style.paddingRight = 24;
+            card.style.paddingTop = 20; card.style.paddingBottom = 20;
+            card.style.backgroundColor = new Color(0.045f, 0.068f, 0.118f, 0.99f);
+            card.style.borderTopWidth = 2; card.style.borderBottomWidth = 2;
+            card.style.borderLeftWidth = 2; card.style.borderRightWidth = 2;
+            card.style.borderTopColor = new Color(0.98f, 0.82f, 0.34f);
+            card.style.borderBottomColor = new Color(0.98f, 0.82f, 0.34f);
+            card.style.borderLeftColor = new Color(0.38f, 0.88f, 1.0f);
+            card.style.borderRightColor = new Color(0.38f, 0.88f, 1.0f);
+            card.style.borderTopLeftRadius = 12; card.style.borderTopRightRadius = 12;
+            card.style.borderBottomLeftRadius = 12; card.style.borderBottomRightRadius = 12;
+            card.style.flexDirection = FlexDirection.Column;
+
+            var title = new Label(pt ? "⚒ DESMONTAGEM CONCLUÍDA" : "⚒ DISMANTLE COMPLETE");
+            title.style.fontSize = 18;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.color = new Color(1.0f, 0.88f, 0.42f);
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            title.style.marginBottom = 14;
+            card.Add(title);
+
+            // Caixa do item desmontado + taxa paga
+            var itemBox = new VisualElement();
+            itemBox.style.flexDirection = FlexDirection.Row;
+            itemBox.style.alignItems = Align.Center;
+            itemBox.style.backgroundColor = new Color(0.068f, 0.098f, 0.165f, 0.96f);
+            SetForgeBorder(itemBox, 1.2f, new Color(0.40f, 0.56f, 0.74f, 0.75f), 8f);
+            itemBox.style.paddingLeft = 14; itemBox.style.paddingRight = 14;
+            itemBox.style.paddingTop = 10; itemBox.style.paddingBottom = 10;
+            itemBox.style.marginBottom = 16;
+
+            var itemThumb = new VisualElement();
+            itemThumb.style.width = 52; itemThumb.style.height = 52;
+            itemThumb.style.marginRight = 14;
+            itemThumb.style.backgroundColor = new Color(0.03f, 0.045f, 0.085f, 1f);
+            SetForgeBorder(itemThumb, 1.2f, new Color(0.95f, 0.52f, 0.36f, 0.85f), 7f);
+            var itemTex = SplitCharacterModalPanel.ResolveItemIconTexture(data.ItemId);
+            if (itemTex != null)
+            {
+                var itemImg = new Image { image = itemTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                itemImg.style.width = Length.Percent(100); itemImg.style.height = Length.Percent(100);
+                itemThumb.Add(itemImg);
+            }
+            itemBox.Add(itemThumb);
+
+            var itemTextCol = new VisualElement();
+            itemTextCol.style.flexGrow = 1;
+            itemTextCol.style.minWidth = 0;
+
+            string displayItemName = !pt && !string.IsNullOrEmpty(data.ItemName)
+                ? PlanetDiscover.Core.EnglishTextCatalog.Translate(data.ItemName)
+                : data.ItemName;
+
+            var itemNameLbl = new Label($"{displayItemName}  (T{data.Tier})");
+            itemNameLbl.style.fontSize = 14.5f;
+            itemNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            itemNameLbl.style.color = Color.white;
+            itemNameLbl.style.marginBottom = 4;
+            itemTextCol.Add(itemNameLbl);
+
+            var feeRow = new VisualElement();
+            feeRow.style.flexDirection = FlexDirection.Row;
+            feeRow.style.alignItems = Align.Center;
+            var sovTex = Resources.Load<Texture2D>("Textures/UI/panels/loot_screen_04_icon_sovereign_coins");
+            if (sovTex != null)
+            {
+                var sovImg = new Image { image = sovTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                sovImg.style.width = 18; sovImg.style.height = 18; sovImg.style.marginRight = 6;
+                feeRow.Add(sovImg);
+            }
+            var feeLbl = new Label(pt
+                ? $"Taxa paga: -{data.SovereignFee:N0} Soberanos  (Saldo: {data.NewSovereignsTotal:N0})"
+                : $"Fee paid: -{data.SovereignFee:N0} Sovereigns  (Balance: {data.NewSovereignsTotal:N0})");
+            feeLbl.style.fontSize = 12f;
+            feeLbl.style.color = new Color(0.98f, 0.84f, 0.42f);
+            feeRow.Add(feeLbl);
+            itemTextCol.Add(feeRow);
+
+            itemBox.Add(itemTextCol);
+            card.Add(itemBox);
+
+            // Seção de recursos recebidos
+            var gainedHeader = new Label(pt ? "RECURSOS EXTRAÍDOS" : "RESOURCES EXTRACTED");
+            gainedHeader.style.fontSize = 11.5f;
+            gainedHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
+            gainedHeader.style.color = new Color(0.62f, 0.86f, 0.98f);
+            gainedHeader.style.unityTextAlign = TextAnchor.MiddleCenter;
+            gainedHeader.style.marginBottom = 10;
+            card.Add(gainedHeader);
+
+            var rewardsRow = new VisualElement();
+            rewardsRow.style.flexDirection = FlexDirection.Row;
+            rewardsRow.style.justifyContent = Justify.SpaceBetween;
+            rewardsRow.style.marginBottom = 18;
+
+            rewardsRow.Add(BuildDismantleRewardCard(
+                "Textures/UI/panels/icon_resource_metal",
+                $"+{data.MetalsYield:N0}",
+                pt ? "Metais" : "Metals",
+                pt ? $"Total: {data.NewMetalsTotal:N0}" : $"Total: {data.NewMetalsTotal:N0}",
+                new Color(0.78f, 0.90f, 1.0f),
+                new Color(0.46f, 0.72f, 0.96f, 0.85f),
+                marginRight: 10));
+
+            rewardsRow.Add(BuildDismantleRewardCard(
+                "Textures/UI/panels/icon_resource_mineral",
+                $"+{data.MineralsYield:N0}",
+                pt ? "Minerais" : "Minerals",
+                pt ? $"Total: {data.NewMineralsTotal:N0}" : $"Total: {data.NewMineralsTotal:N0}",
+                new Color(0.36f, 0.96f, 1.0f),
+                new Color(0.26f, 0.88f, 0.96f, 0.85f),
+                marginRight: 0));
+
+            card.Add(rewardsRow);
+
+            var okBtn = new Button(() =>
+            {
+                _dismantleResultPopup = null;
+                RebuildView();
+            })
+            {
+                text = pt ? "CONTINUAR (OK)" : "CONTINUE (OK)"
+            };
+            okBtn.name = "dismantle_result_ok_btn";
+            okBtn.style.height = 42;
+            okBtn.style.minWidth = 210;
+            okBtn.style.alignSelf = Align.Center;
+            okBtn.style.fontSize = 14;
+            okBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            okBtn.style.color = new Color(0.05f, 0.06f, 0.10f, 1f);
+            okBtn.style.backgroundImage = StyleKeyword.None;
+            okBtn.style.backgroundColor = new Color(0.92f, 0.74f, 0.28f, 1f);
+            SetForgeBorder(okBtn, 1.8f, new Color(1.0f, 0.92f, 0.56f, 1f), 7f);
+            card.Add(okBtn);
+
+            backdrop.Add(card);
+            return backdrop;
+        }
+
+        private static VisualElement BuildDismantleRewardCard(string iconPath, string amountText, string labelText, string totalText, Color valueColor, Color borderColor, float marginRight)
+        {
+            var box = new VisualElement();
+            box.style.flexGrow = 1;
+            box.style.flexBasis = 0;
+            box.style.marginRight = marginRight;
+            box.style.paddingLeft = 14; box.style.paddingRight = 14;
+            box.style.paddingTop = 12; box.style.paddingBottom = 12;
+            box.style.backgroundColor = new Color(0.062f, 0.095f, 0.158f, 0.98f);
+            SetForgeBorder(box, 1.5f, borderColor, 9f);
+            box.style.flexDirection = FlexDirection.Row;
+            box.style.alignItems = Align.Center;
+
+            var tex = Resources.Load<Texture2D>(iconPath);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.style.width = 42; img.style.height = 42; img.style.marginRight = 12;
+                box.Add(img);
+            }
+
+            var col = new VisualElement();
+            col.style.flexDirection = FlexDirection.Column;
+
+            var amtLbl = new Label(amountText);
+            amtLbl.style.fontSize = 22;
+            amtLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            amtLbl.style.color = valueColor;
+            col.Add(amtLbl);
+
+            var nameLbl = new Label(labelText);
+            nameLbl.style.fontSize = 13;
+            nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            nameLbl.style.color = Color.white;
+            col.Add(nameLbl);
+
+            var totLbl = new Label(totalText);
+            totLbl.style.fontSize = 11;
+            totLbl.style.color = new Color(0.68f, 0.78f, 0.88f);
+            col.Add(totLbl);
+
+            box.Add(col);
+            return box;
         }
 
         /// <summary>
@@ -807,21 +1049,22 @@ namespace PlanetDiscover.Presentation.UI
             columns.style.flexShrink = 1;
             columns.style.minHeight = 0;
 
-            var cardBorderCol = new Color(0.32f, 0.50f, 0.64f, 0.72f);
-            var cardBgCol = new Color(0.042f, 0.056f, 0.092f, 0.94f);
+            var cardBorderCol = new Color(0.34f, 0.52f, 0.68f, 0.88f);
+            var cardBgCol = new Color(0.048f, 0.064f, 0.102f, 1.0f);
             var cyanAccent = new Color(0.34f, 0.88f, 1.0f);
             var goldAccent = new Color(0.98f, 0.85f, 0.36f);
 
             // =========================================================================
-            // COLUNA 1 (ESQUERDA — 34%): INVENTÁRIO DO JOGADOR (GRID) + DETALHES & PREVIEW (+2..+11)
+            // COLUNA 1 (ESQUERDA — 27%, compacta): INVENTÁRIO DO JOGADOR + DETALHES & PREVIEW (+2..+11)
             // =========================================================================
             var leftCol = new VisualElement();
-            leftCol.style.width = Length.Percent(34);
-            leftCol.style.minWidth = 280;
-            leftCol.style.flexShrink = 1;
+            leftCol.style.width = Length.Percent(27);
+            leftCol.style.minWidth = 260;
+            leftCol.style.maxWidth = 390;
+            leftCol.style.flexShrink = 0;
             leftCol.style.minHeight = 0;
             leftCol.style.flexDirection = FlexDirection.Column;
-            leftCol.style.marginRight = 10;
+            leftCol.style.marginRight = 12;
 
             // Card Superior: INVENTÁRIO DO JOGADOR (grade limpa de slots quadrados #000000)
             var invCard = new VisualElement();
@@ -862,18 +1105,18 @@ namespace PlanetDiscover.Presentation.UI
                 int lv = !string.IsNullOrEmpty(wId) ? (_session?.WeaponEnchants?.GetEnhanceLevel(wId) ?? 0) : 0;
 
                 var slot = new VisualElement();
-                slot.style.width = 58;
-                slot.style.height = 58;
-                slot.style.marginRight = 5;
-                slot.style.marginBottom = 5;
-                slot.style.backgroundColor = !string.IsNullOrEmpty(wId) ? Color.black : new Color(0.03f, 0.04f, 0.07f, 0.85f);
+                slot.style.width = 74;
+                slot.style.height = 74;
+                slot.style.marginRight = 6;
+                slot.style.marginBottom = 6;
+                slot.style.backgroundColor = !string.IsNullOrEmpty(wId) ? Color.black : new Color(0.032f, 0.044f, 0.074f, 1.0f);
                 slot.style.alignItems = Align.Center;
                 slot.style.justifyContent = Justify.Center;
                 slot.style.position = Position.Relative;
                 slot.style.overflow = Overflow.Hidden;
-                slot.style.paddingLeft = 3; slot.style.paddingRight = 3;
-                slot.style.paddingTop = 3; slot.style.paddingBottom = 3;
-                SetForgeBorder(slot, isSel ? 2.2f : 1.2f, isSel ? cyanAccent : new Color(0.24f, 0.34f, 0.46f, 0.78f), 5f);
+                slot.style.paddingLeft = 4; slot.style.paddingRight = 4;
+                slot.style.paddingTop = 4; slot.style.paddingBottom = 4;
+                SetForgeBorder(slot, isSel ? 2.4f : 1.2f, isSel ? cyanAccent : new Color(0.24f, 0.34f, 0.46f, 0.85f), 6f);
 
                 if (!string.IsNullOrEmpty(wId))
                 {
@@ -935,7 +1178,7 @@ namespace PlanetDiscover.Presentation.UI
             detTop.style.marginBottom = 8;
 
             var selThumb = new VisualElement();
-            selThumb.style.width = 56; selThumb.style.height = 56;
+            selThumb.style.width = 84; selThumb.style.height = 84;
             selThumb.style.flexShrink = 0;
             selThumb.style.marginRight = 10;
             selThumb.style.backgroundColor = Color.black;
@@ -943,7 +1186,7 @@ namespace PlanetDiscover.Presentation.UI
             selThumb.style.justifyContent = Justify.Center;
             selThumb.style.paddingLeft = 4; selThumb.style.paddingRight = 4;
             selThumb.style.paddingTop = 4; selThumb.style.paddingBottom = 4;
-            SetForgeBorder(selThumb, 1.8f, cyanAccent, 5f);
+            SetForgeBorder(selThumb, 2.0f, cyanAccent, 6f);
             if (!string.IsNullOrEmpty(_selectedForgeWeaponId))
             {
                 var stex = SplitCharacterModalPanel.ResolveItemIconTexture(_selectedForgeWeaponId);
@@ -1010,22 +1253,22 @@ namespace PlanetDiscover.Presentation.UI
                 bool open = i < unlockedRunes;
                 var mBox = new VisualElement();
                 mBox.style.flexGrow = 1;
-                mBox.style.height = 46;
-                mBox.style.backgroundColor = open ? new Color(0.08f, 0.18f, 0.24f, 0.95f) : new Color(0.03f, 0.04f, 0.07f, 0.92f);
+                mBox.style.height = 62;
+                mBox.style.backgroundColor = open ? new Color(0.08f, 0.18f, 0.24f, 1.0f) : new Color(0.030f, 0.042f, 0.072f, 1.0f);
                 mBox.style.alignItems = Align.Center;
                 mBox.style.justifyContent = Justify.Center;
-                SetForgeBorder(mBox, open ? 1.5f : 1f, open ? GetEnhanceStageAuraColor(milestones[i]) : new Color(0.24f, 0.34f, 0.46f, 0.65f), 4f);
+                SetForgeBorder(mBox, open ? 1.5f : 1f, open ? GetEnhanceStageAuraColor(milestones[i]) : new Color(0.24f, 0.34f, 0.46f, 0.75f), 5f);
 
                 var pTex = wpnPreviewTex ?? runeTex;
                 if (pTex != null)
                 {
                     var img = new Image { image = pTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                    img.style.width = 24; img.style.height = 24;
-                    img.style.opacity = open ? 1.0f : 0.42f;
+                    img.style.width = 36; img.style.height = 36;
+                    img.style.opacity = open ? 1.0f : 0.50f;
                     mBox.Add(img);
                 }
                 var mLbl = new Label($"+{milestones[i]}");
-                mLbl.style.fontSize = 9.5f;
+                mLbl.style.fontSize = 10.5f;
                 mLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 mLbl.style.color = open ? GetEnhanceStageAuraColor(milestones[i]) : new Color(0.62f, 0.68f, 0.76f);
                 mBox.Add(mLbl);
@@ -1045,15 +1288,15 @@ namespace PlanetDiscover.Presentation.UI
             columns.Add(leftCol);
 
             // =========================================================================
-            // COLUNA 2 (CENTRO — 36%): ALTAR DE ENERGIA COM NOSSO ASSET `bg_blacksmith_forge_modal` NO LUGAR DO HOLOGRAMA!
+            // COLUNA 2 (CENTRO — ~49% larga e centralizada): ALTAR DE ENERGIA COM ANEL CENTRALIZADO!
             // =========================================================================
             var centerCol = new VisualElement();
             centerCol.style.flexGrow = 1;
             centerCol.style.flexShrink = 1;
-            centerCol.style.minWidth = 280;
+            centerCol.style.minWidth = 380;
             centerCol.style.minHeight = 0;
             centerCol.style.flexDirection = FlexDirection.Column;
-            centerCol.style.marginRight = 10;
+            centerCol.style.marginRight = 12;
 
             // Topo: Card ALTAR DE ENERGIA + Barra de XP + Taxa de Sucesso
             var altarHeaderCard = new VisualElement();
@@ -1107,40 +1350,53 @@ namespace PlanetDiscover.Presentation.UI
             altarHeaderCard.Add(xpBarWrap);
             centerCol.Add(altarHeaderCard);
 
-            // Palco Central do Altar: NOSSO ASSET OFICIAL `bg_blacksmith_forge_modal` (Anel Energético Dourado-Ciano) NO LUGAR DO HOLOGRAMA!
+            // Palco Central do Altar: recorte simétrico de `bg_blacksmith_forge_modal` (centralizando exatamente o Anel Dourado!)
             var altarStage = new VisualElement();
             altarStage.name = "BlacksmithEnergyAltarStage";
             altarStage.style.flexGrow = 1;
             altarStage.style.flexShrink = 1;
-            altarStage.style.minHeight = 160;
-            altarStage.style.backgroundColor = new Color(0.025f, 0.035f, 0.060f, 0.98f);
+            altarStage.style.minHeight = 220;
+            altarStage.style.backgroundColor = new Color(0.024f, 0.034f, 0.056f, 1.0f);
             altarStage.style.position = Position.Relative;
             altarStage.style.alignItems = Align.Center;
             altarStage.style.justifyContent = Justify.Center;
             altarStage.style.overflow = Overflow.Hidden;
             Color stageAuraColor = GetEnhanceStageAuraColor(curLv);
-            SetForgeBorder(altarStage, 1.8f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.72f), 8f);
+            SetForgeBorder(altarStage, 2.0f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.88f), 8f);
 
             var altarAssetTex = Resources.Load<Texture2D>(ForgeEnergyAltarAssetResourcePath);
             if (altarAssetTex != null)
             {
-                var altarBg = new Image { image = altarAssetTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                // Recorta exatamente a área simétrica do Altar de Energia (0.024..0.636 X, 0.05..0.95 Y),
+                // removendo o painel vazio à direita da arte para que o Anel Dourado fique 100% centralizado!
+                var altarBg = new Image
+                {
+                    image = altarAssetTex,
+                    sourceRect = new Rect(
+                        altarAssetTex.width * 0.024f,
+                        altarAssetTex.height * 0.05f,
+                        altarAssetTex.width * 0.612f,
+                        altarAssetTex.height * 0.90f),
+                    scaleMode = ScaleMode.ScaleAndCrop,
+                    pickingMode = PickingMode.Ignore
+                };
                 altarBg.style.position = Position.Absolute;
                 altarBg.style.left = 0; altarBg.style.right = 0;
                 altarBg.style.top = 0; altarBg.style.bottom = 0;
                 altarStage.Add(altarBg);
             }
 
-            // Caixa da arma selecionada (retângulo arredondado, sem disco/medallion circular atrás da arte)
+            // Vitrine central grande (196x196) alinhada exatamente DENTRO do Anel Dourado do Altar!
             var weaponFocalBox = new VisualElement { pickingMode = PickingMode.Ignore };
-            weaponFocalBox.style.width = 136;
-            weaponFocalBox.style.height = 136;
-            weaponFocalBox.style.backgroundColor = new Color(0.01f, 0.02f, 0.04f, 0.76f);
+            weaponFocalBox.style.width = 196;
+            weaponFocalBox.style.height = 196;
+            weaponFocalBox.style.marginBottom = 42;
+            weaponFocalBox.style.backgroundColor = new Color(0.012f, 0.018f, 0.034f, 0.72f);
             weaponFocalBox.style.alignItems = Align.Center;
             weaponFocalBox.style.justifyContent = Justify.Center;
-            weaponFocalBox.style.paddingLeft = 6; weaponFocalBox.style.paddingRight = 6;
-            weaponFocalBox.style.paddingTop = 6; weaponFocalBox.style.paddingBottom = 6;
-            SetForgeBorder(weaponFocalBox, 2.4f, stageAuraColor, 10f);
+            weaponFocalBox.style.paddingLeft = 12; weaponFocalBox.style.paddingRight = 12;
+            weaponFocalBox.style.paddingTop = 12; weaponFocalBox.style.paddingBottom = 12;
+            SetForgeBorder(weaponFocalBox, 2.2f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.85f), 98f);
 
             if (wpnPreviewTex != null)
             {
@@ -1151,31 +1407,31 @@ namespace PlanetDiscover.Presentation.UI
             }
             altarStage.Add(weaponFocalBox);
 
-            // Placa flutuante sob a arma no Altar
+            // Placa flutuante sob o Anel no Altar
             var altarBadge = new Label(targetDef != null ? $"{targetDef.Name}  (+{curLv} · Tier {reqTier})" : "Selecione uma Arma à Esquerda");
             altarBadge.pickingMode = PickingMode.Ignore;
             altarBadge.style.position = Position.Absolute;
-            altarBadge.style.bottom = 10;
-            altarBadge.style.paddingLeft = 12; altarBadge.style.paddingRight = 12;
-            altarBadge.style.paddingTop = 4; altarBadge.style.paddingBottom = 4;
-            altarBadge.style.backgroundColor = new Color(0.03f, 0.045f, 0.08f, 0.88f);
-            altarBadge.style.fontSize = 12f;
+            altarBadge.style.bottom = 14;
+            altarBadge.style.paddingLeft = 16; altarBadge.style.paddingRight = 16;
+            altarBadge.style.paddingTop = 6; altarBadge.style.paddingBottom = 6;
+            altarBadge.style.backgroundColor = new Color(0.030f, 0.044f, 0.078f, 1.0f);
+            altarBadge.style.fontSize = 13.5f;
             altarBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
             altarBadge.style.color = stageAuraColor;
-            SetForgeBorder(altarBadge, 1.2f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.75f), 4f);
+            SetForgeBorder(altarBadge, 1.4f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.88f), 6f);
             altarStage.Add(altarBadge);
 
             centerCol.Add(altarStage);
 
-            // Botão Principal Inferior do Centro: FORJAR UPGRADE (+1) dourado largo com custo embaixo (igual ao print!)
+            // Botão Principal Inferior do Centro: FORJAR UPGRADE (+1) dourado sólido largo com custo embaixo
             var forgeCta = new VisualElement();
             forgeCta.style.flexShrink = 0;
-            forgeCta.style.height = 56;
-            forgeCta.style.marginTop = 8;
+            forgeCta.style.height = 60;
+            forgeCta.style.marginTop = 10;
             forgeCta.style.flexDirection = FlexDirection.Column;
             forgeCta.style.alignItems = Align.Center;
             forgeCta.style.justifyContent = Justify.Center;
-            forgeCta.style.backgroundColor = cost != null ? new Color(0.46f, 0.36f, 0.14f, 0.96f) : new Color(0.16f, 0.18f, 0.22f, 0.85f);
+            forgeCta.style.backgroundColor = cost != null ? new Color(0.50f, 0.39f, 0.14f, 1.0f) : new Color(0.16f, 0.18f, 0.22f, 1.0f);
             SetForgeBorder(forgeCta, 2.0f, cost != null ? goldAccent : new Color(0.42f, 0.46f, 0.52f), 6f);
 
             var forgeCtaTitle = new Label(cost != null ? $"⚒ FORJAR UPGRADE (+{cost.TargetLevel})" : "✓ ARMA NO NÍVEL MÁXIMO (+11)");
@@ -1215,12 +1471,13 @@ namespace PlanetDiscover.Presentation.UI
             columns.Add(centerCol);
 
             // =========================================================================
-            // COLUNA 3 (DIREITA — 30%): FODDER & RECURSOS + BOTÃO VERMELHO SACRIFICAR (+XP)
+            // COLUNA 3 (DIREITA — 24%, compacta): FODDER & RECURSOS + BOTÃO VERMELHO SACRIFICAR (+XP)
             // =========================================================================
             var rightCol = new VisualElement();
-            rightCol.style.width = Length.Percent(30);
-            rightCol.style.minWidth = 250;
-            rightCol.style.flexShrink = 1;
+            rightCol.style.width = Length.Percent(24);
+            rightCol.style.minWidth = 240;
+            rightCol.style.maxWidth = 350;
+            rightCol.style.flexShrink = 0;
             rightCol.style.minHeight = 0;
             rightCol.style.flexDirection = FlexDirection.Column;
 
@@ -1262,17 +1519,17 @@ namespace PlanetDiscover.Presentation.UI
                     fRow.style.paddingLeft = 8; fRow.style.paddingRight = 8;
                     fRow.style.paddingTop = 7; fRow.style.paddingBottom = 7;
                     fRow.style.marginBottom = 6;
-                    fRow.style.backgroundColor = selFod ? new Color(0.06f, 0.16f, 0.22f, 0.96f) : new Color(0.04f, 0.055f, 0.085f, 0.92f);
-                    SetForgeBorder(fRow, selFod ? 1.8f : 1.1f, selFod ? cyanAccent : new Color(0.28f, 0.38f, 0.50f, 0.72f), 5f);
+                    fRow.style.backgroundColor = selFod ? new Color(0.065f, 0.17f, 0.24f, 1.0f) : new Color(0.036f, 0.050f, 0.082f, 1.0f);
+                    SetForgeBorder(fRow, selFod ? 2.0f : 1.1f, selFod ? cyanAccent : new Color(0.28f, 0.38f, 0.50f, 0.80f), 6f);
 
                     var fThumb = new VisualElement { pickingMode = PickingMode.Ignore };
-                    fThumb.style.width = 44; fThumb.style.height = 44;
+                    fThumb.style.width = 64; fThumb.style.height = 64;
                     fThumb.style.flexShrink = 0;
-                    fThumb.style.marginRight = 8;
+                    fThumb.style.marginRight = 10;
                     fThumb.style.backgroundColor = Color.black;
                     fThumb.style.paddingLeft = 3; fThumb.style.paddingRight = 3;
                     fThumb.style.paddingTop = 3; fThumb.style.paddingBottom = 3;
-                    SetForgeBorder(fThumb, 1.4f, selFod ? cyanAccent : new Color(0.45f, 0.40f, 0.30f), 4f);
+                    SetForgeBorder(fThumb, 1.6f, selFod ? cyanAccent : new Color(0.45f, 0.40f, 0.30f), 5f);
                     var fTex = SplitCharacterModalPanel.ResolveItemIconTexture(fid);
                     if (fTex != null)
                     {
@@ -1339,16 +1596,16 @@ namespace PlanetDiscover.Presentation.UI
             fodderCard.Add(fodScroll);
             rightCol.Add(fodderCard);
 
-            // Botão Inferior Direito: SACRIFICAR (+100 XP) vermelho-carmesim com borda dourada (idêntico ao print!)
+            // Botão Inferior Direito: SACRIFICAR (+XP) vermelho-carmesim sólido com borda dourada
             bool canSacrifice = !string.IsNullOrEmpty(_selectedFodderWeaponId) && !string.IsNullOrEmpty(_selectedForgeWeaponId) && cost != null;
             var sacCta = new VisualElement();
             sacCta.style.flexShrink = 0;
-            sacCta.style.height = 56;
-            sacCta.style.marginTop = 8;
+            sacCta.style.height = 60;
+            sacCta.style.marginTop = 10;
             sacCta.style.alignItems = Align.Center;
             sacCta.style.justifyContent = Justify.Center;
-            sacCta.style.backgroundColor = canSacrifice ? new Color(0.56f, 0.12f, 0.18f, 0.96f) : new Color(0.18f, 0.12f, 0.14f, 0.70f);
-            sacCta.style.opacity = canSacrifice ? 1f : 0.60f;
+            sacCta.style.backgroundColor = canSacrifice ? new Color(0.58f, 0.12f, 0.18f, 1.0f) : new Color(0.18f, 0.12f, 0.14f, 1.0f);
+            sacCta.style.opacity = 1f;
             SetForgeBorder(sacCta, 2.0f, canSacrifice ? goldAccent : new Color(0.45f, 0.34f, 0.34f), 6f);
 
             var sacCtaLbl = new Label(canSacrifice ? $"SACRIFICAR (+{xpEach:N0} XP)" : $"SEM FODDER T{reqTier}");
@@ -1393,11 +1650,11 @@ namespace PlanetDiscover.Presentation.UI
             row.style.paddingLeft = 8; row.style.paddingRight = 8;
             row.style.paddingTop = 5; row.style.paddingBottom = 5;
             row.style.marginBottom = 4;
-            row.style.backgroundColor = new Color(0.035f, 0.048f, 0.075f, 0.92f);
-            SetForgeBorder(row, 1f, new Color(0.26f, 0.36f, 0.48f, 0.65f), 4f);
+            row.style.backgroundColor = new Color(0.036f, 0.050f, 0.080f, 1.0f);
+            SetForgeBorder(row, 1f, new Color(0.26f, 0.36f, 0.48f, 0.78f), 5f);
 
             var box = new VisualElement();
-            box.style.width = 28; box.style.height = 28;
+            box.style.width = 36; box.style.height = 36;
             box.style.marginRight = 8; box.style.flexShrink = 0;
             box.style.backgroundColor = Color.black;
             box.style.paddingLeft = 2; box.style.paddingRight = 2;
@@ -1478,9 +1735,11 @@ namespace PlanetDiscover.Presentation.UI
                     any = true;
                     var def = ItemCatalog.Get(p.ItemId);
                     string capturedId = p.ItemId;
+                    string capturedName = def?.Name ?? p.ItemId;
+                    var capturedPreview = preview;
                     scroll.Add(BuildItemRow(
                         p.ItemId,
-                        $"{def?.Name ?? p.ItemId} (T{preview.Tier}) x{qty}",
+                        $"{capturedName} (T{preview.Tier}) x{qty}",
                         $"Taxa: {preview.SovereignFee:N0} Soberanos  →  Recebe +{preview.MetalsYield:N0} Metais e +{preview.MineralsYield:N0} Minerais",
                         new Color(0.95f, 0.48f, 0.36f),
                         "DESMONTAR",
@@ -1488,8 +1747,26 @@ namespace PlanetDiscover.Presentation.UI
                         onActionClick: () =>
                         {
                             var res = _session.TryDismantleEquipmentAtBlacksmith(capturedId);
-                            _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
-                            if (res.Ok) OnForgeActionPerformed?.Invoke(true);
+                            if (res.Ok)
+                            {
+                                _dismantleResultPopup = new DismantleResultPopupData
+                                {
+                                    ItemId = capturedId,
+                                    ItemName = capturedName,
+                                    Tier = capturedPreview.Tier,
+                                    SovereignFee = capturedPreview.SovereignFee,
+                                    MetalsYield = capturedPreview.MetalsYield,
+                                    MineralsYield = capturedPreview.MineralsYield,
+                                    NewMetalsTotal = _session.ResourceMine?.Metals ?? 0,
+                                    NewMineralsTotal = _session.ResourceMine?.Minerals ?? 0,
+                                    NewSovereignsTotal = _session.Inventory?.Gold ?? 0
+                                };
+                                OnForgeActionPerformed?.Invoke(true);
+                            }
+                            else
+                            {
+                                _feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage, 2.2f);
+                            }
                             RebuildView();
                         }));
                 }
@@ -1738,80 +2015,6 @@ namespace PlanetDiscover.Presentation.UI
             root.Add(split);
         }
 
-        // =========================================================================
-        // 4. SUB-ABA DO FERREIRO: REPARO ESTRUTURAL DA NAVE-MÃE (SALA DE MÁQUINAS)
-        // =========================================================================
-        private void BuildShipRepairSubView(VisualElement root)
-        {
-            var box = new VisualElement();
-            box.style.flexGrow = 1;
-            box.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.90f);
-            box.style.paddingLeft = 22; box.style.paddingRight = 22;
-            box.style.paddingTop = 18; box.style.paddingBottom = 18;
-            box.style.justifyContent = Justify.Center;
-            box.style.alignItems = Align.Center;
-
-            var hangar = _session?.Hangar;
-            int dmgPct = hangar != null ? Mathf.Clamp(hangar.FlagshipStructuralDamagePercent, 0, 100) : 0;
-            int integrity = 100 - dmgPct;
-            var (metalCost, sovCost) = hangar != null ? hangar.GetFlagshipRepairCost() : (0, 0);
-
-            var title = new Label("REPARO ESTRUTURAL DA NAVE-MÃE — OFICINA DO ANÃO");
-            title.style.fontSize = 17;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = new Color(0.98f, 0.85f, 0.36f);
-            title.style.marginBottom = 10;
-            box.Add(title);
-
-            var status = new Label($"Integridade do Casco da Nave-Mãe: {integrity}%  {(dmgPct > 0 ? $"(Dano Estrutural: -{dmgPct}%)" : "(100% Íntegra)")}");
-            status.style.fontSize = 15;
-            status.style.unityFontStyleAndWeight = FontStyle.Bold;
-            status.style.color = dmgPct > 0 ? new Color(1.0f, 0.56f, 0.34f) : new Color(0.36f, 0.96f, 0.62f);
-            status.style.marginBottom = 10;
-            box.Add(status);
-
-            var barBg = new VisualElement();
-            barBg.style.width = 560;
-            barBg.style.height = 20;
-            barBg.style.backgroundColor = new Color(0.10f, 0.12f, 0.18f, 0.96f);
-            barBg.style.borderTopLeftRadius = 6; barBg.style.borderTopRightRadius = 6;
-            barBg.style.borderBottomLeftRadius = 6; barBg.style.borderBottomRightRadius = 6;
-            barBg.style.overflow = Overflow.Hidden;
-            barBg.style.marginBottom = 14;
-            var barFill = new VisualElement();
-            barFill.style.height = Length.Percent(100);
-            barFill.style.width = Length.Percent(integrity);
-            barFill.style.backgroundColor = dmgPct > 0 ? new Color(0.96f, 0.64f, 0.24f) : new Color(0.28f, 0.92f, 0.62f);
-            barBg.Add(barFill);
-            box.Add(barBg);
-
-            var info = new Label(dmgPct > 0
-                ? $"Custo do Reparo Completo: {metalCost:N0} Metais  ·  {sovCost:N0} Soberanos\n\"Deixa comigo! Soldo cada placa do casco aqui mesmo na Sala de Máquinas.\""
-                : "O casco da Nave-Mãe está impecável! Se precisar executar um Salto de Emergência em combate orbital, volte aqui para o Anão reparar.");
-            info.style.fontSize = 13;
-            info.style.color = new Color(0.84f, 0.92f, 0.98f);
-            info.style.unityTextAlign = TextAnchor.MiddleCenter;
-            info.style.whiteSpace = WhiteSpace.Normal;
-            info.style.marginBottom = 16;
-            box.Add(info);
-
-            var repairBtn = new Button(() =>
-            {
-                var res = _session.RepairFlagshipStructuralDamage();
-                _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.5f);
-                if (res.Ok) OnForgeActionPerformed?.Invoke(true);
-                RebuildView();
-            }) { text = dmgPct > 0 ? $"🔧 REPARAR CASCO DA NAVE ({metalCost} Metais · {sovCost:N0} Sob.)" : "✓ CASCO 100% ÍNTEGRO" };
-            repairBtn.AddToClassList(dmgPct > 0 ? "pd-btn-gold" : "pd-btn-secondary");
-            repairBtn.style.height = 42;
-            repairBtn.style.paddingLeft = 22; repairBtn.style.paddingRight = 22;
-            repairBtn.style.fontSize = 14;
-            repairBtn.SetEnabled(dmgPct > 0);
-            box.Add(repairBtn);
-
-            root.Add(box);
-        }
-
         private List<string> CollectPlayerWeaponIds()
         {
             var list = new List<string>();
@@ -1871,23 +2074,32 @@ namespace PlanetDiscover.Presentation.UI
             var btn = new Button(onClick);
             btn.style.flexDirection = FlexDirection.Row;
             btn.style.alignItems = Align.Center;
-            btn.style.marginRight = 6;
-            btn.style.height = 30;
-            btn.AddToClassList(active ? "pd-btn-gold" : "pd-btn-secondary");
+            btn.style.marginRight = 8;
+            btn.style.height = 34;
+            btn.style.paddingLeft = 12;
+            btn.style.paddingRight = 12;
+            btn.style.backgroundImage = StyleKeyword.None;
+            btn.style.backgroundColor = active
+                ? new Color(0.80f, 0.64f, 0.24f, 1.0f)
+                : new Color(0.078f, 0.108f, 0.172f, 1.0f);
+            SetForgeBorder(btn, active ? 1.8f : 1.2f, active
+                ? new Color(1.0f, 0.88f, 0.44f, 1.0f)
+                : new Color(0.32f, 0.46f, 0.64f, 0.85f), 6f);
 
             if (!string.IsNullOrEmpty(iconPath))
             {
                 var tex = Resources.Load<Texture2D>(iconPath);
                 if (tex != null)
                 {
-                    var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
-                    img.style.width = 18; img.style.height = 18; img.style.marginRight = 4;
+                    var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    img.style.width = 22; img.style.height = 22; img.style.marginRight = 6;
                     btn.Add(img);
                 }
             }
-            var lbl = new Label(text);
-            lbl.style.fontSize = 10;
+            var lbl = new Label(text) { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 11.5f;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = active ? new Color(0.04f, 0.05f, 0.09f, 1.0f) : new Color(0.88f, 0.92f, 0.98f, 1.0f);
             btn.Add(lbl);
             return btn;
         }
@@ -1900,13 +2112,13 @@ namespace PlanetDiscover.Presentation.UI
             pill.style.marginRight = 10;
             pill.style.paddingLeft = 8; pill.style.paddingRight = 10;
             pill.style.paddingTop = 4; pill.style.paddingBottom = 4;
-            pill.style.backgroundColor = new Color(0.08f, 0.11f, 0.18f, 0.92f);
+            pill.style.backgroundColor = new Color(0.075f, 0.105f, 0.170f, 1.0f);
 
             var tex = Resources.Load<Texture2D>(iconPath);
             if (tex != null)
             {
                 var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
-                img.style.width = 20; img.style.height = 20; img.style.marginRight = 6;
+                img.style.width = 24; img.style.height = 24; img.style.marginRight = 6;
                 pill.Add(img);
             }
             var lbl = new Label(text);

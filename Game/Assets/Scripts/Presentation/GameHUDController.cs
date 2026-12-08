@@ -211,8 +211,6 @@ namespace PlanetDiscover.Presentation
             hl.childForceExpandWidth = true;
             hl.childForceExpandHeight = true;
 
-            var pauseBtn = CreateSkillIconButton(actions.transform, "Pausa Tática (Espaço)", "action_pause", new Color(0.45f, 0.32f, 0.12f), () => _ctrl.ToggleTacticalPause());
-            _pauseBtnText = pauseBtn.GetComponentInChildren<Text>();
             CreateSkillIconButton(actions.transform, "Modo: Mover", "action_move", new Color(0.18f, 0.38f, 0.62f), () => _ctrl.SetCombatActionMode("move", null));
             CreateSkillIconButton(actions.transform, "Golpe Tático", "skill_basic_strike", new Color(0.58f, 0.22f, 0.18f), () => _ctrl.SetCombatActionMode("skill", "skill_basic_strike"));
             var sigBtn = CreateSkillIconButton(actions.transform, "Skill Classe/Sub", "skill_basic_strike", new Color(0.45f, 0.20f, 0.58f), () => _ctrl.SelectUnitSignatureSkill(), out _sigSkillBtnIcon);
@@ -1243,9 +1241,31 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case HudTab.Hangar:
-                    _drawerTitle.text = $"Hangar ({s.Hangar.HangarLevel}º Andar) · Pátio {s.Hangar.UsedPadSquares}/{s.Hangar.MaxPadSquares} quad.";
-                    AddDrawerLabel("Limites: Caça = 1 quad. | Pesada = 3 quad. | Longa = 3 quad.");
+                    _drawerTitle.text = $"Hangar da Base ({s.Hangar.HangarLevel}º Andar) · Pátio {s.Hangar.UsedPadSquares}/{s.Hangar.MaxPadSquares} quad.";
+                    AddDrawerLabel("Controle de Frota, Criação e Reparo de Naves (Planeta Base)");
                     AddDrawerLabel("Triângulo: Caça (Inf.) > Bombardeiro (Tanque) > Artilharia (Longo Alc.) > Caça");
+
+                    // Seção de Reparo da Nave-Mãe & Frota (exclusiva do Hangar na Base)
+                    AddDrawerLabel("─── Reparo de Frota & Nave-Mãe ───");
+                    int flagshipDmg = Mathf.Clamp(s.Hangar.FlagshipStructuralDamagePercent, 0, 100);
+                    int flagshipIntegrity = 100 - flagshipDmg;
+                    AddDrawerLabel($"Nave-Mãe: Casco {flagshipIntegrity}% {(flagshipDmg > 0 ? $"(Dano Estrutural: -{flagshipDmg}%)" : "(100% Íntegra)")}  ·  Naves danificadas: {s.Hangar.DamagedCombatShipCount}");
+
+                    if (flagshipDmg > 0)
+                    {
+                        var (fMet, fSov) = s.Hangar.GetFlagshipRepairCost();
+                        CreateButton(_drawerContent, $"Reparar Casco da Nave-Mãe ({fMet}M + {fSov:N0} Sob.)",
+                            new Color(0.62f, 0.36f, 0.14f), () => _ctrl.RepairFlagshipInHangar());
+                    }
+
+                    var (allMet, allSov, damagedCount, includesFlagship) = s.Hangar.GetFullFleetRepairSummary();
+                    if ((includesFlagship && damagedCount > 0) || damagedCount > 1)
+                    {
+                        CreateButton(_drawerContent, $"Reparar Toda a Frota ({allMet}M + {allSov:N0} Sob.)",
+                            new Color(0.18f, 0.54f, 0.38f), () => _ctrl.RepairEntireFleetInHangar());
+                    }
+
+                    AddDrawerLabel("─── Expansão & Criação de Frota ───");
                     if (s.Hangar.HangarLevel < 3)
                     {
                         int hLv = s.Hangar.HangarLevel;
@@ -1279,8 +1299,15 @@ namespace PlanetDiscover.Presentation
                         string mName = string.IsNullOrEmpty(ship.EquippedModuleId) ? "Sem Módulo" : (ItemCatalog.Get(ship.EquippedModuleId)?.Name ?? ship.EquippedModuleId);
 
                         AddDrawerLabel($"★ {ship.Name} · {OrbitalBattleSimulation.GetRoleDisplayName(ship.Role)} [Tier {ship.UpgradeTier}/3]");
-                        AddDrawerLabel($"   HP {ship.MaxHp} | ATK {ship.AttackPower} | DEF {ship.DefensePower} | SPD {ship.Speed} | [{(ship.AssignedToMarshalFleet ? "NA FROTA" : "RESERVA")}]");
+                        AddDrawerLabel($"   HP {ship.EffectiveCurrentHp}/{ship.MaxHp} | ATK {ship.AttackPower} | DEF {ship.DefensePower} | SPD {ship.Speed} | [{(ship.AssignedToMarshalFleet ? "NA FROTA" : "RESERVA")}]");
                         AddDrawerLabel($"   Equip: {wName} / {aName} / {mName}");
+
+                        if (ship.EffectiveCurrentHp < ship.MaxHp)
+                        {
+                            var (rMet, rSov) = HangarFleetManager.GetCombatShipRepairCost(ship);
+                            CreateButton(_drawerContent, $"  Reparar {ship.Name} ({rMet}M + {rSov:N0} Sob.)",
+                                new Color(0.62f, 0.36f, 0.14f), () => _ctrl.RepairCombatShipInHangar(sid));
+                        }
 
                         CreateButton(_drawerContent, ship.AssignedToMarshalFleet ? $"  Recolher {ship.Name} p/ Reserva" : $"  Enviar {ship.Name} p/ Frota Marechal",
                             ship.AssignedToMarshalFleet ? new Color(0.24f, 0.46f, 0.30f) : new Color(0.28f, 0.30f, 0.38f),

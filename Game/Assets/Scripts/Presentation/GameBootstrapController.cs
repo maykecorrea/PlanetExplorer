@@ -831,7 +831,7 @@ namespace PlanetDiscover.Presentation
             }
             else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
             {
-                if (GameInputBindings.WasPressed(GameInputAction.Attack)) ToggleTacticalPause();
+                // Pausa Tática removida do jogo.
                 if (GameInputBindings.WasPressed(GameInputAction.CycleUnit)) CycleActiveCombatUnit();
                 if (GameInputBindings.WasPressed(GameInputAction.Skill1)) TriggerActiveClassBarSlot(0);
                 if (GameInputBindings.WasPressed(GameInputAction.Skill2)) TriggerActiveClassBarSlot(1);
@@ -1352,7 +1352,7 @@ namespace PlanetDiscover.Presentation
         {
             switch (buildingId)
             {
-                case "hangar_building":  return "Hangar Cyberpunk (Naves & Upgrades)";
+                case "hangar_building":  return "Hangar da Base (Frota, Criação & Reparo)";
                 case "base_hub":         return "Quartel General (Upgrades da Base)";
                 case "barn_building":    return "Celeiro Cósmico (Animais)";
                 case "starship_pad":     return "Plataforma Estelar (Mapa da Galáxia)";
@@ -1421,7 +1421,7 @@ namespace PlanetDiscover.Presentation
                 case "hangar_building":
                     _surfaceRenderer.LiveHeroAnimator?.TriggerActionAnimation(HeroMotionState.PickupFactoryItems, 0.9f);
                     _hud.ToggleTab(HudTab.Hangar);
-                    Session.Log("[F] Interagindo com o Hangar Cyberpunk (Naves, Andares & Equipamentos).");
+                    Session.Log("[F] Interagindo com o Hangar da Base (Controle, Criação & Reparo de Frota).");
                     break;
 
                 case "base_hub":
@@ -1609,8 +1609,9 @@ namespace PlanetDiscover.Presentation
 
         public void ToggleTacticalPause()
         {
-            Session.Combat.IsTacticalPaused = !Session.Combat.IsTacticalPaused;
-            _hud.RefreshAll();
+            if (Session?.Combat != null)
+                Session.Combat.IsTacticalPaused = false;
+            _hud?.RefreshAll();
         }
 
         public void SetCombatActionMode(string mode, string skillId)
@@ -2817,6 +2818,30 @@ namespace PlanetDiscover.Presentation
         {
             var res = Session.ToggleMarshalShip(shipId);
             if (!res.Ok) Session.Log(res.Message);
+            _dirtyVisual = true;
+            _hud.RefreshAll();
+        }
+
+        public void RepairFlagshipInHangar()
+        {
+            var res = Session.RepairFlagshipStructuralDamage();
+            Session.Log(res.Message);
+            _dirtyVisual = true;
+            _hud.RefreshAll();
+        }
+
+        public void RepairCombatShipInHangar(string shipId)
+        {
+            var res = Session.RepairHangarCombatShip(shipId);
+            Session.Log(res.Message);
+            _dirtyVisual = true;
+            _hud.RefreshAll();
+        }
+
+        public void RepairEntireFleetInHangar()
+        {
+            var res = Session.RepairEntireFleetInHangar();
+            Session.Log(res.Message);
             _dirtyVisual = true;
             _hud.RefreshAll();
         }
