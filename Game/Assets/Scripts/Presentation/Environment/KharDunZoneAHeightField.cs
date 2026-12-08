@@ -286,7 +286,7 @@ namespace PlanetDiscover.Presentation
                 // AAA: ondulação de baixa frequência (30–60 m) na borda do planalto: a linha reta do grid vira costa
                 // (avança no máximo ~0,7 m sobre o andável; recua até ~3,5 m para dentro da rocha)
                 float lowF = Fbm(x, z, 2, 0.021f, 133.7f) + Fbm(x, z, 2, 0.047f, 71.3f) * 0.5f;
-                warp += lowF > 0f ? lowF * 0.45f : lowF * 2.6f;
+                warp += lowF > 0f ? lowF * 0.45f : lowF * 1.6f;
                 float dw = sd + warp;
                 float faceW = 2.3f + 2.2f * (Fbm(x, z, 2, 0.13f, 77.7f) * 0.5f + 0.5f); // barranco de terra (não paredão)
                 float t = Smooth(0.05f, faceW, dw);
@@ -406,11 +406,11 @@ namespace PlanetDiscover.Presentation
             // AAA Fase 1: paredão de cratera 10–30 m (era 6–22 m). A câmera gira 360° (Q/E), então TODO lado pode ser
             // "lado da câmera": a faixa perto do grid (s < CameraBandMeters) fica abaixo do raio câmera->herói
             // (pitch 48°, distância até 23 m => ~1 m de subida por metro); depois da câmera o paredão sobe livre.
-            float rise = (10f + broad * 18f) * (1f - Mathf.Exp(-s / 9f)) + ridged * 7f * Smooth(0f, 10f, s);
+            float rise = (10f + broad * 15f) * (1f - Mathf.Exp(-s / 9f)) + ridged * 5f * Smooth(0f, 10f, s);
             float h = Mathf.Lerp(edgeH, Mathf.Max(edgeH, 3.2f) + rise, Smooth(0f, 4f, s));
             // lado da câmera padrão (yaw 45° => câmera a sudoeste do herói): sul e oeste ficam sob o raio câmera->herói;
             // norte e leste (fundo da tela) sobem íngremes logo (paredão que fecha o quadro).
-            float camSide = Mathf.Max(Mathf.Clamp01(-z / 3f), Mathf.Clamp01(-x / 3f));
+            float camSide = Mathf.Max(Mathf.Clamp01(-z / 1f), Mathf.Clamp01(-x / 1f)); // lado da câmera inteiro já a 1 m da borda
             float cap = Mathf.Lerp(FarSideCap(s), CameraRayCap(s), camSide) + ridged * 0.6f;
             float free = Smooth(CameraBandMeters - 3f, CameraBandMeters + 2f, s);
             h = Mathf.Lerp(Mathf.Min(h, cap), h, free);

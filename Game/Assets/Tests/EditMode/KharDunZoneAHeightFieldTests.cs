@@ -90,7 +90,7 @@ namespace PlanetDiscover.Tests.EditMode
             for (int iz = 0; iz < hf.Nz; iz++)
             for (int ix = 0; ix < hf.Nx; ix++)
             {
-                if (hf.SignedDistAtVertex(ix, iz) < 4.5f) continue; // depois da face de barranco (2–3,8 m) + recuo orgânico
+                if (hf.SignedDistAtVertex(ix, iz) < 6.0f) continue; // depois da face de barranco (2,3–4,5 m) + recuo orgânico de baixa frequência (AAA item 6)
                 Vector3 p = hf.VertexPos(ix, iz);
                 if (p.x < 0 || p.z < 0 || p.x > hf.Wm || p.z > hf.Hm || KharDunZoneAHeightField.InHillRect(p.x, p.z)) continue;
                 Assert.Greater(p.y, 1.6f, $"planalto baixo demais em ({p.x:F1},{p.z:F1})");
