@@ -1,0 +1,83 @@
+name: Build Portal Installer (Windows)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Portal/**'
+      - '.github/workflows/build-portal.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-portal:
+    name: Build PlanetDiscoverPortalSetup.exe
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish Portal (.NET 8 Self-Contained Win64)
+        shell: pwsh
+        run: |
+          $ver = "1.0.${{ github.run_number }}"
+          dotnet publish Portal/src/PlanetDiscoverPortal/PlanetDiscoverPortal.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:Version=$ver `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -o Portal/publish
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ver = "1.0.${{ github.run_number }}"
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          New-Item -ItemType Directory -Force -Path Portal/out | Out-Null
+          & $iscc "/DMyAppVersion=$ver" "Portal\installer\PlanetDiscoverPortal.iss"
+
+      - name: Package Portable Zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "Portal/publish/*" -DestinationPath "Portal/out/PlanetDiscoverPortal-win64-portable.zip" -Force
+
+      - name: Upload Portal Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-installer-win64
+          path: Portal/out
+
+      - name: Publish Portal Release (portal-latest)
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = "1.0.${{ github.run_number }}"
+          $tag = "portal-latest"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag `
+              --title "Portal Planet Discover v$ver" `
+              --notes "Instalador oficial multi-jogos do Portal Planet Discover com atualização diferencial SHA-256."
+          } else {
+            gh release edit $tag `
+              --title "Portal Planet Discover v$ver" `
+              --notes "Instalador oficial multi-jogos do Portal Planet Discover v$ver (atualização delta automática via GitHub Releases)."
+          }
+          gh release upload $tag `
+            "Portal/out/PlanetDiscoverPortalSetup.exe" `
+            "Portal/out/PlanetDiscoverPortal-win64-portable.zip" `
+            --clobber

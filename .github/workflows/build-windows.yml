@@ -7,6 +7,9 @@ on:
       - fix/qa-build-2711
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     name: Build StandaloneWindows64
@@ -41,3 +44,61 @@ jobs:
         with:
           name: build-StandaloneWindows64
           path: build
+
+      - name: Setup Node.js for Delta Patch Publisher
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate Delta Chunks & Publish to GitHub Releases
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="0.1.${{ github.run_number }}"
+          TAG="game-win64-v${{ github.run_number }}"
+          LATEST_TAG="game-win64-latest"
+          REPO="${{ github.repository }}"
+          RELEASE_BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+          CHANGELOG=$(git log -1 --pretty=%B | head -n 8)
+
+          mkdir -p delta_prev delta_out
+
+          # Tenta baixar o manifest.json da versão anterior para reaproveitar chunks intactos
+          gh release download "${LATEST_TAG}" -p "manifest.json" -D delta_prev || true
+
+          BUILD_SUBDIR="build/StandaloneWindows64"
+          if [ ! -d "${BUILD_SUBDIR}" ]; then
+            BUILD_SUBDIR="build"
+          fi
+
+          node Portal/scripts/publish_delta_manifest.mjs \
+            --build-dir "${BUILD_SUBDIR}" \
+            --out-dir "delta_out" \
+            --version "${VERSION}" \
+            --build-number "${{ github.run_number }}" \
+            --release-base-url "${RELEASE_BASE_URL}" \
+            --prev-manifest "delta_prev/manifest.json" \
+            --changelog "${CHANGELOG}"
+
+          # Cria o release versionado com os chunks novos + manifest.json desta versão
+          gh release create "${TAG}" \
+            --title "Planet Discover Win64 v${VERSION}" \
+            --notes "${CHANGELOG}" \
+            --prerelease=false || true
+
+          # Faz upload dos chunks novos (em lotes para respeitar limites de CLI)
+          find delta_out -maxdepth 1 -type f \( -name "chunk_*.gz" -o -name "manifest.json" \) | xargs -r -n 20 gh release upload "${TAG}" --clobber
+
+          # Garante e atualiza o ponteiro estável game-win64-latest com o novo manifest.json
+          if ! gh release view "${LATEST_TAG}" >/dev/null 2>&1; then
+            gh release create "${LATEST_TAG}" \
+              --title "Planet Discover Win64 — Latest Manifest" \
+              --notes "Ponteiro automático da versão mais recente para o Portal Planet Discover (v${VERSION})."
+          else
+            gh release edit "${LATEST_TAG}" \
+              --notes "Última versão publicada: v${VERSION} (${TAG})."
+          fi
+          gh release upload "${LATEST_TAG}" "delta_out/manifest.json" --clobber

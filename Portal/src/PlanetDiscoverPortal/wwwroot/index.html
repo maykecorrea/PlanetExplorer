@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Planet Discover</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="portal-shell">
+    <!-- SIDEBAR MULTI-JOGOS -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-orb"></div>
+        <div>
+          <div class="brand-title">PLANET DISCOVER</div>
+          <div class="brand-sub">PORTAL MULTI-JOGOS</div>
+        </div>
+      </div>
+
+      <div class="sidebar-section-title">BIBLIOTECA DE JOGOS</div>
+      <div id="gameList" class="game-list"></div>
+
+      <div class="sidebar-footer">
+        <button id="refreshBtn" class="ghost-btn full-width">↻ Verificar Atualizações</button>
+        <div id="portalVersionLabel" class="portal-version">Portal v1.0.0 · Delta SHA-256</div>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL DO JOGO SELECIONADO -->
+    <main class="main-stage">
+      <div id="portalUpdateBanner" class="portal-update-banner hidden">
+        <span id="portalUpdateText">Nova versão do Portal Planet Discover disponível!</span>
+        <button id="portalUpdateBtn" class="mini-gold-btn">Atualizar Portal</button>
+      </div>
+
+      <section id="heroSection" class="hero">
+        <div class="hero-glow"></div>
+        <div class="hero-content">
+          <div class="hero-meta">
+            <span id="heroBadge" class="pill-badge">DESTAQUE</span>
+            <span id="heroGenre" class="hero-genre"></span>
+          </div>
+          <h1 id="heroTitle" class="hero-title">Planet Discover</h1>
+          <div id="heroSubtitle" class="hero-subtitle">Crônicas do Éter Partido</div>
+          <p id="heroTagline" class="hero-tagline"></p>
+
+          <div class="version-strip">
+            <div class="ver-chip"><span>INSTALADO</span><strong id="installedVer">—</strong></div>
+            <div class="ver-chip"><span>VERSÃO ATUAL</span><strong id="remoteVer">—</strong></div>
+            <div class="ver-chip"><span>TAMANHO TOTAL</span><strong id="totalSize">—</strong></div>
+            <div class="ver-chip"><span>DOWNLOAD DELTA</span><strong id="deltaSize">—</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABAS -->
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="overview">Visão Geral</button>
+        <button class="tab-btn" data-tab="changelog">Notas da Atualização</button>
+        <button class="tab-btn" data-tab="requirements">Requisitos &amp; Pasta</button>
+      </div>
+
+      <div class="tab-panels">
+        <div id="tab-overview" class="tab-panel active">
+          <div class="feature-grid">
+            <div class="info-card">
+              <h3>⚡ Atualização Delta Inteligente</h3>
+              <p>Baixe o jogo apenas uma vez. Em cada nova atualização, o Portal compara bloco a bloco via SHA-256 e baixa somente o que mudou.</p>
+            </div>
+            <div class="info-card">
+              <h3>🛡️ Verificação de Integridade</h3>
+              <p>Cada arquivo é validado automaticamente. Se algum arquivo corromper, o botão Reparar corrige sem precisar reinstalar tudo.</p>
+            </div>
+            <div class="info-card">
+              <h3>🌌 Hub Multi-Jogos</h3>
+              <p>Todos os títulos do universo Planet Discover em um único instalador leve, com atualizações diretas via GitHub Releases.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-changelog" class="tab-panel">
+          <div class="changelog-card">
+            <div class="changelog-header">
+              <strong id="changelogVersion">Última atualização</strong>
+              <span id="changelogDate"></span>
+            </div>
+            <pre id="changelogBody" class="changelog-body">Carregando notas da versão...</pre>
+          </div>
+        </div>
+
+        <div id="tab-requirements" class="tab-panel">
+          <div class="req-grid">
+            <div class="info-card">
+              <h3>Requisitos Mínimos</h3>
+              <ul id="reqList" class="req-list"></ul>
+            </div>
+            <div class="info-card">
+              <h3>Pasta de Instalação</h3>
+              <div id="installPathBox" class="path-box">—</div>
+              <div class="folder-actions">
+                <button id="changeFolderBtn" class="ghost-btn">Alterar Pasta</button>
+                <button id="openFolderBtn" class="ghost-btn">Abrir Pasta</button>
+                <button id="repairBtn" class="ghost-btn">Verificar &amp; Reparar</button>
+                <button id="uninstallBtn" class="danger-btn">Desinstalar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RODAPÉ DE AÇÃO & PROGRESSO -->
+      <footer class="action-dock">
+        <div class="progress-area">
+          <div class="status-row">
+            <span id="statusText" class="status-text">Inicializando Portal...</span>
+            <span id="speedText" class="speed-text"></span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill" style="width:0%"></div>
+          </div>
+          <div id="errorText" class="error-text hidden"></div>
+        </div>
+
+        <div class="action-buttons">
+          <button id="cancelBtn" class="ghost-btn hidden">Pausar</button>
+          <button id="primaryActionBtn" class="primary-btn">INSTALAR</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

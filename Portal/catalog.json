@@ -1,0 +1,72 @@
+{
+  "portalName": "Portal Planet Discover",
+  "portalVersion": "1.0.0",
+  "portalRepo": "maykecorrea/PlanetExplorer",
+  "portalReleaseTag": "portal-latest",
+  "supportUrl": "https://github.com/maykecorrea/PlanetExplorer",
+  "games": [
+    {
+      "id": "planet-discover",
+      "title": "Planet Discover",
+      "subtitle": "Crônicas do Éter Partido",
+      "status": "available",
+      "tagline": "RPG Cósmico 3D — Explore Khar-Dûn, Vael-Mora, a Nave-Mãe e 26 planetas pelo cosmos.",
+      "genre": "RPG de Ação · Sci-Fi · Aventura",
+      "accentColor": "#28E0FF",
+      "secondaryColor": "#FFB830",
+      "badge": "DESTAQUE",
+      "manifestUrl": "https://github.com/maykecorrea/PlanetExplorer/releases/download/game-win64-latest/manifest.json",
+      "executableRelativePath": "PlanetDiscover.exe",
+      "defaultFolderName": "PlanetDiscover",
+      "minRequirements": {
+        "os": "Windows 10 / 11 (64-bit)",
+        "cpu": "Intel Core i5 / Ryzen 5",
+        "ram": "8 GB RAM",
+        "gpu": "DirectX 11 / 12 (4 GB VRAM)",
+        "storage": "6 GB disponíveis"
+      }
+    },
+    {
+      "id": "chronicles-vael-mora",
+      "title": "Crônicas de Vael-Mora",
+      "subtitle": "Expansão Standalone",
+      "status": "coming_soon",
+      "tagline": "Mergulhe no abismo temporal e enfrente os antigos guardiões do universo expandido.",
+      "genre": "Aventura · Sobrevivência",
+      "accentColor": "#A855F7",
+      "secondaryColor": "#38BDF8",
+      "badge": "EM BREVE",
+      "manifestUrl": "",
+      "executableRelativePath": "",
+      "defaultFolderName": "VaelMora",
+      "minRequirements": {
+        "os": "Windows 10 / 11 (64-bit)",
+        "cpu": "Intel Core i5 / Ryzen 5",
+        "ram": "8 GB RAM",
+        "gpu": "DirectX 12",
+        "storage": "4 GB disponíveis"
+      }
+    },
+    {
+      "id": "cosmos-fleet-command",
+      "title": "Cosmos Fleet Command",
+      "subtitle": "Batalhas Orbitais",
+      "status": "coming_soon",
+      "tagline": "Comande frotas espaciais, defenda colônias e conquiste setores galácticos em tempo real.",
+      "genre": "Estratégia Espacial · Sci-Fi",
+      "accentColor": "#F59E0B",
+      "secondaryColor": "#EF4444",
+      "badge": "EM BREVE",
+      "manifestUrl": "",
+      "executableRelativePath": "",
+      "defaultFolderName": "CosmosFleet",
+      "minRequirements": {
+        "os": "Windows 10 / 11 (64-bit)",
+        "cpu": "Intel Core i5 / Ryzen 5",
+        "ram": "8 GB RAM",
+        "gpu": "DirectX 11 / 12",
+        "storage": "3 GB disponíveis"
+      }
+    }
+  ]
+}
