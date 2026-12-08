@@ -455,6 +455,14 @@ namespace PlanetDiscover.EditorTools
                 return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((best - w) / 2.6f)); // 0 no miolo da trilha
             }
 
+            // AAA Fase 1: capim por faixa de bioma (A1 areia rala | A2 cheio | A3 rocha rala | A4/A5 quase nada)
+            var bw5 = new float[5];
+            float BandGrass(float x, float z)
+            {
+                KharDunZoneAHeightField.BandWeights(x, z, bw5);
+                return bw5[0] * 0.38f + bw5[1] + bw5[2] * 0.40f + bw5[3] * 0.12f + bw5[4] * 0.05f;
+            }
+
             float Common(float caveD, float shipD) =>
                 Mathf.Clamp01((caveD - 10f) / 26f) * Mathf.Clamp01((shipD - 9f) / 10f); // some na boca vulcânica e no chão queimado da nave
 
@@ -493,7 +501,7 @@ namespace PlanetDiscover.EditorTools
                 float px = x + Rf(rng, 0f, gs), pz = z + Rf(rng, 0f, gs);
                 if (!Sample(px, pz, out var n, out float rock, out float caveD, out float shipD, out float sd)) continue;
                 float cl = Clump(px, pz);
-                float dens = (0.015f + 0.985f * cl) * Common(caveD, shipD) * (1f - rock * 0.85f) * Mathf.Lerp(0.05f, 1f, TrailOpen(px, pz));
+                float dens = (0.015f + 0.985f * cl) * Common(caveD, shipD) * (1f - rock * 0.85f) * Mathf.Lerp(0.05f, 1f, TrailOpen(px, pz)) * BandGrass(px, pz);
                 if (dens <= 0f || rng.NextDouble() > dens) continue;
                 if (Blocked(bl, px, pz, 0.15f)) continue;
                 float hue = N01(px / 16f + 40f, pz / 16f - 20f);
@@ -531,7 +539,7 @@ namespace PlanetDiscover.EditorTools
                 float edge = 1f - Mathf.Abs(cl - 0.5f) * 2f;
                 float foot = Mathf.Clamp01(1f - Mathf.Abs(sd - 1.5f) / 2.5f);
                 return (0.10f + edge * 0.40f + foot * 0.40f) * Mathf.Clamp01((caveD - 8f) / 18f) * Mathf.Clamp01((shipD - 7f) / 6f)
-                       * (1f - rock * 0.6f) * Mathf.Lerp(0.15f, 1f, TrailOpen(x, z));
+                       * (1f - rock * 0.6f) * Mathf.Lerp(0.15f, 1f, TrailOpen(x, z)) * Mathf.Lerp(0.35f, 1f, BandGrass(x, z));
             }, 1.3f, 2.6f, false, 0.6f, 0.05f);
             // gravetos: mais na terra nua
             Place(8, 8, 2.3f, (x, z, rock, caveD, shipD, sd) => (0.10f + (1f - Clump(x, z)) * 0.35f) * Mathf.Clamp01((caveD - 6f) / 10f), 0.8f, 1.6f, true, 0.15f, 0.01f);
