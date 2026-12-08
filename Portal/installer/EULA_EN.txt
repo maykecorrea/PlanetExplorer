@@ -1,0 +1,29 @@
+END USER LICENSE AGREEMENT (EULA) & TERMS OF SERVICE
+PLANET DISCOVER & PORTAL PLANET DISCOVER
+Planet Discover Studio — Last updated: 2026
+
+By installing, launching, or using Portal Planet Discover or the game Planet Discover (the "Software"), you agree to be bound by this End User License Agreement ("Agreement"). If you do not agree, please cancel the installation.
+
+1. LICENSE GRANT
+Planet Discover Studio grants you a personal, limited, non-exclusive, non-transferable, revocable license to download, install, and run the Software on compatible computers under your control solely for personal, non-commercial entertainment purposes.
+
+2. AUTOMATIC UPDATES & FILE INTEGRITY
+Portal Planet Discover automatically checks for new releases and downloads differential updates verified with SHA-256 cryptographic hashes to keep the game secure, up to date, and compatible with official servers. The Software installs per-user under %LOCALAPPDATA% without requiring administrator privileges.
+
+3. INTELLECTUAL PROPERTY
+All copyrights, trademarks, logos, 3D models, artwork, music, text, source code, and other assets within the Software are the exclusive property of Planet Discover Studio. You may not reverse engineer, redistribute without authorization, sell, or modify the Software for commercial purposes or cheating.
+
+4. ONLINE CONDUCT & ACCOUNTS
+When using online features, you agree not to use cheats, bots, exploits, or unauthorized third-party tools designed to gain an unfair advantage or disrupt other players. Violations may result in account suspension.
+
+5. PRIVACY & DATA
+The Software stores only local settings, saved progress, and session data required to operate the game and Portal. No unrelated personal or operating system data is collected without your consent.
+
+6. DISCLAIMER OF WARRANTIES & LIMITATION OF LIABILITY
+The Software is provided "AS IS" without warranties of any kind, express or implied. To the fullest extent permitted by applicable law, Planet Discover Studio shall not be liable for any indirect, incidental, or consequential damages arising from the use or inability to use the Software.
+
+7. SUPPORT & CONTACT
+For technical support or inquiries regarding these Terms:
+https://github.com/maykecorrea/PlanetExplorer
+
+© 2026 Planet Discover Studio. All rights reserved.

@@ -14,6 +14,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
+AppCopyright=© 2026 {#MyAppPublisher}. Todos os direitos reservados.
 ; Instalação Per-User em %LOCALAPPDATA%\Programs\Planet Discover (NÃO exige senha de Administrador / UAC!)
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#MyAppName}
@@ -23,7 +24,11 @@ DisableProgramGroupPage=yes
 OutputDir=output
 OutputBaseFilename=PlanetDiscover_Setup_{#MyAppVersion}_Win64
 SetupIconFile=planet_discover.ico
+WizardImageFile=wizard_banner.bmp
+WizardSmallImageFile=wizard_small.bmp
+WizardImageStretch=no
 UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -31,12 +36,13 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 VersionInfoVersion=1.0.0.0
 VersionInfoCompany={#MyAppPublisher}
+VersionInfoCopyright=© 2026 {#MyAppPublisher}
 VersionInfoDescription=Planet Discover — Instalador Oficial Desktop AAA
 VersionInfoProductName={#MyAppName}
 
 [Languages]
-Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"; LicenseFile: "EULA_PT.txt"
+Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "EULA_EN.txt"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

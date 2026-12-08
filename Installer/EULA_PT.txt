@@ -1,0 +1,29 @@
+TERMOS DE USO E CONTRATO DE LICENÇA DE USUÁRIO FINAL (EULA)
+PLANET DISCOVER & PORTAL PLANET DISCOVER
+Planet Discover Studio — Última atualização: 2026
+
+Ao instalar, executar ou utilizar o Portal Planet Discover ou o jogo Planet Discover ("Software"), você concorda com os termos deste Contrato de Licença de Usuário Final ("Contrato"). Caso não concorde, cancele a instalação.
+
+1. CONCESSÃO DE LICENÇA
+A Planet Discover Studio concede a você uma licença pessoal, limitada, não exclusiva, intransferível e revogável para baixar, instalar e executar o Software em computadores compatíveis sob seu controle, exclusivamente para fins de entretenimento pessoal e não comercial.
+
+2. ATUALIZAÇÕES AUTOMÁTICAS E INTEGRIDADE
+O Portal Planet Discover verifica automaticamente novas versões e baixa atualizações diferenciais (verificadas por hash criptográfico SHA-256) para manter o jogo seguro, corrigido e compatível com os servidores oficiais. O Software é instalado na pasta do usuário local (%LOCALAPPDATA%), sem necessidade de privilégios de administrador.
+
+3. PROPRIEDADE INTELECTUAL
+Todos os direitos autorais, marcas, logotipos, modelos 3D, artes, trilha sonora, textos, códigos-fonte e demais conteúdos do Software pertencem exclusivamente à Planet Discover Studio. É proibida a engenharia reversa, redistribuição não autorizada, venda ou modificação para fins comerciais ou de trapaça.
+
+4. CONDUTA ONLINE E CONTAS
+Ao utilizar recursos online, você concorda em não utilizar cheats, bots, exploits ou qualquer software de terceiros destinado a obter vantagem indevida ou prejudicar outros jogadores. A violação pode resultar na suspensão da conta.
+
+5. PRIVACIDADE E DADOS
+O Software armazena localmente apenas configurações, progresso salvo e dados de sessão necessários ao funcionamento do jogo e do Portal. Nenhuma informação sensível do sistema operacional é coletada sem o seu consentimento.
+
+6. ISENÇÃO DE GARANTIAS E LIMITAÇÃO DE RESPONSABILIDADE
+O Software é fornecido "NO ESTADO EM QUE SE ENCONTRA" ("AS IS"), sem garantias expressas ou implícitas de qualquer natureza. Na máxima extensão permitida pela legislação aplicável (incluindo o Código de Defesa do Consumidor no Brasil), a Planet Discover Studio não se responsabiliza por danos indiretos decorrentes do uso ou impossibilidade de uso do Software.
+
+7. CONTATO E SUPORTE
+Para suporte técnico, dúvidas ou solicitações referentes a estes Termos:
+https://github.com/maykecorrea/PlanetExplorer
+
+© 2026 Planet Discover Studio. Todos os direitos reservados.
