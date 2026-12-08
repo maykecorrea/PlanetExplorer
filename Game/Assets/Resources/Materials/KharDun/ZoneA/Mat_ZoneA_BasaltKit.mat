@@ -40,6 +40,14 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _CharAshMap:
+        m_Texture: {fileID: 2800000, guid: a9a7b6f932503937fb66e53f88157fb1, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CharAshNormal:
+        m_Texture: {fileID: 2800000, guid: 6c74c8fd90bfdd433b806b43cb46c659, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _CliffMap:
         m_Texture: {fileID: 2800000, guid: 64ba5bc4dc847634b90f4f9d5e93c8f6, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -72,6 +80,14 @@ Material:
         m_Texture: {fileID: 2800000, guid: c18984b0fa7102c8caa3cb6f3ca967e2, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _GravelMap:
+        m_Texture: {fileID: 2800000, guid: a70c017fd3089c1a28b96971eb95fa24, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GravelNormal:
+        m_Texture: {fileID: 2800000, guid: 1825dc33da4f8eed9bc230d7e88e9554, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MacroMap:
         m_Texture: {fileID: 2800000, guid: 96f61b16f9190aded99b8daf70482e06, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -101,11 +117,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SandMap:
-        m_Texture: {fileID: 2800000, guid: bf3eeb37b9e8a6043ba8ee8d6c331ed6, type: 3}
+        m_Texture: {fileID: 2800000, guid: c6054419ec15f56db8bee7f593b0c396, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SandNormal:
-        m_Texture: {fileID: 2800000, guid: cbfcf88e7c608634b9f0fb6c702d29b3, type: 3}
+        m_Texture: {fileID: 2800000, guid: 241f84ad4ea15b6fa859f3e573833d7d, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SoilMap:
@@ -121,11 +137,19 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _StoneMap:
-        m_Texture: {fileID: 2800000, guid: d21f27bf532be5947a60e73691a0a410, type: 3}
+        m_Texture: {fileID: 2800000, guid: ef3e95c14413d8588a7ab81ef0e3c1b6, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _StoneNormal:
-        m_Texture: {fileID: 2800000, guid: f682d507d84211d43b1468ed82203a0b, type: 3}
+        m_Texture: {fileID: 2800000, guid: 1866988b5c7626456883c68e2cf8a026, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TrailMap:
+        m_Texture: {fileID: 2800000, guid: e610c8a41e050b418b00586bfd489d8f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TrailNormal:
+        m_Texture: {fileID: 2800000, guid: bdd6472dc2815d44e805bcad438c00ee, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - unity_Lightmaps:
@@ -157,6 +181,7 @@ Material:
     - _BlendSharp: 3
     - _BumpScale: 1
     - _CaveCool: 0.35
+    - _CharAshScale: 6
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
     - _CliffScale: 7
@@ -174,6 +199,7 @@ Material:
     - _GrassNormalStrength: 0.8
     - _GrassScale: 3.1
     - _GrassScale2: 7.7
+    - _GravelScale: 4.5
     - _KitCave: 0
     - _KitMode: 1
     - _MacroScale: 64
@@ -187,7 +213,7 @@ Material:
     - _RockNormalStrength: 1
     - _RockScale: 5.2
     - _RockSmoothness: 0.22
-    - _SandScale: 7.5
+    - _SandScale: 9
     - _ScorchDark: 0.55
     - _SlopeRock: 0.55
     - _Smoothness: 0.5
@@ -198,9 +224,11 @@ Material:
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
-    - _StoneScale: 5.5
+    - _StoneScale: 6.5
     - _Surface: 0
     - _TopAsh: 0.65
+    - _TrailScale: 5
+    - _TrailStrength: 0.85
     - _VeinDesaturate: 0.92
     - _WorkflowMode: 1
     - _XRMotionVectorsPass: 1
@@ -216,7 +244,7 @@ Material:
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _GrassTint: {r: 0.86, g: 0.78, b: 0.6, a: 1}
     - _RockTint: {r: 0.8, g: 0.7, b: 0.6, a: 1}
-    - _SandTint: {r: 1.04, g: 0.96, b: 0.86, a: 1}
+    - _SandTint: {r: 0.82, g: 0.76, b: 0.7, a: 1}
     - _SoilTint: {r: 1, g: 0.97, b: 0.92, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
     - _StoneTint: {r: 1.55, g: 1.36, b: 1.18, a: 1}
