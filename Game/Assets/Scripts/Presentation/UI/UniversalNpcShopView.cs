@@ -206,6 +206,7 @@ namespace PlanetDiscover.Presentation.UI
         // Referências internas para atualização sem destruir o TextField de busca
         private VisualElement _rootContainer;
         private VisualElement _leftColumn;
+        private VisualElement _leftMedallionsHost;
         private VisualElement _categoryTabsRow;
         private ShopChip _sortChip;
         private ScrollView _listScroll;
@@ -351,7 +352,7 @@ namespace PlanetDiscover.Presentation.UI
                 _rootContainer.Add(perimImg);
             }
 
-            // ---- COLUNA ESQUERDA: MEDALHÕES CIRCULARES + BANNERS PONTIAGUDOS (responsiva) ----
+            // ---- COLUNA ESQUERDA: NOME DO MERCADOR NO TOPO + MEDALHÕES CIRCULARES CENTRALIZADOS ----
             _leftColumn = new VisualElement();
             _leftColumn.name = "ShopLeftColumn";
             _leftColumn.style.width = Length.Percent(19);
@@ -359,9 +360,55 @@ namespace PlanetDiscover.Presentation.UI
             _leftColumn.style.maxWidth = 256;
             _leftColumn.style.flexShrink = 0;
             _leftColumn.style.flexDirection = FlexDirection.Column;
-            _leftColumn.style.justifyContent = Justify.Center;
+            _leftColumn.style.justifyContent = Justify.FlexStart;
             _leftColumn.style.alignItems = Align.Stretch;
             _leftColumn.style.marginRight = 14;
+
+            // Placa de nome do mercador no canto superior esquerdo (bem distribuída em 2 linhas: Nome + Cargo)
+            var vendorHeaderCard = new VisualElement { name = "ShopVendorHeaderLeft", pickingMode = PickingMode.Ignore };
+            vendorHeaderCard.style.flexShrink = 0;
+            vendorHeaderCard.style.flexDirection = FlexDirection.Column;
+            vendorHeaderCard.style.alignItems = Align.Center;
+            vendorHeaderCard.style.justifyContent = Justify.Center;
+            vendorHeaderCard.style.paddingLeft = 10;
+            vendorHeaderCard.style.paddingRight = 10;
+            vendorHeaderCard.style.paddingTop = 8;
+            vendorHeaderCard.style.paddingBottom = 9;
+            vendorHeaderCard.style.marginBottom = 10;
+            vendorHeaderCard.style.backgroundColor = new Color(0.036f, 0.048f, 0.072f, 0.88f);
+            SetBorder(vendorHeaderCard, 1.3f, new Color(0.76f, 0.62f, 0.32f, 0.72f));
+            SetRadius(vendorHeaderCard, 7f);
+
+            var vendorNameLbl = ShopUi.MakeLabel(
+                _theme.VendorDisplayName,
+                17f, new Color(0.98f, 0.88f, 0.56f), true, TextAnchor.MiddleCenter);
+            vendorNameLbl.style.letterSpacing = 1.4f;
+            vendorNameLbl.style.whiteSpace = WhiteSpace.Normal;
+            vendorNameLbl.style.marginBottom = 3;
+            vendorHeaderCard.Add(vendorNameLbl);
+
+            var vendorRule = new VisualElement { pickingMode = PickingMode.Ignore };
+            vendorRule.style.width = Length.Percent(68);
+            vendorRule.style.height = 1;
+            vendorRule.style.backgroundColor = new Color(0.84f, 0.68f, 0.34f, 0.55f);
+            vendorRule.style.marginBottom = 4;
+            vendorHeaderCard.Add(vendorRule);
+
+            var vendorSubLbl = ShopUi.MakeLabel(
+                ShopText.Data(_theme.VendorSubtitle),
+                12f, new Color(0.86f, 0.88f, 0.94f), false, TextAnchor.MiddleCenter);
+            vendorSubLbl.style.whiteSpace = WhiteSpace.Normal;
+            vendorHeaderCard.Add(vendorSubLbl);
+
+            _leftColumn.Add(vendorHeaderCard);
+
+            _leftMedallionsHost = new VisualElement { name = "ShopLeftMedallionsHost" };
+            _leftMedallionsHost.style.flexGrow = 1;
+            _leftMedallionsHost.style.flexDirection = FlexDirection.Column;
+            _leftMedallionsHost.style.justifyContent = Justify.Center;
+            _leftMedallionsHost.style.alignItems = Align.Stretch;
+            _leftColumn.Add(_leftMedallionsHost);
+
             _rootContainer.Add(_leftColumn);
 
             // ---- COLUNA CENTRAL: 5 ABAS + BUSCA/ORDENAÇÃO + PAINEL DE CARDS + RODAPÉ (100% responsiva, ZERO corte) ----
@@ -533,19 +580,12 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.style.flexDirection = FlexDirection.Column;
             rightCol.style.alignItems = Align.Stretch;
 
-            // Título do Vendedor
-            var vendorHeader = ShopUi.MakeLabel(
-                $"{_theme.VendorDisplayName} — {ShopText.Data(_theme.VendorSubtitle)}",
-                15f, new Color(0.95f, 0.88f, 0.68f), true, TextAnchor.MiddleCenter);
-            vendorHeader.style.flexShrink = 0;
-            vendorHeader.style.marginBottom = 4;
-            vendorHeader.style.whiteSpace = WhiteSpace.Normal;
-            rightCol.Add(vendorHeader);
-
-            // Retrato circular grande com a moldura oficial
+            // Retrato circular ampliado com a moldura oficial no topo da coluna direita
             var portraitWrap = new VisualElement();
             portraitWrap.style.flexShrink = 0;
             portraitWrap.style.alignItems = Align.Center;
+            portraitWrap.style.marginTop = -6;
+            portraitWrap.style.marginBottom = 2;
             portraitWrap.Add(BuildOrnateCircularPortrait());
             rightCol.Add(portraitWrap);
 
@@ -689,8 +729,9 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void RebuildLeftMedallions()
         {
-            if (_leftColumn == null) return;
-            _leftColumn.Clear();
+            var host = _leftMedallionsHost ?? _leftColumn;
+            if (host == null) return;
+            host.Clear();
 
             var shop = ResolveShop();
             bool hasMarkup = shop != null && shop.BuyMarkupMultiplier > 1.001f;
@@ -708,7 +749,7 @@ namespace PlanetDiscover.Presentation.UI
                 buyBadge = discountPct > 0 ? $"[-{discountPct}%]" : ShopText.ZeroInterestBadge;
             }
 
-            _leftColumn.Add(BuildMedallionBannerButton(
+            host.Add(BuildMedallionBannerButton(
                 title: ShopText.BuyTitle,
                 subBadge: buyBadge,
                 iconResourcePath: _theme.BuyMedallionIconPath,
@@ -717,7 +758,7 @@ namespace PlanetDiscover.Presentation.UI
                 compactHeight: _theme.ShowBuyBackTab,
                 onClick: () => SetMode(ShopModeTab.Buy)));
 
-            _leftColumn.Add(BuildMedallionBannerButton(
+            host.Add(BuildMedallionBannerButton(
                 title: ShopText.SellTitle,
                 subBadge: "[25%]",
                 iconResourcePath: _theme.SellMedallionIconPath,
@@ -729,7 +770,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_theme.ShowBuyBackTab)
             {
                 int bbCount = shop?.BuybackItems != null ? shop.BuybackItems.Count : 0;
-                _leftColumn.Add(BuildMedallionBannerButton(
+                host.Add(BuildMedallionBannerButton(
                     title: ShopText.BuyBackTitle,
                     subBadge: bbCount > 0 ? $"[+5% · {bbCount}]" : "[+5%]",
                     iconResourcePath: _theme.BuyBackMedallionIconPath,
@@ -739,7 +780,7 @@ namespace PlanetDiscover.Presentation.UI
                     onClick: () => SetMode(ShopModeTab.BuyBack)));
             }
 
-            _leftColumn.Add(BuildMedallionBannerButton(
+            host.Add(BuildMedallionBannerButton(
                 title: _theme.ShowBackToHubLabel ? ShopText.BackTitle : ShopText.CloseTitle,
                 subBadge: "ESC",
                 iconResourcePath: _theme.CloseMedallionIconPath,
@@ -913,24 +954,27 @@ namespace PlanetDiscover.Presentation.UI
         {
             bool active = _activeCategory == filter;
             Color idleText = new Color(0.76f, 0.74f, 0.70f);
-            Color activeText = new Color(0.99f, 0.90f, 0.60f);
+            Color activeText = new Color(0.08f, 0.05f, 0.01f, 1f); // texto escuro de alto contraste sobre o destaque dourado!
 
             var tab = new VisualElement();
+            tab.AddToClassList(CosmicThemeApplier.SkipClass); // impede o tema de pintar fundo amarelo sobre texto claro
             tab.style.flexGrow = 1;
             tab.style.flexBasis = 0;
             tab.style.alignItems = Align.Center;
             tab.style.justifyContent = Justify.Center;
             tab.style.position = Position.Relative;
-            tab.style.backgroundColor = active ? new Color(0.95f, 0.78f, 0.36f, 0.11f) : Color.clear;
+            tab.style.backgroundColor = active ? new Color(0.95f, 0.78f, 0.34f, 0.96f) : Color.clear;
 
             var lbl = ShopUi.MakeLabel(ShopText.CategoryLabel(filter), 13.5f, active ? activeText : idleText, active, TextAnchor.MiddleCenter);
+            lbl.AddToClassList(CosmicThemeApplier.SkipClass);
             tab.Add(lbl);
 
             var underline = new VisualElement { pickingMode = PickingMode.Ignore };
+            underline.AddToClassList(CosmicThemeApplier.SkipClass);
             underline.style.position = Position.Absolute;
             underline.style.left = 8; underline.style.right = 8; underline.style.bottom = 0;
             underline.style.height = active ? 3f : 0f;
-            underline.style.backgroundColor = _theme.AccentGold;
+            underline.style.backgroundColor = active ? new Color(0.14f, 0.09f, 0.02f, 0.85f) : _theme.AccentGold;
             tab.Add(underline);
 
             tab.RegisterCallback<MouseEnterEvent>(_ =>
@@ -1471,8 +1515,8 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private VisualElement BuildOrnateCircularPortrait()
         {
-            const float outerSize = 196f;
-            const float innerSize = 134f;
+            const float outerSize = 256f;
+            const float innerSize = 175f;
 
             var container = new VisualElement();
             container.style.width = outerSize;

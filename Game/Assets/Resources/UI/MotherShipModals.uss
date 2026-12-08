@@ -1,0 +1,471 @@
+/* ============================================================================
+   Planet Discover — Modal AAA da Nave-Mãe (Núcleo Quântico & Comunicação)
+   Tema Cósmico Imperial: vidro obsidiana · bordas ciano/douradas · telemetria
+   ============================================================================ */
+
+.pd-ship-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(2, 5, 14, 0.82);
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-ship-window {
+    width: 920px;
+    max-width: 92%;
+    max-height: 86%;
+    background-color: rgba(7, 13, 28, 0.98);
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(246, 208, 106, 0.92);
+    border-bottom-color: rgba(54, 224, 255, 0.72);
+    border-left-color: rgba(54, 224, 255, 0.42);
+    border-right-color: rgba(54, 224, 255, 0.42);
+    border-radius: 14px;
+    overflow: hidden;
+    flex-direction: column;
+}
+
+.pd-ship-top-accent {
+    height: 3px;
+    width: 100%;
+    background-color: rgba(54, 224, 255, 0.85);
+}
+
+/* ---- Cabeçalho ---- */
+.pd-ship-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 22px 14px 22px;
+    background-color: rgba(11, 20, 44, 0.95);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(54, 224, 255, 0.28);
+    flex-shrink: 0;
+}
+
+.pd-ship-header-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-ship-emblem {
+    width: 44px;
+    height: 44px;
+    margin-right: 14px;
+    border-radius: 10px;
+    background-color: rgba(12, 34, 62, 0.95);
+    border-width: 1.5px;
+    border-color: rgba(54, 224, 255, 0.80);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-ship-emblem-glyph {
+    font-size: 22px;
+    -unity-font-style: bold;
+    color: rgb(96, 238, 255);
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 8px rgba(54, 224, 255, 0.85);
+}
+
+.pd-ship-title-col {
+    flex-direction: column;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-ship-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(252, 220, 118);
+    letter-spacing: 2px;
+    text-shadow: 0 0 8px rgba(246, 200, 82, 0.40);
+    white-space: normal;
+}
+
+.pd-ship-subtitle {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(118, 214, 240);
+    letter-spacing: 1.5px;
+    margin-top: 2px;
+}
+
+.pd-ship-close-btn {
+    height: 36px;
+    padding: 0 18px;
+    margin-left: 14px;
+    background-color: rgba(24, 16, 34, 0.92);
+    border-width: 1.5px;
+    border-color: rgba(236, 98, 116, 0.72);
+    border-radius: 7px;
+    color: rgb(255, 222, 226);
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.14s;
+}
+
+.pd-ship-close-btn:hover {
+    background-color: rgba(152, 36, 56, 0.95);
+    border-color: rgb(255, 146, 162);
+    color: rgb(255, 255, 255);
+}
+
+.pd-ship-close-btn:active {
+    scale: 0.97 0.97;
+}
+
+/* ---- Corpo em 2 colunas ---- */
+.pd-ship-body {
+    flex-direction: row;
+    padding: 20px 22px;
+    flex-grow: 1;
+    min-height: 280px;
+}
+
+/* Coluna do retrato 2D */
+.pd-ship-portrait-col {
+    width: 186px;
+    margin-right: 20px;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pd-ship-portrait-outer {
+    width: 174px;
+    height: 202px;
+    padding: 5px;
+    background-color: rgba(10, 18, 38, 0.98);
+    border-width: 2px;
+    border-top-color: rgba(246, 208, 106, 0.88);
+    border-bottom-color: rgba(54, 224, 255, 0.78);
+    border-left-color: rgba(54, 224, 255, 0.50);
+    border-right-color: rgba(54, 224, 255, 0.50);
+    border-radius: 12px;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-ship-portrait-inner {
+    width: 100%;
+    height: 100%;
+    background-color: rgba(4, 9, 20, 0.98);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-ship-portrait-img {
+    width: 100%;
+    height: 100%;
+}
+
+.pd-ship-speaker-plate {
+    width: 174px;
+    margin-top: 10px;
+    padding: 7px 10px;
+    background-color: rgba(12, 22, 46, 0.96);
+    border-width: 1px;
+    border-color: rgba(246, 208, 106, 0.45);
+    border-radius: 7px;
+    align-items: center;
+}
+
+.pd-ship-speaker-name {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: rgb(250, 232, 168);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.pd-ship-speaker-role {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(110, 206, 236);
+    letter-spacing: 1px;
+    margin-top: 2px;
+    -unity-text-align: middle-center;
+}
+
+/* Coluna principal à direita */
+.pd-ship-content-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* ---- Modo 1: Núcleo Quântico (Telemetria AAA) ---- */
+.pd-reactor-status-banner {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    background-color: rgba(8, 36, 48, 0.88);
+    border-width: 1.5px;
+    border-color: rgba(54, 224, 255, 0.65);
+    border-radius: 8px;
+}
+
+.pd-reactor-pulse-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background-color: rgb(56, 248, 188);
+    border-width: 2px;
+    border-color: rgba(180, 255, 235, 0.85);
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.pd-reactor-status-text {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: rgb(186, 250, 255);
+    letter-spacing: 0.6px;
+    white-space: normal;
+}
+
+.pd-reactor-fuel-card {
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    background-color: rgba(10, 18, 38, 0.94);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.34);
+    border-radius: 9px;
+    flex-direction: column;
+}
+
+.pd-reactor-fuel-top {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.pd-reactor-fuel-label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(148, 198, 228);
+    letter-spacing: 1.4px;
+}
+
+.pd-reactor-fuel-value {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(94, 238, 255);
+}
+
+.pd-reactor-fuel-track {
+    height: 14px;
+    width: 100%;
+    background-color: rgba(4, 8, 18, 0.96);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.42);
+    border-radius: 7px;
+    overflow: hidden;
+    padding: 2px;
+}
+
+.pd-reactor-fuel-fill {
+    height: 100%;
+    background-color: rgb(42, 212, 252);
+    border-radius: 5px;
+}
+
+.pd-telemetry-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.pd-telemetry-card {
+    width: 48.5%;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    background-color: rgba(11, 20, 42, 0.94);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(74, 118, 168, 0.40);
+    border-radius: 9px;
+    flex-direction: row;
+    align-items: center;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s;
+}
+
+.pd-telemetry-card:hover {
+    background-color: rgba(16, 30, 62, 0.98);
+    border-color: rgba(96, 226, 255, 0.72);
+}
+
+.pd-telemetry-card--cyan {
+    border-left-color: rgb(54, 224, 255);
+}
+
+.pd-telemetry-card--violet {
+    border-left-color: rgb(162, 114, 255);
+}
+
+.pd-telemetry-card--gold {
+    border-left-color: rgb(248, 206, 92);
+}
+
+.pd-telemetry-card--emerald {
+    border-left-color: rgb(62, 236, 168);
+}
+
+.pd-telemetry-icon {
+    width: 32px;
+    height: 32px;
+    margin-right: 12px;
+    flex-shrink: 0;
+}
+
+.pd-telemetry-glyph {
+    width: 32px;
+    height: 32px;
+    margin-right: 12px;
+    border-radius: 7px;
+    background-color: rgba(18, 32, 64, 0.96);
+    border-width: 1px;
+    border-color: rgba(100, 170, 220, 0.35);
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(138, 232, 255);
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.pd-telemetry-info {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.pd-telemetry-k {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(146, 174, 208);
+    letter-spacing: 1.2px;
+}
+
+.pd-telemetry-v {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(242, 248, 255);
+    margin-top: 2px;
+    white-space: normal;
+}
+
+.pd-telemetry-v--gold {
+    color: rgb(252, 214, 96);
+}
+
+/* ---- Modo 2: Comunicação Interna / Diálogos da Tripulação ---- */
+.pd-comms-scroll {
+    flex-grow: 1;
+    max-height: 310px;
+    padding-right: 4px;
+}
+
+.pd-comms-context-pill {
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    background-color: rgba(14, 42, 54, 0.85);
+    border-width: 1px;
+    border-color: rgba(68, 226, 198, 0.52);
+    border-radius: 7px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(136, 248, 212);
+    white-space: normal;
+}
+
+.pd-comms-line-card {
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    background-color: rgba(11, 20, 42, 0.92);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(70, 118, 170, 0.35);
+    border-left-color: rgba(246, 208, 106, 0.82);
+    border-radius: 8px;
+    flex-direction: column;
+}
+
+.pd-comms-line-speaker {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(250, 216, 114);
+    margin-bottom: 3px;
+}
+
+.pd-comms-line-text {
+    font-size: 14px;
+    color: rgb(232, 242, 255);
+    white-space: normal;
+}
+
+/* ---- Rodapé ---- */
+.pd-ship-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 22px 15px 22px;
+    background-color: rgba(5, 10, 22, 0.96);
+    border-top-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.22);
+    flex-shrink: 0;
+}
+
+.pd-ship-footer-tag {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(108, 146, 184);
+    letter-spacing: 1.4px;
+}
+
+.pd-ship-confirm-btn {
+    height: 38px;
+    min-width: 190px;
+    padding: 0 22px;
+    background-color: rgba(214, 168, 56, 0.96);
+    border-width: 1.5px;
+    border-color: rgb(255, 232, 142);
+    border-radius: 7px;
+    color: rgb(12, 16, 28);
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
+}
+
+.pd-ship-confirm-btn:hover {
+    background-color: rgb(246, 204, 86);
+    border-color: rgb(255, 246, 196);
+}
+
+.pd-ship-confirm-btn:active {
+    scale: 0.97 0.97;
+}

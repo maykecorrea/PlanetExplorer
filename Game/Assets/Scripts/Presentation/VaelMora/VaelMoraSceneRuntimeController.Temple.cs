@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void PlayScene(VaelMoraScene s, bool outro, Action done)
         {
             Progress.SeenDialogueIds.Add(s.Id + (outro ? ".outro" : ""));
-            string stage = outro ? s.OutroStagePt : LocalizationCatalog.T(s.StagePt, s.StageEn, Lang);
+            string stage = outro ? s.OutroStage(Lang, HeroName) : s.Stage(Lang, HeroName);
             PlayLines(outro ? s.OutroLines : s.Lines, done, stage);
         }
 
@@ -28,7 +28,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (Mode != VmMode.Dialogue) _modeBeforeDialogue = Mode;
             _dlgQueue.Clear();
-            if (!string.IsNullOrEmpty(stage)) _dlgQueue.Enqueue(new VaelMoraLine { Key = "stage", Speaker = "", DirectionPt = stage, TextPt = "", TextEn = "", Seconds = 4f });
+            if (!string.IsNullOrEmpty(stage))
+                _dlgQueue.Enqueue(new VaelMoraLine { Key = "stage", Speaker = "", DirectionPt = stage, DirectionEn = stage, AlreadyLocalizedDirection = true, TextPt = "", TextEn = "", Seconds = 4f });
             foreach (var l in lines) _dlgQueue.Enqueue(l);
             _dlgDone = done;
             Mode = VmMode.Dialogue;
@@ -51,7 +52,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dlgLine = _dlgQueue.Dequeue();
             _dlgT = (_dlgLine.Seconds > 0f ? _dlgLine.Seconds : 4.5f) + 3.5f;
             _dlgGuard = 0.25f;
-            _hud.ShowDialogue(_dlgLine.SpeakerName(HeroName), _dlgLine.DirectionPt, _dlgLine.Text(Lang), null, -1f);
+            _hud.ShowDialogue(_dlgLine.SpeakerName(HeroName, Lang), _dlgLine.Direction(Lang, HeroName), _dlgLine.Text(Lang), null, -1f);
         }
 
         private void TickDialogue(float dt)
@@ -66,7 +67,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Mode != VmMode.Surface && Mode != VmMode.Abyss) return;
             Banter.Tick(dt, Mode == VmMode.Abyss ? VaelMoraZone.AbismoSubmerso : _bannerZone, _heroMovingForBanter, _acidImmuneContact, Temple.Time.IsRapidShifting);
             var l = Banter.Current;
-            _hud.ShowSubtitle(l != null ? l.SpeakerName(HeroName) : null, l != null ? l.Text(Lang) : null);
+            _hud.ShowSubtitle(l != null ? l.SpeakerName(HeroName, Lang) : null, l != null ? l.Text(Lang) : null);
         }
 
         // ================================================================ Templo do Pêndulo / Sala dos Dois Tempos
@@ -83,7 +84,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 Temple.EnterPortico();
             }
-            bool partyHigh = FeetY(_hero, _heroFoot) > VaelMoraWorldBuilder.TemplePitFloorY + 1f && FeetY(_aurelia, _aurFoot) > VaelMoraWorldBuilder.TemplePitFloorY + 1f && FeetY(_valerius, _valFoot) > VaelMoraWorldBuilder.TemplePitFloorY + 1f;
+            bool partyHigh = FeetY(_hero, _heroFoot) > VaelMoraWorldBuilder.TemplePitFloorY + 1f
+                && (!IsAureliaInParty || FeetY(_aurelia, _aurFoot) > VaelMoraWorldBuilder.TemplePitFloorY + 1f)
+                && FeetY(_valerius, _valFoot) > VaelMoraWorldBuilder.TemplePitFloorY + 1f;
             Temple.Tick(dt, partyHigh);
 
             // Trava 1: Valerius anda até a Corrente e golpeia (só no Passado)
@@ -181,6 +184,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TemplePrismChannel()
         {
             if (Temple.IsPast || Temple.Lock2Broken) return;
+            if (!IsAureliaInParty)
+            {
+                _hud.Toast(Ui("vaelmora.ui.need_aurelia_prism"), 3.5f);
+                _audio?.Play(_audio.Deny);
+                return;
+            }
             _aureliaWalkingToPrism = true;
             _hud.Toast(Ui("vaelmora.ui.prism_go"), 2f);
         }
@@ -270,7 +279,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             var feet = _hero.position - Vector3.up * _heroFoot;
             if (!Temple.Time.Awakened) { _hud.Toast(Ui("vaelmora.ui.ring_dormant"), 2f); _audio.Play(_audio.Deny); return; }
             if (!HeroInsideTemple(feet)) { _hud.Toast(Ui("vaelmora.ui.ring_outside"), 2f); _audio.Play(_audio.Deny); return; }
-            var party = new[] { ToV3(feet), ToV3(_aurelia.position - Vector3.up * _aurFoot), ToV3(_valerius.position - Vector3.up * _valFoot) };
+            var party = IsAureliaInParty && _aurelia != null
+                ? new[] { ToV3(feet), ToV3(_aurelia.position - Vector3.up * _aurFoot), ToV3(_valerius.position - Vector3.up * _valFoot) }
+                : new[] { ToV3(feet), ToV3(_valerius.position - Vector3.up * _valFoot) };
             var res = Temple.TryShift(party, IsFreeAndSupported);
             if (!res.Succeeded)
             {
@@ -285,8 +296,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (fp != null && fp.Length == 3)
             {
                 _hero.position = FromV3(fp[0]) + Vector3.up * _heroFoot;
-                _aurelia.position = FromV3(fp[1]) + Vector3.up * _aurFoot;
+                if (IsAureliaInParty && _aurelia != null) _aurelia.position = FromV3(fp[1]) + Vector3.up * _aurFoot;
                 _valerius.position = FromV3(fp[2]) + Vector3.up * _valFoot;
+            }
+            else if (fp != null && fp.Length == 2)
+            {
+                _hero.position = FromV3(fp[0]) + Vector3.up * _heroFoot;
+                _valerius.position = FromV3(fp[1]) + Vector3.up * _valFoot;
             }
             _hud.RadialFlash(Temple.IsPast ? new Color(1f, 0.85f, 0.5f) : new Color(0.6f, 1f, 0.6f), 0.18f);
             _audio.Play(_audio.VacuumThump, 0.9f);

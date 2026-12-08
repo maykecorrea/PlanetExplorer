@@ -7,7 +7,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     public enum VmInteractKind
     {
         Scanner, Rest, CyanCrystal, Inscription, PrismRotate, Chest, TreeTalk, AcidPocket, SerpentAltar, DivePoint,
-        KeySocket, GateEnter, TempleChain, TemplePrism, TempleLock3, AbyssAnchor, AbyssChest, SlimeCrystal
+        KeySocket, GateEnter, TempleChain, TemplePrism, TempleLock3, AbyssAnchor, AbyssChest, SlimeCrystal, AureliaEncounter
     }
 
     public sealed class VaelMoraInteractable : MonoBehaviour

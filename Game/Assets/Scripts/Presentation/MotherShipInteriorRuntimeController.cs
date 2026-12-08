@@ -151,6 +151,7 @@ namespace PlanetDiscover.Presentation
         private DwarfMerchantAndBlacksmithModal _dwarfModal;
         private SaveSlotsModalPanel _saveSlotsPanel;
         private CheckpointBannerUI _checkpointBanner;
+        private MotherShipQuantumAndCommsModal _shipInfoModal;
 
         // HUD minimalista + Modais nativos da Nave (Mapa Estelar, Elevador & Diálogo da Tripulação)
         private Canvas _hudCanvas;
@@ -168,9 +169,7 @@ namespace PlanetDiscover.Presentation
         private RawImage _dialoguePortrait;
         private Text _dialogueTitleText;
         private Text _dialogueBodyText;
-        private GameObject _elevatorOverlay;
-        private readonly Text[] _elevatorDeckButtonLabels = new Text[3];
-        private readonly Image[] _elevatorDeckButtonBgs = new Image[3];
+        private MotherShipElevatorModalView _elevatorModal;
 
         public Transform HeroTransform => _heroActor;
         public Animator HeroAnimator => _heroActor != null ? _heroActor.GetComponentInChildren<Animator>(true) : null;
@@ -181,14 +180,15 @@ namespace PlanetDiscover.Presentation
             : 0f;
         public string ActiveNearestInteractableId => _currentNearestSpot != null ? _currentNearestSpot.Id : "";
         public bool IsDwarfWorkshopModalOpen => _dwarfModal != null && _dwarfModal.IsOpen;
-        public bool IsElevatorModalOpen => _elevatorOverlay != null && _elevatorOverlay.activeSelf;
+        public bool IsElevatorModalOpen => _elevatorModal != null && _elevatorModal.IsOpen;
+        public bool IsShipInfoModalOpen => (_shipInfoModal != null && _shipInfoModal.IsOpen) || (_dialogueOverlay != null && _dialogueOverlay.activeSelf);
 
         private bool IsAnyModalOpen =>
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
             (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
-            (_dialogueOverlay != null && _dialogueOverlay.activeSelf) ||
-            (_elevatorOverlay != null && _elevatorOverlay.activeSelf) ||
+            IsShipInfoModalOpen ||
+            (_elevatorModal != null && _elevatorModal.IsOpen) ||
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
             HudShortcutsMenu.IsAnyBlockingInput;
 
@@ -435,7 +435,7 @@ namespace PlanetDiscover.Presentation
             _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(deck);
             if (_session != null) _session.EnterMotherShipDeck(deck);
             ClearClickMoveTarget();
-            if (_elevatorOverlay != null) _elevatorOverlay.SetActive(false);
+            CloseElevatorModal();
 
             // Ativa apenas o cômodo do deck atual (reduz em 3x o pico de VRAM/GPU e leitura de texturas 2K!)
             if (_deck1RoomRoot != null) _deck1RoomRoot.SetActive(deck == MotherShipDeckLevel.Level1_Cockpit);
@@ -584,9 +584,9 @@ namespace PlanetDiscover.Presentation
             if (_session?.PlanetConquest != null && _session.Galaxy != null)
                 _session.PlanetConquest.TickColonyProduction(Time.deltaTime, _session.Galaxy);
 
-            if ((_dialogueOverlay == null || !_dialogueOverlay.activeSelf)
+            if (!IsShipInfoModalOpen
                 && (_starMapOverlay == null || !_starMapOverlay.activeSelf)
-                && (_elevatorOverlay == null || !_elevatorOverlay.activeSelf))
+                && !IsElevatorModalOpen)
             {
                 GameplayShortcutRouter.Poll(BuildShortcutHost());
             }
@@ -626,13 +626,12 @@ namespace PlanetDiscover.Presentation
                 GameAudioManager.Instance.PlayBgm(GameBgmTrack.MotherShip);
             }
 
-            if (_elevatorOverlay != null && _elevatorOverlay.activeSelf)
+            if (IsElevatorModalOpen)
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed())
                 {
-                    _elevatorOverlay.SetActive(false);
-                    UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+                    CloseElevatorModal();
                 }
                 else if (DesktopInputRouter.WasDigitPressed(1)) SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
                 else if (DesktopInputRouter.WasDigitPressed(2)) SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
@@ -640,7 +639,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
+            if (IsShipInfoModalOpen)
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed() || DesktopInputRouter.WasInteractOrConfirmPressed())
@@ -693,9 +692,9 @@ namespace PlanetDiscover.Presentation
                 cycleMinimap: null,
                 tryCloseLegacy: () =>
                 {
-                    if (_elevatorOverlay != null && _elevatorOverlay.activeSelf)
+                    if (IsElevatorModalOpen)
                     {
-                        _elevatorOverlay.SetActive(false);
+                        CloseElevatorModal();
                         return true;
                     }
                     if (_starMapOverlay != null && _starMapOverlay.activeSelf)
@@ -1457,7 +1456,7 @@ namespace PlanetDiscover.Presentation
         private void OpenElevatorDeckSelectorModal()
         {
             ClearClickMoveTarget();
-            if (_elevatorOverlay == null)
+            if (_elevatorModal == null)
             {
                 // Fallback seguro quando sem HUD (ex.: cena headless)
                 int next = ((int)ActiveDeck + 1) > 3 ? 1 : ((int)ActiveDeck + 1);
@@ -1465,35 +1464,15 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            RefreshElevatorDeckButtons();
-            _elevatorOverlay.SetActive(true);
+            _elevatorModal.Open((int)ActiveDeck);
             _worldPrompt.Hide(1f);
             UIInputBlocker.SetModalOpen(ModalGateOwner, true);
         }
 
-        private void RefreshElevatorDeckButtons()
+        private void CloseElevatorModal()
         {
-            string[] titles =
-            {
-                "[1] NÍVEL 1 — PONTE DE COMANDO (Mapa Estelar & Viagem)",
-                "[2] NÍVEL 2 — SALA DE MÁQUINAS & OFICINA DO ANÃO (Loja, Ferreiro & Save)",
-                "[3] NÍVEL 3 — COZINHA & QUARTOS DA TRIPULAÇÃO (Descanso 100% & Conversas)"
-            };
-
-            for (int i = 0; i < 3; i++)
-            {
-                bool isCurrent = (int)ActiveDeck == (i + 1);
-                if (_elevatorDeckButtonLabels[i] != null)
-                {
-                    string baseTitle = PlanetDiscover.Core.LocalizationCatalog.TranslateText(titles[i]);
-                    string curTag = PlanetDiscover.Core.LocalizationCatalog.TranslateText("[ANDAR ATUAL]");
-                    _elevatorDeckButtonLabels[i].text = isCurrent ? $"{baseTitle}   {curTag}" : baseTitle;
-                }
-                if (_elevatorDeckButtonBgs[i] != null)
-                    _elevatorDeckButtonBgs[i].color = isCurrent
-                        ? new Color(0.14f, 0.42f, 0.56f, 0.96f)
-                        : new Color(0.10f, 0.16f, 0.26f, 0.96f);
-            }
+            if (_elevatorModal != null) _elevatorModal.Hide();
+            UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
         }
 
         private void OpenDwarfWorkshopModal()
@@ -1553,6 +1532,30 @@ namespace PlanetDiscover.Presentation
             int warpTier = ship.WarpTier(_session.Upgrades != null ? _session.Upgrades.WarpDockLevel : 1);
             int shieldTier = ship.ShieldTier(_session.Upgrades != null ? _session.Upgrades.PlanetaryShieldLevel : 0);
             string planetName = _session.ActivePlanet != null ? _session.ActivePlanet.Name : "Órbita Segura";
+            string commanderName = (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && !string.IsNullOrWhiteSpace(_session.PlayerSquad[0].Name))
+                ? _session.PlayerSquad[0].Name
+                : (_session.MainStory != null ? _session.MainStory.GetBearerShortName() : "Comandante");
+
+            EnsureUiHostAndModals();
+            if (_shipInfoModal != null && _uiTheme != null && _uiTheme.Root != null)
+            {
+                Texture2D portrait = CharacterPortraitView.LoadForDialogueSpeaker(null, commanderName, fallbackToHero: true);
+                _shipInfoModal.OpenReactorCore(
+                    title: "NÚCLEO QUÂNTICO DA NAVE-MÃE",
+                    reactorStatus: "Status do Reator: ESTÁVEL (Cristais Ciano em Ressonância)",
+                    fuel: ship.Fuel,
+                    maxFuel: ship.MaxFuel,
+                    warpTier: warpTier,
+                    shieldTier: shieldTier,
+                    orbitPlanetName: planetName,
+                    sovereigns: _session.Inventory != null ? _session.Inventory.Gold : 0,
+                    portraitTex: portrait,
+                    commanderName: commanderName);
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                return;
+            }
+
             ShowDialogueCard(
                 "NÚCLEO QUÂNTICO DA NAVE-MÃE",
                 $"Status do Reator: ESTÁVEL (Cristais Ciano em Ressonância)\n" +
@@ -1907,16 +1910,26 @@ namespace PlanetDiscover.Presentation
 
         private void ShowDialogueCard(string title, string body)
         {
-            if (_dialogueOverlay == null) return;
-            if (_dialogueTitleText != null) _dialogueTitleText.text = title;
-            if (_dialogueBodyText != null) _dialogueBodyText.text = body;
-            if (_dialoguePortrait != null)
+            Texture2D tex = CharacterPortraitView.LoadForDialogueSpeaker(null, title, fallbackToHero: true);
+            EnsureUiHostAndModals();
+            if (_shipInfoModal != null && _uiTheme != null && _uiTheme.Root != null)
             {
-                Texture2D tex = CharacterPortraitView.LoadForDialogueSpeaker(null, title, fallbackToHero: true);
-                _dialoguePortrait.enabled = tex != null;
-                if (tex != null) CharacterPortraitView.ApplyUnstretched(_dialoguePortrait, tex);
+                _shipInfoModal.OpenDialogue(title, body, tex, title);
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
             }
-            _dialogueOverlay.SetActive(true);
+            else if (_dialogueOverlay != null)
+            {
+                if (_dialogueTitleText != null) _dialogueTitleText.text = title;
+                if (_dialogueBodyText != null) _dialogueBodyText.text = body;
+                if (_dialoguePortrait != null)
+                {
+                    _dialoguePortrait.enabled = tex != null;
+                    if (tex != null) CharacterPortraitView.ApplyUnstretched(_dialoguePortrait, tex);
+                }
+                _dialogueOverlay.SetActive(true);
+            }
+
             if (Application.isPlaying)
             {
                 bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
@@ -1928,6 +1941,7 @@ namespace PlanetDiscover.Presentation
         private void CloseDialogueCard()
         {
             VoiceLineService.Instance?.Stop();
+            if (_shipInfoModal != null && _shipInfoModal.IsOpen) _shipInfoModal.Close();
             if (_dialogueOverlay != null) _dialogueOverlay.SetActive(false);
         }
 
@@ -1968,6 +1982,15 @@ namespace PlanetDiscover.Presentation
             {
                 _checkpointBanner = GetComponent<CheckpointBannerUI>() ?? FindFirstObjectByType<CheckpointBannerUI>() ?? gameObject.AddComponent<CheckpointBannerUI>();
                 _checkpointBanner.Initialize(_uiTheme);
+            }
+
+            if (_shipInfoModal == null && _uiTheme != null)
+            {
+                _shipInfoModal = new MotherShipQuantumAndCommsModal(_uiTheme, onClosed: () =>
+                {
+                    VoiceLineService.Instance?.Stop();
+                    UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+                });
             }
         }
 
@@ -2314,7 +2337,7 @@ namespace PlanetDiscover.Presentation
                 case "Socket_L2_DwarfCounter3D": return 0.98f;
                 case "Socket_L2_DwarfNpc3D":     return 1.38f;
                 case "Socket_L2_DwarfAnvil3D":   return 0.92f;
-                case "Socket_L2_ShipCheckpoint": return 0.55f;
+                case "Socket_L2_ShipCheckpoint": return 1.85f;
                 default: return 0f;
             }
         }
@@ -2407,11 +2430,13 @@ namespace PlanetDiscover.Presentation
             // a interação na nave continua por proximidade nos consoles.
             _promptText = null;
 
-            // HUD Unificado de Vitais (HP/MP/EXP), Classe Ativa e Soberanos dentro da Nave-Mãe
+            // HUD Unificado completo (Cartão Herói/Party, Vitais HP/MP/EXP, Skills, Loot e Dock lateral de itens) dentro da Nave-Mãe
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
-            compactHud.Initialize(cGo.transform, _session, font, showSkillSlots: false);
+            compactHud.Initialize(cGo.transform, _session, font, showSkillSlots: true);
             LootFeedOverlay.Ensure();
+            LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
+            HudSideItemsDock.Build(cGo.transform, font, _session, BuildShortcutHost, ShowToast);
             LowHpBloodOverlay.Ensure().BindSession(_session);
 
             // Modal Mapa Estelar Holográfico (Deck 1) com rolagem suave para todos os 11 planetas + cabeçalho imperial
@@ -2476,34 +2501,11 @@ namespace PlanetDiscover.Presentation
             _dialogueBodyText.alignment = TextAnchor.UpperLeft;
             _dialogueOverlay.SetActive(false);
 
-            // Modal Seletor de Andar do Elevador (Nível 1 / Nível 2 / Nível 3)
-            _elevatorOverlay = BuildModalFrame(cGo.transform, "MotherShipElevatorOverlay", "ELEVADOR DA NAVE-MÃE — SELECIONE O ANDAR",
-                font, new Vector2(760f, 350f), () => _elevatorOverlay.SetActive(false), out Transform elevPanel);
-            MotherShipDeckLevel[] deckTargets =
-            {
-                MotherShipDeckLevel.Level1_Cockpit,
-                MotherShipDeckLevel.Level2_EngineRoom,
-                MotherShipDeckLevel.Level3_CrewQuarters
-            };
-            for (int i = 0; i < 3; i++)
-            {
-                var targetDeck = deckTargets[i];
-                var btnGo = new GameObject($"BtnDeck_{i + 1}");
-                btnGo.transform.SetParent(elevPanel, false);
-                var brt = btnGo.AddComponent<RectTransform>();
-                brt.anchoredPosition = new Vector2(0f, 62f - i * 82f);
-                brt.sizeDelta = new Vector2(680f, 62f);
-                var bg = btnGo.AddComponent<Image>();
-                bg.color = new Color(0.10f, 0.16f, 0.26f, 0.96f);
-                var btn = btnGo.AddComponent<Button>();
-                btn.onClick.AddListener(() => SwitchToDeck(targetDeck));
-                var lbl = CreateText(btnGo.transform, "Lbl", "", font, 16, Color.white, Vector2.zero, new Vector2(650f, 54f));
-                lbl.alignment = TextAnchor.MiddleLeft;
-                _elevatorDeckButtonBgs[i] = bg;
-                _elevatorDeckButtonLabels[i] = lbl;
-            }
-            RefreshElevatorDeckButtons();
-            _elevatorOverlay.SetActive(false);
+            // Modal AAA do Elevador Quântico (UI Toolkit + MotherShipElevatorModal.uss + CosmicUi)
+            _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
+            _elevatorModal.Initialize(
+                deckIdx => SwitchToDeck((MotherShipDeckLevel)deckIdx),
+                CloseElevatorModal);
         }
 
         private GameObject BuildModalFrame(Transform parent, string name, string title, Font font, Vector2 size, Action onClose, out Transform panelOut)

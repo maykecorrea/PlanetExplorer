@@ -249,9 +249,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(PartnerAiTutorialFlow.ShouldAutoStart(prog));
             Assert.IsTrue(t.Start(prog));
             Assert.AreEqual(0, t.Step);
-            Assert.IsFalse(t.Next(prog)); Assert.IsFalse(t.Next(prog)); Assert.IsFalse(t.Next(prog));
-            Assert.AreEqual(3, t.Step);
-            Assert.IsTrue(t.Next(prog), "4º passo conclui");
+            for (int i = 0; i < PartnerAiTutorialFlow.StepCount - 1; i++)
+                Assert.IsFalse(t.Next(prog), $"passo {i + 1} ainda não conclui");
+            Assert.AreEqual(PartnerAiTutorialFlow.StepCount - 1, t.Step);
+            Assert.IsTrue(t.Next(prog), "último passo conclui");
             Assert.IsTrue(prog.PartnerAiTutorialSeen);
             Assert.IsFalse(t.Start(prog), "não repete sozinho");
             Assert.IsTrue(t.Start(prog, force: true), "pelo botão Ver Controle da IA pode rever");

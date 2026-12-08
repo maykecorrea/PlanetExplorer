@@ -36,6 +36,7 @@ namespace PlanetDiscover.Core.VaelMora
         public const float SlimeAcidWaveInterval = 18f;
 
         public bool ArrivalCutsceneSeen;
+        public bool AureliaRecruited;
         public bool ScannerOutpostActivated;
         public int CyanCrystalsCollected;
         public bool RingAwakened;            // pulso do Anel ao cruzar o pórtico do Salão Octogonal
@@ -168,7 +169,7 @@ namespace PlanetDiscover.Core.VaelMora
         {
             var sb = new StringBuilder();
             void B(string k, bool v) { if (v) sb.Append(k).Append("=1;"); }
-            B("arr", ArrivalCutsceneSeen); B("scn", ScannerOutpostActivated); B("ring", RingAwakened); B("fts", FirstTimeShiftSeen);
+            B("arr", ArrivalCutsceneSeen); B("aur", AureliaRecruited); B("scn", ScannerOutpostActivated); B("ring", RingAwakened); B("fts", FirstTimeShiftSeen);
             B("tmp", TempleSolved); B("mem", HasMemoriaIntactaAnu); B("eb", EastBridgeShortcutOpen); B("gp", GoldenPathsRevealed);
             B("imm", HasAcidImmunity); B("prism", RuinsPrismRelicOpened); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena); B("gen", HasCristalDaGeneseViva);
             sb.Append("cc=").Append(CyanCrystalsCollected).Append(';');
@@ -194,6 +195,7 @@ namespace PlanetDiscover.Core.VaelMora
                 switch (k)
                 {
                     case "arr": p.ArrivalCutsceneSeen = on; break;
+                    case "aur": p.AureliaRecruited = on; break;
                     case "scn": p.ScannerOutpostActivated = on; break;
                     case "ring": p.RingAwakened = on; break;
                     case "fts": p.FirstTimeShiftSeen = on; break;

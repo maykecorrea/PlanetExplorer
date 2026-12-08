@@ -227,7 +227,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             _respawn = _hero.position;
             _heroAnim?.SetCombatStance(false, false);
             _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
-            _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
+            if (IsAureliaInParty && _aurelia != null) _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f);
+            if (_valerius != null) _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
             if (_camPivot != null) _camPivot.position = _hero.position;
             Mode = VmMode.Arena;
             if (!_arenaDone) BeginArenaFight(Progress.BuildCrystalGuardianModifiers());

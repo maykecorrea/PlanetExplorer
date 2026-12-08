@@ -36,6 +36,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         _AshTint("Cinza Tint", Color) = (1,1,1,1)
         _AshScale("Cinza: metros por repeticao", Float) = 3.6
         _AshScale2("Cinza: 2a escala (m)", Float) = 7.9
+        _AshCover("Cinza: cobertura perto da caverna/nave (0..1)", Range(0,1)) = 0.25
         _AshNormalStrength("Cinza: forca do normal", Range(0,2)) = 0.9
         _AshSmoothness("Cinza Smoothness", Range(0,1)) = 0.08
 
@@ -141,6 +142,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
             half4 _AshTint;
             float _AshScale;
             float _AshScale2;
+            half _AshCover;
             half _AshNormalStrength;
             half _AshSmoothness;
             half4 _RockTint;
@@ -333,9 +335,10 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 half gRaw = saturate(0.5h + organicNoise + (_GrassCover - 0.5h) * 0.85h + (grass.a - soil.a) * 0.35h);
                 half grassW = smoothstep(0.22h, 0.80h, gRaw);
                 grassW *= flatG * (1.0h - smoothstep(0.05h, 0.85h, caveG) * 0.85h) * (1.0h - smoothstep(0.05h, 0.85h, scorchB));
-                half volcRaw = saturate(caveG * 1.15h + (macro2.b - 0.5h) * 0.42h + (macro.r - 0.5h) * 0.22h);
-                volcRaw = max(volcRaw, saturate(scorchB * 0.95h + (macro2.g - 0.5h) * 0.25h));
-                half volcW = smoothstep(0.10h, 0.82h, volcRaw) * smoothstep(0.01h, 0.16h, volcRaw);
+                half ashCover = saturate(_AshCover);
+                half volcRaw = saturate(caveG * 0.95h + (macro2.b - 0.5h) * 0.36h + (macro.r - 0.5h) * 0.18h) * ashCover;
+                volcRaw = max(volcRaw, saturate(scorchB * 0.85h + (macro2.g - 0.5h) * 0.22h) * max(ashCover, 0.32h));
+                half volcW = smoothstep(0.14h, 0.86h, volcRaw) * smoothstep(0.02h, 0.18h, volcRaw);
                 half3 groundCol = lerp(soilCol, grassCol, grassW);
                 half3 groundTN = normalize(lerp(soilTN, grassTN, grassW));
                 groundCol = lerp(groundCol, ashCol, volcW);
@@ -433,7 +436,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                     half3 cash = SAMPLE_TEXTURE2D(_CharAshMap, sampler_AshMap, uvCA).rgb;
                     half3 nCA = UnpackNormalScale(SAMPLE_TEXTURE2D(_CharAshNormal, sampler_AshMap, uvCA), 0.9h);
                     nCA = half3(Rot(nCA.xy, -1.21), nCA.z);
-                    half caW = saturate(0.25h + (macro.g - 0.5h) * 1.1h + bW5 * 0.25h);
+                    half caW = saturate(0.25h + (macro.g - 0.5h) * 1.1h + bW5 * 0.25h) * ashCover;
                     charCol = lerp(charCol, cash * 1.35h, caW);
                     charN = normalize(lerp(charN, nCA, caW));
                     groundCol = lerp(groundCol, charCol, wChar);

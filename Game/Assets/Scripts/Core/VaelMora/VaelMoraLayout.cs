@@ -92,6 +92,8 @@ namespace PlanetDiscover.Core.VaelMora
         public static readonly VmVec2 ScannerOutpost = new VmVec2(272f, 70f);
         public static readonly VmVec2 RestPoint = new VmVec2(226f, 64f);
         public static readonly VmVec2 PlayerSpawn = new VmVec2(250f, 58f);
+        /// <summary>Ponto de encontro de Aurelia Solis: mirante entre as colunas antes da Ponte Sul, de frente para o Portão de Luz.</summary>
+        public static readonly VmVec2 AureliaEncounterSpot = new VmVec2(250f, 186f);
 
         public static readonly VmVec2 TempleHallCenter = new VmVec2(250f, 432f);
         public const float TempleHallRadius = 34f;

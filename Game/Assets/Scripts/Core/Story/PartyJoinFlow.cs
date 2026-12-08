@@ -138,10 +138,10 @@ namespace PlanetDiscover.Core.Story
         }
     }
 
-    /// <summary>Passos do tutorial curto do Controle da IA (flag em Chapter01TrilogyProgressState.PartnerAiTutorialSeen).</summary>
+    /// <summary>Passos do tutorial completo do Novo Herói na Party (IA, Equipar, Auto Lvl Up, Skills e Afinidade; flag em Chapter01TrilogyProgressState.PartnerAiTutorialSeen).</summary>
     public sealed class PartnerAiTutorialFlow
     {
-        public const int StepCount = 4;
+        public const int StepCount = 7;
         public int Step { get; private set; } = -1;
         public bool IsActive => Step >= 0 && Step < StepCount;
 

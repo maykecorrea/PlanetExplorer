@@ -148,8 +148,9 @@ namespace PlanetDiscover.EditorTools
             BuildZoneAOuterMountains(hf, root.transform, mat);
             DisableOldTerrain();
 
-            // 4) tudo que estava no chão do grid acompanha a altura nova
+            // 4) tudo que estava no chão do grid acompanha a altura nova + normalização de escalas (item 13: nave ~9m, arco proporcional, props 0,6m)
             int moved = RegroundProps(hf);
+            int rescaled = NormalizeZoneALandmarkAndPropScales(hf);
             int monsters = SpawnZoneAMonsterPacks(hf, grid);
 
             // 5) composições
@@ -165,10 +166,11 @@ namespace PlanetDiscover.EditorTools
             int edges = BuildZoneAEdgeRings(hf, ctx, root.transform, kitMat);           // AAA Fase 1 (item 5)
             BuildZoneAGodRays(hf, root.transform, fx);                                     // AAA Fase 1 (item 3)
 
-            // 6) luz / clima / neblina / cinza no ar
+            // 6) luz / clima / neblina (fatiada p/ baixo overdraw) / VFX de ambiente (poeira, redemoinhos, motes)
             Light sun = ZoneALights();
             BuildGroundMist(hf, root.transform, fx);
             BuildAshFall(hf, root.transform);
+            BuildAmbientDesertVfx(hf, root.transform, fx);
 
             var atmo = root.AddComponent<KharDunZoneAtmosphere>();
             atmo.Sun = sun;
@@ -187,9 +189,10 @@ namespace PlanetDiscover.EditorTools
             var active = EditorSceneManager.GetActiveScene();
             if (active.IsValid()) EditorSceneManager.MarkSceneDirty(active);
             ApplyLightSources(Cenario.A); // passe AAA de fogo/cristal/luz poluída (29/11)
-            Debug.Log($"[ZonaA] aplicado: {removed} props soltos removidos, {moved} objetos reassentados, {comps} composições de rocha, {monsters} monstros novos.");
             TryApplyLightingAAA(Cenario.A); // Bloom/ACES por zona (não refaz fogo/cristal aprovados)
             FinalizeZoneAAAAFase1(hf, root.transform, pools, edges); // AAA Fase 1: poças de luz, AO de contato, grading
+            int floatingFixed = FixFloatingPropsByMeshRaycast(); // item 14: checa contra a malha real e corrige só os que flutuam de verdade
+            Debug.Log($"[ZonaA] aplicado: {removed} props soltos removidos, {moved} reassentados, {rescaled} escalas ajustadas, {floatingFixed} flutuantes corrigidos, {comps} composições de rocha, {monsters} monstros novos.");
         }
 
         // =====================================================================================
@@ -278,7 +281,7 @@ namespace PlanetDiscover.EditorTools
                 m.SetFloat("_BandSoft", KharDunZoneAHeightField.BandSoft);
                 m.SetFloat("_BandEnable", 1f);
             }
-            foreach (var (prop, val) in new[] { ("_GrassCover", 0.50f), ("_SoilScale", 6.3f), ("_SlopeRock", 0.55f), ("_MacroScale", 64f), ("_MacroWarm", 0.2f), ("_MacroStrength", 0.11f) }) // AAA: manchas escuras −60%
+            foreach (var (prop, val) in new[] { ("_GrassCover", 0.50f), ("_AshCover", 0.25f), ("_SoilScale", 6.3f), ("_SlopeRock", 0.55f), ("_MacroScale", 64f), ("_MacroWarm", 0.2f), ("_MacroStrength", 0.11f) }) // AAA: manchas escuras −60% + _AshCover limpo (item 10)
                 if (m.HasProperty(prop)) m.SetFloat(prop, val);
             if (m.HasProperty("_RockTint")) m.SetColor("_RockTint", new Color(0.80f, 0.70f, 0.60f, 1f));
             // v2.2: terra quente e legível (ocre/marrom claro/ferrugem); o capim do chão fica um tom abaixo dos tufos 3D
@@ -721,28 +724,62 @@ namespace PlanetDiscover.EditorTools
                 p.y = hf.HeightAt(p.x, p.z) + 0.05f;
                 CreateFire(root, $"ZA_Fogo_Nave_{i}", p, i < 2 ? 0.85f : 0.6f, fx, i == 0 || i == 2);
             }
-            // faíscas caindo do casco
-            var sparks = NewParticles(root, "ZA_Faiscas_Casco", shipB.center + Vector3.up * Mathf.Max(1.2f, shipB.extents.y * 0.6f), fx.EmberAdd);
+            // Item 12: fuligem por vertex color na base do casco + decal macio de fuligem no chão sob o impacto
+            ApplyShipSootAndDecal(ship, shipB, hf, root);
+
+            // Item 11 + 12: brasas quentes subindo da nave caída
+            var embers = NewParticles(root, "ZA_Nave_Brasas", shipB.center + Vector3.up * Mathf.Max(0.8f, shipB.extents.y * 0.45f), fx.EmberAdd);
             {
-                var main = sparks.main;
-                main.loop = true; main.duration = 2.5f; main.prewarm = true; main.playOnAwake = true;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1.1f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4.0f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f);
-                main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.5f, 1f), new Color(1f, 0.45f, 0.12f, 1f));
-                main.gravityModifier = 0.9f;
+                var main = embers.main;
+                main.loop = true; main.duration = 4f; main.prewarm = true; main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 4.8f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.75f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(1.0f, 0.72f, 0.22f, 1f), new Color(1.0f, 0.32f, 0.06f, 0.95f));
+                main.gravityModifier = -0.08f;
                 main.maxParticles = 90;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
-                var em = sparks.emission;
-                em.rateOverTime = 6f;
-                em.SetBursts(new[] { new ParticleSystem.Burst(0.4f, 10, 18, 3, 0.7f) });
-                var sh = sparks.shape;
-                sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = rad * 0.5f;
-                var psr = sparks.GetComponent<ParticleSystemRenderer>();
-                psr.renderMode = ParticleSystemRenderMode.Stretch;
-                psr.velocityScale = 0.06f;
-                psr.lengthScale = 1.5f;
+                var em = embers.emission; em.rateOverTime = 18f;
+                var sh = embers.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = rad * 0.65f;
+                var vel = embers.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(0.45f, 1.15f); vel.y = new ParticleSystem.MinMaxCurve(0.55f, 1.35f); vel.z = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
+                var noise = embers.noise; noise.enabled = true; noise.strength = 0.55f; noise.frequency = 0.7f;
             }
+
+            // Item 12: faíscas de cabo rompido (2 pontos em curto-circuito intermitente no casco)
+            Vector3[] cablePts =
+            {
+                shipB.center + new Vector3(-rad * 0.42f, Mathf.Max(0.9f, shipB.extents.y * 0.55f), rad * 0.18f),
+                shipB.center + new Vector3(rad * 0.36f, Mathf.Max(1.1f, shipB.extents.y * 0.65f), -rad * 0.22f),
+            };
+            for (int c = 0; c < cablePts.Length; c++)
+            {
+                var cable = NewParticles(root, $"ZA_Nave_FaiscasCabo_{c}", cablePts[c], fx.EmberAdd);
+                var main = cable.main;
+                main.loop = true; main.duration = 3.2f + c * 1.1f; main.prewarm = true; main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 5.2f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.028f, 0.065f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.92f, 0.96f, 1.0f, 1f), new Color(1.0f, 0.68f, 0.22f, 1f));
+                main.gravityModifier = 1.45f;
+                main.maxParticles = 64;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = cable.emission;
+                em.rateOverTime = 2.5f;
+                em.SetBursts(new[]
+                {
+                    new ParticleSystem.Burst(0.25f + c * 0.55f, 12, 22, 1, 0.01f),
+                    new ParticleSystem.Burst(1.85f + c * 0.40f, 8, 16, 1, 0.01f)
+                });
+                var sh = cable.shape;
+                sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 38f; sh.radius = 0.18f;
+                cable.transform.rotation = Quaternion.Euler(35f, c == 0 ? 110f : -65f, 0f);
+                var psr = cable.GetComponent<ParticleSystemRenderer>();
+                psr.renderMode = ParticleSystemRenderMode.Stretch;
+                psr.velocityScale = 0.07f;
+                psr.lengthScale = 1.8f;
+            }
+
             // luz quente principal da zona (o "sol" de perto)
             var lg = new GameObject("Light_ZA_Nave_Brasa");
             lg.transform.SetParent(root, false);
@@ -760,28 +797,69 @@ namespace PlanetDiscover.EditorTools
             el.BaseRange = l.range;
             el.Priority = 3f;
             el.CullDistance = 70f;
-            // fumaça densa subindo da nave
-            var smoke = NewParticles(root, "ZA_Fumaca_Nave", shipB.center + Vector3.up * 1.5f, fx.SmokeAlpha);
+
+            // Item 12: luz âmbar de emergência pulsando + bulbo sinalizador emissivo no topo do casco
+            Vector3 beaconPos = new Vector3(shipB.center.x + rad * 0.18f, shipB.max.y - 0.15f, shipB.center.z - rad * 0.12f);
+            beaconPos.y = Mathf.Max(beaconPos.y, hf.HeightAt(beaconPos.x, beaconPos.z) + 1.8f);
+            var ambGo = new GameObject("Light_ZA_Nave_EmergenciaAmbar");
+            ambGo.transform.SetParent(root, false);
+            ambGo.transform.position = beaconPos + Vector3.up * 0.25f;
+            var ambLight = ambGo.AddComponent<Light>();
+            ambLight.type = LightType.Point;
+            ambLight.color = new Color(1.0f, 0.52f, 0.06f);
+            ambLight.intensity = 7.0f;
+            ambLight.range = 16f;
+            ambLight.shadows = LightShadows.None;
+            var ambEnv = ambGo.AddComponent<KharDunEnvLight>();
+            ambEnv.LightMode = KharDunEnvLight.Mode.EmergencyBeacon;
+            ambEnv.BaseIntensity = ambLight.intensity;
+            ambEnv.BaseRange = ambLight.range;
+            ambEnv.Priority = 3.2f;
+            ambEnv.CullDistance = 75f;
+
+            var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bulb.name = "ZA_Nave_SinalizadorAmbar";
+            bulb.transform.SetParent(root, false);
+            bulb.transform.position = beaconPos;
+            bulb.transform.localScale = Vector3.one * 0.24f;
+            var bulbCol = bulb.GetComponent<Collider>();
+            if (bulbCol != null) UnityEngine.Object.DestroyImmediate(bulbCol);
+            var bulbMr = bulb.GetComponent<MeshRenderer>();
+            if (bulbMr != null)
+            {
+                bulbMr.sharedMaterial = GetOrCreateZoneAMaterial("Mat_ZoneA_EmergencyAmber", m =>
+                {
+                    m.SetColor("_BaseColor", new Color(1.0f, 0.58f, 0.10f, 1f));
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor", new Color(3.6f, 1.45f, 0.12f));
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                });
+                bulbMr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            CreateFakeGlow(root, beaconPos + Vector3.up * 0.08f, 1.6f, new Color(1.0f, 0.54f, 0.08f, 0.48f), fx.GlowAdd);
+
+            // Item 12: fumaça preta contínua subindo da nave (nome canônico "Fumaca")
+            var smoke = NewParticles(root, "Fumaca", shipB.center + Vector3.up * Mathf.Max(1.4f, shipB.extents.y * 0.55f), fx.SmokeAlpha);
             {
                 var main = smoke.main;
                 main.loop = true; main.duration = 4f; main.prewarm = true; main.playOnAwake = true;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(6f, 9f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.1f);
-                main.startSize = new ParticleSystem.MinMaxCurve(2.5f, 4.5f);
-                main.startColor = new Color(0.10f, 0.085f, 0.08f, 0.35f);
-                main.maxParticles = 40;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(6.5f, 10.5f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.55f, 1.15f);
+                main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.8f);
+                main.startColor = new Color(0.045f, 0.042f, 0.040f, 0.62f); // fumaça preta densa e contínua
+                main.maxParticles = 70;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
-                var em = smoke.emission; em.rateOverTime = 4f;
-                var sh = smoke.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = rad * 0.4f;
+                var em = smoke.emission; em.rateOverTime = 8.0f;
+                var sh = smoke.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = rad * 0.38f;
                 var vel = smoke.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
-                vel.x = new ParticleSystem.MinMaxCurve(0.4f, 0.9f); vel.y = new ParticleSystem.MinMaxCurve(0.6f, 1.0f); vel.z = new ParticleSystem.MinMaxCurve(0.2f, 0.5f);
+                vel.x = new ParticleSystem.MinMaxCurve(0.55f, 1.15f); vel.y = new ParticleSystem.MinMaxCurve(0.85f, 1.45f); vel.z = new ParticleSystem.MinMaxCurve(0.20f, 0.55f);
                 var col = smoke.colorOverLifetime; col.enabled = true;
                 var g = new Gradient();
-                g.SetKeys(new[] { new GradientColorKey(new Color(0.9f, 0.6f, 0.45f), 0f), new GradientColorKey(Color.white, 0.4f) },
-                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0f, 1f) });
+                g.SetKeys(new[] { new GradientColorKey(new Color(0.18f, 0.14f, 0.12f), 0f), new GradientColorKey(new Color(0.06f, 0.06f, 0.06f), 0.35f), new GradientColorKey(new Color(0.14f, 0.14f, 0.15f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.16f), new GradientAlphaKey(0.75f, 0.72f), new GradientAlphaKey(0f, 1f) });
                 col.color = new ParticleSystem.MinMaxGradient(g);
                 var sol = smoke.sizeOverLifetime; sol.enabled = true;
-                sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.6f));
+                sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.55f, 1f, 1.85f));
             }
             // pedras chamuscadas meio enterradas em arco atrás da nave (sulco do impacto)
             for (int i = 0; i < 7; i++)
@@ -795,6 +873,126 @@ namespace PlanetDiscover.EditorTools
                     (float)rng.NextDouble() * 360f, Mathf.Lerp(0.35f, 0.75f, (float)rng.NextDouble()),
                     (float)(rng.NextDouble() * 30 - 15), (float)(rng.NextDouble() * 30 - 15), 0.12f, kitMat, 0.7f);
             }
+        }
+
+        /// <summary>Item 12: fuligem por vertex color na base do casco (quando legível) + decal suave de fuligem no chão sob o impacto.</summary>
+        private static void ApplyShipSootAndDecal(GameObject ship, Bounds shipB, KharDunZoneAHeightField hf, Transform root)
+        {
+            if (ship != null)
+            {
+                // Escurece vértices da parte inferior do casco com fuligem via vertex color quando a malha permite leitura.
+                foreach (var mf in ship.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                    var srcMesh = mf.sharedMesh;
+                    var verts = srcMesh.vertices;
+                    if (verts == null || verts.Length == 0) continue;
+                    float minY = float.MaxValue, maxY = float.MinValue;
+                    for (int i = 0; i < verts.Length; i++)
+                    {
+                        float wy = mf.transform.TransformPoint(verts[i]).y;
+                        if (wy < minY) minY = wy;
+                        if (wy > maxY) maxY = wy;
+                    }
+                    float span = Mathf.Max(0.25f, maxY - minY);
+                    var cols = srcMesh.colors != null && srcMesh.colors.Length == verts.Length
+                        ? srcMesh.colors
+                        : new Color[verts.Length];
+                    bool hadCols = srcMesh.colors != null && srcMesh.colors.Length == verts.Length;
+                    for (int i = 0; i < verts.Length; i++)
+                    {
+                        float wy = mf.transform.TransformPoint(verts[i]).y;
+                        float t = Mathf.Clamp01((wy - minY) / (span * 0.42f)); // fuligem concentrada nos 42% inferiores
+                        float soot = Mathf.Lerp(0.28f, 1.0f, t * t * (3f - 2f * t));
+                        Color baseC = hadCols ? cols[i] : Color.white;
+                        cols[i] = new Color(baseC.r * soot, baseC.g * soot * 0.96f, baseC.b * soot * 0.92f, baseC.a);
+                    }
+                    var clone = UnityEngine.Object.Instantiate(srcMesh);
+                    clone.name = srcMesh.name + "_SootVC";
+                    clone.colors = cols;
+                    clone = PersistMesh(clone, $"{ZoneAMeshDir}/{clone.name}.asset");
+                    mf.sharedMesh = clone;
+                }
+            }
+
+            // Decal macio de fuligem no chão sob o casco da nave (conformado à altura real do terreno)
+            float radX = Mathf.Max(4.8f, shipB.extents.x * 1.38f);
+            float radZ = Mathf.Max(4.8f, shipB.extents.z * 1.38f);
+            const int seg = 10;
+            var dVerts = new Vector3[(seg + 1) * (seg + 1)];
+            var dUvs = new Vector2[dVerts.Length];
+            var dCols = new Color[dVerts.Length];
+            var dTris = new int[seg * seg * 6];
+            int k = 0;
+            for (int iz = 0; iz <= seg; iz++)
+            for (int ix = 0; ix <= seg; ix++)
+            {
+                float u = ix / (float)seg;
+                float v = iz / (float)seg;
+                float wx = shipB.center.x + (u - 0.5f) * 2f * radX;
+                float wz = shipB.center.z + (v - 0.5f) * 2f * radZ;
+                float wy = hf.HeightAt(wx, wz) + 0.03f;
+                dVerts[k] = new Vector3(wx, wy, wz);
+                dUvs[k] = new Vector2(u, v);
+                float dx = (u - 0.5f) * 2f, dz = (v - 0.5f) * 2f;
+                float r = Mathf.Sqrt(dx * dx + dz * dz);
+                float noise = Mathf.PerlinNoise(wx * 0.45f + 2.3f, wz * 0.45f - 1.1f);
+                float alpha = Mathf.Clamp01(1f - Mathf.SmoothStep(0.25f, 1.0f, r + (noise - 0.5f) * 0.35f)) * 0.72f;
+                dCols[k] = new Color(0.04f, 0.035f, 0.032f, alpha);
+                k++;
+            }
+            int ti = 0;
+            for (int iz = 0; iz < seg; iz++)
+            for (int ix = 0; ix < seg; ix++)
+            {
+                int i0 = iz * (seg + 1) + ix, i1 = i0 + 1, i2 = i0 + (seg + 1), i3 = i2 + 1;
+                dTris[ti++] = i0; dTris[ti++] = i2; dTris[ti++] = i1;
+                dTris[ti++] = i1; dTris[ti++] = i2; dTris[ti++] = i3;
+            }
+            var decalMesh = new Mesh { name = "ZoneA_ShipSootDecal" };
+            decalMesh.vertices = dVerts;
+            decalMesh.uv = dUvs;
+            decalMesh.colors = dCols;
+            decalMesh.triangles = dTris;
+            decalMesh.RecalculateNormals();
+            decalMesh.RecalculateBounds();
+            decalMesh = PersistMesh(decalMesh, $"{ZoneAMeshDir}/ZoneA_ShipSootDecal.asset");
+
+            var decalMat = EnsureShipSootDecalMaterial();
+            if (decalMat != null)
+            {
+                var decalGo = new GameObject("ZA_Nave_FuligemDecal");
+                decalGo.transform.SetParent(root, false);
+                decalGo.AddComponent<MeshFilter>().sharedMesh = decalMesh;
+                var mr = decalGo.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = decalMat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = true;
+            }
+        }
+
+        private static Material EnsureShipSootDecalMaterial()
+        {
+            string path = $"{ZoneAMatDir}/Mat_ZoneA_ShipSootDecal.mat";
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh == null) return null;
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(sh) { name = "Mat_ZoneA_ShipSootDecal" };
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else if (m.shader != sh) m.shader = sh;
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.05f, 0.045f, 0.04f, 0.85f));
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent - 10;
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         private static bool NearSocket(float x, float z, float r)
@@ -949,6 +1147,148 @@ namespace PlanetDiscover.EditorTools
                 l.intensity = Mathf.Min(l.intensity, 2.4f);
                 l.range = Mathf.Min(l.range, 10f);
             }
+
+            // Item 10: Arco da caverna como farol (luz ciano própria, partículas subindo, anel de cristais, caminho de lajes claras)
+            BuildCaveArchBeaconAndClearSlabs(hf, root, fx, crystalMat);
+        }
+
+        /// <summary>Item 10: transforma o arco da caverna em farol legível com luz ciano própria, partículas subindo, anel de cristais e caminho de lajes claras.</summary>
+        private static void BuildCaveArchBeaconAndClearSlabs(KharDunZoneAHeightField hf, Transform parent, FxMaterials fx, Material crystalMat)
+        {
+            var archGo = FindPropByAsset("cave_entrance_arch_khardun");
+            Vector3 archCenter = new Vector3(hf.CaveXZ.x, hf.HeightAt(hf.CaveXZ.x, hf.CaveXZ.y), hf.CaveXZ.y);
+            float archHeight = 5.8f;
+            float archHalfW = 3.2f;
+            if (archGo != null)
+            {
+                var ab = RendererBounds(archGo, out bool ok);
+                if (ok)
+                {
+                    archCenter = new Vector3(ab.center.x, hf.HeightAt(ab.center.x, ab.center.z), ab.center.z);
+                    archHeight = Mathf.Max(4.5f, ab.size.y);
+                    archHalfW = Mathf.Clamp(Mathf.Max(ab.extents.x, ab.extents.z), 2.4f, 5.2f);
+                }
+            }
+
+            // Direção do arco de volta para a trilha/nave (de onde o jogador chega)
+            Vector2 toApproach2D = (hf.ShipXZ - new Vector2(archCenter.x, archCenter.z));
+            if (toApproach2D.sqrMagnitude < 1f) toApproach2D = new Vector2(-1f, 0f);
+            toApproach2D.Normalize();
+            Vector3 approachDir = new Vector3(toApproach2D.x, 0f, toApproach2D.y);
+            Vector3 sideDir = new Vector3(-approachDir.z, 0f, approachDir.x);
+
+            var beaconRoot = new GameObject("ZA_ArcoCaverna_Farol").transform;
+            beaconRoot.SetParent(parent, false);
+
+            // 1) Luz ciano própria de farol (forte, limpa e visível de longe)
+            var lightGo = new GameObject("Light_ZA_ArcoCaverna_Farol");
+            lightGo.transform.SetParent(beaconRoot, false);
+            lightGo.transform.position = archCenter + Vector3.up * (archHeight * 0.58f) + approachDir * 0.8f;
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(0.20f, 0.90f, 1.0f);
+            light.intensity = 7.5f;
+            light.range = 22f;
+            light.shadows = LightShadows.None;
+            var env = lightGo.AddComponent<KharDunEnvLight>();
+            env.LightMode = KharDunEnvLight.Mode.CrystalPulse;
+            env.BaseIntensity = light.intensity;
+            env.BaseRange = light.range;
+            env.PulseAmount = 0.22f;
+            env.Priority = 3.0f;
+            env.CullDistance = 85f;
+            CreateFakeGlow(beaconRoot, archCenter + Vector3.up * (archHeight * 0.62f), 5.2f, new Color(0.22f, 0.88f, 1.0f, 0.36f), fx.GlowAdd);
+
+            // 2) Partículas ciano subindo pelo arco como coluna-farol
+            var rising = NewParticles(beaconRoot, "ZA_Arco_ParticulasSubindo", archCenter + Vector3.up * 0.35f, fx.GlowAdd);
+            {
+                var main = rising.main;
+                main.loop = true; main.duration = 6f; main.prewarm = true; main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 6.2f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.5f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.32f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.35f, 0.95f, 1.0f, 0.85f), new Color(0.85f, 0.98f, 1.0f, 0.95f));
+                main.maxParticles = 75;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = rising.emission; em.rateOverTime = 14f;
+                var sh = rising.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Box;
+                sh.scale = new Vector3(archHalfW * 1.4f, 0.6f, archHalfW * 1.4f);
+                var vel = rising.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+                vel.y = new ParticleSystem.MinMaxCurve(0.85f, 1.75f);
+                vel.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+                var noise = rising.noise; noise.enabled = true; noise.strength = 0.32f; noise.frequency = 0.45f;
+                var col = rising.colorOverLifetime; col.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(new Color(0.32f, 0.92f, 1.0f), 0f), new GradientColorKey(Color.white, 0.55f), new GradientColorKey(new Color(0.24f, 0.82f, 1.0f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.95f, 0.22f), new GradientAlphaKey(0.75f, 0.72f), new GradientAlphaKey(0f, 1f) });
+                col.color = new ParticleSystem.MinMaxGradient(grad);
+            }
+
+            // 3) Anel de cristais flanqueando o arco (sem bloquear o corredor central!)
+            var ringRoot = new GameObject("ZA_Arco_AnelCristais").transform;
+            ringRoot.SetParent(beaconRoot, false);
+            var rng = new System.Random(1010);
+            float[] ringAnglesDeg = { -78f, -55f, -36f, -22f, 22f, 36f, 55f, 78f };
+            float ringRadius = archHalfW + 1.15f;
+            for (int i = 0; i < ringAnglesDeg.Length; i++)
+            {
+                float rad = ringAnglesDeg[i] * Mathf.Deg2Rad;
+                Vector3 dir = (approachDir * Mathf.Cos(rad) + sideDir * Mathf.Sin(rad)).normalized;
+                Vector3 cp = archCenter + dir * (ringRadius + (i % 2 == 0 ? 0.35f : -0.15f));
+                cp.y = hf.HeightAt(cp.x, cp.z);
+                float h = (Mathf.Abs(ringAnglesDeg[i]) < 40f ? 1.55f : 1.15f) + (float)rng.NextDouble() * 0.45f;
+                SpawnKit("prop_crystal_cluster", ringRoot, cp, (float)rng.NextDouble() * 360f, h,
+                    (float)(rng.NextDouble() * 14 - 7), (float)(rng.NextDouble() * 14 - 7), 0.14f, crystalMat, 1.1f);
+            }
+
+            // 4) Caminho de lajes claras guiando o olhar direto até o arco da caverna
+            var slabsRoot = new GameObject("ZA_Arco_CaminhoLajes").transform;
+            slabsRoot.SetParent(beaconRoot, false);
+            var slabMat = GetOrCreateZoneAMaterial("Mat_ZoneA_PaleSlab", m =>
+            {
+                var st = Tex(FlowSlab);
+                if (st != null) m.SetTexture("_BaseMap", st);
+                var sn = Tex(FlowSlabN);
+                if (sn != null) { m.SetTexture("_BumpMap", sn); m.EnableKeyword("_NORMALMAP"); }
+                m.SetColor("_BaseColor", new Color(0.86f, 0.83f, 0.76f, 1f)); // laje clara contrastando com solo/cinza
+                m.SetFloat("_Smoothness", 0.24f);
+                m.SetFloat("_Metallic", 0.04f);
+            });
+
+            const int slabCount = 13;
+            for (int i = 0; i < slabCount; i++)
+            {
+                float dist = 1.6f + i * 2.15f;
+                float lateral = Mathf.Sin(i * 0.9f) * 0.45f;
+                Vector3 sp = archCenter + approachDir * dist + sideDir * lateral;
+                if (!hf.IsWalkableAt(sp.x, sp.z)) continue;
+                sp.y = hf.HeightAt(sp.x, sp.z) - 0.025f;
+
+                var slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                slab.name = $"ZA_LajeClara_{i:00}";
+                slab.transform.SetParent(slabsRoot, false);
+                slab.transform.position = sp;
+                float hx0 = hf.HeightAt(sp.x - 0.4f, sp.z), hx1 = hf.HeightAt(sp.x + 0.4f, sp.z);
+                float hz0 = hf.HeightAt(sp.x, sp.z - 0.4f), hz1 = hf.HeightAt(sp.x, sp.z + 0.4f);
+                Vector3 nrm = new Vector3(-(hx1 - hx0) / 0.8f, 1f, -(hz1 - hz0) / 0.8f).normalized;
+                float yaw = Mathf.Atan2(approachDir.x, approachDir.z) * Mathf.Rad2Deg + (float)(rng.NextDouble() * 14.0 - 7.0);
+                slab.transform.rotation = Quaternion.FromToRotation(Vector3.up, nrm) * Quaternion.Euler(0f, yaw, 0f);
+                float w = Mathf.Lerp(2.35f, 1.55f, i / (float)(slabCount - 1)) + (float)(rng.NextDouble() * 0.25 - 0.12);
+                float l = 1.35f + (float)(rng.NextDouble() * 0.35);
+                slab.transform.localScale = new Vector3(w, 0.12f, l);
+                var col = slab.GetComponent<Collider>();
+                if (col != null) UnityEngine.Object.DestroyImmediate(col); // não bloqueia o passo
+                var mr = slab.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    mr.sharedMaterial = slabMat;
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = true;
+                }
+                GameObjectUtility.SetStaticEditorFlags(slab, EnvStaticFlags);
+            }
         }
 
         private static Material GetOrCreateZoneAMaterial(string name, Action<Material> cfg)
@@ -999,12 +1339,12 @@ namespace PlanetDiscover.EditorTools
             sun.shadowNearPlane = 10f;
             sun.transform.rotation = Quaternion.Euler(ZoneASunEuler); // AAA Fase 1: entardecer
 
-            // luzes de gameplay ficam; a luz fria da entrada da caverna fica mais contida
+            // luzes de gameplay ficam; a luz ciano da entrada da caverna reforça o farol do arco (item 10)
             var caveLight = GameObject.Find("Light_CaveEntrance_Cyan");
             if (caveLight != null)
             {
                 var l = caveLight.GetComponent<Light>();
-                if (l != null) { l.color = new Color(0.32f, 0.78f, 1.0f); l.intensity = Mathf.Min(l.intensity, 3.2f); }
+                if (l != null) { l.color = new Color(0.24f, 0.88f, 1.0f); l.intensity = Mathf.Clamp(l.intensity, 4.5f, 5.8f); l.range = Mathf.Max(l.range, 18f); }
             }
             var core = GameObject.Find("Light_ShipCrackedCore_Amber");
             if (core != null)
@@ -1064,38 +1404,48 @@ namespace PlanetDiscover.EditorTools
             };
         }
 
-        /// <summary>Neblina rasteira: partículas horizontais grandes e quase transparentes sobre o andável.</summary>
+        /// <summary>Item 11: neblina rasteira reduzida e fatiada (corta ~80% do overdraw dos ~42 billboards anteriores).</summary>
         private static void BuildGroundMist(KharDunZoneAHeightField hf, Transform parent, FxMaterials fx)
         {
             var root = new GameObject("ZA_NeblinaRasteira").transform;
             root.SetParent(parent, false);
             var mistMat = MistMaterial(fx);
+            var placed = new List<Vector2>();
+            const int maxMistSlices = 14;
             int made = 0;
-            for (float z = 8f; z < hf.Hm; z += 22f)
-            for (float x = 8f; x < hf.Wm; x += 26f)
+            for (float z = 14f; z < hf.Hm - 8f && made < maxMistSlices; z += 40f)
+            for (float x = 14f; x < hf.Wm - 8f && made < maxMistSlices; x += 46f)
             {
                 // só onde tem andável no bloco
                 int walk = 0;
                 for (float dz = -6f; dz <= 6f; dz += 3f)
                 for (float dx = -6f; dx <= 6f; dx += 3f)
                     if (hf.IsWalkableAt(x + dx, z + dz)) walk++;
-                if (walk < 6) continue;
-                float y = hf.HeightAt(x, z) + 0.35f;
+                if (walk < 8) continue;
+
+                var p2 = new Vector2(x, z);
+                bool tooClose = false;
+                for (int i = 0; i < placed.Count; i++)
+                    if ((placed[i] - p2).sqrMagnitude < 36f * 36f) { tooClose = true; break; }
+                if (tooClose) continue;
+                placed.Add(p2);
+
+                float y = hf.HeightAt(x, z) + 0.30f;
                 var ps = NewParticles(root, $"ZA_Neblina_{made:00}", new Vector3(x, y, z), mistMat);
                 var main = ps.main;
-                main.loop = true; main.duration = 10f; main.prewarm = true; main.playOnAwake = true;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(12f, 18f);
+                main.loop = true; main.duration = 12f; main.prewarm = true; main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(10f, 15f);
                 main.startSpeed = 0f;
-                main.startSize = new ParticleSystem.MinMaxCurve(7f, 12f);
+                main.startSize = new ParticleSystem.MinMaxCurve(4.5f, 7.5f); // fatiado: metade do raio anterior
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                main.startColor = new Color(0.62f, 0.56f, 0.48f, 0.06f); // poeira quente
-                main.maxParticles = 14;
+                main.startColor = new Color(0.64f, 0.58f, 0.50f, 0.045f);
+                main.maxParticles = 4; // reduz overdraw em ~80%
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
-                var em = ps.emission; em.rateOverTime = 0.9f;
-                var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(16f, 0.3f, 14f);
+                var em = ps.emission; em.rateOverTime = 0.30f;
+                var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(14f, 0.25f, 12f);
                 var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
-                vel.x = new ParticleSystem.MinMaxCurve(0.15f, 0.35f); vel.y = new ParticleSystem.MinMaxCurve(0f, 0f); vel.z = new ParticleSystem.MinMaxCurve(0.05f, 0.18f);
-                var rot = ps.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-0.05f, 0.05f);
+                vel.x = new ParticleSystem.MinMaxCurve(0.18f, 0.38f); vel.y = new ParticleSystem.MinMaxCurve(0f, 0f); vel.z = new ParticleSystem.MinMaxCurve(0.05f, 0.16f);
+                var rot = ps.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-0.04f, 0.04f);
                 var col = ps.colorOverLifetime; col.enabled = true;
                 var g = new Gradient();
                 g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
@@ -1103,10 +1453,105 @@ namespace PlanetDiscover.EditorTools
                 col.color = new ParticleSystem.MinMaxGradient(g);
                 var psr = ps.GetComponent<ParticleSystemRenderer>();
                 psr.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
-                psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // neblina não faz manchas de sombra no chão
+                psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 psr.receiveShadows = false;
                 psr.sortingFudge = 10f;
                 made++;
+            }
+        }
+
+        /// <summary>Item 11: VFX de ambiente da Zona A — poeira soprada, redemoinhos ocasionais e motes de cristal perto da caverna.</summary>
+        private static void BuildAmbientDesertVfx(KharDunZoneAHeightField hf, Transform parent, FxMaterials fx)
+        {
+            var vfxRoot = new GameObject("ZA_VFX_Ambiente").transform;
+            vfxRoot.SetParent(parent, false);
+
+            // 1) Poeira soprada rente ao solo varrendo o deserto
+            var dust = NewParticles(vfxRoot, "ZA_VFX_PoeiraSoprada", new Vector3(hf.Wm * 0.45f, 1.4f, hf.Hm * 0.5f), fx.SmokeAlpha);
+            {
+                var main = dust.main;
+                main.loop = true; main.duration = 6f; main.prewarm = true; main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(2.8f, 5.2f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.0f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.52f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.76f, 0.64f, 0.48f, 0.24f), new Color(0.62f, 0.52f, 0.40f, 0.18f));
+                main.maxParticles = 140;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = dust.emission; em.rateOverTime = 24f;
+                var sh = dust.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Box;
+                sh.scale = new Vector3(hf.Wm * 0.85f, 1.8f, hf.Hm * 0.85f);
+                var vel = dust.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(3.0f, 5.6f);
+                vel.y = new ParticleSystem.MinMaxCurve(-0.15f, 0.28f);
+                vel.z = new ParticleSystem.MinMaxCurve(0.6f, 1.5f);
+                var noise = dust.noise; noise.enabled = true; noise.strength = 0.45f; noise.frequency = 0.35f;
+                var psr = dust.GetComponent<ParticleSystemRenderer>();
+                psr.renderMode = ParticleSystemRenderMode.Stretch;
+                psr.velocityScale = 0.08f;
+                psr.lengthScale = 2.2f;
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            // 2) Redemoinhos ocasionais de poeira em 3 pontos abertos do mapa
+            Vector2[] swirlNorms = { new Vector2(0.32f, 0.48f), new Vector2(0.54f, 0.52f), new Vector2(0.72f, 0.44f) };
+            for (int i = 0; i < swirlNorms.Length; i++)
+            {
+                float sx = hf.Wm * swirlNorms[i].x;
+                float sz = hf.Hm * swirlNorms[i].y;
+                if (!hf.IsWalkableAt(sx, sz)) continue;
+                Vector3 pos = new Vector3(sx, hf.HeightAt(sx, sz) + 0.15f, sz);
+                var swirl = NewParticles(vfxRoot, $"ZA_VFX_Redemoinho_{i:00}", pos, fx.SmokeAlpha);
+                var main = swirl.main;
+                main.loop = true; main.duration = 12f + i * 2.5f; main.prewarm = false; main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.6f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.6f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.95f);
+                main.startColor = new Color(0.74f, 0.62f, 0.46f, 0.22f);
+                main.maxParticles = 42;
+                main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                var em = swirl.emission;
+                em.rateOverTime = 0f; // rajadas ocasionais, não contínuo
+                em.SetBursts(new[] { new ParticleSystem.Burst(2.0f + i * 2.8f, 18, 28, 1, 0.1f) });
+                var sh = swirl.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone;
+                sh.angle = 18f; sh.radius = 0.85f;
+                swirl.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+                var vel = swirl.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.Local;
+                vel.orbitalZ = new ParticleSystem.MinMaxCurve(4.2f, 6.2f); // gira em torno do eixo vertical (cone apontado p/ +Y)
+                vel.z = new ParticleSystem.MinMaxCurve(0.9f, 1.8f);
+                var col = swirl.colorOverLifetime; col.enabled = true;
+                var g = new Gradient();
+                g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0f, 1f) });
+                col.color = new ParticleSystem.MinMaxGradient(g);
+                var psr = swirl.GetComponent<ParticleSystemRenderer>();
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            // 3) Motes de cristal ciano flutuando ao redor da entrada da caverna e zona dos cristais
+            Vector3 caveMotePos = new Vector3(hf.CaveXZ.x - 4f, hf.HeightAt(hf.CaveXZ.x, hf.CaveXZ.y) + 2.2f, hf.CaveXZ.y);
+            var motes = NewParticles(vfxRoot, "ZA_VFX_MotesCristal", caveMotePos, fx.GlowAdd);
+            {
+                var main = motes.main;
+                main.loop = true; main.duration = 8f; main.prewarm = true; main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 8.5f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.25f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.18f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.28f, 0.90f, 1.0f, 0.80f), new Color(0.70f, 0.96f, 1.0f, 0.92f));
+                main.maxParticles = 95;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = motes.emission; em.rateOverTime = 14f;
+                var sh = motes.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Box;
+                sh.scale = new Vector3(26f, 4.5f, 24f);
+                var vel = motes.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(-0.18f, 0.18f);
+                vel.y = new ParticleSystem.MinMaxCurve(0.12f, 0.45f);
+                vel.z = new ParticleSystem.MinMaxCurve(-0.18f, 0.18f);
+                var noise = motes.noise; noise.enabled = true; noise.strength = 0.35f; noise.frequency = 0.4f;
+                var col = motes.colorOverLifetime; col.enabled = true;
+                var g = new Gradient();
+                g.SetKeys(new[] { new GradientColorKey(new Color(0.32f, 0.92f, 1.0f), 0f), new GradientColorKey(Color.white, 0.5f), new GradientColorKey(new Color(0.26f, 0.84f, 1.0f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.9f, 0.25f), new GradientAlphaKey(0.8f, 0.75f), new GradientAlphaKey(0f, 1f) });
+                col.color = new ParticleSystem.MinMaxGradient(g);
             }
         }
 

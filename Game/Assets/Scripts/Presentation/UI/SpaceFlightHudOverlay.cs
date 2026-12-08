@@ -267,10 +267,23 @@ namespace PlanetDiscover.Presentation.UI
             if (_isBuilt) return;
             _isBuilt = true;
 
-            _document = GetComponent<UIDocument>() ?? gameObject.AddComponent<UIDocument>();
+            // Cria GameObject filho dedicado para o UIDocument (nunca compartilhar o UIDocument do GameBootstrapController!)
+            var docChild = transform.Find("SpaceFlightHud_UIDoc");
+            GameObject docGo;
+            if (docChild != null)
+            {
+                docGo = docChild.gameObject;
+            }
+            else
+            {
+                docGo = new GameObject("SpaceFlightHud_UIDoc");
+                docGo.transform.SetParent(transform, false);
+            }
+            _document = docGo.GetComponent<UIDocument>() ?? docGo.AddComponent<UIDocument>();
+            var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
             if (_document.panelSettings == null)
             {
-                var ps = ScriptableObject.CreateInstance<PanelSettings>();
+                var ps = sharedPs != null ? Instantiate(sharedPs) : ScriptableObject.CreateInstance<PanelSettings>();
                 ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
                 ps.referenceResolution = new Vector2Int(1920, 1080);
                 ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;

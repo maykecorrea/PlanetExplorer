@@ -23,6 +23,7 @@ namespace PlanetDiscover.Core.VaelMora
         private bool _wasInAcid;
         public VaelMoraLine Current { get; private set; }
         public bool Suspended { get; set; }   // durante cutscenes
+        public bool AureliaInParty { get; set; } = true; // falso até recrutar Aurelia em Vael-Mora
         public event Action<VaelMoraLine> LineStarted;
 
         public bool HasPlayed(string banterId) => _played.Contains(banterId);
@@ -33,6 +34,7 @@ namespace PlanetDiscover.Core.VaelMora
             foreach (var b in VaelMoraDialogueCatalog.Banters)
             {
                 if (b.Trigger != t) continue;
+                if (!AureliaInParty && ContainsSpeaker(b, VaelMoraDialogueCatalog.Aurelia)) continue;
                 bool repeatableIdle = t == BanterTrigger.ParadoTempoDemais && _sinceIdleBanter >= IdleRepeatSeconds;
                 if (_played.Contains(b.Id) && !repeatableIdle) continue;
                 _played.Add(b.Id);
@@ -69,6 +71,15 @@ namespace PlanetDiscover.Core.VaelMora
                 else if (zone == VaelMoraZone.RuinasAfundadas) Fire(BanterTrigger.RuinasAfundadas);
             }
             if (_idle >= IdleSeconds) { if (Fire(BanterTrigger.ParadoTempoDemais)) _idle = 0f; }
+        }
+
+        private static bool ContainsSpeaker(VaelMoraBanter banter, string speaker)
+        {
+            if (banter?.Lines == null) return false;
+            for (int i = 0; i < banter.Lines.Count; i++)
+                if (string.Equals(banter.Lines[i].Speaker, speaker, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private void NextLine()

@@ -91,6 +91,113 @@ namespace PlanetDiscover.Core.VaelMora
             }
         }
 
+        public const int SwarmMultiplier = 50;
+        public const int DefaultSwarmExtraCount = 550; // 50x os 11 monstros originais da fase 3
+
+        private static VmMobPlacement[] _swarmCache;
+
+        /// <summary>
+        /// Enxame determinístico 50x (550 monstros extras) distribuídos por toda a superfície caminhável de 500×500 m,
+        /// respeitando estritamente todas as zonas proibidas (Portão/Pontes/Covil), ácido, ravina, troncos e zonas seguras de spawn/NPC.
+        /// </summary>
+        public static VmMobPlacement[] SwarmSurface => _swarmCache ?? (_swarmCache = GenerateSwarmSurface(DefaultSwarmExtraCount));
+
+        public static VmMobPlacement[] GenerateSwarmSurface(int targetCount)
+        {
+            var result = new List<VmMobPlacement>(targetCount);
+            var placed = new List<VmVec2>(targetCount + Surface.Length);
+            for (int i = 0; i < Surface.Length; i++) placed.Add(Surface[i].Pos);
+
+            var rng = new System.Random(30501);
+            var pier = new VmCapsule("pier", new VmVec2(332f, 111f), VaelMoraLayout.AbyssDivePoint, 2f);
+            var southBridge = VaelMoraLayout.GetRoute("ponte_sul")?.Shape;
+            const float minSpacing = 4.6f;
+
+            int attempts = 0;
+            int maxAttempts = targetCount * 45;
+            while (result.Count < targetCount && attempts < maxAttempts)
+            {
+                attempts++;
+                float x = 24f + (float)rng.NextDouble() * (VaelMoraLayout.Size - 48f);
+                float z = 24f + (float)rng.NextDouble() * (VaelMoraLayout.Size - 48f);
+                var p = new VmVec2(x, z);
+
+                if (IsForbidden(p) || VaelMoraLayout.IsAcidWater(p, false) || VaelMoraLayout.IsChasm(p)) continue;
+
+                // Mantém zona segura imediata da nave/acampamento, encontro com Aurelia, Templo interior, altares e bosses
+                if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 22f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.LandingShip) < 22f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RestPoint) < 14f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.ScannerOutpost) < 12f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.AureliaEncounterSpot) < 13f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.TempleHallCenter) < VaelMoraLayout.TempleHallRadius + 8f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.TemplePortico) < 12f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.GiantTreeArena) < 22f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RuinsPrismPedestal) < 14f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RuinsEliteSpot) < 12f) continue;
+                if (pier.DistanceTo(p) < 8f) continue;
+                if (southBridge != null && southBridge.DistanceTo(p) < 14f) continue;
+
+                var zone = VaelMoraLayout.ZoneAt(p, eastShortcutOpen: false);
+                VaelMoraMobKind kind = PickSwarmKind(zone, p, rng);
+                float body = BodyRadius(kind);
+                if (TreeClearance(p) < body + 0.7f) continue;
+
+                bool tooClose = false;
+                for (int i = 0; i < placed.Count; i++)
+                {
+                    if (VmVec2.Distance(p, placed[i]) < minSpacing) { tooClose = true; break; }
+                }
+                if (tooClose) continue;
+
+                // Ronda curta (2 pontos) se o destino próximo também estiver livre
+                var patrol = System.Array.Empty<VmVec2>();
+                float ang = (float)(rng.NextDouble() * System.Math.PI * 2.0);
+                float stepDist = 4.5f + (float)rng.NextDouble() * 5.0f;
+                var p2 = new VmVec2(p.X + (float)System.Math.Cos(ang) * stepDist, p.Z + (float)System.Math.Sin(ang) * stepDist);
+                if (VaelMoraLayout.IsInsideMap(p2) && !IsForbidden(p2) && !VaelMoraLayout.IsAcidWater(p2, false)
+                    && !VaelMoraLayout.IsChasm(p2) && TreeClearance(p2) >= body + 0.7f)
+                {
+                    patrol = new[] { p, p2 };
+                }
+
+                placed.Add(p);
+                result.Add(new VmMobPlacement
+                {
+                    Kind = kind,
+                    Id = $"swarm_{result.Count + 1:000}",
+                    Zone = zone,
+                    Pos = p,
+                    Patrol = patrol
+                });
+            }
+
+            return result.ToArray();
+        }
+
+        private static VaelMoraMobKind PickSwarmKind(VaelMoraZone zone, VmVec2 p, System.Random rng)
+        {
+            double r = rng.NextDouble();
+            if (zone == VaelMoraZone.BosqueDeVidro || zone == VaelMoraZone.ClareiraAncestral || p.X < 185f)
+            {
+                if (r < 0.45) return VaelMoraMobKind.GuardiaoCristalBosque;
+                if (r < 0.72) return VaelMoraMobKind.SlimeRapido;
+                if (r < 0.88) return VaelMoraMobKind.SlimeAtirador;
+                return VaelMoraMobKind.SlimeBruto;
+            }
+            if (zone == VaelMoraZone.TemploDoPendulo || p.Z > 320f)
+            {
+                if (r < 0.40) return VaelMoraMobKind.GuardiaoCristalBosque;
+                if (r < 0.65) return VaelMoraMobKind.SlimeAtirador;
+                if (r < 0.85) return VaelMoraMobKind.SlimeRapido;
+                return VaelMoraMobKind.SlimeBruto;
+            }
+            if (r < 0.46) return VaelMoraMobKind.SlimeRapido;
+            if (r < 0.76) return VaelMoraMobKind.SlimeAtirador;
+            if (r < 0.92) return VaelMoraMobKind.SlimeBruto;
+            return VaelMoraMobKind.GuardiaoCristalBosque;
+        }
+
         private static VmCapsule Expanded(VmCapsule c, float by) => new VmCapsule(c.Id, c.A, c.B, c.HalfWidth + by);
 
         private static VmMobPlacement P(VaelMoraMobKind k, string id, VaelMoraZone z, float x, float zz, params float[] patrol)

@@ -253,8 +253,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             var p = new Vector3(d.X - 6f, 0.5f, d.Z - 3f);
             _hero.rotation = Quaternion.Euler(0f, 225f, 0f);
             _hero.position = p + Vector3.up * _heroFoot; PlaceOnGround(_hero, _heroFoot);
-            _aurelia.rotation = _valerius.rotation = Quaternion.identity;
-            _aurelia.position = p + new Vector3(-2f, _aurFoot, -2f); _valerius.position = p + new Vector3(2f, _valFoot, -2f);
+            if (IsAureliaInParty && _aurelia != null)
+            {
+                _aurelia.rotation = Quaternion.identity;
+                _aurelia.position = p + new Vector3(-2f, _aurFoot, -2f);
+            }
+            if (_valerius != null)
+            {
+                _valerius.rotation = Quaternion.identity;
+                _valerius.position = p + new Vector3(2f, _valFoot, -2f);
+            }
             _camPivot.position = _hero.position;
             _vSurface.PreviousStateIsValid = false;
             SetActiveCam(_vSurface);
@@ -362,7 +370,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // controlador real toca o idle (braços/pernas são sobrescritos pela camada de nado)
             _heroAnim?.SetExplorationLocomotion(0f, false, center.y, Mathf.Max(dt, 1e-4f));
             if (_heroSwimPose != null) { _heroSwimPose.Intensity = Mathf.Clamp01(_swim.Speed / Aquatic2DParams.MaxSpeed); _heroSwimPose.Frozen = TacticalPaused; _heroSwimPose.Advance(dt); }
-            PlaceAlly(_aurelia, _aurAnim, _aurSwimPose, AureliaTrailDelay, AureliaZ, dt);
+            if (IsAureliaInParty) PlaceAlly(_aurelia, _aurAnim, _aurSwimPose, AureliaTrailDelay, AureliaZ, dt);
             PlaceAlly(_valerius, _valAnim, _valSwimPose, ValeriusTrailDelay, ValeriusZ, dt);
         }
 

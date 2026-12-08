@@ -55,6 +55,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Transform _hero, _aurelia, _valerius;
         private HeroAnimationController _heroAnim, _aurAnim, _valAnim;
         private float _heroFoot, _aurFoot, _valFoot;
+        private VaelMoraInteractable _aureliaInteractable;
+        private GameObject _aureliaBeaconFx;
+        private bool _aureliaEncounterInProgress;
+        private bool IsAureliaInParty => Progress != null && Progress.AureliaRecruited;
         private Camera _cam;
         private CinemachineBrain _brain;
         private CinemachineCamera _vSurface, _vSide, _vBoss;
@@ -116,6 +120,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud = VaelMoraHud.Create(_cam);
             _audio = VaelMoraAudio.Create(_cam.transform, VaelMoraVisuals.W(VaelMoraLayout.TempleHallCenter, 4f));
             SpawnParty();
+            EnsureUnifiedGroundHud();
+            Banter.AureliaInParty = IsAureliaInParty;
             SpawnMobs();
             SetupAbyssPresentation();
             Banter.LineStarted += l => { };
@@ -214,8 +220,112 @@ namespace PlanetDiscover.Presentation.VaelMora
             StripColliders(_hero);
             PlaceOnGround(_hero, _heroFoot);
             _respawn = _hero.position;
-            _aurelia = SpawnCompanion("party_aurelia_solis", "paladina_solar", spawn + new Vector3(-2.2f, 0f, -2f), HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters, out _aurAnim, out _aurFoot, "Aurelia_Solis");
+
+            // Valerius já acompanha o Portador desde Khar-Dûn / Nave-Mãe
             _valerius = SpawnCompanion("party_valerius_korr", "grao_arquiteto_lamina", spawn + new Vector3(2.2f, 0f, -2f), HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters, out _valAnim, out _valFoot, "Valerius_Korr");
+
+            // Aurelia Solis NÃO brota do nada no spawn inicial: ela só acompanha desde a chegada se já foi recrutada antes;
+            // caso contrário, é posicionada mais à frente no mapa (antes da Ponte Sul, de frente para o Portão de Luz) para ser encontrada!
+            bool alreadyRecruited = Progress.AureliaRecruited
+                || (Session?.MainStory?.RecruitedLegendaryIds != null
+                    && Session.MainStory.RecruitedLegendaryIds.Contains("paladina_solar"));
+            Progress.AureliaRecruited = alreadyRecruited;
+
+            Vector3 aureliaPos = alreadyRecruited
+                ? spawn + new Vector3(-2.2f, 0f, -2f)
+                : new Vector3(VaelMoraLayout.AureliaEncounterSpot.X, 2f, VaelMoraLayout.AureliaEncounterSpot.Z);
+            _aurelia = SpawnCompanion("party_aurelia_solis", "paladina_solar", aureliaPos, HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters, out _aurAnim, out _aurFoot, "Aurelia_Solis");
+
+            if (!alreadyRecruited && _aurelia != null)
+            {
+                // Olha para o norte (Portão de Luz / Ponte Sul) enquanto vigia a margem
+                _aurelia.rotation = Quaternion.identity;
+                SetupAureliaWaitingEncounter();
+            }
+        }
+
+        private void SetupAureliaWaitingEncounter()
+        {
+            if (_aurelia == null) return;
+
+            var it = _aurelia.gameObject.GetComponent<VaelMoraInteractable>() ?? _aurelia.gameObject.AddComponent<VaelMoraInteractable>();
+            it.Id = "npc_aurelia_encounter";
+            it.Kind = VmInteractKind.AureliaEncounter;
+            it.Radius = 6.5f;
+            it.Consumed = false;
+            _aureliaInteractable = it;
+
+            // Farol/aura solar dourada sutil no chão para orientar o jogador ao longe no caminho até a Ponte Sul
+            var fx = new GameObject("FX_AureliaEncounterBeacon");
+            fx.transform.SetParent(_aurelia, false);
+            fx.transform.localPosition = new Vector3(0f, -_aurFoot + 0.08f, 0f);
+            var lr = fx.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.positionCount = 32;
+            lr.widthMultiplier = 0.14f;
+            lr.sharedMaterial = VaelMoraVisuals.Gold(true);
+            for (int i = 0; i < 32; i++)
+            {
+                float a = (i / 32f) * Mathf.PI * 2f;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.45f, 0.05f, Mathf.Sin(a) * 1.45f));
+            }
+            var lightGo = new GameObject("AureliaSolarBeaconLight");
+            lightGo.transform.SetParent(fx.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+            var pt = lightGo.AddComponent<Light>();
+            pt.type = LightType.Point;
+            pt.color = new Color(1.00f, 0.86f, 0.42f);
+            pt.intensity = 2.6f;
+            pt.range = 14f;
+            pt.shadows = LightShadows.None;
+            _aureliaBeaconFx = fx;
+        }
+
+        private void TriggerAureliaEncounter()
+        {
+            if (IsAureliaInParty || _aureliaEncounterInProgress) return;
+            _aureliaEncounterInProgress = true;
+            if (_aureliaInteractable != null) _aureliaInteractable.Consumed = true;
+            _hud?.ShowPrompt(null);
+
+            if (_aurelia != null && _hero != null)
+            {
+                var toHero = Flat(_hero.position - _aurelia.position);
+                if (toHero.sqrMagnitude > 0.01f)
+                    _aurelia.rotation = Quaternion.LookRotation(toHero.normalized, Vector3.up);
+                var toAur = Flat(_aurelia.position - _hero.position);
+                if (toAur.sqrMagnitude > 0.01f)
+                    _hero.rotation = Quaternion.LookRotation(toAur.normalized, Vector3.up);
+            }
+
+            PlayScene(VaelMoraDialogueCatalog.CenaEncontroAurelia, false, CompleteAureliaRecruitment);
+        }
+
+        private void CompleteAureliaRecruitment()
+        {
+            _aureliaEncounterInProgress = false;
+            Progress.AureliaRecruited = true;
+            Banter.AureliaInParty = true;
+            if (_aureliaInteractable != null)
+            {
+                _aureliaInteractable.Consumed = true;
+                _aureliaInteractable.enabled = false;
+            }
+            if (_aureliaBeaconFx != null)
+            {
+                _aureliaBeaconFx.SetActive(false);
+            }
+
+            if (Session?.MainStory?.RecruitedLegendaryIds != null
+                && !Session.MainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
+            {
+                Session.MainStory.RecruitedLegendaryIds.Add("paladina_solar");
+            }
+
+            _hud?.Banner(Ui("vaelmora.ui.aurelia_joined"), 3.5f);
+            _hud?.RadialFlash(new Color(1.00f, 0.88f, 0.45f), 0.45f);
+            _audio?.Play(_audio.Chime, 0.9f);
         }
 
         private Transform SpawnCompanion(string slot, string profile, Vector3 pos, float height, out HeroAnimationController anim, out float foot, string name)
@@ -282,6 +392,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             ApplyAmuletEffects();
             TickBanter(dt);
             UpdateHudStatus();
+            TickUnifiedGroundHud();
         }
 
         // ================================================================ superfície
@@ -412,7 +523,25 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void TickCompanionsSurface(float dt)
         {
-            FollowSurface(_aurelia, _aurAnim, _aurFoot, -2.4f, -2.2f, dt, _aureliaOverride);
+            if (IsAureliaInParty)
+            {
+                FollowSurface(_aurelia, _aurAnim, _aurFoot, -2.4f, -2.2f, dt, _aureliaOverride);
+            }
+            else if (_aurelia != null)
+            {
+                // Mantém Aurelia aguardando em vigília antes da Ponte Sul até o jogador encontrá-la!
+                var aurFeet = _aurelia.position - Vector3.up * _aurFoot;
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_aurAnim, Vector3.zero, aurFeet.y, dt, false, SprintSpeed);
+                if (_hero != null && !_aureliaEncounterInProgress && Mode == VmMode.Surface)
+                {
+                    var toHero = Flat(_hero.position - _aurelia.position);
+                    float dist = toHero.magnitude;
+                    if (dist < 14f && dist > 0.05f)
+                        _aurelia.rotation = Quaternion.Slerp(_aurelia.rotation, Quaternion.LookRotation(toHero / dist), 1f - Mathf.Exp(-6f * dt));
+                    if (dist <= 5.0f)
+                        TriggerAureliaEncounter();
+                }
+            }
             FollowSurface(_valerius, _valAnim, _valFoot, 2.4f, -2.2f, dt, _valeriusOverride);
         }
 
@@ -484,6 +613,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmInteractKind.TemplePrism: return !Temple.Lock2Broken && !Temple.IsPast && !Temple.AureliaChanneling ? k + Ui("vaelmora.ui.prism") : null;
                 case VmInteractKind.TempleLock3: return Temple.Lock3ExposedRemaining > 0f ? "[Espaço/F] " + Ui("vaelmora.ui.lock3") : null;
                 case VmInteractKind.AbyssAnchor: return k + Ui("vaelmora.ui.anchor_use");
+                case VmInteractKind.AureliaEncounter: return IsAureliaInParty ? null : k + Ui("vaelmora.ui.talk_aurelia");
                 default: return null;
             }
         }
@@ -497,7 +627,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 case VmInteractKind.Rest:
                     _heroHp = HeroMaxHp; _respawn = _hero.position; _potions = Mathf.Max(_potions, 3);
-                    _hud.Toast(Ui("vaelmora.ui.rested"), 2.5f);
+                    if (Session != null)
+                    {
+                        foreach (var u in Session.PlayerSquad) { if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; } }
+                        Session.RememberCheckpointSnapshot();
+                    }
+                    _hud.Toast(LocalizationCatalog.T("Ponto de Controle salvo · HP/MP 100% restaurados!", "Checkpoint saved · HP/MP 100% restored!", Lang), 3f);
                     break;
                 case VmInteractKind.CyanCrystal:
                     it.Consumed = true; it.gameObject.SetActive(false);
@@ -528,6 +663,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmInteractKind.TemplePrism: TemplePrismChannel(); break;
                 case VmInteractKind.TempleLock3: TempleLock3Strike(); break;
                 case VmInteractKind.AbyssAnchor: UseAnchor(it); break;
+                case VmInteractKind.AureliaEncounter: TriggerAureliaEncounter(); break;
             }
         }
 
@@ -578,32 +714,101 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_heroHp <= 0f) Die(Ui("vaelmora.ui.party_down"));
         }
 
+        private VmMode _modeBeforeDeath;
+        private bool _deathRewindApplied;
+
         private void Die(string reason)
         {
             if (Mode == VmMode.Dead) return;
             _modeBeforeDeath = Mode == VmMode.Abyss ? VmMode.Abyss : Mode == VmMode.Arena ? VmMode.Arena : VmMode.Surface;
-            Mode = VmMode.Dead; _deadT = 2.2f;
-            _hud.Banner(reason, 2.2f);
-            _heroAnim?.TriggerDeath();
-            Banter.Suspended = true;
-        }
+            Mode = VmMode.Dead;
+            _deathRewindApplied = false;
+            _deadT = TimeLoopRewindOverlay.DurationSeconds;
+            _heroVel = Vector3.zero;
+            _vy = 0f;
 
-        private VmMode _modeBeforeDeath;
+            if (_heroAnim != null)
+            {
+                var dc = _heroAnim.GetLoadedClip(HeroMotionState.Dying);
+                float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
+                _heroAnim.TriggerDeath(Mathf.Clamp(fall / 1.3f, 1f, 2.4f));
+            }
+            Banter.Suspended = true;
+
+            string lore = LocalizationCatalog.Get("checkpoint.rewind.line", Lang);
+            if (string.IsNullOrWhiteSpace(lore))
+                lore = !string.IsNullOrWhiteSpace(reason) ? reason : LocalizationCatalog.T("Retornando ao último Ponto de Controle...", "Returning to last Checkpoint...", Lang);
+            TimeLoopRewindOverlay.Play(lore, midRestore: CompleteDeathRewindToCheckpoint);
+            _hud?.Toast(lore, 3.2f);
+        }
 
         private void TickDead(float dt)
         {
             _deadT -= dt;
             if (_deadT > 0f) return;
-            _heroHp = HeroMaxHp; _vy = 0f; _heroVel = Vector3.zero;
+            CompleteDeathRewindToCheckpoint();
+        }
+
+        private void CompleteDeathRewindToCheckpoint()
+        {
+            if (_deathRewindApplied) return;
+            _deathRewindApplied = true;
+
+            _heroHp = HeroMaxHp;
+            _vy = 0f;
+            _heroVel = Vector3.zero;
+            _invulnT = 2.5f;
             Banter.Suspended = false;
-            if (_modeBeforeDeath == VmMode.Abyss) { RespawnInAbyss(); return; }
-            if (_modeBeforeDeath == VmMode.Arena) { RespawnOutsideArena(); return; }
-            _hero.position = _respawn;
+
+            if (Session != null)
+            {
+                Session.TryRewindToLastCheckpoint(out _);
+                foreach (var u in Session.PlayerSquad)
+                {
+                    if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                }
+            }
+
+            if (_modeBeforeDeath == VmMode.Abyss)
+            {
+                _heroAnim?.ResetAlive(true);
+                _aurAnim?.ResetAlive(true);
+                _valAnim?.ResetAlive(true);
+                RespawnInAbyss();
+                return;
+            }
+            if (_modeBeforeDeath == VmMode.Arena)
+            {
+                _heroAnim?.ResetAlive(true);
+                _aurAnim?.ResetAlive(true);
+                _valAnim?.ResetAlive(true);
+                RespawnOutsideArena();
+                return;
+            }
+
+            Vector3 targetRespawn = _respawn.sqrMagnitude > 1f
+                ? _respawn
+                : VaelMoraVisuals.W(VaelMoraLayout.RestPoint, _heroFoot);
+
+            _hero.position = targetRespawn;
+            _heroAnim?.ResetAlive(true);
             _heroAnim?.SetCombatStance(false, false);
-            _heroAnim?.SetExplorationLocomotion(0f, false, _respawn.y - _heroFoot, 0.1f, 0f);
-            _aurelia.position = _respawn + new Vector3(-2f, 0f, -2f); _valerius.position = _respawn + new Vector3(2f, 0f, -2f);
+            _heroAnim?.SetExplorationLocomotion(0f, false, targetRespawn.y - _heroFoot, 0.1f, 0f);
+
+            if (IsAureliaInParty && _aurelia != null)
+            {
+                _aurelia.position = targetRespawn + new Vector3(-2f, 0f, -2f);
+                _aurAnim?.ResetAlive(true);
+            }
+            if (_valerius != null)
+            {
+                _valerius.position = targetRespawn + new Vector3(2f, 0f, -2f);
+                _valAnim?.ResetAlive(true);
+            }
+            if (_camPivot != null)
+                _camPivot.position = targetRespawn;
+
             Mode = VmMode.Surface;
-            if (SerpentFight.Phase == GuardianPhase.Combate) { } // a luta continua (hidra) — o jogador volta pelo caminho silencioso
         }
 
         // ================================================================ estado do mundo
@@ -643,6 +848,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private string CurrentObjective()
         {
             if (!Progress.ScannerOutpostActivated) return Ui("vaelmora.obj.scanner");
+            if (!Progress.AureliaRecruited) return Ui("vaelmora.obj.find_aurelia");
             if (Progress.GateOpened) return Ui("vaelmora.obj.enter_gate");
             if (Progress.KeysOwned >= 3) return Ui("vaelmora.obj.insert_keys");
             var parts = new List<string>();

@@ -38,6 +38,17 @@ namespace PlanetDiscover.Presentation
         private ParticleSystem _spaceDustVfx;
         private GameObject _progradeMarker;
         private Transform _sunCorona;
+        private Transform _spaceSkyDome;
+
+        // Estado anterior de iluminação/céu para restaurar ao sair do Espaço 3D
+        private bool _savedRenderEnv;
+        private Material _prevSkybox;
+        private bool _prevFog;
+        private AmbientMode _prevAmbientMode;
+        private Color _prevAmbientLight;
+        private CameraClearFlags _prevCamClearFlags;
+        private Color _prevCamBgColor;
+        private float _prevCamFarClip;
 
         private readonly Dictionary<string, Transform> _planetRoots = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Transform> _planetSpinTargets = new Dictionary<string, Transform>();
@@ -111,13 +122,32 @@ namespace PlanetDiscover.Presentation
 
             if (active)
             {
+                if (!_savedRenderEnv)
+                {
+                    _prevSkybox = RenderSettings.skybox;
+                    _prevFog = RenderSettings.fog;
+                    _prevAmbientMode = RenderSettings.ambientMode;
+                    _prevAmbientLight = RenderSettings.ambientLight;
+                    _savedRenderEnv = true;
+                }
+
+                // Espaço profundo real: desliga fog/skybox padrão azul-marrom do Unity!
+                RenderSettings.skybox = null;
+                RenderSettings.fog = false;
+                RenderSettings.ambientMode = AmbientMode.Flat;
+                RenderSettings.ambientLight = new Color(0.24f, 0.28f, 0.42f);
+
                 _flightCamera = Camera.main;
                 if (_flightCamera != null)
                 {
-                    _flightCamera.clearFlags = CameraClearFlags.SolidColor;
-                    _flightCamera.backgroundColor = new Color(0.008f, 0.012f, 0.028f, 1f);
-                    _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, 2400f);
+                    _prevCamClearFlags = _flightCamera.clearFlags;
+                    _prevCamBgColor = _flightCamera.backgroundColor;
+                    _prevCamFarClip = _flightCamera.farClipPlane;
+                    EnforceSpaceCameraSettings();
                 }
+
+                _spawnGraceTimer = 6.0f;
+                _playerShieldHp = PlayerShieldMaxHp;
 
                 if (!string.IsNullOrWhiteSpace(spawnNearPlanetId))
                     PhysicsWorld.SpawnShipNearPlanet(spawnNearPlanetId);
@@ -128,9 +158,23 @@ namespace PlanetDiscover.Presentation
                 SnapCameraBehindShip();
                 RefreshConquestRings();
             }
-            else if (_flightCamera != null)
+            else
             {
-                _flightCamera.fieldOfView = 60f;
+                if (_savedRenderEnv)
+                {
+                    RenderSettings.skybox = _prevSkybox;
+                    RenderSettings.fog = _prevFog;
+                    RenderSettings.ambientMode = _prevAmbientMode;
+                    RenderSettings.ambientLight = _prevAmbientLight;
+                    _savedRenderEnv = false;
+                }
+                if (_flightCamera != null)
+                {
+                    _flightCamera.clearFlags = _prevCamClearFlags;
+                    _flightCamera.backgroundColor = _prevCamBgColor;
+                    _flightCamera.farClipPlane = Mathf.Max(200f, _prevCamFarClip);
+                    _flightCamera.fieldOfView = 60f;
+                }
             }
         }
 
@@ -152,6 +196,8 @@ namespace PlanetDiscover.Presentation
             _worldRoot.SetParent(transform, false);
             _worldRoot.position = SpaceOriginOffset;
 
+            BuildSpaceSkyDome();
+            BuildSpaceLighting();
             BuildDeepStarfield();
             BuildCentralSun();
             BuildAllPlanets();
@@ -375,15 +421,17 @@ namespace PlanetDiscover.Presentation
                 string cosmosModelPath = idx == 26
                     ? "Models/Planets/Cosmos/planet_cosmos_jupiter"
                     : $"Models/Planets/Cosmos/planet_cosmos_{idx:00}";
-                var prefab = Resources.Load<GameObject>(cosmosModelPath)
+                var cosmosPrefab = Resources.Load<GameObject>(cosmosModelPath);
+                var prefab = cosmosPrefab
                           ?? Resources.Load<GameObject>($"Models/Planets/planet_{((idx - 1) % 11) + 1}");
+                bool isCosmosGlb = cosmosPrefab != null;
                 GameObject meshObj;
                 if (prefab != null)
                 {
                     meshObj = Instantiate(prefab, pivot.transform);
                     meshObj.transform.localPosition = Vector3.zero;
                     meshObj.transform.localRotation = Quaternion.identity;
-                    NormalizeVisualRadius(meshObj, body.SurfaceRadius);
+                    FitAndCenterVisualModel(meshObj, body.SurfaceRadius);
                     foreach (var c in meshObj.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
                 }
                 else
@@ -394,7 +442,7 @@ namespace PlanetDiscover.Presentation
                     meshObj.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
                 }
 
-                ApplyPlanetPbr2KMaterial(meshObj, idx);
+                ApplyPlanetPbr2KMaterial(meshObj, idx, isCosmosGlb);
                 _planetSpinTargets[body.BodyId] = meshObj.transform;
 
                 // Anel de órbita de acoplagem / conquista
@@ -404,7 +452,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx)
+        private void ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb)
         {
             string cosmosTexPrefix = idx == 26
                 ? "Textures/Planets/Cosmos/planet_cosmos_jupiter"
@@ -420,22 +468,49 @@ namespace PlanetDiscover.Presentation
                         ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive");
 
             Material mat;
-            if (_realisticPlanetShader != null && albedo != null)
+            // Modelos planet_cosmos_* possuem UVs próprias do GLB original -> usar URP/Lit para exibir 100% das texturas reais!
+            // Modelos legados/esferas podem usar PD_RealisticPlanet com _SunWorldPos corrigido para SpaceOriginOffset (Y=1800)!
+            if (!isCosmosGlb && _realisticPlanetShader != null && albedo != null)
             {
                 mat = new Material(_realisticPlanetShader);
                 mat.SetTexture("_BaseMap", albedo);
                 if (normal != null) mat.SetTexture("_BumpMap", normal);
                 if (emissive != null) mat.SetTexture("_EmissionMap", emissive);
-                if (_cloudsTex != null) mat.SetTexture("_CloudsMap", _cloudsTex);
+                if (_cloudsTex != null) mat.SetTexture("_CloudMap", _cloudsTex);
                 mat.SetColor("_BaseColor", Color.white);
                 mat.SetFloat("_BumpScale", 0.9f);
-                mat.SetFloat("_CloudOpacity", 0.25f);
+                mat.SetFloat("_CloudOpacity", 0.22f);
+                mat.SetFloat("_AmbientSpace", 0.32f);
+                mat.SetFloat("_AtmosphereIntensity", 0.45f);
+                mat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
             }
             else
             {
-                mat = new Material(_litTemplate);
-                if (albedo != null) mat.SetTexture("_BaseMap", albedo);
-                mat.SetColor("_BaseColor", Color.white);
+                var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? _litTemplate?.shader ?? Shader.Find("Standard");
+                mat = litShader != null ? new Material(litShader) : new Material(_litTemplate);
+                if (albedo != null)
+                {
+                    mat.SetTexture("_BaseMap", albedo);
+                    mat.SetTexture("_MainTex", albedo);
+                    mat.SetColor("_BaseColor", Color.white);
+                }
+                else
+                {
+                    mat.SetColor("_BaseColor", Color.HSVToRGB((idx * 0.137f) % 1f, 0.48f, 0.78f));
+                }
+                if (normal != null)
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                if (emissive != null)
+                {
+                    mat.SetTexture("_EmissionMap", emissive);
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", Color.white * 1.15f);
+                }
+                mat.SetFloat("_Smoothness", 0.24f);
+                mat.SetFloat("_Metallic", 0.05f);
             }
 
             foreach (var r in planetObj.GetComponentsInChildren<Renderer>(true))
@@ -508,33 +583,108 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void BuildSpaceSkyDome()
+        {
+            var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dome.name = "DeepSpaceSkyDome3D";
+            SafeDestroy(dome.GetComponent<Collider>());
+            dome.transform.SetParent(_worldRoot, false);
+            dome.transform.localPosition = Vector3.zero;
+            dome.transform.localScale = Vector3.one * 3200f;
+
+            var skyShader = Resources.Load<Shader>("Shaders/Environment/PD_DeepSpaceSkyDome")
+                         ?? Shader.Find("PlanetDiscover/Environment/DeepSpaceSkyDome");
+            var skyTex = Resources.Load<Texture2D>("Textures/PBR/sky_cosmic_night");
+
+            Material domeMat;
+            if (skyShader != null)
+            {
+                domeMat = new Material(skyShader);
+                if (skyTex != null) domeMat.SetTexture("_BaseMap", skyTex);
+                domeMat.SetColor("_Tint", new Color(0.76f, 0.84f, 1.0f, 1f));
+                domeMat.SetFloat("_Exposure", 1.18f);
+                domeMat.SetFloat("_StarIntensity", 1.55f);
+            }
+            else
+            {
+                var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
+                domeMat = new Material(unlit);
+                if (skyTex != null) domeMat.SetTexture("_BaseMap", skyTex);
+                domeMat.SetColor("_BaseColor", new Color(0.06f, 0.08f, 0.16f, 1f));
+                domeMat.SetInt("_Cull", (int)CullMode.Front);
+            }
+
+            var mr = dome.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = domeMat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            _spaceSkyDome = dome.transform;
+        }
+
+        private void BuildSpaceLighting()
+        {
+            // Luz direcional solar principal para destacar relevo PBR 3D nos 26 planetas e nas naves
+            var keyGo = new GameObject("SpaceDirectionalKeyLight");
+            keyGo.transform.SetParent(_worldRoot, false);
+            keyGo.transform.localRotation = Quaternion.Euler(28f, -35f, 0f);
+            var key = keyGo.AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.color = new Color(1.00f, 0.96f, 0.88f);
+            key.intensity = 1.65f;
+            key.shadows = LightShadows.None;
+
+            // Luz de contorno fria cósmica no lado oposto para silhuetas nítidas das naves e planetas
+            var rimGo = new GameObject("SpaceDirectionalRimLight");
+            rimGo.transform.SetParent(_worldRoot, false);
+            rimGo.transform.localRotation = Quaternion.Euler(-22f, 145f, 0f);
+            var rim = rimGo.AddComponent<Light>();
+            rim.type = LightType.Directional;
+            rim.color = new Color(0.42f, 0.68f, 1.00f);
+            rim.intensity = 0.65f;
+            rim.shadows = LightShadows.None;
+        }
+
         private void BuildDeepStarfield()
         {
             var starsRoot = new GameObject("DeepStarfield3D").transform;
             starsRoot.SetParent(_worldRoot, false);
 
-            var starMat = new Material(_litTemplate);
-            starMat.SetColor("_BaseColor", Color.white);
-            starMat.EnableKeyword("_EMISSION");
-            starMat.SetColor("_EmissionColor", new Color(1.6f, 1.8f, 2.2f));
+            var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? _litTemplate?.shader;
+            Material MakeStarMat(Color col)
+            {
+                var m = unlitShader != null ? new Material(unlitShader) : new Material(_litTemplate);
+                m.SetColor("_BaseColor", col);
+                m.SetColor("_Color", col);
+                return m;
+            }
+
+            Material[] starMats =
+            {
+                MakeStarMat(new Color(0.92f, 0.96f, 1.00f)),
+                MakeStarMat(new Color(0.55f, 0.85f, 1.00f)),
+                MakeStarMat(new Color(1.00f, 0.88f, 0.64f))
+            };
 
             var rng = new System.Random(42069);
-            for (int i = 0; i < 320; i++)
+            for (int i = 0; i < 420; i++)
             {
                 double u = rng.NextDouble() * 2.0 - 1.0;
                 double theta = rng.NextDouble() * Math.PI * 2.0;
                 double s = Math.Sqrt(Math.Max(0.0, 1.0 - u * u));
-                float radius = 540f + (float)rng.NextDouble() * 280f;
+                float radius = 620f + (float)rng.NextDouble() * 480f;
                 Vector3 pos = new Vector3((float)(s * Math.Cos(theta)), (float)u, (float)(s * Math.Sin(theta))) * radius;
 
-                var star = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                // Sphere nunca some por backface culling (diferente de Quad com LookAt!)
+                var star = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 SafeDestroy(star.GetComponent<Collider>());
                 star.transform.SetParent(starsRoot, false);
                 star.transform.localPosition = pos;
-                star.transform.LookAt(SpaceOriginOffset);
-                float sz = 0.7f + (float)rng.NextDouble() * 1.6f;
+                float sz = 0.9f + (float)rng.NextDouble() * 2.2f;
                 star.transform.localScale = Vector3.one * sz;
-                star.GetComponent<MeshRenderer>().sharedMaterial = starMat;
+                var mr = star.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = starMats[i % starMats.Length];
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
             }
         }
 
@@ -557,7 +707,7 @@ namespace PlanetDiscover.Presentation
                 model = Instantiate(prefab, _shipVisualPivot);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.identity;
-                NormalizeVisualRadius(model, 2.35f);
+                FitAndCenterVisualModel(model, 3.25f);
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
                 ApplyShipPbrTextures(model, "ship_cosmic_base");
             }
@@ -567,8 +717,20 @@ namespace PlanetDiscover.Presentation
                 SafeDestroy(model.GetComponent<Collider>());
                 model.transform.SetParent(_shipVisualPivot, false);
                 model.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                model.transform.localScale = new Vector3(1.1f, 1.7f, 1.1f);
+                model.transform.localScale = new Vector3(1.5f, 2.4f, 1.5f);
+                ApplyShipPbrTextures(model, "ship_cosmic_base");
             }
+
+            // Luz suave dedicada na Nave Base para garantir leitura nítida da fuselagem mesmo em sombras planetárias
+            var shipFillGo = new GameObject("ShipHullKeyLight");
+            shipFillGo.transform.SetParent(_shipVisualPivot, false);
+            shipFillGo.transform.localPosition = new Vector3(2.5f, 4.0f, -3.5f);
+            var shipFill = shipFillGo.AddComponent<Light>();
+            shipFill.type = LightType.Point;
+            shipFill.color = new Color(0.82f, 0.92f, 1.00f);
+            shipFill.intensity = 2.6f;
+            shipFill.range = 18f;
+            shipFill.shadows = LightShadows.None;
 
             // Rastro de plasma iônico atrás da Nave-Mãe
             var trailGo = new GameObject("IonPlasmaTrail");
@@ -699,23 +861,37 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void EnforceSpaceCameraSettings()
+        {
+            if (_flightCamera == null) return;
+            _flightCamera.clearFlags = CameraClearFlags.SolidColor;
+            _flightCamera.backgroundColor = new Color(0.004f, 0.007f, 0.018f, 1f);
+            _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, 4000f);
+            if (RenderSettings.skybox != null) RenderSettings.skybox = null;
+            if (RenderSettings.fog) RenderSettings.fog = false;
+        }
+
         private void SnapCameraBehindShip()
         {
             if (_flightCamera == null || _shipRoot == null) return;
+            EnforceSpaceCameraSettings();
             Transform st = _shipRoot.transform;
-            _flightCamera.transform.position = st.position - st.forward * 11.5f + st.up * 3.6f;
-            _flightCamera.transform.LookAt(st.position + st.forward * 18f, st.up);
+            _flightCamera.transform.position = st.position - st.forward * 12.5f + st.up * 3.8f;
+            _flightCamera.transform.LookAt(st.position + st.forward * 22f, st.up);
+            if (_spaceSkyDome != null) _spaceSkyDome.position = _flightCamera.transform.position;
             _cameraVel = Vector3.zero;
         }
 
         private void UpdateChaseCamera(float dt)
         {
+            if (_flightCamera == null) _flightCamera = Camera.main;
             if (_flightCamera == null || _shipRoot == null || PhysicsWorld == null) return;
+            EnforceSpaceCameraSettings();
 
             Transform st = _shipRoot.transform;
             float speedRatio = Mathf.Clamp01(PhysicsWorld.Telemetry.SpeedMetersPerSec / PhysicsWorld.Ship.MaxBoostSpeed);
-            float followDist = Mathf.Lerp(10.8f, 14.5f, speedRatio) + (PhysicsWorld.Ship.WarpActive ? 3.2f : 0f);
-            Vector3 desiredPos = st.position - st.forward * followDist + st.up * 3.5f;
+            float followDist = Mathf.Lerp(11.8f, 16.0f, speedRatio) + (PhysicsWorld.Ship.WarpActive ? 3.2f : 0f);
+            Vector3 desiredPos = st.position - st.forward * followDist + st.up * 3.8f;
 
             if (_cameraShakeTimer > 0f)
             {
@@ -726,12 +902,15 @@ namespace PlanetDiscover.Presentation
 
             _flightCamera.transform.position = Vector3.SmoothDamp(_flightCamera.transform.position, desiredPos, ref _cameraVel, 0.08f, float.PositiveInfinity, dt);
 
-            Vector3 lookTarget = st.position + st.forward * 22f;
+            Vector3 lookTarget = st.position + st.forward * 24f;
             Quaternion desiredRot = Quaternion.LookRotation((lookTarget - _flightCamera.transform.position).normalized, st.up);
             _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, desiredRot, Mathf.Clamp01(dt * 8.5f));
 
             float targetFov = PhysicsWorld.Ship.WarpActive ? 78f : Mathf.Lerp(60f, 72f, speedRatio);
             _flightCamera.fieldOfView = Mathf.Lerp(_flightCamera.fieldOfView, targetFov, Mathf.Clamp01(dt * 5.0f));
+
+            if (_spaceSkyDome != null)
+                _spaceSkyDome.position = _flightCamera.transform.position;
         }
 
         private GameObject BuildRingLine(Transform parent, string objName, float radius, Color color, float width)
@@ -753,6 +932,72 @@ namespace PlanetDiscover.Presentation
                 lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
             }
             return go;
+        }
+
+        /// <summary>
+        /// Normaliza escala e centraliza o centro geométrico de qualquer FBX/GLB usando sharedMesh.bounds
+        /// (funciona 100% mesmo quando a hierarquia ainda está inativa durante BuildSpaceWorld3D!).
+        /// </summary>
+        private static void FitAndCenterVisualModel(GameObject root, float targetRadius)
+        {
+            if (root == null) return;
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localScale = Vector3.one;
+
+            bool hasBounds = false;
+            Bounds localBounds = default;
+            Matrix4x4 rootWorldToLocal = root.transform.worldToLocalMatrix;
+
+            var meshFilters = root.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                var mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, mf.sharedMesh.bounds, rootWorldToLocal * mf.transform.localToWorldMatrix);
+            }
+
+            var skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null || smr.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, smr.sharedMesh.bounds, rootWorldToLocal * smr.transform.localToWorldMatrix);
+            }
+
+            if (!hasBounds)
+            {
+                NormalizeVisualRadius(root, targetRadius);
+                return;
+            }
+
+            float maxExtent = Mathf.Max(localBounds.extents.x, Mathf.Max(localBounds.extents.y, localBounds.extents.z));
+            if (maxExtent > 0.0001f)
+            {
+                float scale = targetRadius / maxExtent;
+                root.transform.localScale = Vector3.one * scale;
+                root.transform.localPosition = -localBounds.center * scale;
+            }
+        }
+
+        private static void EncapsulateMeshBounds(ref bool hasBounds, ref Bounds target, Bounds meshBounds, Matrix4x4 toRootLocal)
+        {
+            Vector3 c = meshBounds.center;
+            Vector3 e = meshBounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 corner = toRootLocal.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                if (!hasBounds)
+                {
+                    target = new Bounds(corner, Vector3.zero);
+                    hasBounds = true;
+                }
+                else
+                {
+                    target.Encapsulate(corner);
+                }
+            }
         }
 
         private static void NormalizeVisualRadius(GameObject root, float targetRadius)

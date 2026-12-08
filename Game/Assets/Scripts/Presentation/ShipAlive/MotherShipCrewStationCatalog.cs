@@ -33,7 +33,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
         // Tabela de idles (clipes existentes em Resources/Animations/Hero). Trocar pelos idles únicos depois.
         public static readonly Dictionary<string, string> IdleClipByMember = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "party_valerius",   "Sword_and_Shield_Pack_sword and shield idle (2)" },
+            { "party_valerius",   "Idle_Authored_grao_arquiteto_lamina" },
             { "party_angelica",   "Pro_Melee_Axe_Pack_unarmed idle" },
             { "party_kieran",     "Sword_and_Shield_Pack_sword and shield idle (4)" },
             { "party_rhea",       "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2" },

@@ -258,6 +258,7 @@ namespace PlanetDiscover.Presentation.UI
             var explainPanel = BuildAttributeExplanationPanel(_selectedAttribute, unspent);
             explainPanel.style.flexGrow = 1;
             explainPanel.style.flexShrink = 1;
+            explainPanel.style.minWidth = 0;
             explainPanel.style.minHeight = 62;
             explainPanel.style.marginTop = 0;
             explainPanel.style.marginBottom = 0;

@@ -24,7 +24,9 @@ namespace PlanetDiscover.Presentation
             CrystalPulse = 2,
             Magma = 3,
             /// <summary>Lanterna/tocha de mina (flicker menor e mais rápido que a fogueira).</summary>
-            Torch = 4
+            Torch = 4,
+            /// <summary>Sinalizador âmbar de emergência da nave caída (pulso rítmico de alerta).</summary>
+            EmergencyBeacon = 5
         }
 
         /// <summary>Forward+: 20 pontuais de cenário ligadas em volta do herói (cristal/fogo agora iluminam de verdade, 06/12).</summary>
@@ -168,6 +170,18 @@ namespace PlanetDiscover.Presentation
                     Vector3 pivot = PulseAnchor != null ? PulseAnchor.position : transform.position;
                     float k = Mathf.Clamp01(PulseAmount);
                     _light.intensity = BaseIntensity * (1f - k + k * CrystalPulse01(t, pivot)) * area;
+                    break;
+                }
+                case Mode.EmergencyBeacon:
+                {
+                    // Pulso rítmico de sinalizador de emergência (ciclo ~1,6 s: sobe rápido, pisca, cai para 12%).
+                    float cycle = Mathf.Repeat(t * 0.625f + _seed * 0.13f, 1f);
+                    float pulse = cycle < 0.18f
+                        ? Mathf.SmoothStep(0f, 1f, cycle / 0.18f)
+                        : (cycle < 0.34f ? 1f : Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((cycle - 0.34f) / 0.32f)));
+                    float level = Mathf.Lerp(0.12f, 1.15f, pulse);
+                    _light.intensity = BaseIntensity * level * area;
+                    _light.range = BaseRange * Mathf.Lerp(0.78f, 1.06f, pulse);
                     break;
                 }
                 default:

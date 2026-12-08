@@ -9,12 +9,69 @@ namespace PlanetDiscover.Core.VaelMora
         public string Key;
         public string Speaker;      // "Aurelia" | "Valerius" | "[Portador]" | "Gigante Árvore" | "Cabeça do Passado" …
         public string DirectionPt;  // rubrica entre parênteses (texto do doc), pode ser vazia
+        public string DirectionEn;  // rubrica traduzida para EN
+        /// <summary>Se true, DirectionPt já está localizada para o idioma ativo (ex.: rubrica de cena injetada).</summary>
+        public bool AlreadyLocalizedDirection;
         public string TextPt;       // VERBATIM do doc
         public string TextEn;
         public float Seconds;       // duração sugerida no banter (não bloqueante)
 
-        public string Text(GameLanguage lang) => LocalizationCatalog.T(TextPt, TextEn, lang);
-        public string SpeakerName(string heroName) => Speaker == "[Portador]" ? (string.IsNullOrWhiteSpace(heroName) ? "Portador" : heroName) : Speaker;
+        public string Text(GameLanguage lang)
+        {
+            if (lang == GameLanguage.BR) return TextPt;
+            if (lang == GameLanguage.EN) return string.IsNullOrEmpty(TextEn) ? TextPt : TextEn;
+            if (!string.IsNullOrEmpty(Key) && VaelMoraDialogueTranslations.TryGet(Key, lang, out var translated))
+                return translated;
+            return LocalizationCatalog.T(TextPt, TextEn, lang);
+        }
+
+        public string Direction(GameLanguage lang, string heroName = null)
+        {
+            if (string.IsNullOrEmpty(DirectionPt) && string.IsNullOrEmpty(DirectionEn)) return "";
+            if (AlreadyLocalizedDirection) return ReplaceBearerToken(DirectionPt ?? DirectionEn, heroName, lang);
+            if (lang == GameLanguage.BR) return ReplaceBearerToken(DirectionPt, heroName, lang);
+            if (lang == GameLanguage.EN)
+                return ReplaceBearerToken(string.IsNullOrEmpty(DirectionEn) ? LocalizationCatalog.T(DirectionPt, DirectionPt, lang) : DirectionEn, heroName, lang);
+            if (!string.IsNullOrEmpty(Key) && VaelMoraDialogueTranslations.TryGet("dir:" + Key, lang, out var translated))
+                return ReplaceBearerToken(translated, heroName, lang);
+            return ReplaceBearerToken(LocalizationCatalog.T(DirectionPt, string.IsNullOrEmpty(DirectionEn) ? DirectionPt : DirectionEn, lang), heroName, lang);
+        }
+
+        public string SpeakerName(string heroName) => SpeakerName(heroName, GameLanguage.BR);
+
+        public string SpeakerName(string heroName, GameLanguage lang)
+        {
+            if (Speaker == "[Portador]")
+            {
+                if (!string.IsNullOrWhiteSpace(heroName)) return heroName;
+                if (lang == GameLanguage.BR) return "Portador";
+                if (lang == GameLanguage.EN) return "Bearer";
+                if (VaelMoraDialogueTranslations.TryGet("speaker:Portador", lang, out var bearerTr)) return bearerTr;
+                return "Bearer";
+            }
+            if (lang == GameLanguage.BR || string.IsNullOrEmpty(Speaker)) return Speaker;
+            if (lang == GameLanguage.EN)
+            {
+                if (Speaker == "Gigante Árvore") return "Giant Tree";
+                if (Speaker == "Cabeça do Passado") return "Head of the Past";
+                if (Speaker == "Cabeça do Presente") return "Head of the Present";
+                if (Speaker == "Cabeça do Futuro") return "Head of the Future";
+                return Speaker;
+            }
+            if (VaelMoraDialogueTranslations.TryGet("speaker:" + Speaker, lang, out var spTr)) return spTr;
+            return Speaker;
+        }
+
+        internal static string ReplaceBearerToken(string text, string heroName, GameLanguage lang)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string bearer = !string.IsNullOrWhiteSpace(heroName)
+                ? heroName
+                : (lang == GameLanguage.BR ? "Portador"
+                    : lang == GameLanguage.EN ? "Bearer"
+                    : (VaelMoraDialogueTranslations.TryGet("speaker:Portador", lang, out var b) ? b : "Bearer"));
+            return text.Replace("[Portador]", bearer).Replace("[Bearer]", bearer);
+        }
     }
 
     public sealed class VaelMoraScene
@@ -26,7 +83,28 @@ namespace PlanetDiscover.Core.VaelMora
         public List<VaelMoraLine> Lines = new List<VaelMoraLine>();
         /// <summary>Rubrica de fechamento (ex.: o Gigante deposita a Chave 1).</summary>
         public string OutroStagePt;
+        public string OutroStageEn;
         public List<VaelMoraLine> OutroLines = new List<VaelMoraLine>();
+
+        public string Stage(GameLanguage lang, string heroName = null)
+        {
+            if (string.IsNullOrEmpty(StagePt) && string.IsNullOrEmpty(StageEn)) return "";
+            if (lang == GameLanguage.BR) return VaelMoraLine.ReplaceBearerToken(StagePt, heroName, lang);
+            if (lang == GameLanguage.EN) return VaelMoraLine.ReplaceBearerToken(string.IsNullOrEmpty(StageEn) ? StagePt : StageEn, heroName, lang);
+            if (!string.IsNullOrEmpty(Id) && VaelMoraDialogueTranslations.TryGet("stage:" + Id, lang, out var tr))
+                return VaelMoraLine.ReplaceBearerToken(tr, heroName, lang);
+            return VaelMoraLine.ReplaceBearerToken(LocalizationCatalog.T(StagePt, StageEn, lang), heroName, lang);
+        }
+
+        public string OutroStage(GameLanguage lang, string heroName = null)
+        {
+            if (string.IsNullOrEmpty(OutroStagePt) && string.IsNullOrEmpty(OutroStageEn)) return "";
+            if (lang == GameLanguage.BR) return VaelMoraLine.ReplaceBearerToken(OutroStagePt, heroName, lang);
+            if (lang == GameLanguage.EN) return VaelMoraLine.ReplaceBearerToken(string.IsNullOrEmpty(OutroStageEn) ? OutroStagePt : OutroStageEn, heroName, lang);
+            if (!string.IsNullOrEmpty(Id) && VaelMoraDialogueTranslations.TryGet("outro:" + Id, lang, out var tr))
+                return VaelMoraLine.ReplaceBearerToken(tr, heroName, lang);
+            return VaelMoraLine.ReplaceBearerToken(LocalizationCatalog.T(OutroStagePt, string.IsNullOrEmpty(OutroStageEn) ? OutroStagePt : OutroStageEn, lang), heroName, lang);
+        }
     }
 
     public enum BanterTrigger { BosqueDeVidro = 0, PontesSobreORio = 1, RuinasAfundadas = 2, TrocasDeTempoSeguidas = 3, EntrouNoAcidoImune = 4, ParadoTempoDemais = 5 }
@@ -45,19 +123,32 @@ namespace PlanetDiscover.Core.VaelMora
         public const string Valerius = "Valerius";
         public const string Portador = "[Portador]";
 
-        private static VaelMoraLine L(string key, string who, string dirPt, string pt, string en, float sec = 4.5f) =>
-            new VaelMoraLine { Key = key, Speaker = who, DirectionPt = dirPt ?? "", TextPt = pt, TextEn = en, Seconds = sec };
+        private static VaelMoraLine L(string key, string who, string dirPt, string pt, string en, float sec = 4.5f, string dirEn = "") =>
+            new VaelMoraLine { Key = key, Speaker = who, DirectionPt = dirPt ?? "", DirectionEn = dirEn ?? "", TextPt = pt, TextEn = en, Seconds = sec };
 
         public static readonly VaelMoraScene Cena1Chegada = new VaelMoraScene
         {
             Id = "vaelmora.cena1", TitlePt = "Chegada na Margem dos Destroços", TitleEn = "Arrival at the Wreckage Shore",
-            StagePt = "A rampa da nave desce. Vapor verde sobe do rio à frente; o Portão de Luz ao longe parece um arco de pedra morto no meio das pontes.",
-            StageEn = "The ship's ramp lowers. Green vapor rises from the river ahead; in the distance the Gate of Light looks like a dead stone arch in the middle of the bridges.",
+            StagePt = "A rampa da nave desce. Vapor verde sobe do rio à frente; o Portão de Luz ao longe parece um arco de pedra morto no meio das pontes, enquanto um brilho solar distante pulsa antes da Ponte Sul.",
+            StageEn = "The ship's ramp lowers. Green vapor rises from the river ahead; in the distance the Gate of Light looks like a dead stone arch in the middle of the bridges, while a distant solar glow pulses before the South Bridge.",
             Lines = {
-                L("vaelmora.cena1.01", Aurelia, "tampa o nariz por um segundo, depois abaixa a mão", "Cheiro de cobre queimado com maçã podre. Se o Rei escolheu esconder um fragmento aqui, pelo menos ninguém veio passar férias.", "Smells like burnt copper and rotten apples. If the King chose to hide a fragment here, at least nobody came for a vacation."),
-                L("vaelmora.cena1.02", Valerius, "já com a mão perto do punho da espada, olhando o horizonte", "O ácido não é natural daqui. Olhem os pilares no meio do rio — as marcas de corrosão começam na altura do joelho. Esse lugar era seco.", "The acid isn't native here. Look at the pillars in the river — the corrosion marks start at knee height. This place used to be dry."),
-                L("vaelmora.cena1.03", Portador, "aponta o arco apagado no cruzamento das pontes", "E aquilo no centro não é ruína comum. O Anel está esquentando só de olhar pra lá.", "And that thing in the center is no ordinary ruin. The Ring heats up just from looking at it."),
-                L("vaelmora.cena1.04", Aurelia, "", "Três encaixes vazios no arco… ótimo. Nunca é uma porta destrancada, né? Vamos ligar aquele posto de escaneamento ali na frente antes que alguma coisa decida almoçar a gente.", "Three empty sockets in the arch… great. It's never an unlocked door, is it? Let's power up that scanning post up ahead before something decides to have us for lunch."),
+                L("vaelmora.cena1.01", Valerius, "já com a mão perto do punho da espada, olhando o horizonte", "O ácido não é natural daqui. Olhe os pilares no meio do rio — as marcas de corrosão começam na altura do joelho. Esse lugar era seco.", "The acid isn't native here. Look at the pillars in the river — the corrosion marks start at knee height. This place used to be dry.", dirEn: "hand already near his sword hilt, scanning the horizon"),
+                L("vaelmora.cena1.02", Portador, "aponta o arco apagado no cruzamento das pontes", "E aquilo no centro não é ruína comum. O Anel está esquentando só de olhar pra lá… e tem um sinal de luz viva vindo do norte, antes da ponte.", "And that thing in the center is no ordinary ruin. The Ring heats up just from looking at it… and there is a living light signal coming from the north, before the bridge.", dirEn: "points at the dark arch where the bridges cross"),
+                L("vaelmora.cena1.03", Valerius, "observa o posto de escaneamento e a estrada de colunas rumo ao norte", "Três encaixes vazios no arco… e alguém ainda resistindo lá na frente. Vamos ativar o posto de escaneamento aqui na margem e avançar até a Ponte Sul para descobrir quem está lá.", "Three empty sockets in the arch… and someone still holding out up ahead. Let's activate the scanning post here on the shore and push north to the South Bridge to find out who is there.", dirEn: "observes the scanning post and the colonnaded road leading north"),
+            }
+        };
+
+        public static readonly VaelMoraScene CenaEncontroAurelia = new VaelMoraScene
+        {
+            Id = "vaelmora.encontro_aurelia", TitlePt = "Encontro Antes da Ponte Sul — Aurelia Solis", TitleEn = "Encounter Before the South Bridge — Aurelia Solis",
+            StagePt = "Entre as colunas partidas antes da Ponte Sul, uma guerreira de armadura dourada mantém uma barreira solar contra a névoa ácida, estudando o Portão de Luz ao longe.",
+            StageEn = "Between the broken columns before the South Bridge, a warrior in golden armor holds a solar barrier against the acid mist, studying the Gate of Light in the distance.",
+            Lines = {
+                L("vaelmora.aurelia.01", Aurelia, "vira-se em guarda com a lança solar, depois abaixa a arma ao notar o brilho do Anel", "Esperem… esse pulso no Anel é de ANU. Vocês não são dos invasores! Achei que fosse passar mais uma semana sozinha segurando essa margem.", "Hold on… that pulse on the Ring belongs to ANU. You're not with the invaders! I thought I'd spend another week holding this bank alone.", dirEn: "turns on guard with her solar spear, then lowers the weapon upon noticing the Ring's glow"),
+                L("vaelmora.aurelia.02", Valerius, "mantém a postura firme, avaliando a armadura solar", "Valerius Korr. E este é o Portador. Detectamos sua assinatura solar desde a praia. O que faz isolada em Vael-Mora?", "Valerius Korr. And this is the Bearer. We picked up your solar signature from the shore. What are you doing stranded on Vael-Mora?", dirEn: "holds a steady stance, sizing up the solar armor"),
+                L("vaelmora.aurelia.03", Aurelia, "aponta o Portão de Luz sobre o rio ácido", "Sou Aurelia Solis. Vim rastreando o sinal real de ANU, mas o ácido cortou os caminhos e aquele Portão exige três chaves guardadas por colossos. Sozinha eu não atravesso nem as pontes nem o Templo ao norte.", "I'm Aurelia Solis. I came tracking ANU's royal signal, but the acid cut off the roads and that Gate demands three keys held by colossi. Alone, I can't get past the bridges or the Temple to the north.", dirEn: "points toward the Gate of Light over the acid river"),
+                L("vaelmora.aurelia.04", Portador, "estende a mão em aliança", "Então não atravesse sozinha. Viemos abrir o Portão de Luz — e a sua luz solar vai fazer diferença lá dentro.", "Then don't cross alone. We came to open the Gate of Light — and your solar light will make all the difference in there.", dirEn: "extends a hand in alliance"),
+                L("vaelmora.aurelia.05", Aurelia, "sorriso confiante, girando a lança dourada", "Feito! Prometo manter vocês dois inteiros enquanto o chão não derreter. Vamos mostrar a Vael-Mora o que a luz solar faz com esse veneno.", "Deal! I promise to keep you two in one piece as long as the floor doesn't melt. Let's show Vael-Mora what solar light does to this poison.", dirEn: "confident smile, spinning her golden spear"),
             }
         };
 
@@ -67,10 +158,10 @@ namespace PlanetDiscover.Core.VaelMora
             StagePt = "O [Portador] aciona o Anel pela primeira vez dentro do Salão Octogonal. Num estalo seco, o ácido some, o teto de mármore se fecha acima deles e a luz muda para ouro limpo.",
             StageEn = "The [Bearer] triggers the Ring for the first time inside the Octagonal Hall. With a dry snap the acid vanishes, the marble ceiling closes above them and the light turns to clean gold.",
             Lines = {
-                L("vaelmora.cena2.01", Aurelia, "dá um passo atrás, quase tropeçando, olhando pro teto fechado", "Espera… eu estava sentindo o sol na nuca há meio segundo! Cadê o buraco no teto?!", "Wait… I could feel the sun on my neck half a second ago! Where's the hole in the ceiling?!"),
-                L("vaelmora.cena2.02", Valerius, "olha para o próprio pé, onde antes havia uma poça verde, agora mármore polido", "Chão seco. Ponte inteira. (ergue a espada devagar) E companhia vindo pelo corredor.", "Dry floor. Whole bridge. (slowly raises his sword) And company coming down the corridor."),
+                L("vaelmora.cena2.01", Aurelia, "dá um passo atrás, quase tropeçando, olhando pro teto fechado", "Espera… eu estava sentindo o sol na nuca há meio segundo! Cadê o buraco no teto?!", "Wait… I could feel the sun on my neck half a second ago! Where's the hole in the ceiling?!", dirEn: "takes a step back, nearly tripping, staring at the sealed ceiling"),
+                L("vaelmora.cena2.02", Valerius, "olha para o próprio pé, onde antes havia uma poça verde, agora mármore polido", "Chão seco. Ponte inteira. (ergue a espada devagar) E companhia vindo pelo corredor.", "Dry floor. Whole bridge. (slowly raises his sword) And company coming down the corridor.", dirEn: "looks down at his foot, where a green puddle stood moments ago — now polished marble"),
                 L("vaelmora.cena2.03", Portador, "", "Não é ilusão. A gente tá andando em cima de dois dias diferentes ao mesmo tempo. Se alguma coisa estiver fechada aqui, tenta ver se já caiu no Presente.", "It's not an illusion. We're walking on two different days at once. If something's locked here, check whether it has already fallen in the Present."),
-                L("vaelmora.cena2.04", Aurelia, "sorriso nervoso", "Genial. Se eu desaparecer metade do corpo numa parede de mil anos atrás, eu juro que volto pra assombrar vocês dois.", "Brilliant. If half my body disappears into a wall from a thousand years ago, I swear I'll come back to haunt you both."),
+                L("vaelmora.cena2.04", Aurelia, "sorriso nervoso", "Genial. Se eu desaparecer metade do corpo numa parede de mil anos atrás, eu juro que volto pra assombrar vocês dois.", "Brilliant. If half my body disappears into a wall from a thousand years ago, I swear I'll come back to haunt you both.", dirEn: "nervous smile"),
             }
         };
 
@@ -80,13 +171,14 @@ namespace PlanetDiscover.Core.VaelMora
             StagePt = "O colosso vegetal ergue galhos de vidro e casca pesada, pronto para esmagar o solo — até que a lâmina do [Portador] vibra com o Cristal da Gênese Viva trazido de Khar-Dûn.",
             StageEn = "The plant colossus raises branches of glass and heavy bark, ready to crush the ground — until the [Bearer]'s blade resonates with the Living Genesis Crystal brought from Khar-Dûn.",
             Lines = {
-                L("vaelmora.cena3.01", "Gigante Árvore", "voz baixa, como madeira rangendo antes de uma tempestade", "Mais botas de ferro… mais fogo… (para no meio do gesto, inclinando a copa) Não. Você carrega a semente antiga no aço. Por que um ladrão traria a própria seiva de volta?", "More iron boots… more fire… (stops mid-gesture, tilting its crown) No. You carry the ancient seed in your steel. Why would a thief bring back the very sap he stole?"),
+                L("vaelmora.cena3.01", "Gigante Árvore", "voz baixa, como madeira rangendo antes de uma tempestade", "Mais botas de ferro… mais fogo… (para no meio do gesto, inclinando a copa) Não. Você carrega a semente antiga no aço. Por que um ladrão traria a própria seiva de volta?", "More iron boots… more fire… (stops mid-gesture, tilting its crown) No. You carry the ancient seed in your steel. Why would a thief bring back the very sap he stole?", dirEn: "low voice, like timber groaning before a storm"),
                 L("vaelmora.cena3.02", Portador, "", "Não viemos arrancar nada à força. Precisamos abrir o Portão no centro do rio — e quem corrompeu essa água também está matando o resto dos mundos.", "We didn't come to tear anything away by force. We need to open the Gate in the middle of the river — and whoever corrupted this water is killing the other worlds too."),
-                L("vaelmora.cena3.03", Valerius, "baixo, no canto da boca", "Se ele decidir pisar na gente, a conversa acaba rápido. Fique pronto.", "If he decides to step on us, the conversation ends fast. Stay ready."),
-                L("vaelmora.cena3.04", "Gigante Árvore", "aponta raízes negras e borbulhantes afundando na terra ao redor da clareira", "Palavras são folhas secas. O vento leva todas. O veneno desceu até o meu osso. Há três bolsas queimando minhas raízes lá embaixo. Se o seu cristal serve para curar e não só para cortar… prove. Limpe o que me queima, sem levantar a espada contra mim.", "Words are dry leaves. The wind takes them all. The poison has sunk into my bones. Three pockets are burning my roots down below. If your crystal can heal and not only cut… prove it. Cleanse what burns me, without raising your sword against me."),
-                L("vaelmora.cena3.05", Aurelia, "olha para o [Portador]", "Feito. Três focos de ácido, zero golpes na árvore. Depois a gente vê se madeira velha cumpre promessa.", "Deal. Three acid pockets, zero hits on the tree. Then we'll see if old wood keeps its promises."),
+                L("vaelmora.cena3.03", Valerius, "baixo, no canto da boca", "Se ele decidir pisar na gente, a conversa acaba rápido. Fique pronto.", "If he decides to step on us, the conversation ends fast. Stay ready.", dirEn: "quietly, out of the corner of his mouth"),
+                L("vaelmora.cena3.04", "Gigante Árvore", "aponta raízes negras e borbulhantes afundando na terra ao redor da clareira", "Palavras são folhas secas. O vento leva todas. O veneno desceu até o meu osso. Há três bolsas queimando minhas raízes lá embaixo. Se o seu cristal serve para curar e não só para cortar… prove. Limpe o que me queima, sem levantar a espada contra mim.", "Words are dry leaves. The wind takes them all. The poison has sunk into my bones. Three pockets are burning my roots down below. If your crystal can heal and not only cut… prove it. Cleanse what burns me, without raising your sword against me.", dirEn: "points to black, bubbling roots sinking into the soil around the glade"),
+                L("vaelmora.cena3.05", Aurelia, "olha para o [Portador]", "Feito. Três focos de ácido, zero golpes na árvore. Depois a gente vê se madeira velha cumpre promessa.", "Deal. Three acid pockets, zero hits on the tree. Then we'll see if old wood keeps its promises.", dirEn: "glances at [Bearer]"),
             },
             OutroStagePt = "Ao purificar os 3 focos e retornar sem agredir o colosso, o Gigante abre o peito de casca e deposita a Chave 1 no chão.",
+            OutroStageEn = "After purifying all 3 pockets and returning without harming the colossus, the Giant parts its bark chest and sets Key 1 on the ground.",
             OutroLines = {
                 L("vaelmora.cena3.06", "Gigante Árvore", "", "Fazia eras que eu não sentia água limpa no fundo da terra. Levem a chave. E quando o Portão abrir… eu ainda consigo estender minhas raízes até lá.", "It has been ages since I felt clean water deep in the earth. Take the key. And when the Gate opens… I can still stretch my roots that far."),
             }
@@ -103,11 +195,12 @@ namespace PlanetDiscover.Core.VaelMora
                 L("vaelmora.cena4.03", "Cabeça do Futuro", "", "E eu já vi o que mãos apressadas fazem quando abrem portões que não entendem. Vocês não passam sem resposta. Cinco rodadas, três vozes. Uma mentira, uma contradição ou um gesto de lâmina — e o veneno decide o resto.", "And I have seen what hasty hands do when they open gates they don't understand. You won't pass without answers. Five rounds, three voices. One lie, one contradiction or one twitch of the blade — and the venom decides the rest."),
             },
             OutroStagePt = "Aprovado no Tribunal (o [Portador] projeta a Memória do Templo pelo Anel).",
+            OutroStageEn = "Cleared by the Tribunal ([Bearer] projects the Temple Memory through the Ring).",
             OutroLines = {
-                L("vaelmora.cena4.04", "Cabeça do Futuro", "estreita os olhos quando o [Portador] projeta a Memória do Templo pelo Anel", "Hm. Vocês não querem sentar no trono vazio. Só querem parar o sangramento.", "Hm. You don't want to sit on the empty throne. You only want to stop the bleeding."),
-                L("vaelmora.cena4.05", "Cabeça do Presente", "solta uma baforada de vapor, meio contrariada", "Que tédio. Eu já estava escolhendo qual dos três tinha menos armadura pra mastigar.", "How boring. I was already picking which of the three had the least armor to chew on."),
-                L("vaelmora.cena4.06", Valerius, "seco", "A minha armadura tem gosto péssimo. Fez bem em desistir.", "My armor tastes awful. You did well to give up."),
-                L("vaelmora.cena4.07", "Cabeça do Passado", "inclina a fronte e envolve os três em uma película brilhante azul-violeta que se absorve na pele", "Levem a nossa chave — e a Pele de Névoa. Sem ela, o rio lá embaixo derrete os seus ossos em três segundos. O terceiro irmão dorme no fundo do ácido… e ele está com dor. Tentem ouvir antes de cortar.", "Take our key — and the Mist Skin. Without it, the river below melts your bones in three seconds. The third sibling sleeps at the bottom of the acid… and he is in pain. Try to listen before you cut."),
+                L("vaelmora.cena4.04", "Cabeça do Futuro", "estreita os olhos quando o [Portador] projeta a Memória do Templo pelo Anel", "Hm. Vocês não querem sentar no trono vazio. Só querem parar o sangramento.", "Hm. You don't want to sit on the empty throne. You only want to stop the bleeding.", dirEn: "narrows its eyes as [Bearer] projects the Temple Memory through the Ring"),
+                L("vaelmora.cena4.05", "Cabeça do Presente", "solta uma baforada de vapor, meio contrariada", "Que tédio. Eu já estava escolhendo qual dos três tinha menos armadura pra mastigar.", "How boring. I was already picking which of the three had the least armor to chew on.", dirEn: "lets out a huff of steam, mildly annoyed"),
+                L("vaelmora.cena4.06", Valerius, "seco", "A minha armadura tem gosto péssimo. Fez bem em desistir.", "My armor tastes awful. You did well to give up.", dirEn: "dryly"),
+                L("vaelmora.cena4.07", "Cabeça do Passado", "inclina a fronte e envolve os três em uma película brilhante azul-violeta que se absorve na pele", "Levem a nossa chave — e a Pele de Névoa. Sem ela, o rio lá embaixo derrete os seus ossos em três segundos. O terceiro irmão dorme no fundo do ácido… e ele está com dor. Tentem ouvir antes de cortar.", "Take our key — and the Mist Skin. Without it, the river below melts your bones in three seconds. The third sibling sleeps at the bottom of the acid… and he is in pain. Try to listen before you cut.", dirEn: "bows its brow and wraps the three in a shimmering blue-violet film that absorbs into their skin"),
             }
         };
 
@@ -117,14 +210,15 @@ namespace PlanetDiscover.Core.VaelMora
             StagePt = "Sob a bolha de luz no fundo do rio ácido, o colosso gelatinoso pulsa entre verde-neon e nebulosa violeta. Ele não fala — emite graves profundos que vibram no peito dos personagens, enquanto espinhos de cristal instáveis faiscam no seu interior.",
             StageEn = "Beneath the bubble of light at the bottom of the acid river, the gelatinous colossus pulses between neon green and violet nebula. It doesn't speak — it emits deep bass tones that vibrate in the characters' chests, while unstable crystal spines spark inside it.",
             Lines = {
-                L("vaelmora.cena5.01", Aurelia, "segurando a têmpora", "Isso… não é um rugido. Ele tá chiando igual motor fora de rotação.", "That's… not a roar. It's whining like an engine running out of sync."),
+                L("vaelmora.cena5.01", Aurelia, "segurando a têmpora", "Isso… não é um rugido. Ele tá chiando igual motor fora de rotação.", "That's… not a roar. It's whining like an engine running out of sync.", dirEn: "holding her temple"),
                 L("vaelmora.cena5.02", Portador, "", "Olha pros quatro cristais cravados nas paredes da lagoa. Eles tão fora de fase — cada pulso que sai dali rasga o núcleo dele por dentro.", "Look at the four crystals lodged in the lagoon walls. They're out of phase — every pulse they give off tears his core apart from the inside."),
                 L("vaelmora.cena5.03", Valerius, "", "Então ele não está defendendo o território. Está tentando arrancar uma farpa gigante do próprio estômago.", "So he's not defending his territory. He's trying to pull a giant splinter out of his own stomach."),
                 L("vaelmora.cena5.04", Portador, "", "Se eu estabilizar a frequência dos quatro cristais com a espada, sem acertar o núcleo dele, a pressão cai. Cobertura na água, nada de golpe direto no grandão.", "If I stabilize the frequency of the four crystals with my sword, without hitting his core, the pressure drops. Take cover in the water, no direct hits on the big guy."),
             },
             OutroStagePt = "Após estabilizar os 4 cristais, o brilho agressivo do Slime baixa para um ciano tranquilo. Um tentáculo translúcido ergue a Chave 3 limpa e a deixa flutuar suavemente até a mão do [Portador].",
+            OutroStageEn = "After stabilizing all 4 crystals, the Slime's aggressive glow softens into a calm cyan. A translucent tendril lifts Key 3 clean and floats it gently into [Bearer]'s hand.",
             OutroLines = {
-                L("vaelmora.cena5.05", Aurelia, "rindo incrédula", "A gente acabou de fazer amizade com uma gelatina espacial de dez metros. Ninguém na galáxia vai acreditar nisso.", "We just made friends with a ten-meter space jelly. Nobody in the galaxy is going to believe this."),
+                L("vaelmora.cena5.05", Aurelia, "rindo incrédula", "A gente acabou de fazer amizade com uma gelatina espacial de dez metros. Ninguém na galáxia vai acreditar nisso.", "We just made friends with a ten-meter space jelly. Nobody in the galaxy is going to believe this.", dirEn: "laughing in disbelief"),
             }
         };
 
@@ -134,9 +228,9 @@ namespace PlanetDiscover.Core.VaelMora
             StagePt = "As três chaves encaixam. As linhas douradas percorrem as quatro pontes e o arco central explode em luz calma, sem fúria.",
             StageEn = "The three keys lock in. Golden lines run across the four bridges and the central arch bursts into calm light, without fury.",
             Lines = {
-                L("vaelmora.cena6.01", Valerius, "ajusta a empunhadura, voz baixa e firme", "Sem mapa do lado de lá. Respirem fundo antes de sacar.", "No map on the other side. Take a deep breath before you draw."),
+                L("vaelmora.cena6.01", Valerius, "ajusta a empunhadura, voz baixa e firme", "Sem mapa do lado de lá. Respirem fundo antes de sacar.", "No map on the other side. Take a deep breath before you draw.", dirEn: "adjusts his grip, voice low and steady"),
                 L("vaelmora.cena6.02", Aurelia, "", "Se o Guardião do Cristal for metade do tamanho dos três que a gente acabou de conhecer, eu voto por negociar primeiro dessa vez.", "If the Crystal Guardian is half the size of the three we just met, I vote we negotiate first this time."),
-                L("vaelmora.cena6.03", Portador, "olha uma última vez para a Clareira, o Covil e o Rio", "Ele não vai negociar. Mas a gente não entrou sozinho nesse planeta. Vamos.", "He won't negotiate. But we didn't come to this planet alone. Let's go."),
+                L("vaelmora.cena6.03", Portador, "olha uma última vez para a Clareira, o Covil e o Rio", "Ele não vai negociar. Mas a gente não entrou sozinho nesse planeta. Vamos.", "He won't negotiate. But we didn't come to this planet alone. Let's go.", dirEn: "casts one last glance toward the Glade, the Lair, and the River"),
             }
         };
 
@@ -161,7 +255,7 @@ namespace PlanetDiscover.Core.VaelMora
             new VaelMoraBanter { Id = "vaelmora.banter.tempo", Trigger = BanterTrigger.TrocasDeTempoSeguidas, Lines = {
                 L("vaelmora.banter.tempo.01", Aurelia, "", "Tá, tá, chega de piscar no tempo por dois segundos! Meu estômago ficou no Passado e meu café da manhã ficou no Presente.", "Okay, okay, enough blinking through time for two seconds! My stomach stayed in the Past and my breakfast stayed in the Present."),
                 L("vaelmora.banter.tempo.02", Portador, "", "Aguenta mais um salto que a gente sai daqui.", "Hang on for one more jump and we're out of here."),
-                L("vaelmora.banter.tempo.03", Valerius, "pausa seca", "Eu prefiro enfrentar dez drones do que essa sensação de cair parado.", "I'd rather face ten drones than this feeling of falling while standing still.") } },
+                L("vaelmora.banter.tempo.03", Valerius, "pausa seca", "Eu prefiro enfrentar dez drones do que essa sensação de cair parado.", "I'd rather face ten drones than this feeling of falling while standing still.", dirEn: "dry pause") } },
             new VaelMoraBanter { Id = "vaelmora.banter.acido_imune", Trigger = BanterTrigger.EntrouNoAcidoImune, Lines = {
                 L("vaelmora.banter.acido.01", Aurelia, "", "Olha minha bota! Eu tô literalmente pisando em ácido fervendo e tá só… morno? Tipo banho de rio?", "Look at my boot! I'm literally standing in boiling acid and it's just… lukewarm? Like a river bath?"),
                 L("vaelmora.banter.acido.02", Valerius, "", "Não confie cegamente em bênção de serpente. Se começar a formigar, a gente sai correndo.", "Don't blindly trust a serpent's blessing. If it starts tingling, we run."),
@@ -174,7 +268,7 @@ namespace PlanetDiscover.Core.VaelMora
 
         public static IEnumerable<VaelMoraScene> AllScenes()
         {
-            yield return Cena1Chegada; yield return Cena2PrimeiraTroca; yield return Cena3GiganteArvore;
+            yield return Cena1Chegada; yield return CenaEncontroAurelia; yield return Cena2PrimeiraTroca; yield return Cena3GiganteArvore;
             yield return Cena4Serpente; yield return Cena5Slime; yield return Cena6Portao;
         }
 
@@ -291,7 +385,11 @@ namespace PlanetDiscover.Core.VaelMora
             ["vaelmora.ui.mod_roots"] = ("Raízes do Gigante: cobertura e cura", "Giant's roots: cover and healing"),
             ["vaelmora.ui.mod_ring"] = ("Anel Temporal recarrega 30% mais rápido", "Time Ring recharges 30% faster"),
             ["vaelmora.ui.mod_acid_wave"] = ("Onda ácida do Slime dissolve o escudo do Guardião", "Slime's acid wave dissolves the Guardian's shield"),
+            ["vaelmora.ui.talk_aurelia"] = ("Falar com Aurelia Solis", "Speak with Aurelia Solis"),
+            ["vaelmora.ui.aurelia_joined"] = ("Aurelia Solis juntou-se ao grupo!", "Aurelia Solis joined the party!"),
+            ["vaelmora.ui.need_aurelia_prism"] = ("Este prisma exige luz solar — encontre Aurelia Solis antes da Ponte Sul.", "This prism requires solar light — find Aurelia Solis before the South Bridge."),
             ["vaelmora.obj.scanner"] = ("Ative o Scanner Outpost na Margem dos Destroços.", "Activate the Scanner Outpost at the Wreckage Shore."),
+            ["vaelmora.obj.find_aurelia"] = ("• Avance para o norte até antes da Ponte Sul: investigue o sinal solar (Aurelia Solis)", "• Head north before the South Bridge: investigate the solar signal (Aurelia Solis)"),
             ["vaelmora.obj.temple"] = ("• Templo do Pêndulo (norte): resolva a Sala dos Dois Tempos", "• Temple of the Pendulum (north): solve the Hall of Two Times"),
             ["vaelmora.obj.tree"] = ("• Clareira Ancestral (oeste): o Gigante Árvore", "• Ancestral Clearing (west): the Giant Tree"),
             ["vaelmora.obj.serpent"] = ("• Covil da Serpente (nordeste): o Tribunal", "• Serpent's Lair (northeast): the Tribunal"),

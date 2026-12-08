@@ -192,5 +192,220 @@ namespace PlanetDiscover.EditorTools
             }
             return made;
         }
+
+        // =====================================================================================
+        // ITEM 13: ESCALA REALISTA (nave ~8-10 m, arco proporcional, revisão de props de ~0,6 m)
+        // =====================================================================================
+        private static int NormalizeZoneALandmarkAndPropScales(KharDunZoneAHeightField hf)
+        {
+            int adjusted = 0;
+
+            // 1) Nave caída: comprimento horizontal alvo ~9,2 m (dentro de 8-10 m), idempotente
+            var ship = FindPropByAsset("crashed_ship_anu");
+            if (ship != null)
+            {
+                Physics.SyncTransforms();
+                var sb = RendererBounds(ship, out bool ok);
+                float horiz = Mathf.Max(sb.size.x, sb.size.z);
+                if (ok && horiz > 0.5f && (horiz < 8.0f || horiz > 10.2f))
+                {
+                    float factor = 9.2f / horiz;
+                    ship.transform.localScale *= factor;
+                    Physics.SyncTransforms();
+                    sb = RendererBounds(ship, out _);
+                    float groundY = hf.HeightAt(sb.center.x, sb.center.z);
+                    ship.transform.position += Vector3.up * (groundY - sb.min.y - 0.18f);
+                    adjusted++;
+                    Debug.Log($"[ZonaA][Escala] Nave '{ship.name}': {horiz:F2}m -> 9.20m (fator {factor:F2}x).");
+                }
+            }
+
+            // 2) Arco da caverna proporcional à nave (~8,4 m de largura / ~6,2 m de altura), idempotente
+            var arch = FindPropByAsset("cave_entrance_arch_khardun");
+            if (arch != null)
+            {
+                Physics.SyncTransforms();
+                var ab = RendererBounds(arch, out bool ok);
+                float archSpan = Mathf.Max(ab.size.x, ab.size.z);
+                if (ok && archSpan > 0.5f && (archSpan < 7.2f || archSpan > 9.6f))
+                {
+                    float factor = 8.4f / archSpan;
+                    arch.transform.localScale *= factor;
+                    Physics.SyncTransforms();
+                    ab = RendererBounds(arch, out _);
+                    float groundY = hf.HeightAt(ab.center.x, ab.center.z);
+                    arch.transform.position += Vector3.up * (groundY - ab.min.y - 0.15f);
+                    adjusted++;
+                    Debug.Log($"[ZonaA][Escala] Arco '{arch.name}': {archSpan:F2}m -> 8.40m (fator {factor:F2}x).");
+                }
+            }
+
+            // 3) Revisão dos props pequenos (~0,6 m): aumenta props decorativos minúsculos (<0,85 m) para ~1,20 m
+            //    sem tocar em sockets, monstros, NPCs, baús, lanternas, partículas ou luzes.
+            foreach (var rn in ZoneAPropRoots)
+            {
+                var r = GameObject.Find(rn);
+                if (r == null) continue;
+                foreach (Transform ch in r.transform)
+                {
+                    var go = ch.gameObject;
+                    if (!go.activeInHierarchy) continue;
+                    string nl = go.name.ToLowerInvariant();
+                    if (nl.StartsWith("socket_") || nl.StartsWith("light_") || nl.Contains("valerius")
+                        || nl.Contains("chest") || nl.Contains("bau") || nl.Contains("lantern")
+                        || nl.Contains("checkpoint") || nl.Contains("trigger") || nl.Contains("portal")
+                        || nl.Contains("crashed_ship") || nl.Contains("cave_entrance")
+                        || KharDunCrabRules.IsEnemyVisualName(go.name))
+                        continue;
+                    if (go.GetComponent<ParticleSystem>() != null || go.GetComponent<Light>() != null) continue;
+                    if (go.GetComponentInChildren<MeshRenderer>(false) == null) continue;
+
+                    var b = RendererBounds(go, out bool ok);
+                    if (!ok) continue;
+                    float maxDim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+                    if (maxDim >= 0.30f && maxDim <= 0.82f)
+                    {
+                        float target = Mathf.Clamp(maxDim * 1.95f, 1.05f, 1.35f);
+                        float f = target / maxDim;
+                        go.transform.localScale *= f;
+                        Physics.SyncTransforms();
+                        b = RendererBounds(go, out _);
+                        float groundY = hf.HeightAt(b.center.x, b.center.z);
+                        go.transform.position += Vector3.up * (groundY - b.min.y - 0.04f);
+                        adjusted++;
+                    }
+                }
+            }
+
+            return adjusted;
+        }
+
+        // =====================================================================================
+        // ITEM 14: PROPS FLUTUANDO — checa por raycast contra a malha real e corrige só os reais
+        // =====================================================================================
+        [MenuItem("Planet Discover/Khar-Dûn/Zona A v2 (cinza vulcânica)/Auditar e corrigir props flutuando (Raycast)")]
+        public static void FixFloatingPropsByMeshRaycastMenu()
+        {
+            int fixedCount = FixFloatingPropsByMeshRaycast();
+            if (fixedCount > 0)
+            {
+                var active = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+                if (active.IsValid()) UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(active);
+            }
+        }
+
+        private static int FixFloatingPropsByMeshRaycast()
+        {
+            Physics.SyncTransforms();
+            var terrainColliders = new List<MeshCollider>();
+            var zoneRoot = GameObject.Find(ZoneARootName);
+            if (zoneRoot != null)
+            {
+                foreach (var mc in zoneRoot.GetComponentsInChildren<MeshCollider>(false))
+                {
+                    if (mc != null && mc.enabled && mc.gameObject.name.StartsWith("ZA_Chao_", StringComparison.Ordinal))
+                        terrainColliders.Add(mc);
+                }
+            }
+            if (terrainColliders.Count == 0)
+            {
+                Debug.LogWarning("[ZonaA][FloatingCheck] Nenhum MeshCollider ZA_Chao_* encontrado para raycast.");
+                return 0;
+            }
+
+            var rootsToCheck = new List<Transform>();
+            foreach (var rn in ZoneAPropRoots)
+            {
+                var r = GameObject.Find(rn);
+                if (r != null) rootsToCheck.Add(r.transform);
+            }
+            if (zoneRoot != null)
+            {
+                foreach (var sub in new[] { "ZA_Composicoes_Rocha", "ZA_Nave_Queda", "ZA_Cristais_EntradaCaverna", "ZA_ArcoCaverna_Farol" })
+                {
+                    var t = zoneRoot.transform.Find(sub);
+                    if (t != null) rootsToCheck.Add(t);
+                }
+            }
+
+            int checkedCount = 0;
+            int fixedCount = 0;
+            var visited = new HashSet<GameObject>();
+
+            bool SampleRealMeshGround(Vector3 xzCenter, Bounds b, out float groundY)
+            {
+                groundY = float.MinValue;
+                bool anyHit = false;
+                float rx = Mathf.Min(b.extents.x * 0.65f, 1.8f);
+                float rz = Mathf.Min(b.extents.z * 0.65f, 1.8f);
+                Vector3[] samples =
+                {
+                    new Vector3(xzCenter.x, b.max.y + 4f, xzCenter.z),
+                    new Vector3(xzCenter.x + rx, b.max.y + 4f, xzCenter.z + rz),
+                    new Vector3(xzCenter.x - rx, b.max.y + 4f, xzCenter.z + rz),
+                    new Vector3(xzCenter.x + rx, b.max.y + 4f, xzCenter.z - rz),
+                    new Vector3(xzCenter.x - rx, b.max.y + 4f, xzCenter.z - rz),
+                };
+                for (int s = 0; s < samples.Length; s++)
+                {
+                    var ray = new Ray(samples[s], Vector3.down);
+                    for (int m = 0; m < terrainColliders.Count; m++)
+                    {
+                        var mc = terrainColliders[m];
+                        if (mc == null) continue;
+                        if (!mc.bounds.IntersectRay(ray)) continue;
+                        if (mc.Raycast(ray, out RaycastHit hit, 50f))
+                        {
+                            if (!anyHit || hit.point.y > groundY) groundY = hit.point.y;
+                            anyHit = true;
+                        }
+                    }
+                }
+                return anyHit;
+            }
+
+            void InspectContainer(Transform container)
+            {
+                foreach (Transform ch in container)
+                {
+                    var go = ch.gameObject;
+                    if (!go.activeInHierarchy || !visited.Add(go)) continue;
+                    string nl = go.name.ToLowerInvariant();
+                    if (nl.StartsWith("socket_") || nl.StartsWith("light_") || nl.Contains("fumaca")
+                        || nl.Contains("faisca") || nl.Contains("brasa") || nl.Contains("sinalizador")
+                        || nl.Contains("decal") || nl.Contains("laje") || nl.Contains("fogo")
+                        || nl.Contains("particula") || nl.Contains("glow") || nl.Contains("valerius")
+                        || KharDunCrabRules.IsEnemyVisualName(go.name))
+                        continue;
+                    if (go.GetComponent<ParticleSystem>() != null || go.GetComponent<Light>() != null) continue;
+
+                    // Se for agrupador sem MeshRenderer próprio e não-prefab (ex.: ZA_Composicao_00), desce nos filhos reais.
+                    if (!PrefabUtility.IsAnyPrefabInstanceRoot(go) && go.GetComponent<MeshRenderer>() == null && ch.childCount > 0)
+                    {
+                        InspectContainer(ch);
+                        continue;
+                    }
+
+                    var b = RendererBounds(go, out bool ok);
+                    if (!ok) continue;
+                    checkedCount++;
+
+                    if (!SampleRealMeshGround(b.center, b, out float groundY)) continue;
+                    float gap = b.min.y - groundY;
+                    // Corrige SOMENTE o que flutua de verdade (> 4 cm acima da malha real e < 6 m).
+                    if (gap > 0.04f && gap < 6.0f)
+                    {
+                        go.transform.position += Vector3.down * (gap + 0.03f);
+                        fixedCount++;
+                        Debug.Log($"[ZonaA][FloatingFix] '{go.name}' flutuava +{gap:F2}m sobre a malha real -> assentado.");
+                    }
+                }
+            }
+
+            foreach (var r in rootsToCheck) InspectContainer(r);
+            Physics.SyncTransforms();
+            Debug.Log($"[ZonaA][FloatingCheck] Auditados {checkedCount} props por raycast na malha real: {fixedCount} flutuavam de verdade e foram corrigidos.");
+            return fixedCount;
+        }
     }
 }

@@ -15,7 +15,12 @@ namespace PlanetDiscover.Presentation.ShipAlive
     public sealed class MotherShipAliveFx : MonoBehaviour
     {
         public const string CheckpointModelName = "Socket_L2_ShipCheckpoint_Model3D";
-        public const float CheckpointUprightHeight = 1.0f;
+        public const float CheckpointUprightHeight = 1.85f;
+
+        private Transform _checkpointEnergyOrbitA;
+        private Transform _checkpointEnergyOrbitB;
+        private Transform _checkpointOrbAura;
+        private Light _checkpointEnergyLight;
 
         private MotherShipInteriorRuntimeController _ctrl;
         private ReactorEnergyFx _reactor;
@@ -165,15 +170,124 @@ namespace PlanetDiscover.Presentation.ShipAlive
             return changed;
         }
 
-        private static void AddCheckpointBaseGlow(GameObject cp, Transform parent)
+        private void AddCheckpointBaseGlow(GameObject cp, Transform parent)
         {
             var b = Bounds(cp);
-            var mat = ShipAliveKit.Energy("Checkpoint_BaseRings", new Color(0.2f, 1.2f, 2.0f, 1f), new Color(2.6f, 1.8f, 0.6f, 1f), 2f, speed: 0.35f, sharp: 2.5f, baseLevel: 0.45f, alpha: 0.9f);
-            mat.SetVector("_Rings", new Vector4(0.62f, 0.78f, 0f, 0f));
-            mat.SetFloat("_RingWidth", 0.03f);
-            mat.SetFloat("_Comets", 2f);
-            float size = Mathf.Max(b.size.x, b.size.z) * 1.9f;
-            ShipAliveKit.MeshObject("Checkpoint_BaseRings", parent, ShipAliveKit.FlatQuad(size, size, "CheckpointRings"), mat, new Vector3(b.center.x, b.min.y + 0.008f, b.center.z));
+            Vector3 orbPos = new Vector3(b.center.x, b.min.y + b.size.y * 0.72f, b.center.z);
+            float baseSize = Mathf.Max(b.size.x, b.size.z);
+
+            // 1) Anéis de energia holográfica no piso (maior e mais vivo)
+            var mat = ShipAliveKit.Energy("Checkpoint_BaseRings", new Color(0.20f, 1.35f, 2.20f, 1f), new Color(2.60f, 1.85f, 0.65f, 1f), 2f, speed: 0.42f, sharp: 2.3f, baseLevel: 0.55f, alpha: 0.95f);
+            mat.SetVector("_Rings", new Vector4(0.58f, 0.80f, 0.94f, 0f));
+            mat.SetFloat("_RingWidth", 0.035f);
+            mat.SetFloat("_Comets", 3f);
+            float floorSize = Mathf.Max(1.65f, baseSize * 2.4f);
+            ShipAliveKit.MeshObject("Checkpoint_BaseRings", parent, ShipAliveKit.FlatQuad(floorSize, floorSize, "CheckpointRings"), mat, new Vector3(b.center.x, b.min.y + 0.01f, b.center.z));
+
+            // 2) Casca de energia ciano pulsante envolvendo o orbe central
+            var auraGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            auraGo.name = "Checkpoint_OrbEnergyAura";
+            if (auraGo.TryGetComponent<Collider>(out var auraCol)) DestroyImmediate(auraCol);
+            auraGo.transform.SetParent(parent, false);
+            auraGo.transform.position = orbPos;
+            float orbDiam = Mathf.Max(0.46f, b.size.y * 0.30f);
+            auraGo.transform.localScale = Vector3.one * orbDiam;
+            var auraShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            if (auraShader != null)
+            {
+                var auraMat = new Material(auraShader) { name = "Mat_CheckpointOrbAura" };
+                auraMat.SetColor("_BaseColor", new Color(0.20f, 0.92f, 1.00f, 0.34f));
+                auraMat.SetColor("_Color", new Color(0.20f, 0.92f, 1.00f, 0.34f));
+                if (auraMat.HasProperty("_Surface")) auraMat.SetFloat("_Surface", 1f);
+                auraMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                auraMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                auraMat.SetInt("_ZWrite", 0);
+                auraMat.renderQueue = 3000;
+                auraGo.GetComponent<MeshRenderer>().sharedMaterial = auraMat;
+            }
+            _checkpointOrbAura = auraGo.transform;
+
+            // 3) Dois anéis orbitais de plasma girando em eixos cruzados ao redor do orbe
+            _checkpointEnergyOrbitA = CreateCheckpointEnergyRing(parent, "Checkpoint_EnergyRingA", orbPos, orbDiam * 0.78f, new Color(0.22f, 0.96f, 1.00f, 0.95f), 0.028f);
+            _checkpointEnergyOrbitB = CreateCheckpointEnergyRing(parent, "Checkpoint_EnergyRingB", orbPos, orbDiam * 0.94f, new Color(1.00f, 0.82f, 0.30f, 0.90f), 0.022f);
+            _checkpointEnergyOrbitA.localRotation = Quaternion.Euler(28f, 0f, 18f);
+            _checkpointEnergyOrbitB.localRotation = Quaternion.Euler(-34f, 45f, -24f);
+
+            // 4) Partículas ascendentes de energia ciano/dourada
+            var psGo = new GameObject("Checkpoint_EnergyParticles");
+            psGo.transform.SetParent(parent, false);
+            psGo.transform.position = new Vector3(b.center.x, b.min.y + 0.15f, b.center.z);
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = 1.9f;
+            main.startSpeed = 0.85f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.11f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.24f, 0.95f, 1.0f, 0.95f), new Color(1.0f, 0.84f, 0.36f, 0.90f));
+            main.maxParticles = 42;
+            var emission = ps.emission;
+            emission.rateOverTime = 18f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = Mathf.Max(0.32f, baseSize * 0.65f);
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+            var psRenderer = psGo.GetComponent<ParticleSystemRenderer>();
+            if (psRenderer != null)
+            {
+                var pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+                if (pShader != null)
+                {
+                    var pMat = new Material(pShader) { name = "Mat_CheckpointEnergySparks" };
+                    pMat.SetColor("_BaseColor", new Color(0.45f, 0.96f, 1.0f, 0.95f));
+                    pMat.SetColor("_Color", new Color(0.45f, 0.96f, 1.0f, 0.95f));
+                    if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
+                    pMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    pMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                    pMat.SetInt("_ZWrite", 0);
+                    pMat.renderQueue = 3005;
+                    psRenderer.sharedMaterial = pMat;
+                }
+            }
+
+            // 5) Luz pontual ciano pulsante iluminando o Save Point e o piso ao redor
+            var lightGo = new GameObject("Checkpoint_EnergyLight");
+            lightGo.transform.SetParent(parent, false);
+            lightGo.transform.position = orbPos;
+            _checkpointEnergyLight = lightGo.AddComponent<Light>();
+            _checkpointEnergyLight.type = LightType.Point;
+            _checkpointEnergyLight.color = new Color(0.24f, 0.92f, 1.00f);
+            _checkpointEnergyLight.intensity = 3.2f;
+            _checkpointEnergyLight.range = 5.5f;
+            _checkpointEnergyLight.shadows = LightShadows.None;
+        }
+
+        private static Transform CreateCheckpointEnergyRing(Transform parent, string name, Vector3 center, float radius, Color color, float width)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = center;
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.widthMultiplier = width;
+            var sh = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh != null)
+            {
+                var m = new Material(sh);
+                m.SetColor("_BaseColor", color);
+                m.SetColor("_Color", color);
+                lr.sharedMaterial = m;
+            }
+            lr.startColor = color;
+            lr.endColor = color;
+            const int segs = 40;
+            lr.positionCount = segs;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+            }
+            return go.transform;
         }
 
         private static Bounds Bounds(GameObject go)
@@ -203,6 +317,17 @@ namespace PlanetDiscover.Presentation.ShipAlive
             if (_holo != null && (capture || deck == MotherShipDeckLevel.Level1_Cockpit))
                 _holo.Tick(t, ResolveCameraPos());
             _consoles?.Tick(t);
+            if (_checkpointEnergyOrbitA != null)
+                _checkpointEnergyOrbitA.localRotation = Quaternion.Euler(28f + Mathf.Sin(t * 1.4f) * 10f, t * 85f, 18f);
+            if (_checkpointEnergyOrbitB != null)
+                _checkpointEnergyOrbitB.localRotation = Quaternion.Euler(-34f, -t * 62f, -24f + Mathf.Cos(t * 1.1f) * 12f);
+            if (_checkpointOrbAura != null)
+            {
+                float pulse = 1f + Mathf.Sin(t * 3.2f) * 0.09f;
+                _checkpointOrbAura.localScale = Vector3.one * (0.56f * pulse);
+            }
+            if (_checkpointEnergyLight != null)
+                _checkpointEnergyLight.intensity = 2.8f + Mathf.Sin(t * 3.2f) * 0.75f;
         }
 
         private Vector3 ResolveCameraPos()

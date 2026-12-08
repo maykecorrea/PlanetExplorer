@@ -200,6 +200,9 @@ namespace PlanetDiscover.Presentation
                 && TreasureChestCatalog.HasDedicatedOpenWorldModel(ChestKind)
                 && OpenModelRoot != null;
 
+            if (useOpenMesh && ClosedModelRoot != null)
+                TreasureChestModelFit.MatchPose(OpenModelRoot, ClosedModelRoot);
+
             if (ClosedModelRoot != null)
                 ClosedModelRoot.gameObject.SetActive(!useOpenMesh);
             if (OpenModelRoot != null)

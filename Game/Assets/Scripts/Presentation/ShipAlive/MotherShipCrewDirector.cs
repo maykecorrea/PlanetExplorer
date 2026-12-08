@@ -202,7 +202,12 @@ namespace PlanetDiscover.Presentation.ShipAlive
             if (anim != null)
             {
                 anim.UseUnscaledTime = false;
-                anim.PlayMenuShowcaseIdle(s.IdleClip, initialPoseSeconds: 0.25f + Mathf.Abs(s.MemberId.GetHashCode() % 97) * 0.05f);
+                float phaseOffset = 0.25f + Mathf.Abs(s.MemberId.GetHashCode() % 97) * 0.05f;
+                // Usa o idle oficial da personalidade do personagem (ex.: Valerius Korr em pé com a lâmina, não agachado em guarda de combate).
+                bool playedPersonality = !string.IsNullOrEmpty(s.ProfileId)
+                    && anim.PlayPersonalityIdle(s.ProfileId, fullLayer: true, initialPoseSeconds: phaseOffset);
+                if (!playedPersonality)
+                    anim.PlayMenuShowcaseIdle(s.IdleClip, initialPoseSeconds: phaseOffset);
             }
             var animator = go.GetComponentInChildren<Animator>(true);
             if (animator != null) animator.Update(0f);

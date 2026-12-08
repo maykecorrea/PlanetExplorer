@@ -220,8 +220,20 @@ namespace PlanetDiscover.Presentation.UI
             skin.Chamfer = surf == CosmicSurface.Energy ? CosmicTheme.ChamferButton : 7f;
             skin.GlowPad = surf == CosmicSurface.Energy ? 12f : 7f;
             b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 0;
-            if (surf == CosmicSurface.Energy && Luma(accent) > 0.55f && b.style.color.keyword != StyleKeyword.Undefined && Luma(b.style.color.value) > 0.6f)
-                b.style.color = CosmicTheme.TextOnGold; // texto claro sobre ouro ficaria ilegível
+            if (surf == CosmicSurface.Energy && Luma(accent) > 0.55f)
+            {
+                Color curCol = b.style.color.keyword != StyleKeyword.Undefined ? b.style.color.value : b.resolvedStyle.color;
+                if (Luma(curCol) > 0.52f)
+                    b.style.color = CosmicTheme.TextOnGold; // texto claro sobre ouro/amarelo ficaria ilegível
+                var childLabels = b.Query<Label>().ToList();
+                for (int ci = 0; ci < childLabels.Count; ci++)
+                {
+                    var cl = childLabels[ci];
+                    Color lc = cl.style.color.keyword != StyleKeyword.Undefined ? cl.style.color.value : cl.resolvedStyle.color;
+                    if (Luma(lc) > 0.52f)
+                        cl.style.color = CosmicTheme.TextOnGold;
+                }
+            }
             CosmicUi.AddHoverAura(b, pressScale: true);
             state.Skinned.Add(b);
         }
@@ -248,7 +260,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 skin = CosmicSkin.Attach(e, CosmicSurface.Panel, AccentFrom(border, CosmicTheme.Cyan));
             }
-            else if (bordered || Luma(bg) >= 0.35f)
+            else if (bordered || (bg.a >= 0.45f && Luma(bg) >= 0.35f))
             {
                 Color src = bordered ? border : bg;
                 skin = CosmicSkin.Attach(e, CosmicSurface.Badge, AccentFrom(src, CosmicTheme.Cyan));

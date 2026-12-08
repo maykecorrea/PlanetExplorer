@@ -35,6 +35,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             BuildCovil(w);
             BuildAbismoSurface(w);
             BuildGate(w);
+            BuildSurfaceSwarmMobs(w);
             BuildLabyrinth(w);
             BuildGuardianArena(w);
             return w;
@@ -293,6 +294,29 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var s = parent.Find("MobSpawn_" + p.Id).GetComponent<VaelMoraMobSpawn>();
                 s.Patrol = new Vector3[p.Patrol.Length];
                 for (int i = 0; i < p.Patrol.Length; i++) s.Patrol[i] = G(p.Patrol[i].X, p.Patrol[i].Z);
+            }
+        }
+
+        /// <summary>Enxame 50x (550 monstros extras) distribuídos por toda a superfície caminhável de Vael-Mora.</summary>
+        private static void BuildSurfaceSwarmMobs(VaelMoraWorld w)
+        {
+            var root = new GameObject("15_Surface_Swarm_Mobs").transform;
+            root.SetParent(w.SurfaceRoot, false);
+            var swarm = VaelMoraMobPlacement.SwarmSurface;
+            for (int i = 0; i < swarm.Length; i++)
+            {
+                var p = swarm[i];
+                var go = Anchor(root, "MobSpawn_" + p.Id, G(p.Pos.X, p.Pos.Z));
+                var s = go.AddComponent<VaelMoraMobSpawn>();
+                s.Kind = p.Kind;
+                s.Id = p.Id;
+                s.Where = VmMobSpawnKind.Surface;
+                if (p.Patrol != null && p.Patrol.Length > 0)
+                {
+                    s.Patrol = new Vector3[p.Patrol.Length];
+                    for (int k = 0; k < p.Patrol.Length; k++)
+                        s.Patrol[k] = G(p.Patrol[k].X, p.Patrol[k].Z);
+                }
             }
         }
 
@@ -567,8 +591,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var root = new GameObject("Center_PortaoDeLuz").transform; root.SetParent(w.SurfaceRoot, false);
             w.GateRoot = root;
             var c = VaelMoraLayout.Center;
-            // cilindro achatado: CapsuleCollider vira esfera de 15 m (domo invisível que barrava o herói vindo das pontes) → MeshCollider
-            FlatCyl(Prim(PrimitiveType.Cylinder, "Gate_Island_Platform", root, new Vector3(c.X, -0.6f, c.Z), new Vector3(VaelMoraLayout.GateIslandRadius * 2f, 0.9f, VaelMoraLayout.GateIslandRadius * 2f), Stone, true));
+            // Plataforma circular de pedra esculpida (substitui o cilindro liso greybox): topo em y = +0,30 m, MeshCollider caminhável e PBR de lajes concêntricas
+            BuildGatePlatform(root, c);
             var arch = SlotOrPrim(w, "portao_de_luz_arco", root, new Vector3(c.X, 0.3f, c.Z + 4f), 12f, PrimitiveType.Cube, new Vector3(8f, 12f, 1.5f), Stone);
             string[] lockPieces = { "vm_gate_lock_tree", "vm_gate_lock_serpent", "vm_gate_lock_glob" };
             bool anyLockArt = false;
@@ -627,6 +651,333 @@ namespace PlanetDiscover.Presentation.VaelMora
             lr.useWorldSpace = true;
             list.Add(lr);
             go.SetActive(false);
+        }
+
+        private static Mesh _gatePlazaMesh;
+        private static Material _gatePlazaMat;
+
+        private static void BuildGatePlatform(Transform root, VmVec2 c)
+        {
+            const float topY = 0.30f;
+            var go = new GameObject("Gate_Island_Platform");
+            go.transform.SetParent(root, false);
+            go.transform.position = new Vector3(c.X, topY, c.Z);
+            var mesh = GetOrCreateGatePlazaMesh(VaelMoraLayout.GateIslandRadius);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = GetOrCreateGatePlazaMaterial();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            mr.receiveShadows = true;
+            var mc = go.AddComponent<MeshCollider>();
+            mc.sharedMesh = mesh;
+        }
+
+        private static Mesh GetOrCreateGatePlazaMesh(float radius)
+        {
+            if (_gatePlazaMesh != null) return _gatePlazaMesh;
+            const int segs = 64;
+            const float bevelW = 0.34f;
+            const float bevelDrop = -0.14f;
+            const float bottomY = -1.80f;
+            float innerR = radius - bevelW;
+            float baseR = radius + 0.28f;
+
+            var verts = new List<Vector3>();
+            var norms = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+
+            // 1) Topo plano caminhável (UV planar 0..1 centrado, sem distorção)
+            int centerIdx = verts.Count;
+            verts.Add(Vector3.zero);
+            norms.Add(Vector3.up);
+            uvs.Add(new Vector2(0.5f, 0.5f));
+
+            int topRingStart = verts.Count;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = i * (Mathf.PI * 2f / segs);
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                float x = ca * innerR, z = sa * innerR;
+                verts.Add(new Vector3(x, 0f, z));
+                norms.Add(Vector3.up);
+                uvs.Add(new Vector2(0.5f + x / (2f * radius), 0.5f + z / (2f * radius)));
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                tris.Add(centerIdx);
+                tris.Add(topRingStart + i + 1);
+                tris.Add(topRingStart + i);
+            }
+
+            // 2) Borda chanfrada (coping de pedra ao redor da praça)
+            int bevStart = verts.Count;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = i * (Mathf.PI * 2f / segs);
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                var n = new Vector3(ca * 0.45f, 0.89f, sa * 0.45f).normalized;
+                float x0 = ca * innerR, z0 = sa * innerR;
+                float x1 = ca * radius, z1 = sa * radius;
+                verts.Add(new Vector3(x0, 0f, z0));
+                norms.Add(n);
+                uvs.Add(new Vector2(0.5f + x0 / (2f * radius), 0.5f + z0 / (2f * radius)));
+                verts.Add(new Vector3(x1, bevelDrop, z1));
+                norms.Add(n);
+                uvs.Add(new Vector2(0.5f + x1 / (2f * radius), 0.5f + z1 / (2f * radius)));
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                int k = bevStart + i * 2;
+                tris.Add(k); tris.Add(k + 2); tris.Add(k + 1);
+                tris.Add(k + 1); tris.Add(k + 2); tris.Add(k + 3);
+            }
+
+            // 3) Parede lateral em alvenaria inclinada mergulhando no rio ácido
+            int sideStart = verts.Count;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = i * (Mathf.PI * 2f / segs);
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                var n = new Vector3(ca, 0.14f, sa).normalized;
+                float u = (i / (float)segs) * 6f;
+                verts.Add(new Vector3(ca * radius, bevelDrop, sa * radius));
+                norms.Add(n);
+                uvs.Add(new Vector2(u, 0.96f));
+                verts.Add(new Vector3(ca * baseR, bottomY, sa * baseR));
+                norms.Add(n);
+                uvs.Add(new Vector2(u, 0.82f));
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                int k = sideStart + i * 2;
+                tris.Add(k); tris.Add(k + 2); tris.Add(k + 1);
+                tris.Add(k + 1); tris.Add(k + 2); tris.Add(k + 3);
+            }
+
+            var mesh = new Mesh { name = "VM_GatePlaza_Mesh" };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            _gatePlazaMesh = mesh;
+            return mesh;
+        }
+
+        private static Material GetOrCreateGatePlazaMaterial()
+        {
+            if (_gatePlazaMat != null) return _gatePlazaMat;
+
+            const int N = 1024;
+            var albedo = new Texture2D(N, N, TextureFormat.RGBA32, true)
+            {
+                name = "VM_GatePlaza_Albedo",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8
+            };
+            var normal = new Texture2D(N, N, TextureFormat.RGBA32, true, true)
+            {
+                name = "VM_GatePlaza_Normal",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8
+            };
+
+            var heights = new float[N * N];
+            var colors = new Color32[N * N];
+
+            // Anéis concêntricos de lajes esculpidas (raio normalizado 0..1 = 0..15 m)
+            float[] ringEdges = { 0.14f, 0.28f, 0.415f, 0.520f, 0.655f, 0.790f, 0.915f, 1.000f };
+            int[] ringBlocks = { 8, 16, 24, 24, 32, 40, 48, 48 };
+            const float socketRadiusNorm = 7f / 15f; // ~0.4667 (exatamente sob os 3 pedestais de chave)
+            float[] socketAngles = { 210f * Mathf.Deg2Rad, 270f * Mathf.Deg2Rad, 330f * Mathf.Deg2Rad };
+
+            for (int py = 0; py < N; py++)
+            {
+                float v = (py + 0.5f) / N;
+                float nz = (v - 0.5f) * 2f; // -1..1 (Z)
+                for (int px = 0; px < N; px++)
+                {
+                    float u = (px + 0.5f) / N;
+                    float nx = (u - 0.5f) * 2f; // -1..1 (X)
+                    float r = Mathf.Sqrt(nx * nx + nz * nz);
+                    float ang = Mathf.Atan2(nz, nx);
+                    if (ang < 0f) ang += Mathf.PI * 2f;
+
+                    // Descobre o anel concêntrico e a laje individual
+                    int ringIdx = ringEdges.Length - 1;
+                    float rMin = 0f, rMax = 1f;
+                    for (int k = 0; k < ringEdges.Length; k++)
+                    {
+                        if (r <= ringEdges[k])
+                        {
+                            ringIdx = k;
+                            rMin = k == 0 ? 0f : ringEdges[k - 1];
+                            rMax = ringEdges[k];
+                            break;
+                        }
+                    }
+
+                    int blocks = ringBlocks[ringIdx];
+                    float phaseOffset = (ringIdx % 2 == 0) ? 0f : (Mathf.PI / blocks);
+                    float aShift = (ang + phaseOffset) % (Mathf.PI * 2f);
+                    float sectorSpan = (Mathf.PI * 2f) / blocks;
+                    int blockIdx = Mathf.FloorToInt(aShift / sectorSpan);
+                    float aFrac = (aShift - blockIdx * sectorSpan) / sectorSpan;
+
+                    // Distância às juntas radiais e concêntricas em unidades do raio
+                    float dRadialEdge = Mathf.Min(r - rMin, rMax - r);
+                    float arcLen = Mathf.Max(0.05f, r) * sectorSpan;
+                    float dAngEdge = Mathf.Min(aFrac, 1f - aFrac) * arcLen;
+                    float seamDist = Mathf.Min(dRadialEdge, dAngEdge);
+
+                    // Ruído multi-escala (grão da pedra + veios + manchas de umidade)
+                    float nLow = Mathf.PerlinNoise(u * 7.3f + 3.1f, v * 7.3f + 9.4f);
+                    float nMid = Mathf.PerlinNoise(u * 23.7f + 12.2f, v * 23.7f + 5.8f);
+                    float nHi = Mathf.PerlinNoise(u * 67.1f + 1.9f, v * 67.1f + 17.3f);
+                    float warp = (nMid - 0.5f) * 0.0045f;
+                    float seamD = seamDist + warp;
+
+                    // Hash determinístico por laje para variação natural de tom e altura
+                    float blockHash = Mathf.Sin((ringIdx * 131.7f + blockIdx * 57.3f) * 12.9898f) * 43758.5453f;
+                    blockHash -= Mathf.Floor(blockHash);
+                    float blockHash2 = Mathf.Sin((ringIdx * 71.3f + blockIdx * 193.1f) * 78.233f) * 19341.123f;
+                    blockHash2 -= Mathf.Floor(blockHash2);
+
+                    // Altura da laje (junta funda + chanfro suave + micro-relevo)
+                    float seamWidth = (ringIdx == ringEdges.Length - 1) ? 0.0075f : 0.0060f;
+                    float bevelWidth = 0.015f;
+                    float slabMask = Mathf.Clamp01((seamD - seamWidth) / bevelWidth);
+                    slabMask = slabMask * slabMask * (3f - 2f * slabMask);
+
+                    float h = 0.22f + 0.62f * slabMask;
+                    h += (blockHash - 0.5f) * 0.07f * slabMask;
+                    h += (nMid - 0.5f) * 0.08f + (nHi - 0.5f) * 0.045f;
+
+                    // Anel ritual duplo sob os 3 pedestais de chave (r ≈ 7 m)
+                    float dKeyRing = Mathf.Abs(r - socketRadiusNorm);
+                    bool inKeyRingGroove = Mathf.Abs(dKeyRing - 0.046f) < 0.0055f || Mathf.Abs(dKeyRing - 0.012f) < 0.0045f;
+                    bool inKeyBand = dKeyRing < 0.046f;
+                    if (inKeyRingGroove) h -= 0.26f;
+
+                    // Medalhões esculpidos exatamente sob cada pedestal de chave (210°, 270°, 330°)
+                    float medalGlow = 0f;
+                    for (int s = 0; s < socketAngles.Length; s++)
+                    {
+                        float sx = Mathf.Cos(socketAngles[s]) * socketRadiusNorm;
+                        float sz = Mathf.Sin(socketAngles[s]) * socketRadiusNorm;
+                        float ds = Mathf.Sqrt((nx - sx) * (nx - sx) + (nz - sz) * (nz - sz));
+                        if (ds < 0.105f)
+                        {
+                            float ringGroove = Mathf.Abs(ds - 0.088f);
+                            if (ringGroove < 0.006f) h -= 0.24f;
+                            medalGlow = Mathf.Max(medalGlow, 1f - Mathf.Clamp01(ds / 0.105f));
+                        }
+                    }
+
+                    // Cor base de calcário/mármore antigo alinhada às 4 pontes (vm_marble_bridge)
+                    float tone = 0.54f + 0.13f * blockHash + (nLow - 0.5f) * 0.11f + (nMid - 0.5f) * 0.06f + (nHi - 0.5f) * 0.035f;
+                    float rCol = tone * (1.02f + (blockHash2 - 0.5f) * 0.05f);
+                    float gCol = tone * (1.00f + (nLow - 0.5f) * 0.03f);
+                    float bCol = tone * (0.89f + (blockHash2 - 0.5f) * 0.04f);
+
+                    // Faixa do anel das chaves ligeiramente mais clara com filete bronze/dourado envelhecido
+                    if (inKeyBand)
+                    {
+                        rCol = Mathf.Lerp(rCol, rCol * 1.07f + 0.02f, 0.55f);
+                        gCol = Mathf.Lerp(gCol, gCol * 1.05f + 0.015f, 0.55f);
+                        bCol = Mathf.Lerp(bCol, bCol * 0.96f, 0.55f);
+                    }
+                    if (inKeyRingGroove)
+                    {
+                        rCol = Mathf.Lerp(rCol, 0.50f, 0.55f);
+                        gCol = Mathf.Lerp(gCol, 0.43f, 0.55f);
+                        bCol = Mathf.Lerp(bCol, 0.25f, 0.55f);
+                    }
+                    if (medalGlow > 0.01f)
+                    {
+                        rCol = Mathf.Lerp(rCol, 0.58f, medalGlow * 0.22f);
+                        gCol = Mathf.Lerp(gCol, 0.55f, medalGlow * 0.22f);
+                        bCol = Mathf.Lerp(bCol, 0.42f, medalGlow * 0.22f);
+                    }
+
+                    // Juntas escuras com leve musgo/pátina ácida nas frestas e na borda externa
+                    float edgeWeather = Mathf.Clamp01((r - 0.84f) / 0.16f);
+                    float moss = Mathf.Clamp01((1f - slabMask) * 0.7f + edgeWeather * nLow * 0.75f);
+                    Color jointCol = Color.Lerp(new Color(0.24f, 0.24f, 0.21f), new Color(0.23f, 0.31f, 0.22f), Mathf.Clamp01(nLow * 1.15f));
+
+                    float darkMix = 1f - slabMask;
+                    rCol = Mathf.Lerp(rCol, jointCol.r, darkMix * 0.85f);
+                    gCol = Mathf.Lerp(gCol, jointCol.g, darkMix * 0.85f);
+                    bCol = Mathf.Lerp(bCol, jointCol.b, darkMix * 0.85f);
+
+                    if (edgeWeather > 0.01f)
+                    {
+                        float ew = edgeWeather * (0.35f + 0.45f * nLow);
+                        rCol = Mathf.Lerp(rCol, 0.28f, ew * 0.55f);
+                        gCol = Mathf.Lerp(gCol, 0.33f, ew * 0.45f);
+                        bCol = Mathf.Lerp(bCol, 0.26f, ew * 0.55f);
+                    }
+                    else if (moss > 0.45f && slabMask > 0.2f)
+                    {
+                        float m = (moss - 0.45f) * 0.35f * nLow;
+                        rCol = Mathf.Lerp(rCol, 0.30f, m);
+                        gCol = Mathf.Lerp(gCol, 0.36f, m);
+                        bCol = Mathf.Lerp(bCol, 0.25f, m);
+                    }
+
+                    int idx = py * N + px;
+                    heights[idx] = Mathf.Clamp01(h);
+                    colors[idx] = new Color32(
+                        (byte)(Mathf.Clamp01(rCol) * 255f),
+                        (byte)(Mathf.Clamp01(gCol) * 255f),
+                        (byte)(Mathf.Clamp01(bCol) * 255f),
+                        255);
+                }
+            }
+
+            albedo.SetPixels32(colors);
+            albedo.Apply(true, true);
+
+            // Normal map em espaço tangente a partir do heightfield (relevo real nos chanfros e juntas)
+            var nPixels = new Color32[N * N];
+            const float strength = 4.2f;
+            for (int py = 0; py < N; py++)
+            {
+                int ym = (py - 1 + N) & (N - 1);
+                int yp = (py + 1) & (N - 1);
+                for (int px = 0; px < N; px++)
+                {
+                    int xm = (px - 1 + N) & (N - 1);
+                    int xp = (px + 1) & (N - 1);
+                    float dx = (heights[py * N + xp] - heights[py * N + xm]) * strength;
+                    float dy = (heights[yp * N + px] - heights[ym * N + px]) * strength;
+                    var nrm = new Vector3(-dx, -dy, 1f).normalized;
+                    // Grava X em R e A para compatibilidade tanto com UnpackNormalRGB quanto com DXT5nm (AG) no URP DX11
+                    byte nxByte = (byte)((nrm.x * 0.5f + 0.5f) * 255f);
+                    nPixels[py * N + px] = new Color32(
+                        nxByte,
+                        (byte)((nrm.y * 0.5f + 0.5f) * 255f),
+                        (byte)((nrm.z * 0.5f + 0.5f) * 255f),
+                        nxByte);
+                }
+            }
+            normal.SetPixels32(nPixels);
+            normal.Apply(true, true);
+
+            var mat = new Material(VaelMoraVisuals.LitShader) { name = "VM_GatePlaza_Stone" };
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetTexture("_BaseMap", albedo);
+            mat.SetTexture("_BumpMap", normal);
+            mat.SetFloat("_BumpScale", 1.15f);
+            mat.EnableKeyword("_NORMALMAP");
+            mat.SetFloat("_Smoothness", 0.24f);
+            mat.SetFloat("_Metallic", 0.04f);
+            _gatePlazaMat = mat;
+            return mat;
         }
 
         // ------------------------------------------------------------------ Labirinto 2.5D + Câmara do Boss

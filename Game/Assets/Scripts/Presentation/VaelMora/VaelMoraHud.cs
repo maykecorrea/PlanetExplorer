@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Font _font;
         private Text _zone, _objective, _status, _prompt, _subtitle, _toast, _banner, _dlgSpeaker, _dlgDirection, _dlgText, _pause;
         private readonly List<Text> _options = new List<Text>();
-        private Image _hpFill, _timerFill, _flash, _underwater, _dlgPanel, _subPanel, _lockBar;
+        private Image _hpBack, _hpFill, _timerFill, _flash, _underwater, _dlgPanel, _subPanel, _lockBar;
         private RawImage _dlgPortrait, _subPortrait;
         private RectTransform _flashRt;
         private float _toastT, _bannerT, _flashT, _flashDur;
@@ -52,10 +52,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             _zone = Txt("Zone", 30, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -30f), new Vector2(900f, 44f), FontStyle.Bold);
             _objective = Txt("Objective", 22, TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -76f), new Vector2(900f, 80f));
             _status = Txt("Status", 22, TextAnchor.UpperRight, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -30f), new Vector2(900f, 140f));
-            var hpBack = Img("HpBack", new Color(0f, 0f, 0f, 0.55f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(40f, 40f), new Vector2(420f, 22f));
+            _hpBack = Img("HpBack", new Color(0f, 0f, 0f, 0.55f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(40f, 40f), new Vector2(420f, 22f));
             _hpFill = Img("HpFill", new Color(0.35f, 0.95f, 0.55f, 0.95f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(42f, 42f), new Vector2(416f, 18f));
             _hpFill.rectTransform.pivot = new Vector2(0f, 0f);
-            hpBack.rectTransform.pivot = new Vector2(0f, 0f);
+            _hpBack.rectTransform.pivot = new Vector2(0f, 0f);
 
             _prompt = Txt("Prompt", 28, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(1200f, 44f), FontStyle.Bold);
             _subPanel = Img("SubtitlePanel", new Color(0f, 0f, 0f, 0.45f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(1300f, 84f));
@@ -133,6 +133,19 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ------------------------------------------------------------ API
+        /// <summary>
+        /// Oculta a barrinha verde provisória e os textos soltos do topo quando o HUD AAA unificado
+        /// (cartão do herói/party, barras líquidas, barra de skills, minimapa e dock lateral) está ativo.
+        /// </summary>
+        public void EnableUnifiedHudMode()
+        {
+            if (_hpBack != null) _hpBack.gameObject.SetActive(false);
+            if (_hpFill != null) _hpFill.gameObject.SetActive(false);
+            if (_zone != null) _zone.gameObject.SetActive(false);
+            if (_objective != null) _objective.gameObject.SetActive(false);
+            if (_status != null) _status.gameObject.SetActive(false);
+        }
+
         public void SetZone(string z) => _zone.text = z ?? "";
         public void SetObjective(string o) => _objective.text = o ?? "";
         public void SetStatus(string s) => _status.text = s ?? "";

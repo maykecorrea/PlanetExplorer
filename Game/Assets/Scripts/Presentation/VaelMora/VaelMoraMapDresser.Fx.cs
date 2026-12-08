@@ -117,25 +117,30 @@ namespace PlanetDiscover.Presentation.VaelMora
             var go = new GameObject("Map_AcidSteam"); go.transform.SetParent(_root, false);
             _steam = go.AddComponent<ParticleSystem>();
             _steam.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = _steam.main; main.loop = true; main.playOnAwake = false; main.maxParticles = 900; main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(4f, 7f); main.startSize = new ParticleSystem.MinMaxCurve(2.5f, 6f); main.startSpeed = 0f;
-            main.startColor = new Color(0.62f, 0.95f, 0.72f, 0.16f); main.gravityModifier = -0.015f; main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+            var main = _steam.main; main.loop = true; main.playOnAwake = false; main.maxParticles = 650; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 6.0f); main.startSize = new ParticleSystem.MinMaxCurve(1.6f, 3.8f); main.startSpeed = 0f;
+            main.startColor = new Color(0.42f, 0.95f, 0.62f, 0.26f); main.gravityModifier = -0.015f; main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
             var em = _steam.emission; em.enabled = false;
             var sh = _steam.shape; sh.enabled = false;
             var vel = _steam.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
             vel.x = new ParticleSystem.MinMaxCurve(0.15f, 0.45f); vel.y = new ParticleSystem.MinMaxCurve(0.25f, 0.6f); vel.z = new ParticleSystem.MinMaxCurve(0.2f, 0.55f);
-            var sol = _steam.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.8f));
+            var sol = _steam.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.55f, 1f, 1.55f));
             var col = _steam.colorOverLifetime; col.enabled = true; var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) }, new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
             var rend = go.GetComponent<ParticleSystemRenderer>();
-            var psh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            var psh = Resources.Load<Shader>("Shaders/VFX/PD_SoftSteamParticle")
+                   ?? Shader.Find("PlanetDiscover/VFX/SoftSteamParticle")
+                   ?? Shader.Find("Sprites/Default");
             if (psh != null)
             {
                 var m = new Material(psh) { name = "VM_AcidSteam" };
-                m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f); m.SetOverrideTag("RenderType", "Transparent");
-                m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); m.SetFloat("_ZWrite", 0f);
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.renderQueue = 3050; m.SetTexture("_BaseMap", SoftDot()); m.SetColor("_BaseColor", Color.white);
+                var dot = SoftDot();
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", dot);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", dot);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+                if (m.HasProperty("_Softness")) m.SetFloat("_Softness", 2.4f);
+                m.renderQueue = 3050;
                 rend.sharedMaterial = m;
             }
             _steam.Play();

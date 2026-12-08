@@ -595,9 +595,23 @@
 .pd-frame-btn-gold,
 .pd-frame-btn-ghost,
 .pd-frame-keycap,
-.pd-has-art-bg {
+.pd-has-art-bg,
+.pd-frame-btn-gold:hover,
+.pd-frame-btn-gold:active,
+.pd-frame-btn-gold:focus,
+.pd-frame-btn-ghost:hover,
+.pd-frame-btn-ghost:active,
+.pd-frame-btn-ghost:focus,
+.pd-has-art-bg:hover,
+.pd-has-art-bg:active,
+.pd-has-art-bg:focus,
+.pd-root Button.pd-has-art-bg,
+.pd-root Button.pd-has-art-bg:hover,
+.pd-root Button.pd-has-art-bg:active,
+.pd-root Button.pd-has-art-bg:focus {
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
+    border-color: rgba(0, 0, 0, 0);
     border-radius: 0;
 }
 

@@ -1,0 +1,241 @@
+/* ============================================================================
+   PLANET DISCOVER — MODAL AAA DO ELEVADOR DA NAVE-MÃE (COSMIC NEON)
+   ============================================================================ */
+
+.elev-backdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(3, 6, 15, 0.84);
+}
+
+.elev-window {
+    width: 960px;
+    max-width: 92%;
+    flex-direction: column;
+    padding-top: 26px;
+    padding-bottom: 22px;
+    padding-left: 30px;
+    padding-right: 30px;
+}
+
+.elev-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.elev-header-left {
+    flex-direction: column;
+    flex-grow: 1;
+}
+
+.elev-kicker {
+    font-size: 11px;
+    letter-spacing: 2.2px;
+    color: rgb(88, 224, 255);
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+}
+
+.elev-title {
+    font-size: 25px;
+    letter-spacing: 1.2px;
+    color: rgb(255, 223, 128);
+    -unity-font-style: bold;
+}
+
+.elev-subtitle {
+    font-size: 13px;
+    color: rgb(156, 182, 214);
+    margin-top: 3px;
+}
+
+.elev-close-btn {
+    min-width: 146px;
+    height: 40px;
+    font-size: 13px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+}
+
+.elev-decks-stack {
+    flex-direction: column;
+    margin-top: 8px;
+    margin-bottom: 14px;
+}
+
+.elev-deck-card {
+    flex-direction: row;
+    align-items: center;
+    min-height: 114px;
+    margin-bottom: 14px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    padding-left: 16px;
+    padding-right: 20px;
+    transition-duration: 0.14s;
+}
+
+.elev-deck-thumb-frame {
+    width: 94px;
+    height: 82px;
+    margin-right: 18px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+    background-color: rgba(5, 11, 24, 0.92);
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(68, 212, 255, 0.55);
+    border-bottom-color: rgba(68, 212, 255, 0.55);
+    border-left-color: rgba(68, 212, 255, 0.55);
+    border-right-color: rgba(68, 212, 255, 0.55);
+}
+
+.elev-deck-thumb-frame-active {
+    border-top-color: rgba(255, 211, 107, 0.95);
+    border-bottom-color: rgba(255, 211, 107, 0.95);
+    border-left-color: rgba(255, 211, 107, 0.95);
+    border-right-color: rgba(255, 211, 107, 0.95);
+}
+
+.elev-deck-thumb-img {
+    width: 100%;
+    height: 100%;
+}
+
+.elev-key-pill {
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+    background-color: rgba(4, 9, 20, 0.92);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgb(68, 212, 255);
+    border-bottom-color: rgb(68, 212, 255);
+    border-left-color: rgb(68, 212, 255);
+    border-right-color: rgb(68, 212, 255);
+    font-size: 11px;
+    color: rgb(132, 238, 255);
+    -unity-font-style: bold;
+}
+
+.elev-key-pill-active {
+    border-top-color: rgb(255, 211, 107);
+    border-bottom-color: rgb(255, 211, 107);
+    border-left-color: rgb(255, 211, 107);
+    border-right-color: rgb(255, 211, 107);
+    color: rgb(255, 224, 132);
+}
+
+.elev-deck-info {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 16px;
+}
+
+.elev-deck-code {
+    font-size: 11px;
+    letter-spacing: 1.6px;
+    color: rgb(100, 216, 255);
+    -unity-font-style: bold;
+    margin-bottom: 3px;
+}
+
+.elev-deck-code-active {
+    color: rgb(255, 211, 107);
+}
+
+.elev-deck-name {
+    font-size: 18px;
+    color: rgb(238, 246, 255);
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+    white-space: normal;
+}
+
+.elev-deck-name-active {
+    color: rgb(255, 234, 168);
+}
+
+.elev-deck-desc {
+    font-size: 13px;
+    color: rgb(166, 190, 218);
+    white-space: normal;
+}
+
+.elev-deck-tags-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 7px;
+}
+
+.elev-feature-tag {
+    font-size: 11px;
+    color: rgb(186, 224, 248);
+    background-color: rgba(20, 44, 78, 0.72);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(74, 196, 255, 0.35);
+    border-bottom-color: rgba(74, 196, 255, 0.35);
+    border-left-color: rgba(74, 196, 255, 0.35);
+    border-right-color: rgba(74, 196, 255, 0.35);
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    margin-right: 6px;
+    margin-bottom: 2px;
+}
+
+.elev-deck-action-col {
+    flex-shrink: 0;
+    min-width: 162px;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.elev-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: rgba(88, 212, 255, 0.20);
+}
+
+.elev-footer-hint {
+    font-size: 12px;
+    letter-spacing: 0.8px;
+    color: rgb(138, 166, 198);
+}

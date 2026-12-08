@@ -64,6 +64,8 @@ namespace PlanetDiscover.Presentation
         private readonly HashSet<string> _colonizedMockPlanets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private float _playerFireCooldown;
         private float _playerShieldHp = 100f;
+        private float _spawnGraceTimer = 6.0f;
+        private float _shieldAlertCooldown;
         private const float PlayerShieldMaxHp = 100f;
 
         public bool IsPlanetColonized(string planetId)
@@ -88,21 +90,27 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyShipPbrTextures(GameObject model, string texturePrefix)
         {
-            if (model == null || string.IsNullOrEmpty(texturePrefix) || _litTemplate == null) return;
+            if (model == null || string.IsNullOrEmpty(texturePrefix)) return;
 
-            Texture2D albedo = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_basecolor")
-                            ?? Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_albedo");
+            Texture2D albedo = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_albedo")
+                            ?? Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_basecolor");
             Texture2D normal = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_normal");
+            Texture2D emissive = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_emissive");
             Texture2D metallic = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_metallic");
 
-            if (albedo == null && normal == null && metallic == null) return;
+            var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? _litTemplate?.shader ?? Shader.Find("Standard");
+            if (litShader == null) return;
 
-            var mat = new Material(_litTemplate);
+            var mat = new Material(litShader) { name = $"Mat_Ship_{texturePrefix}" };
             if (albedo != null)
             {
                 mat.SetTexture("_BaseMap", albedo);
                 mat.SetTexture("_MainTex", albedo);
                 mat.SetColor("_BaseColor", Color.white);
+            }
+            else
+            {
+                mat.SetColor("_BaseColor", new Color(0.76f, 0.82f, 0.90f, 1f));
             }
             if (normal != null)
             {
@@ -114,9 +122,16 @@ namespace PlanetDiscover.Presentation
                 mat.SetTexture("_MetallicGlossMap", metallic);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
             }
-            mat.SetFloat("_Smoothness", 0.55f);
+            if (emissive != null)
+            {
+                mat.SetTexture("_EmissionMap", emissive);
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.white * 1.65f);
+            }
+            mat.SetFloat("_Smoothness", 0.56f);
+            mat.SetFloat("_Metallic", 0.32f);
 
-            var renderers = model.GetComponentsInChildren<MeshRenderer>(true);
+            var renderers = model.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
                 if (renderers[i] != null)
@@ -161,7 +176,11 @@ namespace PlanetDiscover.Presentation
                 if (!_planetRoots.TryGetValue(body.BodyId, out var planetTf) || planetTf == null) continue;
 
                 bool isConquered = _session?.PlanetConquest?.GetRecord(body.BodyId)?.IsConquered ?? false;
-                if (isConquered) continue;
+                // Não spawna guardas hostis em planetas já conquistados ou no planeta seguro de origem (khar-dun)
+                bool isSafeHome = string.Equals(body.BodyId, "khar-dun", StringComparison.OrdinalIgnoreCase)
+                               || string.Equals(body.BodyId, "khardun", StringComparison.OrdinalIgnoreCase)
+                               || string.Equals(body.BodyId, _session?.ActivePlanet?.PlanetId, StringComparison.OrdinalIgnoreCase);
+                if (isConquered || isSafeHome) continue;
 
                 int guardCount = body.SurfaceRadius >= 10f ? 3 : 2;
                 for (int i = 0; i < guardCount; i++)
@@ -180,7 +199,7 @@ namespace PlanetDiscover.Presentation
                         model = Instantiate(prefab, shipRoot.transform);
                         model.transform.localPosition = Vector3.zero;
                         model.transform.localRotation = Quaternion.identity;
-                        NormalizeVisualRadius(model, variant == 1 ? 2.4f : 1.75f);
+                        FitAndCenterVisualModel(model, variant == 1 ? 2.85f : 2.15f);
                         foreach (var col in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
                         ApplyShipPbrTextures(model, texPrefix);
                     }
@@ -245,8 +264,10 @@ namespace PlanetDiscover.Presentation
             if (_shipRoot == null || PhysicsWorld == null) return;
 
             if (_playerFireCooldown > 0f) _playerFireCooldown -= dt;
+            if (_spawnGraceTimer > 0f) _spawnGraceTimer -= dt;
+            if (_shieldAlertCooldown > 0f) _shieldAlertCooldown -= dt;
             if (_playerShieldHp < PlayerShieldMaxHp)
-                _playerShieldHp = Mathf.Min(PlayerShieldMaxHp, _playerShieldHp + dt * 3.5f);
+                _playerShieldHp = Mathf.Min(PlayerShieldMaxHp, _playerShieldHp + dt * 5.0f);
 
             // Disparo laser da Nave Base do jogador (Mouse esquerdo ou tecla G)
             if (readLiveInput && _playerFireCooldown <= 0f)
@@ -277,7 +298,7 @@ namespace PlanetDiscover.Presentation
                 float distToPlayer = Vector3.Distance(guard.Root.position, playerPos);
                 float distPlayerToPlanet = Vector3.Distance(playerPos, planetPos);
 
-                if (distToPlayer <= aggroRange && distPlayerToPlanet <= leashRange)
+                if (_spawnGraceTimer <= 0f && distToPlayer <= aggroRange && distPlayerToPlanet <= leashRange)
                     guard.IsChasing = true;
                 else if (distPlayerToPlanet > leashRange * 1.15f)
                     guard.IsChasing = false;
@@ -425,13 +446,20 @@ namespace PlanetDiscover.Presentation
                 {
                     if ((playerPos - pos).sqrMagnitude <= 11.5f)
                     {
-                        _playerShieldHp = Mathf.Max(0f, _playerShieldHp - bolt.Damage);
-                        _cameraShakeTimer = 0.20f;
-                        _cameraShakePower = 0.35f;
-                        if (_playerShieldHp <= 0f)
+                        if (_spawnGraceTimer <= 0f)
                         {
-                            _playerShieldHp = PlayerShieldMaxHp;
-                            OnToastMessage?.Invoke(TLocal("Escudos recarregados em emergência! Afaste-se ou destrua os guardas!", "Emergency shield recharge! Evade or destroy enemy guards!"));
+                            _playerShieldHp = Mathf.Max(0f, _playerShieldHp - bolt.Damage);
+                            _cameraShakeTimer = 0.16f;
+                            _cameraShakePower = 0.25f;
+                            if (_playerShieldHp <= 0f)
+                            {
+                                _playerShieldHp = PlayerShieldMaxHp;
+                                if (_shieldAlertCooldown <= 0f)
+                                {
+                                    _shieldAlertCooldown = 8.0f;
+                                    OnToastMessage?.Invoke(TLocal("Escudos recarregados em emergência! Afaste-se ou destrua os guardas!", "Emergency shield recharge! Evade or destroy enemy guards!"));
+                                }
+                            }
                         }
                         SafeDestroy(bolt.Go);
                         _activeLasers.RemoveAt(i);
@@ -593,7 +621,7 @@ namespace PlanetDiscover.Presentation
                 var model = Instantiate(prefab, _dropletColonizerObj.transform);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.identity;
-                NormalizeVisualRadius(model, 4.2f);
+                FitAndCenterVisualModel(model, 4.2f);
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
             }
             else

@@ -23,8 +23,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             public Transform T; public Vector3 Home; public int Hp;
             public float Timer, AtkCd, Fuse, SnareCd; public bool Telegraph, Alive = true, Aggro, ShieldBroken, HitThisFrame;
             public int HeavyHits; public TextMesh Label;
-            // fase 3 (modelos do Mayke): rig por script, ronda, investida
-            public VaelMoraMobRig Rig; public Vector3[] Patrol; public int PatrolIdx; public float PatrolWait, DeathT, DashT; public Vector3 DashDir; public bool DashHit;
+            // fase 3 (modelos do Mayke): rig por script, ronda, investida + streaming visual por distância (50x mobs a 60 FPS)
+            public VaelMoraMobRig Rig; public GameObject VisualGo; public bool VisualSpawned; public bool IsSwarm;
+            public Vector3[] Patrol; public int PatrolIdx; public float PatrolWait, DeathT, DashT; public Vector3 DashDir; public bool DashHit;
             // navegação (fase 3): caminho A* em volta da trilha de raízes/destroços + desvio local
             public List<VmVec2> Path; public int PathIdx; public float PathTime = -99f; public VmVec2 PathGoal; public int SteerSide = 1;
             public bool Detouring; public Vector3 MoveDir; public float NavY; public float Body = 0.5f;
@@ -34,19 +35,58 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public readonly List<SurfaceMob> SurfaceMobs = new List<SurfaceMob>();
 
+        public const float MobVisualSpawnRadius = 96f;
+        public const float MobVisualHideRadius = 116f;
+        private const int MaxLazyMobVisualsPerFrame = 8;
+
         private void SpawnMobs()
         {
+            Vector3 heroStart = _hero != null ? _hero.position : VaelMoraVisuals.W(VaelMoraLayout.PlayerSpawn, 0f);
+            float immediateSqr = (MobVisualSpawnRadius + 10f) * (MobVisualSpawnRadius + 10f);
+
             foreach (var sp in World.GetComponentsInChildren<VaelMoraMobSpawn>(true))
             {
                 if (sp.Where == VmMobSpawnKind.Abyss) continue;
                 var def = VaelMoraMobCatalog.Get(sp.Kind);
-                var go = CreateMobVisual(sp.Kind, sp.transform, out var rig);
-                if (rig == null) go.transform.localPosition = Vector3.zero;
-                if (IsPhase3SurfaceMob(sp.Kind)) { float gy = ProbeGround(sp.transform.position + Vector3.up * 3f, out bool gf); if (gf) sp.transform.position = new Vector3(sp.transform.position.x, gy, sp.transform.position.z); }
-                var m = new SurfaceMob { Kind = sp.Kind, Def = def, Id = sp.Id, T = sp.transform, Home = sp.transform.position, Hp = MobMaxHp(def), Rig = rig, Patrol = sp.Patrol };
-                m.Label = MakeLabel(sp.transform, MobHeight(sp.Kind) + 0.8f);
+                bool isSwarm = !string.IsNullOrEmpty(sp.Id) && sp.Id.StartsWith("swarm_", System.StringComparison.Ordinal);
+                var m = new SurfaceMob
+                {
+                    Kind = sp.Kind,
+                    Def = def,
+                    Id = sp.Id,
+                    T = sp.transform,
+                    Home = sp.transform.position,
+                    Hp = MobMaxHp(def),
+                    Patrol = sp.Patrol,
+                    IsSwarm = isSwarm
+                };
+
+                Vector3 d = Flat(sp.transform.position - heroStart);
+                if (!isSwarm || d.sqrMagnitude <= immediateSqr)
+                    EnsureMobVisual(m);
+
                 SurfaceMobs.Add(m);
             }
+        }
+
+        private void EnsureMobVisual(SurfaceMob m)
+        {
+            if (m == null || m.VisualSpawned || m.T == null) return;
+            m.VisualSpawned = true;
+            var go = CreateMobVisual(m.Kind, m.T, out var rig);
+            if (rig == null && go != null) go.transform.localPosition = Vector3.zero;
+            if (IsPhase3SurfaceMob(m.Kind))
+            {
+                float gy = ProbeGround(m.T.position + Vector3.up * 3f, out bool gf);
+                if (gf)
+                {
+                    m.T.position = new Vector3(m.T.position.x, gy, m.T.position.z);
+                    m.Home = m.T.position;
+                }
+            }
+            m.VisualGo = go;
+            m.Rig = rig;
+            m.Label = MakeLabel(m.T, MobHeight(m.Kind) + 0.8f);
         }
 
         public static float MobHeight(VaelMoraMobKind k)
@@ -141,11 +181,43 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             var cam = _cam.transform;
             SurfaceMob valTarget = null; float valBest = 12f;
+            float spawnSqr = MobVisualSpawnRadius * MobVisualSpawnRadius;
+            float hideSqr = MobVisualHideRadius * MobVisualHideRadius;
+            int lazySpawnedThisFrame = 0;
             foreach (var m in SurfaceMobs)
             {
                 if (!m.Alive || !m.T.gameObject.activeInHierarchy) continue;
                 var mp = m.T.position;
-                float d = Vector3.Distance(Flat(mp), Flat(feet));
+                float dx = mp.x - feet.x, dz = mp.z - feet.z;
+                float dSqr = dx * dx + dz * dz;
+
+                if (!m.VisualSpawned)
+                {
+                    if (dSqr <= spawnSqr && lazySpawnedThisFrame < MaxLazyMobVisualsPerFrame)
+                    {
+                        EnsureMobVisual(m);
+                        lazySpawnedThisFrame++;
+                        mp = m.T.position;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+                else if (dSqr > hideSqr && !m.Aggro)
+                {
+                    if (m.VisualGo != null && m.VisualGo.activeSelf) m.VisualGo.SetActive(false);
+                    if (m.Rig != null && m.Rig.enabled) m.Rig.enabled = false;
+                    if (m.Label != null && m.Label.gameObject.activeSelf) m.Label.gameObject.SetActive(false);
+                    continue;
+                }
+                else if (dSqr <= spawnSqr)
+                {
+                    if (m.VisualGo != null && !m.VisualGo.activeSelf) m.VisualGo.SetActive(true);
+                    if (m.Label != null && !m.Label.gameObject.activeSelf) m.Label.gameObject.SetActive(true);
+                }
+
+                float d = Mathf.Sqrt(dSqr);
                 if (m.Rig != null) m.Rig.enabled = d < MobRigCullDistance;
                 if (d > MobRigCullDistance && !m.Aggro) continue;
                 if (!m.Aggro && d < (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? 18f : 13f) && Mathf.Abs(mp.y - feet.y) < 8f) m.Aggro = true;
@@ -224,7 +296,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             else if (!_pendingChain && _valeriusOverride.HasValue && Mode == VmMode.Surface && !InGuardianFight()) _valeriusOverride = null;
-            if (_heroHp < HeroMaxHp * 0.6f && (valTarget != null || InGuardianFight())) _heroHp = Mathf.Min(HeroMaxHp, _heroHp + HeroMaxHp * 0.03f * dt);
+            if (IsAureliaInParty && _heroHp < HeroMaxHp * 0.6f && (valTarget != null || InGuardianFight())) _heroHp = Mathf.Min(HeroMaxHp, _heroHp + HeroMaxHp * 0.03f * dt);
         }
 
         private float _valAtkCd;
@@ -317,7 +389,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 else
                 {
                     var first = VaelMoraDialogueCatalog.Cena3GiganteArvore.Lines[0];
-                    PlayLines(new List<VaelMoraLine> { new VaelMoraLine { Key = first.Key + ".hostil", Speaker = first.Speaker, DirectionPt = first.DirectionPt, TextPt = "Mais botas de ferro… mais fogo…", TextEn = "More iron boots… more fire…", Seconds = 3f } },
+                    PlayLines(new List<VaelMoraLine> { new VaelMoraLine { Key = "vaelmora.cena3.01_hostile", Speaker = first.Speaker, DirectionPt = first.DirectionPt, DirectionEn = first.DirectionEn, TextPt = "Mais botas de ferro… mais fogo…", TextEn = "More iron boots… more fire…", Seconds = 3f } },
                         () => { _hud.Banner(Ui("vaelmora.ui.tree_no_crystal"), 3f); });
                 }
                 return;
@@ -583,8 +655,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var c = World.GuardianArenaCenter;
             var entry = ArenaEntryLocal; // com a arte: vestíbulo fora da câmara (checkpoint), nunca no chão da luta
             _hero.position = c + entry + new Vector3(0f, _heroFoot, 0f);
-            _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f);
-            _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
+            if (IsAureliaInParty && _aurelia != null) _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f);
+            if (_valerius != null) _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
             _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _camYaw = 0f;
             if (_camPivot != null) _camPivot.position = _hero.position;
             _respawn = _hero.position;
