@@ -7,126 +7,234 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="portal-shell">
-    <!-- SIDEBAR MULTI-JOGOS -->
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-orb"></div>
-        <div>
-          <div class="brand-title">PLANET DISCOVER</div>
-          <div class="brand-sub">PORTAL MULTI-JOGOS</div>
+  <div class="launcher-app">
+    <!-- TOP BAR PRINCIPAL (ESTILO UNIVERSO / HUB MULTI-JOGOS) -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="universeBtn" class="universe-picker" title="Universo Planet Discover">
+          <span class="universe-emblem">✦</span>
+          <span class="universe-text">
+            <strong>ÉTER PARTIDO</strong>
+            <small>Selecionar um Universo</small>
+          </span>
+          <span class="caret">▾</span>
+        </button>
+
+        <nav class="main-nav">
+          <button class="nav-link active" data-view="home">INÍCIO</button>
+          <button class="nav-link" data-view="games">JOGOS</button>
+          <button class="nav-link" data-view="codex">CODEX</button>
+          <button class="nav-link" data-view="videos">VÍDEOS</button>
+          <button class="nav-link nav-featured" data-view="bonus">
+            <span class="floating-promo-tag">FASE 2 · COSMOS</span>
+            BÔNUS
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <button id="storeBtn" class="store-pill-btn">▸ LOJA</button>
+        <button id="refreshTopBtn" class="icon-btn" title="Verificar atualizações">↻</button>
+        <button id="notifyBtn" class="icon-btn" title="Notificações">🔔</button>
+        <button id="settingsTopBtn" class="icon-btn" title="Configurações e Pasta">⚙</button>
+        <div class="player-avatar-wrap" title="Conta Planet Discover">
+          <img src="assets/avatar_player.jpg" alt="Herói" class="player-avatar" />
+          <span class="avatar-badge">1</span>
         </div>
       </div>
+    </header>
 
-      <div class="sidebar-section-title">BIBLIOTECA DE JOGOS</div>
-      <div id="gameList" class="game-list"></div>
-
-      <div class="sidebar-footer">
-        <button id="refreshBtn" class="ghost-btn full-width">↻ Verificar Atualizações</button>
-        <div id="portalVersionLabel" class="portal-version">Portal v1.0.0 · Delta SHA-256</div>
+    <!-- SUB-BARRA DE NAVEGAÇÃO -->
+    <div class="subbar">
+      <div class="subbar-left">
+        <button id="backBtn" class="sub-pill-btn">← Voltar</button>
+        <button class="sub-arrow-btn" disabled>→</button>
+        <button class="sub-link active" data-sub="all">Todos os jogos</button>
+        <button class="sub-link" data-sub="favorites">Meus Jogos e Favoritos</button>
+        <button class="sub-link" id="openDrawerFromSub">Configurações</button>
       </div>
-    </aside>
-
-    <!-- ÁREA PRINCIPAL DO JOGO SELECIONADO -->
-    <main class="main-stage">
-      <div id="portalUpdateBanner" class="portal-update-banner hidden">
-        <span id="portalUpdateText">Nova versão do Portal Planet Discover disponível!</span>
-        <button id="portalUpdateBtn" class="mini-gold-btn">Atualizar Portal</button>
+      <div class="subbar-right">
+        <button id="portalUpdatePill" class="portal-update-pill hidden">⬆ Atualizar Portal</button>
+        <div class="currency-pill" title="Cristais do Éter">
+          <img src="assets/icon_crystal_dust.png" alt="Éter" class="currency-icon" />
+          <span>0</span>
+          <span class="plus-sign">+</span>
+        </div>
       </div>
+    </div>
 
-      <section id="heroSection" class="hero">
-        <div class="hero-glow"></div>
-        <div class="hero-content">
-          <div class="hero-meta">
-            <span id="heroBadge" class="pill-badge">DESTAQUE</span>
-            <span id="heroGenre" class="hero-genre"></span>
-          </div>
-          <h1 id="heroTitle" class="hero-title">Planet Discover</h1>
-          <div id="heroSubtitle" class="hero-subtitle">Crônicas do Éter Partido</div>
-          <p id="heroTagline" class="hero-tagline"></p>
+    <!-- PALCO FULL-BLEED CINEMATOGRÁFICO -->
+    <main class="stage" id="stageBg">
+      <div class="stage-vignette"></div>
 
-          <div class="version-strip">
-            <div class="ver-chip"><span>INSTALADO</span><strong id="installedVer">—</strong></div>
-            <div class="ver-chip"><span>VERSÃO ATUAL</span><strong id="remoteVer">—</strong></div>
-            <div class="ver-chip"><span>TAMANHO TOTAL</span><strong id="totalSize">—</strong></div>
-            <div class="ver-chip"><span>DOWNLOAD DELTA</span><strong id="deltaSize">—</strong></div>
+      <!-- DOCK FLUTUANTE ESQUERDO: FAVORITOS / BIBLIOTECA -->
+      <aside class="favorites-dock">
+        <div class="dock-label">Favoritos</div>
+        <div id="favoritesList" class="dock-icons"></div>
+        <div class="dock-divider"></div>
+        <button id="favFilterBtn" class="dock-star-btn" title="Mostrar todos os jogos">★</button>
+      </aside>
+
+      <!-- COLUNA ESQUERDA: LOGO + BOTÃO GIGANTE JOGAR/ATUALIZAR + CARROSSEL -->
+      <section class="left-hero-col">
+        <div class="game-logo-wrap">
+          <img id="gameLogoImg" src="assets/logo_planet_discover.png" alt="Planet Discover" class="game-logo-img" />
+          <div id="gameLogoFallback" class="game-logo-text hidden"></div>
+          <div id="gameSubtitleLine" class="game-subtitle-line">CRÔNICAS DO ÉTER PARTIDO</div>
+        </div>
+
+        <!-- BOTÃO GIGANTE LUMINOSO -->
+        <div class="play-block">
+          <button id="primaryActionBtn" class="hero-play-btn">INSTALAR</button>
+
+          <!-- PROGRESSO DELTA INTEGRADO -->
+          <div id="deltaProgressBox" class="delta-progress-box hidden">
+            <div class="delta-progress-top">
+              <span id="statusText" class="delta-status">Verificando arquivos...</span>
+              <span id="speedText" class="delta-speed">0%</span>
+            </div>
+            <div class="delta-bar-track">
+              <div id="progressFill" class="delta-bar-fill" style="width:0%"></div>
+            </div>
+            <div class="delta-progress-actions">
+              <span id="deltaHintText" class="delta-hint">Atualização Delta SHA-256</span>
+              <button id="cancelBtn" class="mini-cancel-btn hidden">Pausar</button>
+            </div>
           </div>
+
+          <!-- METADADOS ABAIXO DO BOTÃO (VERSÃO · PATCH NOTES · SERVIDORES · ⚙) -->
+          <div class="play-meta-row">
+            <span id="versionBadge" class="meta-version">Planet Discover · —</span>
+            <button id="patchNotesBtn" class="meta-link">Patch notes</button>
+            <span class="meta-server"><i class="dot-online"></i> Servidores</span>
+            <div class="gear-menu-wrap">
+              <button id="gameGearBtn" class="meta-gear-btn" title="Opções do jogo">⚙</button>
+              <div id="gameGearMenu" class="gear-popover hidden">
+                <button id="menuRepairBtn">🛡️ Verificar &amp; Reparar</button>
+                <button id="menuOpenFolderBtn">📂 Abrir Pasta</button>
+                <button id="menuChangeFolderBtn">📁 Alterar Pasta</button>
+                <button id="menuUninstallBtn" class="danger-item">🗑 Desinstalar</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="inlineStatusHint" class="inline-status-hint"></div>
+          <div id="errorText" class="inline-error hidden"></div>
+        </div>
+
+        <!-- CARROSSEL DE NOVIDADES (CANTO INFERIOR ESQUERDO) -->
+        <div class="news-carousel">
+          <div id="newsCard" class="news-card">
+            <img id="newsImg" src="assets/news_cosmos_ships.png" alt="Novidade" class="news-img" />
+            <div class="news-overlay">
+              <div class="news-icon-badge">📢</div>
+              <div class="news-copy">
+                <strong id="newsTitle">Modo Espacial 3D &amp; 26 Planetas</strong>
+                <p id="newsDesc">Voe com a Nave Base, enfrente esquadrões inimigos e colonize planetas com a Nave Gota.</p>
+              </div>
+            </div>
+          </div>
+          <div id="newsDots" class="news-dots"></div>
         </div>
       </section>
 
-      <!-- ABAS -->
-      <div class="tabs-bar">
-        <button class="tab-btn active" data-tab="overview">Visão Geral</button>
-        <button class="tab-btn" data-tab="changelog">Notas da Atualização</button>
-        <button class="tab-btn" data-tab="requirements">Requisitos &amp; Pasta</button>
-      </div>
-
-      <div class="tab-panels">
-        <div id="tab-overview" class="tab-panel active">
-          <div class="feature-grid">
-            <div class="info-card">
-              <h3>⚡ Atualização Delta Inteligente</h3>
-              <p>Baixe o jogo apenas uma vez. Em cada nova atualização, o Portal compara bloco a bloco via SHA-256 e baixa somente o que mudou.</p>
-            </div>
-            <div class="info-card">
-              <h3>🛡️ Verificação de Integridade</h3>
-              <p>Cada arquivo é validado automaticamente. Se algum arquivo corromper, o botão Reparar corrige sem precisar reinstalar tudo.</p>
-            </div>
-            <div class="info-card">
-              <h3>🌌 Hub Multi-Jogos</h3>
-              <p>Todos os títulos do universo Planet Discover em um único instalador leve, com atualizações diretas via GitHub Releases.</p>
-            </div>
+      <!-- COLUNA DIREITA: EMBLEMA CÓSMICO + CHECKS + 2 CARDS DA LOJA -->
+      <section class="right-promo-col">
+        <div class="cosmos-counter-widget">
+          <div class="cosmos-ring-glow"></div>
+          <div class="cosmos-count-num">26</div>
+          <div class="cosmos-count-sub">PLANETAS NO COSMOS</div>
+          <div class="chapter-checks" title="Marcos do Universo Planet Discover">
+            <span class="chk done" title="Khar-Dûn (Fase 1)">✓</span>
+            <span class="chk done" title="Nave-Mãe (3 Decks)">✓</span>
+            <span class="chk done" title="Vael-Mora (Fase 2)">✓</span>
+            <span class="chk done" title="Espaço 3D &amp; 26 Planetas">✓</span>
+            <span class="chk pending" title="Próxima Expansão">◆</span>
           </div>
         </div>
 
-        <div id="tab-changelog" class="tab-panel">
-          <div class="changelog-card">
-            <div class="changelog-header">
-              <strong id="changelogVersion">Última atualização</strong>
-              <span id="changelogDate"></span>
+        <div class="promo-cards-stack">
+          <div class="promo-card" id="promoCard1">
+            <img src="assets/promo_aether_crystals.jpg" alt="Cristais do Éter" class="promo-img" />
+            <div class="promo-footer">
+              <span class="promo-shop-ico">✦</span>
+              <div class="promo-meta">
+                <div class="promo-name">Cristais do Éter</div>
+                <div class="promo-price">6.000 Soberanos</div>
+              </div>
             </div>
-            <pre id="changelogBody" class="changelog-body">Carregando notas da versão...</pre>
           </div>
-        </div>
 
-        <div id="tab-requirements" class="tab-panel">
-          <div class="req-grid">
-            <div class="info-card">
-              <h3>Requisitos Mínimos</h3>
-              <ul id="reqList" class="req-list"></ul>
-            </div>
-            <div class="info-card">
-              <h3>Pasta de Instalação</h3>
-              <div id="installPathBox" class="path-box">—</div>
-              <div class="folder-actions">
-                <button id="changeFolderBtn" class="ghost-btn">Alterar Pasta</button>
-                <button id="openFolderBtn" class="ghost-btn">Abrir Pasta</button>
-                <button id="repairBtn" class="ghost-btn">Verificar &amp; Reparar</button>
-                <button id="uninstallBtn" class="danger-btn">Desinstalar</button>
+          <div class="promo-card" id="promoCard2">
+            <span class="promo-fav-tag">♥ Destaque</span>
+            <img src="assets/promo_founder_pack.jpg" alt="Pacote Fundador" class="promo-img" />
+            <div class="promo-footer">
+              <span class="promo-shop-ico gold">★</span>
+              <div class="promo-meta">
+                <div class="promo-name">Herdeiro de Anu</div>
+                <div class="promo-price">Pacote Fundador</div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- RODAPÉ DE AÇÃO & PROGRESSO -->
-      <footer class="action-dock">
-        <div class="progress-area">
-          <div class="status-row">
-            <span id="statusText" class="status-text">Inicializando Portal...</span>
-            <span id="speedText" class="speed-text"></span>
+      <!-- BOTÃO SETA INFERIOR CENTRAL PARA EXPANDIR DETALHES / PATCH NOTES -->
+      <button id="toggleDetailsBtn" class="bottom-chevron-btn" title="Ver Notas da Atualização, Requisitos e Pasta">⌄</button>
+
+      <!-- PAINEL DESLIZANTE DE DETALHES (PATCH NOTES / REQUISITOS / PASTA) -->
+      <section id="detailsDrawer" class="details-drawer hidden">
+        <div class="drawer-header">
+          <div class="drawer-tabs">
+            <button class="dtab active" data-dtab="changelog">Notas da Atualização</button>
+            <button class="dtab" data-dtab="requirements">Requisitos &amp; Instalação</button>
+            <button class="dtab" data-dtab="delta">Como funciona o Delta</button>
           </div>
-          <div class="progress-track">
-            <div id="progressFill" class="progress-fill" style="width:0%"></div>
-          </div>
-          <div id="errorText" class="error-text hidden"></div>
+          <button id="closeDrawerBtn" class="drawer-close-btn">✕</button>
         </div>
 
-        <div class="action-buttons">
-          <button id="cancelBtn" class="ghost-btn hidden">Pausar</button>
-          <button id="primaryActionBtn" class="primary-btn">INSTALAR</button>
+        <div class="drawer-body">
+          <div id="dtab-changelog" class="dpanel active">
+            <div class="changelog-meta-bar">
+              <strong id="changelogVersion">Última versão</strong>
+              <span id="changelogDate"></span>
+            </div>
+            <pre id="changelogBody" class="changelog-pre">Carregando notas da versão...</pre>
+          </div>
+
+          <div id="dtab-requirements" class="dpanel">
+            <div class="drawer-two-col">
+              <div class="drawer-box">
+                <h4>Requisitos Mínimos</h4>
+                <ul id="reqList" class="req-list"></ul>
+              </div>
+              <div class="drawer-box">
+                <h4>Pasta de Instalação &amp; Manutenção</h4>
+                <div id="installPathBox" class="path-box">—</div>
+                <div class="drawer-actions">
+                  <button id="drawerChangeFolderBtn" class="sub-pill-btn">Alterar Pasta</button>
+                  <button id="drawerOpenFolderBtn" class="sub-pill-btn">Abrir Pasta</button>
+                  <button id="drawerRepairBtn" class="sub-pill-btn">Verificar &amp; Reparar</button>
+                  <button id="drawerUninstallBtn" class="danger-pill-btn">Desinstalar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="dtab-delta" class="dpanel">
+            <div class="drawer-box">
+              <h4>Atualização Diferencial por Chunks SHA-256</h4>
+              <p>O <strong>Portal Planet Discover</strong> nunca obriga você a baixar o jogo inteiro novamente. A cada nova atualização publicada no GitHub Releases, o motor compara bloco por bloco (8 MB) com os arquivos já instalados no seu PC, baixa apenas os blocos modificados em 6 conexões paralelas, valida o hash SHA-256 e aplica o patch atomicamente.</p>
+              <div class="delta-stats-line">
+                <span>Versão instalada: <strong id="drawerInstalledVer">—</strong></span>
+                <span>Versão remota: <strong id="drawerRemoteVer">—</strong></span>
+                <span>Tamanho total: <strong id="drawerTotalSize">—</strong></span>
+                <span>Delta a baixar: <strong id="drawerDeltaSize">—</strong></span>
+              </div>
+            </div>
+          </div>
         </div>
-      </footer>
+      </section>
     </main>
   </div>
 
