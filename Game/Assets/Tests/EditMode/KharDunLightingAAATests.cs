@@ -130,7 +130,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var keys = KharDunLightingProfile.PostKeysFor(KharDunLightingProfile.Scene.A);
             var nave = KharDunLightingProfile.EvaluatePost(keys, 24f);
-            Assert.AreEqual(1.42f, nave.BloomThreshold, 1e-4f);
+            Assert.AreEqual(1.48f, nave.BloomThreshold, 1e-4f);
             Assert.AreEqual(0.24f, nave.BloomIntensity, 1e-4f);
             Assert.AreEqual(0.44f, nave.BloomScatter, 1e-4f);
         }

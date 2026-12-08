@@ -32,6 +32,22 @@ namespace PlanetDiscover.Presentation
         public Color ColorFilter;
         public float Vignette;
 
+        [Header("Grading AAA (opcional; só vale com GradeEnabled)")]
+        [Tooltip("Liga Split Toning + Lift/Gamma/Gain desta chave (cenas antigas ficam como estavam).")]
+        public bool GradeEnabled;
+        public Color SplitShadows;
+        public Color SplitHighlights;
+        [Range(-100f, 100f)] public float SplitBalance;
+        public Vector4 Lift;
+        public Vector4 Gamma;
+        public Vector4 Gain;
+
+        /// <summary>Cor neutra do Split Toning do URP (cinza médio = sem tom).</summary>
+        public static readonly Color NeutralSplit = new Color(0.5f, 0.5f, 0.5f, 1f);
+        /// <summary>Lift/Gamma/Gain neutro do URP: (1,1,1,offset).</summary>
+        public static Vector4 NeutralLgg(float w) => new Vector4(1f, 1f, 1f, w);
+        private static Color GradeOr(KharDunAtmosphereKey k, Color c, Color neutral) => k.GradeEnabled ? c : neutral;
+
         public static KharDunAtmosphereKey Lerp(KharDunAtmosphereKey a, KharDunAtmosphereKey b, float t)
         {
             t = Mathf.Clamp01(t);
@@ -52,7 +68,14 @@ namespace PlanetDiscover.Presentation
                 Saturation = Mathf.Lerp(a.Saturation, b.Saturation, t),
                 Contrast = Mathf.Lerp(a.Contrast, b.Contrast, t),
                 ColorFilter = Color.Lerp(a.ColorFilter, b.ColorFilter, t),
-                Vignette = Mathf.Lerp(a.Vignette, b.Vignette, t)
+                Vignette = Mathf.Lerp(a.Vignette, b.Vignette, t),
+                GradeEnabled = a.GradeEnabled || b.GradeEnabled,
+                SplitShadows = Color.Lerp(GradeOr(a, a.SplitShadows, NeutralSplit), GradeOr(b, b.SplitShadows, NeutralSplit), t),
+                SplitHighlights = Color.Lerp(GradeOr(a, a.SplitHighlights, NeutralSplit), GradeOr(b, b.SplitHighlights, NeutralSplit), t),
+                SplitBalance = Mathf.Lerp(a.GradeEnabled ? a.SplitBalance : 0f, b.GradeEnabled ? b.SplitBalance : 0f, t),
+                Lift = Vector4.Lerp(a.GradeEnabled ? a.Lift : NeutralLgg(0f), b.GradeEnabled ? b.Lift : NeutralLgg(0f), t),
+                Gamma = Vector4.Lerp(a.GradeEnabled ? a.Gamma : NeutralLgg(0f), b.GradeEnabled ? b.Gamma : NeutralLgg(0f), t),
+                Gain = Vector4.Lerp(a.GradeEnabled ? a.Gain : NeutralLgg(0f), b.GradeEnabled ? b.Gain : NeutralLgg(0f), t)
             };
         }
     }
@@ -232,6 +255,25 @@ namespace PlanetDiscover.Presentation
                 {
                     vig.active = true;
                     vig.intensity.Override(k.Vignette);
+                }
+                if (k.GradeEnabled)
+                {
+                    // AAA Fase 1: sombras azuladas / luz âmbar por faixa (perfil da cena já traz os componentes;
+                    // em Play cria se faltar, igual ao ColorAdjustments)
+                    if (profile.TryGet(out SplitToning split) || (Application.isPlaying && (split = profile.Add<SplitToning>(true)) != null))
+                    {
+                        split.active = true;
+                        split.shadows.Override(k.SplitShadows);
+                        split.highlights.Override(k.SplitHighlights);
+                        split.balance.Override(k.SplitBalance);
+                    }
+                    if (profile.TryGet(out LiftGammaGain lgg) || (Application.isPlaying && (lgg = profile.Add<LiftGammaGain>(true)) != null))
+                    {
+                        lgg.active = true;
+                        lgg.lift.Override(k.Lift);
+                        lgg.gamma.Override(k.Gamma);
+                        lgg.gain.Override(k.Gain);
+                    }
                 }
             }
         }

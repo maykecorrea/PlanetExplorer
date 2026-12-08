@@ -115,6 +115,7 @@ namespace PlanetDiscover.EditorTools
 
             var oldEnv = GameObject.Find(EnvRootName);
             if (oldEnv != null) UnityEngine.Object.DestroyImmediate(oldEnv);
+            CaptureZoneAOldGround(); // idempotência: chão v2 anterior sob cada prop/socket (antes de destruir o root)
             foreach (var on in new[] { ZoneARootName, ZoneAOldRootName })
             {
                 var old = GameObject.Find(on);
@@ -159,7 +160,10 @@ namespace PlanetDiscover.EditorTools
             BuildShipCrashSite(hf, ctx, root.transform, fx, kitMat);
             BuildCaveCrystals(hf, root.transform, fx, kitCaveMat);
             BuildCampFire(hf, ctx, root.transform, fx);
+            int pools = BuildTrailLightPools(hf, ctx, root.transform, fx, kitCaveMat); // AAA Fase 1 (item 4)
             BuildZoneAVegetation(hf, root.transform, mat);
+            int edges = BuildZoneAEdgeRings(hf, ctx, root.transform, kitMat);           // AAA Fase 1 (item 5)
+            BuildZoneAGodRays(hf, root.transform, fx);                                     // AAA Fase 1 (item 3)
 
             // 6) luz / clima / neblina / cinza no ar
             Light sun = ZoneALights();
@@ -185,6 +189,7 @@ namespace PlanetDiscover.EditorTools
             ApplyLightSources(Cenario.A); // passe AAA de fogo/cristal/luz poluída (29/11)
             Debug.Log($"[ZonaA] aplicado: {removed} props soltos removidos, {moved} objetos reassentados, {comps} composições de rocha, {monsters} monstros novos.");
             TryApplyLightingAAA(Cenario.A); // Bloom/ACES por zona (não refaz fogo/cristal aprovados)
+            FinalizeZoneAAAAFase1(hf, root.transform, pools, edges); // AAA Fase 1: poças de luz, AO de contato, grading
         }
 
         // =====================================================================================
@@ -250,7 +255,30 @@ namespace PlanetDiscover.EditorTools
             m.SetTexture("_RockMap", Tex(TexBasalt));
             m.SetTexture("_RockNormal", Tex(TexBasaltN));
             m.SetTexture("_BaseMap", Tex($"{ZoneATexDir}/zoneA_soil_albedo.png"));
-            foreach (var (prop, val) in new[] { ("_GrassCover", 0.50f), ("_SoilScale", 6.3f), ("_SlopeRock", 0.55f), ("_MacroScale", 64f), ("_MacroWarm", 0.5f), ("_MacroStrength", 0.26f) })
+            // AAA Fase 1 (item 1): 5 faixas de bioma com as texturas que já existem no projeto
+            if (m.HasProperty("_BandEnable"))
+            {
+                // Arte 2D do Flow (dono): versões tileáveis + normais em Assets/Art/KharDun/Flow2D/Terrain
+                EnsureFlow2DTerrainImports();
+                m.SetTexture("_SandMap", Tex(FlowSand));
+                m.SetTexture("_SandNormal", Tex(FlowSandN));
+                m.SetTexture("_StoneMap", Tex(FlowSlab));
+                m.SetTexture("_StoneNormal", Tex(FlowSlabN));
+                if (m.HasProperty("_GravelMap")) { m.SetTexture("_GravelMap", Tex(FlowGravel)); m.SetTexture("_GravelNormal", Tex(FlowGravelN)); }
+                if (m.HasProperty("_TrailMap")) { m.SetTexture("_TrailMap", Tex(FlowTrail)); m.SetTexture("_TrailNormal", Tex(FlowTrailN)); }
+                if (m.HasProperty("_CharAshMap")) { m.SetTexture("_CharAshMap", Tex(FlowAsh)); m.SetTexture("_CharAshNormal", Tex(FlowAshN)); }
+                if (m.HasProperty("_SandScale")) m.SetFloat("_SandScale", 9f);
+                // a areia do Flow é laranja saturada (média 234/176/104): baixa para ocre de entardecer (sat desert 0..+8 no grade)
+                if (m.HasProperty("_SandTint")) m.SetColor("_SandTint", new Color(0.82f, 0.76f, 0.70f, 1f));
+                if (m.HasProperty("_StoneScale")) m.SetFloat("_StoneScale", 6.5f);
+                m.SetTexture("_CliffMap", Tex(TexTerracotta));
+                m.SetTexture("_CliffNormal", Tex(TexTerracottaN));
+                var e = KharDunZoneAHeightField.BandEdges;
+                m.SetVector("_BandEdges", new Vector4(e[0], e[1], e[2], e[3]));
+                m.SetFloat("_BandSoft", KharDunZoneAHeightField.BandSoft);
+                m.SetFloat("_BandEnable", 1f);
+            }
+            foreach (var (prop, val) in new[] { ("_GrassCover", 0.50f), ("_SoilScale", 6.3f), ("_SlopeRock", 0.55f), ("_MacroScale", 64f), ("_MacroWarm", 0.2f), ("_MacroStrength", 0.11f) }) // AAA: manchas escuras −60%
                 if (m.HasProperty(prop)) m.SetFloat(prop, val);
             if (m.HasProperty("_RockTint")) m.SetColor("_RockTint", new Color(0.80f, 0.70f, 0.60f, 1f));
             // v2.2: terra quente e legível (ocre/marrom claro/ferrugem); o capim do chão fica um tom abaixo dos tufos 3D
@@ -282,6 +310,7 @@ namespace PlanetDiscover.EditorTools
                 var norms = new Vector3[nx * nz];
                 var cols = new Color[nx * nz];
                 var uvs = new Vector2[nx * nz];
+                var uvBand = new Vector2[nx * nz]; // AAA Fase 1: UV1.x = coordenada da faixa de bioma (shader DryEarth)
                 for (int iz = 0; iz < nz; iz++)
                 for (int ix = 0; ix < nx; ix++)
                 {
@@ -291,6 +320,7 @@ namespace PlanetDiscover.EditorTools
                     verts[k] = p;
                     norms[k] = hf.NormalAtVertex(gx, gz);
                     uvs[k] = new Vector2(p.x, p.z);
+                    uvBand[k] = new Vector2(KharDunZoneAHeightField.BandCoord(p.x, p.z), ZoneATrailDist01(p.x, p.z));
                     cols[k] = ZoneAVertexColor(hf, p, hf.RockAtVertex(gx, gz), hf.AoAtVertex(gx, gz));
                 }
                 var tris = new int[(nx - 1) * (nz - 1) * 6];
@@ -317,6 +347,7 @@ namespace PlanetDiscover.EditorTools
                 mesh.vertices = verts;
                 mesh.normals = norms;
                 mesh.uv = uvs;
+                mesh.uv2 = uvBand;
                 mesh.colors = cols;
                 mesh.triangles = tris;
                 mesh.RecalculateTangents();
@@ -364,6 +395,7 @@ namespace PlanetDiscover.EditorTools
             var verts = new List<Vector3>(nx * nz);
             var cols = new List<Color>(nx * nz);
             var uvs = new List<Vector2>(nx * nz);
+            var uvBand = new List<Vector2>(nx * nz);
             var hgt = new float[nx * nz];
             for (int iz = 0; iz < nz; iz++)
             for (int ix = 0; ix < nx; ix++)
@@ -375,6 +407,7 @@ namespace PlanetDiscover.EditorTools
                 hgt[iz * nx + ix] = y;
                 verts.Add(new Vector3(x, y, z));
                 uvs.Add(new Vector2(x, z));
+                uvBand.Add(new Vector2(KharDunZoneAHeightField.BandCoord(x, z), 1f));
             }
             var norms = new Vector3[nx * nz];
             for (int iz = 0; iz < nz; iz++)
@@ -407,6 +440,7 @@ namespace PlanetDiscover.EditorTools
             mesh.SetVertices(verts);
             mesh.normals = norms;
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uvBand);
             mesh.SetColors(cols);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateTangents();
@@ -505,6 +539,29 @@ namespace PlanetDiscover.EditorTools
             return removed;
         }
 
+        private static readonly Dictionary<Transform, float> ZoneAOldGround = new Dictionary<Transform, float>();
+
+        /// <summary>Altura do chão v2 já existente (ZA_Chao_*) sob cada filho das raízes de props/sockets.</summary>
+        private static void CaptureZoneAOldGround()
+        {
+            ZoneAOldGround.Clear();
+            if (GameObject.Find(ZoneARootName) == null) return;
+            Physics.SyncTransforms();
+            foreach (var rn in ZoneAPropRoots)
+            {
+                var r = GameObject.Find(rn);
+                if (r == null) continue;
+                foreach (Transform ch in r.transform)
+                {
+                    Vector3 p = ch.position;
+                    float best = float.NaN;
+                    foreach (var h in Physics.RaycastAll(new Vector3(p.x, p.y + 40f, p.z), Vector3.down, 90f, ~0, QueryTriggerInteraction.Ignore))
+                        if (h.collider.name.StartsWith("ZA_Chao_", StringComparison.Ordinal) && (float.IsNaN(best) || h.point.y > best)) best = h.point.y;
+                    if (!float.IsNaN(best)) ZoneAOldGround[ch] = best;
+                }
+            }
+        }
+
         private static int RegroundProps(KharDunZoneAHeightField hf)
         {
             int moved = 0;
@@ -517,7 +574,11 @@ namespace PlanetDiscover.EditorTools
                     Vector3 p = ch.position;
                     if (KharDunZoneAHeightField.InHillRect(p.x, p.z)) continue;
                     if (!hf.IsWalkableAt(p.x, p.z)) continue;
-                    float dy = hf.HeightAt(p.x, p.z) - hf.GridYAt(p.x, p.z);
+                    // re-execução: acompanha só a diferença entre o chão v2 anterior e o novo (antes somava de novo
+                    // a diferença grid->malha e os sockets afundavam um pouco a cada passe)
+                    float dy = ZoneAOldGround.TryGetValue(ch, out float oldY)
+                        ? hf.HeightAt(p.x, p.z) - oldY
+                        : hf.HeightAt(p.x, p.z) - hf.GridYAt(p.x, p.z);
                     if (Mathf.Abs(dy) < 0.005f) continue;
                     ch.position = p + Vector3.up * dy;
                     moved++;
@@ -834,9 +895,17 @@ namespace PlanetDiscover.EditorTools
                 float sc = made < 2 ? 1.6f : 1.0f;
                 var g1 = SpawnKit("prop_crystal_cluster", grp, b, (float)rng.NextDouble() * 360f, 1.25f * sc, 8f, -6f, 0.15f, crystalMat, 1.0f * sc);
                 var g2 = SpawnKit("prop_crystal_cluster", grp, b + new Vector3(0.7f, 0f, -0.5f) * sc, (float)rng.NextDouble() * 360f, 0.7f * sc, -14f, 10f, 0.12f, crystalMat, 0.6f * sc);
-                SpawnKit("prop_rock_cluster", grp, b + new Vector3(-0.6f, 0f, 0.4f) * sc, (float)rng.NextDouble() * 360f, 0.9f * sc, 0f, 0f, 0.3f, kitCaveMat, 0.9f * sc);
+                Vector3 rockP = b + new Vector3(-0.6f, 0f, 0.4f) * sc;
+                bool rockOnWalk = false;
+                for (int q = 0; q < 5; q++)
+                {
+                    float ox = q == 1 ? 1f : (q == 2 ? -1f : 0f), oz = q == 3 ? 1f : (q == 4 ? -1f : 0f);
+                    rockOnWalk |= hf.IsWalkableAt(rockP.x + ox * sc, rockP.z + oz * sc);
+                }
+                if (!rockOnWalk) // AAA Fase 1: a borda arredondada deixou 1 tile andável aqui; pedra sólida não entra nele
+                    SpawnKit("prop_rock_cluster", grp, rockP, (float)rng.NextDouble() * 360f, 0.9f * sc, 0f, 0f, 0.3f, kitCaveMat, 0.9f * sc);
                 CreateFakeGlow(grp, b + Vector3.up * 0.8f * sc, 2.6f * sc, new Color(0.25f, 0.75f, 1f, 0.32f), fx.GlowAdd);
-                if (made < 3)
+                if (made < 0) // AAA Fase 1: as 3 luzes coladas na borda leste (x≈228) saíram; as poças da trilha substituem
                 {
                     var lg = new GameObject($"Light_ZA_Cristal_{made}");
                     lg.transform.SetParent(grp, false);
@@ -928,7 +997,7 @@ namespace PlanetDiscover.EditorTools
             sun.shadowBias = 0.04f;
             sun.shadowNormalBias = 0.35f;
             sun.shadowNearPlane = 10f;
-            sun.transform.rotation = Quaternion.Euler(33f, 62f, 0f);
+            sun.transform.rotation = Quaternion.Euler(ZoneASunEuler); // AAA Fase 1: entardecer
 
             // luzes de gameplay ficam; a luz fria da entrada da caverna fica mais contida
             var caveLight = GameObject.Find("Light_CaveEntrance_Cyan");
@@ -946,28 +1015,52 @@ namespace PlanetDiscover.EditorTools
             return sun;
         }
 
+        // AAA Fase 1 (08/12): entardecer. Sol baixo (27°) vindo do noroeste da tela (sombras longas para a direita da
+        // câmera tática de yaw 45°), céu ambiente azulado (sombras frias), luz âmbar; 5 faixas = 5 chaves de clima.
+        public static readonly Vector3 ZoneASunEuler = new Vector3(27f, 135f, 0f);
+
         private static KharDunAtmosphereKey[] ZoneAAtmosphereKeys()
         {
             KharDunAtmosphereKey K(string n, float axis, Color sunC, float sunI, Color sky, Color eq, Color gr, Color fog, float fogD,
-                float exp, float sat, float con, Color filter, float vig)
+                float exp, float sat, float con, Color filter, float vig, Color splitSh, Color splitHi, float balance,
+                Vector4 lift, Vector4 gamma, Vector4 gain)
                 => new KharDunAtmosphereKey
                 {
-                    Name = n, AxisValue = axis, SunColor = sunC, SunIntensity = sunI, SunEuler = new Vector3(47f, 62f, 0f),
-                    SunShadowStrength = 0.68f, AmbientSky = sky, AmbientEquator = eq, AmbientGround = gr, FogColor = fog,
-                    FogDensity = fogD, PostExposure = exp, Saturation = sat, Contrast = con, ColorFilter = filter, Vignette = vig
+                    Name = n, AxisValue = axis, SunColor = sunC, SunIntensity = sunI, SunEuler = ZoneASunEuler,
+                    SunShadowStrength = 0.88f, AmbientSky = sky, AmbientEquator = eq, AmbientGround = gr, FogColor = fog,
+                    FogDensity = fogD, PostExposure = exp, Saturation = sat, Contrast = con, ColorFilter = filter, Vignette = vig,
+                    GradeEnabled = true, SplitShadows = splitSh, SplitHighlights = splitHi, SplitBalance = balance,
+                    Lift = lift, Gamma = gamma, Gain = gain
                 };
-            // v2.2: luz do dia QUENTE e clara (chão legível, herói/monstros destacados); esfria só perto da caverna
+            Vector4 V(float r, float g, float b, float w) => new Vector4(r, g, b, w);
+            Color C(float r, float g, float b) => new Color(r, g, b, 1f);
             return new[]
             {
-                K("A1_NaveCaida", 24f, new Color(1.00f, 0.90f, 0.76f), 2.55f,
-                    new Color(0.52f, 0.54f, 0.60f), new Color(0.44f, 0.39f, 0.33f), new Color(0.24f, 0.19f, 0.14f),
-                    new Color(0.50f, 0.44f, 0.38f), 0.0040f, 0.35f, -2f, 10f, new Color(1.00f, 0.97f, 0.92f), 0.22f),
-                K("A2_Trilhas", 110f, new Color(0.99f, 0.90f, 0.78f), 2.45f,
-                    new Color(0.50f, 0.52f, 0.59f), new Color(0.42f, 0.38f, 0.33f), new Color(0.23f, 0.19f, 0.14f),
-                    new Color(0.48f, 0.43f, 0.38f), 0.0045f, 0.32f, -4f, 11f, new Color(1.00f, 0.97f, 0.93f), 0.24f),
-                K("A4_EntradaCaverna", 208f, new Color(0.86f, 0.84f, 0.90f), 2.0f,
-                    new Color(0.40f, 0.43f, 0.52f), new Color(0.32f, 0.31f, 0.32f), new Color(0.16f, 0.14f, 0.13f),
-                    new Color(0.30f, 0.30f, 0.33f), 0.0060f, 0.25f, -4f, 13f, new Color(0.96f, 0.97f, 1.00f), 0.30f)
+                // A1 nave: areia clara, sol âmbar, sombras azul-petróleo leves
+                K("A1_NaveAreia", 24f, C(1.00f, 0.84f, 0.66f), 3.0f,
+                    C(0.42f, 0.48f, 0.62f), C(0.46f, 0.41f, 0.36f), C(0.25f, 0.20f, 0.16f),
+                    C(0.66f, 0.55f, 0.44f), 0.0034f, 0.22f, 3f, 13f, C(1.00f, 0.97f, 0.93f), 0.24f,
+                    C(0.40f, 0.47f, 0.58f), C(0.60f, 0.55f, 0.47f), -12f, V(0.98f, 0.99f, 1.03f, -0.01f), V(1f, 1f, 1f, 0f), V(1.02f, 1.00f, 0.97f, 0f)),
+                // A2 areia + pedra
+                K("A2_AreiaPedra", 80f, C(1.00f, 0.82f, 0.64f), 3.0f,
+                    C(0.42f, 0.48f, 0.62f), C(0.46f, 0.41f, 0.36f), C(0.25f, 0.20f, 0.16f),
+                    C(0.64f, 0.54f, 0.44f), 0.0036f, 0.26f, 6f, 13f, C(1.00f, 0.97f, 0.93f), 0.25f,
+                    C(0.40f, 0.47f, 0.58f), C(0.60f, 0.55f, 0.47f), -10f, V(0.98f, 0.99f, 1.03f, -0.01f), V(1f, 1f, 1f, 0f), V(1.02f, 1.00f, 0.97f, 0f)),
+                // A3 rocha: sol mais baixo/avermelhado, chão mais escuro => exposição sobe um pouco
+                K("A3_Rocha", 130f, C(1.00f, 0.78f, 0.58f), 2.9f,
+                    C(0.42f, 0.47f, 0.60f), C(0.44f, 0.40f, 0.37f), C(0.24f, 0.20f, 0.17f),
+                    C(0.58f, 0.50f, 0.44f), 0.0040f, 0.34f, 2f, 14f, C(1.00f, 0.97f, 0.94f), 0.26f,
+                    C(0.40f, 0.47f, 0.58f), C(0.60f, 0.54f, 0.47f), -8f, V(0.98f, 0.99f, 1.03f, -0.01f), V(1f, 1f, 1f, 0f), V(1.02f, 1.00f, 0.97f, 0f)),
+                // A4 rocha escura "Char": contraste maior, ciano discreto nas sombras
+                K("A4_Char", 176f, C(1.00f, 0.74f, 0.58f), 2.7f,
+                    C(0.40f, 0.45f, 0.56f), C(0.40f, 0.37f, 0.36f), C(0.21f, 0.19f, 0.17f),
+                    C(0.48f, 0.44f, 0.42f), 0.0046f, 0.42f, 0f, 15f, C(1.00f, 0.97f, 0.96f), 0.28f,
+                    C(0.40f, 0.48f, 0.56f), C(0.60f, 0.54f, 0.48f), -4f, V(0.99f, 1.00f, 1.03f, -0.008f), V(1f, 1f, 1f, 0f), V(1.01f, 1.00f, 0.98f, 0f)),
+                // A5 entrada da caverna: frio, um pouco mais escuro (cristais e o arco viram a luz)
+                K("A5_EntradaCaverna", 212f, C(0.92f, 0.80f, 0.80f), 2.3f,
+                    C(0.38f, 0.43f, 0.54f), C(0.36f, 0.35f, 0.37f), C(0.19f, 0.18f, 0.18f),
+                    C(0.38f, 0.38f, 0.40f), 0.0055f, 0.45f, -2f, 14f, C(0.97f, 0.98f, 1.00f), 0.30f,
+                    C(0.40f, 0.48f, 0.58f), C(0.58f, 0.56f, 0.52f), 0f, V(0.99f, 1.00f, 1.03f, -0.008f), V(1f, 1f, 1f, 0f), V(1.0f, 1.0f, 1.0f, 0f)),
             };
         }
 

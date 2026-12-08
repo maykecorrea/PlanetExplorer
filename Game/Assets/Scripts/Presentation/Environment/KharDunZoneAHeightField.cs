@@ -237,8 +237,14 @@ namespace PlanetDiscover.Presentation
                 _sd[k] = me ? -best : best;
             }
 
-            // 3) altura andável suavizada (gaussiana normalizada só sobre o andável, sigma 1,1 m)
-            var hs = SmoothWalk(walk, gy0, 1.1f, 3.2f, out var hsDen);
+            // 2b) AAA Fase 1 (08/12): distância assinada SUAVIZADA (gaussiana 2,4 m) para a forma visual dos planaltos.
+            //     A distância bruta vem dos retângulos do grid (cantos vivos = "tabuleiro"); a suavizada arredonda
+            //     cantos convexos e côncavos. O andável/colisão lógica continua no grid (trava do passo 5).
+            var sdVis = BlurField(_sd, VisualCornerSigma, VisualCornerSigma * 2.6f);
+
+            // 3) altura andável suavizada (gaussiana normalizada só sobre o andável). AAA: sigma 1,1 -> 2,4 m
+            //    = rampa longa (5–7 m) no lugar do degrau curto de 0,45 m.
+            var hs = SmoothWalk(walk, gy0, WalkRampSigma, WalkRampSigma * 3.0f, out var hsDen);
             var hsWide = SmoothWalk(walk, gy0, 5.0f, 22.0f, out _); // estende a base por baixo da rocha (nunca NaN no mapa)
             // altura lógica da rocha (3..6 degraus, padrão "eef" por tile) suavizada: sem degrau de bloco no topo
             var all = new bool[Nx * Nz];
@@ -251,7 +257,7 @@ namespace PlanetDiscover.Presentation
             {
                 int k = iz * Nx + ix;
                 float x = X0 + ix * Cell, z = Z0 + iz * Cell;
-                float sd = _sd[k];
+                float sd = sdVis[k];
                 bool inGridRect = x >= 0f && z >= 0f && x <= Wm && z <= Hm;
 
                 if (InHillRect(x, z))
@@ -277,8 +283,12 @@ namespace PlanetDiscover.Presentation
                 // assimétrica: recua até ~0,9 m para dentro da rocha (bolsões, saliências) e avança no máximo ~0,4 m
                 float warpN = Fbm(x, z, 3, 0.22f, 51.2f) * 0.55f + Fbm(x, z, 2, 0.055f, 12.5f) * 0.85f;
                 float warp = warpN > 0f ? warpN * 0.6f : warpN * 2.4f; // baías largas recuando na encosta (tile v2 = 3,2 m)
+                // AAA: ondulação de baixa frequência (30–60 m) na borda do planalto: a linha reta do grid vira costa
+                // (avança no máximo ~0,7 m sobre o andável; recua até ~3,5 m para dentro da rocha)
+                float lowF = Fbm(x, z, 2, 0.021f, 133.7f) + Fbm(x, z, 2, 0.047f, 71.3f) * 0.5f;
+                warp += lowF > 0f ? lowF * 0.45f : lowF * 1.6f;
                 float dw = sd + warp;
-                float faceW = 2.0f + 1.8f * (Fbm(x, z, 2, 0.13f, 77.7f) * 0.5f + 0.5f); // barranco de terra (não paredão)
+                float faceW = 2.3f + 2.2f * (Fbm(x, z, 2, 0.13f, 77.7f) * 0.5f + 0.5f); // barranco de terra (não paredão)
                 float t = Smooth(0.05f, faceW, dw);
 
                 // topo do planalto: altura do grid da rocha + 0,9..2,6 m, mais alto longe da borda, ridged de basalto
@@ -387,23 +397,85 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Montanhas fora do grid. <paramref name="edgeH"/> = altura que a fórmula interna daria (continuidade na borda).
-        /// Sul (z &lt; 0) e leste (x &gt; Wm) ficam do lado da câmera tática: altura limitada a ~0,45 × distância.
+        /// Sul (z &lt; 0) e oeste (x &lt; 0) ficam do lado da câmera tática (yaw 45°): abaixo do raio da câmera até 15 m.
         /// </summary>
         public float OuterHeight(float x, float z, float s, float edgeH)
         {
             float ridged = Ridged(x, z, 5, 0.045f, 91.3f);
             float broad = Fbm(x, z, 3, 0.018f, 44.4f) * 0.5f + 0.5f;
-            float rise = (6f + broad * 16f) * (1f - Mathf.Exp(-s / 14f)) + ridged * 6f * Smooth(0f, 10f, s);
+            // AAA Fase 1: paredão de cratera 10–30 m (era 6–22 m). A câmera gira 360° (Q/E), então TODO lado pode ser
+            // "lado da câmera": a faixa perto do grid (s < CameraBandMeters) fica abaixo do raio câmera->herói
+            // (pitch 48°, distância até 23 m => ~1 m de subida por metro); depois da câmera o paredão sobe livre.
+            float rise = (10f + broad * 15f) * (1f - Mathf.Exp(-s / 9f)) + ridged * 5f * Smooth(0f, 10f, s);
             float h = Mathf.Lerp(edgeH, Mathf.Max(edgeH, 3.2f) + rise, Smooth(0f, 4f, s));
-            float camSide = 0f;
-            if (z < 0f) camSide = Mathf.Max(camSide, Mathf.Clamp01(-z / 2f));
-            if (x > Wm) camSide = Mathf.Max(camSide, Mathf.Clamp01((x - Wm) / 2f) * 0.75f);
-            if (camSide > 0f)
-            {
-                float cap = 2.6f + 0.42f * s + ridged * 0.8f;
-                h = Mathf.Lerp(h, Mathf.Min(h, cap), camSide);
-            }
+            // lado da câmera padrão (yaw 45° => câmera a sudoeste do herói): sul e oeste ficam sob o raio câmera->herói;
+            // norte e leste (fundo da tela) sobem íngremes logo (paredão que fecha o quadro).
+            float camSide = Mathf.Max(Mathf.Clamp01(-z / 1f), Mathf.Clamp01(-x / 1f)); // lado da câmera inteiro já a 1 m da borda
+            float cap = Mathf.Lerp(FarSideCap(s), CameraRayCap(s), camSide) + ridged * 0.6f;
+            float free = Smooth(CameraBandMeters - 3f, CameraBandMeters + 2f, s);
+            h = Mathf.Lerp(Mathf.Min(h, cap), h, free);
             return h;
+        }
+
+        /// <summary>Faixa (m fora do grid) que pode ficar entre a câmera tática e o herói em qualquer giro.</summary>
+        public const float CameraBandMeters = 15f;
+        public const float VisualCornerSigma = 2.4f;
+        public const float WalkRampSigma = 2.4f;
+
+        /// <summary>Altura máxima das montanhas a <paramref name="s"/> m fora do grid para não tampar o herói na borda.</summary>
+        public static float CameraRayCap(float s) => 1.0f + 0.95f * s;
+        /// <summary>Fundo da tela (norte/leste): sobe rápido, mas não vira parede vertical colada no grid.</summary>
+        public static float FarSideCap(float s) => 2.6f + 1.8f * s;
+
+        // ------------------------------------------------------------------ faixas de bioma (AAA Fase 1)
+        // A1 nave (areia clara) | A2 areia + pedra | A3 rocha | A4 rocha escura "Char" com veio ciano | A5 entrada da caverna.
+        // Coordenada da faixa = X do mundo deformado por ruído largo (transição orgânica, nunca linha reta).
+        // O shader PlanetDiscover/KharDun/DryEarth lê esta coordenada do UV1.x da malha (mesma fórmula = vegetação bate com o chão).
+        public static readonly float[] BandEdges = { 52f, 104f, 152f, 194f };
+        public const float BandSoft = 11f;
+
+        public static float BandCoord(float x, float z) =>
+            x + Fbm(x, z, 3, 0.011f, 63.1f) * 26f + Fbm(x, z, 2, 0.043f, 17.9f) * 7f;
+
+        /// <summary>Pesos das 5 faixas (somam 1) no ponto.</summary>
+        public static void BandWeights(float x, float z, float[] w5)
+        {
+            float b = BandCoord(x, z);
+            float prev = 1f;
+            for (int i = 0; i < 4; i++)
+            {
+                float t = Smooth(BandEdges[i] - BandSoft, BandEdges[i] + BandSoft, b);
+                w5[i] = prev * (1f - t);
+                prev *= t;
+            }
+            w5[4] = prev;
+        }
+
+        private float[] BlurField(float[] src, float sigma, float radius)
+        {
+            int r = Mathf.CeilToInt(radius / Cell);
+            var kern = new float[2 * r + 1];
+            float ks = 0f;
+            for (int i = -r; i <= r; i++) { kern[i + r] = Mathf.Exp(-(i * Cell) * (i * Cell) / (2f * sigma * sigma)); ks += kern[i + r]; }
+            for (int i = 0; i < kern.Length; i++) kern[i] /= ks;
+            int n = Nx * Nz;
+            var tmp = new float[n];
+            var outv = new float[n];
+            for (int iz = 0; iz < Nz; iz++)
+            for (int ix = 0; ix < Nx; ix++)
+            {
+                float a = 0f;
+                for (int i = -r; i <= r; i++) { int jx = Mathf.Clamp(ix + i, 0, Nx - 1); a += src[iz * Nx + jx] * kern[i + r]; }
+                tmp[iz * Nx + ix] = a;
+            }
+            for (int iz = 0; iz < Nz; iz++)
+            for (int ix = 0; ix < Nx; ix++)
+            {
+                float a = 0f;
+                for (int i = -r; i <= r; i++) { int jz = Mathf.Clamp(iz + i, 0, Nz - 1); a += tmp[jz * Nx + ix] * kern[i + r]; }
+                outv[iz * Nx + ix] = a;
+            }
+            return outv;
         }
 
         private static float Smooth(float a, float b, float v)

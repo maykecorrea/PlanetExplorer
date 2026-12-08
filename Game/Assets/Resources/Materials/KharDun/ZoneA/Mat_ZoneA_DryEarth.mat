@@ -18,7 +18,8 @@ Material:
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap: {}
-  disabledShaderPasses: []
+  disabledShaderPasses:
+  - MOTIONVECTORS
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
@@ -35,6 +36,42 @@ Material:
         m_Texture: {fileID: 2800000, guid: 55562ca8bf13703679c782c59e90e982, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CharAshMap:
+        m_Texture: {fileID: 2800000, guid: a9a7b6f932503937fb66e53f88157fb1, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CharAshNormal:
+        m_Texture: {fileID: 2800000, guid: 6c74c8fd90bfdd433b806b43cb46c659, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CliffMap:
+        m_Texture: {fileID: 2800000, guid: 64ba5bc4dc847634b90f4f9d5e93c8f6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CliffNormal:
+        m_Texture: {fileID: 2800000, guid: 4e407670c6ab917429ada9dad40737f3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailAlbedoMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailMask:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailNormalMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EmissionMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _GrassMap:
         m_Texture: {fileID: 2800000, guid: 2144f690bb9b2229d92327be4dc04787, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -43,8 +80,32 @@ Material:
         m_Texture: {fileID: 2800000, guid: c18984b0fa7102c8caa3cb6f3ca967e2, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _GravelMap:
+        m_Texture: {fileID: 2800000, guid: a70c017fd3089c1a28b96971eb95fa24, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GravelNormal:
+        m_Texture: {fileID: 2800000, guid: 1825dc33da4f8eed9bc230d7e88e9554, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MacroMap:
         m_Texture: {fileID: 2800000, guid: 96f61b16f9190aded99b8daf70482e06, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 55562ca8bf13703679c782c59e90e982, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MetallicGlossMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _OcclusionMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ParallaxMap:
+        m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RockMap:
@@ -55,6 +116,14 @@ Material:
         m_Texture: {fileID: 2800000, guid: 3d501243630ddae4d9293c5cec1ace85, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SandMap:
+        m_Texture: {fileID: 2800000, guid: c6054419ec15f56db8bee7f593b0c396, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SandNormal:
+        m_Texture: {fileID: 2800000, guid: 241f84ad4ea15b6fa859f3e573833d7d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SoilMap:
         m_Texture: {fileID: 2800000, guid: 55562ca8bf13703679c782c59e90e982, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -63,41 +132,135 @@ Material:
         m_Texture: {fileID: 2800000, guid: 2692fe1bd4e5d3be9b94ce4fc07c5ec2, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SpecGlossMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _StoneMap:
+        m_Texture: {fileID: 2800000, guid: ef3e95c14413d8588a7ab81ef0e3c1b6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _StoneNormal:
+        m_Texture: {fileID: 2800000, guid: 1866988b5c7626456883c68e2cf8a026, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TrailMap:
+        m_Texture: {fileID: 2800000, guid: e610c8a41e050b418b00586bfd489d8f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TrailNormal:
+        m_Texture: {fileID: 2800000, guid: bdd6472dc2815d44e805bcad438c00ee, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_Lightmaps:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_LightmapsInd:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_ShadowMasks:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _AOStrength: 0.8
+    - _AddPrecomputedVelocity: 0
+    - _AlphaClip: 0
+    - _AlphaToMask: 0
     - _AshNormalStrength: 0.9
     - _AshScale: 3.6
     - _AshScale2: 7.9
     - _AshSmoothness: 0.08
+    - _BandEnable: 1
+    - _BandSoft: 11
+    - _Blend: 0
+    - _BlendModePreserveSpecular: 1
     - _BlendSharp: 3
+    - _BumpScale: 1
     - _CaveCool: 0.35
+    - _CharAshScale: 6
+    - _ClearCoatMask: 0
+    - _ClearCoatSmoothness: 0
+    - _CliffScale: 7
+    - _Cull: 2
+    - _Cutoff: 0.5
+    - _DetailAlbedoMapScale: 1
+    - _DetailNormalMapScale: 1
+    - _DstBlend: 0
+    - _DstBlendAlpha: 0
+    - _EnvironmentReflections: 1
+    - _GlossMapScale: 0
+    - _Glossiness: 0
+    - _GlossyReflections: 0
     - _GrassCover: 0.5
     - _GrassNormalStrength: 0.8
     - _GrassScale: 3.1
     - _GrassScale2: 7.7
+    - _GravelScale: 4.5
     - _KitCave: 0
     - _KitMode: 0
     - _MacroScale: 64
-    - _MacroStrength: 0.26
-    - _MacroWarm: 0.5
+    - _MacroStrength: 0.11
+    - _MacroWarm: 0.2
+    - _Metallic: 0
+    - _OcclusionStrength: 1
+    - _Parallax: 0.005
+    - _QueueOffset: 0
+    - _ReceiveShadows: 1
     - _RockNormalStrength: 1
     - _RockScale: 5.2
     - _RockSmoothness: 0.22
+    - _SandScale: 9
     - _ScorchDark: 0.55
     - _SlopeRock: 0.55
+    - _Smoothness: 0.5
+    - _SmoothnessTextureChannel: 0
     - _SoilNormalStrength: 1
     - _SoilScale: 6.3
     - _SoilScale2: 17.3
+    - _SpecularHighlights: 1
+    - _SrcBlend: 1
+    - _SrcBlendAlpha: 1
+    - _StoneScale: 6.5
+    - _Surface: 0
     - _TopAsh: 0.65
+    - _TrailScale: 5
+    - _TrailStrength: 0.85
     - _VeinDesaturate: 0.92
+    - _WorkflowMode: 1
+    - _XRMotionVectorsPass: 1
+    - _ZWrite: 1
     m_Colors:
     - _AshTint: {r: 1, g: 1, b: 1, a: 1}
+    - _BandEdges: {r: 52, g: 104, b: 152, a: 194}
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _CharVeinGlow: {r: 0.05, g: 0.3, b: 0.42, a: 1}
+    - _CliffTint: {r: 0.92, g: 0.8399999, b: 0.76, a: 1}
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmberColor: {r: 2.2, g: 0.7, b: 0.15, a: 1}
+    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _GrassTint: {r: 0.86, g: 0.78, b: 0.6, a: 1}
     - _RockTint: {r: 0.8, g: 0.7, b: 0.6, a: 1}
+    - _SandTint: {r: 0.82, g: 0.76, b: 0.7, a: 1}
     - _SoilTint: {r: 1, g: 0.97, b: 0.92, a: 1}
+    - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
+    - _StoneTint: {r: 1.55, g: 1.36, b: 1.18, a: 1}
     - _VeinGlow: {r: 0.15, g: 0.9, b: 1.3, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
+--- !u!114 &4823452864157994531
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Editor::UnityEditor.Rendering.Universal.AssetVersion
+  version: 10

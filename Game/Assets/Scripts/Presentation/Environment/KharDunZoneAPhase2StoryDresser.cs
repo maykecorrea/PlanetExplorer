@@ -158,7 +158,9 @@ namespace PlanetDiscover.Presentation
             var mat = new Material(panoShader);
             mat.SetTexture("_MainTex", skyTex);
             mat.SetFloat("_Exposure", 0.92f);
-            mat.SetFloat("_Rotation", 118f);
+            // AAA Fase 1: o sol pintado no panorama (u ≈ 0,36) alinhado ao azimute da luz direcional da Zona A
+            // (euler 27/135 → sol vindo de atan2(z,x) = 135°, u0 = 0,125): rotação = (0,125 − 0,36)·360 ≈ −85° → 275°.
+            mat.SetFloat("_Rotation", 275f);
             RenderSettings.skybox = mat;
         }
 

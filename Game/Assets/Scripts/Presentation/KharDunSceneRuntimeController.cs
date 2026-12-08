@@ -66,6 +66,13 @@ namespace PlanetDiscover.Presentation
         public bool IsPendingReturnToCrashedShip =>
             Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.PendingReturnToCrashedShip;
 
+        private static void ApplyCenarioAHeroRim(Transform hero)
+        {
+            if (hero == null) return;
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneNameA) return;
+            KharDunMonsterReadability.ApplyHeroRim(hero.gameObject, new Color(1.0f, 0.72f, 0.45f, 1f), 0.30f);
+        }
+
         private HD2DEnvironmentController _cachedEnvController;
         private CaveEntranceNeonGlowController _caveEntranceNeonGlow;
         private CaveEntranceNeonGlowController _hiddenPortalNeonGlow;
@@ -961,6 +968,7 @@ namespace PlanetDiscover.Presentation
                 equipWeapon: true);
 
             _heroActor = rig.Transform;
+            ApplyCenarioAHeroRim(rig.Transform); // AAA Fase 1: contorno âmbar do entardecer (só visual)
             _heroAnim = rig.AnimatorController;
             _heroWeapon = rig.WeaponController;
             _heroFootOffsetY = rig.FootOffsetY;
@@ -1579,6 +1587,7 @@ namespace PlanetDiscover.Presentation
                 equipWeapon: true);
 
             _heroActor = rig.Transform;
+            ApplyCenarioAHeroRim(rig.Transform); // AAA Fase 1: contorno âmbar do entardecer (só visual)
             _heroAnim = rig.AnimatorController;
             _heroWeapon = rig.WeaponController;
             _heroFootOffsetY = rig.FootOffsetY;

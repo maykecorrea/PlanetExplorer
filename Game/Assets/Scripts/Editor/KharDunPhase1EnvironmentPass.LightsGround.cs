@@ -435,6 +435,8 @@ namespace PlanetDiscover.EditorTools
             persisted.SetNormals(mesh.normals);
             persisted.SetTangents(mesh.tangents);
             persisted.SetUVs(0, mesh.uv);
+            var uv1 = mesh.uv2; // AAA Fase 1: faixa de bioma da Zona A no UV1
+            if (uv1 != null && uv1.Length == mesh.vertexCount) persisted.SetUVs(1, uv1);
             persisted.SetColors(mesh.colors);
             persisted.SetTriangles(mesh.triangles, 0);
             persisted.RecalculateBounds();

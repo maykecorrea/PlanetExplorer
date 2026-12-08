@@ -219,7 +219,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Chaves de pós por cena no eixo X do mundo (mesmo eixo do KharDunZoneAtmosphere).
-        /// A (dia aprovado): mantém o bloom de antes (1,42 / 0,24 / 0,44) e só abre um pouco na entrada da caverna.
+        /// A (entardecer, AAA Fase 1): limiar 1,48 / 0,24 / 0,44 no deserto e só abre um pouco na entrada da caverna.
         /// B/C (cavernas): limiar mais baixo (1,05–1,15) para lanterna/cristal/lava brilharem, intensidade contida.
         /// C boss: limiar 1,0, scatter maior e tint quente (calor da lava).
         /// </summary>
@@ -230,8 +230,9 @@ namespace PlanetDiscover.Presentation
                 case Scene.A:
                     return new[]
                     {
-                        Key("A1_NaveCaida", 24f, 1.42f, 0.24f, 0.44f, 0xFFFFFF),
-                        Key("A2_Trilhas", 110f, 1.42f, 0.24f, 0.44f, 0xFFFFFF),
+                        // AAA Fase 1 (08/12): limiar 1,42 -> 1,48 no deserto (sol âmbar + areia clara não "lavam" no bloom)
+                        Key("A1_NaveCaida", 24f, 1.48f, 0.24f, 0.44f, 0xFFFFFF),
+                        Key("A2_Trilhas", 110f, 1.48f, 0.24f, 0.44f, 0xFFFFFF),
                         Key("A4_EntradaCaverna", 208f, 1.30f, 0.28f, 0.50f, 0xEAF4FF)
                     };
                 case Scene.B:

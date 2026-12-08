@@ -48,6 +48,9 @@ namespace PlanetDiscover.Presentation
             Texture2D rockTex)
         {
             if (mat == null) return;
+            // AAA Fase 1: o material com faixas de bioma (UV1) já recebe a arte do Flow no passe de editor
+            // (versões tileáveis + normais em Assets/Art/KharDun/Flow2D); não sobrescreve os slots em runtime.
+            if (mat.HasProperty("_BandEnable") && mat.GetFloat("_BandEnable") > 0.5f) return;
             if (sandTex != null && mat.HasProperty("_SoilMap")) mat.SetTexture("_SoilMap", sandTex);
             if (sandTex != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", sandTex);
             if (gravelTex != null && mat.HasProperty("_GrassMap")) mat.SetTexture("_GrassMap", gravelTex);
