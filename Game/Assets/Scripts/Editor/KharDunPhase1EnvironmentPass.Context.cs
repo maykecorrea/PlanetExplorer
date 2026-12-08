@@ -224,8 +224,12 @@ namespace PlanetDiscover.EditorTools
             }
 
             /// <summary>Altura do chão fora do grid: no A a cratera sobe em tigela; na caverna quase plano.</summary>
+            /// <summary>AAA Fase 1: Zona A v2 assenta os anéis de borda na malha real das montanhas (HeightField).</summary>
+            public Func<float, float, float> GroundOverride;
+
             public float RingGroundY(float wx, float wz)
             {
+                if (GroundOverride != null) return GroundOverride(wx, wz);
                 float d = DistOutside(wx, wz);
                 if (Kind == Cenario.A) return -0.06f + 0.012f * Mathf.Pow(d, 1.6f);
                 return -0.06f + 0.02f * d;
