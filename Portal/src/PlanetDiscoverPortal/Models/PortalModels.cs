@@ -106,6 +106,9 @@ public sealed class GameStateSnapshot
     [JsonPropertyName("progressPercent")] public double ProgressPercent { get; set; }
     [JsonPropertyName("downloadedBytes")] public long DownloadedBytes { get; set; }
     [JsonPropertyName("speedBytesPerSec")] public double SpeedBytesPerSec { get; set; }
+    [JsonPropertyName("etaSeconds")] public double EtaSeconds { get; set; } = -1;
+    [JsonPropertyName("hasResumeData")] public bool HasResumeData { get; set; }
+    [JsonPropertyName("resumedBytes")] public long ResumedBytes { get; set; }
     [JsonPropertyName("statusText")] public string StatusText { get; set; } = "";
     [JsonPropertyName("errorMessage")] public string ErrorMessage { get; set; } = "";
 }

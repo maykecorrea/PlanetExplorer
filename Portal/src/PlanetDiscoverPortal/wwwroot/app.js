@@ -43,6 +43,18 @@
     return b + ' B';
   }
 
+  function fmtEta(sec) {
+    if (sec === undefined || sec === null || sec < 0 || !isFinite(sec)) return 'calculando tempo...';
+    const s = Math.max(1, Math.round(sec));
+    if (s < 60) return `~${s}s restantes`;
+    const m = Math.floor(s / 60);
+    const remS = s % 60;
+    if (m < 60) return `~${m}m ${remS < 10 ? '0' : ''}${remS}s restantes`;
+    const h = Math.floor(m / 60);
+    const remM = m % 60;
+    return `~${h}h ${remM < 10 ? '0' : ''}${remM}m restantes`;
+  }
+
   function renderFavoritesDock() {
     const list = $('favoritesList');
     list.innerHTML = '';
@@ -122,7 +134,10 @@
       btn.textContent = 'EM EXECUÇÃO...';
       btn.disabled = true;
     } else if (st.state === 'update_available') {
-      btn.textContent = `ATUALIZAR (${fmtBytes(st.deltaDownloadBytes)})`;
+      const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
+      btn.textContent = st.hasResumeData
+        ? `CONTINUAR (${fmtBytes(remaining)})`
+        : `ATUALIZAR (${fmtBytes(st.deltaDownloadBytes)})`;
       btn.classList.add('update-mode');
       btn.onclick = () => post('installOrUpdate', { gameId: game.id });
     } else if (st.state === 'downloading' || st.state === 'verifying') {
@@ -132,15 +147,25 @@
       cancelBtn.classList.remove('hidden');
       cancelBtn.onclick = () => post('cancel', { gameId: game.id });
     } else {
-      btn.textContent = st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR';
+      const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
+      btn.textContent = st.hasResumeData
+        ? `CONTINUAR (${fmtBytes(remaining)})`
+        : (st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR');
+      if (st.hasResumeData) btn.classList.add('update-mode');
       btn.onclick = () => post('installOrUpdate', { gameId: game.id });
     }
 
     $('statusText').textContent = st.statusText || '';
     $('progressFill').style.width = `${Math.max(0, Math.min(100, st.progressPercent || 0))}%`;
-    $('speedText').textContent = st.speedBytesPerSec > 0
-      ? `${fmtBytes(st.speedBytesPerSec)}/s · ${Math.round(st.progressPercent || 0)}%`
-      : `${Math.round(st.progressPercent || 0)}%`;
+    const pctRounded = Math.round(st.progressPercent || 0);
+    if (st.speedBytesPerSec > 0) {
+      const etaLabel = fmtEta(st.etaSeconds);
+      $('speedText').textContent = `${fmtBytes(st.speedBytesPerSec)}/s · ${etaLabel} · ${pctRounded}%`;
+    } else if (st.state === 'downloading') {
+      $('speedText').textContent = `calculando tempo... · ${pctRounded}%`;
+    } else {
+      $('speedText').textContent = `${pctRounded}%`;
+    }
     $('deltaHintText').textContent = st.deltaDownloadBytes > 0
       ? `Delta: ${fmtBytes(st.downloadedBytes)} / ${fmtBytes(st.deltaDownloadBytes)}`
       : 'Atualização Delta SHA-256';

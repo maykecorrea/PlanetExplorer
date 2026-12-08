@@ -144,12 +144,13 @@ public sealed class PortalCoordinator
                 installDir,
                 remote,
                 plan,
-                (pct, done, total, speed, msg) =>
+                (pct, done, total, speed, etaSec, msg) =>
                 {
                     st.ProgressPercent = pct;
                     st.DownloadedBytes = done;
                     st.DeltaDownloadBytes = total;
                     st.SpeedBytesPerSec = speed;
+                    st.EtaSeconds = etaSec;
                     st.StatusText = msg;
                     PushGameStateThrottled(st);
                 },
@@ -159,22 +160,52 @@ public sealed class PortalCoordinator
             st.InstalledVersion = remote.Version;
             st.ProgressPercent = 100;
             st.SpeedBytesPerSec = 0;
+            st.EtaSeconds = 0;
+            st.HasResumeData = false;
+            st.ResumedBytes = 0;
             st.StatusText = $"Versão {remote.Version} instalada e validada (SHA-256).";
             PushGameState(st);
         }
         catch (OperationCanceledException)
         {
+            string installDir = _config.GetGameInstallDir(game);
+            _remoteManifests.TryGetValue(gameId, out var rem);
+            long saved = DeltaPatchEngine.EstimateCachedResumeBytes(installDir, rem);
             st.State = IsGameInstalledLocally(game) ? "update_available" : "not_installed";
             st.SpeedBytesPerSec = 0;
-            st.StatusText = "Download pausado / cancelado.";
+            st.EtaSeconds = -1;
+            st.HasResumeData = saved > 0;
+            st.ResumedBytes = saved;
+            if (saved > 0)
+            {
+                st.DownloadedBytes = saved;
+                if (st.DeltaDownloadBytes > 0)
+                    st.ProgressPercent = Math.Min(90.0, saved * 90.0 / st.DeltaDownloadBytes);
+                long missing = Math.Max(0, st.DeltaDownloadBytes - saved);
+                st.StatusText = $"Download pausado ({FormatBytes(saved)} salvos · faltam {FormatBytes(missing)}). Clique em Continuar para retomar.";
+            }
+            else
+            {
+                st.StatusText = "Download pausado / cancelado.";
+            }
             PushGameState(st);
         }
         catch (Exception ex)
         {
+            string installDir = _config.GetGameInstallDir(game);
+            _remoteManifests.TryGetValue(gameId, out var rem);
+            long saved = DeltaPatchEngine.EstimateCachedResumeBytes(installDir, rem);
             st.State = "error";
             st.SpeedBytesPerSec = 0;
-            st.ErrorMessage = ex.Message;
-            st.StatusText = "Falha na atualização.";
+            st.EtaSeconds = -1;
+            st.HasResumeData = saved > 0;
+            st.ResumedBytes = saved;
+            st.ErrorMessage = saved > 0
+                ? $"{ex.Message} ({FormatBytes(saved)} já baixados ficaram salvos — clique em Continuar para retomar)."
+                : ex.Message;
+            st.StatusText = saved > 0
+                ? $"Interrompido com {FormatBytes(saved)} salvos — pronto para continuar."
+                : "Falha na atualização.";
             PushGameState(st);
         }
         finally
@@ -334,11 +365,25 @@ public sealed class PortalCoordinator
             var installed = DeltaPatchEngine.ReadInstalledManifest(installDir);
             bool hasExe = File.Exists(Path.Combine(installDir, !string.IsNullOrWhiteSpace(remote.Executable) ? remote.Executable : game.ExecutableRelativePath));
 
+            long cachedResume = DeltaPatchEngine.EstimateCachedResumeBytes(installDir, remote);
+
             if (installed == null || !hasExe)
             {
                 st.State = "not_installed";
                 st.DeltaDownloadBytes = remote.TotalCompressedBytes;
-                st.StatusText = $"Versão {remote.Version} disponível ({FormatBytes(remote.TotalCompressedBytes)} download).";
+                st.HasResumeData = cachedResume > 0;
+                st.ResumedBytes = cachedResume;
+                if (cachedResume > 0)
+                {
+                    st.DownloadedBytes = Math.Min(cachedResume, remote.TotalCompressedBytes);
+                    st.ProgressPercent = remote.TotalCompressedBytes > 0 ? Math.Min(90.0, cachedResume * 90.0 / remote.TotalCompressedBytes) : 0;
+                    long remaining = Math.Max(0, remote.TotalCompressedBytes - cachedResume);
+                    st.StatusText = $"Download salvo ({FormatBytes(cachedResume)} concluídos · faltam {FormatBytes(remaining)}) — clique em Continuar.";
+                }
+                else
+                {
+                    st.StatusText = $"Versão {remote.Version} disponível ({FormatBytes(remote.TotalCompressedBytes)} download).";
+                }
             }
             else if (string.Equals(installed.Version, remote.Version, StringComparison.OrdinalIgnoreCase) &&
                      installed.BuildNumber == remote.BuildNumber)
@@ -347,6 +392,8 @@ public sealed class PortalCoordinator
                 st.InstalledVersion = installed.Version;
                 st.DeltaDownloadBytes = 0;
                 st.ProgressPercent = 100;
+                st.HasResumeData = false;
+                st.ResumedBytes = 0;
                 st.StatusText = $"Versão {installed.Version} atualizada — pronto para jogar!";
             }
             else
@@ -364,7 +411,18 @@ public sealed class PortalCoordinator
                 st.State = "update_available";
                 st.InstalledVersion = installed.Version;
                 st.DeltaDownloadBytes = deltaEst;
-                st.StatusText = $"Atualização v{remote.Version} disponível — apenas {FormatBytes(deltaEst)} para baixar (Delta)!";
+                st.HasResumeData = cachedResume > 0;
+                st.ResumedBytes = cachedResume;
+                if (cachedResume > 0)
+                {
+                    st.DownloadedBytes = Math.Min(cachedResume, deltaEst);
+                    long remaining = Math.Max(0, deltaEst - cachedResume);
+                    st.StatusText = $"Atualização v{remote.Version} em andamento ({FormatBytes(cachedResume)} salvos · faltam {FormatBytes(remaining)}).";
+                }
+                else
+                {
+                    st.StatusText = $"Atualização v{remote.Version} disponível — apenas {FormatBytes(deltaEst)} para baixar (Delta)!";
+                }
             }
         }
         catch (Exception ex)

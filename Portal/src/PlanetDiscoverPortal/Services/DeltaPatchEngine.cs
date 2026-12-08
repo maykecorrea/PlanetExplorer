@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using PlanetDiscoverPortal.Models;
@@ -18,14 +20,55 @@ namespace PlanetDiscoverPortal.Services;
 public sealed class DeltaPatchEngine
 {
     public const string InstalledManifestFileName = ".portal_installed_manifest.json";
+    public const string StagingDirName = ".portal_staging_chunks";
     private const int MaxConcurrentDownloads = 6;
-    private const int MaxRetriesPerChunk = 3;
+    private const int MaxRetriesPerChunk = 4;
 
     private readonly HttpClient _http;
 
     public DeltaPatchEngine(HttpClient http)
     {
         _http = http;
+    }
+
+    /// <summary>
+    /// Estima rapidamente quantos bytes comprimidos já estão salvos em disco (.bin validados ou .gz.part em andamento)
+    /// para exibir o botão "CONTINUAR" e o progresso salvo ao reabrir/pausar o Portal.
+    /// </summary>
+    public static long EstimateCachedResumeBytes(string installDir, DeltaManifest? remote)
+    {
+        if (remote == null || string.IsNullOrWhiteSpace(installDir)) return 0;
+        string stagingDir = Path.Combine(installDir, StagingDirName);
+        if (!Directory.Exists(stagingDir)) return 0;
+
+        long saved = 0;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in remote.Files)
+        {
+            foreach (var ch in file.Chunks)
+            {
+                if (ch.Size <= 0 || string.IsNullOrWhiteSpace(ch.Sha256) || !seen.Add(ch.Sha256)) continue;
+                try
+                {
+                    string binPath = Path.Combine(stagingDir, $"{ch.Sha256}.bin");
+                    if (File.Exists(binPath) && new FileInfo(binPath).Length == ch.Size)
+                    {
+                        saved += ch.CompressedSize;
+                        continue;
+                    }
+
+                    string partPath = Path.Combine(stagingDir, $"{ch.Sha256}.gz.part");
+                    if (File.Exists(partPath))
+                    {
+                        long partLen = new FileInfo(partPath).Length;
+                        if (partLen > 0)
+                            saved += Math.Min(partLen, ch.CompressedSize);
+                    }
+                }
+                catch { }
+            }
+        }
+        return saved;
     }
 
     public static DeltaManifest? ReadInstalledManifest(string installDir)
@@ -141,133 +184,202 @@ public sealed class DeltaPatchEngine
         string installDir,
         DeltaManifest remote,
         DeltaPlan plan,
-        Action<double, long, long, double, string> onProgress,
+        Action<double, long, long, double, double, string> onProgress,
         CancellationToken ct)
     {
         Directory.CreateDirectory(installDir);
-        string stagingDir = Path.Combine(installDir, ".portal_staging_chunks");
+        string stagingDir = Path.Combine(installDir, StagingDirName);
         Directory.CreateDirectory(stagingDir);
 
-        try
+        // 1) Lista deduplicada de chunks únicos a baixar (por SHA-256)
+        var uniqueChunksToDownload = new Dictionary<string, ManifestChunk>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in plan.FilesNeedingUpdate)
         {
-            // 1) Lista deduplicada de chunks únicos a baixar (por SHA-256)
-            var uniqueChunksToDownload = new Dictionary<string, ManifestChunk>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in plan.FilesNeedingUpdate)
+            plan.IntactLocalChunkIndicesByFile.TryGetValue(file.Path, out var intact);
+            foreach (var ch in file.Chunks)
             {
-                plan.IntactLocalChunkIndicesByFile.TryGetValue(file.Path, out var intact);
-                foreach (var ch in file.Chunks)
-                {
-                    if (ch.Size <= 0 || string.IsNullOrWhiteSpace(ch.Url)) continue;
-                    if (intact != null && intact.Contains(ch.Index)) continue;
-                    uniqueChunksToDownload.TryAdd(ch.Sha256, ch);
-                }
+                if (ch.Size <= 0 || string.IsNullOrWhiteSpace(ch.Url)) continue;
+                if (intact != null && intact.Contains(ch.Index)) continue;
+                uniqueChunksToDownload.TryAdd(ch.Sha256, ch);
             }
+        }
 
-            long totalDownloadBytes = uniqueChunksToDownload.Values.Sum(c => (long)c.CompressedSize);
-            long downloadedBytes = 0;
-            var sw = Stopwatch.StartNew();
+        long totalDownloadBytes = uniqueChunksToDownload.Values.Sum(c => (long)c.CompressedSize);
+        long downloadedBytes = 0; // total concluído (cache reaproveitado + baixado nesta sessão)
+        var speedTracker = new RollingSpeedTracker();
 
-            // 2) Download paralelo com validação SHA-256
-            using var sem = new SemaphoreSlim(MaxConcurrentDownloads);
-            var tasks = uniqueChunksToDownload.Values.Select(async chunk =>
+        // 2) Download paralelo com retomada (HTTP Range + cache .bin/.gz.part) e validação SHA-256
+        using var sem = new SemaphoreSlim(MaxConcurrentDownloads);
+        var tasks = uniqueChunksToDownload.Values.Select(async chunk =>
+        {
+            await sem.WaitAsync(ct);
+            try
             {
-                await sem.WaitAsync(ct);
-                try
+                string chunkOut = Path.Combine(stagingDir, $"{chunk.Sha256}.bin");
+                if (File.Exists(chunkOut) && new FileInfo(chunkOut).Length == chunk.Size)
                 {
-                    string chunkOut = Path.Combine(stagingDir, $"{chunk.Sha256}.bin");
-                    if (File.Exists(chunkOut) && new FileInfo(chunkOut).Length == chunk.Size)
+                    string existingSha = await ComputeFileSha256Async(chunkOut, ct);
+                    if (string.Equals(existingSha, chunk.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        string existingSha = await ComputeFileSha256Async(chunkOut, ct);
-                        if (string.Equals(existingSha, chunk.Sha256, StringComparison.OrdinalIgnoreCase))
-                        {
-                            long done = Interlocked.Add(ref downloadedBytes, chunk.CompressedSize);
-                            ReportDownloadProgress(done, totalDownloadBytes, sw, $"Reaproveitando cache {chunk.AssetName}...", onProgress);
-                            return;
-                        }
+                        long done = Interlocked.Add(ref downloadedBytes, chunk.CompressedSize);
+                        ReportDownloadProgress(done, totalDownloadBytes, speedTracker, $"Retomando (já salvo): {chunk.AssetName}...", onProgress);
+                        return;
                     }
+                    try { File.Delete(chunkOut); } catch { }
+                }
 
-                    await DownloadAndVerifyChunkAsync(chunk, chunkOut, bytesDelta =>
+                string partPath = Path.Combine(stagingDir, $"{chunk.Sha256}.gz.part");
+                await DownloadAndVerifyChunkResumableAsync(
+                    chunk,
+                    partPath,
+                    chunkOut,
+                    cachedBytes =>
                     {
-                        long done = Interlocked.Add(ref downloadedBytes, bytesDelta);
-                        ReportDownloadProgress(done, totalDownloadBytes, sw, $"Baixando {chunk.AssetName}...", onProgress);
-                    }, ct);
-                }
-                finally
-                {
-                    sem.Release();
-                }
-            }).ToArray();
-
-            await Task.WhenAll(tasks);
-
-            // 3) Remontagem atômica dos arquivos alterados (reaproveitando chunks locais intactos + chunks novos)
-            int totalToAssemble = plan.FilesNeedingUpdate.Count;
-            for (int i = 0; i < totalToAssemble; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var rf = plan.FilesNeedingUpdate[i];
-                double assemblePct = 90.0 + (totalToAssemble > 0 ? (i * 9.0 / totalToAssemble) : 9.0);
-                onProgress(assemblePct, totalDownloadBytes, totalDownloadBytes, 0, $"Aplicando patch: {rf.Path}");
-
-                await AssembleFileAtomicallyAsync(installDir, stagingDir, rf, plan, ct);
+                        long done = Interlocked.Add(ref downloadedBytes, cachedBytes);
+                        ReportDownloadProgress(done, totalDownloadBytes, speedTracker, $"Retomando {chunk.AssetName}...", onProgress);
+                    },
+                    networkBytesDelta =>
+                    {
+                        long done = Interlocked.Add(ref downloadedBytes, networkBytesDelta);
+                        if (networkBytesDelta > 0) speedTracker.AddNetworkBytes(networkBytesDelta);
+                        ReportDownloadProgress(done, totalDownloadBytes, speedTracker, $"Baixando {chunk.AssetName}...", onProgress);
+                    },
+                    ct);
             }
-
-            // 4) Remove arquivos obsoletos da versão antiga
-            foreach (string rel in plan.ObsoleteRelativePaths)
+            finally
             {
-                string obsoletePath = ResolveSafePath(installDir, rel);
-                if (File.Exists(obsoletePath))
-                {
-                    try { File.Delete(obsoletePath); } catch { }
-                }
+                sem.Release();
             }
+        }).ToArray();
 
-            // 5) Grava o manifesto instalado atualizado
-            string installedManifestPath = Path.Combine(installDir, InstalledManifestFileName);
-            await File.WriteAllTextAsync(
-                installedManifestPath,
-                JsonSerializer.Serialize(remote, new JsonSerializerOptions { WriteIndented = true }),
-                ct);
+        await Task.WhenAll(tasks);
 
-            onProgress(100.0, totalDownloadBytes, totalDownloadBytes, 0, $"Versão {remote.Version} pronta para jogar!");
-        }
-        finally
+        // 3) Remontagem atômica dos arquivos alterados (reaproveitando chunks locais intactos + chunks novos)
+        int totalToAssemble = plan.FilesNeedingUpdate.Count;
+        for (int i = 0; i < totalToAssemble; i++)
         {
-            try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true); } catch { }
+            ct.ThrowIfCancellationRequested();
+            var rf = plan.FilesNeedingUpdate[i];
+            double assemblePct = 90.0 + (totalToAssemble > 0 ? (i * 9.0 / totalToAssemble) : 9.0);
+            onProgress(assemblePct, totalDownloadBytes, totalDownloadBytes, 0, -1, $"Aplicando patch: {rf.Path}");
+
+            await AssembleFileAtomicallyAsync(installDir, stagingDir, rf, plan, ct);
         }
+
+        // 4) Remove arquivos obsoletos da versão antiga
+        foreach (string rel in plan.ObsoleteRelativePaths)
+        {
+            string obsoletePath = ResolveSafePath(installDir, rel);
+            if (File.Exists(obsoletePath))
+            {
+                try { File.Delete(obsoletePath); } catch { }
+            }
+        }
+
+        // 5) Grava o manifesto instalado atualizado
+        string installedManifestPath = Path.Combine(installDir, InstalledManifestFileName);
+        await File.WriteAllTextAsync(
+            installedManifestPath,
+            JsonSerializer.Serialize(remote, new JsonSerializerOptions { WriteIndented = true }),
+            ct);
+
+        // 6) Só limpa o cache de staging DEPOIS que toda a atualização terminou com sucesso!
+        // Se pausar, fechar o app ou cair a internet antes daqui, todos os .bin e .gz.part ficam salvos para retomar.
+        try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true); } catch { }
+
+        onProgress(100.0, totalDownloadBytes, totalDownloadBytes, 0, 0, $"Versão {remote.Version} pronta para jogar!");
     }
 
-    private async Task DownloadAndVerifyChunkAsync(
+    private async Task DownloadAndVerifyChunkResumableAsync(
         ManifestChunk chunk,
+        string partGzPath,
         string destinationRawPath,
-        Action<long> onBytesDownloaded,
+        Action<long> onCachedPartResumed,
+        Action<long> onNetworkBytesDelta,
         CancellationToken ct)
     {
         Exception? lastErr = null;
+        bool reportedInitialPart = false;
+        long totalReportedForThisChunk = 0;
+
         for (int attempt = 1; attempt <= MaxRetriesPerChunk; attempt++)
         {
-            long reportedThisAttempt = 0;
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, chunk.Url);
-                using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-                resp.EnsureSuccessStatusCode();
+                long existingPartLen = File.Exists(partGzPath) ? new FileInfo(partGzPath).Length : 0;
 
-                using var netStream = await resp.Content.ReadAsStreamAsync(ct);
-                using var msGz = new MemoryStream(Math.Max(4096, chunk.CompressedSize));
-                byte[] buffer = new byte[65536];
-                int read;
-                while ((read = await netStream.ReadAsync(buffer, ct)) > 0)
+                // Se o .gz.part já está maior que o esperado (corrompido), reinicia este chunk
+                if (existingPartLen > chunk.CompressedSize && chunk.CompressedSize > 0)
                 {
-                    msGz.Write(buffer, 0, read);
-                    reportedThisAttempt += read;
-                    onBytesDownloaded(read);
+                    try { File.Delete(partGzPath); } catch { }
+                    existingPartLen = 0;
                 }
 
-                msGz.Position = 0;
+                if (existingPartLen > 0 && !reportedInitialPart)
+                {
+                    reportedInitialPart = true;
+                    totalReportedForThisChunk += existingPartLen;
+                    onCachedPartResumed(existingPartLen);
+                }
+
+                // Se ainda faltam bytes do .gz.part, baixa (ou retoma com HTTP Range) direto no disco
+                if (existingPartLen < chunk.CompressedSize || chunk.CompressedSize <= 0)
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, chunk.Url);
+                    if (existingPartLen > 0)
+                        req.Headers.Range = new RangeHeaderValue(existingPartLen, null);
+
+                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+
+                    if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                    {
+                        // Arquivo parcial fora de faixa: reinicia do zero
+                        try { File.Delete(partGzPath); } catch { }
+                        if (totalReportedForThisChunk > 0)
+                        {
+                            onNetworkBytesDelta(-totalReportedForThisChunk);
+                            totalReportedForThisChunk = 0;
+                        }
+                        existingPartLen = 0;
+                        continue;
+                    }
+
+                    resp.EnsureSuccessStatusCode();
+
+                    bool isPartial = resp.StatusCode == HttpStatusCode.PartialContent && existingPartLen > 0;
+                    if (!isPartial && existingPartLen > 0)
+                    {
+                        // Servidor devolveu 200 OK completo: ajusta contador e sobrescreve do início
+                        onNetworkBytesDelta(-totalReportedForThisChunk);
+                        totalReportedForThisChunk = 0;
+                        existingPartLen = 0;
+                    }
+
+                    using var netStream = await resp.Content.ReadAsStreamAsync(ct);
+                    using var partFs = new FileStream(
+                        partGzPath,
+                        isPartial ? FileMode.Append : FileMode.Create,
+                        FileAccess.Write,
+                        FileShare.None,
+                        65536,
+                        useAsync: true);
+
+                    byte[] buffer = new byte[65536];
+                    int read;
+                    while ((read = await netStream.ReadAsync(buffer, ct)) > 0)
+                    {
+                        await partFs.WriteAsync(buffer.AsMemory(0, read), ct);
+                        totalReportedForThisChunk += read;
+                        onNetworkBytesDelta(read);
+                    }
+                    await partFs.FlushAsync(ct);
+                }
+
+                // Descomprime do disco (.gz.part -> .bin.tmp) e valida SHA-256
                 string tmpRaw = destinationRawPath + ".tmp";
-                using (var gz = new GZipStream(msGz, CompressionMode.Decompress))
-                using (var fs = File.Create(tmpRaw))
+                using (var partRead = new FileStream(partGzPath, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, useAsync: true))
+                using (var gz = new GZipStream(partRead, CompressionMode.Decompress))
+                using (var fs = new FileStream(tmpRaw, FileMode.Create, FileAccess.Write, FileShare.None, 131072, useAsync: true))
                 {
                     await gz.CopyToAsync(fs, ct);
                 }
@@ -276,17 +388,29 @@ public sealed class DeltaPatchEngine
                 if (!string.Equals(actualSha, chunk.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(tmpRaw); } catch { }
+                    try { File.Delete(partGzPath); } catch { }
+                    if (totalReportedForThisChunk > 0)
+                    {
+                        onNetworkBytesDelta(-totalReportedForThisChunk);
+                        totalReportedForThisChunk = 0;
+                    }
                     throw new InvalidDataException($"Hash SHA-256 inválido para {chunk.AssetName}: esperado {chunk.Sha256}, obtido {actualSha}");
                 }
 
                 File.Move(tmpRaw, destinationRawPath, true);
+                try { File.Delete(partGzPath); } catch { }
                 return;
+            }
+            catch (OperationCanceledException)
+            {
+                // Mantém o .gz.part salvo em disco exatamente até o byte baixado para retomar depois!
+                throw;
             }
             catch (Exception ex) when (attempt < MaxRetriesPerChunk && !ct.IsCancellationRequested)
             {
-                if (reportedThisAttempt > 0) onBytesDownloaded(-reportedThisAttempt);
+                // Mantém o .gz.part intacto em quedas de rede para a próxima tentativa já usar HTTP Range!
                 lastErr = ex;
-                await Task.Delay(attempt * 900, ct);
+                await Task.Delay(attempt * 1200, ct);
             }
         }
 
@@ -408,16 +532,70 @@ public sealed class DeltaPatchEngine
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
+    /// <summary>
+    /// Calcula média suavizada (EMA) da velocidade real de rede (ignorando bytes pulados do cache)
+    /// para gerar uma previsão de tempo restante (ETA) estável e precisa.
+    /// </summary>
+    private sealed class RollingSpeedTracker
+    {
+        private readonly object _lock = new();
+        private readonly Stopwatch _sw = Stopwatch.StartNew();
+        private long _totalNetBytes;
+        private long _lastSampleBytes;
+        private double _lastSampleSec;
+        private double _emaSpeedBps;
+
+        public void AddNetworkBytes(long bytes)
+        {
+            if (bytes <= 0) return;
+            Interlocked.Add(ref _totalNetBytes, bytes);
+        }
+
+        public double GetAverageSpeedBytesPerSec()
+        {
+            lock (_lock)
+            {
+                double nowSec = _sw.Elapsed.TotalSeconds;
+                long curBytes = Interlocked.Read(ref _totalNetBytes);
+                if (nowSec < 0.25 || curBytes <= 0) return _emaSpeedBps;
+
+                double dt = nowSec - _lastSampleSec;
+                if (dt >= 0.5)
+                {
+                    double instSpeed = (curBytes - _lastSampleBytes) / dt;
+                    double overallAvg = curBytes / nowSec;
+                    if (_emaSpeedBps <= 0)
+                        _emaSpeedBps = overallAvg;
+                    else
+                        // Mistura suave: 35% velocidade recente + 65% média suavizada
+                        _emaSpeedBps = (_emaSpeedBps * 0.65) + (instSpeed * 0.35);
+
+                    _lastSampleBytes = curBytes;
+                    _lastSampleSec = nowSec;
+                }
+                else if (_emaSpeedBps <= 0)
+                {
+                    _emaSpeedBps = curBytes / nowSec;
+                }
+
+                return _emaSpeedBps;
+            }
+        }
+    }
+
     private static void ReportDownloadProgress(
         long downloaded,
         long total,
-        Stopwatch sw,
+        RollingSpeedTracker speedTracker,
         string status,
-        Action<double, long, long, double, string> onProgress)
+        Action<double, long, long, double, double, string> onProgress)
     {
-        double pct = total > 0 ? Math.Min(90.0, downloaded * 90.0 / total) : 90.0;
-        double speed = sw.Elapsed.TotalSeconds > 0.25 ? downloaded / sw.Elapsed.TotalSeconds : 0;
-        onProgress(pct, downloaded, total, speed, status);
+        long clampedDone = total > 0 ? Math.Min(downloaded, total) : downloaded;
+        double pct = total > 0 ? Math.Min(90.0, clampedDone * 90.0 / total) : 90.0;
+        double avgSpeed = speedTracker.GetAverageSpeedBytesPerSec();
+        long remaining = Math.Max(0, total - clampedDone);
+        double etaSec = avgSpeed > 2048 ? (remaining / avgSpeed) : -1;
+        onProgress(pct, clampedDone, total, avgSpeed, etaSec, status);
     }
 
     private static string ResolveSafePath(string rootDir, string relativePath)
