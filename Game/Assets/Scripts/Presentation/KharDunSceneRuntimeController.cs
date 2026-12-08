@@ -725,6 +725,8 @@ namespace PlanetDiscover.Presentation
                 // 1º encontro (vídeo → em pé ao lado do herói → falas): ajoelhado só antes do vídeo
                 _knightIntro = ValeriusKnightIntroDirector.Ensure(this);
                 _knightIntro.ApplyProgressPose(Session?.Chapter01Trilogy);
+                // Fase 2 (Cenário e História): Decals URP, 350–500 props em clusters (stalagmite_a só na caverna) e 4 vinhetas + VFX
+                KharDunZoneAPhase2StoryDresser.EnsureInScene(transform, _gridA);
             }
 
             // Cristais decorativos: aplica textura PBR real (albedo + normal) e encosta os cristais dos pilares nos cantos da caverna.

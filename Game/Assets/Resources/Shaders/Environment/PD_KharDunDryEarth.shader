@@ -265,16 +265,17 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 half3 ashTN = normalize(lerp(nA, nB, mAB));
                 half3 ashCol = ash.rgb * _AshTint.rgb;
 
-                // ---------------- chão (solo/capim/cinza) por height-blend
+                // ---------------- chão (solo/capim/cinza) em degradê suave orgânico (sem bordas retas)
                 half caveG = saturate(input.color.g);
                 half scorchB = saturate(input.color.b);
-                half flatG = smoothstep(0.80h, 0.95h, N.y);
-                half gMask = macro.g * 0.70h + macro2.r * 0.45h - 0.575h + _GrassCover * 0.9h - 0.45h;
-                half grassW = saturate(gMask * 4.0h + (grass.a - soil.a) * 0.8h + 0.5h);
-                grassW *= flatG * (1.0h - caveG * 0.9h) * (1.0h - scorchB);
-                half volc = saturate(caveG * 1.35h - 0.2h + (macro2.b - 0.5h) * 0.6h);
-                volc = max(volc, scorchB * 0.85h);
-                half volcW = saturate((volc - 0.5h) * 3.0h + (ash.a + Luma(ash.rgb) - soil.a) * 0.4h + 0.5h) * step(0.02h, volc);
+                half flatG = smoothstep(0.74h, 0.96h, N.y);
+                half organicNoise = (macro.g - 0.5h) * 0.55h + (macro2.r - 0.5h) * 0.35h + (macro3.b - 0.5h) * 0.25h;
+                half gRaw = saturate(0.5h + organicNoise + (_GrassCover - 0.5h) * 0.85h + (grass.a - soil.a) * 0.35h);
+                half grassW = smoothstep(0.22h, 0.80h, gRaw);
+                grassW *= flatG * (1.0h - smoothstep(0.05h, 0.85h, caveG) * 0.85h) * (1.0h - smoothstep(0.05h, 0.85h, scorchB));
+                half volcRaw = saturate(caveG * 1.15h + (macro2.b - 0.5h) * 0.42h + (macro.r - 0.5h) * 0.22h);
+                volcRaw = max(volcRaw, saturate(scorchB * 0.95h + (macro2.g - 0.5h) * 0.25h));
+                half volcW = smoothstep(0.10h, 0.82h, volcRaw) * smoothstep(0.01h, 0.16h, volcRaw);
                 half3 groundCol = lerp(soilCol, grassCol, grassW);
                 half3 groundTN = normalize(lerp(soilTN, grassTN, grassW));
                 groundCol = lerp(groundCol, ashCol, volcW);
@@ -319,11 +320,15 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 // topos planos: terra/capim assentados (por manchas)
                 half flatTop = smoothstep(0.86h, 0.97h, N.y) * saturate(input.color.r);
                 rockW *= 1.0h - flatTop * _TopAsh * smoothstep(0.30h, 0.70h, macro2.b + 0.15h);
-                // height blend: a terra entra nas frestas (rocha escura baixa), a rocha aparece nas saliências
+                // height blend suave em degradê orgânico (quebra qualquer transição reta entre areia/terra e rocha)
                 half hRock = rl * 2.0h;
                 half hAsh = groundH;
-                half wr = saturate((rockW - 0.5h) * _BlendSharp + 0.5h + (hRock - hAsh) * 0.6h * (1.0h - abs(rockW - 0.5h) * 2.0h));
-                wr = saturate(wr * smoothstep(0.0h, 0.12h, rockW) + step(0.97h, rockW));
+                half edgeWarp = (macro2.r - 0.5h) * 0.28h + (macro.b - 0.5h) * 0.16h;
+                half softSharp = min(_BlendSharp, 2.2h);
+                half rockBlended = saturate(rockW + edgeWarp * (1.0h - abs(rockW - 0.5h) * 1.6h));
+                half wr = saturate((rockBlended - 0.5h) * softSharp + 0.5h + (hRock - hAsh) * 0.45h * (1.0h - abs(rockBlended - 0.5h) * 1.8h));
+                wr = smoothstep(0.06h, 0.94h, wr) * smoothstep(0.0h, 0.18h, rockW);
+                wr = max(wr, smoothstep(0.92h, 0.995h, rockW));
 
                 half3 albedo = lerp(groundCol, rockCol, wr);
 
