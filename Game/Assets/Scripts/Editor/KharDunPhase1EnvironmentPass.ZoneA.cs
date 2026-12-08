@@ -887,7 +887,13 @@ namespace PlanetDiscover.EditorTools
                 var g1 = SpawnKit("prop_crystal_cluster", grp, b, (float)rng.NextDouble() * 360f, 1.25f * sc, 8f, -6f, 0.15f, crystalMat, 1.0f * sc);
                 var g2 = SpawnKit("prop_crystal_cluster", grp, b + new Vector3(0.7f, 0f, -0.5f) * sc, (float)rng.NextDouble() * 360f, 0.7f * sc, -14f, 10f, 0.12f, crystalMat, 0.6f * sc);
                 Vector3 rockP = b + new Vector3(-0.6f, 0f, 0.4f) * sc;
-                if (!hf.IsWalkableAt(rockP.x, rockP.z)) // AAA Fase 1: a borda arredondada deixou 1 tile andável aqui; pedra sólida não entra nele
+                bool rockOnWalk = false;
+                for (int q = 0; q < 5; q++)
+                {
+                    float ox = q == 1 ? 1f : (q == 2 ? -1f : 0f), oz = q == 3 ? 1f : (q == 4 ? -1f : 0f);
+                    rockOnWalk |= hf.IsWalkableAt(rockP.x + ox * sc, rockP.z + oz * sc);
+                }
+                if (!rockOnWalk) // AAA Fase 1: a borda arredondada deixou 1 tile andável aqui; pedra sólida não entra nele
                     SpawnKit("prop_rock_cluster", grp, rockP, (float)rng.NextDouble() * 360f, 0.9f * sc, 0f, 0f, 0.3f, kitCaveMat, 0.9f * sc);
                 CreateFakeGlow(grp, b + Vector3.up * 0.8f * sc, 2.6f * sc, new Color(0.25f, 0.75f, 1f, 0.32f), fx.GlowAdd);
                 if (made < 0) // AAA Fase 1: as 3 luzes coladas na borda leste (x≈228) saíram; as poças da trilha substituem
