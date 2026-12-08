@@ -104,9 +104,38 @@ namespace PlanetDiscover.Presentation
             if (changed) r.sharedMaterials = mats;
         }
 
-        private static void AddRim(Renderer r)
+        // ------------------------------------------------------------------ contorno do herói (AAA Fase 1, item 3)
+        public const string HeroRimMaterialName = "PD_HeroRim_Runtime";
+        private static Material _heroRim;
+
+        /// <summary>
+        /// Contorno do herói (sem piso de albedo: o herói já é claro). Mesmo shader do contorno dos monstros, cor própria
+        /// (âmbar no entardecer da Zona A). Idempotente; arma e anéis/sombras ficam de fora.
+        /// </summary>
+        public static void ApplyHeroRim(GameObject hero, Color color, float strength = 0.32f)
         {
-            var rim = RimMaterial;
+            if (hero == null || RimMaterial == null) return;
+            if (_heroRim == null)
+            {
+                _heroRim = new Material(RimMaterial) { name = HeroRimMaterialName };
+            }
+            if (_heroRim.HasProperty("_RimColor")) _heroRim.SetColor("_RimColor", color);
+            if (_heroRim.HasProperty("_RimStrength")) _heroRim.SetFloat("_RimStrength", strength);
+            if (_heroRim.HasProperty("_RimPower")) _heroRim.SetFloat("_RimPower", 3.0f);
+            foreach (var r in hero.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) continue;
+                if (IsWeaponOrFx(r.transform, hero.transform)) continue;
+                if (r.name == RimCopyName) continue;
+                if (!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) continue;
+                AddRim(r, _heroRim);
+            }
+        }
+
+        private static void AddRim(Renderer r) => AddRim(r, RimMaterial);
+
+        private static void AddRim(Renderer r, Material rim)
+        {
             if (rim == null) return;
             var mats = r.sharedMaterials;
             foreach (var m in mats) if (m == rim) return;
