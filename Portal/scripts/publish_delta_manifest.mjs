@@ -17,7 +17,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
-const CHUNK_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB por chunk (ideal para delta de assets Unity)
+const CHUNK_SIZE_BYTES = 32 * 1024 * 1024; // 32 MB por chunk (~100 chunks em vez de 534, evita rate-limit do GitHub Releases)
 
 function parseArgs(argv) {
   const args = {};

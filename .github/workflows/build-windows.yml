@@ -89,8 +89,26 @@ jobs:
             --notes "${CHANGELOG}" \
             --prerelease=false || true
 
-          # Faz upload dos chunks novos (em lotes para respeitar limites de CLI)
-          find delta_out -maxdepth 1 -type f \( -name "chunk_*.gz" -o -name "manifest.json" \) | xargs -r -n 20 gh release upload "${TAG}" --clobber
+          # Faz upload dos chunks novos em lotes de 10 com retry automático (evita rate-limit / falha parcial do GitHub Releases)
+          mapfile -t ASSETS < <(find delta_out -maxdepth 1 -type f \( -name "chunk_*.gz" -o -name "manifest.json" \) | sort)
+          TOTAL=${#ASSETS[@]}
+          echo "[Delta] Enviando ${TOTAL} assets para ${TAG}..."
+          BATCH=10
+          for ((i=0; i<TOTAL; i+=BATCH)); do
+            SLICE=("${ASSETS[@]:i:BATCH}")
+            ATTEMPT=1
+            until gh release upload "${TAG}" "${SLICE[@]}" --clobber; do
+              if [ $ATTEMPT -ge 4 ]; then
+                echo "[Delta] Falha persistente no lote $((i/BATCH + 1)) após ${ATTEMPT} tentativas."
+                exit 1
+              fi
+              SLEEP_SEC=$((ATTEMPT * 5))
+              echo "[Delta] Lote $((i/BATCH + 1)) falhou (tentativa ${ATTEMPT}); tentando novamente em ${SLEEP_SEC}s..."
+              sleep "${SLEEP_SEC}"
+              ATTEMPT=$((ATTEMPT + 1))
+            done
+            sleep 1
+          done
 
           # Garante e atualiza o ponteiro estável game-win64-latest com o novo manifest.json
           if ! gh release view "${LATEST_TAG}" >/dev/null 2>&1; then
