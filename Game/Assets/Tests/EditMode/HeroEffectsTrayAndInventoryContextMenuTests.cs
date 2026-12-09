@@ -107,12 +107,21 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(header.Q("header_weight_icon"), "Peso deve ter ícone vetorial procedural.");
                 Assert.IsNotNull(header.Q("header_sovereigns_chip"), "Soberanos deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
                 Assert.IsNotNull(header.Q("header_sovereigns_icon"), "Soberanos deve ter ícone real.");
+                Assert.IsNotNull(header.Q("header_organic_chip"), "Orgânicos deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
+                Assert.IsNotNull(header.Q("header_minerals_chip"), "Minerais deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
+                Assert.IsNotNull(header.Q("header_minerals_icon"), "Minerais deve ter ícone real.");
+                Assert.IsNotNull(header.Q("header_crystals_chip"), "Cristais deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
+                Assert.IsNotNull(header.Q("header_crystals_icon"), "Cristais deve ter ícone real.");
 
                 var weightLbl = header.Q<Label>("header_weight_label");
                 var coinsLbl = header.Q<Label>("header_sovereigns_label");
+                var mineralsLbl = header.Q<Label>("header_minerals_label");
+                var crystalsLbl = header.Q<Label>("header_crystals_label");
                 StringAssert.Contains("kg", weightLbl.text);
                 StringAssert.Contains("736", coinsLbl.text);
                 StringAssert.Contains("Soberanos", coinsLbl.text);
+                StringAssert.Contains("Minerais", mineralsLbl.text);
+                StringAssert.Contains("Cristais", crystalsLbl.text);
 
                 // Confirma que a antiga barra inferior ("Selecionado: ... [USAR] [DESMARCAR]") foi removida
                 foreach (var btn in ui.Root.Query<Button>().ToList())

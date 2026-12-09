@@ -228,8 +228,8 @@ namespace PlanetDiscover.Presentation
     public sealed class PotionLiquidAuraController : MonoBehaviour
     {
         public const float InstantPotionAfterglowSeconds = 4.5f;
-        /// <summary>Suavização discreta (~12%) da aura persistente de buff ao redor do personagem.</summary>
-        public const float PersistentBuffOpacityMultiplier = 0.88f;
+        /// <summary>Opacidade translúcida (25%) da aura persistente de poções ao redor do personagem.</summary>
+        public const float PersistentBuffOpacityMultiplier = 0.25f;
         private const int RingSegments = 48;
         private const int RibbonCount = 3;
         private const int RibbonVerticalSegments = 20;
@@ -931,6 +931,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_auraLight == null) return;
             float intensity = PotionLiquidPalette.ComputeNormalizedLightIntensity(ActiveEffectCount, _time, _rainFlash01);
+            intensity *= Mathf.Lerp(0.35f, 1f, _rainFlash01);
             bool on = intensity > 0.02f;
             _auraLight.enabled = on;
             if (!on) return;

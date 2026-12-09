@@ -113,18 +113,30 @@ public sealed class GameStateSnapshot
     [JsonPropertyName("errorMessage")] public string ErrorMessage { get; set; } = "";
 }
 
+public sealed class PortalReleaseInfo
+{
+    [JsonPropertyName("version")] public string Version { get; set; } = "";
+    [JsonPropertyName("releasedAt")] public string ReleasedAt { get; set; } = "";
+    [JsonPropertyName("setupFileName")] public string SetupFileName { get; set; } = "PlanetDiscoverPortalSetup.exe";
+    [JsonPropertyName("setupUrl")] public string SetupUrl { get; set; } = "";
+    [JsonPropertyName("setupSha256")] public string SetupSha256 { get; set; } = "";
+    [JsonPropertyName("setupSize")] public long SetupSize { get; set; }
+    [JsonPropertyName("portableFileName")] public string PortableFileName { get; set; } = "PlanetDiscoverPortal-win64-portable.zip";
+    [JsonPropertyName("portableUrl")] public string PortableUrl { get; set; } = "";
+    [JsonPropertyName("portableSha256")] public string PortableSha256 { get; set; } = "";
+    [JsonPropertyName("portableSize")] public long PortableSize { get; set; }
+}
+
 public sealed class PortalUpdateSnapshot
 {
-    [JsonPropertyName("available")] public bool Available { get; set; }
-    [JsonPropertyName("state")] public string State { get; set; } = "idle"; // idle | available | downloading | installing | error
-    [JsonPropertyName("localVersion")] public string LocalVersion { get; set; } = "";
+    [JsonPropertyName("state")] public string State { get; set; } = "idle"; // idle | checking | available | downloading | installing | error
+    [JsonPropertyName("localVersion")] public string LocalVersion { get; set; } = "1.0.0";
     [JsonPropertyName("remoteVersion")] public string RemoteVersion { get; set; } = "";
     [JsonPropertyName("downloadUrl")] public string DownloadUrl { get; set; } = "";
-    [JsonPropertyName("totalBytes")] public long TotalBytes { get; set; }
-    [JsonPropertyName("downloadedBytes")] public long DownloadedBytes { get; set; }
     [JsonPropertyName("progressPercent")] public double ProgressPercent { get; set; }
+    [JsonPropertyName("downloadedBytes")] public long DownloadedBytes { get; set; }
+    [JsonPropertyName("totalBytes")] public long TotalBytes { get; set; }
     [JsonPropertyName("speedBytesPerSec")] public double SpeedBytesPerSec { get; set; }
-    [JsonPropertyName("etaSeconds")] public double EtaSeconds { get; set; } = -1;
     [JsonPropertyName("statusText")] public string StatusText { get; set; } = "";
     [JsonPropertyName("errorMessage")] public string ErrorMessage { get; set; } = "";
 }

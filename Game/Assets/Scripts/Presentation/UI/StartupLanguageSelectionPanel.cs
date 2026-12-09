@@ -282,13 +282,15 @@ namespace PlanetDiscover.Presentation.UI
                     skin.Surface = active ? CosmicSurface.Panel : CosmicSurface.Badge;
                     skin.Accent = accent;
                     skin.Chamfer = CosmicTheme.ChamferButton;
+                    skin.GlowPad = active ? 8f : 4f;
+                    skin.DeepObsidianFill = true;
                 }
                 if (_languageBadges.TryGetValue(kv.Key, out var badge))
                     CosmicUi.RecolorBadge(badge, accent);
                 if (_languageTitles.TryGetValue(kv.Key, out var title))
                 {
                     title.style.color = active ? CosmicTheme.Gold : CosmicTheme.TextTitle;
-                    title.style.textShadow = active ? CosmicUi.Glow(CosmicTheme.Gold, 6f, 0.7f) : default;
+                    title.style.textShadow = active ? CosmicUi.Glow(CosmicTheme.Gold, 4f, 0.45f) : default;
                 }
             }
 

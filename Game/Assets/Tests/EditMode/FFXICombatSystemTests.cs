@@ -973,6 +973,8 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 dummyStd.Position = new TileCoord(1, 0);
                 stdUnit.ChargeTime = 100f;
+                stdUnit.CurrentMp = stdUnit.MaxMp;
+                stdUnit.SkillCooldowns.Clear();
                 var r = tac.ExecuteSkill(stdUnit, "skill_basic_strike", dummyStd.Position, out _);
                 if (r.Count > 0 && r[0].IsCritical) { repStdCrit = r[0]; break; }
             }
@@ -987,6 +989,8 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 dummyMonk.Position = new TileCoord(1, 0);
                 monkUnit.ChargeTime = 100f;
+                monkUnit.CurrentMp = monkUnit.MaxMp;
+                monkUnit.SkillCooldowns.Clear();
                 var r = tacMonk.ExecuteSkill(monkUnit, "skill_basic_strike", dummyMonk.Position, out _);
                 if (r.Count > 0 && r[0].IsCritical) { repMonkCrit = r[0]; break; }
             }

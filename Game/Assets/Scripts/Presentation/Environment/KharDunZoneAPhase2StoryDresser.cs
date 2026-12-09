@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
@@ -143,10 +144,44 @@ namespace PlanetDiscover.Presentation
             }
 
             ApplySmoothTerrainTextureBlend();
-            InstantiateAllDecals(ActivePlan);
-            InstantiateClusteredProps(ActivePlan);
+            InstantiateAllDecals(grid, ActivePlan);
+            BuildInstancedClusteredProps(ActivePlan);
             InstantiateFlipbookVfx(grid, ActivePlan);
             ApplyZoneADuskSkyboxIfAvailable();
+        }
+
+        private void OnEnable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        }
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        }
+
+        private void OnDestroy()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            for (int i = 0; i < _ownedDecalMeshes.Count; i++) SafeDestroy(_ownedDecalMeshes[i]);
+            _ownedDecalMeshes.Clear();
+            foreach (var kv in _decalMaterials) SafeDestroy(kv.Value);
+            _decalMaterials.Clear();
+            for (int i = 0; i < _ownedVfxMaterials.Count; i++) SafeDestroy(_ownedVfxMaterials[i]);
+            _ownedVfxMaterials.Clear();
+            for (int i = 0; i < _ownedPropMaterials.Count; i++) SafeDestroy(_ownedPropMaterials[i]);
+            _ownedPropMaterials.Clear();
+            _propMaterialCache.Clear();
+            _propBatches.Clear();
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == null || !isActiveAndEnabled) return;
+            if (cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection) return;
+            if (gameObject.scene.IsValid() && cam.scene.IsValid() && cam.scene != gameObject.scene) return;
+            DrawInstancedProps(cam);
         }
 
         private void ApplyZoneADuskSkyboxIfAvailable()
@@ -171,50 +206,6 @@ namespace PlanetDiscover.Presentation
             var loaded = Resources.Load<GameObject>(resourcePath);
             _prefabCache[resourcePath] = loaded;
             return loaded;
-        }
-
-        private GameObject SpawnModelAt(Transform parent, ZoneAPropPlacementSpec spec, float targetBaseHeight)
-        {
-            var prefab = LoadCachedModel(spec.ResourcePath);
-            GameObject go;
-            if (prefab != null)
-            {
-                go = Instantiate(prefab, parent);
-                go.name = $"{spec.AssetKey}_c{spec.ClusterId}";
-                go.transform.position = spec.Position;
-                go.transform.rotation = Quaternion.Euler(spec.TiltX, spec.YawDegrees, spec.TiltZ);
-
-                // Normaliza altura base do FBX para o porte esperado e aplica a escala de regra (0,7..2,5x)
-                float currentHeight = MeasureBoundsHeight(go);
-                float norm = currentHeight > 0.05f ? (targetBaseHeight / currentHeight) : 1f;
-                go.transform.localScale = Vector3.one * (norm * spec.Scale);
-
-                // Remove colliders extras nos props decorativos para nunca travar o A* do herói
-                foreach (var c in go.GetComponentsInChildren<Collider>(true))
-                    SafeDestroy(c);
-            }
-            else
-            {
-                go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                go.name = $"{spec.AssetKey}_fallback_c{spec.ClusterId}";
-                SafeDestroy(go.GetComponent<Collider>());
-                go.transform.SetParent(parent, false);
-                go.transform.position = spec.Position + Vector3.up * (targetBaseHeight * 0.35f * spec.Scale);
-                go.transform.rotation = Quaternion.Euler(spec.TiltX, spec.YawDegrees, spec.TiltZ);
-                go.transform.localScale = new Vector3(1.1f, targetBaseHeight * 0.7f, 1.1f) * spec.Scale;
-                var mr = go.GetComponent<MeshRenderer>();
-                if (mr != null && _fallbackLitMat != null) mr.sharedMaterial = _fallbackLitMat;
-            }
-            return go;
-        }
-
-        private static float MeasureBoundsHeight(GameObject go)
-        {
-            var renderers = go.GetComponentsInChildren<Renderer>(true);
-            if (renderers == null || renderers.Length == 0) return 1.5f;
-            Bounds b = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
-            return Mathf.Max(0.2f, b.size.y);
         }
 
         private static Vector2 FindSocketXZ(KharDunCenarioAGridData grid, string socketName, Vector2 fallback)

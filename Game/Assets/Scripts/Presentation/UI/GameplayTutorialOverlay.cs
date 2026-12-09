@@ -29,6 +29,7 @@ namespace PlanetDiscover.Presentation.UI
         private UIThemeAndPanelManager _ui;
         private GameSession _session;
         private VisualElement _layer;
+        private TutorialSpotlightCoach _spotlight;
         private VisualElement _card;
         private VisualElement _confirm;
         private Label _kicker;
@@ -49,6 +50,8 @@ namespace PlanetDiscover.Presentation.UI
         private GameplayTutorialStep _paintedStep;
         private bool _paintedConfirm;
         private bool _paintedSummaryOnly;
+
+        public TutorialSpotlightCoach SpotlightCoach => _spotlight;
 
         public void Initialize(UIThemeAndPanelManager ui, GameSession session = null)
         {
@@ -98,7 +101,11 @@ namespace PlanetDiscover.Presentation.UI
             if (!IsVisible) return false;
             bool changed = Flow.Notify(action);
             if (changed)
+            {
+                if (action != GameplayTutorialAction.NextButton && action != GameplayTutorialAction.DismissSummary)
+                    _spotlight?.FlashSuccess();
                 OnFlowChanged();
+            }
             return changed;
         }
 
@@ -257,6 +264,11 @@ namespace PlanetDiscover.Presentation.UI
             _layer.style.right = 0;
             _layer.style.bottom = 0;
 
+            // Coach AAA não bloqueante: foca e desfoca o entorno do objetivo no HUD/mundo + setinha animada,
+            // mantendo o mundo 3D 100% clicável e jogável para prática imediata.
+            _spotlight = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.42f);
+            _layer.Add(_spotlight);
+
             _card = new VisualElement { name = CardName, pickingMode = PickingMode.Position };
             _card.AddToClassList("pd-tut-card");
             _card.style.position = Position.Absolute;
@@ -411,7 +423,9 @@ namespace PlanetDiscover.Presentation.UI
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
             if (_summaryHost != null)
                 _summaryHost.style.display = summary ? DisplayStyle.Flex : DisplayStyle.None;
-            _kicker.text = summary ? "ATALHOS" : "TUTORIAL";
+            _kicker.text = summary
+                ? "ATALHOS"
+                : $"TUTORIAL  ·  PASSO {(int)Flow.CurrentStep + 1} / {GameplayTutorialFlow.StepCount - 1}  ·  PRATIQUE AGORA";
             RebuildSummaryRows(summary);
 
             RebuildKeycaps(copy);
@@ -817,6 +831,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HideVisuals()
         {
+            _spotlight?.ClearFocus();
             if (_layer != null)
                 _layer.style.display = DisplayStyle.None;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
@@ -840,6 +855,84 @@ namespace PlanetDiscover.Presentation.UI
                 ApplyRect(_confirm, conf);
                 _confirm.BringToFront();
             }
+            UpdateGameplaySpotlight(w, h);
+        }
+
+        private void UpdateGameplaySpotlight(float w, float h)
+        {
+            if (_spotlight == null) return;
+            if (!IsVisible || Flow.IsSummary || Flow.IsSummaryOnly || Flow.IsAwaitingSkipConfirm)
+            {
+                _spotlight.ClearFocus();
+                return;
+            }
+
+            float rightInset = HudSafeArea.RightInset;
+            Rect target;
+            Color accent = CosmicTheme.Gold;
+
+            switch (Flow.CurrentStep)
+            {
+                case GameplayTutorialStep.Move:
+                    // Foco central no herói/chão para incentivar andar (WASD ou clique no terreno)
+                    target = new Rect(w * 0.5f - 130f, h * 0.54f - 80f, 260f, 160f);
+                    accent = CosmicTheme.Cyan;
+                    break;
+                case GameplayTutorialStep.Camera:
+                    // Área superior central do cenário para rotação/zoom da câmera
+                    target = new Rect(w * 0.5f - 160f, h * 0.22f, 320f, 140f);
+                    accent = CosmicTheme.Cyan;
+                    break;
+                case GameplayTutorialStep.Attack:
+                    // Zona central de combate à frente do herói
+                    target = new Rect(w * 0.5f - 140f, h * 0.48f - 95f, 280f, 190f);
+                    accent = CosmicTheme.Gold;
+                    break;
+                case GameplayTutorialStep.Skills:
+                    // Dock inferior central das Habilidades (1–4)
+                    target = new Rect(
+                        (w - GameplayTutorialLayout.SkillDockWidth) * 0.5f,
+                        h - GameplayTutorialLayout.SkillDockBottom - GameplayTutorialLayout.SkillDockHeight,
+                        GameplayTutorialLayout.SkillDockWidth,
+                        GameplayTutorialLayout.SkillDockHeight);
+                    accent = CosmicTheme.Gold;
+                    break;
+                case GameplayTutorialStep.Potion:
+                    // Dock lateral direito de Poções / Uso Rápido (R, T, G, V, H)
+                    var dock = HudRightRailStyle.DockRect(w, h, rightInset);
+                    target = new Rect(dock.Left, dock.Top, dock.Width, dock.Height);
+                    accent = CosmicTheme.Cyan;
+                    break;
+                case GameplayTutorialStep.Interact:
+                    // Zona de interação [F] acima do dock central
+                    target = new Rect(
+                        (w - 360f) * 0.5f,
+                        h - GameplayTutorialLayout.SkillDockBottom - GameplayTutorialLayout.SkillDockHeight - 92f,
+                        360f,
+                        78f);
+                    accent = CosmicTheme.Gold;
+                    break;
+                case GameplayTutorialStep.Inventory:
+                    // Cartão de identidade do herói (topo esquerdo — atalho de ficha/inventário)
+                    target = new Rect(
+                        GameplayTutorialLayout.IdentityLeft,
+                        GameplayTutorialLayout.IdentityTop,
+                        GameplayTutorialLayout.IdentityWidth,
+                        GameplayTutorialLayout.IdentityHeight);
+                    accent = CosmicTheme.Cyan;
+                    break;
+                case GameplayTutorialStep.Save:
+                    // Topo direito (Minimapa / atalho F5 de salvamento)
+                    var mini = HudRightRailStyle.MinimapRect(w, rightInset);
+                    target = new Rect(mini.Left, mini.Top, mini.Width, mini.Height);
+                    accent = CosmicTheme.Gold;
+                    break;
+                default:
+                    _spotlight.ClearFocus();
+                    return;
+            }
+
+            _spotlight.FocusRect(target, padding: 8f, accent: accent);
         }
 
         private static void ApplyRect(VisualElement el, GameplayTutorialLayout.Rect rect)

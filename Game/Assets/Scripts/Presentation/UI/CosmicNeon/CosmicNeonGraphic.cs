@@ -74,13 +74,13 @@ namespace PlanetDiscover.Presentation.UI
             switch (s)
             {
                 case CosmicNeonStyle.Panel: return CosmicNeonTheme.PanelGlowPad;
-                case CosmicNeonStyle.Button: return 12f;
+                case CosmicNeonStyle.Button: return 8f;
                 case CosmicNeonStyle.Tile:
-                case CosmicNeonStyle.Card: return 8f;
+                case CosmicNeonStyle.Card: return 5f;
                 case CosmicNeonStyle.Keycap:
                 case CosmicNeonStyle.Tab:
-                case CosmicNeonStyle.ScrollThumb: return 6f;
-                case CosmicNeonStyle.TitleUnderline: return 8f;
+                case CosmicNeonStyle.ScrollThumb: return 4f;
+                case CosmicNeonStyle.TitleUnderline: return 5f;
                 default: return 2f;
             }
         }

@@ -2,21 +2,27 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Item 8 (Fase 2) — Espalhamento regrado e não-uniforme de props em Khar-Dûn Cenário A:
-    /// - Clusters determinísticos de 3 a 7 peças (alvo ~420 peças, sempre entre 350 e 500)
+    /// - Clusters determinísticos de 3 a 7 peças (alvo ~425 peças, sempre entre 350 e 500)
     /// - Denso nas laterais rochosas e rigorosamente limpo no eixo central da trilha / arenas / sockets
     /// - Escala variando de 0,7× a 2,5× (âncora maior + satélites menores) com inclinação orgânica
-    /// - `prop_stalagmite_a` restrito EXCLUSIVAMENTE à vizinhança da entrada da caverna.
+    /// - `prop_stalagmite_a` restrito EXCLUSIVAMENTE à vizinhança da caverna.
+    /// Renderização por GPU Instancing (`Graphics.RenderMeshInstanced`) em chunks de 24 m com culling
+    /// de frustum/distância e materiais URP/Lit PBR texturizados (zero 425 GameObjects/shadow-storm).
     /// </summary>
     public sealed partial class KharDunZoneAPhase2StoryDresser
     {
         public const int MinScatteredPropCount = 350;
         public const int MaxScatteredPropCount = 500;
         private const int TargetScatteredPropCount = 425;
+        private const float PropChunkSize = 24f;
+        private const float PropDrawDistanceNormal = 72f;
+        private const float PropDrawDistanceLowSpec = 46f;
 
         private readonly struct PropCatalogEntry
         {
@@ -31,6 +37,40 @@ namespace PlanetDiscover.Presentation
                 BaseHeight = baseHeight;
             }
         }
+
+        private sealed class PropMeshPart
+        {
+            public Mesh Mesh;
+            public int SubMeshIndex;
+            public Matrix4x4 LocalMatrix;
+            public Material Material;
+        }
+
+        private sealed class PropAssetTemplate
+        {
+            public float NormScale;
+            public float MinLocalY;
+            public readonly List<PropMeshPart> Parts = new List<PropMeshPart>(2);
+        }
+
+        private sealed class PropInstancedChunk
+        {
+            public Bounds Bounds;
+            public Matrix4x4[] Matrices;
+        }
+
+        private sealed class PropInstancedBatch
+        {
+            public Mesh Mesh;
+            public int SubMeshIndex;
+            public Material Material;
+            public readonly List<PropInstancedChunk> Chunks = new List<PropInstancedChunk>();
+        }
+
+        private readonly List<PropInstancedBatch> _propBatches = new List<PropInstancedBatch>();
+        private readonly List<Material> _ownedPropMaterials = new List<Material>();
+        private readonly Dictionary<string, Material> _propMaterialCache = new Dictionary<string, Material>(StringComparer.Ordinal);
+        private readonly Plane[] _frustumPlanes = new Plane[6];
 
         private static readonly PropCatalogEntry[] DesertLateralPool =
         {
@@ -72,7 +112,6 @@ namespace PlanetDiscover.Presentation
 
         private static void PlanClusteredProps(KharDunCenarioAGridData grid, KharDunZoneAHeightField hf, ZoneAPhase2LayoutPlan plan)
         {
-            // Coleta âncoras candidatas nas laterais das trilhas (borda da rocha, fora do eixo limpo da trilha)
             var edgeCandidates = new List<Vector2>(512);
             var caveCandidates = new List<Vector2>(96);
 
@@ -83,9 +122,6 @@ namespace PlanetDiscover.Presentation
                 {
                     if (KharDunZoneAHeightField.InHillRect(x, z)) continue;
 
-                    // SignedDistAt: negativo = andável, positivo = dentro da rocha.
-                    // Corredor limpo: rejeita o miolo andável da trilha (sd < -TrailAxisClearHalfWidthMeters)
-                    // e rejeita o interior profundo das montanhas (sd > 9.5 m) para concentrar nas laterais visíveis!
                     float sd = hf.SignedDistAt(x, z);
                     if (sd < -1.15f || sd > 9.2f) continue;
 
@@ -107,12 +143,10 @@ namespace PlanetDiscover.Presentation
             var placedClusterCenters = new List<Vector2>(110);
             int clusterId = 0;
 
-            // Primeiro: 14 clusters perto da caverna (única zona autorizada a receber prop_stalagmite_a!)
             PlaceClustersFromPool(
                 grid, hf, plan, caveCandidates, placedClusterCenters, rng,
                 ref clusterId, maxClusters: 14, isCaveZone: true, minCenterSpacing: 6.2f);
 
-            // Segundo: clusters laterais pelo restante do deserto até atingir o alvo (~425 peças, sempre em 350..500)
             PlaceClustersFromPool(
                 grid, hf, plan, edgeCandidates, placedClusterCenters, rng,
                 ref clusterId, maxClusters: 95, isCaveZone: false, minCenterSpacing: 7.4f);
@@ -170,14 +204,12 @@ namespace PlanetDiscover.Presentation
                         posXZ = center + new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
                     }
 
-                    // Garante que nenhuma peça satélite invade o eixo limpo da trilha, sockets ou o morro do Valerius
                     if (KharDunZoneAHeightField.InHillRect(posXZ.x, posXZ.y)) continue;
                     float sd = hf.SignedDistAt(posXZ.x, posXZ.y);
                     if (sd < -1.4f) continue;
                     if (IsNearAnySocket(grid, posXZ.x, posXZ.y, 4.0f)) continue;
 
                     PropCatalogEntry entry = pool[rng.Next(pool.Length)];
-                    // Trava absoluta de segurança: stalagmite_a NUNCA fora do raio da caverna!
                     if (string.Equals(entry.AssetKey, "prop_stalagmite_a", StringComparison.Ordinal) &&
                         Vector2.Distance(posXZ, plan.CaveXZ) > CaveStalagmiteMaxRadiusMeters)
                     {
@@ -185,12 +217,12 @@ namespace PlanetDiscover.Presentation
                     }
 
                     float scale = isAnchor
-                        ? (1.50f + (float)rng.NextDouble() * 1.00f)  // 1.50..2.50x
-                        : (0.70f + (float)rng.NextDouble() * 1.05f); // 0.70..1.75x
+                        ? (1.50f + (float)rng.NextDouble() * 1.00f)
+                        : (0.70f + (float)rng.NextDouble() * 1.05f);
                     scale = Mathf.Clamp(scale, 0.70f, 2.50f);
 
                     float yaw = (float)(rng.NextDouble() * 360.0);
-                    float tiltX = ((float)rng.NextDouble() - 0.5f) * 26f; // -13..+13 deg
+                    float tiltX = ((float)rng.NextDouble() - 0.5f) * 26f;
                     float tiltZ = ((float)rng.NextDouble() - 0.5f) * 26f;
                     float y = hf.HeightAt(posXZ.x, posXZ.y) - 0.08f;
 
@@ -205,7 +237,6 @@ namespace PlanetDiscover.Presentation
                         tiltZ));
                 }
 
-                // Só confirma o cluster se tiver entre 3 e 7 peças válidas
                 if (members.Count >= 3 && members.Count <= 7)
                 {
                     placedCenters.Add(center);
@@ -217,18 +248,262 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void InstantiateClusteredProps(ZoneAPhase2LayoutPlan plan)
+        private void BuildInstancedClusteredProps(ZoneAPhase2LayoutPlan plan)
         {
+            _propBatches.Clear();
             if (plan == null || plan.ScatteredProps.Count == 0) return;
 
-            var root = new GameObject("ZoneA_ClusteredProps");
-            root.transform.SetParent(transform, false);
+            var templates = new Dictionary<string, PropAssetTemplate>(StringComparer.Ordinal);
+            // Agrupa matrizes por (AssetKey, partIndex, chunkKey)
+            var chunked = new Dictionary<(string key, int partIdx), Dictionary<long, List<(Matrix4x4 m, Vector3 pos)>>>();
 
             for (int i = 0; i < plan.ScatteredProps.Count; i++)
             {
                 var spec = plan.ScatteredProps[i];
-                float baseH = PropBaseHeights.TryGetValue(spec.AssetKey, out float h) ? h : 1.5f;
-                SpawnModelAt(root.transform, spec, baseH);
+                if (!templates.TryGetValue(spec.AssetKey, out var tpl))
+                {
+                    float baseH = PropBaseHeights.TryGetValue(spec.AssetKey, out float h) ? h : 1.5f;
+                    tpl = ExtractAssetTemplate(spec.ResourcePath, spec.AssetKey, baseH);
+                    templates[spec.AssetKey] = tpl;
+                }
+                if (tpl == null || tpl.Parts.Count == 0) continue;
+
+                float finalScale = tpl.NormScale * spec.Scale;
+                Matrix4x4 worldTrs = Matrix4x4.TRS(
+                    spec.Position,
+                    Quaternion.Euler(spec.TiltX, spec.YawDegrees, spec.TiltZ),
+                    Vector3.one * finalScale);
+                Matrix4x4 groundShift = Matrix4x4.Translate(new Vector3(0f, -tpl.MinLocalY, 0f));
+                Matrix4x4 propRootM = worldTrs * groundShift;
+
+                long chunkKey = ((long)Mathf.FloorToInt(spec.Position.x / PropChunkSize) << 32)
+                              ^ (uint)Mathf.FloorToInt(spec.Position.z / PropChunkSize);
+
+                for (int p = 0; p < tpl.Parts.Count; p++)
+                {
+                    var batchKey = (spec.AssetKey, p);
+                    if (!chunked.TryGetValue(batchKey, out var byChunk))
+                        chunked[batchKey] = byChunk = new Dictionary<long, List<(Matrix4x4, Vector3)>>();
+                    if (!byChunk.TryGetValue(chunkKey, out var list))
+                        byChunk[chunkKey] = list = new List<(Matrix4x4, Vector3)>(16);
+
+                    list.Add((propRootM * tpl.Parts[p].LocalMatrix, spec.Position));
+                }
+            }
+
+            foreach (var kv in chunked)
+            {
+                var tpl = templates[kv.Key.key];
+                var part = tpl.Parts[kv.Key.partIdx];
+                if (part.Mesh == null || part.Material == null) continue;
+
+                var batch = new PropInstancedBatch
+                {
+                    Mesh = part.Mesh,
+                    SubMeshIndex = part.SubMeshIndex,
+                    Material = part.Material
+                };
+
+                foreach (var chKv in kv.Value)
+                {
+                    var items = chKv.Value;
+                    var mats = new Matrix4x4[items.Count];
+                    Vector3 mn = Vector3.positiveInfinity;
+                    Vector3 mx = Vector3.negativeInfinity;
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        mats[i] = items[i].m;
+                        mn = Vector3.Min(mn, items[i].pos);
+                        mx = Vector3.Max(mx, items[i].pos);
+                    }
+                    var b = new Bounds();
+                    b.SetMinMax(mn - new Vector3(4.5f, 2f, 4.5f), mx + new Vector3(4.5f, 7f, 4.5f));
+                    batch.Chunks.Add(new PropInstancedChunk { Bounds = b, Matrices = mats });
+                }
+
+                if (batch.Chunks.Count > 0)
+                    _propBatches.Add(batch);
+            }
+        }
+
+        private PropAssetTemplate ExtractAssetTemplate(string resourcePath, string assetKey, float targetBaseHeight)
+        {
+            var prefab = LoadCachedModel(resourcePath);
+            if (prefab == null) return null;
+
+            var mfs = prefab.GetComponentsInChildren<MeshFilter>(true);
+            if (mfs == null || mfs.Length == 0) return null;
+
+            Material pbrMat = GetOrCreatePropPbrMaterial(assetKey, prefab);
+            if (pbrMat == null) return null;
+
+            var tpl = new PropAssetTemplate();
+            float minY = float.PositiveInfinity;
+            float maxY = float.NegativeInfinity;
+
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Mesh mesh = mf.sharedMesh;
+                Matrix4x4 localM = ComputeRelativeMatrix(mf.transform, prefab.transform);
+
+                Bounds lb = mesh.bounds;
+                Vector3 c = lb.center;
+                Vector3 e = lb.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sy = -1; sy <= 1; sy += 2)
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 p = localM.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                            if (p.y < minY) minY = p.y;
+                            if (p.y > maxY) maxY = p.y;
+                        }
+
+                int subCount = Mathf.Max(1, mesh.subMeshCount);
+                for (int s = 0; s < subCount; s++)
+                {
+                    tpl.Parts.Add(new PropMeshPart
+                    {
+                        Mesh = mesh,
+                        SubMeshIndex = s,
+                        LocalMatrix = localM,
+                        Material = pbrMat
+                    });
+                }
+            }
+
+            if (tpl.Parts.Count == 0) return null;
+            float measuredH = (maxY > minY) ? (maxY - minY) : 1.5f;
+            tpl.NormScale = measuredH > 0.05f ? (targetBaseHeight / measuredH) : 1f;
+            tpl.MinLocalY = (!float.IsNaN(minY) && !float.IsInfinity(minY)) ? minY : 0f;
+            return tpl;
+        }
+
+        private static Matrix4x4 ComputeRelativeMatrix(Transform child, Transform root)
+        {
+            Matrix4x4 m = Matrix4x4.identity;
+            Transform cur = child;
+            while (cur != null && cur != root)
+            {
+                m = Matrix4x4.TRS(cur.localPosition, cur.localRotation, cur.localScale) * m;
+                cur = cur.parent;
+            }
+            return m;
+        }
+
+        /// <summary>
+        /// Cria 1 material URP/Lit com GPU Instancing + texturas PBR reais (albedo + normal) por tipo de prop,
+        /// eliminando colunas cinza sem textura e pedras pretas.
+        /// </summary>
+        private Material GetOrCreatePropPbrMaterial(string assetKey, GameObject prefab)
+        {
+            if (_propMaterialCache.TryGetValue(assetKey, out var cached) && cached != null)
+                return cached;
+
+            Shader litShader = Shader.Find("Universal Render Pipeline/Lit")
+                            ?? (_fallbackLitMat != null ? _fallbackLitMat.shader : null)
+                            ?? Shader.Find("Standard");
+            if (litShader == null) return null;
+
+            Texture2D albedo = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_albedo")
+                            ?? Resources.Load<Texture2D>($"Textures/Stage01Props/{assetKey}_albedo");
+            Texture2D normal = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_normal")
+                            ?? Resources.Load<Texture2D>($"Textures/Stage01Props/{assetKey}_normal");
+
+            // Fallback: reaproveita textura já embutida no prefab se existir
+            if (albedo == null && prefab != null)
+            {
+                var r = prefab.GetComponentInChildren<MeshRenderer>(true);
+                var sm = r != null ? r.sharedMaterial : null;
+                if (sm != null)
+                {
+                    if (sm.HasProperty("_BaseMap")) albedo = sm.GetTexture("_BaseMap") as Texture2D;
+                    if (albedo == null && sm.HasProperty("_MainTex")) albedo = sm.GetTexture("_MainTex") as Texture2D;
+                }
+            }
+
+            bool isOrangeCrystal = assetKey.IndexOf("orange_crystal", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isCyanCrystal = assetKey.IndexOf("crystal_cluster", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isTree = assetKey.IndexOf("tree", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            var mat = new Material(litShader)
+            {
+                name = $"Mat_ZoneA_Instanced_{assetKey}",
+                enableInstancing = true
+            };
+
+            Color baseTint = isOrangeCrystal
+                ? new Color(1.00f, 0.72f, 0.36f, 1f)
+                : isCyanCrystal
+                    ? new Color(0.55f, 0.92f, 1.00f, 1f)
+                    : isTree
+                        ? new Color(0.76f, 0.66f, 0.56f, 1f)
+                        : albedo != null
+                            ? new Color(0.88f, 0.80f, 0.72f, 1f)
+                            : new Color(0.42f, 0.35f, 0.30f, 1f);
+
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.9f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseTint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseTint);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", (isOrangeCrystal || isCyanCrystal) ? 0.15f : 0.04f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", (isOrangeCrystal || isCyanCrystal) ? 0.62f : 0.20f);
+
+            if (isOrangeCrystal || isCyanCrystal)
+            {
+                Color em = isOrangeCrystal ? new Color(0.75f, 0.30f, 0.06f) : new Color(0.10f, 0.48f, 0.62f);
+                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", em);
+                mat.EnableKeyword("_EMISSION");
+            }
+
+            _propMaterialCache[assetKey] = mat;
+            _ownedPropMaterials.Add(mat);
+            return mat;
+        }
+
+        private void DrawInstancedProps(Camera cam)
+        {
+            if (_propBatches.Count == 0 || cam == null) return;
+
+            GeometryUtility.CalculateFrustumPlanes(cam, _frustumPlanes);
+            Vector3 cp = cam.transform.position;
+            float maxDist = PerformanceProfile.IsLowSpec ? PropDrawDistanceLowSpec : PropDrawDistanceNormal;
+            float maxDistSq = maxDist * maxDist;
+
+            for (int b = 0; b < _propBatches.Count; b++)
+            {
+                var batch = _propBatches[b];
+                if (batch.Mesh == null || batch.Material == null) continue;
+
+                var rp = new RenderParams(batch.Material)
+                {
+                    camera = cam,
+                    layer = gameObject.layer,
+                    shadowCastingMode = ShadowCastingMode.Off,
+                    receiveShadows = true
+                };
+
+                for (int c = 0; c < batch.Chunks.Count; c++)
+                {
+                    var ch = batch.Chunks[c];
+                    if (ch.Bounds.SqrDistance(cp) > maxDistSq) continue;
+                    if (!GeometryUtility.TestPlanesAABB(_frustumPlanes, ch.Bounds)) continue;
+
+                    rp.worldBounds = ch.Bounds;
+                    int total = ch.Matrices.Length;
+                    for (int start = 0; start < total; start += 1023)
+                        Graphics.RenderMeshInstanced(rp, batch.Mesh, batch.SubMeshIndex, ch.Matrices, Mathf.Min(1023, total - start), start);
+                }
             }
         }
 

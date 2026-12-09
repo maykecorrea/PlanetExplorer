@@ -159,6 +159,32 @@ jobs:
           }
           $hashes | Out-File -FilePath "Portal/out/SHA256SUMS.txt" -Encoding utf8
 
+      - name: Generate portal-version.json (Auto-Update Manifest + SHA-256)
+        shell: pwsh
+        run: |
+          $ver = "1.0.${{ github.run_number }}"
+          $tag = "portal-latest"
+          $repo = "${{ github.repository }}"
+          $setupPath = "Portal/out/PlanetDiscoverPortalSetup.exe"
+          $portablePath = "Portal/out/PlanetDiscoverPortal-win64-portable.zip"
+          $setupHash = (Get-FileHash -Algorithm SHA256 -Path $setupPath).Hash.ToLowerInvariant()
+          $portableHash = (Get-FileHash -Algorithm SHA256 -Path $portablePath).Hash.ToLowerInvariant()
+          $setupSize = (Get-Item $setupPath).Length
+          $portableSize = (Get-Item $portablePath).Length
+          $manifest = [ordered]@{
+            version = $ver
+            releasedAt = (Get-Date).ToUniversalTime().ToString("o")
+            setupFileName = "PlanetDiscoverPortalSetup.exe"
+            setupUrl = "https://github.com/$repo/releases/download/$tag/PlanetDiscoverPortalSetup.exe"
+            setupSha256 = $setupHash
+            setupSize = $setupSize
+            portableFileName = "PlanetDiscoverPortal-win64-portable.zip"
+            portableUrl = "https://github.com/$repo/releases/download/$tag/PlanetDiscoverPortal-win64-portable.zip"
+            portableSha256 = $portableHash
+            portableSize = $portableSize
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path "Portal/out/portal-version.json" -Encoding UTF8
+
       - name: Upload Portal Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -177,14 +203,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag `
               --title "Portal Planet Discover v$ver" `
-              --notes "Instalador oficial multi-jogos do Portal Planet Discover com atualização diferencial SHA-256."
+              --notes "Instalador oficial multi-jogos do Portal Planet Discover com atualização diferencial SHA-256 e auto-update."
           } else {
             gh release edit $tag `
               --title "Portal Planet Discover v$ver" `
-              --notes "Instalador oficial multi-jogos do Portal Planet Discover v$ver (atualização delta automática via GitHub Releases)."
+              --notes "Instalador oficial multi-jogos do Portal Planet Discover v$ver (auto-update do Portal + delta SHA-256 dos jogos)."
           }
           gh release upload $tag `
             "Portal/out/PlanetDiscoverPortalSetup.exe" `
             "Portal/out/PlanetDiscoverPortal-win64-portable.zip" `
             "Portal/out/SHA256SUMS.txt" `
+            "Portal/out/portal-version.json" `
             --clobber

@@ -1226,20 +1226,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void PaintSubtleEquipmentSpaceBackdrop(Painter2D p, Rect r)
         {
-            if (r.width < 16f || r.height < 16f) return;
-            // Leve profundidade espacial escura atrás das 11 barras (sem poluir a leitura)
-            Vector2 c1 = new Vector2(r.width * 0.52f, r.height * 0.38f);
-            Vector2 c2 = new Vector2(r.width * 0.72f, r.height * 0.62f);
-            float rad = Mathf.Max(r.width, r.height) * 0.42f;
-            for (int i = 4; i >= 0; i--)
-            {
-                float t = (i + 1f) / 5f;
-                p.fillColor = new Color(0.16f, 0.66f, 0.95f, (1f - t) * 0.032f + 0.005f);
-                p.BeginPath(); p.Arc(c1, rad * t, 0f, 360f); p.ClosePath(); p.Fill();
-
-                p.fillColor = new Color(0.55f, 0.34f, 0.92f, (1f - t) * 0.022f + 0.004f);
-                p.BeginPath(); p.Arc(c2, rad * 0.78f * t, 0f, 360f); p.ClosePath(); p.Fill();
-            }
+            // Mantém o fundo limpo (sem círculos concêntricos atrás das 11 barras de equipamento).
         }
 
         private static void PaintWideEquipRowBackdrop(

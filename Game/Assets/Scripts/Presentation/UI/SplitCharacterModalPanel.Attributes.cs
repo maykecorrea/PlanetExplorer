@@ -2290,15 +2290,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void PaintNebulaCloud(Painter2D p2, Vector2 center, float radius, Color col, float maxAlpha)
         {
-            const int rings = 7;
-            for (int i = rings; i >= 1; i--)
-            {
-                float t = (float)i / rings;
-                p2.fillColor = CosmicTheme.WithAlpha(col, maxAlpha * 0.22f);
-                p2.BeginPath();
-                p2.Arc(center, radius * Mathf.Sqrt(t), 0f, 360f);
-                p2.Fill();
-            }
+            // Mantém o fundo dos cartões de atributos limpo (sem círculos concêntricos).
         }
 
         private static void PaintGlowHeart(Painter2D p2, Vector2 c, float r, Color col)

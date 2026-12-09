@@ -1,5 +1,5 @@
 {
-  "portalName": "Portal Planet Discover",
+  "portalName": "Portal Éter Partido — Planets Discover",
   "portalVersion": "1.0.0",
   "portalRepo": "maykecorrea/PlanetExplorer",
   "portalReleaseTag": "portal-latest",
@@ -7,13 +7,13 @@
   "games": [
     {
       "id": "planet-discover",
-      "title": "Planet Discover",
+      "title": "Planets Discover",
       "subtitle": "Crônicas do Éter Partido",
       "status": "available",
       "tagline": "RPG Cósmico 3D — Explore Khar-Dûn, Vael-Mora, a Nave-Mãe e 26 planetas pelo cosmos.",
       "genre": "RPG de Ação · Sci-Fi · Aventura",
-      "accentColor": "#28E0FF",
-      "secondaryColor": "#FFB830",
+      "accentColor": "#1CE1B5",
+      "secondaryColor": "#D4AF37",
       "badge": "DESTAQUE",
       "manifestUrl": "https://github.com/maykecorrea/PlanetExplorer/releases/download/game-win64-latest/manifest.json",
       "executableRelativePath": "PlanetDiscover.exe",
