@@ -73,6 +73,38 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<string, MonsterAnimationController> _arenaMonsterAnimators = new Dictionary<string, MonsterAnimationController>();
         private readonly Dictionary<string, Vector3> _combatUnitPositions = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, Vector3> _arenaPrevPositions = new Dictionary<string, Vector3>();
+
+        private void OnEnable()
+        {
+            LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
+        }
+
+        private void OnDisable()
+        {
+            LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
+        }
+
+        private bool ResolveLevelUpTarget(CombatUnitState unit, out Transform target, out float footOffsetY)
+        {
+            target = null;
+            footOffsetY = 0f;
+            if (unit == null) return false;
+            if (!string.IsNullOrEmpty(unit.UnitId)
+                && _combatUnitAnimators.TryGetValue(unit.UnitId, out var anim)
+                && anim != null)
+            {
+                target = anim.transform;
+                return true;
+            }
+            if (_liveHeroObject != null
+                && (string.IsNullOrEmpty(_liveHeroUnitId)
+                    || string.Equals(_liveHeroUnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase)))
+            {
+                target = _liveHeroObject.transform;
+                return true;
+            }
+            return false;
+        }
         private readonly Dictionary<string, GameObject> _arenaCombatantObjects = new Dictionary<string, GameObject>();
         private bool _isWhiteboxSandboxMode;
         private Material _whiteboxFloorMat;

@@ -530,7 +530,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hero_princess_anu", DisplayName = "Princesa de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Female_Base", HasZeroGDreads = true,
-                IdleClip = "Idle_Authored_hero_princess_anu", IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                IdleClip = CharacterIdlePersonalityCatalog.UnarmedLook1, IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
                 // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
                 // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
@@ -540,7 +540,7 @@ namespace PlanetDiscover.Presentation
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",
                 DodgeClip = "Capoeira_Pack_esquiva 2", BlockClip = "Sword_and_Shield_Pack_sword and shield block (2)",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield casting",
-                VictoryClip = "COMEMORACAO", AfkClip = "Idle_Authored_hero_princess_anu",
+                VictoryClip = "COMEMORACAO", AfkClip = CharacterIdlePersonalityCatalog.UnarmedLook1,
                 Attack1Speed = 1.18f, Attack2Speed = 1.24f, Attack3Speed = 1.14f, SpineLeanDegrees = -3f, StrikeLungeMeters = 0.32f,
                 PhilosophySignature = "Graça Estelar — cortes ascendentes ágeis combinados com giros harmônicos."
             });
@@ -729,12 +729,12 @@ namespace PlanetDiscover.Presentation
                 "batendoemobjeto", "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", "PEGARITENSNASFABRICAS",
                 1.12f, 1.06f, 1.18f, 5f, 0.28f, "Arcano 0 (O Louco) — improvisação corajosa de sobrevivente do ponto zero.");
 
-            AddClassProfile("bio_alquimista", "Models/Characters/Classes/Class_01_BioAlquimista",
+            AddClassProfile("bio_alquimista", "Models/Characters/Classes/Class_02_Luminar",
                 "parado", "ANDARDOHEROI1", "Running",
                 "PEGARITENSNASFABRICAS", "Capoeira_Pack_pontera", "Magic Heal", "QUANDORECEBEACURA",
                 1.16f, 1.12f, 1.02f, 1f, -0.10f, "Arcano I (O Mago) — precisão alquímica de cápsulas e transmutação viva.");
 
-            AddClassProfile("luminar", "Models/Characters/Classes/Class_02_Luminar",
+            AddClassProfile("luminar", "Models/Characters/Classes/Class_05_Emissario",
                 "parado", "ANDARDOHEROI1", "Running",
                 "blessing", "Magic Heal", "REVIVE", "blessing",
                 0.90f, 0.95f, 0.88f, -6f, 0.05f, "Arcano II (A Sacerdotisa) — cadência solene e luminosa das nebulosas.");
@@ -749,7 +749,7 @@ namespace PlanetDiscover.Presentation
                 "Sword_and_Shield_Pack_sword and shield kick", "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (3)", "Sword_and_Shield_Pack_sword and shield power up",
                 0.96f, 0.94f, 1.02f, 2f, 0.30f, "Arcano IV (O Imperador) — autoridade blindada que quebra a guarda antes de avançar.");
 
-            AddClassProfile("emissario", "Models/Characters/Classes/Class_05_Emissario",
+            AddClassProfile("emissario", "Models/Characters/Classes/Class_01_BioAlquimista",
                 "IdleSOLDADOPARADO", "Longbow_Locomotion_Pack_standing walk forward", "Longbow_Locomotion_Pack_standing run forward",
                 "negociando", "Grab And Put Back Rifle", "Pro_Melee_Axe_Pack_standing taunt battlecry", "MAGIADEDEBUFF",
                 1.06f, 1.14f, 1.00f, -3f, -0.14f, "Arcano V (O Hierofante) — retórica rúnica que dobra vontades antes do tiro acústico.");

@@ -140,6 +140,68 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Hill_WalkSurface_ZeroSeam_AndNeverExceedsSampleGroundStepUpAcrossAllCells()
+        {
+            var g = Grid();
+            float T = KharDunCenarioAGridData.TileSizeMeters;
+            var allCells = new HashSet<(int x, int y)>();
+            var cellsWithElev = new List<(int x, int y, int elev)>();
+            foreach (var c in KharDunCenarioAGridData.MeditationStairCells) { allCells.Add((c.x, c.y)); cellsWithElev.Add(c); }
+            foreach (var c in KharDunCenarioAGridData.MeditationStairShoulderCells) { allCells.Add((c.x, c.y)); cellsWithElev.Add(c); }
+            foreach (var p in KharDunCenarioAGridData.MeditationPlateauCells)
+            {
+                allCells.Add((p.x, p.y));
+                cellsWithElev.Add((p.x, p.y, KharDunCenarioAGridData.MeditationPlateauElevation));
+            }
+
+            // 1) Em todo ponto de toda célula andável (escada, acostamento e platô), o piso nunca excede gridY + 0,58 m
+            //    (limite de SampleGroundY = +0,60 m), impedindo rejeição do raycast e afundamento do herói no chão.
+            foreach (var c in cellsWithElev)
+            {
+                float gridY = g.GetWorldYAt(c.x, c.y);
+                float x0 = ValeriusMeditationHill.CellMinX(c.x);
+                float z0 = ValeriusMeditationHill.CellMinZ(c.y);
+                for (int ix = 0; ix <= 4; ix++)
+                for (int iz = 0; iz <= 4; iz++)
+                {
+                    float fx = Mathf.Clamp(ix / 4f, 0.001f, 0.999f);
+                    float fz = Mathf.Clamp(iz / 4f, 0.001f, 0.999f);
+                    float y = ValeriusMeditationHill.WalkSurfaceY(x0 + fx * T, z0 + fz * T);
+                    Assert.IsFalse(float.IsNaN(y), $"piso NaN em ({c.x},{c.y}) ({fx:F2},{fz:F2})");
+                    Assert.LessOrEqual(y - gridY, 0.58f, $"salto acima de +0,58 m em ({c.x},{c.y}) ({fx:F2},{fz:F2}): y={y:F2} gridY={gridY:F2}");
+                    Assert.GreaterOrEqual(y - gridY, -1.50f, $"buraco abaixo de -1,50 m em ({c.x},{c.y}) ({fx:F2},{fz:F2}): y={y:F2} gridY={gridY:F2}");
+                }
+            }
+
+            // 2) Continuidade C0 exata entre toda dupla de células vizinhas compartilhando borda (sem degrau/fenda).
+            foreach (var (gx, gy) in allCells)
+            {
+                float x0 = ValeriusMeditationHill.CellMinX(gx);
+                float z0 = ValeriusMeditationHill.CellMinZ(gy);
+                if (allCells.Contains((gx + 1, gy)))
+                {
+                    for (int k = 1; k < 10; k++)
+                    {
+                        float z = z0 + (k / 10f) * T;
+                        float a = ValeriusMeditationHill.WalkSurfaceY(x0 + T - 0.001f, z);
+                        float b = ValeriusMeditationHill.WalkSurfaceY(x0 + T + 0.001f, z);
+                        Assert.AreEqual(a, b, 0.01f, $"degrau na borda leste de ({gx},{gy}) z={z:F2}");
+                    }
+                }
+                if (allCells.Contains((gx, gy + 1)))
+                {
+                    for (int k = 1; k < 10; k++)
+                    {
+                        float x = x0 + (k / 10f) * T;
+                        float a = ValeriusMeditationHill.WalkSurfaceY(x, z0 + 0.001f);
+                        float b = ValeriusMeditationHill.WalkSurfaceY(x, z0 - 0.001f);
+                        Assert.AreEqual(a, b, 0.01f, $"degrau na borda sul de ({gx},{gy}) x={x:F2}");
+                    }
+                }
+            }
+        }
+
+        [Test]
         public void Rules_VideoPathAndId_AreTheDocumentedOnes()
         {
             Assert.AreEqual("Cutscenes/valerius_korr_intro.mp4", MeditatingMentorCutsceneRules.ValeriusIntroVideoRelativePath);

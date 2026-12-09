@@ -164,5 +164,49 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally { Object.DestroyImmediate(go); }
         }
+
+        [Test]
+        public void PrincessIdle_UsesLivelyLoopingClip_WithoutTwistedLegacyAuthoredHandIK()
+        {
+            var p = CharacterIdlePersonalityCatalog.Get("hero_princess_anu");
+            Assert.IsNotNull(p);
+            Assert.IsFalse(p.AuthoredPose, "princesa V2 não usa mais Idle_Authored A-pose congelado");
+            Assert.IsFalse(p.AuthoredHandIK, "sem IK legado puxando o braço para trás das costas");
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.UnarmedLook1, p.ClipName);
+            Assert.AreEqual(IdleWeaponCarry.BladeLowReady, p.BladeCarry);
+            Assert.AreEqual(0f, p.MaxArmOutDegrees, "braços não devem ser esmagados contra a saia");
+
+            var prof = CharacterActionProfileCatalog.GetProfile("hero_princess_anu");
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.UnarmedLook1, prof.IdleClip);
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.UnarmedLook1, prof.AfkClip);
+
+            var go = SpawnWithLoadout("hero_princess_anu", out var anim, out var driver);
+            try
+            {
+                var a = anim.UnityAnimator;
+                var root = go.transform;
+                var head = a.GetBoneTransform(HumanBodyBones.Head);
+                var rHand = a.GetBoneTransform(HumanBodyBones.RightHand);
+                var weapon = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon.transform;
+
+                Quaternion headStart = head.localRotation;
+                float maxHeadDeltaDeg = 0f;
+                for (int i = 0; i < 90; i++) // 3 segundos de idle vivo
+                {
+                    anim.EvaluateGraphStepForBatch(1f / 30f);
+                    driver.ApplyNow(1f / 30f);
+                    maxHeadDeltaDeg = Mathf.Max(maxHeadDeltaDeg, Quaternion.Angle(headStart, head.localRotation));
+                }
+                Assert.Greater(maxHeadDeltaDeg, 5f, "idle da princesa precisa ter movimento vivo contínuo");
+
+                Vector3 rHandLocal = root.InverseTransformPoint(rHand.position);
+                Assert.Greater(rHandLocal.x, 0.14f, "mão direita fica ao lado direito do corpo, nunca escondida atrás das costas");
+                Assert.Greater(rHandLocal.z, -0.15f, "mão direita não torcida para trás das costas");
+
+                Vector3 bladeDirLocal = root.InverseTransformDirection(weapon.up).normalized;
+                Assert.Greater(bladeDirLocal.z, 0.35f, "lâmina da espada aponta à frente (não crava para baixo através da saia/coxa)");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
     }
 }

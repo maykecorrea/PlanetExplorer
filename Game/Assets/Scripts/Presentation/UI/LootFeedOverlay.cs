@@ -151,6 +151,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             var ov = Ensure();
             bool wasEmpty = ov._model.Count == 0;
+            int beforeGen = ov._model.BatchGeneration;
             ov._model.Push(entries);
             if (ov._collapsed && entries != null)
             {
@@ -158,7 +159,13 @@ namespace PlanetDiscover.Presentation.UI
                 ov._tabPulse = 1f;
                 ov.RefreshTab();
             }
-            ov.ReconcileRows(snap: wasEmpty);
+            else if (ov._model.QueuedCount > 0)
+            {
+                ov._tabPulse = Mathf.Max(ov._tabPulse, 0.7f);
+                ov.RefreshTab();
+            }
+            if (wasEmpty || ov._model.BatchGeneration != beforeGen)
+                ov.ReconcileRows(snap: wasEmpty);
         }
 
         public static void PresentKill(IList<RolledDropResult> drops, int xp, int gold, int crystalDust = 0)
@@ -198,10 +205,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_built) return;
             if (_yielding) return; // inventário aberto: o feed pausa (as linhas aparecem ao fechar)
-            int before = _model.Count;
+            int beforeCount = _model.Count;
+            int beforeGen = _model.BatchGeneration;
+            int beforeQueued = _model.QueuedCount;
             _model.Tick(Time.unscaledDeltaTime);
-            if (_model.Count != before)
-                ReconcileRows(snap: false);
+            if (_model.Count != beforeCount || _model.BatchGeneration != beforeGen)
+                ReconcileRows(snap: _model.BatchGeneration != beforeGen);
+            else if (_model.QueuedCount != beforeQueued)
+                RefreshTab();
             ApplyPositions(Time.unscaledDeltaTime, snap: false);
             if (_tabPulse > 0f && _tab != null)
             {
@@ -338,10 +349,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_tab == null) return;
             // Recolhido: « puxa o feed de volta. Aberto: » empurra para a borda.
             _tabGlyph.text = _collapsed ? "«" : "»";
-            bool showBadge = _collapsed && _unseen > 0;
-            _badge.text = showBadge ? "+" + Mathf.Min(_unseen, 99) : "";
+            int badgeCount = _collapsed ? _unseen : _model.QueuedCount;
+            bool showBadge = badgeCount > 0;
+            _badge.text = showBadge ? "+" + Mathf.Min(badgeCount, 99) : "";
             _badge.style.display = showBadge ? DisplayStyle.Flex : DisplayStyle.None;
-            _tab.style.opacity = (!_collapsed && _model.Count == 0) ? 0.72f : 1f;
+            _tab.style.opacity = (!_collapsed && _model.Count == 0 && _model.QueuedCount == 0) ? 0.72f : 1f;
         }
 
         private static void SetBorder(VisualElement e, float w, Color c, float radius)
@@ -572,16 +584,35 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (view.SweepT >= 0f)
                 {
-                    view.SweepT += snap ? 0f : dt;
-                    float k = view.SweepT / SweepDuration;
-                    view.Graphic.Sweep01 = k >= 1f ? -1f : k;
-                    if (k >= 1f) view.SweepT = -1f;
-                    view.Graphic.MarkDirtyRepaint();
+                    if (entry.EnterDelay > 0f)
+                    {
+                        view.Graphic.Sweep01 = -1f;
+                    }
+                    else
+                    {
+                        view.SweepT += snap ? 0f : dt;
+                        float k = view.SweepT / SweepDuration;
+                        view.Graphic.Sweep01 = k >= 1f ? -1f : k;
+                        if (k >= 1f) view.SweepT = -1f;
+                        view.Graphic.MarkDirtyRepaint();
+                    }
                 }
                 view.DisplayY = snap ? target : Mathf.Lerp(view.DisplayY, target, t);
 
-                float alpha = entry.IsFading ? Mathf.Clamp01(1f - entry.Fade01) : 1f;
-                float slide = entry.IsFading ? LootFeedLayout.SlidePixels * entry.Fade01 : 0f;
+                float alpha;
+                float slide;
+                if (entry.IsFading)
+                {
+                    alpha = Mathf.Clamp01(1f - entry.Fade01);
+                    slide = LootFeedLayout.SlidePixels * entry.Fade01;
+                }
+                else
+                {
+                    float in01 = Mathf.Clamp01(entry.FadeIn01);
+                    float easeIn = 1f - (1f - in01) * (1f - in01);
+                    alpha = easeIn;
+                    slide = LootFeedLayout.SlidePixels * 0.85f * (1f - easeIn);
+                }
 
                 float scale = 1f;
                 if (view.PulseT > 0f)
@@ -608,14 +639,19 @@ namespace PlanetDiscover.Presentation.UI
             view.Bound = entry;
             view.InUse = true;
             view.PulseT = 0f;
+            float initAlpha = Mathf.Clamp01(entry.EffectiveAlpha);
+            float initEase = entry.IsFading ? initAlpha : 1f - (1f - initAlpha) * (1f - initAlpha);
+            float initSlide = entry.IsFading
+                ? LootFeedLayout.SlidePixels * entry.Fade01
+                : LootFeedLayout.SlidePixels * 0.85f * (1f - initEase);
             view.Root.style.display = DisplayStyle.Flex;
-            view.Root.style.opacity = 1f;
-            view.Root.style.translate = new Translate(0f, 0f);
+            view.Root.style.opacity = initEase;
+            view.Root.style.translate = new Translate(initSlide, 0f);
             view.Root.style.scale = new Scale(Vector3.one);
 
             Color accent = AccentOf(entry);
             view.Graphic.Accent = accent;
-            view.Graphic.Sweep01 = 0f;
+            view.Graphic.Sweep01 = entry.EnterDelay > 0f ? -1f : 0f;
             view.SweepT = 0f;
             view.Graphic.MarkDirtyRepaint();
             EquipmentRarityTier slotTier = entry.Kind == LootFeedEntryKind.Item

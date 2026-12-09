@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
@@ -144,12 +145,6 @@ namespace PlanetDiscover.Presentation
         private float _deckBaseFov;
         private float _cameraZoomOffsetDeg;
         private bool _hasDeckCameraAnchor;
-        private float _shipOrbitBaseDist;
-        private float _shipOrbitYawDeg;
-        private float _shipOrbitTargetYawDeg;
-        private float _shipOrbitPitchDeg;
-        private float _shipOrbitTargetPitchDeg;
-        private bool _shipOrbitUserMoved;
 
         // UI & Modais reais
         private UIThemeAndPanelManager _uiTheme;
@@ -201,12 +196,46 @@ namespace PlanetDiscover.Presentation
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
             HudShortcutsMenu.IsAnyBlockingInput;
 
+        private void OnEnable()
+        {
+            SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
+            LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
+        }
+
         private void OnDisable()
         {
+            SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
+            LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             // Cursor: a Nave sempre quer o cursor do jogo visível; ao sair devolve o controle para a próxima cena.
             GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, false);
             if (Application.isPlaying) GameCursorTheme.SetSoftwareCursorDesired(false);
+        }
+
+        private bool ResolveLevelUpTarget(CombatUnitState unit, out Transform target, out float footOffsetY)
+        {
+            target = null;
+            footOffsetY = 0f;
+            if (unit == null || _heroActor == null || _session == null || _session.PlayerSquad == null || _session.PlayerSquad.Count == 0)
+                return false;
+            if (ReferenceEquals(_session.PlayerSquad[0], unit)
+                || string.Equals(_session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
+            {
+                target = _heroActor;
+                footOffsetY = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+                return true;
+            }
+            return false;
+        }
+
+        private void OnModalUnitEquipmentChanged(CombatUnitState unit)
+        {
+            if (unit == null || _session == null || _session.PlayerSquad == null || _session.PlayerSquad.Count == 0)
+                return;
+            if (!ReferenceEquals(_session.PlayerSquad[0], unit)
+                && !string.Equals(_session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                return;
+            RefreshLiveHeroEquipment(_session);
         }
 
         private const string ShipCursorOwner = "mothership-modal";
@@ -291,6 +320,7 @@ namespace PlanetDiscover.Presentation
             if (createHud)
                 EnsureEventSystem();
             EnsureRoomsAndPropsBootstrapped();
+            EnsureShipCheckpointVisualReady();
             if (createHud)
             {
                 EnsureUiHostAndModals();
@@ -493,21 +523,14 @@ namespace PlanetDiscover.Presentation
             }
 
             _cameraZoomOffsetDeg = 0f;
-            _shipOrbitUserMoved = false;
+            _shipFreeOrbitActive = false;
             if (ShipCamera != null && camPos != null && camTgt != null)
             {
                 _deckBaseCamPos = camPos.position;
                 _deckBaseCamTarget = camTgt.position;
                 _deckBaseFov = fov;
                 _hasDeckCameraAnchor = true;
-
-                Vector3 baseDelta = _deckBaseCamPos - _deckBaseCamTarget;
-                _shipOrbitBaseDist = Mathf.Max(2.5f, baseDelta.magnitude);
-                float baseHoriz = Mathf.Sqrt(baseDelta.x * baseDelta.x + baseDelta.z * baseDelta.z);
-                _shipOrbitPitchDeg = _shipOrbitTargetPitchDeg = Mathf.Clamp(
-                    Mathf.Atan2(baseDelta.y, Mathf.Max(0.001f, baseHoriz)) * Mathf.Rad2Deg, 6f, 74f);
-                _shipOrbitYawDeg = _shipOrbitTargetYawDeg =
-                    Mathf.Atan2(-baseDelta.x, -baseDelta.z) * Mathf.Rad2Deg;
+                SeedShipOrbitFromDeckAnchor();
 
                 ShipCamera.fieldOfView = fov;
                 ShipCamera.transform.position = _deckBaseCamPos;
@@ -1095,41 +1118,90 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private bool _shipFreeOrbitActive;
+        private float _shipOrbitYaw;
+        private float _shipOrbitTargetYaw;
+        private float _shipOrbitPitch = 24f;
+        private float _shipOrbitTargetPitch = 24f;
+        private float _shipOrbitDistance = 8.5f;
+        private const float MinShipCamDistance = 1.8f;
+        private const float MaxShipCamDistance = 24f;
+
+        private void SeedShipOrbitFromDeckAnchor()
+        {
+            Vector3 look = _heroActor != null ? _heroActor.position + Vector3.up * 1.35f : _deckBaseCamTarget;
+            Vector3 fromLook = _deckBaseCamPos - look;
+            float dist = Mathf.Clamp(fromLook.magnitude, MinShipCamDistance, MaxShipCamDistance);
+            Vector3 flat = new Vector3(fromLook.x, 0f, fromLook.z);
+            float yaw = flat.sqrMagnitude > 0.001f ? Mathf.Atan2(-flat.x, -flat.z) * Mathf.Rad2Deg : 0f;
+            float pitch = Mathf.Atan2(fromLook.y, Mathf.Max(0.01f, flat.magnitude)) * Mathf.Rad2Deg;
+            _shipOrbitYaw = _shipOrbitTargetYaw = yaw;
+            _shipOrbitPitch = _shipOrbitTargetPitch = CameraOrbitRules.ClampPitch(pitch);
+            _shipOrbitDistance = dist;
+        }
+
         private void UpdateSmartShipCamera(float dt, bool instant)
         {
             if (ShipCamera == null || !_hasDeckCameraAnchor || _heroActor == null) return;
 
-            // Zoom suave pela roda do mouse ou analógico direito (±6° em torno do FOV calibrado do cômodo)
-            if (!instant && !IsAnyModalOpen && !UIInputBlocker.IsWorldPointerBlocked)
+            if (instant)
             {
-                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
-                if (Mathf.Abs(zoomDelta) > 0.0001f)
-                    _cameraZoomOffsetDeg = Mathf.Clamp(_cameraZoomOffsetDeg - zoomDelta * 5.5f, -6f, 6f);
+                _shipFreeOrbitActive = false;
+                SeedShipOrbitFromDeckAnchor();
             }
 
-            // Órbita global padrão com botão direito (ou Ctrl + mouse) e Q/E: yaw 360° livre + pitch livre
-            if (!instant && !IsAnyModalOpen)
+            if (!instant && !IsAnyBlockingModalOpen)
             {
                 Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
-                if (orbit.sqrMagnitude > 0f)
+                bool rotLeft = GameInputBindings.IsHeld(GameInputAction.CameraLeft);
+                bool rotRight = GameInputBindings.IsHeld(GameInputAction.CameraRight);
+                Vector2 rStick = DesktopInputRouter.GetRightStickVector();
+                float zoomDelta = UIInputBlocker.IsWorldPointerBlocked ? 0f : DesktopInputRouter.GetCameraZoomDelta(dt);
+
+                bool anyInput = orbit.sqrMagnitude > 0f || rotLeft || rotRight || Mathf.Abs(rStick.x) > 0.05f || Mathf.Abs(zoomDelta) > 0.001f;
+                if (anyInput)
                 {
-                    _shipOrbitUserMoved = true;
-                    _shipOrbitTargetYawDeg = CameraOrbitRules.ApplyYaw(_shipOrbitTargetYawDeg, orbit.x);
-                    _shipOrbitTargetPitchDeg = CameraOrbitRules.ApplyPitch(_shipOrbitTargetPitchDeg, orbit.y, 6f, 74f);
-                }
-                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft))
-                {
-                    _shipOrbitUserMoved = true;
-                    _shipOrbitTargetYawDeg -= 90f * dt;
-                }
-                if (GameInputBindings.IsHeld(GameInputAction.CameraRight))
-                {
-                    _shipOrbitUserMoved = true;
-                    _shipOrbitTargetYawDeg += 90f * dt;
+                    if (!_shipFreeOrbitActive)
+                    {
+                        SeedShipOrbitFromDeckAnchor();
+                        _shipFreeOrbitActive = true;
+                    }
+                    if (orbit.sqrMagnitude > 0f)
+                    {
+                        _shipOrbitTargetYaw = CameraOrbitRules.ApplyYaw(_shipOrbitTargetYaw, orbit.x);
+                        _shipOrbitTargetPitch = CameraOrbitRules.ApplyPitch(_shipOrbitTargetPitch, orbit.y);
+                    }
+                    if (rotLeft) _shipOrbitTargetYaw -= 115f * dt;
+                    if (rotRight) _shipOrbitTargetYaw += 115f * dt;
+                    if (Mathf.Abs(rStick.x) > 0.05f) _shipOrbitTargetYaw += rStick.x * 125f * dt;
+                    if (Mathf.Abs(zoomDelta) > 0.001f)
+                        _shipOrbitDistance = CameraOrbitRules.ApplyZoom(_shipOrbitDistance, zoomDelta, MinShipCamDistance, MaxShipCamDistance);
                 }
             }
+            else if (!instant)
+            {
+                CameraOrbitInput.Poll();
+            }
 
-            // Acompanhamento sutil e cinematográfico mantendo o enquadramento calibrado e WASD 100% intuitivo
+            if (_shipFreeOrbitActive)
+            {
+                float blend = CameraOrbitRules.DampingFactor(dt);
+                _shipOrbitYaw = Mathf.LerpAngle(_shipOrbitYaw, _shipOrbitTargetYaw, blend);
+                _shipOrbitPitch = Mathf.Lerp(_shipOrbitPitch, _shipOrbitTargetPitch, blend);
+
+                Vector3 lookTarget = _heroActor.position + Vector3.up * 1.35f;
+                Quaternion rot = Quaternion.Euler(_shipOrbitPitch, _shipOrbitYaw, 0f);
+                Vector3 desiredPos = lookTarget - (rot * Vector3.forward) * _shipOrbitDistance;
+                float minY = _currentFloorY + 0.35f;
+                if (desiredPos.y < minY) desiredPos.y = minY;
+
+                ShipCamera.transform.position = Vector3.Lerp(ShipCamera.transform.position, desiredPos, Mathf.Clamp01(dt * 12f));
+                ShipCamera.transform.LookAt(lookTarget, Vector3.up);
+                ShipCamera.fieldOfView = Mathf.Lerp(ShipCamera.fieldOfView, _deckBaseFov, Mathf.Clamp01(dt * 8f));
+                return;
+            }
+
+            // Enquadramento inicial calibrado do cômodo até o jogador girar ou dar zoom livre
             Vector3 heroOffset = _heroActor.position - _deckBaseCamTarget;
             heroOffset.y = 0f;
 
@@ -1138,31 +1210,12 @@ namespace PlanetDiscover.Presentation
                 0f,
                 Mathf.Clamp(heroOffset.z * 0.20f, -1.25f, 1.25f));
 
-            Vector3 desiredLookTarget;
-            Vector3 desiredCamPos;
-            if (!_shipOrbitUserMoved)
-            {
-                Vector3 camFollow = new Vector3(
-                    Mathf.Clamp(heroOffset.x * 0.14f, -0.85f, 0.85f),
-                    0f,
-                    Mathf.Clamp(heroOffset.z * 0.10f, -0.65f, 0.65f));
-                desiredCamPos = _deckBaseCamPos + camFollow;
-                desiredLookTarget = _deckBaseCamTarget + targetFollow;
-            }
-            else
-            {
-                float blend = instant ? 1f : CameraOrbitRules.DampingFactor(dt);
-                _shipOrbitYawDeg = Mathf.LerpAngle(_shipOrbitYawDeg, _shipOrbitTargetYawDeg, blend);
-                _shipOrbitPitchDeg = Mathf.Lerp(_shipOrbitPitchDeg, _shipOrbitTargetPitchDeg, blend);
-
-                desiredLookTarget = _deckBaseCamTarget + targetFollow;
-                desiredLookTarget.y = Mathf.Max(desiredLookTarget.y, _currentFloorY + 1.15f);
-                Quaternion orbitRot = Quaternion.Euler(_shipOrbitPitchDeg, _shipOrbitYawDeg, 0f);
-                float dist = Mathf.Max(2.5f, _shipOrbitBaseDist);
-                desiredCamPos = desiredLookTarget - (orbitRot * Vector3.forward) * dist;
-                if (desiredCamPos.y < _currentFloorY + 0.75f)
-                    desiredCamPos.y = _currentFloorY + 0.75f;
-            }
+            Vector3 camFollow = new Vector3(
+                Mathf.Clamp(heroOffset.x * 0.14f, -0.85f, 0.85f),
+                0f,
+                Mathf.Clamp(heroOffset.z * 0.10f, -0.65f, 0.65f));
+            Vector3 desiredCamPos = _deckBaseCamPos + camFollow;
+            Vector3 desiredLookTarget = _deckBaseCamTarget + targetFollow;
 
             float desiredFov = Mathf.Clamp(_deckBaseFov + _cameraZoomOffsetDeg, 24f, 52f);
 
@@ -1174,7 +1227,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                float t = _shipOrbitUserMoved ? CameraOrbitRules.DampingFactor(dt) : Mathf.Clamp01(dt * 5.5f);
+                float t = Mathf.Clamp01(dt * 5.5f);
                 ShipCamera.transform.position = Vector3.Lerp(ShipCamera.transform.position, desiredCamPos, t);
                 Quaternion desiredRot = Quaternion.LookRotation((desiredLookTarget - ShipCamera.transform.position).normalized, Vector3.up);
                 ShipCamera.transform.rotation = Quaternion.Slerp(ShipCamera.transform.rotation, desiredRot, t);
@@ -1408,7 +1461,7 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level2_EngineRoom,
                             WorldPos = pos,
-                            PromptWorldPos = pos,
+                            PromptWorldPos = pos + Vector3.up * 0.30f,
                             ClickPickRadius = 1.45f,
                             Label = "Checkpoint da Nave (Salvar nos 4 Slots)",
                             OnInteract = OpenShipCheckpointModal
@@ -2156,6 +2209,100 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Garante que o Checkpoint 3D do Deck 2 (`Socket_L2_ShipCheckpoint` + `Socket_L2_ShipCheckpoint_Model3D`)
+        /// exista, esteja ativo, posicionado na coordenada visível calibrada (Z=9.20 acima da barra HUD),
+        /// em pé com 1,85m e com colisor clicável — mesmo se a cena salva estiver desatualizada ou sem visual.
+        /// </summary>
+        private void EnsureShipCheckpointVisualReady()
+        {
+            MotherShipSocketDefinition cpDef = null;
+            foreach (var s in MotherShipInteriorGridData.GetAllSockets())
+            {
+                if (s != null && string.Equals(s.SocketId, "Socket_L2_ShipCheckpoint", StringComparison.Ordinal))
+                {
+                    cpDef = s;
+                    break;
+                }
+            }
+            if (cpDef == null) return;
+
+            Vector3 targetPos = ResolveSocketWorldPos(cpDef);
+
+            GameObject socketGo = FindObjectByNameIncludingInactive("Socket_L2_ShipCheckpoint");
+            if (socketGo == null)
+            {
+                var socketsParent = FindObjectByNameIncludingInactive("MotherShip_OfficialSockets")
+                    ?? FindObjectByNameIncludingInactive("Deck2_EngineRoom_And_DwarfBay");
+                socketGo = new GameObject("Socket_L2_ShipCheckpoint");
+                if (socketsParent != null)
+                    socketGo.transform.SetParent(socketsParent.transform, false);
+            }
+            if (!socketGo.activeSelf) socketGo.SetActive(true);
+            socketGo.transform.position = targetPos;
+            socketGo.transform.rotation = Quaternion.Euler(0f, cpDef.YawDegrees, 0f);
+
+            GameObject modelGo = FindObjectByNameIncludingInactive(ShipAlive.MotherShipAliveFx.CheckpointModelName);
+            bool hasRenderableMesh = false;
+            if (modelGo != null)
+            {
+                foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) { hasRenderableMesh = true; break; }
+                    if (mf != null && mf.sharedMesh != null) { hasRenderableMesh = true; break; }
+                }
+            }
+
+            if (modelGo == null || !hasRenderableMesh)
+            {
+                GameObject prefab = !string.IsNullOrEmpty(cpDef.ResourcePath)
+                    ? Resources.Load<GameObject>(cpDef.ResourcePath)
+                    : null;
+                if (prefab == null)
+                    prefab = Resources.Load<GameObject>("Prefabs/World/PD_CheckpointMonolith");
+
+                if (prefab != null)
+                {
+                    if (modelGo != null)
+                    {
+                        if (Application.isPlaying) Destroy(modelGo);
+                        else DestroyImmediate(modelGo);
+                    }
+                    modelGo = Instantiate(prefab, socketGo.transform, false);
+                    modelGo.name = ShipAlive.MotherShipAliveFx.CheckpointModelName;
+                    modelGo.transform.localPosition = Vector3.zero;
+                    modelGo.transform.localRotation = Quaternion.identity;
+                }
+            }
+
+            if (modelGo != null)
+            {
+                if (modelGo.transform.parent != socketGo.transform)
+                    modelGo.transform.SetParent(socketGo.transform, false);
+                if (!modelGo.activeSelf) modelGo.SetActive(true);
+                foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
+                    if (r != null) r.enabled = true;
+
+                ShipAlive.MotherShipAliveFx.FixCheckpointUpright(modelGo, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight);
+                EnsureWorkshopClickCollider(socketGo, new Vector3(0f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight * 0.5f, 0f), new Vector3(1.55f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight, 1.55f));
+            }
+        }
+
+        private static GameObject FindObjectByNameIncludingInactive(string targetName)
+        {
+            if (string.IsNullOrEmpty(targetName)) return null;
+            var active = GameObject.Find(targetName);
+            if (active != null) return active;
+            foreach (var tr in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr != null && string.Equals(tr.name, targetName, StringComparison.Ordinal))
+                    return tr.gameObject;
+            }
+            return null;
+        }
+
         private GameObject InstantiateRuntimeRoom(string resourcePath, string roomKey, Transform parent, Vector3 worldPos, out float verticalFov)
         {
             verticalFov = 0f;
@@ -2359,7 +2506,7 @@ namespace PlanetDiscover.Presentation
                 case "Socket_L2_Elevator":           return "Anchor_Elevator";
                 case "Socket_L2_HeroSpawn":          return "Anchor_HeroSpawn";
                 case "Socket_L2_ReactorCore":        return "Anchor_ReactorCore";
-                case "Socket_L2_ShipCheckpoint":     return "Anchor_ShipCheckpoint";
+                case "Socket_L2_ShipCheckpoint":     return null; // usa coordenada calibrada em MotherShipInteriorGridData (Z=9.20, visível acima da HUD)
                 case "Socket_L3_Elevator":           return "Anchor_Elevator";
                 case "Socket_L3_HeroSpawn":          return "Anchor_HeroSpawn";
                 case "Socket_L3_KitchenCounter":     return "Anchor_KitchenCounter";
@@ -2481,8 +2628,11 @@ namespace PlanetDiscover.Presentation
             HudUiKit.ApplyTopCenterSafeArea((RectTransform)_deckBannerText.transform.parent.parent, 680f, 140f, -6f);
 
             _toastText = MakeFramedBanner(cGo.transform, "ShipToast", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -148f), new Vector2(560f, 100f), font, 16, new Color(0.42f, 0.96f, 1f), HudUiKit.TexBanner);
-            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_toastText.transform.parent.parent, 560f, 100f, -148f);
+                new Vector2(0f, -148f), new Vector2(700f, 126f), font, 18, new Color(0.42f, 0.96f, 1f), HudUiKit.TexBanner);
+            _toastText.resizeTextForBestFit = true;
+            _toastText.resizeTextMinSize = 13;
+            _toastText.resizeTextMaxSize = 18;
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_toastText.transform.parent.parent, 700f, 126f, -148f);
             _toastText.transform.parent.parent.gameObject.SetActive(false);
 
             // Prompt solto no rodapé removido — o compact HUD moldurado ocupa essa faixa;
@@ -2561,10 +2711,17 @@ namespace PlanetDiscover.Presentation
             _dialogueOverlay.SetActive(false);
 
             // Modal AAA do Elevador Quântico (UI Toolkit + MotherShipElevatorModal.uss + CosmicUi)
-            _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
-            _elevatorModal.Initialize(
-                deckIdx => SwitchToDeck((MotherShipDeckLevel)deckIdx),
-                CloseElevatorModal);
+            try
+            {
+                _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
+                _elevatorModal.Initialize(
+                    deckIdx => SwitchToDeck((MotherShipDeckLevel)deckIdx),
+                    CloseElevatorModal);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MotherShip] Falha ao inicializar modal do Elevador (prosseguindo sem abortar Nave Viva): " + ex);
+            }
         }
 
         private GameObject BuildModalFrame(Transform parent, string name, string title, Font font, Vector2 size, Action onClose, out Transform panelOut)

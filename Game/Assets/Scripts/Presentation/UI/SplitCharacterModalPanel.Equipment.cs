@@ -64,6 +64,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _equipStatsBarHost;
         private VisualElement _equipResistancesHost;
         private VisualElement _equipSidePickerHost;
+        private VisualElement _equipGemsDockHost;
         private VisualElement _heroPedestalPulseOverlay;
         private float _pedestalPulseStartTime = -10f;
         private const float PedestalPulseDurationSeconds = 0.65f;
@@ -291,7 +292,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             workspace.Add(nebulaLayer);
 
-            // 1) Cabeçalho: "EQUIPAMENTOS DO HERÓI (11 ESPAÇOS)" + botão discreto "✦ GEMAS"
+            // 1) Cabeçalho: "EQUIPAMENTOS DO HERÓI (11 ESPAÇOS)" (atalho visual de GEMAS agora fica no topo-esquerdo do palco 3D)
             var topHeader = new VisualElement { name = "equip_header_row" };
             topHeader.style.flexDirection = FlexDirection.Row;
             topHeader.style.justifyContent = Justify.SpaceBetween;
@@ -309,15 +310,18 @@ namespace PlanetDiscover.Presentation.UI
             rightActions.style.flexDirection = FlexDirection.Row;
             rightActions.style.alignItems = Align.Center;
 
-            var gemsBtn = CreateCompactEquipTabChip(
-                _equipShowGemsSubView ? "← VOLTAR AOS 11 ESPAÇOS" : "✦ GEMAS",
-                active: _equipShowGemsSubView,
-                onClick: () =>
-                {
-                    _equipShowGemsSubView = !_equipShowGemsSubView;
-                    RefreshActiveTabContent();
-                });
-            rightActions.Add(gemsBtn);
+            if (_equipShowGemsSubView)
+            {
+                var backBtn = CreateCompactEquipTabChip(
+                    "← VOLTAR AOS 11 ESPAÇOS",
+                    active: true,
+                    onClick: () =>
+                    {
+                        _equipShowGemsSubView = false;
+                        RefreshActiveTabContent();
+                    });
+                rightActions.Add(backBtn);
+            }
 
             topHeader.Add(titleLbl);
             topHeader.Add(rightActions);
@@ -377,6 +381,7 @@ namespace PlanetDiscover.Presentation.UI
             workspace.Add(footer);
 
             root.Add(workspace);
+            SyncRightSideGemsShortcutDock();
             SyncRightSideEquipPickerOverlay();
             RefreshEquipmentLivePreview();
         }
@@ -637,6 +642,153 @@ namespace PlanetDiscover.Presentation.UI
                 _equipSidePickerHost.style.display = DisplayStyle.None;
             if (IsOpen && _activeTab == CharacterModalTab.Equipment)
                 RefreshActiveTabContent();
+        }
+
+        /// <summary>
+        /// Atalho visual de Gemas no canto superior esquerdo do palco 3D (ao lado da divisória da aba Equipamentos):
+        /// arte quadrada customizada da gema cósmica + legenda "GEMAS" centralizada logo abaixo (traduzida nos 7 idiomas).
+        /// </summary>
+        private void SyncRightSideGemsShortcutDock()
+        {
+            if (_rightHeroContainer == null) return;
+
+            if (_equipGemsDockHost == null || _equipGemsDockHost.parent != _rightHeroContainer)
+            {
+                _equipGemsDockHost = new VisualElement { name = "equip_gems_shortcut_dock" };
+                _equipGemsDockHost.AddToClassList(CosmicThemeApplier.SkipClass);
+                _equipGemsDockHost.style.position = Position.Absolute;
+                _equipGemsDockHost.style.left = 16;
+                _equipGemsDockHost.style.top = 14;
+                _equipGemsDockHost.style.flexDirection = FlexDirection.Column;
+                _equipGemsDockHost.style.alignItems = Align.Center;
+                _rightHeroContainer.Add(_equipGemsDockHost);
+            }
+
+            bool showDock = _activeTab == CharacterModalTab.Equipment;
+            _equipGemsDockHost.style.display = showDock ? DisplayStyle.Flex : DisplayStyle.None;
+            _equipGemsDockHost.Clear();
+            if (!showDock) return;
+
+            bool active = _equipShowGemsSubView;
+            Color idleBorder = new Color(0.32f, 0.84f, 1.00f, 0.78f);
+            Color hoverBorder = new Color(0.58f, 0.96f, 1.00f, 1.00f);
+            Color activeBorder = CosmicTheme.Gold;
+            Color idlePillBg = new Color(0.022f, 0.044f, 0.098f, 0.92f);
+            Color activePillBg = new Color(0.14f, 0.10f, 0.035f, 0.96f);
+
+            var tileBtn = new VisualElement { name = "equip_gems_shortcut_btn" };
+            tileBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+            tileBtn.pickingMode = PickingMode.Position;
+            tileBtn.style.flexDirection = FlexDirection.Column;
+            tileBtn.style.alignItems = Align.Center;
+            tileBtn.tooltip = active ? "← VOLTAR AOS 11 ESPAÇOS" : "Abrir Gemas e Runas do Herói";
+
+            // Quadro superior quadrado com arte oficial da gema cósmica
+            var artFrame = new VisualElement { name = "equip_gems_shortcut_art_frame", pickingMode = PickingMode.Ignore };
+            artFrame.style.width = 88;
+            artFrame.style.height = 88;
+            artFrame.style.overflow = Overflow.Hidden;
+            artFrame.style.alignItems = Align.Center;
+            artFrame.style.justifyContent = Justify.Center;
+            artFrame.style.backgroundColor = new Color(0.028f, 0.052f, 0.116f, 0.96f);
+            SetBorderWidth(artFrame.style, active ? 2.2f : 1.7f);
+            SetBorderColor(artFrame.style, active ? activeBorder : idleBorder);
+            SetBorderRadius(artFrame.style, 12f);
+
+            var gemTex = Resources.Load<Texture2D>(EquipArtRoot + "icon_gems_shortcut");
+            if (gemTex != null)
+            {
+                var gemImg = new Image
+                {
+                    name = "equip_gems_shortcut_art_img",
+                    image = gemTex,
+                    scaleMode = ScaleMode.ScaleAndCrop,
+                    pickingMode = PickingMode.Ignore
+                };
+                gemImg.style.width = Length.Percent(100);
+                gemImg.style.height = Length.Percent(100);
+                artFrame.Add(gemImg);
+            }
+            else
+            {
+                var fallback = new Label("✦") { pickingMode = PickingMode.Ignore };
+                fallback.style.fontSize = 34f;
+                fallback.style.color = active ? CosmicTheme.Gold : CosmicTheme.Cyan;
+                fallback.style.unityFontStyleAndWeight = FontStyle.Bold;
+                artFrame.Add(fallback);
+            }
+
+            // Plaqueta de legenda logo abaixo: "GEMAS" (traduzida automaticamente nos 7 idiomas)
+            var captionPill = new VisualElement { name = "equip_gems_shortcut_label_pill", pickingMode = PickingMode.Ignore };
+            captionPill.style.minWidth = 88;
+            captionPill.style.marginTop = 6;
+            captionPill.style.paddingLeft = 10;
+            captionPill.style.paddingRight = 10;
+            captionPill.style.paddingTop = 4;
+            captionPill.style.paddingBottom = 4;
+            captionPill.style.alignItems = Align.Center;
+            captionPill.style.justifyContent = Justify.Center;
+            captionPill.style.backgroundColor = active ? activePillBg : idlePillBg;
+            SetBorderWidth(captionPill.style, active ? 1.5f : 1.2f);
+            SetBorderColor(captionPill.style, active
+                ? new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.92f)
+                : new Color(0.32f, 0.78f, 1.00f, 0.62f));
+            SetBorderRadius(captionPill.style, 7f);
+
+            var captionLbl = new Label("GEMAS")
+            {
+                name = "equip_gems_shortcut_label",
+                pickingMode = PickingMode.Ignore
+            };
+            captionLbl.style.fontSize = 12f;
+            captionLbl.style.letterSpacing = 1.2f;
+            captionLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            captionLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            captionLbl.style.color = active ? CosmicTheme.Hex(0xFFE7A4) : new Color(0.88f, 0.96f, 1.00f, 1f);
+            captionLbl.style.textShadow = new TextShadow
+            {
+                offset = new Vector2(0f, 1f),
+                blurRadius = 3f,
+                color = new Color(0f, 0f, 0f, 0.85f)
+            };
+            captionPill.Add(captionLbl);
+
+            tileBtn.Add(artFrame);
+            tileBtn.Add(captionPill);
+
+            tileBtn.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                SetBorderColor(artFrame.style, active ? CosmicTheme.Hex(0xFFE9A8) : hoverBorder);
+                SetBorderWidth(artFrame.style, 2.2f);
+                SetBorderColor(captionPill.style, active ? CosmicTheme.Hex(0xFFE9A8) : hoverBorder);
+                captionPill.style.backgroundColor = active
+                    ? new Color(0.19f, 0.14f, 0.045f, 0.98f)
+                    : new Color(0.045f, 0.11f, 0.22f, 0.96f);
+                captionLbl.style.color = active ? Color.white : CosmicTheme.Hex(0xB8F8FF);
+            });
+            tileBtn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                SetBorderColor(artFrame.style, active ? activeBorder : idleBorder);
+                SetBorderWidth(artFrame.style, active ? 2.2f : 1.7f);
+                SetBorderColor(captionPill.style, active
+                    ? new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.92f)
+                    : new Color(0.32f, 0.78f, 1.00f, 0.62f));
+                captionPill.style.backgroundColor = active ? activePillBg : idlePillBg;
+                captionLbl.style.color = active ? CosmicTheme.Hex(0xFFE7A4) : new Color(0.88f, 0.96f, 1.00f, 1f);
+            });
+            tileBtn.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+                _equipShowGemsSubView = !_equipShowGemsSubView;
+                if (_equipShowGemsSubView)
+                {
+                    _equipSlotDrawerOpen = false;
+                    _equipFilterBySlot = false;
+                }
+                RefreshActiveTabContent();
+            });
+
+            _equipGemsDockHost.Add(tileBtn);
         }
 
         private void SyncRightSideEquipPickerOverlay()
@@ -1081,6 +1233,7 @@ namespace PlanetDiscover.Presentation.UI
                 _selectedEquipCandidateId = "";
                 _hoveredEquipCandidateId = "";
                 _heroStage?.RefreshEquippedLoadout(_unit);
+                NotifyUnitEquipmentChanged();
                 TriggerPedestalEnergyPulse(slot);
                 RefreshActiveTabContent();
             }

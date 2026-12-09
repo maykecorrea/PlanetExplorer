@@ -480,7 +480,7 @@ namespace PlanetDiscover.Editor
                 case "Socket_L2_Elevator":           targetRoom = deck2Room; anchorName = "Anchor_Elevator"; break;
                 case "Socket_L2_HeroSpawn":          targetRoom = deck2Room; anchorName = "Anchor_HeroSpawn"; break;
                 case "Socket_L2_ReactorCore":        targetRoom = deck2Room; anchorName = "Anchor_ReactorCore"; break;
-                case "Socket_L2_ShipCheckpoint":     targetRoom = deck2Room; anchorName = "Anchor_ShipCheckpoint"; break;
+                case "Socket_L2_ShipCheckpoint":     return null; // usa coordenada calibrada em MotherShipInteriorGridData (Z=9.20, visível acima da HUD)
 
                 // Deck 3 — Dormitórios & Cozinha
                 case "Socket_L3_Elevator":          targetRoom = deck3Room; anchorName = "Anchor_Elevator"; break;
@@ -507,7 +507,7 @@ namespace PlanetDiscover.Editor
                 case "Socket_L2_DwarfCounter3D": return 0.98f;
                 case "Socket_L2_DwarfNpc3D":     return 1.38f;
                 case "Socket_L2_DwarfAnvil3D":   return 0.92f;
-                case "Socket_L2_ShipCheckpoint": return 0.55f;
+                case "Socket_L2_ShipCheckpoint": return PlanetDiscover.Presentation.ShipAlive.MotherShipAliveFx.CheckpointUprightHeight;
                 default: return 0f;
             }
         }

@@ -35,6 +35,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _inspectingProfessionClassId = "";
         private string _unlockPopupClassId = "";
         private VisualElement _professionUnlockPopupOverlay;
+        private VisualElement _professionActivatedOverlay;
         private VisualElement _professionSkillHoverModal;
         private Image _professionDetail3DImage;
         private bool _isDraggingProfessionStage;
@@ -45,6 +46,16 @@ namespace PlanetDiscover.Presentation.UI
         public string InspectingProfessionClassId => _inspectingProfessionClassId;
         public string UnlockPopupProfessionClassId => _unlockPopupClassId;
         public bool IsProfessionUnlockPopupOpen => !string.IsNullOrEmpty(_unlockPopupClassId) && _professionUnlockPopupOverlay != null;
+        public bool IsProfessionActivatedModalOpen => _professionActivatedOverlay != null && _professionActivatedOverlay.parent != null;
+
+        public void CloseProfessionActivatedModal()
+        {
+            if (_professionActivatedOverlay != null)
+            {
+                _professionActivatedOverlay.RemoveFromHierarchy();
+                _professionActivatedOverlay = null;
+            }
+        }
 
         private static readonly TextShadow ReadableDarkTextShadow = new TextShadow
         {
@@ -149,11 +160,11 @@ namespace PlanetDiscover.Presentation.UI
             switch (classId.ToLowerInvariant())
             {
                 case "sucateiro": return "Models/Characters/Classes/Class_00_Sucateiro";
-                case "bio_alquimista": return "Models/Characters/Classes/Class_01_BioAlquimista";
-                case "luminar": return "Models/Characters/Classes/Class_02_Luminar";
+                case "bio_alquimista": return "Models/Characters/Classes/Class_02_Luminar";
+                case "luminar": return "Models/Characters/Classes/Class_05_Emissario";
                 case "terraformador": return "Models/Characters/Classes/Class_03_Terraformador";
                 case "vanguarda": return "Models/Characters/Classes/Class_04_Vanguarda";
-                case "emissario": return "Models/Characters/Classes/Class_05_Emissario";
+                case "emissario": return "Models/Characters/Classes/Class_01_BioAlquimista";
                 case "sintetizador": return "Models/Characters/Classes/Class_06_Sintetizador";
                 case "lancador_orbital": return "Models/Characters/Classes/Class_07_LancadorOrbital";
                 case "cibermonge": return "Models/Characters/Classes/Class_08_Cibermonge";
@@ -2279,6 +2290,10 @@ namespace PlanetDiscover.Presentation.UI
                 classId, GetActiveSideQuestsState(), _unit, GetCurrentStoryChapterIndex(), DevModeController.IsDevModeEnabled);
             if (!eval.IsUnlocked) return false;
 
+            string previousClassId = !string.IsNullOrWhiteSpace(_unit.ArcanaClassId)
+                ? _unit.ArcanaClassId
+                : ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+
             if (!ArcanaProfessionCatalog.ApplyProfessionToUnit(_unit, classId))
                 return false;
 
@@ -2293,7 +2308,319 @@ namespace PlanetDiscover.Presentation.UI
             RefreshHeaderResourceIndicators();
             if (IsOpen && _activeTab == CharacterModalTab.Professions)
                 RefreshActiveTabContent();
+            if (IsOpen)
+                ShowProfessionActivatedModal(previousClassId, classId);
             return true;
+        }
+
+        /// <summary>
+        /// Modal AAA exibido ao ativar uma profissão: mostra a transição visual e organizada
+        /// "Profissão Anterior (X) » Nova Profissão Ativa (Y)" com retratos das classes, linhagem e resumo dos benefícios.
+        /// </summary>
+        public void ShowProfessionActivatedModal(string previousClassId, string newClassId)
+        {
+            CloseProfessionActivatedModal();
+            if (_overlay == null || string.IsNullOrEmpty(newClassId)) return;
+
+            var prevDef = AetherChroniclesCatalog.GetClass(previousClassId);
+            var prevProf = ArcanaProfessionCatalog.GetProfile(previousClassId);
+            var newDef = AetherChroniclesCatalog.GetClass(newClassId);
+            var newProf = ArcanaProfessionCatalog.GetProfile(newClassId);
+
+            string prevName = prevDef != null && !string.IsNullOrEmpty(prevDef.Name) ? prevDef.Name : (previousClassId ?? "Sucateiro");
+            string newName = newDef != null && !string.IsNullOrEmpty(newDef.Name) ? newDef.Name : newClassId;
+            string prevArcana = prevDef != null ? $"ARCANO {ArcanaProfessionCatalog.ToRomanArcana(prevDef.ArcanaNumber)}" : "CLASSE ANTERIOR";
+            string newArcana = newDef != null ? $"ARCANO {ArcanaProfessionCatalog.ToRomanArcana(newDef.ArcanaNumber)}" : "NOVA CLASSE";
+            string heroName = _unit != null && !string.IsNullOrWhiteSpace(_unit.Name) ? _unit.Name : "Herói";
+
+            Color pillarCol = newProf != null ? GetProfessionGroupColor(newProf.Group) : CosmicTheme.Cyan;
+            Color goldCol = CosmicTheme.Hex(0xFFE7A4);
+
+            var backdrop = new VisualElement { name = "profession_activated_modal_overlay" };
+            backdrop.AddToClassList(CosmicThemeApplier.SkipClass);
+            backdrop.pickingMode = PickingMode.Position;
+            backdrop.style.position = Position.Absolute;
+            backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
+            backdrop.style.backgroundColor = new Color(0.012f, 0.020f, 0.050f, 0.84f);
+            backdrop.style.alignItems = Align.Center;
+            backdrop.style.justifyContent = Justify.Center;
+            backdrop.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target == backdrop)
+                {
+                    CloseProfessionActivatedModal();
+                    evt.StopPropagation();
+                }
+            });
+
+            var modal = CreateProfessionPanelCard(CosmicTheme.Gold, "profession_activated_modal_card", withLoreFrame: true);
+            modal.AddToClassList(CosmicThemeApplier.SkipClass);
+            modal.pickingMode = PickingMode.Position;
+            modal.style.width = 680;
+            modal.style.maxWidth = Length.Percent(92);
+            modal.style.flexDirection = FlexDirection.Column;
+            modal.style.alignItems = Align.Center;
+            modal.style.borderTopWidth = 3f;
+            modal.style.borderTopColor = CosmicTheme.Gold;
+            SetBorderRadius(modal.style, 14f);
+            CosmicUi.SetPadding(modal, 26, 30);
+
+            PDDesignSystem.AttachSoftModalBacklight(backdrop, modal, CosmicTheme.Gold, pillarCol);
+
+            // Faixa superior de confirmação
+            var kickerPill = new VisualElement { pickingMode = PickingMode.Ignore };
+            kickerPill.style.paddingLeft = 16; kickerPill.style.paddingRight = 16;
+            kickerPill.style.paddingTop = 4; kickerPill.style.paddingBottom = 4;
+            kickerPill.style.marginBottom = 10;
+            kickerPill.style.backgroundColor = new Color(0.05f, 0.14f, 0.18f, 0.94f);
+            SetBorderWidth(kickerPill.style, 1f);
+            SetBorderColor(kickerPill.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.72f));
+            SetBorderRadius(kickerPill.style, 99f);
+
+            var kickerLbl = new Label("✦  PROFISSÃO ATIVADA COM SUCESSO  ✦")
+            {
+                name = "profession_activated_kicker",
+                pickingMode = PickingMode.Ignore
+            };
+            kickerLbl.style.fontSize = 11.5f;
+            kickerLbl.style.letterSpacing = 1.8f;
+            kickerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            kickerLbl.style.color = CosmicTheme.Cyan;
+            ApplyReadableTextShadow(kickerLbl);
+            kickerPill.Add(kickerLbl);
+            modal.Add(kickerPill);
+
+            // Título principal da nova profissão
+            var titleLbl = new Label($"{newName.ToUpperInvariant()} — {newArcana}")
+            {
+                name = "profession_activated_title",
+                pickingMode = PickingMode.Ignore
+            };
+            titleLbl.style.fontSize = 23f;
+            titleLbl.style.letterSpacing = 1.2f;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            titleLbl.style.color = goldCol;
+            titleLbl.style.marginBottom = 4;
+            titleLbl.style.textShadow = new TextShadow
+            {
+                offset = Vector2.zero,
+                blurRadius = 10f,
+                color = new Color(1.00f, 0.78f, 0.28f, 0.48f)
+            };
+            modal.Add(titleLbl);
+
+            string subText = newProf != null
+                ? $"{newProf.RoleTitlePt}  ·  {ArcanaProfessionCatalog.GroupTitlePt(newProf.Group)} (Grau {newProf.UnlockTier})"
+                : "Nova linhagem arcana canalizada";
+            var subLbl = new Label(subText) { pickingMode = PickingMode.Ignore };
+            subLbl.style.fontSize = 13f;
+            subLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            subLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            subLbl.style.color = pillarCol;
+            subLbl.style.marginBottom = 18;
+            ApplyReadableTextShadow(subLbl);
+            modal.Add(subLbl);
+
+            // Bloco central AAA: Profissão Atual (X)  >>  Profissão Escolhida (Y)
+            var transitionRow = new VisualElement { name = "profession_activated_transition_row", pickingMode = PickingMode.Ignore };
+            transitionRow.style.width = Length.Percent(100);
+            transitionRow.style.flexDirection = FlexDirection.Row;
+            transitionRow.style.alignItems = Align.Stretch;
+            transitionRow.style.justifyContent = Justify.SpaceBetween;
+            transitionRow.style.marginBottom = 18;
+
+            VisualElement BuildProfessionTransitionCard(string tagText, string clsId, string clsName, string arcanaTag, string roleTag, bool isNew)
+            {
+                var cardBox = new VisualElement { pickingMode = PickingMode.Ignore };
+                cardBox.style.flexGrow = 1;
+                cardBox.style.flexBasis = 0;
+                cardBox.style.flexDirection = FlexDirection.Row;
+                cardBox.style.alignItems = Align.Center;
+                cardBox.style.paddingLeft = 14; cardBox.style.paddingRight = 14;
+                cardBox.style.paddingTop = 14; cardBox.style.paddingBottom = 14;
+                cardBox.style.backgroundColor = isNew
+                    ? new Color(0.085f, 0.095f, 0.045f, 0.96f)
+                    : new Color(0.032f, 0.052f, 0.100f, 0.94f);
+                SetBorderWidth(cardBox.style, isNew ? 1.8f : 1.2f);
+                SetBorderColor(cardBox.style, isNew
+                    ? new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.92f)
+                    : new Color(0.38f, 0.52f, 0.72f, 0.45f));
+                SetBorderRadius(cardBox.style, 10f);
+
+                // Retrato da classe
+                var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
+                thumb.style.width = 66; thumb.style.height = 66;
+                thumb.style.flexShrink = 0;
+                thumb.style.marginRight = 12;
+                thumb.style.overflow = Overflow.Hidden;
+                thumb.style.backgroundColor = new Color(0.02f, 0.035f, 0.075f, 1f);
+                SetBorderWidth(thumb.style, 1.4f);
+                SetBorderColor(thumb.style, isNew ? CosmicTheme.Gold : new Color(0.40f, 0.54f, 0.72f, 0.55f));
+                SetBorderRadius(thumb.style, 8f);
+                var tex = LoadProfessionCardTexture(clsId);
+                if (tex != null)
+                {
+                    var img = new Image { image = tex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                    img.style.width = Length.Percent(100); img.style.height = Length.Percent(100);
+                    thumb.Add(img);
+                }
+                cardBox.Add(thumb);
+
+                var info = new VisualElement { pickingMode = PickingMode.Ignore };
+                info.style.flexDirection = FlexDirection.Column;
+                info.style.flexGrow = 1;
+                info.style.flexShrink = 1;
+                info.style.minWidth = 0;
+
+                var tag = new Label(tagText) { pickingMode = PickingMode.Ignore };
+                tag.style.fontSize = 9.5f;
+                tag.style.letterSpacing = 1.1f;
+                tag.style.unityFontStyleAndWeight = FontStyle.Bold;
+                tag.style.color = isNew ? CosmicTheme.Gold : new Color(0.62f, 0.74f, 0.88f, 0.90f);
+                tag.style.marginBottom = 3;
+                info.Add(tag);
+
+                var nameLbl = new Label(clsName) { pickingMode = PickingMode.Ignore };
+                nameLbl.style.fontSize = 16.5f;
+                nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                nameLbl.style.color = isNew ? goldCol : new Color(0.84f, 0.90f, 0.96f, 0.92f);
+                nameLbl.style.whiteSpace = WhiteSpace.Normal;
+                ApplyReadableTextShadow(nameLbl);
+                info.Add(nameLbl);
+
+                var metaLbl = new Label(arcanaTag) { pickingMode = PickingMode.Ignore };
+                metaLbl.style.fontSize = 10.5f;
+                metaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                metaLbl.style.color = isNew ? pillarCol : new Color(0.56f, 0.68f, 0.82f, 0.85f);
+                metaLbl.style.marginTop = 2;
+                info.Add(metaLbl);
+
+                if (!string.IsNullOrEmpty(roleTag))
+                {
+                    var rLbl = new Label(roleTag) { pickingMode = PickingMode.Ignore };
+                    rLbl.style.fontSize = 10.5f;
+                    rLbl.style.color = new Color(0.74f, 0.84f, 0.94f, 0.85f);
+                    rLbl.style.whiteSpace = WhiteSpace.Normal;
+                    rLbl.style.marginTop = 1;
+                    info.Add(rLbl);
+                }
+
+                cardBox.Add(info);
+                return cardBox;
+            }
+
+            var prevCard = BuildProfessionTransitionCard(
+                "PROFISSÃO ANTERIOR",
+                previousClassId,
+                prevName,
+                prevArcana,
+                prevProf != null ? prevProf.RoleTitlePt : "",
+                isNew: false);
+            prevCard.name = "profession_activated_previous_card";
+
+            var arrowBadge = new VisualElement { pickingMode = PickingMode.Ignore };
+            arrowBadge.style.width = 48;
+            arrowBadge.style.height = 48;
+            arrowBadge.style.alignSelf = Align.Center;
+            arrowBadge.style.alignItems = Align.Center;
+            arrowBadge.style.justifyContent = Justify.Center;
+            arrowBadge.style.flexShrink = 0;
+            arrowBadge.style.marginLeft = 12;
+            arrowBadge.style.marginRight = 12;
+            arrowBadge.style.backgroundColor = new Color(0.12f, 0.10f, 0.04f, 0.96f);
+            SetBorderWidth(arrowBadge.style, 1.6f);
+            SetBorderColor(arrowBadge.style, CosmicTheme.Gold);
+            SetBorderRadius(arrowBadge.style, 24f);
+
+            var arrowLbl = new Label("»") { pickingMode = PickingMode.Ignore };
+            arrowLbl.style.fontSize = 26f;
+            arrowLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            arrowLbl.style.color = CosmicTheme.Gold;
+            arrowLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            arrowBadge.Add(arrowLbl);
+
+            var nextCard = BuildProfessionTransitionCard(
+                "★  NOVA PROFISSÃO ATIVA",
+                newClassId,
+                newName,
+                newArcana,
+                newProf != null ? newProf.RoleTitlePt : "",
+                isNew: true);
+            nextCard.name = "profession_activated_new_card";
+
+            transitionRow.Add(prevCard);
+            transitionRow.Add(arrowBadge);
+            transitionRow.Add(nextCard);
+            modal.Add(transitionRow);
+
+            // Caixa de resumo organizado (texto elegante e claro)
+            var summaryBox = new VisualElement { name = "profession_activated_summary_box", pickingMode = PickingMode.Ignore };
+            summaryBox.style.width = Length.Percent(100);
+            summaryBox.style.backgroundColor = new Color(0.020f, 0.036f, 0.078f, 0.92f);
+            SetBorderWidth(summaryBox.style, 1f);
+            SetBorderColor(summaryBox.style, new Color(0.30f, 0.58f, 0.86f, 0.40f));
+            SetBorderRadius(summaryBox.style, 10f);
+            summaryBox.style.paddingLeft = 18; summaryBox.style.paddingRight = 18;
+            summaryBox.style.paddingTop = 14; summaryBox.style.paddingBottom = 14;
+            summaryBox.style.marginBottom = 20;
+
+            var summaryLead = new Label($"A troca de profissão de {heroName} foi concluída: {prevName}  »  {newName}.")
+            {
+                name = "profession_activated_summary_text",
+                pickingMode = PickingMode.Ignore
+            };
+            summaryLead.style.fontSize = 13.5f;
+            summaryLead.style.unityFontStyleAndWeight = FontStyle.Bold;
+            summaryLead.style.color = Color.white;
+            summaryLead.style.whiteSpace = WhiteSpace.Normal;
+            summaryLead.style.marginBottom = 8;
+            ApplyReadableTextShadow(summaryLead);
+            summaryBox.Add(summaryLead);
+
+            void AddHighlightLine(string text, Color accent)
+            {
+                var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.FlexStart;
+                row.style.marginBottom = 4;
+
+                var dot = new Label("✦ ") { pickingMode = PickingMode.Ignore };
+                dot.style.fontSize = 12f;
+                dot.style.unityFontStyleAndWeight = FontStyle.Bold;
+                dot.style.color = accent;
+                dot.style.flexShrink = 0;
+
+                var lbl = new Label(text) { pickingMode = PickingMode.Ignore };
+                lbl.style.fontSize = 12f;
+                lbl.style.color = new Color(0.84f, 0.91f, 0.98f, 1f);
+                lbl.style.whiteSpace = WhiteSpace.Normal;
+                lbl.style.flexShrink = 1;
+
+                row.Add(dot);
+                row.Add(lbl);
+                summaryBox.Add(row);
+            }
+
+            AddHighlightLine("Atributos base da linhagem, árvore de magias e habilidades ativas foram atualizados imediatamente.", EmeraldGlow);
+            if (newDef != null && newDef.AllowedEquipment != null && newDef.AllowedEquipment.Length > 0)
+                AddHighlightLine("Armamentos e trajes compatíveis: " + string.Join(" · ", newDef.AllowedEquipment) + ".", CosmicTheme.Gold);
+
+            modal.Add(summaryBox);
+
+            // Botão principal dourado
+            var okBtn = PDDesignSystem.CreateButton("CONTINUAR  [Enter / Esc]", PDButtonStyle.Gold, CloseProfessionActivatedModal, height: 44f);
+            okBtn.name = "profession_activated_continue_btn";
+            okBtn.style.minWidth = 240;
+            okBtn.style.paddingLeft = 24;
+            okBtn.style.paddingRight = 24;
+            okBtn.style.fontSize = 14f;
+            modal.Add(okBtn);
+
+            backdrop.Add(modal);
+            _professionActivatedOverlay = backdrop;
+            _overlay.Add(backdrop);
+            backdrop.BringToFront();
         }
     }
 }

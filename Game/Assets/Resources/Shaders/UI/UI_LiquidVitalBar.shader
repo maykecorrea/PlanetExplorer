@@ -23,6 +23,7 @@ Shader "UI/LiquidVitalBar"
         _Cheap ("Cheap", Range(0,1)) = 0
         _SurfaceSoft ("Surface Soft", Range(0.001,0.08)) = 0.018
         _RectAspect ("Rect Aspect", Float) = 8
+        _TipGradient ("Tip Gradient", Range(0,1)) = 0
 
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
@@ -113,6 +114,7 @@ Shader "UI/LiquidVitalBar"
             float _Cheap;
             float _SurfaceSoft;
             float _RectAspect;
+            float _TipGradient;
 
             float Hash21(float2 p)
             {
@@ -233,7 +235,11 @@ Shader "UI/LiquidVitalBar"
                 float y = uv.y;
                 float2 q = float2(uv.x * aspect, y);                 // unidades = altura da barra
                 float shade = lerp(0.55, 1.0, smoothstep(0.0, 0.55, y));
-                float3 col = lerp(_LiquidDeep.rgb, _LiquidColor.rgb, shade);
+                float along = saturate(uv.x / max(surface, 0.001));
+                float tipGrad = saturate(_TipGradient);
+                float3 deepTint = lerp(_LiquidDeep.rgb, _LiquidDeep.rgb * 0.48, tipGrad * (1.0 - along));
+                float3 bodyTint = lerp(_LiquidColor.rgb, lerp(_LiquidDeep.rgb * 1.15, _LiquidColor.rgb, smoothstep(0.0, 0.72, along)), tipGrad);
+                float3 col = lerp(deepTint, bodyTint, shade);
 
                 // nebulosa rolando: fbm com domínio torcido, fluxo lento porém sempre visível
                 float2 w = float2(Fbm(q * 0.9 + float2(-t * 0.26, t * 0.10)), Fbm(q * 0.9 + float2(5.2 + t * 0.08, 1.3 - t * 0.16)));
@@ -242,12 +248,23 @@ Shader "UI/LiquidVitalBar"
                 float dark = smoothstep(0.42, 0.20, neb);
                 col *= 0.70 + 0.62 * neb;
                 col = lerp(col, _LiquidDeep.rgb * 0.45, dark * 0.62);
-                col += _LiquidHi.rgb * veins * 0.30;
+                col += _LiquidHi.rgb * veins * lerp(0.30, 0.18 + 0.36 * along, tipGrad);
                 // correntes: faixas suaves que viajam ao longo da barra
                 float current = sin(q.x * 1.7 - t * 1.9 + neb * 4.0 + y * 2.0);
-                col += _LiquidHi.rgb * smoothstep(0.55, 1.0, current) * 0.16;
+                col += _LiquidHi.rgb * smoothstep(0.55, 1.0, current) * lerp(0.16, 0.08 + 0.24 * along, tipGrad);
 
-                // partículas de cristal flutuando dentro do líquido
+                // Degradê direcional (ponta avançando mais clara -> cauda azul escuro profundo)
+                if (tipGrad > 0.001)
+                {
+                    float tailDarken = lerp(0.38, 1.0, smoothstep(0.0, 0.68, along));
+                    float tipLift = pow(smoothstep(0.30, 1.0, along), 1.55);
+                    float leadingHalo = pow(smoothstep(0.72, 1.0, along), 1.85);
+                    col *= lerp(1.0, tailDarken, tipGrad);
+                    col = lerp(col, lerp(_LiquidColor.rgb * 1.35, _LiquidHi.rgb, 0.66), tipLift * 0.65 * tipGrad);
+                    col += _LiquidHi.rgb * leadingHalo * 0.58 * tipGrad;
+                }
+
+                // partículas de cristal / pó de estrela flutuando dentro do líquido
                 float3 crystals = CrystalLayer(q + float2(0.0, 0.0), 2.2, 0.85, t, 1.0, _LiquidHi.rgb);
                 if (cheap < 0.5)
                 {
@@ -255,7 +272,8 @@ Shader "UI/LiquidVitalBar"
                     crystals += CrystalLayer(q + float2(7.7, 0.61), 5.5, 1.70, t, 3.0, _LiquidHi.rgb) * 0.30;
                 }
                 float depthFade = 0.65 + 0.35 * smoothstep(0.05, 0.6, y);
-                col += crystals * depthFade;
+                float dustBoost = lerp(1.0, 0.65 + 1.05 * pow(along, 1.3), tipGrad);
+                col += crystals * depthFade * dustBoost;
 
                 // vidro: faixa especular no topo e vinheta no fundo do tubo
                 float specBand = smoothstep(0.62, 0.78, y) * smoothstep(0.97, 0.84, y);

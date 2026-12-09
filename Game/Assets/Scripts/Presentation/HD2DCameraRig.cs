@@ -12,18 +12,18 @@ namespace PlanetDiscover.Presentation
     {
         public Camera TargetCamera;
         public float Distance = 19.5f;
-        public float MinDistance = 3.2f;
-        public float MaxDistance = 44f;
+        public float MinDistance = CameraOrbitRules.MinFreeZoomDistance;
+        public float MaxDistance = CameraOrbitRules.MaxFreeZoomDistance;
         public float PitchDegrees = 48f;
         public float YawDegrees = 45f;
         public float SmoothSpeed = 10f;
 
-        // Órbita livre global com botão direito do mouse (yaw 360° + pitch livre em qualquer direção).
-        // Quando explicitamente travado via SetMonsterMapCameraLock(true, ...), preserva a trava de altura/pitch.
+        // Câmera 100% livre por padrão (órbita 360° com botão direito/meio/Ctrl, pitch -12°..85°, zoom 1,6 m..85 m).
+        // SetMonsterMapCameraLock(true) permanece disponível apenas quando explicitamente solicitado.
         public bool IsMonsterMapHeightLocked = false;
         public float LockedPitchDegrees = 48f;
-        public float LockedMinDistance = 3.2f;
-        public float LockedMaxDistance = 23.0f;
+        public float LockedMinDistance = CameraOrbitRules.MinFreeZoomDistance;
+        public float LockedMaxDistance = CameraOrbitRules.MaxFreeZoomDistance;
         public bool EnableFocusBoundsClamp = false;
         public Vector2 FocusMinXZ = new Vector2(-28f, -28f);
         public Vector2 FocusMaxXZ = new Vector2(28f, 28f);
@@ -72,12 +72,12 @@ namespace PlanetDiscover.Presentation
         public float StarMapZoomDistance => _targetStarMapDistance;
         public bool IsShaking => _shakeRemaining > 0.001f;
         public float EffectiveCameraWorldHeight =>
-            _focusPoint.y + Mathf.Sin(Mathf.Clamp(IsMonsterMapHeightLocked ? LockedPitchDegrees : PitchDegrees, 10f, 85f) * Mathf.Deg2Rad) * Distance;
+            _focusPoint.y + Mathf.Sin(Mathf.Clamp(IsMonsterMapHeightLocked ? LockedPitchDegrees : PitchDegrees, CameraOrbitRules.MinPitchDegrees, CameraOrbitRules.MaxPitchDegrees) * Mathf.Deg2Rad) * Distance;
 
         public void SetMonsterMapCameraLock(bool locked, float pitchDeg = 48f, float defaultDist = 19.5f)
         {
             IsMonsterMapHeightLocked = locked;
-            LockedPitchDegrees = Mathf.Clamp(pitchDeg, 36f, 62f);
+            LockedPitchDegrees = Mathf.Clamp(pitchDeg, CameraOrbitRules.MinPitchDegrees, CameraOrbitRules.MaxPitchDegrees);
             if (locked)
             {
                 _targetPitch = LockedPitchDegrees;
@@ -114,7 +114,7 @@ namespace PlanetDiscover.Presentation
                     _targetStarMapPitch = Mathf.Clamp(_targetStarMapPitch + deltaPitchDegrees, 8f, 80f);
                 }
                 if (Mathf.Abs(deltaZoom) > 0.001f)
-                    _targetStarMapDistance = Mathf.Clamp(_targetStarMapDistance + deltaZoom, 20f, 450f);
+                    _targetStarMapDistance = Mathf.Clamp(_targetStarMapDistance + deltaZoom, 10f, 600f);
                 return;
             }
 
@@ -127,7 +127,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                _targetPitch = Mathf.Clamp(_targetPitch + deltaPitchDegrees, 10f, 78f);
+                _targetPitch = CameraOrbitRules.ClampPitch(_targetPitch + deltaPitchDegrees);
                 if (Mathf.Abs(deltaZoom) > 0.001f)
                     _targetDistance = Mathf.Clamp(_targetDistance + deltaZoom, MinDistance, MaxDistance);
             }
@@ -194,7 +194,7 @@ namespace PlanetDiscover.Presentation
 
         public void SetStarMapZoomDistance(float dist)
         {
-            _targetStarMapDistance = Mathf.Clamp(dist, 20f, 450f);
+            _targetStarMapDistance = Mathf.Clamp(dist, 10f, 600f);
         }
 
         public void SetFocus(Vector3 worldPos) => _focusPoint = worldPos;
@@ -211,37 +211,42 @@ namespace PlanetDiscover.Presentation
 
         private void Update()
         {
-            var mouse = Mouse.current;
+            float dt = Time.unscaledDeltaTime;
+            bool menuBlocked = UIInputBlocker.IsModalOpen || UIInputBlocker.AreConfirmKeysBlocked;
 
-            if (DesktopInputRouter.WasCameraRotateLeftPressed()) _targetYaw = Mathf.Repeat(_targetYaw - 45f, 360f);
-            if (DesktopInputRouter.WasCameraRotateRightPressed()) _targetYaw = Mathf.Repeat(_targetYaw + 45f, 360f);
-
-            if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked && !UIInputBlocker.IsModalOpen)
+            if (!menuBlocked)
             {
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
+                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _targetYaw = Mathf.Repeat(_targetYaw - 115f * dt, 360f);
+                if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _targetYaw = Mathf.Repeat(_targetYaw + 115f * dt, 360f);
+                Vector2 rStick = DesktopInputRouter.GetRightStickVector();
+                if (Mathf.Abs(rStick.x) > 0.05f) _targetYaw = Mathf.Repeat(_targetYaw + rStick.x * 125f * dt, 360f);
+
+                Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+                if (orbit.sqrMagnitude > 0f)
+                {
+                    ApplyFree360OrbitInput(
+                        orbit.x * CameraOrbitRules.YawDegreesPerPixel,
+                        -orbit.y * CameraOrbitRules.PitchDegreesPerPixel,
+                        0f);
+                }
+
+                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+                if (Mathf.Abs(zoomDelta) > 0.001f)
                 {
                     if (IsStarMapView)
                     {
-                        float factor = scroll > 0 ? 0.84f : 1.19f;
-                        _targetStarMapDistance = Mathf.Clamp(_targetStarMapDistance * factor, 20f, 450f);
+                        float factor = zoomDelta > 0f ? 0.84f : 1.19f;
+                        _targetStarMapDistance = Mathf.Clamp(_targetStarMapDistance * factor, 10f, 600f);
                     }
                     else
                     {
-                        float step = scroll > 0 ? -1.5f : 1.5f;
-                        ApplyFree360OrbitInput(0f, 0f, step);
+                        ApplyFree360OrbitInput(0f, 0f, -zoomDelta * CameraOrbitRules.ZoomUnitsPerDelta);
                     }
                 }
             }
-
-            // Órbita global padrão com botão direito (ou Ctrl + mouse), respeitando UI/modais
-            Vector2 orbitDelta = CameraOrbitInput.Poll().OrbitDelta;
-            if (orbitDelta.sqrMagnitude > 0f)
+            else
             {
-                ApplyFree360OrbitInput(
-                    orbitDelta.x * CameraOrbitRules.YawDegreesPerPixel,
-                    -orbitDelta.y * CameraOrbitRules.PitchDegreesPerPixel,
-                    0f);
+                CameraOrbitInput.Poll();
             }
 
             if (_hitStopRemaining > 0f)
@@ -284,6 +289,8 @@ namespace PlanetDiscover.Presentation
 
             Quaternion rot = Quaternion.Euler(PitchDegrees, YawDegrees, 0f);
             Vector3 camPos = desiredFocus - (rot * Vector3.forward) * Distance;
+            if (!IsStarMapView && camPos.y < desiredFocus.y + 0.30f)
+                camPos.y = desiredFocus.y + 0.30f;
 
             Vector3 shakeOffset = Vector3.zero;
             if (_shakeRemaining > 0f && !IsStarMapView)

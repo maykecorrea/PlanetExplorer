@@ -295,7 +295,7 @@ namespace PlanetDiscover.Presentation.UI
             LiquidMaterial.SetFloat(IdRectAspect, Mathf.Max(0.01f, (w - (InsetLeft + InsetRight) * sx) / Mathf.Max(1f, h - (InsetTop + InsetBottom) * sy)));
         }
 
-        private static Sprite LoadFrameSprite()
+        public static Sprite LoadFrameSprite()
         {
             var sprite = Resources.Load<Sprite>(FrameResource);
             if (sprite != null) return sprite;
@@ -316,7 +316,7 @@ namespace PlanetDiscover.Presentation.UI
             return _runtimeSprite;
         }
 
-        private static Material CreateLiquidMaterial()
+        public static Material CreateLiquidMaterial()
         {
             var src = Resources.Load<Material>(MaterialResource);
             if (src != null) return new Material(src);

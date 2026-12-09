@@ -353,7 +353,47 @@
     srvDot.className = 'dot-status ' + (isOffline ? 'offline' : 'online');
     srvLabel.textContent = isOffline ? 'Servidores: Manutenção' : 'Servidores: Online';
 
-    if (isOffline) {
+    const portalUpd = snapshot?.portalUpdate || null;
+    const pState = portalUpd?.state || 'idle';
+    const pRemoteVer = portalUpd?.remoteVersion || snapshot?.remotePortalUpdateVersion || '';
+    const pDlUrl = portalUpd?.downloadUrl || snapshot?.remotePortalUpdateUrl || '';
+    const portalNeedsUpdate = (pState === 'available' || pState === 'downloading' || pState === 'installing' || pState === 'error' || (!!pDlUrl && pState === 'idle'));
+
+    if (portalNeedsUpdate) {
+      if (pState === 'downloading') {
+        btn.classList.add('state-updating');
+        lbl.textContent = 'ATUALIZANDO PORTAL...';
+        btn.disabled = true;
+        cancelBtn.classList.remove('hidden');
+        cancelBtn.onclick = () => post('cancelPortalUpdate');
+        progBox.classList.remove('hidden');
+        shieldRow.classList.add('hidden');
+        const pct = Math.max(0, Math.min(100, Math.round(portalUpd?.progressPercent || 0)));
+        const spd = portalUpd?.speedBytesPerSec > 0 ? `${fmtBytes(portalUpd.speedBytesPerSec)}/s · ${pct}%` : `${pct}%`;
+        $('statusText').textContent = portalUpd?.statusText || `Baixando Portal v${pRemoteVer}...`;
+        $('speedText').textContent = spd;
+        $('progressFill').style.width = `${Math.max(2, pct)}%`;
+      } else if (pState === 'installing') {
+        btn.classList.add('state-verifying');
+        lbl.textContent = 'REINICIANDO PORTAL...';
+        btn.disabled = true;
+        progBox.classList.remove('hidden');
+        shieldRow.classList.add('hidden');
+        $('statusText').textContent = 'Aplicando nova versão do Portal e reabrindo...';
+        $('speedText').textContent = '100%';
+        $('progressFill').style.width = '100%';
+      } else {
+        btn.classList.add('state-update');
+        lbl.textContent = pRemoteVer ? `ATUALIZAR PORTAL v${pRemoteVer}` : 'ATUALIZAR PORTAL';
+        btn.onclick = () => {
+          playUiSfx('play');
+          post('updatePortal');
+        };
+        statusHint.textContent = pState === 'error'
+          ? (portalUpd?.errorMessage || 'Erro ao atualizar o Portal — clique para tentar novamente')
+          : '1º Atualize o Portal aqui · Depois a atualização do jogo será liberada';
+      }
+    } else if (isOffline) {
       btn.classList.add('state-offline');
       lbl.textContent = 'SERVIDORES EM MANUTENÇÃO';
       btn.disabled = true;
@@ -466,8 +506,10 @@
     const remoteVer = upd?.remoteVersion || snapshot?.remotePortalUpdateVersion || '';
     const dlUrl = upd?.downloadUrl || snapshot?.remotePortalUpdateUrl || '';
 
+    // Atualização do Portal agora aparece diretamente no botão principal do jogo (1º Portal -> 2º Jogo)
+    pill.classList.add('hidden');
+
     if (state === 'downloading' || state === 'installing' || state === 'error') {
-      pill.classList.add('hidden');
       banner.classList.remove('hidden');
       banner.classList.toggle('is-error', state === 'error');
 
@@ -507,13 +549,6 @@
     }
 
     banner.classList.add('hidden');
-    if (state === 'available' || dlUrl) {
-      pill.textContent = remoteVer ? `⬆ Atualizar Portal v${remoteVer}` : '⬆ Atualizar Portal';
-      pill.classList.remove('hidden');
-      pill.onclick = () => post('updatePortal');
-    } else {
-      pill.classList.add('hidden');
-    }
   }
 
   function renderAll() {
@@ -1093,6 +1128,7 @@
         if (msg.payload?.remoteVersion) snapshot.remotePortalUpdateVersion = msg.payload.remoteVersion;
         if (msg.payload?.downloadUrl) snapshot.remotePortalUpdateUrl = msg.payload.downloadUrl;
         renderPortalUpdate();
+        renderSelectedGame();
       }
     });
   }

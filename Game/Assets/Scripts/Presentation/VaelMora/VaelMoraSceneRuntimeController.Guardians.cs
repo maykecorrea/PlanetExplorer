@@ -347,12 +347,139 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (StrikeSerpentCombat(feet, reach, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef))) hitAny = true;
             }
             ResolveArenaStrike(feet, heavy, reach, ref hitAny);
-            if (hitAny) _audio.Play(_audio.Impact, heavy ? 0.9f : 0.6f, heavy ? 0.8f : 1f);
+            if (hitAny) _audio?.Play(_audio.Impact, heavy ? 0.9f : 0.6f, heavy ? 0.8f : 1f);
+        }
+
+        private SurfaceMob _lockedTarget;
+
+        private Vector3 ResolveAttackAimPoint(float defaultDist)
+        {
+            if (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
+                return _lockedTarget.T.position + Vector3.up * (MobHeight(_lockedTarget.Kind) * 0.55f);
+            if (_hero != null)
+                return _hero.position + _hero.forward * defaultDist + Vector3.up * 1.0f;
+            return Vector3.zero;
+        }
+
+        private void FaceNearestCombatTargetForAttack()
+        {
+            if (_hero == null || Mode != VmMode.Surface) return;
+            SurfaceMob aim = (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
+                ? _lockedTarget
+                : null;
+            if (aim != null && Vector3.Distance(Flat(_hero.position), Flat(aim.T.position)) > 11f)
+                aim = null;
+
+            if (aim == null)
+            {
+                float bestD = 7.5f;
+                foreach (var m in SurfaceMobs)
+                {
+                    if (!m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(Flat(_hero.position), Flat(m.T.position));
+                    if (d < bestD) { bestD = d; aim = m; }
+                }
+            }
+
+            if (aim != null)
+            {
+                _lockedTarget = aim;
+                var dir = Flat(aim.T.position - _hero.position);
+                if (dir.sqrMagnitude > 0.01f)
+                    _hero.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            }
+        }
+
+        private SurfaceMob FindMobUnderCursor(Ray ray)
+        {
+            SurfaceMob best = null;
+            float bestDistToRay = float.MaxValue;
+            foreach (var m in SurfaceMobs)
+            {
+                if (!m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                float h = MobHeight(m.Kind);
+                Vector3 center = m.T.position + Vector3.up * (h * 0.5f);
+                float t = Vector3.Dot(center - ray.origin, ray.direction);
+                if (t < 0f || t > 80f) continue;
+                Vector3 closest = ray.origin + ray.direction * t;
+                float r = Mathf.Max(1.15f, h * 0.55f);
+                float d = Vector3.Distance(closest, center);
+                if (d <= r && d < bestDistToRay)
+                {
+                    bestDistToRay = d;
+                    best = m;
+                }
+            }
+            return best;
+        }
+
+        private void UpdateTargetHeaderHud(Vector3 feet)
+        {
+            if (_vmTargetHeader == null) return;
+
+            if (_lockedTarget != null && (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy || Vector3.Distance(Flat(feet), Flat(_lockedTarget.T.position)) > 45f))
+                _lockedTarget = null;
+
+            SurfaceMob shown = _lockedTarget;
+            if (shown == null)
+            {
+                float bestD = 22f;
+                foreach (var m in SurfaceMobs)
+                {
+                    if (!m.Alive || !m.Aggro || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(Flat(feet), Flat(m.T.position));
+                    if (d < bestD) { bestD = d; shown = m; }
+                }
+            }
+
+            if (shown == null)
+            {
+                _vmTargetHeader.Hide();
+                return;
+            }
+
+            string name = LocalizationCatalog.T(shown.Def.NamePt, shown.Def.NameEn, Lang);
+            int effLv = EffectiveMobLevel(shown.Def);
+            int maxHp = MobMaxHp(shown.Def);
+            float dist = Vector3.Distance(Flat(feet), Flat(shown.T.position));
+            string heroLabel = _heroUnit != null && !string.IsNullOrEmpty(_heroUnit.UnitName) ? _heroUnit.UnitName : HeroName;
+            float heroHpPct = HeroMaxHp > 0f ? Mathf.Clamp01(_heroHp / HeroMaxHp) : 1f;
+            _vmTargetHeader.RefreshForWorldTarget(
+                shown.Id ?? shown.Kind.ToString(),
+                name,
+                effLv,
+                Mathf.Max(0, shown.Hp),
+                Mathf.Max(1, maxHp),
+                dist,
+                shown.Def.IsElite,
+                heroLabel,
+                HeroLevel,
+                heroHpPct);
         }
 
         private void DamageMob(SurfaceMob m, int dmg, bool heavy, Vector3 from)
         {
             m.Hp -= dmg;
+            _lockedTarget = m;
+
+            if (m.T != null)
+            {
+                Vector3 popPos = m.T.position + Vector3.up * Mathf.Clamp(MobHeight(m.Kind) + 0.25f, 1.4f, 3.5f);
+                var kind = heavy ? DamagePopupKind.Cosmic : DamagePopupKind.Physical;
+                FloatingDamageNumberSystem.Spawn(popPos, Mathf.Max(1, dmg), kind, _lastHitWasCrit);
+                if (heavy || _lastHitWasCrit)
+                {
+                    SkillWorldVfx.Impact(
+                        m.T.position + Vector3.up * 0.9f,
+                        m.T.position.y,
+                        _lastHitWasCrit ? new Color(1.0f, 0.85f, 0.25f) : new Color(0.45f, 0.90f, 1.0f),
+                        Color.white,
+                        _lastHitWasCrit ? 1.15f : 0.85f,
+                        1.2f);
+                }
+            }
+            _vmTargetHeader?.TriggerHitFeedback(dmg, _lastHitWasCrit);
+
             if (m.Hp <= 0) KillMob(m);
             else m.Rig?.PlayHit();
         }
@@ -360,9 +487,64 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void KillMob(SurfaceMob m)
         {
             m.Alive = false; m.Telegraph = false; m.DashT = 0f;
+            if (_lockedTarget == m) _lockedTarget = null;
             if (m.Label != null) m.Label.text = "";
             if (m.Rig != null && m.T.gameObject.activeInHierarchy) { m.Rig.enabled = true; m.Rig.PlayDeath(); m.DeathT = VaelMoraMobRig.DeathSeconds; }
             else m.T.gameObject.SetActive(false);
+
+            GrantVaelMoraMobKillRewards(m);
+        }
+
+        private void GrantVaelMoraMobKillRewards(SurfaceMob m)
+        {
+            if (Session == null || m == null || m.Def == null) return;
+            var squad = Session.PlayerSquad;
+            if (squad == null || squad.Count == 0) return;
+
+            int mobLv = EffectiveMobLevel(m.Def);
+            var rank = m.Def.IsElite ? PlanetDiscover.Core.Monsters.MonsterCombatRank.General : PlanetDiscover.Core.Monsters.MonsterCombatRank.Soldier;
+            int xp = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(mobLv, rank);
+            var prof = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
+            int gold = Mathf.RoundToInt(28 * mobLv * prof.GoldMultiplier);
+
+            int heroLevelBefore = _heroUnit != null ? _heroUnit.Level : HeroLevel;
+            int levelsGainedTotal = 0;
+            for (int i = 0; i < squad.Count; i++)
+            {
+                if (squad[i] == null) continue;
+                var res = PlanetDiscover.Core.Combat.ExperienceSystem.AwardExperience(squad[i], xp, 15);
+                if (i == 0) levelsGainedTotal = res.levelsGained;
+            }
+
+            if (Session.Inventory != null)
+                Session.Inventory.Gold += gold;
+
+            var drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>();
+            if (Session.Inventory != null && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
+            {
+                string dropId = Random.value < 0.65f ? "pot_heal_t2" : "pot_mana";
+                Session.Inventory.AddItem(dropId, 1);
+                drops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult { ItemId = dropId, Quantity = 1 });
+            }
+
+            if (Session.Bestiary != null)
+                Session.Bestiary.RecordKill("vaelmora_" + m.Kind.ToString().ToLowerInvariant(), 1);
+
+            PlanetDiscover.Presentation.UI.LootFeedOverlay.PresentKill(drops, xp, gold);
+
+            if (levelsGainedTotal > 0 && _heroUnit != null)
+            {
+                _heroUnit.CurrentHp = _heroUnit.MaxHp;
+                _heroUnit.CurrentMp = _heroUnit.MaxMp;
+                _heroHp = _heroUnit.MaxHp;
+                _lastSyncedSessionHp = _heroUnit.CurrentHp;
+                _lastSyncedSessionMaxHp = _heroUnit.MaxHp;
+                _hud?.Banner(LocalizationCatalog.T($"★ SUBIU PARA O NÍVEL {_heroUnit.Level}!", $"★ LEVEL UP! LV. {_heroUnit.Level}!", Lang), 2.8f);
+                // Re-resolve barra de skills caso novas skills tenham sido desbloqueadas ao subir de nível
+                _skillSlots = GetLiveSkillSlots();
+                if (heroLevelBefore != _heroUnit.Level)
+                    _mobUnits.Clear();
+            }
         }
 
         private void AlertSentinels()
@@ -657,10 +839,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hero.position = c + entry + new Vector3(0f, _heroFoot, 0f);
             if (IsAureliaInParty && _aurelia != null) _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f);
             if (_valerius != null) _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
-            _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _camYaw = 0f;
-            if (_camPivot != null) _camPivot.position = _hero.position;
+            _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _camYaw = 0f; _clickMoveGoal = null;
             _respawn = _hero.position;
             Mode = VmMode.Arena;
+            SnapSurfaceCameraToHero();
             SetArenaAtmosphere(true);
             var mods = Progress.BuildCrystalGuardianModifiers();
             BeginArenaFight(mods);

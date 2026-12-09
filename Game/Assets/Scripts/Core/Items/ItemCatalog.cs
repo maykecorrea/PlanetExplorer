@@ -136,8 +136,12 @@ namespace PlanetDiscover.Core.Items
         public int RestoreMp;
         public float CtBoost;
         public bool IsMedicalSupply; // Entra na capacidade da Mochila de Cura (20 / 50 / 150)
+        public bool DisallowQuickUse; // Bloqueia atalhos da Barra de Uso Rápido (ex.: Poção do Esquecimento)
         public bool IsExtremelyRare; // Ex: Poção de Mana Estelar
         public bool IsStoryBound;    // Camada HISTÓRICO / ÚNICO (HistoricalItemRules): nunca vendido, listado em loja nem descartado
+
+        /// <summary>Indica se o item pode ser anexado aos slots de Uso Rápido (R/T/G/V).</summary>
+        public bool CanAssignToQuickUse => !DisallowQuickUse;
 
         /// <summary>Item histórico (camada HISTÓRICO / ÚNICO).</summary>
         public bool IsHistorical => IsStoryBound;
@@ -402,6 +406,7 @@ namespace PlanetDiscover.Core.Items
                 BasePrice = 450,
                 MaxStack = 20,
                 IsMedicalSupply = true,
+                DisallowQuickUse = true,
                 IsExtremelyRare = true,
                 Weight = 0.25f,
                 GridWidth = 1,
@@ -1281,6 +1286,33 @@ namespace PlanetDiscover.Core.Items
                 BonusSpeed = 2,
                 BonusCritChance = 0.05f,
                 SpecialEffect = "Lâmina Real de ANU · +5% Crítico"
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_escudo_do_destino",
+                Name = "Escudo do Destino",
+                Description = "Égide espiral de nácar real de ANU empunhada pelo protagonista desde a queda em Khar-Dûn. Protege o portador em combate próximo.",
+                Category = ItemCategory.Equipment,
+                EquipSlot = EquipmentSlot.Shield,
+                RarityTier = EquipmentRarityTier.Rare,
+                WeaponKind = WeaponKind.Shield,
+                WeaponCategory = WeaponCombatCategory.ShieldOffHand,
+                IsTwoHanded = false,
+                VisualAssetId = "eq_ultra_escudo_nacar",
+                ResourceModelPath = "Models/Weapons/eq_ultra_escudo_nacar",
+                ThumbnailResourcePath = "Textures/UI/Items/eq_ultra_escudo_nacar",
+                GridWidth = 2,
+                GridHeight = 2,
+                BasePrice = 1100,
+                MaxStack = 1,
+                Weight = 3.6f,
+                RequiredLevel = 1,
+                GemSlots = 2,
+                BonusDef = 12,
+                BonusMDef = 8,
+                BonusMaxHp = 35,
+                BonusSta = 2,
+                SpecialEffect = "Égide Real de ANU · Defesa Frontal"
             });
             Add(new ItemDefinition
             {

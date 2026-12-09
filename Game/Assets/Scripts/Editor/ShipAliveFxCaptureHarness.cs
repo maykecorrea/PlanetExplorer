@@ -158,7 +158,7 @@ namespace PlanetDiscover.Editor
             {
                 new View { Name = "deck2_gamecam", Pos = ctrl.Deck2CameraPos.position, Tgt = ctrl.Deck2CameraTarget.position, Fov = ctrl.Deck2Fov, Seq = true },
                 new View { Name = "reactor_close", Pos = new Vector3(1.9f, 2.0f, 7.6f), Tgt = new Vector3(0.22f, 2.6f, 1.37f), Fov = 48f, Seq = true },
-                new View { Name = "checkpoint_close", Pos = new Vector3(1.6f, 1.5f, 15.2f), Tgt = new Vector3(0f, 0.6f, 12.5f), Fov = 40f },
+                new View { Name = "checkpoint_close", Pos = new Vector3(1.8f, 1.8f, 12.6f), Tgt = new Vector3(0f, 1.0f, 9.2f), Fov = 42f },
                 new View { Name = "deck1_gamecam", Pos = ctrl.Deck1CameraPos.position, Tgt = ctrl.Deck1CameraTarget.position, Fov = ctrl.Deck1Fov, Seq = true },
                 new View { Name = "holo_close", Pos = new Vector3(-31.25f, 2.45f, 5.35f), Tgt = new Vector3(-32.82f, 2.10f, 1.08f), Fov = 40f, Seq = true },
                 new View { Name = "helm_close", Pos = new Vector3(-31.4f, 2.0f, 1.6f), Tgt = new Vector3(-29.3f, 1.4f, -1.6f), Fov = 50f },

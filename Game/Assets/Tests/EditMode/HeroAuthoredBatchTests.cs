@@ -15,7 +15,8 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public class HeroAuthoredBatchTests
     {
-        public static readonly string[] AuthoredIds = { "hero_prince_anu", "hero_princess_anu", "paladina_solar", "grao_arquiteto_lamina", "engenheiro_balistico", "inquisidor_psionico", "hibrida_draconica", "quebradora_sistemas", "mercenario_dimensional", "gemea_celeste", "gemeo_abissal", "corsario_estelar",
+        // hero_princess_anu (Hero_Female_Base V2 em T-pose) usa idle vivo em loop (UnarmedLook1) em vez do antigo Idle_Authored A-pose congelado.
+        public static readonly string[] AuthoredIds = { "hero_prince_anu", "paladina_solar", "grao_arquiteto_lamina", "engenheiro_balistico", "inquisidor_psionico", "hibrida_draconica", "quebradora_sistemas", "mercenario_dimensional", "gemea_celeste", "gemeo_abissal", "corsario_estelar",
             "sucateiro", "bio_alquimista", "luminar", "terraformador", "vanguarda", "emissario",
             "sintetizador", "lancador_orbital", "cibermonge", "psionico", "cronomante_estelar", "ronin_cristal",
             "saqueador", "cavaleiro_vazio", "oraculo_quantico", "arcanista_plasma", "atirador_fotons", "tecela_neon",
@@ -107,7 +108,8 @@ namespace PlanetDiscover.Tests.EditMode
             return _weaponRefs;
         }
 
-        public static IEnumerable<string> AuthoredIdsWithWeapon() => AuthoredIds.Where(i => i != "hero_prince_anu");
+        public static IEnumerable<string> AuthoredIdsWithWeapon() =>
+            AuthoredIds.Where(i => i != "hero_prince_anu" && CharacterIdlePersonalityCatalog.Get(i).AuthoredBladeDir != Vector3.zero);
 
                 /// <summary>
         /// Vértices (mundo) só das malhas do MODELO da arma (FBX em Resources/Models/Weapons): ficam de fora a bainha/anel de aura

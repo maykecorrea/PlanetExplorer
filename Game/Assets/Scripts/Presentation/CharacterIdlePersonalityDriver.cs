@@ -43,7 +43,12 @@ namespace PlanetDiscover.Presentation
         private bool _yawInit;
         private float _restFootHeight = float.NaN;
 
-        private Transform _hips, _head, _rUpper, _rLower, _rHand, _lUpper, _lLower, _lHand, _lFoot, _rFoot, _lToes, _rToes;
+        /// <summary>Permite ativar a camada viva do idle autorado em testes EditMode sem alterar o comportamento determinístico dos testes legados.</summary>
+        public static bool ForceLivingMotionInEditModeForTests;
+
+        private Transform _hips, _spine, _chest, _upperChest, _neck, _head, _lShoulder, _rShoulder;
+        private Transform _rUpper, _rLower, _rHand, _lUpper, _lLower, _lHand, _lFoot, _rFoot, _lToes, _rToes;
+        private int _livingAppliedFrame = -1;
         private Transform _weapon;
         private int _weaponId;
         private Vector3 _weaponDefPos;
@@ -67,6 +72,7 @@ namespace PlanetDiscover.Presentation
             FullLayer = fullLayer;
             _time = personality != null ? personality.StartNormalized * 7.3f : 0f;
             _yawInit = false;
+            _livingAppliedFrame = -1;
             EnsureRig();
             BuildIndices();
         }
@@ -84,7 +90,13 @@ namespace PlanetDiscover.Presentation
             if (_hips == null)
             {
                 _hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+                _spine = _animator.GetBoneTransform(HumanBodyBones.Spine);
+                _chest = _animator.GetBoneTransform(HumanBodyBones.Chest);
+                _upperChest = _animator.GetBoneTransform(HumanBodyBones.UpperChest);
+                _neck = _animator.GetBoneTransform(HumanBodyBones.Neck);
                 _head = _animator.GetBoneTransform(HumanBodyBones.Head);
+                _lShoulder = _animator.GetBoneTransform(HumanBodyBones.LeftShoulder);
+                _rShoulder = _animator.GetBoneTransform(HumanBodyBones.RightShoulder);
                 _rUpper = _animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
                 _rLower = _animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
                 _rHand = _animator.GetBoneTransform(HumanBodyBones.RightHand);
@@ -192,13 +204,15 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Pose autorada à mão: o clip é a verdade. Nenhum músculo, facing, largura de base, vertical, braço ou IK da arma é tocado;
-        /// só o encaixe da espada na palma (o clip foi posado com o cabo sob os nós dos dedos fechados).
+        /// Pose autorada à mão + camada viva de respiração, troca de peso, olhar expressivo e acompanhamento das mãos/arma em Play Mode.
+        /// Mantém a assinatura de postura e empunhadura de cada um dos 34 personagens, removendo o aspecto "estátua congelada".
         /// Fora do idle (andar, golpe, bloqueio) a arma volta ao encaixe padrão.
         /// </summary>
         private void TickAuthored(float dt)
         {
-            Weight = IsIdleNow() ? 1f : 0f;
+            float target = IsIdleNow() ? 1f : 0f;
+            Weight = Application.isPlaying ? Mathf.MoveTowards(Weight, target, dt / 0.18f) : target;
+            _time += dt;
             _wroteLast = false;
             RefreshWeapon();
             bool on = Weight > 0.5f;
@@ -207,29 +221,173 @@ namespace PlanetDiscover.Presentation
                 if (on && ActiveWeaponFamily != IdleWeaponFamily.None) ApplyAuthoredGrip();
                 else RestoreWeapon();
             }
-            if (on && Personality.AuthoredHandIK) ApplyAuthoredHandIK();
+
+            bool animateLiving = on && (Application.isPlaying || ForceLivingMotionInEditModeForTests);
+            Vector3 rHandDelta = Vector3.zero;
+            Vector3 lHandDelta = Vector3.zero;
+            float bladePitchDeg = 0f;
+            float bladeYawDeg = 0f;
+
+            if (animateLiving && (dt > 0f || _livingAppliedFrame != Time.frameCount))
+            {
+                _livingAppliedFrame = Time.frameCount;
+                ApplyLivingAuthoredMotion(out rHandDelta, out lHandDelta, out bladePitchDeg, out bladeYawDeg);
+            }
+
+            bool hasEquippedWeapon = _weapon != null && ActiveWeaponFamily != IdleWeaponFamily.None;
+            if (on && Personality.AuthoredHandIK && (!Application.isPlaying || hasEquippedWeapon))
+                ApplyAuthoredHandIK(rHandDelta, lHandDelta, bladePitchDeg, bladeYawDeg);
+        }
+
+        /// <summary>
+        /// Animação viva contínua em tempo real sobre a pose autorada:
+        /// - Respiração profunda visível (peito expandindo, ombros subindo, micro-contra-movimento da cabeça);
+        /// - Troca natural de peso no quadril e balanço orgânico da coluna em S;
+        /// - Olhar curioso/alerta ao redor com pausas naturais (multi-harmônico, sem parecer metrônomo);
+        /// - Levitação suave para classes místicas (Psiônico, Gêmea Celeste, Espectro, Núcleo Primordial);
+        /// - Follow-through das mãos e da arma acompanhando a respiração (nunca "pregado no ar").
+        /// </summary>
+        private void ApplyLivingAuthoredMotion(out Vector3 rHandLocalDelta, out Vector3 lHandLocalDelta, out float bladePitchDeg, out float bladeYawDeg)
+        {
+            var src = Personality.Fallback ?? Personality;
+            float w = Weight;
+            float t = _time;
+
+            float breathPeriod = Mathf.Clamp(src.BreathPeriod > 0.5f ? src.BreathPeriod : 3.8f, 2.8f, 4.8f);
+            float breathScale = Mathf.Clamp(src.BreathAmount > 0.1f ? src.BreathAmount : 1f, 0.85f, 1.55f);
+            float swayPeriod = Mathf.Clamp(src.SwayPeriod > 1.0f ? src.SwayPeriod : 5.6f, 4.2f, 7.2f);
+            float lookPeriod = Mathf.Clamp(src.HeadLookPeriod > 1.5f ? src.HeadLookPeriod : 7.2f, 5.5f, 9.5f);
+
+            // 1. Curva de respiração orgânica (inspiração um pouco mais viva que a expiração)
+            float breathPhase = t * (Mathf.PI * 2f / breathPeriod);
+            float breathRaw = 0.5f - 0.5f * Mathf.Cos(breathPhase);
+            float breath = (Mathf.Pow(breathRaw, 1.25f) - 0.45f) * 2f * breathScale; // ~[-0.9 .. +1.1]
+            // Follow-through atrasado para mãos/arma acompanharem o peito com inércia natural
+            float handBreath = (Mathf.Pow(0.5f - 0.5f * Mathf.Cos(breathPhase - 0.45f), 1.25f) - 0.45f) * 2f * breathScale;
+
+            // 2. Troca de peso e balanço multi-harmônico (nunca repetitivo)
+            float swayPhase = t * (Mathf.PI * 2f / swayPeriod);
+            float sway = Mathf.Sin(swayPhase) * 0.78f + Mathf.Sin(swayPhase * 0.47f + 1.2f) * 0.22f;
+            float kneeBob = Mathf.Cos(swayPhase * 2f) * 0.5f;
+
+            // 3. Olhar expressivo ao redor com cadência natural
+            float lookPhase = t * (Mathf.PI * 2f / lookPeriod);
+            float lookYaw = Mathf.Sin(lookPhase) * 0.72f + Mathf.Sin(lookPhase * 2.15f + 0.9f) * 0.28f;
+            float lookTilt = Mathf.Sin(lookPhase * 0.82f + 1.7f);
+            float lookNod = Mathf.Sin(lookPhase * 1.45f + 0.4f);
+
+            Transform root = transform;
+            Vector3 up = root.up;
+            Vector3 right = root.right;
+            Vector3 fwd = root.forward;
+            float scaleY = Mathf.Max(0.2f, root.lossyScale.y);
+
+            // Quadril: leve troca de peso lateral + micro assentamento vertical (ou levitação para místicos)
+            float levitate = src.LevitateMeters > 0.001f
+                ? (src.LevitateMeters * 0.55f + Mathf.Sin(t * (Mathf.PI * 2f / Mathf.Max(2.0f, src.LevitatePeriod))) * (src.LevitateMeters * 0.65f))
+                : 0f;
+            float hipLateral = sway * 0.015f * w;
+            float hipVertical = (kneeBob * 0.0065f + breath * 0.0045f + levitate) * w;
+            if (_hips != null)
+            {
+                _hips.position += (right * hipLateral + up * hipVertical) * scaleY;
+                _hips.rotation = Quaternion.AngleAxis(sway * 2.4f * w, up)
+                               * Quaternion.AngleAxis(sway * -1.1f * w, fwd)
+                               * _hips.rotation;
+            }
+
+            // Coluna / Peito / Peito Superior: respiração bem perceptível + contra-balanço suave
+            if (_spine != null)
+            {
+                _spine.rotation = Quaternion.AngleAxis(-breath * 1.6f * w, right)
+                                * Quaternion.AngleAxis(sway * 2.6f * w, up)
+                                * Quaternion.AngleAxis(sway * 1.5f * w, fwd)
+                                * _spine.rotation;
+            }
+            if (_chest != null)
+            {
+                _chest.rotation = Quaternion.AngleAxis(-breath * 2.6f * w, right)
+                                * Quaternion.AngleAxis(sway * 2.2f * w, up)
+                                * Quaternion.AngleAxis(sway * 1.2f * w, fwd)
+                                * _chest.rotation;
+            }
+            if (_upperChest != null)
+            {
+                _upperChest.rotation = Quaternion.AngleAxis(-breath * 1.8f * w, right)
+                                     * Quaternion.AngleAxis(-sway * 1.1f * w, fwd)
+                                     * _upperChest.rotation;
+            }
+
+            // Ombros sobem suavemente na inspiração e relaxam na expiração
+            if (_lShoulder != null)
+                _lShoulder.rotation = Quaternion.AngleAxis(breath * 2.4f * w, fwd) * _lShoulder.rotation;
+            if (_rShoulder != null)
+                _rShoulder.rotation = Quaternion.AngleAxis(-breath * 2.4f * w, fwd) * _rShoulder.rotation;
+
+            // Pescoço e Cabeça: olhar vivo ao redor + leve inclinação + estabilização da respiração
+            float lookDeg = Mathf.Lerp(9.5f, 15.5f, Mathf.Clamp01(src.HeadLookAmount / 0.10f));
+            if (_neck != null)
+            {
+                _neck.rotation = Quaternion.AngleAxis(lookYaw * lookDeg * 0.36f * w, up)
+                               * Quaternion.AngleAxis((breath * 0.9f + lookNod * 1.4f) * w, right)
+                               * _neck.rotation;
+            }
+            if (_head != null)
+            {
+                _head.rotation = Quaternion.AngleAxis(lookYaw * lookDeg * 0.64f * w, up)
+                               * Quaternion.AngleAxis((breath * 1.2f + lookNod * 2.2f) * w, right)
+                               * Quaternion.AngleAxis(lookTilt * 4.2f * w, fwd)
+                               * _head.rotation;
+            }
+
+            // Mãos & Arma: acompanham a respiração e a troca de peso (menores em cajados/espadas fincadas no chão)
+            var carry = src.CarryFor(ActiveWeaponFamily);
+            bool groundedWeapon = carry == IdleWeaponCarry.PolePlanted || carry == IdleWeaponCarry.PoleLean
+                               || carry == IdleWeaponCarry.BladePlanted2H || carry == IdleWeaponCarry.BladeSideRest;
+            float rScale = groundedWeapon ? 0.32f : 1.0f;
+
+            rHandLocalDelta = new Vector3(
+                sway * 0.014f * rScale,
+                (handBreath * 0.017f + kneeBob * 0.005f + levitate) * rScale,
+                handBreath * 0.009f * rScale) * w;
+
+            lHandLocalDelta = new Vector3(
+                sway * 0.015f,
+                handBreath * 0.019f + kneeBob * 0.005f + levitate,
+                -handBreath * 0.008f) * w;
+
+            bladePitchDeg = handBreath * (groundedWeapon ? 1.0f : 3.8f) * w;
+            bladeYawDeg = sway * (groundedWeapon ? 1.2f : 4.2f) * w;
         }
 
         /// <summary>IK de mão para os alvos do Blender: posição (2 ossos, cotovelo segue o do clip), up da mão, e giro em torno do up até a lâmina alinhar.</summary>
-        private void ApplyAuthoredHandIK()
+        private void ApplyAuthoredHandIK(Vector3 rHandLocalDelta = default, Vector3 lHandLocalDelta = default, float bladePitchDeg = 0f, float bladeYawDeg = 0f)
         {
             var p = Personality; Transform root = transform;
+            bool hasMotion = rHandLocalDelta.sqrMagnitude > 1e-10f || Mathf.Abs(bladePitchDeg) > 1e-4f || Mathf.Abs(bladeYawDeg) > 1e-4f;
+            Quaternion handBreathRot = hasMotion
+                ? Quaternion.AngleAxis(bladeYawDeg, root.up) * Quaternion.AngleAxis(bladePitchDeg, root.right)
+                : Quaternion.identity;
+
             if (_rUpper != null && _rLower != null && _rHand != null && p.AuthoredRHandPos != Vector3.zero)
             {
-                SolveTwoBone(_rUpper, _rLower, _rHand, root.TransformPoint(p.AuthoredRHandPos), _rLower.position, 1f);
+                SolveTwoBone(_rUpper, _rLower, _rHand, root.TransformPoint(p.AuthoredRHandPos + rHandLocalDelta), _rLower.position, 1f);
                 bool hasWeapon = _weapon != null && ActiveWeaponFamily != IdleWeaponFamily.None;
-                AlignHandWithForearmTwist(_rLower, _rHand, root.TransformDirection(p.AuthoredRHandUp), root.TransformDirection(p.AuthoredRHandFwd), preserveExactOrientation: hasWeapon);
+                Vector3 rUp = handBreathRot * root.TransformDirection(p.AuthoredRHandUp);
+                Vector3 rFwd = handBreathRot * root.TransformDirection(p.AuthoredRHandFwd);
+                AlignHandWithForearmTwist(_rLower, _rHand, rUp, rFwd, preserveExactOrientation: hasWeapon);
                 if (hasWeapon && p.AuthoredBladeDir != Vector3.zero)
                 {
-                    Vector3 up = _rHand.up, want = Vector3.ProjectOnPlane(root.TransformDirection(p.AuthoredBladeDir), up), have = Vector3.ProjectOnPlane(_weapon.up, up);
+                    Vector3 up = _rHand.up, want = Vector3.ProjectOnPlane(handBreathRot * root.TransformDirection(p.AuthoredBladeDir), up), have = Vector3.ProjectOnPlane(_weapon.up, up);
                     if (want.sqrMagnitude > 1e-6f && have.sqrMagnitude > 1e-6f)
                         _rHand.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(have, want, up), up) * _rHand.rotation;
                 }
             }
             if (_lUpper != null && _lLower != null && _lHand != null && p.AuthoredLHandPos != Vector3.zero)
             {
-                SolveTwoBone(_lUpper, _lLower, _lHand, root.TransformPoint(p.AuthoredLHandPos), _lLower.position, 1f);
-                AlignHandWithForearmTwist(_lLower, _lHand, root.TransformDirection(p.AuthoredLHandUp), root.TransformDirection(p.AuthoredLHandFwd), preserveExactOrientation: false);
+                SolveTwoBone(_lUpper, _lLower, _lHand, root.TransformPoint(p.AuthoredLHandPos + lHandLocalDelta), _lLower.position, 1f);
+                Quaternion lRot = hasMotion ? Quaternion.AngleAxis(-bladePitchDeg * 0.8f, root.right) : Quaternion.identity;
+                AlignHandWithForearmTwist(_lLower, _lHand, lRot * root.TransformDirection(p.AuthoredLHandUp), lRot * root.TransformDirection(p.AuthoredLHandFwd), preserveExactOrientation: false);
             }
         }
 
@@ -770,7 +928,7 @@ namespace PlanetDiscover.Presentation
                         float handH = gripR.y - floorY;
                         Vector3 dir = ActiveCarry == IdleWeaponCarry.BladeGuard ? (fwd * 0.75f + up * 0.55f + right * 0.08f)
                                     : ActiveCarry == IdleWeaponCarry.BladeTrail ? (-fwd * 0.55f + right * 0.25f - up * 0.6f)
-                                    : (fwd * 0.72f + right * 0.10f - up * 0.55f);
+                                    : (fwd * 0.72f + right * 0.18f - up * 0.52f);
                         dir.Normalize();
                         // a ponta nunca entra no chão
                         if (dir.y < 0f && tipLen > 0.01f)

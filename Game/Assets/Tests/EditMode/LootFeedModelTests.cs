@@ -72,53 +72,107 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Append_NewItemsGoAfterCurrentItems_BeforeCurrencies_SortedByRarity()
+        public void Queue_MultipleKillsEnterFifoList_PresentedOneByOneWithFadeOutAndFadeIn()
         {
-            _batch.Add(Item("Normal", EquipmentRarityTier.Normal));
-            _batch.Add(LootFeedFactory.Experience(80));
-            _batch.Add(LootFeedFactory.Sovereigns(56));
-            _feed.Push(_batch);
-
-            var extra = new List<LootFeedEntry>
+            var kill1 = new List<LootFeedEntry>
             {
-                Item("Raro novo", EquipmentRarityTier.Rare),
-                Item("Épico novo", EquipmentRarityTier.Epic)
+                Item("Minério de Ferro", EquipmentRarityTier.Normal),
+                LootFeedFactory.Experience(80),
+                LootFeedFactory.Sovereigns(56)
             };
-            _feed.Push(extra);
+            var kill2 = new List<LootFeedEntry>
+            {
+                Item("Lâmina Rara", EquipmentRarityTier.Rare),
+                LootFeedFactory.Experience(120),
+                LootFeedFactory.Sovereigns(90)
+            };
+            var kill3 = new List<LootFeedEntry>
+            {
+                Item("Orbe Épico", EquipmentRarityTier.Epic),
+                LootFeedFactory.Experience(200)
+            };
 
-            Assert.AreEqual(5, _feed.Count);
-            Assert.AreEqual("Normal", _feed[0].DisplayName, "Itens que já estavam visíveis ficam no lugar.");
-            Assert.AreEqual("Épico novo", _feed[1].DisplayName, "O lote novo entra no fim dos itens, ordenado por raridade.");
-            Assert.AreEqual("Raro novo", _feed[2].DisplayName);
-            Assert.AreEqual(LootFeedKeys.Experience, _feed[3].Key);
-            Assert.AreEqual(LootFeedKeys.Sovereigns, _feed[4].Key);
+            _feed.Push(kill1);
+            int gen1 = _feed.BatchGeneration;
+            Assert.AreEqual(3, _feed.Count);
+            Assert.AreEqual(0, _feed.QueuedCount);
+            Assert.AreEqual("Minério de Ferro", _feed[0].DisplayName);
+
+            // Kills seguintes entram na fila FIFO sem sobrescrever o kill atual.
+            _feed.Push(kill2);
+            _feed.Push(kill3);
+            Assert.AreEqual(3, _feed.Count, "Kill atual permanece visível até concluir seu ciclo.");
+            Assert.AreEqual("Minério de Ferro", _feed[0].DisplayName);
+            Assert.AreEqual(2, _feed.QueuedCount);
+            Assert.LessOrEqual(_feed.HoldLeft, LootFeedModel.QueuedHoldSeconds + 0.001f);
+
+            // Avança até o kill 1 fazer fade-out completo e puxar o kill 2 da fila com fade-in.
+            bool switchedToKill2 = false;
+            for (int step = 0; step < 200; step++)
+            {
+                _feed.Tick(0.05f);
+                if (_feed.BatchGeneration != gen1)
+                {
+                    switchedToKill2 = true;
+                    break;
+                }
+            }
+
+            Assert.IsTrue(switchedToKill2, "Kill 2 deve entrar automaticamente após o fade-out do kill 1.");
+            int gen2 = _feed.BatchGeneration;
+            Assert.AreEqual(1, _feed.QueuedCount);
+            Assert.AreEqual(3, _feed.Count);
+            Assert.AreEqual("Lâmina Rara", _feed[0].DisplayName);
+            Assert.AreEqual(0f, _feed[0].FadeIn01, 0.001f, "Novo kill começa em fade-in do zero.");
+            Assert.Greater(_feed[1].EnterDelay, 0f, "Linhas do novo kill entram escalonadas 1 por 1.");
+
+            // Avança até o kill 2 sair e o kill 3 (último da fila) entrar.
+            bool switchedToKill3 = false;
+            for (int step = 0; step < 200; step++)
+            {
+                _feed.Tick(0.05f);
+                if (_feed.BatchGeneration != gen2)
+                {
+                    switchedToKill3 = true;
+                    break;
+                }
+            }
+
+            Assert.IsTrue(switchedToKill3, "Kill 3 deve entrar após o fade-out do kill 2.");
+            Assert.AreEqual(0, _feed.QueuedCount);
+            Assert.AreEqual(2, _feed.Count);
+            Assert.AreEqual("Orbe Épico", _feed[0].DisplayName);
+            Assert.AreEqual(LootFeedModel.HoldSeconds, _feed.HoldLeft, 0.01f, "Último kill sem fila volta ao hold completo.");
         }
 
         [Test]
-        public void Merge_RepeatedXpAndCurrency_SumsAndPulses()
+        public void FadeIn_RowsEnterOneByOneWithStaggerAndReachFullOpacity()
         {
             _batch.Add(Item("Pele", EquipmentRarityTier.Normal));
             _batch.Add(LootFeedFactory.Experience(80));
             _batch.Add(LootFeedFactory.Sovereigns(56));
             _feed.Push(_batch);
-            var firstXp = _feed[1];
-            var firstGold = _feed[2];
 
-            var more = new List<LootFeedEntry>
-            {
-                LootFeedFactory.Experience(40),
-                LootFeedFactory.Sovereigns(20)
-            };
-            _feed.Push(more);
+            Assert.AreEqual(0f, _feed[0].FadeIn01, 0.001f);
+            Assert.AreEqual(0f, _feed[1].FadeIn01, 0.001f);
+            Assert.AreEqual(0f, _feed[2].FadeIn01, 0.001f);
+            Assert.AreEqual(0f, _feed[0].EnterDelay, 0.001f);
+            Assert.AreEqual(LootFeedModel.EnterStaggerSeconds, _feed[1].EnterDelay, 0.001f);
+            Assert.AreEqual(LootFeedModel.EnterStaggerSeconds * 2f, _feed[2].EnterDelay, 0.001f);
 
-            Assert.AreEqual(3, _feed.Count, "XP e Soberanos existentes são fundidos, não duplicados.");
-            Assert.AreSame(firstXp, _feed[1]);
-            Assert.AreSame(firstGold, _feed[2]);
-            Assert.AreEqual(120f, _feed[1].Amount, 0.01f);
-            Assert.AreEqual(76f, _feed[2].Amount, 0.01f);
-            Assert.IsTrue(_feed[1].WantsPulse);
-            Assert.IsTrue(_feed[2].WantsPulse);
-            Assert.AreEqual("+120", _feed[1].FormatAmount());
+            _feed.Tick(LootFeedModel.EnterStaggerSeconds * 0.5f);
+            Assert.Greater(_feed[0].FadeIn01, 0f, "Linha 0 inicia o fade-in imediatamente.");
+            Assert.AreEqual(0f, _feed[1].FadeIn01, 0.001f, "Linha 1 ainda aguarda seu compasso de entrada.");
+            Assert.AreEqual(0f, _feed[2].FadeIn01, 0.001f);
+
+            _feed.Tick(LootFeedModel.EnterStaggerSeconds);
+            Assert.Greater(_feed[1].FadeIn01, 0f, "Linha 1 entra em fade-in depois da linha 0.");
+            Assert.AreEqual(0f, _feed[2].FadeIn01, 0.001f, "Linha 2 ainda aguarda.");
+
+            _feed.Tick(LootFeedModel.FadeInSeconds + LootFeedModel.EnterStaggerSeconds * 3f);
+            Assert.AreEqual(1f, _feed[0].EffectiveAlpha, 0.001f);
+            Assert.AreEqual(1f, _feed[1].EffectiveAlpha, 0.001f);
+            Assert.AreEqual(1f, _feed[2].EffectiveAlpha, 0.001f);
         }
 
         [Test]
@@ -186,31 +240,34 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Timing_HoldResetsWhenNewItemsArriveDuringHold_ButDismissKeepsCadence()
+        public void Queue_HoverHoldPausesCurrentKillAndPreservesQueuedKills()
         {
-            _batch.Add(Item("A", EquipmentRarityTier.Normal));
-            _batch.Add(LootFeedFactory.Experience(10));
-            _feed.Push(_batch);
-            _feed.Tick(0.40f);
-            Assert.AreEqual(LootFeedModel.Phase.Holding, _feed.CurrentPhase);
+            _feed.Push(new List<LootFeedEntry> { Item("Kill A", EquipmentRarityTier.Normal), LootFeedFactory.Experience(10) });
+            _feed.Push(new List<LootFeedEntry> { Item("Kill B", EquipmentRarityTier.Rare) });
+            Assert.AreEqual(1, _feed.QueuedCount);
 
-            _feed.Push(new List<LootFeedEntry> { Item("B", EquipmentRarityTier.Rare) });
-            _feed.Tick(LootFeedModel.HoldSeconds - 0.05f);
-            Assert.AreEqual(LootFeedModel.Phase.Holding, _feed.CurrentPhase, "Chegada no hold recomeça o hold inteiro.");
-            Assert.IsFalse(_feed[0].IsFading);
+            _feed.SetHoverHold(true);
+            _feed.Tick(60f);
+            Assert.AreEqual("Kill A", _feed[0].DisplayName, "Hover segura o kill atual sem avançar a fila.");
+            Assert.AreEqual(1, _feed.QueuedCount);
 
-            _feed.Tick(0.05f);
-            Assert.AreEqual(LootFeedModel.Phase.Dismissing, _feed.CurrentPhase);
-            Assert.IsTrue(_feed[0].IsFading);
+            // Novo kill chegando durante o hover também entra na fila sem se perder.
+            _feed.Push(new List<LootFeedEntry> { Item("Kill C", EquipmentRarityTier.Epic) });
+            Assert.AreEqual("Kill A", _feed[0].DisplayName);
+            Assert.AreEqual(2, _feed.QueuedCount);
 
-            // Durante o dismiss, item novo vai para o fim dos itens (antes do XP) e não reinicia o hold.
-            _feed.Push(new List<LootFeedEntry> { Item("C", EquipmentRarityTier.Epic) });
-            Assert.AreEqual(LootFeedModel.Phase.Dismissing, _feed.CurrentPhase);
-            Assert.AreEqual("A", _feed[0].DisplayName);
-            Assert.AreEqual("B", _feed[1].DisplayName);
-            Assert.AreEqual("C", _feed[2].DisplayName, "C entra no fim dos itens, depois de B e antes do XP.");
-            Assert.AreEqual(LootFeedKeys.Experience, _feed[3].Key);
-            Assert.IsFalse(_feed[2].IsFading);
+            _feed.SetHoverHold(false);
+            Assert.GreaterOrEqual(_feed.HoldLeft, LootFeedModel.ResumeHoldSeconds - 0.001f);
+
+            int genA = _feed.BatchGeneration;
+            for (int i = 0; i < 200 && _feed.BatchGeneration == genA; i++) _feed.Tick(0.05f);
+            Assert.AreEqual("Kill B", _feed[0].DisplayName, "Ao sair do hover, Kill B entra na ordem FIFO.");
+            Assert.AreEqual(1, _feed.QueuedCount);
+
+            int genB = _feed.BatchGeneration;
+            for (int i = 0; i < 200 && _feed.BatchGeneration == genB; i++) _feed.Tick(0.05f);
+            Assert.AreEqual("Kill C", _feed[0].DisplayName, "Depois de Kill B, Kill C entra em seguida.");
+            Assert.AreEqual(0, _feed.QueuedCount);
         }
 
         [Test]

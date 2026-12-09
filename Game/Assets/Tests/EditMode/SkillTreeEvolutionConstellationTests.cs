@@ -156,6 +156,12 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.GreaterOrEqual(capBox.style.width.value.value, 160f, "Nó supremo deve ser ainda maior (>= 160px).");
                 Assert.IsNotNull(panel.Q("skill_node_lock_anu_espiral_borboleta"), "Nó supremo bloqueado deve exibir cadeado vetorial.");
                 Assert.IsNotNull(panel.Q("skill_tree_inspector"), "Inspetor inferior de evolução deve existir.");
+                var inspIcon = panel.Q("skill_inspector_icon");
+                Assert.IsNotNull(inspIcon, "Ícone grande do inspetor inferior deve existir.");
+                Assert.GreaterOrEqual(inspIcon.style.width.value.value, 140f, "Imagem da habilidade no inspetor deve ser bem grande (>= 140px).");
+                var inspJp = panel.Q<Label>("skill_inspector_jp_value");
+                Assert.IsNotNull(inspJp, "Saldo de JP disponível deve aparecer no inspetor inferior.");
+                StringAssert.Contains("JP", inspJp.text);
                 var upgradeBtn = panel.Q<Button>("skill_tree_upgrade_btn");
                 Assert.IsNotNull(upgradeBtn, "Botão de aprender/evoluir deve existir.");
                 if (hero.JobPoints >= 50)
@@ -233,10 +239,14 @@ namespace PlanetDiscover.Tests.EditMode
                 var headline = backdrop.Q<Label>("skill_level_up_headline");
                 Assert.IsNotNull(headline);
                 StringAssert.Contains("Evoluir", headline.text);
+                StringAssert.Contains("\npara o Nível 2?", headline.text, "Título deve quebrar em 2 linhas equilibradas sem deixar '2?' sozinho.");
                 Assert.IsFalse(headline.text.Contains("Lvl Up"));
                 Assert.IsFalse(headline.text.Contains("[Species]"));
                 Assert.IsFalse(headline.text.Contains("[Espécie]"));
                 Assert.IsNotNull(backdrop.Q("skill_level_up_jp_cost"));
+                var availJp = backdrop.Q<Label>("skill_level_up_jp_available");
+                Assert.IsNotNull(availJp, "JP disponível deve aparecer ao lado do custo.");
+                StringAssert.Contains("500 JP", availJp.text);
                 Assert.IsNotNull(backdrop.Q<Button>("skill_level_up_confirm_btn"));
                 Assert.IsNotNull(backdrop.Q<Button>("skill_level_up_cancel_btn"));
                 Assert.IsNull(backdrop.Q("skill_level_up_continue_btn"), "Modal de confirmação não deve ter só CONTINUAR.");

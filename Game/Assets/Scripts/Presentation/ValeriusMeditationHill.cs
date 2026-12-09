@@ -187,14 +187,135 @@ namespace PlanetDiscover.Presentation
         private static bool IsPathCell(int gx, int gy)
             => KharDunCenarioAGridData.IsMeditationStairCell(gx, gy);
 
+        // Cantos inteiros (ix, iy) da malha de elevação contínua em degraus (2.0 = GroundY .. 14.0 = PlateauY).
+        // Interpolação bilinear nos 4 cantos garante continuidade C0 exata (0,000 m de degrau entre tiles),
+        // elimina os saltos de Voronoi de ~1,0 m em (69,30)/(68,32) que faziam SampleGroundY rejeitar o piso
+        // e afundar o herói no chão, e mantém todo ponto da rampa dentro de [-0,67m..+0,52m] do gridY.
+        private static Dictionary<(int ix, int iy), float> _rampCornerSteps;
+
+        private static Dictionary<(int ix, int iy), float> EnsureRampCornerSteps()
+        {
+            if (_rampCornerSteps != null) return _rampCornerSteps;
+            var c = new Dictionary<(int ix, int iy), float>(64);
+            foreach (var p in KharDunCenarioAGridData.MeditationPlateauCells)
+            {
+                c[(p.x, p.y)] = KharDunCenarioAGridData.MeditationPlateauElevation;
+                c[(p.x + 1, p.y)] = KharDunCenarioAGridData.MeditationPlateauElevation;
+                c[(p.x, p.y + 1)] = KharDunCenarioAGridData.MeditationPlateauElevation;
+                c[(p.x + 1, p.y + 1)] = KharDunCenarioAGridData.MeditationPlateauElevation;
+            }
+            // Canto diagonal compartilhado entre platô (68,28, elev=14) e degrau (69,29, elev=12):
+            // 13,15 degraus (5,92 m = +0,52 m sobre gridY=5,40 m, abaixo do teto de 0,60 m do SampleGroundY).
+            c[(69, 29)] = 13.15f;
+            c[(70, 28)] = 12.80f;
+            c[(70, 29)] = 12.50f;
+            c[(71, 29)] = 12.50f;
+            c[(68, 30)] = 12.20f;
+            c[(69, 30)] = 11.50f;
+            c[(70, 30)] = 11.50f;
+            c[(71, 30)] = 11.50f;
+            c[(69, 31)] = 10.50f;
+            c[(70, 31)] = 10.50f;
+            c[(71, 31)] = 10.50f;
+
+            float[] row32 = { 2.0f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f, 8.7f, 9.5f, 9.5f };
+            float[] row33 = { 2.0f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f, 8.5f, 9.0f, 9.0f };
+            for (int k = 0; k < row32.Length; k++)
+            {
+                int ix = 63 + k;
+                c[(ix, 32)] = row32[k];
+                c[(ix, 33)] = row33[k];
+                c[(ix, 34)] = row33[k];
+            }
+            _rampCornerSteps = c;
+            return c;
+        }
+
+        private static bool IsWalkableHillCell(int gx, int gy)
+            => KharDunCenarioAGridData.IsMeditationPlateauCell(gx, gy) || IsPathCell(gx, gy);
+
         /// <summary>Altura do piso andável do pico em (x,z), ou NaN fora da trilha/platô.</summary>
         public static float WalkSurfaceY(float x, float z)
         {
-            int gx = CellXOf(x), gy = CellYOf(z);
-            if (KharDunCenarioAGridData.IsMeditationPlateauCell(gx, gy)) return PlateauY;
-            if (!IsPathCell(gx, gy)) return float.NaN;
-            ProjectOnPath(new Vector2(x, z), out float u, out _);
-            return PathHeightAtLength(u);
+            float cx = x / T;
+            float cy = KharDunCenarioAGridData.Height - (z / T);
+            int gx = Mathf.FloorToInt(cx);
+            int gy = Mathf.FloorToInt(cy);
+            if (!IsWalkableHillCell(gx, gy)) return float.NaN;
+
+            float fx = Mathf.Clamp01(cx - gx);
+            float fy = Mathf.Clamp01(cy - gy);
+
+            // Em (68,28), mantém platô 100% plano (6,30 m) no centro e chanfra apenas o triângulo SE (fx+fy>1)
+            // até o canto compartilhado (69,29)=13,15 para costura C0 exata com (68,29) e (69,28).
+            if (gx == 68 && gy == 28)
+            {
+                float w = Mathf.Max(0f, fx + fy - 1f);
+                return (KharDunCenarioAGridData.MeditationPlateauElevation - (KharDunCenarioAGridData.MeditationPlateauElevation - 13.15f) * w) * S;
+            }
+
+            if (KharDunCenarioAGridData.IsMeditationPlateauCell(gx, gy))
+                return PlateauY;
+
+            var corners = EnsureRampCornerSteps();
+            if (!corners.TryGetValue((gx, gy), out float c00) ||
+                !corners.TryGetValue((gx + 1, gy), out float c10) ||
+                !corners.TryGetValue((gx, gy + 1), out float c01) ||
+                !corners.TryGetValue((gx + 1, gy + 1), out float c11))
+            {
+                ProjectOnPath(new Vector2(x, z), out float u, out _);
+                return PathHeightAtLength(u);
+            }
+
+            float top = Mathf.Lerp(c00, c10, fx);
+            float bot = Mathf.Lerp(c01, c11, fx);
+            return Mathf.Lerp(top, bot, fy) * S;
+        }
+
+        /// <summary>Normal geométrica exata da superfície andável em (x,z) para assentar lajes perfeitamente rentes ao piso.</summary>
+        private static Vector3 SampleWalkSurfaceNormal(float x, float z, float yCenter)
+        {
+            const float eps = 0.35f;
+            float yPosX = WalkSurfaceY(x + eps, z);
+            float yNegX = WalkSurfaceY(x - eps, z);
+            float yPosZ = WalkSurfaceY(x, z + eps);
+            float yNegZ = WalkSurfaceY(x, z - eps);
+
+            float dx = (!float.IsNaN(yPosX) && !float.IsNaN(yNegX)) ? (yPosX - yNegX) / (2f * eps)
+                : (!float.IsNaN(yPosX) ? (yPosX - yCenter) / eps
+                : (!float.IsNaN(yNegX) ? (yCenter - yNegX) / eps : 0f));
+
+            float dz = (!float.IsNaN(yPosZ) && !float.IsNaN(yNegZ)) ? (yPosZ - yNegZ) / (2f * eps)
+                : (!float.IsNaN(yPosZ) ? (yPosZ - yCenter) / eps
+                : (!float.IsNaN(yNegZ) ? (yCenter - yNegZ) / eps : 0f));
+
+            return new Vector3(-dx, 1f, -dz).normalized;
+        }
+
+        /// <summary>Distância e altura do ponto andável mais próximo (rampa ou platô) para esculpir a rocha sem saltos.</summary>
+        private static float NearestWalkableHillPoint(Vector2 p, out float nearestY)
+        {
+            float bestDist = float.MaxValue;
+            nearestY = GroundY;
+
+            void ConsiderCell(int gx, int gy)
+            {
+                float x0 = CellMinX(gx), z0 = CellMinZ(gy);
+                float qx = Mathf.Clamp(p.x, x0 + 0.002f, x0 + T - 0.002f);
+                float qz = Mathf.Clamp(p.y, z0 + 0.002f, z0 + T - 0.002f);
+                float d = Vector2.Distance(p, new Vector2(qx, qz));
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    float wy = WalkSurfaceY(qx, qz);
+                    if (!float.IsNaN(wy)) nearestY = wy;
+                }
+            }
+
+            foreach (var c in KharDunCenarioAGridData.MeditationStairCells) ConsiderCell(c.x, c.y);
+            foreach (var c in KharDunCenarioAGridData.MeditationStairShoulderCells) ConsiderCell(c.x, c.y);
+            foreach (var c in KharDunCenarioAGridData.MeditationPlateauCells) ConsiderCell(c.x, c.y);
+            return bestDist;
         }
 
         /// <summary>Distância (m) até a célula andável mais próxima do pico (0 dentro). Usado para esculpir a rocha.</summary>
@@ -624,35 +745,32 @@ namespace PlanetDiscover.Presentation
             return GroundY - 0.3f + d * 1.5f;
         }
 
-        /// <summary>Altura final do maciço: rocha natural esculpida pela trilha e pelo platô.</summary>
+        /// <summary>Altura final do maciço: rocha natural esculpida pela trilha e pelo platô (100% aderente ao WalkSurfaceY).</summary>
         private static float MassifHeightAt(float x, float z, out float flatWeight)
         {
+            // Sobre qualquer célula andável da rampa ou do platô, o maciço acompanha exatamente o piso andável (-3 cm),
+            // evitando que a rocha suba por cima da trilha (colisão falsa) ou que o EdgeCap abra buraco sob o pé do herói.
+            float exactWalkY = WalkSurfaceY(x, z);
+            if (!float.IsNaN(exactWalkY))
+            {
+                flatWeight = 1f;
+                return exactWalkY - 0.03f;
+            }
+
             var p = new Vector2(x, z);
             float h = NaturalHeight(x, z);
             flatWeight = 0f;
 
-            // trilha/ponte lateral: leito largo (3× o antigo ~1,5 m -> ~5,7 m planos + borda suave para a rocha)
-            float d = ProjectOnPath(p, out float u, out _);
-            float hp = PathHeightAtLength(u) - 0.06f;
-            if (d < WidePathFlatHalfWidth + WidePathBlendWidth + 0.8f)
+            // Fora das células andáveis: transição suave a partir da borda exata do piso andável (sem saltos de Voronoi)
+            float dWalk = NearestWalkableHillPoint(p, out float nearY);
+            if (dWalk < WidePathBlendWidth + 0.65f)
             {
-                float dv = DistToVisualPath(p);
-                float wv = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dv - WidePathFlatHalfWidth) / WidePathBlendWidth));
-                float wc = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - (WidePathFlatHalfWidth - 0.2f)) / WidePathBlendWidth)); // núcleo da faixa andável dupla
-                float w = Mathf.Max(wv, wc);
-                h = Mathf.Lerp(h, hp, w);
-                flatWeight = Mathf.Max(flatWeight, wv);
-            }
-
-            // platô: chão quase plano dentro das células; atrás sobe o cume, na frente cai a encosta
-            float dp = DistToCells(p, true);
-            float hq = PlateauY - 0.05f + Fbm(x, z, 2, 1.3f) * 0.015f;
-            if (dp < 1.2f)
-            {
-                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dp - 0.02f) / 0.55f));
-                float side = h > hq ? Mathf.Max(h, hq + dp * 0.9f) : Mathf.Min(h, hq - 0.1f - dp * 1.2f);
-                h = Mathf.Lerp(side, hq, w);
-                flatWeight = Mathf.Max(flatWeight, w * 0.35f);
+                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(dWalk / (WidePathBlendWidth + 0.65f)));
+                float target = nearY - 0.03f;
+                // Evita que a encosta suba abruptamente colada na borda da rampa
+                float side = h > target ? Mathf.Min(h, target + dWalk * 1.15f) : h;
+                h = Mathf.Lerp(side, target, w);
+                flatWeight = Mathf.Max(flatWeight, w * 0.55f);
             }
 
             // borda que dá para o chão andável: cai abaixo do piso com contorno irregular (sem quina reta)
@@ -746,7 +864,8 @@ namespace PlanetDiscover.Presentation
         // ------------------------------------------------------------------ chão andável (colisão)
         private static void BuildWalkableCollider(Transform parent, Result res)
         {
-            const int sub = 5;
+            // sub = 6 (par): amostra exata no centro da célula (0,5; 0,5) e ao longo da diagonal de chanfro em (68,28).
+            const int sub = 6;
             var go = new GameObject("ValeriusPeak_WalkSurface");
             go.transform.SetParent(parent, false);
             var verts = new List<Vector3>();
@@ -758,17 +877,19 @@ namespace PlanetDiscover.Presentation
                 for (int iz = 0; iz <= sub; iz++)
                 for (int ix = 0; ix <= sub; ix++)
                 {
-                    // amostra um tiquinho para dentro da célula (a função é contínua; evita pegar a célula vizinha)
-                    float fx = Mathf.Clamp(ix / (float)sub, 0.001f, 0.999f), fz = Mathf.Clamp(iz / (float)sub, 0.001f, 0.999f);
+                    // amostra um tiquinho para dentro da célula (a função é C0 contínua; evita pegar a célula vizinha)
+                    float fx = Mathf.Clamp(ix / (float)sub, 0.0005f, 0.9995f), fz = Mathf.Clamp(iz / (float)sub, 0.0005f, 0.9995f);
                     float x = x0 + fx * T, z = z0 + fz * T;
                     float y = WalkSurfaceY(x, z);
                     verts.Add(new Vector3(x0 + ix / (float)sub * T, y, z0 + iz / (float)sub * T));
                 }
+                bool splitAD = gx == 68 && gy == 28;
                 for (int iz = 0; iz < sub; iz++)
                 for (int ix = 0; ix < sub; ix++)
                 {
                     int a = baseIdx + iz * (sub + 1) + ix, b = a + 1, c = a + sub + 1, d = c + 1;
-                    tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d);
+                    if (splitAD) { tris.Add(a); tris.Add(c); tris.Add(d); tris.Add(a); tris.Add(d); tris.Add(b); }
+                    else { tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d); }
                 }
             }
             foreach (var c in KharDunCenarioAGridData.MeditationStairCells) AddCell(c.x, c.y);
@@ -783,44 +904,99 @@ namespace PlanetDiscover.Presentation
             res.ColliderCount++;
         }
 
-        // ------------------------------------------------------------------ lajes da trilha (3× mais larga)
+        // ------------------------------------------------------------------ lajes da trilha (rentes ao piso andável)
         private static void BuildPathSlabs(Transform parent, Result res)
         {
             var mat = EnvPropMaterial("prop_cliff_ledge_block");
             var group = new GameObject("ValeriusPeak_PathSlabs").transform;
             group.SetParent(parent, false);
             var rng = new System.Random(4127);
-            float slope = Mathf.Atan2(PlateauY - GroundY, _pathTotal) * Mathf.Rad2Deg;
-            // Ponte/passagem lateral 3× mais larga: 2 faixas paralelas + lajes largas (2,8–3,7 m) cobrindo ~5,5 m de largura total
             EnsureVisualPath();
             float visTotal = _visLen[_visLen.Length - 1];
-            float[] lateralOffsets = { -1.35f, 1.35f };
-            for (float sl = 0.6f; sl < visTotal - 0.35f; sl += 1.45f + (float)rng.NextDouble() * 0.45f)
+            float[] lateralOffsets = { -1.10f, 1.10f };
+            for (float sl = 0.6f; sl < visTotal - 0.50f; sl += 1.55f + (float)rng.NextDouble() * 0.35f)
             {
                 Vector2 center = VisualPointAt(sl, out Vector2 dir);
                 Vector2 side = new Vector2(-dir.y, dir.x);
                 for (int lane = 0; lane < lateralOffsets.Length; lane++)
                 {
-                    float jitterAlong = ((float)rng.NextDouble() - 0.5f) * 0.35f;
-                    float jitterSide = ((float)rng.NextDouble() - 0.5f) * 0.30f;
+                    float jitterAlong = ((float)rng.NextDouble() - 0.5f) * 0.25f;
+                    float jitterSide = ((float)rng.NextDouble() - 0.5f) * 0.16f;
                     Vector2 p = center + dir * jitterAlong + side * (lateralOffsets[lane] + jitterSide);
-                    ProjectOnPath(p, out float u, out _);
-                    float yTop = PathHeightAtLength(u) + 0.01f;
+                    float yCenter = WalkSurfaceY(p.x, p.y);
+                    if (float.IsNaN(yCenter)) continue; // nunca pendura laje fora da faixa andável
+
                     var go = SpawnProp("prop_cliff_ledge_block", group);
                     if (go == null) return;
                     if (mat != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = mat;
-                    float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 26f;
-                    float thick = 0.28f + (float)rng.NextDouble() * 0.08f;
-                    float foot = 2.85f + (float)rng.NextDouble() * 0.85f;
+
+                    float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 16f;
+                    float thick = 0.14f + (float)rng.NextDouble() * 0.04f;
+                    float foot = 1.95f + (float)rng.NextDouble() * 0.45f;
                     FitAndPlace(go, new Vector3(p.x, 0f, p.y), 0f, thick, foot, 0f, 0f);
-                    go.transform.rotation = Quaternion.AngleAxis(slope, new Vector3(side.x, 0f, side.y)) * Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 3f, yaw, ((float)rng.NextDouble() - 0.5f) * 3f);
+
+                    // Alinha o plano da laje exatamente à normal local do piso andável (funciona em retas e curvas de 90°).
+                    Vector3 walkNormal = SampleWalkSurfaceNormal(p.x, p.y, yCenter);
+                    go.transform.rotation = Quaternion.FromToRotation(Vector3.up, walkNormal) * Quaternion.Euler(0f, yaw, 0f);
+
                     Bounds bb = RenderBounds(go);
-                    float drop = (float)rng.NextDouble() < 0.25f ? 0.04f : 0f;
-                    go.transform.position += new Vector3(p.x - bb.center.x, yTop - drop - (bb.center.y + thick * 0.5f), p.y - bb.center.z);
+                    go.transform.position += new Vector3(p.x - bb.center.x, yCenter - bb.max.y + 0.015f, p.y - bb.center.z);
+
+                    // Trava absoluta de colisão visual: nenhum vértice da laje pode subir mais de +1,5 cm acima do
+                    // piso andável (impede que pés/pernas do herói ou pet afundem dentro de lajes empinadas).
+                    float maxProtrusion = MeasureMaxProtrusionAboveWalkSurface(go, yCenter);
+                    const float maxAllowedProtrusion = 0.015f;
+                    if (maxProtrusion > maxAllowedProtrusion)
+                        go.transform.position -= new Vector3(0f, maxProtrusion - maxAllowedProtrusion, 0f);
+
                     SetNoCollision(go);
                     res.PropCount++;
                 }
             }
+        }
+
+        private static float MeasureMaxProtrusionAboveWalkSurface(GameObject go, float fallbackWalkY)
+        {
+            float maxExcess = float.NegativeInfinity;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = mf.sharedMesh;
+                if (mesh == null) continue;
+                Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+
+                if (mesh.isReadable)
+                {
+                    var verts = mesh.vertices;
+                    if (verts != null && verts.Length > 0)
+                    {
+                        int stride = Mathf.Max(1, verts.Length / 128);
+                        for (int i = 0; i < verts.Length; i += stride)
+                        {
+                            Vector3 w = l2w.MultiplyPoint3x4(verts[i]);
+                            float wy = WalkSurfaceY(w.x, w.z);
+                            if (float.IsNaN(wy)) wy = fallbackWalkY;
+                            float excess = w.y - wy;
+                            if (excess > maxExcess) maxExcess = excess;
+                        }
+                        continue;
+                    }
+                }
+
+                // Fallback seguro para malhas não-legíveis (isReadable: 0 em builds Standalone):
+                // amostra grade 3×3 da face superior do bounds local transformado para mundo.
+                var mb = mesh.bounds;
+                for (int ix = -1; ix <= 1; ix++)
+                for (int iz = -1; iz <= 1; iz++)
+                {
+                    Vector3 localTop = mb.center + new Vector3(mb.extents.x * ix, mb.extents.y, mb.extents.z * iz);
+                    Vector3 w = l2w.MultiplyPoint3x4(localTop);
+                    float wy = WalkSurfaceY(w.x, w.z);
+                    if (float.IsNaN(wy)) wy = fallbackWalkY;
+                    float excess = w.y - wy;
+                    if (excess > maxExcess) maxExcess = excess;
+                }
+            }
+            return float.IsNegativeInfinity(maxExcess) ? 0f : maxExcess;
         }
 
         private static Vector2 PointAtLength(float u, out Vector2 dir)

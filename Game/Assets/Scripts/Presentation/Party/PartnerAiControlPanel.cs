@@ -122,16 +122,22 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiKit.Frame(_card, PartyUiKit.TexAiPanel, PartyUiKit.BorderAiPanel, 1f);
 
             var titleRt = PartyUiKit.Place(PartyUiKit.Rect(_card, "TitlePlate"), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -65f), new Vector2(330f, 56f));
-            var title = PartyUiKit.Label(titleRt, "Title", "IA DO GRUPO", PartyUiKit.TitleFont, 22,
-                new Color(0.18f, 0.11f, 0.03f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
-            PartyUiKit.Stretch((RectTransform)title.transform, 12, 2, 12, 2);
+                new Vector2(0f, -58f), new Vector2(440f, 68f));
+            var title = PartyUiKit.Label(titleRt, "Title", "IA DO GRUPO", PartyUiKit.BodyFont, 34,
+                new Color(1.00f, 0.95f, 0.78f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
+            PartyUiKit.Stretch((RectTransform)title.transform, 10, 2, 10, 2);
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
             title.verticalOverflow = VerticalWrapMode.Overflow;
             title.resizeTextForBestFit = true;
-            title.resizeTextMinSize = 14;
-            title.resizeTextMaxSize = 22;
+            title.resizeTextMinSize = 24;
+            title.resizeTextMaxSize = 36;
             title.alignByGeometry = true;
+            var titleOutline = title.gameObject.AddComponent<Outline>();
+            titleOutline.effectColor = new Color(0.08f, 0.04f, 0.01f, 0.98f);
+            titleOutline.effectDistance = new Vector2(2.2f, -2.2f);
+            var titleShadow = title.gameObject.AddComponent<Shadow>();
+            titleShadow.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            titleShadow.effectDistance = new Vector2(2.5f, -3.0f);
 
             // ---------- Coluna do grupo (altura no conteúdo; Restaurar padrão logo abaixo da lista) ----------
             _leftCol = PartyUiKit.Place(PartyUiKit.Rect(_card, "Members"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),

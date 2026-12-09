@@ -184,7 +184,7 @@ namespace PlanetDiscover.Presentation.UI
             rt.offsetMax = Vector2.zero;
             var raw = go.GetComponent<RawImage>();
             raw.texture = tex;
-            raw.color = Color.white;
+            raw.color = tex != null ? Color.white : new Color(1f, 1f, 1f, 0f);
             raw.raycastTarget = false;
             return raw;
         }

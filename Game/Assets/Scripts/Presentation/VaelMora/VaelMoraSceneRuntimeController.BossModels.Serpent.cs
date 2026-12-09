@@ -81,7 +81,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_vSurface == null) return;
             var fol = _vSurface.GetComponent<Unity.Cinemachine.CinemachineFollow>();
             var rc = _vSurface.GetComponent<Unity.Cinemachine.CinemachineRotationComposer>();
-            if (fol != null) fol.FollowOffset = Vector3.LerpUnclamped(SerpentCamNearOffset, SerpentCamFarOffset, _serpCamS);
+            if (fol != null)
+            {
+                Vector3 nearOffset = CurrentSurfaceFollowOffset();
+                fol.FollowOffset = _serpCamS > 0.001f
+                    ? Vector3.LerpUnclamped(nearOffset, SerpentCamFarOffset, _serpCamS)
+                    : nearOffset;
+            }
             if (rc != null) rc.TargetOffset = Vector3.LerpUnclamped(SerpentCamNearAim, SerpentCamFarAim, _serpCamS);
         }
 

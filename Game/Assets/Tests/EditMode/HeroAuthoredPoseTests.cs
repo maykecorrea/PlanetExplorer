@@ -229,5 +229,45 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(fb.AuthoredPose);
             Assert.AreEqual(CharacterIdlePersonalityCatalog.UnarmedLook2, fb.ClipName);
         }
+
+        [Test]
+        public void LivingAuthoredMotion_ProducesVisibleBreathingSwayAndHeadLook()
+        {
+            var go = SpawnHero(out var anim, out var driver);
+            bool prevFlag = CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests;
+            try
+            {
+                CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests = true;
+                var a = anim.UnityAnimator;
+                var chest = a.GetBoneTransform(HumanBodyBones.Chest);
+                var head = a.GetBoneTransform(HumanBodyBones.Head);
+                var rh = a.GetBoneTransform(HumanBodyBones.RightHand);
+
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+                driver.ApplyNow(0.25f);
+                Quaternion headA = head.rotation;
+                Quaternion chestA = chest.rotation;
+                Vector3 handA = rh.position;
+
+                float maxHeadDelta = 0f, maxChestDelta = 0f, maxHandDelta = 0f;
+                for (int i = 0; i < 16; i++)
+                {
+                    anim.EvaluateGraphStepForBatch(0.25f);
+                    driver.ApplyNow(0.25f);
+                    maxHeadDelta = Mathf.Max(maxHeadDelta, Quaternion.Angle(headA, head.rotation));
+                    maxChestDelta = Mathf.Max(maxChestDelta, Quaternion.Angle(chestA, chest.rotation));
+                    maxHandDelta = Mathf.Max(maxHandDelta, Vector3.Distance(handA, rh.position));
+                }
+
+                Assert.Greater(maxHeadDelta, 4.0f, "Cabeça deve olhar ao redor de forma claramente visível no idle vivo.");
+                Assert.Greater(maxChestDelta, 1.5f, "Peito/coluna deve respirar e balançar suavemente no idle vivo.");
+                Assert.Greater(maxHandDelta, 0.008f, "Mão/arma deve acompanhar a respiração em vez de ficar congelada no ar.");
+            }
+            finally
+            {
+                CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests = prevFlag;
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

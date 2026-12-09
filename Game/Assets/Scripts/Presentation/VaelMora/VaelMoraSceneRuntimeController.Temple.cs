@@ -57,8 +57,24 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void TickDialogue(float dt)
         {
+            if (_hero != null && _camPivot != null && Mode == VmMode.Dialogue)
+            {
+                _camPivot.position = Vector3.Lerp(_camPivot.position, _hero.position, 1f - Mathf.Exp(-12f * Mathf.Max(dt, 0.016f)));
+                _camPivot.rotation = Quaternion.Euler(0f, _camYaw, 0f);
+                var feet = _hero.position - Vector3.up * _heroFoot;
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, feet.y, dt, false, SprintSpeed);
+            }
             _dlgT -= dt; _dlgGuard -= dt;
-            bool advance = _dlgGuard <= 0f && (GameInputBindings.WasPressed(GameInputAction.Interact) || GameInputBindings.WasPressed(GameInputAction.Confirm) || GameInputBindings.WasPressed(GameInputAction.Attack));
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            bool leftClickAdvance = mouse != null && mouse.leftButton.wasPressedThisFrame
+                && !UIInputBlocker.IsModalOpen
+                && !UIInputBlocker.IsSoftMenuOpen
+                && !PlanetDiscover.Presentation.UI.HudShortcutsMenu.IsAnyBlockingInput;
+            bool keyAdvance = !UIInputBlocker.IsModalOpen && !UIInputBlocker.IsSoftMenuOpen
+                && (GameInputBindings.WasPressed(GameInputAction.Interact)
+                    || GameInputBindings.WasPressed(GameInputAction.Confirm)
+                    || GameInputBindings.WasPressed(GameInputAction.Attack));
+            bool advance = _dlgGuard <= 0f && (keyAdvance || leftClickAdvance);
             if (advance || _dlgT <= 0f) NextDialogueLine();
         }
 

@@ -155,22 +155,22 @@ namespace PlanetDiscover.Presentation
             if (orbit.sqrMagnitude > 0f)
             {
                 _camTargetYawDeg = CameraOrbitRules.ApplyYaw(_camTargetYawDeg, orbit.x);
-                _camTargetPitchDeg = CameraOrbitRules.ApplyPitch(_camTargetPitchDeg, orbit.y, 5f, 78f);
+                _camTargetPitchDeg = CameraOrbitRules.ApplyPitch(_camTargetPitchDeg, orbit.y, -45f, 85f);
             }
             if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked && !UIInputBlocker.IsModalOpen)
             {
                 float scroll = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(scroll) > 0.01f)
-                    _camTargetDistance = Mathf.Clamp(_camTargetDistance - scroll * 0.018f, 11f, 35f);
+                    _camTargetDistance = Mathf.Clamp(_camTargetDistance - scroll * 0.024f, 4f, 85f);
             }
 
             var kb = Keyboard.current;
             if (kb != null && !UIInputBlocker.IsModalOpen)
             {
-                if (kb.leftArrowKey.isPressed) _camTargetYawDeg -= 55f * unscaledDt;
-                if (kb.rightArrowKey.isPressed) _camTargetYawDeg += 55f * unscaledDt;
-                if (kb.upArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg + 40f * unscaledDt, 5f, 78f);
-                if (kb.downArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - 40f * unscaledDt, 5f, 78f);
+                if (kb.leftArrowKey.isPressed) _camTargetYawDeg -= 75f * unscaledDt;
+                if (kb.rightArrowKey.isPressed) _camTargetYawDeg += 75f * unscaledDt;
+                if (kb.upArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg + 50f * unscaledDt, -45f, 85f);
+                if (kb.downArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - 50f * unscaledDt, -45f, 85f);
             }
 
             float k = Mathf.Clamp01(unscaledDt * 9f);

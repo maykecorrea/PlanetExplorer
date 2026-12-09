@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -133,11 +134,16 @@ namespace PlanetDiscover.Presentation.VaelMora
     {
         private Canvas _unifiedHudCanvas;
         private CompactSceneVitalsAndClassBarHud _unifiedCompactHud;
+        private CombatTargetHeaderHud _vmTargetHeader;
         private KharDunHudMinimap _vmMinimap;
         private VaelMoraMinimapSceneSource _vmMinimapSource;
         private HudSideItemsDock _vmItemsDock;
         private SaveSlotsModalPanel _vmSaveSlots;
         private bool _unifiedHudBuilt;
+        private int _lastSyncedSessionHp = -1;
+        private int _lastSyncedSessionMaxHp = -1;
+
+        public bool IsVaelMoraMenuOpen { get; private set; }
 
         private void EnsureUnifiedGroundHud()
         {
@@ -147,6 +153,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Session == null)
                 Session = KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
             KharDunSceneRuntimeController.SharedPhase1Session = Session;
+
+            // Garante sincronia inicial limpa entre _heroUnit e Session.PlayerSquad[0]
+            if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 && Session.PlayerSquad[0] != null)
+            {
+                _heroUnit = Session.PlayerSquad[0];
+                if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+                _heroHp = Mathf.Clamp(_heroUnit.CurrentHp, 1, Mathf.Max(1, _heroUnit.MaxHp));
+                _lastSyncedSessionHp = _heroUnit.CurrentHp;
+                _lastSyncedSessionMaxHp = _heroUnit.MaxHp;
+            }
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
@@ -166,7 +182,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                               ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             _unifiedCompactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
 
-            // 2) Trilho Direito Completo: Minimapa + Feed de Saque + Dock Lateral de Itens/Poções
+            // 2) Barra de Alvo / Boss no topo central (mesmo componente AAA da Fase 1)
+            _vmTargetHeader = gameObject.GetComponent<CombatTargetHeaderHud>()
+                           ?? gameObject.AddComponent<CombatTargetHeaderHud>();
+            _vmTargetHeader.Initialize(cGo.transform, font);
+            _vmTargetHeader.Hide();
+
+            // 3) Trilho Direito Completo: Minimapa + Feed de Saque + Dock Lateral de Itens/Poções
             LootFeedOverlay.Ensure();
             LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
             LowHpBloodOverlay.Ensure().BindSession(Session);
@@ -175,14 +197,29 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vmMinimap = KharDunHudMinimap.Build(cGo.transform, font, _vmMinimapSource);
             _vmItemsDock = HudSideItemsDock.Build(cGo.transform, font, Session, BuildVaelMoraShortcutHost, msg => _hud?.Toast(msg, 3f));
 
-            // 3) Modais completos do jogo ([I] Ficha/Inventário, [K] Skills, [B] Bestiário, [ESC] Config, [F5] Save)
+            // 4) Modais completos do jogo ([I] Ficha/Inventário, [C] Ficha, [K] Skills, [B] Bestiário, [J] Missões, [ESC] Config, [F5] Save)
             if (_vmSaveSlots == null)
                 _vmSaveSlots = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             GameplayUiRuntime.Ensure(gameObject, Session);
-            var menu = FindFirstObjectByType<HudShortcutsMenu>();
+            var menu = cGo.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             menu?.SetHostFactory(BuildVaelMoraShortcutHost);
 
-            // Oculta a barrinha verde provisória e textos soltos/cortados do VaelMoraHud legado
+            // 5) Áudio global + Rádio Cósmica (mesmo padrão da Fase 1)
+            if (Application.isPlaying)
+            {
+                var bgm = PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureGlobal();
+                PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureAudioListener(_cam);
+                bgm?.SetBgmSuspended(false);
+                bgm?.PlayBgm(PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss, immediate: false);
+                if (bgm != null)
+                {
+                    var radio = BgmMusicPlayerOverlay.Ensure(bgm);
+                    radio?.SetDiscreetModalMode(false);
+                    radio?.SetExternalSuppressed(false);
+                }
+            }
+
+            // Oculta a barrinha verde provisória e textos soltos/cortados do VaelMoraHud legado, e sobe a caixa de diálogo acima da barra de skills
             _hud?.EnableUnifiedHudMode();
         }
 
@@ -191,7 +228,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var ui = GameplayUiRuntime.Ensure(gameObject, Session);
             return ui.BuildHost(
                 Session,
-                "",
+                CurrentObjective(),
                 toggleMap: () => _vmMinimap?.CycleMode(),
                 quickSave: () =>
                 {
@@ -199,30 +236,117 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (_vmSaveSlots == null) _vmSaveSlots = gameObject.AddComponent<SaveSlotsModalPanel>();
                     _vmSaveSlots.Open(Session, "Vael-Mora · Save Rápido");
                 },
-                cycleMinimap: () => _vmMinimap?.CycleMode());
+                cycleMinimap: () => _vmMinimap?.CycleMode(),
+                tryCloseLegacy: () =>
+                {
+                    if (_vmSaveSlots != null && _vmSaveSlots.IsVisibleOrClosing)
+                    {
+                        _vmSaveSlots.Close();
+                        return true;
+                    }
+                    return false;
+                });
+        }
+
+        /// <summary>
+        /// Lê todos os atalhos universais do jogo ([I], [C], [K], [B], [H], [J], [M], [N], [F5], [ESC])
+        /// e mantém o UIInputBlocker alinhado com os modais abertos (exatamente como em Khar-Dûn).
+        /// </summary>
+        private void PollUnifiedShortcutsAndMenuGate()
+        {
+            if (!_unifiedHudBuilt) return;
+
+            bool blockedByNarrative = BossVideoBlocking || Mode == VmMode.Dead || Mode == VmMode.DiveTransition || Mode == VmMode.Tribunal;
+            if (!blockedByNarrative && !PartyUiInputGate.IsBlocking)
+            {
+                GameplayShortcutRouter.Poll(BuildVaelMoraShortcutHost());
+            }
+
+            var ui = GetComponent<GameplayUiRuntime>();
+            bool gameplayMenu = ui != null && ui.IsGameplayMenuOpen();
+            bool settingsOpen = ui != null && ui.IsSettingsOpen();
+            bool saveOpen = _vmSaveSlots != null && _vmSaveSlots.IsVisibleOrClosing;
+            bool shortcutsOpen = HudShortcutsMenu.IsAnyBlockingInput;
+            bool dialogueOpen = Mode == VmMode.Dialogue || Mode == VmMode.Tribunal || (_hud != null && _hud.DialogueVisible);
+
+            UIInputBlocker.SetSoftMenuOpen("VaelMora_GameplayMenu", gameplayMenu || shortcutsOpen);
+            UIInputBlocker.SetModalOpen("VaelMora_HardModal", settingsOpen || saveOpen || BossVideoBlocking);
+
+            IsVaelMoraMenuOpen = gameplayMenu || settingsOpen || saveOpen || shortcutsOpen || MapTransitionLoadingController.IsAnyTransitioning || dialogueOpen;
         }
 
         private void TickUnifiedGroundHud()
         {
             if (!_unifiedHudBuilt) return;
 
-            // Sincroniza o HP do combate de Vael-Mora com o herói da Session para as barras líquidas do HUD
+            // Sincronização bidirecional 1:1 de HP entre _heroHp e Session.PlayerSquad[0]
+            // (corrige o bug antigo de dividir por 1000f e preserva curas vindas do Dock de Poções [R]/[T]/[G]/[V] e do Inventário [I]).
             var hero = (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0) ? Session.PlayerSquad[0] : null;
             if (hero != null && hero.MaxHp > 0)
             {
-                float ratio = Mathf.Clamp01(_heroHp / 1000f);
-                int syncedHp = Mathf.Clamp(Mathf.RoundToInt(hero.MaxHp * ratio), 0, hero.MaxHp);
+                if (_heroUnit != hero)
+                    _heroUnit = hero;
+
+                // Se MaxHp mudou (ex.: subiu de nível ou equipou armadura/anel na ficha), ajusta _heroHp proporcionalmente ou para o novo máximo
+                if (_lastSyncedSessionMaxHp > 0 && hero.MaxHp != _lastSyncedSessionMaxHp)
+                {
+                    if (hero.CurrentHp >= hero.MaxHp)
+                        _heroHp = hero.MaxHp;
+                    else
+                        _heroHp = Mathf.Clamp(_heroHp * ((float)hero.MaxHp / _lastSyncedSessionMaxHp), 1f, hero.MaxHp);
+                    _lastSyncedSessionMaxHp = hero.MaxHp;
+                    _lastSyncedSessionHp = Mathf.RoundToInt(_heroHp);
+                }
+
+                // Se a Session foi curada externamente (poção no Dock lateral, item na bolsa, etc.), puxa a cura para _heroHp!
+                if (_lastSyncedSessionHp >= 0 && hero.CurrentHp != _lastSyncedSessionHp)
+                {
+                    int extDelta = hero.CurrentHp - _lastSyncedSessionHp;
+                    if (extDelta > 0 && _hero != null)
+                        FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.4f, extDelta, DamagePopupKind.Heal);
+                    _heroHp = Mathf.Clamp(hero.CurrentHp, 0f, hero.MaxHp);
+                }
+
+                int syncedHp = Mathf.Clamp(Mathf.RoundToInt(_heroHp), 0, hero.MaxHp);
                 if (hero.CurrentHp != syncedHp)
                     hero.CurrentHp = syncedHp;
-            }
 
-            // Atalho [N] alterna Minimapa (Canto -> Expandido -> Oculto) igual em Khar-Dûn
-            if (!UIInputBlocker.AreGameplayKeysBlocked)
-            {
-                var kb = Keyboard.current;
-                if (kb != null && kb.nKey.wasPressedThisFrame)
-                    _vmMinimap?.CycleMode();
+                _lastSyncedSessionHp = hero.CurrentHp;
+                _lastSyncedSessionMaxHp = hero.MaxHp;
             }
+        }
+
+        private bool TryUseSessionPotion()
+        {
+            if (HudConsumableQuickBar.DidConsumeInputThisFrame)
+                return true;
+
+            if (_vmItemsDock != null && _vmItemsDock.TryUse(0))
+                return true;
+
+            var hero = (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0) ? Session.PlayerSquad[0] : _heroUnit;
+            if (Session != null && hero != null)
+            {
+                bool ok = PlanetDiscover.Core.Items.ConsumableAndFoodRules.UseMedicalItem(
+                    "pot_heal", hero, Session.MedicalBackpack, Session.Inventory, false, out string msg)
+                    || PlanetDiscover.Core.Items.ConsumableAndFoodRules.UseMedicalItem(
+                        "pot_heal_t2", hero, Session.MedicalBackpack, Session.Inventory, false, out msg);
+                if (ok)
+                {
+                    HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                    _heroHp = Mathf.Clamp(hero.CurrentHp, 0f, hero.MaxHp);
+                    _lastSyncedSessionHp = hero.CurrentHp;
+                    _hud?.Toast(!string.IsNullOrEmpty(msg) ? msg : LocalizationCatalog.T("Poção usada!", "Potion used!", Lang), 1.8f);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void ClearVaelMoraInputGates()
+        {
+            UIInputBlocker.SetSoftMenuOpen("VaelMora_GameplayMenu", false);
+            UIInputBlocker.SetModalOpen("VaelMora_HardModal", false);
         }
     }
 }

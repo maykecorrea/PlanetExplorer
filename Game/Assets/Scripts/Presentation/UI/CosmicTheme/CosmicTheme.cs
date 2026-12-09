@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core.Items;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -154,6 +155,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (parent == null || !NeonAvailable) return null;
             var g = CosmicNeonGraphic.Create(parent, name, style, seed);
+            var le = g.gameObject.AddComponent<LayoutElement>();
+            le.ignoreLayout = true;
             g.transform.SetAsFirstSibling();
             return g;
         }

@@ -274,15 +274,30 @@ namespace PlanetDiscover.Presentation
                 "Herdeiro épico (pose autorada): coluna ereta, peito aberto, ombros atrás e baixos, mão livre no quadril, espada baixa na palma com dedos fechados")
                 .HandTargets(new UnityEngine.Vector3(0.3243f, 0.9742f, 0.0167f), new UnityEngine.Vector3(-0.1090f, -0.9837f, 0.1433f), new UnityEngine.Vector3(-0.9668f, 0.1384f, 0.2148f), new UnityEngine.Vector3(0.1150f, -0.5149f, 0.8495f),
                     new UnityEngine.Vector3(-0.2550f, 1.1500f, 0.0300f), new UnityEngine.Vector3(0.3015f, -0.9045f, 0.3015f), new UnityEngine.Vector3(0.8780f, 0.1401f, -0.4577f));;
-            Add("hero_princess_anu", UnarmedLook1, 0.9f, 0.35f, "Graça estelar: peito aberto, ponta da lâmina repousada ao lado, troca de peso suave").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.6f; c.HeadLookAmount = 0.07f; })
-                .P("Head Tilt Left-Right", 0.04f).Heroic(0.95f);
-            MakeAuthored(_map["hero_princess_anu"], "Idle_Authored_hero_princess_anu", new UnityEngine.Vector3(0.0226f, -0.0045f, 0.0065f), 0.0f,
-                "Princesa estelar (pose autorada): peso numa perna, cabeça inclinada, ponta da espada repousada ao lado do pé, escudo baixo junto ao quadril")
-                .HandTargets(
-                    new UnityEngine.Vector3(0.2300f, 0.9204f, 0.0710f), new UnityEngine.Vector3(0.4725f, -0.4063f, 0.7821f), new UnityEngine.Vector3(0.8221f, -0.1166f, -0.5572f),
-                    new UnityEngine.Vector3(0.0408f, -0.9642f, 0.2619f),
-                    new UnityEngine.Vector3(-0.2103f, 0.9178f, 0.1530f), new UnityEngine.Vector3(0.3720f, -0.2126f, 0.9035f), new UnityEngine.Vector3(0.9232f, 0.1854f, -0.3365f));
+            // Princesa de ANU (Hero_Female_Base V2 em T-pose): idle vivo e fluido em loop (11,3 s com troca de peso,
+            // respiração e olhar natural — sem o antigo Idle_Authored do rig A-pose que travava o corpo e torcia o braço
+            // para trás das costas). BladeLowReady mantém o braço livre na animação com a espada à frente/fora da saia.
+            Add("hero_princess_anu", UnarmedLook1, 0.95f, 0.15f, "Graça estelar viva: postura ereta, movimento natural contínuo, espada baixa à frente fora da saia e escudo limpo no antebraço").Cfg(c =>
+            {
+                c.BladeCarry = IdleWeaponCarry.BladeLowReady;
+                c.PoleCarry = IdleWeaponCarry.PolePlanted;
+                c.FreeHandHip = false;
+                c.MaxArmOutDegrees = 0f;
+                c.FacingFix = 0.85f;
+                c.BladedDegrees = 8f;
+                c.BreathPeriod = 4.6f;
+                c.BreathAmount = 0.85f;
+                c.SwayPeriod = 5.6f;
+                c.SwayAmount = 0.016f;
+                c.HeadLookAmount = 0f; // o próprio clip já olha ao redor com naturalidade (~35°)
+            })
+                .P("Left Shoulder Down-Up", -0.08f).P("Right Shoulder Down-Up", -0.08f)
+                .P("Left Shoulder Front-Back", -0.06f).P("Right Shoulder Front-Back", -0.06f)
+                .P("Chest Front-Back", -0.06f).P("UpperChest Front-Back", -0.04f).P("Spine Front-Back", -0.03f)
+                .P("Head Nod Down-Up", -0.04f).P("Neck Nod Down-Up", -0.02f)
+                .P("Left Arm Down-Up", 0.06f).P("Right Arm Down-Up", 0.08f)
+                .P("Left Arm Front-Back", 0.04f).P("Right Arm Front-Back", 0.06f)
+                .P("Left Forearm Stretch", -0.10f).P("Right Forearm Stretch", -0.10f);
 
             // ===== 9 Lendários =====
             Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: ponta da espada no chão ao lado do pé, escudo firme").Cfg(c =>
@@ -397,25 +412,25 @@ namespace PlanetDiscover.Presentation
                     new UnityEngine.Vector3(0.2520f, -0.7558f, 0.6044f),
                     new UnityEngine.Vector3(-0.2238f, 0.8315f, 0.0308f), new UnityEngine.Vector3(-0.0494f, -0.9877f, 0.1482f), new UnityEngine.Vector3(0.9798f, -0.0191f, 0.1990f))
                 .GripRotation(-0.00000f, 0.00000f, -0.09561f, 0.99542f);
-            Add("bio_alquimista", Parado, 0.9f, 0.45f, "Bio-Alquimista (O Mago): segura a haste viva diagonal e examina com a cabeça inclinada").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 4.3f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.07f; })
+            Add("bio_alquimista", Parado, 0.9f, 0.45f, "Bio-Alquimista (O Mago): postura botânica graciosa, respiração orgânica e gesto de canalização viva").Cfg(c =>
+            { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 3.8f; c.BreathAmount = 1.15f; c.SwayAmount = 0.022f; c.SwayPeriod = 5.4f; c.HeadLookAmount = 0.08f; c.HeadLookPeriod = 6.6f; })
                 .P("Head Tilt Left-Right", 0.05f).Heroic(0.85f);
             MakeAuthored(_map["bio_alquimista"], "Idle_Authored_bio_alquimista", new UnityEngine.Vector3(0.0212f, -0.0721f, 0.0176f), 0.0f,
-                "Bio-Alquimista (O Mago): haste viva na diagonal numa mão, a outra aberta à frente examinando, cabeça inclinada")
+                "Bio-Alquimista (O Mago — Desarmada): contrapposto botânico gracioso, mão direita canalizando esporos vivos, cabeça inclinada com curiosidade serena")
                 .HandTargets(
-                    new UnityEngine.Vector3(0.2592f, 0.9116f, 0.1162f), new UnityEngine.Vector3(-0.2179f, -0.6519f, 0.7264f), new UnityEngine.Vector3(-0.8389f, -0.2553f, -0.4808f),
-                    new UnityEngine.Vector3(-0.4508f, 0.8209f, 0.3506f),
-                    new UnityEngine.Vector3(-0.1571f, 1.0299f, 0.2946f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                    new UnityEngine.Vector3(0.2915f, 1.0324f, 0.2492f), new UnityEngine.Vector3(0.1980f, -0.0527f, 0.9788f), new UnityEngine.Vector3(-0.6605f, -0.7450f, 0.0934f),
+                    UnityEngine.Vector3.zero,
+                    new UnityEngine.Vector3(-0.3387f, 0.8842f, 0.0905f), new UnityEngine.Vector3(-0.4833f, -0.8099f, 0.3323f), new UnityEngine.Vector3(0.8588f, -0.5124f, 0.0001f))
                 .GripRotation(-0.00000f, 0.00000f, 0.41074f, 0.91175f);
-            Add("luminar", Parado, 0.8f, 0.05f, "Luminar (A Sacerdotisa): cajado em pé, queixo erguido, respiração lenta").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
+            Add("luminar", Parado, 0.8f, 0.05f, "Luminar (A Sacerdotisa): postura celestial régia, palmas abertas em bênção estelar e respiração luminosa").Cfg(c =>
+            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 4.6f; c.BreathAmount = 1.12f; c.SwayAmount = 0.014f; c.SwayPeriod = 6.4f; c.HeadLookAmount = 0.05f; c.HeadLookPeriod = 7.8f; c.LevitateMeters = 0.012f; c.LevitatePeriod = 4.6f; })
                 .Heroic(1.0f);
             MakeAuthored(_map["luminar"], "Idle_Authored_luminar", new UnityEngine.Vector3(0.2700f, 0.1863f, 0.0208f), 0.0f,
-                "Luminar (A Sacerdotisa): cajado em pé ao lado, queixo erguido, braço livre sereno pendente")
+                "Luminar (A Sacerdotisa — Desarmada): coluna altiva sob os halos dourados, braços em bênção estelar com palmas abertas e olhar sereno")
                 .HandTargets(
-                    new UnityEngine.Vector3(0.2971f, 0.9592f, -0.0340f), new UnityEngine.Vector3(0.0448f, -0.6130f, 0.7888f), new UnityEngine.Vector3(-0.9877f, 0.0912f, 0.1269f),
-                    new UnityEngine.Vector3(0.0994f, 0.9933f, 0.0598f),
-                    new UnityEngine.Vector3(-0.2267f, 0.8670f, 0.0234f), new UnityEngine.Vector3(-0.0494f, -0.9877f, 0.1482f), new UnityEngine.Vector3(0.9798f, -0.0191f, 0.1990f))
+                    new UnityEngine.Vector3(0.4317f, 0.9465f, 0.1012f), new UnityEngine.Vector3(0.7874f, -0.4254f, 0.4461f), new UnityEngine.Vector3(-0.4501f, -0.8913f, -0.0555f),
+                    UnityEngine.Vector3.zero,
+                    new UnityEngine.Vector3(-0.4057f, 0.9292f, 0.1066f), new UnityEngine.Vector3(-0.7185f, -0.5157f, 0.4666f), new UnityEngine.Vector3(0.5210f, -0.8436f, -0.1301f))
                 .GripRotation(0.00000f, 0.00000f, 0.58683f, 0.80971f);
             Add("terraformador", Soldier, 0.85f, 0.65f, "Terraformador (A Imperatriz): apoiado no cajado com as duas mãos, enraizado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.0f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.05f; })
@@ -437,15 +452,15 @@ namespace PlanetDiscover.Presentation
                     new UnityEngine.Vector3(-0.1542f, 0.4624f, 0.8731f),
                     new UnityEngine.Vector3(-0.1462f, 0.9344f, 0.2333f), new UnityEngine.Vector3(0.9197f, 0.3066f, 0.2453f), new UnityEngine.Vector3(0.0197f, 0.5879f, -0.8087f))
                 .GripRotation(-0.00000f, -0.00000f, -0.00903f, 0.99996f);
-            Add("emissario", Negotiating, 0.9f, 0.3f, "Emissário (O Hierofante): rifle no ombro, a outra mão argumenta").Cfg(c =>
-            { c.RifleCarry = IdleWeaponCarry.RifleShoulder; c.BreathPeriod = 4.0f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.05f; })
+            Add("emissario", Negotiating, 0.9f, 0.3f, "Emissário (O Hierofante): postura diplomática imponente e gesto retórico vocal").Cfg(c =>
+            { c.RifleCarry = IdleWeaponCarry.RifleShoulder; c.BreathPeriod = 4.0f; c.BreathAmount = 1.1f; c.SwayAmount = 0.018f; c.SwayPeriod = 5.8f; c.HeadLookAmount = 0.075f; c.HeadLookPeriod = 6.8f; })
                 .Heroic(0.85f);
             MakeAuthored(_map["emissario"], "Idle_Authored_emissario", new UnityEngine.Vector3(-0.0101f, 0.0398f, 0.0121f), 0.0f,
-                "Emissário (O Hierofante): rifle apoiado no ombro, a outra mão aberta argumenta")
+                "Emissário (O Hierofante — Desarmado): coluna aristocrática diante do leque ciano, mão direita em regência vocal expressiva e olhar analítico")
                 .HandTargets(
-                    new UnityEngine.Vector3(0.2282f, 1.0719f, 0.0255f), new UnityEngine.Vector3(-0.3534f, -0.0256f, 0.9351f), new UnityEngine.Vector3(-0.9267f, -0.1268f, -0.3537f),
-                    new UnityEngine.Vector3(0.0500f, 0.8914f, -0.4505f),
-                    new UnityEngine.Vector3(-0.2436f, 0.9781f, 0.2575f), new UnityEngine.Vector3(-0.0950f, -0.4993f, 0.8612f), new UnityEngine.Vector3(0.8433f, 0.4193f, 0.3361f))
+                    new UnityEngine.Vector3(0.3568f, 1.1135f, 0.2658f), new UnityEngine.Vector3(0.4273f, 0.1393f, 0.8933f), new UnityEngine.Vector3(-0.6121f, -0.6826f, 0.3992f),
+                    UnityEngine.Vector3.zero,
+                    new UnityEngine.Vector3(-0.3424f, 0.8988f, 0.1010f), new UnityEngine.Vector3(-0.4327f, -0.7682f, 0.4718f), new UnityEngine.Vector3(0.8587f, -0.5106f, -0.0439f))
                 .GripRotation(0.00000f, -0.00000f, 0.54094f, 0.84106f);
             Add("sintetizador", UnarmedLook2, 1.05f, 0.85f, "Sintetizador (Os Enamorados): marca o ritmo com a cabeça e o quadril").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.4f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.0f; c.BounceMeters = 0.004f; c.BouncePeriod = 1.3f; c.HeadLookAmount = 0.04f; })

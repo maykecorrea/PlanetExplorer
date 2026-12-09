@@ -159,6 +159,7 @@ namespace PlanetDiscover.Presentation.UI
         public void AssignSlot(int index, string itemId)
         {
             if (index < 0 || index >= SlotCount) return;
+            if (!string.IsNullOrEmpty(itemId) && !IsUsableConsumable(itemId)) return;
             _assigned[index] = string.IsNullOrEmpty(itemId) ? null : itemId;
             _pinned[index] = !string.IsNullOrEmpty(itemId);
             // evite o mesmo item em dois slots
@@ -177,7 +178,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             assignedSlot = -1;
             keycap = "";
-            if (string.IsNullOrEmpty(itemId)) return false;
+            if (string.IsNullOrEmpty(itemId) || !IsUsableConsumable(itemId)) return false;
 
             for (int i = 0; i < SlotCount; i++)
             {
@@ -336,10 +337,15 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < SlotCount; i++)
             {
                 if (string.IsNullOrEmpty(_assigned[i])) continue;
-                if (CountOf(_session, _assigned[i]) <= 0)
+                if (!IsUsableConsumable(_assigned[i]) || CountOf(_session, _assigned[i]) <= 0)
+                {
                     _assigned[i] = null;
+                    _pinned[i] = false;
+                }
                 else
+                {
                     used.Add(_assigned[i]);
+                }
             }
             for (int i = 0; i < SlotCount; i++)
             {
@@ -428,11 +434,11 @@ namespace PlanetDiscover.Presentation.UI
         public static bool IsUsableConsumable(string itemId)
         {
             if (string.IsNullOrEmpty(itemId)) return false;
-            if (PotionBuffSystem.IsBuffPotion(itemId)) return true;
             var def = ItemCatalog.Get(itemId);
-            if (def == null) return false;
+            if (def == null || !def.CanAssignToQuickUse) return false;
+            if (PotionBuffSystem.IsBuffPotion(itemId)) return true;
             // Apenas suprimentos médicos/poções e comidas de buff entram no dock rápido (R/T/G/V);
-            // itens de fazenda/nave (ração, adubo, célula de dobra) não podem ser bebidos em combate.
+            // itens de fazenda/nave (ração, adubo, célula de dobra) e poções utilitárias (Poção do Esquecimento) não entram no Uso Rápido.
             return def.IsMedicalSupply || def.Category == ItemCategory.Food;
         }
 

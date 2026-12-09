@@ -20,6 +20,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
         private Transform _checkpointEnergyOrbitA;
         private Transform _checkpointEnergyOrbitB;
         private Transform _checkpointOrbAura;
+        private float _checkpointOrbBaseDiam = 0.56f;
         private Light _checkpointEnergyLight;
 
         private MotherShipInteriorRuntimeController _ctrl;
@@ -70,6 +71,18 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
         public static string DescribeForCapture() => _last != null ? _last._log.ToString() : "";
 
+        private static GameObject FindObjectIncludingInactive(string targetName)
+        {
+            var found = GameObject.Find(targetName);
+            if (found != null) return found;
+            foreach (var tr in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr != null && string.Equals(tr.name, targetName, System.StringComparison.Ordinal))
+                    return tr.gameObject;
+            }
+            return null;
+        }
+
         private static GameObject ResolveRoom(GameObject explicitRoom, GameObject deckParent, string roomName)
         {
             if (explicitRoom != null) return explicitRoom;
@@ -78,7 +91,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 var tr = deckParent.transform.Find(roomName);
                 if (tr != null) return tr.gameObject;
             }
-            return GameObject.Find(roomName);
+            return FindObjectIncludingInactive(roomName);
         }
 
         private void Build(MotherShipInteriorRuntimeController ctrl, GameSession session, bool forceAllCrew)
@@ -91,9 +104,10 @@ namespace PlanetDiscover.Presentation.ShipAlive
             Tier = ShipAliveKit.ResolveTier(PerformanceProfile.IsLowSpec, QualitySettings.GetQualityLevel(), QualitySettings.names.Length);
             _log.AppendLine($"ShipAlive tier={Tier} quality={QualitySettings.GetQualityLevel()}/{QualitySettings.names.Length} lowSpec={PerformanceProfile.IsLowSpec}");
 
-            var deck1 = GameObject.Find("Deck1_Cockpit_Bridge");
-            var deck2 = GameObject.Find("Deck2_EngineRoom_And_DwarfBay");
-            var deck3 = GameObject.Find("Deck3_Kitchen_And_CrewQuarters");
+            // Usa busca incluindo inativos + referência explícita do controlador: se o jogador entrar no Deck 1 ou 3 primeiro, SwitchToDeck já desativou os outros Room3D.
+            var deck1 = FindObjectIncludingInactive("Deck1_Cockpit_Bridge");
+            var deck2 = FindObjectIncludingInactive("Deck2_EngineRoom_And_DwarfBay");
+            var deck3 = FindObjectIncludingInactive("Deck3_Kitchen_And_CrewQuarters");
             var room1 = ResolveRoom(ctrl != null ? ctrl.Deck1RoomRoot : null, deck1, "mothership_deck1_cockpit_Room3D");
             var room2 = ResolveRoom(ctrl != null ? ctrl.Deck2RoomRoot : null, deck2, "mothership_deck2_engineroom_Room3D");
             var room3 = ResolveRoom(ctrl != null ? ctrl.Deck3RoomRoot : null, deck3, "mothership_deck3_quarters_Room3D");
@@ -123,14 +137,24 @@ namespace PlanetDiscover.Presentation.ShipAlive
             }
             catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] consoles: " + ex); }
 
-            var cp = GameObject.Find(CheckpointModelName);
-            if (cp != null)
+            GameObject cp = null;
+            try
             {
-                bool changed = FixCheckpointUpright(cp, CheckpointUprightHeight);
-                var b = Bounds(cp);
-                _log.AppendLine($"checkpoint fixed={changed} rot={cp.transform.localEulerAngles} size={b.size} minY={b.min.y:F3}");
-                AddCheckpointBaseGlow(cp, deck2 != null ? deck2.transform : _fxRoot.transform);
+                cp = FindObjectIncludingInactive(CheckpointModelName);
+                if (cp != null)
+                {
+                    if (!cp.activeSelf) cp.SetActive(true);
+                    bool changed = FixCheckpointUpright(cp, CheckpointUprightHeight);
+                    var b = Bounds(cp);
+                    _log.AppendLine($"checkpoint fixed={changed} rot={cp.transform.localEulerAngles} size={b.size} minY={b.min.y:F3}");
+                    AddCheckpointBaseGlow(cp, deck2 != null ? deck2.transform : _fxRoot.transform);
+                }
+                else
+                {
+                    Debug.LogWarning("[ShipAlive] checkpoint 3D não encontrado: " + CheckpointModelName);
+                }
             }
+            catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] checkpoint: " + ex); }
 
             try { _crew = new MotherShipCrewDirector(_fxRoot.transform, session, ctrl, forceAllCrew, _log); }
             catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] tripulação: " + ex); _log.AppendLine("crew FAIL " + ex.Message); }
@@ -194,6 +218,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
         private void AddCheckpointBaseGlow(GameObject cp, Transform parent)
         {
+            if (parent != null && parent.Find("Checkpoint_BaseRings") != null) return;
             var b = Bounds(cp);
             Vector3 orbPos = new Vector3(b.center.x, b.min.y + b.size.y * 0.72f, b.center.z);
             float baseSize = Mathf.Max(b.size.x, b.size.z);
@@ -206,26 +231,23 @@ namespace PlanetDiscover.Presentation.ShipAlive
             float floorSize = Mathf.Max(1.65f, baseSize * 2.4f);
             ShipAliveKit.MeshObject("Checkpoint_BaseRings", parent, ShipAliveKit.FlatQuad(floorSize, floorSize, "CheckpointRings"), mat, new Vector3(b.center.x, b.min.y + 0.01f, b.center.z));
 
-            // 2) Casca de energia ciano pulsante envolvendo o orbe central
+            // 2) Casca de energia ciano pulsante envolvendo o orbe central (usa ShipAliveEnergy garantido em Resources)
             var auraGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             auraGo.name = "Checkpoint_OrbEnergyAura";
             if (auraGo.TryGetComponent<Collider>(out var auraCol)) DestroyImmediate(auraCol);
             auraGo.transform.SetParent(parent, false);
             auraGo.transform.position = orbPos;
             float orbDiam = Mathf.Max(0.46f, b.size.y * 0.30f);
+            _checkpointOrbBaseDiam = orbDiam;
             auraGo.transform.localScale = Vector3.one * orbDiam;
-            var auraShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-            if (auraShader != null)
+            var auraMat = ShipAliveKit.Energy("Mat_CheckpointOrbAura", new Color(0.18f, 1.05f, 1.45f, 1f), new Color(0.95f, 2.10f, 2.60f, 1f), 3f, speed: 0.55f, freq: 2.8f, sharp: 4.5f, alpha: 0.48f, endFade: 0.02f, noise: 0.35f);
+            auraMat.SetFloat("_FresnelPow", 2.4f);
+            var auraMr = auraGo.GetComponent<MeshRenderer>();
+            if (auraMr != null)
             {
-                var auraMat = new Material(auraShader) { name = "Mat_CheckpointOrbAura" };
-                auraMat.SetColor("_BaseColor", new Color(0.20f, 0.92f, 1.00f, 0.34f));
-                auraMat.SetColor("_Color", new Color(0.20f, 0.92f, 1.00f, 0.34f));
-                if (auraMat.HasProperty("_Surface")) auraMat.SetFloat("_Surface", 1f);
-                auraMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                auraMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                auraMat.SetInt("_ZWrite", 0);
-                auraMat.renderQueue = 3000;
-                auraGo.GetComponent<MeshRenderer>().sharedMaterial = auraMat;
+                auraMr.sharedMaterial = auraMat;
+                auraMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                auraMr.receiveShadows = false;
             }
             _checkpointOrbAura = auraGo.transform;
 
@@ -235,7 +257,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             _checkpointEnergyOrbitA.localRotation = Quaternion.Euler(28f, 0f, 18f);
             _checkpointEnergyOrbitB.localRotation = Quaternion.Euler(-34f, 45f, -24f);
 
-            // 4) Partículas ascendentes de energia ciano/dourada
+            // 4) Partículas ascendentes de energia ciano/dourada (usa ShipAliveEnergy modo softdot garantido em build)
             var psGo = new GameObject("Checkpoint_EnergyParticles");
             psGo.transform.SetParent(parent, false);
             psGo.transform.position = new Vector3(b.center.x, b.min.y + 0.15f, b.center.z);
@@ -244,7 +266,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             main.loop = true;
             main.startLifetime = 1.9f;
             main.startSpeed = 0.85f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.11f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.12f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.24f, 0.95f, 1.0f, 0.95f), new Color(1.0f, 0.84f, 0.36f, 0.90f));
             main.maxParticles = 42;
             var emission = ps.emission;
@@ -256,19 +278,8 @@ namespace PlanetDiscover.Presentation.ShipAlive
             var psRenderer = psGo.GetComponent<ParticleSystemRenderer>();
             if (psRenderer != null)
             {
-                var pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-                if (pShader != null)
-                {
-                    var pMat = new Material(pShader) { name = "Mat_CheckpointEnergySparks" };
-                    pMat.SetColor("_BaseColor", new Color(0.45f, 0.96f, 1.0f, 0.95f));
-                    pMat.SetColor("_Color", new Color(0.45f, 0.96f, 1.0f, 0.95f));
-                    if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
-                    pMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                    pMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                    pMat.SetInt("_ZWrite", 0);
-                    pMat.renderQueue = 3005;
-                    psRenderer.sharedMaterial = pMat;
-                }
+                var pMat = ShipAliveKit.Energy("Mat_CheckpointEnergySparks", new Color(0.45f, 1.35f, 1.95f, 1f), new Color(2.0f, 1.65f, 0.75f, 1f), 1f, alpha: 0.95f);
+                psRenderer.sharedMaterial = pMat;
             }
 
             // 5) Luz pontual ciano pulsante iluminando o Save Point e o piso ao redor
@@ -292,16 +303,9 @@ namespace PlanetDiscover.Presentation.ShipAlive
             lr.useWorldSpace = false;
             lr.loop = true;
             lr.widthMultiplier = width;
-            var sh = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
-            if (sh != null)
-            {
-                var m = new Material(sh);
-                m.SetColor("_BaseColor", color);
-                m.SetColor("_Color", color);
-                lr.sharedMaterial = m;
-            }
-            lr.startColor = color;
-            lr.endColor = color;
+            lr.sharedMaterial = ShipAliveKit.Energy(name + "_Mat", color * 1.4f, color * 2.2f, 0f, speed: 0.7f, freq: 2f, sharp: 3f, baseLevel: 0.55f, alpha: color.a, edgeFade: 0.6f, endFade: 0f, noise: 0.15f);
+            lr.startColor = Color.white;
+            lr.endColor = Color.white;
             const int segs = 40;
             lr.positionCount = segs;
             for (int i = 0; i < segs; i++)
@@ -347,7 +351,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             if (_checkpointOrbAura != null)
             {
                 float pulse = 1f + Mathf.Sin(t * 3.2f) * 0.09f;
-                _checkpointOrbAura.localScale = Vector3.one * (0.56f * pulse);
+                _checkpointOrbAura.localScale = Vector3.one * (_checkpointOrbBaseDiam * pulse);
             }
             if (_checkpointEnergyLight != null)
                 _checkpointEnergyLight.intensity = 2.8f + Mathf.Sin(t * 3.2f) * 0.75f;

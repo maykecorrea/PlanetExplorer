@@ -288,22 +288,44 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_caustB != null) { var b = _caustB.GetUniversalAdditionalLightData(); if (b != null) b.lightCookieOffset = new Vector2(-t * 0.22f, t * 0.27f); }
             if (dt <= 0f) { PlaceSwimmers(0f); return; }
 
-            // Órbita/olhar global padrão com botão direito também no Abismo e Câmara do Boss
-            Vector2 abyssOrbit = CameraOrbitInput.Poll().OrbitDelta;
-            if (abyssOrbit.sqrMagnitude > 0f)
+            bool inputBlocked = UIInputBlocker.AreGameplayKeysBlocked || IsVaelMoraMenuOpen;
+            if (!IsVaelMoraMenuOpen)
             {
-                _abyssLookYaw = Mathf.Clamp(_abyssLookYaw + abyssOrbit.x * CameraOrbitRules.YawDegreesPerPixel, -42f, 42f);
-                _abyssLookPitch = Mathf.Clamp(_abyssLookPitch - abyssOrbit.y * CameraOrbitRules.PitchDegreesPerPixel, -24f, 28f);
+                // Órbita/olhar global padrão com botão direito também no Abismo e Câmara do Boss
+                Vector2 abyssOrbit = CameraOrbitInput.Poll().OrbitDelta;
+                if (abyssOrbit.sqrMagnitude > 0f)
+                {
+                    _abyssLookYaw = Mathf.Clamp(_abyssLookYaw + abyssOrbit.x * CameraOrbitRules.YawDegreesPerPixel, -42f, 42f);
+                    _abyssLookPitch = Mathf.Clamp(_abyssLookPitch - abyssOrbit.y * CameraOrbitRules.PitchDegreesPerPixel, -24f, 28f);
+                }
+            }
+            else
+            {
+                CameraOrbitInput.Poll();
             }
             var activeAbyssCam = _inBossChamber ? _vBoss : _vSide;
             if (activeAbyssCam != null)
             {
                 Quaternion wantRot = Quaternion.Euler(_abyssLookPitch, _abyssLookYaw, 0f);
                 activeAbyssCam.transform.rotation = Quaternion.Slerp(activeAbyssCam.transform.rotation, wantRot, CameraOrbitRules.DampingFactor(dt));
-            }
 
-            Vector2 mv = DebugMove ?? DesktopInputRouter.GetMoveVector();
-            bool stroke = GameInputBindings.WasPressed(GameInputAction.SprintDodge);
+                if (!IsVaelMoraMenuOpen && !UIInputBlocker.IsWorldPointerBlocked)
+                {
+                    float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+                    if (Mathf.Abs(zoomDelta) > 0.001f)
+                    {
+                        var pc = activeAbyssCam.GetComponent<Unity.Cinemachine.CinemachinePositionComposer>();
+                        if (pc != null)
+                        {
+                            float minD = _inBossChamber ? 10f : 5f;
+                            float maxD = _inBossChamber ? 65f : 45f;
+                            pc.CameraDistance = CameraOrbitRules.ApplyZoom(pc.CameraDistance, zoomDelta, minD, maxD);
+                        }
+                    }
+                }
+            }
+            Vector2 mv = DebugMove ?? (inputBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector());
+            bool stroke = !inputBlocked && GameInputBindings.WasPressed(GameInputAction.SprintDodge);
             if (stroke) { _swimInvulnT = 0.25f; _audio.Play(_audio.SwimStroke, 0.6f, Random.Range(0.9f, 1.1f)); EmitBubbles(); }
             _swimInvulnT -= dt; _invulnT -= dt;
             VaelMoraAbyssLabyrinth.CurrentForceAt(SwimX, SwimY, out float fx, out float fy);
@@ -334,13 +356,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickAbyssSlimes(dt);
             if (_inBossChamber) TickSlimeGuardian(dt);
             UpdateAbyssFocus();
-            if (_abyssFocus != null && GameInputBindings.WasPressed(GameInputAction.Interact)) HandleInteract(_abyssFocus);
-            if (GameInputBindings.WasPressed(GameInputAction.Potion)) DrinkPotion();
+            if (!UIInputBlocker.AreConfirmKeysBlocked && !IsVaelMoraMenuOpen)
+            {
+                if (_abyssFocus != null && GameInputBindings.WasPressed(GameInputAction.Interact)) HandleInteract(_abyssFocus);
+                if (GameInputBindings.WasPressed(GameInputAction.Potion)) DrinkPotion();
+            }
             VaelMoraAbyssLabyrinth.EntrancePoint(out float enx, out float eny);
             if (_abyssFocus == null && (new Vector2(enx, eny) - new Vector2(SwimX, SwimY)).magnitude < 3f)
             {
                 _hud.ShowPrompt("[F] " + Ui("vaelmora.ui.surface_return"));
-                if (GameInputBindings.WasPressed(GameInputAction.Interact)) { ReturnToSurface(); return; }
+                if (!UIInputBlocker.AreConfirmKeysBlocked && !IsVaelMoraMenuOpen && GameInputBindings.WasPressed(GameInputAction.Interact)) { ReturnToSurface(); return; }
             }
             _hud.SetZone(_inBossChamber ? LocalizationCatalog.T("Câmara do Slime Cósmico", "Cosmic Slime Chamber", Lang) : LocalizationCatalog.T("Labirinto do Abismo Ácido", "Acid Abyss Labyrinth", Lang));
             _lastZoneLabel = null;
