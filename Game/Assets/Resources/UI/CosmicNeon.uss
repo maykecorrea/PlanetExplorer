@@ -249,19 +249,19 @@
     --pd-dur-med: 0.24s;
 }
 
-/* ── Tipografia limpa com profundidade sutil ───────────────────────────── */
+/* ── Tipografia limpa sem halo exagerado ───────────────────────────────── */
 .pd-cosmic-title {
     color: var(--pd-text-title);
     -unity-font-style: bold;
-    letter-spacing: 1.5px;
-    text-shadow: 0 1px 4px rgba(54, 224, 255, 0.26);
+    letter-spacing: 1.4px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
-.pd-cosmic-title--gold { color: var(--pd-gold); text-shadow: 0 1px 4px rgba(232, 192, 90, 0.28); }
+.pd-cosmic-title--gold { color: var(--pd-gold); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 .pd-cosmic-body { color: var(--pd-text-body); font-size: 13px; }
 .pd-cosmic-muted { color: var(--pd-text-muted); font-size: 12px; }
-.pd-root .pd-title { text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72); letter-spacing: 1px; }
-.pd-root .pd-gold-accent { text-shadow: 0 1px 3px rgba(232, 192, 90, 0.24); }
-.pd-root .pd-cyan-accent { text-shadow: 0 1px 3px rgba(54, 224, 255, 0.24); }
+.pd-root .pd-title { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); letter-spacing: 0.8px; }
+.pd-root .pd-gold-accent { text-shadow: 0 0 0 rgba(0, 0, 0, 0); }
+.pd-root .pd-cyan-accent { text-shadow: 0 0 0 rgba(0, 0, 0, 0); }
 
 /* ── Superfícies com pele cósmica: a pele desenha tudo, a caixa some ──── */
 .pd-cosmic-skinned {
@@ -273,22 +273,28 @@
     overflow: visible;
 }
 
-/* Botões com pele: transição suave e contida no hover/press (a aura sobe via CosmicSkin.Hover). */
+/* Botões com pele: elevação limpa e discreta no hover/press */
 .pd-root Button.pd-cosmic-skinned {
     transition-property: scale, translate;
-    transition-duration: 0.18s, 0.18s;
+    transition-duration: 0.16s, 0.16s;
     transition-timing-function: ease-out, ease-out;
     -unity-font-style: bold;
     letter-spacing: 1px;
 }
-.pd-root Button.pd-cosmic-skinned:hover { scale: 1.022 1.022; }
-.pd-root Button.pd-cosmic-skinned:active { scale: 0.975 0.975; }
+.pd-root Button.pd-cosmic-skinned:hover {
+    translate: 0 -1px;
+    scale: 1.008 1.008;
+}
+.pd-root Button.pd-cosmic-skinned:active {
+    translate: 0 1px;
+    scale: 0.988 0.988;
+}
 .pd-root.pd-lowspec Button.pd-cosmic-skinned { transition-duration: 0s; }
 
-.pd-cosmic-chip { transition-property: scale; transition-duration: 0.18s; transition-timing-function: ease-out; }
-.pd-cosmic-chip.pd-cosmic-hover { scale: 1.025 1.025; }
-.pd-cosmic-slot { transition-property: scale; transition-duration: 0.18s; transition-timing-function: ease-out; }
-.pd-cosmic-slot:hover { scale: 1.028 1.028; }
+.pd-cosmic-chip { transition-property: scale; transition-duration: 0.16s; transition-timing-function: ease-out; }
+.pd-cosmic-chip.pd-cosmic-hover { scale: 1.012 1.012; }
+.pd-cosmic-slot { transition-property: scale; transition-duration: 0.16s; transition-timing-function: ease-out; }
+.pd-cosmic-slot:hover { scale: 1.015 1.015; }
 
 /* ── Scrollbar lateral fina e alinhada (sem caixa vazia do slider padrão) ─ */
 .pd-root Scroller.unity-scroller--vertical {

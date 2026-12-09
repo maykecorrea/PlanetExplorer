@@ -1741,18 +1741,24 @@ namespace PlanetDiscover.Presentation.UI
         {
             var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.FlexStart, leftPercent: 5f, dimFullBackdrop: false);
             _mainMenuBackdropElement = container;
-            var card = CreateFrontendCard(456f);
+            var card = CreateFrontendCard(464f);
             ApplyLoginCardGlassFrame(card);
-            card.style.minHeight = 650f;
-            card.style.paddingTop = 58f;
-            card.style.paddingBottom = 64f;
+            card.style.width = 464f;
+            card.style.maxWidth = Length.Percent(92);
+            card.style.minHeight = 730f;
+            card.style.maxHeight = Length.Percent(88);
+            card.style.paddingTop = 64f;
+            card.style.paddingBottom = 70f;
+            card.style.paddingLeft = 46f;
+            card.style.paddingRight = 46f;
+            card.style.justifyContent = Justify.Center;
 
             var kicker = new Label($"✦ {BackendEndpointConfig.GetBuildPlatformLabel().ToUpperInvariant()}  ·  v{BackendEndpointConfig.CurrentClientVersion}");
-            kicker.style.fontSize = 10.5f;
-            kicker.style.letterSpacing = 1.4f;
+            kicker.style.fontSize = 11.5f;
+            kicker.style.letterSpacing = 1.6f;
             kicker.style.color = ColCyanAccent;
             kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kicker.style.marginBottom = 8;
+            kicker.style.marginBottom = 14;
             kicker.style.unityTextAlign = TextAnchor.MiddleCenter;
             card.Add(kicker);
 
@@ -1760,17 +1766,17 @@ namespace PlanetDiscover.Presentation.UI
             if (logoTex != null)
             {
                 var logoImg = new Image { image = logoTex, scaleMode = ScaleMode.ScaleToFit };
-                logoImg.style.height = 114;
-                logoImg.style.width = Length.Percent(94);
+                logoImg.style.height = 136;
+                logoImg.style.width = Length.Percent(96);
                 logoImg.style.alignSelf = Align.Center;
-                logoImg.style.marginBottom = 8;
+                logoImg.style.marginBottom = 14;
                 card.Add(logoImg);
             }
             else
             {
                 var title = new Label("PLANETS DISCOVER");
                 title.AddToClassList("pd-title");
-                title.style.fontSize = 28;
+                title.style.fontSize = 30;
                 title.style.color = ColGoldTitle;
                 title.style.unityFontStyleAndWeight = FontStyle.Bold;
                 title.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -1778,15 +1784,16 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var div = CreateGoldDivider();
-            div.style.marginTop = 10;
-            div.style.marginBottom = 16;
+            div.style.marginTop = 8;
+            div.style.marginBottom = 20;
             card.Add(div);
 
             _menuAccountBadgeLabel = CreateStatusBanner("CONTA: —");
             _menuAccountBadgeLabel.style.color = ColTextPrimary;
-            _menuAccountBadgeLabel.style.paddingTop = 9;
-            _menuAccountBadgeLabel.style.paddingBottom = 9;
-            _menuAccountBadgeLabel.style.marginBottom = 16;
+            _menuAccountBadgeLabel.style.fontSize = 12.5f;
+            _menuAccountBadgeLabel.style.paddingTop = 11;
+            _menuAccountBadgeLabel.style.paddingBottom = 11;
+            _menuAccountBadgeLabel.style.marginBottom = 22;
             card.Add(_menuAccountBadgeLabel);
 
             _continueJourneyBtn = CreateStyledButton("CONTINUAR JORNADA  ▸", ButtonVariant.GoldPrimary, () =>
@@ -1801,39 +1808,43 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _ui?.CloseAll();
                 }
-            }, height: 54f);
+            }, height: 60f);
             ApplyGoldPrimaryButtonArt(_continueJourneyBtn);
-            _continueJourneyBtn.style.height = 54f;
-            _continueJourneyBtn.style.fontSize = 14f;
-            _continueJourneyBtn.style.marginBottom = 14;
+            _continueJourneyBtn.style.height = 60f;
+            _continueJourneyBtn.style.fontSize = 15f;
+            _continueJourneyBtn.style.marginBottom = 16;
             card.Add(_continueJourneyBtn);
 
             var newGameBtn = CreateStyledButton("NOVO JOGO (HISTÓRIA)", ButtonVariant.SapphireAction, () =>
             {
                 OnNewGameClicked?.Invoke();
                 _ui.OpenExclusive(ExclusivePanelId.HeroCreation);
-            }, height: 44f);
-            newGameBtn.style.marginBottom = 12;
+            }, height: 50f);
+            newGameBtn.style.fontSize = 14f;
+            newGameBtn.style.marginBottom = 14;
             card.Add(newGameBtn);
 
             _menuWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
             {
                 _ui.CloseAll();
                 OnEnterWhiteboxTestArenaClicked?.Invoke();
-            }, height: 38f);
-            _menuWhiteboxBtn.style.marginBottom = 10;
+            }, height: 42f);
+            _menuWhiteboxBtn.style.marginBottom = 12;
             DevModeController.ApplyDevVisibility(_menuWhiteboxBtn);
             card.Add(_menuWhiteboxBtn);
 
-            var settingsBtn = CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 42f);
-            settingsBtn.style.marginBottom = 12;
+            var settingsBtn = CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 48f);
+            settingsBtn.style.fontSize = 13f;
+            settingsBtn.style.marginBottom = 14;
             card.Add(settingsBtn);
 
-            var logoutBtn = CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 42f);
-            logoutBtn.style.marginBottom = 12;
+            var logoutBtn = CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 48f);
+            logoutBtn.style.fontSize = 13f;
+            logoutBtn.style.marginBottom = 14;
             card.Add(logoutBtn);
 
-            var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 42f);
+            var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 48f);
+            exitBtn.style.fontSize = 13f;
             exitBtn.style.marginBottom = 0;
             card.Add(exitBtn);
 

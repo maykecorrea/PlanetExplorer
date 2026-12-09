@@ -1255,3 +1255,184 @@
     -unity-font-style: bold;
     -unity-text-align: middle-center;
 }
+
+/* ===== Tela de Seleção de Idioma (Clean Minimal Dark Glass) ===== */
+.pd-lang-card {
+    background-color: rgba(13, 19, 34, 0.86);
+    border-width: 1px;
+    border-color: rgba(148, 163, 184, 0.20);
+    border-radius: 12px;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.16s, 0.16s, 0.16s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-lang-card:hover {
+    background-color: rgba(20, 30, 52, 0.94);
+    border-color: rgba(148, 197, 245, 0.46);
+    translate: 0 -2px;
+}
+
+.pd-lang-card:active {
+    translate: 0 0;
+    scale: 0.988 0.988;
+}
+
+.pd-lang-card--active,
+.pd-lang-card--active:hover {
+    background-color: rgba(30, 26, 17, 0.92);
+    border-width: 1.5px;
+    border-color: rgba(232, 192, 90, 0.88);
+    translate: 0 -1px;
+}
+
+.pd-lang-badge {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-width: 1px;
+    border-color: rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    padding: 3px 11px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition-property: background-color, border-color;
+    transition-duration: 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-lang-badge--active {
+    background-color: rgba(232, 192, 90, 0.14);
+    border-color: rgba(232, 192, 90, 0.56);
+}
+
+.pd-lang-flag-wrap {
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.pd-lang-status {
+    background-color: rgba(13, 19, 34, 0.72);
+    border-width: 1px;
+    border-color: rgba(148, 163, 184, 0.16);
+    border-radius: 10px;
+}
+
+.pd-root.pd-lowspec .pd-lang-card,
+.pd-root.pd-lowspec .pd-lang-badge {
+    transition-duration: 0s;
+}
+
+/* ===== Botões de Ação Clean do Menu de Contexto do Inventário (mantendo Ouro / Ciano / Vermelho) ===== */
+.pd-root .pd-ctx-btn {
+    border-radius: 10px;
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2px;
+    padding: 0 16px;
+    margin: 0;
+    background-image: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.15s, 0.15s, 0.15s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-ctx-btn:hover {
+    translate: 0 -1px;
+    scale: 1.006 1.006;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-root .pd-ctx-btn:active {
+    translate: 0 1px;
+    scale: 0.988 0.988;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-root .pd-ctx-btn-gold {
+    background-color: #DFB54D;
+    border-color: rgba(255, 238, 178, 0.72);
+    border-top-color: rgba(255, 248, 220, 0.92);
+    border-bottom-color: rgba(138, 98, 20, 0.92);
+    color: #10131A;
+}
+
+.pd-root .pd-ctx-btn-gold:hover {
+    background-color: #ECC562;
+    border-color: rgba(255, 246, 206, 0.90);
+    border-top-color: #FFFCEF;
+    border-bottom-color: rgba(156, 112, 24, 0.95);
+    color: #090B10;
+}
+
+.pd-root .pd-ctx-btn-gold:active {
+    background-color: #C99D38;
+    border-color: rgba(242, 212, 128, 0.80);
+}
+
+.pd-root .pd-ctx-btn-gold Label {
+    color: #10131A;
+}
+
+.pd-root .pd-ctx-btn-cyan {
+    background-color: #45C2DC;
+    border-color: rgba(170, 238, 255, 0.72);
+    border-top-color: rgba(214, 248, 255, 0.92);
+    border-bottom-color: rgba(22, 114, 142, 0.92);
+    color: #071520;
+}
+
+.pd-root .pd-ctx-btn-cyan:hover {
+    background-color: #5CD2EA;
+    border-color: rgba(206, 246, 255, 0.90);
+    border-top-color: #EEFCFF;
+    border-bottom-color: rgba(28, 132, 162, 0.95);
+    color: #040F18;
+}
+
+.pd-root .pd-ctx-btn-cyan:active {
+    background-color: #32A9C4;
+    border-color: rgba(152, 230, 248, 0.80);
+}
+
+.pd-root .pd-ctx-btn-cyan Label {
+    color: #071520;
+}
+
+.pd-root .pd-ctx-btn-crimson {
+    background-color: #D6455E;
+    border-color: rgba(255, 174, 188, 0.68);
+    border-top-color: rgba(255, 208, 216, 0.88);
+    border-bottom-color: rgba(128, 24, 44, 0.94);
+    color: #FFFFFF;
+}
+
+.pd-root .pd-ctx-btn-crimson:hover {
+    background-color: #E55871;
+    border-color: rgba(255, 202, 212, 0.88);
+    border-top-color: #FFE4E9;
+    border-bottom-color: rgba(148, 30, 52, 0.96);
+    color: #FFFFFF;
+}
+
+.pd-root .pd-ctx-btn-crimson:active {
+    background-color: #BC344C;
+    border-color: rgba(245, 152, 168, 0.78);
+}
+
+.pd-root .pd-ctx-btn-crimson Label {
+    color: #FFFFFF;
+}
+
+.pd-root.pd-lowspec .pd-ctx-btn {
+    transition-duration: 0s;
+}
+
+

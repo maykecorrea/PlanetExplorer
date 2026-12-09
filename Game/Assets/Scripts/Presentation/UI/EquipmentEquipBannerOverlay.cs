@@ -183,6 +183,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _icon;
         private Label _eyebrow;
         private Label _title;
+        private Button _closeBtn;
         private VisualElement _divider;
         private VisualElement _statsList;
 
@@ -193,6 +194,15 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsShowing => _visible;
         public string LastTitleText => _title != null ? _title.text : "";
         public int LastRenderedDeltaCount { get; private set; }
+        public Button CloseButton => _closeBtn;
+
+        public void Dismiss()
+        {
+            _visible = false;
+            _elapsed = 0f;
+            if (_card != null)
+                _card.style.display = DisplayStyle.None;
+        }
 
         public static EquipmentEquipBannerOverlay Ensure()
         {
@@ -359,6 +369,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            if (_closeBtn != null)
+                PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_closeBtn);
             if (_instance == this) _instance = null;
         }
 
@@ -510,6 +522,64 @@ namespace PlanetDiscover.Presentation.UI
             _title.style.whiteSpace = WhiteSpace.Normal;
             _title.style.textShadow = new TextShadow { offset = new Vector2(0f, 1.5f), blurRadius = 3f, color = new Color(0f, 0f, 0f, 0.92f) };
             titleCol.Add(_title);
+
+            // Botão X clean no canto superior direito para fechar o aviso imediatamente
+            Color closeIdleBg = new Color(1f, 1f, 1f, 0.08f);
+            Color closeHoverBg = new Color(0.86f, 0.26f, 0.36f, 0.34f);
+            Color closeIdleBorder = new Color(0.82f, 0.88f, 0.96f, 0.24f);
+            Color closeHoverBorder = new Color(1f, 0.56f, 0.62f, 0.78f);
+            Color closeIdleText = new Color(0.88f, 0.93f, 0.99f, 0.92f);
+
+            _closeBtn = new Button(() =>
+            {
+                PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer();
+                Dismiss();
+            })
+            {
+                name = "equip_banner_close_btn",
+                text = "X",
+                pickingMode = PickingMode.Position,
+                userData = PreLocalizedText.Marker
+            };
+            _closeBtn.style.width = 30;
+            _closeBtn.style.height = 30;
+            _closeBtn.style.marginLeft = 12;
+            _closeBtn.style.marginTop = 0;
+            _closeBtn.style.marginBottom = 0;
+            _closeBtn.style.marginRight = 0;
+            _closeBtn.style.paddingLeft = 0;
+            _closeBtn.style.paddingRight = 0;
+            _closeBtn.style.paddingTop = 0;
+            _closeBtn.style.paddingBottom = 0;
+            _closeBtn.style.flexShrink = 0;
+            _closeBtn.style.alignSelf = Align.FlexStart;
+            _closeBtn.style.fontSize = 14;
+            _closeBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _closeBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _closeBtn.style.color = closeIdleText;
+            _closeBtn.style.backgroundColor = closeIdleBg;
+            _closeBtn.style.borderTopLeftRadius = _closeBtn.style.borderTopRightRadius =
+                _closeBtn.style.borderBottomLeftRadius = _closeBtn.style.borderBottomRightRadius = 8;
+            _closeBtn.style.borderTopWidth = _closeBtn.style.borderBottomWidth =
+                _closeBtn.style.borderLeftWidth = _closeBtn.style.borderRightWidth = 1f;
+            _closeBtn.style.borderTopColor = _closeBtn.style.borderBottomColor =
+                _closeBtn.style.borderLeftColor = _closeBtn.style.borderRightColor = closeIdleBorder;
+            _closeBtn.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                _closeBtn.style.backgroundColor = closeHoverBg;
+                _closeBtn.style.borderTopColor = _closeBtn.style.borderBottomColor =
+                    _closeBtn.style.borderLeftColor = _closeBtn.style.borderRightColor = closeHoverBorder;
+                _closeBtn.style.color = Color.white;
+            });
+            _closeBtn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                _closeBtn.style.backgroundColor = closeIdleBg;
+                _closeBtn.style.borderTopColor = _closeBtn.style.borderBottomColor =
+                    _closeBtn.style.borderLeftColor = _closeBtn.style.borderRightColor = closeIdleBorder;
+                _closeBtn.style.color = closeIdleText;
+            });
+            header.Add(_closeBtn);
+            PlanetDiscover.Presentation.Input.UIInputBlocker.RegisterPickArea(_closeBtn);
 
             _divider = new VisualElement { pickingMode = PickingMode.Ignore };
             _divider.style.height = 1.5f;

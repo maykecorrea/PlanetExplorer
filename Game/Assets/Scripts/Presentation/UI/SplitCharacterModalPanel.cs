@@ -3653,7 +3653,7 @@ namespace PlanetDiscover.Presentation.UI
             if (isEquippable)
             {
                 // 1. Equipar
-                var equipBtn = CosmicUi.EnergyButton("1. Equipar", CosmicTheme.Gold, () =>
+                var equipBtn = CreateCleanContextButton("1. Equipar", "pd-ctx-btn-gold", () =>
                 {
                     CloseItemContextMenu();
                     string eqMsg = string.Empty;
@@ -3667,14 +3667,14 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar este item." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
-                }, height: 54f);
+                }, height: 50f);
                 equipBtn.name = "ctx_btn_equip";
                 StyleItemContextButton(equipBtn);
-                equipBtn.style.marginBottom = 9;
+                equipBtn.style.marginBottom = 8;
                 actionsList.Add(equipBtn);
 
                 // 2. Ver na Aba Equipamentos
-                var inspectBtn = CosmicUi.EnergyButton("2. Ver na Aba Equip.", CosmicTheme.Cyan, () =>
+                var inspectBtn = CreateCleanContextButton("2. Ver na Aba Equip.", "pd-ctx-btn-cyan", () =>
                 {
                     CloseItemContextMenu();
                     if (def != null)
@@ -3682,14 +3682,14 @@ namespace PlanetDiscover.Presentation.UI
                     _equipFilterBySlot = true;
                     _equipSlotDrawerOpen = true;
                     SelectTab(CharacterModalTab.Equipment);
-                }, height: 54f);
+                }, height: 50f);
                 inspectBtn.name = "ctx_btn_inspect_equip";
                 StyleItemContextButton(inspectBtn);
-                inspectBtn.style.marginBottom = 9;
+                inspectBtn.style.marginBottom = 8;
                 actionsList.Add(inspectBtn);
 
                 // 3. Descartar
-                var discardBtn = CosmicUi.EnergyButton("3. Descartar", CosmicTheme.Life, () =>
+                var discardBtn = CreateCleanContextButton("3. Descartar", "pd-ctx-btn-crimson", () =>
                 {
                     CloseItemContextMenu();
                     if (DiscardInventoryItem(capturedItemId, out string dMsg))
@@ -3702,7 +3702,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
                     }
-                }, height: 54f);
+                }, height: 50f);
                 discardBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardBtn);
                 var discardDef = ItemCatalog.Get(capturedItemId);
@@ -3718,7 +3718,7 @@ namespace PlanetDiscover.Presentation.UI
                 // 1º Utilizar (consumíveis/poções/comida usam direto; gemas abrem encaixe)
                 string btn1Label = isGem ? $"{actionNo}. Encaixar Gema" : $"{actionNo}. Utilizar";
                 actionNo++;
-                var useBtn = CosmicUi.EnergyButton(btn1Label, CosmicTheme.Gold, () =>
+                var useBtn = CreateCleanContextButton(btn1Label, "pd-ctx-btn-gold", () =>
                 {
                     CloseItemContextMenu();
                     if (isUsable)
@@ -3745,30 +3745,30 @@ namespace PlanetDiscover.Presentation.UI
                         string hintMsg = BuildNonUsableActionHint(def);
                         _feedback?.ShowToast(hintMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                     }
-                }, height: 54f);
+                }, height: 50f);
                 useBtn.name = "ctx_btn_use";
                 StyleItemContextButton(useBtn);
-                useBtn.style.marginBottom = 9;
+                useBtn.style.marginBottom = 8;
                 actionsList.Add(useBtn);
                 }
 
                 // 2º Uso Rápido (abre seletor de slot R/T/G/V mostrando ocupados e aviso de substituição)
                 if (CanAssignToQuickUse(def))
                 {
-                var quickBtn = CosmicUi.EnergyButton($"{actionNo}. Uso Rápido", CosmicTheme.Cyan, () =>
+                var quickBtn = CreateCleanContextButton($"{actionNo}. Uso Rápido", "pd-ctx-btn-cyan", () =>
                 {
                     CloseItemContextMenu();
                     OpenQuickUseSlotPicker(capturedItemId);
-                }, height: 54f);
+                }, height: 50f);
                 quickBtn.name = "ctx_btn_quick_use";
                 StyleItemContextButton(quickBtn);
-                quickBtn.style.marginBottom = 9;
+                quickBtn.style.marginBottom = 8;
                 actionsList.Add(quickBtn);
                 actionNo++;
                 }
 
                 // Descartar (sempre disponível; numeração acompanha as ações realmente exibidas)
-                var discardBtn = CosmicUi.EnergyButton($"{actionNo}. Descartar", CosmicTheme.Life, () =>
+                var discardBtn = CreateCleanContextButton($"{actionNo}. Descartar", "pd-ctx-btn-crimson", () =>
                 {
                     CloseItemContextMenu();
                     if (DiscardInventoryItem(capturedItemId, out string dMsg))
@@ -3781,7 +3781,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
                     }
-                }, height: 54f);
+                }, height: 50f);
                 discardBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardBtn);
                 var discardDef = ItemCatalog.Get(capturedItemId);
@@ -3871,16 +3871,38 @@ namespace PlanetDiscover.Presentation.UI
             return Mathf.Max(260f, overlayH - 32f);
         }
 
+        private static Button CreateCleanContextButton(string text, string variantClass, Action onClick, float height = 50f)
+        {
+            var b = new Button(() => onClick?.Invoke()) { text = string.Empty };
+            b.AddToClassList("pd-ctx-btn");
+            if (!string.IsNullOrEmpty(variantClass))
+                b.AddToClassList(variantClass);
+            b.style.height = height;
+            b.style.flexShrink = 0;
+
+            var lbl = new Label(text) { name = "BtnLabel", pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 18.5f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.letterSpacing = 0.6f;
+            lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.flexShrink = 1;
+            lbl.style.marginTop = lbl.style.marginBottom = 0;
+            lbl.style.paddingTop = lbl.style.paddingBottom = 0;
+            b.Add(lbl);
+            return b;
+        }
+
         private static void StyleItemContextButton(Button b)
         {
             if (b == null) return;
             b.style.flexShrink = 0;
-            b.style.paddingLeft = b.style.paddingRight = 14;
+            b.style.paddingLeft = b.style.paddingRight = 16;
             var lbl = b.Q<Label>("BtnLabel");
             if (lbl == null) return;
-            lbl.style.fontSize = 21f;
+            lbl.style.fontSize = 18.5f;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.letterSpacing = 1.0f;
+            lbl.style.letterSpacing = 0.6f;
             lbl.style.whiteSpace = WhiteSpace.Normal;
             lbl.style.flexShrink = 1;
         }
@@ -6347,12 +6369,14 @@ namespace PlanetDiscover.Presentation.UI
             string capturedId = itemId;
             if (_unit != null)
             {
-                var useBtn = CosmicUi.EnergyButton("USAR", CosmicTheme.Cyan, () =>
+                var useBtn = CreateCleanContextButton("USAR", "pd-ctx-btn-cyan", () =>
                 {
                     bool ok = TryConsumeItem(capturedId, out string msg);
                     _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
                     if (ok) RefreshActiveTabContent();
                 }, height: 40f);
+                var useLbl = useBtn.Q<Label>("BtnLabel");
+                if (useLbl != null) useLbl.style.fontSize = 14f;
                 useBtn.style.minWidth = 100;
                 useBtn.style.paddingLeft = useBtn.style.paddingRight = CosmicTheme.Space16;
                 useBtn.style.flexShrink = 0;
