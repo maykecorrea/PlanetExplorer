@@ -306,5 +306,56 @@ namespace PlanetDiscover.Tests.EditMode
                 Cursor.lockState = CursorLockMode.None;
             }
         }
+
+        [Test]
+        public void SkillTooltip_HasOpaqueModalBackdrop_AndFrameArtIgnoresLayoutGroup()
+        {
+            var canvasGo = new GameObject("TooltipTestCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var session = new PlanetDiscover.Backend.GameSession(4242);
+                session.ConfigureNewGameHero("Kael", false, PlanetDiscover.Core.Story.CharacterPortraitCatalog.DefaultMalePortraitId);
+                var hud = canvasGo.AddComponent<CompactSceneVitalsAndClassBarHud>();
+                hud.Initialize(canvasGo.transform, session, showSkillSlots: true);
+
+                var dock = canvasGo.transform.Find("CompactVitalsAndClassDock");
+                Assert.IsNotNull(dock);
+                var tip = dock.Find("SkillTooltip") as RectTransform;
+                Assert.IsNotNull(tip, "SkillTooltip deve existir no dock.");
+
+                var bg = tip.GetComponent<UnityEngine.UI.Image>();
+                Assert.IsNotNull(bg);
+                Assert.GreaterOrEqual(bg.color.a, 0.90f, "Tooltip precisa de fundo modal escuro por trás do texto.");
+
+                var frame = tip.Find("FrameArt") as RectTransform;
+                Assert.IsNotNull(frame, "Tooltip precisa manter a moldura FrameArt.");
+                var le = frame.GetComponent<UnityEngine.UI.LayoutElement>();
+                Assert.IsNotNull(le, "FrameArt precisa de LayoutElement para não ser esmagado pelo VerticalLayoutGroup.");
+                Assert.IsTrue(le.ignoreLayout, "FrameArt precisa ignorar o VerticalLayoutGroup para cobrir o modal inteiro.");
+
+                tip.gameObject.SetActive(true);
+                var title = tip.Find("Title")?.GetComponent<UnityEngine.UI.Text>();
+                if (title != null) title.text = "[Espécie] Gel Ácido Simbiótico";
+                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(tip);
+
+                Assert.Greater(tip.rect.height, 40f, "Tooltip deve expandir para acomodar o texto.");
+                Assert.AreEqual(tip.rect.height, frame.rect.height, 0.5f, "Moldura deve cobrir 100% da altura do modal.");
+                Assert.AreEqual(tip.rect.width, frame.rect.width, 0.5f, "Moldura deve cobrir 100% da largura do modal.");
+
+                var tray = canvasGo.transform.Find("HeroStatusEffectsTray");
+                var effectTip = tray != null ? tray.Find("HeroEffectTooltip") : null;
+                var tipAura = effectTip != null ? effectTip.Find("TipAura") : null;
+                if (tipAura != null)
+                {
+                    var auraLe = tipAura.GetComponent<UnityEngine.UI.LayoutElement>();
+                    Assert.IsNotNull(auraLe);
+                    Assert.IsTrue(auraLe.ignoreLayout, "TipAura em tooltip com VerticalLayoutGroup deve ignorar o layout.");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasGo);
+            }
+        }
     }
 }

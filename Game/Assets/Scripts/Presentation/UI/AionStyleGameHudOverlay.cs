@@ -532,7 +532,7 @@ namespace PlanetDiscover.Presentation.UI
             // H. Tooltip flutuante rico ao passar o mouse nos slots de skills/consumíveis
             _skillTooltipBox = CreatePanel(_centerDockRoot.transform, "DockSkillTooltip",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 36f), new Vector2(360f, 80f), new Color(0f, 0f, 0f, 0f));
+                new Vector2(0f, 36f), new Vector2(360f, 80f), new Color(0.03f, 0.05f, 0.11f, 0.96f));
             HudUiKit.AddFrame(_skillTooltipBox.transform, HudUiKit.TexDeityGold);
             _skillTooltipBox.GetComponent<Image>().raycastTarget = false;
 
