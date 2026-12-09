@@ -34,8 +34,22 @@ namespace PlanetDiscover.Presentation.UI
         public bool WantsPulse;
         public bool IsFading;
         public float Fade01;
+        /// <summary>Progresso do fade-in (0 = invisível, 1 = opaco) ao entrar na lista.</summary>
+        public float FadeIn01 = 1f;
+        /// <summary>Atraso escalonado (s) para as linhas de um mesmo kill entrarem 1 por 1.</summary>
+        public float EnterDelay;
 
         public bool IsCurrencyLike => Kind != LootFeedEntryKind.Item;
+
+        /// <summary>Opacidade efetiva combinando fade-in na entrada e fade-out na saída.</summary>
+        public float EffectiveAlpha
+        {
+            get
+            {
+                if (IsFading) return Math.Max(0f, Math.Min(1f, 1f - Fade01));
+                return Math.Max(0f, Math.Min(1f, FadeIn01));
+            }
+        }
 
         public string FormatAmount()
         {
@@ -170,18 +184,33 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Lista do feed: ordem por raridade, moedas no fim, append, merge de XP/moeda e o relógio
-    /// (13 s visível, depois cada linha sai a cada 0,6 s com fade lento de 1,6 s; antes era 0,5 s / 0,2 s / 0,2 s,
-    /// rápido demais — o Mayke não conseguia ler). Mouse em cima segura tudo (SetHoverHold).
-    /// Tempo sempre em unscaled (o chamador passa delta unscaled). Sem alocação por frame.
+    /// Sistema de fila FIFO de kills/saques do feed de loot:
+    /// - Todo kill (ou baú) entra na fila sem sobrescrever nem perder o lote atual.
+    /// - Cada kill é apresentado 1 por 1 em forma de lista: linhas entram com fade-in escalonado,
+    ///   ficam visíveis para leitura (13 s quando não há fila; 2,4 s quando há próximo kill aguardando),
+    ///   saem com fade-out em cascata e imediatamente puxam o próximo kill da fila com fade-in.
+    /// - Mouse em cima segura tudo (SetHoverHold) sem perder nenhum kill na fila.
+    /// - Tempo sempre em unscaled (o chamador passa delta unscaled).
     /// </summary>
     public sealed class LootFeedModel
     {
         public const float HoldSeconds = 13f;
         public const float StaggerSeconds = 0.6f;
         public const float FadeSeconds = 1.6f;
+        /// <summary>Duração do fade-in suave de cada linha ao entrar na lista.</summary>
+        public const float FadeInSeconds = 0.32f;
+        /// <summary>Compasso entre linhas do mesmo kill entrando em cascata.</summary>
+        public const float EnterStaggerSeconds = 0.09f;
+        /// <summary>Tempo mínimo de leitura do kill atual quando já existe outro kill aguardando na fila.</summary>
+        public const float QueuedHoldSeconds = 2.4f;
+        /// <summary>Compasso mais ágil de saída quando há próximo kill aguardando na fila.</summary>
+        public const float QueuedStaggerSeconds = 0.10f;
+        /// <summary>Fade-out suave porém ágil para dar lugar ao próximo kill da fila.</summary>
+        public const float QueuedFadeSeconds = 0.38f;
         /// <summary>Ao tirar o mouse de cima, o feed ainda fica pelo menos isto antes de começar a sair.</summary>
         public const float ResumeHoldSeconds = 4f;
+        /// <summary>Limite máximo de kills guardados na fila para evitar acúmulo infinito.</summary>
+        public const int MaxQueuedBatches = 32;
         private const float TimeEpsilon = 1e-4f;
 
         public enum Phase
@@ -193,14 +222,22 @@ namespace PlanetDiscover.Presentation.UI
 
         private readonly List<LootFeedEntry> _rows = new List<LootFeedEntry>(16);
         private readonly List<LootFeedEntry> _incomingItems = new List<LootFeedEntry>(8);
+        private readonly Queue<List<LootFeedEntry>> _pendingBatches = new Queue<List<LootFeedEntry>>(16);
         private float _holdLeft;
-        private float _nextFadeIn;
+        private float _batchElapsed;
+        private float _nextFadeOut;
         private Phase _phase;
         private bool _hoverHold;
+        private int _batchGeneration;
 
         public Phase CurrentPhase => _phase;
         public bool HoverHold => _hoverHold;
         public float HoldLeft => _holdLeft;
+        /// <summary>Quantos kills/saques estão aguardando na fila para entrar após o atual.</summary>
+        public int QueuedCount => _pendingBatches.Count;
+        public bool HasQueued => _pendingBatches.Count > 0;
+        /// <summary>Incrementa a cada novo kill/lote que entra em exibição (para o overlay reconciliar mesmo se o nº de linhas for igual).</summary>
+        public int BatchGeneration => _batchGeneration;
 
         /// <summary>
         /// Mouse sobre o feed: congela o relógio e devolve a opacidade total a quem já estava saindo.
@@ -217,18 +254,21 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _rows[i].IsFading = false;
                     _rows[i].Fade01 = 0f;
+                    _rows[i].FadeIn01 = 1f;
+                    _rows[i].EnterDelay = 0f;
                 }
                 if (_phase == Phase.Dismissing) _holdLeft = 0f;
                 _phase = Phase.Holding;
-                _nextFadeIn = 0f;
+                _nextFadeOut = 0f;
             }
             else
             {
                 _phase = Phase.Holding;
                 if (_holdLeft < ResumeHoldSeconds) _holdLeft = ResumeHoldSeconds;
-                _nextFadeIn = 0f;
+                _nextFadeOut = 0f;
             }
         }
+
         public int Count => _rows.Count;
         public IReadOnlyList<LootFeedEntry> Rows => _rows;
         public LootFeedEntry this[int index] => _rows[index];
@@ -237,20 +277,149 @@ namespace PlanetDiscover.Presentation.UI
         {
             _rows.Clear();
             _incomingItems.Clear();
+            _pendingBatches.Clear();
             _holdLeft = 0f;
-            _nextFadeIn = 0f;
+            _batchElapsed = 0f;
+            _nextFadeOut = 0f;
             _phase = Phase.Idle;
             _hoverHold = false;
+            _batchGeneration++;
         }
 
         public void Push(IList<LootFeedEntry> incoming)
         {
             if (incoming == null || incoming.Count == 0) return;
 
-            // Loot individual por bicho/baú: cada evento limpa o lote anterior em vez de acumular/somar uma coleção.
-            _rows.Clear();
+            var batch = BuildOrderedBatch(incoming);
+            if (batch == null || batch.Count == 0) return;
+
+            // Nenhum saque na tela: entra imediatamente com fade-in escalonado 1 por 1.
+            if (_rows.Count == 0)
+            {
+                ActivateBatch(batch);
+                return;
+            }
+
+            // Já há um kill sendo exibido: enfileira o novo kill sem atropelar o atual!
+            while (_pendingBatches.Count >= MaxQueuedBatches)
+                _pendingBatches.Dequeue();
+            _pendingBatches.Enqueue(batch);
+
+            // Se o kill atual está parado no hold longo (13s), encurta o restante para o ritmo de fila (~2,4s)
+            // para que o jogador veja todos os kills 1 por 1 sem ficar travado.
+            if (_phase == Phase.Holding && !_hoverHold)
+            {
+                float targetLeft = Math.Max(0f, QueuedHoldSeconds - _batchElapsed);
+                if (_holdLeft > targetLeft)
+                    _holdLeft = targetLeft;
+            }
+        }
+
+        public void Tick(float unscaledDeltaTime)
+        {
+            float dt = unscaledDeltaTime < 0f ? 0f : unscaledDeltaTime;
+
+            if (_rows.Count == 0)
+            {
+                if (_pendingBatches.Count > 0)
+                {
+                    ActivateBatch(_pendingBatches.Dequeue());
+                    AdvanceFadeIn(dt);
+                    return;
+                }
+                _phase = Phase.Idle;
+                _holdLeft = 0f;
+                _nextFadeOut = 0f;
+                return;
+            }
+
+            // Fade-in sempre avança (mesmo sob hover), para nenhuma linha ficar invisível ao pousar o mouse.
+            AdvanceFadeIn(dt);
+
+            if (_hoverHold) return; // mouse em cima: nada sai nem avança fila
+            _batchElapsed += dt;
+
+            bool justEnteredDismiss = false;
+            if (_phase == Phase.Holding)
+            {
+                _holdLeft -= dt;
+                if (_holdLeft > TimeEpsilon * 10f) return; // 12,95 + 0,05 em float não zera exatamente
+
+                _holdLeft = 0f;
+                _phase = Phase.Dismissing;
+                _nextFadeOut = 0f;
+                justEnteredDismiss = true;
+            }
+
+            if (_phase != Phase.Dismissing) return;
+
+            float fadeDuration = HasQueued ? QueuedFadeSeconds : FadeSeconds;
+            float stagger = HasQueued ? QueuedStaggerSeconds : StaggerSeconds;
+
+            // Primeiro avança o fade-out de quem já começou (sem aplicar dt no frame em que a linha entra em saída).
+            for (int i = _rows.Count - 1; i >= 0; i--)
+            {
+                var row = _rows[i];
+                if (!row.IsFading) continue;
+                row.Fade01 += dt / fadeDuration;
+                if (row.Fade01 >= 1f - TimeEpsilon)
+                    _rows.RemoveAt(i);
+            }
+
+            if (_rows.Count == 0)
+            {
+                if (_pendingBatches.Count > 0)
+                {
+                    ActivateBatch(_pendingBatches.Dequeue());
+                    return;
+                }
+                _phase = Phase.Idle;
+                _nextFadeOut = 0f;
+                return;
+            }
+
+            if (!justEnteredDismiss)
+                _nextFadeOut -= dt;
+            while (_nextFadeOut <= TimeEpsilon)
+            {
+                int idx = FirstUnfadedIndex();
+                if (idx < 0)
+                {
+                    _nextFadeOut = 0f;
+                    break;
+                }
+                _rows[idx].IsFading = true;
+                _rows[idx].Fade01 = 0f;
+                _nextFadeOut += stagger;
+            }
+        }
+
+        private void AdvanceFadeIn(float dt)
+        {
+            if (dt <= 0f) return;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var r = _rows[i];
+                if (r.FadeIn01 >= 1f - TimeEpsilon) { r.FadeIn01 = 1f; continue; }
+                if (r.EnterDelay > 0f)
+                {
+                    r.EnterDelay -= dt;
+                    if (r.EnterDelay > 0f) continue;
+                    float overflow = -r.EnterDelay;
+                    r.EnterDelay = 0f;
+                    r.FadeIn01 = Math.Min(1f, overflow / FadeInSeconds);
+                }
+                else
+                {
+                    r.FadeIn01 = Math.Min(1f, r.FadeIn01 + dt / FadeInSeconds);
+                }
+            }
+        }
+
+        private List<LootFeedEntry> BuildOrderedBatch(IList<LootFeedEntry> incoming)
+        {
+            var batch = new List<LootFeedEntry>(incoming.Count);
             _incomingItems.Clear();
-            bool addedVisible = false;
 
             for (int i = 0; i < incoming.Count; i++)
             {
@@ -260,8 +429,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (e.IsCurrencyLike)
                 {
                     if (e.Amount == 0f) continue;
-                    InsertCurrencyCanonical(CloneFresh(e));
-                    addedVisible = true;
+                    InsertCurrencyCanonicalInto(batch, CloneFresh(e));
                     continue;
                 }
 
@@ -271,109 +439,53 @@ namespace PlanetDiscover.Presentation.UI
             if (_incomingItems.Count > 0)
             {
                 SortItemsByRarityDesc(_incomingItems);
-                int insertAt = FirstCurrencyIndex();
+                int insertAt = FirstCurrencyIndexIn(batch);
                 for (int i = 0; i < _incomingItems.Count; i++)
                 {
                     var fresh = CloneFresh(_incomingItems[i]);
                     if (fresh.Amount < 1f) fresh.Amount = 1f;
-                    _rows.Insert(insertAt + i, fresh);
+                    batch.Insert(insertAt + i, fresh);
                 }
-                addedVisible = true;
             }
 
             _incomingItems.Clear();
-            if (!addedVisible) return;
+            return batch;
+        }
 
+        private void ActivateBatch(List<LootFeedEntry> batch)
+        {
+            _rows.Clear();
+            for (int i = 0; i < batch.Count; i++)
+            {
+                var entry = batch[i];
+                entry.IsFading = false;
+                entry.Fade01 = 0f;
+                entry.FadeIn01 = 0f;
+                entry.EnterDelay = i * EnterStaggerSeconds;
+                _rows.Add(entry);
+            }
+
+            _batchGeneration++;
             _phase = Phase.Holding;
-            _holdLeft = HoldSeconds;
-            _nextFadeIn = 0f;
+            _batchElapsed = 0f;
+            _holdLeft = HasQueued ? QueuedHoldSeconds : HoldSeconds;
+            _nextFadeOut = 0f;
         }
 
-        public void Tick(float unscaledDeltaTime)
-        {
-            if (_rows.Count == 0)
-            {
-                _phase = Phase.Idle;
-                _holdLeft = 0f;
-                _nextFadeIn = 0f;
-                return;
-            }
-
-            if (_hoverHold) return; // mouse em cima: nada sai
-            float dt = unscaledDeltaTime < 0f ? 0f : unscaledDeltaTime;
-
-            if (_phase == Phase.Holding)
-            {
-                _holdLeft -= dt;
-                if (_holdLeft > TimeEpsilon * 10f) return; // 12,95 + 0,05 em float não zera exatamente
-
-                _holdLeft = 0f;
-                _phase = Phase.Dismissing;
-                _nextFadeIn = 0f;
-            }
-
-            if (_phase != Phase.Dismissing) return;
-
-            // Primeiro avança o fade de quem já começou (sem aplicar dt no frame em que a linha entra).
-            for (int i = _rows.Count - 1; i >= 0; i--)
-            {
-                var row = _rows[i];
-                if (!row.IsFading) continue;
-                row.Fade01 += dt / FadeSeconds;
-                if (row.Fade01 >= 1f - TimeEpsilon)
-                    _rows.RemoveAt(i);
-            }
-
-            if (_rows.Count == 0)
-            {
-                _phase = Phase.Idle;
-                _nextFadeIn = 0f;
-                return;
-            }
-
-            _nextFadeIn -= dt;
-            while (_nextFadeIn <= TimeEpsilon)
-            {
-                int idx = FirstUnfadedIndex();
-                if (idx < 0)
-                {
-                    _nextFadeIn = 0f;
-                    break;
-                }
-                _rows[idx].IsFading = true;
-                _rows[idx].Fade01 = 0f;
-                _nextFadeIn += StaggerSeconds;
-            }
-        }
-
-        private bool TryMergeCurrency(LootFeedEntry incoming)
-        {
-            for (int i = 0; i < _rows.Count; i++)
-            {
-                var row = _rows[i];
-                if (!row.IsCurrencyLike) continue;
-                if (!string.Equals(row.Key, incoming.Key, StringComparison.Ordinal)) continue;
-                row.Amount += incoming.Amount;
-                row.WantsPulse = true;
-                return true;
-            }
-            return false;
-        }
-
-        private void InsertCurrencyCanonical(LootFeedEntry entry)
+        private static void InsertCurrencyCanonicalInto(List<LootFeedEntry> list, LootFeedEntry entry)
         {
             int rank = CurrencyRank(entry.Key);
-            int i = FirstCurrencyIndex();
-            while (i < _rows.Count && CurrencyRank(_rows[i].Key) <= rank)
+            int i = FirstCurrencyIndexIn(list);
+            while (i < list.Count && CurrencyRank(list[i].Key) <= rank)
                 i++;
-            _rows.Insert(i, entry);
+            list.Insert(i, entry);
         }
 
-        private int FirstCurrencyIndex()
+        private static int FirstCurrencyIndexIn(List<LootFeedEntry> list)
         {
-            for (int i = 0; i < _rows.Count; i++)
-                if (_rows[i].IsCurrencyLike) return i;
-            return _rows.Count;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i].IsCurrencyLike) return i;
+            return list.Count;
         }
 
         private int FirstUnfadedIndex()
@@ -419,7 +531,9 @@ namespace PlanetDiscover.Presentation.UI
                 IconResourcePath = src.IconResourcePath,
                 WantsPulse = false,
                 IsFading = false,
-                Fade01 = 0f
+                Fade01 = 0f,
+                FadeIn01 = 0f,
+                EnterDelay = 0f
             };
         }
     }

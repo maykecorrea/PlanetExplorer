@@ -380,6 +380,12 @@ namespace PlanetDiscover.Presentation.UI
             while (e.MoveNext()) { }
         }
 
+        /// <summary>
+        /// Por padrão falso: exibe todos os personagens no palco 3D / Seleção de Classe com as mãos livres (sem armas),
+        /// valorizando postura, anatomia e idle de personalidade de cada herói/classe.
+        /// </summary>
+        public static bool ShowWeaponsOnStage = false;
+
         private System.Collections.IEnumerator SpawnOrRefreshCore(string characterResourcePath, string profileOrClassId, CombatUnitState unit, bool sliced)
         {
             EnsureBuilt();
@@ -390,10 +396,17 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_weaponController != null)
             {
-                if (unit != null)
-                    _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+                if (ShowWeaponsOnStage)
+                {
+                    if (unit != null)
+                        _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+                    else
+                        _weaponController.ApplyLoadoutForProfile(_activeProfileId);
+                }
                 else
-                    _weaponController.ApplyLoadoutForProfile(_activeProfileId);
+                {
+                    _weaponController.ClearWeapons();
+                }
                 BindHeroRenderersToStudioProbe(_heroInstance);
             }
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
@@ -404,8 +417,12 @@ namespace PlanetDiscover.Presentation.UI
                 anim.ApplyProfile(_activeProfileId, combatStance: false);
                 if (_weaponController != null)
                 {
-                    bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
-                    anim.ApplyWeaponMotionStyle(WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield), refreshCurrentClip: false);
+                    bool hasShield = ShowWeaponsOnStage && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
+                    anim.ApplyWeaponMotionStyle(
+                        ShowWeaponsOnStage
+                            ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield)
+                            : WeaponMotionStyle.Unarmed,
+                        refreshCurrentClip: false);
                 }
                 PlayShowcaseIdle(anim, 0.25f);
             }
@@ -434,7 +451,10 @@ namespace PlanetDiscover.Presentation.UI
                                         ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
                 }
 
-                _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+                if (ShowWeaponsOnStage)
+                    _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+                else
+                    _weaponController.ClearWeapons();
                 BindHeroRenderersToStudioProbe(_heroInstance);
                 _lastAppliedLoadoutSignature = sig;
             }
@@ -446,10 +466,12 @@ namespace PlanetDiscover.Presentation.UI
                 anim.BypassStanceYawCorrection = true;
                 if (!sameLoadout && _weaponController != null)
                 {
-                    bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
+                    bool hasShield = ShowWeaponsOnStage && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
                         && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
                     anim.ApplyWeaponMotionStyle(
-                        WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield),
+                        ShowWeaponsOnStage
+                            ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield)
+                            : WeaponMotionStyle.Unarmed,
                         refreshCurrentClip: false);
                 }
                 if (anim.CurrentState == HeroMotionState.IdleOrStop &&

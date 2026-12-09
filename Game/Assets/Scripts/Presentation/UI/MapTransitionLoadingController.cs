@@ -47,6 +47,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _loreLabel;
         private Label _stageLabel;
         private VisualElement _barFill;
+        private VisualElement _uitkLiquidCanvas;
         private Label _pctLabel;
 
         // uGUI DontDestroyOnLoad overlay (sobrevive a SceneManager.LoadSceneAsync entre TODAS as cenas!)
@@ -61,11 +62,32 @@ namespace PlanetDiscover.Presentation.UI
         private UnityEngine.UI.Text _globalTitleText;
         private UnityEngine.UI.Text _globalLoreText;
         private RectTransform _globalBarFillRt;
+        private RectTransform _globalLiquidHostRt;
         private UnityEngine.UI.Image _globalBarFillImg;
+        private Material _globalLiquidMaterial;
         private UnityEngine.UI.Text _globalStageText;
         private UnityEngine.UI.Text _globalPctText;
 
+        private float _currentProgress01;
         private bool _isTransitioning;
+
+        // Paleta oficial de pó líquido de estrela azul escuro (ponta mais clara -> cauda mais escura)
+        private static readonly Color LoadingStarDeep = new Color(0.010f, 0.028f, 0.125f, 1f);
+        private static readonly Color LoadingStarBody = new Color(0.045f, 0.210f, 0.640f, 1f);
+        private static readonly Color LoadingStarTip = new Color(0.56f, 0.93f, 1.00f, 1f);
+        private static readonly Color LoadingStarGhost = new Color(0.020f, 0.060f, 0.200f, 0.40f);
+        private static readonly int IdFill = Shader.PropertyToID("_Fill");
+        private static readonly int IdGhostFill = Shader.PropertyToID("_GhostFill");
+        private static readonly int IdLiquidColor = Shader.PropertyToID("_LiquidColor");
+        private static readonly int IdLiquidDeep = Shader.PropertyToID("_LiquidDeep");
+        private static readonly int IdLiquidHi = Shader.PropertyToID("_LiquidHi");
+        private static readonly int IdGhostColor = Shader.PropertyToID("_GhostColor");
+        private static readonly int IdSlosh = Shader.PropertyToID("_Slosh");
+        private static readonly int IdSloshPhase = Shader.PropertyToID("_SloshPhase");
+        private static readonly int IdAnimTime = Shader.PropertyToID("_AnimTime");
+        private static readonly int IdCheap = Shader.PropertyToID("_Cheap");
+        private static readonly int IdRectAspect = Shader.PropertyToID("_RectAspect");
+        private static readonly int IdTipGradient = Shader.PropertyToID("_TipGradient");
 
         // Fundo em vídeo (t545u/t546u): nebulosa procedural por baixo, vídeo por cima (crossfade no 1º frame)
         private UnityEngine.UI.RawImage _globalNebulaImage;
@@ -373,41 +395,74 @@ namespace PlanetDiscover.Presentation.UI
             bottomTray.style.borderTopWidth = 1.5f;
             bottomTray.style.borderTopColor = new Color(0.32f, 0.84f, 1.00f, 0.55f);
 
-            var barTrack = new VisualElement();
-            barTrack.style.height = 12;
-            barTrack.style.backgroundColor = new Color(0.06f, 0.10f, 0.20f, 0.98f);
-            barTrack.style.borderTopLeftRadius = 6; barTrack.style.borderTopRightRadius = 6;
-            barTrack.style.borderBottomLeftRadius = 6; barTrack.style.borderBottomRightRadius = 6;
-            barTrack.style.borderTopWidth = 1; barTrack.style.borderBottomWidth = 1;
-            barTrack.style.borderLeftWidth = 1; barTrack.style.borderRightWidth = 1;
-            barTrack.style.borderTopColor = new Color(0.95f, 0.82f, 0.40f, 0.45f);
-            barTrack.style.borderBottomColor = new Color(0.95f, 0.82f, 0.40f, 0.45f);
-            barTrack.style.borderLeftColor = new Color(0.95f, 0.82f, 0.40f, 0.45f);
-            barTrack.style.borderRightColor = new Color(0.95f, 0.82f, 0.40f, 0.45f);
-            barTrack.style.overflow = Overflow.Hidden;
+            const float uitkBarHeight = 44f;
+            float uitkCapScale = uitkBarHeight / LiquidVitalBarView.NativeHeight;
+            var barTrack = new VisualElement { name = "LoadingVitalFrameBar" };
+            barTrack.style.height = uitkBarHeight;
+            barTrack.style.position = Position.Relative;
+            barTrack.style.justifyContent = Justify.Center;
 
-            _barFill = new VisualElement();
+            var frameTex = Resources.Load<Texture2D>(LiquidVitalBarView.FrameResource);
+            if (frameTex != null)
+            {
+                barTrack.style.backgroundImage = new StyleBackground(frameTex);
+                barTrack.style.unitySliceLeft = Mathf.RoundToInt(LiquidVitalBarView.BorderLeft);
+                barTrack.style.unitySliceRight = Mathf.RoundToInt(LiquidVitalBarView.BorderRight);
+                barTrack.style.unitySliceTop = Mathf.RoundToInt(LiquidVitalBarView.BorderTop);
+                barTrack.style.unitySliceBottom = Mathf.RoundToInt(LiquidVitalBarView.BorderBottom);
+                barTrack.style.unitySliceScale = uitkCapScale;
+            }
+            else
+            {
+                barTrack.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.98f);
+                barTrack.style.borderTopLeftRadius = barTrack.style.borderTopRightRadius = 10;
+                barTrack.style.borderBottomLeftRadius = barTrack.style.borderBottomRightRadius = 10;
+                barTrack.style.borderTopWidth = barTrack.style.borderBottomWidth = 1.5f;
+                barTrack.style.borderLeftWidth = barTrack.style.borderRightWidth = 1.5f;
+                barTrack.style.borderTopColor = barTrack.style.borderBottomColor = new Color(0.85f, 0.70f, 0.36f, 0.75f);
+                barTrack.style.borderLeftColor = barTrack.style.borderRightColor = new Color(0.85f, 0.70f, 0.36f, 0.75f);
+            }
+
+            var cavity = new VisualElement { name = "LoadingLiquidCavity" };
+            cavity.style.position = Position.Absolute;
+            cavity.style.left = LiquidVitalBarView.InsetLeft * uitkCapScale;
+            cavity.style.right = LiquidVitalBarView.InsetRight * uitkCapScale;
+            cavity.style.top = LiquidVitalBarView.InsetTop * uitkCapScale;
+            cavity.style.bottom = LiquidVitalBarView.InsetBottom * uitkCapScale;
+            cavity.style.overflow = Overflow.Hidden;
+            cavity.style.borderTopLeftRadius = cavity.style.borderTopRightRadius = 4;
+            cavity.style.borderBottomLeftRadius = cavity.style.borderBottomRightRadius = 4;
+            cavity.style.backgroundColor = new Color(0.015f, 0.025f, 0.070f, 0.95f);
+
+            _uitkLiquidCanvas = new VisualElement { name = "LoadingStarDustLiquid", pickingMode = PickingMode.Ignore };
+            _uitkLiquidCanvas.style.position = Position.Absolute;
+            _uitkLiquidCanvas.style.left = 0; _uitkLiquidCanvas.style.right = 0;
+            _uitkLiquidCanvas.style.top = 0; _uitkLiquidCanvas.style.bottom = 0;
+            _uitkLiquidCanvas.generateVisualContent += DrawUitkStarDustLiquidBar;
+            cavity.Add(_uitkLiquidCanvas);
+
+            _barFill = new VisualElement { pickingMode = PickingMode.Ignore };
             _barFill.style.height = Length.Percent(100);
             _barFill.style.width = Length.Percent(0);
-            _barFill.style.backgroundColor = new Color(0.25f, 0.88f, 1.0f);
-            barTrack.Add(_barFill);
+            _barFill.style.backgroundColor = Color.clear;
+            cavity.Add(_barFill);
+            barTrack.Add(cavity);
 
             var statusRow = new VisualElement();
             statusRow.style.flexDirection = FlexDirection.Row;
-            statusRow.style.justifyContent = Justify.SpaceBetween;
+            statusRow.style.justifyContent = Justify.Center;
             statusRow.style.marginTop = 8;
 
             _stageLabel = new Label("Preparando transição...");
-            _stageLabel.style.fontSize = 13;
+            _stageLabel.style.fontSize = 14;
             _stageLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _stageLabel.style.color = new Color(0.86f, 0.93f, 1.00f);
+            _stageLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _stageLabel.style.textShadow = crispShadow;
 
-            _pctLabel = new Label("0%");
-            _pctLabel.style.fontSize = 14;
-            _pctLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _pctLabel.style.color = new Color(1.0f, 0.88f, 0.42f);
-            _pctLabel.style.textShadow = crispShadow;
+            // Porcentagem oculta conforme design oficial da barra líquida estelar
+            _pctLabel = new Label("");
+            _pctLabel.style.display = DisplayStyle.None;
 
             statusRow.Add(_stageLabel);
             statusRow.Add(_pctLabel);
@@ -457,7 +512,6 @@ namespace PlanetDiscover.Presentation.UI
                 _chapterLabel.style.color = meta.AccentColor;
                 _titleLabel.text = LocalizationCatalog.TranslateText(meta.Title, GameSettingsManager.CurrentLanguage);
                 _loreLabel.text = LocalizationCatalog.TranslateText(meta.LoreOrTip, GameSettingsManager.CurrentLanguage);
-                _barFill.style.backgroundColor = meta.AccentColor;
 
                 // Somente vídeos nas transições (sem imagens estáticas)
                 _artBackground.style.backgroundImage = StyleKeyword.None;
@@ -512,18 +566,27 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateProgress(float normalized01, string message)
         {
             float clamped = Mathf.Clamp01(normalized01);
+            _currentProgress01 = clamped;
+
             if (_barFill != null) _barFill.style.width = Length.Percent(clamped * 100f);
-            if (_pctLabel != null) _pctLabel.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
+            if (_uitkLiquidCanvas != null) _uitkLiquidCanvas.MarkDirtyRepaint();
+
             string translated = !string.IsNullOrEmpty(message)
                 ? LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage)
                 : null;
             if (_stageLabel != null && translated != null)
                 _stageLabel.text = translated;
 
-            if (_globalBarFillRt != null)
+            if (_globalLiquidMaterial != null)
+            {
+                _globalLiquidMaterial.SetFloat(IdFill, clamped);
+                _globalLiquidMaterial.SetFloat(IdGhostFill, clamped);
+            }
+            else if (_globalBarFillRt != null)
+            {
                 _globalBarFillRt.anchorMax = new Vector2(clamped, 1f);
-            if (_globalPctText != null)
-                _globalPctText.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
+            }
+
             if (_globalStageText != null && translated != null)
                 _globalStageText.text = translated;
         }
@@ -591,6 +654,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            if (_globalLiquidMaterial != null)
+            {
+                if (Application.isPlaying) Destroy(_globalLiquidMaterial);
+                else DestroyImmediate(_globalLiquidMaterial);
+                _globalLiquidMaterial = null;
+            }
             if (_globalInstance == this)
                 _globalInstance = null;
         }
@@ -694,14 +763,16 @@ namespace PlanetDiscover.Presentation.UI
                 new Color(0.94f, 0.97f, 1.00f), TextAnchor.UpperLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(72f, -114f), new Vector2(-72f, -176f));
 
-            // 3. Faixa inferior compacta com barra de progresso real
+            // 3. Faixa inferior compacta com a barra metálica oficial (tampas douradas + pó líquido de estrela azul escuro, sem %)
+            const float trayHeight = 128f;
+            const float barHeight = 48f;
             var bottomFadeGo = new GameObject("BottomFade", typeof(RectTransform));
             bottomFadeGo.transform.SetParent(canvasGo.transform, false);
             var bottomFadeRt = bottomFadeGo.GetComponent<RectTransform>();
             bottomFadeRt.anchorMin = new Vector2(0f, 0f);
             bottomFadeRt.anchorMax = new Vector2(1f, 0f);
             bottomFadeRt.pivot = new Vector2(0.5f, 0f);
-            bottomFadeRt.anchoredPosition = new Vector2(0f, 112f);
+            bottomFadeRt.anchoredPosition = new Vector2(0f, trayHeight);
             bottomFadeRt.sizeDelta = new Vector2(0f, 32f);
             var bottomFadeImg = bottomFadeGo.AddComponent<UnityEngine.UI.Image>();
             bottomFadeImg.color = new Color(0.02f, 0.04f, 0.09f, 0.36f);
@@ -714,7 +785,7 @@ namespace PlanetDiscover.Presentation.UI
             bottomRt.anchorMax = new Vector2(1f, 0f);
             bottomRt.pivot = new Vector2(0.5f, 0f);
             bottomRt.anchoredPosition = Vector2.zero;
-            bottomRt.sizeDelta = new Vector2(0f, 112f);
+            bottomRt.sizeDelta = new Vector2(0f, trayHeight);
             var bottomImg = bottomTrayGo.AddComponent<UnityEngine.UI.Image>();
             bottomImg.color = new Color(0.02f, 0.04f, 0.09f, 0.90f);
             bottomImg.raycastTarget = false;
@@ -730,39 +801,87 @@ namespace PlanetDiscover.Presentation.UI
             bottomBorderImg.color = new Color(0.32f, 0.84f, 1.00f, 0.60f);
             bottomBorderImg.raycastTarget = false;
 
-            // Track da barra de progresso
+            // Moldura oficial da barra de HP/MP (tubo de vidro + tampas bronze/douradas 9-slice)
             var trackGo = new GameObject("ProgressTrack", typeof(RectTransform));
             trackGo.transform.SetParent(bottomTrayGo.transform, false);
             var trackRt = trackGo.GetComponent<RectTransform>();
             trackRt.anchorMin = new Vector2(0f, 1f);
             trackRt.anchorMax = new Vector2(1f, 1f);
-            trackRt.offsetMin = new Vector2(72f, -44f);
-            trackRt.offsetMax = new Vector2(-72f, -26f);
+            trackRt.offsetMin = new Vector2(72f, -(18f + barHeight));
+            trackRt.offsetMax = new Vector2(-72f, -18f);
             var trackImg = trackGo.AddComponent<UnityEngine.UI.Image>();
-            trackImg.color = new Color(0.06f, 0.10f, 0.20f, 0.98f);
             trackImg.raycastTarget = false;
-            var trackOutline = trackGo.AddComponent<UnityEngine.UI.Outline>();
-            trackOutline.effectColor = new Color(0.95f, 0.82f, 0.40f, 0.45f);
-            trackOutline.effectDistance = new Vector2(1f, -1f);
+            var frameSprite = LiquidVitalBarView.LoadFrameSprite();
+            if (frameSprite != null)
+            {
+                trackImg.sprite = frameSprite;
+                trackImg.type = UnityEngine.UI.Image.Type.Sliced;
+                trackImg.pixelsPerUnitMultiplier = LiquidVitalBarView.FrameBorderMultiplier(barHeight);
+                trackImg.color = Color.white;
+                trackImg.preserveAspect = false;
+            }
+            else
+            {
+                trackImg.color = new Color(0.04f, 0.06f, 0.14f, 0.98f);
+                var trackOutline = trackGo.AddComponent<UnityEngine.UI.Outline>();
+                trackOutline.effectColor = new Color(0.88f, 0.72f, 0.36f, 0.75f);
+                trackOutline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+
+            // Cavidade interna recortada entre as tampas douradas e os filetes ciano
+            float capScale = barHeight / LiquidVitalBarView.NativeHeight;
+            var hostGo = new GameObject("LiquidHost", typeof(RectTransform), typeof(UnityEngine.UI.RectMask2D));
+            hostGo.transform.SetParent(trackGo.transform, false);
+            _globalLiquidHostRt = hostGo.GetComponent<RectTransform>();
+            _globalLiquidHostRt.anchorMin = Vector2.zero;
+            _globalLiquidHostRt.anchorMax = Vector2.one;
+            _globalLiquidHostRt.offsetMin = new Vector2(LiquidVitalBarView.InsetLeft * capScale, LiquidVitalBarView.InsetBottom * capScale);
+            _globalLiquidHostRt.offsetMax = new Vector2(-LiquidVitalBarView.InsetRight * capScale, -LiquidVitalBarView.InsetTop * capScale);
 
             var fillGo = new GameObject("ProgressFill", typeof(RectTransform));
-            fillGo.transform.SetParent(trackGo.transform, false);
+            fillGo.transform.SetParent(hostGo.transform, false);
             _globalBarFillRt = fillGo.GetComponent<RectTransform>();
-            _globalBarFillRt.anchorMin = new Vector2(0f, 0f);
-            _globalBarFillRt.anchorMax = new Vector2(0f, 1f);
+            _globalBarFillRt.anchorMin = Vector2.zero;
+            _globalBarFillRt.anchorMax = Vector2.one;
             _globalBarFillRt.offsetMin = Vector2.zero;
             _globalBarFillRt.offsetMax = Vector2.zero;
             _globalBarFillImg = fillGo.AddComponent<UnityEngine.UI.Image>();
-            _globalBarFillImg.color = new Color(0.25f, 0.88f, 1.0f, 1f);
+            _globalBarFillImg.sprite = HudUiKit.WhiteSprite;
+            _globalBarFillImg.type = UnityEngine.UI.Image.Type.Simple;
+            _globalBarFillImg.color = Color.white;
             _globalBarFillImg.raycastTarget = false;
 
-            _globalStageText = CreateGlobalLoadingLabel(bottomTrayGo.transform, "StageLabel", font, 17, FontStyle.Bold,
-                new Color(0.86f, 0.93f, 1.00f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0f), new Vector2(0.82f, 0f), new Vector2(72f, 20f), new Vector2(0f, 54f));
+            _globalLiquidMaterial = LiquidVitalBarView.CreateLiquidMaterial();
+            if (_globalLiquidMaterial != null)
+            {
+                _globalLiquidMaterial.SetColor(IdLiquidDeep, LoadingStarDeep);
+                _globalLiquidMaterial.SetColor(IdLiquidColor, LoadingStarBody);
+                _globalLiquidMaterial.SetColor(IdLiquidHi, LoadingStarTip);
+                _globalLiquidMaterial.SetColor(IdGhostColor, LoadingStarGhost);
+                _globalLiquidMaterial.SetFloat(IdTipGradient, 1f);
+                _globalLiquidMaterial.SetFloat(IdSlosh, 0.52f);
+                _globalLiquidMaterial.SetFloat(IdCheap, 0f);
+                _globalLiquidMaterial.SetFloat(IdFill, 0f);
+                _globalLiquidMaterial.SetFloat(IdGhostFill, 0f);
+                _globalLiquidMaterial.SetFloat(IdRectAspect, 48f);
+                _globalBarFillImg.material = _globalLiquidMaterial;
+            }
+            else
+            {
+                _globalBarFillRt.anchorMax = new Vector2(0f, 1f);
+                _globalBarFillImg.color = LoadingStarBody;
+            }
 
+            _globalStageText = CreateGlobalLoadingLabel(bottomTrayGo.transform, "StageLabel", font, 18, FontStyle.Bold,
+                new Color(0.86f, 0.93f, 1.00f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(72f, 18f), new Vector2(-72f, 52f));
+
+            // Porcentagem oculta conforme design oficial da barra líquida estelar (sem %)
             _globalPctText = CreateGlobalLoadingLabel(bottomTrayGo.transform, "PctLabel", font, 19, FontStyle.Bold,
                 new Color(1.0f, 0.88f, 0.42f), TextAnchor.MiddleRight,
-                new Vector2(0.82f, 0f), new Vector2(1f, 0f), new Vector2(0f, 20f), new Vector2(-72f, 54f));
+                new Vector2(0.82f, 0f), new Vector2(1f, 0f), new Vector2(0f, 18f), new Vector2(-72f, 52f));
+            _globalPctText.text = "";
+            _globalPctText.gameObject.SetActive(false);
 
             _globalCanvas.gameObject.SetActive(false);
         }
@@ -924,8 +1043,8 @@ namespace PlanetDiscover.Presentation.UI
                         _globalTitleText.text = LocalizationCatalog.TranslateText(meta.Title, lang);
                     if (_globalLoreText != null)
                         _globalLoreText.text = LocalizationCatalog.TranslateText(meta.LoreOrTip, lang);
-                    if (_globalBarFillImg != null)
-                        _globalBarFillImg.color = meta.AccentColor;
+                    if (_globalBarFillImg != null && _globalLiquidMaterial == null)
+                        _globalBarFillImg.color = LoadingStarBody;
                     if (_globalTopBorder != null)
                         _globalTopBorder.color = new Color(meta.AccentColor.r, meta.AccentColor.g, meta.AccentColor.b, 0.85f);
 
@@ -1195,9 +1314,114 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void AnimateLoadingLiquidBar()
+        {
+            float t = Time.unscaledTime;
+            if (_globalLiquidMaterial != null && _globalCanvas != null && _globalCanvas.gameObject.activeInHierarchy)
+            {
+                _globalLiquidMaterial.SetFloat(IdAnimTime, t);
+                _globalLiquidMaterial.SetFloat(IdSloshPhase, t * 2.1f);
+                if (_globalLiquidHostRt != null && _globalLiquidHostRt.rect.width > 1f && _globalLiquidHostRt.rect.height > 1f)
+                {
+                    float aspect = Mathf.Max(1f, _globalLiquidHostRt.rect.width / _globalLiquidHostRt.rect.height);
+                    _globalLiquidMaterial.SetFloat(IdRectAspect, aspect);
+                }
+            }
+            if (_uitkLiquidCanvas != null && _overlay != null && _overlay.style.display == DisplayStyle.Flex)
+            {
+                _uitkLiquidCanvas.MarkDirtyRepaint();
+            }
+        }
+
+        private void DrawUitkStarDustLiquidBar(MeshGenerationContext ctx)
+        {
+            var rect = _uitkLiquidCanvas != null ? _uitkLiquidCanvas.contentRect : Rect.zero;
+            if (rect.width <= 2f || rect.height <= 2f || _currentProgress01 <= 0.002f) return;
+
+            var p = ctx.painter2D;
+            float fillW = rect.width * Mathf.Clamp01(_currentProgress01);
+            float h = rect.height;
+            float t = Time.unscaledTime;
+
+            // Degradê horizontal contínuo: azul-noite bem escuro atrás -> safira no meio -> azul-ciano claro luminoso na ponta
+            const int slices = 28;
+            for (int i = 0; i < slices; i++)
+            {
+                float u0 = i / (float)slices;
+                float u1 = (i + 1) / (float)slices;
+                float um = (u0 + u1) * 0.5f;
+
+                Color c = um < 0.65f
+                    ? Color.Lerp(LoadingStarDeep, LoadingStarBody, Mathf.SmoothStep(0f, 1f, um / 0.65f))
+                    : Color.Lerp(LoadingStarBody, LoadingStarTip, Mathf.Pow((um - 0.65f) / 0.35f, 1.25f));
+
+                // Onda líquida suave viajando da cauda para a ponta
+                float wave = 0.5f + 0.5f * Mathf.Sin(um * 10f - t * 3.4f);
+                c = Color.Lerp(c, LoadingStarTip, wave * (0.06f + 0.16f * um));
+
+                p.fillColor = c;
+                p.BeginPath();
+                p.MoveTo(new Vector2(u0 * fillW, 0f));
+                p.LineTo(new Vector2(u1 * fillW + 0.6f, 0f));
+                p.LineTo(new Vector2(u1 * fillW + 0.6f, h));
+                p.LineTo(new Vector2(u0 * fillW, h));
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // Faixa especular superior do tubo de vidro
+            p.fillColor = new Color(0.75f, 0.94f, 1f, 0.22f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, h * 0.10f));
+            p.LineTo(new Vector2(fillW, h * 0.10f));
+            p.LineTo(new Vector2(fillW, h * 0.30f));
+            p.LineTo(new Vector2(0f, h * 0.30f));
+            p.ClosePath();
+            p.Fill();
+
+            // Pó de estrelas cintilante fluindo dentro do líquido escuro
+            const int starCount = 34;
+            for (int s = 0; s < starCount; s++)
+            {
+                float seed = s * 17.31f + 3.7f;
+                float speed = 0.10f + (s % 5) * 0.045f;
+                float ux = Mathf.Repeat(((s * 0.6180339f) + t * speed), 1f);
+                float sx = ux * fillW;
+                float baseY = (0.14f + 0.72f * Mathf.Abs(Mathf.Sin(seed))) * h;
+                float sy = baseY + Mathf.Sin(t * 2.2f + seed) * (h * 0.10f);
+                float twinkle = 0.35f + 0.65f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(t * (3.0f + (s % 4)) + seed), 2f);
+                float radius = (s % 4 == 0 ? 2.2f : 1.3f) * (0.75f + 0.45f * ux);
+                float alpha = twinkle * (0.38f + 0.58f * ux);
+
+                p.fillColor = Color.Lerp(LoadingStarTip, Color.white, ux * 0.65f) * new Color(1f, 1f, 1f, alpha);
+                p.BeginPath();
+                p.Arc(new Vector2(sx, sy), radius, 0f, 360f);
+                p.Fill();
+            }
+
+            // Ponta brilhante (menisco de pó estelar luminoso)
+            float glowW = Mathf.Min(26f, fillW * 0.35f);
+            p.fillColor = new Color(0.68f, 0.95f, 1f, 0.42f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(fillW - glowW, 0f));
+            p.LineTo(new Vector2(fillW, 0f));
+            p.LineTo(new Vector2(fillW, h));
+            p.LineTo(new Vector2(fillW - glowW, h));
+            p.ClosePath();
+            p.Fill();
+
+            p.fillColor = new Color(0.92f, 0.99f, 1f, 0.92f);
+            p.BeginPath();
+            p.Arc(new Vector2(Mathf.Max(2f, fillW - 1.5f), h * 0.5f), h * 0.44f, -85f, 85f);
+            p.ClosePath();
+            p.Fill();
+        }
+
         private void LateUpdate()
         {
             if (_backdropOn) SyncBackdropLayers();
+            if (_isTransitioning || OverlayVisible || (_overlay != null && _overlay.style.display == DisplayStyle.Flex))
+                AnimateLoadingLiquidBar();
         }
     }
 }

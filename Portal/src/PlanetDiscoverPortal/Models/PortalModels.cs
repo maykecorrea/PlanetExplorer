@@ -112,3 +112,19 @@ public sealed class GameStateSnapshot
     [JsonPropertyName("statusText")] public string StatusText { get; set; } = "";
     [JsonPropertyName("errorMessage")] public string ErrorMessage { get; set; } = "";
 }
+
+public sealed class PortalUpdateSnapshot
+{
+    [JsonPropertyName("available")] public bool Available { get; set; }
+    [JsonPropertyName("state")] public string State { get; set; } = "idle"; // idle | available | downloading | installing | error
+    [JsonPropertyName("localVersion")] public string LocalVersion { get; set; } = "";
+    [JsonPropertyName("remoteVersion")] public string RemoteVersion { get; set; } = "";
+    [JsonPropertyName("downloadUrl")] public string DownloadUrl { get; set; } = "";
+    [JsonPropertyName("totalBytes")] public long TotalBytes { get; set; }
+    [JsonPropertyName("downloadedBytes")] public long DownloadedBytes { get; set; }
+    [JsonPropertyName("progressPercent")] public double ProgressPercent { get; set; }
+    [JsonPropertyName("speedBytesPerSec")] public double SpeedBytesPerSec { get; set; }
+    [JsonPropertyName("etaSeconds")] public double EtaSeconds { get; set; } = -1;
+    [JsonPropertyName("statusText")] public string StatusText { get; set; } = "";
+    [JsonPropertyName("errorMessage")] public string ErrorMessage { get; set; } = "";
+}

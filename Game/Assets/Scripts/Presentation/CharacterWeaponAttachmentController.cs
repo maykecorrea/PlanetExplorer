@@ -38,6 +38,7 @@ namespace PlanetDiscover.Presentation
         public WeaponBladeAuraController LeftBladeAura => _leftBladeAura;
         public string ActiveRightModelPath => _activeRightModelPath;
         public string ActiveLeftModelPath => _activeLeftModelPath;
+        public string ActiveProfileId => _activeProfileId;
 
         /// <summary>
         /// Dispara o efeito realista de rastro/eco da lâmina na arma equipada (ou punho se desarmado)
@@ -307,6 +308,24 @@ namespace PlanetDiscover.Presentation
             return ApplyLoadoutForUnitCore(unit, fallbackProfileId, weaponEnchants, sliced: true);
         }
 
+        public static bool IsProtagonistProfile(string profileOrUnitId)
+        {
+            if (string.IsNullOrEmpty(profileOrUnitId)) return false;
+            switch (profileOrUnitId.Trim().ToLowerInvariant())
+            {
+                case "hero_captain":
+                case "hero_prince_anu":
+                case "hero_princess_anu":
+                case "hero_male":
+                case "hero_female":
+                case "kael":
+                case "aelira":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         /// <summary>Resolve (sem efeitos colaterais) quais modelos de arma <see cref="ApplyLoadoutForUnit"/> vai montar.</summary>
         public static void ResolveLoadoutForUnit(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants,
             out string activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv)
@@ -317,6 +336,11 @@ namespace PlanetDiscover.Presentation
 
             if (unit != null)
             {
+                // Para o protagonista (masculino ou feminino), o escudo 3D reflete EXATAMENTE o item equipado no slot Shield:
+                // equipado -> mostra o escudo 3D; desequipado -> remove da mão esquerda (sem escudo fantasma).
+                if (IsProtagonistProfile(unit.UnitId) || IsProtagonistProfile(fallbackProfileId))
+                    offPath = null;
+
                 if (!string.IsNullOrEmpty(unit.EquippedWeaponId))
                 {
                     if (weaponEnchants != null)
@@ -334,9 +358,14 @@ namespace PlanetDiscover.Presentation
                 if (!string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
                 {
                     var sDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
-                    if (sDef != null && !string.IsNullOrEmpty(sDef.ResourceModelPath))
+                    if (sDef != null)
                     {
-                        offPath = sDef.ResourceModelPath;
+                        string shieldModel = !string.IsNullOrEmpty(sDef.ResourceModelPath)
+                            ? sDef.ResourceModelPath
+                            : (sDef.RarityTier >= EquipmentRarityTier.UltraLegendary
+                                ? "Models/Weapons/eq_ultra_escudo_nacar"
+                                : "Models/Weapons/eq_t4_escudo_lendario");
+                        offPath = shieldModel;
                         dualWield = false;
                     }
                 }
@@ -417,6 +446,12 @@ namespace PlanetDiscover.Presentation
         {
             var it = AttachWeaponsCore(rightHandResourcePath, leftHandResourcePath, isOffhandShield, enhanceLevel, sliced: false);
             while (it.MoveNext()) { }
+        }
+
+        /// <summary>Remove completamente qualquer arma ou escudo acoplado nas mãos/antebraços do personagem.</summary>
+        public void ClearWeapons()
+        {
+            AttachWeapons(null, null, isOffhandShield: false, enhanceLevel: 0);
         }
 
         // Pré-carrega o modelo (LoadAsync) para que o Resources.Load dentro de InstantiateOnHandBone vire acerto de cache.
@@ -596,13 +631,34 @@ namespace PlanetDiscover.Presentation
             bool isGlove = resourcePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0;
             if (isShield)
             {
-                float shieldScale = isFemaleFrame ? 0.68f : 0.82f;
+                float shieldScale = isFemaleFrame ? 0.68f : 0.80f;
                 inst.transform.localScale = targetScale * shieldScale;
+
+                // Mede a meia-espessura real do escudo via Mesh.bounds (sempre legível mesmo com isReadable=0)
+                float shieldHalfDepth = 0.065f;
+                var shieldMfs = inst.GetComponentsInChildren<MeshFilter>(true);
+                for (int i = 0; i < shieldMfs.Length; i++)
+                {
+                    if (shieldMfs[i] != null && shieldMfs[i].sharedMesh != null)
+                        shieldHalfDepth = Mathf.Max(shieldHalfDepth, shieldMfs[i].sharedMesh.bounds.extents.z);
+                }
+
+                // Clearance externo real do antebraço esquerdo (-Z local em metros) medido nos rigs Mixamo:
+                // evita que escudos entrem na manopla grossa de armaduras pesadas (ex: Vanguarda -0.159m) ou flutuem em braços finos.
+                ResolveLeftForearmOuterSurface(_activeProfileId, isFemaleFrame, out float armCenterX, out float armOuterNegZ);
+                float totalOutZ = -(armOuterNegZ + shieldHalfDepth * shieldScale + 0.018f);
+
+                // eq_t4_escudo_lendario tem a face ornamentada voltada para +Z (oposta a eq_ultra_escudo_nacar que já é -Z)
+                // e formato kite (+Y = topo alado): gira 180° em Y para mostrar a face frontal para fora (-Z do antebraço)
+                // e alinha o eixo vertical do escudo na diagonal anatômica das alças (+X/-Y do antebraço).
+                bool isKiteFrontPlusZ = resourcePath.IndexOf("eq_t4_escudo", StringComparison.OrdinalIgnoreCase) >= 0;
                 inst.transform.localPosition = new Vector3(
-                    0.016f * invX * rootScale,
-                    0.140f * invY * rootScale,
-                    -0.068f * invZ * rootScale);
-                inst.transform.localRotation = Quaternion.Euler(0f, -14f, 0f);
+                    armCenterX * invX * rootScale,
+                    0.125f * invY * rootScale,
+                    totalOutZ * invZ * rootScale);
+                inst.transform.localRotation = isKiteFrontPlusZ
+                    ? Quaternion.Euler(0f, 180f, -125f)
+                    : Quaternion.Euler(0f, -10f, 0f);
             }
             else if (isGlove)
             {
@@ -630,6 +686,38 @@ namespace PlanetDiscover.Presentation
             PreserveOrUpgradeWeaponMaterials(inst, resourcePath);
             IM("mats");
             return inst;
+        }
+
+        /// <summary>
+        /// Retorna a distância externa (-Z local, valor positivo em metros) e o centro lateral (X local)
+        /// da malha do antebraço esquerdo em relação ao osso mixamorig:LeftForeArm para cada rig.
+        /// Evita escudo cravado dentro de manoplas pesadas (ex: Vanguarda) ou flutuando em antebraços finos.
+        /// </summary>
+        private static void ResolveLeftForearmOuterSurface(string profileId, bool isFemaleFrame, out float centerX, out float outerNegZ)
+        {
+            centerX = 0.010f;
+            outerNegZ = isFemaleFrame ? 0.072f : 0.095f;
+            if (string.IsNullOrEmpty(profileId)) return;
+            switch (profileId.Trim().ToLowerInvariant())
+            {
+                case "vanguarda": centerX = -0.004f; outerNegZ = 0.165f; return;
+                case "valerius_korr": case "party_valerius": case "grao_arquiteto_lamina": case "grao_arconte_lamina":
+                    centerX = 0.058f; outerNegZ = 0.172f; return;
+                case "cavaleiro_vazio": centerX = 0.052f; outerNegZ = 0.146f; return;
+                case "cibermonge": case "party_cibermonge": centerX = -0.031f; outerNegZ = 0.143f; return;
+                case "cronomante_estelar": centerX = 0.008f; outerNegZ = 0.132f; return;
+                case "inquisidor_psionico": case "lucien_vey": case "party_lucien": centerX = 0.047f; outerNegZ = 0.132f; return;
+                case "engenheiro_balistico": case "dante_ferros": case "party_dante": centerX = 0.002f; outerNegZ = 0.127f; return;
+                case "arcanista_plasma": centerX = -0.004f; outerNegZ = 0.117f; return;
+                case "corsario_estelar": case "darian_locke": case "party_darian": centerX = -0.037f; outerNegZ = 0.117f; return;
+                case "mercenario_dimensional": case "kieran_ashvale": case "party_kieran": centerX = -0.015f; outerNegZ = 0.111f; return;
+                case "terraformador": centerX = -0.005f; outerNegZ = 0.105f; return;
+                case "lancador_orbital": centerX = 0.063f; outerNegZ = 0.106f; return;
+                case "paladina_solar": case "angelica_solis": case "party_angelica": centerX = -0.045f; outerNegZ = 0.095f; return;
+                case "hero_princess_anu": case "hero_female": case "aelira": centerX = 0.068f; outerNegZ = 0.070f; return;
+                case "nucleo_primordial": centerX = 0.002f; outerNegZ = 0.060f; return;
+                case "hero_prince_anu": case "hero_male": case "kael": centerX = -0.015f; outerNegZ = 0.040f; return;
+            }
         }
 
         public static void PreserveOrUpgradeWeaponMaterials(GameObject inst, string resourcePath)

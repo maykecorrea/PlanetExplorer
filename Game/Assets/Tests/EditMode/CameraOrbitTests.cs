@@ -9,8 +9,8 @@ namespace PlanetDiscover.Tests.EditMode
     public sealed class CameraOrbitTests
     {
         private static CameraOrbitGestureState.Result Step(CameraOrbitGestureState g, float t, bool pressed, bool held, bool released,
-            Vector2 delta, bool ctrl = false, bool blocked = false, bool modal = false) =>
-            g.Update(t, pressed, held, released, ctrl, delta, blocked, modal);
+            Vector2 delta, bool ctrl = false, bool blocked = false, bool modal = false, bool middleHeld = false) =>
+            g.Update(t, pressed, held, released, ctrl, delta, blocked, modal, middleHeld);
 
         [Test]
         public void ShortRightClick_WithoutMovement_IsAClick_AndNeverOrbits()
@@ -105,6 +105,21 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void MiddleDrag_Orbits_WithoutFiringRightClick()
+        {
+            var g = new CameraOrbitGestureState();
+            var r = Step(g, 0f, false, false, false, new Vector2(8f, -4f), middleHeld: true);
+            Assert.AreEqual(new Vector2(8f, -4f), r.OrbitDelta);
+            Assert.IsTrue(r.Orbiting);
+            Assert.IsFalse(r.RightClick);
+            var overHud = Step(g, 0.02f, false, false, false, new Vector2(3f, 2f), blocked: true, middleHeld: true);
+            Assert.AreEqual(new Vector2(3f, 2f), overHud.OrbitDelta);
+            var up = Step(g, 0.04f, false, false, false, new Vector2(5f, 5f), middleHeld: false);
+            Assert.AreEqual(Vector2.zero, up.OrbitDelta);
+            Assert.IsFalse(up.RightClick);
+        }
+
+        [Test]
         public void Ctrl_OverUi_DoesNotStart_ButOnceStartedSurvivesHudHover_AndTinyJitterIgnored()
         {
             var g = new CameraOrbitGestureState();
@@ -135,15 +150,16 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Pitch_StaysInSafeBand_NeverUnderGroundNorUpsideDown()
+        public void Pitch_AllowsFullFreeVerticalTilt_WithoutFlippingUpsideDown()
         {
             float p = 38f;
             for (int i = 0; i < 400; i++) p = CameraOrbitRules.ApplyPitch(p, 50f);
             Assert.AreEqual(CameraOrbitRules.MinPitchDegrees, p, 1e-4f);
             for (int i = 0; i < 400; i++) p = CameraOrbitRules.ApplyPitch(p, -50f);
             Assert.AreEqual(CameraOrbitRules.MaxPitchDegrees, p, 1e-4f);
-            Assert.GreaterOrEqual(CameraOrbitRules.MinPitchDegrees, 20f);
-            Assert.LessOrEqual(CameraOrbitRules.MaxPitchDegrees, 70f);
+            Assert.LessOrEqual(CameraOrbitRules.MinPitchDegrees, 0f, "Permite inclinação livre baixa/contra-plongée.");
+            Assert.GreaterOrEqual(CameraOrbitRules.MaxPitchDegrees, 80f, "Permite visão quase top-down sem capotar.");
+            Assert.Less(CameraOrbitRules.MaxPitchDegrees, 90f, "Nunca capota de cabeça para baixo.");
             Assert.AreEqual(38f, CameraOrbitRules.ClampPitch(38f), "O pitch padrão (38°) cabe na faixa.");
         }
 
@@ -158,20 +174,20 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Zoom_IsUnchanged_SameFormulaAndLimits()
+        public void Zoom_UsesWideFreeLimits_AndSameFormula()
         {
-            // Fórmula original: Clamp(dist − delta·14, min, max) com os limites do controlador (12–40).
+            // Fórmula: Clamp(dist − delta·14, min, max) com faixa livre (1,6 m .. 85 m).
             Assert.AreEqual(14f, CameraOrbitRules.ZoomUnitsPerDelta);
-            Assert.AreEqual(24f - 0.5f * 14f, CameraOrbitRules.ApplyZoom(24f, 0.5f, 12f, 40f), 1e-4f);
-            Assert.AreEqual(40f, CameraOrbitRules.ApplyZoom(39f, -3f, 12f, 40f), "Zoom out continua limitado em 40 m.");
-            Assert.AreEqual(12f, CameraOrbitRules.ApplyZoom(13f, 3f, 12f, 40f), "Zoom in continua limitado em 12 m.");
+            Assert.AreEqual(24f - 0.5f * 14f, CameraOrbitRules.ApplyZoom(24f, 0.5f, CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.MaxFreeZoomDistance), 1e-4f);
+            Assert.AreEqual(CameraOrbitRules.MaxFreeZoomDistance, CameraOrbitRules.ApplyZoom(84f, -3f, CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.MaxFreeZoomDistance), "Zoom out amplo até 85 m.");
+            Assert.AreEqual(CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.ApplyZoom(2f, 3f, CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.MaxFreeZoomDistance), "Zoom in bem próximo até 1,6 m.");
 
             var go = new GameObject("CamOrbitZoomProbe");
             try
             {
                 var ctrl = go.AddComponent<KharDunSceneRuntimeController>();
-                Assert.AreEqual(12f, ctrl.MinCameraDistance);
-                Assert.AreEqual(40f, ctrl.MaxCameraDistance);
+                Assert.AreEqual(CameraOrbitRules.MinFreeZoomDistance, ctrl.MinCameraDistance);
+                Assert.AreEqual(CameraOrbitRules.MaxFreeZoomDistance, ctrl.MaxCameraDistance);
                 Assert.AreEqual(24f, ctrl.CameraDistance);
                 Assert.AreEqual(38f, ctrl.CameraPitchDegrees);
             }

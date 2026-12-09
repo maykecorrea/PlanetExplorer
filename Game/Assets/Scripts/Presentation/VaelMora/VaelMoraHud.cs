@@ -133,9 +133,13 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ------------------------------------------------------------ API
+        private Text _dlgHint;
+        private bool _unifiedHudOffsetApplied;
+
         /// <summary>
         /// Oculta a barrinha verde provisória e os textos soltos do topo quando o HUD AAA unificado
-        /// (cartão do herói/party, barras líquidas, barra de skills, minimapa e dock lateral) está ativo.
+        /// (cartão do herói/party, barras líquidas, barra de skills, minimapa e dock lateral) está ativo,
+        /// e sobe a caixa de diálogo/legendas/prompt acima da barra inferior de skills para nunca sobrepor.
         /// </summary>
         public void EnableUnifiedHudMode()
         {
@@ -144,6 +148,44 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_zone != null) _zone.gameObject.SetActive(false);
             if (_objective != null) _objective.gameObject.SetActive(false);
             if (_status != null) _status.gameObject.SetActive(false);
+
+            if (_canvas != null)
+            {
+                // Mantém diálogos, prompts e alertas acima da barra de vitais/skills (sortingOrder 100)
+                _canvas.sortingOrder = 120;
+            }
+
+            if (!_unifiedHudOffsetApplied)
+            {
+                _unifiedHudOffsetApplied = true;
+                const float lift = 185f;
+                LiftY(_dlgPanel, lift);
+                LiftY(_dlgPortrait, lift);
+                LiftY(_dlgSpeaker, lift);
+                LiftY(_dlgDirection, lift);
+                LiftY(_dlgText, lift);
+                LiftY(_timerFill, lift);
+                for (int i = 0; i < _options.Count; i++) LiftY(_options[i], lift);
+                LiftY(_subPanel, 95f);
+                LiftY(_subPortrait, 95f);
+                LiftY(_subtitle, 95f);
+                LiftY(_prompt, 45f);
+
+                if (_dlgHint == null)
+                {
+                    _dlgHint = Txt("DlgContinueHint", 17, TextAnchor.LowerRight, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(0f, 36f + lift), new Vector2(1440f, 28f), FontStyle.Italic);
+                    _dlgHint.color = new Color(0.68f, 0.88f, 1.00f, 0.85f);
+                    _dlgHint.text = "";
+                }
+            }
+        }
+
+        private static void LiftY(Graphic g, float dy)
+        {
+            if (g == null) return;
+            var rt = g.rectTransform;
+            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, rt.anchoredPosition.y + dy);
         }
 
         public void SetZone(string z) => _zone.text = z ?? "";
@@ -193,8 +235,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _dlgPortrait.enabled = tex != null;
                 if (tex != null) CharacterPortraitView.ApplyUnstretched(_dlgPortrait, tex);
             }
+            bool hasOptions = options != null && options.Count > 0;
             for (int i = 0; i < _options.Count; i++)
-                _options[i].text = options != null && i < options.Count ? $"[{i + 1}] {options[i]}" : "";
+                _options[i].text = hasOptions && i < options.Count ? $"[{i + 1}] {options[i]}" : "";
+            if (_dlgHint != null)
+            {
+                _dlgHint.text = hasOptions
+                    ? PlanetDiscover.Core.LocalizationCatalog.T("Escolha [1–4]", "Choose [1–4]", GameSettingsManager.CurrentLanguage)
+                    : PlanetDiscover.Core.LocalizationCatalog.T("[F / Espaço / Clique] Continuar", "[F / Space / Click] Continue", GameSettingsManager.CurrentLanguage);
+            }
             _timerFill.enabled = timer01 >= 0f;
             if (timer01 >= 0f)
             {
@@ -208,6 +257,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dlgPanel.enabled = false; _timerFill.enabled = false;
             if (_dlgPortrait != null) _dlgPortrait.enabled = false;
             _dlgSpeaker.text = _dlgDirection.text = _dlgText.text = "";
+            if (_dlgHint != null) _dlgHint.text = "";
             foreach (var o in _options) o.text = "";
         }
 

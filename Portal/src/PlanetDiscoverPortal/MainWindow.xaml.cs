@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
         _coordinator.OnEventToUi += SendEventToWebView;
+        _coordinator.OnRequestAppShutdown += () => Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
 
         string userDataFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -58,6 +59,12 @@ public partial class MainWindow : Window
                     break;
                 case "refresh":
                     _ = _coordinator.RefreshAllAsync();
+                    break;
+                case "updatePortal":
+                    _ = _coordinator.DownloadAndInstallPortalUpdateAsync();
+                    break;
+                case "cancelPortalUpdate":
+                    _coordinator.CancelPortalUpdate();
                     break;
                 case "installOrUpdate":
                     _ = _coordinator.InstallOrUpdateGameAsync(gameId, forceRepair: false);

@@ -426,8 +426,8 @@ namespace PlanetDiscover.Presentation
         public Vector3 CameraFocusPoint;
         public float CameraPitchDegrees = 38f;
         public float CameraDistance = 24f;
-        public float MinCameraDistance = 3.2f;
-        public float MaxCameraDistance = 40f;
+        public float MinCameraDistance = CameraOrbitRules.MinFreeZoomDistance;
+        public float MaxCameraDistance = CameraOrbitRules.MaxFreeZoomDistance;
         // 7,0 m/s: a corrida de espada e escudo do Príncipe/Princesa casa com o chão a ~1,5x (medido no Blender);
         // a 9,5 m/s o pé patinava ~40% (precisaria 2,1x). Sprint (×1,38 = 9,7 m/s) usa o clip "Running" a ~1,3x.
         public float HeroMoveSpeed = 7.0f;
@@ -1939,12 +1939,57 @@ namespace PlanetDiscover.Presentation
 
         private const string ModalGateOwner = "khardun-scene-modals";
 
+        private void OnEnable()
+        {
+            SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
+            LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
+        }
+
         private void OnDisable()
         {
+            SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
+            LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
             // Cena saindo com modal aberto não pode deixar o portão estático fechado para a próxima cena.
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             UIInputBlocker.SetSoftMenuOpen(SoftMenuGateOwner, false);
             UnregisterPreloadSource();
+        }
+
+        private bool ResolveLevelUpTarget(CombatUnitState unit, out Transform target, out float footOffsetY)
+        {
+            target = null;
+            footOffsetY = 0f;
+            if (unit == null || Session == null || Session.PlayerSquad == null) return false;
+            if (Session.PlayerSquad.Count > 0 && _heroActor != null
+                && (ReferenceEquals(Session.PlayerSquad[0], unit)
+                    || string.Equals(Session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase)))
+            {
+                target = _heroActor;
+                footOffsetY = _heroFootOffsetY;
+                return true;
+            }
+            if (_partnerActor != null && !string.IsNullOrEmpty(unit.UnitId)
+                && (unit.UnitId.IndexOf("valerius", StringComparison.OrdinalIgnoreCase) >= 0
+                    || (Session.PlayerSquad.Count > 1 && ReferenceEquals(Session.PlayerSquad[1], unit))))
+            {
+                target = _partnerActor;
+                footOffsetY = _partnerFootOffsetY;
+                return true;
+            }
+            return false;
+        }
+
+        private void OnModalUnitEquipmentChanged(CombatUnitState unit)
+        {
+            if (unit == null || _heroWeapon == null || Session == null || Session.PlayerSquad == null || Session.PlayerSquad.Count == 0)
+                return;
+            if (!ReferenceEquals(Session.PlayerSquad[0], unit)
+                && !string.Equals(Session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                return;
+            string profileId = !string.IsNullOrEmpty(_heroWeapon.ActiveProfileId)
+                ? _heroWeapon.ActiveProfileId
+                : GameSettingsManager.GetActiveHeroProfileId();
+            _heroWeapon.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
         }
 
         /// <summary>Liga a inicialização fatiada no Start (padrão). Desligado = caminho síncrono antigo.</summary>
@@ -2107,11 +2152,14 @@ namespace PlanetDiscover.Presentation
         /// o caminho de clique/auto-approach em curso continua (auto-ataque segue o alvo).</param>
         private void UpdateHeroAndCamera(float dt, bool menuOpen = false)
         {
-            // Rotação 90° em 90° (Q/E ou LB/RB) + Analógico Direito + Zoom (Scroll ou RightStick Y)
-            if (!menuOpen && DesktopInputRouter.WasCameraRotateLeftPressed()) _targetYawDegrees -= 90f;
-            if (!menuOpen && DesktopInputRouter.WasCameraRotateRightPressed()) _targetYawDegrees += 90f;
+            // Rotação livre 360° (Q/E contínuo, Botão Direito/Meio/Ctrl + Mouse, Analógico Direito) + Zoom livre (1,6m..85m)
+            if (!menuOpen)
+            {
+                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _targetYawDegrees -= 115f * dt;
+                if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _targetYawDegrees += 115f * dt;
+            }
             Vector2 rStick = menuOpen ? Vector2.zero : DesktopInputRouter.GetRightStickVector();
-            if (Mathf.Abs(rStick.x) > 0.05f) _targetYawDegrees += rStick.x * 110f * dt;
+            if (Mathf.Abs(rStick.x) > 0.05f) _targetYawDegrees += rStick.x * 125f * dt;
 
             UpdateCameraOrbit(dt);
 
@@ -3547,21 +3595,12 @@ namespace PlanetDiscover.Presentation
 
         private void AwardPartyXp(int xp)
         {
-            if (Session?.PlayerSquad == null) return;
+            if (Session?.PlayerSquad == null || xp <= 0) return;
             for (int i = 0; i < Session.PlayerSquad.Count; i++)
             {
                 var u = Session.PlayerSquad[i];
                 if (u == null) continue;
-                u.Experience += xp;
-                int needed = ExperienceSystem.XpForNextLevel(u.Level);
-                while (u.Experience >= needed)
-                {
-                    u.Experience -= needed;
-                    u.Level++;
-                    u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
-                    u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
-                    needed = ExperienceSystem.XpForNextLevel(u.Level);
-                }
+                ExperienceSystem.AwardExperience(u, xp, 0);
             }
         }
 
@@ -3861,10 +3900,11 @@ namespace PlanetDiscover.Presentation
 
             dist = ResolveCameraCollision(rot, pitch, dist, immediate);
             float closeT = 1f - Mathf.InverseLerp(MinCameraDistance, 9.5f, dist);
-            float effectivePitch = Mathf.Lerp(pitch, Mathf.Min(pitch, 18f), closeT);
-            Quaternion effectiveRot = Quaternion.Euler(effectivePitch, yaw, 0f);
             float lookHeight = Mathf.Lerp(1.1f, 1.55f, closeT);
-            TacticalCamera.transform.position = _cameraVisualFocusPoint + Vector3.up * Mathf.Lerp(0f, 0.35f, closeT) - (effectiveRot * Vector3.forward) * dist;
+            Vector3 desiredCamPos = _cameraVisualFocusPoint + Vector3.up * Mathf.Lerp(0.25f, 1.15f, closeT) - (rot * Vector3.forward) * dist;
+            float minCamY = _cameraVisualFocusPoint.y + 0.30f;
+            if (desiredCamPos.y < minCamY) desiredCamPos.y = minCamY;
+            TacticalCamera.transform.position = desiredCamPos;
             TacticalCamera.transform.LookAt(_cameraVisualFocusPoint + Vector3.up * lookHeight);
         }
 

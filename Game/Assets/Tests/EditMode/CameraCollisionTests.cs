@@ -53,19 +53,19 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void ZoomLimits_StayExactlyAsBefore()
+        public void ZoomLimits_MatchUnlockedFreeCameraBounds()
         {
             Assert.AreEqual(14f, CameraOrbitRules.ZoomUnitsPerDelta);
-            Assert.AreEqual(24f - 0.5f * 14f, CameraOrbitRules.ApplyZoom(24f, 0.5f, 12f, 40f), 1e-4f);
-            Assert.AreEqual(40f, CameraOrbitRules.ApplyZoom(39f, -3f, 12f, 40f), "Zoom out continua limitado em 40 m.");
-            Assert.AreEqual(12f, CameraOrbitRules.ApplyZoom(13f, 3f, 12f, 40f), "Zoom in continua limitado em 12 m.");
+            Assert.AreEqual(24f - 0.5f * 14f, CameraOrbitRules.ApplyZoom(24f, 0.5f, CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.MaxFreeZoomDistance), 1e-4f);
+            Assert.AreEqual(CameraOrbitRules.MaxFreeZoomDistance, CameraOrbitRules.ApplyZoom(84f, -3f, CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.MaxFreeZoomDistance), "Zoom out livre até 85 m.");
+            Assert.AreEqual(CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.ApplyZoom(2f, 3f, CameraOrbitRules.MinFreeZoomDistance, CameraOrbitRules.MaxFreeZoomDistance), "Zoom in livre até 1,6 m.");
 
             var go = new GameObject("CamCollisionZoomProbe");
             try
             {
                 var ctrl = go.AddComponent<KharDunSceneRuntimeController>();
-                Assert.AreEqual(12f, ctrl.MinCameraDistance);
-                Assert.AreEqual(40f, ctrl.MaxCameraDistance);
+                Assert.AreEqual(CameraOrbitRules.MinFreeZoomDistance, ctrl.MinCameraDistance);
+                Assert.AreEqual(CameraOrbitRules.MaxFreeZoomDistance, ctrl.MaxCameraDistance);
                 Assert.AreEqual(24f, ctrl.CameraDistance);
             }
             finally { Object.DestroyImmediate(go); }

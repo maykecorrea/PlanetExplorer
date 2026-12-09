@@ -239,8 +239,9 @@ body {
   background-size: cover;
   background-position: center;
   display: grid;
-  grid-template-columns: 82px minmax(360px, 430px) 1fr 228px;
-  padding: 20px 22px 24px 16px;
+  /* Dock de Favoritos oculto por enquanto (original com dock: 82px minmax(360px, 430px) 1fr 228px) */
+  grid-template-columns: minmax(360px, 430px) 1fr 228px;
+  padding: 20px 22px 24px 24px;
   gap: 18px;
   overflow: hidden;
   transition: background-image 0.35s ease;
@@ -411,6 +412,10 @@ body {
   background: linear-gradient(180deg, #FFE69A 0%, #FFC145 50%, #F59315 100%);
   box-shadow: 0 0 28px rgba(255, 184, 48, 0.55), inset 0 1px 0 rgba(255,255,255,0.7);
 }
+.hero-play-btn.portal-update-mode {
+  background: linear-gradient(180deg, #FFD67A 0%, #FF9F2E 50%, #F06A12 100%);
+  box-shadow: 0 0 30px rgba(255, 138, 36, 0.62), inset 0 1px 0 rgba(255,255,255,0.72);
+}
 .hero-play-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -569,7 +574,7 @@ body {
 
 /* ==================== RIGHT PROMO COLUMN ==================== */
 .right-promo-col {
-  grid-column: 4;
+  grid-column: 3;
   position: relative;
   z-index: 2;
   display: flex;

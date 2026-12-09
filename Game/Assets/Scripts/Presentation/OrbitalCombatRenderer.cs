@@ -152,24 +152,24 @@ namespace PlanetDiscover.Presentation
             var mouse = Mouse.current;
             if (mouse != null)
             {
-                if (mouse.rightButton.isPressed)
+                if (mouse.rightButton.isPressed || mouse.middleButton.isPressed)
                 {
                     Vector2 d = mouse.delta.ReadValue();
-                    _camTargetYawDeg = Mathf.Clamp(_camTargetYawDeg + d.x * 0.24f, -68f, 68f);
-                    _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - d.y * 0.20f, 10f, 58f);
+                    _camTargetYawDeg += d.x * 0.24f;
+                    _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - d.y * 0.20f, -45f, 85f);
                 }
                 float scroll = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(scroll) > 0.01f)
-                    _camTargetDistance = Mathf.Clamp(_camTargetDistance - scroll * 0.018f, 11f, 35f);
+                    _camTargetDistance = Mathf.Clamp(_camTargetDistance - scroll * 0.024f, 4f, 85f);
             }
 
             var kb = Keyboard.current;
             if (kb != null)
             {
-                if (kb.leftArrowKey.isPressed) _camTargetYawDeg = Mathf.Clamp(_camTargetYawDeg - 55f * unscaledDt, -68f, 68f);
-                if (kb.rightArrowKey.isPressed) _camTargetYawDeg = Mathf.Clamp(_camTargetYawDeg + 55f * unscaledDt, -68f, 68f);
-                if (kb.upArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg + 40f * unscaledDt, 10f, 58f);
-                if (kb.downArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - 40f * unscaledDt, 10f, 58f);
+                if (kb.leftArrowKey.isPressed) _camTargetYawDeg -= 75f * unscaledDt;
+                if (kb.rightArrowKey.isPressed) _camTargetYawDeg += 75f * unscaledDt;
+                if (kb.upArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg + 50f * unscaledDt, -45f, 85f);
+                if (kb.downArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - 50f * unscaledDt, -45f, 85f);
             }
 
             float k = Mathf.Clamp01(unscaledDt * 9f);

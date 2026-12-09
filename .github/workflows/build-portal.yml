@@ -37,21 +37,58 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -o Portal/publish
 
-      - name: Sign Portal Executable (Authenticode, optional)
+      - name: Detect Code Signing Mode
+        id: signing_mode
+        shell: pwsh
+        env:
+          AZURE_EP: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_ACC: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          AZURE_PROF: ${{ secrets.AZURE_SIGNING_CERT_PROFILE }}
+          PFX_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:AZURE_EP) -and -not [string]::IsNullOrWhiteSpace($env:AZURE_ACC) -and -not [string]::IsNullOrWhiteSpace($env:AZURE_PROF)) {
+            "mode=azure" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "[SignMode] Microsoft Artifact Signing (Azure) ativo."
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:PFX_B64)) {
+            "mode=pfx" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "[SignMode] Certificado Authenticode .PFX ativo."
+          } else {
+            "mode=none" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "[SignMode] Nenhum secret de assinatura configurado — veja docs/WINDOWS_CODE_SIGNING.md."
+          }
+
+      - name: Sign Portal Executable (Microsoft Artifact Signing)
+        if: steps.signing_mode.outputs.mode == 'azure'
+        uses: azure/artifact-signing-action@v1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_CERT_PROFILE }}
+          files: ${{ github.workspace }}\Portal\publish\PlanetDiscoverPortal.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Portal Planet Discover
+          description-url: https://github.com/maykecorrea/PlanetExplorer
+
+      - name: Sign Portal Executable (PFX Fallback)
+        if: steps.signing_mode.outputs.mode == 'pfx'
         shell: pwsh
         env:
           CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           CERT_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:CERT_B64)) {
-            Write-Host "Aviso: WINDOWS_CERT_PFX_BASE64 não configurado — executável gerado sem assinatura Authenticode."
-            exit 0
-          }
           $pfx = Join-Path $env:RUNNER_TEMP "pd_codesign.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
-          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-          & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover" /du "https://github.com/maykecorrea/PlanetExplorer" "Portal\publish\PlanetDiscoverPortal.exe"
-          Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          try {
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover" /du "https://github.com/maykecorrea/PlanetExplorer" "Portal\publish\PlanetDiscoverPortal.exe"
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
@@ -64,26 +101,63 @@ jobs:
           New-Item -ItemType Directory -Force -Path Portal/out | Out-Null
           & $iscc "/DMyAppVersion=$ver" "Portal\installer\PlanetDiscoverPortal.iss"
 
-      - name: Sign Portal Installer (Authenticode, optional)
+      - name: Sign Portal Installer (Microsoft Artifact Signing)
+        if: steps.signing_mode.outputs.mode == 'azure'
+        uses: azure/artifact-signing-action@v1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_CERT_PROFILE }}
+          files: ${{ github.workspace }}\Portal\out\PlanetDiscoverPortalSetup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Portal Planet Discover Setup
+          description-url: https://github.com/maykecorrea/PlanetExplorer
+
+      - name: Sign Portal Installer (PFX Fallback)
+        if: steps.signing_mode.outputs.mode == 'pfx'
         shell: pwsh
         env:
           CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           CERT_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:CERT_B64)) {
-            Write-Host "Aviso: WINDOWS_CERT_PFX_BASE64 não configurado — instalador gerado sem assinatura Authenticode."
-            exit 0
-          }
           $pfx = Join-Path $env:RUNNER_TEMP "pd_codesign.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
-          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-          & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover Setup" /du "https://github.com/maykecorrea/PlanetExplorer" "Portal\out\PlanetDiscoverPortalSetup.exe"
-          Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          try {
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover Setup" /du "https://github.com/maykecorrea/PlanetExplorer" "Portal\out\PlanetDiscoverPortalSetup.exe"
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
 
-      - name: Package Portable Zip
+      - name: Verify Authenticode Signature (when signing is configured)
+        if: steps.signing_mode.outputs.mode != 'none'
+        shell: pwsh
+        run: |
+          foreach ($bin in @("Portal\publish\PlanetDiscoverPortal.exe", "Portal\out\PlanetDiscoverPortalSetup.exe")) {
+            $sig = Get-AuthenticodeSignature $bin
+            Write-Host "[SignCheck] $bin -> Status=$($sig.Status) Signer=$($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') {
+              throw "Assinatura digital inválida em $bin (Status=$($sig.Status))."
+            }
+          }
+
+      - name: Package Portable Zip & SHA256SUMS
         shell: pwsh
         run: |
           Compress-Archive -Path "Portal/publish/*" -DestinationPath "Portal/out/PlanetDiscoverPortal-win64-portable.zip" -Force
+          $hashes = @(
+            "Portal/out/PlanetDiscoverPortalSetup.exe",
+            "Portal/out/PlanetDiscoverPortal-win64-portable.zip"
+          ) | ForEach-Object {
+            $h = (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $(Split-Path $_ -Leaf)"
+          }
+          $hashes | Out-File -FilePath "Portal/out/SHA256SUMS.txt" -Encoding utf8
 
       - name: Upload Portal Artifacts
         uses: actions/upload-artifact@v4
@@ -112,4 +186,5 @@ jobs:
           gh release upload $tag `
             "Portal/out/PlanetDiscoverPortalSetup.exe" `
             "Portal/out/PlanetDiscoverPortal-win64-portable.zip" `
+            "Portal/out/SHA256SUMS.txt" `
             --clobber

@@ -374,6 +374,7 @@ namespace PlanetDiscover.Backend
             GemSocketRules.SanitizeParty(gemUnits, session.Inventory);
             session.SyncDestinyCrystalGems(); // fragmentos já coletados → Cristais do Destino na bolsa (migração de saves antigos)
             session.RestoreLostHistoricalItems(); // itens históricos vendidos por versões antigas voltam à bolsa
+            session.EnsureProtagonistStarterGear(); // garante Espada & Escudo do Destino equipados em saves antigos (masculino e feminino)
             if (!string.IsNullOrWhiteSpace(snap.LocationLabel))
                 session.CurrentSaveLocationLabel = snap.LocationLabel;
             session.HeroMapTile = snap.HeroMapTile;

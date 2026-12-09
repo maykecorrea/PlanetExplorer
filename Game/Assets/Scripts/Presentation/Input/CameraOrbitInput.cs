@@ -12,14 +12,18 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Graus de yaw por pixel de mouse (suave: ~2000 px ≈ uma volta).</summary>
         public const float YawDegreesPerPixel = 0.18f;
         /// <summary>Graus de pitch por pixel (arrastar para cima baixa a câmera, igual ao rig HD-2D).</summary>
-        public const float PitchDegreesPerPixel = 0.12f;
-        /// <summary>Pitch mínimo: a câmera nunca desce até o chão nem mostra o vazio além do cenário.</summary>
-        public const float MinPitchDegrees = 24f;
-        /// <summary>Pitch máximo: sempre inclinada, nunca vira vista de cima nem de cabeça para baixo.</summary>
-        public const float MaxPitchDegrees = 62f;
+        public const float PitchDegreesPerPixel = 0.14f;
+        /// <summary>Pitch mínimo: liberdade total até a linha do horizonte e leve inclinação para olhar o céu/chefes altos.</summary>
+        public const float MinPitchDegrees = -12f;
+        /// <summary>Pitch máximo: visão tática quase vertical de cima para baixo (sem inverter o eixo em 90°).</summary>
+        public const float MaxPitchDegrees = 85f;
+        /// <summary>Distância mínima de zoom in livre (close no herói / sobre o ombro).</summary>
+        public const float MinFreeZoomDistance = 1.6f;
+        /// <summary>Distância máxima de zoom out livre (visão panorâmica ampla do mapa).</summary>
+        public const float MaxFreeZoomDistance = 85f;
         /// <summary>Taxa do amortecimento exponencial (independente do FPS) da órbita.</summary>
         public const float DampingRate = 14f;
-        /// <summary>Multiplicador do zoom (rolagem/analógico) — o mesmo valor de antes da órbita livre.</summary>
+        /// <summary>Multiplicador do zoom (rolagem/analógico).</summary>
         public const float ZoomUnitsPerDelta = 14f;
 
         public static float ClampPitch(float pitchDegrees) =>
@@ -35,14 +39,14 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Fator de suavização 0..1 estável em qualquer FPS (1 − e^(−k·dt)).</summary>
         public static float DampingFactor(float dt) => 1f - Mathf.Exp(-DampingRate * Mathf.Max(0f, dt));
 
-        /// <summary>Zoom inalterado: distância − delta·14, limitada em [min, max].</summary>
+        /// <summary>Zoom livre: distância − delta·14, limitada em [min, max].</summary>
         public static float ApplyZoom(float distance, float zoomDelta, float minDistance, float maxDistance) =>
             Mathf.Clamp(distance - zoomDelta * ZoomUnitsPerDelta, minDistance, maxDistance);
     }
 
     /// <summary>
-    /// Gesto do mouse que separa "clique direito" de "arrastar para girar a câmera" e também liga a órbita com Ctrl
-    /// (segurar Ctrl e mexer o mouse, sem botão). Puro e testável em EditMode: o chamador passa tempo, botões e delta.
+    /// Gesto do mouse que separa "clique direito" de "arrastar para girar a câmera", além de suportar
+    /// Botão do Meio (arrastar) e Ctrl + mexer o mouse. Puro e testável em EditMode.
     /// Clique = soltar com menos de <see cref="ClickMaxPixels"/> px de deslocamento em até <see cref="ClickMaxSeconds"/> s.
     /// O clique só é entregue AO SOLTAR, então arrastar nunca dispara skill/ação de clique direito do mundo.
     /// </summary>
@@ -59,20 +63,21 @@ namespace PlanetDiscover.Presentation.Input
             public Vector2 OrbitDelta;
             /// <summary>Clique direito curto concluído neste frame (soltou sem arrastar).</summary>
             public bool RightClick;
-            /// <summary>Há órbita em andamento (arrasto direito ou Ctrl).</summary>
+            /// <summary>Há órbita em andamento (arrasto direito, botão do meio ou Ctrl).</summary>
             public bool Orbiting;
         }
 
-        private bool _owned;      // o aperto começou no mundo (não na UI / modal)
-        private bool _dragging;   // passou do limiar: virou órbita
+        private bool _owned;        // o aperto direito começou no mundo (não na UI / modal)
+        private bool _dragging;     // passou do limiar: virou órbita
         private float _travel;
         private float _pressTime;
         private bool _ctrlOrbit;
+        private bool _middleOrbit;
 
-        public bool IsOrbiting => _dragging || _ctrlOrbit;
+        public bool IsOrbiting => _dragging || _ctrlOrbit || _middleOrbit;
 
         public Result Update(float now, bool rightPressed, bool rightHeld, bool rightReleased,
-            bool ctrlHeld, Vector2 delta, bool worldBlocked, bool modalOpen)
+            bool ctrlHeld, Vector2 delta, bool worldBlocked, bool modalOpen, bool middleHeld = false)
         {
             var r = new Result();
             if (modalOpen)
@@ -117,8 +122,11 @@ namespace PlanetDiscover.Presentation.Input
             if (!ctrlHeld) _ctrlOrbit = false;
             else if (!_ctrlOrbit && !worldBlocked && delta.magnitude >= CtrlStartPixels) _ctrlOrbit = true;
 
-            if (rightDragFrame || _ctrlOrbit) r.OrbitDelta = delta;
-            r.Orbiting = _dragging || _ctrlOrbit || rightDragFrame;
+            if (!middleHeld) _middleOrbit = false;
+            else if (!_middleOrbit && !worldBlocked) _middleOrbit = true;
+
+            if (rightDragFrame || _ctrlOrbit || _middleOrbit) r.OrbitDelta = delta;
+            r.Orbiting = _dragging || _ctrlOrbit || _middleOrbit || rightDragFrame;
             return r;
         }
 
@@ -127,14 +135,14 @@ namespace PlanetDiscover.Presentation.Input
             _owned = false;
             _dragging = false;
             _ctrlOrbit = false;
+            _middleOrbit = false;
             _travel = 0f;
         }
     }
 
     /// <summary>
     /// Ponte com o Input System (activeInputHandler = 1): lê o mouse uma vez por frame (idempotente) e entrega
-    /// o delta da órbita e o clique direito curto. Substitui o "botão direito apertou" do mundo (Skill 2), que
-    /// agora dispara ao soltar sem arrasto.
+    /// o delta da órbita (Botão Direito arrastando, Botão do Meio arrastando ou Ctrl + mouse) e o clique direito curto.
     /// </summary>
     public static class CameraOrbitInput
     {
@@ -158,6 +166,7 @@ namespace PlanetDiscover.Presentation.Input
                 return _result;
             }
             bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            bool middle = mouse.middleButton.isPressed;
             _result = State.Update(
                 Time.unscaledTime,
                 mouse.rightButton.wasPressedThisFrame,
@@ -167,7 +176,8 @@ namespace PlanetDiscover.Presentation.Input
                 mouse.delta.ReadValue(),
                 UIInputBlocker.IsWorldPointerBlocked,
                 // Modal duro, menu "mole" (não pausa o mundo, t536u) ou janela de engolir clique da UI: cancela o gesto.
-                UIInputBlocker.IsModalOpen || UIInputBlocker.AreConfirmKeysBlocked);
+                UIInputBlocker.IsModalOpen || UIInputBlocker.AreConfirmKeysBlocked,
+                middleHeld: middle);
             return _result;
         }
 

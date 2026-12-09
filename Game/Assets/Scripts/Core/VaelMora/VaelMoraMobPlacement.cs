@@ -91,14 +91,15 @@ namespace PlanetDiscover.Core.VaelMora
             }
         }
 
-        public const int SwarmMultiplier = 50;
-        public const int DefaultSwarmExtraCount = 550; // 50x os 11 monstros originais da fase 3
+        public const int SwarmMultiplier = 14;
+        public const int DefaultSwarmExtraCount = 140; // densidade equilibrada pelo mapa 500x500 sem entupir a base segura
 
         private static VmMobPlacement[] _swarmCache;
 
         /// <summary>
-        /// Enxame determinístico 50x (550 monstros extras) distribuídos por toda a superfície caminhável de 500×500 m,
-        /// respeitando estritamente todas as zonas proibidas (Portão/Pontes/Covil), ácido, ravina, troncos e zonas seguras de spawn/NPC.
+        /// Enxame determinístico distribuído pela superfície caminhável de 500×500 m,
+        /// respeitando estritamente todas as zonas proibidas (Portão/Pontes/Covil), a base segura (Margem dos Destroços),
+        /// ácido, ravina, troncos e zonas seguras de spawn/NPC.
         /// </summary>
         public static VmMobPlacement[] SwarmSurface => _swarmCache ?? (_swarmCache = GenerateSwarmSurface(DefaultSwarmExtraCount));
 
@@ -111,10 +112,11 @@ namespace PlanetDiscover.Core.VaelMora
             var rng = new System.Random(30501);
             var pier = new VmCapsule("pier", new VmVec2(332f, 111f), VaelMoraLayout.AbyssDivePoint, 2f);
             var southBridge = VaelMoraLayout.GetRoute("ponte_sul")?.Shape;
-            const float minSpacing = 4.6f;
+            var safeCamp = VaelMoraLayout.GetZone(VaelMoraZone.MargemDosDestrocos);
+            const float minSpacing = 10.5f;
 
             int attempts = 0;
-            int maxAttempts = targetCount * 45;
+            int maxAttempts = targetCount * 60;
             while (result.Count < targetCount && attempts < maxAttempts)
             {
                 attempts++;
@@ -124,19 +126,20 @@ namespace PlanetDiscover.Core.VaelMora
 
                 if (IsForbidden(p) || VaelMoraLayout.IsAcidWater(p, false) || VaelMoraLayout.IsChasm(p)) continue;
 
-                // Mantém zona segura imediata da nave/acampamento, encontro com Aurelia, Templo interior, altares e bosses
-                if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 22f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.LandingShip) < 22f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.RestPoint) < 14f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.ScannerOutpost) < 12f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.AureliaEncounterSpot) < 13f) continue;
+                // Margem dos Destroços é base segura (nave, ponto de descanso, scanner e corredor inicial até a ponte sul)
+                if (safeCamp != null && VmVec2.Distance(p, safeCamp.Center) < safeCamp.Radius + 10f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 38f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.LandingShip) < 34f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RestPoint) < 24f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.ScannerOutpost) < 22f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.AureliaEncounterSpot) < 18f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.TempleHallCenter) < VaelMoraLayout.TempleHallRadius + 8f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.TemplePortico) < 12f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.GiantTreeArena) < 22f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.RuinsPrismPedestal) < 14f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.RuinsEliteSpot) < 12f) continue;
-                if (pier.DistanceTo(p) < 8f) continue;
-                if (southBridge != null && southBridge.DistanceTo(p) < 14f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.TemplePortico) < 14f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.GiantTreeArena) < 24f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RuinsPrismPedestal) < 16f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RuinsEliteSpot) < 14f) continue;
+                if (pier.DistanceTo(p) < 10f) continue;
+                if (southBridge != null && southBridge.DistanceTo(p) < 16f) continue;
 
                 var zone = VaelMoraLayout.ZoneAt(p, eastShortcutOpen: false);
                 VaelMoraMobKind kind = PickSwarmKind(zone, p, rng);

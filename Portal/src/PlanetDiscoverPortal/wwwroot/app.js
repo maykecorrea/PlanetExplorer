@@ -115,68 +115,136 @@
       : (st.remoteVersion ? `${game.title} v${st.remoteVersion}` : game.title);
     $('versionBadge').textContent = `${verTxt} ▾`;
 
-    // Botão principal + caixa de progresso delta
+    // Botão principal + caixa de progresso (1º Atualizar Portal; 2º Atualizar/Instalar/Jogar o Game)
     const btn = $('primaryActionBtn');
     const progBox = $('deltaProgressBox');
     const cancelBtn = $('cancelBtn');
-    btn.classList.remove('update-mode');
+    btn.classList.remove('update-mode', 'portal-update-mode');
     btn.disabled = false;
     progBox.classList.add('hidden');
     cancelBtn.classList.add('hidden');
 
-    if (game.status !== 'available' || st.state === 'coming_soon') {
-      btn.textContent = 'EM BREVE';
-      btn.disabled = true;
-    } else if (st.state === 'ready') {
-      btn.textContent = 'JOGAR';
-      btn.onclick = () => post('play', { gameId: game.id });
-    } else if (st.state === 'playing') {
-      btn.textContent = 'EM EXECUÇÃO...';
-      btn.disabled = true;
-    } else if (st.state === 'update_available') {
-      const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
-      btn.textContent = st.hasResumeData
-        ? `CONTINUAR (${fmtBytes(remaining)})`
-        : `ATUALIZAR (${fmtBytes(st.deltaDownloadBytes)})`;
-      btn.classList.add('update-mode');
-      btn.onclick = () => post('installOrUpdate', { gameId: game.id });
-    } else if (st.state === 'downloading' || st.state === 'verifying') {
-      btn.textContent = st.state === 'verifying' ? 'VERIFICANDO...' : `ATUALIZANDO ${Math.round(st.progressPercent || 0)}%`;
-      btn.disabled = true;
-      progBox.classList.remove('hidden');
-      cancelBtn.classList.remove('hidden');
-      cancelBtn.onclick = () => post('cancel', { gameId: game.id });
-    } else {
-      const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
-      btn.textContent = st.hasResumeData
-        ? `CONTINUAR (${fmtBytes(remaining)})`
-        : (st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR');
-      if (st.hasResumeData) btn.classList.add('update-mode');
-      btn.onclick = () => post('installOrUpdate', { gameId: game.id });
-    }
+    const pu = snapshot?.portalUpdate || null;
+    const portalUpdateNeeded = Boolean(
+      pu?.available ||
+      snapshot?.remotePortalUpdateUrl ||
+      pu?.state === 'downloading' ||
+      pu?.state === 'installing'
+    );
 
-    $('statusText').textContent = st.statusText || '';
-    $('progressFill').style.width = `${Math.max(0, Math.min(100, st.progressPercent || 0))}%`;
-    const pctRounded = Math.round(st.progressPercent || 0);
-    if (st.speedBytesPerSec > 0) {
-      const etaLabel = fmtEta(st.etaSeconds);
-      $('speedText').textContent = `${fmtBytes(st.speedBytesPerSec)}/s · ${etaLabel} · ${pctRounded}%`;
-    } else if (st.state === 'downloading') {
-      $('speedText').textContent = `calculando tempo... · ${pctRounded}%`;
-    } else {
-      $('speedText').textContent = `${pctRounded}%`;
-    }
-    $('deltaHintText').textContent = st.deltaDownloadBytes > 0
-      ? `Delta: ${fmtBytes(st.downloadedBytes)} / ${fmtBytes(st.deltaDownloadBytes)}`
-      : 'Atualização Delta SHA-256';
+    if (portalUpdateNeeded) {
+      const puState = pu?.state || 'available';
+      const puVer = pu?.remoteVersion || snapshot?.remotePortalUpdateVersion || '';
+      const puTotal = pu?.totalBytes || 0;
+      const puDown = pu?.downloadedBytes || 0;
+      const puPct = Math.round(pu?.progressPercent || 0);
 
-    $('inlineStatusHint').textContent = (st.state === 'downloading' || st.state === 'verifying') ? '' : (st.statusText || '');
+      btn.classList.add('portal-update-mode');
 
-    if (st.errorMessage) {
-      $('errorText').textContent = st.errorMessage;
-      $('errorText').classList.remove('hidden');
+      if (puState === 'downloading') {
+        btn.textContent = `ATUALIZANDO PORTAL ${puPct}%`;
+        btn.disabled = true;
+        progBox.classList.remove('hidden');
+        cancelBtn.classList.remove('hidden');
+        cancelBtn.textContent = 'Cancelar';
+        cancelBtn.onclick = () => post('cancelPortalUpdate');
+      } else if (puState === 'installing') {
+        btn.textContent = 'INSTALANDO PORTAL...';
+        btn.disabled = true;
+        progBox.classList.remove('hidden');
+      } else {
+        btn.textContent = puTotal > 0
+          ? `⬆ ATUALIZAR PORTAL (${fmtBytes(puTotal)})`
+          : '⬆ ATUALIZAR PORTAL';
+        btn.onclick = () => post('updatePortal');
+      }
+
+      $('statusText').textContent = pu?.statusText || 'Baixando atualização do Portal...';
+      $('progressFill').style.width = `${Math.max(0, Math.min(100, pu?.progressPercent || 0))}%`;
+      if (pu?.speedBytesPerSec > 0) {
+        $('speedText').textContent = `${fmtBytes(pu.speedBytesPerSec)}/s · ${fmtEta(pu.etaSeconds)} · ${puPct}%`;
+      } else if (puState === 'downloading') {
+        $('speedText').textContent = `calculando tempo... · ${puPct}%`;
+      } else {
+        $('speedText').textContent = `${puPct}%`;
+      }
+      $('deltaHintText').textContent = puTotal > 0
+        ? `Portal: ${fmtBytes(puDown)} / ${fmtBytes(puTotal)}`
+        : 'Atualização oficial do Portal Planet Discover';
+
+      if (puState === 'downloading' || puState === 'installing') {
+        $('inlineStatusHint').textContent = '';
+      } else if (st.state === 'update_available' && st.remoteVersion) {
+        $('inlineStatusHint').textContent =
+          `1º Atualize o Portal${puVer ? ` (${puVer})` : ''} — depois a atualização do jogo v${st.remoteVersion} será liberada aqui.`;
+      } else {
+        $('inlineStatusHint').textContent =
+          pu?.statusText || `1º Atualize o Portal${puVer ? ` (${puVer})` : ''} para continuar.`;
+      }
+
+      if (pu?.errorMessage) {
+        $('errorText').textContent = pu.errorMessage;
+        $('errorText').classList.remove('hidden');
+      } else {
+        $('errorText').classList.add('hidden');
+      }
     } else {
-      $('errorText').classList.add('hidden');
+      cancelBtn.textContent = 'Pausar';
+
+      if (game.status !== 'available' || st.state === 'coming_soon') {
+        btn.textContent = 'EM BREVE';
+        btn.disabled = true;
+      } else if (st.state === 'ready') {
+        btn.textContent = 'JOGAR';
+        btn.onclick = () => post('play', { gameId: game.id });
+      } else if (st.state === 'playing') {
+        btn.textContent = 'EM EXECUÇÃO...';
+        btn.disabled = true;
+      } else if (st.state === 'update_available') {
+        const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
+        btn.textContent = st.hasResumeData
+          ? `CONTINUAR (${fmtBytes(remaining)})`
+          : `ATUALIZAR (${fmtBytes(st.deltaDownloadBytes)})`;
+        btn.classList.add('update-mode');
+        btn.onclick = () => post('installOrUpdate', { gameId: game.id });
+      } else if (st.state === 'downloading' || st.state === 'verifying') {
+        btn.textContent = st.state === 'verifying' ? 'VERIFICANDO...' : `ATUALIZANDO ${Math.round(st.progressPercent || 0)}%`;
+        btn.disabled = true;
+        progBox.classList.remove('hidden');
+        cancelBtn.classList.remove('hidden');
+        cancelBtn.onclick = () => post('cancel', { gameId: game.id });
+      } else {
+        const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
+        btn.textContent = st.hasResumeData
+          ? `CONTINUAR (${fmtBytes(remaining)})`
+          : (st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR');
+        if (st.hasResumeData) btn.classList.add('update-mode');
+        btn.onclick = () => post('installOrUpdate', { gameId: game.id });
+      }
+
+      $('statusText').textContent = st.statusText || '';
+      $('progressFill').style.width = `${Math.max(0, Math.min(100, st.progressPercent || 0))}%`;
+      const pctRounded = Math.round(st.progressPercent || 0);
+      if (st.speedBytesPerSec > 0) {
+        const etaLabel = fmtEta(st.etaSeconds);
+        $('speedText').textContent = `${fmtBytes(st.speedBytesPerSec)}/s · ${etaLabel} · ${pctRounded}%`;
+      } else if (st.state === 'downloading') {
+        $('speedText').textContent = `calculando tempo... · ${pctRounded}%`;
+      } else {
+        $('speedText').textContent = `${pctRounded}%`;
+      }
+      $('deltaHintText').textContent = st.deltaDownloadBytes > 0
+        ? `Delta: ${fmtBytes(st.downloadedBytes)} / ${fmtBytes(st.deltaDownloadBytes)}`
+        : 'Atualização Delta SHA-256';
+
+      $('inlineStatusHint').textContent = (st.state === 'downloading' || st.state === 'verifying') ? '' : (st.statusText || '');
+
+      if (st.errorMessage) {
+        $('errorText').textContent = st.errorMessage;
+        $('errorText').classList.remove('hidden');
+      } else {
+        $('errorText').classList.add('hidden');
+      }
     }
 
     // Drawer de detalhes
@@ -197,15 +265,6 @@
       <li><strong>Placa de Vídeo:</strong> ${req.gpu || '—'}</li>
       <li><strong>Armazenamento:</strong> ${req.storage || '—'}</li>
     `;
-  }
-
-  function renderPortalUpdate() {
-    if (snapshot?.remotePortalUpdateUrl) {
-      $('portalUpdatePill').classList.remove('hidden');
-      $('portalUpdatePill').onclick = () => post('openUrl', { url: snapshot.remotePortalUpdateUrl });
-    } else {
-      $('portalUpdatePill').classList.add('hidden');
-    }
   }
 
   function renderNewsCarousel() {
@@ -232,7 +291,6 @@
 
   function renderAll() {
     if (!snapshot) return;
-    renderPortalUpdate();
     renderFavoritesDock();
     renderSelectedGame();
   }
@@ -288,6 +346,13 @@
           selectedGameId = snapshot.catalog.games[0].id;
         }
         renderAll();
+      } else if (msg.type === 'portalUpdate' && snapshot) {
+        snapshot.portalUpdate = msg.payload;
+        if (!msg.payload?.available) {
+          snapshot.remotePortalUpdateUrl = null;
+          snapshot.remotePortalUpdateVersion = null;
+        }
+        renderSelectedGame();
       } else if (msg.type === 'gameState' && snapshot) {
         snapshot.states = snapshot.states || {};
         snapshot.states[msg.payload.gameId] = msg.payload;

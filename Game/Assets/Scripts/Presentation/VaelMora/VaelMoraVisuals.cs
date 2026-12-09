@@ -51,17 +51,18 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static Material Acid()
         {
             if (Cache.TryGetValue("acid", out var m) && m != null) return m;
-            var sh = Shader.Find("PlanetDiscover/Environment/RealisticWater");
+            var sh = Resources.Load<Shader>("Shaders/Environment/PD_RealisticWater")
+                  ?? Shader.Find("PlanetDiscover/Environment/RealisticWater");
             if (sh != null)
             {
                 m = new Material(sh) { name = "VM_AcidRiver" };
-                m.SetColor("_ShallowColor", new Color(0.30f, 0.95f, 0.35f, 0.70f));
-                m.SetColor("_DeepColor", new Color(0.05f, 0.35f, 0.10f, 0.90f));
-                m.SetColor("_FoamColor", new Color(0.75f, 1f, 0.55f, 0.9f));
-                m.SetColor("_FresnelColor", new Color(0.55f, 1f, 0.45f, 1f));
+                m.SetColor("_ShallowColor", new Color(0.14f, 0.72f, 0.32f, 0.76f));
+                m.SetColor("_DeepColor", new Color(0.02f, 0.16f, 0.08f, 0.94f));
+                m.SetColor("_FoamColor", new Color(0.55f, 0.95f, 0.50f, 0.85f));
+                m.SetColor("_FresnelColor", new Color(0.35f, 0.92f, 0.45f, 1f));
                 m.SetFloat("_WaveAmp", 0.06f);
             }
-            else m = Lit("acid_fallback", new Color(0.25f, 0.85f, 0.3f), 0.95f, 0f, new Color(0.2f, 1.2f, 0.3f));
+            else m = Lit("acid_fallback", new Color(0.08f, 0.36f, 0.16f), 0.85f, 0f, new Color(0.04f, 0.28f, 0.10f));
             Cache["acid"] = m;
             return m;
         }
@@ -70,7 +71,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static Material Crystal(string key, Color body, Color core)
         {
             if (Cache.TryGetValue("crys_" + key, out var m) && m != null) return m;
-            var sh = Shader.Find("PlanetDiscover/KharDun/CrystalFaceted");
+            var sh = Resources.Load<Shader>("Shaders/Environment/PD_KharDunCrystalFaceted")
+                  ?? Shader.Find("PlanetDiscover/KharDun/CrystalFaceted");
             if (sh != null)
             {
                 m = new Material(sh) { name = "VM_Crystal_" + key };
@@ -84,7 +86,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static Material Fresnel(string key, Color color, float alpha = 0.6f)
         {
             if (Cache.TryGetValue("fr_" + key, out var m) && m != null) return m;
-            var sh = Shader.Find("PlanetDiscover/VFX/EnergyFresnel");
+            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_EnergyFresnel")
+                  ?? Shader.Find("PlanetDiscover/VFX/EnergyFresnel");
             if (sh != null)
             {
                 m = new Material(sh) { name = "VM_Fresnel_" + key };

@@ -19,6 +19,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const string ShaderTerrain = "PlanetDiscover/VaelMora/MapTerrain";
         public const string ShaderAcid = "PlanetDiscover/VaelMora/AcidRiver";
         public const string ShaderGodRay = "PlanetDiscover/VaelMora/GodRay";
+        private const string ShaderTerrainResource = "Shaders/VaelMoraMap/VM_MapTerrain";
+        private const string ShaderAcidResource = "Shaders/VaelMoraMap/VM_AcidRiver";
+        private const string ShaderGodRayResource = "Shaders/VaelMoraMap/VM_GodRay";
         private const string LayerDir = "Textures/VaelMoraMap/T_Map_Layer_";
 
         public int GodRays { get; private set; }
@@ -34,7 +37,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ------------------------------------------------------------------ terreno
         private bool DressTerrainShader(Transform gt, Mesh mesh, Color[] oldCol)
         {
-            var sh = Shader.Find(ShaderTerrain); var moss = Resources.Load<Texture2D>(LayerDir + "moss");
+            var sh = Resources.Load<Shader>(ShaderTerrainResource) ?? Shader.Find(ShaderTerrain); var moss = Resources.Load<Texture2D>(LayerDir + "moss");
             if (sh == null || moss == null) { Log.Add("terreno: sem shader de camadas — caminho antigo"); return false; }
             var v = mesh.vertices; var wp = gt.localToWorldMatrix; var col = new Color[v.Length]; var hint = new Vector2[v.Length];
             for (int i = 0; i < v.Length; i++)
@@ -80,7 +83,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ------------------------------------------------------------------ rio ácido
         private bool DressAcidShader()
         {
-            var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface"); var sh = Shader.Find(ShaderAcid);
+            var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface"); var sh = Resources.Load<Shader>(ShaderAcidResource) ?? Shader.Find(ShaderAcid);
             if (acid == null || sh == null) return false;
             var r = acid.GetComponent<Renderer>(); if (r == null) return false;
             var m = new Material(sh) { name = "VM_AcidRiver_Map" }; // só esta superfície; o material em cache do builder fica intacto
@@ -203,7 +206,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void BuildGodRays()
         {
-            var sh = Shader.Find(ShaderGodRay); if (sh == null) { Log.Add("feixes: sem shader"); return; }
+            var sh = Resources.Load<Shader>(ShaderGodRayResource) ?? Shader.Find(ShaderGodRay); if (sh == null) { Log.Add("feixes: sem shader"); return; }
             var mat = new Material(sh) { name = "VM_GodRay" }; mat.SetFloat("_Intensity", 1.0f);
             var matGold = new Material(sh) { name = "VM_GodRay_Gold" }; matGold.SetColor("_Color", new Color(1.0f, 0.86f, 0.62f)); matGold.SetFloat("_Intensity", 0.8f);
             var sunDir = RenderSettings.sun != null ? RenderSettings.sun.transform.forward : new Vector3(0.35f, -0.85f, 0.4f);

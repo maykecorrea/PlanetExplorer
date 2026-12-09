@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
@@ -192,12 +193,46 @@ namespace PlanetDiscover.Presentation
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
             HudShortcutsMenu.IsAnyBlockingInput;
 
+        private void OnEnable()
+        {
+            SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
+            LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
+        }
+
         private void OnDisable()
         {
+            SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
+            LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             // Cursor: a Nave sempre quer o cursor do jogo visível; ao sair devolve o controle para a próxima cena.
             GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, false);
             if (Application.isPlaying) GameCursorTheme.SetSoftwareCursorDesired(false);
+        }
+
+        private bool ResolveLevelUpTarget(CombatUnitState unit, out Transform target, out float footOffsetY)
+        {
+            target = null;
+            footOffsetY = 0f;
+            if (unit == null || _heroActor == null || _session == null || _session.PlayerSquad == null || _session.PlayerSquad.Count == 0)
+                return false;
+            if (ReferenceEquals(_session.PlayerSquad[0], unit)
+                || string.Equals(_session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
+            {
+                target = _heroActor;
+                footOffsetY = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+                return true;
+            }
+            return false;
+        }
+
+        private void OnModalUnitEquipmentChanged(CombatUnitState unit)
+        {
+            if (unit == null || _session == null || _session.PlayerSquad == null || _session.PlayerSquad.Count == 0)
+                return;
+            if (!ReferenceEquals(_session.PlayerSquad[0], unit)
+                && !string.Equals(_session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                return;
+            RefreshLiveHeroEquipment(_session);
         }
 
         private const string ShipCursorOwner = "mothership-modal";
@@ -1077,19 +1112,90 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private bool _shipFreeOrbitActive;
+        private float _shipOrbitYaw;
+        private float _shipOrbitTargetYaw;
+        private float _shipOrbitPitch = 24f;
+        private float _shipOrbitTargetPitch = 24f;
+        private float _shipOrbitDistance = 8.5f;
+        private const float MinShipCamDistance = 1.8f;
+        private const float MaxShipCamDistance = 24f;
+
+        private void SeedShipOrbitFromDeckAnchor()
+        {
+            Vector3 look = _heroActor != null ? _heroActor.position + Vector3.up * 1.35f : _deckBaseCamTarget;
+            Vector3 fromLook = _deckBaseCamPos - look;
+            float dist = Mathf.Clamp(fromLook.magnitude, MinShipCamDistance, MaxShipCamDistance);
+            Vector3 flat = new Vector3(fromLook.x, 0f, fromLook.z);
+            float yaw = flat.sqrMagnitude > 0.001f ? Mathf.Atan2(-flat.x, -flat.z) * Mathf.Rad2Deg : 0f;
+            float pitch = Mathf.Atan2(fromLook.y, Mathf.Max(0.01f, flat.magnitude)) * Mathf.Rad2Deg;
+            _shipOrbitYaw = _shipOrbitTargetYaw = yaw;
+            _shipOrbitPitch = _shipOrbitTargetPitch = CameraOrbitRules.ClampPitch(pitch);
+            _shipOrbitDistance = dist;
+        }
+
         private void UpdateSmartShipCamera(float dt, bool instant)
         {
             if (ShipCamera == null || !_hasDeckCameraAnchor || _heroActor == null) return;
 
-            // Zoom suave pela roda do mouse ou analógico direito (±6° em torno do FOV calibrado do cômodo)
-            if (!instant && !UIInputBlocker.IsWorldPointerBlocked)
+            if (instant)
             {
-                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
-                if (Mathf.Abs(zoomDelta) > 0.0001f)
-                    _cameraZoomOffsetDeg = Mathf.Clamp(_cameraZoomOffsetDeg - zoomDelta * 5.5f, -6f, 6f);
+                _shipFreeOrbitActive = false;
+                SeedShipOrbitFromDeckAnchor();
             }
 
-            // Acompanhamento sutil e cinematográfico mantendo o enquadramento calibrado e WASD 100% intuitivo
+            if (!instant && !IsAnyBlockingModalOpen)
+            {
+                Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+                bool rotLeft = GameInputBindings.IsHeld(GameInputAction.CameraLeft);
+                bool rotRight = GameInputBindings.IsHeld(GameInputAction.CameraRight);
+                Vector2 rStick = DesktopInputRouter.GetRightStickVector();
+                float zoomDelta = UIInputBlocker.IsWorldPointerBlocked ? 0f : DesktopInputRouter.GetCameraZoomDelta(dt);
+
+                bool anyInput = orbit.sqrMagnitude > 0f || rotLeft || rotRight || Mathf.Abs(rStick.x) > 0.05f || Mathf.Abs(zoomDelta) > 0.001f;
+                if (anyInput)
+                {
+                    if (!_shipFreeOrbitActive)
+                    {
+                        SeedShipOrbitFromDeckAnchor();
+                        _shipFreeOrbitActive = true;
+                    }
+                    if (orbit.sqrMagnitude > 0f)
+                    {
+                        _shipOrbitTargetYaw = CameraOrbitRules.ApplyYaw(_shipOrbitTargetYaw, orbit.x);
+                        _shipOrbitTargetPitch = CameraOrbitRules.ApplyPitch(_shipOrbitTargetPitch, orbit.y);
+                    }
+                    if (rotLeft) _shipOrbitTargetYaw -= 115f * dt;
+                    if (rotRight) _shipOrbitTargetYaw += 115f * dt;
+                    if (Mathf.Abs(rStick.x) > 0.05f) _shipOrbitTargetYaw += rStick.x * 125f * dt;
+                    if (Mathf.Abs(zoomDelta) > 0.001f)
+                        _shipOrbitDistance = CameraOrbitRules.ApplyZoom(_shipOrbitDistance, zoomDelta, MinShipCamDistance, MaxShipCamDistance);
+                }
+            }
+            else if (!instant)
+            {
+                CameraOrbitInput.Poll();
+            }
+
+            if (_shipFreeOrbitActive)
+            {
+                float blend = CameraOrbitRules.DampingFactor(dt);
+                _shipOrbitYaw = Mathf.LerpAngle(_shipOrbitYaw, _shipOrbitTargetYaw, blend);
+                _shipOrbitPitch = Mathf.Lerp(_shipOrbitPitch, _shipOrbitTargetPitch, blend);
+
+                Vector3 lookTarget = _heroActor.position + Vector3.up * 1.35f;
+                Quaternion rot = Quaternion.Euler(_shipOrbitPitch, _shipOrbitYaw, 0f);
+                Vector3 desiredPos = lookTarget - (rot * Vector3.forward) * _shipOrbitDistance;
+                float minY = _currentFloorY + 0.35f;
+                if (desiredPos.y < minY) desiredPos.y = minY;
+
+                ShipCamera.transform.position = Vector3.Lerp(ShipCamera.transform.position, desiredPos, Mathf.Clamp01(dt * 12f));
+                ShipCamera.transform.LookAt(lookTarget, Vector3.up);
+                ShipCamera.fieldOfView = Mathf.Lerp(ShipCamera.fieldOfView, _deckBaseFov, Mathf.Clamp01(dt * 8f));
+                return;
+            }
+
+            // Enquadramento inicial calibrado do cômodo até o jogador girar ou dar zoom livre
             Vector3 heroOffset = _heroActor.position - _deckBaseCamTarget;
             heroOffset.y = 0f;
 

@@ -256,6 +256,7 @@ namespace PlanetDiscover.Backend
                 JobPoints = 0,
                 Position = new TileCoord(0, 0),
                 EquippedWeaponId = "wpn_espada_do_destino",
+                EquippedShieldOrOffhandId = "eq_escudo_do_destino",
                 EquippedPetId = "pet_partoralemao",
                 UnlockedSkillIds = new List<string> { "anu_corte_soberano", "anu_lamina_astral", "skill_basic_strike", "skill_first_aid" }
             };
@@ -5094,15 +5095,72 @@ namespace PlanetDiscover.Backend
         /// remove o mock legado "Aria (Bio-Maga)" em saves/campanhas reais e garante o verdadeiro Valerius Korr
         /// no grupo ativo (inclusive migrando saves antigos onde o slot 2 ainda aparecia como Aria).
         /// </summary>
-        public void SyncStoryPartySquadForChapter01()
+        public const string StarterShieldItemId = "eq_escudo_do_destino";
+
+        /// <summary>
+        /// Garante que o protagonista (masculino ou feminino) possua a Espada do Destino e o Escudo do Destino
+        /// como itens reais equipados — inclusive ao migrar saves antigos onde a mão esquerda estava vazia,
+        /// sem re-equipar caso o jogador já tenha desequipado para a bolsa, trocado por outro escudo ou equipado arma 2M.
+        /// </summary>
+        public void EnsureProtagonistStarterGear()
         {
-            // Garante a Espada do Destino equipada no protagonista (inclusive em saves antigos com Mão Direita vazia)
-            if (PlayerSquad != null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
-                && string.IsNullOrEmpty(PlayerSquad[0].EquippedWeaponId)
+            if (PlayerSquad == null || PlayerSquad.Count == 0 || PlayerSquad[0] == null) return;
+            var leader = PlayerSquad[0];
+
+            if (string.IsNullOrEmpty(leader.EquippedWeaponId)
                 && (Inventory == null || Inventory.GetCount("wpn_espada_do_destino") == 0))
             {
-                PlayerSquad[0].EquippedWeaponId = "wpn_espada_do_destino";
+                leader.EquippedWeaponId = "wpn_espada_do_destino";
             }
+
+            if (string.IsNullOrEmpty(leader.EquippedShieldOrOffhandId)
+                && !HasAnyShieldOwnedInSession())
+            {
+                var mainDef = !string.IsNullOrEmpty(leader.EquippedWeaponId) ? ItemCatalog.Get(leader.EquippedWeaponId) : null;
+                if (mainDef == null || !mainDef.IsTwoHanded)
+                {
+                    leader.EquippedShieldOrOffhandId = StarterShieldItemId;
+                    if (leader.CurrentHp > 0)
+                        leader.CurrentHp = Math.Min(leader.MaxHp, leader.CurrentHp);
+                }
+            }
+        }
+
+        private bool HasAnyShieldOwnedInSession()
+        {
+            if (PlayerSquad != null)
+            {
+                for (int i = 0; i < PlayerSquad.Count; i++)
+                {
+                    if (PlayerSquad[i] != null && !string.IsNullOrEmpty(PlayerSquad[i].EquippedShieldOrOffhandId))
+                        return true;
+                }
+            }
+            if (ReserveSquad != null)
+            {
+                for (int i = 0; i < ReserveSquad.Count; i++)
+                {
+                    if (ReserveSquad[i] != null && !string.IsNullOrEmpty(ReserveSquad[i].EquippedShieldOrOffhandId))
+                        return true;
+                }
+            }
+            if (Inventory != null && Inventory.Stacks != null)
+            {
+                for (int i = 0; i < Inventory.Stacks.Count; i++)
+                {
+                    var stack = Inventory.Stacks[i];
+                    if (stack == null || stack.Quantity <= 0 || string.IsNullOrEmpty(stack.ItemId)) continue;
+                    var def = ItemCatalog.Get(stack.ItemId);
+                    if (def != null && def.EquipSlot == EquipmentSlot.Shield)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        public void SyncStoryPartySquadForChapter01()
+        {
+            EnsureProtagonistStarterGear();
 
             bool valeriusRecruited =
                 (Chapter01Trilogy != null && (Chapter01Trilogy.ValeriusKorrRecruited || Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr)))

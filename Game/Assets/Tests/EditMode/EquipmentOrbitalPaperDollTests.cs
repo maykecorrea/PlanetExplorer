@@ -202,5 +202,47 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(holder);
             }
         }
+
+        [TestCase("hero_princess_anu")]
+        [TestCase("hero_prince_anu")]
+        public void StarterShieldOfDestiny_ExistsAsRealItem_EquippedAndSyncedIn3D_ForBothMaleAndFemale(string profileId)
+        {
+            var shieldDef = ItemCatalog.Get("eq_escudo_do_destino");
+            Assert.IsNotNull(shieldDef, "Escudo do Destino deve estar cadastrado no ItemCatalog.");
+            Assert.AreEqual(EquipmentSlot.Shield, shieldDef.EquipSlot);
+            Assert.AreEqual(1, shieldDef.RequiredLevel);
+            Assert.Greater(shieldDef.BonusDef, 0);
+            Assert.IsNotNull(Resources.Load<Texture2D>(shieldDef.ThumbnailResourcePath), "Miniatura do Escudo do Destino deve existir em Resources.");
+            Assert.IsNotNull(Resources.Load<GameObject>(shieldDef.ResourceModelPath), "Modelo 3D do Escudo do Destino deve existir em Resources.");
+
+            var session = new PlanetDiscover.Backend.GameSession(4242);
+            var hero = session.PlayerSquad[0];
+            Assert.AreEqual("eq_escudo_do_destino", hero.EquippedShieldOrOffhandId,
+                "Protagonista (masculino e feminino) deve iniciar com o item real Escudo do Destino equipado.");
+
+            // Equipado: o modelo 3D aparece para ambos os gêneros
+            PlanetDiscover.Presentation.CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                hero, profileId, session.WeaponEnchants, out _, out _, out string offPathEquipped, out _, out _);
+            Assert.AreEqual(shieldDef.ResourceModelPath, offPathEquipped);
+
+            // Desequipado: vai para o inventário e o escudo 3D SOME da mão (sem escudo fantasma!)
+            Assert.IsTrue(EquipmentManager.UnequipSlot(hero, EquipmentSlot.Shield, session.Inventory, out _));
+            Assert.IsNull(hero.EquippedShieldOrOffhandId);
+            Assert.AreEqual(1, session.Inventory.GetCount("eq_escudo_do_destino"),
+                "Ao desequipar, o Escudo do Destino deve aparecer na bolsa do inventário.");
+
+            PlanetDiscover.Presentation.CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                hero, profileId, session.WeaponEnchants, out _, out _, out string offPathUnequipped, out _, out _);
+            Assert.IsNull(offPathUnequipped, $"Sem escudo equipado no slot Shield, {profileId} não pode exibir escudo 3D fantasma.");
+
+            // Migração de save não re-equipa se o escudo já está na bolsa
+            session.EnsureProtagonistStarterGear();
+            Assert.IsNull(hero.EquippedShieldOrOffhandId);
+
+            // Migração de save antigo sem nenhum escudo no inventário nem equipado -> recebe o Escudo do Destino
+            session.Inventory.RemoveItem("eq_escudo_do_destino", 1);
+            session.EnsureProtagonistStarterGear();
+            Assert.AreEqual("eq_escudo_do_destino", hero.EquippedShieldOrOffhandId);
+        }
     }
 }

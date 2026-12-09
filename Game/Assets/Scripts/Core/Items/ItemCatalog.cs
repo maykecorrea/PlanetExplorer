@@ -1284,6 +1284,33 @@ namespace PlanetDiscover.Core.Items
             });
             Add(new ItemDefinition
             {
+                Id = "eq_escudo_do_destino",
+                Name = "Escudo do Destino",
+                Description = "Égide espiral de nácar real de ANU empunhada pelo protagonista desde a queda em Khar-Dûn. Protege o portador em combate próximo.",
+                Category = ItemCategory.Equipment,
+                EquipSlot = EquipmentSlot.Shield,
+                RarityTier = EquipmentRarityTier.Rare,
+                WeaponKind = WeaponKind.Shield,
+                WeaponCategory = WeaponCombatCategory.ShieldOffHand,
+                IsTwoHanded = false,
+                VisualAssetId = "eq_ultra_escudo_nacar",
+                ResourceModelPath = "Models/Weapons/eq_ultra_escudo_nacar",
+                ThumbnailResourcePath = "Textures/UI/Items/eq_ultra_escudo_nacar",
+                GridWidth = 2,
+                GridHeight = 2,
+                BasePrice = 1100,
+                MaxStack = 1,
+                Weight = 3.6f,
+                RequiredLevel = 1,
+                GemSlots = 2,
+                BonusDef = 12,
+                BonusMDef = 8,
+                BonusMaxHp = 35,
+                BonusSta = 2,
+                SpecialEffect = "Égide Real de ANU · Defesa Frontal"
+            });
+            Add(new ItemDefinition
+            {
                 Id = "relic_dimensional_ring",
                 Name = "Anel que Conecta as Dimensões [Relíquia Real de ANU]",
                 Description = "Relíquia soberana herdada do Grande Rei de ANU; armazena e sincroniza as 22 Classes Arcanas.",

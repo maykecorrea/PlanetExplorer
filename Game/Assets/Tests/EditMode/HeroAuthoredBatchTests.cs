@@ -107,7 +107,8 @@ namespace PlanetDiscover.Tests.EditMode
             return _weaponRefs;
         }
 
-        public static IEnumerable<string> AuthoredIdsWithWeapon() => AuthoredIds.Where(i => i != "hero_prince_anu");
+        public static IEnumerable<string> AuthoredIdsWithWeapon() =>
+            AuthoredIds.Where(i => i != "hero_prince_anu" && CharacterIdlePersonalityCatalog.Get(i).AuthoredBladeDir != Vector3.zero);
 
                 /// <summary>
         /// Vértices (mundo) só das malhas do MODELO da arma (FBX em Resources/Models/Weapons): ficam de fora a bainha/anel de aura

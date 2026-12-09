@@ -1081,6 +1081,7 @@ namespace PlanetDiscover.Presentation.UI
                 _selectedEquipCandidateId = "";
                 _hoveredEquipCandidateId = "";
                 _heroStage?.RefreshEquippedLoadout(_unit);
+                NotifyUnitEquipmentChanged();
                 TriggerPedestalEnergyPulse(slot);
                 RefreshActiveTabContent();
             }

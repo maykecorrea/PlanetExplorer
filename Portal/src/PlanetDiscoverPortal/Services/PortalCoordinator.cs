@@ -17,14 +17,17 @@ public sealed class PortalCoordinator
     private readonly Dictionary<string, DeltaManifest> _remoteManifests = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, GameStateSnapshot> _states = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CancellationTokenSource> _activeOps = new(StringComparer.OrdinalIgnoreCase);
+    private CancellationTokenSource? _portalUpdateCts;
     private DateTime _lastProgressPushUtc = DateTime.MinValue;
 
     public PortalCatalog Catalog { get; private set; } = new();
     public string LocalPortalVersion { get; }
     public string? RemotePortalUpdateUrl { get; private set; }
     public string? RemotePortalUpdateVersion { get; private set; }
+    public PortalUpdateSnapshot PortalUpdate { get; } = new();
 
     public event Action<string, object>? OnEventToUi;
+    public event Action? OnRequestAppShutdown;
 
     public PortalCoordinator()
     {
@@ -33,6 +36,7 @@ public sealed class PortalCoordinator
         _config = new PortalConfigStore();
         _patcher = new DeltaPatchEngine(_http);
         LocalPortalVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+        PortalUpdate.LocalVersion = LocalPortalVersion;
     }
 
     public async Task InitializeAsync()
@@ -65,6 +69,7 @@ public sealed class PortalCoordinator
             portalVersion = LocalPortalVersion,
             remotePortalUpdateVersion = RemotePortalUpdateVersion,
             remotePortalUpdateUrl = RemotePortalUpdateUrl,
+            portalUpdate = PortalUpdate,
             catalog = Catalog,
             states = _states
         };
@@ -73,6 +78,7 @@ public sealed class PortalCoordinator
     public async Task RefreshAllAsync()
     {
         Catalog = await LoadCatalogAsync();
+        await CheckPortalSelfUpdateAsync();
         foreach (var game in Catalog.Games)
         {
             if (!_states.ContainsKey(game.Id))
@@ -85,6 +91,12 @@ public sealed class PortalCoordinator
 
     public async Task InstallOrUpdateGameAsync(string gameId, bool forceRepair = false)
     {
+        // 1º: se o Portal tiver atualização pendente, obriga atualizar o Portal primeiro antes do jogo
+        if (PortalUpdate.Available)
+        {
+            PushPortalUpdate();
+            return;
+        }
         var game = Catalog.Games.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
         if (game == null || !string.Equals(game.Status, "available", StringComparison.OrdinalIgnoreCase)) return;
         if (_activeOps.ContainsKey(gameId)) return;
@@ -223,6 +235,11 @@ public sealed class PortalCoordinator
 
     public void LaunchGame(string gameId)
     {
+        if (PortalUpdate.Available)
+        {
+            PushPortalUpdate();
+            return;
+        }
         var game = Catalog.Games.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
         if (game == null || !_states.TryGetValue(gameId, out var st)) return;
 
@@ -442,6 +459,131 @@ public sealed class PortalCoordinator
         return JsonSerializer.Deserialize<DeltaManifest>(json);
     }
 
+    public void CancelPortalUpdate()
+    {
+        _portalUpdateCts?.Cancel();
+    }
+
+    public async Task DownloadAndInstallPortalUpdateAsync()
+    {
+        if (!PortalUpdate.Available || string.IsNullOrWhiteSpace(PortalUpdate.DownloadUrl)) return;
+        if (_portalUpdateCts != null) return;
+
+        var cts = new CancellationTokenSource();
+        _portalUpdateCts = cts;
+        PortalUpdate.ErrorMessage = "";
+        PortalUpdate.State = "downloading";
+        PortalUpdate.ProgressPercent = 0;
+        PortalUpdate.DownloadedBytes = 0;
+        PortalUpdate.SpeedBytesPerSec = 0;
+        PortalUpdate.EtaSeconds = -1;
+        PortalUpdate.StatusText = "Conectando para baixar atualização do Portal...";
+        PushPortalUpdate();
+
+        string tempDir = Path.Combine(Path.GetTempPath(), "PlanetDiscoverPortal");
+        Directory.CreateDirectory(tempDir);
+        string setupPath = Path.Combine(tempDir, "PlanetDiscoverPortalSetup.exe");
+        string partPath = setupPath + ".part";
+
+        try
+        {
+            using var resp = await _http.GetAsync(PortalUpdate.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            resp.EnsureSuccessStatusCode();
+
+            long total = resp.Content.Headers.ContentLength ?? PortalUpdate.TotalBytes;
+            if (total > 0) PortalUpdate.TotalBytes = total;
+
+            await using (var remoteStream = await resp.Content.ReadAsStreamAsync(cts.Token))
+            await using (var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+            {
+                byte[] buffer = new byte[65536];
+                long downloaded = 0;
+                var sw = Stopwatch.StartNew();
+                var lastPush = DateTime.UtcNow;
+
+                int read;
+                while ((read = await remoteStream.ReadAsync(buffer, 0, buffer.Length, cts.Token)) > 0)
+                {
+                    await fileStream.WriteAsync(buffer.AsMemory(0, read), cts.Token);
+                    downloaded += read;
+
+                    var now = DateTime.UtcNow;
+                    if ((now - lastPush).TotalMilliseconds >= 120 || (total > 0 && downloaded >= total))
+                    {
+                        lastPush = now;
+                        double elapsedSec = Math.Max(0.1, sw.Elapsed.TotalSeconds);
+                        double speed = downloaded / elapsedSec;
+                        PortalUpdate.DownloadedBytes = downloaded;
+                        PortalUpdate.SpeedBytesPerSec = speed;
+                        if (total > 0)
+                        {
+                            PortalUpdate.ProgressPercent = Math.Min(99.0, downloaded * 100.0 / total);
+                            PortalUpdate.EtaSeconds = speed > 1 ? Math.Max(0, (total - downloaded) / speed) : -1;
+                            PortalUpdate.StatusText = $"Baixando Portal ({FormatBytes(downloaded)} / {FormatBytes(total)})...";
+                        }
+                        else
+                        {
+                            PortalUpdate.StatusText = $"Baixando Portal ({FormatBytes(downloaded)})...";
+                        }
+                        PushPortalUpdate();
+                    }
+                }
+            }
+
+            if (File.Exists(setupPath)) File.Delete(setupPath);
+            File.Move(partPath, setupPath);
+
+            PortalUpdate.State = "installing";
+            PortalUpdate.ProgressPercent = 100;
+            PortalUpdate.SpeedBytesPerSec = 0;
+            PortalUpdate.EtaSeconds = 0;
+            PortalUpdate.StatusText = "Instalando atualização do Portal e reiniciando...";
+            PushPortalUpdate();
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = setupPath,
+                Arguments = "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /NORESTART /SP-",
+                UseShellExecute = true
+            });
+
+            await Task.Delay(500);
+            OnRequestAppShutdown?.Invoke();
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+            PortalUpdate.State = "available";
+            PortalUpdate.ProgressPercent = 0;
+            PortalUpdate.DownloadedBytes = 0;
+            PortalUpdate.SpeedBytesPerSec = 0;
+            PortalUpdate.EtaSeconds = -1;
+            PortalUpdate.StatusText = "Atualização do Portal cancelada. Clique novamente para atualizar.";
+            PushPortalUpdate();
+        }
+        catch (Exception ex)
+        {
+            try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+            PortalUpdate.State = "available";
+            PortalUpdate.ProgressPercent = 0;
+            PortalUpdate.SpeedBytesPerSec = 0;
+            PortalUpdate.EtaSeconds = -1;
+            PortalUpdate.ErrorMessage = $"Falha ao baixar atualização do Portal: {ex.Message}";
+            PortalUpdate.StatusText = "Erro na atualização do Portal — clique para tentar novamente.";
+            PushPortalUpdate();
+        }
+        finally
+        {
+            _portalUpdateCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private void PushPortalUpdate()
+    {
+        OnEventToUi?.Invoke("portalUpdate", PortalUpdate);
+    }
+
     private async Task CheckPortalSelfUpdateAsync()
     {
         try
@@ -453,10 +595,50 @@ public sealed class PortalCoordinator
 
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
             string name = doc.RootElement.TryGetProperty("name", out var nProp) ? (nProp.GetString() ?? "") : "";
+            string fallbackUrl = $"https://github.com/{Catalog.PortalRepo}/releases/download/{Catalog.PortalReleaseTag}/PlanetDiscoverPortalSetup.exe";
+            string downloadUrl = fallbackUrl;
+            long setupSize = 0;
+
+            if (doc.RootElement.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var asset in assetsProp.EnumerateArray())
+                {
+                    string assetName = asset.TryGetProperty("name", out var an) ? (an.GetString() ?? "") : "";
+                    if (assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (asset.TryGetProperty("browser_download_url", out var urlProp) && !string.IsNullOrWhiteSpace(urlProp.GetString()))
+                            downloadUrl = urlProp.GetString()!;
+                        if (asset.TryGetProperty("size", out var sizeProp) && sizeProp.TryGetInt64(out long sz))
+                            setupSize = sz;
+                        break;
+                    }
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(name) && !name.Contains(LocalPortalVersion, StringComparison.OrdinalIgnoreCase))
             {
                 RemotePortalUpdateVersion = name;
-                RemotePortalUpdateUrl = $"https://github.com/{Catalog.PortalRepo}/releases/download/{Catalog.PortalReleaseTag}/PlanetDiscoverPortalSetup.exe";
+                RemotePortalUpdateUrl = downloadUrl;
+                PortalUpdate.Available = true;
+                if (PortalUpdate.State != "downloading" && PortalUpdate.State != "installing")
+                    PortalUpdate.State = "available";
+                PortalUpdate.LocalVersion = LocalPortalVersion;
+                PortalUpdate.RemoteVersion = name;
+                PortalUpdate.DownloadUrl = downloadUrl;
+                PortalUpdate.TotalBytes = setupSize;
+                PortalUpdate.StatusText = $"Nova versão do Portal disponível ({name}) — atualize o Portal primeiro.";
+                PushFullSnapshot();
+            }
+            else
+            {
+                RemotePortalUpdateVersion = null;
+                RemotePortalUpdateUrl = null;
+                PortalUpdate.Available = false;
+                PortalUpdate.State = "idle";
+                PortalUpdate.DownloadUrl = "";
+                PortalUpdate.RemoteVersion = "";
+                PortalUpdate.TotalBytes = 0;
+                PortalUpdate.StatusText = "";
                 PushFullSnapshot();
             }
         }
