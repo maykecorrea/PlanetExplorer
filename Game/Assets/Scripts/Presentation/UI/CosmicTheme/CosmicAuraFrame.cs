@@ -133,16 +133,34 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildChamfer(_poly, r, cham);
 
-            float glowK = _surface == CosmicSurface.Badge ? 0.55f : (_surface == CosmicSurface.Energy ? 0.85f : 0.7f);
-            float glowAmt = glowK * (0.55f + 0.25f * pulse + 0.4f * _hover);
-            const int layers = 6;
+            // Profundidade arquitetural: sombra obsidiana suave atrás do frame antes do rim cósmico.
+            if (_glowPad > 0.5f && !_frameOnly)
+            {
+                float shW = Mathf.Min(_glowPad * 1.1f, 12f);
+                p2.strokeColor = new Color(0.004f, 0.008f, 0.022f, 0.36f);
+                p2.lineWidth = shW;
+                StrokePoly(p2, _poly);
+                p2.strokeColor = new Color(0.004f, 0.008f, 0.022f, 0.18f);
+                p2.lineWidth = shW * 1.65f;
+                StrokePoly(p2, _poly);
+            }
+
+            // Aura externa contida, profunda e limpa (sem névoa neon estourada).
+            float glowK = _surface == CosmicSurface.Badge ? 0.24f
+                        : (_surface == CosmicSurface.Energy ? 0.44f
+                        : (_surface == CosmicSurface.Slot ? 0.32f : 0.36f));
+            float glowAmt = glowK * (0.58f + 0.16f * pulse + 0.46f * _hover);
+            const int layers = 4;
             if (_glowPad > 0.5f)
             {
+                Color rimAuraCol = Color.Lerp(_accent, _accent2, 0.35f) * 0.86f;
                 for (int k = layers; k >= 1; k--)
                 {
-                    float w = _glowPad * 2f * k / layers;
-                    float a = glowAmt * 0.11f * (1f - (k - 1f) / layers);
-                    p2.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(_accent, _accent2, 0.25f), a);
+                    float frac = k / (float)layers;
+                    float fall = 1f - (k - 1f) / layers;
+                    float w = _glowPad * 1.15f * frac;
+                    float a = glowAmt * 0.052f * fall * fall;
+                    p2.strokeColor = CosmicTheme.WithAlpha(rimAuraCol, a);
                     p2.lineWidth = w;
                     StrokePoly(p2, _poly);
                 }
@@ -164,125 +182,120 @@ namespace PlanetDiscover.Presentation.UI
 
         private void DrawGlassFill(Painter2D p2, Rect r, float t, float pulse)
         {
-            Color top = _deepObsidianFill ? new Color(0.009f, 0.012f, 0.022f, 0.97f) : CosmicTheme.GlassTop;
-            Color bot = _deepObsidianFill ? new Color(0.004f, 0.006f, 0.013f, 0.99f) : CosmicTheme.GlassBottom;
+            // Vidro obsidiana profundo com gradiente rico e subtom sutil da cor de destaque (sem manchas/bolas borradas).
+            Color top = _deepObsidianFill ? new Color(0.014f, 0.020f, 0.044f, 0.97f) : CosmicTheme.GlassTop;
+            Color mid = _deepObsidianFill ? new Color(0.008f, 0.012f, 0.028f, 0.985f) : Color.Lerp(CosmicTheme.GlassTop, CosmicTheme.GlassBottom, 0.55f);
+            Color bot = _deepObsidianFill ? new Color(0.004f, 0.006f, 0.016f, 0.995f) : CosmicTheme.GlassBottom;
+
             if (_surface == CosmicSurface.Badge)
             {
-                if (_deepObsidianFill)
-                {
-                    top = Color.Lerp(top, _accent * 0.14f, 0.28f); top.a = 0.95f;
-                    bot = Color.Lerp(bot, _accent * 0.08f, 0.28f); bot.a = 0.97f;
-                }
-                else
-                {
-                    top = Color.Lerp(top, _accent * 0.32f, 0.45f); top.a = 0.88f;
-                    bot = Color.Lerp(bot, _accent * 0.22f, 0.45f); bot.a = 0.90f;
-                }
+                float tintK = _deepObsidianFill ? 0.16f : 0.24f;
+                float hoverBoost = 1f + 0.45f * _hover;
+                top = Color.Lerp(top, _accent * (0.18f * hoverBoost), tintK); top.a = 0.95f;
+                mid = Color.Lerp(mid, _accent * (0.10f * hoverBoost), tintK); mid.a = 0.97f;
+                bot = Color.Lerp(bot, _accent2 * 0.08f, tintK * 0.7f); bot.a = 0.98f;
             }
-            // Gradiente vertical em fatias.
-            const int slices = 10;
+            else
+            {
+                float topTint = _deepObsidianFill ? 0.07f : 0.11f;
+                float botTint = _deepObsidianFill ? 0.05f : 0.09f;
+                top = Color.Lerp(top, _accent * 0.24f, topTint + 0.06f * _hover); top.a = _deepObsidianFill ? 0.97f : 0.94f;
+                bot = Color.Lerp(bot, _accent2 * 0.20f, botTint); bot.a = _deepObsidianFill ? 0.995f : 0.97f;
+            }
+
+            // Gradiente vertical profundo em 12 fatias suaves (3 pontos: topo -> núcleo -> abismo).
+            const int slices = 12;
             for (int s = 0; s < slices; s++)
             {
                 float y0 = r.yMin + r.height * s / slices;
                 float y1 = r.yMin + r.height * (s + 1) / slices + 0.6f;
                 ClipY(_poly, y0, y1, _clipA);
                 if (_clipA.Count < 3) continue;
-                p2.fillColor = Color.Lerp(top, bot, (s + 0.5f) / slices);
+                float k = (s + 0.5f) / slices;
+                p2.fillColor = k < 0.45f
+                    ? Color.Lerp(top, mid, k / 0.45f)
+                    : Color.Lerp(mid, bot, (k - 0.45f) / 0.55f);
                 FillPoly(p2, _clipA);
             }
 
-            float minSide = Mathf.Min(r.width, r.height);
-            // Nebulosa: manchas suaves concêntricas que derivam devagar (dentro do chanfro).
-            if (_surface != CosmicSurface.Badge && _surface != CosmicSurface.Slot)   // slot de item: sem manchas circulares atrás da arte
+            // Flow interno atmosférico: faixas diagonais suaves e profundas deslizando no vidro (sem círculos borrados).
+            if (_surface == CosmicSurface.Panel && r.width > 90f && r.height > 70f)
             {
-                for (int b = 0; b < 3; b++)
-                {
-                    float ph = _seed * 3.1f + b * 2.1f;
-                    float cx = r.xMin + r.width * (0.22f + 0.56f * (0.5f + 0.5f * Mathf.Sin(t * 0.05f + ph)));
-                    float cy = r.yMin + r.height * (0.25f + 0.5f * (0.5f + 0.5f * Mathf.Cos(t * 0.04f + ph * 1.3f)));
-                    float maxR = Mathf.Min(cx - r.xMin, r.xMax - cx, cy - r.yMin, r.yMax - cy) * 0.92f;
-                    float rad = Mathf.Min(minSide * (0.38f + 0.12f * b), maxR);
-                    if (rad < 6f) continue;
-                    Color nc = b % 2 == 0 ? _accent2 : _accent;
-                    // 12 camadas bem fracas = degradê suave (4 camadas fortes davam anéis/bandas visíveis).
-                    const int rings = 12;
-                    for (int ring = rings; ring >= 1; ring--)
-                    {
-                        float k = ring / (float)rings;
-                        p2.fillColor = CosmicTheme.WithAlpha(nc, 0.0085f);
-                        p2.BeginPath();
-                        p2.Arc(new Vector2(cx, cy), rad * Mathf.Sqrt(k), 0f, 360f);
-                        p2.Fill();
-                    }
-                }
+                float span = r.width + r.height * 0.9f + 160f;
+                float flow1 = r.xMin - 80f + Mathf.Repeat(t * 0.065f + _seed * 0.13f, 1f) * span;
+                float flow2 = r.xMin - 80f + Mathf.Repeat(t * 0.042f + _seed * 0.37f + 0.52f, 1f) * span;
+                float bandA = _deepObsidianFill ? 0.020f : 0.030f;
+                DrawBand(p2, r, flow1, Mathf.Clamp(r.width * 0.14f, 24f, 96f), CosmicTheme.WithAlpha(_accent, bandA));
+                DrawBand(p2, r, flow2, Mathf.Clamp(r.width * 0.11f, 20f, 76f), CosmicTheme.WithAlpha(_accent2, bandA * 0.85f));
             }
 
-            // Slot: (removido) o brilho radial da raridade desenhava um DISCO atrás da arte do item — a raridade já aparece na borda/moldura.
-
-            // Estrelas cintilando.
-            if (_surface != CosmicSurface.Badge)
+            // Micro-estrelas limpas e discretas (sem cruzes estouradas).
+            if (_surface == CosmicSurface.Panel)
             {
-                int n = Mathf.Clamp(Mathf.RoundToInt(r.width * r.height / 2600f), 4, 46);
+                int n = Mathf.Clamp(Mathf.RoundToInt(r.width * r.height / 5800f), 3, 22);
                 for (int i = 0; i < n; i++)
                 {
                     float hx = Hash(i * 1.7f + _seed), hy = Hash(i * 3.3f + _seed * 2f), hz = Hash(i * 5.9f + _seed * 3f);
-                    var sp = new Vector2(r.xMin + 8f + hx * (r.width - 16f), r.yMin + 8f + hy * (r.height - 16f));
-                    float tw = 0.45f + 0.55f * Mathf.Sin(t * (1.2f + hz * 2.6f) + hz * 40f);
-                    float rad = 0.55f + hz * 0.9f;
-                    p2.fillColor = new Color(0.86f, 0.93f, 1f, Mathf.Clamp01(0.25f + 0.6f * tw));
+                    var sp = new Vector2(r.xMin + 10f + hx * (r.width - 20f), r.yMin + 10f + hy * (r.height - 20f));
+                    float tw = 0.5f + 0.5f * Mathf.Sin(t * (0.85f + hz * 1.4f) + hz * 40f);
+                    float rad = 0.45f + hz * 0.45f;
+                    p2.fillColor = new Color(0.80f, 0.90f, 1f, Mathf.Clamp01(0.08f + 0.18f * tw));
                     p2.BeginPath();
                     p2.Arc(sp, rad, 0f, 360f);
                     p2.Fill();
-                    if (hz > 0.86f)
-                    {
-                        float fl = 3.5f + 2.5f * tw;
-                        p2.strokeColor = new Color(0.8f, 0.92f, 1f, 0.35f * tw);
-                        p2.lineWidth = 0.7f;
-                        p2.BeginPath(); p2.MoveTo(sp - new Vector2(fl, 0f)); p2.LineTo(sp + new Vector2(fl, 0f)); p2.Stroke();
-                        p2.BeginPath(); p2.MoveTo(sp - new Vector2(0f, fl)); p2.LineTo(sp + new Vector2(0f, fl)); p2.Stroke();
-                    }
                 }
             }
 
-            // Reflexo de vidro no topo + rim light interno (omitido no modo DeepObsidianFill para manter preto limpo sem faixa cinza).
+            // Reflexo sutil no topo (muito contido) + vinheta interna escura para profundidade real.
             if (!_deepObsidianFill)
-                DrawSheen(p2, r, 0.42f, 0.040f + 0.02f * _hover);
-            p2.strokeColor = CosmicTheme.WithAlpha(_accent, 0.12f + 0.08f * _hover);
-            p2.lineWidth = 6f;
+                DrawSheen(p2, r, 0.30f, 0.018f + 0.012f * _hover);
+
+            // Sombra interna junto à borda: afunda o vidro e destaca o filete de energia sem ofuscar.
+            p2.strokeColor = new Color(0.003f, 0.005f, 0.014f, 0.52f);
+            p2.lineWidth = 3.2f;
             StrokePoly(p2, _poly);
-            if (_surface == CosmicSurface.Panel)
+
+            // Filete de bisel interno limpo (vidro duplo arquitetural).
+            float inset = _surface == CosmicSurface.Panel ? 4.5f : 3.2f;
+            if (r.width > inset * 4f && r.height > inset * 4f)
             {
-                float inset = 5f;
                 var ri = new Rect(r.xMin + inset, r.yMin + inset, r.width - 2f * inset, r.height - 2f * inset);
-                BuildChamfer(_clipB, ri, Mathf.Max(0f, CosmicTheme.ClampChamfer(_chamfer, r.width, r.height) - inset * 0.6f));
-                p2.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(_accent, _accent2, 0.5f), 0.28f);
-                p2.lineWidth = 1f;
+                BuildChamfer(_clipB, ri, Mathf.Max(0f, CosmicTheme.ClampChamfer(_chamfer, r.width, r.height) - inset * 0.65f));
+                float bevelA = _surface == CosmicSurface.Panel ? (0.16f + 0.06f * _hover) : (0.09f + 0.08f * _hover);
+                p2.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(_accent, _accent2, 0.45f), bevelA);
+                p2.lineWidth = 0.85f;
                 StrokePoly(p2, _clipB);
             }
         }
 
         private void DrawEnergyFill(Painter2D p2, Rect r, float t)
         {
-            Color hi = Color.Lerp(_accent, Color.white, 0.30f) * (1f + 0.15f * _hover);
-            Color lo = _accent * 0.60f;
-            hi.a = lo.a = 0.98f;
-            const int slices = 10;
+            // Gradiente metálico/joia profundo e intenso (menos esbranquiçado, mais saturado e elegante).
+            Color hi = Color.Lerp(_accent, Color.white, 0.10f) * (0.90f + 0.10f * _hover);
+            Color mid = _accent * (0.76f + 0.08f * _hover);
+            Color lo = _accent * 0.42f;
+            hi.a = mid.a = lo.a = 0.98f;
+            const int slices = 12;
             for (int s = 0; s < slices; s++)
             {
                 float y0 = r.yMin + r.height * s / slices;
                 float y1 = r.yMin + r.height * (s + 1) / slices + 0.6f;
                 ClipY(_poly, y0, y1, _clipA);
                 if (_clipA.Count < 3) continue;
-                p2.fillColor = Color.Lerp(hi, lo, (s + 0.5f) / slices);
+                float k = (s + 0.5f) / slices;
+                p2.fillColor = k < 0.45f
+                    ? Color.Lerp(hi, mid, k / 0.45f)
+                    : Color.Lerp(mid, lo, (k - 0.45f) / 0.55f);
                 FillPoly(p2, _clipA);
             }
-            // Faixa de energia diagonal correndo (2 camadas: halo + núcleo).
-            float span = r.width + 120f;
-            float bx = r.xMin - 60f + Mathf.Repeat(t * 0.33f + _seed * 0.1f, 1f) * span;
-            DrawBand(p2, r, bx, 26f, new Color(1f, 1f, 1f, 0.14f));
-            DrawBand(p2, r, bx, 9f, new Color(1f, 1f, 1f, 0.30f));
-            // Brilho de vidro no topo.
-            DrawSheen(p2, r, 0.50f, 0.12f);
+            // Fluxo líquido diagonal suave e contínuo (menos branco estourado, mais brilho acetinado).
+            float span = r.width + 140f;
+            float bx = r.xMin - 70f + Mathf.Repeat(t * 0.24f + _seed * 0.1f, 1f) * span;
+            Color sheenCol = Color.Lerp(_accent, Color.white, 0.72f);
+            DrawBand(p2, r, bx, 30f, CosmicTheme.WithAlpha(sheenCol, 0.07f));
+            DrawBand(p2, r, bx, 10f, CosmicTheme.WithAlpha(sheenCol, 0.15f));
+            // Bisel luminoso fino na borda superior.
+            DrawSheen(p2, r, 0.30f, 0.048f);
         }
 
         /// <summary>Reflexo de vidro que some aos poucos (fatias com alfa decrescente): sem linha dura no meio.</summary>
@@ -297,7 +310,7 @@ namespace PlanetDiscover.Presentation.UI
                 ClipY(_poly, y0, y1, _clipA);
                 if (_clipA.Count < 3) continue;
                 float k = 1f - (s + 0.5f) / slices;
-                p2.fillColor = new Color(1f, 1f, 1f, alphaTop * k * k * 1.6f);
+                p2.fillColor = new Color(0.92f, 0.96f, 1f, alphaTop * k * k * 1.4f);
                 FillPoly(p2, _clipA);
             }
         }
@@ -317,30 +330,38 @@ namespace PlanetDiscover.Presentation.UI
         private void DrawBorder(Painter2D p2, Rect r, float cham, float t, float head)
         {
             BuildChamfer(_poly, r, cham);
-            SamplePerimeter(_poly, 84, _perim);
+            SamplePerimeter(_poly, 96, _perim);
             int n = _perim.Count;
             if (n < 2) return;
-            float bw = _surface == CosmicSurface.Panel ? 1.6f : 1.25f;
-            float pulse = 0.85f + 0.15f * Mathf.Sin(t * 1.7f + _seed);
+            float bw = _surface == CosmicSurface.Panel ? 1.35f : 1.10f;
+            float baseAlpha = (_surface == CosmicSurface.Panel ? 0.72f : 0.62f) + 0.24f * _hover;
+            float breathe = 0.92f + 0.08f * Mathf.Sin(t * 1.35f + _seed);
             for (int i = 0; i < n; i++)
             {
                 float u = (float)i / n;
                 Vector2 a = _perim[i], b = _perim[(i + 1) % n];
-                Color rim = Color.Lerp(_accent, _accent2, 0.5f + 0.5f * Mathf.Sin(u * 12.566f + t * 0.6f));
-                if (_surface == CosmicSurface.Energy || _surface == CosmicSurface.Slot) rim = Color.Lerp(_accent, rim, 0.35f);
-                if (_surface == CosmicSurface.Energy) rim = Color.Lerp(rim, Color.white, 0.45f);
-                float run = Mathf.Max(Comet(u, head), Comet(u, Mathf.Repeat(head + 0.5f, 1f)));
-                Color hot = Color.Lerp(rim, Color.white, 0.7f);
-                if (run > 0.02f)
+                float wave = 0.5f + 0.5f * Mathf.Sin(u * 12.566f - t * 0.75f + _seed);
+                Color rim = Color.Lerp(_accent, _accent2, wave);
+                if (_surface == CosmicSurface.Energy || _surface == CosmicSurface.Slot) rim = Color.Lerp(_accent, rim, 0.30f);
+                if (_surface == CosmicSurface.Energy) rim = Color.Lerp(rim, Color.white, 0.16f);
+
+                // Fluxo contínuo de cauda longa (2 ondas harmônicas opostas) em vez de pontos brancos estourados.
+                float flow = Mathf.Max(Comet(u, head), Comet(u, Mathf.Repeat(head + 0.5f, 1f)) * 0.58f);
+                Color baseRim = rim * (0.78f + 0.18f * _hover);
+                Color flowCore = Color.Lerp(rim, Color.white, 0.26f);
+
+                if (flow > 0.03f)
                 {
-                    p2.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(rim, hot, 0.5f), 0.30f * run);
-                    p2.lineWidth = bw + 6f * run;
+                    p2.strokeColor = CosmicTheme.WithAlpha(rim, (0.14f + 0.06f * _hover) * flow);
+                    p2.lineWidth = bw + 2.4f * flow;
                     p2.lineCap = LineCap.Round;
                     p2.BeginPath(); p2.MoveTo(a); p2.LineTo(b); p2.Stroke();
                 }
+
                 p2.lineCap = LineCap.Round;
-                p2.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(rim, hot, run), pulse);
-                p2.lineWidth = bw + run * 0.8f;
+                float segA = Mathf.Clamp01(baseAlpha * breathe + flow * 0.30f);
+                p2.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(baseRim, flowCore, flow * 0.85f), segA);
+                p2.lineWidth = bw + flow * 0.45f;
                 p2.BeginPath(); p2.MoveTo(a); p2.LineTo(b); p2.Stroke();
             }
             p2.lineCap = LineCap.Butt;
@@ -348,61 +369,65 @@ namespace PlanetDiscover.Presentation.UI
 
         private void DrawGems(Painter2D p2, Rect r, float cham, float t)
         {
-            float gr = _surface == CosmicSurface.Panel ? 4.4f : 3.4f;
+            float gr = _surface == CosmicSurface.Panel ? 3.4f : 2.6f;
             float h = cham * 0.5f;
             var pts = new[]
             {
                 new Vector2(r.xMin + h, r.yMin + h), new Vector2(r.xMax - h, r.yMin + h),
                 new Vector2(r.xMax - h, r.yMax - h), new Vector2(r.xMin + h, r.yMax - h)
             };
+            Color deepGold = Color.Lerp(CosmicTheme.GoldDeep, CosmicTheme.Gold, 0.65f);
             for (int k = 0; k < 4; k++)
             {
-                float gp = 0.6f + 0.4f * Mathf.Sin(t * 2.2f + k * 1.57f);
-                Diamond(p2, pts[k], gr * 2.4f, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.16f * gp));
-                Diamond(p2, pts[k], gr * 1.6f, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.22f * gp));
-                Diamond(p2, pts[k], gr, Color.Lerp(CosmicTheme.Gold, Color.white, 0.35f * gp));
+                float gp = 0.65f + 0.35f * Mathf.Sin(t * 1.6f + k * 1.57f);
+                Diamond(p2, pts[k], gr * 1.85f, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.08f * gp));
+                Diamond(p2, pts[k], gr, Color.Lerp(deepGold, Color.white, 0.16f * gp));
             }
             if (_surface == CosmicSurface.Panel && r.width > 120f)
             {
                 var top = new Vector2(r.center.x, r.yMin);
-                Diamond(p2, top, 12f, CosmicTheme.WithAlpha(_accent, 0.18f));
-                Diamond(p2, top, 5f, Color.Lerp(_accent, Color.white, 0.5f));
+                Diamond(p2, top, 7.5f, CosmicTheme.WithAlpha(_accent, 0.09f));
+                Diamond(p2, top, 3.4f, Color.Lerp(_accent, Color.white, 0.22f));
                 var bot = new Vector2(r.center.x, r.yMax);
-                Diamond(p2, bot, 9f, CosmicTheme.WithAlpha(_accent2, 0.18f));
-                Diamond(p2, bot, 3.6f, Color.Lerp(_accent2, Color.white, 0.4f));
+                Diamond(p2, bot, 6.2f, CosmicTheme.WithAlpha(_accent2, 0.09f));
+                Diamond(p2, bot, 2.8f, Color.Lerp(_accent2, Color.white, 0.18f));
             }
         }
 
         private void DrawDivider(Painter2D p2, Rect r, float t)
         {
             float cy = r.center.y;
-            const int segs = 40;
-            float head = Mathf.Repeat(t * 0.25f + _seed, 1f);
+            const int segs = 48;
+            float head = Mathf.Repeat(t * 0.18f + _seed, 1f);
             for (int i = 0; i < segs; i++)
             {
                 float u0 = (float)i / segs, u1 = (float)(i + 1) / segs;
                 float um = (u0 + u1) * 0.5f;
-                float fade = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(um * 2f - 1f)), 1.4f);
-                float run = Comet(um, head);
-                Color c = Color.Lerp(Color.Lerp(_accent, _accent2, um), Color.white, run * 0.7f);
-                p2.strokeColor = CosmicTheme.WithAlpha(c, fade * (0.85f + run));
-                p2.lineWidth = 1.2f + run;
+                float fade = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(um * 2f - 1f)), 1.5f);
+                float flow = Comet(um, head);
+                Color grad = Color.Lerp(_accent, _accent2, um) * 0.85f;
+                Color c = Color.Lerp(grad, Color.Lerp(grad, Color.white, 0.30f), flow);
+                p2.strokeColor = CosmicTheme.WithAlpha(c, fade * (0.55f + 0.40f * flow));
+                p2.lineWidth = 1.05f + flow * 0.55f;
                 p2.BeginPath();
                 p2.MoveTo(new Vector2(Mathf.Lerp(r.xMin, r.xMax, u0), cy));
                 p2.LineTo(new Vector2(Mathf.Lerp(r.xMin, r.xMax, u1), cy));
                 p2.Stroke();
             }
-            Diamond(p2, r.center, 9f, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.22f));
-            Diamond(p2, r.center, 4f, CosmicTheme.Gold);
+            Diamond(p2, r.center, 6.5f, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.11f));
+            Diamond(p2, r.center, 3.2f, Color.Lerp(CosmicTheme.GoldDeep, CosmicTheme.Gold, 0.72f));
         }
 
         // ───────────────────────────── geometria ─────────────────────────────
 
         private static float Comet(float u, float head)
         {
+            // Cauda longa e fluida com entrada macia (sem pico agudo branco).
             float d = Mathf.Repeat(head - u, 1f);
-            float tail = Mathf.Clamp01(1f - d / 0.16f);
-            return tail * tail * tail;
+            if (d > 0.34f) return 0f;
+            float norm = 1f - d / 0.34f;
+            float lead = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(d / 0.045f));
+            return norm * norm * (0.35f + 0.65f * lead);
         }
 
         private static float Hash(float x)

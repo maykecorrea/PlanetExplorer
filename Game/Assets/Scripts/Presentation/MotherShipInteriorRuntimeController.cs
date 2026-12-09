@@ -172,6 +172,9 @@ namespace PlanetDiscover.Presentation
         private MotherShipElevatorModalView _elevatorModal;
 
         public Transform HeroTransform => _heroActor;
+        public GameObject Deck1RoomRoot => _deck1RoomRoot;
+        public GameObject Deck2RoomRoot => _deck2RoomRoot;
+        public GameObject Deck3RoomRoot => _deck3RoomRoot;
         public Animator HeroAnimator => _heroActor != null ? _heroActor.GetComponentInChildren<Animator>(true) : null;
         public HeroAnimationController HeroAnimatorController => _heroRig?.AnimatorController;
         public float CurrentHeroGroundY => _currentFloorY;

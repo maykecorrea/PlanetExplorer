@@ -3,8 +3,8 @@
   #define MyAppVersion "1.0.0"
 #endif
 
-#define MyAppName "Portal Planet Discover"
-#define MyAppPublisher "Planet Discover Studio"
+#define MyAppName "Portal Planets Discover"
+#define MyAppPublisher "Planets Discover Studio"
 #define MyAppURL "https://github.com/maykecorrea/PlanetExplorer"
 #define MyAppExeName "PlanetDiscoverPortal.exe"
 
@@ -21,6 +21,8 @@ DefaultDirName={localappdata}\PlanetDiscoverPortal
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+CloseApplications=force
+RestartApplications=no
 OutputDir=..\out
 OutputBaseFilename=PlanetDiscoverPortalSetup
 SetupIconFile=planet_discover.ico
@@ -51,8 +53,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Abrir o {#MyAppName} agora"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent

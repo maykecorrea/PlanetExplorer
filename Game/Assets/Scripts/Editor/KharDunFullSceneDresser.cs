@@ -914,10 +914,14 @@ namespace PlanetDiscover.EditorTools
                         break;
 
                     case KharDunCenarioCSocketCategory.MiniBoss:
-                        // GENERAL (Patente General): Colosso de Pedra da Crosta (antigo titã promovido a General difícil!)
-                        lib.SpawnProp("monster_colosso_pedra_general", rootActors.transform, pos, s.YawDegrees, 3.35f, false, true);
-                        CreateCrystalPointLight(rootActors.transform, "Light_MiniBossGate", pos + Vector3.up * 4.0f, new Color(0.95f, 0.34f, 0.48f), 24f, 10.5f);
+                    {
+                        string generalAsset = string.IsNullOrEmpty(s.SuggestedAssetId) ? "monster_colosso_pedra_general" : s.SuggestedAssetId;
+                        bool isScarab = generalAsset.IndexOf("escaravelho", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                        float generalHeight = isScarab ? 1.65f : 3.35f;
+                        lib.SpawnProp(generalAsset, rootActors.transform, pos, s.YawDegrees, generalHeight, false, true);
+                        CreateCrystalPointLight(rootActors.transform, $"Light_{s.Name}", pos + Vector3.up * 4.0f, new Color(0.95f, 0.34f, 0.48f), 24f, 10.5f);
                         break;
+                    }
 
                     case KharDunCenarioCSocketCategory.FinalBoss:
                     {

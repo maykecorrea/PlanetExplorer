@@ -68,7 +68,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CorteSoberano_Slot1_CostsExactlyOneMana_AndKeepsZeroCooldown()
+        public void CorteSoberano_Slot1_CostsMinimumFiveMana_AndHasOneSecondCooldown()
         {
             var session = new GameSession(39101);
             var hero = session.PlayerSquad[0];
@@ -78,39 +78,41 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("anu_corte_soberano", slots[0].SkillId);
             Assert.AreEqual("Corte Soberano", slots[0].DisplayName);
             Assert.AreEqual(VitalCrystalHintRules.CorteSoberanoMpCost, slots[0].MpCost);
-            Assert.AreEqual(1, slots[0].MpCost);
-            Assert.AreEqual(0f, slots[0].CooldownTotalSeconds, 0.001f);
-            Assert.IsTrue(slots[0].IsBasicFreeSkill, "Continua o golpe básico (CD 0s), só passa a gastar 1 MP.");
+            Assert.AreEqual(ClassSkillBarAndCooldownSystem.MinBasicMpCost, slots[0].MpCost);
+            Assert.AreEqual(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, slots[0].CooldownTotalSeconds, 0.001f);
+            Assert.IsTrue(slots[0].IsBasicFreeSkill, "Continua o golpe básico inicial, com mínimo de 5 MP e recarga de 1s.");
 
             var def = JobCatalog.Skills.Find(s => s.Id == "anu_corte_soberano");
             Assert.IsNotNull(def);
-            Assert.AreEqual(1, def.MpCost);
+            Assert.AreEqual(5, def.MpCost);
+            Assert.AreEqual(1f, def.CooldownSeconds, 0.001f);
 
             var arc = AetherChroniclesCatalog.ProtagonistClass;
             Assert.IsNotNull(arc);
-            Assert.AreEqual(1, arc.ActiveSkills[0].MpCost);
+            Assert.AreEqual(5, arc.ActiveSkills[0].MpCost);
+            Assert.AreEqual(1f, arc.ActiveSkills[0].CooldownSeconds, 0.001f);
             Assert.AreEqual("anu_corte_soberano", arc.ActiveSkills[0].Id);
         }
 
         [Test]
-        public void CorteSoberano_CannotCastWithoutMana_AndSpendsExactlyOne()
+        public void CorteSoberano_CannotCastWithoutMana_AndSpendsFiveMana()
         {
             var session = new GameSession(39102);
             var hero = session.PlayerSquad[0];
             var slot = session.GetActiveHeroSkillBarSlots(hero)[0];
-            Assert.AreEqual(1, slot.MpCost);
+            Assert.AreEqual(5, slot.MpCost);
 
-            hero.CurrentMp = 0;
-            Assert.IsTrue(hero.CurrentMp < slot.MpCost, "Com 0 MP não lança — feedback padrão 'MP insuficiente'.");
+            hero.CurrentMp = 4;
+            Assert.IsTrue(hero.CurrentMp < slot.MpCost, "Com menos de 5 MP não lança — feedback padrão 'MP insuficiente'.");
 
-            hero.CurrentMp = 1;
+            hero.CurrentMp = 5;
             Assert.IsFalse(hero.CurrentMp < slot.MpCost);
             hero.CurrentMp -= slot.MpCost;
             Assert.AreEqual(0, hero.CurrentMp);
 
-            hero.CurrentMp = 8;
+            hero.CurrentMp = 12;
             hero.CurrentMp -= slot.MpCost;
-            Assert.AreEqual(7, hero.CurrentMp, "Cada uso consome exatamente 1 MP no mapa (mundo).");
+            Assert.AreEqual(7, hero.CurrentMp, "Cada uso consome exatamente 5 MP no mapa (mundo).");
         }
 
         [Test]

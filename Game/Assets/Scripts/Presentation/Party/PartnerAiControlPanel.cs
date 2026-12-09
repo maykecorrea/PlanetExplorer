@@ -388,10 +388,13 @@ namespace PlanetDiscover.Presentation.Party
             PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("party_ai", true);
         }
 
+        public int ClosedOnFrame { get; private set; } = -1;
+
         public void Close()
         {
             if (!IsOpen) return;
             IsOpen = false;
+            ClosedOnFrame = Time.frameCount;
             Canvas.gameObject.SetActive(false);
             PartyUiInputGate.Set("ai-panel", false);
             PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("party_ai", false);
@@ -681,9 +684,29 @@ namespace PlanetDiscover.Presentation.Party
                 else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Mutate(s => s.Mode = PartnerAiMode.Passive);
                 else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) Mutate(s => s.Mode = PartnerAiMode.Follow);
             }
-            if (PartnerAiTutorialOverlay.AnyOpen) return; // Esc/Enter pertencem ao tutorial por cima
-            if (PartyCompanionDirector.WasAiPanelKeyPressed() || DesktopInputRouter.WasCloseModalPressed())
+            if (PartyCompanionDirector.WasAiPanelKeyPressed())
+            {
                 Close();
+                return;
+            }
+            if (DesktopInputRouter.WasCloseModalPressed())
+            {
+                Close();
+                PartyCompanionDirector.Active?.TutorialOverlay?.SuppressCancelThisFrame();
+                return;
+            }
+            // Permite apertar [I] / [C] / [E] / [K] diretamente mesmo com o painel da IA aberto (ex.: passos 4–6 do tutorial).
+            for (int i = 0; i < GameplayShortcutRouter.CharacterTabActions.Length; i++)
+            {
+                var action = GameplayShortcutRouter.CharacterTabActions[i];
+                if (!GameInputBindings.WasPressed(action)) continue;
+                Close();
+                var host = PartyCompanionDirector.Active != null && PartyCompanionDirector.Active.Scene != null
+                    ? PartyCompanionDirector.Active.Scene.BuildShortcutHost()
+                    : GameplayShortcutRouter.LastPolledHost;
+                GameplayShortcutRouter.TryInvokeSafe(host, action);
+                return;
+            }
         }
 
         /// <summary>Atalho de teste/tutorial: escolhe o modo como se o jogador clicasse.</summary>

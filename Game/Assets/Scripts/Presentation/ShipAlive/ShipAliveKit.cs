@@ -15,6 +15,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
         public const string EnergyShaderPath = "Shaders/ShipAlive/ShipAliveEnergy";
         public const string HologramShaderPath = "Shaders/ShipAlive/ShipAliveHologram";
         public const string DataScreenShaderPath = "Shaders/ShipAlive/ShipAliveDataScreen";
+        public const string SpaceWindowShaderPath = "Shaders/ShipAlive/ShipAliveSpaceWindow";
         public static readonly int ShipTimeId = Shader.PropertyToID("_PDShipTime");
 
         /// <summary>Decisão pura (testável) do nível: modo leve ou o nível de qualidade mais baixo (Mobile) => Low.</summary>
@@ -89,6 +90,21 @@ namespace PlanetDiscover.Presentation.ShipAlive
             return go;
         }
 
+        /// <summary>Garante stream COLOR branco (1,1,1,1) para evitar que malhas procedurais fiquem pretas/invisíveis em D3D11.</summary>
+        public static Mesh FillWhiteVertexColors(Mesh mesh)
+        {
+            if (mesh == null) return null;
+            int n = mesh.vertexCount;
+            if (n > 0)
+            {
+                var cols = new Color32[n];
+                var white = new Color32(255, 255, 255, 255);
+                for (int i = 0; i < n; i++) cols[i] = white;
+                mesh.colors32 = cols;
+            }
+            return mesh;
+        }
+
         /// <summary>Casca cilíndrica aberta (uv.x = ângulo 0..1, uv.y = altura 0..1), normais para fora.</summary>
         public static Mesh Cylinder(float radiusBottom, float radiusTop, float height, int segments, string name)
         {
@@ -110,6 +126,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 }
             }
             mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
+            FillWhiteVertexColors(mesh);
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -123,6 +140,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             mesh.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
             mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
             mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            FillWhiteVertexColors(mesh);
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -136,6 +154,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             mesh.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
             mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
             mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            FillWhiteVertexColors(mesh);
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -164,6 +183,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             var v = new Vector3[faces.Length]; var tri = new int[faces.Length];
             for (int i = 0; i < faces.Length; i++) { v[i] = p[faces[i]]; tri[i] = i; }
             mesh.vertices = v; mesh.triangles = tri;
+            FillWhiteVertexColors(mesh);
             mesh.RecalculateNormals(); mesh.RecalculateBounds();
             return mesh;
         }
@@ -173,7 +193,10 @@ namespace PlanetDiscover.Presentation.ShipAlive
         {
             if (_sphere != null) return _sphere;
             var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _sphere = tmp.GetComponent<MeshFilter>().sharedMesh;
+            var src = tmp.GetComponent<MeshFilter>().sharedMesh;
+            _sphere = src != null ? Object.Instantiate(src) : new Mesh();
+            _sphere.name = "ShipAliveSphere";
+            FillWhiteVertexColors(_sphere);
             if (Application.isPlaying) Object.Destroy(tmp); else Object.DestroyImmediate(tmp);
             return _sphere;
         }
@@ -184,6 +207,8 @@ namespace PlanetDiscover.Presentation.ShipAlive
             go.transform.SetParent(parent, false);
             var lr = go.AddComponent<LineRenderer>();
             lr.sharedMaterial = mat;
+            lr.startColor = Color.white;
+            lr.endColor = Color.white;
             lr.useWorldSpace = true;
             lr.loop = loop;
             lr.positionCount = count;

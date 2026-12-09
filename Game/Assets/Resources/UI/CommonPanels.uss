@@ -106,9 +106,9 @@
 }
 
 .pd-panel {
-    background-color: rgba(10, 15, 26, 0.94);
-    border-width: 2px;
-    border-color: rgba(212, 175, 55, 0.85);
+    background-color: rgba(6, 10, 22, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(202, 164, 72, 0.52);
     border-radius: 8px;
     padding: 16px;
     display: flex;
@@ -123,13 +123,13 @@
     padding-bottom: 10px;
     margin-bottom: 12px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(212, 175, 55, 0.35);
+    border-bottom-color: rgba(202, 164, 72, 0.24);
 }
 
 .pd-title {
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 24px;
-    color: #F8E7A2;
+    color: #F2DC96;
     -unity-font-style: bold;
     letter-spacing: 1px;
 }
@@ -141,45 +141,52 @@
 }
 
 .pd-status-pill {
-    background-color: rgba(24, 38, 64, 0.86);
+    background-color: rgba(12, 22, 44, 0.90);
     border-width: 1px;
-    border-color: rgba(76, 175, 255, 0.55);
+    border-color: rgba(68, 178, 228, 0.36);
     border-radius: 4px;
     padding: 5px 11px;
     font-size: 13.5px;
     -unity-font-style: bold;
-    color: #EEF5FF;
+    color: #E6F1FC;
 }
 
 .pd-btn-primary {
-    background-color: rgba(212, 175, 55, 0.88);
+    background-color: rgba(204, 162, 62, 0.92);
     color: #080D1A;
     font-size: 13.5px;
     -unity-font-style: bold;
     border-radius: 4px;
     padding: 6px 14px;
     border-width: 1px;
-    border-color: #FFF2B2;
+    border-color: rgba(246, 222, 150, 0.72);
+    transition-property: background-color, border-color;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
 }
 
 .pd-btn-primary:hover {
-    background-color: #FFE680;
+    background-color: #DFB752;
+    border-color: rgba(255, 240, 192, 0.88);
 }
 
 .pd-btn-secondary {
-    background-color: rgba(28, 42, 68, 0.88);
-    color: #E4EEFC;
+    background-color: rgba(14, 24, 46, 0.92);
+    color: #D8E6F8;
     font-size: 13.5px;
     -unity-font-style: bold;
     border-radius: 4px;
     padding: 6px 14px;
     border-width: 1px;
-    border-color: rgba(158, 192, 230, 0.45);
+    border-color: rgba(118, 154, 198, 0.34);
+    transition-property: background-color, border-color;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
 }
 
 .pd-btn-secondary:hover {
-    background-color: rgba(46, 68, 108, 0.95);
-    border-color: #4CAFFF;
+    background-color: rgba(24, 40, 74, 0.96);
+    border-color: rgba(74, 198, 240, 0.68);
 }
 
 /* Modal Dividido Norrath AAA */
@@ -197,7 +204,7 @@
     flex-direction: column;
     padding-right: 14px;
     border-right-width: 1px;
-    border-right-color: rgba(212, 175, 55, 0.25);
+    border-right-color: rgba(202, 164, 72, 0.22);
 }
 
 .pd-split-right {
@@ -218,9 +225,9 @@
     align-items: center;
     margin-bottom: 12px;
     padding: 6px;
-    background-color: rgba(6, 10, 18, 0.85);
+    background-color: rgba(4, 7, 16, 0.92);
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.4);
+    border-color: rgba(202, 164, 72, 0.28);
     border-radius: 6px;
 }
 
@@ -228,32 +235,35 @@
     background-color: transparent;
     border-width: 1px;
     border-color: transparent;
-    color: #A0B6D4;
+    color: #9CB4D4;
     padding: 6px 16px;
     margin: 0 4px;
     font-size: 13px;
     -unity-font-style: bold;
     border-radius: 4px;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.18s, 0.18s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out;
 }
 
 .pd-tab-btn:hover {
-    color: #FFE680;
-    background-color: rgba(212, 175, 55, 0.15);
+    color: #F2DC96;
+    background-color: rgba(202, 164, 72, 0.12);
 }
 
 .pd-tab-btn-active {
-    color: #FFF2B2;
-    background-color: rgba(212, 175, 55, 0.35);
-    border-color: #D4AF37;
+    color: #F6E2A2;
+    background-color: rgba(202, 164, 72, 0.24);
+    border-color: rgba(212, 175, 55, 0.72);
 }
 
-/* Grade Tetris 10x8 — Fundo Preto Puro (#000000) com Bordas Neon Destacadas */
+/* Grade Tetris 10x8 — Fundo Preto Profundo (#02040A) com Bordas Limpas */
 .pd-tetris-grid {
     display: flex;
     flex-direction: column;
-    background-color: #000000;
+    background-color: #02040A;
     border-width: 1.5px;
-    border-color: rgba(41, 235, 255, 0.78);
+    border-color: rgba(54, 212, 242, 0.44);
     border-radius: 6px;
     padding: 4px;
     align-self: center;
@@ -268,22 +278,22 @@
     width: 38px;
     height: 38px;
     margin: 1px;
-    background-color: #000000;
+    background-color: #03060E;
     border-width: 1px;
-    border-color: rgba(41, 224, 255, 0.44);
+    border-color: rgba(54, 198, 232, 0.24);
     border-radius: 4px;
     justify-content: center;
     align-items: center;
 }
 
 .pd-tetris-cell-occupied {
-    background-color: rgba(36, 120, 80, 0.65);
-    border-color: #4ECCA3;
+    background-color: rgba(28, 92, 64, 0.62);
+    border-color: rgba(78, 204, 163, 0.70);
 }
 
 .pd-tetris-cell-hover {
-    background-color: rgba(212, 175, 55, 0.45);
-    border-color: #FFE680;
+    background-color: rgba(202, 164, 72, 0.32);
+    border-color: rgba(242, 214, 120, 0.80);
 }
 
 /* Linha de Atributos Level Up Norrath */
@@ -359,9 +369,9 @@
 
 /* Tooltip Suspenso Escuro Norrath */
 .pd-dark-tooltip {
-    background-color: rgba(8, 12, 20, 0.96);
+    background-color: rgba(5, 8, 19, 0.97);
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.7);
+    border-color: rgba(202, 164, 72, 0.48);
     border-radius: 6px;
     padding: 12px;
     margin-top: 10px;
@@ -372,9 +382,9 @@
     position: absolute;
     top: 64px;
     align-self: center;
-    background-color: rgba(8, 12, 20, 0.90);
+    background-color: rgba(5, 8, 19, 0.94);
     border-width: 1px;
-    border-color: #D4AF37;
+    border-color: rgba(212, 175, 55, 0.68);
     border-radius: 6px;
     padding: 8px 32px;
     display: flex;
@@ -394,18 +404,18 @@
     width: 100%;
     height: 100%;
     flex-grow: 1;
-    background-color: #050914;
+    background-color: #03050C;
     background-size: cover;
     background-position: center;
     display: flex;
 }
 
 .pd-frontend-card {
-    background-color: rgba(9, 14, 28, 0.92);
+    background-color: rgba(5, 9, 20, 0.95);
     border-width: 1.5px;
-    border-color: rgba(214, 178, 84, 0.78);
-    border-top-width: 2px;
-    border-top-color: rgba(96, 214, 245, 0.92);
+    border-color: rgba(202, 164, 72, 0.48);
+    border-top-width: 1.5px;
+    border-top-color: rgba(54, 212, 242, 0.62);
     border-radius: 12px;
     padding: 24px 28px;
     display: flex;
@@ -418,13 +428,13 @@
 
 .pd-input {
     margin-bottom: 12px;
-    color: #FFFFFF;
+    color: #F2F7FF;
     flex-direction: column;
 }
 
 .pd-input .unity-base-field__label,
 .pd-input > Label {
-    color: #D2E4FA;
+    color: #C8DCF6;
     font-size: 12px;
     -unity-font-style: bold;
     min-width: 0;
@@ -434,24 +444,27 @@
 
 .pd-input .unity-base-text-field__input,
 .pd-input .unity-text-field__input {
-    background-color: rgba(10, 17, 34, 0.96);
-    color: #FFFFFF;
+    background-color: rgba(5, 9, 20, 0.96);
+    color: #F2F7FF;
     font-size: 14px;
     border-width: 1px;
-    border-color: rgba(108, 178, 240, 0.62);
+    border-color: rgba(84, 138, 198, 0.46);
     border-radius: 6px;
     padding: 8px 12px;
     min-height: 36px;
     -unity-text-align: middle-left;
     align-items: center;
     justify-content: center;
-    --unity-cursor-color: #FFE47A;
-    --unity-selection-color: rgba(76, 175, 255, 0.45);
+    --unity-cursor-color: #E8C05A;
+    --unity-selection-color: rgba(54, 196, 238, 0.34);
+    transition-property: border-color, background-color;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
 }
 
 .pd-input .unity-text-element,
 .pd-input .unity-base-text-field__placeholder {
-    color: #FFFFFF;
+    color: #F2F7FF;
     -unity-text-align: middle-left;
     margin-top: 0;
     margin-bottom: 0;
@@ -497,25 +510,25 @@
 
 .pd-input .unity-base-text-field__input:focus,
 .pd-input .unity-text-field__input:focus {
-    border-color: #F8D46A;
-    background-color: rgba(14, 24, 48, 0.98);
+    border-color: rgba(232, 192, 90, 0.80);
+    background-color: rgba(9, 16, 36, 0.98);
 }
 
 .pd-card {
-    background-color: rgba(10, 16, 30, 0.90);
+    background-color: rgba(6, 10, 22, 0.94);
     border-width: 1px;
-    border-color: rgba(120, 176, 236, 0.36);
+    border-color: rgba(88, 134, 192, 0.28);
     border-radius: 6px;
     padding: 12px;
-    color: #E6F0FF;
+    color: #E2ECF8;
 }
 
 .pd-gold-accent {
-    color: #F8DC78;
+    color: #ECC866;
     -unity-font-style: bold;
 }
 
 .pd-cyan-accent {
-    color: #6CE5FF;
+    color: #62D8F4;
     -unity-font-style: bold;
 }

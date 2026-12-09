@@ -252,5 +252,59 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.GreaterOrEqual(cp.Z, 7.5f, "Checkpoint não deve invadir o Reator/Turbinas");
             Assert.GreaterOrEqual(MotherShipAliveFx.CheckpointUprightHeight, 1.80f);
         }
+
+        [Test]
+        public void ProceduralMeshes_HaveWhiteVertexColors_ForD3D11Safety()
+        {
+            var meshes = new[]
+            {
+                ShipAliveKit.FlatQuad(2f, 2f, "TQuad"),
+                ShipAliveKit.UprightQuad(1f, 1f, "TUQuad"),
+                ShipAliveKit.Cylinder(0.2f, 0.8f, 1.0f, 16, "TCyl"),
+                ShipAliveKit.Octahedron(0.1f, "TOct"),
+                ShipAliveKit.Sphere()
+            };
+            foreach (var m in meshes)
+            {
+                Assert.IsNotNull(m);
+                Assert.AreEqual(m.vertexCount, m.colors32.Length, m.name + " precisa de stream COLOR completo");
+                Assert.AreEqual(255, m.colors32[0].r, m.name);
+                Assert.AreEqual(255, m.colors32[0].g, m.name);
+                Assert.AreEqual(255, m.colors32[0].b, m.name);
+                Assert.AreEqual(255, m.colors32[0].a, m.name);
+            }
+        }
+
+        [Test]
+        public void SpaceWindow_MatchesOnlyBridgeGlassMaterials_AndProjectsCentered()
+        {
+            Assert.IsTrue(BridgeSpaceWindowVideoFx.IsSpaceWindowMaterialName("mothership_deck1_cockpit_mat_01"));
+            Assert.IsTrue(BridgeSpaceWindowVideoFx.IsSpaceWindowMaterialName("mothership_deck1_cockpit_mat_01 (Instance)"));
+            Assert.IsTrue(BridgeSpaceWindowVideoFx.IsSpaceWindowMaterialName("mothership_deck1_cockpit_mat_36"));
+            Assert.IsFalse(BridgeSpaceWindowVideoFx.IsSpaceWindowMaterialName("mothership_deck1_cockpit_mat_00"));
+            Assert.IsFalse(BridgeSpaceWindowVideoFx.IsSpaceWindowMaterialName("mothership_deck2_engineroom_mat_01"));
+
+            // Janela voltada para a câmera da Ponte em (-31.4, 2, 9): esquerda = +X (-26), direita = -X (-34)
+            var pts = new List<Vector3>
+            {
+                new Vector3(-26f, 1f, -4f),
+                new Vector3(-34f, 1f, -4f),
+                new Vector3(-26f, 4f, -4f),
+                new Vector3(-34f, 4f, -4f),
+            };
+            BridgeSpaceWindowVideoFx.ComputeWindowProjectionBasis(
+                pts, new Vector3(-31.4f, 2f, 9f), 16f / 9f,
+                out var origin, out var rightScaled, out var upScaled);
+
+            Assert.AreEqual(-30f, origin.x, 0.05f);
+            Assert.AreEqual(2.5f, origin.y, 0.05f);
+            // Ponto na borda direita da tela (-34) deve ter U > 0.5; topo (y=4) deve ter V > 0.5
+            float uRight = Vector3.Dot(new Vector3(-34f, 2.5f, -4f) - origin, rightScaled) * 0.5f + 0.5f;
+            float uLeft = Vector3.Dot(new Vector3(-26f, 2.5f, -4f) - origin, rightScaled) * 0.5f + 0.5f;
+            float vTop = Vector3.Dot(new Vector3(-30f, 4f, -4f) - origin, upScaled) * 0.5f + 0.5f;
+            Assert.Greater(uRight, 0.8f);
+            Assert.Less(uLeft, 0.2f);
+            Assert.Greater(vTop, 0.7f);
+        }
     }
 }

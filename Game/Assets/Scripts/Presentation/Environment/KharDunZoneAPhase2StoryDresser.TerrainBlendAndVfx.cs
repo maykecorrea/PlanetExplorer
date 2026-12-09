@@ -1,15 +1,20 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Transição suave em degradê das 5 novas texturas de solo da Zona A (sem cortes retos)
-    /// + aplicação dos 6 flipbooks VFX 4×4 (fumaça, brasas, faíscas elétricas, poeira do deserto, cristais e godray).
+    /// + aplicação dos 6 flipbooks VFX 4×4 (fumaça, brasas, faíscas elétricas, poeira do deserto, cristais e godray)
+    /// usando shader dedicado que recorta o fundo preto dos JPGs sem quadrados escuros e com baixo overdraw.
     /// </summary>
     public sealed partial class KharDunZoneAPhase2StoryDresser
     {
+        private readonly List<Material> _ownedVfxMaterials = new List<Material>();
+
         private void ApplySmoothTerrainTextureBlend()
         {
             var sandTex = Resources.Load<Texture2D>("Textures/Environment/ZoneA/Terrain/terrain_desert_sand_ripples");
@@ -20,8 +25,6 @@ namespace PlanetDiscover.Presentation
             if (sandTex == null && gravelTex == null && ashTex == null && rockTex == null)
                 return;
 
-            // Atualiza o material do terreno da Zona A (Mat_ZoneA_DryEarth) para usar as texturas do Flow
-            // com degradê suave (_BlendSharp amortecido para nunca gerar linha reta entre materiais).
             var dryEarthMat = Resources.Load<Material>("Materials/KharDun/ZoneA/Mat_ZoneA_DryEarth");
             ApplyTerrainTexturesToMaterial(dryEarthMat, sandTex, gravelTex, ashTex, rockTex);
 
@@ -56,7 +59,6 @@ namespace PlanetDiscover.Presentation
             if (gravelTex != null && mat.HasProperty("_GrassMap")) mat.SetTexture("_GrassMap", gravelTex);
             if (ashTex != null && mat.HasProperty("_AshMap")) mat.SetTexture("_AshMap", ashTex);
             if (rockTex != null && mat.HasProperty("_RockMap")) mat.SetTexture("_RockMap", rockTex);
-            // Degradê suave e harmônico (sem corte reto entre areia, cascalho, cinza e rocha)
             if (mat.HasProperty("_BlendSharp")) mat.SetFloat("_BlendSharp", 1.55f);
             if (mat.HasProperty("_MacroStrength")) mat.SetFloat("_MacroStrength", 0.22f);
         }
@@ -65,57 +67,77 @@ namespace PlanetDiscover.Presentation
         {
             if (plan == null) return;
 
+            var vfxShader = Resources.Load<Shader>("Shaders/Environment/PD_ZoneAFlipbookVfx")
+                         ?? Shader.Find("PlanetDiscover/Environment/ZoneAFlipbookVfx");
+            if (vfxShader == null) return;
+
             var vfxRoot = new GameObject("ZoneA_AmbientFlipbookVfx");
             vfxRoot.transform.SetParent(transform, false);
 
+            bool lowSpec = PerformanceProfile.IsLowSpec;
             var hf = new KharDunZoneAHeightField(grid);
             Vector2 ship = plan.ShipXZ;
             Vector2 hearth = FindSocketXZ(grid, "Socket_Camp_Hearth", plan.CampXZ);
             Vector2 cave = plan.CaveXZ;
 
-            // 1) Nave caída: fumaça escura + brasas + faíscas elétricas
-            SpawnFlipbookEmitter(vfxRoot.transform, "Vfx_ShipDarkSmoke",
+            // 1) Nave caída: fumaça escura (sem quadrados pretos!) + brasas + faíscas elétricas
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipDarkSmoke",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_dark_smoke",
-                new Vector3(ship.x, hf.HeightAt(ship.x, ship.y) + 1.4f, ship.y),
-                size: 5.2f, lifetime: 3.8f, rate: 1.6f, speedUp: 2.2f, additive: false, tint: new Color(0.85f, 0.85f, 0.88f, 0.72f));
+                new Vector3(ship.x, hf.HeightAt(ship.x, ship.y) + 1.6f, ship.y),
+                size: 3.4f, lifetime: 3.4f, rate: lowSpec ? 0.7f : 1.1f, speedUp: 1.6f,
+                additive: false, tint: new Color(0.42f, 0.40f, 0.44f, 0.62f),
+                blackCut: 0.045f, whiteCut: 0.26f, intensity: 0.75f, maxParticles: lowSpec ? 6 : 10);
 
-            SpawnFlipbookEmitter(vfxRoot.transform, "Vfx_ShipFireEmbers",
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipFireEmbers",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_fire_embers",
                 new Vector3(ship.x + 2.2f, hf.HeightAt(ship.x + 2.2f, ship.y - 1.5f) + 0.9f, ship.y - 1.5f),
-                size: 2.8f, lifetime: 1.8f, rate: 2.4f, speedUp: 1.8f, additive: true, tint: new Color(1.0f, 0.82f, 0.55f, 0.95f));
+                size: 2.2f, lifetime: 1.8f, rate: lowSpec ? 0.9f : 1.5f, speedUp: 1.5f,
+                additive: true, tint: new Color(1.0f, 0.80f, 0.48f, 0.90f),
+                blackCut: 0.04f, whiteCut: 0.22f, intensity: 1.25f, maxParticles: lowSpec ? 6 : 10);
 
-            SpawnFlipbookEmitter(vfxRoot.transform, "Vfx_ShipElectricSparks",
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipElectricSparks",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_electric_sparks",
                 new Vector3(ship.x - 2.6f, hf.HeightAt(ship.x - 2.6f, ship.y + 1.8f) + 1.3f, ship.y + 1.8f),
-                size: 2.4f, lifetime: 1.1f, rate: 1.4f, speedUp: 0.4f, additive: true, tint: new Color(0.75f, 0.95f, 1.0f, 0.95f));
+                size: 1.9f, lifetime: 1.1f, rate: lowSpec ? 0.6f : 1.0f, speedUp: 0.35f,
+                additive: true, tint: new Color(0.68f, 0.92f, 1.0f, 0.90f),
+                blackCut: 0.04f, whiteCut: 0.22f, intensity: 1.20f, maxParticles: lowSpec ? 5 : 8);
 
             // 2) Acampamento: brilho sutil dos cristais
-            SpawnFlipbookEmitter(vfxRoot.transform, "Vfx_CampCrystalSparkles",
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CampCrystalSparkles",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
                 new Vector3(hearth.x, hf.HeightAt(hearth.x, hearth.y) + 1.0f, hearth.y),
-                size: 2.2f, lifetime: 2.4f, rate: 1.5f, speedUp: 0.8f, additive: true, tint: new Color(0.55f, 0.96f, 1.0f, 0.88f));
+                size: 1.8f, lifetime: 2.2f, rate: lowSpec ? 0.6f : 1.0f, speedUp: 0.7f,
+                additive: true, tint: new Color(0.50f, 0.95f, 1.0f, 0.85f),
+                blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
 
-            // 3) Trilha do deserto: poeira seca soprada pelo vento
+            // 3) Trilha do deserto: poeira seca soprada pelo vento (recortada suavemente sem borda)
             Vector2 midTrail = new Vector2(KharDunCenarioAGridData.GridToWorldX(37f), KharDunCenarioAGridData.GridToWorldZ(21f));
-            SpawnFlipbookEmitter(vfxRoot.transform, "Vfx_DesertDustWind",
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_DesertDustWind",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_desert_dust",
-                new Vector3(midTrail.x, hf.HeightAt(midTrail.x, midTrail.y) + 0.8f, midTrail.y),
-                size: 4.5f, lifetime: 2.8f, rate: 1.2f, speedUp: 0.35f, additive: false, tint: new Color(0.92f, 0.84f, 0.72f, 0.48f));
+                new Vector3(midTrail.x, hf.HeightAt(midTrail.x, midTrail.y) + 0.7f, midTrail.y),
+                size: 3.1f, lifetime: 2.6f, rate: lowSpec ? 0.45f : 0.75f, speedUp: 0.30f,
+                additive: false, tint: new Color(0.90f, 0.80f, 0.66f, 0.38f),
+                blackCut: 0.05f, whiteCut: 0.30f, intensity: 0.95f, maxParticles: lowSpec ? 5 : 8);
 
             // 4) Entrada da Caverna: feixe godray + partículas de cristal
-            SpawnFlipbookEmitter(vfxRoot.transform, "Vfx_CaveEntranceGodray",
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceGodray",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_godray_beam",
-                new Vector3(cave.x - 4.5f, hf.HeightAt(cave.x - 4.5f, cave.y) + 4.2f, cave.y),
-                size: 7.5f, lifetime: 3.6f, rate: 0.65f, speedUp: 0.05f, additive: true, tint: new Color(1.0f, 0.90f, 0.68f, 0.55f));
+                new Vector3(cave.x - 4.5f, hf.HeightAt(cave.x - 4.5f, cave.y) + 3.8f, cave.y),
+                size: 5.2f, lifetime: 3.4f, rate: lowSpec ? 0.35f : 0.50f, speedUp: 0.04f,
+                additive: true, tint: new Color(1.0f, 0.88f, 0.64f, 0.42f),
+                blackCut: 0.06f, whiteCut: 0.32f, intensity: 1.05f, maxParticles: lowSpec ? 3 : 5);
 
-            SpawnFlipbookEmitter(vfxRoot.transform, "Vfx_CaveEntranceCrystals",
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceCrystals",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
-                new Vector3(cave.x - 4.8f, hf.HeightAt(cave.x - 4.8f, cave.y + 4.0f) + 1.6f, cave.y + 4.0f),
-                size: 2.6f, lifetime: 2.6f, rate: 1.6f, speedUp: 0.9f, additive: true, tint: new Color(0.45f, 0.92f, 1.0f, 0.90f));
+                new Vector3(cave.x - 4.8f, hf.HeightAt(cave.x - 4.8f, cave.y + 4.0f) + 1.5f, cave.y + 4.0f),
+                size: 2.0f, lifetime: 2.4f, rate: lowSpec ? 0.6f : 1.0f, speedUp: 0.75f,
+                additive: true, tint: new Color(0.45f, 0.92f, 1.0f, 0.85f),
+                blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
         }
 
-        private static void SpawnFlipbookEmitter(
+        private void SpawnFlipbookEmitter(
             Transform parent,
+            Shader vfxShader,
             string name,
             string textureResPath,
             Vector3 worldPos,
@@ -124,7 +146,11 @@ namespace PlanetDiscover.Presentation
             float rate,
             float speedUp,
             bool additive,
-            Color tint)
+            Color tint,
+            float blackCut,
+            float whiteCut,
+            float intensity,
+            int maxParticles)
         {
             var tex = Resources.Load<Texture2D>(textureResPath);
             if (tex == null) return;
@@ -134,22 +160,40 @@ namespace PlanetDiscover.Presentation
             go.transform.position = worldPos;
 
             var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             var main = ps.main;
             main.loop = true;
+            main.playOnAwake = true;
             main.startLifetime = lifetime;
             main.startSpeed = speedUp;
-            main.startSize = size;
-            main.startColor = tint;
-            main.maxParticles = 24;
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.82f, size * 1.12f);
+            main.startColor = Color.white;
+            main.maxParticles = maxParticles;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.cullingMode = ParticleSystemCullingMode.Automatic;
 
             var emission = ps.emission;
             emission.rateOverTime = rate;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = 1.4f;
+            shape.radius = 1.2f;
             shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(1f, 0.16f),
+                    new GradientAlphaKey(0.85f, 0.68f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            colOverLife.color = grad;
 
             var tsa = ps.textureSheetAnimation;
             tsa.enabled = true;
@@ -162,32 +206,28 @@ namespace PlanetDiscover.Presentation
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             if (renderer != null)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                          ?? Shader.Find("Particles/Standard Unlit")
-                          ?? Shader.Find("Sprites/Default");
-                if (shader != null)
-                {
-                    var mat = new Material(shader) { name = $"Mat_{name}" };
-                    mat.SetTexture("_BaseMap", tex);
-                    mat.SetTexture("_MainTex", tex);
-                    mat.SetColor("_BaseColor", tint);
-                    if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-                    if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
-                    if (additive)
-                    {
-                        mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                        mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                    }
-                    else
-                    {
-                        mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                        mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                    }
-                    mat.SetInt("_ZWrite", 0);
-                    mat.renderQueue = 3000;
-                    renderer.sharedMaterial = mat;
-                }
+                var mat = new Material(vfxShader) { name = $"Mat_{name}" };
+                mat.SetTexture("_BaseMap", tex);
+                mat.SetColor("_BaseColor", tint);
+                mat.SetVector("_GridSize", new Vector4(4f, 4f, 0f, 0f));
+                mat.SetFloat("_BlackCut", blackCut);
+                mat.SetFloat("_WhiteCut", whiteCut);
+                mat.SetFloat("_EdgeFade", 0.10f);
+                mat.SetFloat("_Intensity", intensity);
+                mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+                mat.renderQueue = additive ? 3010 : 3000;
+                _ownedVfxMaterials.Add(mat);
+
+                renderer.sharedMaterial = mat;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.lightProbeUsage = LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                renderer.maxParticleSize = 0.45f;
             }
+
+            ps.Play();
         }
     }
 }

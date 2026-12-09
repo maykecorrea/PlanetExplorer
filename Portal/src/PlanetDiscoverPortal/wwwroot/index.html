@@ -3,239 +3,570 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Portal Planet Discover</title>
+  <title>Portal Éter Partido — Planets Discover</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon.png" />
+  <link rel="shortcut icon" href="favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="launcher-app">
-    <!-- TOP BAR PRINCIPAL (ESTILO UNIVERSO / HUB MULTI-JOGOS) -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <button id="universeBtn" class="universe-picker" title="Universo Planet Discover">
-          <span class="universe-emblem">✦</span>
-          <span class="universe-text">
-            <strong>ÉTER PARTIDO</strong>
-            <small>Selecionar um Universo</small>
-          </span>
-          <span class="caret">▾</span>
-        </button>
+  <div class="launcher-app" id="launcherApp">
+    <!-- CAMADA Z-0: FUNDO CINEMATOGRÁFICO COM VÍDEO DE ABERTURA EM 2º PLANO + PARALAXE SUTIL -->
+    <div class="stage-bg-layer" id="stageBgLayer">
+      <video
+        id="stageBgVideo"
+        class="stage-bg-video"
+        src="assets/bg_abertura_loop.mp4"
+        poster="assets/bg_planet_discover.png"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="auto"
+        aria-hidden="true"
+      ></video>
+    </div>
+    <div class="stage-scrim"></div>
 
-        <nav class="main-nav">
+    <!-- CAMADA Z-10: PARTÍCULAS DE ÉTER LEVES (PAUSA EM BACKGROUND / JOGANDO) -->
+    <canvas id="etherParticlesCanvas" class="ether-canvas" aria-hidden="true"></canvas>
+
+    <!-- CAMADA Z-40: TOPBAR FIXA + TITLEBAR ARRASTÁVEL FRAMELESS -->
+    <header class="topbar" id="titlebarDrag">
+      <div class="topbar-left no-drag">
+        <div class="universe-wrap">
+          <button id="universeBtn" class="universe-picker" aria-haspopup="true" aria-expanded="false" title="Selecionar Universo">
+            <img src="assets/icon_star_brand.png" alt="Éter Partido" class="brand-star-icon" />
+            <span class="universe-text">
+              <strong>ÉTER PARTIDO</strong>
+              <small id="activeUniverseLabel">Selecionar um Universo</small>
+            </span>
+            <svg class="caret-svg" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.25L6 7.75L9.5 4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <!-- POPOVER SELETOR DE UNIVERSO -->
+          <div id="universePopover" class="popover-panel universe-popover hidden" role="menu">
+            <div class="popover-title">UNIVERSOS &amp; REGIÕES</div>
+            <button class="universe-option active" data-universe="América do Sul · Éter Prime" data-ping="22 ms">
+              <span class="u-dot online"></span>
+              <span class="u-info"><strong>Éter Prime (BR)</strong><small>América do Sul · 22 ms</small></span>
+              <span class="u-tag">ATIVO</span>
+            </button>
+            <button class="universe-option" data-universe="América do Norte · Vael-Mora" data-ping="94 ms">
+              <span class="u-dot online"></span>
+              <span class="u-info"><strong>Vael-Mora (NA)</strong><small>América do Norte · 94 ms</small></span>
+            </button>
+            <button class="universe-option" data-universe="Europa · Khar-Dûn" data-ping="148 ms">
+              <span class="u-dot online"></span>
+              <span class="u-info"><strong>Khar-Dûn (EU)</strong><small>Europa Central · 148 ms</small></span>
+            </button>
+          </div>
+        </div>
+
+        <nav class="main-nav" aria-label="Navegação principal">
           <button class="nav-link active" data-view="home">INÍCIO</button>
           <button class="nav-link" data-view="games">JOGOS</button>
           <button class="nav-link" data-view="codex">CODEX</button>
           <button class="nav-link" data-view="videos">VÍDEOS</button>
-          <button class="nav-link nav-featured" data-view="bonus">
-            <span class="floating-promo-tag">FASE 2 · COSMOS</span>
-            BÔNUS
+          <button class="nav-link nav-bonus" data-view="bonus">
+            <span class="season-badge">FASE 2 · COSMOS</span>
+            <span class="nav-label-txt">BÔNUS</span>
           </button>
         </nav>
       </div>
 
-      <div class="topbar-right">
-        <button id="storeBtn" class="store-pill-btn">▸ LOJA</button>
-        <button id="refreshTopBtn" class="icon-btn" title="Verificar atualizações">↻</button>
-        <button id="notifyBtn" class="icon-btn" title="Notificações">🔔</button>
-        <button id="settingsTopBtn" class="icon-btn" title="Configurações e Pasta">⚙</button>
-        <div class="player-avatar-wrap" title="Conta Planet Discover">
+      <!-- ESPAÇO ARRASTÁVEL CENTRAL -->
+      <div class="topbar-drag-spacer" title="Arraste para mover a janela · Duplo clique para maximizar"></div>
+
+      <div class="topbar-right no-drag">
+        <!-- BOTÃO LOJA (BRONZE METÁLICO + BORDA DOURADA) -->
+        <button id="storeBtn" class="store-cta-btn" title="Abrir Loja Oficial">
+          <svg class="crystal-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 1L13.5 5.5L8 15L2.5 5.5L8 1Z" stroke="currentColor" stroke-width="1.35" fill="rgba(245,216,122,0.18)"/>
+            <path d="M2.5 5.5H13.5M8 1V15" stroke="currentColor" stroke-width="1.1" opacity="0.7"/>
+          </svg>
+          <span>LOJA</span>
+        </button>
+
+        <!-- CARTEIRA DE MOEDAS (SOBERANOS) -->
+        <div class="sovereigns-wallet" id="walletWidget" title="Saldo de Soberanos">
+          <span class="coin-emblem" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
+              <circle cx="10" cy="10" r="8.5" fill="url(#sovGrad)" stroke="#F5D87A" stroke-width="1.2"/>
+              <path d="M10 4.5L11.7 8.3L15.5 10L11.7 11.7L10 15.5L8.3 11.7L4.5 10L8.3 8.3L10 4.5Z" fill="#2A1D06"/>
+              <defs>
+                <linearGradient id="sovGrad" x1="2" y1="2" x2="18" y2="18">
+                  <stop offset="0%" stop-color="#FFE484"/>
+                  <stop offset="55%" stop-color="#D4AF37"/>
+                  <stop offset="100%" stop-color="#8C6B1C"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <span id="sovereignsBalance" class="wallet-amount">0</span>
+          <span class="wallet-label">SOBERANOS</span>
+          <button id="walletTopUpBtn" class="wallet-plus-btn" title="Recarregar Soberanos" aria-label="Recarregar Soberanos">+</button>
+        </div>
+
+        <!-- UTILITÁRIOS: REFRESH, NOTIFICAÇÕES, CONFIGURAÇÕES DO PORTAL -->
+        <button id="refreshTopBtn" class="util-icon-btn" title="Verificar atualizações" aria-label="Verificar atualizações">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <path d="M13.5 8A5.5 5.5 0 1 1 11.88 4.11M13.5 2.5V5.5H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <div class="notify-wrap">
+          <button id="notifyBtn" class="util-icon-btn" title="Notificações" aria-label="Notificações">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+              <path d="M8 2a4 4 0 0 0-4 4v2.6L2.7 10.5a.5.5 0 0 0 .4.8h9.8a.5.5 0 0 0 .4-.8L12 8.6V6a4 4 0 0 0-4-4Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M6.4 13a1.7 1.7 0 0 0 3.2 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span id="notifyBadge" class="notify-count">1</span>
+          </button>
+
+          <div id="notifyPopover" class="popover-panel notify-popover hidden">
+            <div class="popover-title">NOTIFICAÇÕES</div>
+            <div class="notify-item unread">
+              <span class="notify-dot"></span>
+              <div>
+                <strong>Fase 2 · Cosmos disponível</strong>
+                <p>Explore os 26 planetas 3D com a Nave Principal e enfrente Vael, o Mestre do Tempo.</p>
+              </div>
+            </div>
+            <button id="clearNotifyBtn" class="popover-footer-btn">Marcar como lida</button>
+          </div>
+        </div>
+
+        <button id="portalSettingsBtn" class="util-icon-btn" title="Configurações do Portal" aria-label="Configurações do Portal">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="2.3" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <!-- AVATAR + NÍVEL -->
+        <button id="profileBtn" class="player-avatar-wrap" title="Conta Planets Discover · Nível 1">
           <img src="assets/avatar_player.jpg" alt="Herói" class="player-avatar" />
-          <span class="avatar-badge">1</span>
+          <span class="avatar-level-badge">1</span>
+        </button>
+
+        <!-- CONTROLES NATIVOS FRAMELESS (MINIMIZAR / MAXIMIZAR / FECHAR) -->
+        <div class="win-controls" aria-label="Controles da janela">
+          <button id="winMinBtn" class="win-btn" title="Minimizar" aria-label="Minimizar">
+            <svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <button id="winMaxBtn" class="win-btn" title="Maximizar / Restaurar" aria-label="Maximizar ou restaurar">
+            <svg id="winMaxIcon" width="11" height="11" viewBox="0 0 12 12" fill="none"><rect x="2" y="2" width="8" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+          <button id="winCloseBtn" class="win-btn win-close" title="Fechar" aria-label="Fechar">
+            <svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </div>
     </header>
 
-    <!-- SUB-BARRA DE NAVEGAÇÃO -->
+    <!-- BANNER DE AUTO-ATUALIZAÇÃO DO PRÓPRIO PORTAL (MANTÉM JOGOS BAIXADOS INTACTOS) -->
+    <div id="portalUpdateBanner" class="portal-update-banner hidden">
+      <div class="portal-upd-left">
+        <span class="portal-upd-badge">AUTO-UPDATE</span>
+        <div class="portal-upd-copy">
+          <strong id="portalUpdTitle">Atualizando Portal Planets Discover...</strong>
+          <small id="portalUpdSub">Seus jogos baixados e configurações serão mantidos intactos.</small>
+        </div>
+      </div>
+      <div class="portal-upd-progress-wrap">
+        <div class="portal-upd-track">
+          <div id="portalUpdFill" class="portal-upd-fill" style="width:0%"></div>
+        </div>
+        <span id="portalUpdStats" class="portal-upd-stats">0%</span>
+      </div>
+      <div class="portal-upd-actions">
+        <button id="portalUpdRetryBtn" class="portal-upd-btn primary hidden">Tentar novamente</button>
+        <button id="portalUpdManualBtn" class="portal-upd-btn ghost hidden">Baixar manualmente</button>
+        <button id="portalUpdCancelBtn" class="portal-upd-btn ghost">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- SUB-BARRA LIMPA (SEM CONFIGURAÇÕES DUPLICADA) -->
     <div class="subbar">
       <div class="subbar-left">
-        <button id="backBtn" class="sub-pill-btn">← Voltar</button>
-        <button class="sub-arrow-btn" disabled>→</button>
-        <button class="sub-link active" data-sub="all">Todos os jogos</button>
-        <button class="sub-link" data-sub="favorites">Meus Jogos e Favoritos</button>
-        <button class="sub-link" id="openDrawerFromSub">Configurações</button>
+        <button id="backBtn" class="sub-pill-btn" title="Voltar">← Voltar</button>
+        <button id="forwardBtn" class="sub-arrow-btn" disabled title="Avançar">→</button>
+        <button class="sub-link active" data-sub="all">Todos os Jogos</button>
+        <button class="sub-link" data-sub="favorites">Meus Jogos &amp; Favoritos</button>
       </div>
       <div class="subbar-right">
         <button id="portalUpdatePill" class="portal-update-pill hidden">⬆ Atualizar Portal</button>
-        <div class="currency-pill" title="Cristais do Éter">
-          <img src="assets/icon_crystal_dust.png" alt="Éter" class="currency-icon" />
-          <span>0</span>
-          <span class="plus-sign">+</span>
+      </div>
+    </div>
+
+    <!-- CAMADA Z-20: PALCO PRINCIPAL -->
+    <main class="stage-shell" id="stageShell">
+      <!-- SIDEBAR ESQUERDA DE FAVORITOS (80px) -->
+      <aside class="favorites-sidebar" aria-label="Favoritos">
+        <div class="sidebar-label">FAVORITOS</div>
+        <div id="favoritesList" class="sidebar-slots"></div>
+        <button id="addFavoriteBtn" class="sidebar-add-btn" title="Explorar todos os jogos do universo" aria-label="Adicionar jogo aos favoritos">+</button>
+      </aside>
+
+      <!-- CONTEÚDO PRINCIPAL DA PRIMEIRA DOBRA -->
+      <div class="stage-main-area" id="homeMainArea">
+        <div class="first-fold">
+          <!-- COLUNA ESQUERDA: HERO + BOTÃO JOGAR + CARROSSEL EDITORIAL -->
+          <section class="left-hero-col">
+            <div class="hero-brand-block">
+              <img id="gameLogoImg" src="assets/logo_planet_discover.png" alt="Planets Discover" class="game-logo-img" />
+              <h1 id="gameLogoFallback" class="game-logo-cinzel hidden">PLANETS DISCOVER</h1>
+              <div class="hero-tagline">THE FALL OF THE CRYSTALS OF TIME</div>
+              <div id="gameSubtitleLine" class="hero-chronicles-tag">CRÔNICAS DO ÉTER PARTIDO</div>
+            </div>
+
+            <!-- BLOCO CTA PRINCIPAL (MATRIZ DE ESTADOS COMPLETA) -->
+            <div class="play-block">
+              <div class="cta-row">
+                <button id="primaryActionBtn" class="hero-play-btn state-ready" type="button">
+                  <span class="btn-sweep" aria-hidden="true"></span>
+                  <span id="primaryActionLabel" class="btn-label">JOGAR</span>
+                </button>
+                <button id="cancelInlineBtn" class="cta-secondary-btn hidden" title="Cancelar download">✕</button>
+              </div>
+
+              <!-- BARRA DE PROGRESSO NEON (4px) PARA DOWNLOAD / VERIFICAÇÃO -->
+              <div id="deltaProgressBox" class="delta-progress-box hidden">
+                <div class="delta-bar-track">
+                  <div id="progressFill" class="delta-bar-fill" style="width: 0%"></div>
+                </div>
+                <div class="delta-progress-meta">
+                  <span id="statusText" class="delta-status-txt">Baixando atualização...</span>
+                  <span id="speedText" class="delta-speed-txt">0%</span>
+                </div>
+              </div>
+
+              <!-- FITA DE METADADOS: VERSÃO · NOTAS · SERVIDORES · ⚙ OPÇÕES DO JOGO -->
+              <div class="play-meta-row">
+                <span id="versionBadge" class="meta-version">Planets Discover</span>
+                <span class="meta-sep">•</span>
+                <button id="patchNotesBtn" class="meta-link">Notas da Atualização</button>
+                <span class="meta-sep">•</span>
+                <span id="serverStatusBadge" class="meta-server" title="Status dos servidores de jogo">
+                  <i class="dot-status online" id="serverStatusDot"></i>
+                  <span id="serverStatusLabel">Servidores: Online</span>
+                </span>
+                <div class="gear-menu-wrap">
+                  <button id="gameGearBtn" class="meta-gear-btn" title="Opções do Jogo" aria-label="Opções do Jogo">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                      <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4"/>
+                      <path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                    </svg>
+                  </button>
+                  <div id="gameGearMenu" class="popover-panel gear-popover hidden" role="menu">
+                    <div class="popover-title">OPÇÕES DO JOGO</div>
+                    <button id="menuRepairBtn" class="popover-item">🛡️ Verificar integridade SHA-256</button>
+                    <button id="menuOpenFolderBtn" class="popover-item">📂 Abrir pasta de instalação</button>
+                    <button id="menuChangeFolderBtn" class="popover-item">📁 Alterar pasta de instalação</button>
+                    <button id="menuShortcutBtn" class="popover-item">✦ Criar atalho na área de trabalho</button>
+                    <div class="popover-divider"></div>
+                    <button id="menuUninstallBtn" class="popover-item danger">🗑 Desinstalar</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- SUBTEXTO DISCRETO DE PRONTIDÃO / TOOLTIP SHA-256 -->
+              <div id="readyShieldRow" class="ready-shield-row" title="Integridade verificada via Atualização Delta SHA-256">
+                <svg class="shield-svg" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 1.5L13.5 3.6V7.7C13.5 11.1 11.1 13.8 8 14.8C4.9 13.8 2.5 11.1 2.5 7.7V3.6L8 1.5Z" stroke="currentColor" stroke-width="1.4" fill="rgba(16,185,129,0.16)"/>
+                  <path d="M5.5 8.1L7.2 9.8L10.7 6.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span id="inlineStatusHint">Pronto para jogar</span>
+              </div>
+              <div id="errorText" class="inline-error hidden"></div>
+            </div>
+
+            <!-- CARROSSEL EDITORIAL FULL-BLEED (CANTO INFERIOR ESQUERDO) -->
+            <div class="news-carousel" id="newsCarousel">
+              <article id="newsCard" class="news-card" tabindex="0">
+                <img id="newsImg" src="assets/bg_vael_mora.png" alt="Destaque" class="news-img" />
+                <div class="news-gradient-mask"></div>
+                <button id="newsCtaPill" class="news-cta-pill" type="button">Acessar Codex →</button>
+                <div class="news-copy">
+                  <h3 id="newsTitle">FASE 2: COSMOS — O DESPERTAR DE VAEL-MORA</h3>
+                  <p id="newsDesc">Explore os 26 planetas e enfrente os guardiões do tempo.</p>
+                </div>
+              </article>
+              <div id="newsDots" class="news-dots" aria-label="Paginação de destaques"></div>
+            </div>
+          </section>
+
+          <!-- COLUNA DIREITA: PROGRESSO DO UNIVERSO + 2 CARDS COMERCIAIS -->
+          <section class="right-widgets-col">
+            <div class="universe-progress-widget" id="universeProgressWidget">
+              <div class="progress-header-num">
+                <span class="progress-big-num">26</span>
+                <div class="progress-titles">
+                  <div class="progress-main-label">PLANETAS NO COSMOS</div>
+                  <div class="progress-sub-label">Progresso do Universo</div>
+                </div>
+              </div>
+              <div class="chapter-checks" id="chapterChecks">
+                <button class="chk done" data-act="0" data-tip="Ato I · Khar-Dûn — Concluído" title="Ato I · Khar-Dûn — Concluído">✓</button>
+                <button class="chk done" data-act="1" data-tip="Nave-Mãe · 3 Decks — Concluído" title="Nave-Mãe · 3 Decks — Concluído">✓</button>
+                <button class="chk done" data-act="2" data-tip="Ato II · Vael-Mora — Em andamento" title="Ato II · Vael-Mora — Em andamento">✓</button>
+                <button class="chk done" data-act="3" data-tip="Espaço 3D · 26 Planetas — Liberado" title="Espaço 3D · 26 Planetas — Liberado">✓</button>
+                <button class="chk pending" data-act="4" data-tip="Ato V — Bloqueado em Vael-Mora" title="Ato V — Bloqueado em Vael-Mora">✦</button>
+              </div>
+              <div id="chapterTipLine" class="chapter-tip-line">Clique para abrir o Codex Galáctico</div>
+            </div>
+
+            <div class="shop-cards-stack">
+              <!-- CARD 1: CRISTAIS DO ÉTER -->
+              <article class="shop-card" id="promoCard1" tabindex="0" data-item-name="Cristais do Éter" data-item-price="6000" data-item-label="6.000 Soberanos">
+                <div class="shop-card-media">
+                  <img src="assets/promo_aether_crystals.jpg" alt="Cristais do Éter" class="shop-card-img" />
+                  <div class="shop-card-scrim"></div>
+                  <span class="shop-hover-pill">Ver na Loja</span>
+                </div>
+                <div class="shop-card-footer">
+                  <span class="shop-card-ico cyan">✦</span>
+                  <div class="shop-card-meta">
+                    <div class="shop-card-name">Cristais do Éter</div>
+                    <div class="shop-card-price">6.000 Soberanos</div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- CARD 2: HERDEIRO DE ANU -->
+              <article class="shop-card founder-card" id="promoCard2" tabindex="0" data-item-name="Herdeiro de Anu — Pacote Fundador" data-item-price="12000" data-item-label="Pacote Fundador">
+                <span class="founder-ribbon">★ PACOTE FUNDADOR</span>
+                <div class="shop-card-media">
+                  <img src="assets/promo_founder_pack.jpg" alt="Herdeiro de Anu" class="shop-card-img" />
+                  <div class="shop-card-scrim"></div>
+                  <span class="shop-hover-pill">Ver na Loja</span>
+                </div>
+                <div class="shop-card-footer">
+                  <span class="shop-card-ico gold">★</span>
+                  <div class="shop-card-meta">
+                    <div class="shop-card-name">Herdeiro de Anu</div>
+                    <div class="shop-card-price gold-txt">Pacote Fundador</div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+
+        <!-- INDICADOR DE ROLAGEM INFERIOR CENTRAL -->
+        <button id="toggleDetailsBtn" class="scroll-more-btn" type="button" aria-expanded="false">
+          <span class="scroll-more-label">VER MAIS CONTEÚDO</span>
+          <svg class="scroll-chevron-svg" width="18" height="10" viewBox="0 0 18 10" fill="none" aria-hidden="true">
+            <path d="M1.5 1.5L9 8.5L16.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <!-- ÁREA ABAIXO DA DOBRA (GRADE ESCURA DE 3 COLUNAS) -->
+        <section id="belowFoldSection" class="below-fold hidden" aria-label="Mais conteúdo">
+          <div class="below-fold-header">
+            <div class="bf-title-group">
+              <span class="bf-eyebrow">UNIVERSO PLANETS DISCOVER</span>
+              <h2>CENTRAL DE ATUALIZAÇÕES, CODEX &amp; MÍDIA</h2>
+            </div>
+            <button id="closeBelowFoldBtn" class="sub-pill-btn">↑ Recolher</button>
+          </div>
+
+          <div class="below-fold-grid">
+            <!-- COLUNA 1: ÚLTIMAS NOTAS DE ATUALIZAÇÃO -->
+            <div class="bf-card" id="bfChangelogCard">
+              <div class="bf-card-head">
+                <span class="bf-chip cyan">NOTAS DA ATUALIZAÇÃO</span>
+                <span id="changelogDate" class="bf-date"></span>
+              </div>
+              <h3 id="changelogVersion">Última versão publicada</h3>
+              <pre id="changelogBody" class="changelog-pre">Carregando notas da versão...</pre>
+              <div class="delta-mini-stats">
+                <span>Instalada: <strong id="drawerInstalledVer">—</strong></span>
+                <span>Remota: <strong id="drawerRemoteVer">—</strong></span>
+                <span>Total: <strong id="drawerTotalSize">—</strong></span>
+                <span>Delta: <strong id="drawerDeltaSize">—</strong></span>
+              </div>
+            </div>
+
+            <!-- COLUNA 2: GALERIA DE PLANETAS & BOSSES (CODEX) -->
+            <div class="bf-card">
+              <div class="bf-card-head">
+                <span class="bf-chip gold">CODEX GALÁCTICO</span>
+                <span class="bf-date">26 mundos · 4+ bosses</span>
+              </div>
+              <h3>Planetas &amp; Guardiões em Destaque</h3>
+              <div class="codex-mini-grid">
+                <div class="codex-thumb" data-codex="vael">
+                  <img src="assets/art_vael_mora.jpg" alt="Vael-Mora" />
+                  <div><strong>Vael-Mora</strong><small>Mestre do Tempo · Fase 2</small></div>
+                </div>
+                <div class="codex-thumb" data-codex="khardun">
+                  <img src="assets/art_khardun.jpg" alt="Khar-Dûn" />
+                  <div><strong>Khar-Dûn</strong><small>Colosso Caranguejo · Fase 1</small></div>
+                </div>
+                <div class="codex-thumb" data-codex="cosmos">
+                  <img src="assets/art_cosmic_map.jpg" alt="Espaço 3D" />
+                  <div><strong>Espaço 3D</strong><small>Nave Principal &amp; 26 Planetas</small></div>
+                </div>
+              </div>
+              <button class="bf-action-btn" id="openFullCodexBtn">Abrir Codex Completo →</button>
+            </div>
+
+            <!-- COLUNA 3: VÍDEOS OFICIAIS & REQUISITOS / INSTALAÇÃO -->
+            <div class="bf-card">
+              <div class="bf-card-head">
+                <span class="bf-chip violet">TRAILERS &amp; SISTEMA</span>
+                <span class="bf-date">PC Windows x64</span>
+              </div>
+              <h3>Vídeos Oficiais &amp; Instalação</h3>
+              <div class="trailer-preview" id="openVideosFromFold">
+                <img src="assets/bg_planet_discover.png" alt="Trailer Oficial" />
+                <span class="play-circle-badge">▶</span>
+                <div class="trailer-caption">Trailer Cinematográfico — Crônicas do Éter Partido</div>
+              </div>
+              <ul id="reqList" class="req-list"></ul>
+              <div id="installPathBox" class="path-box">—</div>
+              <div class="bf-mini-actions">
+                <button id="drawerOpenFolderBtn" class="sub-pill-btn">📂 Pasta</button>
+                <button id="drawerChangeFolderBtn" class="sub-pill-btn">📁 Alterar</button>
+                <button id="drawerRepairBtn" class="sub-pill-btn">🛡️ Verificar</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- VIEWS SECUNDÁRIAS DAS ABAS SUPERIORES (JOGOS / CODEX / VÍDEOS / BÔNUS) -->
+      <section id="tabOverlayView" class="tab-overlay hidden" aria-live="polite">
+        <div class="tab-overlay-inner">
+          <div class="tab-overlay-head">
+            <div>
+              <span id="tabOverlayEyebrow" class="bf-eyebrow">UNIVERSO ÉTER PARTIDO</span>
+              <h2 id="tabOverlayTitle">JOGOS DO PORTAL</h2>
+            </div>
+            <button id="closeTabOverlayBtn" class="sub-pill-btn">← Voltar ao Início</button>
+          </div>
+          <div id="tabOverlayBody" class="tab-overlay-body"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- CAMADA Z-50: MODAL LOJA / CHECKOUT & RECARGA DE SOBERANOS -->
+    <div id="storeModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="storeModalTitle">
+      <div class="modal-card store-modal">
+        <div class="modal-head">
+          <div>
+            <span class="bf-eyebrow gold-txt">LOJA DO ÉTER PARTIDO</span>
+            <h2 id="storeModalTitle">CRISTAIS &amp; PACOTES OFICIAIS</h2>
+          </div>
+          <button class="modal-close-btn" data-close-modal="storeModalBackdrop" aria-label="Fechar">✕</button>
+        </div>
+        <div class="store-balance-bar">
+          <div>Saldo atual na carteira: <strong id="modalWalletBalance">0 Soberanos</strong></div>
+          <div id="modalCheckoutSummary" class="checkout-summary">Selecione um item ou pacote de recarga abaixo</div>
+        </div>
+        <div class="store-modal-grid">
+          <div class="store-offer-card" data-pack="Cristais do Éter" data-cost="6000">
+            <img src="assets/promo_aether_crystals.jpg" alt="Cristais do Éter" />
+            <div class="store-offer-body">
+              <strong>Cristais do Éter</strong>
+              <p>Pacote de energia cósmica para desbloqueios, visuais e relíquias do Éter.</p>
+              <div class="store-offer-foot">
+                <span class="gold-txt">6.000 Soberanos</span>
+                <button class="store-buy-btn" data-select-offer="Cristais do Éter" data-offer-cost="6000">Selecionar</button>
+              </div>
+            </div>
+          </div>
+          <div class="store-offer-card featured" data-pack="Herdeiro de Anu" data-cost="12000">
+            <span class="founder-ribbon">★ PACOTE FUNDADOR</span>
+            <img src="assets/promo_founder_pack.jpg" alt="Herdeiro de Anu" />
+            <div class="store-offer-body">
+              <strong>Herdeiro de Anu</strong>
+              <p>Armadura exclusiva, título Fundador, 12.000 Soberanos e acesso antecipado às expansões.</p>
+              <div class="store-offer-foot">
+                <span class="gold-txt">12.000 Soberanos</span>
+                <button class="store-buy-btn" data-select-offer="Herdeiro de Anu" data-offer-cost="12000">Selecionar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="topup-strip">
+          <span class="topup-label">RECARGA RÁPIDA DE SOBERANOS:</span>
+          <button class="topup-chip" data-topup="1200">+ 1.200 Soberanos</button>
+          <button class="topup-chip" data-topup="3000">+ 3.000 Soberanos</button>
+          <button class="topup-chip" data-topup="6000">+ 6.000 Soberanos</button>
+          <button class="topup-chip highlight" data-topup="12000">+ 12.000 Soberanos</button>
         </div>
       </div>
     </div>
 
-    <!-- PALCO FULL-BLEED CINEMATOGRÁFICO -->
-    <main class="stage" id="stageBg">
-      <div class="stage-vignette"></div>
-
-      <!-- DOCK FLUTUANTE ESQUERDO: FAVORITOS / BIBLIOTECA -->
-      <aside class="favorites-dock">
-        <div class="dock-label">Favoritos</div>
-        <div id="favoritesList" class="dock-icons"></div>
-        <div class="dock-divider"></div>
-        <button id="favFilterBtn" class="dock-star-btn" title="Mostrar todos os jogos">★</button>
-      </aside>
-
-      <!-- COLUNA ESQUERDA: LOGO + BOTÃO GIGANTE JOGAR/ATUALIZAR + CARROSSEL -->
-      <section class="left-hero-col">
-        <div class="game-logo-wrap">
-          <img id="gameLogoImg" src="assets/logo_planet_discover.png" alt="Planet Discover" class="game-logo-img" />
-          <div id="gameLogoFallback" class="game-logo-text hidden"></div>
-          <div id="gameSubtitleLine" class="game-subtitle-line">CRÔNICAS DO ÉTER PARTIDO</div>
-        </div>
-
-        <!-- BOTÃO GIGANTE LUMINOSO -->
-        <div class="play-block">
-          <button id="primaryActionBtn" class="hero-play-btn">INSTALAR</button>
-
-          <!-- PROGRESSO DELTA INTEGRADO -->
-          <div id="deltaProgressBox" class="delta-progress-box hidden">
-            <div class="delta-progress-top">
-              <span id="statusText" class="delta-status">Verificando arquivos...</span>
-              <span id="speedText" class="delta-speed">0%</span>
-            </div>
-            <div class="delta-bar-track">
-              <div id="progressFill" class="delta-bar-fill" style="width:0%"></div>
-            </div>
-            <div class="delta-progress-actions">
-              <span id="deltaHintText" class="delta-hint">Atualização Delta SHA-256</span>
-              <button id="cancelBtn" class="mini-cancel-btn hidden">Pausar</button>
-            </div>
+    <!-- CAMADA Z-50: MODAL CONFIGURAÇÕES DO PORTAL (ENGRENAGEM DO TOPO DIREITO) -->
+    <div id="portalSettingsBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="portalSettingsTitle">
+      <div class="modal-card settings-modal">
+        <div class="modal-head">
+          <div>
+            <span class="bf-eyebrow">PREFERÊNCIAS GLOBAIS</span>
+            <h2 id="portalSettingsTitle">CONFIGURAÇÕES DO PORTAL</h2>
           </div>
-
-          <!-- METADADOS ABAIXO DO BOTÃO (VERSÃO · PATCH NOTES · SERVIDORES · ⚙) -->
-          <div class="play-meta-row">
-            <span id="versionBadge" class="meta-version">Planet Discover · —</span>
-            <button id="patchNotesBtn" class="meta-link">Patch notes</button>
-            <span class="meta-server"><i class="dot-online"></i> Servidores</span>
-            <div class="gear-menu-wrap">
-              <button id="gameGearBtn" class="meta-gear-btn" title="Opções do jogo">⚙</button>
-              <div id="gameGearMenu" class="gear-popover hidden">
-                <button id="menuRepairBtn">🛡️ Verificar &amp; Reparar</button>
-                <button id="menuOpenFolderBtn">📂 Abrir Pasta</button>
-                <button id="menuChangeFolderBtn">📁 Alterar Pasta</button>
-                <button id="menuUninstallBtn" class="danger-item">🗑 Desinstalar</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="inlineStatusHint" class="inline-status-hint"></div>
-          <div id="errorText" class="inline-error hidden"></div>
+          <button class="modal-close-btn" data-close-modal="portalSettingsBackdrop" aria-label="Fechar">✕</button>
         </div>
-
-        <!-- CARROSSEL DE NOVIDADES (CANTO INFERIOR ESQUERDO) -->
-        <div class="news-carousel">
-          <div id="newsCard" class="news-card">
-            <img id="newsImg" src="assets/news_cosmos_ships.png" alt="Novidade" class="news-img" />
-            <div class="news-overlay">
-              <div class="news-icon-badge">📢</div>
-              <div class="news-copy">
-                <strong id="newsTitle">Modo Espacial 3D &amp; 26 Planetas</strong>
-                <p id="newsDesc">Voe com a Nave Base, enfrente esquadrões inimigos e colonize planetas com a Nave Gota.</p>
-              </div>
-            </div>
-          </div>
-          <div id="newsDots" class="news-dots"></div>
-        </div>
-      </section>
-
-      <!-- COLUNA DIREITA: EMBLEMA CÓSMICO + CHECKS + 2 CARDS DA LOJA -->
-      <section class="right-promo-col">
-        <div class="cosmos-counter-widget">
-          <div class="cosmos-ring-glow"></div>
-          <div class="cosmos-count-num">26</div>
-          <div class="cosmos-count-sub">PLANETAS NO COSMOS</div>
-          <div class="chapter-checks" title="Marcos do Universo Planet Discover">
-            <span class="chk done" title="Khar-Dûn (Fase 1)">✓</span>
-            <span class="chk done" title="Nave-Mãe (3 Decks)">✓</span>
-            <span class="chk done" title="Vael-Mora (Fase 2)">✓</span>
-            <span class="chk done" title="Espaço 3D &amp; 26 Planetas">✓</span>
-            <span class="chk pending" title="Próxima Expansão">◆</span>
+        <div class="settings-list">
+          <label class="setting-row">
+            <div><strong>Idioma do Portal</strong><small>Interface sincronizada com os 7 idiomas do jogo</small></div>
+            <select id="settingLanguage" class="setting-select">
+              <option value="pt-BR">Português (Brasil)</option>
+              <option value="en-US">English</option>
+              <option value="pt-PT">Português (Portugal)</option>
+              <option value="fr-FR">Français</option>
+              <option value="de-DE">Deutsch</option>
+              <option value="zh-CN">中文</option>
+              <option value="ar-SA">العربية</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <div><strong>Limite de Banda de Download</strong><small>Controle de velocidade do motor Delta SHA-256</small></div>
+            <select id="settingBandwidth" class="setting-select">
+              <option value="0">Ilimitado (Recomendado)</option>
+              <option value="50">50 MB/s</option>
+              <option value="20">20 MB/s</option>
+              <option value="10">10 MB/s</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <div><strong>Vídeo de Abertura no Fundo</strong><small>Reproduz a abertura cinematográfica em 2º plano (pausa automaticamente ao jogar)</small></div>
+            <input type="checkbox" id="settingBgVideo" class="setting-toggle" checked />
+          </label>
+          <label class="setting-row">
+            <div><strong>Sons da Interface (UI Audio)</strong><small>Micro-efeitos cristalinos discretos em hover e clique</small></div>
+            <input type="checkbox" id="settingUiAudio" class="setting-toggle" checked />
+          </label>
+          <label class="setting-row">
+            <div><strong>Minimizar Portal ao clicar em JOGAR</strong><small>Pausa partículas e libera 100% da GPU para o jogo</small></div>
+            <input type="checkbox" id="settingMinimizeOnPlay" class="setting-toggle" checked />
+          </label>
+          <label class="setting-row">
+            <div><strong>Iniciar com o Windows</strong><small>Mantém Planets Discover sempre atualizado em segundo plano</small></div>
+            <input type="checkbox" id="settingAutoStart" class="setting-toggle" />
+          </label>
+          <div class="setting-row">
+            <div><strong>Pasta Padrão de Instalação</strong><small id="settingsInstallPath">—</small></div>
+            <button id="settingsChangeFolderBtn" class="sub-pill-btn">Alterar Pasta</button>
           </div>
         </div>
-
-        <div class="promo-cards-stack">
-          <div class="promo-card" id="promoCard1">
-            <img src="assets/promo_aether_crystals.jpg" alt="Cristais do Éter" class="promo-img" />
-            <div class="promo-footer">
-              <span class="promo-shop-ico">✦</span>
-              <div class="promo-meta">
-                <div class="promo-name">Cristais do Éter</div>
-                <div class="promo-price">6.000 Soberanos</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="promo-card" id="promoCard2">
-            <span class="promo-fav-tag">♥ Destaque</span>
-            <img src="assets/promo_founder_pack.jpg" alt="Pacote Fundador" class="promo-img" />
-            <div class="promo-footer">
-              <span class="promo-shop-ico gold">★</span>
-              <div class="promo-meta">
-                <div class="promo-name">Herdeiro de Anu</div>
-                <div class="promo-price">Pacote Fundador</div>
-              </div>
-            </div>
-          </div>
+        <div class="modal-foot">
+          <span id="portalVersionFoot" class="muted-foot">Portal Éter Partido v1.0.0</span>
+          <button class="store-buy-btn" data-close-modal="portalSettingsBackdrop">Salvar &amp; Fechar</button>
         </div>
-      </section>
+      </div>
+    </div>
 
-      <!-- BOTÃO SETA INFERIOR CENTRAL PARA EXPANDIR DETALHES / PATCH NOTES -->
-      <button id="toggleDetailsBtn" class="bottom-chevron-btn" title="Ver Notas da Atualização, Requisitos e Pasta">⌄</button>
-
-      <!-- PAINEL DESLIZANTE DE DETALHES (PATCH NOTES / REQUISITOS / PASTA) -->
-      <section id="detailsDrawer" class="details-drawer hidden">
-        <div class="drawer-header">
-          <div class="drawer-tabs">
-            <button class="dtab active" data-dtab="changelog">Notas da Atualização</button>
-            <button class="dtab" data-dtab="requirements">Requisitos &amp; Instalação</button>
-            <button class="dtab" data-dtab="delta">Como funciona o Delta</button>
-          </div>
-          <button id="closeDrawerBtn" class="drawer-close-btn">✕</button>
-        </div>
-
-        <div class="drawer-body">
-          <div id="dtab-changelog" class="dpanel active">
-            <div class="changelog-meta-bar">
-              <strong id="changelogVersion">Última versão</strong>
-              <span id="changelogDate"></span>
-            </div>
-            <pre id="changelogBody" class="changelog-pre">Carregando notas da versão...</pre>
-          </div>
-
-          <div id="dtab-requirements" class="dpanel">
-            <div class="drawer-two-col">
-              <div class="drawer-box">
-                <h4>Requisitos Mínimos</h4>
-                <ul id="reqList" class="req-list"></ul>
-              </div>
-              <div class="drawer-box">
-                <h4>Pasta de Instalação &amp; Manutenção</h4>
-                <div id="installPathBox" class="path-box">—</div>
-                <div class="drawer-actions">
-                  <button id="drawerChangeFolderBtn" class="sub-pill-btn">Alterar Pasta</button>
-                  <button id="drawerOpenFolderBtn" class="sub-pill-btn">Abrir Pasta</button>
-                  <button id="drawerRepairBtn" class="sub-pill-btn">Verificar &amp; Reparar</button>
-                  <button id="drawerUninstallBtn" class="danger-pill-btn">Desinstalar</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div id="dtab-delta" class="dpanel">
-            <div class="drawer-box">
-              <h4>Atualização Diferencial por Chunks SHA-256</h4>
-              <p>O <strong>Portal Planet Discover</strong> nunca obriga você a baixar o jogo inteiro novamente. A cada nova atualização publicada no GitHub Releases, o motor compara bloco por bloco (8 MB) com os arquivos já instalados no seu PC, baixa apenas os blocos modificados em 6 conexões paralelas, valida o hash SHA-256 e aplica o patch atomicamente.</p>
-              <div class="delta-stats-line">
-                <span>Versão instalada: <strong id="drawerInstalledVer">—</strong></span>
-                <span>Versão remota: <strong id="drawerRemoteVer">—</strong></span>
-                <span>Tamanho total: <strong id="drawerTotalSize">—</strong></span>
-                <span>Delta a baixar: <strong id="drawerDeltaSize">—</strong></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
+    <!-- TOAST DISCRETO -->
+    <div id="portalToast" class="portal-toast hidden" role="status"></div>
   </div>
 
   <script src="app.js"></script>

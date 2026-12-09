@@ -548,5 +548,41 @@ namespace PlanetDiscover.Tests.EditMode
                 PartyUiKit.ResetCacheForTests();
             }
         }
+
+        [Test]
+        public void PartnerAiTutorialOverlay_IsNonBlockingForPromptedKeys_AndHasValidStepIcons()
+        {
+            PartyUiInputGate.ResetForTests();
+            PartyUiKit.ResetCacheForTests();
+            var host = new GameObject("AiTutorialNonBlockingTest");
+            try
+            {
+                var overlay = host.AddComponent<PartnerAiTutorialOverlay>();
+                overlay.Build(host.transform);
+
+                for (int i = 0; i < PartnerAiTutorialFlow.StepCount; i++)
+                {
+                    var step = PartnerAiTutorialOverlay.GetStep(i);
+                    Assert.IsFalse(string.IsNullOrEmpty(step.IconResourcePath), $"Passo {i} precisa de ícone válido");
+                    Assert.IsNotNull(Resources.Load<Texture2D>(step.IconResourcePath),
+                        $"Ícone ausente no passo {i}: {step.IconResourcePath}");
+
+                    overlay.ShowStep(i);
+                    Assert.IsTrue(overlay.IsOpen);
+                    Assert.IsFalse(PartyUiInputGate.IsBlocking,
+                        $"Passo {i} do tutorial da party não pode travar PartyUiInputGate (teclas [TAB]/[Y]/[I]/WASD precisam funcionar).");
+                }
+
+                overlay.Hide();
+                Assert.IsFalse(overlay.IsOpen);
+                Assert.IsFalse(PartyUiInputGate.IsBlocking);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                PartyUiInputGate.ResetForTests();
+                PartyUiKit.ResetCacheForTests();
+            }
+        }
     }
 }
