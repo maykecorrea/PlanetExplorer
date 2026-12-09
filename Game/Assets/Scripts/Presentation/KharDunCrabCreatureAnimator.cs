@@ -23,6 +23,8 @@ namespace PlanetDiscover.Presentation
         public KharDunCrabClipRig ClipRig => _rig;
         /// <summary>Giro de lado atual do corpo (graus, Y local do visual).</summary>
         public float SideYawDeg => _sideYaw;
+        /// <summary>Quando verdadeiro (ex.: Escaravelho), anda sempre de frente em vez de virar de lado como caranguejo.</summary>
+        public bool WalkForward { get; set; }
         /// <summary>Tempo até o corpo ficar parado na morte (clipe ou procedural).</summary>
         public float DeathDurationSeconds => UsingClips ? KharDunCrabClipRules.DeathClipSeconds : KharDunCrabRules.DeathSeconds;
         /// <summary>Disparado quando o bote cruza o impacto (0,45 s), nos dois modos.</summary>
@@ -41,22 +43,24 @@ namespace PlanetDiscover.Presentation
         private KharDunCrabClipRig _rig;
 
         /// <summary>
-        /// Embrulha o visual do caranguejo num pivô (wrapper) e liga a animação + colisor de seleção/golpe.
+        /// Embrulha o visual do caranguejo/escaravelho num pivô (wrapper) e liga a animação + colisor de seleção/golpe.
         /// Retorna o wrapper (o Transform que a IA deve mover). Idempotente.
         /// </summary>
-        public static KharDunCrabCreatureAnimator Attach(Transform visual)
+        public static KharDunCrabCreatureAnimator Attach(Transform visual, string resourcesModelPath = null, bool walkForward = false)
         {
             if (visual == null) return null;
             var existing = visual.GetComponentInParent<KharDunCrabCreatureAnimator>();
             if (existing != null) return existing;
 
-            var wrapper = new GameObject("Crab_" + visual.name);
+            string prefix = walkForward ? "Scarab_" : "Crab_";
+            var wrapper = new GameObject(prefix + visual.name);
             wrapper.transform.SetParent(visual.parent, false);
             wrapper.transform.SetPositionAndRotation(visual.position, Quaternion.Euler(0f, visual.eulerAngles.y, 0f));
             visual.SetParent(wrapper.transform, true);
 
             var anim = wrapper.AddComponent<KharDunCrabCreatureAnimator>();
             anim.Body = visual;
+            anim.WalkForward = walkForward;
             anim._baseLocalPos = visual.localPosition;
             anim._baseLocalRot = visual.localRotation;
             anim._lastPos = wrapper.transform.position;
@@ -64,7 +68,7 @@ namespace PlanetDiscover.Presentation
 
             // FBX rigado: toca os clipes. Sem rig/clipes: o Animator vazio do import Generic não anima nada; desliga
             // para não brigar com o pivô do movimento por código.
-            anim._rig = KharDunCrabClipRig.TryCreate(visual, "KharDunCrab_" + visual.name);
+            anim._rig = KharDunCrabClipRig.TryCreate(visual, prefix + visual.name, resourcesModelPath);
             if (anim._rig != null)
             {
                 var animGo = anim._rig.Animator.gameObject;
@@ -77,7 +81,7 @@ namespace PlanetDiscover.Presentation
                 if (stray != null && stray.runtimeAnimatorController == null) stray.enabled = false;
             }
 
-            // Nenhum caranguejo pode ser "estático" (batching estático congelaria a malha no lugar).
+            // Nenhum caranguejo/escaravelho pode ser "estático" (batching estático congelaria a malha no lugar).
             foreach (var t in visual.GetComponentsInChildren<Transform>(true)) t.gameObject.isStatic = false;
 
             if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(wrapper.transform, out Bounds b))
@@ -164,13 +168,13 @@ namespace PlanetDiscover.Presentation
             return pose;
         }
 
-        /// <summary>Modo rigado: mistura dos clipes + giro de lado do corpo (sem a pose procedural por cima).</summary>
+        /// <summary>Modo rigado: mistura dos clipes + giro de lado do corpo (caranguejo) ou marcha frontal (escaravelho).</summary>
         private void ApplyClips(float dt)
         {
             if (Body == null || !UsingClips) return;
             float scale = Mathf.Abs(Body.lossyScale.x);
             var mix = KharDunCrabClipRules.EvaluateMixWithAlert(_speed, _attackT, _hitClipT, _deathT, scale, _alert, out bool guard);
-            float sideTarget = KharDunCrabClipRules.SideYawForMove(mix.SideYawTargetDeg, _moveAngleLocal, _sideYaw);
+            float sideTarget = WalkForward ? 0f : KharDunCrabClipRules.SideYawForMove(mix.SideYawTargetDeg, _moveAngleLocal, _sideYaw);
             _sideYaw = dt > 0f ? KharDunCrabClipRules.SmoothYaw(_sideYaw, sideTarget, dt) : sideTarget;
             Body.localPosition = _baseLocalPos;
             Body.localRotation = Quaternion.Euler(0f, _sideYaw, 0f) * _baseLocalRot;

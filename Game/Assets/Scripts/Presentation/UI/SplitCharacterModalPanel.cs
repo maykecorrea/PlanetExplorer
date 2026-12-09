@@ -84,6 +84,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _headerSovereignsLabel;
         private VisualElement _headerOrganicChip;
         private Label _headerOrganicLabel;
+        private VisualElement _headerMineralsChip;
+        private Label _headerMineralsLabel;
+        private VisualElement _headerCrystalsChip;
+        private Label _headerCrystalsLabel;
         private VisualElement _headerSkillSpentChip;
         private Label _headerSkillSpentLabel;
         private VisualElement _headerSkillJpChip;
@@ -110,6 +114,8 @@ namespace PlanetDiscover.Presentation.UI
         public VisualElement HeaderWeightChipElement => _headerWeightChip;
         public VisualElement HeaderSovereignsChipElement => _headerSovereignsChip;
         public VisualElement HeaderOrganicChipElement => _headerOrganicChip;
+        public VisualElement HeaderMineralsChipElement => _headerMineralsChip;
+        public VisualElement HeaderCrystalsChipElement => _headerCrystalsChip;
         public VisualElement ItemContextMenuElement => _itemContextMenu;
         public VisualElement HoverCompareTooltipElement => _hoverCompareTooltip;
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
@@ -407,6 +413,8 @@ namespace PlanetDiscover.Presentation.UI
             _headerWeightChip = BuildHeaderWeightChip(out _headerWeightLabel);
             _headerSovereignsChip = BuildHeaderSovereignsChip(out _headerSovereignsLabel);
             _headerOrganicChip = BuildHeaderOrganicChip(out _headerOrganicLabel);
+            _headerMineralsChip = BuildHeaderMineralsChip(out _headerMineralsLabel);
+            _headerCrystalsChip = BuildHeaderCrystalsChip(out _headerCrystalsLabel);
             _headerSkillSpentChip = BuildHeaderSkillBadgeChip("skill_tree_spent_badge", "EVOLUÇÃO: 0 / 0", CosmicTheme.Cyan, CosmicTheme.TextTitle, "Pontos evoluídos na árvore de habilidades", out _headerSkillSpentLabel);
             _headerSkillJpChip = BuildHeaderSkillBadgeChip("skill_tree_jp_badge", "0 JP DISPONÍVEIS", CosmicTheme.Gold, CosmicTheme.Gold, "Pontos de Classe (JP) disponíveis para evoluir habilidades", out _headerSkillJpLabel);
             _headerSkillSpentChip.style.display = DisplayStyle.None;
@@ -414,6 +422,8 @@ namespace PlanetDiscover.Presentation.UI
             headerStatsRow.Add(_headerWeightChip);
             headerStatsRow.Add(_headerSovereignsChip);
             headerStatsRow.Add(_headerOrganicChip);
+            headerStatsRow.Add(_headerMineralsChip);
+            headerStatsRow.Add(_headerCrystalsChip);
             headerStatsRow.Add(_headerSkillSpentChip);
             headerStatsRow.Add(_headerSkillJpChip);
 
@@ -683,40 +693,23 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.paddingRight = 14;
             btn.style.overflow = Overflow.Hidden;
 
-            // Luz suave atrás do botão da aba (ativa = ouro/ciano bem difuso; hover = ciano suave)
-            bool hovered = false;
+            // Realce limpo e uniforme atrás do botão da aba (sem círculos concêntricos)
             var tabBacklight = new VisualElement { name = "character_tab_backlight", pickingMode = PickingMode.Ignore };
             tabBacklight.style.position = Position.Absolute;
             tabBacklight.style.left = 0; tabBacklight.style.top = 0; tabBacklight.style.right = 0; tabBacklight.style.bottom = 0;
-            tabBacklight.generateVisualContent += ctx =>
+            btn.RegisterCallback<PointerEnterEvent>(_ =>
             {
-                Rect r = tabBacklight.contentRect;
-                if (r.width < 12f || r.height < 12f) return;
-                bool isActive = btn.ClassListContains("pd-tab-btn-active");
-                if (!isActive && !hovered) return;
-                var p = ctx.painter2D;
-                Vector2 center = new Vector2(r.width * 0.34f, r.height * 0.5f);
-                float maxR = Mathf.Max(r.width * 0.62f, r.height * 1.15f);
-                Color tint = isActive
-                    ? new Color(1.00f, 0.80f, 0.32f, 1f)
-                    : new Color(0.32f, 0.84f, 1.00f, 1f);
-                float peak = isActive ? 0.085f : 0.055f;
-                for (int i = 4; i >= 0; i--)
-                {
-                    float t = (i + 1f) / 5f;
-                    p.fillColor = new Color(tint.r, tint.g, tint.b, (1f - t) * (1f - t) * peak + 0.010f);
-                    p.BeginPath();
-                    p.Arc(center, maxR * t, 0f, 360f);
-                    p.ClosePath();
-                    p.Fill();
-                }
-            };
-            btn.RegisterCallback<PointerEnterEvent>(_ => { hovered = true; tabBacklight.MarkDirtyRepaint(); });
-            btn.RegisterCallback<PointerLeaveEvent>(_ => { hovered = false; tabBacklight.MarkDirtyRepaint(); });
+                if (!btn.ClassListContains("pd-tab-btn-active"))
+                    tabBacklight.style.backgroundColor = new Color(0.28f, 0.78f, 1.00f, 0.06f);
+            });
+            btn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                if (!btn.ClassListContains("pd-tab-btn-active"))
+                    tabBacklight.style.backgroundColor = Color.clear;
+            });
             btn.Add(tabBacklight);
 
-            // Halo de destaque da aba ativa (UITK não tem box-shadow): dois discos concêntricos
-            // dourados translúcidos atrás do ícone grande, visíveis só na aba ativa (ver ApplyTabActiveVisual).
+            // Container do ícone grande da aba (mantém o marcador character_tab_glow transparente sem discos atrás do ícone)
             var iconWrap = new VisualElement { name = "character_tab_icon_wrap" };
             iconWrap.style.width = TabIconSize;
             iconWrap.style.height = TabIconSize;
@@ -729,20 +722,8 @@ namespace PlanetDiscover.Presentation.UI
             var glow = new VisualElement { name = "character_tab_glow" };
             glow.pickingMode = PickingMode.Ignore;
             glow.style.position = Position.Absolute;
-            float outer = TabIconSize + 18f;
-            glow.style.width = outer; glow.style.height = outer;
-            glow.style.left = -9f; glow.style.top = -9f;
-            SetRadius(glow, outer * 0.5f);
-            glow.style.backgroundColor = new Color(0.88f, 0.72f, 0.24f, 0.14f);
-            var glowCore = new VisualElement();
-            glowCore.pickingMode = PickingMode.Ignore;
-            glowCore.style.position = Position.Absolute;
-            float inner = TabIconSize + 6f;
-            glowCore.style.width = inner; glowCore.style.height = inner;
-            glowCore.style.left = 6f; glowCore.style.top = 6f;
-            SetRadius(glowCore, inner * 0.5f);
-            glowCore.style.backgroundColor = new Color(1f, 0.86f, 0.42f, 0.22f);
-            glow.Add(glowCore);
+            glow.style.left = 0; glow.style.top = 0; glow.style.right = 0; glow.style.bottom = 0;
+            glow.style.backgroundColor = Color.clear;
             glow.style.display = DisplayStyle.None;
             iconWrap.Add(glow);
 
@@ -822,7 +803,8 @@ namespace PlanetDiscover.Presentation.UI
             var glow = btn.Q<VisualElement>("character_tab_glow");
             if (glow != null) glow.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
             var backlight = btn.Q<VisualElement>("character_tab_backlight");
-            backlight?.MarkDirtyRepaint();
+            if (backlight != null)
+                backlight.style.backgroundColor = active ? new Color(0.88f, 0.70f, 0.24f, 0.08f) : Color.clear;
             var lbl = btn.Q<Label>("character_tab_label");
             if (lbl != null)
             {
@@ -2202,9 +2184,22 @@ namespace PlanetDiscover.Presentation.UI
             tDesc.style.whiteSpace = WhiteSpace.Normal;
             tDesc.style.marginBottom = 4;
 
-            string powerLine = curRank >= selectedNode.MaxRank
-                ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}  ·  Custo de uso: {selectedNode.MpCost} MP"
-                : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}  ·  Custo: {selectedNode.MpCost} MP · {selectedNode.JpCostPerRank} JP";
+            string powerLine;
+            if (selectedNode.Kind == SkillKind.Passive)
+            {
+                powerLine = curRank >= selectedNode.MaxRank
+                    ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}  ·  Passiva permanente"
+                    : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}  ·  Passiva · {selectedNode.JpCostPerRank} JP";
+            }
+            else
+            {
+                int displayMp = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, selectedNode.MpCost);
+                float displayCd = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, selectedNode.CooldownSeconds);
+                string cdStr = (displayCd - (int)displayCd) < 0.05f ? $"{(int)displayCd}s" : $"{displayCd:0.#}s";
+                powerLine = curRank >= selectedNode.MaxRank
+                    ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}  ·  Custo de uso: {displayMp} MP · Recarga: {cdStr}"
+                    : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}  ·  Custo: {displayMp} MP · Recarga: {cdStr} · {selectedNode.JpCostPerRank} JP";
+            }
             var tPower = new Label(powerLine);
             tPower.style.fontSize = 11;
             tPower.style.color = new Color(0.42f, 0.96f, 0.76f, 1f);
@@ -2662,6 +2657,64 @@ namespace PlanetDiscover.Presentation.UI
             return chip;
         }
 
+        private VisualElement BuildHeaderMineralsChip(out Label valueLabel)
+        {
+            Color mineralAccent = CosmicTheme.Cyan;
+            var chip = new VisualElement { name = "header_minerals_chip" };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.paddingLeft = CosmicTheme.Space8;
+            chip.style.paddingRight = CosmicTheme.Space12;
+            chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
+            chip.tooltip = "Minerais";
+            CosmicSkin.Attach(chip, CosmicSurface.Badge, mineralAccent).Chamfer = CosmicTheme.ChamferBadge;
+
+            var minIcon = CosmicUi.ResourceIcon(CosmicTheme.IconMinerals, 24f, mineralAccent);
+            minIcon.name = "header_minerals_icon";
+            minIcon.style.marginRight = CosmicTheme.Space8;
+            chip.Add(minIcon);
+
+            valueLabel = new Label("0 Minerais") { name = "header_minerals_label" };
+            valueLabel.style.fontSize = CosmicTheme.FontValue;
+            valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valueLabel.style.color = mineralAccent;
+            valueLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            valueLabel.style.marginTop = valueLabel.style.marginBottom = 0;
+            chip.Add(valueLabel);
+
+            return chip;
+        }
+
+        private VisualElement BuildHeaderCrystalsChip(out Label valueLabel)
+        {
+            Color crystalAccent = CosmicTheme.Hex(0xC27BFF);
+            var chip = new VisualElement { name = "header_crystals_chip" };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.paddingLeft = CosmicTheme.Space8;
+            chip.style.paddingRight = CosmicTheme.Space12;
+            chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
+            chip.tooltip = "Cristais (Pó de Cristal)";
+            CosmicSkin.Attach(chip, CosmicSurface.Badge, crystalAccent).Chamfer = CosmicTheme.ChamferBadge;
+
+            var crysIcon = CosmicUi.ResourceIcon(CosmicTheme.IconCrystalDust, 24f, crystalAccent);
+            crysIcon.name = "header_crystals_icon";
+            crysIcon.style.marginRight = CosmicTheme.Space8;
+            chip.Add(crysIcon);
+
+            valueLabel = new Label("0 Cristais") { name = "header_crystals_label" };
+            valueLabel.style.fontSize = CosmicTheme.FontValue;
+            valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valueLabel.style.color = crystalAccent;
+            valueLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            valueLabel.style.marginTop = valueLabel.style.marginBottom = 0;
+            chip.Add(valueLabel);
+
+            return chip;
+        }
+
         private VisualElement BuildHeaderSkillBadgeChip(
             string chipName,
             string initialText,
@@ -2757,6 +2810,16 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int organic = _session?.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
                 _headerOrganicLabel.text = $"{organic:N0} Orgânicos";
+            }
+            if (_headerMineralsLabel != null)
+            {
+                int minerals = _session?.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+                _headerMineralsLabel.text = $"{minerals:N0} Minerais";
+            }
+            if (_headerCrystalsLabel != null)
+            {
+                int crystals = _session != null ? _session.CrystalDust : 0;
+                _headerCrystalsLabel.text = $"{crystals:N0} Cristais";
             }
 
             bool showSkillHeaderBadges = _activeTab == CharacterModalTab.SkillTree;

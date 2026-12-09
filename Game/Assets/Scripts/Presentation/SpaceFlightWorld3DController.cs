@@ -431,7 +431,7 @@ namespace PlanetDiscover.Presentation
                 {
                     meshObj = Instantiate(prefab, pivot.transform);
                     meshObj.transform.localPosition = Vector3.zero;
-                    meshObj.transform.localRotation = Quaternion.identity;
+                    meshObj.transform.localRotation = prefab.transform.localRotation;
                     FitAndCenterVisualModel(meshObj, body.SurfaceRadius);
                     foreach (var c in meshObj.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
                 }
@@ -707,7 +707,7 @@ namespace PlanetDiscover.Presentation
             {
                 model = Instantiate(prefab, _shipVisualPivot);
                 model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.identity;
+                model.transform.localRotation = prefab.transform.localRotation;
                 FitAndCenterVisualModel(model, 3.25f);
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
                 ApplyShipPbrTextures(model, "ship_cosmic_base");
@@ -733,10 +733,10 @@ namespace PlanetDiscover.Presentation
             shipFill.range = 18f;
             shipFill.shadows = LightShadows.None;
 
-            // Rastro de plasma iônico atrás da Nave-Mãe
+            // Rastro de plasma iônico atrás da Nave-Mãe (alinhado aos propulsores traseiros em -Z)
             var trailGo = new GameObject("IonPlasmaTrail");
             trailGo.transform.SetParent(_shipVisualPivot, false);
-            trailGo.transform.localPosition = new Vector3(0f, 0f, -1.65f);
+            trailGo.transform.localPosition = new Vector3(0f, -0.08f, -3.20f);
             _shipTrail = trailGo.AddComponent<TrailRenderer>();
             _shipTrail.time = 0.95f;
             _shipTrail.startWidth = 0.65f;
@@ -748,7 +748,7 @@ namespace PlanetDiscover.Presentation
             // Luz traseira do motor iônico
             var engLightGo = new GameObject("IonEngineLight");
             engLightGo.transform.SetParent(_shipVisualPivot, false);
-            engLightGo.transform.localPosition = new Vector3(0f, 0f, -2.0f);
+            engLightGo.transform.localPosition = new Vector3(0f, -0.08f, -3.55f);
             _shipEngineLight = engLightGo.AddComponent<Light>();
             _shipEngineLight.type = LightType.Point;
             _shipEngineLight.color = new Color(0.22f, 0.86f, 1.00f);
@@ -759,7 +759,7 @@ namespace PlanetDiscover.Presentation
             _shipThruster = ShipThrusterVfxRig.AttachTo(
                 _shipVisualPivot,
                 CombatShipRole.InfantryFighter,
-                localNozzleOffset: new Vector3(0f, 0f, -1.75f),
+                localNozzleOffset: new Vector3(0f, -0.08f, -3.25f),
                 localExhaustDirection: Vector3.back,
                 scale: 1.35f,
                 enableGroundWash: false);
@@ -947,14 +947,15 @@ namespace PlanetDiscover.Presentation
 
             bool hasBounds = false;
             Bounds localBounds = default;
-            Matrix4x4 rootWorldToLocal = root.transform.worldToLocalMatrix;
+            Matrix4x4 rotBasis = Matrix4x4.Rotate(root.transform.localRotation);
+            Matrix4x4 rootWorldToRotated = rotBasis * root.transform.worldToLocalMatrix;
 
             var meshFilters = root.GetComponentsInChildren<MeshFilter>(true);
             for (int i = 0; i < meshFilters.Length; i++)
             {
                 var mf = meshFilters[i];
                 if (mf == null || mf.sharedMesh == null) continue;
-                EncapsulateMeshBounds(ref hasBounds, ref localBounds, mf.sharedMesh.bounds, rootWorldToLocal * mf.transform.localToWorldMatrix);
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, mf.sharedMesh.bounds, rootWorldToRotated * mf.transform.localToWorldMatrix);
             }
 
             var skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
@@ -962,7 +963,7 @@ namespace PlanetDiscover.Presentation
             {
                 var smr = skinned[i];
                 if (smr == null || smr.sharedMesh == null) continue;
-                EncapsulateMeshBounds(ref hasBounds, ref localBounds, smr.sharedMesh.bounds, rootWorldToLocal * smr.transform.localToWorldMatrix);
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, smr.sharedMesh.bounds, rootWorldToRotated * smr.transform.localToWorldMatrix);
             }
 
             if (!hasBounds)

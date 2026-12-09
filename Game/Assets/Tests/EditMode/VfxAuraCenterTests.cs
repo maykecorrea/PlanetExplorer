@@ -115,6 +115,41 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        [Test]
+        public void PersistentStatusAndPotionAuras_Use25PercentTranslucentOpacity()
+        {
+            Assert.AreEqual(0.25f, AetherStatusVfx3DController.StatusAuraAlphaMultiplier, 0.0001f);
+            Assert.AreEqual(0.25f, AetherStatusVfx3DController.BuffVfxAlphaMultiplier, 0.0001f);
+            Assert.AreEqual(0.25f, PotionLiquidAuraController.PersistentBuffOpacityMultiplier, 0.0001f);
+
+            var checks = new (StatusEffectType status, string meshName)[]
+            {
+                (StatusEffectType.Haste, "HasteRibbons"),
+                (StatusEffectType.Regen, "RegenSeal"),
+                (StatusEffectType.Burn, "BurnFunnel"),
+                (StatusEffectType.Poison, "PoisonVortex"),
+            };
+
+            foreach (var (status, meshName) in checks)
+            {
+                var host = AssertStatusRigFollows(status, meshName);
+                try
+                {
+                    var mr = FindNamed<MeshRenderer>(host, meshName);
+                    if (mr == null) continue;
+                    var mpb = new MaterialPropertyBlock();
+                    mr.GetPropertyBlock(mpb);
+                    float alpha = mpb.GetFloat("_Alpha");
+                    if (alpha <= 0f) continue; // fallback sem Resources
+                    Assert.LessOrEqual(alpha, 0.25f, $"{status}/{meshName} deve usar alfa translúcido <= 0.25 (foi {alpha:0.000}).");
+                }
+                finally
+                {
+                    if (host != null) Object.DestroyImmediate(host);
+                }
+            }
+        }
+
         static GameObject AssertStatusRigFollows(StatusEffectType status, string meshName, bool destroyHost = false)
         {
             var host = new GameObject("AuraCenterHost");

@@ -180,7 +180,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (c.a < 0.1f || Saturation(c) < 0.28f || Mathf.Max(c.r, Mathf.Max(c.g, c.b)) < 0.18f) return fallback;
             Color.RGBToHSV(c, out float h, out float s, out float v);
-            return Color.HSVToRGB(h, Mathf.Clamp(s, 0.55f, 0.85f), Mathf.Max(v, 0.9f));
+            return Color.HSVToRGB(h, Mathf.Clamp(s, 0.55f, 0.85f), Mathf.Clamp(v, 0.72f, 0.86f));
         }
 
         /// <summary>Classifica um botão: superfície + cor (público para testes).</summary>
@@ -218,7 +218,7 @@ namespace PlanetDiscover.Presentation.UI
             var surf = ClassifyButton(b, CurrentBackground(b), out var accent);
             var skin = CosmicSkin.Attach(b, surf, accent);
             skin.Chamfer = surf == CosmicSurface.Energy ? CosmicTheme.ChamferButton : 7f;
-            skin.GlowPad = surf == CosmicSurface.Energy ? 12f : 7f;
+            skin.GlowPad = surf == CosmicSurface.Energy ? 8f : 4.5f;
             b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 0;
             if (surf == CosmicSurface.Energy && Luma(accent) > 0.55f)
             {
@@ -265,12 +265,12 @@ namespace PlanetDiscover.Presentation.UI
                 Color src = bordered ? border : bg;
                 skin = CosmicSkin.Attach(e, CosmicSurface.Badge, AccentFrom(src, CosmicTheme.Cyan));
                 skin.Chamfer = Mathf.Min(10f, Mathf.Min(l.width, l.height) * 0.3f);
-                skin.GlowPad = l.height < 40f ? 6f : 9f;
+                skin.GlowPad = l.height < 40f ? 4f : 6f;
             }
             else
             {
                 // Caixa escura sem borda dentro de um painel: nada de retângulo chapado — vira vidro "facetado"
-                // (cantos assimétricos 10/3, padrão das peças neon) e mais translúcido, deixando a nebulosa do painel aparecer.
+                // (cantos assimétricos 10/3, padrão das peças neon) e mais translúcido, deixando o fundo profundo aparecer.
                 e.AddToClassList(SoftClass);
                 e.style.borderTopLeftRadius = 10; e.style.borderBottomRightRadius = 10;
                 e.style.borderTopRightRadius = 3; e.style.borderBottomLeftRadius = 3;
@@ -296,7 +296,7 @@ namespace PlanetDiscover.Presentation.UI
             var skin = CosmicSkin.Attach(e, CosmicSurface.Panel, AccentFrom(border, CosmicTheme.Cyan));
             skin.FrameOnly = true;
             skin.Chamfer = 8f;      // canto da arte arredondado em 10 fica por baixo do chanfro 8 + traço/aura
-            skin.GlowPad = 14f;
+            skin.GlowPad = 9f;
             e.style.borderTopLeftRadius = 10; e.style.borderBottomRightRadius = 10;
             e.style.borderTopRightRadius = 10; e.style.borderBottomLeftRadius = 10;
             state.Skinned.Add(e);

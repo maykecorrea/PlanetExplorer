@@ -112,7 +112,13 @@ namespace PlanetDiscover.Core.Combat
             "✦ " + DisplayClassTitle(className, isFemale).ToUpperInvariant();
         public const int MaxBarSlots = 8;
 
-        private static readonly HashSet<string> BasicZeroCooldownIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        /// <summary>Regra universal: TODA habilidade ativa (mesmo as básicas iniciais) custa no mínimo 5 MP.</summary>
+        public const int MinBasicMpCost = 5;
+
+        /// <summary>Regra universal: TODA habilidade ativa (mesmo as básicas iniciais) tem no mínimo 1s de recarga.</summary>
+        public const float MinBasicCooldownSeconds = 1f;
+
+        private static readonly HashSet<string> BasicStarterSkillIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "anu_corte_soberano",
             "skill_basic_strike",
@@ -140,17 +146,17 @@ namespace PlanetDiscover.Core.Combat
             };
 
         /// <summary>
-        /// Retorna true se a habilidade for o golpe básico livre (CD = 0s).
-        /// Regra do jogo: somente a habilidade básica pode ser usada livremente; todas as outras têm Cooldown!
+        /// Retorna true se a habilidade for a habilidade básica inicial da classe (desbloqueada por padrão no slot 1,
+        /// com custo mínimo de 5 MP e recarga mínima de 1s).
         /// </summary>
         public static bool IsBasicFreeSkill(string skillId, int slotIndex = -1, int mpCost = 0)
         {
-            if (!string.IsNullOrEmpty(skillId) && BasicZeroCooldownIds.Contains(skillId))
+            if (!string.IsNullOrEmpty(skillId) && BasicStarterSkillIds.Contains(skillId))
                 return true;
-            // Auditoria de cooldowns: SOMENTE ataques básicos oficiais têm CD 0s.
-            // Habilidades especiais de 0 MP (ex.: Sopros Dracônicos, Lâmina Sanguínea, Impacto Giratório,
-            // Fratura Tectônica, Espelhamento Quântico) NUNCA podem perder o cooldown só por custarem 0 MP!
-            if (string.IsNullOrEmpty(skillId) && slotIndex == 0 && mpCost <= 0)
+            // Auditoria de cooldowns: SOMENTE ataques básicos oficiais usam a cadência básica (CD 1s, 5 MP).
+            // Habilidades especiais (ex.: Sopros Dracônicos, Lâmina Sanguínea, Impacto Giratório,
+            // Fratura Tectônica, Espelhamento Quântico) mantêm seu cooldown completo escalonado (>= 5s).
+            if (string.IsNullOrEmpty(skillId) && slotIndex == 0 && mpCost <= MinBasicMpCost)
                 return true;
             return false;
         }
@@ -158,7 +164,7 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>
         /// Calcula o Cooldown oficial (em segundos) escalonado pela força/nível/custo da habilidade.
         /// Quanto mais forte a habilidade, maior o Cooldown:
-        /// - Básica: 0s
+        /// - Básica inicial: 1s (e mínimo 5 MP)
         /// - Tier I (Lv.1-5 / leve): 5s - 8s
         /// - Tier II (Lv.6-15 / tática): 10s - 16s
         /// - Tier III (Lv.16-30 / forte/AoE/cura): 20s - 28s
@@ -174,14 +180,14 @@ namespace PlanetDiscover.Core.Combat
             int slotIndex = -1)
         {
             if (IsBasicFreeSkill(skillId, slotIndex, mpCost))
-                return 0f;
+                return MinBasicCooldownSeconds;
 
             // Cooldowns calibrados manualmente das 8 skills do Herdeiro de ANU
             if (!string.IsNullOrEmpty(skillId))
             {
                 switch (skillId.ToLowerInvariant())
                 {
-                    case "anu_corte_soberano":      return 0f;
+                    case "anu_corte_soberano":      return MinBasicCooldownSeconds;
                     case "anu_lamina_astral":       return 5f;
                     case "anu_passo_dimensional":   return 10f;
                     case "anu_terceiro_olho":       return 16f;
@@ -246,10 +252,10 @@ namespace PlanetDiscover.Core.Combat
                     new ArcanaSkillEntry
                     {
                         Id = "anu_corte_soberano", Name = "Corte Soberano",
-                        Mechanics = "Golpe básico da Esgrima Real de ANU (CD 0s, consome 1 MP). Gera bônus de TP e abre combos/Skillchains.",
+                        Mechanics = "Golpe básico da Esgrima Real de ANU (CD 1s, 5 MP). Gera bônus de TP e abre combos/Skillchains.",
                         Vfx3D = "Arco cortante ciano-dourado limpo da Espada do Destino.",
-                        MpCost = 1, RangeMax = 2, Element = ElementType.Physical, InflictsStatus = StatusEffectType.None,
-                        RequiredLevel = 1, CooldownSeconds = 0f
+                        MpCost = MinBasicMpCost, RangeMax = 2, Element = ElementType.Physical, InflictsStatus = StatusEffectType.None,
+                        RequiredLevel = 1, CooldownSeconds = MinBasicCooldownSeconds
                     },
                     new ArcanaSkillEntry
                     {
@@ -371,12 +377,12 @@ namespace PlanetDiscover.Core.Combat
                     {
                         Id = "skill_basic_strike",
                         Name = "Golpe Tático",
-                        Mechanics = $"Ataque básico de {leg.Name} (CD 0s). Gera TP e mantém pressão constante.",
-                        MpCost = 0,
+                        Mechanics = $"Ataque básico de {leg.Name} (CD 1s, 5 MP). Gera TP e mantém pressão constante.",
+                        MpCost = MinBasicMpCost,
                         RangeMax = 2,
                         Element = ElementType.Physical,
                         RequiredLevel = 1,
-                        CooldownSeconds = 0f
+                        CooldownSeconds = MinBasicCooldownSeconds
                     });
                 }
                 entries.AddRange(leg.UniqueSkills);
@@ -393,8 +399,8 @@ namespace PlanetDiscover.Core.Combat
             if (arc != null && arc.ActiveSkills != null)
             {
                 var entries = new List<ArcanaSkillEntry>();
-                // Se a 1ª habilidade da classe NÃO for golpe básico oficial (mesmo custando 0 MP!), coloca Golpe Básico Livre
-                // para que TODA skill especial preserve seu Cooldown real e o jogador sempre tenha 1 ataque básico livre!
+                // Se a 1ª habilidade da classe NÃO for golpe básico oficial, coloca Golpe Básico (CD 1s, 5 MP)
+                // para que TODA skill especial preserve seu Cooldown real e o jogador sempre tenha um ataque básico rápido!
                 if (!string.Equals(arc.Id, ProtagonistClassId, StringComparison.OrdinalIgnoreCase) &&
                     (arc.ActiveSkills.Count == 0 || !IsBasicFreeSkill(arc.ActiveSkills[0].Id)))
                 {
@@ -402,12 +408,12 @@ namespace PlanetDiscover.Core.Combat
                     {
                         Id = "skill_basic_strike",
                         Name = "Golpe Básico",
-                        Mechanics = $"Ataque básico de {arc.Name} (CD 0s). Gera TP sem tempo de recarga.",
-                        MpCost = 0,
+                        Mechanics = $"Ataque básico de {arc.Name} (CD 1s, 5 MP). Gera TP e abre combos.",
+                        MpCost = MinBasicMpCost,
                         RangeMax = arc.MappedCoreJob == JobType.StarRanger || arc.MappedCoreJob == JobType.BioMage || arc.MappedCoreJob == JobType.VoidChronomancer ? 5 : 2,
                         Element = ElementType.Physical,
                         RequiredLevel = 1,
-                        CooldownSeconds = 0f
+                        CooldownSeconds = MinBasicCooldownSeconds
                     });
                 }
                 entries.AddRange(arc.ActiveSkills);
@@ -501,11 +507,12 @@ namespace PlanetDiscover.Core.Combat
                     continue;
 
                 int reqLevel = node != null ? Math.Max(1, node.RequiredLevel) : 1;
-                int mpCost = jobSkill != null ? jobSkill.MpCost : (node != null ? node.MpCost : 0);
+                int mpCost = Math.Max(MinBasicMpCost, jobSkill != null ? jobSkill.MpCost : (node != null ? node.MpCost : MinBasicMpCost));
                 float powerMult = jobSkill != null ? jobSkill.PowerMultiplier : (node != null ? node.BasePowerMultiplier : 1f);
-                float cd = jobSkill != null && jobSkill.CooldownSeconds > 0.01f
-                    ? jobSkill.CooldownSeconds
-                    : ComputeScaledCooldownSeconds(skillId, reqLevel, mpCost, powerMult, false);
+                float cd = Math.Max(MinBasicCooldownSeconds,
+                    jobSkill != null && jobSkill.CooldownSeconds >= MinBasicCooldownSeconds
+                        ? jobSkill.CooldownSeconds
+                        : ComputeScaledCooldownSeconds(skillId, reqLevel, mpCost, powerMult, false));
 
                 entries.Add(new ArcanaSkillEntry
                 {
@@ -635,10 +642,11 @@ namespace PlanetDiscover.Core.Combat
                                               sk.Mechanics.IndexOf("cadeia", StringComparison.OrdinalIgnoreCase) >= 0)));
                 float power = ComputeSkillPowerMultiplier(sk, isBasic);
                 float totalCd = isBasic
-                    ? 0f
-                    : (sk.CooldownSeconds > 0.01f
-                        ? sk.CooldownSeconds
-                        : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, entryIdx));
+                    ? MinBasicCooldownSeconds
+                    : Math.Max(MinBasicCooldownSeconds,
+                        sk.CooldownSeconds >= MinBasicCooldownSeconds
+                            ? sk.CooldownSeconds
+                            : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, entryIdx));
 
                 int tpCost = ComputeTpCost(sk);
                 int reqLevel = Math.Max(1, sk.RequiredLevel);
@@ -647,7 +655,7 @@ namespace PlanetDiscover.Core.Combat
                     (unit.GetSkillRank(sk.Id) > 0 ||
                      (unit.UnlockedSkillIds != null &&
                       unit.UnlockedSkillIds.Exists(id => string.Equals(id, sk.Id, StringComparison.OrdinalIgnoreCase))));
-                // Regra absoluta: somente a habilidade básica livre vem desbloqueada por padrão;
+                // Regra absoluta: somente a habilidade básica inicial vem desbloqueada por padrão;
                 // qualquer outra habilidade da barra exige desbloqueio real (Rank >= 1) na Árvore de Habilidades.
                 bool unlocked = isBasic || (unit != null ? learnedInTree : levelMet);
                 bool requiresTreeUnlock = !unlocked && levelMet;
@@ -678,7 +686,7 @@ namespace PlanetDiscover.Core.Combat
                     IsUnlocked = unlocked,
                     RequiresSkillTreeUnlock = requiresTreeUnlock,
                     IsBasicFreeSkill = isBasic,
-                    MpCost = Math.Max(0, sk.MpCost),
+                    MpCost = Math.Max(MinBasicMpCost, sk.MpCost),
                     TpCost = tpCost,
                     CooldownTotalSeconds = totalCd,
                     CooldownRemainingSeconds = remCd,

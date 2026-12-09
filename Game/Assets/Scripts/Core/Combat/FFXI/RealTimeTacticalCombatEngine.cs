@@ -2521,7 +2521,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 message = slot.LockReasonPt;
                 return false;
             }
-            if (!slot.IsBasicFreeSkill && caster.IsSkillOnCooldown(slot.SkillId))
+            if (caster.IsSkillOnCooldown(slot.SkillId))
             {
                 float rem = caster.GetSkillCooldown(slot.SkillId);
                 message = $"{slot.DisplayName} em recarga ({rem:0.0}s).";
@@ -2569,11 +2569,11 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     healedUnits++;
                 }
 
-                if (!slot.IsBasicFreeSkill && slot.CooldownTotalSeconds > 0f)
+                if (slot.CooldownTotalSeconds > 0f)
                     caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
 
                 EmitCharacterMotionEvent(caster, caster, CharacterMotionEventKind.MagicCast, slot.SkillId);
-                message = $"{caster.Name} usou {slot.DisplayName} (+{baseHeal} HP em {healedUnits} aliado(s) · CD {slot.CooldownTotalSeconds:0}s)!";
+                message = $"{caster.Name} usou {slot.DisplayName} (+{baseHeal} HP em {healedUnits} aliado(s) · CD {slot.CooldownTotalSeconds:0.#}s)!";
                 Log(message);
                 return true;
             }
@@ -2590,11 +2590,11 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 else if (slot.SkillId.IndexOf("rollback", StringComparison.OrdinalIgnoreCase) >= 0)
                     CastQuantumRollback(caster.UnitId, caster.UnitId);
 
-                if (!slot.IsBasicFreeSkill && slot.CooldownTotalSeconds > 0f)
+                if (slot.CooldownTotalSeconds > 0f)
                     caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
 
                 EmitCharacterMotionEvent(caster, caster, CharacterMotionEventKind.MagicCast, slot.SkillId);
-                message = $"{caster.Name} ativou {slot.DisplayName} [{buff}] (CD {slot.CooldownTotalSeconds:0}s)!";
+                message = $"{caster.Name} ativou {slot.DisplayName} [{buff}] (CD {slot.CooldownTotalSeconds:0.#}s)!";
                 Log(message);
                 return true;
             }
@@ -2707,7 +2707,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             else if (slot.TpCost <= 0)
                 caster.Tp = Math.Min(3000, caster.Tp + 140);
 
-            if (!slot.IsBasicFreeSkill && slot.CooldownTotalSeconds > 0f)
+            if (slot.CooldownTotalSeconds > 0f)
                 caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
 
             EmitCharacterMotionEvent(
@@ -2715,7 +2715,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 slot.IsBasicFreeSkill ? CharacterMotionEventKind.AutoAttack : (slot.TpCost > 0 ? CharacterMotionEventKind.WeaponSkill : CharacterMotionEventKind.MagicCast),
                 slot.SkillId);
 
-            string cdTag = slot.IsBasicFreeSkill ? "Básica" : $"CD {slot.CooldownTotalSeconds:0}s";
+            string cdTag = $"CD {slot.CooldownTotalSeconds:0.#}s";
             message = $"{caster.Name} usou {slot.DisplayName} ({totalDamage} dano em {hitTargets} alvo(s) · {cdTag})!";
             Log(message);
             return true;

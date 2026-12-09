@@ -2548,7 +2548,7 @@ namespace PlanetDiscover.Presentation
                     var sl = slots[slotIndex];
                     if (sl.HasSkill && sl.IsUnlocked)
                     {
-                        if (!sl.IsBasicFreeSkill && sl.IsOnCooldown)
+                        if (sl.IsOnCooldown)
                             ExclusiveUI?.Feedback?.ShowToast($"{sl.DisplayName} em recarga ({sl.CooldownRemainingSeconds:0.0}s)", CombatFeedbackStyle.NormalDamage, 1.6f);
                         else
                             SetCombatActionMode("skill", sl.SkillId);

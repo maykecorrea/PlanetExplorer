@@ -83,7 +83,7 @@ namespace PlanetDiscover.Presentation
             }
 
             var anim = GetComponent<HeroAnimationController>() ?? GetComponentInChildren<HeroAnimationController>();
-            anim?.ApplyWeaponMotionStyle(MotionOf(Weapon.MotionKind), refreshCurrentClip: true);
+            anim?.ApplyMonsterWeaponLocomotion(Weapon.MotionKind, refreshCurrentClip: true);
         }
 
         public Vector3 GetStrikeOrigin(bool preferLeft = false)

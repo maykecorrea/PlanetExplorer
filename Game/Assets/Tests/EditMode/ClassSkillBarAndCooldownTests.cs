@@ -33,19 +33,21 @@ namespace PlanetDiscover.Tests.EditMode
             var slots = session.GetActiveHeroSkillBarSlots(hero);
             Assert.AreEqual(8, slots.Count);
 
-            // Somente o slot básico (Corte Soberano) tem CD = 0s!
+            // O slot básico (Corte Soberano) tem CD mínimo de 1s e custo mínimo de 5 MP!
             Assert.IsTrue(slots[0].HasSkill);
             Assert.AreEqual("anu_corte_soberano", slots[0].SkillId);
             Assert.IsTrue(slots[0].IsBasicFreeSkill);
-            Assert.AreEqual(0f, slots[0].CooldownTotalSeconds, 0.001f);
+            Assert.AreEqual(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, slots[0].CooldownTotalSeconds, 0.001f);
+            Assert.GreaterOrEqual(slots[0].MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost);
 
             // Todas as outras 7 habilidades têm CD crescente pela força!
-            float prevCd = 0f;
+            float prevCd = slots[0].CooldownTotalSeconds;
             for (int i = 1; i < 8; i++)
             {
                 Assert.IsTrue(slots[i].HasSkill, $"Slot {i} do Herdeiro de ANU deve ter skill.");
                 Assert.IsTrue(slots[i].SkillId.StartsWith("anu_"), $"Slot {i} deve pertencer somente à classe Herdeiro de ANU.");
                 Assert.Greater(slots[i].CooldownTotalSeconds, prevCd, $"Skill {slots[i].SkillId} deve ter CD maior que a anterior.");
+                Assert.GreaterOrEqual(slots[i].MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost);
                 prevCd = slots[i].CooldownTotalSeconds;
             }
         }
@@ -72,12 +74,14 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(sl.SkillId.StartsWith("esp_"), "Não pode vazar skill de Espectro/Ninja para Vanguarda.");
             }
 
-            // Vanguarda tem 1 golpe básico (CD 0s) + 6 skills da classe (CD > 0s) + 1 slot vazio limpo!
-            Assert.AreEqual(0f, slots[0].CooldownTotalSeconds, 0.001f);
+            // Vanguarda tem 1 golpe básico (CD 1s, 5 MP) + 6 skills da classe (CD >= 5s, >= 5 MP) + 1 slot vazio limpo!
+            Assert.AreEqual(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, slots[0].CooldownTotalSeconds, 0.001f);
+            Assert.GreaterOrEqual(slots[0].MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost);
             for (int i = 1; i <= 6; i++)
             {
                 Assert.IsTrue(slots[i].HasSkill);
-                Assert.Greater(slots[i].CooldownTotalSeconds, 0f);
+                Assert.GreaterOrEqual(slots[i].CooldownTotalSeconds, 5f);
+                Assert.GreaterOrEqual(slots[i].MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost);
             }
             Assert.IsFalse(slots[7].HasSkill, "Slot excedente deve ficar vazio (nunca repetir 'GOLPE').");
         }
@@ -90,13 +94,21 @@ namespace PlanetDiscover.Tests.EditMode
             var arena = session.ArenaCombat;
             Assert.IsNotNull(arena);
 
-            // Slot 0 (básica) pode ser usada sem CD; Slot 1 (Lâmina do Destino, CD 5s) bloqueia spam imediato!
+            // Slot 0 (básica, CD 1s / 5 MP) e Slot 1 (Lâmina do Destino, CD 5s) bloqueiam spam imediato!
             var leader = arena.Get(session.ArenaLeaderUnitId);
             var foe = arena.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
             Assert.IsNotNull(leader);
             Assert.IsNotNull(foe);
             leader.PositionX = foe.PositionX - 1.8f;
             leader.PositionZ = foe.PositionZ;
+
+            var basicCast = session.TryExecuteClassBarSlotInArena(0, out var slot0);
+            Assert.IsTrue(basicCast.Ok, basicCast.Message);
+            Assert.IsTrue(leader.IsSkillOnCooldown(slot0.SkillId), "Habilidade básica (slot 0) também deve entrar em recarga de 1s!");
+            var basicSpam = session.TryExecuteClassBarSlotInArena(0, out _);
+            Assert.IsFalse(basicSpam.Ok, "Habilidade básica em recarga de 1s não pode ser spammada!");
+            arena.Tick(slot0.CooldownTotalSeconds + 0.2f);
+            Assert.IsFalse(leader.IsSkillOnCooldown(slot0.SkillId));
 
             var firstCast = session.TryExecuteClassBarSlotInArena(1, out var slot1);
             Assert.IsTrue(firstCast.Ok, firstCast.Message);
@@ -186,12 +198,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void AllClassesLegendariesAndSpecialMage_HaveValidCalibratedCooldowns_ZeroFreeSpecialSkills()
+        public void AllClassesLegendariesAndSpecialMage_HaveValidCalibratedCooldowns_AndMinimum5MpAnd1sCooldown()
         {
             AetherChroniclesCatalog.EnsureInitialized();
+            SkillTreeSystem.EnsureInitialized();
             var unit = new CombatUnitState { UnitId = "audit_hero", Level = 95 };
 
-            // 1. Audita todas as 22 Classes Arcanas + Herdeiro de ANU + Classe Especial Arconte do Éter
+            // 1. Audita todas as 22 Classes Arcanas + Herdeiro de ANU + Classe Especial Arconte do Éter + 9 Lendários
             var classIds = new System.Collections.Generic.List<string>
             {
                 ClassSkillBarAndCooldownSystem.ProtagonistClassId,
@@ -203,28 +216,43 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (string cid in classIds)
             {
                 unit.ArcanaClassId = cid;
+                LearnWholePool(unit);
                 var slots = ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(unit);
                 Assert.AreEqual(8, slots.Count, $"Classe {cid} deve gerar 8 slots.");
-                Assert.IsTrue(slots[0].IsBasicFreeSkill, $"Slot 0 de {cid} deve ser golpe básico livre.");
-                Assert.AreEqual(0f, slots[0].CooldownTotalSeconds, 0.001f, $"Slot 0 de {cid} deve ter CD 0s.");
+                Assert.IsTrue(slots[0].IsBasicFreeSkill, $"Slot 0 de {cid} deve ser golpe básico inicial.");
+                Assert.AreEqual(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, slots[0].CooldownTotalSeconds, 0.001f, $"Slot 0 de {cid} deve ter CD mínimo de 1s.");
+                Assert.GreaterOrEqual(slots[0].MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost, $"Slot 0 de {cid} deve custar no mínimo 5 MP.");
 
                 for (int i = 1; i < slots.Count; i++)
                 {
                     if (!slots[i].HasSkill) continue;
-                    Assert.IsFalse(slots[i].IsBasicFreeSkill, $"Slot {i} ({slots[i].SkillId}) em {cid} NÃO pode ser básico livre.");
+                    Assert.IsFalse(slots[i].IsBasicFreeSkill, $"Slot {i} ({slots[i].SkillId}) em {cid} NÃO pode ser básico inicial.");
                     Assert.GreaterOrEqual(slots[i].CooldownTotalSeconds, 5f,
-                        $"Skill {slots[i].SkillId} em {cid} deve ter CD >= 5s (mesmo custando 0 MP!).");
+                        $"Skill {slots[i].SkillId} em {cid} deve ter CD >= 5s.");
+                    Assert.GreaterOrEqual(slots[i].MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost,
+                        $"Skill {slots[i].SkillId} em {cid} deve custar >= 5 MP.");
                 }
             }
 
-            // 2. Audita JobCatalog.Skills (nenhuma skill ativa não-básica com CD 0)
+            // 2. Audita JobCatalog.Skills (TODA skill ativa tem >= 5 MP e >= 1s CD; especiais têm >= 5s CD)
             foreach (var sk in JobCatalog.Skills)
             {
                 if (sk == null || sk.Kind != SkillKind.Active) continue;
+                Assert.GreaterOrEqual(sk.MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost, $"JobCatalog.Skill {sk.Id} deve custar >= 5 MP!");
                 if (ClassSkillBarAndCooldownSystem.IsBasicFreeSkill(sk.Id))
-                    Assert.AreEqual(0f, sk.CooldownSeconds, 0.001f);
+                    Assert.AreEqual(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, sk.CooldownSeconds, 0.001f);
                 else
                     Assert.GreaterOrEqual(sk.CooldownSeconds, 5f, $"JobCatalog.Skill {sk.Id} sem cooldown válido!");
+            }
+
+            // 3. Audita TODOS os nós ativos da Árvore de Habilidades (incluindo suc_rush / todas as skills iniciais)
+            foreach (var node in SkillTreeSystem.AllNodes)
+            {
+                if (node == null || node.Kind != SkillKind.Active) continue;
+                Assert.GreaterOrEqual(node.MpCost, ClassSkillBarAndCooldownSystem.MinBasicMpCost,
+                    $"SkillTree node {node.SkillId} ({node.TitlePt}) deve custar >= 5 MP!");
+                Assert.GreaterOrEqual(node.CooldownSeconds, ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds,
+                    $"SkillTree node {node.SkillId} ({node.TitlePt}) deve ter recarga >= 1s!");
             }
         }
 

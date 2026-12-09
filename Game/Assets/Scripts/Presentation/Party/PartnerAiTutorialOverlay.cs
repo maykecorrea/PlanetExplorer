@@ -2,13 +2,16 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.Party
 {
     /// <summary>
-    /// Tutorial AAA estilizado (7 passos, pulável e bilíngue PT-BR/EN) exibido automaticamente
+    /// Tutorial AAA estilizado (7 passos, pulável, não bloqueante e bilíngue PT-BR/EN) exibido automaticamente
     /// na 1ª vez que um novo herói entra na Party:
     ///   1) Novo parceiro & troca de líder ([TAB])
     ///   2) Abrir Controle da IA ([Y])
@@ -17,21 +20,31 @@ namespace PlanetDiscover.Presentation.Party
     ///   5) Atributos & Auto Upgrade de Nível (AUTO LVL UP: MANUAL / AUTO)
     ///   6) Árvore de Habilidades & envio automático para a barra (1–8)
     ///   7) Afinidade de grupo & trabalho em equipe
+    /// Mantém o mundo e todos os atalhos de gameplay/party jogáveis para o jogador poder apertar
+    /// as próprias teclas explicadas em cada passo ([W/A/S/D], [TAB], [Y], [1–4], [I], [1–8]).
     /// Flag no save: Chapter01TrilogyProgressState.PartnerAiTutorialSeen.
     /// </summary>
     public sealed class PartnerAiTutorialOverlay : MonoBehaviour
     {
-        public const int SortingOrder = 290; // acima do painel da IA (275): o passo aponta para ele
+        public const int SortingOrder = 290; // acima do painel da IA (275) e da ficha (200): o passo aponta para eles
+        private const string CursorOwnerId = "party-ai-tutorial";
+
         public Canvas Canvas { get; private set; }
         public bool IsOpen { get; private set; }
 
-        /// <summary>Algum tutorial da IA aberto (o painel não fecha com Esc/Y por baixo dele).</summary>
+        /// <summary>Algum tutorial da IA aberto (ex.: o painel da IA desliza para a esquerda para não ficar coberto).</summary>
         public static bool AnyOpen => _openCount > 0;
         private static int _openCount;
         public int CurrentStep { get; private set; } = -1;
+        public int ClosedOnFrame { get; private set; } = -1;
 
         public event Action NextClicked;
         public event Action SkipClicked;
+
+        /// <summary>Permite avançar com Enter somente quando não há outro modal/ficha consumindo Enter.</summary>
+        public Func<bool> CanHandleConfirmKey;
+        /// <summary>Permite pular com Esc somente quando não há outro painel (IA/Ficha/Loja) para fechar primeiro.</summary>
+        public Func<bool> CanHandleCancelKey;
 
         private RectTransform _card, _keys;
         private Text _kickerText, _stepText, _title, _body, _calloutText, _nextLabel, _skipLabel;
@@ -40,6 +53,9 @@ namespace PlanetDiscover.Presentation.Party
         private readonly List<Image> _progressDots = new List<Image>();
         private CanvasGroup _group;
         private float _anim;
+        private int _suppressCancelFrame = -1;
+
+        public void SuppressCancelThisFrame() => _suppressCancelFrame = Time.frameCount;
 
         public struct StepContent
         {
@@ -76,7 +92,7 @@ namespace PlanetDiscover.Presentation.Party
                         CalloutPath = T(
                             "> [TAB] Trocar herói controlado  ·  Retratos no topo esquerdo",
                             "> [TAB] Switch active hero  ·  Portraits on top-left HUD"),
-                        IconResourcePath = "Textures/UI/panels/icon_tab_party",
+                        IconResourcePath = "Textures/UI/party/icon_ai_mode_follow",
                         AccentColor = cyan,
                         Keys = new[] { "W", "A", "S", "D", "TAB" }
                     };
@@ -91,7 +107,7 @@ namespace PlanetDiscover.Presentation.Party
                         CalloutPath = T(
                             $"> Aperte [{y}] ou clique no retrato do parceiro na esquerda",
                             $"> Press [{y}] or click partner portrait on the left HUD"),
-                        IconResourcePath = "Textures/UI/panels/icon_tab_skills",
+                        IconResourcePath = "Textures/UI/party/icon_ai_mode_defensive",
                         AccentColor = cyan,
                         Keys = new[] { y }
                     };
@@ -106,7 +122,7 @@ namespace PlanetDiscover.Presentation.Party
                         CalloutPath = T(
                             "> Painel IA: Modo · Alvo · Supremas · Poção automática por HP%",
                             "> AI Panel: Behavior Mode · Target · Ultimates · Auto-Potion HP%"),
-                        IconResourcePath = "Textures/UI/Items2/icon_consumables_pouch",
+                        IconResourcePath = "Textures/UI/party/icon_ai_mode_aggressive",
                         AccentColor = gold,
                         Keys = new[] { "1", "2", "3", "4" }
                     };
@@ -121,7 +137,7 @@ namespace PlanetDiscover.Presentation.Party
                         CalloutPath = T(
                             "> [I] ou [O] → Barra PARTY no topo → Parceiro → Aba EQUIP. (11 espaços)",
                             "> [I] or [O] → Top PARTY bar → Select Partner → EQUIP. (11 slots)"),
-                        IconResourcePath = "Textures/UI/panels/icon_anvil_hammer_forge",
+                        IconResourcePath = "Textures/UI/Tabs/tab_equipment_icon",
                         AccentColor = gold,
                         Keys = new[] { "I", "O" }
                     };
@@ -136,7 +152,7 @@ namespace PlanetDiscover.Presentation.Party
                         CalloutPath = T(
                             "> [I] Ficha → Topo direito: [AUTO EVOLUÇÃO: MANUAL] → 3 Destinos",
                             "> [I] Sheet → Top-right button: [AUTO EVOLUÇÃO: MANUAL] → 3 Destinies"),
-                        IconResourcePath = "Textures/UI/panels/icon_rune_socket_slot",
+                        IconResourcePath = "Textures/UI/Tabs/tab_attributes_icon",
                         AccentColor = emerald,
                         Keys = new[] { "I", "P" }
                     };
@@ -146,12 +162,12 @@ namespace PlanetDiscover.Presentation.Party
                         Category = T("MAGIAS & BARRA RÁPIDA", "SKILLS & HOTBAR"),
                         Title = T("Habilitar Magias & Barra (1–8)", "Unlock Skills & 8-Slot Hotbar"),
                         Body = T(
-                            "Abra a aba MAGIAS com [K] (ou pelo [I]) e gaste JP para habilitar novas habilidades para qualquer herói. Clique com o botão direito em uma habilidade aprendida para escolher em qual dos 8 slots (1–8) da barra ela vai ficar!",
-                            "Open the SKILLS (MAGIAS) tab with [K] (or via [I]) and spend JP to unlock abilities for any party hero. Right-click any learned skill to place it on any of the 8 hotbar slots (1–8), or right-click a HUD slot directly."),
+                            "Abra a aba MAGIAS com [K] (ou pelo [I]) e gaste JP para habilitar novas habilidades para qualquer herói. A 1ª magia ativa vai direto para a barra — e clique direito ou duplo clique posiciona em qualquer um dos 8 slots (1–8)!",
+                            "Open the SKILLS (MAGIAS) tab with [K] (or via [I]) and spend JP to unlock abilities for any party hero. Your first newly learned active skill auto-equips to an empty hotbar slot — and right-click or double-click binds any of the 8 slots (1–8)!"),
                         CalloutPath = T(
-                            "> [K] Aba MAGIAS → Aprender com JP · Clique direito escolhe slot 1–8",
-                            "> [K] SKILLS tab → Learn with JP · Right-click to bind slots 1–8"),
-                        IconResourcePath = "Textures/UI/panels/icon_tab_skills",
+                            "> [K] Aba MAGIAS → Aprender com JP · Dir./2× Clique escolhe slot 1–8",
+                            "> [K] SKILLS tab → Learn with JP · Right/2× Click binds slots 1–8"),
+                        IconResourcePath = "Textures/UI/Tabs/tab_skilltree_icon",
                         AccentColor = violet,
                         Keys = new[] { "K", "1", "8" }
                     };
@@ -166,7 +182,7 @@ namespace PlanetDiscover.Presentation.Party
                         CalloutPath = T(
                             $"> [{y}] Controle IA  ·  [I] Equipar & Auto Evolução  ·  [TAB] Trocar Herói",
                             $"> [{y}] AI Control  ·  [I] Gear & Auto Evolution  ·  [TAB] Switch Hero"),
-                        IconResourcePath = "Textures/UI/panels/loot_screen_04_icon_sovereign_coins",
+                        IconResourcePath = "Textures/UI/panels/loot_screen_05_icon_battle_soul_crystal",
                         AccentColor = gold,
                         Keys = new[] { y, "I", "TAB" }
                     };
@@ -258,12 +274,19 @@ namespace PlanetDiscover.Presentation.Party
             hl.spacing = 10; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
 
-            var skip = PartyUiKit.Button(_card, "BtnSkip", "Pular", PartyUiKit.ButtonStyle.Ghost, () => SkipClicked?.Invoke(), out _skipLabel);
+            var skip = PartyUiKit.Button(_card, "BtnSkip", "Pular", PartyUiKit.ButtonStyle.Ghost, () => OnUiButtonClicked(SkipClicked), out _skipLabel);
             PartyUiKit.Place((RectTransform)skip.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(56, 56), new Vector2(170, 56));
-            var next = PartyUiKit.Button(_card, "BtnNext", "Próximo", PartyUiKit.ButtonStyle.Gold, () => NextClicked?.Invoke(), out _nextLabel);
+            var next = PartyUiKit.Button(_card, "BtnNext", "Próximo", PartyUiKit.ButtonStyle.Gold, () => OnUiButtonClicked(NextClicked), out _nextLabel);
             PartyUiKit.Place((RectTransform)next.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-56, 52), new Vector2(214, 62));
 
             Canvas.gameObject.SetActive(false);
+        }
+
+        private static void OnUiButtonClicked(Action callback)
+        {
+            UIInputBlocker.SwallowPointer();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            callback?.Invoke();
         }
 
         public void ShowStep(int step)
@@ -285,7 +308,8 @@ namespace PlanetDiscover.Presentation.Party
             {
                 var tex = !string.IsNullOrEmpty(c.IconResourcePath) ? Resources.Load<Texture2D>(c.IconResourcePath) : null;
                 _stepIconImg.texture = tex;
-                _stepIconImg.color = tex != null ? Color.white : new Color(c.AccentColor.r, c.AccentColor.g, c.AccentColor.b, 0.35f);
+                _stepIconImg.enabled = tex != null;
+                _stepIconImg.color = Color.white;
             }
 
             for (int i = 0; i < _progressDots.Count; i++)
@@ -315,7 +339,9 @@ namespace PlanetDiscover.Presentation.Party
                 IsOpen = true;
                 _openCount++;
                 Canvas.gameObject.SetActive(true);
-                PartyUiInputGate.Set("ai-tutorial", true);
+                // Não bloqueia PartyUiInputGate: o jogador precisa poder apertar [W/A/S/D], [TAB], [Y], [1–4], [I]
+                // e clicar no HUD/painéis enquanto lê cada passo do tutorial!
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
             }
             _anim = 0f;
             ApplyAnim(0f);
@@ -325,10 +351,12 @@ namespace PlanetDiscover.Presentation.Party
         {
             if (!IsOpen) return;
             IsOpen = false;
+            ClosedOnFrame = Time.frameCount;
             _openCount = Mathf.Max(0, _openCount - 1);
             CurrentStep = -1;
             Canvas.gameObject.SetActive(false);
             PartyUiInputGate.Set("ai-tutorial", false);
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
         }
 
         public void ApplyAnim(float dt)
@@ -339,23 +367,42 @@ namespace PlanetDiscover.Presentation.Party
             if (_card != null) _card.anchoredPosition = new Vector2(-34f + (1f - e) * 42f, -12f);
         }
 
-        /// <summary>Teclas do tutorial (Enter/F avança, Esc pula). Chamado pelo diretor quando o painel não está aberto por cima.</summary>
+        /// <summary>
+        /// Teclas do tutorial: Enter avança (quando nenhum outro modal consome Enter) e Esc pula
+        /// (quando nenhum outro painel como IA/Ficha está aberto para fechar primeiro).
+        /// Todas as demais teclas do jogo ([W/A/S/D], [TAB], [Y], [1–4], [I], [1–8], [F]) seguem livres!
+        /// </summary>
         private void Update()
         {
             if (!IsOpen) return;
             ApplyAnim(Time.unscaledDeltaTime);
             if (_anim < 0.15f) return;
-            if (DesktopInputRouter.WasInteractOrConfirmPressed()) NextClicked?.Invoke();
-            else if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+
+            bool canConfirm = CanHandleConfirmKey == null || CanHandleConfirmKey();
+            bool confirmPressed = GameInputBindings.WasPressed(GameInputAction.Confirm)
+                || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.buttonSouth.wasPressedThisFrame);
+            if (canConfirm && confirmPressed)
+            {
+                NextClicked?.Invoke();
+                return;
+            }
+
+            if (_suppressCancelFrame != Time.frameCount
+                && (CanHandleCancelKey == null || CanHandleCancelKey())
+                && DesktopInputRouter.WasCloseModalPressed())
+            {
                 SkipClicked?.Invoke();
+            }
         }
 
         private void OnDisable()
         {
             if (!IsOpen) return;
             IsOpen = false;
+            ClosedOnFrame = Time.frameCount;
             _openCount = Mathf.Max(0, _openCount - 1);
             PartyUiInputGate.Set("ai-tutorial", false);
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
         }
     }
 }

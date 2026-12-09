@@ -1,14 +1,24 @@
 <Window x:Class="PlanetDiscoverPortal.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Portal Planet Discover — Éter Partido"
+        Title="Portal Éter Partido — Planets Discover"
         Icon="planet_discover.ico"
-        Width="1280" Height="740"
-        MinWidth="1040" MinHeight="640"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        Width="1360" Height="780"
+        MinWidth="1280" MinHeight="720"
         WindowStartupLocation="CenterScreen"
-        Background="#060911">
-    <Grid>
-        <wv2:WebView2 x:Name="PortalWebView" DefaultBackgroundColor="#060911" />
-    </Grid>
+        Background="#060B12">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="6"
+                            GlassFrameThickness="0"
+                            CornerRadius="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Border x:Name="RootFrameBorder" BorderThickness="1" BorderBrush="#26D4AF37" Background="#060B12">
+        <wv2:WebView2 x:Name="PortalWebView" DefaultBackgroundColor="#060B12" />
+    </Border>
 </Window>

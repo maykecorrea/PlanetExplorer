@@ -19,10 +19,10 @@ namespace PlanetDiscover.Presentation
         public const string FallbackNormalResource = "Textures/PBR/mat_alien_chitin_normal";
         public const string BossMaterialName = "Mat_Boss_CosmicCrab_Carapace";
         public static readonly Color BossBaseColor = Color.white;
-        public static readonly Color BossEmissionColor = new Color(1.55f, 1.35f, 1.65f, 1f);
+        public static readonly Color BossEmissionColor = new Color(1.75f, 1.28f, 1.98f, 1f);
         public static readonly Vector2 BossTiling = Vector2.one;
-        public const float BossMetallic = 0.24f;
-        public const float BossSmoothness = 0.54f;
+        public const float BossMetallic = 0.28f;
+        public const float BossSmoothness = 0.62f;
 
         private static Material _bossShared;
 
@@ -56,7 +56,7 @@ namespace PlanetDiscover.Presentation
             {
                 m.SetTexture("_BumpMap", nrm);
                 m.SetTextureScale("_BumpMap", tiling);
-                if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", hasDedicatedPbr ? 1.25f : 1.0f);
+                if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", hasDedicatedPbr ? 1.35f : 1.0f);
                 m.EnableKeyword("_NORMALMAP");
             }
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseCol);

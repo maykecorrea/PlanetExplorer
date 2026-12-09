@@ -22,6 +22,7 @@ Shader "PlanetDiscover/ShipAlive/Hologram"
         Pass
         {
             Name "ShipAliveHologram"
+            Tags { "LightMode" = "UniversalForward" }
             Blend SrcAlpha One
             Cull Off
             ZWrite Off
@@ -31,8 +32,8 @@ Shader "PlanetDiscover/ShipAlive/Hologram"
             #pragma target 3.0
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
-            struct Varyings { float4 positionHCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 viewDirWS : TEXCOORD1; float2 uv : TEXCOORD2; float3 posWS : TEXCOORD3; half4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            struct Varyings { float4 positionHCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 viewDirWS : TEXCOORD1; float2 uv : TEXCOORD2; float3 posWS : TEXCOORD3; };
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color; half4 _RimColor; float _Mode; float _Alpha; float _ScanFreq; float _ScanSpeed; float _Flicker; float _FresnelPow;
@@ -52,7 +53,6 @@ Shader "PlanetDiscover/ShipAlive/Hologram"
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
                 OUT.uv = IN.uv;
-                OUT.color = IN.color;
                 return OUT;
             }
 
@@ -96,8 +96,8 @@ Shader "PlanetDiscover/ShipAlive/Hologram"
                     a = 0.35 + 0.65 * fr;
                     rgb = lerp(_Color.rgb, _RimColor.rgb, fr);
                 }
-                a *= scan * band * fl * _Alpha * _Color.a * IN.color.a;
-                return half4(rgb * IN.color.rgb, saturate(a));
+                a *= scan * band * fl * _Alpha * _Color.a;
+                return half4(rgb, saturate(a));
             }
             ENDHLSL
         }

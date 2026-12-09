@@ -287,6 +287,10 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, 20, 17, 90f, 5,
                 "monster_colosso_pedra_general", "GENERAL (Patente General · Lv. 5): Colosso de Pedra da Crosta guardando o acesso oeste para a Câmara do BOSS (drops melhores, não renasce).");
 
+            // GENERAL DA CAVERNA (Loop Superior — Lv. 5): Escaravelho Ósseo da Crosta (mob da caverna mais forte que os comuns, patente General!)
+            AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, 26, 9, 135f, 5,
+                "monster_escaravelho_general", "GENERAL (Patente General · Lv. 5): Escaravelho Ósseo da Crosta guardando o loop superior das galerias da caverna (mais forte que os monstros tradicionais + drops de General).");
+
             // Portão / Entrada do BOSS — Auto-Checkpoint obrigatório ao entrar no Boss (não sobrescreve os 4 slots manuais!)
             AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 18, 16, -90f, 0,
                 "checkpoint_boss_entry_auto", "Auto-Checkpoint FORA da câmara do BOSS (vestíbulo da entrada). Se morrer no Boss ou estourar os 7s da decisão, renasce aqui — nunca dentro da luta.");

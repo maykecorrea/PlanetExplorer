@@ -517,19 +517,19 @@ namespace PlanetDiscover.Presentation.UI
                 Rect full = glowLayer.contentRect;
                 if (full.width < 16f || full.height < 16f) return;
 
-                var p = ctx.painter2D;
                 if (framedWindow != null && framedWindow.layout.width > 16f && framedWindow.layout.height > 16f)
                 {
+                    var p = ctx.painter2D;
                     Rect wr = framedWindow.layout;
-                    // 1) Halo difuso suave vazando em torno das 4 bordas da janela (bem delicado, sem estourar)
-                    const int layers = 9;
-                    const float maxSpread = 52f;
+                    // Halo retangular suave apenas em torno das 4 bordas externas do modal (sem círculos no fundo)
+                    const int layers = 6;
+                    const float maxSpread = 28f;
                     for (int i = layers - 1; i >= 0; i--)
                     {
-                        float t = (i + 1f) / layers; // 1 = camada mais externa, ~0.11 = camada colada na borda
+                        float t = (i + 1f) / layers;
                         float spread = maxSpread * t;
                         float falloff = (1f - t) * (1f - t);
-                        float alpha = 0.008f + falloff * 0.048f;
+                        float alpha = 0.006f + falloff * 0.036f;
                         Color tint = Color.Lerp(cPrimary, cSecondary, t * 0.55f);
                         p.fillColor = new Color(tint.r, tint.g, tint.b, alpha);
                         DrawRoundedRectPath(
@@ -539,46 +539,6 @@ namespace PlanetDiscover.Presentation.UI
                             wr.width + spread * 2f,
                             wr.height + spread * 2f,
                             16f + spread * 0.45f);
-                        p.Fill();
-                    }
-
-                    // 2) Toque sutil de luz superior-central (realce indireto atrás do cabeçalho do modal)
-                    float cx = wr.x + wr.width * 0.5f;
-                    float cy = wr.y + wr.height * 0.12f;
-                    float rx = Mathf.Max(140f, wr.width * 0.42f);
-                    for (int i = 4; i >= 0; i--)
-                    {
-                        float t = (i + 1f) / 5f;
-                        p.fillColor = new Color(cPrimary.r, cPrimary.g, cPrimary.b, (1f - t) * 0.022f + 0.005f);
-                        p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), rx * t * 0.55f, 0f, 360f);
-                        p.ClosePath();
-                        p.Fill();
-                    }
-                }
-                else
-                {
-                    // Painel fullscreen ou card: dois pontos de luz indireta muito suaves atrás do vidro escuro
-                    float w = full.width;
-                    float h = full.height;
-                    float rMain = Mathf.Max(w, h) * 0.36f;
-                    Vector2 pTop = new Vector2(w * 0.50f, h * 0.14f);
-                    Vector2 pSide = new Vector2(w * 0.78f, h * 0.56f);
-
-                    for (int i = 5; i >= 0; i--)
-                    {
-                        float t = (i + 1f) / 6f;
-                        float a = (1f - t) * (1f - t) * 0.036f + 0.005f;
-                        p.fillColor = new Color(cPrimary.r, cPrimary.g, cPrimary.b, a);
-                        p.BeginPath();
-                        p.Arc(pTop, rMain * t, 0f, 360f);
-                        p.ClosePath();
-                        p.Fill();
-
-                        p.fillColor = new Color(cSecondary.r, cSecondary.g, cSecondary.b, a * 0.85f);
-                        p.BeginPath();
-                        p.Arc(pSide, rMain * 0.82f * t, 0f, 360f);
-                        p.ClosePath();
                         p.Fill();
                     }
                 }

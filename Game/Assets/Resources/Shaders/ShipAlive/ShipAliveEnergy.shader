@@ -27,6 +27,7 @@ Shader "PlanetDiscover/ShipAlive/Energy"
         Pass
         {
             Name "ShipAliveEnergy"
+            Tags { "LightMode" = "UniversalForward" }
             Blend SrcAlpha One
             Cull Off
             ZWrite Off
@@ -57,7 +58,9 @@ Shader "PlanetDiscover/ShipAlive/Energy"
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
                 OUT.uv = IN.uv;
-                OUT.color = IN.color;
+                // Em D3D11, malhas sem stream COLOR chegam como (0,0,0,1); partículas usam branco com alpha 0..1.
+                half sumRgb = IN.color.r + IN.color.g + IN.color.b;
+                OUT.color = (sumRgb < 0.001h) ? half4(1.0h, 1.0h, 1.0h, 1.0h) : IN.color;
                 return OUT;
             }
 

@@ -1102,12 +1102,13 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 int capturedIdx = i;
-                string cdInfo = data.IsBasicFreeSkill
-                    ? "CD: 0s (Básica — livre)"
-                    : $"CD: {data.CooldownTotalSeconds:0}s" + (data.IsOnCooldown ? $" (restam {data.CooldownRemainingSeconds:0.0}s)" : " (Pronta)");
+                string cdInfo = $"CD: {data.CooldownTotalSeconds:0.#}s"
+                    + (data.IsOnCooldown
+                        ? $" (restam {data.CooldownRemainingSeconds:0.0}s)"
+                        : (data.IsBasicFreeSkill ? " (Básica · Pronta)" : " (Pronta)"));
                 string costInfo = data.MpCost > 0
                     ? (data.TpCost > 0 ? $"{data.MpCost} MP · {data.TpCost} TP" : $"{data.MpCost} MP")
-                    : "0 MP (Livre)";
+                    : $"{ClassSkillBarAndCooldownSystem.MinBasicMpCost} MP";
                 string lockLine = data.IsUnlocked
                     ? $"{costInfo}  |  {cdInfo}\n{data.Description}"
                     : (data.RequiresSkillTreeUnlock

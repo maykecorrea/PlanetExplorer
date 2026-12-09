@@ -14,17 +14,23 @@ public sealed class PortalCoordinator
     private readonly HttpClient _http;
     private readonly PortalConfigStore _config;
     private readonly DeltaPatchEngine _patcher;
+    private readonly PortalSelfUpdater _selfUpdater;
     private readonly Dictionary<string, DeltaManifest> _remoteManifests = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, GameStateSnapshot> _states = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CancellationTokenSource> _activeOps = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastProgressPushUtc = DateTime.MinValue;
+    private PortalReleaseInfo? _remotePortalRelease;
+    private CancellationTokenSource? _portalUpdateCts;
+    private bool _portalUpdateInProgress;
 
     public PortalCatalog Catalog { get; private set; } = new();
     public string LocalPortalVersion { get; }
     public string? RemotePortalUpdateUrl { get; private set; }
     public string? RemotePortalUpdateVersion { get; private set; }
+    public PortalUpdateSnapshot PortalUpdate { get; private set; }
 
     public event Action<string, object>? OnEventToUi;
+    public event Action? OnRequestAppShutdown;
 
     public PortalCoordinator()
     {
@@ -32,7 +38,13 @@ public sealed class PortalCoordinator
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("PlanetDiscoverPortal/1.0");
         _config = new PortalConfigStore();
         _patcher = new DeltaPatchEngine(_http);
+        _selfUpdater = new PortalSelfUpdater(_http);
         LocalPortalVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+        PortalUpdate = new PortalUpdateSnapshot
+        {
+            State = "idle",
+            LocalVersion = LocalPortalVersion
+        };
     }
 
     public async Task InitializeAsync()
@@ -45,8 +57,8 @@ public sealed class PortalCoordinator
 
         PushFullSnapshot();
 
-        // Em paralelo: checa manifesto remoto de cada jogo disponível + auto-update do Portal
-        var tasks = new List<Task> { CheckPortalSelfUpdateAsync() };
+        // Em paralelo: checa auto-update do próprio Portal + manifesto delta de cada jogo disponível
+        var tasks = new List<Task> { CheckPortalSelfUpdateAsync(allowAutoStart: true) };
         foreach (var game in Catalog.Games)
         {
             if (string.Equals(game.Status, "available", StringComparison.OrdinalIgnoreCase) &&
@@ -65,6 +77,7 @@ public sealed class PortalCoordinator
             portalVersion = LocalPortalVersion,
             remotePortalUpdateVersion = RemotePortalUpdateVersion,
             remotePortalUpdateUrl = RemotePortalUpdateUrl,
+            portalUpdate = PortalUpdate,
             catalog = Catalog,
             states = _states
         };
@@ -73,6 +86,7 @@ public sealed class PortalCoordinator
     public async Task RefreshAllAsync()
     {
         Catalog = await LoadCatalogAsync();
+        _ = CheckPortalSelfUpdateAsync(allowAutoStart: false);
         foreach (var game in Catalog.Games)
         {
             if (!_states.ContainsKey(game.Id))
@@ -442,25 +456,104 @@ public sealed class PortalCoordinator
         return JsonSerializer.Deserialize<DeltaManifest>(json);
     }
 
-    private async Task CheckPortalSelfUpdateAsync()
+    private bool IsAnyGameBusy()
     {
+        if (_activeOps.Count > 0) return true;
+        foreach (var st in _states.Values)
+        {
+            if (st.State is "downloading" or "verifying" or "playing")
+                return true;
+        }
+        return false;
+    }
+
+    private void PushPortalUpdate(PortalUpdateSnapshot snap)
+    {
+        PortalUpdate = snap;
+        OnEventToUi?.Invoke("portalUpdate", snap);
+    }
+
+    private async Task CheckPortalSelfUpdateAsync(bool allowAutoStart)
+    {
+        if (_portalUpdateInProgress) return;
         try
         {
-            string apiUrl = $"https://api.github.com/repos/{Catalog.PortalRepo}/releases/tags/{Catalog.PortalReleaseTag}";
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            using var resp = await _http.GetAsync(apiUrl, cts.Token);
-            if (!resp.IsSuccessStatusCode) return;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var release = await _selfUpdater.CheckForUpdateAsync(Catalog, LocalPortalVersion, cts.Token);
+            if (release == null) return;
 
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
-            string name = doc.RootElement.TryGetProperty("name", out var nProp) ? (nProp.GetString() ?? "") : "";
-            if (!string.IsNullOrWhiteSpace(name) && !name.Contains(LocalPortalVersion, StringComparison.OrdinalIgnoreCase))
+            _remotePortalRelease = release;
+            RemotePortalUpdateVersion = release.Version;
+            RemotePortalUpdateUrl = release.SetupUrl;
+
+            PushPortalUpdate(new PortalUpdateSnapshot
             {
-                RemotePortalUpdateVersion = name;
-                RemotePortalUpdateUrl = $"https://github.com/{Catalog.PortalRepo}/releases/download/{Catalog.PortalReleaseTag}/PlanetDiscoverPortalSetup.exe";
-                PushFullSnapshot();
+                State = "available",
+                LocalVersion = LocalPortalVersion,
+                RemoteVersion = release.Version,
+                DownloadUrl = release.SetupUrl,
+                TotalBytes = release.SetupSize,
+                StatusText = $"Nova versão do Portal v{release.Version} disponível."
+            });
+            PushFullSnapshot();
+
+            if (allowAutoStart && PortalSelfUpdater.ShouldAutoUpgradeOnLaunch() && !IsAnyGameBusy())
+            {
+                await StartPortalSelfUpdateAsync();
             }
         }
         catch { }
+    }
+
+    public async Task StartPortalSelfUpdateAsync()
+    {
+        if (_portalUpdateInProgress) return;
+
+        if (_remotePortalRelease == null)
+        {
+            using var checkCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            _remotePortalRelease = await _selfUpdater.CheckForUpdateAsync(Catalog, LocalPortalVersion, checkCts.Token);
+            if (_remotePortalRelease == null) return;
+        }
+
+        if (IsAnyGameBusy())
+        {
+            PushPortalUpdate(new PortalUpdateSnapshot
+            {
+                State = "error",
+                LocalVersion = LocalPortalVersion,
+                RemoteVersion = _remotePortalRelease.Version,
+                DownloadUrl = _remotePortalRelease.SetupUrl,
+                StatusText = "Finalize o download ou feche o jogo antes de reiniciar o Portal.",
+                ErrorMessage = "Há um jogo em execução ou download ativo."
+            });
+            return;
+        }
+
+        _portalUpdateInProgress = true;
+        _portalUpdateCts?.Cancel();
+        _portalUpdateCts = new CancellationTokenSource();
+
+        try
+        {
+            await _selfUpdater.DownloadAndInstallAsync(
+                _remotePortalRelease,
+                LocalPortalVersion,
+                PushPortalUpdate,
+                () => OnRequestAppShutdown?.Invoke(),
+                _portalUpdateCts.Token);
+        }
+        finally
+        {
+            _portalUpdateInProgress = false;
+            _portalUpdateCts?.Dispose();
+            _portalUpdateCts = null;
+        }
+    }
+
+    public void CancelPortalSelfUpdate()
+    {
+        _portalUpdateCts?.Cancel();
     }
 
     private GameStateSnapshot BuildInitialState(GameCatalogEntry game)
