@@ -83,6 +83,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _headerSovereignsLabel;
         private VisualElement _headerOrganicChip;
         private Label _headerOrganicLabel;
+        private VisualElement _headerMineralsChip;
+        private Label _headerMineralsLabel;
+        private VisualElement _headerCrystalsChip;
+        private Label _headerCrystalsLabel;
         private VisualElement _headerSkillSpentChip;
         private Label _headerSkillSpentLabel;
         private VisualElement _headerSkillJpChip;
@@ -108,6 +112,8 @@ namespace PlanetDiscover.Presentation.UI
         public VisualElement HeaderWeightChipElement => _headerWeightChip;
         public VisualElement HeaderSovereignsChipElement => _headerSovereignsChip;
         public VisualElement HeaderOrganicChipElement => _headerOrganicChip;
+        public VisualElement HeaderMineralsChipElement => _headerMineralsChip;
+        public VisualElement HeaderCrystalsChipElement => _headerCrystalsChip;
         public VisualElement ItemContextMenuElement => _itemContextMenu;
         public VisualElement HoverCompareTooltipElement => _hoverCompareTooltip;
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
@@ -437,6 +443,8 @@ namespace PlanetDiscover.Presentation.UI
             _headerWeightChip = BuildHeaderWeightChip(out _headerWeightLabel);
             _headerSovereignsChip = BuildHeaderSovereignsChip(out _headerSovereignsLabel);
             _headerOrganicChip = BuildHeaderOrganicChip(out _headerOrganicLabel);
+            _headerMineralsChip = BuildHeaderMineralsChip(out _headerMineralsLabel);
+            _headerCrystalsChip = BuildHeaderCrystalsChip(out _headerCrystalsLabel);
             _headerSkillSpentChip = BuildHeaderSkillBadgeChip("skill_tree_spent_badge", "EVOLUÇÃO: 0 / 0", CosmicTheme.Cyan, CosmicTheme.TextTitle, "Pontos evoluídos na árvore de habilidades", out _headerSkillSpentLabel);
             _headerSkillJpChip = BuildHeaderSkillBadgeChip("skill_tree_jp_badge", "0 JP DISPONÍVEIS", CosmicTheme.Gold, CosmicTheme.Gold, "Pontos de Classe (JP) disponíveis para evoluir habilidades", out _headerSkillJpLabel);
             _headerSkillSpentChip.style.display = DisplayStyle.None;
@@ -444,6 +452,8 @@ namespace PlanetDiscover.Presentation.UI
             headerStatsRow.Add(_headerWeightChip);
             headerStatsRow.Add(_headerSovereignsChip);
             headerStatsRow.Add(_headerOrganicChip);
+            headerStatsRow.Add(_headerMineralsChip);
+            headerStatsRow.Add(_headerCrystalsChip);
             headerStatsRow.Add(_headerSkillSpentChip);
             headerStatsRow.Add(_headerSkillJpChip);
 
@@ -2232,9 +2242,22 @@ namespace PlanetDiscover.Presentation.UI
             tDesc.style.whiteSpace = WhiteSpace.Normal;
             tDesc.style.marginBottom = 4;
 
-            string powerLine = curRank >= selectedNode.MaxRank
-                ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}  ·  Custo de uso: {selectedNode.MpCost} MP"
-                : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}  ·  Custo: {selectedNode.MpCost} MP · {selectedNode.JpCostPerRank} JP";
+            string powerLine;
+            if (selectedNode.Kind == SkillKind.Passive)
+            {
+                powerLine = curRank >= selectedNode.MaxRank
+                    ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}  ·  Passiva permanente"
+                    : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}  ·  Passiva · {selectedNode.JpCostPerRank} JP";
+            }
+            else
+            {
+                int displayMp = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, selectedNode.MpCost);
+                float displayCd = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, selectedNode.CooldownSeconds);
+                string cdStr = (displayCd - (int)displayCd) < 0.05f ? $"{(int)displayCd}s" : $"{displayCd:0.#}s";
+                powerLine = curRank >= selectedNode.MaxRank
+                    ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}  ·  Custo de uso: {displayMp} MP · Recarga: {cdStr}"
+                    : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}  ·  Custo: {displayMp} MP · Recarga: {cdStr} · {selectedNode.JpCostPerRank} JP";
+            }
             var tPower = new Label(powerLine);
             tPower.style.fontSize = 11;
             tPower.style.color = new Color(0.42f, 0.96f, 0.76f, 1f);
@@ -2692,6 +2715,64 @@ namespace PlanetDiscover.Presentation.UI
             return chip;
         }
 
+        private VisualElement BuildHeaderMineralsChip(out Label valueLabel)
+        {
+            Color mineralAccent = CosmicTheme.Cyan;
+            var chip = new VisualElement { name = "header_minerals_chip" };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.paddingLeft = CosmicTheme.Space8;
+            chip.style.paddingRight = CosmicTheme.Space12;
+            chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
+            chip.tooltip = "Minerais";
+            CosmicSkin.Attach(chip, CosmicSurface.Badge, mineralAccent).Chamfer = CosmicTheme.ChamferBadge;
+
+            var minIcon = CosmicUi.ResourceIcon(CosmicTheme.IconMinerals, 24f, mineralAccent);
+            minIcon.name = "header_minerals_icon";
+            minIcon.style.marginRight = CosmicTheme.Space8;
+            chip.Add(minIcon);
+
+            valueLabel = new Label("0 Minerais") { name = "header_minerals_label" };
+            valueLabel.style.fontSize = CosmicTheme.FontValue;
+            valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valueLabel.style.color = mineralAccent;
+            valueLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            valueLabel.style.marginTop = valueLabel.style.marginBottom = 0;
+            chip.Add(valueLabel);
+
+            return chip;
+        }
+
+        private VisualElement BuildHeaderCrystalsChip(out Label valueLabel)
+        {
+            Color crystalAccent = CosmicTheme.Hex(0xC27BFF);
+            var chip = new VisualElement { name = "header_crystals_chip" };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.paddingLeft = CosmicTheme.Space8;
+            chip.style.paddingRight = CosmicTheme.Space12;
+            chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
+            chip.tooltip = "Cristais (Pó de Cristal)";
+            CosmicSkin.Attach(chip, CosmicSurface.Badge, crystalAccent).Chamfer = CosmicTheme.ChamferBadge;
+
+            var crysIcon = CosmicUi.ResourceIcon(CosmicTheme.IconCrystalDust, 24f, crystalAccent);
+            crysIcon.name = "header_crystals_icon";
+            crysIcon.style.marginRight = CosmicTheme.Space8;
+            chip.Add(crysIcon);
+
+            valueLabel = new Label("0 Cristais") { name = "header_crystals_label" };
+            valueLabel.style.fontSize = CosmicTheme.FontValue;
+            valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valueLabel.style.color = crystalAccent;
+            valueLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            valueLabel.style.marginTop = valueLabel.style.marginBottom = 0;
+            chip.Add(valueLabel);
+
+            return chip;
+        }
+
         private VisualElement BuildHeaderSkillBadgeChip(
             string chipName,
             string initialText,
@@ -2787,6 +2868,16 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int organic = _session?.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
                 _headerOrganicLabel.text = $"{organic:N0} Orgânicos";
+            }
+            if (_headerMineralsLabel != null)
+            {
+                int minerals = _session?.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+                _headerMineralsLabel.text = $"{minerals:N0} Minerais";
+            }
+            if (_headerCrystalsLabel != null)
+            {
+                int crystals = _session != null ? _session.CrystalDust : 0;
+                _headerCrystalsLabel.text = $"{crystals:N0} Cristais";
             }
 
             bool showSkillHeaderBadges = _activeTab == CharacterModalTab.SkillTree;

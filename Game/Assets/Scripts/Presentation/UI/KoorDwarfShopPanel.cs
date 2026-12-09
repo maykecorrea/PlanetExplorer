@@ -29,6 +29,9 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _windowHost;
         private UniversalNpcShopView _shopView;
         private VisualElement _tutorialOverlay;
+        private TutorialSpotlightCoach _tutorialCoach;
+        private VisualElement _tutorialCard;
+        private VisualElement _tutorialDotsRow;
         private Label _tutorialStepBadge;
         private Label _tutorialTitle;
         private Label _tutorialBody;
@@ -38,62 +41,76 @@ namespace PlanetDiscover.Presentation.UI
         private Button _tutorialSkipBtn;
         private int _tutorialStepIndex;
         private bool _isTutorialOpen;
+        private bool _suppressShopEventAdvance;
         private bool _isOpen;
 
         public event Action<bool> OnShopTutorialCompleted;
 
+        private enum ShopTutorialTarget
+        {
+            FirstItemOrBuy = 0,
+            SellMedallion = 1,
+            SellJunkButton = 2,
+            BalanceAndAffinity = 3
+        }
+
         private readonly struct ShopTutorialStep
         {
+            public readonly ShopTutorialTarget Target;
             public readonly string TitlePt, TitleEn;
             public readonly string BodyPt, BodyEn;
-            public readonly string TipPt, TipEn;
-            public ShopTutorialStep(string tPt, string tEn, string bPt, string bEn, string tipPt, string tipEn)
+            public readonly string ActionPt, ActionEn;
+            public ShopTutorialStep(
+                ShopTutorialTarget target,
+                string tPt, string tEn,
+                string bPt, string bEn,
+                string actPt, string actEn)
             {
-                TitlePt = tPt; TitleEn = tEn; BodyPt = bPt; BodyEn = bEn; TipPt = tipPt; TipEn = tipEn;
+                Target = target;
+                TitlePt = tPt; TitleEn = tEn;
+                BodyPt = bPt; BodyEn = bEn;
+                ActionPt = actPt; ActionEn = actEn;
             }
         }
 
+        // 4 passos curtos e PRÁTICOS (padrão AAA: pouco texto, foco com desfoque e ação real na UI)
         private static readonly ShopTutorialStep[] ShopTutorialSteps =
         {
             new ShopTutorialStep(
-                "Bem-vindo ao Shopping do Anão!",
-                "Welcome to the Dwarf's Shop!",
-                "Aqui na Cidade do Koor você negocia com Gurim Korr usando Soberanos. Na coluna esquerda você alterna entre COMPRAR, VENDER e RECOMPRAR (Buy Back). No canto superior direito ficam seu retrato do mercador, seu saldo de Soberanos e a lotação da sua mochila.",
-                "Here in Koor City you trade with Gurim Korr using Sovereigns. On the left column you switch between BUY, SELL, and BUY BACK. On the top right you see the merchant portrait, your Sovereigns balance, and your backpack capacity.",
-                "Dica: use [Q] e [E] para alternar rapidamente entre Comprar, Vender e Recomprar.",
-                "Tip: press [Q] and [E] to quickly switch between Buy, Sell, and Buy Back."
+                ShopTutorialTarget.FirstItemOrBuy,
+                "Inspecionar & Comprar",
+                "Inspect & Buy",
+                "Clique no item destacado para ver os atributos à direita ou compre direto aqui.",
+                "Click the highlighted item to inspect its stats or buy it directly here.",
+                "▶ PRATIQUE: Clique no item ou em COMPRAR",
+                "▶ TRY IT: Click the item or BUY"
             ),
             new ShopTutorialStep(
-                "Comprando Itens, Filtros & Inspeção",
-                "Buying Items, Filters & Inspector",
-                "Use as abas no topo (TODOS, CONSUMÍVEIS, MATERIAIS, EQUIPAMENTOS, OUTROS) e a barra de busca/ordenação para encontrar poções, anéis e recursos. Escolha a quantidade com [-], [+] ou [MAX] e clique em um item para comparar seus atributos no Painel de Inspeção à direita antes de clicar em COMPRAR.",
-                "Use the top category tabs (ALL, CONSUMABLES, MATERIALS, EQUIPMENT, OTHER) and the search/sort bar to find potions, rings, and materials. Pick quantity with [-], [+], or [MAX] and click any item to inspect its stats on the right panel before clicking BUY.",
-                "Dica: estoque de Poções de Vida e Mana antes de encarar o Colosso Subterrâneo!",
-                "Tip: stock up on Health and Mana Potions before facing the Subterranean Colossus!"
+                ShopTutorialTarget.SellMedallion,
+                "Trocar para Vender",
+                "Switch to Sell",
+                "Converta equipamentos sobrando e espólios da mochila em Soberanos.",
+                "Turn spare gear and loot from your backpack into Sovereigns.",
+                "▶ PRATIQUE: Clique em VENDER (ou aperte E)",
+                "▶ TRY IT: Click SELL (or press E)"
             ),
             new ShopTutorialStep(
-                "Vendendo Itens & Botão Vender Lixo",
-                "Selling Items & Sell Junk Button",
-                "Na aba VENDER você transforma equipamentos extras e espólios da mochila em Soberanos. Se a mochila estiver pesada, clique no botão [VENDER LIXO] na barra inferior para vender automaticamente todos os itens descartáveis de uma só vez.",
-                "In the SELL tab you convert spare gear and loot from your backpack into Sovereigns. If your backpack is getting heavy, click the [SELL JUNK] button at the bottom bar to automatically sell all disposable junk items at once.",
-                "Dica: manter a mochila abaixo do limite de peso evita penalidade de velocidade em combate.",
-                "Tip: keeping your backpack under the weight limit avoids movement speed penalties in combat."
+                ShopTutorialTarget.SellJunkButton,
+                "Vender Sucata em 1 Clique",
+                "Sell Junk in 1 Click",
+                "Limpe todos os itens descartáveis de uma vez para manter a mochila leve.",
+                "Clear all disposable junk at once to keep your backpack light.",
+                "▶ PRATIQUE: Clique em VENDER SUCATA",
+                "▶ TRY IT: Click SELL JUNK"
             ),
             new ShopTutorialStep(
-                "Recompra (Buy Back) — Proteção Total",
-                "Buy Back — Mistake Protection",
-                "Vendeu um equipamento ou consumível sem querer? Abra a aba BUY BACK (+5%) na coluna esquerda! Os itens vendidos recentemente ficam guardados lá para você recomprar antes de deixar a área.",
-                "Accidentally sold an item or piece of gear? Open the BUY BACK (+5%) tab on the left column! Recently sold items stay listed there so you can buy them back before leaving the area.",
-                "Dica: o histórico de Recompra é limpo quando você muda de grande região/nave.",
-                "Tip: Buy Back history clears when you travel to another major region or ship."
-            ),
-            new ShopTutorialStep(
-                "Preços, Afinidade & Descontos Permanentes",
-                "Pricing, Affinity & Permanent Discounts",
-                "Cada compra e venda aumenta sua barra de AFINIDADE com o mercador (abaixo do seu saldo de Soberanos), desbloqueando descontos permanentes a cada novo nível! Na caverna os itens têm taxa de expedição, enquanto na Nave-Mãe o Anão opera com 0% de taxa e libera a Oficina do Ferreiro (Forja +0→+11 e Gemas).",
-                "Every purchase and sale raises your merchant AFFINITY bar (below your Sovereigns balance), unlocking permanent discounts at each level! Cavern expedition prices include a small markup, whereas on the Mothership the Dwarf charges 0% markup and unlocks the Blacksmith Forge (+0→+11 & Gems).",
-                "Pronto! Agora você já domina o Shopping — equipe-se bem e siga para o BOSS Colosso Subterrâneo!",
-                "All set! Now you know everything about the Shop — gear up and head to the Subterranean Colossus BOSS!"
+                ShopTutorialTarget.BalanceAndAffinity,
+                "Saldo & Afinidade",
+                "Balance & Affinity",
+                "Cada negócio sobe sua Afinidade com Gurim Korr e libera descontos permanentes.",
+                "Every trade raises your Affinity with Gurim Korr for permanent discounts.",
+                "✦ Tudo pronto! Equipe-se para o Colosso Subterrâneo.",
+                "✦ All set! Gear up for the Subterranean Colossus."
             )
         };
 
@@ -102,6 +119,12 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>True enquanto o overlay do tutorial do shopping está aberto sobre a loja.</summary>
         public bool IsShopTutorialOpen => _isTutorialOpen;
+
+        /// <summary>Índice atual do passo do tutorial prático (0..3).</summary>
+        public int CurrentTutorialStepIndex => _tutorialStepIndex;
+
+        /// <summary>Coach visual de spotlight + setinha (para inspeção e testes).</summary>
+        public TutorialSpotlightCoach TutorialCoach => _tutorialCoach;
 
         /// <summary>Aberto ou ainda em transição de saída: bloqueia input de mundo/câmera.</summary>
         public bool IsVisibleOrClosing => _isOpen || (_overlay != null && PanelTransitionAnimator.IsVisibleOrClosing(_overlay));
@@ -165,6 +188,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            UnbindShopTutorialEvents();
+
             if (_root != null)
                 PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPanelRoot(_root);
 
@@ -188,6 +213,9 @@ namespace PlanetDiscover.Presentation.UI
             _windowHost = null;
             _shopView = null;
             _tutorialOverlay = null;
+            _tutorialCoach = null;
+            _tutorialCard = null;
+            _tutorialDotsRow = null;
             _tutorialStepBadge = null;
             _tutorialTitle = null;
             _tutorialBody = null;
@@ -216,6 +244,15 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_isTutorialOpen)
             {
+                // Permite praticar Q/E diretamente no passo "Trocar para Vender"!
+                if (_shopView != null && !_shopView.IsSearchFocused &&
+                    _tutorialStepIndex == 1 &&
+                    (DesktopInputRouter.WasTabPrevPressed() || DesktopInputRouter.WasTabNextPressed()))
+                {
+                    _shopView.SetMode(ShopModeTab.Sell);
+                    return;
+                }
+
                 if (DesktopInputRouter.WasInteractOrConfirmPressed())
                     AdvanceShopTutorial();
                 return;
@@ -303,6 +340,9 @@ namespace PlanetDiscover.Presentation.UI
             var dsStyle = Resources.Load<StyleSheet>("UI/PlanetDiscoverDesignSystem");
             if (dsStyle != null && !_root.styleSheets.Contains(dsStyle))
                 _root.styleSheets.Add(dsStyle);
+            var cosmicStyle = Resources.Load<StyleSheet>(CosmicTheme.UssResource);
+            if (cosmicStyle != null && !_root.styleSheets.Contains(cosmicStyle))
+                _root.styleSheets.Add(cosmicStyle);
 
             _overlay = new VisualElement();
             _overlay.name = "KoorDwarfShopOverlay";
@@ -344,6 +384,12 @@ namespace PlanetDiscover.Presentation.UI
             if (_tutorialOverlay == null) return;
             _tutorialStepIndex = 0;
             _isTutorialOpen = true;
+            if (_shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
+            {
+                _suppressShopEventAdvance = true;
+                _shopView.SetMode(ShopModeTab.Buy);
+                _suppressShopEventAdvance = false;
+            }
             _tutorialOverlay.style.display = DisplayStyle.Flex;
             _tutorialOverlay.BringToFront();
             RefreshShopTutorialContent();
@@ -354,6 +400,13 @@ namespace PlanetDiscover.Presentation.UI
             if (!_isTutorialOpen) return;
             if (_tutorialStepIndex + 1 < ShopTutorialSteps.Length)
             {
+                // Se o jogador clicou "Próximo" no passo 2 (Vender), já coloca a loja na aba Vender para o passo 3 fazer sentido!
+                if (_tutorialStepIndex == 1 && _shopView != null && _shopView.ActiveMode != ShopModeTab.Sell)
+                {
+                    _suppressShopEventAdvance = true;
+                    _shopView.SetMode(ShopModeTab.Sell);
+                    _suppressShopEventAdvance = false;
+                }
                 _tutorialStepIndex++;
                 RefreshShopTutorialContent();
             }
@@ -367,12 +420,24 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isTutorialOpen || _tutorialStepIndex <= 0) return;
             _tutorialStepIndex--;
+            if (_tutorialStepIndex == 0 && _shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
+            {
+                _suppressShopEventAdvance = true;
+                _shopView.SetMode(ShopModeTab.Buy);
+                _suppressShopEventAdvance = false;
+            }
             RefreshShopTutorialContent();
         }
 
         public void CompleteShopTutorial()
         {
             HideShopTutorialVisual();
+            if (_shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
+            {
+                _suppressShopEventAdvance = true;
+                _shopView.SetMode(ShopModeTab.Buy);
+                _suppressShopEventAdvance = false;
+            }
             bool newlyCompleted = _session?.Chapter01Trilogy != null &&
                                   _session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial();
             OnShopTutorialCompleted?.Invoke(newlyCompleted);
@@ -381,133 +446,183 @@ namespace PlanetDiscover.Presentation.UI
         private void HideShopTutorialVisual()
         {
             _isTutorialOpen = false;
+            _tutorialCoach?.ClearFocus();
             if (_tutorialOverlay != null)
                 _tutorialOverlay.style.display = DisplayStyle.None;
+        }
+
+        private void CompleteStepByPractice(int expectedStepIndex)
+        {
+            if (!_isTutorialOpen || _suppressShopEventAdvance) return;
+            if (_tutorialStepIndex != expectedStepIndex) return;
+            _tutorialCoach?.FlashSuccess();
+            AdvanceShopTutorial();
         }
 
         private void BuildShopTutorialOverlay()
         {
             if (_overlay == null || _tutorialOverlay != null) return;
 
-            _tutorialOverlay = new VisualElement { name = "KoorShopTutorialOverlay" };
+            // Camada transparente e pass-through: o recorte de foco (TutorialSpotlightCoach) bloqueia apenas
+            // FORA do elemento destacado, deixando o botão real 100% clicável para prática imediata!
+            _tutorialOverlay = new VisualElement
+            {
+                name = "KoorShopTutorialOverlay",
+                pickingMode = PickingMode.Ignore
+            };
             _tutorialOverlay.style.position = Position.Absolute;
             _tutorialOverlay.style.left = 0;
             _tutorialOverlay.style.top = 0;
             _tutorialOverlay.style.right = 0;
             _tutorialOverlay.style.bottom = 0;
-            _tutorialOverlay.style.backgroundColor = new Color(0.01f, 0.015f, 0.03f, 0.78f);
-            _tutorialOverlay.style.alignItems = Align.Center;
-            _tutorialOverlay.style.justifyContent = Justify.Center;
             _tutorialOverlay.style.display = DisplayStyle.None;
-            _tutorialOverlay.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
 
-            var card = new VisualElement { name = "KoorShopTutorialCard" };
-            card.style.width = 760;
-            card.style.maxWidth = Length.Percent(90);
-            card.style.backgroundColor = new Color(0.055f, 0.075f, 0.12f, 0.98f);
-            card.style.borderTopWidth = 2;
-            card.style.borderBottomWidth = 2;
-            card.style.borderLeftWidth = 2;
-            card.style.borderRightWidth = 2;
-            Color goldBorder = new Color(0.88f, 0.72f, 0.34f, 0.95f);
-            card.style.borderTopColor = goldBorder;
-            card.style.borderBottomColor = goldBorder;
-            card.style.borderLeftColor = goldBorder;
-            card.style.borderRightColor = goldBorder;
-            card.style.borderTopLeftRadius = 12;
-            card.style.borderTopRightRadius = 12;
-            card.style.borderBottomLeftRadius = 12;
-            card.style.borderBottomRightRadius = 12;
-            card.style.paddingLeft = 28;
-            card.style.paddingRight = 28;
-            card.style.paddingTop = 24;
-            card.style.paddingBottom = 22;
-            card.style.flexDirection = FlexDirection.Column;
+            _tutorialCoach = new TutorialSpotlightCoach(blockOutside: true, dimAlpha: 0.72f);
+            _tutorialOverlay.Add(_tutorialCoach);
 
-            var topRow = new VisualElement();
+            // Cartão compacto flutuante AAA (376px, obsidiana limpa com fluxo sutil — acoplado ao lado do foco!)
+            _tutorialCard = new VisualElement
+            {
+                name = "KoorShopTutorialCard",
+                pickingMode = PickingMode.Position
+            };
+            _tutorialCard.style.position = Position.Absolute;
+            _tutorialCard.style.width = 376;
+            _tutorialCard.style.maxWidth = Length.Percent(90);
+            _tutorialCard.style.paddingLeft = 20;
+            _tutorialCard.style.paddingRight = 20;
+            _tutorialCard.style.paddingTop = 16;
+            _tutorialCard.style.paddingBottom = 16;
+            _tutorialCard.style.flexDirection = FlexDirection.Column;
+            _tutorialCard.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+            var cardSkin = CosmicSkin.Attach(_tutorialCard, CosmicSurface.Panel, CosmicTheme.Gold);
+            cardSkin.DeepObsidianFill = true;
+            cardSkin.Chamfer = 10f;
+            cardSkin.GlowPad = 8f;
+
+            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
             topRow.style.flexDirection = FlexDirection.Row;
             topRow.style.justifyContent = Justify.SpaceBetween;
             topRow.style.alignItems = Align.Center;
-            topRow.style.marginBottom = 10;
+            topRow.style.marginBottom = 8;
 
-            var kicker = new Label("TUTORIAL DO SHOPPING") { name = "KoorShopTutorialKicker" };
-            kicker.style.fontSize = 12;
+            var kicker = new Label("GUIA DA LOJA") { name = "KoorShopTutorialKicker", pickingMode = PickingMode.Ignore };
+            kicker.style.fontSize = 11;
             kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kicker.style.color = new Color(0.42f, 0.86f, 1.0f, 1f);
+            kicker.style.letterSpacing = 1.6f;
+            kicker.style.color = CosmicTheme.Cyan;
             topRow.Add(kicker);
 
-            _tutorialStepBadge = new Label("1 / 5") { name = "KoorShopTutorialStepBadge" };
-            _tutorialStepBadge.style.fontSize = 12;
+            var stepCluster = new VisualElement { pickingMode = PickingMode.Ignore };
+            stepCluster.style.flexDirection = FlexDirection.Row;
+            stepCluster.style.alignItems = Align.Center;
+
+            _tutorialDotsRow = new VisualElement { name = "KoorShopTutorialDots", pickingMode = PickingMode.Ignore };
+            _tutorialDotsRow.style.flexDirection = FlexDirection.Row;
+            _tutorialDotsRow.style.alignItems = Align.Center;
+            _tutorialDotsRow.style.marginRight = 8;
+            stepCluster.Add(_tutorialDotsRow);
+
+            _tutorialStepBadge = new Label("1 / 4") { name = "KoorShopTutorialStepBadge", pickingMode = PickingMode.Ignore };
+            _tutorialStepBadge.style.fontSize = 11;
             _tutorialStepBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _tutorialStepBadge.style.color = new Color(0.95f, 0.80f, 0.42f, 1f);
-            topRow.Add(_tutorialStepBadge);
-            card.Add(topRow);
+            _tutorialStepBadge.style.color = CosmicTheme.Gold;
+            stepCluster.Add(_tutorialStepBadge);
+            topRow.Add(stepCluster);
+            _tutorialCard.Add(topRow);
 
-            _tutorialTitle = new Label { name = "KoorShopTutorialTitle" };
-            _tutorialTitle.style.fontSize = 24;
+            _tutorialTitle = new Label { name = "KoorShopTutorialTitle", pickingMode = PickingMode.Ignore };
+            _tutorialTitle.style.fontSize = 19;
             _tutorialTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _tutorialTitle.style.color = new Color(0.98f, 0.93f, 0.80f, 1f);
+            _tutorialTitle.style.color = new Color(0.96f, 0.92f, 0.80f, 1f);
             _tutorialTitle.style.whiteSpace = WhiteSpace.Normal;
-            _tutorialTitle.style.marginBottom = 14;
-            card.Add(_tutorialTitle);
+            _tutorialTitle.style.marginBottom = 6;
+            _tutorialCard.Add(_tutorialTitle);
 
-            _tutorialBody = new Label { name = "KoorShopTutorialBody" };
-            _tutorialBody.style.fontSize = 16;
-            _tutorialBody.style.color = new Color(0.88f, 0.92f, 0.98f, 1f);
+            _tutorialBody = new Label { name = "KoorShopTutorialBody", pickingMode = PickingMode.Ignore };
+            _tutorialBody.style.fontSize = 13.5f;
+            _tutorialBody.style.color = new Color(0.82f, 0.88f, 0.96f, 1f);
             _tutorialBody.style.whiteSpace = WhiteSpace.Normal;
-            _tutorialBody.style.marginBottom = 16;
-            card.Add(_tutorialBody);
+            _tutorialBody.style.marginBottom = 12;
+            _tutorialCard.Add(_tutorialBody);
 
-            var tipBox = new VisualElement();
-            tipBox.style.backgroundColor = new Color(0.08f, 0.14f, 0.22f, 0.92f);
-            tipBox.style.borderLeftWidth = 3;
-            tipBox.style.borderLeftColor = new Color(0.32f, 0.86f, 1f, 0.95f);
-            tipBox.style.paddingLeft = 14;
-            tipBox.style.paddingRight = 14;
-            tipBox.style.paddingTop = 10;
-            tipBox.style.paddingBottom = 10;
-            tipBox.style.borderTopRightRadius = 6;
-            tipBox.style.borderBottomRightRadius = 6;
-            tipBox.style.marginBottom = 22;
+            // Pílula de ação prática (objetivo imediato em 1 linha)
+            var tipBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            tipBox.style.backgroundColor = new Color(0.035f, 0.085f, 0.135f, 0.92f);
+            tipBox.style.borderLeftWidth = 2.5f;
+            tipBox.style.borderLeftColor = CosmicTheme.Cyan;
+            tipBox.style.paddingLeft = 10;
+            tipBox.style.paddingRight = 10;
+            tipBox.style.paddingTop = 7;
+            tipBox.style.paddingBottom = 7;
+            tipBox.style.borderTopRightRadius = 5;
+            tipBox.style.borderBottomRightRadius = 5;
+            tipBox.style.marginBottom = 14;
 
-            _tutorialTip = new Label { name = "KoorShopTutorialTip" };
-            _tutorialTip.style.fontSize = 14;
+            _tutorialTip = new Label { name = "KoorShopTutorialTip", pickingMode = PickingMode.Ignore };
+            _tutorialTip.style.fontSize = 12;
             _tutorialTip.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _tutorialTip.style.color = new Color(0.55f, 0.92f, 1f, 1f);
+            _tutorialTip.style.color = new Color(0.54f, 0.92f, 1f, 1f);
             _tutorialTip.style.whiteSpace = WhiteSpace.Normal;
             tipBox.Add(_tutorialTip);
-            card.Add(tipBox);
+            _tutorialCard.Add(tipBox);
 
             var btnRow = new VisualElement();
             btnRow.style.flexDirection = FlexDirection.Row;
             btnRow.style.justifyContent = Justify.SpaceBetween;
             btnRow.style.alignItems = Align.Center;
 
-            _tutorialSkipBtn = PDDesignSystem.CreateButton("PULAR TUTORIAL", PDButtonStyle.Ghost, CompleteShopTutorial, 44);
+            _tutorialSkipBtn = PDDesignSystem.CreateButton("Pular", PDButtonStyle.Ghost, CompleteShopTutorial, 34);
             _tutorialSkipBtn.name = "KoorShopTutorialSkipBtn";
-            _tutorialSkipBtn.style.minWidth = 155;
+            _tutorialSkipBtn.style.fontSize = 11.5f;
+            _tutorialSkipBtn.style.paddingLeft = 10;
+            _tutorialSkipBtn.style.paddingRight = 10;
             btnRow.Add(_tutorialSkipBtn);
 
             var navGroup = new VisualElement();
             navGroup.style.flexDirection = FlexDirection.Row;
             navGroup.style.alignItems = Align.Center;
 
-            _tutorialPrevBtn = PDDesignSystem.CreateButton("ANTERIOR", PDButtonStyle.Ghost, PreviousShopTutorial, 44);
+            _tutorialPrevBtn = PDDesignSystem.CreateButton("Voltar", PDButtonStyle.Ghost, PreviousShopTutorial, 34);
             _tutorialPrevBtn.name = "KoorShopTutorialPrevBtn";
-            _tutorialPrevBtn.style.minWidth = 130;
-            _tutorialPrevBtn.style.marginRight = 10;
+            _tutorialPrevBtn.style.fontSize = 11.5f;
+            _tutorialPrevBtn.style.paddingLeft = 10;
+            _tutorialPrevBtn.style.paddingRight = 10;
+            _tutorialPrevBtn.style.marginRight = 6;
             navGroup.Add(_tutorialPrevBtn);
 
-            _tutorialNextBtn = PDDesignSystem.CreateButton("PRÓXIMO", PDButtonStyle.Gold, AdvanceShopTutorial, 44);
+            _tutorialNextBtn = PDDesignSystem.CreateButton("Próximo", PDButtonStyle.Gold, AdvanceShopTutorial, 34);
             _tutorialNextBtn.name = "KoorShopTutorialNextBtn";
-            _tutorialNextBtn.style.minWidth = 175;
+            _tutorialNextBtn.style.fontSize = 12;
+            _tutorialNextBtn.style.minWidth = 108;
+            _tutorialNextBtn.style.paddingLeft = 14;
+            _tutorialNextBtn.style.paddingRight = 14;
             navGroup.Add(_tutorialNextBtn);
 
             btnRow.Add(navGroup);
-            card.Add(btnRow);
+            _tutorialCard.Add(btnRow);
 
-            _tutorialOverlay.Add(card);
+            _tutorialOverlay.Add(_tutorialCard);
+            _tutorialCoach.BindCalloutCard(_tutorialCard, 376f);
             _overlay.Add(_tutorialOverlay);
+        }
+
+        private VisualElement ResolveShopTutorialTargetElement(ShopTutorialTarget target)
+        {
+            if (_shopView == null) return _windowHost;
+            switch (target)
+            {
+                case ShopTutorialTarget.FirstItemOrBuy:
+                    return _shopView.FirstItemCardElement ?? _shopView.CategoryTabsElement ?? _shopView.ListScrollElement;
+                case ShopTutorialTarget.SellMedallion:
+                    return _shopView.SellMedallionElement ?? _shopView.BuyMedallionElement;
+                case ShopTutorialTarget.SellJunkButton:
+                    return _shopView.SellJunkButtonElement ?? _shopView.ListScrollElement;
+                case ShopTutorialTarget.BalanceAndAffinity:
+                    return _shopView.BalanceAndAffinityElement ?? _shopView.InspectorElement;
+                default:
+                    return _windowHost;
+            }
         }
 
         private void RefreshShopTutorialContent()
@@ -515,37 +630,100 @@ namespace PlanetDiscover.Presentation.UI
             if (_tutorialOverlay == null) return;
             var step = ShopTutorialSteps[Mathf.Clamp(_tutorialStepIndex, 0, ShopTutorialSteps.Length - 1)];
             bool last = _tutorialStepIndex >= ShopTutorialSteps.Length - 1;
+
             var kicker = _tutorialOverlay.Q<Label>("KoorShopTutorialKicker");
             if (kicker != null)
-                kicker.text = LocalizationCatalog.T("TUTORIAL DO SHOPPING", "SHOP TUTORIAL");
+                kicker.text = LocalizationCatalog.T("GUIA DA LOJA", "SHOP GUIDE");
             if (_tutorialStepBadge != null)
-                _tutorialStepBadge.text = LocalizationCatalog.T(
-                    $"PASSO {_tutorialStepIndex + 1} DE {ShopTutorialSteps.Length}",
-                    $"STEP {_tutorialStepIndex + 1} OF {ShopTutorialSteps.Length}");
+                _tutorialStepBadge.text = $"{_tutorialStepIndex + 1}/{ShopTutorialSteps.Length}";
             if (_tutorialTitle != null)
                 _tutorialTitle.text = LocalizationCatalog.T(step.TitlePt, step.TitleEn);
             if (_tutorialBody != null)
                 _tutorialBody.text = LocalizationCatalog.T(step.BodyPt, step.BodyEn);
             if (_tutorialTip != null)
-                _tutorialTip.text = LocalizationCatalog.T(step.TipPt, step.TipEn);
+                _tutorialTip.text = LocalizationCatalog.T(step.ActionPt, step.ActionEn);
             if (_tutorialSkipBtn != null)
-                _tutorialSkipBtn.text = LocalizationCatalog.T("PULAR TUTORIAL", "SKIP TUTORIAL");
+                _tutorialSkipBtn.text = LocalizationCatalog.T("Pular", "Skip");
             if (_tutorialPrevBtn != null)
             {
-                _tutorialPrevBtn.text = LocalizationCatalog.T("ANTERIOR", "BACK");
+                _tutorialPrevBtn.text = LocalizationCatalog.T("Voltar", "Back");
                 _tutorialPrevBtn.style.display = _tutorialStepIndex > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
             if (_tutorialNextBtn != null)
             {
                 _tutorialNextBtn.text = last
-                    ? LocalizationCatalog.T("ENTENDI, COMEÇAR!", "GOT IT, LET'S SHOP!")
-                    : LocalizationCatalog.T("PRÓXIMO", "NEXT");
+                    ? LocalizationCatalog.T("COMEÇAR!", "LET'S SHOP!")
+                    : LocalizationCatalog.T("Próximo", "Next");
+            }
+
+            if (_tutorialDotsRow != null)
+            {
+                _tutorialDotsRow.Clear();
+                for (int i = 0; i < ShopTutorialSteps.Length; i++)
+                {
+                    bool active = i == _tutorialStepIndex;
+                    bool done = i < _tutorialStepIndex;
+                    var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+                    dot.style.width = active ? 16 : 6;
+                    dot.style.height = 6;
+                    dot.style.marginRight = 4;
+                    dot.style.borderTopLeftRadius = dot.style.borderTopRightRadius =
+                        dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 3;
+                    dot.style.backgroundColor = active
+                        ? CosmicTheme.Gold
+                        : (done ? new Color(0.24f, 0.88f, 0.66f, 0.85f) : new Color(0.45f, 0.56f, 0.72f, 0.35f));
+                    _tutorialDotsRow.Add(dot);
+                }
+            }
+
+            if (_tutorialCoach != null)
+            {
+                var targetEl = ResolveShopTutorialTargetElement(step.Target);
+                Color accent = step.Target == ShopTutorialTarget.SellMedallion || step.Target == ShopTutorialTarget.BalanceAndAffinity
+                    ? CosmicTheme.Gold
+                    : CosmicTheme.Cyan;
+                _tutorialCoach.FocusElement(targetEl, padding: 8f, accent: accent);
             }
         }
+
+        private void BindShopTutorialEvents()
+        {
+            if (_shopView == null) return;
+            _shopView.OnRowSelected += HandleShopRowSelected;
+            _shopView.OnCategoryChanged += HandleShopCategoryChanged;
+            _shopView.OnModeChanged += HandleShopModeChanged;
+            _shopView.OnTradeActionPerformed += HandleShopTradeAction;
+            _shopView.OnSellJunkPerformed += HandleShopSellJunk;
+        }
+
+        private void UnbindShopTutorialEvents()
+        {
+            if (_shopView == null) return;
+            _shopView.OnRowSelected -= HandleShopRowSelected;
+            _shopView.OnCategoryChanged -= HandleShopCategoryChanged;
+            _shopView.OnModeChanged -= HandleShopModeChanged;
+            _shopView.OnTradeActionPerformed -= HandleShopTradeAction;
+            _shopView.OnSellJunkPerformed -= HandleShopSellJunk;
+        }
+
+        private void HandleShopRowSelected(UniversalShopRowModel _) => CompleteStepByPractice(0);
+        private void HandleShopCategoryChanged(ShopCategoryFilter _) => CompleteStepByPractice(0);
+        private void HandleShopModeChanged(ShopModeTab mode)
+        {
+            if (mode == ShopModeTab.Sell)
+                CompleteStepByPractice(1);
+        }
+        private void HandleShopTradeAction(ShopModeTab mode, UniversalShopRowModel _, bool __)
+        {
+            if (mode == ShopModeTab.Buy) CompleteStepByPractice(0);
+            else if (mode == ShopModeTab.Sell) CompleteStepByPractice(2);
+        }
+        private void HandleShopSellJunk(bool _) => CompleteStepByPractice(2);
 
         private void RebuildShopView()
         {
             if (_windowHost == null) return;
+            UnbindShopTutorialEvents();
             _shopView = new UniversalNpcShopView(
                 host: _windowHost,
                 sessionProvider: () => _session,
@@ -554,6 +732,7 @@ namespace PlanetDiscover.Presentation.UI
                 onCloseOrBack: Close,
                 onTradeCompleted: null,
                 onStatusToast: null);
+            BindShopTutorialEvents();
         }
 
         private void SyncRootToViewport(VisualElement visualTree)

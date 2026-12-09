@@ -320,5 +320,103 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(System.IO.File.Exists(videoPath),
                 $"Vídeo mudo do cristal verde deve existir em StreamingAssets: {videoPath}");
         }
+
+        [Test]
+        public void CenarioB_HiddenCaveDoorSeal_FitsInsideArch_AndSlidesCleanlyIntoPillars()
+        {
+            Assert.LessOrEqual(KharDunSceneRuntimeController.HiddenDoorLeafHeight, 3.0f,
+                "Porta fechada não pode ultrapassar a altura do vão interno do arco da caverna (~2.7m).");
+            Assert.LessOrEqual(KharDunSceneRuntimeController.HiddenDoorLeafWidth * 2f, 2.6f,
+                "Largura total das duas folhas fechadas deve ficar encaixada dentro dos pilares do arco.");
+
+            var rootGo = new GameObject("TestCenarioBRuntime");
+            _spawned.Add(rootGo);
+            var ctrl = rootGo.AddComponent<KharDunSceneRuntimeController>();
+            ctrl.SceneKind = KharDunSceneKind.CenarioB_CavernaDos4Pilares;
+
+            var portalSocket = new GameObject("Socket_Portal_ToCenarioC");
+            _spawned.Add(portalSocket);
+            portalSocket.transform.position = new Vector3(7.2f, 0.9f, 26.4f);
+
+            ctrl.SyncCenarioBHiddenDoorAndAura(isOpen: false, snapIfAlreadyOpen: false);
+
+            var seal = portalSocket.transform.Find("CaveDoorSeal_HiddenPortal");
+            Assert.IsNotNull(seal, "Porta selada deve ser montada no socket do portal.");
+            var left = seal.Find("DoorLeaf_Left");
+            var right = seal.Find("DoorLeaf_Right");
+            Assert.IsNotNull(left);
+            Assert.IsNotNull(right);
+            Assert.IsTrue(left.gameObject.activeSelf, "Folha esquerda deve ficar visível quando fechada.");
+            Assert.IsTrue(right.gameObject.activeSelf, "Folha direita deve ficar visível quando fechada.");
+
+            // Verifica que o material principal da pedra não tem emissão roxa chapada
+            var slabMr = left.Find("LeafSlab")?.GetComponent<MeshRenderer>();
+            Assert.IsNotNull(slabMr, "Folha da porta deve possuir laje de pedra esculpida (LeafSlab).");
+            if (slabMr.sharedMaterial != null && slabMr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                Color em = slabMr.sharedMaterial.GetColor("_EmissionColor");
+                Assert.LessOrEqual(em.maxColorComponent, 0.05f, "Pedra da porta não pode ter emissão roxa sólida cobrindo toda a face.");
+            }
+
+            // Ao abrir, folhas recolhem e somem, e a aura neon roxa/vermelha assume
+            ctrl.SyncCenarioBHiddenDoorAndAura(isOpen: true, snapIfAlreadyOpen: true);
+            Assert.IsFalse(left.gameObject.activeSelf, "Folha esquerda deve ocultar após abrir completamente.");
+            Assert.IsFalse(right.gameObject.activeSelf, "Folha direita deve ocultar após abrir completamente.");
+            var neon = portalSocket.GetComponentInChildren<CaveEntranceNeonGlowController>(true);
+            Assert.IsNotNull(neon, "Aura neon roxa/vermelha deve aparecer quando a porta abre.");
+            Assert.IsTrue(neon.gameObject.activeSelf);
+        }
+
+        [Test]
+        public void CavernEnclosure_RaisesWallsAboveCamera_Closes360Horizon_AndRegistersWithOccluderFader()
+        {
+            var rootGo = new GameObject("TestCenarioCEnclosureRuntime");
+            _spawned.Add(rootGo);
+            var runtime = rootGo.AddComponent<KharDunSceneRuntimeController>();
+            runtime.SceneKind = KharDunSceneKind.CenarioC_CidadeDoKoorEColosso;
+
+            var enclosure = KharDunCavernEnclosureController.EnsureInScene(runtime);
+            Assert.IsNotNull(enclosure);
+            _spawned.Add(enclosure.gameObject);
+
+            Assert.GreaterOrEqual(enclosure.MaxBuiltWallTopY, 22f,
+                "Paredões internos e perimetrais devem subir acima da câmera tática para impedir visão das salas seguintes.");
+            Assert.Greater(enclosure.BuiltWallChunkCount, 4,
+                "Paredes devem ser fatiadas em chunks espaciais para o fader ocultar apenas o paredão entre câmera e herói.");
+            Assert.IsTrue(enclosure.HasOuterHorizonRing, "Anel perimetral externo deve fechar 360° o horizonte da caverna.");
+
+            var fader = enclosure.GetComponent<KharDunEdgeOccluderFader>();
+            Assert.IsNotNull(fader, "Fader de oclusão deve ser registrado para manter o herói sempre visível.");
+            Assert.Greater(fader.EdgeRenderers.Length, 0);
+        }
+
+        [Test]
+        public void EscaravelhoGeneral_RegisteredInBestiary_ReachableInCenarioC_AndResolvesAsGeneral()
+        {
+            PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.EnsureInitialized();
+            var entry = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster(
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralSpeciesId);
+            Assert.IsNotNull(entry, "Escaravelho Ósseo da Crosta deve constar no Bestiário.");
+            Assert.AreEqual(PlanetDiscover.Core.Combat.MonsterCombatRank.General, entry.CombatRank);
+
+            var gridC = PlanetDiscover.Core.Story.KharDunCenarioCGridData.Build();
+            var spawn = gridC.FindSocket("Socket_PlayerSpawn_CenarioC");
+            var scarab = gridC.FindSocket(PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralSocketName);
+            Assert.IsNotNull(scarab, "Socket_MiniBoss_C_Scarab deve existir no Cenário C.");
+            Assert.IsTrue(gridC.IsReachable(spawn.GridX, spawn.GridY, scarab.GridX, scarab.GridY),
+                "General Escaravelho deve ser alcançável a partir do spawn do Cenário C.");
+
+            var rootGo = new GameObject("TestScarabResolveRuntime");
+            _spawned.Add(rootGo);
+            var runtime = rootGo.AddComponent<KharDunSceneRuntimeController>();
+            runtime.SceneKind = KharDunSceneKind.CenarioC_CidadeDoKoorEColosso;
+            runtime.ResolveSocketEnemy(
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralSocketName,
+                out string species, out string display, out int level, out var rank);
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralSpeciesId, species);
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralDisplayName, display);
+            Assert.AreEqual(PlanetDiscover.Core.Combat.MonsterCombatRank.General, rank);
+            Assert.GreaterOrEqual(level, 4);
+        }
     }
 }

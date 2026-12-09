@@ -23,7 +23,10 @@ namespace PlanetDiscover.Presentation.UI
 
         public static TextShadow Glow(Color c, float blur = 6f, float alpha = 0.75f)
         {
-            return new TextShadow { offset = Vector2.zero, blurRadius = blur, color = CosmicTheme.WithAlpha(c, alpha) };
+            // Brilho limpo e contido: dá profundidade sem estourar halo neon sobre a tipografia.
+            float cleanBlur = Mathf.Clamp(blur * 0.50f, 1.5f, 5.5f);
+            float cleanAlpha = Mathf.Clamp(alpha * 0.36f, 0.08f, 0.34f);
+            return new TextShadow { offset = new Vector2(0f, 1f), blurRadius = cleanBlur, color = CosmicTheme.WithAlpha(c, cleanAlpha) };
         }
 
         public static VisualElement Panel(Color accent, string name = null)
@@ -43,7 +46,7 @@ namespace PlanetDiscover.Presentation.UI
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = color;
             l.style.letterSpacing = 1.5f;
-            l.style.textShadow = Glow(color, 8f, 0.65f);
+            l.style.textShadow = Glow(color, 6f, 0.55f);
             l.style.marginTop = l.style.marginBottom = 0;
             l.style.paddingTop = l.style.paddingBottom = 0;
             return l;
@@ -82,8 +85,8 @@ namespace PlanetDiscover.Presentation.UI
             var label = b.Q<Label>("BadgeText");
             if (label != null)
             {
-                label.style.color = Color.Lerp(accent, Color.white, 0.25f);
-                label.style.textShadow = Glow(accent, 5f, 0.6f);
+                label.style.color = Color.Lerp(accent, Color.white, 0.14f);
+                label.style.textShadow = Glow(accent, 4f, 0.42f);
             }
             var f = CosmicSkin.Get(b);
             if (f != null) f.Accent = accent;
@@ -105,7 +108,7 @@ namespace PlanetDiscover.Presentation.UI
                 host.style.borderBottomLeftRadius = host.style.borderBottomRightRadius = rad;
                 host.style.overflow = Overflow.Hidden;
                 host.style.borderTopWidth = host.style.borderBottomWidth = host.style.borderLeftWidth = host.style.borderRightWidth = 1.5f;
-                host.style.borderTopColor = host.style.borderBottomColor = host.style.borderLeftColor = host.style.borderRightColor = CosmicTheme.WithAlpha(ring, 0.85f);
+                host.style.borderTopColor = host.style.borderBottomColor = host.style.borderLeftColor = host.style.borderRightColor = CosmicTheme.WithAlpha(ring, 0.72f);
                 host.style.backgroundColor = Color.black;
             }
             if (tex != null)
@@ -134,8 +137,8 @@ namespace PlanetDiscover.Presentation.UI
             valueLabel = new Label(valueText);
             valueLabel.style.fontSize = 15;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            valueLabel.style.color = Color.Lerp(accent, Color.white, 0.2f);
-            valueLabel.style.textShadow = Glow(accent, 6f, 0.6f);
+            valueLabel.style.color = Color.Lerp(accent, Color.white, 0.14f);
+            valueLabel.style.textShadow = Glow(accent, 4f, 0.45f);
             valueLabel.style.marginTop = valueLabel.style.marginBottom = 0;
             valueLabel.style.paddingTop = valueLabel.style.paddingBottom = 0;
             chip.Add(valueLabel);
@@ -165,7 +168,7 @@ namespace PlanetDiscover.Presentation.UI
             label.style.marginTop = label.style.marginBottom = 0;
             float lum = accent.r * 0.3f + accent.g * 0.59f + accent.b * 0.11f;
             label.style.color = lum > 0.55f ? CosmicTheme.TextOnGold : CosmicTheme.TextTitle;
-            if (lum <= 0.55f) label.style.textShadow = Glow(accent, 6f, 0.7f);
+            if (lum <= 0.55f) label.style.textShadow = Glow(accent, 4f, 0.5f);
             b.Add(label);
             AddHoverAura(b, pressScale: true);
             return b;

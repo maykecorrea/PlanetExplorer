@@ -13,9 +13,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string ShaderName = "UI/PD/CosmicNeon";
         public const string UssResource = "UI/CosmicNeon";
 
-        // Paleta (#0A0F24 vidro · #36E0FF ciano · #8A5CFF violeta)
-        public static readonly Color Glass = new Color(0.039f, 0.059f, 0.141f, 0.92f);
-        public static readonly Color GlassDeep = new Color(0.020f, 0.030f, 0.080f, 0.96f);
+        // Paleta (#060A18 vidro profundo · #36E0FF ciano · #8A5CFF violeta)
+        public static readonly Color Glass = new Color(0.020f, 0.030f, 0.076f, 0.95f);
+        public static readonly Color GlassDeep = new Color(0.009f, 0.014f, 0.038f, 0.98f);
         public static readonly Color NeonCyan = new Color(0.212f, 0.878f, 1.000f, 1f);
         public static readonly Color NeonViolet = new Color(0.541f, 0.361f, 1.000f, 1f);
         public static readonly Color TextTitle = new Color(0.918f, 0.969f, 1.000f, 1f);   // #EAF7FF (= CosmicTheme.TextTitle)
@@ -29,9 +29,9 @@ namespace PlanetDiscover.Presentation.UI
         public const float PadM = 12f;
         public const float PadL = 16f;
 
-        public const float PulsePeriodSeconds = 6f;
+        public const float PulsePeriodSeconds = 7.5f;
         public const float PanelChamfer = 14f;
-        public const float PanelGlowPad = 18f;
+        public const float PanelGlowPad = 12f;
         public const float TitleBarHeight = 40f;
 
         public static Color NeonAt(float t) => Color.Lerp(NeonCyan, NeonViolet, Mathf.Clamp01(t));
@@ -90,26 +90,20 @@ namespace PlanetDiscover.Presentation.UI
                         float u = x / (float)n, v = y / (float)n;
                         float neb = TileNoise(u * 3f, v * 3f, 3) * 0.6f + TileNoise(u * 7f, v * 7f, 7) * 0.4f;
                         float neb2 = TileNoise(u * 5f + 0.37f, v * 5f + 0.11f, 5);
-                        float vio = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.48f, 0.95f, neb));
-                        float cya = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.58f, 1.0f, neb2));
-                        float r = NeonViolet.r * vio * 0.55f + NeonCyan.r * cya * 0.3f;
-                        float g = NeonViolet.g * vio * 0.55f + NeonCyan.g * cya * 0.3f;
-                        float b = NeonViolet.b * vio * 0.55f + NeonCyan.b * cya * 0.3f;
-                        float a = Mathf.Clamp01(vio * 0.16f + cya * 0.10f);
+                        float vio = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.54f, 0.96f, neb));
+                        float cya = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.62f, 1.0f, neb2));
+                        float r = NeonViolet.r * vio * 0.35f + NeonCyan.r * cya * 0.20f;
+                        float g = NeonViolet.g * vio * 0.35f + NeonCyan.g * cya * 0.20f;
+                        float b = NeonViolet.b * vio * 0.35f + NeonCyan.b * cya * 0.20f;
+                        float a = Mathf.Clamp01(vio * 0.065f + cya * 0.040f);
                         px[y * n + x] = new Color(r, g, b, a);
                     }
                 }
-                for (int i = 0; i < 150; i++)
+                for (int i = 0; i < 80; i++)
                 {
                     int sx = rng.Next(n), sy = rng.Next(n);
-                    float br = 0.35f + (float)rng.NextDouble() * 0.65f;
-                    bool big = rng.NextDouble() < 0.12;
+                    float br = 0.16f + (float)rng.NextDouble() * 0.30f;
                     Plot(px, n, sx, sy, br);
-                    if (big)
-                    {
-                        Plot(px, n, sx + 1, sy, br * 0.45f); Plot(px, n, sx - 1, sy, br * 0.45f);
-                        Plot(px, n, sx, sy + 1, br * 0.45f); Plot(px, n, sx, sy - 1, br * 0.45f);
-                    }
                 }
                 tex.SetPixels32(px);
                 tex.Apply(false, false);
@@ -122,8 +116,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             x = (x % n + n) % n; y = (y % n + n) % n;
             var c = (Color)px[y * n + x];
-            float a = Mathf.Clamp01(Mathf.Max(c.a, br * 0.85f));
-            px[y * n + x] = new Color(Mathf.Lerp(c.r, 0.85f, br), Mathf.Lerp(c.g, 0.93f, br), Mathf.Lerp(c.b, 1f, br), a);
+            float a = Mathf.Clamp01(Mathf.Max(c.a, br * 0.65f));
+            px[y * n + x] = new Color(Mathf.Lerp(c.r, 0.78f, br), Mathf.Lerp(c.g, 0.88f, br), Mathf.Lerp(c.b, 1f, br), a);
         }
 
         static float TileHash(int x, int y, int period)
@@ -148,7 +142,7 @@ namespace PlanetDiscover.Presentation.UI
         static Texture2D _lineGradient;
         static Texture2D _glowStrip;
 
-        /// <summary>Linha neon horizontal (ciano→violeta, pontas esmaecidas, núcleo claro no centro). 256×1.</summary>
+        /// <summary>Linha neon horizontal (ciano→violeta, pontas esmaecidas, núcleo contido no centro). 256×1.</summary>
         public static Texture2D LineGradient
         {
             get
@@ -160,10 +154,10 @@ namespace PlanetDiscover.Presentation.UI
                 for (int x = 0; x < w; x++)
                 {
                     float u = x / (float)(w - 1);
-                    var c = NeonAt(u);
-                    float center = Mathf.Exp(-Mathf.Pow((u - 0.5f) * 3.2f, 2f));
-                    c = Color.Lerp(c, new Color(0.95f, 0.99f, 1f), center * 0.45f);
-                    c.a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.12f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - u) / 0.12f));
+                    var c = NeonAt(u) * 0.88f;
+                    float center = Mathf.Exp(-Mathf.Pow((u - 0.5f) * 3.0f, 2f));
+                    c = Color.Lerp(c, new Color(0.86f, 0.95f, 1f), center * 0.22f);
+                    c.a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.14f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - u) / 0.14f)) * 0.85f;
                     tex.SetPixel(x, 0, c);
                 }
                 tex.Apply(false, false);
@@ -172,26 +166,25 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Halo vertical (alfa máximo embaixo, some para cima) para glow de abas/sublinhados. 4×32, branco.</summary>
+        /// <summary>Halo vertical suave para glow contido de abas/sublinhados.</summary>
         public static Texture2D GlowStrip
         {
             get
             {
                 if (_glowStrip != null) return _glowStrip;
-                // halo 2D: gaussiana vertical centrada na linha + pontas que somem (nada de faixa chapada)
                 const int w = 64, h = 16;
                 var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
                 { name = "PD_NeonGlowStrip", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
                 for (int y = 0; y < h; y++)
                 {
                     float v = (y + 0.5f) / h * 2f - 1f;    // -1..1, linha no centro
-                    float vy = Mathf.Exp(-v * v * 5.5f);
+                    float vy = Mathf.Exp(-v * v * 7.0f);
                     for (int x = 0; x < w; x++)
                     {
                         float u = (x + 0.5f) / w;
                         float ends = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.22f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - u) / 0.22f));
                         float centre = 0.55f + 0.45f * Mathf.Exp(-(u - 0.5f) * (u - 0.5f) * 6f);
-                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, vy * ends * centre));
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, vy * ends * centre * 0.65f));
                     }
                 }
                 tex.Apply(false, false);

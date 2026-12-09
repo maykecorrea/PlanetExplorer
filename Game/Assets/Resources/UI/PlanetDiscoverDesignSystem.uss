@@ -28,41 +28,41 @@
 }
 
 .pd-root Button {
-    background-color: #121C32;
-    color: #ECF3FC;
+    background-color: #091022;
+    color: #E6F0FC;
     font-size: 14px;
     border-width: 1px;
-    border-color: rgba(112, 146, 192, 0.45);
+    border-color: rgba(92, 130, 178, 0.34);
     border-radius: 6px;
     padding: 8px 14px;
     -unity-font-style: bold;
     transition-property: background-color, border-color, color, scale, text-shadow;
-    transition-duration: 0.14s, 0.14s, 0.12s, 0.16s, 0.18s;
-    transition-timing-function: ease-out, ease-out, ease-out, ease-out-back, ease-out;
+    transition-duration: 0.18s, 0.18s, 0.16s, 0.18s, 0.20s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
 }
 
-/* Hover: cresce 3,5% com leve "overshoot" e o rótulo ganha brilho ciano (glow) */
+/* Hover: elevação limpa e sutil com brilho contido (sem ofuscar) */
 .pd-root Button:hover {
-    background-color: #1B2B4B;
-    border-color: rgba(90, 216, 245, 0.80);
-    color: #FFFFFF;
-    scale: 1.035 1.035;
-    text-shadow: 0 0 6px rgba(140, 232, 255, 0.75);
+    background-color: #101D38;
+    border-color: rgba(74, 204, 238, 0.64);
+    color: #F4F9FF;
+    scale: 1.022 1.022;
+    text-shadow: 0 1px 4px rgba(54, 224, 255, 0.28);
 }
 
-/* Press: afunda (0,965) e o brilho fica dourado e mais forte */
+/* Press: resposta tátil limpa com acento dourado contido */
 .pd-root Button:active {
-    scale: 0.965 0.965;
-    text-shadow: 0 0 9px rgba(255, 228, 150, 0.95);
+    scale: 0.975 0.975;
+    text-shadow: 0 1px 5px rgba(236, 196, 94, 0.36);
 }
 
-/* Botão dourado tem texto escuro: brilho claro e suave em vez de ciano */
+/* Botão dourado tem texto escuro: brilho bem discreto */
 .pd-root .pd-btn-gold:hover {
-    text-shadow: 0 0 5px rgba(255, 250, 225, 0.70);
+    text-shadow: 0 1px 3px rgba(255, 245, 205, 0.32);
 }
 
 .pd-root .pd-btn-gold:active {
-    text-shadow: 0 0 8px rgba(255, 255, 255, 0.90);
+    text-shadow: 0 1px 4px rgba(255, 248, 220, 0.42);
 }
 
 /* MODO LEVE (PD_LOWSPEC / -pd-lowspec): sem transições nem brilho; o feedback de escala continua, instantâneo */
@@ -89,44 +89,45 @@
 }
 
 .pd-root TextField {
-    color: #FFFFFF;
+    color: #F2F7FF;
 }
 
 .pd-root TextField .unity-base-field__label {
-    color: #C4D6EC;
+    color: #BDD0E8;
     font-size: 13.5px;
     -unity-font-style: bold;
 }
 
 .pd-root TextField .unity-base-text-field__input,
 .pd-root TextField .unity-text-field__input {
-    background-color: #060B16;
-    color: #FFFFFF;
+    background-color: #050914;
+    color: #F2F7FF;
     font-size: 14px;
     -unity-font-style: bold;
     border-width: 1px;
-    border-color: rgba(92, 134, 186, 0.65);
+    border-color: rgba(82, 124, 178, 0.48);
     border-radius: 6px;
     padding: 7px 12px;
     min-height: 36px;
     -unity-text-align: middle-left;
     align-items: center;
     justify-content: center;
-    --unity-cursor-color: #F6E2A0;
-    --unity-selection-color: rgba(90, 216, 245, 0.35);
+    --unity-cursor-color: #E8C05A;
+    --unity-selection-color: rgba(74, 204, 238, 0.30);
     transition-property: border-color, background-color;
-    transition-duration: 0.14s, 0.14s;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
 }
 
 .pd-root TextField .unity-base-text-field__input:focus,
 .pd-root TextField .unity-text-field__input:focus {
-    border-color: #E4BC52;
-    background-color: #0A1224;
+    border-color: rgba(226, 184, 82, 0.80);
+    background-color: #081022;
 }
 
 .pd-root TextField .unity-text-element,
 .pd-root TextField .unity-base-text-field__placeholder {
-    color: #FFFFFF;
+    color: #F2F7FF;
     -unity-text-align: middle-left;
     margin-top: 0;
     margin-bottom: 0;
@@ -140,29 +141,30 @@
 }
 
 .pd-root Slider .unity-base-slider__tracker {
-    background-color: #162238;
+    background-color: #0C1528;
     border-width: 1px;
-    border-color: rgba(96, 134, 182, 0.45);
+    border-color: rgba(82, 120, 170, 0.36);
     border-radius: 999px;
     height: 8px;
     margin-top: -4px;
 }
 
 .pd-root Slider .unity-base-slider__dragger {
-    background-color: #E4BC52;
-    border-width: 2px;
-    border-color: #FFF4C8;
+    background-color: #D9AF4A;
+    border-width: 1.5px;
+    border-color: rgba(246, 224, 158, 0.80);
     border-radius: 999px;
     width: 18px;
     height: 18px;
     margin-top: -9px;
     transition-property: scale, background-color;
-    transition-duration: 0.12s, 0.12s;
+    transition-duration: 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out;
 }
 
 .pd-root Slider .unity-base-slider__dragger:hover {
-    background-color: #F6D878;
-    scale: 1.15 1.15;
+    background-color: #ECC764;
+    scale: 1.12 1.12;
 }
 
 /* Scrollbar Discreta Moderna (alinhada sem caixa vazia do slider padrão) */
@@ -200,13 +202,13 @@
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(14, 24, 48, 0.72);
+    background-color: rgba(10, 16, 36, 0.80);
     border-width: 0;
     border-radius: 999px;
 }
 
 .pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger {
-    background-color: rgba(90, 216, 245, 0.65);
+    background-color: rgba(54, 198, 232, 0.50);
     border-radius: 999px;
     border-width: 0;
     width: 6px;
@@ -216,7 +218,7 @@
     right: auto;
     margin: 0;
     transition-property: background-color, width, left;
-    transition-duration: 0.14s, 0.12s, 0.12s;
+    transition-duration: 0.18s, 0.16s, 0.16s;
 }
 
 .pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
@@ -224,7 +226,7 @@
     min-width: 8px;
     max-width: 8px;
     left: 1px;
-    background-color: rgba(228, 188, 82, 0.94);
+    background-color: rgba(218, 178, 78, 0.86);
 }
 
 .pd-root Scroller .unity-scroller__low-button,
@@ -243,7 +245,7 @@
     bottom: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(4, 7, 16, 0.78);
+    background-color: rgba(2, 4, 11, 0.84);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -251,52 +253,52 @@
 }
 
 .pd-glass {
-    background-color: rgba(9, 14, 28, 0.93);
+    background-color: rgba(5, 9, 20, 0.95);
     border-width: 1.5px;
-    border-color: rgba(214, 178, 84, 0.68);
-    border-top-width: 2px;
-    border-top-color: rgba(90, 216, 245, 0.85);
+    border-color: rgba(202, 164, 72, 0.46);
+    border-top-width: 1.5px;
+    border-top-color: rgba(54, 212, 242, 0.62);
     border-radius: 12px;
     padding: 12px 16px;
 }
 
 .pd-glass-elevated {
-    background-color: rgba(13, 21, 40, 0.96);
+    background-color: rgba(8, 13, 28, 0.97);
     border-width: 1.5px;
-    border-color: rgba(228, 188, 82, 0.82);
+    border-color: rgba(212, 172, 74, 0.58);
     border-radius: 12px;
     padding: 12px 16px;
 }
 
 .pd-glass-subtle {
-    background-color: rgba(15, 24, 46, 0.82);
+    background-color: rgba(8, 14, 30, 0.88);
     border-width: 1px;
-    border-color: rgba(102, 140, 190, 0.32);
+    border-color: rgba(84, 122, 172, 0.26);
     border-radius: 8px;
     padding: 12px 12px;
 }
 
 .pd-card-interactive {
-    background-color: rgba(14, 22, 42, 0.88);
+    background-color: rgba(7, 12, 26, 0.92);
     border-width: 1px;
-    border-color: rgba(96, 134, 184, 0.36);
+    border-color: rgba(82, 118, 168, 0.28);
     border-radius: 10px;
     padding: 12px;
     transition-property: translate, border-color, background-color;
-    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-duration: 0.18s, 0.18s, 0.18s;
     transition-timing-function: ease-out, ease-out, ease-out;
 }
 
 .pd-card-interactive:hover {
     translate: 0 -2px;
-    background-color: rgba(20, 34, 62, 0.94);
-    border-color: rgba(228, 188, 82, 0.78);
+    background-color: rgba(12, 21, 44, 0.96);
+    border-color: rgba(218, 178, 78, 0.62);
 }
 
 .pd-divider-gold {
     height: 1px;
     width: 100%;
-    background-color: rgba(214, 178, 84, 0.32);
+    background-color: rgba(202, 164, 72, 0.26);
     margin-top: 10px;
     margin-bottom: 14px;
 }
@@ -304,17 +306,17 @@
 .pd-divider-subtle {
     height: 1px;
     width: 100%;
-    background-color: rgba(112, 148, 196, 0.20);
+    background-color: rgba(92, 128, 176, 0.16);
     margin-top: 8px;
     margin-bottom: 10px;
 }
 
 /* --- 3. VARIANTES DE BOTÕES AAA (TAILWIND-STYLE) --- */
 .pd-btn-gold {
-    background-color: #E4BC52;
+    background-color: #CCA23E;
     color: #080C18;
     border-width: 1px;
-    border-color: #FFF3BF;
+    border-color: rgba(246, 222, 150, 0.72);
     border-radius: 7px;
     padding: 0 28px;
     -unity-font-style: bold;
@@ -323,16 +325,16 @@
 }
 
 .pd-btn-gold:hover {
-    background-color: #F4D26E;
-    border-color: #FFFFFF;
+    background-color: #DFB752;
+    border-color: rgba(255, 240, 192, 0.90);
     color: #050812;
 }
 
 .pd-btn-sapphire {
-    background-color: #132C4E;
-    color: #F0F7FF;
+    background-color: #0C1F3B;
+    color: #EAF4FF;
     border-width: 1px;
-    border-color: #54C2EE;
+    border-color: rgba(68, 186, 232, 0.62);
     border-radius: 7px;
     padding: 0 14px;
     -unity-font-style: bold;
@@ -341,16 +343,16 @@
 }
 
 .pd-btn-sapphire:hover {
-    background-color: #1B3F70;
-    border-color: #8CE8FF;
-    color: #FFFFFF;
+    background-color: #133058;
+    border-color: rgba(114, 218, 248, 0.85);
+    color: #F6FAFF;
 }
 
 .pd-btn-neutral {
-    background-color: #111A2E;
-    color: #D0DFF2;
+    background-color: #0A1122;
+    color: #C8D9EE;
     border-width: 1px;
-    border-color: rgba(102, 134, 178, 0.48);
+    border-color: rgba(88, 120, 164, 0.36);
     border-radius: 7px;
     padding: 0 14px;
     -unity-font-style: bold;
@@ -359,30 +361,30 @@
 }
 
 .pd-btn-neutral:hover {
-    background-color: #1A2946;
-    border-color: rgba(146, 186, 232, 0.78);
-    color: #FFFFFF;
+    background-color: #12203B;
+    border-color: rgba(126, 172, 224, 0.62);
+    color: #F2F7FF;
 }
 
 .pd-btn-danger {
-    background-color: rgba(126, 26, 36, 0.90);
-    color: #FFE8EC;
+    background-color: rgba(96, 20, 30, 0.92);
+    color: #FFE4E8;
     border-width: 1px;
-    border-color: rgba(248, 113, 113, 0.72);
+    border-color: rgba(226, 92, 98, 0.56);
     border-radius: 7px;
     padding: 9px 16px;
     -unity-font-style: bold;
 }
 
 .pd-btn-danger:hover {
-    background-color: rgba(168, 36, 48, 0.96);
-    border-color: #FCA5A5;
-    color: #FFFFFF;
+    background-color: rgba(136, 28, 40, 0.96);
+    border-color: rgba(246, 134, 140, 0.82);
+    color: #FFF4F6;
 }
 
 .pd-btn-ghost {
     background-color: transparent;
-    color: #B4C6DE;
+    color: #AEC2DC;
     border-width: 1px;
     border-color: transparent;
     border-radius: 6px;
@@ -390,44 +392,47 @@
 }
 
 .pd-btn-ghost:hover {
-    background-color: rgba(90, 216, 245, 0.12);
-    border-color: rgba(90, 216, 245, 0.35);
-    color: #FFFFFF;
+    background-color: rgba(54, 212, 242, 0.10);
+    border-color: rgba(54, 212, 242, 0.28);
+    color: #F2F8FF;
 }
 
 /* Garante contraste de texto interno em TODOS os botões (impede texto preto sobre fundo escuro) */
 .pd-btn-gold .unity-text-element,
 .pd-btn-primary .unity-text-element { color: #080C18; }
-.pd-btn-sapphire .unity-text-element { color: #F0F7FF; }
-.pd-btn-neutral .unity-text-element { color: #D0DFF2; }
-.pd-btn-secondary .unity-text-element { color: #D8E5F8; }
-.pd-btn-danger .unity-text-element { color: #FFE8EC; }
-.pd-btn-ghost .unity-text-element { color: #B4C6DE; }
+.pd-btn-sapphire .unity-text-element { color: #EAF4FF; }
+.pd-btn-neutral .unity-text-element { color: #C8D9EE; }
+.pd-btn-secondary .unity-text-element { color: #D4E2F6; }
+.pd-btn-danger .unity-text-element { color: #FFE4E8; }
+.pd-btn-ghost .unity-text-element { color: #AEC2DC; }
 
 /* Abas / Pills de Navegação */
 .pd-tab-pill {
-    background-color: rgba(14, 22, 40, 0.76);
-    color: #A8BCD6;
+    background-color: rgba(8, 14, 28, 0.84);
+    color: #A2B8D4;
     border-width: 1px;
-    border-color: rgba(96, 130, 178, 0.30);
+    border-color: rgba(82, 118, 166, 0.26);
     border-radius: 7px;
     padding: 8px 16px;
     margin-right: 6px;
     font-size: 13px;
     -unity-font-style: bold;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.18s, 0.18s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out;
 }
 
 .pd-tab-pill:hover {
-    background-color: rgba(24, 38, 68, 0.90);
-    color: #F6E2A0;
-    border-color: rgba(228, 188, 82, 0.55);
+    background-color: rgba(14, 25, 48, 0.94);
+    color: #F2DC96;
+    border-color: rgba(212, 172, 74, 0.48);
 }
 
 .pd-tab-pill-active {
-    background-color: rgba(228, 188, 82, 0.22);
-    color: #F6E2A0;
+    background-color: rgba(202, 164, 72, 0.16);
+    color: #F2DC96;
     border-width: 1px;
-    border-color: #E4BC52;
+    border-color: rgba(218, 178, 78, 0.78);
     border-radius: 7px;
     padding: 8px 16px;
     margin-right: 6px;
@@ -445,26 +450,26 @@
 }
 
 .pd-badge-gold {
-    background-color: rgba(228, 188, 82, 0.18);
-    border-color: rgba(228, 188, 82, 0.65);
-    color: #F6E2A0;
+    background-color: rgba(202, 164, 72, 0.14);
+    border-color: rgba(212, 172, 74, 0.48);
+    color: #F0DA94;
 }
 
 .pd-badge-cyan {
-    background-color: rgba(90, 216, 245, 0.15);
-    border-color: rgba(90, 216, 245, 0.58);
-    color: #8EE9FF;
+    background-color: rgba(54, 212, 242, 0.12);
+    border-color: rgba(54, 212, 242, 0.44);
+    color: #82DDF4;
 }
 
 .pd-badge-emerald {
-    background-color: rgba(52, 211, 153, 0.16);
-    border-color: rgba(52, 211, 153, 0.62);
+    background-color: rgba(52, 211, 153, 0.13);
+    border-color: rgba(52, 211, 153, 0.48);
     color: #6EE7B7;
 }
 
 .pd-badge-rose {
-    background-color: rgba(248, 113, 113, 0.16);
-    border-color: rgba(248, 113, 113, 0.62);
+    background-color: rgba(248, 113, 113, 0.13);
+    border-color: rgba(248, 113, 113, 0.48);
     color: #FCA5A5;
 }
 
@@ -657,11 +662,11 @@
 
 .pd-tut-card,
 .pd-tut-confirm {
-    background-color: rgba(9, 14, 28, 0.94);
+    background-color: rgba(5, 9, 20, 0.96);
     border-width: 1.5px;
-    border-color: rgba(214, 178, 84, 0.78);
-    border-top-width: 2px;
-    border-top-color: #5AD8F5;
+    border-color: rgba(202, 164, 72, 0.50);
+    border-top-width: 1.5px;
+    border-top-color: rgba(54, 212, 242, 0.64);
     border-radius: 12px;
     padding: 16px 18px 14px 18px;
     flex-direction: column;

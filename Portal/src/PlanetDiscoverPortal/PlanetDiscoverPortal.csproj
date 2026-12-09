@@ -7,13 +7,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PlanetDiscoverPortal</AssemblyName>
     <RootNamespace>PlanetDiscoverPortal</RootNamespace>
-    <AssemblyTitle>Portal Planet Discover</AssemblyTitle>
+    <AssemblyTitle>Portal Éter Partido — Planets Discover</AssemblyTitle>
     <Version>1.0.0</Version>
-    <Authors>Planet Discover Studio</Authors>
-    <Company>Planet Discover Studio</Company>
-    <Product>Portal Planet Discover</Product>
-    <Description>Launcher oficial multi-jogos e atualizador diferencial SHA-256 de Planet Discover.</Description>
-    <Copyright>© 2026 Planet Discover Studio. Todos os direitos reservados.</Copyright>
+    <Authors>Planets Discover Studio</Authors>
+    <Company>Planets Discover Studio</Company>
+    <Product>Portal Éter Partido — Planets Discover</Product>
+    <Description>Launcher oficial multi-jogos e atualizador diferencial SHA-256 de Planets Discover.</Description>
+    <Copyright>© 2026 Planets Discover Studio. Todos os direitos reservados.</Copyright>
     <ApplicationIcon>planet_discover.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

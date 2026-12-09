@@ -511,6 +511,39 @@ namespace PlanetDiscover.Presentation
                 PlayClipForCurrentState(instant: false, previousState: CurrentState);
         }
 
+        private bool _isMonsterHumanoidLocomotion;
+
+        /// <summary>
+        /// Configura estilo de arma para monstros humanoides (Khar-Dûn e outros planetas):
+        /// preserva golpes/bloqueios/reações distintos por família de arma (1M, 2M Pesada, Adagas Duplas),
+        /// mas mantém locomoção e idle eretos e limpos (sem ginga de capoeira em adagas duplas, sem andar
+        /// agachado de machado 2M e sem idle torto 50° de espada+escudo).
+        /// </summary>
+        public void ApplyMonsterWeaponLocomotion(MonsterWeaponMotionKind kind, bool refreshCurrentClip = false)
+        {
+            _isMonsterHumanoidLocomotion = true;
+            WeaponMotionStyle style = kind == MonsterWeaponMotionKind.TwoHandHeavy
+                ? WeaponMotionStyle.TwoHandHeavy
+                : WeaponMotionStyle.OneHandBlade;
+            ApplyWeaponMotionStyle(style, refreshCurrentClip: false);
+
+            // Locomoção e idle eretos, medidos em ClipMotionTable (zero patinação, zero capoeira, zero pose zumbi)
+            OverrideStateClip(HeroMotionState.IdleOrStop, "IdleSOLDADOPARADO");
+            OverrideStateClip(HeroMotionState.SoldierIdle, "IdleSOLDADOPARADO");
+            OverrideStateClip(HeroMotionState.HeroWalk1, "Pro_Melee_Axe_Pack_unarmed walk forward");
+            OverrideStateClip(HeroMotionState.WalkBackward, "Pro_Melee_Axe_Pack_unarmed walk back");
+            OverrideStateClip(HeroMotionState.WalkStrafeLeft, "Pro_Melee_Axe_Pack_standing walk left");
+            OverrideStateClip(HeroMotionState.WalkStrafeRight, "Pro_Melee_Axe_Pack_standing walk right");
+            OverrideStateClip(HeroMotionState.Jog, "Pro_Melee_Axe_Pack_unarmed run forward");
+            OverrideStateClip(HeroMotionState.RunForward, "Pro_Melee_Axe_Pack_unarmed run forward");
+            OverrideStateClip(HeroMotionState.RunStopTransition, "masculinocorreepara");
+            OverrideStateClip(HeroMotionState.ArcherSpecialDodge, "Pro_Melee_Axe_Pack_standing turn left 90");
+
+            EnsureFastGaitClip();
+            if (refreshCurrentClip && _graphInitialized && _actionOverrideTimer <= 0f && !IsDead)
+                PlayClipForCurrentState(instant: false, previousState: CurrentState);
+        }
+
         /// <summary>
         /// O estado de sprint usa o clip de corrida MAIS RÁPIDO medido entre a corrida do perfil e "Running",
         /// para o sprint nunca precisar de playback acima de MaxGaitPlayback (pés patinando).
@@ -540,7 +573,7 @@ namespace PlanetDiscover.Presentation
             if (IsInCombatStance == inCombat) return;
             IsInCombatStance = inCombat;
 
-            if (ActiveWeaponPreset != null)
+            if (ActiveWeaponPreset != null && !_isMonsterHumanoidLocomotion)
             {
                 OverrideStateClip(HeroMotionState.IdleOrStop, inCombat ? ActiveWeaponPreset.CombatIdleClip : (ActiveProfile?.IdleClip ?? "parado"));
                 OverrideStateClip(HeroMotionState.HeroWalk1, inCombat ? ActiveWeaponPreset.WalkForwardClip : (ActiveProfile?.WalkClip ?? "ANDARDOHEROI1"));

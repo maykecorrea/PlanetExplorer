@@ -35,6 +35,12 @@ namespace PlanetDiscover.Presentation
 
         private void Awake()
         {
+            RebuildCache();
+        }
+
+        /// <summary>Reconstrói os buffers internos e o mapa collider -&gt; índice após alterar <see cref="EdgeRenderers"/> em runtime.</summary>
+        public void RebuildCache()
+        {
             int n = EdgeRenderers != null ? EdgeRenderers.Length : 0;
             _originalModes = new ShadowCastingMode[n];
             _hidden = new bool[n];

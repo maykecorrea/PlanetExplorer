@@ -1778,12 +1778,14 @@ namespace PlanetDiscover.Presentation.UI
             ApplyReadableTextShadow(titleLbl);
             textCol.Add(titleLbl);
 
+            bool isPassive = node != null && node.Kind == SkillKind.Passive;
             string kindTag = (node != null && node.IsCapstone)
                 ? "SUPREMA"
-                : ((node != null && node.Kind == SkillKind.Passive) ? "PASSIVA" : "ATIVA");
-            string costTag = sk.MpCost > 0 ? $"Custo: {sk.MpCost} MP" : "Sem custo de MP";
-            float cdSec = sk.CooldownSeconds;
-            string cdTag = cdSec > 0.05f ? $"Recarga: {CombatUnitState.FormatCooldownDuration(cdSec)}" : "Recarga: 0s";
+                : (isPassive ? "PASSIVA" : "ATIVA");
+            int displayMp = isPassive ? 0 : Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, sk.MpCost);
+            string costTag = isPassive ? "Passiva" : $"Custo: {displayMp} MP";
+            float cdSec = isPassive ? 0f : Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, sk.CooldownSeconds);
+            string cdTag = isPassive ? "Sempre ativa" : $"Recarga: {CombatUnitState.FormatCooldownDuration(cdSec)}";
             string lvTag = $"Nível {Mathf.Max(1, sk.RequiredLevel)}";
 
             var chips = new VisualElement { name = "skill_hover_chips", pickingMode = PickingMode.Ignore };

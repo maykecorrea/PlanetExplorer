@@ -27,6 +27,10 @@ namespace PlanetDiscover.Core.Monsters
         public const string CommonCrabAssetId = "monster_devorador_crosta";
         public const string CommonCrabSpeciesId = "khardun_lava_crab";
         public const string CommonCrabDisplayName = "Caranguejo de Lava da Crosta";
+        public const string ScarabGeneralAssetId = "monster_escaravelho_general";
+        public const string ScarabGeneralSpeciesId = "monster_escaravelho_general";
+        public const string ScarabGeneralDisplayName = "Escaravelho Ósseo da Crosta";
+        public const string ScarabGeneralSocketName = "Socket_MiniBoss_C_Scarab";
         public const string BossAssetId = "boss_colosso_caranguejo_cosmico";
         public const string BossObjectName = "Boss_Colosso_Caranguejo_Cosmico";
         /// <summary>Prefab Variant do FBX sem a coroa de espadas (gerada em editor pelo KharDunBossCrownMeshBaker).</summary>
@@ -49,6 +53,7 @@ namespace PlanetDiscover.Core.Monsters
         public const float DefaultEnemyMoveSpeed = 5.4f;
         public const float GeneralEnemyMoveSpeed = 4.6f;
         public const float CommonCrabMoveSpeed = 3.2f;
+        public const float ScarabGeneralMoveSpeed = 4.4f;
 
         /// <summary>Velocidade de perseguição do inimigo do mundo: override só para o caranguejo comum (monster_devorador_crosta).</summary>
         public static float EnemyMoveSpeed(bool isCommonCrab, bool isGeneral)
@@ -73,8 +78,15 @@ namespace PlanetDiscover.Core.Monsters
             return Has(name, "devorador_crosta") || Has(name, "caranguejo") || Has(name, "crab");
         }
 
+        /// <summary>General Escaravelho Ósseo da Crosta (caverna).</summary>
+        public static bool IsScarabGeneralName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return Has(name, ScarabGeneralAssetId) || Has(name, "escaravelho") || Has(name, "scarab");
+        }
+
         /// <summary>
-        /// Visual que pode virar inimigo de socket. Aceita caranguejos e monstros da Horda; recusa Boss, NPCs, props,
+        /// Visual que pode virar inimigo de socket. Aceita caranguejos, escaravelho general e monstros da Horda; recusa Boss, NPCs, props,
         /// placeholders, luzes e sockets.
         /// </summary>
         public static bool IsEnemyVisualName(string name)
@@ -83,12 +95,13 @@ namespace PlanetDiscover.Core.Monsters
             if (IsBossCrabName(name)) return false;
             if (name.StartsWith("Socket_", StringComparison.Ordinal) || name.StartsWith("Light_", StringComparison.Ordinal)) return false;
             if (Has(name, "npc_") || Has(name, "prop_") || Has(name, "placeholder") || Has(name, "PlugAndPlay")) return false;
-            return IsCommonCrabName(name) || Has(name, "scout") || Has(name, "monster") || Has(name, "colosso") || Has(name, "crosta");
+            return IsCommonCrabName(name) || IsScarabGeneralName(name) || Has(name, "scout") || Has(name, "monster") || Has(name, "colosso") || Has(name, "crosta");
         }
 
-        /// <summary>Espécie do inimigo comum de um socket a partir do asset sugerido no grid (caranguejo tem espécie e drops próprios).</summary>
+        /// <summary>Espécie do inimigo comum de um socket a partir do asset sugerido no grid (caranguejo e escaravelho têm espécie e drops próprios).</summary>
         public static string ResolveEncounterSpecies(string suggestedAssetId, string sceneDefaultSpecies)
         {
+            if (IsScarabGeneralName(suggestedAssetId)) return ScarabGeneralSpeciesId;
             if (IsCommonCrabName(suggestedAssetId)) return CommonCrabSpeciesId;
             return sceneDefaultSpecies;
         }

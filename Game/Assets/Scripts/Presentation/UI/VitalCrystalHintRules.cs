@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -28,7 +29,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string ManaVerb = "Usar Cristal de Mana";
         public const string BaseRestVerb = "Base marcada no mapa — descanse lá para encher sua vida";
         public const string DismissLabel = "Não visualizar mais esta dica";
-        public const int CorteSoberanoMpCost = 1;
+        public const int CorteSoberanoMpCost = ClassSkillBarAndCooldownSystem.MinBasicMpCost;
 
         public static bool IsLowHp(int hp, int maxHp) =>
             maxHp > 0 && (float)hp / maxHp <= HpThreshold + 0.0001f;

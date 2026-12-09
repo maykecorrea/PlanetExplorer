@@ -1,40 +1,215 @@
 (() => {
+  const isWebView = !!(window.chrome && window.chrome.webview);
   const post = (action, extra = {}) => {
-    if (window.chrome && window.chrome.webview) {
+    if (isWebView) {
       window.chrome.webview.postMessage({ action, ...extra });
     }
   };
 
-  const GAME_ART = {
-    'planet-discover': { bg: 'assets/bg_planet_discover.png', logo: 'assets/logo_planet_discover.png' },
-    'chronicles-vael-mora': { bg: 'assets/bg_vael_mora.png', logo: null },
-    'cosmos-fleet-command': { bg: 'assets/bg_cosmos_fleet.png', logo: null }
+  const $ = id => document.getElementById(id);
+
+  // =========================================================================
+  // PREFERÊNCIAS LOCAIS DO PORTAL & MICRO-ÁUDIO OPCIONAL (-18 dB, < 120ms)
+  // =========================================================================
+  const PREFS_KEY = 'pd_portal_prefs_v2';
+  const defaultPrefs = {
+    language: 'pt-BR',
+    bandwidth: '0',
+    bgVideo: true,
+    uiAudio: true,
+    minimizeOnPlay: true,
+    autoStart: false,
+    sovereigns: 0,
+    universe: 'Selecionar um Universo'
+  };
+  let prefs = { ...defaultPrefs };
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (raw) prefs = { ...defaultPrefs, ...JSON.parse(raw) };
+  } catch { }
+  const savePrefs = () => {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { }
   };
 
-  const NEWS_SLIDES = [
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!prefs.uiAudio) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playUiSfx(kind) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    try {
+      if (kind === 'hover') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1480, now);
+        osc.frequency.exponentialRampToValueAtTime(1920, now + 0.045);
+        gain.gain.setValueAtTime(0.025, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+      } else if (kind === 'play') {
+        // Acorde grave ressonante com cauda curta de cristal
+        [146.83, 220.0, 587.33].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = i === 2 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(i === 2 ? 0.04 : 0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        });
+      } else if (kind === 'notify') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1046.5, now);
+        osc.frequency.exponentialRampToValueAtTime(1567.98, now + 0.09);
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+    } catch { }
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('portalToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+
+  // =========================================================================
+  // ARTES, SLIDES EDITORIAIS & CONTEÚDO DO UNIVERSO
+  // =========================================================================
+  const GAME_ART = {
+    'planet-discover': {
+      bg: 'assets/bg_planet_discover.png',
+      logo: 'assets/logo_planet_discover.png',
+      thumb: 'assets/icon_game_pd.png',
+      slotClass: ''
+    },
+    'chronicles-vael-mora': {
+      bg: 'assets/art_vael_mora.jpg',
+      logo: null,
+      thumb: 'assets/icon_game_vael.jpg',
+      slotClass: 'slot-violet'
+    },
+    'cosmos-fleet-command': {
+      bg: 'assets/art_khardun.jpg',
+      logo: null,
+      thumb: 'assets/icon_game_fire.jpg',
+      slotClass: 'slot-amber'
+    }
+  };
+
+  const EDITORIAL_SLIDES = [
     {
-      img: 'assets/news_cosmos_ships.png',
-      title: 'Espaço 3D & 26 Planetas no Cosmos',
-      desc: 'Pilote a Nave Base, enfrente esquadrões inimigos orbitais e colonize mundos com a Nave Gota.'
+      img: 'assets/art_vael_mora.jpg',
+      title: 'FASE 2: COSMOS — O DESPERTAR DE VAEL-MORA',
+      desc: 'Explore os 26 planetas e enfrente os guardiões do tempo.',
+      cta: 'Acessar Codex',
+      action: () => openTopTab('codex')
     },
     {
-      img: 'assets/news_khardun_phase2.png',
-      title: 'Khar-Dûn Fase 2: Decals & Terreno Orgânico',
-      desc: 'Novas texturas em degradê suave, sulcos de impacto da nave, pegadas e 420+ props em clusters.'
+      img: 'assets/art_cosmic_map.jpg',
+      title: 'ESPAÇO 3D — PILOTE A NAVE PRINCIPAL',
+      desc: 'Enfrente esquadrões orbitais e colonize mundos com a Nave Gota.',
+      cta: 'Ver Trailer',
+      action: () => openTopTab('videos')
     },
     {
-      img: 'assets/bg_vael_mora.png',
-      title: 'Atualizações Delta SHA-256 no Portal',
-      desc: 'Baixe apenas os blocos modificados em cada patch — rápido, seguro e automático.'
+      img: 'assets/art_khardun.jpg',
+      title: 'KHAR-DÛN — A QUEDA DOS CRISTAIS DO TEMPO',
+      desc: 'Domine as 22 Classes Arcanas e forje armas lendárias +11 com o Anão de Koor.',
+      cta: 'Ler Notas',
+      action: () => expandBelowFold(true)
     }
   ];
 
-  let snapshot = null;
-  let selectedGameId = null;
-  let newsIndex = 0;
+  // Fallback snapshot caso aberto fora do WebView2 (preview em navegador)
+  const PREVIEW_SNAPSHOT = {
+    portalVersion: '1.0.0',
+    remotePortalUpdateUrl: null,
+    catalog: {
+      portalName: 'Portal Éter Partido — Planets Discover',
+      games: [
+        {
+          id: 'planet-discover',
+          title: 'Planets Discover',
+          subtitle: 'Crônicas do Éter Partido',
+          status: 'available',
+          genre: 'RPG de Ação · Sci-Fi · Aventura',
+          minRequirements: {
+            os: 'Windows 10 / 11 (64-bit)',
+            cpu: 'Intel Core i5 / Ryzen 5',
+            ram: '8 GB RAM',
+            gpu: 'DirectX 11 / 12 (4 GB VRAM)',
+            storage: '6 GB disponíveis'
+          }
+        },
+        {
+          id: 'chronicles-vael-mora',
+          title: 'Cristais do Éter',
+          subtitle: 'Crônicas de Vael-Mora',
+          status: 'coming_soon',
+          genre: 'Aventura · Sobrevivência'
+        },
+        {
+          id: 'cosmos-fleet-command',
+          title: 'Crônicas de Fogo',
+          subtitle: 'Cosmos Fleet Command',
+          status: 'coming_soon',
+          genre: 'Estratégia Espacial · Sci-Fi'
+        }
+      ]
+    },
+    states: {
+      'planet-discover': {
+        gameId: 'planet-discover',
+        state: 'ready',
+        installedVersion: '0.1.39',
+        remoteVersion: '0.1.39',
+        progressPercent: 100,
+        totalGameBytes: 1850000000,
+        deltaDownloadBytes: 0,
+        installDir: 'C:\\Users\\Jogador\\AppData\\Local\\PlanetDiscoverPortal\\Games\\PlanetDiscover',
+        statusText: 'Pronto para jogar',
+        changelog: '• Nave Principal 3D reconstruída com malha limpa e orientação Unity corrigida\n• Espaço 3D com 26 planetas PBR 2K e combate orbital\n• Fase 2 Vael-Mora com Boss Vael — O Mestre do Tempo\n• Portal Éter Partido redesenhado sem moldura nativa'
+      },
+      'chronicles-vael-mora': { gameId: 'chronicles-vael-mora', state: 'coming_soon', statusText: 'Em breve no Portal Éter Partido' },
+      'cosmos-fleet-command': { gameId: 'cosmos-fleet-command', state: 'coming_soon', statusText: 'Em breve no Portal Éter Partido' }
+    }
+  };
 
-  const $ = id => document.getElementById(id);
+  let snapshot = isWebView ? null : PREVIEW_SNAPSHOT;
+  let selectedGameId = 'planet-discover';
+  let activeTopView = 'home';
+  let activeSubFilter = 'all';
+  let viewHistory = ['home'];
+  let historyCursor = 0;
+  let isGameRunning = false;
 
+  // =========================================================================
+  // FORMATADORES
+  // =========================================================================
   function fmtBytes(b) {
     if (!b || b <= 0) return '—';
     if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
@@ -46,42 +221,83 @@
   function fmtEta(sec) {
     if (sec === undefined || sec === null || sec < 0 || !isFinite(sec)) return 'calculando tempo...';
     const s = Math.max(1, Math.round(sec));
-    if (s < 60) return `~${s}s restantes`;
+    if (s < 60) return `~${s}s`;
     const m = Math.floor(s / 60);
     const remS = s % 60;
-    if (m < 60) return `~${m}m ${remS < 10 ? '0' : ''}${remS}s restantes`;
+    if (m < 60) return `~${m}m ${remS < 10 ? '0' : ''}${remS}s`;
     const h = Math.floor(m / 60);
     const remM = m % 60;
-    return `~${h}h ${remM < 10 ? '0' : ''}${remM}m restantes`;
+    return `~${h}h ${remM < 10 ? '0' : ''}${remM}m`;
   }
 
+  function fmtNumber(n) {
+    return (Number(n) || 0).toLocaleString('pt-BR');
+  }
+
+  function normalizeTitle(rawTitle) {
+    if (!rawTitle) return 'Planets Discover';
+    return rawTitle.replace(/\bPlanet Discover\b/g, 'Planets Discover');
+  }
+
+  // =========================================================================
+  // CARTEIRA DE SOBERANOS & MODAL DA LOJA
+  // =========================================================================
+  function syncWalletUi() {
+    $('sovereignsBalance').textContent = fmtNumber(prefs.sovereigns);
+    $('modalWalletBalance').textContent = `${fmtNumber(prefs.sovereigns)} Soberanos`;
+  }
+
+  function openStoreModal(itemName = null, itemCost = 0) {
+    syncWalletUi();
+    const summary = $('modalCheckoutSummary');
+    if (itemName && itemCost > 0) {
+      const missing = Math.max(0, itemCost - prefs.sovereigns);
+      summary.textContent = missing > 0
+        ? `${itemName} (${fmtNumber(itemCost)} Soberanos) · Faltam ${fmtNumber(missing)} Soberanos`
+        : `${itemName} (${fmtNumber(itemCost)} Soberanos) · Saldo suficiente!`;
+    } else {
+      summary.textContent = 'Selecione um item ou pacote de recarga abaixo';
+    }
+    $('storeModalBackdrop').classList.remove('hidden');
+    playUiSfx('hover');
+  }
+
+  // =========================================================================
+  // RENDERIZAÇÃO: SIDEBAR FAVORITOS + HERO + MATRIZ 5 ESTADOS DO JOGAR
+  // =========================================================================
   function renderFavoritesDock() {
     const list = $('favoritesList');
     list.innerHTML = '';
     const games = snapshot?.catalog?.games || [];
     for (const g of games) {
+      if (activeSubFilter === 'favorites' && g.status !== 'available' && g.id !== selectedGameId) continue;
       const st = snapshot.states?.[g.id] || {};
-      const btn = document.createElement('button');
-      btn.className = 'dock-game-btn' + (g.id === selectedGameId ? ' active' : '');
-      btn.title = g.title;
-      btn.style.background = `linear-gradient(135deg, ${g.accentColor || '#28E0FF'}, ${g.secondaryColor || '#FFB830'})`;
-      btn.onclick = () => { selectedGameId = g.id; renderAll(); };
+      const art = GAME_ART[g.id] || GAME_ART['planet-discover'];
 
-      const initials = (g.title || 'PD').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      const btn = document.createElement('button');
+      btn.className = `dock-game-btn ${art.slotClass || ''}` + (g.id === selectedGameId ? ' active' : '');
+      btn.title = normalizeTitle(g.title);
+      btn.onclick = () => {
+        selectedGameId = g.id;
+        openTopTab('home', false);
+        renderAll();
+        playUiSfx('hover');
+      };
+
       let markHtml = '';
       if (g.status === 'available') {
         if (st.state === 'ready' || st.state === 'playing') {
-          markHtml = '<span class="dock-dl-mark ready">✓</span>';
+          markHtml = '<span class="dock-status-badge ready">✓</span>';
         } else if (st.state === 'update_available') {
-          markHtml = '<span class="dock-dl-mark update">⬆</span>';
+          markHtml = '<span class="dock-status-badge update">⬆</span>';
         } else {
-          markHtml = '<span class="dock-dl-mark">⬇</span>';
+          markHtml = '<span class="dock-status-badge">⬇</span>';
         }
       } else {
-        markHtml = '<span class="dock-dl-mark">◷</span>';
+        markHtml = '<span class="dock-status-badge">◷</span>';
       }
 
-      btn.innerHTML = `<span>${initials}</span>${markHtml}`;
+      btn.innerHTML = `<img src="${art.thumb}" alt="${normalizeTitle(g.title)}" class="dock-game-thumb" />${markHtml}`;
       list.appendChild(btn);
     }
   }
@@ -94,83 +310,124 @@
 
     const st = snapshot.states?.[game.id] || {};
     const art = GAME_ART[game.id] || GAME_ART['planet-discover'];
+    const displayTitle = normalizeTitle(game.title);
 
-    document.documentElement.style.setProperty('--accent', game.accentColor || '#38F2D6');
-    document.documentElement.style.setProperty('--accent-2', game.secondaryColor || '#FFB830');
-    $('stageBg').style.backgroundImage = `url('${art.bg}')`;
+    $('stageBgLayer').style.backgroundImage = `url('${art.bg}')`;
 
+    const taglineEl = document.querySelector('.hero-tagline');
     if (art.logo) {
       $('gameLogoImg').src = art.logo;
+      $('gameLogoImg').alt = displayTitle;
       $('gameLogoImg').classList.remove('hidden');
       $('gameLogoFallback').classList.add('hidden');
+      if (taglineEl) taglineEl.classList.add('hidden');
     } else {
       $('gameLogoImg').classList.add('hidden');
-      $('gameLogoFallback').textContent = game.title;
+      $('gameLogoFallback').textContent = displayTitle.toUpperCase();
       $('gameLogoFallback').classList.remove('hidden');
+      if (taglineEl) taglineEl.classList.remove('hidden');
     }
     $('gameSubtitleLine').textContent = (game.subtitle || game.genre || '').toUpperCase();
 
-    const verTxt = st.installedVersion
-      ? `${game.title} v${st.installedVersion}`
-      : (st.remoteVersion ? `${game.title} v${st.remoteVersion}` : game.title);
-    $('versionBadge').textContent = `${verTxt} ▾`;
+    const verNum = st.installedVersion || st.remoteVersion;
+    $('versionBadge').textContent = verNum ? `${displayTitle} v${verNum}` : displayTitle;
 
-    // Botão principal + caixa de progresso delta
+    // Matriz de Estados do Botão Principal (ready, updating, verifying, running, offline/coming_soon)
     const btn = $('primaryActionBtn');
+    const lbl = $('primaryActionLabel');
+    const cancelBtn = $('cancelInlineBtn');
     const progBox = $('deltaProgressBox');
-    const cancelBtn = $('cancelBtn');
-    btn.classList.remove('update-mode');
-    btn.disabled = false;
-    progBox.classList.add('hidden');
-    cancelBtn.classList.add('hidden');
+    const shieldRow = $('readyShieldRow');
+    const statusHint = $('inlineStatusHint');
+    const srvDot = $('serverStatusDot');
+    const srvLabel = $('serverStatusLabel');
 
-    if (game.status !== 'available' || st.state === 'coming_soon') {
-      btn.textContent = 'EM BREVE';
+    btn.className = 'hero-play-btn';
+    btn.disabled = false;
+    cancelBtn.classList.add('hidden');
+    progBox.classList.add('hidden');
+    shieldRow.classList.remove('hidden');
+    isGameRunning = false;
+
+    const isOffline = st.state === 'offline' || (st.statusText && st.statusText.toLowerCase().includes('manutenção'));
+    srvDot.className = 'dot-status ' + (isOffline ? 'offline' : 'online');
+    srvLabel.textContent = isOffline ? 'Servidores: Manutenção' : 'Servidores: Online';
+
+    if (isOffline) {
+      btn.classList.add('state-offline');
+      lbl.textContent = 'SERVIDORES EM MANUTENÇÃO';
       btn.disabled = true;
+      statusHint.textContent = 'Você pode continuar navegando no Codex, Vídeos e Loja.';
+    } else if (game.status !== 'available' || st.state === 'coming_soon') {
+      btn.classList.add('state-offline');
+      lbl.textContent = 'EM BREVE';
+      btn.disabled = true;
+      statusHint.textContent = 'Expansão do universo Éter Partido em desenvolvimento';
     } else if (st.state === 'ready') {
-      btn.textContent = 'JOGAR';
-      btn.onclick = () => post('play', { gameId: game.id });
+      btn.classList.add('state-ready');
+      lbl.textContent = 'JOGAR';
+      btn.onclick = () => {
+        playUiSfx('play');
+        post('play', { gameId: game.id, minimizeOnPlay: !!prefs.minimizeOnPlay });
+      };
+      statusHint.textContent = 'Pronto para jogar';
+      shieldRow.title = `Versão ${st.installedVersion || 'atual'} validada com integridade Delta SHA-256`;
     } else if (st.state === 'playing') {
-      btn.textContent = 'EM EXECUÇÃO...';
+      isGameRunning = true;
+      btn.classList.add('state-running');
+      lbl.textContent = 'JOGANDO';
       btn.disabled = true;
-    } else if (st.state === 'update_available') {
-      const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
-      btn.textContent = st.hasResumeData
-        ? `CONTINUAR (${fmtBytes(remaining)})`
-        : `ATUALIZAR (${fmtBytes(st.deltaDownloadBytes)})`;
-      btn.classList.add('update-mode');
-      btn.onclick = () => post('installOrUpdate', { gameId: game.id });
-    } else if (st.state === 'downloading' || st.state === 'verifying') {
-      btn.textContent = st.state === 'verifying' ? 'VERIFICANDO...' : `ATUALIZANDO ${Math.round(st.progressPercent || 0)}%`;
+      statusHint.textContent = `${displayTitle} está em execução`;
+    } else if (st.state === 'verifying') {
+      btn.classList.add('state-verifying');
+      lbl.textContent = 'VERIFICANDO...';
       btn.disabled = true;
       progBox.classList.remove('hidden');
+      shieldRow.classList.add('hidden');
+      const pct = Math.round(st.progressPercent || 0);
+      $('statusText').textContent = `Validando integridade dos arquivos (${pct}%)`;
+      $('speedText').textContent = `${pct}%`;
+      $('progressFill').style.width = `${Math.max(2, Math.min(100, pct))}%`;
+    } else if (st.state === 'downloading') {
+      btn.classList.add('state-updating');
+      lbl.textContent = 'PAUSAR';
+      btn.onclick = () => post('cancel', { gameId: game.id });
       cancelBtn.classList.remove('hidden');
       cancelBtn.onclick = () => post('cancel', { gameId: game.id });
+      progBox.classList.remove('hidden');
+      shieldRow.classList.add('hidden');
+      const pct = Math.round(st.progressPercent || 0);
+      const spd = st.speedBytesPerSec > 0
+        ? `${fmtBytes(st.speedBytesPerSec)}/s · ${fmtEta(st.etaSeconds)}`
+        : 'calculando velocidade...';
+      $('statusText').textContent = `Baixando atualização · ${pct}%`;
+      $('speedText').textContent = spd;
+      $('progressFill').style.width = `${Math.max(1, Math.min(100, st.progressPercent || 0))}%`;
+    } else if (st.state === 'update_available') {
+      const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
+      btn.classList.add('state-update');
+      lbl.textContent = st.hasResumeData
+        ? `CONTINUAR (${fmtBytes(remaining)})`
+        : `ATUALIZAR (${fmtBytes(st.deltaDownloadBytes)})`;
+      btn.onclick = () => {
+        playUiSfx('play');
+        post('installOrUpdate', { gameId: game.id });
+      };
+      statusHint.textContent = st.hasResumeData
+        ? `${fmtBytes(st.resumedBytes)} já salvos — retoma de onde parou`
+        : `Atualização v${st.remoteVersion || ''} pronta para baixar`;
     } else {
       const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
-      btn.textContent = st.hasResumeData
+      btn.classList.add('state-ready');
+      lbl.textContent = st.hasResumeData
         ? `CONTINUAR (${fmtBytes(remaining)})`
         : (st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR');
-      if (st.hasResumeData) btn.classList.add('update-mode');
-      btn.onclick = () => post('installOrUpdate', { gameId: game.id });
+      btn.onclick = () => {
+        playUiSfx('play');
+        post('installOrUpdate', { gameId: game.id });
+      };
+      statusHint.textContent = st.statusText || 'Pronto para instalar';
     }
-
-    $('statusText').textContent = st.statusText || '';
-    $('progressFill').style.width = `${Math.max(0, Math.min(100, st.progressPercent || 0))}%`;
-    const pctRounded = Math.round(st.progressPercent || 0);
-    if (st.speedBytesPerSec > 0) {
-      const etaLabel = fmtEta(st.etaSeconds);
-      $('speedText').textContent = `${fmtBytes(st.speedBytesPerSec)}/s · ${etaLabel} · ${pctRounded}%`;
-    } else if (st.state === 'downloading') {
-      $('speedText').textContent = `calculando tempo... · ${pctRounded}%`;
-    } else {
-      $('speedText').textContent = `${pctRounded}%`;
-    }
-    $('deltaHintText').textContent = st.deltaDownloadBytes > 0
-      ? `Delta: ${fmtBytes(st.downloadedBytes)} / ${fmtBytes(st.deltaDownloadBytes)}`
-      : 'Atualização Delta SHA-256';
-
-    $('inlineStatusHint').textContent = (st.state === 'downloading' || st.state === 'verifying') ? '' : (st.statusText || '');
 
     if (st.errorMessage) {
       $('errorText').textContent = st.errorMessage;
@@ -179,24 +436,26 @@
       $('errorText').classList.add('hidden');
     }
 
-    // Drawer de detalhes
-    $('changelogVersion').textContent = st.remoteVersion ? `Patch Notes — v${st.remoteVersion}` : 'Patch Notes';
-    $('changelogDate').textContent = st.releasedAt ? new Date(st.releasedAt).toLocaleString('pt-BR') : '';
-    $('changelogBody').textContent = st.changelog || 'As notas da atualização aparecerão aqui assim que o build for publicado no GitHub Releases.';
+    // Abaixo da Dobra & Configurações
+    $('changelogVersion').textContent = st.remoteVersion ? `Notas da Atualização — v${st.remoteVersion}` : 'Notas da Atualização';
+    $('changelogDate').textContent = st.releasedAt ? new Date(st.releasedAt).toLocaleDateString('pt-BR') : '';
+    $('changelogBody').textContent = st.changelog || 'As notas oficiais da versão aparecerão aqui assim que o build for publicado.';
     $('installPathBox').textContent = st.installDir || '—';
+    $('settingsInstallPath').textContent = st.installDir || '—';
     $('drawerInstalledVer').textContent = st.installedVersion ? `v${st.installedVersion}` : 'Não instalado';
     $('drawerRemoteVer').textContent = st.remoteVersion ? `v${st.remoteVersion}` : '—';
     $('drawerTotalSize').textContent = fmtBytes(st.totalGameBytes);
     $('drawerDeltaSize').textContent = st.state === 'ready' ? '0 MB (Atualizado)' : fmtBytes(st.deltaDownloadBytes);
+    $('portalVersionFoot').textContent = `Portal Éter Partido v${snapshot?.portalVersion || '1.0.0'}`;
 
     const req = game.minRequirements || {};
     $('reqList').innerHTML = `
-      <li><strong>Sistema:</strong> ${req.os || 'Windows 10/11 64-bit'}</li>
-      <li><strong>Processador:</strong> ${req.cpu || '—'}</li>
-      <li><strong>Memória:</strong> ${req.ram || '—'}</li>
-      <li><strong>Placa de Vídeo:</strong> ${req.gpu || '—'}</li>
-      <li><strong>Armazenamento:</strong> ${req.storage || '—'}</li>
+      <li><strong>Sistema:</strong> ${req.os || 'Windows 10 / 11 (64-bit)'}</li>
+      <li><strong>Processador:</strong> ${req.cpu || 'Intel Core i5 / Ryzen 5'}</li>
+      <li><strong>Memória:</strong> ${req.ram || '8 GB RAM'} · <strong>GPU:</strong> ${req.gpu || 'DX11/12 (4 GB)'}</li>
     `;
+
+    syncBackgroundVideo();
   }
 
   function renderPortalUpdate() {
@@ -257,28 +516,6 @@
     }
   }
 
-  function renderNewsCarousel() {
-    const slide = NEWS_SLIDES[newsIndex % NEWS_SLIDES.length];
-    $('newsImg').src = slide.img;
-    $('newsTitle').textContent = slide.title;
-    $('newsDesc').textContent = slide.desc;
-
-    const dots = $('newsDots');
-    dots.innerHTML = '';
-    NEWS_SLIDES.forEach((_, idx) => {
-      const d = document.createElement('div');
-      d.className = 'news-dot' + (idx === newsIndex ? ' active' : '');
-      d.onclick = () => { newsIndex = idx; renderNewsCarousel(); };
-      dots.appendChild(d);
-    });
-  }
-
-  function openDrawerTab(tabName) {
-    $('detailsDrawer').classList.remove('hidden');
-    document.querySelectorAll('.dtab').forEach(b => b.classList.toggle('active', b.dataset.dtab === tabName));
-    document.querySelectorAll('.dpanel').forEach(p => p.classList.toggle('active', p.id === 'dtab-' + tabName));
-  }
-
   function renderAll() {
     if (!snapshot) return;
     renderPortalUpdate();
@@ -286,48 +523,547 @@
     renderSelectedGame();
   }
 
-  // Eventos UI
-  $('refreshTopBtn').onclick = () => post('refresh');
-  $('patchNotesBtn').onclick = () => openDrawerTab('changelog');
-  $('settingsTopBtn').onclick = () => openDrawerTab('requirements');
-  $('openDrawerFromSub').onclick = () => openDrawerTab('requirements');
-  $('toggleDetailsBtn').onclick = () => $('detailsDrawer').classList.toggle('hidden');
-  $('closeDrawerBtn').onclick = () => $('detailsDrawer').classList.add('hidden');
-  $('newsCard').onclick = () => openDrawerTab('changelog');
-  $('storeBtn').onclick = () => openDrawerTab('delta');
-  $('promoCard1').onclick = () => openDrawerTab('delta');
-  $('promoCard2').onclick = () => openDrawerTab('changelog');
+  // =========================================================================
+  // CARROSSEL EDITORIAL COM TIMER 7s QUE PAUSA NO HOVER
+  // =========================================================================
+  let slideIdx = 0;
+  let slideElapsed = 0;
+  let slidePaused = false;
+  const SLIDE_DURATION = 7000;
+  let lastTick = performance.now();
+
+  function renderEditorialSlide() {
+    const s = EDITORIAL_SLIDES[slideIdx % EDITORIAL_SLIDES.length];
+    $('newsImg').src = s.img;
+    $('newsTitle').textContent = s.title;
+    $('newsDesc').textContent = s.desc;
+    $('newsCtaPill').textContent = `${s.cta} →`;
+    $('newsCtaPill').onclick = e => { e.stopPropagation(); s.action(); };
+    $('newsCard').onclick = () => s.action();
+
+    const dots = $('newsDots');
+    dots.innerHTML = '';
+    EDITORIAL_SLIDES.forEach((_, i) => {
+      const dot = document.createElement('div');
+      dot.className = 'news-dot' + (i === slideIdx ? ' active' : '');
+      dot.innerHTML = '<div class="news-dot-fill"></div>';
+      dot.onclick = () => {
+        slideIdx = i;
+        slideElapsed = 0;
+        renderEditorialSlide();
+      };
+      dots.appendChild(dot);
+    });
+  }
+
+  function tickCarousel(now) {
+    const dt = Math.min(100, now - lastTick);
+    lastTick = now;
+    if (!slidePaused && !document.hidden && activeTopView === 'home') {
+      slideElapsed += dt;
+      if (slideElapsed >= SLIDE_DURATION) {
+        slideElapsed = 0;
+        slideIdx = (slideIdx + 1) % EDITORIAL_SLIDES.length;
+        renderEditorialSlide();
+      }
+      const activeFill = document.querySelector('.news-dot.active .news-dot-fill');
+      if (activeFill) {
+        activeFill.style.width = `${Math.min(100, (slideElapsed / SLIDE_DURATION) * 100)}%`;
+      }
+    }
+    requestAnimationFrame(tickCarousel);
+  }
+
+  $('newsCarousel').addEventListener('mouseenter', () => { slidePaused = true; });
+  $('newsCarousel').addEventListener('mouseleave', () => { slidePaused = false; });
+
+  // =========================================================================
+  // NAVEGAÇÃO SUPERIOR (INÍCIO / JOGOS / CODEX / VÍDEOS / BÔNUS) + HISTÓRICO
+  // =========================================================================
+  function openTopTab(view, pushHistory = true) {
+    activeTopView = view;
+    if (pushHistory && viewHistory[historyCursor] !== view) {
+      viewHistory = viewHistory.slice(0, historyCursor + 1);
+      viewHistory.push(view);
+      historyCursor = viewHistory.length - 1;
+    }
+    $('forwardBtn').disabled = historyCursor >= viewHistory.length - 1;
+
+    document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+
+    const overlay = $('tabOverlayView');
+    if (view === 'home') {
+      overlay.classList.add('hidden');
+      return;
+    }
+
+    const body = $('tabOverlayBody');
+    const eyebrow = $('tabOverlayEyebrow');
+    const title = $('tabOverlayTitle');
+    overlay.classList.remove('hidden');
+
+    if (view === 'games') {
+      eyebrow.textContent = 'BIBLIOTECA DO UNIVERSO';
+      title.textContent = 'JOGOS DO ÉTER PARTIDO';
+      const games = snapshot?.catalog?.games || [];
+      body.innerHTML = `<div class="tab-cards-grid">${games.map(g => {
+        const art = GAME_ART[g.id] || GAME_ART['planet-discover'];
+        const disp = normalizeTitle(g.title);
+        return `
+          <div class="overlay-item-card">
+            <img src="${art.bg}" alt="${disp}" />
+            <div class="overlay-item-body">
+              <span class="bf-chip ${g.status === 'available' ? 'cyan' : 'gold'}">${g.status === 'available' ? 'DISPONÍVEL' : 'EM BREVE'}</span>
+              <h3>${disp}</h3>
+              <p>${g.tagline || g.subtitle || ''}</p>
+              <button class="bf-action-btn" data-pick-game="${g.id}">Selecionar no Portal →</button>
+            </div>
+          </div>`;
+      }).join('')}</div>`;
+      body.querySelectorAll('[data-pick-game]').forEach(btn => {
+        btn.onclick = () => {
+          selectedGameId = btn.dataset.pickGame;
+          openTopTab('home');
+          renderAll();
+        };
+      });
+    } else if (view === 'codex') {
+      eyebrow.textContent = 'ARQUIVO GALÁCTICO · 26 PLANETAS';
+      title.textContent = 'CODEX DO UNIVERSO';
+      body.innerHTML = `
+        <div class="tab-cards-grid">
+          <div class="overlay-item-card">
+            <img src="assets/news_khardun_phase2.png" alt="Khar-Dûn" />
+            <div class="overlay-item-body">
+              <span class="bf-chip cyan">ATO I · CONCLUÍDO</span>
+              <h3>Khar-Dûn &amp; Cidade de Koor</h3>
+              <p>O local da queda da Nave de Anu, o encontro com Valerius Korr, o puzzle dos 4 Pilares e o Colosso Caranguejo Cósmico.</p>
+            </div>
+          </div>
+          <div class="overlay-item-card">
+            <img src="assets/bg_vael_mora.png" alt="Vael-Mora" />
+            <div class="overlay-item-body">
+              <span class="bf-chip gold">ATO II · FASE 2 ATIVA</span>
+              <h3>Vael-Mora — O Mestre do Tempo</h3>
+              <p>Superfície temporal, Abismo Aquático e 4 chefes colossais culminando no confronto contra Vael.</p>
+            </div>
+          </div>
+          <div class="overlay-item-card">
+            <img src="assets/news_cosmos_ships.png" alt="Cosmos 3D" />
+            <div class="overlay-item-body">
+              <span class="bf-chip violet">26 MUNDOS · ESPAÇO 3D</span>
+              <h3>Nave Principal &amp; Colonização</h3>
+              <p>Voo espacial 6-DOF, combates orbitais contra esquadrões inimigos e colonização de mundos com a Nave Gota.</p>
+            </div>
+          </div>
+        </div>`;
+    } else if (view === 'videos') {
+      eyebrow.textContent = 'CINEMÁTICAS & TRAILERS';
+      title.textContent = 'VÍDEOS OFICIAIS';
+      body.innerHTML = `
+        <div class="tab-cards-grid">
+          <div class="overlay-item-card">
+            <img src="assets/bg_planet_discover.png" alt="Abertura" />
+            <div class="overlay-item-body">
+              <span class="bf-chip cyan">CINEMÁTICA 1080P</span>
+              <h3>A Queda dos Cristais do Tempo</h3>
+              <p>Prólogo cinematográfico oficial disponível em PT-BR e EN dentro do cliente Planets Discover.</p>
+            </div>
+          </div>
+          <div class="overlay-item-card">
+            <img src="assets/news_cosmos_ships.png" alt="Espaço 3D" />
+            <div class="overlay-item-body">
+              <span class="bf-chip gold">GAMEPLAY · FASE 2</span>
+              <h3>Combate Orbital &amp; Nave Principal</h3>
+              <p>Prévia do voo em 6 graus de liberdade pelo sistema solar com 26 mundos PBR 2K.</p>
+            </div>
+          </div>
+        </div>`;
+    } else if (view === 'bonus') {
+      eyebrow.textContent = 'EVENTO ATIVO · FASE 2 COSMOS';
+      title.textContent = 'BÔNUS & RECOMPENSAS DO PORTAL';
+      body.innerHTML = `
+        <div class="tab-cards-grid">
+          <div class="overlay-item-card">
+            <img src="assets/promo_founder_pack.jpg" alt="Herdeiro de Anu" />
+            <div class="overlay-item-body">
+              <span class="bf-chip gold">★ PACOTE FUNDADOR</span>
+              <h3>Recompensa de Temporada — Fase 2</h3>
+              <p>Jogadores que acessam pelo Portal Éter Partido recebem prioridade nas expansões e bônus exclusivos de exploração espacial.</p>
+              <button class="bf-action-btn" id="bonusOpenStoreBtn">Ver na Loja →</button>
+            </div>
+          </div>
+          <div class="overlay-item-card">
+            <img src="assets/promo_aether_crystals.jpg" alt="Cristais" />
+            <div class="overlay-item-body">
+              <span class="bf-chip cyan">CHECK-IN GALÁCTICO</span>
+              <h3>Soberanos &amp; Cristais do Éter</h3>
+              <p>Conclua capítulos no universo para desbloquear marcos no Codex e recompensas cosméticas.</p>
+            </div>
+          </div>
+        </div>`;
+      const bStore = $('bonusOpenStoreBtn');
+      if (bStore) bStore.onclick = () => openStoreModal('Herdeiro de Anu', 12000);
+    }
+  }
+
+  function expandBelowFold(forceOpen = null) {
+    const bf = $('belowFoldSection');
+    const btn = $('toggleDetailsBtn');
+    const willOpen = forceOpen === null ? bf.classList.contains('hidden') : forceOpen;
+    bf.classList.toggle('hidden', !willOpen);
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (willOpen) {
+      openTopTab('home', false);
+      setTimeout(() => bf.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+    } else {
+      $('homeMainArea').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  // =========================================================================
+  // VÍDEO DE ABERTURA 1080P EM 2º PLANO (PAUSA EM BACKGROUND / JOGANDO)
+  // =========================================================================
+  const bgVideoEl = $('stageBgVideo');
+  let bgVideoReady = false;
+
+  function syncBackgroundVideo() {
+    if (!bgVideoEl) return;
+    const shouldShow = !!prefs.bgVideo && selectedGameId === 'planet-discover';
+    const shouldPlay = shouldShow && !document.hidden && !isGameRunning;
+
+    if (!shouldShow) {
+      bgVideoEl.classList.remove('is-visible');
+      if (!bgVideoEl.paused) bgVideoEl.pause();
+      return;
+    }
+
+    if (bgVideoReady) {
+      bgVideoEl.classList.add('is-visible');
+    }
+
+    if (shouldPlay) {
+      if (bgVideoEl.paused) {
+        const p = bgVideoEl.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } else if (!bgVideoEl.paused) {
+      bgVideoEl.pause();
+    }
+  }
+
+  if (bgVideoEl) {
+    bgVideoEl.muted = true;
+    bgVideoEl.loop = true;
+    bgVideoEl.playsInline = true;
+    const markReady = () => {
+      bgVideoReady = true;
+      syncBackgroundVideo();
+    };
+    bgVideoEl.addEventListener('canplay', markReady);
+    bgVideoEl.addEventListener('playing', markReady);
+    bgVideoEl.addEventListener('error', () => {
+      bgVideoReady = false;
+      bgVideoEl.classList.remove('is-visible');
+    });
+    if (bgVideoEl.readyState >= 2) markReady();
+  }
+
+  document.addEventListener('visibilitychange', syncBackgroundVideo);
+
+  // =========================================================================
+  // PARALAXE SUTIL DO FUNDO (±8px) & PARTÍCULAS DE ÉTER LEVES (<canvas>)
+  // =========================================================================
+  let targetPx = 0, targetPy = 0, curPx = 0, curPy = 0;
+  window.addEventListener('mousemove', e => {
+    const nx = (e.clientX / Math.max(1, window.innerWidth)) - 0.5;
+    const ny = (e.clientY / Math.max(1, window.innerHeight)) - 0.5;
+    targetPx = -nx * 14;
+    targetPy = -ny * 10;
+  }, { passive: true });
+
+  const canvas = $('etherParticlesCanvas');
+  const ctx2d = canvas.getContext('2d');
+  const particles = Array.from({ length: 30 }, (_, i) => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 0.9 + Math.random() * 1.8,
+    vx: (Math.random() - 0.5) * 0.00018,
+    vy: -0.00012 - Math.random() * 0.00024,
+    alpha: 0.18 + Math.random() * 0.45,
+    gold: i % 3 === 0
+  }));
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  function animateAmbient() {
+    if (!document.hidden && !isGameRunning) {
+      curPx += (targetPx - curPx) * 0.06;
+      curPy += (targetPy - curPy) * 0.06;
+      $('stageBgLayer').style.transform = `translate3d(${curPx.toFixed(2)}px, ${curPy.toFixed(2)}px, 0) scale(1.03)`;
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx2d.clearRect(0, 0, w, h);
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
+        if (p.x < -0.02) p.x = 1.02;
+        if (p.x > 1.02) p.x = -0.02;
+        ctx2d.beginPath();
+        ctx2d.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
+        ctx2d.fillStyle = p.gold
+          ? `rgba(243, 198, 63, ${p.alpha})`
+          : `rgba(28, 225, 181, ${p.alpha})`;
+        ctx2d.fill();
+      }
+    }
+    requestAnimationFrame(animateAmbient);
+  }
+
+  // =========================================================================
+  // BINDINGS DE EVENTOS & SHELL FRAMELESS
+  // =========================================================================
+  // Arrastar janela frameless pela barra superior (exceto áreas interativas .no-drag)
+  $('titlebarDrag').addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    if (e.target.closest('.no-drag')) return;
+    post('windowDrag');
+  });
+  $('titlebarDrag').addEventListener('dblclick', e => {
+    if (e.target.closest('.no-drag')) return;
+    post('windowToggleMaximize');
+  });
+
+  $('winMinBtn').onclick = () => post('windowMinimize');
+  $('winMaxBtn').onclick = () => post('windowToggleMaximize');
+  $('winCloseBtn').onclick = () => post('windowClose');
+
+  // Fechar popovers ao clicar fora
+  function closeAllPopovers() {
+    $('universePopover').classList.add('hidden');
+    $('universeBtn').setAttribute('aria-expanded', 'false');
+    $('notifyPopover').classList.add('hidden');
+    $('gameGearMenu').classList.add('hidden');
+  }
+  document.addEventListener('click', closeAllPopovers);
+
+  $('universeBtn').onclick = e => {
+    e.stopPropagation();
+    const open = $('universePopover').classList.contains('hidden');
+    closeAllPopovers();
+    if (open) {
+      $('universePopover').classList.remove('hidden');
+      $('universeBtn').setAttribute('aria-expanded', 'true');
+      playUiSfx('hover');
+    }
+  };
+
+  document.querySelectorAll('.universe-option').forEach(opt => {
+    opt.onclick = e => {
+      e.stopPropagation();
+      document.querySelectorAll('.universe-option').forEach(o => {
+        o.classList.remove('active');
+        const tag = o.querySelector('.u-tag');
+        if (tag) tag.remove();
+      });
+      opt.classList.add('active');
+      const tag = document.createElement('span');
+      tag.className = 'u-tag';
+      tag.textContent = 'ATIVO';
+      opt.appendChild(tag);
+      prefs.universe = opt.dataset.universe;
+      savePrefs();
+      $('activeUniverseLabel').textContent = prefs.universe;
+      closeAllPopovers();
+      showToast(`Universo selecionado: ${prefs.universe}`);
+    };
+  });
+
+  $('notifyBtn').onclick = e => {
+    e.stopPropagation();
+    const open = $('notifyPopover').classList.contains('hidden');
+    closeAllPopovers();
+    if (open) {
+      $('notifyPopover').classList.remove('hidden');
+      playUiSfx('notify');
+    }
+  };
+  $('clearNotifyBtn').onclick = e => {
+    e.stopPropagation();
+    $('notifyBadge').classList.add('hidden');
+    closeAllPopovers();
+    showToast('Notificações marcadas como lidas.');
+  };
 
   $('gameGearBtn').onclick = e => {
     e.stopPropagation();
-    $('gameGearMenu').classList.toggle('hidden');
+    const open = $('gameGearMenu').classList.contains('hidden');
+    closeAllPopovers();
+    if (open) {
+      $('gameGearMenu').classList.remove('hidden');
+      playUiSfx('hover');
+    }
   };
-  document.addEventListener('click', () => $('gameGearMenu').classList.add('hidden'));
+
+  // Navegação principal e sub-barra
+  document.querySelectorAll('.nav-link').forEach(btn => {
+    btn.onclick = () => { openTopTab(btn.dataset.view); playUiSfx('hover'); };
+  });
+  $('closeTabOverlayBtn').onclick = () => openTopTab('home');
+  $('backBtn').onclick = () => {
+    if (historyCursor > 0) {
+      historyCursor--;
+      openTopTab(viewHistory[historyCursor], false);
+    } else {
+      openTopTab('home', false);
+    }
+  };
+  $('forwardBtn').onclick = () => {
+    if (historyCursor < viewHistory.length - 1) {
+      historyCursor++;
+      openTopTab(viewHistory[historyCursor], false);
+    }
+  };
+  document.querySelectorAll('.sub-link').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.sub-link').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeSubFilter = btn.dataset.sub;
+      renderFavoritesDock();
+      playUiSfx('hover');
+    };
+  });
+
+  $('addFavoriteBtn').onclick = () => openTopTab('games');
+  $('refreshTopBtn').onclick = () => {
+    const b = $('refreshTopBtn');
+    b.classList.add('spinning');
+    setTimeout(() => b.classList.remove('spinning'), 900);
+    post('refresh');
+    showToast('Verificando atualizações...');
+  };
+
+  // Loja & Carteira
+  $('storeBtn').onclick = () => openStoreModal();
+  $('walletTopUpBtn').onclick = () => openStoreModal('Recarga de Soberanos', 0);
+  $('promoCard1').onclick = () => openStoreModal('Cristais do Éter', 6000);
+  $('promoCard2').onclick = () => openStoreModal('Herdeiro de Anu — Pacote Fundador', 12000);
+
+  document.querySelectorAll('[data-select-offer]').forEach(btn => {
+    btn.onclick = () => {
+      const name = btn.dataset.selectOffer;
+      const cost = Number(btn.dataset.offerCost || 0);
+      openStoreModal(name, cost);
+    };
+  });
+  document.querySelectorAll('[data-topup]').forEach(btn => {
+    btn.onclick = () => {
+      const add = Number(btn.dataset.topup || 0);
+      showToast(`Checkout de +${fmtNumber(add)} Soberanos disponível na loja oficial em breve.`);
+      playUiSfx('notify');
+    };
+  });
+
+  // Configurações do Portal (Engrenagem do Topo Direito)
+  $('portalSettingsBtn').onclick = () => {
+    $('settingLanguage').value = prefs.language;
+    $('settingBandwidth').value = prefs.bandwidth;
+    if ($('settingBgVideo')) $('settingBgVideo').checked = !!prefs.bgVideo;
+    $('settingUiAudio').checked = !!prefs.uiAudio;
+    $('settingMinimizeOnPlay').checked = !!prefs.minimizeOnPlay;
+    $('settingAutoStart').checked = !!prefs.autoStart;
+    $('portalSettingsBackdrop').classList.remove('hidden');
+    playUiSfx('hover');
+  };
+  $('settingLanguage').onchange = e => { prefs.language = e.target.value; savePrefs(); };
+  $('settingBandwidth').onchange = e => { prefs.bandwidth = e.target.value; savePrefs(); };
+  if ($('settingBgVideo')) {
+    $('settingBgVideo').onchange = e => {
+      prefs.bgVideo = e.target.checked;
+      savePrefs();
+      syncBackgroundVideo();
+    };
+  }
+  $('settingUiAudio').onchange = e => { prefs.uiAudio = e.target.checked; savePrefs(); };
+  $('settingMinimizeOnPlay').onchange = e => { prefs.minimizeOnPlay = e.target.checked; savePrefs(); };
+  $('settingAutoStart').onchange = e => { prefs.autoStart = e.target.checked; savePrefs(); };
+  $('settingsChangeFolderBtn').onclick = () => post('changeFolder', { gameId: selectedGameId });
+
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.onclick = () => $(btn.dataset.closeModal).classList.add('hidden');
+  });
+  document.querySelectorAll('.modal-backdrop').forEach(bg => {
+    bg.addEventListener('click', e => { if (e.target === bg) bg.classList.add('hidden'); });
+  });
+
+  // Progresso do Universo: tooltips + clique levando ao Codex
+  document.querySelectorAll('#chapterChecks .chk').forEach(btn => {
+    btn.addEventListener('mouseenter', () => {
+      $('chapterTipLine').textContent = btn.dataset.tip || '';
+      playUiSfx('hover');
+    });
+    btn.addEventListener('mouseleave', () => {
+      $('chapterTipLine').textContent = 'Clique para abrir o Codex Galáctico';
+    });
+    btn.onclick = () => openTopTab('codex');
+  });
+
+  // Notas da atualização, abaixo da dobra e ações do jogo
+  $('patchNotesBtn').onclick = () => expandBelowFold(true);
+  $('toggleDetailsBtn').onclick = () => expandBelowFold();
+  $('closeBelowFoldBtn').onclick = () => expandBelowFold(false);
+  $('openFullCodexBtn').onclick = () => openTopTab('codex');
+  $('openVideosFromFold').onclick = () => openTopTab('videos');
+  document.querySelectorAll('.codex-thumb').forEach(el => {
+    el.onclick = () => openTopTab('codex');
+  });
 
   const bindGameAction = (id, action) => {
     const el = $(id);
-    if (el) el.onclick = () => post(action, { gameId: selectedGameId });
+    if (el) el.onclick = () => {
+      closeAllPopovers();
+      post(action, { gameId: selectedGameId });
+    };
   };
   bindGameAction('menuRepairBtn', 'repair');
   bindGameAction('menuOpenFolderBtn', 'openFolder');
   bindGameAction('menuChangeFolderBtn', 'changeFolder');
+  bindGameAction('menuShortcutBtn', 'createShortcut');
   bindGameAction('menuUninstallBtn', 'uninstall');
   bindGameAction('drawerRepairBtn', 'repair');
   bindGameAction('drawerOpenFolderBtn', 'openFolder');
   bindGameAction('drawerChangeFolderBtn', 'changeFolder');
-  bindGameAction('drawerUninstallBtn', 'uninstall');
 
-  document.querySelectorAll('.dtab').forEach(b => {
-    b.onclick = () => openDrawerTab(b.dataset.dtab);
+  // Acessibilidade: Enter aciona JOGAR quando na Home sem modal aberto; Esc fecha modais
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeAllPopovers();
+      $('storeModalBackdrop').classList.add('hidden');
+      $('portalSettingsBackdrop').classList.add('hidden');
+      if (activeTopView !== 'home') openTopTab('home');
+    } else if (e.key === 'Enter' && activeTopView === 'home') {
+      const anyModalOpen = !$('storeModalBackdrop').classList.contains('hidden') ||
+                           !$('portalSettingsBackdrop').classList.contains('hidden');
+      if (!anyModalOpen && document.activeElement === document.body) {
+        const btn = $('primaryActionBtn');
+        if (btn && !btn.disabled) btn.click();
+      }
+    }
   });
 
-  renderNewsCarousel();
-  setInterval(() => {
-    newsIndex = (newsIndex + 1) % NEWS_SLIDES.length;
-    renderNewsCarousel();
-  }, 6500);
-
-  if (window.chrome && window.chrome.webview) {
+  // =========================================================================
+  // MENSAGENS DO BACKEND C# (WEBVIEW2)
+  // =========================================================================
+  if (isWebView) {
     window.chrome.webview.addEventListener('message', evt => {
       const msg = evt.data;
       if (!msg) return;
@@ -342,6 +1078,15 @@
         snapshot.states[msg.payload.gameId] = msg.payload;
         renderFavoritesDock();
         if (msg.payload.gameId === selectedGameId) renderSelectedGame();
+      } else if (msg.type === 'windowState') {
+        const maxIcon = $('winMaxIcon');
+        if (maxIcon) {
+          maxIcon.innerHTML = msg.payload?.maximized
+            ? '<path d="M3.5 3.5V2h6.5v6.5H8.5M2 4h6v6H2V4Z" stroke="currentColor" stroke-width="1.2"/>'
+            : '<rect x="2" y="2" width="8" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>';
+        }
+      } else if (msg.type === 'toast' && msg.payload?.text) {
+        showToast(msg.payload.text);
       } else if (msg.type === 'portalUpdate') {
         snapshot = snapshot || {};
         snapshot.portalUpdate = msg.payload;
@@ -352,5 +1097,13 @@
     });
   }
 
+  // Inicialização
+  syncWalletUi();
+  if (prefs.universe) $('activeUniverseLabel').textContent = prefs.universe;
+  renderEditorialSlide();
+  if (snapshot) renderAll();
+  syncBackgroundVideo();
+  requestAnimationFrame(tickCarousel);
+  requestAnimationFrame(animateAmbient);
   post('ready');
 })();
