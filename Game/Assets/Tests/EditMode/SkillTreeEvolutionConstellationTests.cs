@@ -239,10 +239,14 @@ namespace PlanetDiscover.Tests.EditMode
                 var headline = backdrop.Q<Label>("skill_level_up_headline");
                 Assert.IsNotNull(headline);
                 StringAssert.Contains("Evoluir", headline.text);
+                StringAssert.Contains("\npara o Nível 2?", headline.text, "Título deve quebrar em 2 linhas equilibradas sem deixar '2?' sozinho.");
                 Assert.IsFalse(headline.text.Contains("Lvl Up"));
                 Assert.IsFalse(headline.text.Contains("[Species]"));
                 Assert.IsFalse(headline.text.Contains("[Espécie]"));
                 Assert.IsNotNull(backdrop.Q("skill_level_up_jp_cost"));
+                var availJp = backdrop.Q<Label>("skill_level_up_jp_available");
+                Assert.IsNotNull(availJp, "JP disponível deve aparecer ao lado do custo.");
+                StringAssert.Contains("500 JP", availJp.text);
                 Assert.IsNotNull(backdrop.Q<Button>("skill_level_up_confirm_btn"));
                 Assert.IsNotNull(backdrop.Q<Button>("skill_level_up_cancel_btn"));
                 Assert.IsNull(backdrop.Q("skill_level_up_continue_btn"), "Modal de confirmação não deve ter só CONTINUAR.");

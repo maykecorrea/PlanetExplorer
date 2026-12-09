@@ -18,7 +18,7 @@ namespace PlanetDiscover.Core.Story
         PillarSet = 1,           // ainda falta pilar
         WrongCombination = 2,    // 4 pilares e errado → vermelho + guerra
         CorrectCombination = 3,  // 4 pilares e certo → verde → roxo+azul
-        PartnerTakesOver = 4     // 3º erro → vermelho, Valerius "Deixa que eu resolvo" e resolve
+        PartnerTakesOver = 4     // 2º erro → vermelho, Valerius "Deixa que eu resolvo" e resolve
     }
 
     /// <summary>
@@ -35,7 +35,7 @@ namespace PlanetDiscover.Core.Story
         /// <summary>Solução canônica (mesma da Placa e do Chapter01KharDunState.SolutionRightToLeft).</summary>
         public static CavernPillarSymbol[] Solution => Chapter01KharDunState.SolutionRightToLeft;
 
-        public const int AttemptsBeforePartnerSolves = 3;
+        public const int AttemptsBeforePartnerSolves = 2;
         public const int WarMonsterCount = 20;
         public const int WarMinLevel = 3;
         public const int WarMaxLevel = 5;
@@ -171,7 +171,7 @@ namespace PlanetDiscover.Core.Story
             return PillarChoiceOutcome.WrongCombination;
         }
 
-        /// <summary>Valerius resolve (depois do 3º erro).</summary>
+        /// <summary>Valerius resolve (depois do 2º erro).</summary>
         public static void ApplyPartnerSolve(Chapter01TrilogyProgressState s)
         {
             if (s == null) return;
@@ -206,7 +206,7 @@ namespace PlanetDiscover.Core.Story
 
         /// <summary>
         /// Morte do herói: o rewind recarrega o snapshot do checkpoint; aqui a guerra acaba, os pilares resetam e os erros
-        /// acumulados NÃO voltam (para o Valerius ajudar no 3º). Chame DEPOIS do rewind com o número guardado antes.
+        /// acumulados NÃO voltam (para o Valerius ajudar no 2º). Chame DEPOIS do rewind com o número guardado antes.
         /// </summary>
         public static void OnHeroDeathReset(Chapter01TrilogyProgressState s, int attemptsBeforeRewind)
         {

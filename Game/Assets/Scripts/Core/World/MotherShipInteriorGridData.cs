@@ -329,9 +329,9 @@ namespace PlanetDiscover.Core.World
                     SocketId = "Socket_L2_ShipCheckpoint",
                     Deck = MotherShipDeckLevel.Level2_EngineRoom,
                     Category = "Checkpoint",
-                    X = Deck2OffsetX + 0.00f, Y = 0.232f, Z = 12.50f, YawDegrees = 0f,
+                    X = Deck2OffsetX + 0.00f, Y = 0.232f, Z = 9.20f, YawDegrees = 0f,
                     ResourcePath = "Models/Stage01Props/base_checkpoint_anu",
-                    Notes = "Disco Checkpoint Oficial da Nave (Save nos 4 Slots + Cura 100%)"
+                    Notes = "Disco Checkpoint Oficial da Nave (Save nos 4 Slots; visível no corredor central do Deck 2 acima da HUD)"
                 },
                 new MotherShipSocketDefinition
                 {

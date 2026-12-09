@@ -123,18 +123,30 @@ namespace PlanetDiscover.Presentation.UI
 
             var docGo = new GameObject("MotherShipElevatorModal_UIDoc");
             docGo.transform.SetParent(transform, false);
+            docGo.SetActive(false);
             _document = docGo.AddComponent<UIDocument>();
 
             var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
             var ps = sharedPs != null ? Instantiate(sharedPs) : ScriptableObject.CreateInstance<PanelSettings>();
+            if (ps.themeStyleSheet == null)
+            {
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null) ps.themeStyleSheet = defaultTheme;
+            }
             ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             ps.referenceResolution = new Vector2Int(1920, 1080);
             ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             ps.match = 0.5f;
             ps.sortingOrder = 260;
             _document.panelSettings = ps;
+            docGo.SetActive(true);
 
             var root = _document.rootVisualElement;
+            if (root == null)
+            {
+                _built = false;
+                return;
+            }
             root.Clear();
             root.pickingMode = PickingMode.Ignore;
 

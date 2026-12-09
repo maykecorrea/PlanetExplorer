@@ -186,6 +186,16 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(inter, "Super Baú precisa instanciar em 3D imediatamente após o Boss morrer.");
                 Assert.AreEqual(0.90f, inter.transform.position.y, 0.01f, "Super Baú deve pousar no piso real da arena (0,90 m), nunca enterrado em 0,45 m.");
                 Assert.IsTrue(inter.CanShowInteractPrompt);
+
+                // Valida que a malha do Super Baú está em pé (preservando rotação do FBX) e com a base apoiada no chão (Y = 0 local do pivô).
+                Vector3 euler = inter.transform.eulerAngles;
+                Assert.AreEqual(0f, Mathf.DeltaAngle(0f, euler.x), 0.1f, "Super Baú não pode ter pitch/inclinação em X.");
+                Assert.AreEqual(0f, Mathf.DeltaAngle(0f, euler.z), 0.1f, "Super Baú não pode ter roll/inclinação em Z.");
+                if (inter.ClosedModelRoot != null && TreasureChestModelFit.TryGetMeshBoundsIn(inter.ClosedModelRoot, inter.VisualRoot, out var localBounds))
+                {
+                    Assert.AreEqual(0f, localBounds.min.y, 0.03f, "Base da malha do Super Baú deve apoiar rente ao chão (nunca enfiada em -0,64 m).");
+                    Assert.Greater(localBounds.size.y, 1.35f, "Super Baú deve ficar em pé (~1,63 m de altura), nunca tombado de lado.");
+                }
             }
             finally
             {

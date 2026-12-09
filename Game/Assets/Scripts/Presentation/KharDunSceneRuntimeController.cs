@@ -115,11 +115,11 @@ namespace PlanetDiscover.Presentation
                 EnsureCenarioBCrystalClickCollider();
                 bool portalOpen = Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBHiddenPortalActive;
                 SyncCenarioBHiddenDoorAndAura(portalOpen, snapIfAlreadyOpen: true);
-                if (IsPendingReturnToCrashedShip)
+                Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
+                if (stairsSock != null)
                 {
-                    Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
-                    if (stairsSock != null)
-                        _cenarioBReturnStairsGlow = CaveEntranceNeonGlowController.EnsureOnCaveSocket(stairsSock, true);
+                    Vector3 exitOutward = ResolveOutwardDirectionFromPortal(stairsSock);
+                    _cenarioBReturnStairsGlow = CaveEntranceNeonGlowController.EnsureDaylightCaveExit(stairsSock, exitOutward);
                 }
                 return;
             }
@@ -474,9 +474,11 @@ namespace PlanetDiscover.Presentation
         {
             if (SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso) return;
             var dilemma = Session?.CenarioCBossDilemma;
-            if (dilemma == null || dilemma.Phase != CenarioCBossSequencePhase.DecisionResolved) return;
+            bool freeExit = dilemma == null || dilemma.Phase == CenarioCBossSequencePhase.NotEntered;
+            bool resolved = dilemma != null && dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved;
+            if (!freeExit && !resolved) return;
 
-            Transform exitSock = dilemma.MustBacktrackThroughEntry
+            Transform exitSock = (freeExit || dilemma.MustBacktrackThroughEntry)
                 ? FindSocket("Socket_EntryPortal_FromCenarioB")
                 : (!dilemma.DirectExitSealed ? FindSocket("Socket_CollapsingGallery_Korr") : null);
             if (exitSock == null) return;
@@ -1918,11 +1920,14 @@ namespace PlanetDiscover.Presentation
                 SyncCenarioBFloatingCrystalVisibility(prog.CenarioBFloatingCrystalCollected);
                 SyncCenarioBHiddenDoorAndAura(prog.CenarioBHiddenPortalActive, snapIfAlreadyOpen: false);
                 _pillarPuzzle?.SyncFromSaveIfIdle();
-                if (IsPendingReturnToCrashedShip && _cenarioBReturnStairsGlow == null)
+                if (_cenarioBReturnStairsGlow == null)
                 {
                     Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
                     if (stairsSock != null)
-                        _cenarioBReturnStairsGlow = CaveEntranceNeonGlowController.EnsureOnCaveSocket(stairsSock, true);
+                    {
+                        Vector3 exitOutward = ResolveOutwardDirectionFromPortal(stairsSock);
+                        _cenarioBReturnStairsGlow = CaveEntranceNeonGlowController.EnsureDaylightCaveExit(stairsSock, exitOutward);
+                    }
                 }
             }
 
@@ -1974,7 +1979,7 @@ namespace PlanetDiscover.Presentation
                 baseY = gridY;
             else if (_heroActor != null)
                 baseY = _currentHeroGroundY;
-            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+            return TreasureChestModelFit.SampleChestFloorY(
                 new Vector3(worldPos.x, baseY, worldPos.z),
                 baseY,
                 _heroActor,
@@ -2826,7 +2831,7 @@ namespace PlanetDiscover.Presentation
         private bool IsDecorativeSocketWithoutAction(string n)
         {
             if (n == "Socket_EntryStairs_CenarioB")
-                return !(SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && IsPendingReturnToCrashedShip);
+                return SceneKind != KharDunSceneKind.CenarioB_CavernaDos4Pilares;
             if (n == "Socket_CrashedShip")
                 return !(SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && IsPendingReturnToCrashedShip);
             return n == "Socket_CrystalBridge"
@@ -2968,11 +2973,21 @@ namespace PlanetDiscover.Presentation
             string text = "";
             if (show)
             {
-                if (_nearestInteractableName == "Socket_EntryStairs_CenarioB" && IsPendingReturnToCrashedShip)
+                if (_nearestInteractableName == "Socket_EntryStairs_CenarioB" && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
                 {
-                    text = WorldInteractPromptView.CurrentInteractText(
-                        PlanetDiscover.Core.LocalizationCatalog.T("Voltar para a Cratera da Nave", "Return to Ship Crater"),
-                        socketIsName: false);
+                    string exitLabel = IsPendingReturnToCrashedShip
+                        ? PlanetDiscover.Core.LocalizationCatalog.T("Voltar para a Cratera da Nave", "Return to Ship Crater")
+                        : PlanetDiscover.Core.LocalizationCatalog.T("Sair da Caverna (Cratera da Nave)", "Exit Cave (Ship Crater)");
+                    text = WorldInteractPromptView.CurrentInteractText(exitLabel, socketIsName: false);
+                }
+                else if (_nearestInteractableName == "Socket_EntryPortal_FromCenarioB" && SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
+                {
+                    var d = Session?.CenarioCBossDilemma;
+                    bool freeExit = d == null || d.Phase == CenarioCBossSequencePhase.NotEntered;
+                    string exitLabel = freeExit
+                        ? PlanetDiscover.Core.LocalizationCatalog.T("Sair da Caverna (Voltar ao Cenário B)", "Exit Cave (Return to Zone B)")
+                        : PlanetDiscover.Core.LocalizationCatalog.T("Voltar para a Caverna (Cenário B)", "Return to Cavern (Zone B)");
+                    text = WorldInteractPromptView.CurrentInteractText(exitLabel, socketIsName: false);
                 }
                 else if (_nearestInteractableName == "Socket_CrashedShip" && IsPendingReturnToCrashedShip)
                 {
@@ -3043,7 +3058,7 @@ namespace PlanetDiscover.Presentation
                 TriggerCrashedShipReturnSequence();
                 return;
             }
-            if (n == "Socket_EntryStairs_CenarioB" && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && IsPendingReturnToCrashedShip)
+            if (n == "Socket_EntryStairs_CenarioB" && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
             {
                 ReturnFromCenarioBToCenarioA();
                 return;
@@ -3136,10 +3151,15 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Socket_EntryPortal_FromCenarioB")
             {
-                if (Session.CenarioCBossDilemma != null &&
-                    Session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
+                var dilemma = Session.CenarioCBossDilemma;
+                if (dilemma == null || dilemma.Phase == CenarioCBossSequencePhase.NotEntered)
                 {
-                    if (Session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk)
+                    ReturnFromCenarioCToCenarioB();
+                    return;
+                }
+                if (dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
+                {
+                    if (dilemma.AwaitingDwarfEvacuationTalk)
                     {
                         ShowToast("Você escolheu salvar a Vila de Koor! Corra até a cidade e fale com O Anão primeiro — siga o minimapa!");
                         return;
@@ -3148,7 +3168,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    ShowToast("Portal de Entrada (Vindo do Cenário B) — Derrote o Colosso Subterrâneo antes de retornar.");
+                    ShowToast("A caverna está em colapso! Resolva o encontro do Colosso Subterrâneo para escapar.");
                 }
                 return;
             }
@@ -3298,7 +3318,11 @@ namespace PlanetDiscover.Presentation
                 {
                     string tn = t.name;
                     if (tn == "Socket_EntryStairs_CenarioB"
-                        || tn.IndexOf("entry_stairs", StringComparison.OrdinalIgnoreCase) >= 0)
+                        || tn == "cave_entrance_arch_exit_b"
+                        || tn == CaveEntranceNeonGlowController.DaylightRootName
+                        || tn.IndexOf("EntryStairs", StringComparison.OrdinalIgnoreCase) >= 0
+                        || tn.IndexOf("entry_stairs", StringComparison.OrdinalIgnoreCase) >= 0
+                        || tn.IndexOf("CaveEntranceNeonGlow", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         isReturnStairsHit = true;
                         break;
@@ -3319,7 +3343,19 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                if (isReturnStairsHit && IsPendingReturnToCrashedShip)
+                // Também aceita clique direto no arco de madeira/pedra encostado na escada de saída da caverna
+                if (!isReturnStairsHit && !isCrystalHit && !isPortalDoorHit)
+                {
+                    Transform stairsCheck = FindSocket("Socket_EntryStairs_CenarioB");
+                    if (stairsCheck != null &&
+                        Vector2.Distance(new Vector2(cenBHit.point.x, cenBHit.point.z),
+                            new Vector2(stairsCheck.position.x, stairsCheck.position.z)) <= 4.2f)
+                    {
+                        isReturnStairsHit = true;
+                    }
+                }
+
+                if (isReturnStairsHit)
                 {
                     Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
                     if (stairsSock != null)
@@ -4566,10 +4602,25 @@ namespace PlanetDiscover.Presentation
         {
             if (MapTransitionLoadingController.IsAnyTransitioning) return;
             SharedPhase1Session = Session;
+            if (Session?.Chapter01Trilogy != null)
+                Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map1_KharDunCenarioA;
             PendingReturnSpawnSocketId = "Socket_CaveEntrance_Arch";
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(SceneNameA))
             {
                 MapTransitionLoadingController.TransitionToScene(SceneNameA, "chapter01_khardun_crater", Session);
+            }
+        }
+
+        private void ReturnFromCenarioCToCenarioB()
+        {
+            if (MapTransitionLoadingController.IsAnyTransitioning) return;
+            SharedPhase1Session = Session;
+            if (Session?.Chapter01Trilogy != null)
+                Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map2_KharDunCenarioB;
+            PendingReturnSpawnSocketId = "Socket_HiddenPortal_West";
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(SceneNameB))
+            {
+                MapTransitionLoadingController.TransitionToScene(SceneNameB, "chapter01_khardun_cavern", Session);
             }
         }
 
@@ -4874,14 +4925,17 @@ namespace PlanetDiscover.Presentation
             // "Crônicas de ANU" sob o minimapa (HudQuestTrackerCard). Sem faixa solta no topo.
             _objectiveText = null;
 
-            // Toast central-superior na mesma família de moldura
+            // Toast central-superior na mesma família de moldura (+25% para folga vertical/horizontal no texto)
             var toastGo = HudUiKit.CreateFramedRect(cGo.transform, "ToastText",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -148f), new Vector2(560f, 100f), HudUiKit.TexBanner);
+                new Vector2(0f, -148f), new Vector2(700f, 126f), HudUiKit.TexBanner);
             var toastHost = HudUiKit.CreateInsetHost(toastGo.transform, "ToastInner", HudUiKit.InsetBanner);
-            _toastText = CreateHudText(toastHost, "Toast", "", font, 17, new Color(0.45f, 0.96f, 1f), Vector2.zero);
+            _toastText = CreateHudText(toastHost, "Toast", "", font, 18, new Color(0.45f, 0.96f, 1f), Vector2.zero);
+            _toastText.resizeTextForBestFit = true;
+            _toastText.resizeTextMinSize = 13;
+            _toastText.resizeTextMaxSize = 18;
             StretchHudText(_toastText);
-            HudUiKit.ApplyTopCenterSafeArea((RectTransform)toastGo.transform, 560f, 100f, -148f);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)toastGo.transform, 700f, 126f, -148f);
             toastGo.SetActive(false);
             { InitStep("hud.canvas"); if (sliced) { yield return null; _initSw.Restart(); } }
 
@@ -5004,7 +5058,7 @@ namespace PlanetDiscover.Presentation
                                 !session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk;
                 return resolved
                     ? "Portal de Retorno — Voltar pelos mapas até a Nave"
-                    : "Portal de Entrada (Vindo do Cenário B)";
+                    : "Sair da Caverna — Voltar para o Cenário B";
             }
             if (socketName == "Socket_CollapsingGallery_Korr")
             {
@@ -5030,7 +5084,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.PendingReturnToCrashedShip)
                     return "Voltar para a Cratera da Nave (Cenário A)";
-                return "Escada da Entrada da Caverna";
+                return "Sair da Caverna — Cratera da Nave (Cenário A)";
             }
             if (socketName == "Socket_CrashedShip")
             {

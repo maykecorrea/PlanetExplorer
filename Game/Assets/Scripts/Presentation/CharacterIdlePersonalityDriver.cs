@@ -928,7 +928,7 @@ namespace PlanetDiscover.Presentation
                         float handH = gripR.y - floorY;
                         Vector3 dir = ActiveCarry == IdleWeaponCarry.BladeGuard ? (fwd * 0.75f + up * 0.55f + right * 0.08f)
                                     : ActiveCarry == IdleWeaponCarry.BladeTrail ? (-fwd * 0.55f + right * 0.25f - up * 0.6f)
-                                    : (fwd * 0.72f + right * 0.10f - up * 0.55f);
+                                    : (fwd * 0.72f + right * 0.18f - up * 0.52f);
                         dir.Normalize();
                         // a ponta nunca entra no chão
                         if (dir.y < 0f && tipLen > 0.01f)

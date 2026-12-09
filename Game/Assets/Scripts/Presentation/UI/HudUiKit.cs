@@ -172,9 +172,11 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (parent == null) return null;
             var tex = LoadTexture(resourcePath);
-            var go = new GameObject("FrameArt", typeof(RectTransform), typeof(RawImage));
+            var go = new GameObject("FrameArt", typeof(RectTransform), typeof(RawImage), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
             go.transform.SetAsFirstSibling();
+            var le = go.GetComponent<LayoutElement>();
+            le.ignoreLayout = true;
             var rt = (RectTransform)go.transform;
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
@@ -182,7 +184,7 @@ namespace PlanetDiscover.Presentation.UI
             rt.offsetMax = Vector2.zero;
             var raw = go.GetComponent<RawImage>();
             raw.texture = tex;
-            raw.color = Color.white;
+            raw.color = tex != null ? Color.white : new Color(1f, 1f, 1f, 0f);
             raw.raycastTarget = false;
             return raw;
         }

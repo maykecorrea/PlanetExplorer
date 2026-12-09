@@ -503,7 +503,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (hovered != _tooltipSlot)
                 {
                     _tooltipSlot = hovered;
-                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 10f);
+                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 14f);
+                    _tooltipRt.SetAsLastSibling();
+                    if (_tooltipRt.gameObject.activeSelf)
+                        LayoutRebuilder.ForceRebuildLayoutImmediate(_tooltipRt);
                 }
             }
             else
@@ -514,7 +517,12 @@ namespace PlanetDiscover.Presentation.UI
             float target = hovered >= 0 ? 1f : 0f;
             _tooltipAlpha = HudUiKit.CheapMotion ? target : Mathf.MoveTowards(_tooltipAlpha, target, dt * 9f);
             bool visible = _tooltipAlpha > 0.001f;
-            if (_tooltipRt.gameObject.activeSelf != visible) _tooltipRt.gameObject.SetActive(visible);
+            if (_tooltipRt.gameObject.activeSelf != visible)
+            {
+                _tooltipRt.gameObject.SetActive(visible);
+                if (visible)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(_tooltipRt);
+            }
             if (visible)
             {
                 _tooltipGroup.alpha = _tooltipAlpha;
@@ -530,9 +538,9 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipRt = (RectTransform)go.transform;
             _tooltipRt.anchorMin = _tooltipRt.anchorMax = new Vector2(0.5f, 1f);
             _tooltipRt.pivot = new Vector2(0.5f, 0f);
-            _tooltipRt.sizeDelta = new Vector2(300f, 60f);
+            _tooltipRt.sizeDelta = new Vector2(320f, 60f);
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0f, 0f, 0f, 0f);
+            bg.color = new Color(0.03f, 0.05f, 0.11f, 0.96f);
             bg.raycastTarget = false;
             HudUiKit.AddFrame(go.transform, HudUiKit.TexDeityGold);
             _tooltipGroup = go.GetComponent<CanvasGroup>();

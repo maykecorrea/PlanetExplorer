@@ -429,6 +429,9 @@ namespace PlanetDiscover.Presentation.UI
             var animator = _heroInstance != null ? _heroInstance.GetComponentInChildren<Animator>(true) : null;
             if (animator != null)
                 animator.Update(0.02f);
+            var idleDriver = _heroInstance != null ? _heroInstance.GetComponent<CharacterIdlePersonalityDriver>() : null;
+            if (idleDriver != null && idleDriver.enabled)
+                idleDriver.ApplyNow(0f);
             FrameCameraOnHero();
             RenderSingleFrame();
         }
