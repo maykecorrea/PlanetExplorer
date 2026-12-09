@@ -39,6 +39,10 @@ namespace PlanetDiscover.Presentation.UI
         public const float StageFieldOfView = 28f;
 
         private float _yawDegrees = DefaultYawDegrees;
+        private float _orbitPitchDegrees;
+        private Vector3 _framedPivotLocal = new Vector3(0f, 1.0f, 0f);
+        private float _framedDistance = 4.8f;
+        private float _framedCamYOffset;
         private Light _keyLight;
         private Light _rimLight;
         private Light _fillLight;
@@ -54,6 +58,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _activeProfileId = "hero_prince_anu";
         private string _lastAppliedLoadoutSignature;
         private bool _stageVisible;
+        private bool _reframePending;
 
         public RenderTexture StageTexture => _renderTex;
         public CharacterWeaponAttachmentController WeaponController => _weaponController;
@@ -87,6 +92,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private void Update()
         {
+            if (_reframePending && _stageVisible && _heroInstance != null)
+            {
+                _reframePending = false;
+                EvaluateHeroPoseForShowcase();
+                FrameCameraOnHero();
+            }
             if (_renderPending && !_deferRender && !MapTransitionLoadingController.OverlayVisible) { _renderPending = false; RenderSingleFrame(); }
             if (_equipPulseRemaining <= 0f) return;
             _equipPulseRemaining = Mathf.Max(0f, _equipPulseRemaining - Time.unscaledDeltaTime);
@@ -383,8 +394,16 @@ namespace PlanetDiscover.Presentation.UI
         private System.Collections.IEnumerator SpawnOrRefreshCore(string characterResourcePath, string profileOrClassId, CombatUnitState unit, bool sliced)
         {
             EnsureBuilt();
+            bool profileChanged = !string.IsNullOrEmpty(profileOrClassId)
+                && !string.Equals(_activeProfileId, profileOrClassId, StringComparison.OrdinalIgnoreCase);
             if (!string.IsNullOrEmpty(profileOrClassId))
                 _activeProfileId = profileOrClassId;
+            if (profileChanged)
+            {
+                _yawDegrees = DefaultYawDegrees;
+                _orbitPitchDegrees = 0f;
+            }
+
             SpawnHeroInstanceInternal(characterResourcePath);
             if (sliced) yield return null; // t563u: modelo · arma+animação em frames separados
 
@@ -409,11 +428,28 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 PlayShowcaseIdle(anim, 0.25f);
             }
-            var animator = _heroInstance != null ? _heroInstance.GetComponentInChildren<Animator>(true) : null;
+            EvaluateHeroPoseForShowcase();
+            FrameCameraOnHero();
+            _reframePending = Application.isPlaying;
+            RenderSingleFrame();
+        }
+
+        /// <summary>
+        /// Avalia o Animator e a camada de pose/IK autorada (<see cref="CharacterIdlePersonalityDriver"/>) ANTES do
+        /// enquadramento da câmera, garantindo pés, ombros, cabeça e empunhadura da arma na pose oficial de estúdio.
+        /// </summary>
+        private void EvaluateHeroPoseForShowcase()
+        {
+            if (_heroInstance == null) return;
+            var anim = _heroInstance.GetComponent<HeroAnimationController>();
+            var animator = _heroInstance.GetComponentInChildren<Animator>(true);
             if (animator != null)
                 animator.Update(0.02f);
-            FrameCameraOnHero();
-            RenderSingleFrame();
+            if (anim != null)
+                anim.EvaluateGraphStepForBatch(0.02f);
+            var idleDriver = _heroInstance.GetComponent<CharacterIdlePersonalityDriver>();
+            if (idleDriver != null && idleDriver.enabled)
+                idleDriver.ApplyNow(0f);
         }
 
         /// <summary>
@@ -459,8 +495,13 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            if (!sameLoadout && (!Application.isPlaying || !_stageVisible))
-                RenderSingleFrame();
+            if (!sameLoadout)
+            {
+                EvaluateHeroPoseForShowcase();
+                FrameCameraOnHero();
+                if (!Application.isPlaying || !_stageVisible)
+                    RenderSingleFrame();
+            }
         }
 
         /// <summary>Clip do idle do palco para o personagem: o idle único dele (CharacterIdlePersonalityCatalog) ou o idle limpo padrão.</summary>
@@ -502,7 +543,9 @@ namespace PlanetDiscover.Presentation.UI
                 anim.UseUnscaledTime = true;
                 PlayShowcaseIdle(anim, 0.25f);
             }
+            EvaluateHeroPoseForShowcase();
             FrameCameraOnHero();
+            _reframePending = Application.isPlaying;
             RenderSingleFrame();
         }
 
@@ -579,9 +622,32 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RotateCharacter(float deltaDegrees)
         {
-            _yawDegrees = (_yawDegrees + deltaDegrees) % 360f;
+            OrbitCamera(deltaDegrees, 0f);
+        }
+
+        /// <summary>Órbita livre 2D no palco 3D do menu (yaw 360° + pitch vertical suave em qualquer direção).</summary>
+        public void OrbitCamera(float deltaYawDegrees, float deltaPitchDegrees)
+        {
+            _yawDegrees = (_yawDegrees + deltaYawDegrees) % 360f;
+            if (Mathf.Abs(deltaPitchDegrees) > 0.0001f)
+                _orbitPitchDegrees = Mathf.Clamp(_orbitPitchDegrees + deltaPitchDegrees, -24f, 34f);
+
             if (_heroInstance != null)
                 _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
+            if (_stageCam != null && Mathf.Abs(deltaPitchDegrees) > 0.0001f)
+                ApplyStageCameraOrbit();
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
+        }
+
+        /// <summary>Restaura a orientação frontal oficial (yaw 3/4 + pitch reto 0°).</summary>
+        public void ResetCameraOrbit()
+        {
+            _yawDegrees = DefaultYawDegrees;
+            _orbitPitchDegrees = 0f;
+            if (_heroInstance != null)
+                _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
+            ApplyStageCameraOrbit();
             if (!Application.isPlaying || !_stageVisible)
                 RenderSingleFrame();
         }
@@ -646,13 +712,15 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         public float YawDegrees => _yawDegrees;
+        public float OrbitPitchDegrees => _orbitPitchDegrees;
         public string ActiveProfileId => _activeProfileId;
         public Camera StageCamera => _stageCam;
 
         /// <summary>
         /// Enquadra a câmera no herói pelos bounds reais do corpo (SkinnedMeshRenderer): pés no centro do
-        /// disco do pedestal (<see cref="FeetViewportFromTop"/>) e cabeça perto do topo, centrado em X.
-        /// Vale para Kael, Aelira e qualquer perfil, sem número mágico por modelo.
+        /// disco do pedestal (<see cref="FeetViewportFromTop"/>) e cabeça perto do topo, centrado em X,
+        /// garantindo folga horizontal para ombreiras/capas largas (ex.: Valerius Korr).
+        /// Vale para Kael, Aelira, Valerius Korr e qualquer perfil/classe, sem número mágico por modelo.
         /// </summary>
         public void FrameCameraOnHero()
         {
@@ -662,13 +730,94 @@ namespace PlanetDiscover.Presentation.UI
             float t = Mathf.Tan(0.5f * StageFieldOfView * Mathf.Deg2Rad);
             float span = Mathf.Clamp01(FeetViewportFromTop - HeadViewportFromTop);
             // Câmera reta (sem pitch): v = 0.5 - (y - camY) / (2 d t)
-            float d = height / (2f * t * Mathf.Max(0.1f, span));
+            float dVert = height / (2f * t * Mathf.Max(0.1f, span));
+            float aspect = (float)StageTextureWidth / StageTextureHeight;
+            float bodyWidth = Mathf.Max(0.35f, max.x - min.x);
+            float dHoriz = bodyWidth / (2f * t * aspect * 0.86f);
+            float d = Mathf.Max(dVert, dHoriz);
             float camY = min.y + (FeetViewportFromTop - 0.5f) * 2f * d * t;
             float camX = 0.5f * (min.x + max.x);
             float frontZ = Mathf.Max(0f, max.z);
-            _stageCam.transform.localPosition = new Vector3(camX, camY, frontZ * 0.5f + d);
-            _stageCam.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            _stageCam.farClipPlane = d + 6f;
+            _framedPivotLocal = new Vector3(camX, camY, frontZ * 0.5f);
+            _framedDistance = d;
+            _framedCamYOffset = 0f;
+            ApplyStageCameraOrbit();
+        }
+
+        private void ApplyStageCameraOrbit()
+        {
+            if (_stageCam == null) return;
+            if (Mathf.Abs(_orbitPitchDegrees) < 0.01f)
+            {
+                _stageCam.transform.localPosition = new Vector3(_framedPivotLocal.x, _framedPivotLocal.y, _framedPivotLocal.z + _framedDistance);
+                _stageCam.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            }
+            else
+            {
+                Quaternion rot = Quaternion.Euler(_orbitPitchDegrees, 180f, 0f);
+                _stageCam.transform.localPosition = _framedPivotLocal - (rot * Vector3.forward) * _framedDistance;
+                _stageCam.transform.localRotation = rot;
+            }
+            _stageCam.nearClipPlane = 0.1f;
+            _stageCam.farClipPlane = _framedDistance + 8f;
+        }
+
+        /// <summary>Expõe os bounds reais do corpo do herói no espaço do palco (usado pelo enquadramento e testes EditMode).</summary>
+        public bool TryGetHeroBodyBounds(out Vector3 min, out Vector3 max)
+        {
+            min = Vector3.zero;
+            max = Vector3.zero;
+            if (_heroInstance == null || _stageRoot == null) return false;
+            return TryGetBodyBounds(_heroInstance, _stageRoot.transform, out min, out max);
+        }
+
+        private static bool IsBodyRenderer(Renderer r)
+        {
+            if (r == null || !r.enabled) return false;
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) return false;
+            string n = r.name ?? string.Empty;
+            if (n.IndexOf("WeaponBladeAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("WeaponCombatHiltAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("SwingTrail", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+            return true;
+        }
+
+        private static bool TryGetHumanoidSkeletonVerticalBounds(GameObject hero, Transform space, out float minY, out float maxY, out float centerX, out float maxZ)
+        {
+            minY = 0f; maxY = 0f; centerX = 0f; maxZ = 0f;
+            var animator = hero != null ? hero.GetComponentInChildren<Animator>(true) : null;
+            if (animator == null || animator.avatar == null || !animator.avatar.isHuman || !animator.avatar.isValid)
+                return false;
+
+            var head = animator.GetBoneTransform(HumanBodyBones.Head);
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            var lFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var rFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            var lToes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+            var rToes = animator.GetBoneTransform(HumanBodyBones.RightToes);
+            if (head == null || (lFoot == null && rFoot == null))
+                return false;
+
+            float low = float.PositiveInfinity;
+            void SampleFoot(Transform t, float soleMargin)
+            {
+                if (t == null) return;
+                float y = space.InverseTransformPoint(t.position).y - soleMargin;
+                if (y < low) low = y;
+            }
+            SampleFoot(lToes, 0.03f);
+            SampleFoot(rToes, 0.03f);
+            SampleFoot(lFoot, 0.09f);
+            SampleFoot(rFoot, 0.09f);
+
+            Vector3 headLocal = space.InverseTransformPoint(head.position);
+            Vector3 hipsLocal = hips != null ? space.InverseTransformPoint(hips.position) : headLocal;
+            minY = low;
+            maxY = headLocal.y + 0.22f; // coroa do crânio / elmo acima do osso Head
+            centerX = 0.5f * (headLocal.x + hipsLocal.x);
+            maxZ = Mathf.Max(headLocal.z, hipsLocal.z) + 0.25f;
+            return (maxY - minY) > 0.6f;
         }
 
         private static bool TryGetBodyBounds(GameObject hero, Transform space, out Vector3 min, out Vector3 max)
@@ -684,37 +833,58 @@ namespace PlanetDiscover.Presentation.UI
 
             // Vértices reais do corpo na pose atual (os bounds do SkinnedMeshRenderer são folgados e
             // deixariam os pés flutuando acima do disco).
+            // IMPORTANTE: BakeMesh(baked, true) grava vértices no espaço local do SkinnedMeshRenderer já
+            // ajustados para sua escala — portanto a transformação para mundo PRECISA usar localToWorldMatrix
+            // (e não tr.position + tr.rotation * v, que ignora lossyScale = 100 em FBXs como Legendary_02_ValeriusKorr!).
             var skinned = hero.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             var baked = new Mesh();
             try
             {
                 foreach (var smr in skinned)
                 {
-                    if (smr == null || smr.sharedMesh == null) continue;
+                    if (!IsBodyRenderer(smr) || smr.sharedMesh == null) continue;
                     baked.Clear();
                     smr.BakeMesh(baked, true);
                     var verts = baked.vertices;
                     int stride = Mathf.Max(1, verts.Length / 4000);
-                    var tr = smr.transform;
+                    Matrix4x4 l2w = smr.transform.localToWorldMatrix;
                     for (int i = 0; i < verts.Length; i += stride)
-                        Add(tr.position + tr.rotation * verts[i]);
+                        Add(l2w.MultiplyPoint3x4(verts[i]));
                 }
             }
             finally
             {
                 if (Application.isPlaying) Destroy(baked); else DestroyImmediate(baked);
             }
-            if (!any)
+
+            // Guarda de sanidade: se BakeMesh falhar ou divergir absurdamente do esqueleto Humanoid real,
+            // usa os bounds de mundo dos SkinnedMeshRenderers (e, em último caso, o próprio esqueleto).
+            bool hasSkel = TryGetHumanoidSkeletonVerticalBounds(hero, space, out float skelMinY, out float skelMaxY, out float skelCenterX, out float skelMaxZ);
+            float bakedH = any ? (hi.y - lo.y) : 0f;
+            float skelH = hasSkel ? (skelMaxY - skelMinY) : 0f;
+            bool bakedAnomalous = !any || (hasSkel && skelH > 0.6f && (bakedH < skelH * 0.45f || bakedH > skelH * 2.6f));
+
+            if (bakedAnomalous)
             {
+                lo = Vector3.zero; hi = Vector3.zero; any = false;
                 foreach (var r in hero.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (r == null) continue;
+                    if (!IsBodyRenderer(r)) continue;
                     var b = r.bounds;
                     if (b.size.sqrMagnitude < 1e-6f) continue;
                     Add(b.min);
                     Add(b.max);
                 }
+
+                float fallbackH = any ? (hi.y - lo.y) : 0f;
+                if (hasSkel && (!any || fallbackH < skelH * 0.45f || fallbackH > skelH * 2.6f))
+                {
+                    lo = new Vector3(skelCenterX - 0.36f, skelMinY, -0.25f);
+                    hi = new Vector3(skelCenterX + 0.36f, skelMaxY, skelMaxZ);
+                    any = true;
+                }
             }
+
             min = lo; max = hi;
             return any;
         }

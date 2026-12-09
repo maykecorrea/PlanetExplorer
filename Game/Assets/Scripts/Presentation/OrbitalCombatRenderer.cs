@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -150,26 +151,26 @@ namespace PlanetDiscover.Presentation
             if (cam == null) return;
 
             var mouse = Mouse.current;
-            if (mouse != null)
+            Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+            if (orbit.sqrMagnitude > 0f)
             {
-                if (mouse.rightButton.isPressed)
-                {
-                    Vector2 d = mouse.delta.ReadValue();
-                    _camTargetYawDeg = Mathf.Clamp(_camTargetYawDeg + d.x * 0.24f, -68f, 68f);
-                    _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - d.y * 0.20f, 10f, 58f);
-                }
+                _camTargetYawDeg = CameraOrbitRules.ApplyYaw(_camTargetYawDeg, orbit.x);
+                _camTargetPitchDeg = CameraOrbitRules.ApplyPitch(_camTargetPitchDeg, orbit.y, 5f, 78f);
+            }
+            if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked && !UIInputBlocker.IsModalOpen)
+            {
                 float scroll = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(scroll) > 0.01f)
                     _camTargetDistance = Mathf.Clamp(_camTargetDistance - scroll * 0.018f, 11f, 35f);
             }
 
             var kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null && !UIInputBlocker.IsModalOpen)
             {
-                if (kb.leftArrowKey.isPressed) _camTargetYawDeg = Mathf.Clamp(_camTargetYawDeg - 55f * unscaledDt, -68f, 68f);
-                if (kb.rightArrowKey.isPressed) _camTargetYawDeg = Mathf.Clamp(_camTargetYawDeg + 55f * unscaledDt, -68f, 68f);
-                if (kb.upArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg + 40f * unscaledDt, 10f, 58f);
-                if (kb.downArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - 40f * unscaledDt, 10f, 58f);
+                if (kb.leftArrowKey.isPressed) _camTargetYawDeg -= 55f * unscaledDt;
+                if (kb.rightArrowKey.isPressed) _camTargetYawDeg += 55f * unscaledDt;
+                if (kb.upArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg + 40f * unscaledDt, 5f, 78f);
+                if (kb.downArrowKey.isPressed) _camTargetPitchDeg = Mathf.Clamp(_camTargetPitchDeg - 40f * unscaledDt, 5f, 78f);
             }
 
             float k = Mathf.Clamp01(unscaledDt * 9f);

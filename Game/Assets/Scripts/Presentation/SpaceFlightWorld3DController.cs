@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -290,12 +291,12 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Direção de Pitch/Yaw suave segurando o botão direito do mouse (como MMOs/jogos espaciais)
-            if (mouse != null && mouse.rightButton.isPressed)
+            // Direção de Pitch/Yaw livre em qualquer direção segurando o botão direito do mouse (padrão global)
+            Vector2 spaceOrbit = CameraOrbitInput.Poll().OrbitDelta;
+            if (spaceOrbit.sqrMagnitude > 0f)
             {
-                Vector2 delta = mouse.delta.ReadValue();
-                input.Yaw = Mathf.Clamp(input.Yaw + delta.x * 0.09f, -1f, 1f);
-                input.Pitch = Mathf.Clamp(input.Pitch - delta.y * 0.09f, -1f, 1f);
+                input.Yaw = Mathf.Clamp(input.Yaw + spaceOrbit.x * 0.09f, -1f, 1f);
+                input.Pitch = Mathf.Clamp(input.Pitch - spaceOrbit.y * 0.09f, -1f, 1f);
             }
 
             if (gp != null)

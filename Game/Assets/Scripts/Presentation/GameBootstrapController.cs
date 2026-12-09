@@ -1258,7 +1258,7 @@ namespace PlanetDiscover.Presentation
             }
             if (!isStarMap && !isOrbital && !isSpaceFlight && _cameraRig != null)
             {
-                _cameraRig.SetMonsterMapCameraLock(true, 48f, 19.5f);
+                _cameraRig.SetMonsterMapCameraLock(false, 48f, 19.5f);
             }
             _surfaceRenderer.SetVisible(!isStarMap && !isOrbital && !isSpaceFlight);
             _starMapRenderer.SetVisible(isStarMap);

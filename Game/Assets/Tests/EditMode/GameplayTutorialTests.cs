@@ -81,6 +81,32 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void PreviousButton_NavigatesBackward_AndRestartStepByStep_ReplaysFromMove()
+        {
+            var flow = new GameplayTutorialFlow();
+            flow.Start();
+            Assert.IsFalse(flow.CanGoBack);
+            Assert.IsFalse(flow.Notify(GameplayTutorialAction.PreviousButton));
+
+            Assert.IsTrue(flow.Notify(GameplayTutorialAction.NextButton));
+            Assert.AreEqual(GameplayTutorialStep.Camera, flow.CurrentStep);
+            Assert.IsTrue(flow.CanGoBack);
+
+            Assert.IsTrue(flow.Notify(GameplayTutorialAction.PreviousButton));
+            Assert.AreEqual(GameplayTutorialStep.Move, flow.CurrentStep);
+            Assert.IsFalse(flow.CanGoBack);
+
+            flow.OpenSummaryOnly();
+            Assert.IsTrue(flow.IsSummaryOnly);
+            Assert.IsFalse(flow.CanGoBack);
+
+            flow.RestartStepByStep();
+            Assert.IsTrue(flow.IsVisible);
+            Assert.IsFalse(flow.IsSummaryOnly);
+            Assert.AreEqual(GameplayTutorialStep.Move, flow.CurrentStep);
+        }
+
+        [Test]
         public void Skip_RequiresConfirmation_ThenPersistsOnJourney()
         {
             var journey = new PlayerJourneyProgressState();
@@ -149,22 +175,33 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var potion = GameplayTutorialCopy.Get(GameplayTutorialStep.Potion);
             CollectionAssert.Contains(potion.Keycaps, "R");
+            CollectionAssert.Contains(potion.Keycaps, "T");
+            CollectionAssert.Contains(potion.Keycaps, "G");
+            CollectionAssert.Contains(potion.Keycaps, "V");
             CollectionAssert.DoesNotContain(potion.Keycaps, "2");
             StringAssert.Contains("R", potion.Body);
+            StringAssert.Contains("Uso Rápido", potion.Body);
 
             var interact = GameplayTutorialCopy.Get(GameplayTutorialStep.Interact);
             CollectionAssert.Contains(interact.Keycaps, "F");
             CollectionAssert.Contains(interact.Keycaps, "Enter");
             CollectionAssert.DoesNotContain(interact.Keycaps, "E");
+            StringAssert.Contains("NPC", interact.Body);
+            StringAssert.Contains("checkpoint", interact.Body);
 
             var skills = GameplayTutorialCopy.Get(GameplayTutorialStep.Skills);
             CollectionAssert.Contains(skills.Keycaps, "1");
             CollectionAssert.Contains(skills.Keycaps, "4");
+            CollectionAssert.Contains(skills.Keycaps, "5–8");
             CollectionAssert.Contains(skills.Keycaps, "Botão Dir.");
+            CollectionAssert.Contains(skills.GamepadCaps, "Y");
+            CollectionAssert.Contains(skills.GamepadCaps, "△");
 
             var inv = GameplayTutorialCopy.Get(GameplayTutorialStep.Inventory);
             CollectionAssert.Contains(inv.Keycaps, "I");
             CollectionAssert.Contains(inv.Keycaps, "C");
+            CollectionAssert.Contains(inv.Keycaps, "O");
+            CollectionAssert.Contains(inv.Keycaps, "K");
 
             var save = GameplayTutorialCopy.Get(GameplayTutorialStep.Save);
             CollectionAssert.Contains(save.Keycaps, "F5");
@@ -192,16 +229,21 @@ namespace PlanetDiscover.Tests.EditMode
 
             var grid = GameplayTutorialCopy.SummaryGrid;
             Assert.AreEqual(12, grid.Length);
-            // Resumo mostra todos os atalhos de interface: I, C, K, P, O, H, B, J, M, N, F5, Esc e Y.
+            // Resumo mostra todos os atalhos de interface: I, C, K, P, O, H, B, J, M, N, F5, Esc, Y e Tab.
             var allCaps = new System.Collections.Generic.List<string>();
             foreach (var r in grid) if (r.Group == TutorialSummaryGroup.Interface) allCaps.AddRange(r.KeyboardCaps);
-            foreach (var k in new[] { "I", "C", "K", "P", "O", "H", "B", "J", "M", "N", "F5", "Esc", "Y" })
+            foreach (var k in new[] { "I", "C", "K", "P", "O", "H", "B", "J", "M", "N", "F5", "Esc", "Y", "Tab" })
                 CollectionAssert.Contains(allCaps, k, "Faltou a tecla " + k + " no resumo.");
             Assert.AreEqual(TutorialSummaryGroup.Movement, grid[0].Group);
-            Assert.AreEqual(TutorialSummaryGroup.Combat, System.Array.Find(grid, r => r.ActionName == "Poção").Group);
+            var potionRow = System.Array.Find(grid, r => r.ActionName == "Poção");
+            Assert.AreEqual(TutorialSummaryGroup.Combat, potionRow.Group);
             Assert.AreEqual(TutorialSummaryGroup.Interface, System.Array.Find(grid, r => r.ActionName == "Salvar").Group);
-            CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Poção").KeyboardCaps, "R");
-            CollectionAssert.DoesNotContain(System.Array.Find(grid, r => r.ActionName == "Poção").KeyboardCaps, "2");
+            CollectionAssert.Contains(potionRow.KeyboardCaps, "R");
+            CollectionAssert.Contains(potionRow.KeyboardCaps, "T");
+            CollectionAssert.Contains(potionRow.KeyboardCaps, "G");
+            CollectionAssert.Contains(potionRow.KeyboardCaps, "V");
+            CollectionAssert.DoesNotContain(potionRow.KeyboardCaps, "H", "H abre a aba Itens, não é um 5º slot de poção.");
+            CollectionAssert.DoesNotContain(potionRow.KeyboardCaps, "2");
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Correr").KeyboardCaps, "Shift");
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Salvar").KeyboardCaps, "F5");
             StringAssert.Contains("zoom", System.Array.Find(grid, r => r.ActionName == "Câmera").Subtitle.ToLowerInvariant());
@@ -455,6 +497,68 @@ namespace PlanetDiscover.Tests.EditMode
             finally
             {
                 Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void Overlay_ModernVisualElements_ProgressBar_BackButton_AndTranslations()
+        {
+            var holder = new GameObject("TutorialOverlayModernHolder");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var overlay = holder.AddComponent<GameplayTutorialOverlay>();
+                overlay.Initialize(uiMgr, new GameSession(41));
+
+                Assert.IsTrue(overlay.TryAutoStart(new PlayerJourneyProgressState(), true, false, false));
+
+                var progress = uiMgr.Root.Q("gameplay_tutorial_progress");
+                Assert.IsNotNull(progress, "Barra de progresso segmentada deve existir.");
+                Assert.AreEqual(GameplayTutorialFlow.InteractiveStepCount, progress.childCount);
+
+                var kicker = uiMgr.Root.Q<Label>("gameplay_tutorial_kicker");
+                Assert.IsNotNull(kicker);
+                StringAssert.Contains("1 / 8", kicker.text);
+
+                var prev = uiMgr.Root.Q<Button>(GameplayTutorialOverlay.PrevButtonName);
+                var next = uiMgr.Root.Q<Button>(GameplayTutorialOverlay.NextButtonName);
+                var skip = uiMgr.Root.Q<Button>(GameplayTutorialOverlay.SkipButtonName);
+                Assert.IsNotNull(prev);
+                Assert.IsTrue(next.ClassListContains("pd-tw-btn"));
+                Assert.IsTrue(skip.ClassListContains("pd-tw-btn"));
+                Assert.IsTrue(prev.ClassListContains("pd-tw-btn"));
+                Assert.AreEqual(DisplayStyle.None, prev.style.display.value, "No passo 1 o botão Anterior fica oculto.");
+
+                // Avança até Habilidades (passo 4) e verifica Anterior + ícone vetorial △
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
+                Assert.AreEqual(DisplayStyle.Flex, prev.style.display.value, "A partir do passo 2 o botão Anterior aparece.");
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
+                Assert.AreEqual(GameplayTutorialStep.Skills, overlay.Flow.CurrentStep);
+
+                var psTriangle = uiMgr.Root.Q<Label>("gameplay_tutorial_pad_icon_pstriangle");
+                Assert.IsNotNull(psTriangle, "O botão Triângulo do PlayStation deve ser desenhado como ícone vetorial.");
+                Assert.IsTrue(psTriangle.ClassListContains("pd-keycap-vector"));
+                Assert.AreEqual("", psTriangle.text);
+
+                var modernCaps = uiMgr.Root.Q("gameplay_tutorial_keys").Query(className: "pd-tut-keycap-modern").ToList();
+                Assert.GreaterOrEqual(modernCaps.Count, 5);
+
+                // Valida traduções EN do tutorial atualizado
+                Assert.AreEqual("Back", PlanetDiscover.Core.EnglishTextCatalog.Translate(GameplayTutorialCopy.PreviousButton));
+                Assert.AreEqual("Replay step-by-step", PlanetDiscover.Core.EnglishTextCatalog.Translate(GameplayTutorialCopy.ReplayStepsButton));
+                Assert.AreEqual("TUTORIAL  ·  STEP 4 / 8", PlanetDiscover.Core.EnglishTextCatalog.Translate("TUTORIAL  ·  PASSO 4 / 8"));
+                Assert.AreEqual("Quick-Slot Potions", PlanetDiscover.Core.EnglishTextCatalog.Translate("Poções nos Atalhos"));
+                var potionEn = PlanetDiscover.Core.EnglishTextCatalog.Translate(GameplayTutorialCopy.Get(GameplayTutorialStep.Potion).Body);
+                StringAssert.Contains("Quick Use", potionEn);
+                StringAssert.DoesNotContain("Uso Rápido", potionEn);
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
             }
         }
     }

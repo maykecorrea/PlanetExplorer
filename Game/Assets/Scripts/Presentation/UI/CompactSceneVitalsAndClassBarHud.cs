@@ -503,8 +503,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (hovered != _tooltipSlot)
                 {
                     _tooltipSlot = hovered;
-                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 10f);
+                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 14f);
                 }
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_tooltipRt);
             }
             else
             {
@@ -530,11 +531,35 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipRt = (RectTransform)go.transform;
             _tooltipRt.anchorMin = _tooltipRt.anchorMax = new Vector2(0.5f, 1f);
             _tooltipRt.pivot = new Vector2(0.5f, 0f);
-            _tooltipRt.sizeDelta = new Vector2(300f, 60f);
+            _tooltipRt.sizeDelta = new Vector2(320f, 60f);
             var bg = go.GetComponent<Image>();
             bg.color = new Color(0f, 0f, 0f, 0f);
             bg.raycastTarget = false;
-            HudUiKit.AddFrame(go.transform, HudUiKit.TexDeityGold);
+
+            // Fundo modal escuro sólido + moldura dourada com ignoreLayout=true (nunca colapsa no VerticalLayoutGroup)
+            var frame = HudUiKit.AddFrame(go.transform, HudUiKit.TexDeityGold);
+            bool hasFrameTex = frame != null && frame.texture != null;
+
+            var modalFillGo = new GameObject("ModalBackdropFill", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            modalFillGo.transform.SetParent(go.transform, false);
+            modalFillGo.transform.SetAsFirstSibling();
+            modalFillGo.GetComponent<LayoutElement>().ignoreLayout = true;
+            var fillRt = (RectTransform)modalFillGo.transform;
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            float inset = hasFrameTex ? 5f : 0f;
+            fillRt.offsetMin = new Vector2(inset, inset);
+            fillRt.offsetMax = new Vector2(-inset, -inset);
+            var fillImg = modalFillGo.GetComponent<Image>();
+            fillImg.color = new Color(0.032f, 0.052f, 0.112f, 0.95f);
+            fillImg.raycastTarget = false;
+            if (!hasFrameTex)
+            {
+                var border = modalFillGo.AddComponent<Outline>();
+                border.effectColor = new Color(0.84f, 0.70f, 0.34f, 0.88f);
+                border.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+
             _tooltipGroup = go.GetComponent<CanvasGroup>();
             _tooltipGroup.alpha = 0f;
             _tooltipGroup.interactable = false;

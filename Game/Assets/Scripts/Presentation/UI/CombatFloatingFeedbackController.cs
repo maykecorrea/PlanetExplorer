@@ -89,6 +89,7 @@ namespace PlanetDiscover.Presentation.UI
                     break;
             }
 
+            _feedbackLayer.BringToFront();
             _feedbackLayer.Add(badge);
             _activeItems.Add(new ActiveToast
             {

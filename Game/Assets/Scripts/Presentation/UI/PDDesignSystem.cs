@@ -730,7 +730,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (btn.style.color.keyword == StyleKeyword.Null &&
                     !btn.ClassListContains("pd-btn-gold") &&
-                    !btn.ClassListContains("pd-btn-primary"))
+                    !btn.ClassListContains("pd-btn-primary") &&
+                    !btn.ClassListContains("pd-tw-btn") &&
+                    !btn.ClassListContains("pd-tw-tab"))
                 {
                     btn.style.color = TextPrimary;
                 }

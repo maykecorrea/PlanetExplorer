@@ -21,6 +21,12 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains(".pd-btn-gold", css);
             StringAssert.Contains(".pd-btn-sapphire", css);
             StringAssert.Contains(".pd-btn-neutral", css);
+            StringAssert.Contains(".pd-tw-btn", css);
+            StringAssert.Contains(".pd-tw-btn-gold", css);
+            StringAssert.Contains(".pd-tw-btn-forge", css);
+            StringAssert.Contains(".pd-tw-btn-cyan", css);
+            StringAssert.Contains(".pd-tw-btn-crimson", css);
+            StringAssert.Contains(".pd-tw-tab", css);
             StringAssert.Contains(".pd-tab-pill-active", css);
             StringAssert.Contains(".flex-row", css);
             StringAssert.Contains(".text-gold", css);
@@ -32,14 +38,19 @@ namespace PlanetDiscover.Tests.EditMode
             var root = new VisualElement();
             var rawField = new TextField("Login") { value = "Kael" };
             var rawBtn = new Button { text = "Confirmar" };
+            var twGoldBtn = new Button { text = "Desmontar" };
+            twGoldBtn.AddToClassList("pd-tw-btn");
+            twGoldBtn.AddToClassList("pd-tw-btn-gold");
             var rawLbl = new Label("Texto cru");
             root.Add(rawField);
             root.Add(rawBtn);
+            root.Add(twGoldBtn);
             root.Add(rawLbl);
 
             PDDesignSystem.HarmonizePanelTree(root);
 
             Assert.AreEqual(PDDesignSystem.TextPrimary, rawBtn.style.color.value);
+            Assert.AreEqual(StyleKeyword.Null, twGoldBtn.style.color.keyword, "Botões .pd-tw-btn devem manter controle total de cor via USS (:hover/:active).");
             Assert.AreEqual(PDDesignSystem.TextPrimary, rawLbl.style.color.value);
             Assert.AreEqual(PDDesignSystem.TextMuted, rawField.labelElement.style.color.value);
         }

@@ -136,8 +136,8 @@ namespace PlanetDiscover.Presentation.UI
             float innerW = Mathf.Max(320f, screenWidth - 2f * FullScreenPadding);
             float rightW = innerW * (1f - FullScreenLeftColumnFraction) - 32f;
             float bodyH = Mathf.Max(260f, screenHeight - FullScreenHeaderAndTabsHeight - 2f * FullScreenPadding);
-            // Reserva espaço vertical para nome/nível/vitais no topo e botões de rotação abaixo do pedestal.
-            float availH = bodyH - 170f;
+            // Reserva espaço vertical para barra de grupo, nome/nível/barras HP-MP no topo e botões de rotação abaixo do pedestal.
+            float availH = bodyH - 215f;
             return Mathf.Round(Mathf.Clamp(Mathf.Min(rightW, availH), FullScreenHeroStageMinSize, FullScreenHeroStageMaxSize));
         }
 

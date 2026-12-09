@@ -106,12 +106,12 @@ namespace PlanetDiscover.Presentation.UI
             _autoLevelUpOpenBtn = new Button(() => OpenAutoLevelUpDestinyModal())
             {
                 name = "btn_open_auto_levelup_modal",
-                text = "⚡ AUTO EVOLUÇÃO: MANUAL"
+                text = "AUTO EVOLUÇÃO: MANUAL"
             };
             PDDesignSystem.ApplyButtonStyle(_autoLevelUpOpenBtn, PDButtonStyle.Gold, height: 28f);
             _autoLevelUpOpenBtn.style.fontSize = 10.5f;
-            _autoLevelUpOpenBtn.style.paddingLeft = 12;
-            _autoLevelUpOpenBtn.style.paddingRight = 12;
+            _autoLevelUpOpenBtn.style.paddingLeft = 10;
+            _autoLevelUpOpenBtn.style.paddingRight = 10;
             _autoLevelUpOpenBtn.tooltip = "Configurar evolução automática deste personagem (1º Agressivo, 2º Equilibrado ou 3º Defensivo).";
             rightGroup.Add(_autoLevelUpOpenBtn);
 
@@ -230,7 +230,7 @@ namespace PlanetDiscover.Presentation.UI
                 string prefix = isLeader ? "★ " : (isActive ? "● " : "○ ");
                 string statusTag = isActive ? "" : " [RESERVA]";
                 string pendingBadge = u.UnspentAttributePoints > 0 ? $" (+{u.UnspentAttributePoints})" : "";
-                string autoIcon = u.AutoLevelUpEnabled ? " ⚡" : "";
+                string autoIcon = u.AutoLevelUpEnabled ? " [AUTO]" : "";
 
                 var capturedUnit = u;
                 var chipBtn = new Button(() => SelectRosterUnit(capturedUnit))
@@ -289,7 +289,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (lockedByCooldown)
                     {
                         string cdStr = CombatUnitState.FormatCooldownDuration(remCd);
-                        _partyActiveToggleBtn.text = $"🔒 EM RECARGA ({cdStr})";
+                        _partyActiveToggleBtn.text = $"EM RECARGA ({cdStr})";
                         _partyActiveToggleBtn.tooltip = $"Não é possível retirar do grupo enquanto houver magia em recarga ({cdStr}).";
                     }
                     else
@@ -315,17 +315,17 @@ namespace PlanetDiscover.Presentation.UI
                 if (_unit.AutoLevelUpEnabled)
                 {
                     string modeShort = ExperienceSystem.GetAutoLevelUpDestinyTitle(_unit.AutoLevelUpDestiny, GameLanguage.BR);
-                    _autoLevelUpOpenBtn.text = $"⚡ AUTO: {modeShort}";
+                    _autoLevelUpOpenBtn.text = $"AUTO: {modeShort}";
                     PDDesignSystem.ApplyButtonStyle(_autoLevelUpOpenBtn, PDButtonStyle.Gold, height: 28f);
                 }
                 else
                 {
-                    _autoLevelUpOpenBtn.text = "⚡ AUTO EVOLUÇÃO: MANUAL";
+                    _autoLevelUpOpenBtn.text = "AUTO EVOLUÇÃO: MANUAL";
                     PDDesignSystem.ApplyButtonStyle(_autoLevelUpOpenBtn, PDButtonStyle.Sapphire, height: 28f);
                 }
                 _autoLevelUpOpenBtn.style.fontSize = 10.5f;
-                _autoLevelUpOpenBtn.style.paddingLeft = 12;
-                _autoLevelUpOpenBtn.style.paddingRight = 12;
+                _autoLevelUpOpenBtn.style.paddingLeft = 10;
+                _autoLevelUpOpenBtn.style.paddingRight = 10;
             }
         }
 

@@ -80,7 +80,9 @@ namespace PlanetDiscover.Core.Story
         PadSprint = 119,
         PadSprintPs = 120,
         PadCancel = 121,
-        PadCancelPs = 122
+        PadCancelPs = 122,
+        PadSkill = 123,
+        PadSkillPs = 124
     }
 
     /// <summary>
@@ -207,6 +209,8 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.PadSprintPs: return "R2";
                 case TutorialKeyAction.PadCancel: return "B";
                 case TutorialKeyAction.PadCancelPs: return "○";
+                case TutorialKeyAction.PadSkill: return "Y";
+                case TutorialKeyAction.PadSkillPs: return "△";
                 default: return "";
             }
         }

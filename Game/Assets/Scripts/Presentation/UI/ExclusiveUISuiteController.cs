@@ -191,7 +191,7 @@ namespace PlanetDiscover.Presentation.UI
             // Painéis de Produto Limpo (Apenas telas modernas padronizadas AAA — telas legadas duplicadas movidas p/ DEV!)
             AddDockButton(dock, "FICHA / INV 10x8 / SKILLS", ExclusivePanelId.SplitCharacterModal);
             AddDockButton(dock, "📖 BESTIÁRIO (B)", ExclusivePanelId.BestiaryCodex);
-            AddDockButton(dock, "⚒ ANÃO: LOJA & FERREIRO", ExclusivePanelId.DwarfMerchantAndBlacksmith);
+            AddDockButton(dock, "ANÃO: LOJA & FERREIRO", ExclusivePanelId.DwarfMerchantAndBlacksmith);
             AddDockButton(dock, "MAPA ESTELAR", ExclusivePanelId.StarMapTrade);
             AddDockButton(dock, "HANGAR", ExclusivePanelId.HangarFleet);
             var combatLogicDockBtn = new Button(() =>

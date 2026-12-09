@@ -26,7 +26,8 @@ namespace PlanetDiscover.Core.Story
         OpenInventoryOrCharacter = 6,
         QuickSave = 7,
         NextButton = 8,
-        DismissSummary = 9
+        DismissSummary = 9,
+        PreviousButton = 10
     }
 
     public enum TutorialSummaryGroup
@@ -60,7 +61,9 @@ namespace PlanetDiscover.Core.Story
     public static class GameplayTutorialCopy
     {
         public const string SkipButton = "PULAR TUTORIAL";
+        public const string PreviousButton = "Anterior";
         public const string NextButton = "Próximo";
+        public const string ReplayStepsButton = "Rever passo a passo";
         public const string SkipConfirmTitle = "Pular o tutorial?";
         public const string SkipConfirmBody = "Sem problema! Você pode ver os atalhos depois em Configurações, no botão Rever tutorial / Atalhos.";
         public const string SkipConfirmYes = "Sim, pular";
@@ -98,7 +101,7 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Movement, "Câmera",
                     new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight) },
                     new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight), L(TutorialKeyAction.PadCameraLeftPs), L(TutorialKeyAction.PadCameraRightPs) },
-                    "Zoom: roda ou analógico dir."),
+                    "Arrastar dir. gira · Roda/Stick dá zoom"),
                 Row(TutorialSummaryGroup.Movement, "Correr",
                     new[] { L(TutorialKeyAction.Sprint), L(TutorialKeyAction.SprintDodge) },
                     new[] { L(TutorialKeyAction.PadSprint), L(TutorialKeyAction.PadSprintPs) },
@@ -106,40 +109,40 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Combat, "Atacar",
                     new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
                     new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
-                    "Clique no inimigo"),
+                    "Clique no inimigo ou segure Espaço"),
                 Row(TutorialSummaryGroup.Combat, "Habilidades",
-                    new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), L(TutorialKeyAction.SkillMouse2) },
-                    Array.Empty<string>(),
-                    "Dir. = habilidade 2"),
-                Row(TutorialSummaryGroup.Combat, "Poções / Atalhos",
-                    new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", "H" },
+                    new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), "5–8", L(TutorialKeyAction.SkillMouse2) },
+                    new[] { L(TutorialKeyAction.PadSkill), L(TutorialKeyAction.PadSkillPs) },
+                    "1–8 barra · Dir. = habilidade 2"),
+                Row(TutorialSummaryGroup.Combat, "Poção",
+                    new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V" },
                     new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad), L(TutorialKeyAction.PadPotionPs) },
-                    "Inventário [I] → Botão direito na poção → Uso Rápido"),
+                    "4 slots rápidos · [I] dir. → Uso Rápido"),
                 Row(TutorialSummaryGroup.Combat, "Interagir",
                     new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
                     new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) },
-                    "Baús e objetos"),
+                    "Baús, NPCs, portais e checkpoints"),
                 Row(TutorialSummaryGroup.Interface, "Ficha e itens",
                     new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet), L(TutorialKeyAction.SkillTree),
                             L(TutorialKeyAction.Attributes), L(TutorialKeyAction.Equipment), L(TutorialKeyAction.Consumables) },
                     new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) },
-                    "Inventário, ficha, skills, atributos, equipamentos e itens"),
+                    "Inventário, ficha, skills, atributos, equip. e itens"),
                 Row(TutorialSummaryGroup.Interface, "Diário e mapa",
                     new[] { L(TutorialKeyAction.Bestiary), L(TutorialKeyAction.Journal), L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap) },
-                    new string[0],
+                    Array.Empty<string>(),
                     "Bestiário, missões, mapa e minimapa"),
                 Row(TutorialSummaryGroup.Interface, "Salvar",
                     new[] { L(TutorialKeyAction.QuickSave) },
                     new[] { L(TutorialKeyAction.PadSave), L(TutorialKeyAction.PadSavePs) },
-                    ""),
+                    "4 slots manuais + checkpoints"),
                 Row(TutorialSummaryGroup.Interface, "Configurações",
                     new[] { L(TutorialKeyAction.Cancel) },
                     new[] { L(TutorialKeyAction.PadCancel), L(TutorialKeyAction.PadCancelPs) },
-                    ""),
-                Row(TutorialSummaryGroup.Interface, "IA do grupo",
-                    new[] { L(TutorialKeyAction.PartyAI) },
-                    new string[0],
-                    "Com um parceiro no grupo")
+                    "Menu / Fechar painel"),
+                Row(TutorialSummaryGroup.Interface, "Grupo e IA",
+                    new[] { L(TutorialKeyAction.PartyAI), L(TutorialKeyAction.CycleUnit) },
+                    Array.Empty<string>(),
+                    "IA dos parceiros (Y) · Trocar herói (Tab)")
             };
         }
 
@@ -190,11 +193,12 @@ namespace PlanetDiscover.Core.Story
                         MoveBody,
                         new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight) },
                         new[] { L(TutorialKeyAction.PadMove) },
+                        footer: $"Segure {L(TutorialKeyAction.Sprint)} para correr mais rápido e aperte {L(TutorialKeyAction.SprintDodge)} para esquivar (controle: {L(TutorialKeyAction.PadSprint)} / {L(TutorialKeyAction.PadSprintPs)}).",
                         caption: MoveClickCaption);
                 case GameplayTutorialStep.Camera:
                     return new GameplayTutorialStepCopy(
                         step, "Câmera",
-                        $"Aperte {L(TutorialKeyAction.CameraLeft)} ou {L(TutorialKeyAction.CameraRight)} para girar a visão. A roda do mouse aproxima ou afasta.",
+                        $"Aperte {L(TutorialKeyAction.CameraLeft)} ou {L(TutorialKeyAction.CameraRight)} (ou segure o botão direito e arraste) para girar a visão. A roda do mouse aproxima ou afasta.",
                         new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight) },
                         new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight) },
                         $"No PlayStation: {L(TutorialKeyAction.PadCameraLeftPs)} e {L(TutorialKeyAction.PadCameraRightPs)}. O analógico direito também gira e dá zoom.");
@@ -203,38 +207,43 @@ namespace PlanetDiscover.Core.Story
                         step, "Atacar",
                         $"Clique em um inimigo ou aperte {L(TutorialKeyAction.Attack)} para atacar.",
                         new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
-                        new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) });
+                        new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
+                        $"Dica: segure {L(TutorialKeyAction.Attack)} (ou {L(TutorialKeyAction.PadAttack)} / Quadrado no controle) para atacar continuamente e focar o próximo inimigo próximo.");
                 case GameplayTutorialStep.Skills:
                     return new GameplayTutorialStepCopy(
                         step, "Habilidades",
-                        $"Use as teclas {L(TutorialKeyAction.Skill1)} a {L(TutorialKeyAction.Skill4)} para soltar habilidades. O {L(TutorialKeyAction.SkillMouse2).ToLowerInvariant()} do mouse também usa a habilidade {L(TutorialKeyAction.Skill2)}.",
-                        new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), L(TutorialKeyAction.SkillMouse2) },
-                        Array.Empty<string>());
+                        $"Use as teclas {L(TutorialKeyAction.Skill1)} a {L(TutorialKeyAction.Skill8)} para soltar habilidades da barra. Um clique direito curto no mundo também usa a habilidade {L(TutorialKeyAction.Skill2)}.",
+                        new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), "5–8", L(TutorialKeyAction.SkillMouse2) },
+                        new[] { L(TutorialKeyAction.PadSkill), L(TutorialKeyAction.PadSkillPs) },
+                        "Clique com o botão direito em qualquer slot da barra inferior para trocar a habilidade daquele atalho.");
                 case GameplayTutorialStep.Potion:
                     return new GameplayTutorialStepCopy(
                         step, "Poções nos Atalhos",
-                        $"Você escolhe qual poção vai em cada tecla! Abra o Inventário ({L(TutorialKeyAction.Inventory)}), clique com o botão direito (ou 2×) em uma poção e selecione \"2. Uso Rápido\" para colocá-la em {L(TutorialKeyAction.Potion)}, {L(TutorialKeyAction.ManaPotion)}, G, V ou H.",
-                        new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", "H" },
-                        new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad) },
-                        $"Você também pode clicar direto nos slots da barra lateral de itens para trocar a poção de cada atalho.");
+                        $"Aperte {L(TutorialKeyAction.Potion)}, {L(TutorialKeyAction.ManaPotion)}, G ou V para usar os 4 slots rápidos da barra lateral. Para definir qual poção vai em cada tecla, abra o Inventário ({L(TutorialKeyAction.Inventory)}) ou Itens ({L(TutorialKeyAction.Consumables)}), clique com o botão direito na poção e escolha \"Uso Rápido\".",
+                        new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", L(TutorialKeyAction.Inventory), L(TutorialKeyAction.Consumables) },
+                        new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad), L(TutorialKeyAction.PadPotionPs) },
+                        $"Clicar em um slot da barra lateral direita usa o item na hora. A tecla {L(TutorialKeyAction.Consumables)} abre a aba de Itens e Poções.");
                 case GameplayTutorialStep.Interact:
                     return new GameplayTutorialStepCopy(
-                        step, "Abrir o baú",
-                        $"Chegue perto de um baú e aperte {L(TutorialKeyAction.Interact)} ou {L(TutorialKeyAction.Confirm)} para abrir.",
+                        step, "Interagir",
+                        $"Chegue perto de um baú, NPC, checkpoint, pilar ou portal e aperte {L(TutorialKeyAction.Interact)} ou {L(TutorialKeyAction.Confirm)} para interagir.",
                         new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
-                        new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) });
+                        new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) },
+                        $"Sempre que algo interativo estiver ao alcance, o aviso [{L(TutorialKeyAction.Interact)}] aparece na tela.");
                 case GameplayTutorialStep.Inventory:
                     return new GameplayTutorialStepCopy(
                         step, "Inventário e ficha",
-                        $"Aperte {L(TutorialKeyAction.Inventory)} para abrir o inventário, ou {L(TutorialKeyAction.CharacterSheet)} para ver a ficha do herói.",
-                        new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet) },
-                        new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) });
+                        $"Aperte {L(TutorialKeyAction.Inventory)} para abrir o inventário (bolsa 10×8), {L(TutorialKeyAction.CharacterSheet)} para a ficha do herói, {L(TutorialKeyAction.Equipment)} para equipamentos ou {L(TutorialKeyAction.SkillTree)} para habilidades.",
+                        new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet), L(TutorialKeyAction.Equipment), L(TutorialKeyAction.SkillTree) },
+                        new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) },
+                        $"Dentro da ficha, use {L(TutorialKeyAction.CameraLeft)}/{L(TutorialKeyAction.CameraRight)} (ou LB/RB) para trocar de aba e clique direito nos itens para usar, equipar ou mandar ao Uso Rápido.");
                 case GameplayTutorialStep.Save:
                     return new GameplayTutorialStepCopy(
                         step, "Salvar o jogo",
-                        $"Aperte {L(TutorialKeyAction.QuickSave)} para abrir os 4 slots de save.",
+                        $"Aperte {L(TutorialKeyAction.QuickSave)} a qualquer momento para abrir os 4 slots de save manual.",
                         new[] { L(TutorialKeyAction.QuickSave) },
-                        new[] { L(TutorialKeyAction.PadSave), L(TutorialKeyAction.PadSavePs) });
+                        new[] { L(TutorialKeyAction.PadSave), L(TutorialKeyAction.PadSavePs) },
+                        "Ativar os Monólitos de Checkpoint nos mapas também salva automaticamente seu ponto de retorno.");
                 default:
                     return new GameplayTutorialStepCopy(
                         GameplayTutorialStep.Summary, SummaryTitle, SummaryLead,
@@ -274,6 +283,7 @@ namespace PlanetDiscover.Core.Story
     public sealed class GameplayTutorialFlow
     {
         public const int StepCount = 9;
+        public const int InteractiveStepCount = 8;
 
         public bool IsActive { get; private set; }
         public bool IsSummaryOnly { get; private set; }
@@ -285,6 +295,7 @@ namespace PlanetDiscover.Core.Story
         public GameplayTutorialStepCopy CurrentCopy => GameplayTutorialCopy.Get(CurrentStep);
         public bool IsSummary => CurrentStep == GameplayTutorialStep.Summary;
         public bool IsVisible => IsActive && !IsFinished;
+        public bool CanGoBack => IsActive && !IsFinished && !IsSummaryOnly && !IsAwaitingSkipConfirm && (int)CurrentStep > 0 && !IsSummary;
 
         /// <summary>
         /// Oferece o tutorial só na primeira entrada de jogabilidade (cratera / mapa 1),
@@ -328,6 +339,13 @@ namespace PlanetDiscover.Core.Story
         {
             if (!IsActive || IsFinished) return false;
             if (IsAwaitingSkipConfirm) return false;
+
+            if (action == GameplayTutorialAction.PreviousButton)
+            {
+                if (!CanGoBack) return false;
+                CurrentStep = (GameplayTutorialStep)((int)CurrentStep - 1);
+                return true;
+            }
 
             if (IsSummaryOnly || CurrentStep == GameplayTutorialStep.Summary)
             {

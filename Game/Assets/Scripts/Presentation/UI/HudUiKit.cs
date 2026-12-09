@@ -172,9 +172,11 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (parent == null) return null;
             var tex = LoadTexture(resourcePath);
-            var go = new GameObject("FrameArt", typeof(RectTransform), typeof(RawImage));
+            var go = new GameObject("FrameArt", typeof(RectTransform), typeof(RawImage), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
             go.transform.SetAsFirstSibling();
+            var le = go.GetComponent<LayoutElement>();
+            le.ignoreLayout = true;
             var rt = (RectTransform)go.transform;
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;

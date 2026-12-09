@@ -18,10 +18,9 @@ namespace PlanetDiscover.Presentation
         public float YawDegrees = 45f;
         public float SmoothSpeed = 10f;
 
-        // Direção de Arte Estilo Champions of Norrath (F13):
-        // Altura/Pitch travados em faixa cinematográfica segura nos mapas de monstros/superfície
-        // mantendo rotação livre 360° (Yaw) sem nunca expor o vazio fora do cenário!
-        public bool IsMonsterMapHeightLocked = true;
+        // Órbita livre global com botão direito do mouse (yaw 360° + pitch livre em qualquer direção).
+        // Quando explicitamente travado via SetMonsterMapCameraLock(true, ...), preserva a trava de altura/pitch.
+        public bool IsMonsterMapHeightLocked = false;
         public float LockedPitchDegrees = 48f;
         public float LockedMinDistance = 3.2f;
         public float LockedMaxDistance = 23.0f;
@@ -33,6 +32,8 @@ namespace PlanetDiscover.Presentation
         private float _targetYaw = 45f;
         private float _targetDistance = 19.5f;
         private float _targetStarMapDistance = StarMapRenderer.Phase1CameraDistance;
+        private float _targetStarMapPitch = 42f;
+        private bool _starMapPitchUserEdited;
         private float _targetPitch = 48f;
 
         // Game Feel AAA: Micro Camera Shake (trauma decay) & Hit-Stop seguro em unscaledDeltaTime!
@@ -84,6 +85,11 @@ namespace PlanetDiscover.Presentation
                 _targetDistance = Mathf.Clamp(defaultDist, LockedMinDistance, LockedMaxDistance);
                 Distance = _targetDistance;
             }
+            else
+            {
+                _targetPitch = Mathf.Clamp(pitchDeg, 10f, 78f);
+                _targetDistance = Mathf.Clamp(defaultDist, MinDistance, MaxDistance);
+            }
         }
 
         public void SetScenarioFocusBounds(Vector2 minXZ, Vector2 maxXZ, bool enabled = true)
@@ -98,6 +104,15 @@ namespace PlanetDiscover.Presentation
             _targetYaw = Mathf.Repeat(_targetYaw + deltaYawDegrees, 360f);
             if (IsStarMapView)
             {
+                if (Mathf.Abs(deltaPitchDegrees) > 0.0001f)
+                {
+                    if (!_starMapPitchUserEdited)
+                    {
+                        _targetStarMapPitch = Mathf.Lerp(32f, 52f, Mathf.InverseLerp(38f, 420f, _targetStarMapDistance));
+                        _starMapPitchUserEdited = true;
+                    }
+                    _targetStarMapPitch = Mathf.Clamp(_targetStarMapPitch + deltaPitchDegrees, 8f, 80f);
+                }
                 if (Mathf.Abs(deltaZoom) > 0.001f)
                     _targetStarMapDistance = Mathf.Clamp(_targetStarMapDistance + deltaZoom, 20f, 450f);
                 return;
@@ -105,14 +120,14 @@ namespace PlanetDiscover.Presentation
 
             if (IsMonsterMapHeightLocked)
             {
-                // Altura/Pitch travada: apenas rotação 360° livre e micro-zoom dentro da faixa anti-clipping
+                // Altura/Pitch travada explicitamente: apenas rotação 360° livre e micro-zoom dentro da faixa anti-clipping
                 _targetPitch = LockedPitchDegrees;
                 if (Mathf.Abs(deltaZoom) > 0.001f)
                     _targetDistance = Mathf.Clamp(_targetDistance + deltaZoom, LockedMinDistance, LockedMaxDistance);
             }
             else
             {
-                _targetPitch = Mathf.Clamp(_targetPitch + deltaPitchDegrees, 22f, 68f);
+                _targetPitch = Mathf.Clamp(_targetPitch + deltaPitchDegrees, 10f, 78f);
                 if (Mathf.Abs(deltaZoom) > 0.001f)
                     _targetDistance = Mathf.Clamp(_targetDistance + deltaZoom, MinDistance, MaxDistance);
             }
@@ -201,7 +216,7 @@ namespace PlanetDiscover.Presentation
             if (DesktopInputRouter.WasCameraRotateLeftPressed()) _targetYaw = Mathf.Repeat(_targetYaw - 45f, 360f);
             if (DesktopInputRouter.WasCameraRotateRightPressed()) _targetYaw = Mathf.Repeat(_targetYaw + 45f, 360f);
 
-            if (mouse != null)
+            if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked && !UIInputBlocker.IsModalOpen)
             {
                 float scroll = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(scroll) > 0.01f)
@@ -217,12 +232,16 @@ namespace PlanetDiscover.Presentation
                         ApplyFree360OrbitInput(0f, 0f, step);
                     }
                 }
+            }
 
-                if (mouse.rightButton.isPressed)
-                {
-                    Vector2 delta = mouse.delta.ReadValue();
-                    ApplyFree360OrbitInput(delta.x * 0.25f, -delta.y * 0.20f, 0f);
-                }
+            // Órbita global padrão com botão direito (ou Ctrl + mouse), respeitando UI/modais
+            Vector2 orbitDelta = CameraOrbitInput.Poll().OrbitDelta;
+            if (orbitDelta.sqrMagnitude > 0f)
+            {
+                ApplyFree360OrbitInput(
+                    orbitDelta.x * CameraOrbitRules.YawDegreesPerPixel,
+                    -orbitDelta.y * CameraOrbitRules.PitchDegreesPerPixel,
+                    0f);
             }
 
             if (_hitStopRemaining > 0f)
@@ -247,7 +266,9 @@ namespace PlanetDiscover.Presentation
                     ? Mathf.Clamp(_targetDistance, LockedMinDistance, LockedMaxDistance)
                     : Mathf.Clamp(_targetDistance, MinDistance, MaxDistance));
             float desiredPitch = IsStarMapView
-                ? Mathf.Lerp(32f, 52f, Mathf.InverseLerp(38f, 420f, _targetStarMapDistance))
+                ? (_starMapPitchUserEdited
+                    ? _targetStarMapPitch
+                    : Mathf.Lerp(32f, 52f, Mathf.InverseLerp(38f, 420f, _targetStarMapDistance)))
                 : (IsMonsterMapHeightLocked ? LockedPitchDegrees : _targetPitch);
             Vector3 desiredFocus = IsStarMapView ? Vector3.zero : _focusPoint;
 

@@ -32,48 +32,267 @@
     color: #ECF3FC;
     font-size: 14px;
     border-width: 1px;
-    border-color: rgba(112, 146, 192, 0.45);
-    border-radius: 6px;
+    border-color: rgba(112, 146, 192, 0.42);
+    border-radius: 8px;
     padding: 8px 14px;
     -unity-font-style: bold;
-    transition-property: background-color, border-color, color, scale, text-shadow;
-    transition-duration: 0.14s, 0.14s, 0.12s, 0.16s, 0.18s;
-    transition-timing-function: ease-out, ease-out, ease-out, ease-out-back, ease-out;
+    transition-property: background-color, border-color, color, translate, scale, opacity, text-shadow;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.16s, 0.14s, 0.16s, 0.18s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
 }
 
-/* Hover: cresce 3,5% com leve "overshoot" e o rótulo ganha brilho ciano (glow) */
+/* Hover Tailwind sutil: elevação suave (-1px), micro-escala discreta (1,2%) e borda luminosa sem exagero */
 .pd-root Button:hover {
-    background-color: #1B2B4B;
-    border-color: rgba(90, 216, 245, 0.80);
+    background-color: #1A2A48;
+    border-color: rgba(110, 212, 245, 0.72);
     color: #FFFFFF;
-    scale: 1.035 1.035;
-    text-shadow: 0 0 6px rgba(140, 232, 255, 0.75);
+    translate: 0 -1px;
+    scale: 1.012 1.012;
+    text-shadow: 0 0 4px rgba(140, 224, 255, 0.35);
 }
 
-/* Press: afunda (0,965) e o brilho fica dourado e mais forte */
+/* Press tátil suave */
 .pd-root Button:active {
-    scale: 0.965 0.965;
-    text-shadow: 0 0 9px rgba(255, 228, 150, 0.95);
+    translate: 0 1px;
+    scale: 0.985 0.985;
+    text-shadow: 0 0 4px rgba(246, 226, 160, 0.45);
 }
 
-/* Botão dourado tem texto escuro: brilho claro e suave em vez de ciano */
+.pd-root Button:disabled {
+    opacity: 0.52;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/* Botão dourado tem texto escuro: brilho suave e limpo */
 .pd-root .pd-btn-gold:hover {
-    text-shadow: 0 0 5px rgba(255, 250, 225, 0.70);
+    text-shadow: 0 0 3px rgba(255, 250, 225, 0.45);
 }
 
 .pd-root .pd-btn-gold:active {
-    text-shadow: 0 0 8px rgba(255, 255, 255, 0.90);
+    text-shadow: 0 0 4px rgba(255, 255, 255, 0.55);
+}
+
+/* === BOTÕES TAILWIND SUAVES E SUTIS (Oficina, Ações Primárias/Secundárias) === */
+.pd-root .pd-tw-btn {
+    border-radius: 10px;
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2.5px;
+    padding: 0 18px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    letter-spacing: 0.5px;
+    background-image: none;
+    transition-property: background-color, border-color, color, translate, scale, opacity, text-shadow;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.16s, 0.14s, 0.16s, 0.18s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-tw-btn:hover {
+    translate: 0 -1px;
+    scale: 1.008 1.008;
+}
+
+.pd-root .pd-tw-btn:active {
+    translate: 0 1px;
+    scale: 0.988 0.988;
+}
+
+.pd-root .pd-tw-btn:disabled,
+.pd-root .pd-tw-btn:disabled:hover,
+.pd-root .pd-tw-btn:disabled:active {
+    opacity: 0.48;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/* Variante Dourada Acetinada (CTA principal: Desmontar 1 Unidade, Continuar, Confirmar) */
+.pd-root .pd-tw-btn-gold {
+    background-color: #D8A93E;
+    color: #0B0F1A;
+    border-color: rgba(244, 214, 128, 0.80);
+    border-top-color: rgba(255, 244, 198, 0.95);
+    border-bottom-color: rgba(132, 94, 20, 0.95);
+    text-shadow: 0 1px 0 rgba(255, 248, 218, 0.30);
+}
+
+.pd-root .pd-tw-btn-gold:hover {
+    background-color: #E7BC54;
+    color: #070A12;
+    border-color: rgba(255, 236, 168, 0.95);
+    border-top-color: #FFF9DF;
+    border-bottom-color: rgba(154, 112, 26, 0.98);
+    text-shadow: 0 1px 0 rgba(255, 252, 234, 0.42);
+}
+
+.pd-root .pd-tw-btn-gold:active {
+    background-color: #C4962E;
+    color: #070A12;
+    border-top-color: rgba(236, 202, 112, 0.85);
+}
+
+.pd-root .pd-tw-btn-gold .unity-text-element {
+    color: #0B0F1A;
+}
+
+/* Variante Forja Ouro Profundo (CTA com título + subtítulo de custo: FORJAR UPGRADE) */
+.pd-root .pd-tw-btn-forge {
+    background-color: rgba(132, 98, 28, 0.95);
+    color: #FFF7DF;
+    border-color: rgba(232, 192, 86, 0.78);
+    border-top-color: rgba(255, 236, 162, 0.92);
+    border-bottom-color: rgba(78, 54, 12, 0.98);
+}
+
+.pd-root .pd-tw-btn-forge:hover {
+    background-color: rgba(164, 122, 38, 0.98);
+    border-color: rgba(252, 222, 124, 0.96);
+    border-top-color: #FFF7D6;
+    border-bottom-color: rgba(102, 72, 18, 0.98);
+    text-shadow: 0 0 6px rgba(255, 234, 160, 0.35);
+}
+
+.pd-root .pd-tw-btn-forge:active {
+    background-color: rgba(108, 78, 22, 0.98);
+    border-color: rgba(214, 174, 72, 0.85);
+}
+
+/* Variante Forja Aguardando Requisito (clicável para mostrar o que falta, visual discreto) */
+.pd-root .pd-tw-btn-forge-locked {
+    background-color: rgba(34, 32, 34, 0.94);
+    color: #D8CEB6;
+    border-color: rgba(164, 134, 76, 0.45);
+    border-top-color: rgba(206, 174, 108, 0.52);
+    border-bottom-color: rgba(22, 20, 24, 0.96);
+}
+
+.pd-root .pd-tw-btn-forge-locked:hover {
+    background-color: rgba(48, 42, 38, 0.96);
+    border-color: rgba(214, 176, 96, 0.72);
+    border-top-color: rgba(242, 210, 134, 0.78);
+    color: #FFF3D4;
+    text-shadow: 0 0 4px rgba(242, 206, 118, 0.22);
+}
+
+.pd-root .pd-tw-btn-forge-locked:active {
+    background-color: rgba(28, 26, 28, 0.98);
+}
+
+/* Variante Safira / Ciano Suave (Ações secundárias: Desmontar Todas, Guia) */
+.pd-root .pd-tw-btn-cyan {
+    background-color: rgba(20, 48, 76, 0.92);
+    color: #DCF4FF;
+    border-color: rgba(84, 186, 228, 0.52);
+    border-top-color: rgba(146, 224, 255, 0.72);
+    border-bottom-color: rgba(12, 28, 48, 0.96);
+}
+
+.pd-root .pd-tw-btn-cyan:hover {
+    background-color: rgba(28, 66, 104, 0.96);
+    color: #FFFFFF;
+    border-color: rgba(124, 218, 255, 0.85);
+    border-top-color: rgba(190, 242, 255, 0.92);
+    text-shadow: 0 0 5px rgba(110, 216, 255, 0.30);
+}
+
+.pd-root .pd-tw-btn-cyan:active {
+    background-color: rgba(16, 38, 62, 0.98);
+    border-color: rgba(96, 198, 240, 0.75);
+}
+
+/* Variante Rubi Suave (Sacrificar +XP) */
+.pd-root .pd-tw-btn-crimson {
+    background-color: rgba(134, 28, 44, 0.94);
+    color: #FFF1F2;
+    border-color: rgba(226, 108, 118, 0.65);
+    border-top-color: rgba(252, 168, 174, 0.78);
+    border-bottom-color: rgba(74, 14, 24, 0.98);
+}
+
+.pd-root .pd-tw-btn-crimson:hover {
+    background-color: rgba(164, 36, 56, 0.98);
+    color: #FFFFFF;
+    border-color: rgba(248, 148, 156, 0.90);
+    border-top-color: rgba(255, 204, 208, 0.94);
+    text-shadow: 0 0 5px rgba(255, 164, 174, 0.30);
+}
+
+.pd-root .pd-tw-btn-crimson:active {
+    background-color: rgba(110, 22, 36, 0.98);
+}
+
+/* Variante Slate Glass (Voltar, Fechar, Utilitários) */
+.pd-root .pd-tw-btn-slate {
+    background-color: rgba(22, 32, 52, 0.92);
+    color: #E2ECF9;
+    border-color: rgba(114, 142, 184, 0.45);
+    border-top-color: rgba(164, 192, 232, 0.56);
+    border-bottom-color: rgba(10, 16, 28, 0.96);
+}
+
+.pd-root .pd-tw-btn-slate:hover {
+    background-color: rgba(32, 46, 74, 0.96);
+    color: #FFFFFF;
+    border-color: rgba(156, 194, 236, 0.78);
+    border-top-color: rgba(204, 228, 255, 0.85);
+    text-shadow: 0 0 4px rgba(172, 212, 255, 0.22);
+}
+
+.pd-root .pd-tw-btn-slate:active {
+    background-color: rgba(16, 24, 40, 0.98);
+}
+
+/* Abas Pill Tailwind da Oficina */
+.pd-root .pd-tw-tab {
+    background-color: rgba(18, 28, 48, 0.90);
+    color: #CBD9EE;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(96, 134, 184, 0.42);
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(10, 16, 30, 0.90);
+    padding: 0 13px;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.15s, 0.15s, 0.14s, 0.15s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-tw-tab:hover {
+    background-color: rgba(28, 44, 74, 0.96);
+    color: #FFFFFF;
+    border-color: rgba(132, 208, 242, 0.72);
+    translate: 0 -1px;
+    scale: 1.008 1.008;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-root .pd-tw-tab--active,
+.pd-root .pd-tw-tab--active:hover {
+    background-color: #D4A63B;
+    color: #090D18;
+    border-color: rgba(255, 234, 162, 0.92);
+    border-bottom-color: rgba(134, 96, 22, 0.96);
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
 }
 
 /* MODO LEVE (PD_LOWSPEC / -pd-lowspec): sem transições nem brilho; o feedback de escala continua, instantâneo */
-.pd-root.pd-lowspec Button {
-    transition-duration: 0s, 0s, 0s, 0s, 0s;
+.pd-root.pd-lowspec Button,
+.pd-root.pd-lowspec .pd-tw-btn,
+.pd-root.pd-lowspec .pd-tw-tab {
+    transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0s;
 }
 
 .pd-root.pd-lowspec Button:hover,
 .pd-root.pd-lowspec Button:active,
 .pd-root.pd-lowspec .pd-btn-gold:hover,
-.pd-root.pd-lowspec .pd-btn-gold:active {
+.pd-root.pd-lowspec .pd-btn-gold:active,
+.pd-root.pd-lowspec .pd-tw-btn:hover,
+.pd-root.pd-lowspec .pd-tw-btn:active {
     text-shadow: 0 0 0 rgba(0, 0, 0, 0);
 }
 
@@ -650,80 +869,212 @@
 }
 
 
-/* ===== Tutorial introdutório de jogabilidade ===== */
+/* ===== Tutorial introdutório de jogabilidade (Tailwind Glassmorphism AAA) ===== */
 .pd-tut-layer {
     position: absolute;
 }
 
 .pd-tut-card,
 .pd-tut-confirm {
-    background-color: rgba(9, 14, 28, 0.94);
+    background-color: rgba(8, 13, 26, 0.96);
     border-width: 1.5px;
-    border-color: rgba(214, 178, 84, 0.78);
-    border-top-width: 2px;
+    border-color: rgba(214, 178, 84, 0.56);
+    border-top-width: 2.5px;
     border-top-color: #5AD8F5;
-    border-radius: 12px;
-    padding: 16px 18px 14px 18px;
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(164, 132, 54, 0.65);
+    border-radius: 14px;
+    padding: 20px 24px 18px 24px;
     flex-direction: column;
+    overflow: hidden;
+}
+
+.pd-tut-header-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    flex-shrink: 0;
 }
 
 .pd-tut-kicker {
-    color: #5AD8F5;
-    font-size: 14px;
+    color: #7EE6FF;
+    background-color: rgba(16, 40, 68, 0.85);
+    border-width: 1px;
+    border-color: rgba(90, 216, 245, 0.42);
+    border-radius: 999px;
+    padding: 3px 12px;
+    font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 1.8px;
-    margin-bottom: 6px;
-    margin-top: 0;
+    letter-spacing: 1.4px;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+.pd-tut-progress {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pd-tut-progress-seg {
+    width: 20px;
+    height: 5px;
+    border-radius: 999px;
+    background-color: rgba(74, 98, 138, 0.45);
+    margin-left: 4px;
+}
+
+.pd-tut-progress-seg--done {
+    background-color: #E4BC52;
+}
+
+.pd-tut-progress-seg--active {
+    width: 28px;
+    background-color: #5AD8F5;
 }
 
 .pd-tut-title {
     color: #F6E2A0;
-    font-size: 28px;
+    font-size: 24px;
     -unity-font-style: bold;
-    margin-bottom: 8px;
+    margin-top: 0;
+    margin-bottom: 6px;
     white-space: normal;
+}
+
+.pd-tut-divider {
+    height: 1px;
+    width: 100%;
+    background-color: rgba(214, 178, 84, 0.26);
+    margin-bottom: 10px;
+    flex-shrink: 0;
 }
 
 .pd-tut-body {
-    color: #F2F6FC;
-    font-size: 17px;
+    color: #EBF3FC;
+    font-size: 15px;
     white-space: normal;
     margin-bottom: 12px;
+    flex-shrink: 0;
+}
+
+.pd-tut-keys {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: flex-start;
+    background-color: rgba(13, 21, 40, 0.88);
+    border-width: 1px;
+    border-color: rgba(96, 136, 188, 0.30);
+    border-radius: 10px;
+    padding: 12px 14px 10px 14px;
+    margin-top: 0;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+    flex-grow: 0;
+    overflow: visible;
+}
+
+.pd-tut-keycap-modern {
+    min-width: 44px;
+    height: 40px;
+    padding: 0 13px;
+    margin-right: 8px;
+    margin-bottom: 4px;
+    background-color: rgba(10, 18, 34, 0.96);
+    border-width: 1px;
+    border-color: rgba(218, 182, 88, 0.62);
+    border-top-color: rgba(255, 240, 188, 0.72);
+    border-bottom-width: 3px;
+    border-bottom-color: rgba(132, 98, 28, 0.90);
+    border-radius: 8px;
+    color: #F6E2A0;
+    font-size: 14px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.pd-tut-keycap-modern.pd-keycap-pad {
+    background-color: rgba(10, 24, 44, 0.96);
+    border-color: rgba(90, 216, 245, 0.62);
+    border-top-color: rgba(172, 240, 255, 0.76);
+    border-bottom-color: rgba(28, 108, 146, 0.92);
+    color: #C6F3FF;
+}
+
+.pd-tut-keycap-modern.pd-tut-keycap-sm {
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px;
+    margin-right: 4px;
+    margin-bottom: 3px;
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    font-size: 11px;
+}
+
+.pd-tut-pad-row {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: rgba(96, 136, 188, 0.22);
+}
+
+.pd-tut-pad-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #82DBFA;
+    background-color: rgba(16, 40, 68, 0.85);
+    border-width: 1px;
+    border-color: rgba(90, 216, 245, 0.34);
+    border-radius: 6px;
+    padding: 3px 8px;
+    margin-right: 10px;
+    flex-shrink: 0;
 }
 
 .pd-tut-footer {
-    color: #B4C6DE;
-    font-size: 16px;
+    color: #CFE6FA;
+    background-color: rgba(15, 30, 54, 0.86);
+    border-left-width: 3px;
+    border-left-color: #5AD8F5;
+    border-top-right-radius: 8px;
+    border-bottom-right-radius: 8px;
+    padding: 9px 12px;
+    font-size: 13px;
     white-space: normal;
-    margin-top: 10px;
-    margin-bottom: 10px;
+    margin-top: 0;
+    margin-bottom: 12px;
+    flex-shrink: 0;
 }
 
 .pd-tut-summary {
     color: #E8F0FA;
-    font-size: 14px;
+    font-size: 13px;
     white-space: normal;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     flex-grow: 1;
     flex-shrink: 1;
 }
 
 .pd-tut-section {
     color: #F6E2A0;
-    font-size: 13px;
+    font-size: 12px;
     -unity-font-style: bold;
-    letter-spacing: 1.8px;
-    margin-top: 8px;
-    margin-bottom: 0;
-}
-
-.pd-tut-section:first-child {
+    letter-spacing: 1.6px;
     margin-top: 0;
+    margin-bottom: 8px;
+    padding-bottom: 5px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(214, 178, 84, 0.26);
 }
 
 .pd-tut-summary-pair {
     flex-direction: row;
-    align-items: flex-start;
+    align-items: stretch;
     width: 100%;
     margin-bottom: 0;
 }
@@ -738,19 +1089,22 @@
     max-width: 50%;
     margin-bottom: 0;
     margin-right: 0;
-    padding-right: 24px;
+    padding-right: 16px;
 }
 
 .pd-tut-summary-stack {
     flex-direction: column;
     justify-content: flex-start;
     flex-grow: 1;
-    flex-basis: 50%;
-    width: 50%;
+    flex-basis: 33.333%;
+    width: 33.333%;
     min-width: 0;
-    max-width: 50%;
-    margin-bottom: 0;
-    padding-right: 16px;
+    background-color: rgba(13, 21, 40, 0.80);
+    border-width: 1px;
+    border-color: rgba(96, 134, 184, 0.28);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-right: 10px;
 }
 
 .pd-tut-summary-stack > .pd-tut-summary-line {
@@ -759,21 +1113,21 @@
     flex-basis: 100%;
     flex-grow: 0;
     padding-right: 0;
-    margin-bottom: 1px;
+    margin-bottom: 6px;
 }
 
 .pd-tut-summary-left {
     flex-direction: column;
     justify-content: center;
-    width: 150px;
-    min-width: 140px;
+    width: 146px;
+    min-width: 136px;
     flex-shrink: 0;
-    margin-right: 6px;
+    margin-right: 8px;
 }
 
 .pd-tut-summary-action {
     color: #F2F6FC;
-    font-size: 17px;
+    font-size: 13.5px;
     -unity-font-style: bold;
     min-width: 0;
     width: auto;
@@ -789,13 +1143,13 @@
     justify-content: flex-start;
     flex-grow: 1;
     min-width: 0;
-    padding-right: 8px;
+    padding-right: 2px;
     margin-right: 0;
 }
 
 .pd-tut-summary-note {
-    color: #8AA0B8;
-    font-size: 14px;
+    color: #92A9C4;
+    font-size: 11px;
     white-space: normal;
     margin-top: 1px;
     margin-bottom: 0;
@@ -806,22 +1160,10 @@
     margin-left: 2px;
 }
 
-.pd-tut-keys {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    justify-content: flex-start;
-    margin-top: 4px;
-    margin-bottom: 14px;
-    flex-shrink: 0;
-    flex-grow: 0;
-    overflow: visible;
-}
-
 .pd-tut-key-caption {
-    color: #8AA0B8;
-    font-size: 15px;
-    margin-top: 8px;
+    color: #9AB2CC;
+    font-size: 12.5px;
+    margin-top: 6px;
     margin-bottom: 0;
     white-space: normal;
     flex-shrink: 0;
@@ -843,15 +1185,18 @@
 .pd-tut-actions {
     flex-direction: row;
     justify-content: space-between;
-    align-items: stretch;
-    margin-top: 6px;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 6px;
     width: 100%;
     flex-shrink: 0;
     flex-grow: 0;
 }
 
 .pd-tut-confirm {
-    background-color: rgba(12, 16, 32, 0.98);
+    background-color: rgba(10, 16, 32, 0.98);
+    border-color: rgba(248, 113, 113, 0.58);
+    border-top-color: #F87171;
 }
 
 

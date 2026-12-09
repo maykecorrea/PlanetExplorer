@@ -951,16 +951,20 @@ namespace PlanetDiscover.Presentation.Dream
         private void UpdateCamera(float dt)
         {
             if (_cam == null || _hero == null) return;
-            var mouse = Mouse.current; var kb = Keyboard.current;
-            bool rotating = mouse != null && (mouse.rightButton.isPressed || (kb != null && kb.leftCtrlKey.isPressed));
-            if (rotating)
+            var mouse = Mouse.current;
+            Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+            if (orbit.sqrMagnitude > 0f)
             {
-                var d = mouse.delta.ReadValue();
-                _camYaw += d.x * 0.18f; _camPitch = Mathf.Clamp(_camPitch - d.y * 0.14f, -12f, 62f);
+                _camYaw = CameraOrbitRules.ApplyYaw(_camYaw, orbit.x);
+                _camPitch = CameraOrbitRules.ApplyPitch(_camPitch, orbit.y, -15f, 70f);
             }
             if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camYaw -= 90f * dt;
             if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camYaw += 90f * dt;
-            if (mouse != null) { float s = mouse.scroll.ReadValue().y; if (Mathf.Abs(s) > 0.01f) _camDist = Mathf.Clamp(_camDist - Mathf.Sign(s) * 0.8f, 3.5f, 13f); }
+            if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked && !UIInputBlocker.IsModalOpen)
+            {
+                float s = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(s) > 0.01f) _camDist = Mathf.Clamp(_camDist - Mathf.Sign(s) * 0.8f, 3.5f, 13f);
+            }
             PlaceCamera(Mathf.Clamp01(dt * 10f));
         }
 

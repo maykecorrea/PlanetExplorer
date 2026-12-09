@@ -39,6 +39,7 @@ namespace PlanetDiscover.Presentation.UI
         private Image _professionDetail3DImage;
         private bool _isDraggingProfessionStage;
         private float _lastProfessionDragX;
+        private float _lastProfessionDragY;
         private static Texture2D _fallbackProfessionsTabIcon;
 
         public string InspectingProfessionClassId => _inspectingProfessionClassId;
@@ -1567,21 +1568,24 @@ namespace PlanetDiscover.Presentation.UI
 
             stageHost.RegisterCallback<GeometryChangedEvent>(_ => LayoutProfessionStageBox(stageHost, stageBox));
 
-            // Arrastar para girar o personagem 3D 360°
+            // Arrastar com botão esquerdo ou direito para mover a câmera/personagem 3D em qualquer direção
             stageHost.RegisterCallback<PointerDownEvent>(evt =>
             {
-                if (evt.button != 0) return;
+                if (evt.button != 0 && evt.button != 1) return;
                 _isDraggingProfessionStage = true;
                 _lastProfessionDragX = evt.position.x;
+                _lastProfessionDragY = evt.position.y;
                 stageHost.CapturePointer(evt.pointerId);
             });
             stageHost.RegisterCallback<PointerMoveEvent>(evt =>
             {
                 if (!_isDraggingProfessionStage || _heroStage == null) return;
                 float dx = evt.position.x - _lastProfessionDragX;
+                float dy = evt.position.y - _lastProfessionDragY;
                 _lastProfessionDragX = evt.position.x;
-                if (Mathf.Abs(dx) > 0.05f)
-                    _heroStage.RotateCharacter(-dx * 0.55f);
+                _lastProfessionDragY = evt.position.y;
+                if (Mathf.Abs(dx) > 0.05f || Mathf.Abs(dy) > 0.05f)
+                    _heroStage.OrbitCamera(-dx * 0.55f, dy * 0.25f);
             });
             stageHost.RegisterCallback<PointerUpEvent>(evt =>
             {
@@ -1599,11 +1603,7 @@ namespace PlanetDiscover.Presentation.UI
             rotBar.style.alignItems = Align.Center;
             rotBar.style.justifyContent = Justify.Center;
             rotBar.Add(MakeCompactRotateButton("◂ Girar", () => _heroStage?.RotateCharacter(-22f)));
-            rotBar.Add(MakeCompactRotateButton("↺ Frente", () =>
-            {
-                if (_heroStage != null)
-                    _heroStage.RotateCharacter(Mathf.DeltaAngle(_heroStage.YawDegrees, Hero3DInspectionStage.DefaultYawDegrees));
-            }));
+            rotBar.Add(MakeCompactRotateButton("↺ Frente", () => _heroStage?.ResetCameraOrbit()));
             rotBar.Add(MakeCompactRotateButton("Girar ▸", () => _heroStage?.RotateCharacter(22f)));
             stageHost.Add(rotBar);
 

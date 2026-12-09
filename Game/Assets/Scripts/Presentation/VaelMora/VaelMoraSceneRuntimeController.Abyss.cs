@@ -288,6 +288,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_caustB != null) { var b = _caustB.GetUniversalAdditionalLightData(); if (b != null) b.lightCookieOffset = new Vector2(-t * 0.22f, t * 0.27f); }
             if (dt <= 0f) { PlaceSwimmers(0f); return; }
 
+            // Órbita/olhar global padrão com botão direito também no Abismo e Câmara do Boss
+            Vector2 abyssOrbit = CameraOrbitInput.Poll().OrbitDelta;
+            if (abyssOrbit.sqrMagnitude > 0f)
+            {
+                _abyssLookYaw = Mathf.Clamp(_abyssLookYaw + abyssOrbit.x * CameraOrbitRules.YawDegreesPerPixel, -42f, 42f);
+                _abyssLookPitch = Mathf.Clamp(_abyssLookPitch - abyssOrbit.y * CameraOrbitRules.PitchDegreesPerPixel, -24f, 28f);
+            }
+            var activeAbyssCam = _inBossChamber ? _vBoss : _vSide;
+            if (activeAbyssCam != null)
+            {
+                Quaternion wantRot = Quaternion.Euler(_abyssLookPitch, _abyssLookYaw, 0f);
+                activeAbyssCam.transform.rotation = Quaternion.Slerp(activeAbyssCam.transform.rotation, wantRot, CameraOrbitRules.DampingFactor(dt));
+            }
+
             Vector2 mv = DebugMove ?? DesktopInputRouter.GetMoveVector();
             bool stroke = GameInputBindings.WasPressed(GameInputAction.SprintDodge);
             if (stroke) { _swimInvulnT = 0.25f; _audio.Play(_audio.SwimStroke, 0.6f, Random.Range(0.9f, 1.1f)); EmitBubbles(); }
@@ -310,10 +324,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!_inBossChamber && SwimX > bxp + 3f)
             {
                 _inBossChamber = true;
+                _abyssLookYaw = 0f; _abyssLookPitch = 0f;
                 SetActiveCam(_vBoss);
                 if (!_slimeIntroDone) { _slimeIntroDone = true; PlayScene(VaelMoraDialogueCatalog.Cena5Slime, false, () => _hud.Toast(Ui("vaelmora.ui.slime_hint"), 5f)); return; }
             }
-            else if (_inBossChamber && SwimX < bxp - 1f) { _inBossChamber = false; SetActiveCam(_vSide); }
+            else if (_inBossChamber && SwimX < bxp - 1f) { _inBossChamber = false; _abyssLookYaw = 0f; _abyssLookPitch = 0f; SetActiveCam(_vSide); }
 
             TickAbyssCombat(dt);
             TickAbyssSlimes(dt);

@@ -144,6 +144,12 @@ namespace PlanetDiscover.Presentation
         private float _deckBaseFov;
         private float _cameraZoomOffsetDeg;
         private bool _hasDeckCameraAnchor;
+        private float _shipOrbitBaseDist;
+        private float _shipOrbitYawDeg;
+        private float _shipOrbitTargetYawDeg;
+        private float _shipOrbitPitchDeg;
+        private float _shipOrbitTargetPitchDeg;
+        private bool _shipOrbitUserMoved;
 
         // UI & Modais reais
         private UIThemeAndPanelManager _uiTheme;
@@ -484,12 +490,21 @@ namespace PlanetDiscover.Presentation
             }
 
             _cameraZoomOffsetDeg = 0f;
+            _shipOrbitUserMoved = false;
             if (ShipCamera != null && camPos != null && camTgt != null)
             {
                 _deckBaseCamPos = camPos.position;
                 _deckBaseCamTarget = camTgt.position;
                 _deckBaseFov = fov;
                 _hasDeckCameraAnchor = true;
+
+                Vector3 baseDelta = _deckBaseCamPos - _deckBaseCamTarget;
+                _shipOrbitBaseDist = Mathf.Max(2.5f, baseDelta.magnitude);
+                float baseHoriz = Mathf.Sqrt(baseDelta.x * baseDelta.x + baseDelta.z * baseDelta.z);
+                _shipOrbitPitchDeg = _shipOrbitTargetPitchDeg = Mathf.Clamp(
+                    Mathf.Atan2(baseDelta.y, Mathf.Max(0.001f, baseHoriz)) * Mathf.Rad2Deg, 6f, 74f);
+                _shipOrbitYawDeg = _shipOrbitTargetYawDeg =
+                    Mathf.Atan2(-baseDelta.x, -baseDelta.z) * Mathf.Rad2Deg;
 
                 ShipCamera.fieldOfView = fov;
                 ShipCamera.transform.position = _deckBaseCamPos;
@@ -1082,11 +1097,33 @@ namespace PlanetDiscover.Presentation
             if (ShipCamera == null || !_hasDeckCameraAnchor || _heroActor == null) return;
 
             // Zoom suave pela roda do mouse ou analógico direito (±6° em torno do FOV calibrado do cômodo)
-            if (!instant && !UIInputBlocker.IsWorldPointerBlocked)
+            if (!instant && !IsAnyModalOpen && !UIInputBlocker.IsWorldPointerBlocked)
             {
                 float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
                 if (Mathf.Abs(zoomDelta) > 0.0001f)
                     _cameraZoomOffsetDeg = Mathf.Clamp(_cameraZoomOffsetDeg - zoomDelta * 5.5f, -6f, 6f);
+            }
+
+            // Órbita global padrão com botão direito (ou Ctrl + mouse) e Q/E: yaw 360° livre + pitch livre
+            if (!instant && !IsAnyModalOpen)
+            {
+                Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+                if (orbit.sqrMagnitude > 0f)
+                {
+                    _shipOrbitUserMoved = true;
+                    _shipOrbitTargetYawDeg = CameraOrbitRules.ApplyYaw(_shipOrbitTargetYawDeg, orbit.x);
+                    _shipOrbitTargetPitchDeg = CameraOrbitRules.ApplyPitch(_shipOrbitTargetPitchDeg, orbit.y, 6f, 74f);
+                }
+                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft))
+                {
+                    _shipOrbitUserMoved = true;
+                    _shipOrbitTargetYawDeg -= 90f * dt;
+                }
+                if (GameInputBindings.IsHeld(GameInputAction.CameraRight))
+                {
+                    _shipOrbitUserMoved = true;
+                    _shipOrbitTargetYawDeg += 90f * dt;
+                }
             }
 
             // Acompanhamento sutil e cinematográfico mantendo o enquadramento calibrado e WASD 100% intuitivo
@@ -1098,13 +1135,32 @@ namespace PlanetDiscover.Presentation
                 0f,
                 Mathf.Clamp(heroOffset.z * 0.20f, -1.25f, 1.25f));
 
-            Vector3 camFollow = new Vector3(
-                Mathf.Clamp(heroOffset.x * 0.14f, -0.85f, 0.85f),
-                0f,
-                Mathf.Clamp(heroOffset.z * 0.10f, -0.65f, 0.65f));
+            Vector3 desiredLookTarget;
+            Vector3 desiredCamPos;
+            if (!_shipOrbitUserMoved)
+            {
+                Vector3 camFollow = new Vector3(
+                    Mathf.Clamp(heroOffset.x * 0.14f, -0.85f, 0.85f),
+                    0f,
+                    Mathf.Clamp(heroOffset.z * 0.10f, -0.65f, 0.65f));
+                desiredCamPos = _deckBaseCamPos + camFollow;
+                desiredLookTarget = _deckBaseCamTarget + targetFollow;
+            }
+            else
+            {
+                float blend = instant ? 1f : CameraOrbitRules.DampingFactor(dt);
+                _shipOrbitYawDeg = Mathf.LerpAngle(_shipOrbitYawDeg, _shipOrbitTargetYawDeg, blend);
+                _shipOrbitPitchDeg = Mathf.Lerp(_shipOrbitPitchDeg, _shipOrbitTargetPitchDeg, blend);
 
-            Vector3 desiredCamPos = _deckBaseCamPos + camFollow;
-            Vector3 desiredLookTarget = _deckBaseCamTarget + targetFollow;
+                desiredLookTarget = _deckBaseCamTarget + targetFollow;
+                desiredLookTarget.y = Mathf.Max(desiredLookTarget.y, _currentFloorY + 1.15f);
+                Quaternion orbitRot = Quaternion.Euler(_shipOrbitPitchDeg, _shipOrbitYawDeg, 0f);
+                float dist = Mathf.Max(2.5f, _shipOrbitBaseDist);
+                desiredCamPos = desiredLookTarget - (orbitRot * Vector3.forward) * dist;
+                if (desiredCamPos.y < _currentFloorY + 0.75f)
+                    desiredCamPos.y = _currentFloorY + 0.75f;
+            }
+
             float desiredFov = Mathf.Clamp(_deckBaseFov + _cameraZoomOffsetDeg, 24f, 52f);
 
             if (instant || dt <= 0.0001f)
@@ -1115,7 +1171,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                float t = Mathf.Clamp01(dt * 5.5f);
+                float t = _shipOrbitUserMoved ? CameraOrbitRules.DampingFactor(dt) : Mathf.Clamp01(dt * 5.5f);
                 ShipCamera.transform.position = Vector3.Lerp(ShipCamera.transform.position, desiredCamPos, t);
                 Quaternion desiredRot = Quaternion.LookRotation((desiredLookTarget - ShipCamera.transform.position).normalized, Vector3.up);
                 ShipCamera.transform.rotation = Quaternion.Slerp(ShipCamera.transform.rotation, desiredRot, t);

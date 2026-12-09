@@ -1902,8 +1902,8 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public BlacksmithUpgradeResult TryFeedWeaponSacrificeXp(string targetWeaponId, string sacrificeWeaponId, int quantity = 1)
         {
-            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
-                return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Nave (só desbloqueia se salvar a Cidade do Korr!)." };
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom)
+                return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Sala de Máquinas da Nave." };
 
             var res = BlacksmithEnchantAndDismantleSystem.FeedSacrificeWeaponXp(WeaponEnchants, Inventory, targetWeaponId, sacrificeWeaponId, quantity);
             if (res.Ok)
@@ -1919,8 +1919,8 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public BlacksmithUpgradeResult TryEnhanceWeaponAtBlacksmith(string targetWeaponId, double? forcedSuccessRoll = null, double? forcedRegressionRoll = null)
         {
-            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
-                return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Nave (só desbloqueia se salvar a Cidade do Korr!)." };
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom)
+                return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Sala de Máquinas da Nave." };
 
             var res = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
                 WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals,
@@ -1935,8 +1935,8 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public ActionResult TryDismantleEquipmentAtBlacksmith(string itemId)
         {
-            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
-                return ActionResult.Fail("O Anão Ferreiro não está na Nave (só desbloqueia se salvar a Cidade do Korr!).");
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom)
+                return ActionResult.Fail("O Anão Ferreiro não está na Sala de Máquinas da Nave.");
 
             if (BlacksmithEnchantAndDismantleSystem.TryDismantleEquipment(
                 Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, itemId, out _, out string msg))

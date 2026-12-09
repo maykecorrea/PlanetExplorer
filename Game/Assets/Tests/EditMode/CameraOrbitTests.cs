@@ -177,5 +177,57 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally { Object.DestroyImmediate(go); }
         }
+
+        [Test]
+        public void GlobalDefault_HD2DCameraRig_And_StarMap_AllowFreeYawAndPitch()
+        {
+            var go = new GameObject("GlobalOrbitRigTest");
+            try
+            {
+                var cam = go.AddComponent<Camera>();
+                var rig = go.AddComponent<HD2DCameraRig>();
+                rig.TargetCamera = cam;
+
+                Assert.IsFalse(rig.IsMonsterMapHeightLocked, "Por padrão global a câmera deve permitir mover em qualquer direção (yaw + pitch).");
+
+                float initialPitch = rig.PitchDegrees;
+                rig.ApplyFree360OrbitInput(75f, -18f, 0f);
+                rig.UpdateTransformNow();
+                Assert.AreNotEqual(initialPitch, rig.PitchDegrees, "Pitch vertical livre deve responder no modo padrão global.");
+
+                rig.IsStarMapView = true;
+                rig.UpdateTransformNow();
+                float starPitchBefore = rig.PitchDegrees;
+                rig.ApplyFree360OrbitInput(120f, 16f, 0f);
+                rig.UpdateTransformNow();
+                Assert.AreNotEqual(starPitchBefore, rig.PitchDegrees, "Mapa Estelar também deve permitir mover pitch + yaw com botão direito.");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void CustomPitchRange_And_MenuHeroStage_SupportAnyDirectionOrbit()
+        {
+            Assert.AreEqual(6f, CameraOrbitRules.ApplyPitch(10f, 500f, 6f, 74f), 1e-4f);
+            Assert.AreEqual(74f, CameraOrbitRules.ApplyPitch(60f, -500f, 6f, 74f), 1e-4f);
+
+            var holder = new GameObject("MenuStageOrbitTest");
+            try
+            {
+                var stage = holder.AddComponent<PlanetDiscover.Presentation.UI.Hero3DInspectionStage>();
+                stage.EnsureBuilt();
+                stage.OrbitCamera(40f, 15f);
+                Assert.AreEqual(15f, stage.OrbitPitchDegrees, 0.01f);
+                stage.ResetCameraOrbit();
+                Assert.AreEqual(0f, stage.OrbitPitchDegrees, 0.01f);
+                Assert.AreEqual(PlanetDiscover.Presentation.UI.Hero3DInspectionStage.DefaultYawDegrees, stage.YawDegrees, 0.01f);
+            }
+            finally
+            {
+                var root = GameObject.Find("Hero3DInspectionStageRoot");
+                if (root != null) Object.DestroyImmediate(root);
+                Object.DestroyImmediate(holder);
+            }
+        }
     }
 }

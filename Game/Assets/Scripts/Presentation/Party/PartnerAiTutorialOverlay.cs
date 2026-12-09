@@ -52,13 +52,12 @@ namespace PlanetDiscover.Presentation.Party
             public string[] Keys;
         }
 
-        private static bool IsEn => LocalizationCatalog.IsEnglishActive;
+        private static string T(string pt, string en) => LocalizationCatalog.T(pt, en);
 
-        /// <summary>Textos e estilo dos 7 passos completos (PT-BR e Inglês, com teclas reais do jogo).</summary>
+        /// <summary>Textos e estilo dos 7 passos completos (7 idiomas via LocalizationCatalog.T, com teclas reais do jogo).</summary>
         public static StepContent GetStep(int step)
         {
             string y = PartyCompanionDirector.AiPanelKeyLabel;
-            bool en = IsEn;
             Color cyan = new Color(0.32f, 0.88f, 1.00f, 1f);
             Color gold = new Color(0.98f, 0.84f, 0.36f, 1f);
             Color emerald = new Color(0.30f, 0.94f, 0.68f, 1f);
@@ -69,14 +68,14 @@ namespace PlanetDiscover.Presentation.Party
                 case 0:
                     return new StepContent
                     {
-                        Category = en ? "NEW HERO IN PARTY" : "NOVO HERÓI NA PARTY",
-                        Title = en ? "Your Partner Fights With You" : "Seu Parceiro Luta ao Seu Lado",
-                        Body = en
-                            ? "Your new companion follows you across every map, fights beside you and teleports back if left behind. Press [TAB] anytime to take direct control of another hero in your party."
-                            : "Seu novo companheiro acompanha você por todo o mapa, luta ao seu lado e se aproxima se ficar para trás. Aperte [TAB] a qualquer momento para controlar diretamente outro herói do grupo.",
-                        CalloutPath = en
-                            ? "▸ [TAB] Switch active hero  ·  Portraits on top-left HUD"
-                            : "▸ [TAB] Trocar herói controlado  ·  Retratos no topo esquerdo",
+                        Category = T("NOVO HERÓI NA PARTY", "NEW HERO IN PARTY"),
+                        Title = T("Seu Parceiro Luta ao Seu Lado", "Your Partner Fights With You"),
+                        Body = T(
+                            "Seu novo companheiro acompanha você por todo o mapa, luta ao seu lado e se aproxima se ficar para trás. Aperte [TAB] a qualquer momento para controlar diretamente outro herói do grupo.",
+                            "Your new companion follows you across every map, fights beside you and teleports back if left behind. Press [TAB] anytime to take direct control of another hero in your party."),
+                        CalloutPath = T(
+                            "> [TAB] Trocar herói controlado  ·  Retratos no topo esquerdo",
+                            "> [TAB] Switch active hero  ·  Portraits on top-left HUD"),
                         IconResourcePath = "Textures/UI/panels/icon_tab_party",
                         AccentColor = cyan,
                         Keys = new[] { "W", "A", "S", "D", "TAB" }
@@ -84,14 +83,14 @@ namespace PlanetDiscover.Presentation.Party
                 case 1:
                     return new StepContent
                     {
-                        Category = en ? "PARTNER AI SETUP" : "CONFIGURAÇÃO DA IA",
-                        Title = en ? "Open AI Control Panel" : "Abra o Controle da IA",
-                        Body = en
-                            ? $"Press [{y}] or click your partner's portrait under your hero card to open the AI Control Panel. There you monitor HP, MP and customize how each ally behaves in battle."
-                            : $"Aperte [{y}] ou clique no retrato do parceiro abaixo do seu cartão para abrir o Controle da IA. Lá você acompanha HP, MP e ajusta como cada aliado age em batalha.",
-                        CalloutPath = en
-                            ? $"▸ Press [{y}] or click partner portrait on the left HUD"
-                            : $"▸ Aperte [{y}] ou clique no retrato do parceiro na esquerda",
+                        Category = T("CONFIGURAÇÃO DA IA", "PARTNER AI SETUP"),
+                        Title = T("Abra o Controle da IA", "Open AI Control Panel"),
+                        Body = T(
+                            $"Aperte [{y}] ou clique no retrato do parceiro abaixo do seu cartão para abrir o Controle da IA. Lá você acompanha HP, MP e ajusta como cada aliado age em batalha.",
+                            $"Press [{y}] or click your partner's portrait under your hero card to open the AI Control Panel. There you monitor HP, MP and customize how each ally behaves in battle."),
+                        CalloutPath = T(
+                            $"> Aperte [{y}] ou clique no retrato do parceiro na esquerda",
+                            $"> Press [{y}] or click partner portrait on the left HUD"),
                         IconResourcePath = "Textures/UI/panels/icon_tab_skills",
                         AccentColor = cyan,
                         Keys = new[] { y }
@@ -99,14 +98,14 @@ namespace PlanetDiscover.Presentation.Party
                 case 2:
                     return new StepContent
                     {
-                        Category = en ? "AI BEHAVIOR & POTIONS" : "MODOS DA IA & POÇÕES",
-                        Title = en ? "Modes, Targets & Auto-Potions" : "Modos, Alvos & Poções da IA",
-                        Body = en
-                            ? "Choose Aggressive (engages nearby foes), Defensive (protects the party), Passive (only counters) or Follow (avoids combat). You can also set target focus, save Ultimates for bosses, and choose the HP% to auto-drink potions."
-                            : "Escolha Agressivo (ataca inimigos próximos), Defensivo (protege o grupo), Passivo (só revida) ou Seguir (evita luta). Também dá para definir prioridade de alvo, guardar a Suprema para chefes e o % de HP para beber poções.",
-                        CalloutPath = en
-                            ? "▸ AI Panel: Behavior Mode · Target · Ultimates · Auto-Potion HP%"
-                            : "▸ Painel IA: Modo · Alvo · Supremas · Poção automática por HP%",
+                        Category = T("MODOS DA IA & POÇÕES", "AI BEHAVIOR & POTIONS"),
+                        Title = T("Modos, Alvos & Poções da IA", "Modes, Targets & Auto-Potions"),
+                        Body = T(
+                            "Escolha Agressivo (ataca inimigos próximos), Defensivo (protege o grupo), Passivo (só revida) ou Seguir (evita luta). Também dá para definir prioridade de alvo, guardar a Suprema para chefes e o % de HP para beber poções.",
+                            "Choose Aggressive (engages nearby foes), Defensive (protects the party), Passive (only counters) or Follow (avoids combat). You can also set target focus, save Ultimates for bosses, and choose the HP% to auto-drink potions."),
+                        CalloutPath = T(
+                            "> Painel IA: Modo · Alvo · Supremas · Poção automática por HP%",
+                            "> AI Panel: Behavior Mode · Target · Ultimates · Auto-Potion HP%"),
                         IconResourcePath = "Textures/UI/Items2/icon_consumables_pouch",
                         AccentColor = gold,
                         Keys = new[] { "1", "2", "3", "4" }
@@ -114,59 +113,59 @@ namespace PlanetDiscover.Presentation.Party
                 case 3:
                     return new StepContent
                     {
-                        Category = en ? "COMPANION EQUIPMENT" : "EQUIPAMENTOS DO PARCEIRO",
-                        Title = en ? "Where to Equip Gear & Gems" : "Onde Equipar Itens & Gemas Nele",
-                        Body = en
-                            ? "Open the Character Sheet with [I] and click your partner's name pill in the PARTY (2/5 ACTIVE) bar at the top. Then open the GEAR tab to equip weapons, armor, accessories and socket Gems across all 11 slots!"
-                            : "Abra a Ficha do Personagem com [I] e clique no nome do parceiro na barra PARTY (2/5 ATIVOS) no topo. Depois abra a aba EQUIPAMENTOS para equipar armas, armaduras, anéis e encaixar Gemas nos 11 slots!",
-                        CalloutPath = en
-                            ? "▸ [I] Sheet → Top bar: PARTY → Select Partner → GEAR (11 slots)"
-                            : "▸ [I] Ficha → Barra topo: PARTY → Clique no Parceiro → EQUIPAMENTOS",
+                        Category = T("EQUIPAMENTOS DO PARCEIRO", "COMPANION EQUIPMENT"),
+                        Title = T("Onde Equipar Itens & Gemas Nele", "Where to Equip Gear & Gems"),
+                        Body = T(
+                            "Abra a Ficha do Personagem com [I] (ou [O] direto em Equipamentos) e clique no nome do parceiro na barra do GRUPO (PARTY) no topo. Depois abra a aba EQUIP. para equipar armas, armaduras, anéis e encaixar Gemas nos 11 espaços!",
+                            "Open the Character Sheet with [I] (or [O] for Gear) and click your partner's name in the PARTY bar at the top. Then open the GEAR (EQUIP.) tab to equip weapons, armor, accessories and socket Gems across all 11 slots!"),
+                        CalloutPath = T(
+                            "> [I] ou [O] → Barra PARTY no topo → Parceiro → Aba EQUIP. (11 espaços)",
+                            "> [I] or [O] → Top PARTY bar → Select Partner → EQUIP. (11 slots)"),
                         IconResourcePath = "Textures/UI/panels/icon_anvil_hammer_forge",
                         AccentColor = gold,
-                        Keys = new[] { "I" }
+                        Keys = new[] { "I", "O" }
                     };
                 case 4:
                     return new StepContent
                     {
-                        Category = en ? "AUTO LEVEL-UP" : "AUTO UPGRADE DE NÍVEL",
-                        Title = en ? "Enable Automatic Level-Up" : "Como Ativar Auto Upgrade de Nível",
-                        Body = en
-                            ? "Inside the Character Sheet ([I]), look at the top-right button 'AUTO LVL UP: MANUAL'. Click it to switch to AUTO so your hero and party automatically invest attribute points on every level-up — or keep MANUAL to spend them in the LEVEL tab."
-                            : "Dentro da Ficha ([I]), veja o botão no canto superior direito 'AUTO LVL UP: MANUAL'. Clique nele para ativar AUTO e distribuir pontos de atributo automaticamente ao subir de nível — ou deixe MANUAL para distribuir na aba NÍVEL.",
-                        CalloutPath = en
-                            ? "▸ [I] Sheet → Top-right button: [AUTO LVL UP: MANUAL / AUTO]"
-                            : "▸ [I] Ficha → Botão topo direito: [AUTO LVL UP: MANUAL / AUTO]",
+                        Category = T("AUTO EVOLUÇÃO DE NÍVEL", "AUTO EVOLUTION"),
+                        Title = T("Como Ativar Auto Evolução de Nível", "Enable Automatic Level-Up"),
+                        Body = T(
+                            "Dentro da Ficha ([I] ou [C]), clique no botão no canto superior direito 'AUTO EVOLUÇÃO: MANUAL' para escolher um dos 3 destinos (Agressivo, Equilibrado ou Defensivo) — ou deixe MANUAL para distribuir na aba NÍVEL ([P]).",
+                            "Inside the Character Sheet ([I] or [C]), click the top-right button 'AUTO EVOLUÇÃO: MANUAL' to choose between Aggressive, Balanced or Defensive auto-build — or keep MANUAL to distribute attribute points yourself in the LEVEL tab ([P])."),
+                        CalloutPath = T(
+                            "> [I] Ficha → Topo direito: [AUTO EVOLUÇÃO: MANUAL] → 3 Destinos",
+                            "> [I] Sheet → Top-right button: [AUTO EVOLUÇÃO: MANUAL] → 3 Destinies"),
                         IconResourcePath = "Textures/UI/panels/icon_rune_socket_slot",
                         AccentColor = emerald,
-                        Keys = new[] { "I" }
+                        Keys = new[] { "I", "P" }
                     };
                 case 5:
                     return new StepContent
                     {
-                        Category = en ? "SKILLS & HOTBAR" : "MAGIAS & BARRA RÁPIDA",
-                        Title = en ? "Unlock Skills & Quick-Equip" : "Habilitar Magias & Barra Rápida",
-                        Body = en
-                            ? "In the SKILLS tab ([I]), spend JP to unlock new abilities for any party hero. The first time you learn a new active skill it enters the first empty hotbar slot automatically — and right-click or double-click assigns skills straight to your bar!"
-                            : "Na aba MAGIAS ([I]), gaste JP para habilitar novas habilidades para qualquer herói. Na 1ª vez que habilitar uma magia nova ela entra automaticamente no 1º espaço vazio da barra — e clique direito ou duplo clique equipa direto!",
-                        CalloutPath = en
-                            ? "▸ [I] Sheet → SKILLS tab → Learn (auto-equips) · Right/2× Click"
-                            : "▸ [I] Ficha → Aba MAGIAS → Aprender (vai pra barra) · Dir./2× Clique",
+                        Category = T("MAGIAS & BARRA RÁPIDA", "SKILLS & HOTBAR"),
+                        Title = T("Habilitar Magias & Barra (1–8)", "Unlock Skills & 8-Slot Hotbar"),
+                        Body = T(
+                            "Abra a aba MAGIAS com [K] (ou pelo [I]) e gaste JP para habilitar novas habilidades para qualquer herói. Clique com o botão direito em uma habilidade aprendida para escolher em qual dos 8 slots (1–8) da barra ela vai ficar!",
+                            "Open the SKILLS (MAGIAS) tab with [K] (or via [I]) and spend JP to unlock abilities for any party hero. Right-click any learned skill to place it on any of the 8 hotbar slots (1–8), or right-click a HUD slot directly."),
+                        CalloutPath = T(
+                            "> [K] Aba MAGIAS → Aprender com JP · Clique direito escolhe slot 1–8",
+                            "> [K] SKILLS tab → Learn with JP · Right-click to bind slots 1–8"),
                         IconResourcePath = "Textures/UI/panels/icon_tab_skills",
                         AccentColor = violet,
-                        Keys = new[] { "I", "1", "8" }
+                        Keys = new[] { "K", "1", "8" }
                     };
                 default:
                     return new StepContent
                     {
-                        Category = en ? "PARTY AFFINITY" : "AFINIDADE & EQUIPE",
-                        Title = en ? "Grow Stronger Together" : "Afinidade & Combate em Equipe",
-                        Body = en
-                            ? "Every battle fought together grants Affinity XP to all active party members simultaneously, unlocking permanent combat bonuses (+5% to +25%). You can revisit AI Control ([Y]) or Character Sheet ([I]) whenever you want!"
-                            : "Cada batalha lutada em grupo gera XP de Afinidade para todos os membros ativos ao mesmo tempo, liberando bônus permanentes de combate (+5% até +25%). Você pode abrir o Controle da IA ([Y]) ou a Ficha ([I]) quando quiser!",
-                        CalloutPath = en
-                            ? $"▸ [{y}] AI Control  ·  [I] Gear & Auto Lvl Up  ·  [TAB] Switch Hero"
-                            : $"▸ [{y}] Controle IA  ·  [I] Equipar & Auto Lvl Up  ·  [TAB] Trocar Herói",
+                        Category = T("AFINIDADE & EQUIPE", "PARTY AFFINITY"),
+                        Title = T("Afinidade & Combate em Equipe", "Grow Stronger Together"),
+                        Body = T(
+                            $"Cada batalha lutada em grupo gera XP de Afinidade para todos os membros ativos ao mesmo tempo, liberando bônus permanentes de combate (+5% até +25%). Abra o Controle da IA ([{y}]) ou a Ficha ([I]) quando quiser!",
+                            $"Every battle fought together grants Affinity XP to all active party members simultaneously, unlocking permanent combat bonuses (+5% to +25%). Revisit AI Control ([{y}]) or Character Sheet ([I]) whenever you want!"),
+                        CalloutPath = T(
+                            $"> [{y}] Controle IA  ·  [I] Equipar & Auto Evolução  ·  [TAB] Trocar Herói",
+                            $"> [{y}] AI Control  ·  [I] Gear & Auto Evolution  ·  [TAB] Switch Hero"),
                         IconResourcePath = "Textures/UI/panels/loot_screen_04_icon_sovereign_coins",
                         AccentColor = gold,
                         Keys = new[] { y, "I", "TAB" }
@@ -181,7 +180,7 @@ namespace PlanetDiscover.Presentation.Party
             var root = PartyUiKit.Stretch(PartyUiKit.Rect(Canvas.transform, "TutorialRoot"));
             _group = root.gameObject.AddComponent<CanvasGroup>();
 
-            // Cartão principal AAA à direita (540 × 630) com moldura de vidro cósmico + faixa neon superior + caixa de caminho
+            // Cartão principal AAA à direita (540 × 636) com moldura de vidro cósmico + faixa neon superior + caixa de caminho
             _card = PartyUiKit.Place(PartyUiKit.Rect(root, "TutorialCard"), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
                 new Vector2(-34f, -12f), new Vector2(540f, 636f));
 
@@ -272,12 +271,11 @@ namespace PlanetDiscover.Presentation.Party
             if (Canvas == null) return;
             CurrentStep = step;
             var c = GetStep(step);
-            bool en = IsEn;
             bool isLast = step >= PartnerAiTutorialFlow.StepCount - 1;
 
             if (_kickerText != null)
             {
-                _kickerText.text = $"✦  {c.Category}  ✦";
+                _kickerText.text = c.Category;
                 _kickerText.color = c.AccentColor;
             }
             if (_accentTopBar != null) _accentTopBar.color = c.AccentColor;
@@ -297,14 +295,14 @@ namespace PlanetDiscover.Presentation.Party
                 else _progressDots[i].color = new Color(0.20f, 0.28f, 0.42f, 0.65f);
             }
 
-            _stepText.text = en
-                ? $"PARTY GUIDE  ·  STEP {step + 1} / {PartnerAiTutorialFlow.StepCount}"
-                : $"GUIA DA PARTY  ·  PASSO {step + 1} / {PartnerAiTutorialFlow.StepCount}";
+            _stepText.text = T(
+                $"GUIA DA PARTY  ·  PASSO {step + 1} / {PartnerAiTutorialFlow.StepCount}",
+                $"PARTY GUIDE  ·  STEP {step + 1} / {PartnerAiTutorialFlow.StepCount}");
             _title.text = c.Title;
             _body.text = c.Body;
             if (_calloutText != null) _calloutText.text = c.CalloutPath ?? "";
-            if (_skipLabel != null) _skipLabel.text = en ? "Skip" : "Pular";
-            _nextLabel.text = isLast ? (en ? "Finish" : "Concluir") : (en ? "Next" : "Próximo");
+            if (_skipLabel != null) _skipLabel.text = T("Pular", "Skip");
+            _nextLabel.text = isLast ? T("Concluir", "Finish") : T("Próximo", "Next");
 
             for (int i = _keys.childCount - 1; i >= 0; i--)
             {

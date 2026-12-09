@@ -45,6 +45,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _leftContentContainer;
         private VisualElement _rightHeroContainer;
         private Image _hero3DImage;
+        private VisualElement _heroStageHost;
         private VisualElement _heroStageSquare;
         private Label _heroInfoName;
         private Label _heroInfoLevel;
@@ -96,6 +97,7 @@ namespace PlanetDiscover.Presentation.UI
         // Estado de rotação do herói 3D por arraste do mouse no palco
         private bool _isDraggingHeroStage;
         private float _lastHeroDragX;
+        private float _lastHeroDragY;
 
         private readonly Dictionary<CharacterModalTab, Button> _tabButtons = new Dictionary<CharacterModalTab, Button>();
 
@@ -560,13 +562,7 @@ namespace PlanetDiscover.Presentation.UI
                 _heroPedestalBox.style.width = Length.Percent(100);
                 _heroPedestalBox.style.height = Length.Percent(100);
             }
-            if (_heroStageSquare != null)
-            {
-                // Palco quadrado amplo (arte do pedestal 1:1); o RenderTexture 4:5 (768x960) entra centrado em cima da plataforma.
-                _heroStageSquare.style.width = stageSize;
-                _heroStageSquare.style.height = stageSize;
-                SyncHeroPedestalPlatformMaskSize(stageSize);
-            }
+            ApplyHeroStageSquareSize(stageSize);
             ApplyInventoryCellSizeFromLayout(screenWidth, screenHeight);
         }
 
@@ -578,9 +574,37 @@ namespace PlanetDiscover.Presentation.UI
             if (w < 2f) w = 1920f;
             if (h < 2f) h = 1080f;
             float stageSize = InventorySidebarLayout.FullScreenHeroStageSize(w, h);
-            _heroStageSquare.style.width = stageSize;
-            _heroStageSquare.style.height = stageSize;
-            SyncHeroPedestalPlatformMaskSize(stageSize);
+            ApplyHeroStageSquareSize(stageSize);
+        }
+
+        private void FitHeroStageToHost()
+        {
+            if (_heroStageSquare == null || _heroStageHost == null) return;
+            float hostW = _heroStageHost.layout.width;
+            float hostH = _heroStageHost.layout.height;
+            if (hostW < 40f || hostH < 40f) return;
+            float fit = Mathf.Floor(Mathf.Clamp(Mathf.Min(hostW - 8f, hostH - 4f), 200f, InventorySidebarLayout.FullScreenHeroStageMaxSize));
+            if (Mathf.Abs(_heroStageSquare.style.width.value.value - fit) > 1f ||
+                Mathf.Abs(_heroStageSquare.style.height.value.value - fit) > 1f)
+            {
+                _heroStageSquare.style.width = fit;
+                _heroStageSquare.style.height = fit;
+                SyncHeroPedestalPlatformMaskSize(fit);
+            }
+        }
+
+        private void ApplyHeroStageSquareSize(float fallbackSize)
+        {
+            if (_heroStageSquare == null) return;
+            float size = fallbackSize;
+            if (_heroStageHost != null && _heroStageHost.layout.width > 40f && _heroStageHost.layout.height > 40f)
+            {
+                float hostMax = Mathf.Floor(Mathf.Min(_heroStageHost.layout.width - 8f, _heroStageHost.layout.height - 4f));
+                size = Mathf.Clamp(Mathf.Min(fallbackSize, hostMax), 200f, InventorySidebarLayout.FullScreenHeroStageMaxSize);
+            }
+            _heroStageSquare.style.width = size;
+            _heroStageSquare.style.height = size;
+            SyncHeroPedestalPlatformMaskSize(size);
         }
 
         private void SyncHeroPedestalPlatformMaskSize(float stageSize)
@@ -6321,21 +6345,24 @@ namespace PlanetDiscover.Presentation.UI
             }
             stage.Add(platformLayer);
 
-            // Arrastar com o mouse diretamente sobre o pedestal gira o herói 3D ao vivo
+            // Arrastar com o botão esquerdo ou direito diretamente sobre o pedestal move a câmera/herói 3D em qualquer direção
             stage.RegisterCallback<PointerDownEvent>(evt =>
             {
-                if (evt.button != 0) return;
+                if (evt.button != 0 && evt.button != 1) return;
                 _isDraggingHeroStage = true;
                 _lastHeroDragX = evt.position.x;
+                _lastHeroDragY = evt.position.y;
                 stage.CapturePointer(evt.pointerId);
             });
             stage.RegisterCallback<PointerMoveEvent>(evt =>
             {
                 if (!_isDraggingHeroStage || _heroStage == null) return;
                 float dx = evt.position.x - _lastHeroDragX;
+                float dy = evt.position.y - _lastHeroDragY;
                 _lastHeroDragX = evt.position.x;
-                if (Mathf.Abs(dx) > 0.05f)
-                    _heroStage.RotateCharacter(-dx * 0.55f);
+                _lastHeroDragY = evt.position.y;
+                if (Mathf.Abs(dx) > 0.05f || Mathf.Abs(dy) > 0.05f)
+                    _heroStage.OrbitCamera(-dx * 0.55f, dy * 0.25f);
             });
             stage.RegisterCallback<PointerUpEvent>(evt =>
             {
@@ -6375,6 +6402,7 @@ namespace PlanetDiscover.Presentation.UI
             _orbitalLeftCol = null;
             _orbitalRightCol = null;
             var stageHost = new VisualElement { name = "hero_showcase_stage_host" };
+            _heroStageHost = stageHost;
             stageHost.style.flexDirection = FlexDirection.Row;
             stageHost.style.alignItems = Align.Center;
             stageHost.style.justifyContent = Justify.Center;
@@ -6382,7 +6410,9 @@ namespace PlanetDiscover.Presentation.UI
             stageHost.style.flexShrink = 1;
             stageHost.style.minHeight = 0;
             stageHost.style.width = Length.Percent(100);
+            stageHost.style.overflow = Overflow.Hidden;
             stageHost.Add(stage);
+            stageHost.RegisterCallback<GeometryChangedEvent>(_ => FitHeroStageToHost());
 
             var rotCol = new VisualElement { name = "hero_preview_rotate" };
             rotCol.style.flexShrink = 0;
@@ -6402,11 +6432,7 @@ namespace PlanetDiscover.Presentation.UI
             rotLeft.style.paddingRight = 14;
             rotLeft.tooltip = "Girar esquerda";
 
-            var rotReset = new Button(() =>
-            {
-                if (_heroStage != null)
-                    _heroStage.RotateCharacter(Mathf.DeltaAngle(_heroStage.YawDegrees, Hero3DInspectionStage.DefaultYawDegrees));
-            }) { text = "↺  Frente" };
+            var rotReset = new Button(() => _heroStage?.ResetCameraOrbit()) { text = "↺  Frente" };
             rotReset.AddToClassList("pd-btn-secondary");
             rotReset.style.marginRight = 8;
             rotReset.style.height = 32;

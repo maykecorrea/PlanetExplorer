@@ -718,6 +718,57 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(InventorySidebarLayout.HeroPreviewMaxHeight, InventorySidebarLayout.HeroPreviewHeight(1400f), 0.01f);
         }
 
+        [Test]
+        public void Hero3DInspectionStage_ValeriusKorr_FramesFullBodyProperly_WithAuthoredPoseAndFrontYaw()
+        {
+            var holder = new GameObject("ValeriusKorrStageFramingTest");
+            try
+            {
+                var stage = holder.AddComponent<Hero3DInspectionStage>();
+                stage.EnsureBuilt();
+                // Gira o personagem inicial para testar que trocar para Valerius restaura o ângulo frontal oficial.
+                stage.RotateCharacter(95f);
+
+                stage.SpawnOrRefreshHeroModelForProfile(
+                    "Models/Characters/Legendaries/Legendary_02_ValeriusKorr",
+                    "grao_arquiteto_lamina");
+
+                Assert.AreEqual(Hero3DInspectionStage.DefaultYawDegrees, stage.YawDegrees, 0.01f,
+                    "Ao trocar de personagem no palco, o ângulo deve voltar à frente oficial 3/4.");
+                Assert.IsNotNull(stage.HeroInstance);
+                Assert.IsNotNull(stage.StageCamera);
+
+                Assert.IsTrue(stage.TryGetHeroBodyBounds(out Vector3 min, out Vector3 max),
+                    "TryGetHeroBodyBounds deve medir a malha real de Valerius Korr.");
+                float height = max.y - min.y;
+                Assert.GreaterOrEqual(height, 1.45f,
+                    "Valerius Korr (Mesh localScale=100) não pode colapsar para 0,02 m no BakeMesh.");
+                Assert.LessOrEqual(height, 2.55f,
+                    "Altura medida de Valerius Korr deve estar em escala humana real (~1,9 m).");
+
+                Vector3 camPos = stage.StageCamera.transform.localPosition;
+                Assert.GreaterOrEqual(camPos.z, 3.8f,
+                    "A câmera precisa recuar o suficiente para mostrar Valerius de corpo inteiro (nunca zoom de 1,45 m nas canelas).");
+                Assert.GreaterOrEqual(camPos.y, 0.70f,
+                    "A altura da câmera deve ficar perto do centro do tronco, não na altura da canela.");
+
+                var anim = stage.HeroInstance.GetComponent<HeroAnimationController>();
+                if (anim != null && !string.IsNullOrEmpty(anim.ActiveClipResourceName))
+                {
+                    Assert.AreEqual(
+                        Hero3DInspectionStage.ShowcaseIdleClipFor("grao_arquiteto_lamina"),
+                        anim.ActiveClipResourceName,
+                        "Valerius Korr no palco deve tocar sua pose oficial autorada.");
+                }
+            }
+            finally
+            {
+                var stageRoot = GameObject.Find("Hero3DInspectionStageRoot");
+                if (stageRoot != null) Object.DestroyImmediate(stageRoot);
+                Object.DestroyImmediate(holder);
+            }
+        }
+
         static void AssertAspect(float w, float h, float expectedMaxWidth)
         {
             var geo = InventorySidebarLayout.Compute(w, h);

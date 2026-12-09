@@ -64,6 +64,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private CinemachineCamera _vSurface, _vSide, _vBoss;
         private Transform _camPivot, _sideTarget;
         private float _camYaw;
+        private float _camPitch = 33.11f;
+        private float _camDist = 13.73f;
+        private float _abyssLookYaw;
+        private float _abyssLookPitch;
+        private CinemachineFollow _vSurfaceFollow;
         private VaelMoraHud _hud;
         private VaelMoraAudio _audio;
         private float _heroHp = 1000f;
@@ -177,6 +182,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vSurface.transform.SetParent(World.Root, false);
             _vSurface.Target.TrackingTarget = _camPivot; _vSurface.Lens = LensSettings.Default; _vSurface.Lens.FieldOfView = 50f; _vSurface.Lens.FarClipPlane = 1500f;
             var fol = _vSurface.gameObject.AddComponent<CinemachineFollow>();
+            _vSurfaceFollow = fol;
             fol.FollowOffset = new Vector3(0f, 7.5f, -11.5f);
             fol.TrackerSettings.BindingMode = Unity.Cinemachine.TargetTracking.BindingMode.LockToTargetWithWorldUp;
             var rot = _vSurface.gameObject.AddComponent<CinemachineRotationComposer>();
@@ -400,9 +406,21 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (dt <= 0f) return;
             var kb = Keyboard.current;
-            // câmera Q/E
+            // câmera Q/E + órbita global padrão com botão direito do mouse (yaw 360° + pitch livre) + zoom
             if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camYaw -= 90f * dt;
             if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camYaw += 90f * dt;
+            Vector2 surfaceOrbit = CameraOrbitInput.Poll().OrbitDelta;
+            if (surfaceOrbit.sqrMagnitude > 0f)
+            {
+                _camYaw = CameraOrbitRules.ApplyYaw(_camYaw, surfaceOrbit.x);
+                _camPitch = CameraOrbitRules.ApplyPitch(_camPitch, surfaceOrbit.y, 10f, 72f);
+            }
+            if (!UIInputBlocker.IsWorldPointerBlocked && !UIInputBlocker.IsModalOpen)
+            {
+                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+                if (Mathf.Abs(zoomDelta) > 0.0001f)
+                    _camDist = Mathf.Clamp(_camDist - zoomDelta * 6.5f, 6.5f, 26f);
+            }
 
             Vector2 mv = DebugMove ?? DesktopInputRouter.GetMoveVector();
             var fwd = Quaternion.Euler(0f, _camYaw, 0f) * Vector3.forward;
@@ -438,6 +456,12 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             _camPivot.position = Vector3.Lerp(_camPivot.position, _hero.position, 1f - Mathf.Exp(-12f * dt));
             _camPivot.rotation = Quaternion.Euler(0f, _camYaw, 0f);
+            if (_vSurfaceFollow != null && SerpentCamBlend <= 0.01f)
+            {
+                float rad = _camPitch * Mathf.Deg2Rad;
+                Vector3 desiredOffset = new Vector3(0f, Mathf.Sin(rad) * _camDist, -Mathf.Cos(rad) * _camDist);
+                _vSurfaceFollow.FollowOffset = Vector3.Lerp(_vSurfaceFollow.FollowOffset, desiredOffset, CameraOrbitRules.DampingFactor(dt));
+            }
 
             // hazards
             if (pos.y < VaelMoraWorldBuilder.RavineY + 8f) { Die(VaelMoraDialogueCatalog.UiText("vaelmora.ui.fall_death", Lang)); return; }

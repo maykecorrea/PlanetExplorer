@@ -224,7 +224,11 @@ namespace PlanetDiscover.Presentation.UI
         private Label _goldNumberLabel;
         private Label _affinityLabel;
         private VisualElement _affinityFillClip;
+        private VisualElement _inspectorWrap;
         private VisualElement _inspectorContent;
+        private VisualElement _inspectorFooterHost;
+        private float _inspectorLastWidth;
+        private float _inspectorLastHeight;
         private TextField _searchField;
 
         private readonly List<UniversalShopRowModel> _visibleRows = new List<UniversalShopRowModel>();
@@ -691,9 +695,11 @@ namespace PlanetDiscover.Presentation.UI
             _affinityHintLabel.style.marginBottom = 8;
             rightCol.Add(_affinityHintLabel);
 
-            // Caixa do Inspetor de Item — moldura limpa sem retângulo deformado embutido, aproveitando 100% do espaço!
-            var inspectorWrap = new VisualElement();
+            // Caixa do Inspetor de Item — responsiva (vitrine cheia quando há espaço; modo compacto com scroll quando há muito texto)
+            var inspectorWrap = new VisualElement { name = "ShopInspectorBox" };
+            _inspectorWrap = inspectorWrap;
             inspectorWrap.style.width = Length.Percent(100);
+            inspectorWrap.style.flexDirection = FlexDirection.Column;
             inspectorWrap.style.flexGrow = 1;
             inspectorWrap.style.flexShrink = 1;
             inspectorWrap.style.minHeight = 0;
@@ -706,18 +712,37 @@ namespace PlanetDiscover.Presentation.UI
             SetBorder(inspectorWrap, 1.8f, _theme.BronzeBorder);
             SetRadius(inspectorWrap, 7f);
 
-            var inspectorScroll = new ScrollView(ScrollViewMode.Vertical);
+            var inspectorScroll = new ScrollView(ScrollViewMode.Vertical) { name = "ShopInspectorScroll" };
             inspectorScroll.style.flexGrow = 1;
             inspectorScroll.style.flexShrink = 1;
             inspectorScroll.style.minHeight = 0;
             inspectorScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
             inspectorScroll.contentContainer.style.flexGrow = 1;
-            _inspectorContent = new VisualElement();
+            _inspectorContent = new VisualElement { name = "ShopInspectorContent" };
             _inspectorContent.style.flexGrow = 1;
             _inspectorContent.style.flexDirection = FlexDirection.Column;
-            _inspectorContent.style.justifyContent = Justify.SpaceBetween;
             inspectorScroll.Add(_inspectorContent);
             inspectorWrap.Add(inspectorScroll);
+
+            _inspectorFooterHost = new VisualElement { name = "ShopInspectorFooterHost" };
+            _inspectorFooterHost.style.flexShrink = 0;
+            _inspectorFooterHost.style.flexDirection = FlexDirection.Column;
+            inspectorWrap.Add(_inspectorFooterHost);
+
+            inspectorWrap.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                float w = evt.newRect.width;
+                float h = evt.newRect.height;
+                if (w < 40f || h < 40f) return;
+                if (Mathf.Abs(w - _inspectorLastWidth) > 6f || Mathf.Abs(h - _inspectorLastHeight) > 6f)
+                {
+                    _inspectorLastWidth = w;
+                    _inspectorLastHeight = h;
+                    _inspectorShownKey = null;
+                    RefreshInspector(_inspectedRow);
+                }
+            });
+
             rightCol.Add(inspectorWrap);
 
             _rootContainer.Add(rightCol);
@@ -1636,76 +1661,197 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        public readonly struct InspectorResponsiveLayout
+        {
+            public readonly bool UseShowcaseLayout;
+            public readonly float ArtSize;
+            public readonly float TitleFontSize;
+            public readonly float StatFontSize;
+            public readonly float DescFontSize;
+            public readonly float SectionGap;
+
+            public InspectorResponsiveLayout(
+                bool useShowcaseLayout,
+                float artSize,
+                float titleFontSize,
+                float statFontSize,
+                float descFontSize,
+                float sectionGap)
+            {
+                UseShowcaseLayout = useShowcaseLayout;
+                ArtSize = artSize;
+                TitleFontSize = titleFontSize;
+                StatFontSize = statFontSize;
+                DescFontSize = descFontSize;
+                SectionGap = sectionGap;
+            }
+        }
+
+        /// <summary>
+        /// Calcula o layout responsivo do Inspetor de Item a partir do tamanho real da caixa e da densidade de texto/atributos:
+        /// - Pouco/médio texto: modo Vitrine (arte grande usando o espaço livre + tipografia confortável sem buraco vazio).
+        /// - Muito texto / muitos atributos / altura reduzida: modo Compacto horizontal com rolagem suave.
+        /// </summary>
+        public static InspectorResponsiveLayout ComputeInspectorResponsiveLayout(
+            float availWidth,
+            float availHeight,
+            int effectLineCount,
+            int descriptionLength)
+        {
+            float w = availWidth > 60f ? availWidth : 360f;
+            float h = availHeight > 80f ? availHeight : 470f;
+            float innerW = Mathf.Max(200f, w - 28f);
+            float bodyH = Mathf.Max(180f, h - 78f); // desconta padding e rodapé fixo de preços
+
+            float charsPerLine = Mathf.Max(20f, (innerW - 24f) / 7.8f);
+            int descLines = descriptionLength > 0 ? Mathf.CeilToInt(descriptionLength / charsPerLine) : 0;
+            float statsH = effectLineCount > 0 ? (34f + effectLineCount * 22f + 10f) : 0f;
+            float titleBlockH = 62f;
+            float descH = descLines > 0 ? (descLines * 21f + 24f) : 0f;
+            float remainingForArt = bodyH - (titleBlockH + statsH + descH);
+
+            bool useShowcase = remainingForArt >= 132f && effectLineCount <= 5 && descriptionLength <= 280;
+            if (useShowcase)
+            {
+                float maxArt = Mathf.Min(innerW, bodyH * 0.56f, 276f);
+                float artH = Mathf.Round(Mathf.Clamp(remainingForArt * 0.90f, 138f, Mathf.Max(138f, maxArt)));
+                bool airy = remainingForArt >= 210f && effectLineCount <= 1 && descriptionLength <= 150;
+                float titleFont = airy ? 21f : (remainingForArt >= 165f ? 19.5f : 18f);
+                float statFont = airy ? 14f : 13.5f;
+                float descFont = airy ? 15f : (descriptionLength <= 170 ? 14f : 13f);
+                float gap = airy ? 12f : 9f;
+                return new InspectorResponsiveLayout(true, artH, titleFont, statFont, descFont, gap);
+            }
+
+            // Muito texto / muitos atributos ou tela baixa: cabeçalho horizontal compacto + rolagem confortável
+            float compactArt = Mathf.Round(Mathf.Clamp(Mathf.Min(innerW * 0.28f, bodyH * 0.25f), 76f, 108f));
+            bool veryDense = effectLineCount >= 6 || descriptionLength > 340 || bodyH < 280f;
+            return new InspectorResponsiveLayout(
+                useShowcaseLayout: false,
+                artSize: compactArt,
+                titleFontSize: veryDense ? 16f : 17.5f,
+                statFontSize: veryDense ? 12f : 12.8f,
+                descFontSize: veryDense ? 12f : 12.8f,
+                sectionGap: veryDense ? 7f : 9f);
+        }
+
         private void RefreshInspector(UniversalShopRowModel row)
         {
             if (_inspectorContent == null) return;
-            string key = row == null ? "none" : GetRowKey(row);
+            float availW = _inspectorWrap != null && _inspectorWrap.layout.width > 60f
+                ? _inspectorWrap.layout.width
+                : (_inspectorLastWidth > 60f ? _inspectorLastWidth : 360f);
+            float availH = _inspectorWrap != null && _inspectorWrap.layout.height > 80f
+                ? _inspectorWrap.layout.height
+                : (_inspectorLastHeight > 80f ? _inspectorLastHeight : 470f);
+
+            string sizeBucket = $"{Mathf.RoundToInt(availW / 8f)}x{Mathf.RoundToInt(availH / 8f)}";
+            string key = (row == null ? "none" : GetRowKey(row)) + "|" + sizeBucket;
             if (key == _inspectorShownKey && _inspectorContent.childCount > 0) return;
             _inspectorShownKey = key;
             _inspectorContent.Clear();
+            _inspectorFooterHost?.Clear();
 
             if (row == null)
             {
-                var hint = ShopUi.MakeLabel(ShopText.InspectorHint, 12.5f, new Color(0.66f, 0.70f, 0.74f));
+                var hintWrap = new VisualElement();
+                hintWrap.style.flexGrow = 1;
+                hintWrap.style.alignItems = Align.Center;
+                hintWrap.style.justifyContent = Justify.Center;
+                var hint = ShopUi.MakeLabel(ShopText.InspectorHint, 13.5f, new Color(0.66f, 0.70f, 0.74f), false, TextAnchor.MiddleCenter);
                 hint.style.whiteSpace = WhiteSpace.Normal;
-                _inspectorContent.Add(hint);
+                hintWrap.Add(hint);
+                _inspectorContent.Add(hintWrap);
                 return;
             }
 
-            var topSection = new VisualElement();
+            var def = row.Definition;
+            var effectLines = BuildItemEffectLines(def);
+            string descText = !string.IsNullOrEmpty(row.Description) ? ShopText.Data(row.Description) : string.Empty;
+            var layout = ComputeInspectorResponsiveLayout(availW, availH, effectLines.Count, descText.Length);
+
+            var topSection = new VisualElement { name = layout.UseShowcaseLayout ? "ShopInspectorShowcaseLayout" : "ShopInspectorCompactLayout" };
             topSection.style.flexDirection = FlexDirection.Column;
             topSection.style.flexGrow = 1;
 
-            // 1. Cabeçalho: arte grande + nome + raridade + peso
-            var headRow = new VisualElement();
-            headRow.style.flexDirection = FlexDirection.Row;
-            headRow.style.alignItems = Align.Center;
-            headRow.style.marginBottom = 12;
+            if (layout.UseShowcaseLayout)
+            {
+                // 1A. MODO VITRINE RESPONSIVO: arte ampla ocupando o espaço disponível com destaque
+                var showcaseFrame = BuildInspectorArtShowcase(row.ItemId, row.Rarity, layout.ArtSize);
+                showcaseFrame.style.marginBottom = layout.SectionGap;
+                topSection.Add(showcaseFrame);
 
-            var icon = BuildShopItemIconElement(row.ItemId, row.Rarity, 104f, hasBuiltInSlotFrame: false, highlightCyan: false);
-            icon.style.marginRight = 14;
-            headRow.Add(icon);
+                var titleLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), layout.TitleFontSize, new Color(0.98f, 0.95f, 0.88f), true, TextAnchor.MiddleCenter);
+                titleLbl.style.whiteSpace = WhiteSpace.Normal;
+                titleLbl.style.marginBottom = 6;
+                topSection.Add(titleLbl);
 
-            var titleCol = new VisualElement();
-            titleCol.style.flexGrow = 1;
-            titleCol.style.flexShrink = 1;
-            titleCol.style.minWidth = 0;
+                var badgeRow = new VisualElement();
+                badgeRow.style.flexDirection = FlexDirection.Row;
+                badgeRow.style.alignItems = Align.Center;
+                badgeRow.style.justifyContent = Justify.Center;
+                badgeRow.style.flexWrap = Wrap.Wrap;
+                badgeRow.style.marginBottom = layout.SectionGap;
 
-            var nameLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), 18f, new Color(0.97f, 0.94f, 0.87f), true);
-            nameLbl.style.whiteSpace = WhiteSpace.Normal;
-            titleCol.Add(nameLbl);
+                var rarityPill = BuildRarityPill(row.Rarity);
+                rarityPill.style.marginRight = 8;
+                badgeRow.Add(rarityPill);
+                if (def != null)
+                    badgeRow.Add(ShopUi.MakeLabel(ShopText.Weight(def.Weight), 12f, new Color(0.75f, 0.80f, 0.86f)));
+                topSection.Add(badgeRow);
+            }
+            else
+            {
+                // 1B. MODO COMPACTO (muito texto/atributos ou altura reduzida): ícone à esquerda + título à direita
+                var headRow = new VisualElement();
+                headRow.style.flexDirection = FlexDirection.Row;
+                headRow.style.alignItems = Align.Center;
+                headRow.style.marginBottom = layout.SectionGap;
 
-            var badgeRow = new VisualElement();
-            badgeRow.style.flexDirection = FlexDirection.Row;
-            badgeRow.style.alignItems = Align.Center;
-            badgeRow.style.flexWrap = Wrap.Wrap;
-            badgeRow.style.marginTop = 6;
+                var icon = BuildShopItemIconElement(row.ItemId, row.Rarity, layout.ArtSize, hasBuiltInSlotFrame: false, highlightCyan: false);
+                icon.style.marginRight = 12;
+                headRow.Add(icon);
 
-            var rarityPill = BuildRarityPill(row.Rarity);
-            rarityPill.style.marginRight = 8;
-            badgeRow.Add(rarityPill);
+                var titleCol = new VisualElement();
+                titleCol.style.flexGrow = 1;
+                titleCol.style.flexShrink = 1;
+                titleCol.style.minWidth = 0;
 
-            var def = row.Definition;
-            if (def != null)
-                badgeRow.Add(ShopUi.MakeLabel(ShopText.Weight(def.Weight), 11.5f, new Color(0.72f, 0.76f, 0.82f)));
-            titleCol.Add(badgeRow);
-            headRow.Add(titleCol);
-            topSection.Add(headRow);
+                var nameLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), layout.TitleFontSize, new Color(0.97f, 0.94f, 0.87f), true);
+                nameLbl.style.whiteSpace = WhiteSpace.Normal;
+                titleCol.Add(nameLbl);
+
+                var badgeRow = new VisualElement();
+                badgeRow.style.flexDirection = FlexDirection.Row;
+                badgeRow.style.alignItems = Align.Center;
+                badgeRow.style.flexWrap = Wrap.Wrap;
+                badgeRow.style.marginTop = 5;
+
+                var rarityPill = BuildRarityPill(row.Rarity);
+                rarityPill.style.marginRight = 8;
+                badgeRow.Add(rarityPill);
+
+                if (def != null)
+                    badgeRow.Add(ShopUi.MakeLabel(ShopText.Weight(def.Weight), 11.5f, new Color(0.72f, 0.76f, 0.82f)));
+                titleCol.Add(badgeRow);
+                headRow.Add(titleCol);
+                topSection.Add(headRow);
+            }
 
             // 2. Cartão de atributos e efeitos (uma linha por efeito, com marcador em losango)
-            var effectLines = BuildItemEffectLines(def);
             if (effectLines.Count > 0)
             {
                 var statsCard = new VisualElement();
                 statsCard.style.backgroundColor = new Color(0.03f, 0.045f, 0.07f, 0.94f);
                 statsCard.style.paddingLeft = 12; statsCard.style.paddingRight = 12;
-                statsCard.style.paddingTop = 9; statsCard.style.paddingBottom = 9;
-                statsCard.style.marginBottom = 12;
+                statsCard.style.paddingTop = layout.UseShowcaseLayout ? 10 : 8;
+                statsCard.style.paddingBottom = layout.UseShowcaseLayout ? 10 : 8;
+                statsCard.style.marginBottom = layout.SectionGap;
                 SetBorder(statsCard, 1.2f, new Color(0.32f, 0.62f, 0.72f, 0.55f));
-                SetRadius(statsCard, 5f);
+                SetRadius(statsCard, 6f);
 
                 var statsTitle = ShopUi.MakeLabel(ShopText.StatsTitle, 10.5f, _theme.AccentGold, true);
-                statsTitle.style.marginBottom = 6;
+                statsTitle.style.marginBottom = 5;
                 statsCard.Add(statsTitle);
 
                 for (int i = 0; i < effectLines.Count; i++)
@@ -1717,7 +1863,7 @@ namespace PlanetDiscover.Presentation.UI
                     var bullet = new ShopGlyph(ShopGlyphKind.Diamond, 10f, _theme.AccentCyan);
                     bullet.style.marginRight = 7;
                     line.Add(bullet);
-                    var effLbl = ShopUi.MakeLabel(effectLines[i], 13f, new Color(0.90f, 0.96f, 1.0f), true);
+                    var effLbl = ShopUi.MakeLabel(effectLines[i], layout.StatFontSize, new Color(0.90f, 0.96f, 1.0f), true);
                     effLbl.style.whiteSpace = WhiteSpace.Normal;
                     effLbl.style.flexShrink = 1;
                     line.Add(effLbl);
@@ -1726,35 +1872,87 @@ namespace PlanetDiscover.Presentation.UI
                 topSection.Add(statsCard);
             }
 
-            // 3. Descrição completa
-            if (!string.IsNullOrEmpty(row.Description))
+            // 3. Descrição completa — em card sutil que preenche o espaço livre no modo vitrine ou rola no modo compacto
+            if (!string.IsNullOrEmpty(descText))
             {
-                var descLbl = ShopUi.MakeLabel(ShopText.Data(row.Description), 12.5f, new Color(0.80f, 0.82f, 0.85f));
+                var descCard = new VisualElement { name = "ShopInspectorDescCard" };
+                descCard.style.backgroundColor = new Color(0.025f, 0.035f, 0.055f, 0.78f);
+                descCard.style.paddingLeft = 12;
+                descCard.style.paddingRight = 12;
+                descCard.style.paddingTop = layout.UseShowcaseLayout ? 12 : 9;
+                descCard.style.paddingBottom = layout.UseShowcaseLayout ? 12 : 9;
+                descCard.style.marginBottom = 6;
+                SetBorder(descCard, 1f, new Color(0.58f, 0.64f, 0.74f, 0.16f));
+                SetRadius(descCard, 6f);
+                if (layout.UseShowcaseLayout)
+                {
+                    descCard.style.flexGrow = 1;
+                    descCard.style.justifyContent = Justify.Center;
+                }
+
+                var descLbl = ShopUi.MakeLabel(
+                    descText,
+                    layout.DescFontSize,
+                    new Color(0.86f, 0.89f, 0.94f),
+                    false,
+                    layout.UseShowcaseLayout && descText.Length <= 160 ? TextAnchor.MiddleCenter : TextAnchor.UpperLeft);
                 descLbl.style.whiteSpace = WhiteSpace.Normal;
-                descLbl.style.marginBottom = 10;
-                topSection.Add(descLbl);
+                descCard.Add(descLbl);
+                topSection.Add(descCard);
             }
 
             _inspectorContent.Add(topSection);
 
-            // 4. Rodapé fixo: valor base · preço atual · na mochila
+            // 4. Rodapé fixo na base (nunca some ao rolar descrições longas): valor base · preço atual · na mochila
             var inv = _sessionProvider?.Invoke()?.Inventory;
             int ownedQty = inv != null ? inv.GetCount(row.ItemId) : 0;
 
-            var bottomStrip = new VisualElement();
+            var bottomStrip = new VisualElement { name = "ShopInspectorFooterStrip" };
             bottomStrip.style.flexShrink = 0;
             bottomStrip.style.flexDirection = FlexDirection.Row;
             bottomStrip.style.justifyContent = Justify.SpaceBetween;
             bottomStrip.style.alignItems = Align.Center;
-            bottomStrip.style.paddingTop = 8;
-            bottomStrip.style.marginTop = 6;
+            bottomStrip.style.paddingTop = 10;
+            bottomStrip.style.marginTop = 8;
             bottomStrip.style.borderTopWidth = 1;
-            bottomStrip.style.borderTopColor = new Color(0.62f, 0.50f, 0.30f, 0.48f);
+            bottomStrip.style.borderTopColor = new Color(0.62f, 0.50f, 0.30f, 0.52f);
 
-            bottomStrip.Add(BuildInspectorStatChip(ShopText.BaseValueCaption, ShopText.Price(row.NormalBasePrice), new Color(0.84f, 0.80f, 0.72f)));
+            bottomStrip.Add(BuildInspectorStatChip(ShopText.BaseValueCaption, ShopText.Price(row.NormalBasePrice), new Color(0.86f, 0.82f, 0.74f)));
             bottomStrip.Add(BuildInspectorStatChip(ShopText.CurrentPriceCaption, ShopText.Price(row.EffectiveUnitPrice), _theme.AccentGold));
             bottomStrip.Add(BuildInspectorStatChip(ShopText.InBackpackCaption, "×" + ownedQty, new Color(0.45f, 0.92f, 1.0f)));
-            _inspectorContent.Add(bottomStrip);
+            if (_inspectorFooterHost != null)
+                _inspectorFooterHost.Add(bottomStrip);
+            else
+                _inspectorContent.Add(bottomStrip);
+        }
+
+        private VisualElement BuildInspectorArtShowcase(string itemId, EquipmentRarityTier rarity, float height)
+        {
+            Color rb = GetRarityBorderColor(rarity);
+            var box = new VisualElement { name = "ShopInspectorArtShowcase", pickingMode = PickingMode.Ignore };
+            box.style.width = Length.Percent(100);
+            box.style.height = height;
+            box.style.flexShrink = 0;
+            box.style.alignItems = Align.Center;
+            box.style.justifyContent = Justify.Center;
+            box.style.backgroundColor = new Color(rb.r * 0.14f + 0.015f, rb.g * 0.14f + 0.015f, rb.b * 0.14f + 0.025f, 0.98f);
+            box.style.overflow = Overflow.Hidden;
+            box.style.paddingLeft = 10;
+            box.style.paddingRight = 10;
+            box.style.paddingTop = 8;
+            box.style.paddingBottom = 8;
+            SetRadius(box, 10f);
+            SetBorder(box, 1.8f, new Color(rb.r, rb.g, rb.b, 0.78f));
+
+            var tex = ResolveShopItemTexture(itemId);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.style.width = Length.Percent(100);
+                img.style.height = Length.Percent(100);
+                box.Add(img);
+            }
+            return box;
         }
 
         private static VisualElement BuildInspectorStatChip(string label, string value, Color valueColor)
@@ -1762,8 +1960,8 @@ namespace PlanetDiscover.Presentation.UI
             var col = new VisualElement();
             col.style.flexDirection = FlexDirection.Column;
             col.style.alignItems = Align.Center;
-            col.Add(ShopUi.MakeLabel(label, 9.5f, new Color(0.62f, 0.65f, 0.70f), false, TextAnchor.MiddleCenter));
-            var v = ShopUi.MakeLabel(value, 12.5f, valueColor, true, TextAnchor.MiddleCenter);
+            col.Add(ShopUi.MakeLabel(label, 10f, new Color(0.66f, 0.70f, 0.76f), false, TextAnchor.MiddleCenter));
+            var v = ShopUi.MakeLabel(value, 13.5f, valueColor, true, TextAnchor.MiddleCenter);
             v.style.marginTop = 2;
             col.Add(v);
             return col;

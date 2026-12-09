@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -321,6 +322,101 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 UnityEngine.Object.DestroyImmediate(go);
             }
+        }
+
+        [Test]
+        public void BlacksmithForgeUpgradeButton_ExecutesUpgrade_ReportsMissingReason_AndHasNoTofuGlyphs()
+        {
+            var go = new GameObject("TestBlacksmithForgeModal");
+            try
+            {
+                var ui = go.AddComponent<PlanetDiscover.Presentation.UI.UIThemeAndPanelManager>();
+                var fb = go.AddComponent<PlanetDiscover.Presentation.UI.CombatFloatingFeedbackController>();
+                fb.Initialize(ui);
+                var modal = go.AddComponent<PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal>();
+
+                var session = new GameSession();
+                session.KoorDwarfMerchant.RelocateToShipEngineRoomAsBitterSurvivor();
+                session.Inventory.Gold = 50000;
+                session.ResourceMine.Metals = 500;
+                session.ResourceMine.Minerals = 500;
+                session.Inventory.AddItem("w2m_t1_machado_orbital", 1);
+                if (session.PlayerSquad.Count > 0)
+                    session.PlayerSquad[0].EquippedWeaponId = "w2m_t1_machado_orbital";
+
+                modal.Initialize(ui, session, fb);
+                modal.Open(PlanetDiscover.Presentation.UI.DwarfModalView.BlacksmithForge);
+
+                // Sem XP ainda: clicar em Forjar Upgrade informa claramente o motivo no status inline
+                var failRes = modal.ExecuteForgeEnhance();
+                Assert.IsNotNull(failRes);
+                Assert.IsFalse(failRes.Ok);
+                StringAssert.Contains("XP insuficiente", modal.LastForgeStatusMessage);
+
+                // Alimenta XP cheio e executa o upgrade mesmo com Anão sobrevivente solo (IsPresentInShipEngineRoom == true)
+                var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2m_t1_machado_orbital", 0);
+                session.WeaponEnchants.GetOrCreate("w2m_t1_machado_orbital").CurrentXp = cost.XpRequired;
+
+                var okRes = modal.ExecuteForgeEnhance();
+                Assert.IsNotNull(okRes);
+                Assert.IsTrue(okRes.Ok, okRes.Message);
+                Assert.AreEqual(1, session.WeaponEnchants.GetEnhanceLevel("w2m_t1_machado_orbital"));
+
+                // Verifica botão real com classe Tailwind e zero glifos ⚒/⚡ nos botões
+                var upgradeBtn = ui.Root.Q<UnityEngine.UIElements.Button>("btn_forge_upgrade");
+                Assert.IsNotNull(upgradeBtn, "Botão FORJAR UPGRADE deve ser um Button real.");
+                Assert.IsTrue(upgradeBtn.ClassListContains("pd-tw-btn"));
+                foreach (var lbl in upgradeBtn.Query<UnityEngine.UIElements.Label>().ToList())
+                {
+                    StringAssert.DoesNotContain("⚒", lbl.text);
+                    StringAssert.DoesNotContain("⚡", lbl.text);
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void HudUiKit_AddFrame_IgnoresParentLayoutGroup_SoSkillTooltipModalNeverCollapses()
+        {
+            var go = new GameObject("TestTooltipLayoutModal", typeof(RectTransform), typeof(UnityEngine.UI.VerticalLayoutGroup));
+            try
+            {
+                var frame = PlanetDiscover.Presentation.UI.HudUiKit.AddFrame(go.transform, PlanetDiscover.Presentation.UI.HudUiKit.TexDeityGold);
+                Assert.IsNotNull(frame);
+                var le = frame.GetComponent<UnityEngine.UI.LayoutElement>();
+                Assert.IsNotNull(le, "FrameArt precisa de LayoutElement para não ser esmagado por VerticalLayoutGroup.");
+                Assert.IsTrue(le.ignoreLayout, "FrameArt deve ignorar o layout do pai para preencher 100% do modal.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void UniversalNpcShopView_InspectorResponsiveLayout_ExpandsArtForShortItems_AndCompactsForDenseText()
+        {
+            // Item curto como Poção do Esquecimento em painel 360x480: modo vitrine ocupando o espaço vazio
+            var shortSpec = PlanetDiscover.Presentation.UI.UniversalNpcShopView.ComputeInspectorResponsiveLayout(
+                availWidth: 360f, availHeight: 480f, effectLineCount: 0, descriptionLength: 112);
+            Assert.IsTrue(shortSpec.UseShowcaseLayout, "Item com pouco texto deve usar vitrine ampla sem espaço morto.");
+            Assert.GreaterOrEqual(shortSpec.ArtSize, 180f, "Arte deve expandir para preencher o espaço livre do inspetor.");
+            Assert.GreaterOrEqual(shortSpec.DescFontSize, 14.5f, "Texto curto deve usar fonte mais generosa.");
+
+            // Item denso (6 linhas de atributos + descrição longa): adapta automaticamente para modo compacto
+            var denseSpec = PlanetDiscover.Presentation.UI.UniversalNpcShopView.ComputeInspectorResponsiveLayout(
+                availWidth: 360f, availHeight: 480f, effectLineCount: 6, descriptionLength: 380);
+            Assert.IsFalse(denseSpec.UseShowcaseLayout, "Item com muito texto e muitos atributos deve compactar o cabeçalho.");
+            Assert.LessOrEqual(denseSpec.ArtSize, 108f);
+            Assert.LessOrEqual(denseSpec.DescFontSize, 13f);
+
+            // Tela reduzida verticalmente: também adapta automaticamente para compacto
+            var smallScreenSpec = PlanetDiscover.Presentation.UI.UniversalNpcShopView.ComputeInspectorResponsiveLayout(
+                availWidth: 300f, availHeight: 270f, effectLineCount: 2, descriptionLength: 140);
+            Assert.IsFalse(smallScreenSpec.UseShowcaseLayout, "Resolução baixa deve adaptar automaticamente para o modo compacto.");
         }
     }
 }

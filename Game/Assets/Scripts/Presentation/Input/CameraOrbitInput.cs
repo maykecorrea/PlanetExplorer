@@ -32,6 +32,10 @@ namespace PlanetDiscover.Presentation.Input
         public static float ApplyPitch(float pitchDegrees, float deltaPixelsY) =>
             ClampPitch(pitchDegrees - deltaPixelsY * PitchDegreesPerPixel);
 
+        /// <summary>Aplica delta vertical do mouse em faixa de pitch customizada (Nave-Mãe, Vael-Mora, Sonho, Mapa Estelar, Combate Orbital).</summary>
+        public static float ApplyPitch(float pitchDegrees, float deltaPixelsY, float minPitchDegrees, float maxPitchDegrees) =>
+            Mathf.Clamp(pitchDegrees - deltaPixelsY * PitchDegreesPerPixel, minPitchDegrees, maxPitchDegrees);
+
         /// <summary>Fator de suavização 0..1 estável em qualquer FPS (1 − e^(−k·dt)).</summary>
         public static float DampingFactor(float dt) => 1f - Mathf.Exp(-DampingRate * Mathf.Max(0f, dt));
 
