@@ -114,18 +114,23 @@ namespace PlanetDiscover.Presentation
                 case KharDunSceneKind.CenarioB_CavernaDos4Pilares:
                     AddCandidate(into, "B_portal", FindSocket("Socket_HiddenPortal_West") ?? FindSocket("Socket_Portal_ToCenarioC"),
                         SceneNameC, "chapter01_khardun_cenarioC", r, !pending && IsHiddenPortalActive, true);
-                    AddCandidate(into, "B_stairs", FindSocket("Socket_EntryStairs_CenarioB"), SceneNameA, "chapter01_khardun_crater", r, pending, true);
+                    AddCandidate(into, "B_stairs", FindSocket("Socket_EntryStairs_CenarioB"), SceneNameA, "chapter01_khardun_crater", r, true, true);
                     break;
                 case KharDunSceneKind.CenarioC_CidadeDoKoorEColosso:
                 {
                     var dilemma = Session.CenarioCBossDilemma;
                     bool resolved = dilemma != null && dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved;
+                    bool freeExit = dilemma == null || dilemma.Phase == CenarioCBossSequencePhase.NotEntered;
                     if (resolved)
                     {
                         Transform exit = dilemma.MustBacktrackThroughEntry
                             ? FindSocket("Socket_EntryPortal_FromCenarioB")
                             : (!dilemma.DirectExitSealed ? FindSocket("Socket_CollapsingGallery_Korr") : null);
                         AddCandidate(into, "C_exit", exit, SceneNameB, "chapter01_khardun_cavern", r, true, true);
+                    }
+                    else if (freeExit)
+                    {
+                        AddCandidate(into, "C_exit", FindSocket("Socket_EntryPortal_FromCenarioB"), SceneNameB, "chapter01_khardun_cavern", r, true, true);
                     }
                     break;
                 }

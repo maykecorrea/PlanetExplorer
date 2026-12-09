@@ -402,6 +402,8 @@ namespace PlanetDiscover.Presentation.Input
                 || socketName.StartsWith("Socket_PuzzlePillar_", StringComparison.OrdinalIgnoreCase))
                 return "Girar Pilar";
             if (socketName == "Socket_FloatingCrystal_Pedestal" || socketName == "Socket_CrystalPedestal") return "Coletar Cristal";
+            if (socketName == "Socket_EntryStairs_CenarioB")
+                return "Sair da Caverna";
             if (socketName == "Trigger_ToCenarioB" || socketName == "Socket_CaveEntrance_Arch"
                 || socketName == "Trigger_ToCenarioC" || socketName == "Socket_HiddenPortal_West"
                 || socketName == "Socket_EntryPortal_FromCenarioB" || socketName == "Socket_CollapsingGallery_Korr"

@@ -222,6 +222,7 @@ namespace PlanetDiscover.Presentation.Input
                 ToggleMap = toggleMap,
                 CycleMinimap = cycleMinimap,
                 QuickSave = quickSave,
+                TryCloseSubModal = () => CharacterModal != null && CharacterModal.IsOpen && CharacterModal.TryConsumeCancelForSubModal(),
                 TryCloseLegacyMenus = tryCloseLegacy,
                 OpenSettings = OpenSettings
             };

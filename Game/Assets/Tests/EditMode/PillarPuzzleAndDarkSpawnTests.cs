@@ -303,17 +303,16 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Puzzle_ThirdWrong_ValeriusTakesOverAndSolves()
+        public void Puzzle_SecondWrong_ValeriusTakesOverAndSolves()
         {
             var s = new Chapter01TrilogyProgressState();
-            for (int attempt = 1; attempt <= 2; attempt++)
-            {
-                Assert.AreEqual(PillarChoiceOutcome.WrongCombination, ChooseAll(s, Wrong));
-                KharDunPillarPuzzle.OnWarCleared(s);
-            }
-            Assert.AreEqual(PillarChoiceOutcome.PartnerTakesOver, ChooseAll(s, Wrong));
-            Assert.AreEqual(3, s.CenarioBPillarWrongAttempts);
-            Assert.IsFalse(s.CenarioBPillarWarActive, "no 3º erro não tem guerra: o Valerius resolve");
+            Assert.AreEqual(PillarChoiceOutcome.WrongCombination, ChooseAll(s, Wrong), "1º erro dispara guerra de monstros");
+            Assert.AreEqual(1, s.CenarioBPillarWrongAttempts);
+            KharDunPillarPuzzle.OnWarCleared(s);
+
+            Assert.AreEqual(PillarChoiceOutcome.PartnerTakesOver, ChooseAll(s, Wrong), "2º erro já ativa a ajuda do Valerius");
+            Assert.AreEqual(2, s.CenarioBPillarWrongAttempts);
+            Assert.IsFalse(s.CenarioBPillarWarActive, "no 2º erro não tem guerra: o Valerius resolve");
             Assert.IsFalse(s.CenarioBPillarPuzzleSolved, "só resolve depois da fala");
             StringAssert.Contains("Deixa que eu resolvo", KharDunPillarPuzzleData.PartnerLine);
 

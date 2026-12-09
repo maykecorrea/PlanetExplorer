@@ -71,7 +71,13 @@ namespace PlanetDiscover.Presentation.UI
         public string GemSocketOverlayStatusText => _gemOverlayStatusText;
 
         private static bool GemUiPt => LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
-        private static string GT(string pt, string en) => GemUiPt ? pt : en;
+        private static string GT(string pt, string en)
+        {
+            var lang = GameSettingsManager.CurrentLanguage;
+            if (lang == GameLanguage.BR) return pt;
+            if (lang == GameLanguage.EN) return en;
+            return MultiLanguageTextCatalog.Translate(pt, lang, enHint: en);
+        }
 
         // =========================================================================
         // 1) Encaixes na linha do equipamento (aba Equipamentos)
