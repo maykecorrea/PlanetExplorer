@@ -241,8 +241,11 @@ namespace PlanetDiscover.Presentation
                 var inst = Instantiate(prefab, visualPivot);
                 inst.name = isSuper ? "SuperChestMesh" : "CommonChestMesh";
                 inst.transform.localPosition = Vector3.zero;
-                inst.transform.localRotation = Quaternion.identity;
+                // Preserva a rotação intrínseca do prefab FBX (ex.: super_treasure_chest_anu traz -90° em X no root
+                // para ficar em pé; zerar para Quaternion.identity tombava o baú de lado e enterrava metade no chão!).
+                inst.transform.localRotation = prefab.transform.localRotation;
                 TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.WorldScaleFor(node.Kind));
+                TreasureChestModelFit.SeatModelBaseOnFloor(inst.transform, visualPivot);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
                     inst,
                     isSuper ? "super_treasure_chest_anu" : TreasureChestCatalog.CommonClosedChestModelName);

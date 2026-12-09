@@ -809,6 +809,7 @@ namespace PlanetDiscover.Core
             ["CONSUMÍVEL (CLIQUE DIREITO OU 2× PARA DETALHES)"] = "CONSUMABLE (RIGHT-CLICK OR 2× FOR DETAILS)",
             ["ITEM / RECURSO NA BOLSA"] = "BAG ITEM / RESOURCE",
             ["✚ Compatível com a Mochila Médica e a Barra de Uso Rápido."] = "✚ Compatible with the Medical Backpack and Quick Use Bar.",
+            ["✚ Uso exclusivo no Inventário ou na aba Atributos (sem Uso Rápido)."] = "✚ Inventory or Attributes tab use only (no Quick Use).",
             ["✦ Purifica imediatamente todos os efeitos negativos (Debuffs)"] = "✦ Immediately cleanses all negative effects (Debuffs)",
             ["★ Pode ressuscitar aliado caído em combate"] = "★ Can revive a fallen ally in combat",
             ["🛡 Imunidade total a efeitos negativos enquanto ativo"] = "🛡 Full immunity to negative effects while active",

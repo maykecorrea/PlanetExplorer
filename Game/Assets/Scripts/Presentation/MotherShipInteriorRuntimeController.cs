@@ -282,6 +282,7 @@ namespace PlanetDiscover.Presentation
             if (createHud)
                 EnsureEventSystem();
             EnsureRoomsAndPropsBootstrapped();
+            EnsureShipCheckpointVisualReady();
             if (createHud)
             {
                 EnsureUiHostAndModals();
@@ -1349,7 +1350,7 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level2_EngineRoom,
                             WorldPos = pos,
-                            PromptWorldPos = pos,
+                            PromptWorldPos = pos + Vector3.up * 0.30f,
                             ClickPickRadius = 1.45f,
                             Label = "Checkpoint da Nave (Salvar nos 4 Slots)",
                             OnInteract = OpenShipCheckpointModal
@@ -2097,6 +2098,100 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Garante que o Checkpoint 3D do Deck 2 (`Socket_L2_ShipCheckpoint` + `Socket_L2_ShipCheckpoint_Model3D`)
+        /// exista, esteja ativo, posicionado na coordenada visível calibrada (Z=9.20 acima da barra HUD),
+        /// em pé com 1,85m e com colisor clicável — mesmo se a cena salva estiver desatualizada ou sem visual.
+        /// </summary>
+        private void EnsureShipCheckpointVisualReady()
+        {
+            MotherShipSocketDefinition cpDef = null;
+            foreach (var s in MotherShipInteriorGridData.GetAllSockets())
+            {
+                if (s != null && string.Equals(s.SocketId, "Socket_L2_ShipCheckpoint", StringComparison.Ordinal))
+                {
+                    cpDef = s;
+                    break;
+                }
+            }
+            if (cpDef == null) return;
+
+            Vector3 targetPos = ResolveSocketWorldPos(cpDef);
+
+            GameObject socketGo = FindObjectByNameIncludingInactive("Socket_L2_ShipCheckpoint");
+            if (socketGo == null)
+            {
+                var socketsParent = FindObjectByNameIncludingInactive("MotherShip_OfficialSockets")
+                    ?? FindObjectByNameIncludingInactive("Deck2_EngineRoom_And_DwarfBay");
+                socketGo = new GameObject("Socket_L2_ShipCheckpoint");
+                if (socketsParent != null)
+                    socketGo.transform.SetParent(socketsParent.transform, false);
+            }
+            if (!socketGo.activeSelf) socketGo.SetActive(true);
+            socketGo.transform.position = targetPos;
+            socketGo.transform.rotation = Quaternion.Euler(0f, cpDef.YawDegrees, 0f);
+
+            GameObject modelGo = FindObjectByNameIncludingInactive(ShipAlive.MotherShipAliveFx.CheckpointModelName);
+            bool hasRenderableMesh = false;
+            if (modelGo != null)
+            {
+                foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) { hasRenderableMesh = true; break; }
+                    if (mf != null && mf.sharedMesh != null) { hasRenderableMesh = true; break; }
+                }
+            }
+
+            if (modelGo == null || !hasRenderableMesh)
+            {
+                GameObject prefab = !string.IsNullOrEmpty(cpDef.ResourcePath)
+                    ? Resources.Load<GameObject>(cpDef.ResourcePath)
+                    : null;
+                if (prefab == null)
+                    prefab = Resources.Load<GameObject>("Prefabs/World/PD_CheckpointMonolith");
+
+                if (prefab != null)
+                {
+                    if (modelGo != null)
+                    {
+                        if (Application.isPlaying) Destroy(modelGo);
+                        else DestroyImmediate(modelGo);
+                    }
+                    modelGo = Instantiate(prefab, socketGo.transform, false);
+                    modelGo.name = ShipAlive.MotherShipAliveFx.CheckpointModelName;
+                    modelGo.transform.localPosition = Vector3.zero;
+                    modelGo.transform.localRotation = Quaternion.identity;
+                }
+            }
+
+            if (modelGo != null)
+            {
+                if (modelGo.transform.parent != socketGo.transform)
+                    modelGo.transform.SetParent(socketGo.transform, false);
+                if (!modelGo.activeSelf) modelGo.SetActive(true);
+                foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
+                    if (r != null) r.enabled = true;
+
+                ShipAlive.MotherShipAliveFx.FixCheckpointUpright(modelGo, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight);
+                EnsureWorkshopClickCollider(socketGo, new Vector3(0f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight * 0.5f, 0f), new Vector3(1.55f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight, 1.55f));
+            }
+        }
+
+        private static GameObject FindObjectByNameIncludingInactive(string targetName)
+        {
+            if (string.IsNullOrEmpty(targetName)) return null;
+            var active = GameObject.Find(targetName);
+            if (active != null) return active;
+            foreach (var tr in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr != null && string.Equals(tr.name, targetName, StringComparison.Ordinal))
+                    return tr.gameObject;
+            }
+            return null;
+        }
+
         private GameObject InstantiateRuntimeRoom(string resourcePath, string roomKey, Transform parent, Vector3 worldPos, out float verticalFov)
         {
             verticalFov = 0f;
@@ -2300,7 +2395,7 @@ namespace PlanetDiscover.Presentation
                 case "Socket_L2_Elevator":           return "Anchor_Elevator";
                 case "Socket_L2_HeroSpawn":          return "Anchor_HeroSpawn";
                 case "Socket_L2_ReactorCore":        return "Anchor_ReactorCore";
-                case "Socket_L2_ShipCheckpoint":     return "Anchor_ShipCheckpoint";
+                case "Socket_L2_ShipCheckpoint":     return null; // usa coordenada calibrada em MotherShipInteriorGridData (Z=9.20, visível acima da HUD)
                 case "Socket_L3_Elevator":           return "Anchor_Elevator";
                 case "Socket_L3_HeroSpawn":          return "Anchor_HeroSpawn";
                 case "Socket_L3_KitchenCounter":     return "Anchor_KitchenCounter";
@@ -2502,10 +2597,17 @@ namespace PlanetDiscover.Presentation
             _dialogueOverlay.SetActive(false);
 
             // Modal AAA do Elevador Quântico (UI Toolkit + MotherShipElevatorModal.uss + CosmicUi)
-            _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
-            _elevatorModal.Initialize(
-                deckIdx => SwitchToDeck((MotherShipDeckLevel)deckIdx),
-                CloseElevatorModal);
+            try
+            {
+                _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
+                _elevatorModal.Initialize(
+                    deckIdx => SwitchToDeck((MotherShipDeckLevel)deckIdx),
+                    CloseElevatorModal);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MotherShip] Falha ao inicializar modal do Elevador (prosseguindo sem abortar Nave Viva): " + ex);
+            }
         }
 
         private GameObject BuildModalFrame(Transform parent, string name, string title, Font font, Vector2 size, Action onClose, out Transform panelOut)

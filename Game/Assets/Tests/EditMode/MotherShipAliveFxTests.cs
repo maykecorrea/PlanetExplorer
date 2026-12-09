@@ -235,5 +235,22 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(ShipConsolesAndTrimFx.IsIndicatorCandidate(new Vector3(0.2f, 0.1f, 0.05f), false, 1f, "x"));
             Assert.IsFalse(ShipConsolesAndTrimFx.IsIndicatorCandidate(new Vector3(0.2f, 0.4f, 0.2f), true, 1f, "mothership_deck2_engineroom_mat_29"));
         }
+
+        [Test]
+        public void ShipCheckpoint_PositionedInsideDeck2CameraView_AndHas3DAsset()
+        {
+            MotherShipSocketDefinition cp = null;
+            foreach (var s in MotherShipInteriorGridData.GetAllSockets())
+            {
+                if (s != null && s.SocketId == "Socket_L2_ShipCheckpoint") { cp = s; break; }
+            }
+            Assert.IsNotNull(cp, "Socket_L2_ShipCheckpoint ausente em MotherShipInteriorGridData");
+            Assert.IsFalse(string.IsNullOrEmpty(cp.ResourcePath), "Checkpoint da Nave precisa de ResourcePath 3D");
+            Assert.IsNotNull(Resources.Load<GameObject>(cp.ResourcePath), "Modelo 3D do Checkpoint ausente em Resources/" + cp.ResourcePath);
+            // Z <= 10.2m garante que a base do monumento apareça acima da barra de HUD na câmera fixa do Deck 2 (antes Z=12.5 ficava fora da tela/atrás da HUD).
+            Assert.LessOrEqual(cp.Z, 10.2f, "Checkpoint muito perto da câmera (Z>10.2 fica escondido atrás da barra de HUD)");
+            Assert.GreaterOrEqual(cp.Z, 7.5f, "Checkpoint não deve invadir o Reator/Turbinas");
+            Assert.GreaterOrEqual(MotherShipAliveFx.CheckpointUprightHeight, 1.80f);
+        }
     }
 }

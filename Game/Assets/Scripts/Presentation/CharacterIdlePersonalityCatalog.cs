@@ -274,15 +274,30 @@ namespace PlanetDiscover.Presentation
                 "Herdeiro épico (pose autorada): coluna ereta, peito aberto, ombros atrás e baixos, mão livre no quadril, espada baixa na palma com dedos fechados")
                 .HandTargets(new UnityEngine.Vector3(0.3243f, 0.9742f, 0.0167f), new UnityEngine.Vector3(-0.1090f, -0.9837f, 0.1433f), new UnityEngine.Vector3(-0.9668f, 0.1384f, 0.2148f), new UnityEngine.Vector3(0.1150f, -0.5149f, 0.8495f),
                     new UnityEngine.Vector3(-0.2550f, 1.1500f, 0.0300f), new UnityEngine.Vector3(0.3015f, -0.9045f, 0.3015f), new UnityEngine.Vector3(0.8780f, 0.1401f, -0.4577f));;
-            Add("hero_princess_anu", UnarmedLook1, 0.9f, 0.35f, "Graça estelar: peito aberto, ponta da lâmina repousada ao lado, troca de peso suave").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.6f; c.HeadLookAmount = 0.07f; })
-                .P("Head Tilt Left-Right", 0.04f).Heroic(0.95f);
-            MakeAuthored(_map["hero_princess_anu"], "Idle_Authored_hero_princess_anu", new UnityEngine.Vector3(0.0226f, -0.0045f, 0.0065f), 0.0f,
-                "Princesa estelar (pose autorada): peso numa perna, cabeça inclinada, ponta da espada repousada ao lado do pé, escudo baixo junto ao quadril")
-                .HandTargets(
-                    new UnityEngine.Vector3(0.2300f, 0.9204f, 0.0710f), new UnityEngine.Vector3(0.4725f, -0.4063f, 0.7821f), new UnityEngine.Vector3(0.8221f, -0.1166f, -0.5572f),
-                    new UnityEngine.Vector3(0.0408f, -0.9642f, 0.2619f),
-                    new UnityEngine.Vector3(-0.2103f, 0.9178f, 0.1530f), new UnityEngine.Vector3(0.3720f, -0.2126f, 0.9035f), new UnityEngine.Vector3(0.9232f, 0.1854f, -0.3365f));
+            // Princesa de ANU (Hero_Female_Base V2 em T-pose): idle vivo e fluido em loop (11,3 s com troca de peso,
+            // respiração e olhar natural — sem o antigo Idle_Authored do rig A-pose que travava o corpo e torcia o braço
+            // para trás das costas). BladeLowReady mantém o braço livre na animação com a espada à frente/fora da saia.
+            Add("hero_princess_anu", UnarmedLook1, 0.95f, 0.15f, "Graça estelar viva: postura ereta, movimento natural contínuo, espada baixa à frente fora da saia e escudo limpo no antebraço").Cfg(c =>
+            {
+                c.BladeCarry = IdleWeaponCarry.BladeLowReady;
+                c.PoleCarry = IdleWeaponCarry.PolePlanted;
+                c.FreeHandHip = false;
+                c.MaxArmOutDegrees = 0f;
+                c.FacingFix = 0.85f;
+                c.BladedDegrees = 8f;
+                c.BreathPeriod = 4.6f;
+                c.BreathAmount = 0.85f;
+                c.SwayPeriod = 5.6f;
+                c.SwayAmount = 0.016f;
+                c.HeadLookAmount = 0f; // o próprio clip já olha ao redor com naturalidade (~35°)
+            })
+                .P("Left Shoulder Down-Up", -0.08f).P("Right Shoulder Down-Up", -0.08f)
+                .P("Left Shoulder Front-Back", -0.06f).P("Right Shoulder Front-Back", -0.06f)
+                .P("Chest Front-Back", -0.06f).P("UpperChest Front-Back", -0.04f).P("Spine Front-Back", -0.03f)
+                .P("Head Nod Down-Up", -0.04f).P("Neck Nod Down-Up", -0.02f)
+                .P("Left Arm Down-Up", 0.06f).P("Right Arm Down-Up", 0.08f)
+                .P("Left Arm Front-Back", 0.04f).P("Right Arm Front-Back", 0.06f)
+                .P("Left Forearm Stretch", -0.10f).P("Right Forearm Stretch", -0.10f);
 
             // ===== 9 Lendários =====
             Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: ponta da espada no chão ao lado do pé, escudo firme").Cfg(c =>

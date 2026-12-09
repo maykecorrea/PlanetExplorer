@@ -112,6 +112,47 @@ namespace PlanetDiscover.Tests.EditMode
             finally { UnityEngine.Object.DestroyImmediate(holder); }
         }
 
+        [Test]
+        public void PotionOfOblivion_HasNoQuickUseButton_AndCannotEnterQuickUseSlots()
+        {
+            var def = ItemCatalog.Get("pot_oblivion");
+            Assert.IsNotNull(def);
+            Assert.IsFalse(def.CanAssignToQuickUse, "Poção do Esquecimento não deve permitir Uso Rápido.");
+            Assert.IsTrue(SplitCharacterModalPanel.IsUsableInventoryItem(def), "Poção do Esquecimento continua utilizável pelo inventário.");
+            Assert.IsFalse(SplitCharacterModalPanel.CanAssignToQuickUse(def));
+            Assert.IsFalse(HudConsumableQuickBar.IsUsableConsumable("pot_oblivion"));
+
+            var holder = new GameObject("OblivionNoQuickUseHost");
+            try
+            {
+                var session = new GameSession(9303);
+                session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
+                session.Inventory.AddItem("pot_oblivion", 2);
+                CollectionAssert.DoesNotContain(HudConsumableQuickBar.ListUsableConsumables(session), "pot_oblivion");
+
+                var ui = holder.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(ui, starterUnit: session.PlayerSquad[0], inventory: session.Inventory, medicalBackpack: session.MedicalBackpack);
+                modal.Open(CharacterModalTab.Inventory);
+
+                var placement = session.Inventory.GridPlacements.Find(p => p.ItemId == "pot_oblivion");
+                modal.OpenItemContextMenuForPlacement(placement, new Vector2(400f, 300f));
+                var menu = modal.ItemContextMenuElement;
+                Assert.IsNotNull(menu.Q<Button>("ctx_btn_use"), "Poção do Esquecimento ainda deve ter '1. Utilizar'.");
+                Assert.IsNull(menu.Q<Button>("ctx_btn_quick_use"), "Poção do Esquecimento NÃO deve exibir 'Uso Rápido'.");
+                var discard = menu.Q<Button>("ctx_btn_discard");
+                Assert.IsNotNull(discard);
+                StringAssert.StartsWith("2.", CosmicUi.ButtonText(discard), "Sem 'Uso Rápido', Descartar deve ficar numerado como '2.'.");
+
+                Assert.IsFalse(modal.AttachItemToQuickUseMenu("pot_oblivion", out _));
+                Assert.IsFalse(modal.AttachItemToQuickUseSlot("pot_oblivion", 0, out _, out _, out _));
+                modal.OpenQuickUseSlotPicker("pot_oblivion");
+                Assert.IsFalse(modal.IsQuickUseSlotPickerOpen);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(holder); }
+        }
+
         // ───────────── ícones ─────────────
 
         private static bool TryReadPngSize(string path, out int w, out int h)

@@ -3116,6 +3116,11 @@ namespace PlanetDiscover.Presentation.UI
                    || def.Category == ItemCategory.Food;
         }
 
+        public static bool CanAssignToQuickUse(ItemDefinition def)
+        {
+            return IsUsableInventoryItem(def) && def.CanAssignToQuickUse;
+        }
+
         public bool HandleBagItemDoubleClick(InventoryGridPlacement placement, Vector2 pointerPos)
         {
             if (placement == null || string.IsNullOrEmpty(placement.ItemId)) return false;
@@ -3406,7 +3411,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 // 2º Uso Rápido (abre seletor de slot R/T/G/V mostrando ocupados e aviso de substituição)
-                if (isUsable)
+                if (CanAssignToQuickUse(def))
                 {
                 var quickBtn = CosmicUi.EnergyButton($"{actionNo}. Uso Rápido", CosmicTheme.Cyan, () =>
                 {
@@ -3796,7 +3801,12 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             if (def.IsMedicalSupply)
-                lines.Add(("✚ Compatível com a Mochila Médica e a Barra de Uso Rápido.", new Color(0.62f, 0.88f, 0.98f, 0.92f), false));
+            {
+                string medLine = def.CanAssignToQuickUse
+                    ? "✚ Compatível com a Mochila Médica e a Barra de Uso Rápido."
+                    : "✚ Uso exclusivo no Inventário ou na aba Atributos (sem Uso Rápido).";
+                lines.Add((medLine, new Color(0.62f, 0.88f, 0.98f, 0.92f), false));
+            }
 
             if (lines.Count == 0 && string.IsNullOrWhiteSpace(def.Description))
                 lines.Add(("Item de exploração — útil para criação, comércio ou missões.", neutral, false));
@@ -3808,7 +3818,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             var def = ItemCatalog.Get(itemId);
             string displayName = def != null ? def.Name : itemId;
-            if (!IsUsableInventoryItem(def))
+            if (!CanAssignToQuickUse(def))
             {
                 message = $"{displayName} não pode ser anexado ao Uso Rápido.";
                 return false;
@@ -3934,7 +3944,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!pt && !string.IsNullOrEmpty(displayName))
                 displayName = PlanetDiscover.Core.EnglishTextCatalog.Translate(displayName);
 
-            if (!IsUsableInventoryItem(def))
+            if (!CanAssignToQuickUse(def))
             {
                 message = pt
                     ? $"{displayName} não pode ser anexado ao Uso Rápido."
@@ -4010,7 +4020,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_overlay == null || string.IsNullOrEmpty(itemId)) return;
 
             var def = ItemCatalog.Get(itemId);
-            if (!IsUsableInventoryItem(def))
+            if (!CanAssignToQuickUse(def))
             {
                 bool ptErr = GemUiPt;
                 string errName = def != null ? def.Name : itemId;

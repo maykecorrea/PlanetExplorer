@@ -1970,7 +1970,7 @@ namespace PlanetDiscover.Presentation
                 if (_scene != null && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(dropPos, _scene.IsWorldPointStandable, out Vector3 snapped, out float gridY))
                 {
                     dropPos = snapped;
-                    dropPos.y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, gridY, _scene.HeroTransform, _scene.PartnerTransform);
+                    dropPos.y = TreasureChestModelFit.SampleChestFloorY(snapped, gridY, _scene.HeroTransform, _scene.PartnerTransform);
                 }
                 else
                 {

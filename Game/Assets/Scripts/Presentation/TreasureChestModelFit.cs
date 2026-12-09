@@ -157,6 +157,106 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Garante que a base da malha do baú fique apoiada exatamente em Y = 0 no espaço do pivô (sem afundar no chão
+        /// nem flutuar quando o FBX tiver pivô deslocado ou rotação de eixo no root).
+        /// </summary>
+        public static bool SeatModelBaseOnFloor(Transform model, Transform pivotSpace, float yTolerance = 0.015f, float xzTolerance = 0.05f)
+        {
+            if (model == null || pivotSpace == null) return false;
+            if (!TryGetMeshBoundsIn(model, pivotSpace, out var b)) return false;
+
+            float dx = Mathf.Abs(b.center.x) > xzTolerance ? -b.center.x : 0f;
+            float dy = Mathf.Abs(b.min.y) > yTolerance ? -b.min.y : 0f;
+            float dz = Mathf.Abs(b.center.z) > xzTolerance ? -b.center.z : 0f;
+            if (Mathf.Abs(dx) > 1e-4f || Mathf.Abs(dy) > 1e-4f || Mathf.Abs(dz) > 1e-4f)
+            {
+                Vector3 worldDelta = pivotSpace.TransformVector(new Vector3(dx, dy, dz));
+                model.position += worldDelta;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Amostra a cota real do piso para um baú dropado ignorando herói, parceiro, inimigos (Animator/CharacterController)
+        /// e outros baús, avaliando centro + 4 cantos da base para nenhuma quina afundar em rampas/terreno irregular.
+        /// </summary>
+        public static float SampleChestFloorY(
+            Vector3 worldPos,
+            float fallbackY,
+            Transform ignoreRootA = null,
+            Transform ignoreRootB = null,
+            float footprintHalfRadius = 0.52f)
+        {
+            float centerY = SampleSingleChestFloorPoint(worldPos.x, worldPos.z, fallbackY, ignoreRootA, ignoreRootB, out bool hitCenter);
+            if (!hitCenter) return fallbackY;
+
+            float r = Mathf.Max(0f, footprintHalfRadius);
+            if (r <= 0.01f) return centerY;
+
+            float bestY = centerY;
+            float minCorner = centerY - 0.10f;
+            float maxCorner = centerY + 0.35f;
+            Vector2[] offsets =
+            {
+                new Vector2( r,  r),
+                new Vector2(-r,  r),
+                new Vector2( r, -r),
+                new Vector2(-r, -r)
+            };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                float cy = SampleSingleChestFloorPoint(worldPos.x + offsets[i].x, worldPos.z + offsets[i].y, centerY, ignoreRootA, ignoreRootB, out bool ok);
+                if (ok && cy >= minCorner && cy <= maxCorner && cy > bestY)
+                    bestY = cy;
+            }
+            return bestY;
+        }
+
+        private static float SampleSingleChestFloorPoint(
+            float x,
+            float z,
+            float referenceY,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            out bool foundHit)
+        {
+            foundHit = false;
+            float rayStartY = referenceY + 3.5f;
+            var hits = Physics.RaycastAll(new Vector3(x, rayStartY, z), Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (hits == null || hits.Length == 0) return referenceY;
+
+            float bestY = float.NegativeInfinity;
+            float minAcceptable = referenceY - 1.6f;
+            float maxAcceptable = referenceY + 1.8f;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i].collider;
+                if (col == null || col.isTrigger) continue;
+                if (hits[i].normal.y < 0.55f) continue;
+
+                Transform tr = col.transform;
+                if (ignoreRootA != null && (tr == ignoreRootA || tr.IsChildOf(ignoreRootA))) continue;
+                if (ignoreRootB != null && (tr == ignoreRootB || tr.IsChildOf(ignoreRootB))) continue;
+                // Nunca empilha baú em cima de outro baú nem em cima do corpo/colisor de um mob ou personagem.
+                if (col.GetComponentInParent<TreasureChestInteractable3D>(true) != null) continue;
+                if (col.GetComponentInParent<CharacterController>(true) != null) continue;
+                if (col.GetComponentInParent<Animator>(true) != null) continue;
+
+                float hy = hits[i].point.y;
+                if (hy < minAcceptable || hy > maxAcceptable) continue;
+                if (!foundHit || hy > bestY)
+                {
+                    bestY = hy;
+                    foundHit = true;
+                }
+            }
+
+            return foundHit ? bestY : referenceY;
+        }
+
+        /// <summary>
         /// Boca do baú (onde a névoa nasce) no espaço local de <paramref name="space"/>:
         /// centro da base, a ~52% da altura do fechado; tamanho = 72% × 62% da base.
         /// </summary>

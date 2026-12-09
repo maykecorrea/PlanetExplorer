@@ -1800,7 +1800,7 @@ namespace PlanetDiscover.Presentation
                 baseY = gridY;
             else if (_heroActor != null)
                 baseY = _currentHeroGroundY;
-            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+            return TreasureChestModelFit.SampleChestFloorY(
                 new Vector3(worldPos.x, baseY, worldPos.z),
                 baseY,
                 _heroActor,

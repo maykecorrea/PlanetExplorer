@@ -60,11 +60,13 @@ namespace PlanetDiscover.Presentation
         public void TriggerSkyDropArrival(float dropHeightMeters = 4.2f, float durationSeconds = 0.78f)
         {
             if (VisualRoot == null) return;
-            _restVisualLocalPos = VisualRoot.localPosition;
+            _restVisualLocalPos = Vector3.zero;
             _skyDropStartOffsetY = Mathf.Max(0.8f, dropHeightMeters);
             _skyDropDuration = Mathf.Max(0.30f, durationSeconds);
             _skyDropElapsed = 0f;
             _isSkyDropping = true;
+            VisualRoot.localRotation = _restLocalRotation;
+            VisualRoot.localScale = _restLocalScale;
             VisualRoot.localPosition = _restVisualLocalPos + Vector3.up * _skyDropStartOffsetY;
             EnsureSuperDropBeacon(visible: true);
         }
@@ -249,6 +251,11 @@ namespace PlanetDiscover.Presentation
 
             if (VisualRoot != null)
             {
+                if (_isSkyDropping)
+                {
+                    _isSkyDropping = false;
+                    VisualRoot.localPosition = _restVisualLocalPos;
+                }
                 _restLocalRotation = VisualRoot.localRotation;
                 _restLocalScale = VisualRoot.localScale;
             }
