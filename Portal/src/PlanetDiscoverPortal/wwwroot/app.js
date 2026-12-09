@@ -459,11 +459,60 @@
   }
 
   function renderPortalUpdate() {
-    if (snapshot?.remotePortalUpdateUrl) {
-      $('portalUpdatePill').classList.remove('hidden');
-      $('portalUpdatePill').onclick = () => post('openUrl', { url: snapshot.remotePortalUpdateUrl });
+    const pill = $('portalUpdatePill');
+    const banner = $('portalUpdateBanner');
+    const upd = snapshot?.portalUpdate || null;
+    const state = upd?.state || 'idle';
+    const remoteVer = upd?.remoteVersion || snapshot?.remotePortalUpdateVersion || '';
+    const dlUrl = upd?.downloadUrl || snapshot?.remotePortalUpdateUrl || '';
+
+    if (state === 'downloading' || state === 'installing' || state === 'error') {
+      pill.classList.add('hidden');
+      banner.classList.remove('hidden');
+      banner.classList.toggle('is-error', state === 'error');
+
+      const pct = Math.max(0, Math.min(100, Math.round(upd.progressPercent || 0)));
+      $('portalUpdTitle').textContent = upd.statusText || (remoteVer ? `Atualizando Portal para v${remoteVer}...` : 'Atualizando Portal...');
+      $('portalUpdFill').style.width = `${pct}%`;
+
+      if (state === 'downloading') {
+        $('portalUpdSub').textContent = 'Seus jogos baixados e configurações serão mantidos intactos.';
+        const spd = upd.speedBytesPerSec > 0 ? `${fmtBytes(upd.speedBytesPerSec)}/s · ` : '';
+        $('portalUpdStats').textContent = `${spd}${pct}%`;
+        $('portalUpdRetryBtn').classList.add('hidden');
+        $('portalUpdManualBtn').classList.add('hidden');
+        $('portalUpdCancelBtn').classList.remove('hidden');
+        $('portalUpdCancelBtn').onclick = () => post('cancelPortalUpdate');
+      } else if (state === 'installing') {
+        $('portalUpdSub').textContent = 'Aplicando nova versão do Portal e reabrindo automaticamente (jogos preservados)...';
+        $('portalUpdStats').textContent = 'Reiniciando...';
+        $('portalUpdRetryBtn').classList.add('hidden');
+        $('portalUpdManualBtn').classList.add('hidden');
+        $('portalUpdCancelBtn').classList.add('hidden');
+      } else {
+        $('portalUpdSub').textContent = upd.errorMessage || 'Tente novamente ou baixe o instalador manualmente.';
+        $('portalUpdStats').textContent = 'Erro';
+        $('portalUpdRetryBtn').classList.remove('hidden');
+        $('portalUpdRetryBtn').onclick = () => post('updatePortal');
+        if (dlUrl) {
+          $('portalUpdManualBtn').classList.remove('hidden');
+          $('portalUpdManualBtn').onclick = () => post('openUrl', { url: dlUrl });
+        } else {
+          $('portalUpdManualBtn').classList.add('hidden');
+        }
+        $('portalUpdCancelBtn').classList.remove('hidden');
+        $('portalUpdCancelBtn').onclick = () => banner.classList.add('hidden');
+      }
+      return;
+    }
+
+    banner.classList.add('hidden');
+    if (state === 'available' || dlUrl) {
+      pill.textContent = remoteVer ? `⬆ Atualizar Portal v${remoteVer}` : '⬆ Atualizar Portal';
+      pill.classList.remove('hidden');
+      pill.onclick = () => post('updatePortal');
     } else {
-      $('portalUpdatePill').classList.add('hidden');
+      pill.classList.add('hidden');
     }
   }
 
@@ -1038,6 +1087,12 @@
         }
       } else if (msg.type === 'toast' && msg.payload?.text) {
         showToast(msg.payload.text);
+      } else if (msg.type === 'portalUpdate') {
+        snapshot = snapshot || {};
+        snapshot.portalUpdate = msg.payload;
+        if (msg.payload?.remoteVersion) snapshot.remotePortalUpdateVersion = msg.payload.remoteVersion;
+        if (msg.payload?.downloadUrl) snapshot.remotePortalUpdateUrl = msg.payload.downloadUrl;
+        renderPortalUpdate();
       }
     });
   }

@@ -1883,16 +1883,6 @@ namespace PlanetDiscover.Presentation.UI
             choicesRow.Add(_princessCard);
             card.Add(choicesRow);
 
-            var pickRow = new VisualElement();
-            pickRow.style.flexDirection = FlexDirection.Row;
-            pickRow.style.justifyContent = Justify.Center;
-            pickRow.style.marginBottom = 12;
-            var pickBtn = CreateStyledButton("✦  ESCOLHER RETRATO", ButtonVariant.SapphireAction, OpenPortraitPicker, height: 38f);
-            pickBtn.style.width = Length.Percent(64);
-            pickBtn.style.marginBottom = 0;
-            pickRow.Add(pickBtn);
-            card.Add(pickRow);
-
             _heroNameField = new TextField("NOME DO HERÓI") { value = "Kael", maxLength = 24 };
             StyleDarkTextField(_heroNameField, ConfirmHeroCreationAndStartPrologue);
             card.Add(_heroNameField);
@@ -1924,17 +1914,6 @@ namespace PlanetDiscover.Presentation.UI
             bool isFemale = _selectedHeroFemale;
             OnHeroCreationConfirmed?.Invoke(chosenName, isFemale);
             OpenPrologueSequence();
-        }
-
-        private void OpenPortraitPicker()
-        {
-            if (_ui == null) return;
-            _ui.EnsureInitialized();
-            CharacterPortraitPicker.Show(_ui.Root, SelectedPortraitId, id =>
-            {
-                _selectedPortraitId = id;
-                RefreshHeroCreationSelectionVisuals();
-            }, _selectedHeroFemale);
         }
 
         private VisualElement BuildHeroArchetypeCard(

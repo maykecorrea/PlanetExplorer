@@ -2144,12 +2144,22 @@ namespace PlanetDiscover.Presentation
                 (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive);
 
             // Atalhos de interface mesmo com a ficha/diário abertos (não durante cutscene).
-            // Com diálogo/modal/painel/tutorial da party aberto o roteador fica quieto: Esc/Enter/Y são deles
+            // Com diálogo/modal/painel da party aberto o roteador fica quieto: Esc/Enter/Y são deles
             // (senão o Esc que fecha o painel da IA também abriria as configurações).
-            // Tutorial visível: Esc é dele (pede/cancela o pulo) e, com a confirmação aberta, nenhum atalho passa.
+            // Tutoriais visíveis (jogabilidade ou party): Esc pula o tutorial quando não há outro menu aberto
+            // para fechar primeiro, e não deixa o mesmo Esc abrir Configurações.
+            bool cancelPressed = GameInputBindings.WasPressed(GameInputAction.Cancel);
             bool tutorialOwnsInput = _tutorial != null && _tutorial.Flow != null && _tutorial.Flow.IsAwaitingSkipConfirm;
-            bool tutorialEatsEsc = _tutorial != null && _tutorial.ConsumesEscape && GameInputBindings.WasPressed(GameInputAction.Cancel);
-            if (!cutsceneOrSlowMo && !PartyUiInputGate.IsBlocking && !tutorialOwnsInput && !tutorialEatsEsc)
+            bool tutorialEatsEsc = _tutorial != null && _tutorial.ConsumesEscape && cancelPressed;
+            bool aiPanelClosedThisFrame = _party != null && _party.AiPanel != null && _party.AiPanel.ClosedOnFrame == Time.frameCount;
+            bool partyTutorialActiveOrClosedThisFrame = _party != null && _party.TutorialOverlay != null
+                && (_party.TutorialOverlay.IsOpen || _party.TutorialOverlay.ClosedOnFrame == Time.frameCount);
+            bool anyNonPartyModalBeforePoll = IsAnyNonPartyModalOpen;
+            bool partyTutorialEatsEsc = cancelPressed && partyTutorialActiveOrClosedThisFrame && !anyNonPartyModalBeforePoll;
+            if (cancelPressed && anyNonPartyModalBeforePoll && _party != null && _party.TutorialOverlay != null)
+                _party.TutorialOverlay.SuppressCancelThisFrame();
+
+            if (!cutsceneOrSlowMo && !PartyUiInputGate.IsBlocking && !aiPanelClosedThisFrame && !tutorialOwnsInput && !tutorialEatsEsc && !partyTutorialEatsEsc)
             {
                 GameplayShortcutRouter.Poll(BuildShortcutHost());
                 var gui = GetComponent<GameplayUiRuntime>();

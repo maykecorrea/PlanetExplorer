@@ -669,40 +669,23 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.paddingRight = 14;
             btn.style.overflow = Overflow.Hidden;
 
-            // Luz suave atrás do botão da aba (ativa = ouro/ciano bem difuso; hover = ciano suave)
-            bool hovered = false;
+            // Realce limpo e uniforme atrás do botão da aba (sem círculos concêntricos)
             var tabBacklight = new VisualElement { name = "character_tab_backlight", pickingMode = PickingMode.Ignore };
             tabBacklight.style.position = Position.Absolute;
             tabBacklight.style.left = 0; tabBacklight.style.top = 0; tabBacklight.style.right = 0; tabBacklight.style.bottom = 0;
-            tabBacklight.generateVisualContent += ctx =>
+            btn.RegisterCallback<PointerEnterEvent>(_ =>
             {
-                Rect r = tabBacklight.contentRect;
-                if (r.width < 12f || r.height < 12f) return;
-                bool isActive = btn.ClassListContains("pd-tab-btn-active");
-                if (!isActive && !hovered) return;
-                var p = ctx.painter2D;
-                Vector2 center = new Vector2(r.width * 0.34f, r.height * 0.5f);
-                float maxR = Mathf.Max(r.width * 0.62f, r.height * 1.15f);
-                Color tint = isActive
-                    ? new Color(1.00f, 0.80f, 0.32f, 1f)
-                    : new Color(0.32f, 0.84f, 1.00f, 1f);
-                float peak = isActive ? 0.085f : 0.055f;
-                for (int i = 4; i >= 0; i--)
-                {
-                    float t = (i + 1f) / 5f;
-                    p.fillColor = new Color(tint.r, tint.g, tint.b, (1f - t) * (1f - t) * peak + 0.010f);
-                    p.BeginPath();
-                    p.Arc(center, maxR * t, 0f, 360f);
-                    p.ClosePath();
-                    p.Fill();
-                }
-            };
-            btn.RegisterCallback<PointerEnterEvent>(_ => { hovered = true; tabBacklight.MarkDirtyRepaint(); });
-            btn.RegisterCallback<PointerLeaveEvent>(_ => { hovered = false; tabBacklight.MarkDirtyRepaint(); });
+                if (!btn.ClassListContains("pd-tab-btn-active"))
+                    tabBacklight.style.backgroundColor = new Color(0.28f, 0.78f, 1.00f, 0.06f);
+            });
+            btn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                if (!btn.ClassListContains("pd-tab-btn-active"))
+                    tabBacklight.style.backgroundColor = Color.clear;
+            });
             btn.Add(tabBacklight);
 
-            // Halo de destaque da aba ativa (UITK não tem box-shadow): dois discos concêntricos
-            // dourados translúcidos atrás do ícone grande, visíveis só na aba ativa (ver ApplyTabActiveVisual).
+            // Container do ícone grande da aba (mantém o marcador character_tab_glow transparente sem discos atrás do ícone)
             var iconWrap = new VisualElement { name = "character_tab_icon_wrap" };
             iconWrap.style.width = TabIconSize;
             iconWrap.style.height = TabIconSize;
@@ -715,20 +698,8 @@ namespace PlanetDiscover.Presentation.UI
             var glow = new VisualElement { name = "character_tab_glow" };
             glow.pickingMode = PickingMode.Ignore;
             glow.style.position = Position.Absolute;
-            float outer = TabIconSize + 18f;
-            glow.style.width = outer; glow.style.height = outer;
-            glow.style.left = -9f; glow.style.top = -9f;
-            SetRadius(glow, outer * 0.5f);
-            glow.style.backgroundColor = new Color(0.88f, 0.72f, 0.24f, 0.14f);
-            var glowCore = new VisualElement();
-            glowCore.pickingMode = PickingMode.Ignore;
-            glowCore.style.position = Position.Absolute;
-            float inner = TabIconSize + 6f;
-            glowCore.style.width = inner; glowCore.style.height = inner;
-            glowCore.style.left = 6f; glowCore.style.top = 6f;
-            SetRadius(glowCore, inner * 0.5f);
-            glowCore.style.backgroundColor = new Color(1f, 0.86f, 0.42f, 0.22f);
-            glow.Add(glowCore);
+            glow.style.left = 0; glow.style.top = 0; glow.style.right = 0; glow.style.bottom = 0;
+            glow.style.backgroundColor = Color.clear;
             glow.style.display = DisplayStyle.None;
             iconWrap.Add(glow);
 
@@ -808,7 +779,8 @@ namespace PlanetDiscover.Presentation.UI
             var glow = btn.Q<VisualElement>("character_tab_glow");
             if (glow != null) glow.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
             var backlight = btn.Q<VisualElement>("character_tab_backlight");
-            backlight?.MarkDirtyRepaint();
+            if (backlight != null)
+                backlight.style.backgroundColor = active ? new Color(0.88f, 0.70f, 0.24f, 0.08f) : Color.clear;
             var lbl = btn.Q<Label>("character_tab_label");
             if (lbl != null)
             {

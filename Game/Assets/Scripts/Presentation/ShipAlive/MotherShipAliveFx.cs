@@ -26,6 +26,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
         private ReactorEnergyFx _reactor;
         private StarMapHologramFx _holo;
         private ShipConsolesAndTrimFx _consoles;
+        private BridgeSpaceWindowVideoFx _spaceWindow;
         private MotherShipCrewDirector _crew;
         private GameObject _fxRoot;
         private bool _built;
@@ -35,6 +36,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
         public ReactorEnergyFx Reactor => _reactor;
         public StarMapHologramFx Hologram => _holo;
         public ShipConsolesAndTrimFx Consoles => _consoles;
+        public BridgeSpaceWindowVideoFx SpaceWindow => _spaceWindow;
         public MotherShipCrewDirector Crew => _crew;
 
         private static float? _captureTime;
@@ -68,6 +70,17 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
         public static string DescribeForCapture() => _last != null ? _last._log.ToString() : "";
 
+        private static GameObject ResolveRoom(GameObject explicitRoom, GameObject deckParent, string roomName)
+        {
+            if (explicitRoom != null) return explicitRoom;
+            if (deckParent != null)
+            {
+                var tr = deckParent.transform.Find(roomName);
+                if (tr != null) return tr.gameObject;
+            }
+            return GameObject.Find(roomName);
+        }
+
         private void Build(MotherShipInteriorRuntimeController ctrl, GameSession session, bool forceAllCrew)
         {
             if (_built) return;
@@ -81,9 +94,9 @@ namespace PlanetDiscover.Presentation.ShipAlive
             var deck1 = GameObject.Find("Deck1_Cockpit_Bridge");
             var deck2 = GameObject.Find("Deck2_EngineRoom_And_DwarfBay");
             var deck3 = GameObject.Find("Deck3_Kitchen_And_CrewQuarters");
-            var room1 = GameObject.Find("mothership_deck1_cockpit_Room3D");
-            var room2 = GameObject.Find("mothership_deck2_engineroom_Room3D");
-            var room3 = GameObject.Find("mothership_deck3_quarters_Room3D");
+            var room1 = ResolveRoom(ctrl != null ? ctrl.Deck1RoomRoot : null, deck1, "mothership_deck1_cockpit_Room3D");
+            var room2 = ResolveRoom(ctrl != null ? ctrl.Deck2RoomRoot : null, deck2, "mothership_deck2_engineroom_Room3D");
+            var room3 = ResolveRoom(ctrl != null ? ctrl.Deck3RoomRoot : null, deck3, "mothership_deck3_quarters_Room3D");
             _fxRoot = new GameObject("MotherShip_AliveFx");
 
             try { _reactor = new ReactorEnergyFx(deck2 != null ? deck2.transform : _fxRoot.transform, room2, Tier); _log.AppendLine($"reactor ok crystalsMPB={_reactor.CrystalRendererCount} {_reactor.CrystalDiagnostics}"); }
@@ -94,6 +107,15 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 _log.AppendLine($"hologram ok planets={_holo.Planets.Count} current={_holo.CurrentPlanetId}");
             }
             catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] holomapa: " + ex); }
+            try
+            {
+                Vector3 bridgeCamPos = (_ctrl != null && _ctrl.Deck1CameraPos != null)
+                    ? _ctrl.Deck1CameraPos.position
+                    : new Vector3(-31.4f, 2.0f, 9.0f);
+                _spaceWindow = new BridgeSpaceWindowVideoFx(deck1 != null ? deck1.transform : _fxRoot.transform, room1, bridgeCamPos);
+                _log.AppendLine($"spaceWindow ok {_spaceWindow.Diagnostics}");
+            }
+            catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] spaceWindow: " + ex); }
             try
             {
                 _consoles = new ShipConsolesAndTrimFx(_fxRoot.transform, new[] { room1, room2, room3 }, Tier);
@@ -316,6 +338,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             _reactor?.Tick(t, capture || deck == MotherShipDeckLevel.Level2_EngineRoom);
             if (_holo != null && (capture || deck == MotherShipDeckLevel.Level1_Cockpit))
                 _holo.Tick(t, ResolveCameraPos());
+            _spaceWindow?.Tick(Time.unscaledDeltaTime, !capture && deck == MotherShipDeckLevel.Level1_Cockpit);
             _consoles?.Tick(t);
             if (_checkpointEnergyOrbitA != null)
                 _checkpointEnergyOrbitA.localRotation = Quaternion.Euler(28f + Mathf.Sin(t * 1.4f) * 10f, t * 85f, 18f);
@@ -340,6 +363,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
         private void OnDestroy()
         {
+            _spaceWindow?.Dispose();
             _reactor?.RestoreCrystalMaterials();
             MotherShipRuntimeBlockers.ClearOwnerPrefix(MotherShipCrewDirector.BlockerOwnerPrefix);
             if (_last == this) _last = null;

@@ -2,20 +2,24 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Item 7 (Fase 2) — Decals URP (`DecalProjector`) da Fenda dos Destroços (Cenário A):
+    /// Item 7 (Fase 2) — Decals leves moldados ao relevo da Fenda dos Destroços (Cenário A):
     /// - Sulco de impacto e queimado da nave (`decal_impact_crater_groove`, `decal_scorch_burn`)
     /// - Rastro de arrasto da nave até o acampamento (`decal_drag_trail`)
     /// - Pegadas saindo do acampamento pela trilha (`decal_footprint_trail`)
     /// - Manchas de óleo na nave e destroços mecânicos (`decal_oil_stain`)
     /// - Rachaduras no solo vulcânico (`decal_ground_crack`).
+    /// Cada categoria é combinada em 1 única malha colada ao heightfield (6 draw calls totais,
+    /// zero DBuffer/DecalProjector e zero erro rosa em builds Windows URP).
     /// </summary>
     public sealed partial class KharDunZoneAPhase2StoryDresser
     {
         private readonly Dictionary<ZoneADecalKind, Material> _decalMaterials = new Dictionary<ZoneADecalKind, Material>();
+        private readonly List<Mesh> _ownedDecalMeshes = new List<Mesh>();
 
         private static void PlanAllDecals(KharDunCenarioAGridData grid, KharDunZoneAHeightField hf, ZoneAPhase2LayoutPlan plan)
         {
@@ -154,138 +158,208 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static Mesh _sharedDecalBoxMesh;
-
-        private static Mesh GetSharedDecalBoxMesh()
-        {
-            if (_sharedDecalBoxMesh != null) return _sharedDecalBoxMesh;
-            var m = new Mesh { name = "PD_ZoneADecalBox" };
-            m.vertices = new[]
-            {
-                new Vector3(-0.5f, -0.5f, -0.5f), new Vector3( 0.5f, -0.5f, -0.5f),
-                new Vector3( 0.5f,  0.5f, -0.5f), new Vector3(-0.5f,  0.5f, -0.5f),
-                new Vector3(-0.5f, -0.5f,  0.5f), new Vector3( 0.5f, -0.5f,  0.5f),
-                new Vector3( 0.5f,  0.5f,  0.5f), new Vector3(-0.5f,  0.5f,  0.5f),
-            };
-            m.triangles = new[]
-            {
-                0, 2, 1, 0, 3, 2,
-                4, 5, 6, 4, 6, 7,
-                0, 1, 5, 0, 5, 4,
-                2, 3, 7, 2, 7, 6,
-                0, 4, 7, 0, 7, 3,
-                1, 2, 6, 1, 6, 5,
-            };
-            m.RecalculateBounds();
-            _sharedDecalBoxMesh = m;
-            return m;
-        }
-
-        private void InstantiateAllDecals(ZoneAPhase2LayoutPlan plan)
+        private void InstantiateAllDecals(KharDunCenarioAGridData grid, ZoneAPhase2LayoutPlan plan)
         {
             if (plan == null || plan.Decals.Count == 0) return;
 
-            var root = new GameObject("ZoneA_URP_Decals");
+            var hf = new KharDunZoneAHeightField(grid);
+            var root = new GameObject("ZoneA_GroundDecals");
             root.transform.SetParent(transform, false);
-            var boxMesh = GetSharedDecalBoxMesh();
 
+            var byKind = new Dictionary<ZoneADecalKind, List<ZoneADecalSpec>>();
             for (int i = 0; i < plan.Decals.Count; i++)
             {
                 var spec = plan.Decals[i];
-                var mat = GetOrCreateDecalMaterial(spec.Kind, spec.Opacity);
+                if (!byKind.TryGetValue(spec.Kind, out var list))
+                    byKind[spec.Kind] = list = new List<ZoneADecalSpec>(8);
+                list.Add(spec);
+            }
+
+            foreach (var kv in byKind)
+            {
+                var mat = GetOrCreateDecalMaterial(kv.Key);
                 if (mat == null) continue;
 
-                var go = new GameObject($"Decal_{spec.Kind}_{i:00}");
-                go.transform.SetParent(root.transform, false);
-                // Caixa projetada pela profundidade em espaço Y local: X = largura, Y = profundidade vertical, Z = comprimento
-                go.transform.position = spec.Position;
-                go.transform.rotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
-                go.transform.localScale = new Vector3(spec.Size.x, spec.Size.z, spec.Size.y);
+                Mesh combined = BuildGroundConformingDecalMesh(kv.Key, kv.Value, hf);
+                if (combined == null || combined.vertexCount == 0) continue;
+                _ownedDecalMeshes.Add(combined);
 
-                var mf = go.AddComponent<MeshFilter>();
-                mf.sharedMesh = boxMesh;
+                var go = new GameObject($"Decals_{kv.Key}");
+                go.transform.SetParent(root.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = combined;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
-                mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-                mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
         }
 
-        private Material GetOrCreateDecalMaterial(ZoneADecalKind kind, float opacity)
+        /// <summary>
+        /// Constrói 1 malha combinada para todos os decals da mesma categoria, subdividida em 4×4 por decal
+        /// para abraçar qualquer ondulação do heightfield sem z-fighting nem DBuffer.
+        /// </summary>
+        private static Mesh BuildGroundConformingDecalMesh(ZoneADecalKind kind, List<ZoneADecalSpec> specs, KharDunZoneAHeightField hf)
+        {
+            const int seg = 4;
+            int vertsPerDecal = (seg + 1) * (seg + 1);
+            int trisPerDecal = seg * seg * 6;
+
+            var verts = new List<Vector3>(specs.Count * vertsPerDecal);
+            var norms = new List<Vector3>(specs.Count * vertsPerDecal);
+            var uvs = new List<Vector2>(specs.Count * vertsPerDecal);
+            var cols = new List<Color32>(specs.Count * vertsPerDecal);
+            var tris = new List<int>(specs.Count * trisPerDecal);
+
+            // Altura discreta por camada para evitar z-fighting entre decals sobrepostos
+            float yLift = 0.035f + (int)kind * 0.008f;
+
+            for (int d = 0; d < specs.Count; d++)
+            {
+                var s = specs[d];
+                float rad = s.YawDegrees * Mathf.Deg2Rad;
+                float sin = Mathf.Sin(rad);
+                float cos = Mathf.Cos(rad);
+                // Eixos locais no plano XZ alinhados ao yaw (forward = (sin, cos), right = (cos, -sin))
+                Vector2 fwd = new Vector2(sin, cos);
+                Vector2 right = new Vector2(cos, -sin);
+                float halfW = s.Size.x * 0.5f;
+                float halfL = s.Size.y * 0.5f;
+                byte aByte = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(s.Opacity) * 255f), 0, 255);
+                var col = new Color32(255, 255, 255, aByte);
+
+                int baseVert = verts.Count;
+                for (int iy = 0; iy <= seg; iy++)
+                {
+                    float v = iy / (float)seg;
+                    float ly = (v - 0.5f) * 2f * halfL;
+                    for (int ix = 0; ix <= seg; ix++)
+                    {
+                        float u = ix / (float)seg;
+                        float lx = (u - 0.5f) * 2f * halfW;
+                        float wx = s.Position.x + right.x * lx + fwd.x * ly;
+                        float wz = s.Position.z + right.y * lx + fwd.y * ly;
+                        float wy = hf.HeightAt(wx, wz) + yLift;
+                        verts.Add(new Vector3(wx, wy, wz));
+                        norms.Add(Vector3.up);
+                        uvs.Add(new Vector2(u, v));
+                        cols.Add(col);
+                    }
+                }
+
+                for (int iy = 0; iy < seg; iy++)
+                {
+                    for (int ix = 0; ix < seg; ix++)
+                    {
+                        int i0 = baseVert + iy * (seg + 1) + ix;
+                        int i1 = i0 + 1;
+                        int i2 = i0 + (seg + 1);
+                        int i3 = i2 + 1;
+                        // Winding CCW visto de +Y (normal para cima)
+                        tris.Add(i0); tris.Add(i2); tris.Add(i1);
+                        tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = $"ZoneA_Decals_{kind}" };
+            if (verts.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private Material GetOrCreateDecalMaterial(ZoneADecalKind kind)
         {
             if (_decalMaterials.TryGetValue(kind, out var existing) && existing != null)
                 return existing;
 
             string texPath;
             Color tint;
-            float alphaMode;
-            float threshold;
+            float blackCut;
+            float whiteCut;
+            float coreFill;
             float edgeSoftness;
+            float baseOpacity;
 
             switch (kind)
             {
                 case ZoneADecalKind.ImpactCraterGroove:
                     texPath = "Textures/Environment/ZoneA/Decals/decal_impact_crater_groove";
-                    tint = new Color(0.82f, 0.76f, 0.72f, 1f);
-                    alphaMode = 0f;
-                    threshold = 0.2f;
-                    edgeSoftness = 0.30f;
+                    tint = new Color(0.84f, 0.78f, 0.72f, 1f);
+                    blackCut = 0.05f;
+                    whiteCut = 0.26f;
+                    coreFill = 0.0f;
+                    edgeSoftness = 0.28f;
+                    baseOpacity = 0.90f;
                     break;
                 case ZoneADecalKind.ScorchBurn:
                     texPath = "Textures/Environment/ZoneA/Decals/decal_scorch_burn";
-                    tint = new Color(0.75f, 0.70f, 0.68f, 1f);
-                    alphaMode = 1f;
-                    threshold = 0.16f;
-                    edgeSoftness = 0.34f;
+                    tint = new Color(0.72f, 0.64f, 0.58f, 1f);
+                    blackCut = 0.14f;
+                    whiteCut = 0.36f;
+                    coreFill = 0.58f;
+                    edgeSoftness = 0.36f;
+                    baseOpacity = 0.88f;
                     break;
                 case ZoneADecalKind.DragTrail:
                     texPath = "Textures/Environment/ZoneA/Decals/decal_drag_trail";
-                    tint = new Color(0.88f, 0.82f, 0.74f, 1f);
-                    alphaMode = 0f;
-                    threshold = 0.22f;
-                    edgeSoftness = 0.32f;
+                    tint = new Color(0.88f, 0.80f, 0.70f, 1f);
+                    blackCut = 0.06f;
+                    whiteCut = 0.28f;
+                    coreFill = 0.0f;
+                    edgeSoftness = 0.30f;
+                    baseOpacity = 0.78f;
                     break;
                 case ZoneADecalKind.FootprintTrail:
                     texPath = "Textures/Environment/ZoneA/Decals/decal_footprint_trail";
-                    tint = new Color(0.84f, 0.78f, 0.70f, 1f);
-                    alphaMode = 1f;
-                    threshold = 0.20f;
-                    edgeSoftness = 0.30f;
+                    tint = new Color(0.78f, 0.70f, 0.62f, 1f);
+                    blackCut = 0.06f;
+                    whiteCut = 0.24f;
+                    coreFill = 0.0f;
+                    edgeSoftness = 0.24f;
+                    baseOpacity = 0.74f;
                     break;
                 case ZoneADecalKind.OilStain:
                     texPath = "Textures/Environment/ZoneA/Decals/decal_oil_stain";
-                    tint = new Color(0.32f, 0.36f, 0.42f, 1f);
-                    alphaMode = 2f;
-                    threshold = 0.12f;
-                    edgeSoftness = 0.32f;
+                    tint = new Color(0.70f, 0.76f, 0.82f, 1f);
+                    blackCut = 0.05f;
+                    whiteCut = 0.22f;
+                    coreFill = 0.0f;
+                    edgeSoftness = 0.28f;
+                    baseOpacity = 0.82f;
                     break;
                 default: // GroundCrack
                     texPath = "Textures/Environment/ZoneA/Decals/decal_ground_crack";
-                    tint = new Color(0.68f, 0.64f, 0.62f, 1f);
-                    alphaMode = 1f;
-                    threshold = 0.22f;
+                    tint = new Color(0.72f, 0.66f, 0.60f, 1f);
+                    blackCut = 0.05f;
+                    whiteCut = 0.22f;
+                    coreFill = 0.0f;
                     edgeSoftness = 0.28f;
+                    baseOpacity = 0.80f;
                     break;
             }
 
             var shader = Resources.Load<Shader>("Shaders/Environment/PD_ZoneADecal")
                       ?? Shader.Find("PlanetDiscover/Environment/ZoneADecal");
-            if (shader == null || !shader.isSupported) return null;
+            if (shader == null) return null;
 
-            var mat = new Material(shader) { name = $"Mat_ZoneA_Decal_{kind}", enableInstancing = true };
+            var mat = new Material(shader) { name = $"Mat_ZoneA_Decal_{kind}" };
             var tex = Resources.Load<Texture2D>(texPath);
             if (tex != null)
-            {
                 mat.SetTexture("_BaseMap", tex);
-                if (mat.HasProperty("Base_Map")) mat.SetTexture("Base_Map", tex);
-            }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
-            if (mat.HasProperty("_Opacity")) mat.SetFloat("_Opacity", opacity);
-            if (mat.HasProperty("_EdgeSoftness")) mat.SetFloat("_EdgeSoftness", edgeSoftness);
-            if (mat.HasProperty("_AlphaMode")) mat.SetFloat("_AlphaMode", alphaMode);
-            if (mat.HasProperty("_MaskThreshold")) mat.SetFloat("_MaskThreshold", threshold);
+            mat.SetColor("_BaseColor", tint);
+            mat.SetFloat("_Opacity", baseOpacity);
+            mat.SetFloat("_EdgeSoftness", edgeSoftness);
+            mat.SetFloat("_BlackCut", blackCut);
+            mat.SetFloat("_WhiteCut", whiteCut);
+            mat.SetFloat("_CoreFill", coreFill);
+            mat.renderQueue = 2980 + (int)kind;
 
             _decalMaterials[kind] = mat;
             return mat;
