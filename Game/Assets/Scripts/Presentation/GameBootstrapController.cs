@@ -855,6 +855,9 @@ namespace PlanetDiscover.Presentation
             {
                 Theme = ExclusiveUI != null ? ExclusiveUI.ThemeManager : null,
                 Settings = ExclusiveUI != null ? ExclusiveUI.SettingsModal : null,
+                TryCloseSubModal = () => ExclusiveUI != null && ExclusiveUI.SplitCharacterModal != null
+                    && ExclusiveUI.SplitCharacterModal.IsOpen
+                    && ExclusiveUI.SplitCharacterModal.TryConsumeCancelForSubModal(),
                 BlocksShortcuts = ExclusiveUI != null && ExclusiveUI.ThemeManager != null
                     && ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen,
                 ToggleCharacterTab = tab =>

@@ -11,13 +11,24 @@ namespace PlanetDiscover.Presentation
     /// - Reutilizável em qualquer entrada de caverna ou porta de caverna aberta via <see cref="EnsureOnCaveSocket"/>
     ///   e <see cref="EnsureOnCaveDoor"/>; 100% procedural (URP HDR/Bloom), zero colliders e EditMode-safe.
     /// </summary>
+    public enum CaveGlowTheme
+    {
+        SubterraneanNeon = 0,
+        DaylightExit = 1
+    }
+
     public sealed class CaveEntranceNeonGlowController : MonoBehaviour
     {
         public const string RootName = "VFX_CaveEntrance_NeonPurpleRed";
+        public const string DaylightRootName = "VFX_CaveExit_Daylight";
 
         public static readonly Color NeonPurple = new Color(0.68f, 0.10f, 1.00f, 1f);
         public static readonly Color NeonRed = new Color(1.00f, 0.08f, 0.22f, 1f);
         public static readonly Color NeonMagentaCore = new Color(0.95f, 0.14f, 0.62f, 1f);
+
+        public static readonly Color DaylightSunCore = new Color(1.00f, 0.96f, 0.82f, 1f);
+        public static readonly Color DaylightWarmGold = new Color(1.00f, 0.85f, 0.54f, 1f);
+        public static readonly Color DaylightSkyFill = new Color(0.80f, 0.92f, 1.00f, 1f);
 
         /// <summary>Escala de opacidade do véu volumétrico de fundo (mantida bem baixa para não parecer sólido).</summary>
         public const float SubtleVeilAlphaScale = 0.14f;
@@ -41,6 +52,7 @@ namespace PlanetDiscover.Presentation
         private ParticleSystem _sparksPs;
         private bool _built;
         private bool _unlockedBoost;
+        private CaveGlowTheme _theme = CaveGlowTheme.SubterraneanNeon;
 
         public Light PurplePointLight => _purplePoint;
         public Light RedPointLight => _redPoint;
@@ -49,6 +61,7 @@ namespace PlanetDiscover.Presentation
         public bool IsBuilt => _built;
         public bool IsUnlockedBoost => _unlockedBoost;
         public float VeilAlphaScale => SubtleVeilAlphaScale;
+        public CaveGlowTheme Theme => _theme;
 
         /// <summary>
         /// Anexa (ou reutiliza) a aura neon roxa e vermelha dentro do socket da entrada da caverna.
@@ -57,6 +70,45 @@ namespace PlanetDiscover.Presentation
         public static CaveEntranceNeonGlowController EnsureOnCaveSocket(Transform caveSocket, bool unlockedBoost = false)
         {
             return EnsureOnCaveDoor(caveSocket, unlockedBoost, outwardWorldDir: null);
+        }
+
+        /// <summary>
+        /// Anexa (ou reutiliza) o efeito realista de LUZ DO DIA entrando por uma boca de caverna que dá direto
+        /// para o exterior (raios solares volumétricos inclinados, abertura luminosa do céu, poeira dourada ao sol
+        /// e luz quente/céu derramando sobre o piso escuro da caverna).
+        /// </summary>
+        public static CaveEntranceNeonGlowController EnsureDaylightCaveExit(
+            Transform doorSocket,
+            Vector3? outwardWorldDir = null)
+        {
+            if (doorSocket == null) return null;
+
+            var existing = doorSocket.GetComponentInChildren<CaveEntranceNeonGlowController>(true);
+            if (existing != null)
+            {
+                if (existing._theme == CaveGlowTheme.DaylightExit)
+                {
+                    if (!existing.gameObject.activeSelf)
+                        existing.gameObject.SetActive(true);
+                    ApplyOutwardOrientation(existing.transform, outwardWorldDir);
+                    existing.SetUnlockedBoost(true);
+                    return existing;
+                }
+                SafeDestroy(existing.gameObject);
+            }
+
+            var go = new GameObject(DaylightRootName);
+            go.transform.SetParent(doorSocket, false);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            ApplyOutwardOrientation(go.transform, outwardWorldDir);
+
+            var ctrl = go.AddComponent<CaveEntranceNeonGlowController>();
+            ctrl._theme = CaveGlowTheme.DaylightExit;
+            ctrl.BuildVisuals();
+            ctrl.SetUnlockedBoost(true);
+            return ctrl;
         }
 
         /// <summary>
@@ -151,6 +203,12 @@ namespace PlanetDiscover.Presentation
             if (_built) return;
             _built = true;
 
+            if (_theme == CaveGlowTheme.DaylightExit)
+            {
+                BuildDaylightExitVisuals();
+                return;
+            }
+
             // No espaço local do VFX: +Z = saindo da boca/porta para o mapa, -Z = interior da caverna.
             // 1. Luzes pontuais internas (roxo elétrico + vermelho carmesim) banhando a rocha e o vão
             _purplePoint = CreateLight("Light_CaveNeon_PurpleCore", LightType.Point,
@@ -210,8 +268,83 @@ namespace PlanetDiscover.Presentation
             ApplyPulse(0f);
         }
 
+        /// <summary>
+        /// Constrói o efeito atmosférico de LUZ DO DIA saindo da porta de pedra da caverna que dá para o exterior:
+        /// sol quente + bounce azul-celeste, abertura solar luminosa ao fundo, 3 raios de sol inclinados (god-rays)
+        /// e poeira dourada flutuando lentamente no feixe de luz.
+        /// </summary>
+        private void BuildDaylightExitVisuals()
+        {
+            // 1. Luzes internas: núcleo solar quente no topo da boca + preenchimento celeste suave
+            _purplePoint = CreateLight("Light_CaveDaylight_SunCore", LightType.Point,
+                new Vector3(0f, 3.25f, -0.95f), Quaternion.identity,
+                DaylightSunCore, range: 28f, intensity: 48f);
+
+            _redPoint = CreateLight("Light_CaveDaylight_SkyFill", LightType.Point,
+                new Vector3(0f, 2.15f, -0.35f), Quaternion.identity,
+                DaylightSkyFill, range: 24f, intensity: 22f);
+
+            // 2. Spot Lights derramando luz do sol diagonalmente para dentro da caverna escura sobre o piso
+            _purpleSpillSpot = CreateLight("Spot_CaveDaylight_SunShaft", LightType.Spot,
+                new Vector3(0f, 4.15f, -1.35f), Quaternion.Euler(24f, 0f, 0f),
+                new Color(1.00f, 0.93f, 0.74f, 1f), range: 34f, intensity: 72f, spotAngle: 84f, innerSpotAngle: 42f);
+
+            _redSpillSpot = CreateLight("Spot_CaveDaylight_SkySpill", LightType.Spot,
+                new Vector3(0f, 3.35f, -1.10f), Quaternion.Euler(18f, 0f, 0f),
+                new Color(0.84f, 0.94f, 1.00f, 1f), range: 28f, intensity: 34f, spotAngle: 98f, innerSpotAngle: 48f);
+
+            // 3. Texturas suaves e materiais aditivos solares
+            _radialTex = CreateRadialNeonTexture(128);
+            _mistCloudTex = CreateSoftMistCloudTexture(128);
+            _beamTex = CreateVolumetricBeamTexture(128);
+
+            _coreMat = CreateAdditiveMaterial("Mat_CaveDaylight_Aperture", _radialTex,
+                new Color(DaylightSunCore.r * 1.45f, DaylightSunCore.g * 1.40f, DaylightSunCore.b * 1.28f, 0.56f));
+            _beamPurpleMat = CreateAdditiveMaterial("Mat_CaveDaylight_SunbeamWarm", _beamTex,
+                new Color(DaylightWarmGold.r * 1.25f, DaylightWarmGold.g * 1.22f, DaylightWarmGold.b * 1.15f, 0.22f));
+            _beamRedMat = CreateAdditiveMaterial("Mat_CaveDaylight_SunbeamSky", _beamTex,
+                new Color(DaylightSkyFill.r * 1.15f, DaylightSkyFill.g * 1.18f, DaylightSkyFill.b * 1.22f, 0.16f));
+
+            _mistParticleMat = CreateAdditiveMaterial("Mat_CaveDaylight_SunHaze", _mistCloudTex, new Color(1.00f, 0.96f, 0.86f, 0.28f));
+            _moteParticleMat = CreateAdditiveMaterial("Mat_CaveDaylight_DustMotes", _radialTex, new Color(1.35f, 1.25f, 0.96f, 0.85f));
+            _sparkParticleMat = CreateAdditiveMaterial("Mat_CaveDaylight_SunGlints", _radialTex, new Color(1.55f, 1.48f, 1.20f, 0.92f));
+
+            // 4. Abertura luminosa de luz do dia dentro do arco de pedra (brilho suave de céu aberto lá fora)
+            CreateGlowQuad("Mesh_CaveDaylight_SunAperture", new Vector3(0f, 2.55f, -0.95f),
+                Quaternion.Euler(0f, 180f, 0f), new Vector3(4.5f, 4.2f, 1f), _coreMat);
+            CreateGlowQuad("Mesh_CaveDaylight_OuterHalo", new Vector3(0f, 2.65f, -0.55f),
+                Quaternion.Euler(0f, 180f, 0f), new Vector3(3.4f, 3.2f, 1f), _coreMat);
+
+            // 5. 3 Raios de sol volumétricos (god-rays) descendo em diagonal da boca da caverna para o chão
+            _beams = new Transform[3];
+            _beams[0] = CreateBeamPair("VFX_Sunbeam_Center",
+                new Vector3(0f, 2.45f, 2.75f), Quaternion.Euler(18f, 0f, 0f),
+                width: 3.3f, length: 8.0f, _beamPurpleMat);
+            _beams[1] = CreateBeamPair("VFX_Sunbeam_Left",
+                new Vector3(-1.05f, 2.25f, 2.45f), Quaternion.Euler(17f, -12f, 0f),
+                width: 2.5f, length: 7.0f, _beamRedMat);
+            _beams[2] = CreateBeamPair("VFX_Sunbeam_Right",
+                new Vector3(1.05f, 2.30f, 2.50f), Quaternion.Euler(17f, 12f, 0f),
+                width: 2.6f, length: 7.2f, _beamPurpleMat);
+
+            // 6. Poeira dourada e névoa solar suave flutuando nos raios de sol
+            _mistPs = BuildMistPlumeParticles();
+            _outflowPs = BuildOutflowMoteParticles();
+            _sparksPs = BuildArcaneSparkParticles();
+            UpdateParticleRates();
+            ApplyPulse(0f);
+        }
+
         private void UpdateParticleRates()
         {
+            if (_theme == CaveGlowTheme.DaylightExit)
+            {
+                if (_mistPs != null) { var em = _mistPs.emission; em.rateOverTime = 16f; }
+                if (_outflowPs != null) { var em = _outflowPs.emission; em.rateOverTime = 34f; }
+                if (_sparksPs != null) { var em = _sparksPs.emission; em.rateOverTime = 20f; }
+                return;
+            }
+
             float mult = _unlockedBoost ? 1.35f : 1.0f;
             if (_mistPs != null)
             {
@@ -232,6 +365,44 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyPulse(float t)
         {
+            if (_theme == CaveGlowTheme.DaylightExit)
+            {
+                // Oscilação bem suave e natural, como nuvens passando lentamente lá fora sob luz do dia
+                float sunWave = 0.94f + 0.06f * Mathf.Sin(t * 0.65f) + 0.02f * Mathf.Sin(t * 1.45f);
+                float skyWave = 0.95f + 0.05f * Mathf.Cos(t * 0.52f + 0.8f);
+
+                if (_purplePoint != null) _purplePoint.intensity = 48f * sunWave;
+                if (_redPoint != null) _redPoint.intensity = 22f * skyWave;
+                if (_purpleSpillSpot != null) _purpleSpillSpot.intensity = 72f * sunWave;
+                if (_redSpillSpot != null) _redSpillSpot.intensity = 34f * skyWave;
+
+                if (_coreMat != null)
+                {
+                    float a = 0.56f * sunWave;
+                    SetMatColor(_coreMat, new Color(DaylightSunCore.r * 1.45f, DaylightSunCore.g * 1.40f, DaylightSunCore.b * 1.28f, a));
+                }
+                if (_beamPurpleMat != null)
+                {
+                    float a = 0.22f * sunWave;
+                    SetMatColor(_beamPurpleMat, new Color(DaylightWarmGold.r * 1.25f, DaylightWarmGold.g * 1.22f, DaylightWarmGold.b * 1.15f, a));
+                }
+                if (_beamRedMat != null)
+                {
+                    float a = 0.16f * skyWave;
+                    SetMatColor(_beamRedMat, new Color(DaylightSkyFill.r * 1.15f, DaylightSkyFill.g * 1.18f, DaylightSkyFill.b * 1.22f, a));
+                }
+                if (_beams != null)
+                {
+                    for (int i = 0; i < _beams.Length; i++)
+                    {
+                        if (_beams[i] == null) continue;
+                        float s = 1f + 0.03f * Mathf.Sin(t * (0.75f + i * 0.22f) + i);
+                        _beams[i].localScale = new Vector3(s, s, 1f);
+                    }
+                }
+                return;
+            }
+
             float boost = _unlockedBoost ? 1.25f : 1.0f;
             float pWave = 0.88f + 0.22f * Mathf.Sin(t * 1.85f) + 0.06f * Mathf.Sin(t * 5.3f);
             float rWave = 0.85f + 0.26f * Mathf.Sin(t * 2.55f + 1.3f) + 0.07f * Mathf.Cos(t * 6.1f);
@@ -329,12 +500,13 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Camada 1: névoa etérea roxa e vermelha ondulando suavemente para fora (zero blocos sólidos).</summary>
+        /// <summary>Camada 1: névoa etérea (roxa/vermelha em portas subterrâneas ou bruma solar suave na saída para o dia).</summary>
         private ParticleSystem BuildMistPlumeParticles()
         {
-            var go = new GameObject("PS_CaveNeon_MistPlumes");
+            bool daylight = _theme == CaveGlowTheme.DaylightExit;
+            var go = new GameObject(daylight ? "PS_CaveDaylight_SunHaze" : "PS_CaveNeon_MistPlumes");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 2.0f, -0.7f);
+            go.transform.localPosition = new Vector3(0f, daylight ? 2.35f : 2.0f, -0.7f);
             go.transform.localRotation = Quaternion.identity;
 
             var ps = go.AddComponent<ParticleSystem>();
@@ -343,18 +515,22 @@ namespace PlanetDiscover.Presentation
             main.playOnAwake = true;
             main.prewarm = true;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(2.6f, 4.4f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.4f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.95f, 2.25f);
+            main.startLifetime = daylight ? new ParticleSystem.MinMaxCurve(3.4f, 5.4f) : new ParticleSystem.MinMaxCurve(2.6f, 4.4f);
+            main.startSpeed = daylight ? new ParticleSystem.MinMaxCurve(0.45f, 1.05f) : new ParticleSystem.MinMaxCurve(1.1f, 2.4f);
+            main.startSize = daylight ? new ParticleSystem.MinMaxCurve(1.20f, 2.55f) : new ParticleSystem.MinMaxCurve(0.95f, 2.25f);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.maxParticles = 110;
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(NeonPurple.r, NeonPurple.g, NeonPurple.b, 0.30f),
-                new Color(NeonRed.r, NeonRed.g, NeonRed.b, 0.28f));
+            main.maxParticles = daylight ? 72 : 110;
+            main.startColor = daylight
+                ? new ParticleSystem.MinMaxGradient(
+                    new Color(DaylightSunCore.r, DaylightSunCore.g, DaylightSunCore.b, 0.22f),
+                    new Color(DaylightWarmGold.r, DaylightWarmGold.g, DaylightWarmGold.b, 0.16f))
+                : new ParticleSystem.MinMaxGradient(
+                    new Color(NeonPurple.r, NeonPurple.g, NeonPurple.b, 0.30f),
+                    new Color(NeonRed.r, NeonRed.g, NeonRed.b, 0.28f));
 
             var emission = ps.emission;
             emission.enabled = true;
-            emission.rateOverTime = 28f;
+            emission.rateOverTime = daylight ? 16f : 28f;
 
             var shape = ps.shape;
             shape.enabled = true;
@@ -364,18 +540,18 @@ namespace PlanetDiscover.Presentation
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.Local;
-            vel.z = new ParticleSystem.MinMaxCurve(0.8f, 1.9f);
-            vel.y = new ParticleSystem.MinMaxCurve(0.10f, 0.45f);
+            vel.z = daylight ? new ParticleSystem.MinMaxCurve(0.45f, 1.05f) : new ParticleSystem.MinMaxCurve(0.8f, 1.9f);
+            vel.y = daylight ? new ParticleSystem.MinMaxCurve(-0.22f, 0.08f) : new ParticleSystem.MinMaxCurve(0.10f, 0.45f);
 
             var rot = ps.rotationOverLifetime;
             rot.enabled = true;
-            rot.z = new ParticleSystem.MinMaxCurve(-0.45f, 0.45f);
+            rot.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
 
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = 0.72f;
+            noise.strength = daylight ? 0.35f : 0.72f;
             noise.frequency = 0.42f;
-            noise.scrollSpeed = 0.35f;
+            noise.scrollSpeed = daylight ? 0.18f : 0.35f;
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
@@ -394,12 +570,13 @@ namespace PlanetDiscover.Presentation
             return ps;
         }
 
-        /// <summary>Camada 2: orbes e motes luminosos roxos e vermelhos fluindo continuamente para fora.</summary>
+        /// <summary>Camada 2: orbes neon (subterrâneo) ou poeira dourada flutuando lentamente no feixe de luz do dia.</summary>
         private ParticleSystem BuildOutflowMoteParticles()
         {
-            var go = new GameObject("PS_CaveNeon_Outflow");
+            bool daylight = _theme == CaveGlowTheme.DaylightExit;
+            var go = new GameObject(daylight ? "PS_CaveDaylight_DustMotes" : "PS_CaveNeon_Outflow");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 2.15f, -0.6f);
+            go.transform.localPosition = new Vector3(0f, daylight ? 2.40f : 2.15f, -0.5f);
             go.transform.localRotation = Quaternion.identity;
 
             var ps = go.AddComponent<ParticleSystem>();
@@ -408,32 +585,34 @@ namespace PlanetDiscover.Presentation
             main.playOnAwake = true;
             main.prewarm = true;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(2.0f, 3.8f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.6f, 3.6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.11f, 0.42f);
-            main.maxParticles = 150;
-            main.startColor = new ParticleSystem.MinMaxGradient(NeonPurple, NeonRed);
+            main.startLifetime = daylight ? new ParticleSystem.MinMaxCurve(3.0f, 5.2f) : new ParticleSystem.MinMaxCurve(2.0f, 3.8f);
+            main.startSpeed = daylight ? new ParticleSystem.MinMaxCurve(0.45f, 1.25f) : new ParticleSystem.MinMaxCurve(1.6f, 3.6f);
+            main.startSize = daylight ? new ParticleSystem.MinMaxCurve(0.06f, 0.19f) : new ParticleSystem.MinMaxCurve(0.11f, 0.42f);
+            main.maxParticles = daylight ? 120 : 150;
+            main.startColor = daylight
+                ? new ParticleSystem.MinMaxGradient(DaylightSunCore, DaylightWarmGold)
+                : new ParticleSystem.MinMaxGradient(NeonPurple, NeonRed);
 
             var emission = ps.emission;
             emission.enabled = true;
-            emission.rateOverTime = 46f;
+            emission.rateOverTime = daylight ? 34f : 46f;
 
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(4.2f, 3.2f, 1.2f);
+            shape.scale = daylight ? new Vector3(3.8f, 3.4f, 2.2f) : new Vector3(4.2f, 3.2f, 1.2f);
 
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.Local;
-            vel.z = new ParticleSystem.MinMaxCurve(0.9f, 2.4f);
-            vel.y = new ParticleSystem.MinMaxCurve(0.15f, 0.70f);
+            vel.z = daylight ? new ParticleSystem.MinMaxCurve(0.35f, 1.10f) : new ParticleSystem.MinMaxCurve(0.9f, 2.4f);
+            vel.y = daylight ? new ParticleSystem.MinMaxCurve(-0.28f, 0.12f) : new ParticleSystem.MinMaxCurve(0.15f, 0.70f);
 
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = 0.58f;
-            noise.frequency = 0.65f;
-            noise.scrollSpeed = 0.55f;
+            noise.strength = daylight ? 0.34f : 0.58f;
+            noise.frequency = daylight ? 0.45f : 0.65f;
+            noise.scrollSpeed = daylight ? 0.25f : 0.55f;
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
@@ -452,12 +631,13 @@ namespace PlanetDiscover.Presentation
             return ps;
         }
 
-        /// <summary>Camada 3: faíscas e filamentos neon finos disparando para fora da caverna/porta.</summary>
+        /// <summary>Camada 3: faíscas neon (subterrâneo) ou cintilações finas de pólen/luz solar dançando no raio de sol.</summary>
         private ParticleSystem BuildArcaneSparkParticles()
         {
-            var go = new GameObject("PS_CaveNeon_Sparks");
+            bool daylight = _theme == CaveGlowTheme.DaylightExit;
+            var go = new GameObject(daylight ? "PS_CaveDaylight_SunGlints" : "PS_CaveNeon_Sparks");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 2.0f, -0.4f);
+            go.transform.localPosition = new Vector3(0f, daylight ? 2.30f : 2.0f, -0.3f);
             go.transform.localRotation = Quaternion.identity;
 
             var ps = go.AddComponent<ParticleSystem>();
@@ -466,34 +646,38 @@ namespace PlanetDiscover.Presentation
             main.playOnAwake = true;
             main.prewarm = true;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2.6f, 5.4f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.16f);
-            main.maxParticles = 120;
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.84f, 0.28f, 1.00f, 1f),
-                new Color(1.00f, 0.20f, 0.34f, 1f));
+            main.startLifetime = daylight ? new ParticleSystem.MinMaxCurve(2.2f, 4.0f) : new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
+            main.startSpeed = daylight ? new ParticleSystem.MinMaxCurve(0.25f, 0.85f) : new ParticleSystem.MinMaxCurve(2.6f, 5.4f);
+            main.startSize = daylight ? new ParticleSystem.MinMaxCurve(0.035f, 0.10f) : new ParticleSystem.MinMaxCurve(0.05f, 0.16f);
+            main.maxParticles = daylight ? 80 : 120;
+            main.startColor = daylight
+                ? new ParticleSystem.MinMaxGradient(
+                    new Color(1.00f, 0.98f, 0.88f, 1f),
+                    new Color(1.00f, 0.88f, 0.58f, 1f))
+                : new ParticleSystem.MinMaxGradient(
+                    new Color(0.84f, 0.28f, 1.00f, 1f),
+                    new Color(1.00f, 0.20f, 0.34f, 1f));
 
             var emission = ps.emission;
             emission.enabled = true;
-            emission.rateOverTime = 36f;
+            emission.rateOverTime = daylight ? 20f : 36f;
 
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(3.6f, 2.8f, 0.8f);
+            shape.scale = daylight ? new Vector3(3.4f, 3.0f, 2.8f) : new Vector3(3.6f, 2.8f, 0.8f);
 
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.Local;
-            vel.z = new ParticleSystem.MinMaxCurve(1.2f, 3.0f);
-            vel.y = new ParticleSystem.MinMaxCurve(0.25f, 1.15f);
+            vel.z = daylight ? new ParticleSystem.MinMaxCurve(0.25f, 0.85f) : new ParticleSystem.MinMaxCurve(1.2f, 3.0f);
+            vel.y = daylight ? new ParticleSystem.MinMaxCurve(-0.18f, 0.18f) : new ParticleSystem.MinMaxCurve(0.25f, 1.15f);
 
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = 0.85f;
-            noise.frequency = 1.1f;
-            noise.scrollSpeed = 0.85f;
+            noise.strength = daylight ? 0.30f : 0.85f;
+            noise.frequency = daylight ? 0.55f : 1.1f;
+            noise.scrollSpeed = daylight ? 0.30f : 0.85f;
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
@@ -508,8 +692,8 @@ namespace PlanetDiscover.Presentation
             sizeLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
                 new Keyframe(0f, 0.6f), new Keyframe(0.35f, 1.0f), new Keyframe(1f, 0.05f)));
 
-            var renderer = ConfigureParticleRenderer(go, _sparkParticleMat, ParticleSystemRenderMode.Stretch);
-            if (renderer != null)
+            var renderer = ConfigureParticleRenderer(go, _sparkParticleMat, daylight ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch);
+            if (!daylight && renderer != null)
             {
                 renderer.velocityScale = 0.12f;
                 renderer.lengthScale = 2.4f;

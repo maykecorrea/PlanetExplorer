@@ -199,6 +199,9 @@ namespace PlanetDiscover.Presentation.Input
 
             if (GameInputBindings.WasPressed(GameInputAction.Cancel))
             {
+                if (host.TryCloseSubModal != null && host.TryCloseSubModal())
+                    return true;
+
                 if (host.Theme != null &&
                     host.Theme.ActivePanel != UI.ExclusivePanelId.None &&
                     !host.Theme.IsBlockingFrontendScreenOpen)
@@ -235,6 +238,8 @@ namespace PlanetDiscover.Presentation.Input
         public Action QuickSave;
         /// <summary>Abre/fecha o Controle da IA dos parceiros (null = cena sem party).</summary>
         public Action TogglePartyAi;
+        /// <summary>Fecha um sub-modal aberto dentro de um painel (ex.: Escolher Slot de Uso Rápido) sem fechar o menu inteiro.</summary>
+        public Func<bool> TryCloseSubModal;
         public Func<bool> TryCloseLegacyMenus;
         public Action OpenSettings;
     }
