@@ -20,6 +20,8 @@ namespace PlanetDiscover.Presentation
 
         private static AnimationClip[] _cached;
         private static bool _cacheLoaded;
+        private static readonly System.Collections.Generic.Dictionary<string, AnimationClip[]> _cachedByPath =
+            new System.Collections.Generic.Dictionary<string, AnimationClip[]>(System.StringComparer.OrdinalIgnoreCase);
 
         private PlayableGraph _graph;
         private AnimationMixerPlayable _mixer;
@@ -37,11 +39,24 @@ namespace PlanetDiscover.Presentation
             return _cached;
         }
 
+        public static AnimationClip[] LoadClipsFromResources(string resourcesModelPath)
+        {
+            if (string.IsNullOrEmpty(resourcesModelPath)
+                || string.Equals(resourcesModelPath, ResourcesModelPath, StringComparison.OrdinalIgnoreCase))
+                return ClipProvider != null ? ClipProvider() : LoadClipsFromResources();
+
+            if (_cachedByPath.TryGetValue(resourcesModelPath, out var existing)) return existing;
+            var resolved = ResolveClips(Resources.LoadAll<AnimationClip>(resourcesModelPath));
+            _cachedByPath[resourcesModelPath] = resolved;
+            return resolved;
+        }
+
         /// <summary>Limpa o cache dos clipes (testes / troca do provider).</summary>
         public static void ResetCache()
         {
             _cached = null;
             _cacheLoaded = false;
+            _cachedByPath.Clear();
             ClipProvider = LoadClipsFromResources;
         }
 
@@ -64,13 +79,13 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Cria o rig se o visual tem Animator e há os 5 clipes; senão nulo (fallback procedural).</summary>
-        public static KharDunCrabClipRig TryCreate(Transform visual, string graphName)
+        public static KharDunCrabClipRig TryCreate(Transform visual, string graphName, string resourcesModelPath = null)
         {
             if (visual == null) return null;
             var animator = visual.GetComponentInChildren<Animator>(true);
             if (animator == null) return null;
             AnimationClip[] clips = null;
-            try { clips = ResolveClips(ClipProvider != null ? ClipProvider() : null); }
+            try { clips = ResolveClips(LoadClipsFromResources(resourcesModelPath)); }
             catch (Exception ex) { Debug.LogWarning("[KharDunCrab] clipes indisponíveis: " + ex.Message); }
             if (clips == null) return null;
 

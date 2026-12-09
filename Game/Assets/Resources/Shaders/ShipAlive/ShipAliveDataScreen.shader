@@ -17,6 +17,7 @@ Shader "PlanetDiscover/ShipAlive/DataScreen"
         Pass
         {
             Name "ShipAliveDataScreen"
+            Tags { "LightMode" = "UniversalForward" }
             Blend SrcAlpha One
             Cull Off
             ZWrite Off
@@ -26,8 +27,8 @@ Shader "PlanetDiscover/ShipAlive/DataScreen"
             #pragma target 3.0
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; };
-            struct Varyings { float4 positionHCS : SV_POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
+            struct Varyings { float4 positionHCS : SV_POSITION; float2 uv : TEXCOORD0; };
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color; half4 _Accent; float _Alpha; float _Cols; float _Rows; float _Speed; float _Seed;
@@ -41,7 +42,6 @@ Shader "PlanetDiscover/ShipAlive/DataScreen"
                 Varyings OUT;
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.uv = IN.uv;
-                OUT.color = IN.color;
                 return OUT;
             }
 
@@ -90,7 +90,7 @@ Shader "PlanetDiscover/ShipAlive/DataScreen"
                 float scan = 0.8 + 0.2 * sin(uv.y * 220.0 - t * 8.0);
                 a = saturate(a + 0.08) * scan;
                 rgb += _Color.rgb * 0.08;
-                return half4(rgb * IN.color.rgb, saturate(a * _Alpha * _Color.a * IN.color.a));
+                return half4(rgb, saturate(a * _Alpha * _Color.a));
             }
             ENDHLSL
         }

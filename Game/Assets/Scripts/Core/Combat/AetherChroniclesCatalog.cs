@@ -306,13 +306,16 @@ namespace PlanetDiscover.Core.Combat
             AddStatus(StatusEffectType.Pressagio, "pressagio", "Presságio", "Omen", false, "Aura científico-espiritual do Arconte do Éter: reduz Defesa Física (-25%) e Defesa Mágica (-25%) de monstros próximos (-15% em Chefes).", "Selos estelares índigo-dourados girando invertidos sob o inimigo enfraquecendo sua armadura e aura.", "#B46EFF");
         }
 
-        private static ArcanaSkillEntry Sk(string id, string name, string mech, string vfx, int mp = 0, int range = 1, ElementType el = ElementType.Physical, StatusEffectType st = StatusEffectType.None, int reqLv = 1)
+        private static ArcanaSkillEntry Sk(string id, string name, string mech, string vfx, int mp = 5, int range = 1, ElementType el = ElementType.Physical, StatusEffectType st = StatusEffectType.None, int reqLv = 1)
         {
+            mp = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, mp);
             bool isAoeOrUlt = reqLv >= 45 || mp >= 24 ||
                 (mech != null && (mech.IndexOf("área", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                   mech.IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                   mech.IndexOf("cruz", StringComparison.OrdinalIgnoreCase) >= 0));
-            float cd = ClassSkillBarAndCooldownSystem.ComputeScaledCooldownSeconds(id, reqLv, mp, 1.0f + (reqLv / 85f) * 1.2f, isAoeOrUlt);
+            float cd = Math.Max(
+                ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds,
+                ClassSkillBarAndCooldownSystem.ComputeScaledCooldownSeconds(id, reqLv, mp, 1.0f + (reqLv / 85f) * 1.2f, isAoeOrUlt));
             return new ArcanaSkillEntry
             {
                 Id = id, Name = name, Mechanics = mech, Vfx3D = vfx,
@@ -342,8 +345,8 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Sobrevivência",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("suc_rush",        "Investida Cinética",     "Avanço físico rápido com chance de empurrar o alvo 1 tile.", "Avanço brusco levantando poeira e faíscas brancas.", 0, 1, ElementType.Physical, StatusEffectType.None, 1),
-                    Sk("suc_focus",       "Sobrecarga de Núcleo",   "Eleva o poder físico (+15% PA) acumulável na batalha.", "Vapor quente sai do traje com faíscas douradas subindo do chão.", 4, 1, ElementType.Physical, StatusEffectType.None, 5),
+                    Sk("suc_rush",        "Investida Cinética",     "Avanço físico rápido com chance de empurrar o alvo 1 tile.", "Avanço brusco levantando poeira e faíscas brancas.", 5, 1, ElementType.Physical, StatusEffectType.None, 1),
+                    Sk("suc_focus",       "Sobrecarga de Núcleo",   "Eleva o poder físico (+15% PA) acumulável na batalha.", "Vapor quente sai do traje com faíscas douradas subindo do chão.", 5, 1, ElementType.Physical, StatusEffectType.None, 5),
                     Sk("suc_shrapnel",    "Disparo de Estilhaço",   "Arremesso tático à distância (alcance 4) com dano perfurante e empurrão.", "Estilhaço energético disparado em arco luminoso.", 6, 4, ElementType.Physical, StatusEffectType.None, 15),
                     Sk("suc_first_aid",   "Sutura de Campo",        "Restaura HP próprio/aliado e limpa Blefe Óptico, Radiação e Silenciador.", "Spray rápido de névoa medicinal branca-esmeralda.", 10, 2, ElementType.Light, StatusEffectType.None, 30),
                     Sk("suc_adapt_armor", "Adaptação de Campo",     "Ativa blindagem modular (-25% dano sofrido) e imune a empurrão por 3 turnos.", "Placas cinéticas de titânio se fecham ao redor do traje.", 16, 1, ElementType.Physical, StatusEffectType.Protect, 55),
@@ -437,9 +440,9 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Artes Cinéticas",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("mon_spin",   "Impacto Giratório",       "Dano físico nos 4 tiles adjacentes com pressão circular.", "Anel de vento dourado e faíscas cinéticas.", 0, 1, ElementType.Physical, StatusEffectType.None, 1),
+                    Sk("mon_spin",   "Impacto Giratório",       "Dano físico nos 4 tiles adjacentes com pressão circular.", "Anel de vento dourado e faíscas cinéticas.", 5, 1, ElementType.Physical, StatusEffectType.None, 1),
                     Sk("mon_aura",   "Pulso de Éter",           "Projeta bola de chi comprimido à distância (alcance 3).", "Esfera densa de ar comprimido e aura dourada.", 6, 3, ElementType.Physical, StatusEffectType.None, 5),
-                    Sk("mon_chakra", "Fluxo Interno — Chakra",  "Restaura HP e MP do usuário e aliados adjacentes.", "Flor de lótus dourada e esmeralda sobe do solo.", 0, 1, ElementType.Light, StatusEffectType.None, 15),
+                    Sk("mon_chakra", "Fluxo Interno — Chakra",  "Canaliza Éter para restaurar HP e MP do usuário e aliados adjacentes.", "Flor de lótus dourada e esmeralda sobe do solo.", 5, 1, ElementType.Light, StatusEffectType.None, 15),
                     Sk("mon_purif",  "Descontaminar",           "Remove debuffs de aliados adjacentes com onda pura.", "Onda de luz branca dissolve partículas escuras.", 8, 1, ElementType.Light, StatusEffectType.None, 25),
                     Sk("mon_rep",    "Sequência Hidráulica",    "Combo frenético de múltiplos socos (3 a 9 impactos) com arremesso crítico.", "Rajada frenética de socos com rastros de calor laranja.", 14, 1, ElementType.Physical, StatusEffectType.None, 40),
                     Sk("mon_shock",  "Onda de Choque",          "Dano físico massivo em linha reta de até 8 tiles rasgando o terreno.", "Fenda luminosa dourada correndo pelo solo lançando pedras.", 18, 8, ElementType.Earth, StatusEffectType.None, 58),
@@ -463,7 +466,7 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Extração",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("saq_backstab",      "Corte nas Costas",         "Ataque cirúrgico com dano massivo (+60% bônus pelas costas/flanco).", "Corte duplo relâmpago em arco prateado-ciano.", 4, 1, ElementType.Physical, StatusEffectType.None, 1),
+                    Sk("saq_backstab",      "Corte nas Costas",         "Ataque cirúrgico com dano massivo (+60% bônus pelas costas/flanco).", "Corte duplo relâmpago em arco prateado-ciano.", 5, 1, ElementType.Physical, StatusEffectType.None, 1),
                     Sk("saq_steal_gold",    "Sifão de Créditos & EXP",  "Rouba créditos, Pó de Cristal e drena EXP tático do alvo.", "Cabo magnético dourado extrai partículas brilhantes do alvo.", 6, 2, ElementType.Physical, StatusEffectType.None, 5),
                     Sk("saq_smoke_dash",    "Passo de Fumaça",          "Desaparece em cortina óptica ganhando Camuflagem (Invisible) e reposicionamento.", "Nuvem de fumaça prateada com refração óptica.", 12, 2, ElementType.Dark, StatusEffectType.Invisible, 15),
                     Sk("saq_steal_gear",    "Extração de Equipamento",  "Arranca item/equipamento equipado do inimigo enfraquecendo-o na hora.", "Gancho magnético de precisão puxa a peça brilhando.", 14, 2, ElementType.Physical, StatusEffectType.None, 30),
@@ -585,7 +588,7 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Ressonância Ambiental",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("ter_tectonic",     "Fratura Tectônica",       "Erupção de basalto cristalino em cruz (alcance 5) + chance de Immobilize.", "Pilares de pedra e energia âmbar rompem o solo.", 0, 5, ElementType.Earth, StatusEffectType.Immobilize, 1),
+                    Sk("ter_tectonic",     "Fratura Tectônica",       "Erupção de basalto cristalino em cruz (alcance 5) + chance de Immobilize.", "Pilares de pedra e energia âmbar rompem o solo.", 6, 5, ElementType.Earth, StatusEffectType.Immobilize, 1),
                     Sk("ter_tidal",        "Maremoto Local",          "Onda oceânica bioluminescente em área que aplica Slow e encharca alvos.", "Onda turquesa cristalina varre os inimigos.", 6, 5, ElementType.Water, StatusEffectType.Slow, 5),
                     Sk("ter_spore_mist",   "Névoa de Esporos",        "Esporos bioluminescentes em cruz aplicando Poison ou Sleep.", "Nuvem esmeralda-violeta de esporos flutuantes.", 10, 5, ElementType.Dark, StatusEffectType.Poison, 15),
                     Sk("ter_solar_wind",   "Vento Solar",             "Rajada térmica em linha causando dano de Fogo + Queimadura + empurrão.", "Labareda solar dourada empurra inimigos.", 14, 5, ElementType.Fire, StatusEffectType.Burn, 30),
@@ -609,7 +612,7 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Salto Orbital",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("lan_thrust",       "Estocada Perfurante",   "Estocada linear de 2 tiles com bônus de penetração de armadura.", "Feixe azul-prata perfura dois alvos em linha.", 0, 2, ElementType.Physical, StatusEffectType.None, 1),
+                    Sk("lan_thrust",       "Estocada Perfurante",   "Estocada linear de 2 tiles com bônus de penetração de armadura.", "Feixe azul-prata perfura dois alvos em linha.", 5, 2, ElementType.Physical, StatusEffectType.None, 1),
                     Sk("lan_low_jump",     "Salto Tático",          "Salto rápido de alcance 4 ignorando obstáculos e elevação.", "Turbinas azuis impulsionam queda certeira.", 6, 4, ElementType.Physical, StatusEffectType.None, 5),
                     Sk("lan_sky_pierce",   "Lança Antiaérea",       "Golpe ascendente letal (+50% dano em inimigos voadores ou sob Float).", "Lança ciano dispara verticalmente rasgando o ar.", 12, 4, ElementType.Lightning, StatusEffectType.None, 15),
                     Sk("lan_mach_sweep",   "Varredura Supersônica", "Giro em 360° quebrando a barreira do som com arremesso radial.", "Cone sônico branco varre todos os inimigos ao redor.", 16, 2, ElementType.Physical, StatusEffectType.None, 30),
@@ -707,7 +710,7 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Arremesso Tático (Throw)",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("esp_shuriken",      "Disco de Fase",                "Arremesso ultrarrápido de disco de plasma escalado por Velocidade.", "Disco giratório néon ciano corta o ar em alta velocidade.", 4, 5, ElementType.Physical, StatusEffectType.None, 1),
+                    Sk("esp_shuriken",      "Disco de Fase",                "Arremesso ultrarrápido de disco de plasma escalado por Velocidade.", "Disco giratório néon ciano corta o ar em alta velocidade.", 5, 5, ElementType.Physical, StatusEffectType.None, 1),
                     Sk("esp_venom_blade",   "Lâmina Neurotóxica",           "Corte duplo rápido que aplica Radiação (Poison) e Blind.", "Lâminas violeta-verde deixam rastro tóxico.", 8, 1, ElementType.Dark, StatusEffectType.Poison, 5),
                     Sk("esp_grenade",       "Granada de Fótons",            "Explosivo tático em cruz (alcance 5) causando dano e cegueira óptica.", "Esfera fotônica explode em clarão branco-violeta.", 12, 5, ElementType.Light, StatusEffectType.Blind, 15),
                     Sk("esp_utsusemi",      "Clone de Fase — Utsusemi",     "Cria 3 sombras ilusórias anulando os próximos ataques físicos diretos.", "Três cópias holográficas azuis circundam o Espectro.", 16, 1, ElementType.Dark, StatusEffectType.Invisible, 30),
@@ -804,7 +807,7 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Espelhamento (Mimic)",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("hol_mimic",             "Espelhamento Quântico", "Repete automaticamente a última ação de um aliado sem gastar MP.", "Scanlines prismáticas projetam réplica ciano da skill.", 0, 99, ElementType.Cosmic, StatusEffectType.None, 1),
+                    Sk("hol_mimic",             "Espelhamento Quântico", "Repete automaticamente a última ação de um aliado com custo reduzido de Éter.", "Scanlines prismáticas projetam réplica ciano da skill.", 6, 99, ElementType.Cosmic, StatusEffectType.None, 1),
                     Sk("hol_decoy",             "Isca Holográfica",      "Projeta cópia luminosa que absorve ataques e gera distração tática.", "Silhueta holográfica ciano atrai golpes inimigos.", 8, 4, ElementType.Cosmic, StatusEffectType.None, 5),
                     Sk("hol_prism_beam",        "Feixe Refratado",       "Disparo prismático que ricocheteia em até 3 alvos próximos.", "Raio arco-íris cristalino rebate entre inimigos.", 14, 5, ElementType.Light, StatusEffectType.None, 15),
                     Sk("hol_phase_swap",        "Troca de Posição",      "Troca instantaneamente de posição com aliado ou inimigo no mapa.", "Dois cilindros de scanlines trocam os corpos de lugar.", 16, 6, ElementType.Cosmic, StatusEffectType.None, 30),
@@ -829,9 +832,9 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Entropia",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("cav_sang",       "Lâmina Sanguínea",     "Dano físico alto (alcance 3) drenando 100% do dano em HP.", "Fenda vermelha projeta pilares sombrios retornando em corrente rubi.", 0, 3, ElementType.Dark, StatusEffectType.None, 1),
-                    Sk("cav_abis",       "Corte Abissal",        "Dano de MP (alcance 3) drenando Éter do inimigo.", "Lâmina violeta-negra arranca faíscas azuis de Éter.", 0, 3, ElementType.Dark, StatusEffectType.None, 5),
-                    Sk("cav_armor_pact", "Pacto de Obsidiana",   "Sacrifica 15% HP para ganhar +40% ATK e blindagem sombria por 3 turnos.", "Veios carmesim acendem na armadura em aura gravitacional.", 0, 1, ElementType.Dark, StatusEffectType.Protect, 15),
+                    Sk("cav_sang",       "Lâmina Sanguínea",     "Dano físico alto (alcance 3) drenando 100% do dano em HP.", "Fenda vermelha projeta pilares sombrios retornando em corrente rubi.", 6, 3, ElementType.Dark, StatusEffectType.None, 1),
+                    Sk("cav_abis",       "Corte Abissal",        "Dano de MP (alcance 3) drenando Éter do inimigo.", "Lâmina violeta-negra arranca faíscas azuis de Éter.", 5, 3, ElementType.Dark, StatusEffectType.None, 5),
+                    Sk("cav_armor_pact", "Pacto de Obsidiana",   "Sacrifica 15% HP para ganhar +40% ATK e blindagem sombria por 3 turnos.", "Veios carmesim acendem na armadura em aura gravitacional.", 8, 1, ElementType.Dark, StatusEffectType.Protect, 15),
                     Sk("cav_rupt",       "Ruptura do Vazio",     "Dano físico altíssimo (alcance 3) + chance de Estase (Stop).", "Cruz de sombras e raios vermelhos trava o inimigo.", 12, 3, ElementType.Dark, StatusEffectType.Stop, 30),
                     Sk("cav_onda",       "Onda de Matéria Escura","Consome 20% HP próprio para dano massivo em linha/área.", "Fenda de vazio rasga o solo com chamas negras.", 16, 4, ElementType.Dark, StatusEffectType.None, 55),
                     Sk("cav_colap",      "Colapso Gravitacional","Ultimate do Vazio: consome 30% HP para dano colossal ao redor + Sentença (Doom).", "Esfera de matéria escura engole a luz da arena.", 28, 3, ElementType.Dark, StatusEffectType.Doom, 85)
@@ -953,9 +956,9 @@ namespace PlanetDiscover.Core.Combat
                 UniqueCommandSetName = "Sopro Cósmico",
                 UniqueSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("leg_rei_cryo_breath",  "Sopro Glacial Dracônico", "Cone dracônico de Gelo em área (0 MP) aplicando Slow.", "Asas dracônicas projetam nevasca cristalina.", 0, 3, ElementType.Ice, StatusEffectType.Slow, 1),
-                    Sk("leg_rei_solar_breath", "Sopro Solar Dracônico",   "Cone dracônico flamejante (0 MP) causando dano massivo + Burn.", "Chama solar esmeralda-ouro varre a linha frontal.", 0, 3, ElementType.Fire, StatusEffectType.Burn, 15),
-                    Sk("leg_rei_volt_breath",  "Sopro Voltaico Dracônico","Descarga dracônica de raios (0 MP) com alto dano + chance de Stun.", "Relâmpagos dracônicos turquesa cortam o terreno.", 0, 3, ElementType.Lightning, StatusEffectType.Stun, 45),
+                    Sk("leg_rei_cryo_breath",  "Sopro Glacial Dracônico", "Cone dracônico de Gelo em área aplicando Slow.", "Asas dracônicas projetam nevasca cristalina.", 8, 3, ElementType.Ice, StatusEffectType.Slow, 1),
+                    Sk("leg_rei_solar_breath", "Sopro Solar Dracônico",   "Cone dracônico flamejante causando dano massivo + Burn.", "Chama solar esmeralda-ouro varre a linha frontal.", 10, 3, ElementType.Fire, StatusEffectType.Burn, 15),
+                    Sk("leg_rei_volt_breath",  "Sopro Voltaico Dracônico","Descarga dracônica de raios com alto dano + chance de Stun.", "Relâmpagos dracônicos turquesa cortam o terreno.", 12, 3, ElementType.Lightning, StatusEffectType.Stun, 45),
                     Sk("leg_rei_holy",         "Julgamento Estelar",      "Ultimate Lendária: chuva múltipla de estrelas cadentes douradas em área colossal.", "Asas cósmicas abrem invocando cascata de meteoros de Luz.", 24, 5, ElementType.Light, StatusEffectType.None, 85)
                 }
             });

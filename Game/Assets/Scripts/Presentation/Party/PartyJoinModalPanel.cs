@@ -83,6 +83,10 @@ namespace PlanetDiscover.Presentation.Party
 
             _banner = PartyUiKit.Label(bannerRt, "BannerTxt", "NOVO PARCEIRO NO GRUPO", PartyUiKit.TitleFont, 21,
                 new Color(0.93f, 0.85f, 0.69f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: true);
+            _banner.verticalOverflow = VerticalWrapMode.Overflow;
+            _banner.resizeTextForBestFit = true;
+            _banner.resizeTextMinSize = 15;
+            _banner.resizeTextMaxSize = 21;
             PartyUiKit.Stretch((RectTransform)_banner.transform, 34, 2, 34, 2);
 
             BuildPortraitColumn();
@@ -133,12 +137,18 @@ namespace PlanetDiscover.Presentation.Party
             var col = PartyUiKit.Stretch(PartyUiKit.Rect(_card, "TextColumn"), 408f, 42f, 54f, 64f);
 
             _slot = PartyUiKit.Label(col, "Slot", "", PartyUiKit.BodyFont, 17, new Color(0.50f, 0.92f, 0.98f), TextAnchor.UpperLeft, FontStyle.Bold);
+            _slot.verticalOverflow = VerticalWrapMode.Overflow;
             TopRow((RectTransform)_slot.transform, 0f, 26f);
 
-            _name = PartyUiKit.Label(col, "Name", "", PartyUiKit.TitleFont, 48, new Color(0.96f, 0.83f, 0.53f), TextAnchor.UpperLeft, FontStyle.Bold);
-            TopRow((RectTransform)_name.transform, 28f, 62f);
+            _name = PartyUiKit.Label(col, "Name", "", PartyUiKit.TitleFont, 42, new Color(0.96f, 0.83f, 0.53f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            _name.verticalOverflow = VerticalWrapMode.Overflow;
+            _name.resizeTextForBestFit = true;
+            _name.resizeTextMinSize = 26;
+            _name.resizeTextMaxSize = 42;
+            TopRow((RectTransform)_name.transform, 28f, 58f);
 
             _title = PartyUiKit.Label(col, "Title", "", PartyUiKit.BodyFont, 22, new Color(0.87f, 0.75f, 0.54f), TextAnchor.UpperLeft, FontStyle.Normal);
+            _title.verticalOverflow = VerticalWrapMode.Overflow;
             TopRow((RectTransform)_title.transform, 90f, 32f);
 
             _lore = PartyUiKit.Label(col, "Lore", "", PartyUiKit.BodyFont, 19, new Color(0.94f, 0.92f, 0.87f), TextAnchor.UpperLeft, FontStyle.Italic);
@@ -193,12 +203,12 @@ namespace PlanetDiscover.Presentation.Party
             btn.colors = colors;
             if (onClick != null) btn.onClick.AddListener(() => onClick());
 
-            var content = PartyUiKit.Stretch(PartyUiKit.Rect(rt, "Content"), 18f, 4f, 18f, 4f);
+            var content = PartyUiKit.Stretch(PartyUiKit.Rect(rt, "Content"), 14f, 4f, 14f, 4f);
             var hl = content.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hl.spacing = 12f;
+            hl.spacing = 10f;
             hl.childAlignment = TextAnchor.MiddleCenter;
-            hl.childControlWidth = false;
-            hl.childControlHeight = false;
+            hl.childControlWidth = true;
+            hl.childControlHeight = true;
             hl.childForceExpandWidth = false;
             hl.childForceExpandHeight = false;
 
@@ -215,20 +225,26 @@ namespace PlanetDiscover.Presentation.Party
                 new Color(0.95f, 0.87f, 0.67f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: !isGoldPrimary);
             PartyUiKit.Stretch((RectTransform)keyTxt.transform, 4f, 1f, 4f, 1f);
             keyTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            keyTxt.verticalOverflow = VerticalWrapMode.Overflow;
             var kle = keyRt.gameObject.AddComponent<LayoutElement>();
             kle.preferredWidth = keyW;
             kle.preferredHeight = keyH;
             kle.minWidth = keyW;
             kle.minHeight = keyH;
+            kle.flexibleWidth = 0f;
             if (liveRebindKey) keyRt.gameObject.AddComponent<PartyAiKeycapLive>();
 
-            var txt = PartyUiKit.Label(content, "Label", label, PartyUiKit.BodyFont, isGoldPrimary ? 19 : 18,
+            var txt = PartyUiKit.Label(content, "Label", label, PartyUiKit.BodyFont, isGoldPrimary ? 19 : 17,
                 isGoldPrimary ? new Color(0.11f, 0.08f, 0.03f) : new Color(0.94f, 0.92f, 0.87f),
-                TextAnchor.MiddleLeft, FontStyle.Bold, shadow: !isGoldPrimary);
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                TextAnchor.MiddleCenter, FontStyle.Bold, shadow: !isGoldPrimary);
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
             txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = 13;
+            txt.resizeTextMaxSize = isGoldPrimary ? 19 : 17;
             var tle = txt.gameObject.AddComponent<LayoutElement>();
             tle.preferredHeight = 32f;
+            tle.flexibleWidth = 0f;
 
             return btn;
         }
@@ -274,6 +290,7 @@ namespace PlanetDiscover.Presentation.Party
             IsOpen = true;
             _anim = 0f;
             Canvas.gameObject.SetActive(true);
+            if (_card != null) LayoutRebuilder.ForceRebuildLayoutImmediate(_card);
             ApplyAnim(0f);
             PartyUiInputGate.Set("join-modal", true);
             PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("party_join", true);

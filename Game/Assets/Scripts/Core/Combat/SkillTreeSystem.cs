@@ -71,6 +71,7 @@ namespace PlanetDiscover.Core.Combat
         public int MaxRank = 5;
         public int JpCostPerRank = 60;
         public int MpCost;
+        public float CooldownSeconds;
         public int RangeMin = 1;
         public int RangeMax = 1;
         public ElementType Element = ElementType.Physical;
@@ -91,6 +92,7 @@ namespace PlanetDiscover.Core.Combat
         public bool CanUpgrade;
         public int JpCostForNextRank;
         public int MpCost;
+        public float CooldownSeconds;
         public int RangeMin;
         public int RangeMax;
         public ElementType Element;
@@ -122,7 +124,7 @@ namespace PlanetDiscover.Core.Combat
         private static readonly Dictionary<string, (string titleEn, string descEn)> CoreSkillEnMap =
             new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase)
             {
-                ["skill_basic_strike"] = ("Tactical Strike", "Standard physical attack."),
+                ["skill_basic_strike"] = ("Tactical Strike", "Standard physical attack (CD 1s, 5 MP)."),
                 ["skill_first_aid"] = ("Bio-Heal", "Restores ally HP."),
                 ["passive_jp_boost"] = ("Academic Mind", "Passive: +40% JP earned from actions."),
                 ["skill_shield_bash"] = ("Shield Bash", "Deals damage and stuns the target."),
@@ -155,7 +157,8 @@ namespace PlanetDiscover.Core.Combat
                 ["skill_species_magma_eruption"] = ("[Species] Magma Eruption", "Volcanic diamond blast + Burn."),
                 ["skill_species_tidal_surge"] = ("[Species] Abyssal Tide", "Oceanic wave inflicting Slow."),
                 ["skill_species_void_rift"] = ("[Species] Void Rift", "Devastating Lightning rift + Stun."),
-                ["anu_sovereign_slash"] = ("Sovereign Slash", "Basic ANU Royal Fencing strike (CD 0s, 1 MP). Builds bonus TP and opens combos/Skillchains."),
+                ["anu_corte_soberano"] = ("Sovereign Slash", "Basic ANU Royal Fencing strike (CD 1s, 5 MP). Builds bonus TP and opens combos/Skillchains."),
+                ["anu_sovereign_slash"] = ("Sovereign Slash", "Basic ANU Royal Fencing strike (CD 1s, 5 MP). Builds bonus TP and opens combos/Skillchains."),
                 ["anu_destiny_blade"] = ("Blade of Destiny", "Projects a cyan-gold cutting wave from the Sword of Destiny up to 4m away. (CD 5s)"),
                 ["anu_dimensional_step"] = ("Dimensional Step", "Lightning dash with the Dimensional Ring: strikes swiftly and grants Haste. (CD 10s)"),
                 ["anu_third_eye"] = ("Third Eye Awakening", "Activates ANU's crystalline sight: grants Protect and boosts accuracy and critical rate. (CD 16s)"),
@@ -231,7 +234,8 @@ namespace PlanetDiscover.Core.Combat
                     RequiredLevel = reqLv,
                     MaxRank = sk.Kind == SkillKind.Passive ? 3 : 5,
                     JpCostPerRank = sk.JpCost > 0 ? sk.JpCost : 40,
-                    MpCost = sk.MpCost,
+                    MpCost = sk.Kind == SkillKind.Active ? Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, sk.MpCost) : 0,
+                    CooldownSeconds = sk.Kind == SkillKind.Active ? Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, sk.CooldownSeconds) : 0f,
                     RangeMin = sk.RangeMin,
                     RangeMax = sk.RangeMax,
                     Element = sk.Element,
@@ -266,6 +270,8 @@ namespace PlanetDiscover.Core.Combat
                     {
                         existingP.ArcanaClassId = protClass.Id;
                         existingP.RequiredLevel = Math.Max(1, psk.RequiredLevel);
+                        existingP.MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, psk.MpCost);
+                        existingP.CooldownSeconds = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, psk.CooldownSeconds);
                         ApplyProtagonistTreePlacement(existingP, i);
                         existingP.ThumbnailResourcePath = $"Textures/UI/Skills/{ClassSkillBarAndCooldownSystem.ResolveIconKey(psk.Id)}";
                     }
@@ -284,6 +290,8 @@ namespace PlanetDiscover.Core.Combat
                     {
                         existingS.ArcanaClassId = specialClass.Id;
                         existingS.RequiredLevel = Math.Max(1, ssk.RequiredLevel);
+                        existingS.MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, ssk.MpCost);
+                        existingS.CooldownSeconds = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, ssk.CooldownSeconds);
                         existingS.TreeRow = i;
                         existingS.TreeCol = 1;
                         existingS.IsCapstone = i == specialClass.ActiveSkills.Count - 1;
@@ -341,7 +349,8 @@ namespace PlanetDiscover.Core.Combat
                         RequiredLevel = reqLv,
                         MaxRank = 5,
                         JpCostPerRank = 60 + (reqLv * 2),
-                        MpCost = ask.MpCost,
+                        MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, ask.MpCost),
+                        CooldownSeconds = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, ask.CooldownSeconds),
                         RangeMin = 1,
                         RangeMax = Math.Max(1, ask.RangeMax),
                         Element = ask.Element,
@@ -392,7 +401,8 @@ namespace PlanetDiscover.Core.Combat
                         RequiredLevel = reqLv,
                         MaxRank = 5,
                         JpCostPerRank = 85 + (reqLv * 2),
-                        MpCost = lsk.MpCost,
+                        MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, lsk.MpCost),
+                        CooldownSeconds = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, lsk.CooldownSeconds),
                         RangeMin = 1,
                         RangeMax = Math.Max(1, lsk.RangeMax),
                         Element = lsk.Element,
@@ -1090,6 +1100,7 @@ namespace PlanetDiscover.Core.Combat
                 CanUpgrade = canUpgrade,
                 JpCostForNextRank = rank >= node.MaxRank ? 0 : node.JpCostPerRank,
                 MpCost = node.MpCost,
+                CooldownSeconds = node.CooldownSeconds,
                 RangeMin = node.RangeMin,
                 RangeMax = node.RangeMax,
                 Element = node.Element,

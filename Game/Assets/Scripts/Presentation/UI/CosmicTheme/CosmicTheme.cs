@@ -29,9 +29,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string UssResource = CosmicNeonTheme.UssResource;
 
         // ── Cores ──────────────────────────────────────────────────────────────────
-        public static readonly Color Void = Hex(0x04060F);
-        public static readonly Color GlassTop = new Color(0.075f, 0.086f, 0.196f, 0.90f);    // #131632
-        public static readonly Color GlassBottom = new Color(0.024f, 0.031f, 0.090f, 0.94f); // #060817
+        public static readonly Color Void = Hex(0x03050C);
+        public static readonly Color GlassTop = new Color(0.031f, 0.047f, 0.114f, 0.94f);    // #080C1D
+        public static readonly Color GlassBottom = new Color(0.012f, 0.018f, 0.052f, 0.97f); // #03050D
         public static readonly Color Cyan = CosmicNeonTheme.NeonCyan;
         public static readonly Color Violet = CosmicNeonTheme.NeonViolet;
         public static readonly Color Magenta = Hex(0xE255FF);
@@ -56,12 +56,12 @@ namespace PlanetDiscover.Presentation.UI
         public const float ChamferButton = 10f;
         public const float ChamferBadge = 6f;
         public const float ChamferSlot = 12f;
-        public const float BorderPanel = 1.6f;
-        public const float BorderSmall = 1.2f;
+        public const float BorderPanel = 1.35f;
+        public const float BorderSmall = 1.1f;
         public const float GlowPanel = CosmicNeonTheme.PanelGlowPad;
-        public const float GlowButton = 14f;
-        public const float GlowBadge = 8f;
-        public const float GlowSlot = 14f;
+        public const float GlowButton = 9f;
+        public const float GlowBadge = 5f;
+        public const float GlowSlot = 9f;
 
         // ── Tipografia (px no canvas 1920×1080) ────────────────────────────────────
         public const int FontTitle = 20;
@@ -72,7 +72,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // ── Movimento ──────────────────────────────────────────────────────────────
         public const int RepaintMs = CosmicNeonFrameElement.RepaintIntervalMs;           // ~30 fps nas bordas animadas UITK
-        public const float CometSpeed = 0.12f;     // voltas por segundo do cometa da borda
+        public const float CometSpeed = 0.095f;    // fluxo contínuo mais suave ao redor da borda
         public const float EnterMs = 320f;         // entrada de painel (fade + desce + leve escala)
         public const float StaggerMs = 70f;        // atraso entre linhas na entrada
 

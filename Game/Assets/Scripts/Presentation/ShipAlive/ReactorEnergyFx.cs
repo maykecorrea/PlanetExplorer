@@ -169,6 +169,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             mesh.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 0), new Vector2(1, 1) };
             mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
             mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            ShipAliveKit.FillWhiteVertexColors(mesh);
             mesh.RecalculateBounds();
             return mesh;
         }

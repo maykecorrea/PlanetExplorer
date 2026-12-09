@@ -91,7 +91,7 @@ Pasta principal: `Game/Assets/Scripts/Presentation/UI/`
 | `SaveSlotsModalPanel.cs` / `SaveSlotSelection.cs` / `SaveOverwritePrompt.cs` | Modal de 4 slots de Save (`F5`). |
 | `SettingsModalPanel.cs` | Modal de Configurações (Vídeo, Áudio, Controles, Combate, Idioma, Conta/Logout). |
 | `BgmMusicPlayerOverlay.cs` | Rádio Cósmica (player de músicas BGM no HUD). |
-| `GameplayTutorialOverlay.cs` / `GameplayTutorialLayout.cs` | Cartão do Tutorial interativo (inclui tutorial de Poções nos Hotkeys). |
+| `GameplayTutorialOverlay.cs` / `GameplayTutorialLayout.cs` / `TutorialSpotlightCoach.cs` | Tutorial AAA interativo com recorte de foco/desfoque e setinha/mãozinha animada (gameplay + loja). |
 | `GalacticAndOnlinePanels.cs` | Painéis galácticos, Mapa Estelar, Diálogo com Voz e Online/PvP. |
 | `SpaceFlightHudOverlay.cs` / `PlanetConquestHudOverlay.cs` | HUD de voo espacial 3D e conquista de planetas. |
 | `AionStyleGameHudOverlay.cs` / `CosmicCombatHudOverlay.cs` / `RpgPreBattlePanels.cs` / `FFXICombatAndAdminPanels.cs` | Overlays de combate clássico/arena e painel dev/admin. |

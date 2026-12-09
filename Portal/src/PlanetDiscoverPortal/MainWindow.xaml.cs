@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Interop;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 using PlanetDiscoverPortal.Services;
@@ -9,17 +12,72 @@ namespace PlanetDiscoverPortal;
 
 public partial class MainWindow : Window
 {
+    private const int WM_NCLBUTTONDOWN = 0x00A1;
+    private const int HTCAPTION = 0x0002;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2;
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
     private readonly PortalCoordinator _coordinator = new();
 
     public MainWindow()
     {
         InitializeComponent();
+        SourceInitialized += OnSourceInitialized;
+        StateChanged += OnWindowStateChanged;
         Loaded += OnWindowLoaded;
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+
+        try
+        {
+            int dark = 1;
+            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+            int round = DWMWCP_ROUND;
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+        }
+        catch { }
+
+        UpdateMaximizedPadding();
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        UpdateMaximizedPadding();
+        SendEventToWebView("windowState", new { maximized = WindowState == WindowState.Maximized });
+    }
+
+    private void UpdateMaximizedPadding()
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            RootFrameBorder.Padding = new Thickness(7);
+            RootFrameBorder.BorderThickness = new Thickness(0);
+        }
+        else
+        {
+            RootFrameBorder.Padding = new Thickness(0);
+            RootFrameBorder.BorderThickness = new Thickness(1);
+        }
     }
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
         _coordinator.OnEventToUi += SendEventToWebView;
+        _coordinator.OnRequestAppShutdown += () => Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
 
         string userDataFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -55,9 +113,41 @@ public partial class MainWindow : Window
             {
                 case "ready":
                     SendEventToWebView("snapshot", _coordinator.GetFullSnapshotPayload());
+                    SendEventToWebView("windowState", new { maximized = WindowState == WindowState.Maximized });
+                    break;
+                case "windowDrag":
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        var hwnd = new WindowInteropHelper(this).Handle;
+                        if (hwnd != IntPtr.Zero)
+                        {
+                            ReleaseCapture();
+                            SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                        }
+                    });
+                    break;
+                case "windowMinimize":
+                    Dispatcher.BeginInvoke(() => WindowState = WindowState.Minimized);
+                    break;
+                case "windowToggleMaximize":
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        WindowState = WindowState == WindowState.Maximized
+                            ? WindowState.Normal
+                            : WindowState.Maximized;
+                    });
+                    break;
+                case "windowClose":
+                    Dispatcher.BeginInvoke(Close);
                     break;
                 case "refresh":
                     _ = _coordinator.RefreshAllAsync();
+                    break;
+                case "updatePortal":
+                    _ = _coordinator.StartPortalSelfUpdateAsync();
+                    break;
+                case "cancelPortalUpdate":
+                    _coordinator.CancelPortalSelfUpdate();
                     break;
                 case "installOrUpdate":
                     _ = _coordinator.InstallOrUpdateGameAsync(gameId, forceRepair: false);
@@ -69,7 +159,10 @@ public partial class MainWindow : Window
                     _coordinator.CancelOperation(gameId);
                     break;
                 case "play":
+                    bool minimizeOnPlay = root.TryGetProperty("minimizeOnPlay", out var mop) && mop.ValueKind == JsonValueKind.True;
                     _coordinator.LaunchGame(gameId);
+                    if (minimizeOnPlay)
+                        Dispatcher.BeginInvoke(() => WindowState = WindowState.Minimized);
                     break;
                 case "openFolder":
                     _coordinator.OpenInstallFolder(gameId);
@@ -78,6 +171,9 @@ public partial class MainWindow : Window
                     var dlg = new OpenFolderDialog { Title = "Escolha a pasta de instalação do jogo" };
                     if (dlg.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
                         _coordinator.ChangeInstallFolder(gameId, dlg.FolderName);
+                    break;
+                case "createShortcut":
+                    CreateDesktopShortcutForGame(gameId);
                     break;
                 case "uninstall":
                     if (MessageBox.Show(this, "Deseja realmente desinstalar este jogo do computador?", "Desinstalar", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
@@ -88,6 +184,30 @@ public partial class MainWindow : Window
                     _coordinator.OpenExternalUrl(url);
                     break;
             }
+        }
+        catch { }
+    }
+
+    private void CreateDesktopShortcutForGame(string gameId)
+    {
+        try
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string portalExe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "PlanetDiscoverPortal.exe");
+            string shortcutPath = Path.Combine(desktop, "Planets Discover.lnk");
+            string script = $"$s=(New-Object -COM WScript.Shell).CreateShortcut('{shortcutPath.Replace("'", "''")}');" +
+                            $"$s.TargetPath='{portalExe.Replace("'", "''")}';" +
+                            $"$s.WorkingDirectory='{Path.GetDirectoryName(portalExe)?.Replace("'", "''")}';" +
+                            $"$s.IconLocation='{portalExe.Replace("'", "''")},0';" +
+                            "$s.Save();";
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -WindowStyle Hidden -Command \"{script}\"",
+                CreateNoWindow = true,
+                UseShellExecute = false
+            });
+            SendEventToWebView("toast", new { text = "Atalho criado na Área de Trabalho!" });
         }
         catch { }
     }

@@ -1132,13 +1132,14 @@ namespace PlanetDiscover.Core.Combat
             {
                 Id = "skill_basic_strike",
                 Name = "Golpe Tático",
-                Description = "Ataque físico padrão.",
+                Description = "Ataque físico padrão (CD 1s, 5 MP).",
                 OwnerJob = JobType.Colonist,
                 JpCost = 0,
-                MpCost = 0,
+                MpCost = ClassSkillBarAndCooldownSystem.MinBasicMpCost,
                 RangeMin = 1,
                 RangeMax = 1,
-                PowerMultiplier = 1.0f
+                PowerMultiplier = 1.0f,
+                CooldownSeconds = ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds
             },
             new SkillDefinition
             {
@@ -1649,10 +1650,10 @@ namespace PlanetDiscover.Core.Combat
             {
                 Id = "anu_corte_soberano",
                 Name = "Corte Soberano",
-                Description = "Golpe básico da Esgrima Real de ANU (CD 0s, consome 1 MP). Gera bônus de TP e inicia combos.",
+                Description = "Golpe básico da Esgrima Real de ANU (CD 1s, 5 MP). Gera bônus de TP e inicia combos.",
                 OwnerJob = JobType.Colonist,
-                JpCost = 0, MpCost = 1, RangeMin = 1, RangeMax = 2,
-                Element = ElementType.Physical, PowerMultiplier = 1.05f, CooldownSeconds = 0f
+                JpCost = 0, MpCost = ClassSkillBarAndCooldownSystem.MinBasicMpCost, RangeMin = 1, RangeMax = 2,
+                Element = ElementType.Physical, PowerMultiplier = 1.05f, CooldownSeconds = ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds
             },
             new SkillDefinition
             {
@@ -1736,17 +1737,20 @@ namespace PlanetDiscover.Core.Combat
                     Skills.Add(sp);
             }
 
-            // Regra universal: TODA habilidade ativa não-básica (heróis e monstros!) possui Cooldown escalonado pela força.
+            // Regra universal: TODA habilidade ativa (inclusive básicas iniciais!) possui no mínimo 5 MP e 1s de recarga;
+            // habilidades especiais escalam cooldown pela força (>= 5s).
             for (int i = 0; i < Skills.Count; i++)
             {
                 var sk = Skills[i];
                 if (sk == null || sk.Kind != SkillKind.Active) continue;
+                if (sk.MpCost < ClassSkillBarAndCooldownSystem.MinBasicMpCost)
+                    sk.MpCost = ClassSkillBarAndCooldownSystem.MinBasicMpCost;
                 if (ClassSkillBarAndCooldownSystem.IsBasicFreeSkill(sk.Id, -1, sk.MpCost))
                 {
-                    sk.CooldownSeconds = 0f;
+                    sk.CooldownSeconds = ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds;
                     continue;
                 }
-                if (sk.CooldownSeconds <= 0.01f)
+                if (sk.CooldownSeconds < ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds)
                 {
                     bool isAoe = sk.Shape != TargetShape.Single || sk.AoeRadius > 0;
                     int approxLv = sk.JpCost >= 220 ? 75 : (sk.JpCost >= 150 ? 45 : (sk.JpCost >= 100 ? 20 : (sk.MpCost >= 10 ? 8 : 2)));
