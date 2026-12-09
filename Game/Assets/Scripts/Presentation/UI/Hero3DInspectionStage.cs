@@ -440,7 +440,7 @@ namespace PlanetDiscover.Presentation.UI
                     anim.ApplyWeaponMotionStyle(
                         ShowWeaponsOnStage
                             ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield)
-                            : WeaponMotionStyle.Unarmed,
+                            : WeaponMotionStyle.UnarmedOrFist,
                         refreshCurrentClip: false);
                 }
                 PlayShowcaseIdle(anim, 0.25f);
@@ -507,7 +507,7 @@ namespace PlanetDiscover.Presentation.UI
                     anim.ApplyWeaponMotionStyle(
                         ShowWeaponsOnStage
                             ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield)
-                            : WeaponMotionStyle.Unarmed,
+                            : WeaponMotionStyle.UnarmedOrFist,
                         refreshCurrentClip: false);
                 }
                 if (anim.CurrentState == HeroMotionState.IdleOrStop &&

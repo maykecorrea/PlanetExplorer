@@ -296,7 +296,7 @@ namespace PlanetDiscover.Presentation
         private static float NearestWalkableHillPoint(Vector2 p, out float nearestY)
         {
             float bestDist = float.MaxValue;
-            nearestY = GroundY;
+            float bestY = GroundY;
 
             void ConsiderCell(int gx, int gy)
             {
@@ -308,13 +308,14 @@ namespace PlanetDiscover.Presentation
                 {
                     bestDist = d;
                     float wy = WalkSurfaceY(qx, qz);
-                    if (!float.IsNaN(wy)) nearestY = wy;
+                    if (!float.IsNaN(wy)) bestY = wy;
                 }
             }
 
             foreach (var c in KharDunCenarioAGridData.MeditationStairCells) ConsiderCell(c.x, c.y);
             foreach (var c in KharDunCenarioAGridData.MeditationStairShoulderCells) ConsiderCell(c.x, c.y);
             foreach (var c in KharDunCenarioAGridData.MeditationPlateauCells) ConsiderCell(c.x, c.y);
+            nearestY = bestY;
             return bestDist;
         }
 

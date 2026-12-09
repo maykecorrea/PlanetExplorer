@@ -672,6 +672,7 @@ namespace PlanetDiscover.Presentation
         private bool _bossEntryTriggered;
         private readonly CenarioCBossArenaLockdown _arenaLockdown = new CenarioCBossArenaLockdown();
         private CenarioCBossArenaBarrierView _arenaBarrier;
+        public KharDunCenarioBGridData GridB => _gridB;
         public KharDunCenarioCGridData GridC => _gridC;
         public CenarioCBossArenaLockdown ArenaLockdown => _arenaLockdown;
 
@@ -4603,7 +4604,7 @@ namespace PlanetDiscover.Presentation
             if (MapTransitionLoadingController.IsAnyTransitioning) return;
             SharedPhase1Session = Session;
             if (Session?.Chapter01Trilogy != null)
-                Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map1_KharDunCenarioA;
+                Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map1_KharDunSurface;
             PendingReturnSpawnSocketId = "Socket_CaveEntrance_Arch";
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(SceneNameA))
             {
@@ -4616,7 +4617,7 @@ namespace PlanetDiscover.Presentation
             if (MapTransitionLoadingController.IsAnyTransitioning) return;
             SharedPhase1Session = Session;
             if (Session?.Chapter01Trilogy != null)
-                Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map2_KharDunCenarioB;
+                Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map2_KharDunCavern;
             PendingReturnSpawnSocketId = "Socket_HiddenPortal_West";
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(SceneNameB))
             {

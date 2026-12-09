@@ -333,8 +333,7 @@ namespace PlanetDiscover.Presentation
                         newLevel,
                         DamagePopupKind.Status,
                         isCritical: true,
-                        isHeal: false,
-                        customText: label);
+                        customLabel: label);
                 }
             }
         }

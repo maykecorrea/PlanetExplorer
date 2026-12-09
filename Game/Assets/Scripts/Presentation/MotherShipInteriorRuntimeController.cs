@@ -1150,7 +1150,7 @@ namespace PlanetDiscover.Presentation
                 SeedShipOrbitFromDeckAnchor();
             }
 
-            if (!instant && !IsAnyBlockingModalOpen)
+            if (!instant && !UIInputBlocker.IsModalOpen)
             {
                 Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
                 bool rotLeft = GameInputBindings.IsHeld(GameInputAction.CameraLeft);
