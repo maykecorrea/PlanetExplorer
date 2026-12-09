@@ -208,6 +208,7 @@ namespace PlanetDiscover.Presentation.UI
             CloseSkillHotbarPicker();
             CloseAutoLevelUpDestinyModal();
             CloseSpeedStatModal();
+            CloseProfessionActivatedModal();
             _isDraggingHeroStage = false;
             _inspectingProfessionClassId = "";
             RestoreHeroStageToActiveUnitIfNeeded();
@@ -225,6 +226,8 @@ namespace PlanetDiscover.Presentation.UI
                 Open(tab);
         }
 
+        private int _subModalClosedFrame = -1;
+
         private void Update()
         {
             if (!IsOpen) return;
@@ -232,24 +235,35 @@ namespace PlanetDiscover.Presentation.UI
 
             // Suporte Completo a Teclado ([Q]/[E] alternam abas, [ESC] fecha) + Controle (Gamepad LB/RB/B):
             var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (IsProfessionActivatedModalOpen)
+            {
+                if (DesktopInputRouter.WasCloseModalPressed()
+                    || (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)))
+                {
+                    CloseProfessionActivatedModal();
+                    _subModalClosedFrame = Time.frameCount;
+                }
+                return;
+            }
             if (IsAutoLevelUpModalOpen)
             {
                 if (DesktopInputRouter.WasCloseModalPressed())
-                    CloseAutoLevelUpDestinyModal();
+                    TryConsumeCancelForSubModal();
                 return;
             }
             if (IsSkillHotbarPickerOpen)
             {
-                if (DesktopInputRouter.WasCloseModalPressed()) CloseSkillHotbarPicker();
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    TryConsumeCancelForSubModal();
                 return;
             }
             if (IsSkillLevelUpModalOpen)
             {
                 if (DesktopInputRouter.WasCloseModalPressed())
                 {
-                    CancelPendingSkillUpgrade();
+                    TryConsumeCancelForSubModal();
                 }
-                else if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                else if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                 {
                     if (_skillUpgradeConsumed)
                         CloseSkillLevelUpModal();
@@ -261,36 +275,33 @@ namespace PlanetDiscover.Presentation.UI
             if (IsProfessionUnlockPopupOpen)
             {
                 if (DesktopInputRouter.WasCloseModalPressed())
-                    CloseProfessionUnlockModal();
+                    TryConsumeCancelForSubModal();
                 return;
             }
             if (IsGemSocketOverlayOpen)
             {
+                if (DesktopInputRouter.WasCloseModalPressed())
+                {
+                    TryConsumeCancelForSubModal();
+                    return;
+                }
                 HandleGemSocketOverlayInput(); // SplitCharacterModalPanel.GemSockets.cs
                 return;
             }
             if (IsSpeedStatModalOpen)
             {
+                if (DesktopInputRouter.WasCloseModalPressed())
+                {
+                    TryConsumeCancelForSubModal();
+                    return;
+                }
                 HandleSpeedStatModalInput(); // SplitCharacterModalPanel.SpeedStat.cs
                 return;
             }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
-                if (IsQuickUseSlotPickerOpen)
-                {
-                    CloseQuickUseSlotPicker();
+                if (TryConsumeCancelForSubModal())
                     return;
-                }
-                if (IsItemContextMenuOpen)
-                {
-                    CloseItemContextMenu();
-                    return;
-                }
-                if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen)
-                {
-                    CloseRightSideEquipPicker();
-                    return;
-                }
                 Close();
                 return;
             }
@@ -315,6 +326,27 @@ namespace PlanetDiscover.Presentation.UI
             // Garante redesenho contínuo do RenderTexture 3D no UI Toolkit mesmo com o mouse parado.
             _hero3DImage?.MarkDirtyRepaint();
             _professionDetail3DImage?.MarkDirtyRepaint();
+        }
+
+        /// <summary>
+        /// Fecha apenas o sub-modal ativo dentro da Ficha (ex.: Escolher Slot de Uso Rápido, Auto Evolução,
+        /// Confirmação de Magia, Profissão Ativada, Gemas, Speed, Menu de Contexto) sem fechar a Ficha inteira.
+        /// Idempotente no mesmo frame para evitar que GameplayShortcutRouter.Poll e Update fechem os dois juntos.
+        /// </summary>
+        public bool TryConsumeCancelForSubModal()
+        {
+            if (_subModalClosedFrame == Time.frameCount) return true;
+            if (IsProfessionActivatedModalOpen) { CloseProfessionActivatedModal(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsAutoLevelUpModalOpen) { CloseAutoLevelUpDestinyModal(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsSkillHotbarPickerOpen) { CloseSkillHotbarPicker(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsSkillLevelUpModalOpen) { CancelPendingSkillUpgrade(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsProfessionUnlockPopupOpen) { CloseProfessionUnlockModal(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsGemSocketOverlayOpen) { CloseGemSocketOverlay(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsSpeedStatModalOpen) { CloseSpeedStatModal(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsQuickUseSlotPickerOpen) { CloseQuickUseSlotPicker(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsItemContextMenuOpen) { CloseItemContextMenu(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen) { CloseRightSideEquipPicker(); _subModalClosedFrame = Time.frameCount; return true; }
+            return false;
         }
 
         public void SelectPreviousTab()
@@ -807,6 +839,7 @@ namespace PlanetDiscover.Presentation.UI
             CloseQuickUseSlotPicker();
             CloseSkillLevelUpModal();
             CloseSkillHotbarPicker();
+            CloseProfessionActivatedModal();
             if (tab != CharacterModalTab.Professions)
                 _inspectingProfessionClassId = "";
             if (tab != CharacterModalTab.Equipment)
@@ -815,6 +848,8 @@ namespace PlanetDiscover.Presentation.UI
                 _equipFilterBySlot = false;
                 if (_equipSidePickerHost != null)
                     _equipSidePickerHost.style.display = DisplayStyle.None;
+                if (_equipGemsDockHost != null)
+                    _equipGemsDockHost.style.display = DisplayStyle.None;
             }
             _activeTab = tab;
             SyncTabActiveVisuals();
@@ -1695,12 +1730,13 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var headline = new Label(summary.Headline) { name = "skill_level_up_headline", userData = PreLocalizedText.Marker };
-            headline.style.fontSize = 21;
+            headline.style.width = Length.Percent(100);
+            headline.style.fontSize = 20;
             headline.style.unityFontStyleAndWeight = FontStyle.Bold;
             headline.style.color = new Color(1.00f, 0.93f, 0.66f, 1f);
             headline.style.unityTextAlign = TextAnchor.MiddleCenter;
             headline.style.whiteSpace = WhiteSpace.Normal;
-            headline.style.marginBottom = 8;
+            headline.style.marginBottom = 10;
             headline.style.textShadow = new TextShadow
             {
                 offset = Vector2.zero,
@@ -1715,19 +1751,65 @@ namespace PlanetDiscover.Presentation.UI
             levelPill.style.color = isMaxed ? CosmicTheme.Gold : CosmicTheme.TextTitle;
             levelPill.style.paddingLeft = 14; levelPill.style.paddingRight = 14;
             levelPill.style.paddingTop = 4; levelPill.style.paddingBottom = 4;
-            levelPill.style.marginBottom = 8;
+            levelPill.style.marginBottom = 10;
             levelPill.style.backgroundColor = new Color(0.055f, 0.095f, 0.195f, 0.92f);
             SetBorderWidth(levelPill.style, 1f);
             SetBorderColor(levelPill.style, new Color(primaryAccent.r, primaryAccent.g, primaryAccent.b, 0.55f));
             SetBorderRadius(levelPill.style, 12f);
             card.Add(levelPill);
 
+            // Linha horizontal: Custo em JP + JP disponível lado a lado
+            int availableJp = _unit != null ? Mathf.Max(0, _unit.JobPoints) : 0;
+            bool hasEnoughJp = availableJp >= summary.JpCost;
+
+            var jpRow = new VisualElement { name = "skill_level_up_jp_row", pickingMode = PickingMode.Ignore };
+            jpRow.style.flexDirection = FlexDirection.Row;
+            jpRow.style.alignItems = Align.Center;
+            jpRow.style.justifyContent = Justify.Center;
+            jpRow.style.marginBottom = 16;
+
             var costPill = new Label(summary.CostText) { name = "skill_level_up_jp_cost", userData = PreLocalizedText.Marker };
             costPill.style.fontSize = 12.5f;
             costPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             costPill.style.color = CosmicTheme.Gold;
-            costPill.style.marginBottom = 16;
-            card.Add(costPill);
+            costPill.style.paddingLeft = 10; costPill.style.paddingRight = 10;
+            costPill.style.paddingTop = 3; costPill.style.paddingBottom = 3;
+            costPill.style.backgroundColor = new Color(0.11f, 0.09f, 0.03f, 0.88f);
+            SetBorderWidth(costPill.style, 1f);
+            SetBorderColor(costPill.style, new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.55f));
+            SetBorderRadius(costPill.style, 8f);
+            jpRow.Add(costPill);
+
+            var jpSep = new Label("·") { pickingMode = PickingMode.Ignore };
+            jpSep.style.fontSize = 14f;
+            jpSep.style.unityFontStyleAndWeight = FontStyle.Bold;
+            jpSep.style.color = new Color(0.55f, 0.72f, 0.90f, 0.65f);
+            jpSep.style.marginLeft = 8;
+            jpSep.style.marginRight = 8;
+            jpRow.Add(jpSep);
+
+            Color availAccent = hasEnoughJp
+                ? new Color(0.38f, 0.96f, 0.76f, 1f)
+                : new Color(1.00f, 0.48f, 0.44f, 1f);
+            var availPill = new Label(LocalizationCatalog.Format("skills.confirm.available_jp", lang, availableJp))
+            {
+                name = "skill_level_up_jp_available",
+                userData = PreLocalizedText.Marker
+            };
+            availPill.style.fontSize = 12.5f;
+            availPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            availPill.style.color = availAccent;
+            availPill.style.paddingLeft = 10; availPill.style.paddingRight = 10;
+            availPill.style.paddingTop = 3; availPill.style.paddingBottom = 3;
+            availPill.style.backgroundColor = hasEnoughJp
+                ? new Color(0.03f, 0.11f, 0.12f, 0.88f)
+                : new Color(0.16f, 0.04f, 0.05f, 0.88f);
+            SetBorderWidth(availPill.style, 1f);
+            SetBorderColor(availPill.style, new Color(availAccent.r, availAccent.g, availAccent.b, 0.55f));
+            SetBorderRadius(availPill.style, 8f);
+            jpRow.Add(availPill);
+
+            card.Add(jpRow);
 
             // Ícone grande preenchendo o quadro (sem disco teal atrás)
             var iconStage = new VisualElement { name = "skill_level_up_icon_stage", pickingMode = PickingMode.Ignore };
@@ -4017,32 +4099,32 @@ namespace PlanetDiscover.Presentation.UI
 
             var card = new VisualElement { name = "quick_use_slot_picker_card" };
             card.AddToClassList(CosmicThemeApplier.SkipClass);
-            card.style.width = 560;
-            card.style.maxWidth = Length.Percent(92);
+            card.style.width = 740;
+            card.style.maxWidth = Length.Percent(94);
             card.style.backgroundColor = new Color(0.040f, 0.062f, 0.115f, 0.99f);
             SetBorderWidth(card.style, 2f);
             SetBorderColor(card.style, new Color(0.32f, 0.84f, 0.98f, 0.92f));
-            SetBorderRadius(card.style, 12f);
-            card.style.paddingLeft = 22; card.style.paddingRight = 22;
-            card.style.paddingTop = 18; card.style.paddingBottom = 18;
+            SetBorderRadius(card.style, 14f);
+            card.style.paddingLeft = 28; card.style.paddingRight = 28;
+            card.style.paddingTop = 22; card.style.paddingBottom = 22;
             card.style.flexDirection = FlexDirection.Column;
 
             var title = new Label(pt ? "ESCOLHER SLOT DE USO RÁPIDO" : "CHOOSE QUICK USE SLOT");
-            title.style.fontSize = 17;
+            title.style.fontSize = 21;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = new Color(0.98f, 0.86f, 0.44f, 1f);
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
-            title.style.marginBottom = 4;
+            title.style.marginBottom = 5;
             card.Add(title);
 
             var subtitle = new Label(pt
                 ? "Selecione em qual atalho do HUD este item ficará. Slots ocupados serão substituídos."
                 : "Choose which HUD shortcut slot to place this item in. Occupied slots will be replaced.");
-            subtitle.style.fontSize = 11.5f;
+            subtitle.style.fontSize = 13f;
             subtitle.style.color = new Color(0.74f, 0.84f, 0.94f, 1f);
             subtitle.style.unityTextAlign = TextAnchor.MiddleCenter;
             subtitle.style.whiteSpace = WhiteSpace.Normal;
-            subtitle.style.marginBottom = 12;
+            subtitle.style.marginBottom = 16;
             card.Add(subtitle);
 
             // Faixa do item sendo equipado
@@ -4050,20 +4132,22 @@ namespace PlanetDiscover.Presentation.UI
             selectedRow.style.flexDirection = FlexDirection.Row;
             selectedRow.style.alignItems = Align.Center;
             selectedRow.style.backgroundColor = new Color(0.065f, 0.105f, 0.175f, 0.96f);
-            SetBorderWidth(selectedRow.style, 1.2f);
-            SetBorderColor(selectedRow.style, new Color(0.28f, 0.78f, 0.96f, 0.75f));
-            SetBorderRadius(selectedRow.style, 8f);
-            selectedRow.style.paddingLeft = 12; selectedRow.style.paddingRight = 12;
-            selectedRow.style.paddingTop = 8; selectedRow.style.paddingBottom = 8;
-            selectedRow.style.marginBottom = 14;
+            SetBorderWidth(selectedRow.style, 1.4f);
+            SetBorderColor(selectedRow.style, new Color(0.28f, 0.78f, 0.96f, 0.78f));
+            SetBorderRadius(selectedRow.style, 10f);
+            selectedRow.style.paddingLeft = 16; selectedRow.style.paddingRight = 16;
+            selectedRow.style.paddingTop = 12; selectedRow.style.paddingBottom = 12;
+            selectedRow.style.marginBottom = 16;
 
             var selThumb = new VisualElement();
-            selThumb.style.width = 44; selThumb.style.height = 44;
-            selThumb.style.marginRight = 12;
-            selThumb.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 1f);
-            SetBorderWidth(selThumb.style, 1f);
-            SetBorderColor(selThumb.style, new Color(0.36f, 0.86f, 1f, 0.65f));
-            SetBorderRadius(selThumb.style, 6f);
+            selThumb.style.width = 76; selThumb.style.height = 76;
+            selThumb.style.flexShrink = 0;
+            selThumb.style.marginRight = 16;
+            selThumb.style.backgroundColor = new Color(0.025f, 0.042f, 0.082f, 1f);
+            selThumb.style.overflow = Overflow.Hidden;
+            SetBorderWidth(selThumb.style, 1.5f);
+            SetBorderColor(selThumb.style, new Color(0.36f, 0.86f, 1f, 0.75f));
+            SetBorderRadius(selThumb.style, 8f);
             var selTex = ResolveItemIconTexture(itemId);
             if (selTex != null)
             {
@@ -4076,13 +4160,14 @@ namespace PlanetDiscover.Presentation.UI
             var selInfo = new VisualElement();
             selInfo.style.flexGrow = 1;
             var selTag = new Label(pt ? "ITEM SELECIONADO" : "SELECTED ITEM");
-            selTag.style.fontSize = 10f;
+            selTag.style.fontSize = 11.5f;
             selTag.style.unityFontStyleAndWeight = FontStyle.Bold;
             selTag.style.color = new Color(0.45f, 0.90f, 1f, 1f);
+            selTag.style.marginBottom = 3;
             selInfo.Add(selTag);
 
             var selNameLbl = new Label($"{itemName}  (x{Mathf.Max(1, itemQty)})");
-            selNameLbl.style.fontSize = 14f;
+            selNameLbl.style.fontSize = 17f;
             selNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             selNameLbl.style.color = Color.white;
             selInfo.Add(selNameLbl);
@@ -4093,7 +4178,7 @@ namespace PlanetDiscover.Presentation.UI
             var slots = ResolveCurrentQuickUseSlots();
             var listWrap = new VisualElement();
             listWrap.style.flexDirection = FlexDirection.Column;
-            listWrap.style.marginBottom = 14;
+            listWrap.style.marginBottom = 16;
 
             for (int i = 0; i < slots.Count; i++)
             {
@@ -4124,10 +4209,10 @@ namespace PlanetDiscover.Presentation.UI
                 rowBtn.style.flexDirection = FlexDirection.Row;
                 rowBtn.style.alignItems = Align.Center;
                 rowBtn.style.justifyContent = Justify.SpaceBetween;
-                rowBtn.style.minHeight = 64;
-                rowBtn.style.marginBottom = 8;
-                rowBtn.style.paddingLeft = 12; rowBtn.style.paddingRight = 12;
-                rowBtn.style.paddingTop = 8; rowBtn.style.paddingBottom = 8;
+                rowBtn.style.minHeight = 96;
+                rowBtn.style.marginBottom = 10;
+                rowBtn.style.paddingLeft = 16; rowBtn.style.paddingRight = 16;
+                rowBtn.style.paddingTop = 10; rowBtn.style.paddingBottom = 10;
                 rowBtn.style.backgroundImage = StyleKeyword.None;
 
                 Color baseBg = isSameItem
@@ -4141,9 +4226,9 @@ namespace PlanetDiscover.Presentation.UI
                     : (willReplace ? new Color(0.20f, 0.115f, 0.065f, 1f) : new Color(0.085f, 0.165f, 0.235f, 1f));
 
                 rowBtn.style.backgroundColor = baseBg;
-                SetBorderWidth(rowBtn.style, 1.5f);
+                SetBorderWidth(rowBtn.style, 1.6f);
                 SetBorderColor(rowBtn.style, borderCol);
-                SetBorderRadius(rowBtn.style, 8f);
+                SetBorderRadius(rowBtn.style, 10f);
                 rowBtn.RegisterCallback<MouseEnterEvent>(_ => rowBtn.style.backgroundColor = hoverBg);
                 rowBtn.RegisterCallback<MouseLeaveEvent>(_ => rowBtn.style.backgroundColor = baseBg);
 
@@ -4155,29 +4240,32 @@ namespace PlanetDiscover.Presentation.UI
 
                 // Badge do atalho ([R], [T], [G], [V])
                 var keyBadge = new Label($"[{slot.Keycap}]") { pickingMode = PickingMode.Ignore };
-                keyBadge.style.width = 44;
-                keyBadge.style.height = 44;
-                keyBadge.style.marginRight = 10;
+                keyBadge.style.width = 54;
+                keyBadge.style.height = 54;
+                keyBadge.style.flexShrink = 0;
+                keyBadge.style.marginRight = 14;
                 keyBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
-                keyBadge.style.fontSize = 15;
+                keyBadge.style.fontSize = 18;
                 keyBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
                 keyBadge.style.color = new Color(0.98f, 0.92f, 0.62f, 1f);
                 keyBadge.style.backgroundColor = new Color(0.03f, 0.05f, 0.10f, 1f);
                 SetBorderWidth(keyBadge.style, 1.5f);
                 SetBorderColor(keyBadge.style, borderCol);
-                SetBorderRadius(keyBadge.style, 7f);
+                SetBorderRadius(keyBadge.style, 8f);
                 leftWrap.Add(keyBadge);
 
-                // Miniatura do item atual do slot (ou vazio)
+                // Miniatura grande e bem visível do item atual do slot (ou vazio)
                 var curThumb = new VisualElement { pickingMode = PickingMode.Ignore };
-                curThumb.style.width = 42; curThumb.style.height = 42;
-                curThumb.style.marginRight = 10;
-                curThumb.style.backgroundColor = new Color(0.03f, 0.045f, 0.085f, 1f);
+                curThumb.style.width = 76; curThumb.style.height = 76;
+                curThumb.style.flexShrink = 0;
+                curThumb.style.marginRight = 16;
+                curThumb.style.backgroundColor = new Color(0.025f, 0.042f, 0.082f, 1f);
+                curThumb.style.overflow = Overflow.Hidden;
                 curThumb.style.alignItems = Align.Center;
                 curThumb.style.justifyContent = Justify.Center;
-                SetBorderWidth(curThumb.style, 1f);
-                SetBorderColor(curThumb.style, new Color(0.32f, 0.44f, 0.58f, 0.65f));
-                SetBorderRadius(curThumb.style, 6f);
+                SetBorderWidth(curThumb.style, 1.4f);
+                SetBorderColor(curThumb.style, new Color(0.36f, 0.50f, 0.66f, 0.72f));
+                SetBorderRadius(curThumb.style, 8f);
                 if (!isEmpty)
                 {
                     var occTex = ResolveItemIconTexture(slot.ItemId);
@@ -4191,7 +4279,7 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     var plusLbl = new Label("+") { pickingMode = PickingMode.Ignore };
-                    plusLbl.style.fontSize = 20;
+                    plusLbl.style.fontSize = 28;
                     plusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     plusLbl.style.color = new Color(0.34f, 0.86f, 0.96f, 0.72f);
                     curThumb.Add(plusLbl);
@@ -4201,21 +4289,23 @@ namespace PlanetDiscover.Presentation.UI
                 // Texto central: Slot + item atual + aviso de substituição
                 var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
                 textCol.style.flexDirection = FlexDirection.Column;
+                textCol.style.alignItems = Align.FlexStart;
                 textCol.style.flexShrink = 1;
                 textCol.style.minWidth = 0;
 
                 var slotHeaderLbl = new Label(pt
                     ? $"Slot {slot.Index + 1}  ·  Tecla [{slot.Keycap}]"
                     : $"Slot {slot.Index + 1}  ·  Key [{slot.Keycap}]") { pickingMode = PickingMode.Ignore };
-                slotHeaderLbl.style.fontSize = 11f;
+                slotHeaderLbl.style.fontSize = 12.5f;
                 slotHeaderLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 slotHeaderLbl.style.color = new Color(0.72f, 0.84f, 0.96f, 1f);
+                slotHeaderLbl.style.marginBottom = 2;
                 textCol.Add(slotHeaderLbl);
 
                 if (isEmpty)
                 {
                     var emptyLbl = new Label(pt ? "Slot vazio — disponível" : "Empty slot — available") { pickingMode = PickingMode.Ignore };
-                    emptyLbl.style.fontSize = 13f;
+                    emptyLbl.style.fontSize = 15.5f;
                     emptyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     emptyLbl.style.color = new Color(0.34f, 0.96f, 0.68f, 1f);
                     textCol.Add(emptyLbl);
@@ -4223,7 +4313,7 @@ namespace PlanetDiscover.Presentation.UI
                 else if (isSameItem)
                 {
                     var curLbl = new Label($"{occupiedName} (x{slot.Count})") { pickingMode = PickingMode.Ignore };
-                    curLbl.style.fontSize = 13f;
+                    curLbl.style.fontSize = 15.5f;
                     curLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     curLbl.style.color = new Color(0.98f, 0.88f, 0.44f, 1f);
                     textCol.Add(curLbl);
@@ -4231,7 +4321,7 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     var curLbl = new Label($"{occupiedName} (x{slot.Count})") { pickingMode = PickingMode.Ignore };
-                    curLbl.style.fontSize = 13f;
+                    curLbl.style.fontSize = 15.5f;
                     curLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     curLbl.style.color = Color.white;
                     textCol.Add(curLbl);
@@ -4239,9 +4329,10 @@ namespace PlanetDiscover.Presentation.UI
                     var warnLbl = new Label(pt
                         ? $"⚠ Vai substituir: {occupiedName}"
                         : $"⚠ Will replace: {occupiedName}") { pickingMode = PickingMode.Ignore };
-                    warnLbl.style.fontSize = 11f;
+                    warnLbl.style.fontSize = 12.5f;
                     warnLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     warnLbl.style.color = new Color(1.0f, 0.66f, 0.28f, 1f);
+                    warnLbl.style.marginTop = 2;
                     textCol.Add(warnLbl);
                 }
 
@@ -4252,11 +4343,11 @@ namespace PlanetDiscover.Presentation.UI
                 var actionPill = new Label(isSameItem
                     ? (pt ? "✦ ATUAL" : "✦ CURRENT")
                     : (willReplace ? (pt ? "⇄ SUBSTITUIR" : "⇄ REPLACE") : (pt ? "+ COLOCAR" : "+ PLACE"))) { pickingMode = PickingMode.Ignore };
-                actionPill.style.fontSize = 11f;
+                actionPill.style.fontSize = 12.5f;
                 actionPill.style.unityFontStyleAndWeight = FontStyle.Bold;
-                actionPill.style.paddingLeft = 10; actionPill.style.paddingRight = 10;
-                actionPill.style.paddingTop = 5; actionPill.style.paddingBottom = 5;
-                actionPill.style.marginLeft = 8;
+                actionPill.style.paddingLeft = 12; actionPill.style.paddingRight = 12;
+                actionPill.style.paddingTop = 7; actionPill.style.paddingBottom = 7;
+                actionPill.style.marginLeft = 12;
                 actionPill.style.flexShrink = 0;
                 actionPill.style.color = isSameItem
                     ? new Color(0.98f, 0.88f, 0.44f, 1f)
@@ -4266,7 +4357,7 @@ namespace PlanetDiscover.Presentation.UI
                     : (willReplace ? new Color(0.30f, 0.14f, 0.05f, 0.95f) : new Color(0.06f, 0.22f, 0.18f, 0.95f));
                 SetBorderWidth(actionPill.style, 1f);
                 SetBorderColor(actionPill.style, borderCol);
-                SetBorderRadius(actionPill.style, 5f);
+                SetBorderRadius(actionPill.style, 6f);
                 rowBtn.Add(actionPill);
 
                 listWrap.Add(rowBtn);
@@ -4278,17 +4369,17 @@ namespace PlanetDiscover.Presentation.UI
                 text = pt ? "CANCELAR (Esc)" : "CANCEL (Esc)"
             };
             cancelBtn.AddToClassList(CosmicThemeApplier.SkipClass);
-            cancelBtn.style.height = 38;
+            cancelBtn.style.height = 44;
             cancelBtn.style.alignSelf = Align.Center;
-            cancelBtn.style.minWidth = 190;
-            cancelBtn.style.fontSize = 13;
+            cancelBtn.style.minWidth = 220;
+            cancelBtn.style.fontSize = 14.5f;
             cancelBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             cancelBtn.style.color = new Color(0.90f, 0.94f, 0.98f, 1f);
             cancelBtn.style.backgroundImage = StyleKeyword.None;
             cancelBtn.style.backgroundColor = new Color(0.12f, 0.16f, 0.26f, 0.98f);
-            SetBorderWidth(cancelBtn.style, 1.2f);
+            SetBorderWidth(cancelBtn.style, 1.3f);
             SetBorderColor(cancelBtn.style, new Color(0.42f, 0.56f, 0.74f, 0.85f));
-            SetBorderRadius(cancelBtn.style, 6f);
+            SetBorderRadius(cancelBtn.style, 7f);
             card.Add(cancelBtn);
 
             backdrop.Add(card);

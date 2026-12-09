@@ -51,7 +51,13 @@ namespace PlanetDiscover.Core
             ["Você morreu! Progresso restaurado no último Checkpoint: {0}."] = "Morreu! Progresso restaurado no último Checkpoint: {0}.",
             ["PONTO DE CONTROLE SALVO — {0} (v{1})"] = "PONTO DE CONTROLO GUARDADO — {0} (v{1})",
             ["Tudo foi enviado direto para a sua Mochila."] = "Tudo foi enviado diretamente para a sua Mochila.",
-            ["Clique direito ou 2× para ver detalhes e ações"] = "Clique com o botão direito ou 2× para ver detalhes e ações"
+            ["Clique direito ou 2× para ver detalhes e ações"] = "Clique com o botão direito ou 2× para ver detalhes e ações",
+            ["GEMAS"] = "GEMAS",
+            ["Gemas"] = "Gemas",
+            ["Abrir Gemas e Runas do Herói"] = "Abrir Gemas e Runas do Herói",
+            ["Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos."] = "Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais combina 2→1 aqui e encaixa nos espaços dos seus equipamentos.",
+            ["Arraste para girar o personagem 3D"] = "Arraste para rodar a personagem 3D",
+            ["Atributos base da linhagem, árvore de magias e habilidades ativas foram atualizados imediatamente."] = "Atributos base da linhagem, árvore de magias e habilidades ativas foram atualizados imediatamente."
         };
 
         private static readonly RegexRule[] TemplatesPt =

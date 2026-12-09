@@ -10,7 +10,7 @@ namespace PlanetDiscover.Presentation
     /// Enigma dos 4 Pilares (Cenário B) no mapa:
     /// F no pilar → modal "Qual você quer ativar?" → o pilar acende com o símbolo (fica aceso, vai no save).
     /// Com os 4: ERRADO → tudo vermelho → guerra (20 monstros Lv.3+ nascendo das trevas); morrer volta ao checkpoint e reseta;
-    /// CERTO → verde → roxo+azul e a Ponte de Cristal aparece. No 3º erro o Valerius diz "Deixa que eu resolvo." e resolve.
+    /// CERTO → verde → roxo+azul e a Ponte de Cristal aparece. No 2º erro o Valerius diz "Deixa que eu resolvo." e resolve.
     /// Regras puras: Core/Story/KharDunPillarPuzzle.cs.
     /// </summary>
     public sealed class KharDunPillarPuzzleController : MonoBehaviour

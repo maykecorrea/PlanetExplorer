@@ -2425,8 +2425,11 @@ namespace PlanetDiscover.Presentation
             HudUiKit.ApplyTopCenterSafeArea((RectTransform)_deckBannerText.transform.parent.parent, 680f, 140f, -6f);
 
             _toastText = MakeFramedBanner(cGo.transform, "ShipToast", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -148f), new Vector2(560f, 100f), font, 16, new Color(0.42f, 0.96f, 1f), HudUiKit.TexBanner);
-            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_toastText.transform.parent.parent, 560f, 100f, -148f);
+                new Vector2(0f, -148f), new Vector2(700f, 126f), font, 18, new Color(0.42f, 0.96f, 1f), HudUiKit.TexBanner);
+            _toastText.resizeTextForBestFit = true;
+            _toastText.resizeTextMinSize = 13;
+            _toastText.resizeTextMaxSize = 18;
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_toastText.transform.parent.parent, 700f, 126f, -148f);
             _toastText.transform.parent.parent.gameObject.SetActive(false);
 
             // Prompt solto no rodapé removido — o compact HUD moldurado ocupa essa faixa;
