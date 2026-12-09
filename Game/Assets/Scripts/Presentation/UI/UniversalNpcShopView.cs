@@ -225,6 +225,11 @@ namespace PlanetDiscover.Presentation.UI
         private Label _affinityLabel;
         private VisualElement _affinityFillClip;
         private VisualElement _inspectorContent;
+        private VisualElement _inspectorBox;
+        private VisualElement _balanceAndAffinityBox;
+        private VisualElement _buyMedallionEl;
+        private VisualElement _sellMedallionEl;
+        private VisualElement _buyBackMedallionEl;
         private TextField _searchField;
 
         private readonly List<UniversalShopRowModel> _visibleRows = new List<UniversalShopRowModel>();
@@ -233,6 +238,25 @@ namespace PlanetDiscover.Presentation.UI
         public ShopModeTab ActiveMode => _activeMode;
         public ShopCategoryFilter ActiveCategory => _activeCategory;
         public ShopSortMode ActiveSortMode => _sortMode;
+
+        // Eventos interativos para o Tutorial Prático AAA reagir às ações reais do jogador
+        public event Action<ShopModeTab> OnModeChanged;
+        public event Action<ShopCategoryFilter> OnCategoryChanged;
+        public event Action<UniversalShopRowModel> OnRowSelected;
+        public event Action<ShopModeTab, UniversalShopRowModel, bool> OnTradeActionPerformed;
+        public event Action<bool> OnSellJunkPerformed;
+
+        // Alvos reais de UI para o spotlight + setinha do tutorial
+        public VisualElement BuyMedallionElement => _buyMedallionEl;
+        public VisualElement SellMedallionElement => _sellMedallionEl;
+        public VisualElement BuyBackMedallionElement => _buyBackMedallionEl;
+        public VisualElement CategoryTabsElement => _categoryTabsRow;
+        public VisualElement FirstItemCardElement => _cards.Count > 0 ? _cards[0].Root : null;
+        public VisualElement FirstItemActionButtonElement => _cards.Count > 0 ? _cards[0].Action : null;
+        public VisualElement SellJunkButtonElement => _sellJunkBtn;
+        public VisualElement BalanceAndAffinityElement => _balanceAndAffinityBox;
+        public VisualElement InspectorElement => _inspectorBox;
+        public VisualElement ListScrollElement => _listScroll;
 
         public bool IsSearchFocused =>
             _searchField != null && _searchField.panel?.focusController?.focusedElement == _searchField;
@@ -268,6 +292,7 @@ namespace PlanetDiscover.Presentation.UI
             _rowQuantities.Clear();
             _resetScrollNext = true;
             RefreshAll();
+            OnModeChanged?.Invoke(_activeMode);
         }
 
         public void CycleMode(int direction)
@@ -599,10 +624,16 @@ namespace PlanetDiscover.Presentation.UI
             _quoteLabel.style.minHeight = 34;
             rightCol.Add(_quoteLabel);
 
+            // Bloco SEU SALDO + AFINIDADE agrupado para foco limpo no tutorial
+            _balanceAndAffinityBox = new VisualElement { name = "ShopBalanceAndAffinityBox" };
+            _balanceAndAffinityBox.style.flexShrink = 0;
+            _balanceAndAffinityBox.style.flexDirection = FlexDirection.Column;
+            _balanceAndAffinityBox.style.alignItems = Align.Stretch;
+
             // Bloco SEU SALDO
             var balanceTitle = ShopUi.MakeLabel(ShopText.BalanceCaption, 11.5f, new Color(0.82f, 0.78f, 0.70f), true, TextAnchor.MiddleCenter);
             balanceTitle.style.flexShrink = 0;
-            rightCol.Add(balanceTitle);
+            _balanceAndAffinityBox.Add(balanceTitle);
 
             var goldRow = new VisualElement();
             goldRow.style.flexShrink = 0;
@@ -622,7 +653,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var goldUnit = ShopUi.MakeLabel(ShopText.SovereignsUpper, 13.5f, new Color(0.96f, 0.85f, 0.56f), true, TextAnchor.MiddleLeft);
             goldRow.Add(goldUnit);
-            rightCol.Add(goldRow);
+            _balanceAndAffinityBox.Add(goldRow);
 
             // Bloco AFINIDADE: título + XP (12,4 / 100) + barra + dica do próximo nível
             var affinityHead = new VisualElement();
@@ -635,7 +666,7 @@ namespace PlanetDiscover.Presentation.UI
             _affinityXpLabel = ShopUi.MakeLabel(string.Empty, 11.5f, new Color(0.84f, 0.90f, 0.96f), true, TextAnchor.MiddleRight);
             affinityHead.Add(_affinityLabel);
             affinityHead.Add(_affinityXpLabel);
-            rightCol.Add(affinityHead);
+            _balanceAndAffinityBox.Add(affinityHead);
 
             var affinityTrack = new VisualElement();
             affinityTrack.style.flexShrink = 0;
@@ -683,16 +714,18 @@ namespace PlanetDiscover.Presentation.UI
             }
             fillWell.Add(_affinityFillClip);
             affinityTrack.Add(fillWell);
-            rightCol.Add(affinityTrack);
+            _balanceAndAffinityBox.Add(affinityTrack);
 
             _affinityHintLabel = ShopUi.MakeLabel(string.Empty, 11f, new Color(0.70f, 0.76f, 0.80f), false, TextAnchor.MiddleCenter);
             _affinityHintLabel.style.flexShrink = 0;
             _affinityHintLabel.style.whiteSpace = WhiteSpace.Normal;
             _affinityHintLabel.style.marginBottom = 8;
-            rightCol.Add(_affinityHintLabel);
+            _balanceAndAffinityBox.Add(_affinityHintLabel);
+            rightCol.Add(_balanceAndAffinityBox);
 
             // Caixa do Inspetor de Item — moldura limpa sem retângulo deformado embutido, aproveitando 100% do espaço!
-            var inspectorWrap = new VisualElement();
+            var inspectorWrap = new VisualElement { name = "ShopInspectorBox" };
+            _inspectorBox = inspectorWrap;
             inspectorWrap.style.width = Length.Percent(100);
             inspectorWrap.style.flexGrow = 1;
             inspectorWrap.style.flexShrink = 1;
@@ -732,6 +765,9 @@ namespace PlanetDiscover.Presentation.UI
             var host = _leftMedallionsHost ?? _leftColumn;
             if (host == null) return;
             host.Clear();
+            _buyMedallionEl = null;
+            _sellMedallionEl = null;
+            _buyBackMedallionEl = null;
 
             var shop = ResolveShop();
             bool hasMarkup = shop != null && shop.BuyMarkupMultiplier > 1.001f;
@@ -749,35 +785,41 @@ namespace PlanetDiscover.Presentation.UI
                 buyBadge = discountPct > 0 ? $"[-{discountPct}%]" : ShopText.ZeroInterestBadge;
             }
 
-            host.Add(BuildMedallionBannerButton(
+            _buyMedallionEl = BuildMedallionBannerButton(
                 title: ShopText.BuyTitle,
                 subBadge: buyBadge,
                 iconResourcePath: _theme.BuyMedallionIconPath,
                 isCloseKeycap: false,
                 isActive: _activeMode == ShopModeTab.Buy,
                 compactHeight: _theme.ShowBuyBackTab,
-                onClick: () => SetMode(ShopModeTab.Buy)));
+                onClick: () => SetMode(ShopModeTab.Buy));
+            _buyMedallionEl.name = "ShopMedallionBuy";
+            host.Add(_buyMedallionEl);
 
-            host.Add(BuildMedallionBannerButton(
+            _sellMedallionEl = BuildMedallionBannerButton(
                 title: ShopText.SellTitle,
                 subBadge: "[25%]",
                 iconResourcePath: _theme.SellMedallionIconPath,
                 isCloseKeycap: false,
                 isActive: _activeMode == ShopModeTab.Sell,
                 compactHeight: _theme.ShowBuyBackTab,
-                onClick: () => SetMode(ShopModeTab.Sell)));
+                onClick: () => SetMode(ShopModeTab.Sell));
+            _sellMedallionEl.name = "ShopMedallionSell";
+            host.Add(_sellMedallionEl);
 
             if (_theme.ShowBuyBackTab)
             {
                 int bbCount = shop?.BuybackItems != null ? shop.BuybackItems.Count : 0;
-                host.Add(BuildMedallionBannerButton(
+                _buyBackMedallionEl = BuildMedallionBannerButton(
                     title: ShopText.BuyBackTitle,
                     subBadge: bbCount > 0 ? $"[+5% · {bbCount}]" : "[+5%]",
                     iconResourcePath: _theme.BuyBackMedallionIconPath,
                     isCloseKeycap: false,
                     isActive: _activeMode == ShopModeTab.BuyBack,
                     compactHeight: true,
-                    onClick: () => SetMode(ShopModeTab.BuyBack)));
+                    onClick: () => SetMode(ShopModeTab.BuyBack));
+                _buyBackMedallionEl.name = "ShopMedallionBuyBack";
+                host.Add(_buyBackMedallionEl);
             }
 
             host.Add(BuildMedallionBannerButton(
@@ -999,6 +1041,7 @@ namespace PlanetDiscover.Presentation.UI
                 RebuildCategoryTabs();
                 RebuildItemList();
                 RefreshInspector(_inspectedRow);
+                OnCategoryChanged?.Invoke(_activeCategory);
             });
             _categoryTabsRow.Add(tab);
         }
@@ -1328,6 +1371,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (!string.Equals(_selectedRowKey, c.Key, StringComparison.OrdinalIgnoreCase))
                     SelectRow(c.Row);
+                else
+                    OnRowSelected?.Invoke(c.Row);
             });
 
             return card;
@@ -1351,6 +1396,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < _cards.Count; i++)
                 ApplyCardVisual(_cards[i]);
             RefreshInspector(row);
+            OnRowSelected?.Invoke(row);
         }
 
         /// <summary>Atualiza quantidade, total, estado (pronto / sem saldo / esgotado) e steppers de um card.</summary>
@@ -1487,6 +1533,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _onStatusToast?.Invoke(msg, ok);
             RefreshAll();
+            OnTradeActionPerformed?.Invoke(row.Mode, row, ok);
         }
 
         private void OnSellAllJunkClicked()
@@ -1508,6 +1555,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _onStatusToast?.Invoke(msg, ok);
             RefreshAll();
+            OnSellJunkPerformed?.Invoke(ok);
         }
 
         // =========================================================================

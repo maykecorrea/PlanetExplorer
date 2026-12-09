@@ -201,7 +201,7 @@ namespace PlanetDiscover.Presentation.UI
             string name = en ? LocalizationCatalog.TranslateText(d.DisplayName) : d.DisplayName;
             var nameTxt = Label(go.transform, name, 14, FontStyle.Bold, new Color(1f, 0.92f, 0.62f), TextAnchor.UpperLeft);
             Place(nameTxt, rowH, -7f, 250f, 20f);
-            string cd = d.IsBasicFreeSkill ? "0s" : $"{d.CooldownTotalSeconds:0}s";
+            string cd = $"{d.CooldownTotalSeconds:0.#}s";
             var stats = Label(go.transform, L("hotbar.picker.stats", d.RequiredLevel, d.MpCost, cd), 11, FontStyle.Normal, new Color(0.55f, 0.88f, 1f), TextAnchor.UpperLeft);
             Place(stats, rowH, -28f, 300f, 18f);
 

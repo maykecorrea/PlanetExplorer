@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 
 namespace PlanetDiscover.Presentation
 {
@@ -155,12 +154,40 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static Mesh _sharedDecalBoxMesh;
+
+        private static Mesh GetSharedDecalBoxMesh()
+        {
+            if (_sharedDecalBoxMesh != null) return _sharedDecalBoxMesh;
+            var m = new Mesh { name = "PD_ZoneADecalBox" };
+            m.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, -0.5f), new Vector3( 0.5f, -0.5f, -0.5f),
+                new Vector3( 0.5f,  0.5f, -0.5f), new Vector3(-0.5f,  0.5f, -0.5f),
+                new Vector3(-0.5f, -0.5f,  0.5f), new Vector3( 0.5f, -0.5f,  0.5f),
+                new Vector3( 0.5f,  0.5f,  0.5f), new Vector3(-0.5f,  0.5f,  0.5f),
+            };
+            m.triangles = new[]
+            {
+                0, 2, 1, 0, 3, 2,
+                4, 5, 6, 4, 6, 7,
+                0, 1, 5, 0, 5, 4,
+                2, 3, 7, 2, 7, 6,
+                0, 4, 7, 0, 7, 3,
+                1, 2, 6, 1, 6, 5,
+            };
+            m.RecalculateBounds();
+            _sharedDecalBoxMesh = m;
+            return m;
+        }
+
         private void InstantiateAllDecals(ZoneAPhase2LayoutPlan plan)
         {
             if (plan == null || plan.Decals.Count == 0) return;
 
             var root = new GameObject("ZoneA_URP_Decals");
             root.transform.SetParent(transform, false);
+            var boxMesh = GetSharedDecalBoxMesh();
 
             for (int i = 0; i < plan.Decals.Count; i++)
             {
@@ -170,19 +197,19 @@ namespace PlanetDiscover.Presentation
 
                 var go = new GameObject($"Decal_{spec.Kind}_{i:00}");
                 go.transform.SetParent(root.transform, false);
+                // Caixa projetada pela profundidade em espaço Y local: X = largura, Y = profundidade vertical, Z = comprimento
                 go.transform.position = spec.Position;
-                // URP DecalProjector projeta ao longo do eixo +Z local -> rotaciona 90° em X para apontar para baixo no chão
-                go.transform.rotation = Quaternion.Euler(90f, spec.YawDegrees, 0f);
+                go.transform.rotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
+                go.transform.localScale = new Vector3(spec.Size.x, spec.Size.z, spec.Size.y);
 
-                var projector = go.AddComponent<DecalProjector>();
-                projector.material = mat;
-                projector.size = spec.Size;
-                projector.pivot = new Vector3(0f, 0f, spec.Size.z * 0.5f);
-                projector.fadeFactor = Mathf.Clamp01(spec.Opacity);
-                projector.drawDistance = 120f;
-                projector.fadeScale = 0.85f;
-                projector.startAngleFade = 0f;
-                projector.endAngleFade = 85f;
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = boxMesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             }
         }
 
@@ -244,11 +271,10 @@ namespace PlanetDiscover.Presentation
             }
 
             var shader = Resources.Load<Shader>("Shaders/Environment/PD_ZoneADecal")
-                      ?? Shader.Find("PlanetDiscover/Environment/ZoneADecal")
-                      ?? Shader.Find("Shader Graphs/Decal");
-            if (shader == null) return null;
+                      ?? Shader.Find("PlanetDiscover/Environment/ZoneADecal");
+            if (shader == null || !shader.isSupported) return null;
 
-            var mat = new Material(shader) { name = $"Mat_ZoneA_Decal_{kind}" };
+            var mat = new Material(shader) { name = $"Mat_ZoneA_Decal_{kind}", enableInstancing = true };
             var tex = Resources.Load<Texture2D>(texPath);
             if (tex != null)
             {

@@ -33,11 +33,13 @@ namespace PlanetDiscover.Presentation
         public CombatUnitState BoundUnit => _boundUnit;
 
         /// <summary>
-        /// Suavização sutil (~12%) aplicada exclusivamente aos VFX persistentes de BUFF em torno do personagem
-        /// (não altera skills nem debuffs), mantendo o herói bem legível sem apagar as auras.
+        /// Opacidade translúcida (25%) aplicada às auras persistentes de status (buffs e debuffs)
+        /// ao redor dos personagens, mantendo silhueta e rosto totalmente legíveis sem estouro branco aditivo.
         /// </summary>
-        public const float BuffVfxAlphaMultiplier = 0.88f;
-        public const float BuffVfxEmissionMultiplier = 0.88f;
+        public const float StatusAuraAlphaMultiplier = 0.25f;
+        public const float StatusAuraEmissionMultiplier = 0.65f;
+        public const float BuffVfxAlphaMultiplier = StatusAuraAlphaMultiplier;
+        public const float BuffVfxEmissionMultiplier = StatusAuraEmissionMultiplier;
 
         public static bool IsPersistentBuffStatus(StatusEffectType type)
         {
@@ -225,20 +227,19 @@ namespace PlanetDiscover.Presentation
         private GameObject BuildStatusVfxRig(StatusEffectType type)
         {
             var root = new GameObject($"Vfx3D_{type}");
-            bool isBuff = IsPersistentBuffStatus(type);
-            float buffAlphaScale = isBuff ? BuffVfxAlphaMultiplier : 1f;
-            float buffEmissionScale = isBuff ? BuffVfxEmissionMultiplier : 1f;
+            float auraAlphaScale = StatusAuraAlphaMultiplier;
+            float auraEmissionScale = StatusAuraEmissionMultiplier;
             switch (type)
             {
                 // ==================== 9 BUFFS (UPGRADE AAA SHADERS & MESHES BLENDER) ====================
                 case StatusEffectType.Protect:
                 case StatusEffectType.Shield:
                 {
-                    // Cúpula Fresnel dourada sutil: alfa baixo + fresnel na borda, herói legível (não um casco opaco).
+                    // Cúpula Fresnel dourada translúcida: alfa sutil + fresnel na borda, herói 100% legível.
                     root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
-                    Color col = new Color(0.98f, 0.82f, 0.32f, 0.28f);
+                    Color col = new Color(0.98f, 0.82f, 0.32f, 0.62f);
                     CreateAaaStatusMesh(root.transform, "ProtectFresnelDome", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(1.08f, 1.95f, 1.08f), Quaternion.identity, col, 1.45f * buffEmissionScale, 0.6f, 3.6f, buffAlphaScale);
+                        VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(1.08f, 1.95f, 1.08f), Quaternion.identity, col, 1.65f * auraEmissionScale, 0.6f, 3.6f, auraAlphaScale);
                     break;
                 }
 
@@ -248,7 +249,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.85f, 0f);
                     Color col = new Color(0.72f, 0.56f, 1.00f, 0.90f);
                     CreateAaaStatusMesh(root.transform, "ShellRings", VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.72f, Quaternion.identity, col, 2.4f * buffEmissionScale, 0.6f, 0f, buffAlphaScale);
+                        VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.72f, Quaternion.identity, col, 2.4f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -258,8 +259,8 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.15f, 0f);
                     Color col = new Color(1.00f, 0.86f, 0.34f, 0.90f);
                     CreateAaaStatusMesh(root.transform, "HasteRibbons", VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.FluidWisps, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.75f, 0.65f, 0.75f), Quaternion.identity, col, 2.6f * buffEmissionScale, 0.6f, 0f, buffAlphaScale);
-                    AddSoftParticles(root.transform, new Color(1.00f, 0.85f, 0.30f, 0.75f * buffAlphaScale), 14f, 0.14f, 1.3f, 0.45f);
+                        VfxTextureKind.FluidWisps, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.75f, 0.65f, 0.75f), Quaternion.identity, col, 2.6f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(1.00f, 0.85f, 0.30f, 0.75f * auraAlphaScale), 14f, 0.14f, 1.3f, 0.45f);
                     break;
                 }
 
@@ -269,8 +270,8 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
                     Color col = new Color(0.18f, 0.96f, 0.64f, 0.88f);
                     CreateAaaStatusMesh(root.transform, "RegenSeal", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
-                        VfxTextureKind.AnuCircle, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.95f, Quaternion.identity, col, 2.1f * buffEmissionScale, 0.5f, 0f, buffAlphaScale);
-                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * buffAlphaScale), 18f, 0.14f, 0.95f, 0.45f);
+                        VfxTextureKind.AnuCircle, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.95f, Quaternion.identity, col, 2.1f * auraEmissionScale, 0.5f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 18f, 0.14f, 0.95f, 0.45f);
                     break;
                 }
 
@@ -280,7 +281,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0.42f, 1.55f, 0.05f);
                     Color col = new Color(1.00f, 0.96f, 0.82f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "PhoenixHalo", VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing,
-                        VfxTextureKind.ImpactStar, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.42f, Quaternion.Euler(90f, 0f, 0f), col, 3.2f * buffEmissionScale, 0.6f, 0f, buffAlphaScale);
+                        VfxTextureKind.ImpactStar, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.42f, Quaternion.Euler(90f, 0f, 0f), col, 3.2f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -295,7 +296,7 @@ namespace PlanetDiscover.Presentation
                         CreateAaaStatusMesh(root.transform, $"PrismCrystal_{i}", VfxMeshKind.ShardSpike, VfxShaderKind.EnergyFresnel,
                             VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
                             new Vector3(Mathf.Cos(a) * 0.68f, -0.35f, Mathf.Sin(a) * 0.68f),
-                            new Vector3(0.48f, 0.58f, 0.48f), Quaternion.Euler(0f, -Mathf.Rad2Deg * a, 0f), col, 2.6f * buffEmissionScale, 0.6f, 0f, buffAlphaScale);
+                            new Vector3(0.48f, 0.58f, 0.48f), Quaternion.Euler(0f, -Mathf.Rad2Deg * a, 0f), col, 2.6f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     }
                     break;
                 }
@@ -306,14 +307,14 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.12f, 0f);
                     Color col = new Color(0.36f, 0.88f, 1.00f, 0.90f);
                     CreateAaaStatusMesh(root.transform, "GravWaveRing", VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing,
-                        VfxTextureKind.ShockwaveRing, VfxTextureKind.CausticsFine, Vector3.zero, Vector3.one * 0.68f, Quaternion.identity, col, 2.5f * buffEmissionScale, 0.6f, 0f, buffAlphaScale);
+                        VfxTextureKind.ShockwaveRing, VfxTextureKind.CausticsFine, Vector3.zero, Vector3.one * 0.68f, Quaternion.identity, col, 2.5f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     for (int i = 0; i < 5; i++)
                     {
                         float a = (i / 5f) * Mathf.PI * 2f;
                         CreateAaaStatusMesh(root.transform, $"LevCrystal_{i}", VfxMeshKind.ShardSpike, VfxShaderKind.EnergyFresnel,
                             VfxTextureKind.VoronoiEnergy, VfxTextureKind.CausticsFine,
                             new Vector3(Mathf.Cos(a) * 0.50f, 0.05f + (i % 2) * 0.10f, Mathf.Sin(a) * 0.50f),
-                            Vector3.one * 0.18f, Quaternion.Euler(18f * i, 35f * i, 22f * i), col, 2.2f * buffEmissionScale, 0.6f, 0f, buffAlphaScale);
+                            Vector3.one * 0.18f, Quaternion.Euler(18f * i, 35f * i, 22f * i), col, 2.2f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     }
                     break;
                 }
@@ -324,7 +325,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
                     CreateAaaStatusMesh(root.transform, "CloakRefract", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
                         VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(0.85f, 1.75f, 0.85f), Quaternion.identity,
-                        new Color(0.66f, 0.90f, 1.0f, 0.35f), 1.6f * buffEmissionScale, 0.6f, 0f, buffAlphaScale);
+                        new Color(0.66f, 0.90f, 1.0f, 0.58f), 1.65f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -334,19 +335,19 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 1.92f, 0f);
                     Color col = new Color(0.28f, 0.82f, 1.00f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "FaithAnuHalo", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
-                        VfxTextureKind.AnuCircle, VfxTextureKind.CausticsFine, Vector3.zero, Vector3.one * 0.78f, Quaternion.identity, col, 2.8f * buffEmissionScale, 0.85f, 0f, buffAlphaScale);
+                        VfxTextureKind.AnuCircle, VfxTextureKind.CausticsFine, Vector3.zero, Vector3.one * 0.78f, Quaternion.identity, col, 2.8f * auraEmissionScale, 0.85f, 0f, auraAlphaScale);
                     break;
                 }
 
-                // ==================== 16 DEBUFFS (UPGRADE AAA) ====================
+                // ==================== 16 DEBUFFS (UPGRADE AAA — MESMA TRANSPARÊNCIA 25% NAS AURAS) ====================
                 case StatusEffectType.Poison:
                 {
                     // Vórtice de névoa tóxica verde-ácido (Smoke Dissolve) + partículas
                     root.transform.localPosition = new Vector3(0f, 0.12f, 0f);
                     Color col = new Color(0.46f, 1.00f, 0.22f, 0.88f);
                     CreateAaaStatusMesh(root.transform, "PoisonVortex", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.SmokeDissolve, VfxTextureKind.SmokeDissolve, Vector3.zero, new Vector3(0.55f, 0.55f, 0.55f), Quaternion.identity, col, 2.2f);
-                    AddSoftParticles(root.transform, col, 20f, 0.22f, 0.75f, 0.45f);
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.SmokeDissolve, Vector3.zero, new Vector3(0.55f, 0.55f, 0.55f), Quaternion.identity, col, 2.2f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 20f, 0.22f, 0.75f, 0.45f);
                     break;
                 }
 
@@ -355,15 +356,15 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.16f, 0f);
                     Color col = new Color(1.00f, 0.38f, 0.10f, 0.90f);
                     CreateAaaStatusMesh(root.transform, "BurnFunnel", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.58f, 0.62f, 0.58f), Quaternion.identity, col, 2.8f);
-                    AddSoftParticles(root.transform, col, 22f, 0.20f, 1.15f, 0.38f);
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.58f, 0.62f, 0.58f), Quaternion.identity, col, 2.8f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 22f, 0.20f, 1.15f, 0.38f);
                     break;
                 }
 
                 case StatusEffectType.Blind:
                 {
                     root.transform.localPosition = new Vector3(0f, 1.52f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.18f, 0.16f, 0.26f, 0.92f), 16f, 0.28f, 0.25f, 0.28f);
+                    AddSoftParticles(root.transform, new Color(0.18f, 0.16f, 0.26f, 0.92f * auraAlphaScale), 16f, 0.28f, 0.25f, 0.28f);
                     break;
                 }
 
@@ -373,14 +374,14 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 1.48f, 0.38f);
                     Color col = new Color(0.98f, 0.22f, 0.32f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "SilenceCross", VfxMeshKind.SlashDoubleCross, VfxShaderKind.ErosionSlash,
-                        VfxTextureKind.PierceStreak, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.28f, Quaternion.Euler(-90f, 0f, 0f), col, 2.8f); // −90° desfaz a correção forward: X em pé, de frente, diante do rosto
+                        VfxTextureKind.PierceStreak, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.28f, Quaternion.Euler(-90f, 0f, 0f), col, 2.8f * auraEmissionScale, 0.6f, 0f, auraAlphaScale); // −90° desfaz a correção forward: X em pé, de frente, diante do rosto
                     break;
                 }
 
                 case StatusEffectType.Sleep:
                 {
                     root.transform.localPosition = new Vector3(0f, 1.65f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.35f, 0.54f, 1.00f, 0.85f), 10f, 0.18f, 0.45f, 0.26f);
+                    AddSoftParticles(root.transform, new Color(0.35f, 0.54f, 1.00f, 0.85f * auraAlphaScale), 10f, 0.18f, 0.45f, 0.26f);
                     break;
                 }
 
@@ -390,7 +391,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
                     Color col = new Color(0.54f, 0.28f, 1.00f, 0.92f);
                     CreateAaaStatusMesh(root.transform, "AnchorCrack", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
-                        VfxTextureKind.GroundCrack, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 1.15f, Quaternion.identity, col, 2.6f, 0f);
+                        VfxTextureKind.GroundCrack, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 1.15f, Quaternion.identity, col, 2.6f * auraEmissionScale, 0f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -400,7 +401,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 1.02f, 0f);
                     Color col = new Color(1.00f, 0.56f, 0.16f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "StaticArcs", VfxMeshKind.ChronoRings, VfxShaderKind.ErosionSlash,
-                        VfxTextureKind.LightningArc, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.65f, Quaternion.identity, col, 3.0f);
+                        VfxTextureKind.LightningArc, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.65f, Quaternion.identity, col, 3.0f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -410,7 +411,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
                     Color col = new Color(0.24f, 0.46f, 0.92f, 0.90f);
                     CreateAaaStatusMesh(root.transform, "SlowClock", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
-                        VfxTextureKind.QuantumClock, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 1.12f, Quaternion.identity, col, 2.3f, -0.18f);
+                        VfxTextureKind.QuantumClock, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 1.12f, Quaternion.identity, col, 2.3f * auraEmissionScale, -0.18f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -421,9 +422,9 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
                     Color col = new Color(0.52f, 0.92f, 1.00f, 0.92f);
                     CreateAaaStatusMesh(root.transform, "StasisClock", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
-                        VfxTextureKind.QuantumClock, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 1.25f, Quaternion.identity, col, 2.8f, 0f);
+                        VfxTextureKind.QuantumClock, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 1.25f, Quaternion.identity, col, 2.8f * auraEmissionScale, 0f, 0f, auraAlphaScale);
                     CreateAaaStatusMesh(root.transform, "StasisDome", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.VoronoiEnergy, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(0.95f, 1.88f, 0.95f), Quaternion.identity, col, 2.4f);
+                        VfxTextureKind.VoronoiEnergy, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(0.95f, 1.88f, 0.95f), Quaternion.identity, col, 2.4f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -433,7 +434,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
                     Color col = new Color(0.58f, 0.66f, 0.76f, 0.88f);
                     CreateAaaStatusMesh(root.transform, "QuartzDome", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.GroundCrack, VfxTextureKind.VoronoiEnergy, Vector3.zero, new Vector3(0.90f, 1.75f, 0.90f), Quaternion.identity, col, 1.8f);
+                        VfxTextureKind.GroundCrack, VfxTextureKind.VoronoiEnergy, Vector3.zero, new Vector3(0.90f, 1.75f, 0.90f), Quaternion.identity, col, 1.8f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -442,7 +443,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 1.86f, 0f);
                     Color col = new Color(1.00f, 0.86f, 0.24f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "ChaosRings", VfxMeshKind.ChronoRings, VfxShaderKind.ErosionSlash,
-                        VfxTextureKind.ImpactStar, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.36f, Quaternion.Euler(22f, 0f, 18f), col, 2.8f);
+                        VfxTextureKind.ImpactStar, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.36f, Quaternion.Euler(22f, 0f, 18f), col, 2.8f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -451,8 +452,8 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.16f, 0f);
                     Color col = new Color(0.98f, 0.16f, 0.18f, 0.92f);
                     CreateAaaStatusMesh(root.transform, "BerserkAura", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.65f, 0.72f, 0.65f), Quaternion.identity, col, 3.0f);
-                    AddSoftParticles(root.transform, col, 26f, 0.22f, 1.35f, 0.35f);
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.65f, 0.72f, 0.65f), Quaternion.identity, col, 3.0f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 26f, 0.22f, 1.35f, 0.35f);
                     break;
                 }
 
@@ -461,7 +462,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 1.78f, 0f);
                     Color col = new Color(1.00f, 0.44f, 0.76f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "CharmHalo", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
-                        VfxTextureKind.AnuCircle, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.62f, Quaternion.identity, col, 2.6f, 1.2f);
+                        VfxTextureKind.AnuCircle, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.62f, Quaternion.identity, col, 2.6f * auraEmissionScale, 1.2f, 0f, auraAlphaScale);
                     break;
                 }
 
@@ -471,8 +472,8 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 2.04f, 0f);
                     Color col = new Color(0.62f, 0.16f, 0.95f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "DoomClock", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
-                        VfxTextureKind.QuantumClock, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 0.68f, Quaternion.identity, col, 3.0f, -1.6f);
-                    AddSoftParticles(root.transform, col, 14f, 0.20f, 0.55f, 0.18f);
+                        VfxTextureKind.QuantumClock, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 0.68f, Quaternion.identity, col, 3.0f * auraEmissionScale, -1.6f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 14f, 0.20f, 0.55f, 0.18f);
                     break;
                 }
 
@@ -489,7 +490,7 @@ namespace PlanetDiscover.Presentation
                 case StatusEffectType.Undead:
                 {
                     root.transform.localPosition = new Vector3(0f, 0.60f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.58f, 0.50f, 0.78f, 0.82f), 16f, 0.24f, 0.40f, 0.42f);
+                    AddSoftParticles(root.transform, new Color(0.58f, 0.50f, 0.78f, 0.82f * auraAlphaScale), 16f, 0.24f, 0.40f, 0.42f);
                     break;
                 }
 
@@ -498,8 +499,8 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 0.90f, 0f);
                     Color col = new Color(0.50f, 0.52f, 0.58f, 0.85f);
                     CreateAaaStatusMesh(root.transform, "SignalCutRings", VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.SmokeDissolve, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 0.66f, Quaternion.identity, col, 1.6f);
-                    AddSoftParticles(root.transform, col, 12f, 0.18f, 0.30f, 0.42f);
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 0.66f, Quaternion.identity, col, 1.6f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 12f, 0.18f, 0.30f, 0.42f);
                     break;
                 }
 
@@ -551,9 +552,9 @@ namespace PlanetDiscover.Presentation
             if (tMain != null) mpb.SetTexture("_MainTex", tMain);
             if (tNoise != null) mpb.SetTexture("_NoiseTex", tNoise);
             mpb.SetColor("_Color", col);
-            mpb.SetColor("_CoreColor", new Color(col.r * 2.2f + 0.6f, col.g * 2.2f + 0.6f, col.b * 2.2f + 0.6f, 1f));
-            mpb.SetColor("_RimColor", new Color(col.r * 2.4f + 0.7f, col.g * 2.4f + 0.7f, col.b * 2.4f + 0.7f, 1f));
-            mpb.SetColor("_AccentColor", new Color(col.r * 2.2f + 0.6f, col.g * 2.2f + 0.6f, col.b * 2.2f + 0.6f, 1f));
+            mpb.SetColor("_CoreColor", new Color(col.r * 1.6f + 0.25f, col.g * 1.6f + 0.25f, col.b * 1.6f + 0.25f, 1f));
+            mpb.SetColor("_RimColor", new Color(col.r * 1.8f + 0.30f, col.g * 1.8f + 0.30f, col.b * 1.8f + 0.30f, 1f));
+            mpb.SetColor("_AccentColor", new Color(col.r * 1.6f + 0.25f, col.g * 1.6f + 0.25f, col.b * 1.6f + 0.25f, 1f));
             mpb.SetFloat("_EmissionPower", emission);
             mpb.SetFloat("_Alpha", Mathf.Clamp01(col.a * alphaScale));
             mpb.SetFloat("_SpinSpeed", spinSpeed);
@@ -612,7 +613,7 @@ namespace PlanetDiscover.Presentation
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
             var mat = new Material(GetSafeUnlitShader());
             mat.mainTexture = GetSoftGlowTexture();
-            mat.color = col;
+            mat.color = Color.white;
             psr.sharedMaterial = mat;
         }
 

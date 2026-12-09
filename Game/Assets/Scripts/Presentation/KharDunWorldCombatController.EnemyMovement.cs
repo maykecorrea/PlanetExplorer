@@ -61,8 +61,8 @@ namespace PlanetDiscover.Presentation
         private const int MaxSocialJoiners = 4;
         private const float WanderRadius = 3.8f;         // perímetro padrão de patrulha ao redor de casa
         private const float GeneralPatrolRadius = 4.6f;  // perímetro mais amplo para Generais
-        private const float WanderSpeed = 1.9f;          // caminhada contínua natural no perímetro
-        private const float GeneralPatrolSpeed = 1.75f;
+        private const float WanderSpeed = 1.35f;         // casa 1,0x com o andar ereto (sem correr/frear na patrulha)
+        private const float GeneralPatrolSpeed = 1.25f;
         private const float PartyBodyRadius = 0.45f;
         private const float BossBodyRadius = 2.2f;
 
@@ -354,7 +354,7 @@ namespace PlanetDiscover.Presentation
                         e.Looking = true;
                         float turn = (float)(25.0 + e.Rng.NextDouble() * 45.0) * (e.PatrolDir >= 0 ? 1f : -1f);
                         e.LookYaw = e.T.eulerAngles.y + turn;
-                        e.IdleTimer = 0.65f + (float)e.Rng.NextDouble() * 0.95f;
+                        e.IdleTimer = 1.25f + (float)e.Rng.NextDouble() * 1.15f;
                         BrakeEnemy(e, dt);
                     }
                     else
@@ -369,7 +369,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 dir = new Vector3(e.WanderTarget.x - p.x, 0f, e.WanderTarget.z - p.z) / d;
                 float spd = EnemyCrowdSteering.ArrivalSpeed(patrolSpeed, d - 0.1f, EnemyDecel * 0.5f);
                 EnemySeparation(e, out float sx, out float sz);
-                Vector3 desired = Vector3.ClampMagnitude(dir * spd + new Vector3(sx, 0f, sz) * (patrolSpeed * EnemySeparationWeight), patrolSpeed);
+                Vector3 desired = Vector3.ClampMagnitude(dir * spd + new Vector3(sx, 0f, sz) * (patrolSpeed * EnemySeparationWeight * 0.45f), patrolSpeed);
                 Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
                 if (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && e.Velocity.sqrMagnitude < 1e-6f)
                 {
@@ -442,10 +442,22 @@ namespace PlanetDiscover.Presentation
         {
             if (_moveFrame - e.LastMoveFrame > 1) e.Velocity = Vector3.zero; // ficou parado (telegrafado/knockback): parte do zero
             e.LastMoveFrame = _moveFrame;
-            if (dt <= 0f) { DriveEnemyAnim(e, e.Velocity, dt); return Vector3.zero; }
+            if (dt <= 0f) { DriveEnemyAnim(e, e.Velocity, dt, faceMove); return Vector3.zero; }
+
+            Vector3 steerVel = desiredVel;
+            float turnRate = e.State == EnemyState.Idle ? 6.5f : 11f;
+            if (faceMove && desiredVel.sqrMagnitude > 0.01f)
+            {
+                Vector3 desiredDir = desiredVel.normalized;
+                float alignDot = Vector3.Dot(e.T.forward, desiredDir);
+                // Vira na direção do passo antes de acelerar 100%: evita deslize lateral/traseiro nas curvas da patrulha
+                float turnScale = Mathf.Lerp(0.32f, 1.0f, Mathf.Clamp01((alignDot + 0.25f) / 1.05f));
+                steerVel *= turnScale;
+                e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(desiredDir, Vector3.up), Mathf.Clamp01(dt * turnRate));
+            }
 
             float vx = e.Velocity.x, vz = e.Velocity.z;
-            EnemyCrowdSteering.Accelerate(ref vx, ref vz, desiredVel.x, desiredVel.z, EnemyAccel, EnemyDecel, dt);
+            EnemyCrowdSteering.Accelerate(ref vx, ref vz, steerVel.x, steerVel.z, EnemyAccel, EnemyDecel, dt);
             Vector3 p = e.T.position;
             float dx = vx * dt, dz = vz * dt;
             var nav = Nav;
@@ -454,7 +466,7 @@ namespace PlanetDiscover.Presentation
             {
                 // Passo minúsculo (hit-stop / dt pequeno): não anda, mas não perde a velocidade
                 e.Velocity = new Vector3(vx, 0f, vz);
-                DriveEnemyAnim(e, e.Velocity, dt);
+                DriveEnemyAnim(e, e.Velocity, dt, faceMove);
                 return Vector3.zero;
             }
             if (nav == null) { nx = p.x + dx; nz = p.z + dz; }
@@ -466,10 +478,10 @@ namespace PlanetDiscover.Presentation
             if (moved.sqrMagnitude > 1e-10f)
             {
                 SetEnemyGroundPos(e, nx, nz);
-                if (faceMove && moved.sqrMagnitude > 1e-6f)
-                    e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(moved.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
+                if (faceMove && moved.sqrMagnitude > 1e-6f && desiredVel.sqrMagnitude <= 0.01f)
+                    e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(moved.normalized, Vector3.up), Mathf.Clamp01(dt * turnRate));
             }
-            DriveEnemyAnim(e, e.Velocity, dt);
+            DriveEnemyAnim(e, e.Velocity, dt, faceMove);
             return moved;
         }
 

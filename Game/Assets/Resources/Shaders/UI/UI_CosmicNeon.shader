@@ -143,25 +143,28 @@ Shader "UI/PD/CosmicNeon"
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
-            // Nebulosa leve + estrelas (no espaço local em unidades de canvas → não estica com o tamanho).
+            // Vidro obsidiana profundo + fluxo sutil + micro-estrelas limpas (sem manchas brilhantes).
             float3 cosmicGlass(float2 p, float2 hs, float seed, float t, float amount)
             {
                 float v = saturate(0.5 - p.y / max(1.0, 2.0 * hs.y));          // 0 base → 1 topo
-                float3 col = lerp(float3(0.022, 0.032, 0.085), float3(0.055, 0.075, 0.175), v);
-                float2 np = p * 0.0065 + seed * 7.13;
-                float n = vnoise(np) * 0.62 + vnoise(np * 2.3 + 3.1) * 0.38;
-                float n2 = vnoise(np * 1.7 - 5.7);
-                col += _NeonB.rgb * 0.085 * smoothstep(0.45, 0.95, n) * amount;
-                col += _NeonA.rgb * 0.045 * smoothstep(0.55, 1.0, n2) * amount;
-                // estrelas: célula de 22u, 1 estrela em ~9% das células, brilho com cintilar lento
-                float2 cell = floor(p / 22.0);
-                float2 fp = frac(p / 22.0) - 0.5;
+                float3 col = lerp(float3(0.010, 0.016, 0.044), float3(0.028, 0.042, 0.098), v);
+                // fluxo diagonal sutil atravessando o vidro
+                float diag = (p.x * 0.65 + p.y * 0.45) / max(120.0, hs.x + hs.y);
+                float stream = 0.5 + 0.5 * sin(diag * 6.28318 - t * 0.65 + seed * 4.2);
+                stream = pow(stream, 4.0);
+                float2 np = p * 0.0055 + seed * 7.13 + float2(t * 0.018, -t * 0.012);
+                float n = vnoise(np) * 0.62 + vnoise(np * 2.1 + 3.1) * 0.38;
+                col += _NeonB.rgb * 0.032 * smoothstep(0.50, 0.96, n) * amount;
+                col += _NeonA.rgb * 0.022 * stream * amount;
+                // micro-estrelas limpas: mais esparsas e contidas
+                float2 cell = floor(p / 28.0);
+                float2 fp = frac(p / 28.0) - 0.5;
                 float h = hash21(cell + seed * 3.7);
                 float2 off = float2(hash21(cell + 11.3), hash21(cell + 27.9)) - 0.5;
-                float d = length((fp - off * 0.7) * 22.0);
-                float tw = 0.55 + 0.45 * sin(t * (0.6 + h * 1.4) + h * 40.0);
-                float star = step(0.91, h) * smoothstep(1.3, 0.0, d) * tw;
-                col += float3(0.75, 0.88, 1.0) * star * 0.55 * amount;
+                float d = length((fp - off * 0.7) * 28.0);
+                float tw = 0.55 + 0.45 * sin(t * (0.5 + h * 1.1) + h * 40.0);
+                float star = step(0.94, h) * smoothstep(1.05, 0.0, d) * tw;
+                col += float3(0.74, 0.86, 1.0) * star * 0.24 * amount;
                 return col;
             }
 
@@ -174,11 +177,12 @@ Shader "UI/PD/CosmicNeon"
 
             float perimeterPulse(float2 p, float2 hs, float t, float seed)
             {
+                // fluxo contínuo de cauda longa (2 ondas suaves em vez de pico agudo estourado)
                 float a = atan2(p.y / max(1.0, hs.y), p.x / max(1.0, hs.x)) * 0.15915494 + 0.5;
                 float pos = frac(-t / max(0.5, _PulsePeriod) + seed);
                 float d = abs(frac(a - pos + 0.5) - 0.5);
-                float d2 = abs(frac(a - pos) - 0.5);                           // pulso oposto, mais fraco
-                return exp(-d * d * 700.0) + 0.35 * exp(-(0.5 - d2) * (0.5 - d2) * 700.0);
+                float d2 = abs(frac(a - pos) - 0.5);
+                return exp(-d * d * 95.0) + 0.48 * exp(-(0.5 - d2) * (0.5 - d2) * 115.0);
             }
 
             fixed4 frag(v2f IN) : SV_Target
@@ -213,66 +217,65 @@ Shader "UI/PD/CosmicNeon"
                 if (style == 0 || style == 9)
                 {
                     bool isCard = style == 9;
-                    float pulse = isCard ? 0.0 : perimeterPulse(p, hs, t, seed);
-                    float breathe = 0.92 + 0.08 * sin(t * 1.05 + seed * 6.0);
-                    float3 glass = cosmicGlass(p, hs, seed, t, isCard ? 0.6 : 1.0);
-                    float glassA = (isCard ? 0.72 : 0.90) * _Glass.a / 0.92;
-                    // brilho interno junto à borda + reflexo no topo
-                    float innerGlow = exp(sd / 10.0) * (isCard ? 0.10 : 0.16);
-                    float sheen = smoothstep(-hs.y, -hs.y + 48.0, p.y) * smoothstep(-hs.y + 110.0, -hs.y + 8.0, p.y) * 0.05;
+                    float pulse = isCard ? perimeterPulse(p, hs, t * 0.8, seed) * 0.35 : perimeterPulse(p, hs, t, seed);
+                    float breathe = 0.94 + 0.06 * sin(t * 0.95 + seed * 6.0);
+                    float3 glass = cosmicGlass(p, hs, seed, t, isCard ? 0.45 : 0.85);
+                    float glassA = (isCard ? 0.82 : 0.95) * _Glass.a / 0.92;
+                    // sombra interna junto à borda para profundidade + reflexo contido no topo
+                    float innerDepth = exp(sd / 7.5);
+                    glass *= (1.0 - innerDepth * 0.24);
+                    float innerGlow = exp(sd / 9.0) * (isCard ? 0.045 : 0.065);
+                    float sheen = smoothstep(-hs.y, -hs.y + 42.0, p.y) * smoothstep(-hs.y + 92.0, -hs.y + 6.0, p.y) * 0.022;
                     glass += ng * innerGlow + sheen;
-                    // linha de bisel interna (vidro duplo)
-                    float bevel = 1.0 - smoothstep(0.35, 0.35 + aa, abs(sd + 5.0));
-                    glass += ng * bevel * (isCard ? 0.10 : 0.16);
+                    // linha de bisel interna fina (vidro duplo limpo)
+                    float bevel = 1.0 - smoothstep(0.32, 0.32 + aa, abs(sd + 4.8));
+                    glass += ng * bevel * (isCard ? 0.07 : 0.11);
 
                     col = glass;
                     alpha = inside * glassA;
 
-                    // aresta neon nítida (~1.5u)
-                    float edge = 1.0 - smoothstep(0.55, 0.55 + aa * 1.25, abs(sd + 0.8));
-                    float edgeI = (isCard ? 0.55 + 0.45 * hover + 0.5 * sel : 0.85 * breathe) + pulse * 1.3;
-                    float3 edgeCol = lerp(ng, float3(0.92, 0.98, 1.0), saturate(pulse * 0.65)) * edgeI;
+                    // aresta cósmica limpa e intensa (menos esbranquiçada)
+                    float edge = 1.0 - smoothstep(0.50, 0.50 + aa * 1.2, abs(sd + 0.75));
+                    float edgeI = (isCard ? 0.45 + 0.30 * hover + 0.35 * sel : 0.64 * breathe) + pulse * 0.48;
+                    float3 edgeCol = lerp(ng * 0.88, float3(0.86, 0.95, 1.0), saturate(pulse * 0.26)) * edgeI;
 
-                    // ornamentos facetados nos cantos (só no painel)
+                    // ornamentos facetados limpos nos cantos (só no painel)
                     float orn = 0.0, facet = 0.0;
                     if (!isCard && rad > 1.0)
                     {
                         float2 a = abs(p);
                         float diagLine = a.x + a.y;
                         float cutAt = hs.x + hs.y - rad;
-                        // faceta: faixa entre o chanfro e uma linha paralela 5u para dentro
-                        float inner = cutAt - 7.0;
-                        float near = step(hs.x - rad - 30.0, a.x) * step(hs.y - rad - 30.0, a.y);
+                        float inner = cutAt - 6.5;
+                        float near = step(hs.x - rad - 28.0, a.x) * step(hs.y - rad - 28.0, a.y);
                         facet = smoothstep(inner - aa, inner + aa, diagLine) * inside * near;
-                        // linha paralela interna (dupla aresta facetada)
-                        float par = 1.0 - smoothstep(0.4, 0.4 + aa * 1.4, abs((diagLine - inner) * 0.70710678));
+                        float par = 1.0 - smoothstep(0.35, 0.35 + aa * 1.3, abs((diagLine - inner) * 0.70710678));
                         par *= step(hs.x - rad - 6.0, a.x) * step(hs.y - rad - 6.0, a.y) * inside;
-                        // losango cravado no meio do chanfro
-                        float2 m = hs - rad * 0.5;                              // cravado sobre o próprio chanfro
-                        float dia = (abs(a.x - m.x) + abs(a.y - m.y)) - 3.6;
+                        float2 m = hs - rad * 0.5;
+                        float dia = (abs(a.x - m.x) + abs(a.y - m.y)) - 3.0;
                         float diamond = 1.0 - smoothstep(-aa, aa, dia);
-                        float diaGlow = exp(-max(dia, 0.0) / 3.0) * 0.6;
-                        // traços de acento seguindo as arestas a partir do chanfro
-                        float tickX = (1.0 - smoothstep(0.45, 0.45 + aa, abs(a.y - (hs.y - 4.0)))) * step(hs.x - rad - 34.0, a.x) * step(a.x, hs.x - rad - 2.0);
-                        float tickY = (1.0 - smoothstep(0.45, 0.45 + aa, abs(a.x - (hs.x - 4.0)))) * step(hs.y - rad - 34.0, a.y) * step(a.y, hs.y - rad - 2.0);
-                        float tickFade = 1.0;
-                        orn = saturate(par * 0.9 + diamond + diaGlow + (tickX + tickY) * 0.55 * tickFade);
-                        // chanfro mais grosso e mais claro
-                        float chamferEdge = (1.0 - smoothstep(1.1, 1.1 + aa * 1.2, abs(sd + 1.0))) * step(cutAt - 0.5, diagLine + 0.0001) * step(hs.x - rad - 1.0, a.x) * step(hs.y - rad - 1.0, a.y);
+                        float diaGlow = exp(-max(dia, 0.0) / 2.2) * 0.24;
+                        float tickX = (1.0 - smoothstep(0.40, 0.40 + aa, abs(a.y - (hs.y - 4.0)))) * step(hs.x - rad - 30.0, a.x) * step(a.x, hs.x - rad - 2.0);
+                        float tickY = (1.0 - smoothstep(0.40, 0.40 + aa, abs(a.x - (hs.x - 4.0)))) * step(hs.y - rad - 30.0, a.y) * step(a.y, hs.y - rad - 2.0);
+                        orn = saturate(par * 0.55 + diamond * 0.85 + diaGlow + (tickX + tickY) * 0.35);
+                        float chamferEdge = (1.0 - smoothstep(0.95, 0.95 + aa * 1.15, abs(sd + 0.95))) * step(cutAt - 0.5, diagLine + 0.0001) * step(hs.x - rad - 1.0, a.x) * step(hs.y - rad - 1.0, a.y);
                         edge = max(edge, chamferEdge);
                     }
-                    col = lerp(col, ng * 0.55 + 0.08, facet * 0.35);
-                    alpha = max(alpha, facet * 0.35 * inside);
-                    col += ng * orn * 1.15 + float3(0.9, 0.97, 1.0) * orn * 0.25;
-                    alpha = max(alpha, saturate(orn));
+                    col = lerp(col, ng * 0.38 + 0.04, facet * 0.24);
+                    alpha = max(alpha, facet * 0.24 * inside);
+                    col += ng * orn * 0.68 + float3(0.86, 0.94, 1.0) * orn * 0.10;
+                    alpha = max(alpha, saturate(orn * 0.85));
 
                     col = lerp(col, edgeCol, saturate(edge));
                     alpha = max(alpha, edge * saturate(edgeI));
 
-                    // bloom externo suave (+ realce onde o pulso passa)
-                    float bloomR = max(2.0, pad * 0.38);
-                    float bloom = exp(-outside / bloomR) * (1.0 - inside) * (isCard ? 0.22 * (0.4 + hover + sel) : 0.34 * breathe) * (1.0 + pulse * 2.2);
-                    col = lerp(col, ng, saturate(bloom * (1.0 - alpha)));
+                    // sombra externa profunda + bloom bem contido
+                    float shadow = exp(-outside / max(3.0, pad * 0.48)) * (1.0 - inside) * (isCard ? 0.24 : 0.34);
+                    float bloomR = max(1.8, pad * 0.26);
+                    float bloom = exp(-outside / bloomR) * (1.0 - inside) * (isCard ? 0.09 * (0.4 + hover + sel) : 0.13 * breathe) * (1.0 + pulse * 0.85);
+                    col = lerp(col, float3(0.005, 0.008, 0.02), saturate(shadow * (1.0 - alpha)));
+                    alpha = max(alpha, shadow);
+                    col = lerp(col, ng * 0.85, saturate(bloom * (1.0 - alpha * 0.5)));
                     alpha = max(alpha, bloom);
                 }
                 // ---------------- BARRA (hint) / CABEÇALHO / ABA / SUBLINHADO ----------------
@@ -280,43 +283,40 @@ Shader "UI/PD/CosmicNeon"
                 {
                     float u = saturate((p.x + hs.x) / max(1.0, size.x));
                     float ends = smoothstep(0.0, 0.10, u) * smoothstep(1.0, 0.90, u);
-                    float3 lineCol = lerp(_NeonA.rgb, _NeonB.rgb, u);
-                    float k = 1.0 + hover * 0.6 + sel * 1.1;
+                    float3 lineCol = lerp(_NeonA.rgb, _NeonB.rgb, u) * 0.88;
+                    float k = 0.88 + hover * 0.28 + sel * 0.45;
                     if (style == 8)
                     {
-                        // sublinhado de título: linha 1.5u com núcleo claro no centro e glow
-                        float core = 1.0 - smoothstep(0.6, 0.6 + aa, abs(p.y));
-                        float glow = exp(-abs(p.y) / 3.2) * 0.55;
-                        float center = exp(-pow((u - 0.5) * 3.2, 2.0));
-                        float travel = exp(-pow((frac(u - t / max(0.5, _PulsePeriod)) - 0.5) * 9.0, 2.0)) * 0.6;
-                        float3 c = lerp(lineCol, float3(0.95, 0.99, 1.0), center * 0.55 + travel * 0.4);
+                        float core = 1.0 - smoothstep(0.55, 0.55 + aa, abs(p.y));
+                        float glow = exp(-abs(p.y) / 2.4) * 0.26;
+                        float center = exp(-pow((u - 0.5) * 3.0, 2.0));
+                        float travel = exp(-pow((frac(u - t / max(0.5, _PulsePeriod)) - 0.5) * 6.5, 2.0)) * 0.45;
+                        float3 c = lerp(lineCol, float3(0.88, 0.96, 1.0), center * 0.28 + travel * 0.25);
                         col = c;
-                        alpha = saturate(core + glow * (0.6 + center * 0.8 + travel)) * ends;
+                        alpha = saturate(core * 0.85 + glow * (0.5 + center * 0.5 + travel)) * ends;
                     }
                     else
                     {
-                        float fillA = (style == 7 ? 0.50 + 0.18 * hover + 0.25 * sel : 0.40 + 0.15 * hover + 0.25 * sel);
-                        float3 fill = lerp(float3(0.035, 0.055, 0.13), float3(0.06, 0.10, 0.22), saturate(0.5 - p.y / max(1.0, size.y)));
-                        fill += lineCol * (0.05 + 0.10 * sel + 0.05 * hover);
+                        float fillA = (style == 7 ? 0.68 + 0.14 * hover + 0.20 * sel : 0.56 + 0.14 * hover + 0.20 * sel);
+                        float3 fill = lerp(float3(0.016, 0.025, 0.068), float3(0.032, 0.052, 0.125), saturate(0.5 - p.y / max(1.0, size.y)));
+                        fill += lineCol * (0.025 + 0.065 * sel + 0.03 * hover);
                         float hEnds = style == 1 ? ends : 1.0;
                         col = fill;
                         alpha = inside * fillA * lerp(1.0, hEnds, style == 1 ? 1.0 : 0.0);
-                        // linha inferior em gradiente com glow para cima
                         float by = p.y - (hs.y - 1.0);
-                        float baseLine = (1.0 - smoothstep(0.55, 0.55 + aa, abs(by))) * inside;
-                        float upGlow = exp(min(by, 0.0) / (style == 7 ? 7.0 : 5.0)) * inside * (0.25 + 0.35 * sel + 0.2 * hover);
-                        float lineA = (style == 7 ? (0.35 + 0.35 * hover + 0.65 * sel) : 0.85) * (style == 1 ? ends : 1.0);
-                        col = lerp(col, lineCol * k, saturate(baseLine * lineA + upGlow * 0.6));
+                        float baseLine = (1.0 - smoothstep(0.50, 0.50 + aa, abs(by))) * inside;
+                        float upGlow = exp(min(by, 0.0) / (style == 7 ? 5.5 : 4.0)) * inside * (0.12 + 0.20 * sel + 0.10 * hover);
+                        float lineA = (style == 7 ? (0.28 + 0.28 * hover + 0.52 * sel) : 0.65) * (style == 1 ? ends : 1.0);
+                        col = lerp(col, lineCol * k, saturate(baseLine * lineA + upGlow * 0.45));
                         alpha = max(alpha, baseLine * lineA);
                         alpha = max(alpha, upGlow * (style == 1 ? ends : 1.0));
                         if (style == 7)
                         {
-                            // aba: aro fino que acende no hover/seleção + glow externo
-                            float rim = 1.0 - smoothstep(0.45, 0.45 + aa, abs(sd + 0.6));
-                            float rimA = 0.22 + 0.35 * hover + 0.7 * sel;
-                            col = lerp(col, lerp(lineCol, float3(1, 1, 1), 0.15 * sel) * k, rim * rimA);
+                            float rim = 1.0 - smoothstep(0.42, 0.42 + aa, abs(sd + 0.6));
+                            float rimA = 0.20 + 0.28 * hover + 0.52 * sel;
+                            col = lerp(col, lerp(lineCol, float3(0.92, 0.97, 1.0), 0.10 * sel) * k, rim * rimA);
                             alpha = max(alpha, rim * rimA);
-                            float og = exp(-outside / 4.0) * (1.0 - inside) * (0.10 * hover + 0.35 * sel);
+                            float og = exp(-outside / 3.0) * (1.0 - inside) * (0.05 * hover + 0.15 * sel);
                             col = lerp(col, lineCol, saturate(og));
                             alpha = max(alpha, og);
                         }
@@ -325,62 +325,61 @@ Shader "UI/PD/CosmicNeon"
                 // ---------------- TECLA ----------------
                 else if (style == 2)
                 {
-                    float v = saturate((p.y + hs.y) / max(1.0, size.y));           // 0 topo → 1 base
-                    float3 fill = lerp(float3(0.075, 0.105, 0.22), float3(0.025, 0.035, 0.085), v);
-                    fill += smoothstep(0.42, 0.0, v) * 0.06;                        // reflexo superior
-                    float topHi = (1.0 - smoothstep(0.5, 0.5 + aa, abs(sd + 1.6))) * step(p.y, -hs.y + rad + 1.5);
-                    float rim = 1.0 - smoothstep(0.5, 0.5 + aa, abs(sd + 0.6));
-                    float rimA = 0.62 + 0.25 * hover + 0.38 * sel;
-                    col = fill + float3(0.85, 0.95, 1.0) * topHi * 0.35;
-                    alpha = inside * 0.94;
-                    col = lerp(col, ng * (1.0 + 0.4 * sel), rim * saturate(rimA));
+                    float v = saturate((p.y + hs.y) / max(1.0, size.y));
+                    float3 fill = lerp(float3(0.038, 0.055, 0.128), float3(0.012, 0.018, 0.048), v);
+                    fill += smoothstep(0.40, 0.0, v) * 0.03;
+                    float topHi = (1.0 - smoothstep(0.45, 0.45 + aa, abs(sd + 1.5))) * step(p.y, -hs.y + rad + 1.5);
+                    float rim = 1.0 - smoothstep(0.45, 0.45 + aa, abs(sd + 0.6));
+                    float rimA = 0.50 + 0.22 * hover + 0.30 * sel;
+                    col = fill + float3(0.82, 0.92, 1.0) * topHi * 0.18;
+                    alpha = inside * 0.96;
+                    col = lerp(col, ng * (0.88 + 0.24 * sel), rim * saturate(rimA));
                     alpha = max(alpha, rim * saturate(rimA));
-                    float og = exp(-outside / 3.0) * (1.0 - inside) * (0.10 + 0.20 * hover + 0.45 * sel);
-                    col = lerp(col, ng, saturate(og));
+                    float og = exp(-outside / 2.4) * (1.0 - inside) * (0.05 + 0.10 * hover + 0.18 * sel);
+                    col = lerp(col, ng * 0.85, saturate(og));
                     alpha = max(alpha, og);
                 }
                 // ---------------- POLEGAR / TRILHO ----------------
                 else if (style == 3)
                 {
                     float v = saturate((p.y + hs.y) / max(1.0, size.y));
-                    float3 c = lerp(_NeonA.rgb, _NeonB.rgb, v);
+                    float3 c = lerp(_NeonA.rgb, _NeonB.rgb, v) * 0.85;
                     float core = inside;
-                    float og = exp(-outside / 3.0) * (1.0 - inside) * (0.45 + 0.4 * hover);
-                    col = c * (1.0 + 0.3 * hover) + inside * 0.10 * (1.0 - smoothstep(0.0, 2.0, abs(p.x)));
-                    alpha = max(core * 0.95, og);
+                    float og = exp(-outside / 2.4) * (1.0 - inside) * (0.18 + 0.18 * hover);
+                    col = c * (0.95 + 0.20 * hover) + inside * 0.05 * (1.0 - smoothstep(0.0, 2.0, abs(p.x)));
+                    alpha = max(core * 0.92, og);
                 }
                 else if (style == 4)
                 {
                     float rim = 1.0 - smoothstep(0.4, 0.4 + aa, abs(sd + 0.5));
-                    col = lerp(float3(0.02, 0.03, 0.07), ng, rim * 0.5);
-                    alpha = inside * 0.55 + rim * 0.15;
+                    col = lerp(float3(0.012, 0.018, 0.046), ng * 0.75, rim * 0.38);
+                    alpha = inside * 0.64 + rim * 0.12;
                 }
                 // ---------------- BLOCO DE ÍCONE / BOTÃO ----------------
                 else
                 {
                     bool isBtn = style == 6;
-                    float breathe = isBtn ? (0.78 + 0.22 * sin(t * 2.2 + seed * 3.0)) : 1.0;
-                    float pulse = isBtn ? perimeterPulse(p, hs, t * 1.6, seed) : 0.0;
+                    float breathe = isBtn ? (0.86 + 0.14 * sin(t * 1.6 + seed * 3.0)) : 1.0;
+                    float pulse = isBtn ? perimeterPulse(p, hs, t * 1.25, seed) : 0.0;
                     float v = saturate((p.y + hs.y) / max(1.0, size.y));
-                    float3 fill = lerp(float3(0.06, 0.09, 0.20), float3(0.02, 0.03, 0.08), v);
-                    fill += ng * (0.06 * hover + 0.16 * sel);
+                    float3 fill = lerp(float3(0.032, 0.048, 0.118), float3(0.010, 0.016, 0.046), v);
+                    fill += ng * (0.035 * hover + 0.10 * sel);
                     float2 cp = p / max(hs, 1.0);
-                    fill += ng * exp(-dot(cp, cp) * 1.8) * (0.05 + 0.10 * hover + 0.14 * sel); // halo atrás do ícone
-                    float topHi = (1.0 - smoothstep(0.45, 0.45 + aa, abs(sd + 1.8))) * step(p.y, -hs.y + 3.0);
-                    float rim = 1.0 - smoothstep(0.5, 0.5 + aa * 1.2, abs(sd + 0.7));
-                    float rimA = isBtn ? (0.85 * breathe + pulse) : (0.34 + 0.40 * hover + 0.66 * sel);
-                    col = fill + float3(0.85, 0.95, 1.0) * topHi * 0.22;
-                    alpha = inside * (isBtn ? 0.92 : 0.80);
-                    float3 rc = lerp(ng, float3(0.95, 1.0, 1.0), saturate(pulse * 0.6 + 0.2 * sel));
-                    col = lerp(col, rc * (1.0 + 0.35 * sel), rim * saturate(rimA));
+                    fill += ng * exp(-dot(cp, cp) * 2.2) * (0.025 + 0.055 * hover + 0.08 * sel);
+                    float topHi = (1.0 - smoothstep(0.42, 0.42 + aa, abs(sd + 1.6))) * step(p.y, -hs.y + 3.0);
+                    float rim = 1.0 - smoothstep(0.45, 0.45 + aa * 1.15, abs(sd + 0.7));
+                    float rimA = isBtn ? (0.64 * breathe + pulse * 0.48) : (0.28 + 0.32 * hover + 0.52 * sel);
+                    col = fill + float3(0.84, 0.94, 1.0) * topHi * 0.12;
+                    alpha = inside * (isBtn ? 0.95 : 0.88);
+                    float3 rc = lerp(ng * 0.88, float3(0.90, 0.97, 1.0), saturate(pulse * 0.28 + 0.12 * sel));
+                    col = lerp(col, rc * (0.95 + 0.22 * sel), rim * saturate(rimA));
                     alpha = max(alpha, rim * saturate(rimA));
-                    // canto facetado (chanfro) mais claro
                     float2 a = abs(p);
                     float chamferEdge = rim * step(hs.x + hs.y - rad - 0.8, a.x + a.y);
-                    col = lerp(col, float3(0.9, 0.98, 1.0), chamferEdge * (0.35 + 0.4 * sel));
-                    float ogK = isBtn ? (0.40 * breathe + 0.9 * pulse + 0.25 * hover) : (0.08 * hover + 0.42 * sel);
-                    float og = exp(-outside / max(2.0, pad * 0.4)) * (1.0 - inside) * ogK;
-                    col = lerp(col, ng, saturate(og));
+                    col = lerp(col, float3(0.86, 0.95, 1.0), chamferEdge * (0.18 + 0.22 * sel));
+                    float ogK = isBtn ? (0.16 * breathe + 0.34 * pulse + 0.14 * hover) : (0.04 * hover + 0.18 * sel);
+                    float og = exp(-outside / max(1.8, pad * 0.28)) * (1.0 - inside) * ogK;
+                    col = lerp(col, ng * 0.85, saturate(og));
                     alpha = max(alpha, og);
                 }
 

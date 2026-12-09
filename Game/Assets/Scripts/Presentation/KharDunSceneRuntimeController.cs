@@ -93,6 +93,7 @@ namespace PlanetDiscover.Presentation
         private Transform _cenarioBHiddenDoorRoot;
         private Transform _cenarioBHiddenDoorLeftLeaf;
         private Transform _cenarioBHiddenDoorRightLeaf;
+        private Transform _cenarioBHiddenDoorRuneSeal;
         private bool _cenarioBHiddenDoorTargetOpen;
         private float _cenarioBHiddenDoorOpenProgress;
 
@@ -190,6 +191,17 @@ namespace PlanetDiscover.Presentation
             return fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.right;
         }
 
+        // Dimensões exatas calibradas pela cavidade interna de cave_entrance_arch_khardun (escala 4.027):
+        // vão interno x ∈ [-0.8..+1.0], y ∈ [0.2..2.55], pilares laterais z ≈ +1.9..+2.3, fundo da boca z ≈ -0.7.
+        // A porta fica totalmente recuada em z = +0.62, sem jamais vazar para fora do arco ou do topo da rocha.
+        public const float HiddenDoorCenterX = 0.10f;
+        public const float HiddenDoorLeafWidth = 1.22f;
+        public const float HiddenDoorLeafHeight = 2.72f;
+        public const float HiddenDoorLeafDepth = 0.42f;
+        private const float HiddenDoorLeafCenterY = 1.38f;
+        private const float HiddenDoorLocalZ = 0.62f;
+        private const float HiddenDoorClosedHalfOffsetX = 0.62f;
+
         private void EnsureCenarioBHiddenDoorVisual(Transform portalSocket, Vector3 outwardDir)
         {
             if (portalSocket == null || _cenarioBHiddenDoorRoot != null) return;
@@ -199,6 +211,7 @@ namespace PlanetDiscover.Presentation
                 _cenarioBHiddenDoorRoot = existing;
                 _cenarioBHiddenDoorLeftLeaf = existing.Find("DoorLeaf_Left");
                 _cenarioBHiddenDoorRightLeaf = existing.Find("DoorLeaf_Right");
+                _cenarioBHiddenDoorRuneSeal = existing.Find("DoorRuneSeal");
                 return;
             }
 
@@ -209,33 +222,184 @@ namespace PlanetDiscover.Presentation
             _cenarioBHiddenDoorRoot = root.transform;
 
             Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+
+            // Pedra vulcânica PBR real de Khar-Dûn (sem emissão roxa chapada cobrindo toda a porta!)
             var stoneMat = new Material(sh) { name = "Mat_CaveDoorSeal_VolcanicStone" };
-            Color stoneCol = new Color(0.13f, 0.11f, 0.17f, 1f);
+            var stoneAlbedo = Resources.Load<Texture2D>("Textures/KharDun/cave_wall_straight_01_albedo")
+                              ?? Resources.Load<Texture2D>("Textures/KharDun/cave_entrance_arch_khardun_albedo");
+            var stoneNormal = Resources.Load<Texture2D>("Textures/KharDun/cave_wall_straight_01_normal")
+                              ?? Resources.Load<Texture2D>("Textures/KharDun/cave_entrance_arch_khardun_normal");
+            Color stoneCol = stoneAlbedo != null
+                ? new Color(0.46f, 0.50f, 0.60f, 1f)
+                : new Color(0.16f, 0.18f, 0.24f, 1f);
+            if (stoneAlbedo != null)
+            {
+                if (stoneMat.HasProperty("_BaseMap"))
+                {
+                    stoneMat.SetTexture("_BaseMap", stoneAlbedo);
+                    stoneMat.SetTextureScale("_BaseMap", new Vector2(1.1f, 1.5f));
+                }
+                if (stoneMat.HasProperty("_MainTex"))
+                {
+                    stoneMat.SetTexture("_MainTex", stoneAlbedo);
+                    stoneMat.SetTextureScale("_MainTex", new Vector2(1.1f, 1.5f));
+                }
+            }
+            if (stoneNormal != null && stoneMat.HasProperty("_BumpMap"))
+            {
+                stoneMat.SetTexture("_BumpMap", stoneNormal);
+                if (stoneMat.HasProperty("_BumpScale")) stoneMat.SetFloat("_BumpScale", 1.15f);
+                stoneMat.EnableKeyword("_NORMALMAP");
+            }
             if (stoneMat.HasProperty("_BaseColor")) stoneMat.SetColor("_BaseColor", stoneCol);
             if (stoneMat.HasProperty("_Color")) stoneMat.SetColor("_Color", stoneCol);
-            if (stoneMat.HasProperty("_Smoothness")) stoneMat.SetFloat("_Smoothness", 0.18f);
+            if (stoneMat.HasProperty("_Smoothness")) stoneMat.SetFloat("_Smoothness", 0.20f);
+            if (stoneMat.HasProperty("_Metallic")) stoneMat.SetFloat("_Metallic", 0.08f);
             if (stoneMat.HasProperty("_EmissionColor"))
             {
-                stoneMat.EnableKeyword("_EMISSION");
-                stoneMat.SetColor("_EmissionColor", new Color(0.22f, 0.05f, 0.34f, 1f));
+                stoneMat.DisableKeyword("_EMISSION");
+                stoneMat.SetColor("_EmissionColor", Color.black);
             }
 
-            _cenarioBHiddenDoorLeftLeaf = CreateDoorLeaf(root.transform, "DoorLeaf_Left", new Vector3(-1.32f, 2.55f, 0.35f), new Vector3(2.62f, 5.1f, 0.72f), stoneMat);
-            _cenarioBHiddenDoorRightLeaf = CreateDoorLeaf(root.transform, "DoorLeaf_Right", new Vector3(1.32f, 2.55f, 0.35f), new Vector3(2.62f, 5.1f, 0.72f), stoneMat);
+            // Friso metálico-obsidiana escuro para esculpir a moldura e a tranca das duas folhas
+            var trimMat = new Material(sh) { name = "Mat_CaveDoorSeal_ObsidianTrim" };
+            Color trimCol = new Color(0.13f, 0.14f, 0.19f, 1f);
+            if (trimMat.HasProperty("_BaseColor")) trimMat.SetColor("_BaseColor", trimCol);
+            if (trimMat.HasProperty("_Color")) trimMat.SetColor("_Color", trimCol);
+            if (trimMat.HasProperty("_Smoothness")) trimMat.SetFloat("_Smoothness", 0.42f);
+            if (trimMat.HasProperty("_Metallic")) trimMat.SetFloat("_Metallic", 0.48f);
+
+            // Fenda fina de energia violeta-carmesim apenas na junta central onde as duas folhas se separam
+            var seamMat = new Material(sh) { name = "Mat_CaveDoorSeal_ArcaneSeam" };
+            Color seamCol = new Color(0.28f, 0.08f, 0.44f, 1f);
+            if (seamMat.HasProperty("_BaseColor")) seamMat.SetColor("_BaseColor", seamCol);
+            if (seamMat.HasProperty("_Color")) seamMat.SetColor("_Color", seamCol);
+            if (seamMat.HasProperty("_EmissionColor"))
+            {
+                seamMat.EnableKeyword("_EMISSION");
+                seamMat.SetColor("_EmissionColor", new Color(0.75f, 0.16f, 1.15f, 1f));
+            }
+
+            _cenarioBHiddenDoorLeftLeaf = CreateDoorLeaf(
+                root.transform, "DoorLeaf_Left",
+                new Vector3(HiddenDoorCenterX - HiddenDoorClosedHalfOffsetX, HiddenDoorLeafCenterY, HiddenDoorLocalZ),
+                isLeftLeaf: true, stoneMat, trimMat, seamMat);
+
+            _cenarioBHiddenDoorRightLeaf = CreateDoorLeaf(
+                root.transform, "DoorLeaf_Right",
+                new Vector3(HiddenDoorCenterX + HiddenDoorClosedHalfOffsetX, HiddenDoorLeafCenterY, HiddenDoorLocalZ),
+                isLeftLeaf: false, stoneMat, trimMat, seamMat);
+
+            _cenarioBHiddenDoorRuneSeal = CreateDoorRuneSeal(
+                root.transform,
+                new Vector3(HiddenDoorCenterX, HiddenDoorLeafCenterY + 0.04f, HiddenDoorLocalZ + HiddenDoorLeafDepth * 0.5f + 0.05f));
         }
 
-        private static Transform CreateDoorLeaf(Transform parent, string leafName, Vector3 localPos, Vector3 scale, Material mat)
+        private static Transform CreateDoorLeaf(
+            Transform parent,
+            string leafName,
+            Vector3 localPos,
+            bool isLeftLeaf,
+            Material stoneMat,
+            Material trimMat,
+            Material seamMat)
         {
-            var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            leaf.name = leafName;
-            leaf.transform.SetParent(parent, false);
-            leaf.transform.localPosition = localPos;
-            leaf.transform.localScale = scale;
-            var mr = leaf.GetComponent<MeshRenderer>();
+            var leafRoot = new GameObject(leafName);
+            leafRoot.transform.SetParent(parent, false);
+            leafRoot.transform.localPosition = localPos;
+            leafRoot.transform.localRotation = Quaternion.identity;
+            leafRoot.transform.localScale = Vector3.one;
+
+            var hitCol = leafRoot.AddComponent<BoxCollider>();
+            hitCol.size = new Vector3(HiddenDoorLeafWidth, HiddenDoorLeafHeight, HiddenDoorLeafDepth);
+            hitCol.isTrigger = true; // clique funciona sem travar navegação quando abrir
+
+            // Laje principal de pedra vulcânica encaixada dentro do vão do arco
+            CreateDoorVisualBox(leafRoot.transform, "LeafSlab",
+                Vector3.zero,
+                new Vector3(HiddenDoorLeafWidth - 0.02f, HiddenDoorLeafHeight, HiddenDoorLeafDepth),
+                stoneMat);
+
+            float frontZ = HiddenDoorLeafDepth * 0.5f + 0.015f;
+            float innerSign = isLeftLeaf ? 1f : -1f;
+
+            // Frisos esculpidos (superior, inferior e travessa central de tranca)
+            CreateDoorVisualBox(leafRoot.transform, "TrimTop",
+                new Vector3(0f, HiddenDoorLeafHeight * 0.5f - 0.14f, frontZ),
+                new Vector3(HiddenDoorLeafWidth - 0.04f, 0.16f, 0.06f),
+                trimMat);
+            CreateDoorVisualBox(leafRoot.transform, "TrimBottom",
+                new Vector3(0f, -HiddenDoorLeafHeight * 0.5f + 0.14f, frontZ),
+                new Vector3(HiddenDoorLeafWidth - 0.04f, 0.18f, 0.06f),
+                trimMat);
+            CreateDoorVisualBox(leafRoot.transform, "LockBar",
+                new Vector3(0f, 0.04f, frontZ + 0.01f),
+                new Vector3(HiddenDoorLeafWidth - 0.08f, 0.14f, 0.07f),
+                trimMat);
+            CreateDoorVisualBox(leafRoot.transform, "InnerFrame",
+                new Vector3(innerSign * (HiddenDoorLeafWidth * 0.5f - 0.07f), 0f, frontZ),
+                new Vector3(0.09f, HiddenDoorLeafHeight - 0.16f, 0.06f),
+                trimMat);
+
+            // Fenda fina brilhante exatamente na borda de encontro das duas folhas
+            CreateDoorVisualBox(leafRoot.transform, "SeamGlow",
+                new Vector3(innerSign * (HiddenDoorLeafWidth * 0.5f - 0.01f), 0f, frontZ + 0.015f),
+                new Vector3(0.025f, HiddenDoorLeafHeight - 0.24f, 0.035f),
+                seamMat);
+
+            return leafRoot.transform;
+        }
+
+        private static void CreateDoorVisualBox(Transform parent, string partName, Vector3 localPos, Vector3 localScale, Material mat)
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = partName;
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = localPos;
+            box.transform.localRotation = Quaternion.identity;
+            box.transform.localScale = localScale;
+            var col = box.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (Application.isPlaying) Destroy(col);
+                else DestroyImmediate(col);
+            }
+            var mr = box.GetComponent<MeshRenderer>();
             if (mr != null) mr.sharedMaterial = mat;
-            var col = leaf.GetComponent<Collider>();
-            if (col != null) col.isTrigger = true; // clique funciona sem travar navegação quando abrir
-            return leaf.transform;
+        }
+
+        private static Transform CreateDoorRuneSeal(Transform parent, Vector3 localPos)
+        {
+            var mesh = VfxObjectPoolAndLibrary.GetMesh(VfxMeshKind.GroundDisc);
+            var mat = VfxObjectPoolAndLibrary.GetTemplateMaterial(VfxShaderKind.GroundRuneDecal);
+            if (mesh == null || mat == null) return null;
+
+            var go = new GameObject("DoorRuneSeal");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f) * VfxMeshBasis.CorrectionRotation(VfxMeshKind.GroundDisc);
+            go.transform.localScale = Vector3.one * 0.62f;
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            var mpb = new MaterialPropertyBlock();
+            var tMain = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.AnuCircle);
+            var tNoise = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.FluidWisps);
+            if (tMain != null) mpb.SetTexture("_MainTex", tMain);
+            if (tNoise != null) mpb.SetTexture("_NoiseTex", tNoise);
+            Color col = new Color(0.76f, 0.22f, 1.00f, 0.85f);
+            mpb.SetColor("_Color", col);
+            mpb.SetColor("_AccentColor", new Color(1.00f, 0.28f, 0.62f, 1f));
+            mpb.SetFloat("_EmissionPower", 1.45f);
+            mpb.SetFloat("_Alpha", 0.28f);
+            mpb.SetFloat("_SpinSpeed", 0.35f);
+            mr.SetPropertyBlock(mpb);
+            return go.transform;
         }
 
         public void SyncCenarioBHiddenDoorAndAura(bool isOpen, bool snapIfAlreadyOpen = false)
@@ -270,22 +434,31 @@ namespace PlanetDiscover.Presentation
         private void ApplyHiddenDoorLeafPositions(float openT)
         {
             float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(openT));
-            float slideOffset = eased * 3.15f;
-            float sinkOffset = eased * 0.45f;
+            float slideOffset = eased * 1.15f;
+            float sinkOffset = eased * 0.18f;
             bool leavesVisible = openT < 0.995f;
+            bool sealVisible = openT < 0.08f;
 
             if (_cenarioBHiddenDoorLeftLeaf != null)
             {
-                _cenarioBHiddenDoorLeftLeaf.localPosition = new Vector3(-1.32f - slideOffset, 2.55f - sinkOffset, 0.35f);
+                _cenarioBHiddenDoorLeftLeaf.localPosition = new Vector3(
+                    HiddenDoorCenterX - HiddenDoorClosedHalfOffsetX - slideOffset,
+                    HiddenDoorLeafCenterY - sinkOffset,
+                    HiddenDoorLocalZ);
                 if (_cenarioBHiddenDoorLeftLeaf.gameObject.activeSelf != leavesVisible)
                     _cenarioBHiddenDoorLeftLeaf.gameObject.SetActive(leavesVisible);
             }
             if (_cenarioBHiddenDoorRightLeaf != null)
             {
-                _cenarioBHiddenDoorRightLeaf.localPosition = new Vector3(1.32f + slideOffset, 2.55f - sinkOffset, 0.35f);
+                _cenarioBHiddenDoorRightLeaf.localPosition = new Vector3(
+                    HiddenDoorCenterX + HiddenDoorClosedHalfOffsetX + slideOffset,
+                    HiddenDoorLeafCenterY - sinkOffset,
+                    HiddenDoorLocalZ);
                 if (_cenarioBHiddenDoorRightLeaf.gameObject.activeSelf != leavesVisible)
                     _cenarioBHiddenDoorRightLeaf.gameObject.SetActive(leavesVisible);
             }
+            if (_cenarioBHiddenDoorRuneSeal != null && _cenarioBHiddenDoorRuneSeal.gameObject.activeSelf != sealVisible)
+                _cenarioBHiddenDoorRuneSeal.gameObject.SetActive(sealVisible);
         }
 
         private void TickHiddenCaveDoorAnimation(float dt)
@@ -750,6 +923,7 @@ namespace PlanetDiscover.Presentation
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
             { InitStep("volumes"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureDarkCavernRuntimeAtmosphere();
+            KharDunCavernEnclosureController.EnsureInScene(this);
             { InitStep("atmosphere"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureCaveEntranceNeonGlow();
             // Cristais e fogos iluminam de verdade (monstros e herói em volta), pisos do KharDunLightingProfile.
@@ -1677,8 +1851,8 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (n.Contains("scout"))
                 {
-                    state = (idx % 2 == 0) ? HeroMotionState.MonsterIdle1 : HeroMotionState.SoldierIdle;
-                    combatStance = true;
+                    state = HeroMotionState.SoldierIdle;
+                    combatStance = false;
                 }
                 else
                 {
@@ -3190,8 +3364,19 @@ namespace PlanetDiscover.Presentation
             if (_gridC != null) { var d = _gridC.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
             if (isMini)
             {
-                speciesId = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "monster_colosso_pedra_general" : "khardun_scout_strong";
-                displayName = ResolveMiniBossDisplayName();
+                string suggestedAsset = ResolveSocketAssetId(socketName);
+                bool isScarab = string.Equals(socketName, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
+                                || KharDunCrabRules.IsScarabGeneralName(suggestedAsset);
+                if (isScarab)
+                {
+                    speciesId = KharDunCrabRules.ScarabGeneralSpeciesId;
+                    displayName = KharDunCrabRules.ScarabGeneralDisplayName;
+                }
+                else
+                {
+                    speciesId = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "monster_colosso_pedra_general" : "khardun_scout_strong";
+                    displayName = ResolveMiniBossDisplayName();
+                }
                 level = gridLevel > 0 ? gridLevel : Mathf.Max(2, MaxEnemyLevel);
                 rank = MonsterCombatRank.General;
             }

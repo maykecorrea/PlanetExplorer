@@ -3,8 +3,8 @@
   #define MyAppVersion "1.0.0"
 #endif
 
-#define MyAppName "Portal Planet Discover"
-#define MyAppPublisher "Planet Discover Studio"
+#define MyAppName "Portal Planets Discover"
+#define MyAppPublisher "Planets Discover Studio"
 #define MyAppURL "https://github.com/maykecorrea/PlanetExplorer"
 #define MyAppExeName "PlanetDiscoverPortal.exe"
 

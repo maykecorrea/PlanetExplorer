@@ -115,12 +115,20 @@ namespace PlanetDiscover.Presentation
             if (normal != null)
             {
                 mat.SetTexture("_BumpMap", normal);
+                mat.SetFloat("_BumpScale", 1.0f);
                 mat.EnableKeyword("_NORMALMAP");
             }
             if (metallic != null)
             {
                 mat.SetTexture("_MetallicGlossMap", metallic);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                mat.SetFloat("_Metallic", 1.0f);
+                mat.SetFloat("_Smoothness", 0.92f);
+            }
+            else
+            {
+                mat.SetFloat("_Metallic", 0.32f);
+                mat.SetFloat("_Smoothness", 0.56f);
             }
             if (emissive != null)
             {
@@ -128,8 +136,6 @@ namespace PlanetDiscover.Presentation
                 mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", Color.white * 1.65f);
             }
-            mat.SetFloat("_Smoothness", 0.56f);
-            mat.SetFloat("_Metallic", 0.32f);
 
             var renderers = model.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
@@ -198,7 +204,7 @@ namespace PlanetDiscover.Presentation
                     {
                         model = Instantiate(prefab, shipRoot.transform);
                         model.transform.localPosition = Vector3.zero;
-                        model.transform.localRotation = Quaternion.identity;
+                        model.transform.localRotation = prefab.transform.localRotation;
                         FitAndCenterVisualModel(model, variant == 1 ? 2.85f : 2.15f);
                         foreach (var col in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
                         ApplyShipPbrTextures(model, texPrefix);
@@ -350,8 +356,8 @@ namespace PlanetDiscover.Presentation
             Vector3 forward = st.forward;
 
             // Dois canhões laterais simétricos na Nave Base
-            SpawnLaserBolt(st.position + st.forward * 2.8f + st.right * 1.1f, forward * 210f, true, 26f);
-            SpawnLaserBolt(st.position + st.forward * 2.8f - st.right * 1.1f, forward * 210f, true, 26f);
+            SpawnLaserBolt(st.position + st.forward * 3.35f + st.right * 1.35f, forward * 210f, true, 26f);
+            SpawnLaserBolt(st.position + st.forward * 3.35f - st.right * 1.35f, forward * 210f, true, 26f);
         }
 
         private void FireEnemyLaser(Vector3 origin, Vector3 direction)
@@ -620,7 +626,7 @@ namespace PlanetDiscover.Presentation
             {
                 var model = Instantiate(prefab, _dropletColonizerObj.transform);
                 model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.identity;
+                model.transform.localRotation = prefab.transform.localRotation;
                 FitAndCenterVisualModel(model, 4.2f);
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
             }

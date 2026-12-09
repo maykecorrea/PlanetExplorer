@@ -262,8 +262,10 @@ namespace PlanetDiscover.Presentation
             var socketsRoot = _scene.GetSocketsRoot();
             if (socketsRoot == null) return;
 
+            EnsureCenarioCScarabGeneralSpawned(socketsRoot);
+
             // Candidatos: qualquer visual de inimigo pelo NOME (não só quem tem Animator). O caranguejo de lava
-            // (monster_devorador_crosta) é malha estática sem esqueleto: antes nunca virava inimigo e ficava como prop.
+            // (monster_devorador_crosta) e o Escaravelho General (monster_escaravelho_general) são registrados aqui.
             Transform[] candidates = CollectEnemyVisualCandidates();
             bool anyEnemyColliderConverted = false;
             for (int i = 0; i < candidates.Length; i++)
@@ -291,22 +293,34 @@ namespace PlanetDiscover.Presentation
                 if (!isEncounter && !isMini) continue;
                 // Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada (EnemyRespawnRules.AlwaysSpawnOnMapLoad).
 
-                Transform visual = FindNearestEnemyVisual(socket.position, candidates, used);
+                bool isScarabSocket = string.Equals(n, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase);
+                Transform visual = isScarabSocket
+                    ? FindMatchingScarabVisual(candidates, used)
+                    : FindNearestEnemyVisual(socket.position, candidates, used);
                 if (visual == null) continue;
                 used.Add(visual);
 
+                _scene.ResolveSocketEnemy(n, out string species, out string display, out int level, out MonsterCombatRank rank);
+
                 KharDunCrabCreatureAnimator crab = null;
                 KharDunLavaWolfAnimator wolf = null;
-                bool isCommonCrab = KharDunCrabRules.IsCommonCrabName(visual.name);
-                if (isCommonCrab)
+                bool isScarabGeneral = KharDunCrabRules.IsScarabGeneralName(visual.name) || KharDunCrabRules.IsScarabGeneralName(species);
+                bool isCommonCrab = !isScarabGeneral && KharDunCrabRules.IsCommonCrabName(visual.name);
+                if (isScarabGeneral)
+                {
+                    string scarabResPath = "Models/KharDun/" + KharDunCrabRules.ScarabGeneralAssetId;
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, scarabResPath);
+                    crab = KharDunCrabCreatureAnimator.Attach(visual, scarabResPath, walkForward: true);
+                    if (crab != null) { visual = crab.transform; used.Add(visual); }
+                }
+                else if (isCommonCrab)
                 {
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunCrabRules.CommonCrabAssetId);
                     crab = KharDunCrabCreatureAnimator.Attach(visual);
                     if (crab != null) { visual = crab.transform; used.Add(visual); }
                 }
 
-                _scene.ResolveSocketEnemy(n, out string species, out string display, out int level, out MonsterCombatRank rank);
-                bool isLavaWolf = !isCommonCrab && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
+                bool isLavaWolf = !isCommonCrab && !isScarabGeneral && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
                 if (isLavaWolf)
                 {
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
@@ -340,7 +354,9 @@ namespace PlanetDiscover.Presentation
                         : (rank == MonsterCombatRank.General ? 2.8f : 2.2f),
                     MoveSpeed = isLavaWolf
                         ? KharDunLavaWolfRules.MoveSpeedMetersPerSecond
-                        : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General), // caranguejo comum: 3,2 m/s (pé do clipe não patina)
+                        : (isScarabGeneral
+                            ? KharDunCrabRules.ScarabGeneralMoveSpeed
+                            : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General)),
                     AttackCd = MonsterAttackRules.FirstAttackDelaySeconds
                 };
                 e.Hp = e.MaxHp;
@@ -355,6 +371,61 @@ namespace PlanetDiscover.Presentation
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
             }
+        }
+
+        /// <summary>
+        /// Garante que o General Escaravelho Ósseo da Crosta (<c>monster_escaravelho_general</c>) nasça no Loop Superior
+        /// da caverna do Cenário C mesmo em cenas já assadas sem o socket no YAML.
+        /// </summary>
+        private void EnsureCenarioCScarabGeneralSpawned(GameObject socketsRoot)
+        {
+            if (_scene == null || _scene.SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso || socketsRoot == null)
+                return;
+
+            var gridC = _scene.GridC;
+            var def = gridC?.FindSocket(KharDunCrabRules.ScarabGeneralSocketName);
+            int gx = def != null ? def.GridX : 26;
+            int gy = def != null ? def.GridY : 9;
+            float yaw = def != null ? def.YawDegrees : 135f;
+            Vector3 worldPos = new Vector3(
+                KharDunCenarioCGridData.GridToWorldX(gx),
+                gridC != null ? gridC.GetWorldYAt(gx, gy) : 0.9f,
+                KharDunCenarioCGridData.GridToWorldZ(gy));
+
+            Transform scarabSocket = socketsRoot.transform.Find(KharDunCrabRules.ScarabGeneralSocketName);
+            if (scarabSocket == null)
+            {
+                var sockGo = new GameObject(KharDunCrabRules.ScarabGeneralSocketName);
+                sockGo.transform.SetParent(socketsRoot.transform, false);
+                sockGo.transform.position = worldPos;
+                sockGo.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                scarabSocket = sockGo.transform;
+            }
+
+            // Só instancia o FBX se ainda não houver visual do Escaravelho próximo ao socket
+            bool hasVisual = false;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (r == null) continue;
+                for (Transform t = r.transform; t != null; t = t.parent)
+                {
+                    if (KharDunCrabRules.IsScarabGeneralName(t.name))
+                    {
+                        hasVisual = true;
+                        break;
+                    }
+                }
+                if (hasVisual) break;
+            }
+            if (hasVisual) return;
+
+            string resPath = "Models/KharDun/" + KharDunCrabRules.ScarabGeneralAssetId;
+            var prefab = Resources.Load<GameObject>(resPath);
+            if (prefab == null) return;
+
+            var inst = Instantiate(prefab, scarabSocket.position, scarabSocket.rotation);
+            inst.name = KharDunCrabRules.ScarabGeneralAssetId;
+            KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, resPath);
         }
 
         /// <summary>
@@ -424,11 +495,26 @@ namespace PlanetDiscover.Presentation
                 if (t == null || !t.gameObject.activeInHierarchy) continue;
                 if (_scene.IsHeroOrPartner(t)) continue;
                 if (!KharDunCrabRules.IsEnemyVisualName(t.name)) continue;
+                if (KharDunCrabRules.IsScarabGeneralName(t.name)) continue;
                 if (used.Contains(t)) continue;
                 float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(socketPos.x, socketPos.z));
                 if (d < bestDist) { bestDist = d; best = t; }
             }
             return best;
+        }
+
+        private Transform FindMatchingScarabVisual(Transform[] candidates, HashSet<Transform> used)
+        {
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                Transform t = candidates[i];
+                if (t == null || !t.gameObject.activeInHierarchy) continue;
+                if (_scene.IsHeroOrPartner(t)) continue;
+                if (!KharDunCrabRules.IsScarabGeneralName(t.name)) continue;
+                if (used.Contains(t)) continue;
+                return t;
+            }
+            return null;
         }
 
         // ===== Boss Caranguejo no mapa (Cenário C) =====
@@ -466,13 +552,13 @@ namespace PlanetDiscover.Presentation
             if (bossGo == null)
             {
                 const string path = "Models/KharDun/" + KharDunCrabRules.BossAssetId;
-                // Prefab Variant gerada pelo KharDunBossCrownMeshBaker (casco sem a coroa de espadas); o FBX cru é só fallback.
-                var prefab = Resources.Load<GameObject>(KharDunCrabRules.BossCleanPrefabResource) ?? Resources.Load<GameObject>(path);
+                // Usa sempre o modelo ORIGINAL reconstruído e estanque do Boss (com espadas e carapaça natural AAA).
+                var prefab = Resources.Load<GameObject>(path);
                 if (prefab == null) return; // sem modelo → não inventa placeholder
                 bossGo = Instantiate(prefab, sp, Quaternion.Euler(0f, socket.eulerAngles.y, 0f));
                 bossGo.name = KharDunCrabRules.BossObjectName;
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(bossGo);
-                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(bossGo.transform, 5.8f);
+                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(bossGo.transform, 4.4f);
             }
             else
             {
@@ -482,17 +568,12 @@ namespace PlanetDiscover.Presentation
                 foreach (var t in bossGo.GetComponentsInChildren<Transform>(true)) t.gameObject.isStatic = false;
                 foreach (var smr in bossGo.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
             }
-            KharDunCrabMaterials.ApplyBossMaterial(bossGo); // carapaça PBR (URP Lit) no lugar do piso de rocha
+            KharDunCrabMaterials.ApplyBossMaterial(bossGo); // carapaça PBR (URP Lit) obsidiana + brilho ametista natural
 
-            var brain = CreateBossBrain(sp);
+            var brain = CreateBossBrain(sp, bossGo.transform);
             var ctrl = bossGo.GetComponent<KharDunCrabBossController>() ?? bossGo.AddComponent<KharDunCrabBossController>();
             ctrl.Initialize(brain);
-            var legacy = bossGo.GetComponentInChildren<Animation>(true);
-            if (legacy != null) legacy.Sample();
-            Physics.SyncTransforms();
-            ctrl.FootOffsetY = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(bossGo.transform);
-            _bossGroundY = brain.SampleElevation(sp.x, sp.z);
-            bossGo.transform.position = new Vector3(sp.x, _bossGroundY + ctrl.FootOffsetY, sp.z);
+            _bossGroundY = ctrl.SampleRealFloorY(sp.x, sp.z);
 
             _boss = new WorldEnemy
             {
@@ -507,7 +588,7 @@ namespace PlanetDiscover.Presentation
                 Def = brain.DefensePower,
                 T = bossGo.transform,
                 Home = sp,
-                Height = 5.8f,
+                Height = 4.4f,
                 IsBoss = true,
                 Boss = ctrl,
                 State = EnemyState.Idle
@@ -539,17 +620,37 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Distância mínima do pivô do Boss até a parede da câmara: ~raio do corpo (2,2 m) menos folga, para o casco não entrar na rocha
-        /// e sobrar chão andável para o herói contornar (anel de aproximação do auto-ataque).</summary>
-        public const float BossArenaWallInsetMeters = 1.0f;
+        /// <summary>Distância mínima do pivô do Boss até a parede/borda da câmara para o corpo nunca invadir rocha ou pisar no vazio.</summary>
+        public const float BossArenaWallInsetMeters = 2.0f;
 
-        private CrabBossCombatBrain CreateBossBrain(Vector3 home)
+        private CrabBossCombatBrain CreateBossBrain(Vector3 home, Transform bossTransform = null)
         {
             var nav = Nav;
             var brain = new CrabBossCombatBrain(KharDunCenarioCGridData.BossEnemyLevel, home.x, home.z)
             {
-                ElevationSampler = (x, z) => nav.WorldToCell(x, z, out int cx, out int cy) ? nav.CellWorldY(cx, cy) : 0f,
-                CanMoveCheck = (fx, fz, tx, tz) => nav.CanMoveWorld(fx, fz, tx, tz)
+                ElevationSampler = (x, z) =>
+                {
+                    float gy = nav != null && nav.WorldToCell(x, z, out int cx, out int cy) ? nav.CellWorldY(cx, cy) : 0f;
+                    return HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(x, gy, z), gy, bossTransform, null, 1.4f);
+                },
+                CanMoveCheck = (fx, fz, tx, tz) =>
+                {
+                    if (nav == null) return true;
+                    if (!nav.CanMoveWorld(fx, fz, tx, tz)) return false;
+                    // Garante chão sólido sob a pegada das 4 patas (raio 1,15m) para nunca pisar no vazio!
+                    if (!nav.WorldToCell(tx, tz, out int cx, out int cy)) return false;
+                    float baseY = nav.CellWorldY(cx, cy);
+                    const float footR = 1.15f;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float ox = i == 0 ? footR : (i == 1 ? -footR : 0f);
+                        float oz = i == 2 ? footR : (i == 3 ? -footR : 0f);
+                        if (!nav.WorldToCell(tx + ox, tz + oz, out int px, out int py)) return false;
+                        if (!nav.IsWalkable(px, py)) return false;
+                        if (Mathf.Abs(nav.CellWorldY(px, py) - baseY) > 0.65f) return false;
+                    }
+                    return true;
+                }
             };
             var grid = _scene != null ? _scene.GridC : KharDunCenarioCGridData.Build();
             if (grid != null)
@@ -1723,12 +1824,13 @@ namespace PlanetDiscover.Presentation
         private bool FollowPath(WorldEnemy e, Vector3 goal, float speed, float stopDist, float dt) =>
             FollowPathSmooth(e, goal, speed, stopDist, dt);
 
-        private static void DriveEnemyAnim(WorldEnemy e, Vector3 vel, float dt)
+        private static void DriveEnemyAnim(WorldEnemy e, Vector3 vel, float dt, bool faceMove = false)
         {
             if (e.Anim == null) return;
             // Parado (inclusive girando para o alvo): a pose parada continua — guarda se engajado — e os pés ficam
             // presos no chão com passos procedurais um de cada vez (HumanoidFootPlanting), não pião na pose.
-            bool stationary = new Vector2(vel.x, vel.z).magnitude < LocomotionGaitRules.IdleSpeed;
+            float flatSpd = new Vector2(vel.x, vel.z).magnitude;
+            bool stationary = flatSpd < LocomotionGaitRules.IdleSpeed;
             if (stationary && !e.Anim.IsTimedActionActive)
             {
                 e.Anim.TrackFacingOnly(e.T.forward, dt);
@@ -1737,8 +1839,12 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             if (TryDriveCombatIdle(e, vel)) return;
-            // rosto = o transform que a IA gira (e.T), não o do controlador (pode ser o pai)
-            e.Anim.SetDirectionalLocomotion(vel, e.T.forward, e.GroundY, dt, 6f);
+            // Quando anda/corre virando para a própria direção de deslocamento (patrulha, perseguição, retorno),
+            // mantém marcha frontal limpa durante a curva em vez de piscar strafe/ré por 0,3 s no meio do giro.
+            Vector3 facing = faceMove && flatSpd > 0.20f
+                ? new Vector3(vel.x / flatSpd, 0f, vel.z / flatSpd)
+                : e.T.forward;
+            e.Anim.SetDirectionalLocomotion(vel, facing, e.GroundY, dt, 6f);
         }
 
         /// <summary>
@@ -2096,12 +2202,12 @@ namespace PlanetDiscover.Presentation
                 SpawnCrabBossIfNeeded();
             else if (_boss.Boss != null)
             {
-                var brain = CreateBossBrain(_boss.Home);
+                var brain = CreateBossBrain(_boss.Home, _boss.T);
                 _boss.Boss.Initialize(brain);
                 _boss.Hp = brain.CurrentHp;
                 _boss.MaxHp = brain.MaxHp;
                 _boss.State = EnemyState.Idle;
-                _boss.T.position = _boss.Home;
+                _boss.Boss.GroundImmediately();
                 _bossEngaged = false;
                 _bossAnnounced = false;
                 _bossSealed = false;
