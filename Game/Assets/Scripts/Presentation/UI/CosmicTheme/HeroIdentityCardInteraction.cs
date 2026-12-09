@@ -7,8 +7,7 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Cartão do herói clicável (HUD, topo-esquerdo): hover acende a aura e dá um leve "pop";
-    /// clique esquerdo abre/fecha a ficha do herói (mesma ação da tecla C, via <see cref="GameplayShortcutRouter.RequestHeroMenu"/>);
-    /// clique direito abre o seletor de retrato (antes era o clique no retrato).
+    /// clique abre/fecha a ficha do herói (mesma ação da tecla C, via <see cref="GameplayShortcutRouter.RequestHeroMenu"/>).
     /// </summary>
     public sealed class HeroIdentityCardInteraction : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
@@ -28,10 +27,7 @@ namespace PlanetDiscover.Presentation.UI
         public void OnPointerClick(PointerEventData eventData)
         {
             if (eventData != null && eventData.button == PointerEventData.InputButton.Right)
-            {
-                CharacterPortraitView.RaisePickerRequest();
                 return;
-            }
             OpenMenu();
         }
 

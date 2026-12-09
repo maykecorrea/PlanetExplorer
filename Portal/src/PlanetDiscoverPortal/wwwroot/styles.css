@@ -213,6 +213,108 @@ body {
   font-weight: 800;
   cursor: pointer;
 }
+.portal-update-pill:hover { filter: brightness(1.1); }
+
+.portal-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 20px;
+  background: linear-gradient(90deg, rgba(10, 24, 46, 0.97), rgba(19, 34, 62, 0.97));
+  border-bottom: 1px solid rgba(56, 242, 214, 0.35);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  z-index: 40;
+}
+.portal-update-banner.is-error {
+  border-bottom-color: rgba(255, 102, 102, 0.55);
+}
+.portal-upd-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.portal-upd-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #28E0FF, #38F2D6);
+  color: #041524;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  flex-shrink: 0;
+}
+.portal-upd-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.portal-upd-copy strong {
+  color: #FFFFFF;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.portal-upd-copy small {
+  color: #9CB6D4;
+  font-size: 11px;
+}
+.portal-upd-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  max-width: 340px;
+}
+.portal-upd-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.portal-upd-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #28E0FF, #FFB830);
+  transition: width 0.15s linear;
+}
+.portal-upd-stats {
+  color: #D9E9FF;
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 96px;
+  text-align: right;
+  white-space: nowrap;
+}
+.portal-upd-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.portal-upd-btn {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.portal-upd-btn.primary {
+  border: none;
+  background: linear-gradient(90deg, #FFB830, #FF7A18);
+  color: #09101E;
+}
+.portal-upd-btn.ghost {
+  border: 1px solid rgba(156, 182, 212, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  color: #DCE9FA;
+}
+.portal-upd-btn:hover { filter: brightness(1.1); }
 
 .currency-pill {
   height: 26px;

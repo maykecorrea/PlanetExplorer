@@ -63,6 +63,28 @@
       </div>
     </div>
 
+    <!-- BANNER DE AUTO-ATUALIZAÇÃO DO PRÓPRIO PORTAL (MANTÉM JOGOS BAIXADOS INTACTOS) -->
+    <div id="portalUpdateBanner" class="portal-update-banner hidden">
+      <div class="portal-upd-left">
+        <span class="portal-upd-badge">AUTO-UPDATE</span>
+        <div class="portal-upd-copy">
+          <strong id="portalUpdTitle">Atualizando Portal Planet Discover...</strong>
+          <small id="portalUpdSub">Seus jogos baixados e configurações serão mantidos intactos.</small>
+        </div>
+      </div>
+      <div class="portal-upd-progress-wrap">
+        <div class="portal-upd-track">
+          <div id="portalUpdFill" class="portal-upd-fill" style="width:0%"></div>
+        </div>
+        <span id="portalUpdStats" class="portal-upd-stats">0%</span>
+      </div>
+      <div class="portal-upd-actions">
+        <button id="portalUpdRetryBtn" class="portal-upd-btn primary hidden">Tentar novamente</button>
+        <button id="portalUpdManualBtn" class="portal-upd-btn ghost hidden">Baixar manualmente</button>
+        <button id="portalUpdCancelBtn" class="portal-upd-btn ghost">Cancelar</button>
+      </div>
+    </div>
+
     <!-- PALCO FULL-BLEED CINEMATOGRÁFICO -->
     <main class="stage" id="stageBg">
       <div class="stage-vignette"></div>

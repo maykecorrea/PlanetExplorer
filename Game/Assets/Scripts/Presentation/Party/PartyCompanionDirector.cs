@@ -220,6 +220,10 @@ namespace PlanetDiscover.Presentation.Party
             TutorialOverlay.Build(transform);
             TutorialOverlay.NextClicked += OnTutorialNext;
             TutorialOverlay.SkipClicked += OnTutorialSkip;
+            TutorialOverlay.CanHandleConfirmKey = () => !IsOtherMenuOrModalOpenForTutorial();
+            TutorialOverlay.CanHandleCancelKey = () =>
+                (AiPanel == null || (!AiPanel.IsOpen && AiPanel.ClosedOnFrame != Time.frameCount))
+                && !IsOtherMenuOrModalOpenForTutorial();
 
             AttachHud(hudCanvasRoot);
         }
@@ -536,6 +540,18 @@ namespace PlanetDiscover.Presentation.Party
             RefreshHud();
             if (AiPanel != null && AiPanel.IsOpen)
                 AiPanel.RefreshMembers(BuildMemberViews());
+            if (Tutorial.IsActive && Tutorial.Step == 0)
+            {
+                Tutorial.Next(Progress);
+                ShowTutorialStep(Tutorial.Step);
+            }
+        }
+
+        private bool IsOtherMenuOrModalOpenForTutorial()
+        {
+            if (Dialogue != null && Dialogue.IsOpen) return true;
+            if (JoinModal != null && JoinModal.IsOpen) return true;
+            return Scene != null && Scene.IsAnyNonPartyModalOpen;
         }
 
         public PartyMemberView BuildValeriusView()
@@ -568,6 +584,7 @@ namespace PlanetDiscover.Presentation.Party
         public void OpenAiPanel()
         {
             if (AiPanel == null || !IsValeriusInParty) return;
+            Scene?.CloseGameplayMenus();
             AiPanel.Open(Settings, BuildMemberViews());
             if (Tutorial.IsActive && Tutorial.Step == 1) { Tutorial.Next(Progress); ShowTutorialStep(Tutorial.Step); }
         }
@@ -596,6 +613,8 @@ namespace PlanetDiscover.Presentation.Party
             if (finished) { TutorialOverlay.Hide(); return; }
             // passo 2 é o do painel: abre sozinho se o jogador só clicou em Próximo
             if (before == 1 && (AiPanel == null || !AiPanel.IsOpen)) OpenAiPanel();
+            // saindo do passo 3 (Modos da IA) para o passo 4 (Ficha [I]): fecha o painel da IA para liberar a tela e [I]
+            else if (before == 2 && AiPanel != null && AiPanel.IsOpen) AiPanel.Close();
             TutorialOverlay.ShowStep(Tutorial.Step);
         }
 
