@@ -159,11 +159,11 @@ namespace PlanetDiscover.Presentation.UI
             switch (classId.ToLowerInvariant())
             {
                 case "sucateiro": return "Models/Characters/Classes/Class_00_Sucateiro";
-                case "bio_alquimista": return "Models/Characters/Classes/Class_02_Luminar";
-                case "luminar": return "Models/Characters/Classes/Class_05_Emissario";
+                case "bio_alquimista": return "Models/Characters/Classes/Class_01_BioAlquimista";
+                case "luminar": return "Models/Characters/Classes/Class_02_Luminar";
                 case "terraformador": return "Models/Characters/Classes/Class_03_Terraformador";
                 case "vanguarda": return "Models/Characters/Classes/Class_04_Vanguarda";
-                case "emissario": return "Models/Characters/Classes/Class_01_BioAlquimista";
+                case "emissario": return "Models/Characters/Classes/Class_05_Emissario";
                 case "sintetizador": return "Models/Characters/Classes/Class_06_Sintetizador";
                 case "lancador_orbital": return "Models/Characters/Classes/Class_07_LancadorOrbital";
                 case "cibermonge": return "Models/Characters/Classes/Class_08_Cibermonge";
