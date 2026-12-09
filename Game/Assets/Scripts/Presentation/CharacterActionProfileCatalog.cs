@@ -729,12 +729,12 @@ namespace PlanetDiscover.Presentation
                 "batendoemobjeto", "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", "PEGARITENSNASFABRICAS",
                 1.12f, 1.06f, 1.18f, 5f, 0.28f, "Arcano 0 (O Louco) — improvisação corajosa de sobrevivente do ponto zero.");
 
-            AddClassProfile("bio_alquimista", "Models/Characters/Classes/Class_02_Luminar",
+            AddClassProfile("bio_alquimista", "Models/Characters/Classes/Class_01_BioAlquimista",
                 "parado", "ANDARDOHEROI1", "Running",
                 "PEGARITENSNASFABRICAS", "Capoeira_Pack_pontera", "Magic Heal", "QUANDORECEBEACURA",
                 1.16f, 1.12f, 1.02f, 1f, -0.10f, "Arcano I (O Mago) — precisão alquímica de cápsulas e transmutação viva.");
 
-            AddClassProfile("luminar", "Models/Characters/Classes/Class_05_Emissario",
+            AddClassProfile("luminar", "Models/Characters/Classes/Class_02_Luminar",
                 "parado", "ANDARDOHEROI1", "Running",
                 "blessing", "Magic Heal", "REVIVE", "blessing",
                 0.90f, 0.95f, 0.88f, -6f, 0.05f, "Arcano II (A Sacerdotisa) — cadência solene e luminosa das nebulosas.");
@@ -749,7 +749,7 @@ namespace PlanetDiscover.Presentation
                 "Sword_and_Shield_Pack_sword and shield kick", "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (3)", "Sword_and_Shield_Pack_sword and shield power up",
                 0.96f, 0.94f, 1.02f, 2f, 0.30f, "Arcano IV (O Imperador) — autoridade blindada que quebra a guarda antes de avançar.");
 
-            AddClassProfile("emissario", "Models/Characters/Classes/Class_01_BioAlquimista",
+            AddClassProfile("emissario", "Models/Characters/Classes/Class_05_Emissario",
                 "IdleSOLDADOPARADO", "Longbow_Locomotion_Pack_standing walk forward", "Longbow_Locomotion_Pack_standing run forward",
                 "negociando", "Grab And Put Back Rifle", "Pro_Melee_Axe_Pack_standing taunt battlecry", "MAGIADEDEBUFF",
                 1.06f, 1.14f, 1.00f, -3f, -0.14f, "Arcano V (O Hierofante) — retórica rúnica que dobra vontades antes do tiro acústico.");
