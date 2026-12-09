@@ -397,7 +397,7 @@ namespace PlanetDiscover.Tests.EditMode
             var entry = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster(
                 PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralSpeciesId);
             Assert.IsNotNull(entry, "Escaravelho Ósseo da Crosta deve constar no Bestiário.");
-            Assert.AreEqual(PlanetDiscover.Core.Combat.MonsterCombatRank.General, entry.CombatRank);
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.MonsterCombatRank.General, entry.Rank);
 
             var gridC = PlanetDiscover.Core.Story.KharDunCenarioCGridData.Build();
             var spawn = gridC.FindSocket("Socket_PlayerSpawn_CenarioC");
@@ -415,7 +415,7 @@ namespace PlanetDiscover.Tests.EditMode
                 out string species, out string display, out int level, out var rank);
             Assert.AreEqual(PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralSpeciesId, species);
             Assert.AreEqual(PlanetDiscover.Core.Monsters.KharDunCrabRules.ScarabGeneralDisplayName, display);
-            Assert.AreEqual(PlanetDiscover.Core.Combat.MonsterCombatRank.General, rank);
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.MonsterCombatRank.General, rank);
             Assert.GreaterOrEqual(level, 4);
         }
     }

@@ -442,7 +442,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             int effLv = EffectiveMobLevel(shown.Def);
             int maxHp = MobMaxHp(shown.Def);
             float dist = Vector3.Distance(Flat(feet), Flat(shown.T.position));
-            string heroLabel = _heroUnit != null && !string.IsNullOrEmpty(_heroUnit.UnitName) ? _heroUnit.UnitName : HeroName;
+            string heroLabel = _heroUnit != null && !string.IsNullOrEmpty(_heroUnit.Name) ? _heroUnit.Name : HeroName;
             float heroHpPct = HeroMaxHp > 0f ? Mathf.Clamp01(_heroHp / HeroMaxHp) : 1f;
             _vmTargetHeader.RefreshForWorldTarget(
                 shown.Id ?? shown.Kind.ToString(),

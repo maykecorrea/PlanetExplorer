@@ -335,6 +335,12 @@ namespace PlanetDiscover.Core.Story
             CurrentStep = GameplayTutorialStep.Summary;
         }
 
+        /// <summary>Reinicia o tutorial interativo passo a passo a partir do primeiro passo (Move).</summary>
+        public void RestartStepByStep()
+        {
+            Start();
+        }
+
         public bool Notify(GameplayTutorialAction action)
         {
             if (!IsActive || IsFinished) return false;
