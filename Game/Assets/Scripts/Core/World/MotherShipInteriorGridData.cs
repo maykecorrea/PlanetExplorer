@@ -229,7 +229,9 @@ namespace PlanetDiscover.Core.World
                         OffsetX = Deck3OffsetX,
                         MinLocalX = -4.60f,
                         MaxLocalX = 4.40f,
-                        MinLocalZ = -11.40f,
+                        // Porta do elevador ao fundo fica em Z=-11.80 (Socket_L3_Elevator em Z=-11.40);
+                        // com agentRadius=0.35 permite chegar até Z=-11.45 junto à porta, contido pela máscara 3D.
+                        MinLocalZ = -11.80f,
                         MaxLocalZ = 9.40f,
                         DefaultFloorY = 0.250f,
                         FixedCameraVerticalFov16x9 = Deck3VerticalFov,
@@ -329,7 +331,7 @@ namespace PlanetDiscover.Core.World
                     SocketId = "Socket_L2_ShipCheckpoint",
                     Deck = MotherShipDeckLevel.Level2_EngineRoom,
                     Category = "Checkpoint",
-                    X = Deck2OffsetX + 0.00f, Y = 0.232f, Z = 9.20f, YawDegrees = 0f,
+                    X = Deck2OffsetX + 0.00f, Y = 0.232f, Z = 8.60f, YawDegrees = 0f,
                     ResourcePath = "Models/Stage01Props/base_checkpoint_anu",
                     Notes = "Disco Checkpoint Oficial da Nave (Save nos 4 Slots; visível no corredor central do Deck 2 acima da HUD)"
                 },
@@ -396,7 +398,7 @@ namespace PlanetDiscover.Core.World
                     Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                     Category = "Trigger",
                     X = Deck3OffsetX + 2.50f, Y = 0.250f, Z = 6.00f, YawDegrees = 270f,
-                    Notes = "Cozinha, Cafeteira & Culinária Especial da Tripulação (Cura 100% HP/MP)"
+                    Notes = "Cozinha da Nave-Mãe — Sistema Unificado de Culinária (mesmo sistema da Base Planetária)"
                 },
                 new MotherShipSocketDefinition
                 {
@@ -404,7 +406,7 @@ namespace PlanetDiscover.Core.World
                     Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                     Category = "Trigger",
                     X = Deck3OffsetX + 2.00f, Y = 0.250f, Z = 3.50f, YawDegrees = 0f,
-                    Notes = "Mesa de Refeições & Banters Domésticos da Tripulação"
+                    Notes = "Mesa de Refeições adjacente à Cozinha (âncora auxiliar da zona de cozinha)"
                 },
                 new MotherShipSocketDefinition
                 {

@@ -1,241 +1,867 @@
 /* ============================================================================
-   PLANET DISCOVER — MODAL AAA DO ELEVADOR DA NAVE-MÃE (COSMIC NEON)
+   PLANET DISCOVER — ELEVADOR QUÂNTICO DA NAVE-MÃE
+   Tema: Cyberpunk Futurístico Neon (Alinhado ao CosmicNeon / PDDesignSystem)
+   Paleta:
+     - Obsidiana Espacial:  #03060F / #050916 / #081022
+     - Ciano Elétrico Neon: #36E0FF (rgb(54, 224, 255))
+     - Violeta Quântico:    #9D6BFF (rgb(157, 107, 255))
+     - Esmeralda Sinal:     #2CE6B5 (rgb(44, 230, 181))
+     - Ouro Solar (Ativo):  #F0C45A (rgb(240, 196, 90))
+     - Carmesim Neon (X):   #FF4D6D (rgb(255, 77, 109))
+   NOTA: Apenas propriedades USS nativas do Unity 6 UI Toolkit.
    ============================================================================ */
 
+/* ---- Backdrop Fullscreen Escurecido ---- */
 .elev-backdrop {
     position: absolute;
     left: 0;
-    right: 0;
     top: 0;
+    right: 0;
     bottom: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgba(3, 6, 15, 0.84);
+    background-color: rgba(2, 4, 12, 0.86);
+    padding: 24px;
 }
 
-.elev-window {
-    width: 960px;
-    max-width: 92%;
+/* ---- Halo Externo Neon + Frame Arquitetural Cyberpunk ---- */
+.elev-backdrop .elev-shell {
+    width: 1040px;
+    max-width: 94%;
+    max-height: 90%;
+    padding: 2px;
+    border-radius: 16px;
+    background-color: rgba(54, 224, 255, 0.14);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.44);
+    border-bottom-color: rgba(157, 107, 255, 0.44);
+    border-left-color: rgba(54, 224, 255, 0.22);
+    border-right-color: rgba(157, 107, 255, 0.22);
+    transition-property: opacity, translate, scale;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-out;
+}
+
+.elev-backdrop .elev-shell--entering {
+    opacity: 0;
+    translate: 0 -14px;
+    scale: 0.985 0.985;
+}
+
+.elev-backdrop .elev-window {
+    position: relative;
+    width: 100%;
     flex-direction: column;
-    padding-top: 26px;
-    padding-bottom: 22px;
-    padding-left: 30px;
-    padding-right: 30px;
+    background-color: rgba(5, 9, 22, 0.98);
+    border-radius: 14px;
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.72);
+    border-bottom-color: rgba(157, 107, 255, 0.56);
+    border-left-color: rgba(54, 224, 255, 0.28);
+    border-right-color: rgba(157, 107, 255, 0.28);
+    overflow: hidden;
 }
 
-.elev-header {
+/* ---- Retículos de Canto Cyberpunk (L-Brackets Neon) ---- */
+.elev-backdrop .elev-corner {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+}
+
+.elev-backdrop .elev-corner--tl {
+    left: 8px;
+    top: 8px;
+    border-top-width: 2px;
+    border-left-width: 2px;
+    border-top-color: rgb(54, 224, 255);
+    border-left-color: rgb(54, 224, 255);
+    border-top-left-radius: 4px;
+}
+
+.elev-backdrop .elev-corner--tr {
+    right: 8px;
+    top: 8px;
+    border-top-width: 2px;
+    border-right-width: 2px;
+    border-top-color: rgb(157, 107, 255);
+    border-right-color: rgb(157, 107, 255);
+    border-top-right-radius: 4px;
+}
+
+.elev-backdrop .elev-corner--bl {
+    left: 8px;
+    bottom: 8px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-bottom-color: rgb(157, 107, 255);
+    border-left-color: rgb(157, 107, 255);
+    border-bottom-left-radius: 4px;
+}
+
+.elev-backdrop .elev-corner--br {
+    right: 8px;
+    bottom: 8px;
+    border-bottom-width: 2px;
+    border-right-width: 2px;
+    border-bottom-color: rgb(54, 224, 255);
+    border-right-color: rgb(54, 224, 255);
+    border-bottom-right-radius: 4px;
+}
+
+/* ---- Feixe Laser Superior Dual-Tone (Ciano + Violeta + Ouro) ---- */
+.elev-backdrop .elev-top-beam {
+    flex-direction: row;
+    height: 3px;
+    width: 100%;
+    flex-shrink: 0;
+}
+
+.elev-backdrop .elev-beam-cyan {
+    flex-grow: 62;
+    height: 100%;
+    background-color: rgb(54, 224, 255);
+}
+
+.elev-backdrop .elev-beam-violet {
+    flex-grow: 28;
+    height: 100%;
+    background-color: rgb(157, 107, 255);
+}
+
+.elev-backdrop .elev-beam-gold {
+    flex-grow: 10;
+    height: 100%;
+    background-color: rgb(240, 196, 90);
+}
+
+/* ---- Cabeçalho Cyberpunk ---- */
+.elev-backdrop .elev-header {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 14px;
+    padding: 20px 26px 16px 26px;
+    background-color: rgba(7, 14, 34, 0.96);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(54, 224, 255, 0.20);
+    flex-shrink: 0;
 }
 
-.elev-header-left {
+.elev-backdrop .elev-header-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.elev-backdrop .elev-emblem {
+    width: 48px;
+    height: 48px;
+    margin-right: 16px;
+    border-radius: 11px;
+    background-color: rgba(7, 22, 48, 0.96);
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(54, 224, 255, 0.85);
+    border-bottom-color: rgba(157, 107, 255, 0.72);
+    border-left-color: rgba(54, 224, 255, 0.45);
+    border-right-color: rgba(157, 107, 255, 0.45);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.elev-backdrop .elev-emblem-glyph {
+    font-size: 24px;
+    -unity-font-style: bold;
+    color: rgb(88, 232, 255);
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 8px rgba(54, 224, 255, 0.65);
+    margin: 0;
+    padding: 0;
+}
+
+.elev-backdrop .elev-title-col {
     flex-direction: column;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.elev-backdrop .elev-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 3px;
+}
+
+.elev-backdrop .elev-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgb(44, 230, 181);
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+
+.elev-backdrop .elev-kicker {
+    font-size: 11px;
+    letter-spacing: 2.2px;
+    color: rgb(54, 224, 255);
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.elev-backdrop .elev-title {
+    font-size: 23px;
+    letter-spacing: 2px;
+    color: rgb(238, 248, 255);
+    -unity-font-style: bold;
+    text-shadow: 0 1px 8px rgba(54, 224, 255, 0.36);
+    margin: 0;
+    padding: 0;
+}
+
+.elev-backdrop .elev-subtitle {
+    font-size: 12.5px;
+    color: rgb(146, 178, 214);
+    -unity-font-style: normal;
+    margin-top: 3px;
+    margin-bottom: 0;
+    padding: 0;
+}
+
+.elev-backdrop .elev-header-right {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: 16px;
+}
+
+.elev-backdrop .elev-pos-pill {
+    flex-direction: row;
+    align-items: center;
+    height: 36px;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-right: 12px;
+    border-radius: 9px;
+    background-color: rgba(24, 20, 10, 0.92);
+    border-width: 1px;
+    border-color: rgba(240, 196, 90, 0.54);
+}
+
+.elev-backdrop .elev-pos-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgb(240, 196, 90);
+    margin-right: 8px;
+}
+
+.elev-backdrop .elev-pos-label {
+    font-size: 11.5px;
+    letter-spacing: 1.4px;
+    color: rgb(252, 224, 138);
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+/* Botão Fechar (X) Neon Clean */
+.elev-backdrop .elev-window Button.elev-close-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    margin: 0;
+    border-radius: 10px;
+    background-color: rgba(28, 11, 24, 0.92);
+    border-width: 1.25px;
+    border-color: rgba(255, 77, 109, 0.56);
+    color: rgb(255, 196, 208);
+    font-size: 17px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    background-image: none;
+    transition-property: background-color, border-color, color, scale, translate, text-shadow;
+    transition-duration: 0.16s;
+    transition-timing-function: ease-out;
+}
+
+.elev-backdrop .elev-window Button.elev-close-btn:hover {
+    background-color: rgba(188, 32, 64, 0.96);
+    border-color: rgb(255, 134, 158);
+    color: rgb(255, 255, 255);
+    translate: 0 -1px;
+    scale: 1.04 1.04;
+    text-shadow: 0 0 8px rgba(255, 120, 150, 0.65);
+}
+
+.elev-backdrop .elev-window Button.elev-close-btn:active {
+    translate: 0 1px;
+    scale: 0.95 0.95;
+}
+
+/* ---- Corpo Principal: Esquemático Vertical (Esq) + 3 Cards Neon (Dir) ---- */
+.elev-backdrop .elev-body {
+    flex-direction: row;
+    padding: 20px 26px 18px 26px;
     flex-grow: 1;
 }
 
-.elev-kicker {
-    font-size: 11px;
-    letter-spacing: 2.2px;
-    color: rgb(88, 224, 255);
-    -unity-font-style: bold;
-    margin-bottom: 4px;
-}
-
-.elev-title {
-    font-size: 25px;
-    letter-spacing: 1.2px;
-    color: rgb(255, 223, 128);
-    -unity-font-style: bold;
-}
-
-.elev-subtitle {
-    font-size: 13px;
-    color: rgb(156, 182, 214);
-    margin-top: 3px;
-}
-
-.elev-close-btn {
-    min-width: 146px;
-    height: 40px;
-    font-size: 13px;
-    letter-spacing: 1px;
-    -unity-font-style: bold;
-}
-
-.elev-decks-stack {
+/* ---- Coluna Esquerda: Poço Holográfico do Elevador ---- */
+.elev-backdrop .elev-rail-col {
+    width: 118px;
+    flex-shrink: 0;
+    margin-right: 20px;
+    padding: 14px 10px;
+    border-radius: 12px;
+    background-color: rgba(4, 8, 20, 0.94);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.22);
     flex-direction: column;
-    margin-top: 8px;
-    margin-bottom: 14px;
+    align-items: center;
+    justify-content: space-between;
 }
 
-.elev-deck-card {
+.elev-backdrop .elev-rail-header {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: rgb(118, 198, 232);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin-bottom: 10px;
+}
+
+.elev-backdrop .elev-rail-nodes {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    width: 100%;
+}
+
+.elev-backdrop .elev-rail-node {
+    width: 82px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    padding-left: 6px;
+    padding-right: 6px;
+    border-radius: 10px;
+    background-color: rgba(9, 17, 38, 0.92);
+    border-width: 1.25px;
+    border-color: rgba(54, 224, 255, 0.30);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.16s;
+    transition-timing-function: ease-out;
+}
+
+.elev-backdrop .elev-rail-node:hover {
+    background-color: rgba(14, 32, 68, 0.96);
+    border-color: rgb(54, 224, 255);
+    scale: 1.04 1.04;
+}
+
+.elev-backdrop .elev-rail-node--active {
+    background-color: rgba(34, 26, 10, 0.96);
+    border-width: 1.5px;
+    border-color: rgb(240, 196, 90);
+}
+
+.elev-backdrop .elev-rail-node--active:hover {
+    background-color: rgba(44, 34, 12, 0.98);
+    border-color: rgb(255, 222, 128);
+}
+
+.elev-backdrop .elev-rail-num {
+    font-size: 18px;
+    letter-spacing: 1.5px;
+    color: rgb(146, 228, 252);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+
+.elev-backdrop .elev-rail-node--active .elev-rail-num {
+    color: rgb(255, 226, 134);
+    text-shadow: 0 0 8px rgba(240, 196, 90, 0.55);
+}
+
+.elev-backdrop .elev-rail-code {
+    font-size: 9.5px;
+    letter-spacing: 1.6px;
+    color: rgb(124, 158, 198);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin-top: 2px;
+    margin-bottom: 0;
+    padding: 0;
+}
+
+.elev-backdrop .elev-rail-node--active .elev-rail-code {
+    color: rgb(240, 196, 90);
+}
+
+.elev-backdrop .elev-rail-conduit {
+    width: 2px;
+    height: 26px;
+    background-color: rgba(54, 224, 255, 0.42);
+    margin-top: 3px;
+    margin-bottom: 3px;
+}
+
+.elev-backdrop .elev-rail-conduit--violet {
+    background-color: rgba(157, 107, 255, 0.48);
+}
+
+.elev-backdrop .elev-rail-footer {
+    width: 100%;
+    padding-top: 8px;
+    margin-top: 10px;
+    border-top-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.16);
+    align-items: center;
+}
+
+.elev-backdrop .elev-rail-sync {
+    font-size: 9.5px;
+    letter-spacing: 1.4px;
+    color: rgb(44, 230, 181);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+
+/* ---- Coluna Direita: Cartões Cyberpunk de Andar ---- */
+.elev-backdrop .elev-decks-stack {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.elev-backdrop .elev-deck-card {
+    position: relative;
     flex-direction: row;
     align-items: center;
     min-height: 114px;
     margin-bottom: 14px;
-    padding-top: 14px;
-    padding-bottom: 14px;
-    padding-left: 16px;
-    padding-right: 20px;
-    transition-duration: 0.14s;
+    padding-top: 13px;
+    padding-bottom: 13px;
+    padding-left: 0;
+    padding-right: 18px;
+    border-radius: 12px;
+    background-color: rgba(8, 15, 34, 0.94);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.24);
+    border-bottom-color: rgba(157, 107, 255, 0.20);
+    border-left-color: rgba(54, 224, 255, 0.24);
+    border-right-color: rgba(54, 224, 255, 0.18);
+    overflow: hidden;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.16s;
+    transition-timing-function: ease-out;
 }
 
-.elev-deck-thumb-frame {
-    width: 94px;
-    height: 82px;
+.elev-backdrop .elev-deck-card--last {
+    margin-bottom: 0;
+}
+
+.elev-backdrop .elev-deck-card:hover {
+    background-color: rgba(12, 24, 54, 0.98);
+    border-top-color: rgba(54, 224, 255, 0.85);
+    border-bottom-color: rgba(157, 107, 255, 0.72);
+    border-left-color: rgba(54, 224, 255, 0.85);
+    border-right-color: rgba(54, 224, 255, 0.65);
+    translate: 4px 0;
+}
+
+.elev-backdrop .elev-deck-card:active {
+    scale: 0.992 0.992;
+}
+
+.elev-backdrop .elev-deck-card--violet:hover {
+    border-top-color: rgba(157, 107, 255, 0.90);
+    border-bottom-color: rgba(54, 224, 255, 0.72);
+    border-left-color: rgba(157, 107, 255, 0.90);
+    border-right-color: rgba(157, 107, 255, 0.70);
+}
+
+.elev-backdrop .elev-deck-card--emerald:hover {
+    border-top-color: rgba(44, 230, 181, 0.88);
+    border-bottom-color: rgba(54, 224, 255, 0.70);
+    border-left-color: rgba(44, 230, 181, 0.88);
+    border-right-color: rgba(44, 230, 181, 0.65);
+}
+
+.elev-backdrop .elev-deck-card--active {
+    background-color: rgba(24, 20, 12, 0.96);
+    border-top-color: rgba(240, 196, 90, 0.78);
+    border-bottom-color: rgba(240, 196, 90, 0.56);
+    border-left-color: rgba(240, 196, 90, 0.78);
+    border-right-color: rgba(240, 196, 90, 0.50);
+}
+
+.elev-backdrop .elev-deck-card--active:hover {
+    background-color: rgba(32, 26, 14, 0.98);
+    border-top-color: rgb(255, 222, 128);
+    border-bottom-color: rgb(240, 196, 90);
+    border-left-color: rgb(255, 222, 128);
+    border-right-color: rgb(240, 196, 90);
+    translate: 2px 0;
+}
+
+/* Lâmina Vertical de Energia Neon na Esquerda do Card */
+.elev-backdrop .elev-card-blade {
+    width: 4px;
+    align-self: stretch;
+    margin-right: 16px;
+    flex-shrink: 0;
+    background-color: rgb(54, 224, 255);
+}
+
+.elev-backdrop .elev-card-blade--violet {
+    background-color: rgb(157, 107, 255);
+}
+
+.elev-backdrop .elev-card-blade--emerald {
+    background-color: rgb(44, 230, 181);
+}
+
+.elev-backdrop .elev-card-blade--active {
+    background-color: rgb(240, 196, 90);
+}
+
+/* Miniatura do Setor + Keycap Holográfico */
+.elev-backdrop .elev-deck-thumb-frame {
+    position: relative;
+    width: 118px;
+    height: 86px;
     margin-right: 18px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    border-bottom-left-radius: 8px;
-    border-bottom-right-radius: 8px;
-    background-color: rgba(4, 8, 19, 0.96);
-    border-top-width: 1.25px;
-    border-bottom-width: 1.25px;
-    border-left-width: 1.25px;
-    border-right-width: 1.25px;
-    border-top-color: rgba(54, 204, 240, 0.36);
-    border-bottom-color: rgba(54, 204, 240, 0.36);
-    border-left-color: rgba(54, 204, 240, 0.36);
-    border-right-color: rgba(54, 204, 240, 0.36);
+    border-radius: 9px;
+    background-color: rgba(3, 7, 18, 0.98);
+    border-width: 1.25px;
+    border-color: rgba(54, 224, 255, 0.44);
 }
 
-.elev-deck-thumb-frame-active {
-    border-top-color: rgba(232, 192, 90, 0.76);
-    border-bottom-color: rgba(232, 192, 90, 0.76);
-    border-left-color: rgba(232, 192, 90, 0.76);
-    border-right-color: rgba(232, 192, 90, 0.76);
+.elev-backdrop .elev-deck-thumb-frame--violet {
+    border-color: rgba(157, 107, 255, 0.52);
 }
 
-.elev-deck-thumb-img {
+.elev-backdrop .elev-deck-thumb-frame--emerald {
+    border-color: rgba(44, 230, 181, 0.48);
+}
+
+.elev-backdrop .elev-deck-thumb-frame--active {
+    border-color: rgba(240, 196, 90, 0.86);
+}
+
+.elev-backdrop .elev-deck-thumb-img {
     width: 100%;
     height: 100%;
 }
 
-.elev-key-pill {
+.elev-backdrop .elev-key-pill {
     position: absolute;
-    left: 5px;
-    top: 5px;
+    left: 6px;
+    top: 6px;
     padding-left: 7px;
     padding-right: 7px;
     padding-top: 2px;
     padding-bottom: 2px;
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-    border-bottom-left-radius: 4px;
-    border-bottom-right-radius: 4px;
-    background-color: rgba(4, 8, 18, 0.94);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(54, 204, 240, 0.62);
-    border-bottom-color: rgba(54, 204, 240, 0.62);
-    border-left-color: rgba(54, 204, 240, 0.62);
-    border-right-color: rgba(54, 204, 240, 0.62);
+    border-radius: 5px;
+    background-color: rgba(4, 9, 22, 0.92);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.78);
     font-size: 11px;
-    color: rgb(124, 224, 248);
+    color: rgb(120, 236, 255);
     -unity-font-style: bold;
+    margin: 0;
 }
 
-.elev-key-pill-active {
-    border-top-color: rgba(232, 192, 90, 0.80);
-    border-bottom-color: rgba(232, 192, 90, 0.80);
-    border-left-color: rgba(232, 192, 90, 0.80);
-    border-right-color: rgba(232, 192, 90, 0.80);
-    color: rgb(242, 210, 118);
+.elev-backdrop .elev-key-pill--violet {
+    border-color: rgba(157, 107, 255, 0.84);
+    color: rgb(206, 180, 255);
 }
 
-.elev-deck-info {
+.elev-backdrop .elev-key-pill--emerald {
+    border-color: rgba(44, 230, 181, 0.82);
+    color: rgb(126, 248, 214);
+}
+
+.elev-backdrop .elev-key-pill--active {
+    border-color: rgb(240, 196, 90);
+    color: rgb(255, 228, 140);
+    background-color: rgba(28, 20, 6, 0.94);
+}
+
+.elev-backdrop .elev-lvl-tag {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    border-radius: 4px;
+    background-color: rgba(3, 6, 16, 0.88);
+    font-size: 9.5px;
+    letter-spacing: 1px;
+    color: rgb(180, 212, 238);
+    -unity-font-style: bold;
+    margin: 0;
+}
+
+/* Textos e Chips do Setor */
+.elev-backdrop .elev-deck-info {
     flex-direction: column;
     flex-grow: 1;
     flex-shrink: 1;
+    min-width: 0;
     margin-right: 16px;
 }
 
-.elev-deck-code {
-    font-size: 11px;
-    letter-spacing: 1.6px;
-    color: rgb(96, 206, 244);
+.elev-backdrop .elev-deck-code {
+    font-size: 10.5px;
+    letter-spacing: 2px;
+    color: rgb(54, 224, 255);
     -unity-font-style: bold;
     margin-bottom: 3px;
+    padding: 0;
 }
 
-.elev-deck-code-active {
-    color: rgb(236, 196, 94);
+.elev-backdrop .elev-deck-code--violet {
+    color: rgb(184, 146, 255);
 }
 
-.elev-deck-name {
-    font-size: 18px;
-    color: rgb(236, 245, 255);
+.elev-backdrop .elev-deck-code--emerald {
+    color: rgb(62, 238, 192);
+}
+
+.elev-backdrop .elev-deck-code--active {
+    color: rgb(246, 208, 108);
+}
+
+.elev-backdrop .elev-deck-name {
+    font-size: 17px;
+    letter-spacing: 0.7px;
+    color: rgb(238, 246, 255);
     -unity-font-style: bold;
     margin-bottom: 4px;
+    padding: 0;
     white-space: normal;
 }
 
-.elev-deck-name-active {
-    color: rgb(248, 224, 152);
+.elev-backdrop .elev-deck-name--active {
+    color: rgb(255, 234, 162);
+    text-shadow: 0 1px 5px rgba(240, 196, 90, 0.28);
 }
 
-.elev-deck-desc {
-    font-size: 13px;
-    color: rgb(162, 186, 214);
+.elev-backdrop .elev-deck-desc {
+    font-size: 12.5px;
+    color: rgb(164, 190, 220);
+    -unity-font-style: normal;
     white-space: normal;
+    margin: 0;
+    padding: 0;
 }
 
-.elev-deck-tags-row {
+.elev-backdrop .elev-deck-tags-row {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-top: 7px;
+    margin-top: 8px;
 }
 
-.elev-feature-tag {
-    font-size: 11px;
-    color: rgb(180, 216, 242);
-    background-color: rgba(10, 22, 46, 0.86);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(54, 196, 238, 0.24);
-    border-bottom-color: rgba(54, 196, 238, 0.24);
-    border-left-color: rgba(54, 196, 238, 0.24);
-    border-right-color: rgba(54, 196, 238, 0.24);
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-    border-bottom-left-radius: 4px;
-    border-bottom-right-radius: 4px;
+.elev-backdrop .elev-feature-tag {
+    font-size: 10.5px;
+    letter-spacing: 0.4px;
+    color: rgb(184, 226, 248);
+    background-color: rgba(8, 22, 46, 0.88);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.28);
+    border-radius: 5px;
     padding-left: 8px;
     padding-right: 8px;
     padding-top: 2px;
     padding-bottom: 2px;
     margin-right: 6px;
-    margin-bottom: 2px;
+    margin-bottom: 3px;
+    -unity-font-style: bold;
 }
 
-.elev-deck-action-col {
+.elev-backdrop .elev-feature-tag--violet {
+    color: rgb(216, 194, 255);
+    background-color: rgba(24, 14, 48, 0.88);
+    border-color: rgba(157, 107, 255, 0.34);
+}
+
+.elev-backdrop .elev-feature-tag--emerald {
+    color: rgb(166, 246, 222);
+    background-color: rgba(8, 32, 30, 0.88);
+    border-color: rgba(44, 230, 181, 0.32);
+}
+
+.elev-backdrop .elev-feature-tag--active {
+    color: rgb(250, 226, 154);
+    background-color: rgba(38, 28, 10, 0.86);
+    border-color: rgba(240, 196, 90, 0.42);
+}
+
+/* Coluna CTA Direita (Pílula Cyberpunk Neon) */
+.elev-backdrop .elev-deck-action-col {
     flex-shrink: 0;
-    min-width: 162px;
+    min-width: 158px;
     align-items: flex-end;
     justify-content: center;
 }
 
-.elev-footer {
-    flex-direction: row;
+.elev-backdrop .elev-cta-pill {
+    min-width: 146px;
+    height: 38px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 9px;
     align-items: center;
     justify-content: center;
-    padding-top: 8px;
-    border-top-width: 1px;
-    border-top-color: rgba(88, 212, 255, 0.20);
+    background-color: rgba(8, 34, 62, 0.94);
+    border-width: 1.25px;
+    border-color: rgba(54, 224, 255, 0.68);
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.16s;
+    transition-timing-function: ease-out;
 }
 
-.elev-footer-hint {
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill {
+    background-color: rgba(16, 66, 106, 0.98);
+    border-color: rgb(120, 240, 255);
+    translate: 2px 0;
+}
+
+.elev-backdrop .elev-cta-pill--violet {
+    background-color: rgba(30, 16, 62, 0.94);
+    border-color: rgba(157, 107, 255, 0.72);
+}
+
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill--violet {
+    background-color: rgba(58, 30, 118, 0.98);
+    border-color: rgb(206, 178, 255);
+}
+
+.elev-backdrop .elev-cta-pill--emerald {
+    background-color: rgba(8, 42, 38, 0.94);
+    border-color: rgba(44, 230, 181, 0.70);
+}
+
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill--emerald {
+    background-color: rgba(14, 78, 66, 0.98);
+    border-color: rgb(124, 250, 216);
+}
+
+.elev-backdrop .elev-cta-pill--active {
+    background-color: rgba(48, 36, 12, 0.94);
+    border-color: rgba(240, 196, 90, 0.84);
+}
+
+.elev-backdrop .elev-deck-card--active:hover .elev-cta-pill--active {
+    background-color: rgba(62, 46, 16, 0.98);
+    border-color: rgb(255, 226, 138);
+    translate: 0 0;
+}
+
+.elev-backdrop .elev-cta-text {
+    font-size: 11.5px;
+    letter-spacing: 1.4px;
+    color: rgb(216, 246, 255);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+
+.elev-backdrop .elev-cta-text--violet {
+    color: rgb(232, 214, 255);
+}
+
+.elev-backdrop .elev-cta-text--emerald {
+    color: rgb(202, 252, 238);
+}
+
+.elev-backdrop .elev-cta-text--active {
+    color: rgb(255, 228, 140);
+}
+
+/* ---- Rodapé de Telemetria & Keycaps ---- */
+.elev-backdrop .elev-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 26px 14px 26px;
+    background-color: rgba(4, 8, 19, 0.96);
+    border-top-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.16);
+    flex-shrink: 0;
+}
+
+.elev-backdrop .elev-footer-keys {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.elev-backdrop .elev-keycap {
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    margin-right: 5px;
+    border-radius: 5px;
+    background-color: rgba(10, 22, 46, 0.96);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.44);
+    font-size: 11px;
+    color: rgb(134, 232, 255);
+    -unity-font-style: bold;
+}
+
+.elev-backdrop .elev-keycap--esc {
+    border-color: rgba(255, 77, 109, 0.48);
+    color: rgb(255, 184, 198);
+    margin-left: 14px;
+}
+
+.elev-backdrop .elev-footer-hint {
     font-size: 12px;
-    letter-spacing: 0.8px;
-    color: rgb(138, 166, 198);
+    letter-spacing: 0.5px;
+    color: rgb(146, 174, 208);
+    -unity-font-style: normal;
+    margin-left: 4px;
+    margin-right: 4px;
+}
+
+.elev-backdrop .elev-footer-sig {
+    font-size: 10.5px;
+    letter-spacing: 1.8px;
+    color: rgba(157, 107, 255, 0.82);
+    -unity-font-style: bold;
 }

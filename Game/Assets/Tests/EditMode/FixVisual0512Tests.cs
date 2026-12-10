@@ -391,5 +391,69 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.LessOrEqual(SplitCharacterModalPanel.ItemContextMenuMaxHeightFor(h), Mathf.Max(260f, h));
             Assert.Less(SplitCharacterModalPanel.ItemContextMenuMaxHeightFor(1080f), 1080f);
         }
+
+        [Test]
+        public void MotherShipDeck3_NoInvisibleWallInCorridor_WalksStraightToFarDoorAndInteracts()
+        {
+            MotherShipWalkMasks.ClearCache();
+            var nav = MotherShipInteriorGridData.GetNavBounds(MotherShipDeckLevel.Level3_CrewQuarters);
+            var elevator = MotherShipInteriorGridData.GetAllSockets().Find(s => s.SocketId == "Socket_L3_Elevator");
+            Assert.IsNotNull(elevator, "Socket_L3_Elevator deve existir no Deck 3.");
+
+            // Nenhuma parede invisível (chanfro de piso) deve travar a caminhada reta no corredor até a porta do fundo
+            float[] lanesLocalX = { -3.0f, -2.42f, -2.0f, -1.5f, -1.0f, 0.0f };
+            foreach (float laneX in lanesLocalX)
+            {
+                float px = nav.OffsetX + laneX;
+                float pz = 5.50f;
+                Assert.IsTrue(nav.IsWorldPointWalkable(px, pz, out _, MotherShipNavigationRules.DefaultAgentRadius),
+                    $"Início da faixa x={laneX:0.00} deve ser caminhável.");
+                for (int step = 0; step < 300 && pz > -11.30f; step++)
+                {
+                    Assert.IsTrue(
+                        MotherShipNavigationRules.ComputeSmartSlideStep(
+                            nav, px, pz, 0f, -0.09f, MotherShipNavigationRules.DefaultAgentRadius,
+                            out float nx, out float nz, out _),
+                        $"Parede invisível bloqueando corredor do Deck 3 na faixa x={laneX:0.00} em z={pz:0.00}!");
+                    Assert.Less(nz, pz - 0.01f, $"Progresso travado no corredor do Deck 3 em ({nx - nav.OffsetX:0.00}, {nz:0.00}).");
+                    px = nx;
+                    pz = nz;
+                }
+                Assert.LessOrEqual(pz, -11.20f, $"Faixa x={laneX:0.00} não alcançou o fundo do corredor (parou em z={pz:0.00}).");
+            }
+
+            // Clique/aproximação direta na porta do elevador ao fundo deve resolver colado na porta
+            Assert.IsTrue(
+                MotherShipNavigationRules.ResolveClickDestinationWalkable(
+                    nav, elevator.X, elevator.Z, MotherShipNavigationRules.DefaultAgentRadius,
+                    out float appX, out float appZ, out _),
+                "Destino de aproximação da porta ao fundo (Socket_L3_Elevator) deve ser caminhável.");
+            float distToDoor = Vector2.Distance(new Vector2(appX, appZ), new Vector2(elevator.X, elevator.Z));
+            Assert.LessOrEqual(distToDoor, 0.35f,
+                $"Ponto caminhável mais próximo da porta ao fundo ficou longe demais ({distToDoor:0.00}m).");
+
+            // Ao chegar junto à porta do fundo, o controlador reconhece Socket_L3_Elevator e interage com [F]
+            var camGo = new GameObject("TestDeck3DoorCam");
+            var cam = camGo.AddComponent<Camera>();
+            var ctrlGo = new GameObject("TestDeck3DoorCtrl");
+            var ctrl = ctrlGo.AddComponent<MotherShipInteriorRuntimeController>();
+            ctrl.ShipCamera = cam;
+            try
+            {
+                var session = new GameSession();
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                ctrl.InitializeMotherShipRuntime(session, createHud: false);
+                Assert.IsNotNull(ctrl.HeroTransform);
+                ctrl.HeroTransform.position = new Vector3(appX, ctrl.CurrentHeroGroundY, appZ);
+                Assert.IsTrue(ctrl.TryInteractNearestForTest(), "Pressionar [F] diante da porta ao fundo do Deck 3 deve interagir.");
+                Assert.AreEqual("Socket_L3_Elevator", ctrl.ActiveNearestInteractableId,
+                    "A porta ao fundo do Deck 3 deve ativar Socket_L3_Elevator.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(ctrlGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
     }
 }

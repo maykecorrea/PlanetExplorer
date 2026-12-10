@@ -711,6 +711,9 @@ namespace PlanetDiscover.Presentation
                                 new Color(0.18f, 0.42f, 0.36f), () => _ctrl.StoreMedicalItem(sid, 1));
                         }
                     }
+                    AddDrawerLabel("─── Cozinha Unificada (Mesma da Nave-Mãe) ───");
+                    CreateButton(_drawerContent, "Abrir Cozinha da Base (Cozinhar Alimentos & Buffs)",
+                        new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
                     AddDrawerLabel("─── Receitas (Forja / Cozinha / Lab) ───");
                     foreach (var r in CraftingEngine.Recipes)
                     {
@@ -871,6 +874,8 @@ namespace PlanetDiscover.Presentation
                     }
 
                     AddDrawerLabel("─── Módulos da Base & Nave ───");
+                    CreateButton(_drawerContent, "Cozinha da Base (Cozinhar Alimentos & Banquetes Especiais)",
+                        new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
                     foreach (var kv in BaseUpgradeManager.Catalog)
                     {
                         var mod = kv.Key;

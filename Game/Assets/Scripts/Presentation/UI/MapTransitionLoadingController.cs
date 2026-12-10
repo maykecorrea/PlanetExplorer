@@ -236,7 +236,7 @@ namespace PlanetDiscover.Presentation.UI
             Register("dream_pesadelo", "MUNDO DOS SONHOS · PESADELO", "A NOITE ETERNA INVADE O SONHO",
                 "Os ecos de Malakor caçam dentro do inconsciente. Morrer aqui só te acorda — mas os tesouros raros ficam no abismo.",
                 "", new Color(0.92f, 0.12f, 0.28f));
-            Register("dream_wake", "DESPERTAR", "DE VOLTA AO ACAMPAMENTO",
+            Register("dream_wake", "DESPERTAR", "DE VOLTA AO MUNDO REAL",
                 "O casulo não quebra para te destruir — quebra porque você ficou grande demais para a casca.",
                 "", new Color(0.95f, 0.92f, 0.85f));
         }

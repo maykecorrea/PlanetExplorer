@@ -3143,6 +3143,47 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success(msg);
         }
 
+        public MothershipLoadoutState GetOrCreateMothershipLoadout()
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            if (Hangar.MothershipLoadout == null) Hangar.MothershipLoadout = new MothershipLoadoutState();
+            return Hangar.MothershipLoadout;
+        }
+
+        public MothershipComputedStats GetMothershipStats()
+        {
+            return MothershipLoadoutSystem.ComputeStats(GetOrCreateMothershipLoadout());
+        }
+
+        public ActionResult EquipMothershipPart(string itemId)
+        {
+            var loadout = GetOrCreateMothershipLoadout();
+            bool ok = MothershipLoadoutSystem.Equip(loadout, itemId, Inventory, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult UnequipMothershipPart(MothershipSlotType slot)
+        {
+            var loadout = GetOrCreateMothershipLoadout();
+            bool ok = MothershipLoadoutSystem.Unequip(loadout, slot, Inventory, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult BuyMothershipModule(string itemId)
+        {
+            bool ok = MothershipLoadoutSystem.BuyShipModule(itemId, Inventory, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
         public ActionResult ToggleMarshalShip(string shipId)
         {
             bool ok = Hangar.ToggleMarshalAssignment(shipId, out string msg);
@@ -3491,6 +3532,40 @@ namespace PlanetDiscover.Backend
             if (!ok) return ActionResult.Fail(msg);
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, 1);
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, 1);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult CookKitchenRecipe(string recipeId, int quantity = 1, KitchenLocation location = KitchenLocation.MotherShipGalley)
+        {
+            int level = Upgrades != null ? Upgrades.ArmoryLabLevel : 1;
+            var res = KitchenCookingSystem.Cook(recipeId, quantity, Inventory, level, location);
+            if (!res.Ok) return ActionResult.Fail(res.Message);
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
+            Log(res.Message);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(res.Message);
+        }
+
+        public ActionResult CookAndServeKitchenRecipe(string recipeId, string unitId, KitchenLocation location = KitchenLocation.MotherShipGalley)
+        {
+            var u = PlayerSquad.Find(x => x.UnitId == unitId) ?? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null);
+            int level = Upgrades != null ? Upgrades.ArmoryLabLevel : 1;
+            var res = KitchenCookingSystem.CookAndServe(recipeId, u, Inventory, level, location);
+            if (!res.Ok) return ActionResult.Fail(res.Message);
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
+            Log(res.Message);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(res.Message);
+        }
+
+        public ActionResult BuyKitchenIngredient(string itemId, int quantity = 1)
+        {
+            if (!KitchenCookingSystem.BuyPantryIngredient(itemId, quantity, Inventory, out string msg))
+                return ActionResult.Fail(msg);
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);

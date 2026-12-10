@@ -136,18 +136,54 @@ namespace PlanetDiscover.Presentation.VaelMora
             return go;
         }
 
-        /// <summary>Escala uniformemente um objeto para caber numa altura alvo (usa bounds dos renderers).</summary>
+        /// <summary>Calcula limites exatos em espaço de mundo a partir da malha + matriz localToWorldMatrix (evita Renderer.bounds stale no Unity 6).</summary>
+        public static bool TryComputeExactWorldBounds(GameObject go, out Bounds bounds)
+        {
+            bounds = default;
+            if (go == null) return false;
+            bool has = false;
+            var filters = go.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr != null && !mr.enabled) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Matrix4x4 m = mf.transform.localToWorldMatrix;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3(
+                        (c & 1) == 0 ? -1f : 1f,
+                        (c & 2) == 0 ? -1f : 1f,
+                        (c & 4) == 0 ? -1f : 1f));
+                    Vector3 w = m.MultiplyPoint3x4(corner);
+                    if (!has) { bounds = new Bounds(w, Vector3.zero); has = true; }
+                    else bounds.Encapsulate(w);
+                }
+            }
+            if (has && bounds.size.sqrMagnitude > 1e-6f) return true;
+
+            var rs = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rs.Length; i++)
+            {
+                var r = rs[i];
+                if (r == null || !r.enabled) continue;
+                if (!has) { bounds = r.bounds; has = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            return has && bounds.size.sqrMagnitude > 1e-6f;
+        }
+
+        /// <summary>Escala uniformemente um objeto para caber numa altura alvo (usa limites exatos da malha no Unity 6).</summary>
         public static void FitHeight(GameObject go, float targetHeight)
         {
-            if (go == null) return;
-            var rs = go.GetComponentsInChildren<Renderer>(true);
-            if (rs.Length == 0) return;
+            if (go == null || targetHeight <= 1e-3f) return;
             float baseY = go.transform.position.y;
-            var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            if (b.size.y < 1e-3f) return;
+            if (!TryComputeExactWorldBounds(go, out Bounds b) || b.size.y < 1e-3f) return;
             go.transform.localScale *= targetHeight / b.size.y;
-            b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            go.transform.position += Vector3.up * (baseY - b.min.y);
+            if (TryComputeExactWorldBounds(go, out b))
+                go.transform.position += Vector3.up * (baseY - b.min.y);
         }
 
         public static void OverrideMaterials(GameObject go, Material m)

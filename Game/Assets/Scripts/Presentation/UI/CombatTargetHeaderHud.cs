@@ -710,7 +710,8 @@ namespace PlanetDiscover.Presentation.UI
             bool isBoss,
             string aggroHolderName = null,
             int aggroHolderLevel = 1,
-            float aggroHolderHpPct = 1f)
+            float aggroHolderHpPct = 1f,
+            List<ActiveStatusEffect> statuses = null)
         {
             if (_rootPanel == null) return;
             if (string.IsNullOrEmpty(targetId) || maxHp <= 0)
@@ -723,6 +724,7 @@ namespace PlanetDiscover.Presentation.UI
             ApplyCoreTargetVisuals(targetId, targetName, Mathf.Max(1, level), currentHp, maxHp, distanceMeters, 0f, isBoss,
                 aggroHolderName, aggroHolderName, aggroHolderLevel, allyCur, allyMax);
             _telegraphBarBg.SetActive(false);
+            RefreshStatusSquareBadges(statuses);
             _statusSummaryText.text = "";
         }
 

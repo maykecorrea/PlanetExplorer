@@ -117,8 +117,8 @@ namespace PlanetDiscover.Presentation.ShipAlive
             catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] reator: " + ex); }
             try
             {
-                _holo = new StarMapHologramFx(deck1 != null ? deck1.transform : _fxRoot.transform, session?.Galaxy, Tier);
-                _log.AppendLine($"hologram ok planets={_holo.Planets.Count} current={_holo.CurrentPlanetId}");
+                _holo = new StarMapHologramFx(deck1 != null ? deck1.transform : _fxRoot.transform, session?.Galaxy, Tier, room1);
+                _log.AppendLine($"hologram ok planets={_holo.Planets.Count} tex={_holo.TexturedPlanetCount} rings={_holo.RingedPlanetCount} moons={_holo.MoonCount} lanes={_holo.HyperlaneCount} current={_holo.CurrentPlanetId}");
             }
             catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] holomapa: " + ex); }
             try
@@ -141,13 +141,21 @@ namespace PlanetDiscover.Presentation.ShipAlive
             try
             {
                 cp = FindObjectIncludingInactive(CheckpointModelName);
+                if (cp == null && _ctrl != null)
+                {
+                    _ctrl.EnsureShipCheckpointVisualReady();
+                    cp = FindObjectIncludingInactive(CheckpointModelName);
+                }
                 if (cp != null)
                 {
                     if (!cp.activeSelf) cp.SetActive(true);
                     bool changed = FixCheckpointUpright(cp, CheckpointUprightHeight);
-                    var b = Bounds(cp);
-                    _log.AppendLine($"checkpoint fixed={changed} rot={cp.transform.localEulerAngles} size={b.size} minY={b.min.y:F3}");
-                    AddCheckpointBaseGlow(cp, deck2 != null ? deck2.transform : _fxRoot.transform);
+                    var b = ComputeWorldBounds(cp);
+                    _log.AppendLine($"checkpoint fixed={changed} rot={cp.transform.localEulerAngles} size={b.size} minY={b.min.y:F3} center={b.center}");
+                    Transform fxParent = cp.transform.parent != null
+                        ? cp.transform.parent
+                        : (deck2 != null ? deck2.transform : _fxRoot.transform);
+                    AddCheckpointBaseGlow(cp, fxParent);
                 }
                 else
                 {
@@ -167,16 +175,17 @@ namespace PlanetDiscover.Presentation.ShipAlive
         /// <summary>Base do checkpoint vira obstáculo na máscara de caminhada (herói e pet contornam); valida junto com a tripulação do deck 2.</summary>
         private void RegisterCheckpointBlocker(GameObject cp)
         {
-            var b = Bounds(cp);
+            var b = ComputeWorldBounds(cp);
+            Vector3 anchor = (b.size.sqrMagnitude > 1e-4f) ? b.center : (cp.transform.parent != null ? cp.transform.parent.position : cp.transform.position);
             const MotherShipDeckLevel deck = MotherShipDeckLevel.Level2_EngineRoom;
             var nav = MotherShipInteriorGridData.GetNavBounds(deck);
             var pts = new System.Collections.Generic.List<Vector3>();
             if (_crew != null)
                 foreach (var pc in _crew.Placed) if (pc.Resolved && pc.Actor != null && pc.Station.Deck == deck) pts.Add(new Vector3(pc.ResolvedXZ.x, 0f, pc.ResolvedXZ.y));
-            pts.Add(new Vector3(b.center.x, 0f, b.center.z));
+            pts.Add(new Vector3(anchor.x, 0f, anchor.z));
             CrewStationResolver.ValidatePathsStayOpen(nav, MotherShipCrewDirector.PathSeeds(deck), pts, CrewStationResolver.CheckpointBlockerHalfSize, out int sealedCells, out int seedsLost);
-            _log.AppendLine($"checkpoint blocker at=({b.center.x:F2},{b.center.z:F2}) deck2+tripulação celulasIsoladas={sealedCells} sementesPerdidas={seedsLost}");
-            MotherShipRuntimeBlockers.AddWorldDisc(deck, nav.OffsetX, MotherShipCrewDirector.BlockerOwnerPrefix + "checkpoint", b.center.x, b.center.z, CrewStationResolver.CheckpointBlockerHalfSize);
+            _log.AppendLine($"checkpoint blocker at=({anchor.x:F2},{anchor.z:F2}) deck2+tripulação celulasIsoladas={sealedCells} sementesPerdidas={seedsLost}");
+            MotherShipRuntimeBlockers.AddWorldDisc(deck, nav.OffsetX, MotherShipCrewDirector.BlockerOwnerPrefix + "checkpoint", anchor.x, anchor.z, CrewStationResolver.CheckpointBlockerHalfSize);
         }
 
         // ---------------- Checkpoint tombado ----------------
@@ -190,54 +199,120 @@ namespace PlanetDiscover.Presentation.ShipAlive
         /// <summary>
         /// O FBX base_checkpoint_anu (bakeAxisConversion) chega com o eixo de altura em Z (topo com o orbe em -Z):
         /// gira +90° em X para ficar em pé, reescala para a altura final e apoia a base no chão do socket.
-        /// Idempotente.
+        /// Usa bounds geométricos exatos dos MeshFilters (nunca Renderer.bounds obsoleto/zero) para impedir teleporte
+        /// ou escala inválida. Idempotente.
         /// </summary>
         public static bool FixCheckpointUpright(GameObject model, float targetHeight)
         {
             if (model == null) return false;
             bool changed = false;
-            var b = Bounds(model);
+
+            if (!model.activeSelf)
+            {
+                model.SetActive(true);
+                changed = true;
+            }
+            var mrs = model.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < mrs.Length; i++)
+            {
+                if (mrs[i] != null && !mrs[i].enabled)
+                {
+                    mrs[i].enabled = true;
+                    changed = true;
+                }
+            }
+
+            // Protege contra escala nula/corrompida herdada antes de calcular proporção
+            Vector3 ls = model.transform.localScale;
+            if (!IsFinite(ls.x) || !IsFinite(ls.y) || !IsFinite(ls.z)
+                || Mathf.Abs(ls.x) < 1e-4f || Mathf.Abs(ls.y) < 1e-4f || Mathf.Abs(ls.z) < 1e-4f)
+            {
+                model.transform.localScale = Vector3.one;
+                changed = true;
+            }
+
+            if (!TryComputeWorldBounds(model, out var b) || b.size.sqrMagnitude < 1e-5f)
+                return changed;
+
             if (IsLyingDown(b.size))
             {
                 model.transform.localRotation = Quaternion.Euler(90f, 0f, 0f) * model.transform.localRotation;
                 changed = true;
-                b = Bounds(model);
+                TryComputeWorldBounds(model, out b);
+                if (IsLyingDown(b.size))
+                {
+                    model.transform.localRotation = Quaternion.Euler(0f, 0f, 90f) * model.transform.localRotation;
+                    TryComputeWorldBounds(model, out b);
+                }
             }
+
             if (b.size.y > 0.01f && Mathf.Abs(b.size.y - targetHeight) > 0.02f)
             {
-                model.transform.localScale *= targetHeight / b.size.y;
+                float ratio = Mathf.Clamp(targetHeight / b.size.y, 0.02f, 50f);
+                model.transform.localScale *= ratio;
                 changed = true;
-                b = Bounds(model);
+                TryComputeWorldBounds(model, out b);
             }
+
             var parent = model.transform.parent;
-            float groundY = parent != null ? parent.position.y : 0f;
-            Vector3 centerOffset = new Vector3(parent != null ? parent.position.x - b.center.x : 0f, groundY - b.min.y, parent != null ? parent.position.z - b.center.z : 0f);
-            if (centerOffset.sqrMagnitude > 1e-6f) { model.transform.position += centerOffset; changed = true; }
+            Vector3 targetAnchor = parent != null ? parent.position : model.transform.position;
+            float groundY = parent != null ? parent.position.y : b.min.y;
+            Vector3 centerOffset = new Vector3(
+                parent != null ? targetAnchor.x - b.center.x : 0f,
+                groundY - b.min.y,
+                parent != null ? targetAnchor.z - b.center.z : 0f);
+
+            if (IsFinite(centerOffset.x) && IsFinite(centerOffset.y) && IsFinite(centerOffset.z)
+                && centerOffset.sqrMagnitude > 1e-6f)
+            {
+                model.transform.position += centerOffset;
+                changed = true;
+            }
             return changed;
         }
 
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
         private void AddCheckpointBaseGlow(GameObject cp, Transform parent)
         {
-            if (parent != null && parent.Find("Checkpoint_BaseRings") != null) return;
-            var b = Bounds(cp);
-            Vector3 orbPos = new Vector3(b.center.x, b.min.y + b.size.y * 0.72f, b.center.z);
-            float baseSize = Mathf.Max(b.size.x, b.size.z);
+            if (parent == null) return;
+            var existingFx = parent.Find("Checkpoint_VisualFxRoot") ?? parent.Find("Checkpoint_BaseRings");
+            if (existingFx != null)
+            {
+                if (!existingFx.gameObject.activeSelf) existingFx.gameObject.SetActive(true);
+                return;
+            }
+
+            var fxGroup = new GameObject("Checkpoint_VisualFxRoot").transform;
+            fxGroup.SetParent(parent, false);
+            fxGroup.localPosition = Vector3.zero;
+            fxGroup.localRotation = Quaternion.identity;
+
+            var b = ComputeWorldBounds(cp);
+            Vector3 socketPos = cp != null && cp.transform.parent != null
+                ? cp.transform.parent.position
+                : (cp != null ? cp.transform.position : parent.position);
+            bool validBounds = b.size.y >= 0.35f && Vector2.Distance(new Vector2(b.center.x, b.center.z), new Vector2(socketPos.x, socketPos.z)) <= 2.0f;
+            Vector3 baseCenter = validBounds ? new Vector3(b.center.x, b.min.y, b.center.z) : socketPos;
+            float monumentHeight = validBounds ? b.size.y : CheckpointUprightHeight;
+            float baseSize = validBounds ? Mathf.Max(b.size.x, b.size.z) : 1.35f;
+            Vector3 orbPos = new Vector3(baseCenter.x, baseCenter.y + monumentHeight * 0.72f, baseCenter.z);
 
             // 1) Anéis de energia holográfica no piso (maior e mais vivo)
             var mat = ShipAliveKit.Energy("Checkpoint_BaseRings", new Color(0.20f, 1.35f, 2.20f, 1f), new Color(2.60f, 1.85f, 0.65f, 1f), 2f, speed: 0.42f, sharp: 2.3f, baseLevel: 0.55f, alpha: 0.95f);
             mat.SetVector("_Rings", new Vector4(0.58f, 0.80f, 0.94f, 0f));
             mat.SetFloat("_RingWidth", 0.035f);
             mat.SetFloat("_Comets", 3f);
-            float floorSize = Mathf.Max(1.65f, baseSize * 2.4f);
-            ShipAliveKit.MeshObject("Checkpoint_BaseRings", parent, ShipAliveKit.FlatQuad(floorSize, floorSize, "CheckpointRings"), mat, new Vector3(b.center.x, b.min.y + 0.01f, b.center.z));
+            float floorSize = Mathf.Max(1.65f, baseSize * 2.15f);
+            ShipAliveKit.MeshObject("Checkpoint_BaseRings", fxGroup, ShipAliveKit.FlatQuad(floorSize, floorSize, "CheckpointRings"), mat, new Vector3(baseCenter.x, baseCenter.y + 0.015f, baseCenter.z));
 
             // 2) Casca de energia ciano pulsante envolvendo o orbe central (usa ShipAliveEnergy garantido em Resources)
             var auraGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             auraGo.name = "Checkpoint_OrbEnergyAura";
             if (auraGo.TryGetComponent<Collider>(out var auraCol)) DestroyImmediate(auraCol);
-            auraGo.transform.SetParent(parent, false);
+            auraGo.transform.SetParent(fxGroup, false);
             auraGo.transform.position = orbPos;
-            float orbDiam = Mathf.Max(0.46f, b.size.y * 0.30f);
+            float orbDiam = Mathf.Max(0.46f, monumentHeight * 0.30f);
             _checkpointOrbBaseDiam = orbDiam;
             auraGo.transform.localScale = Vector3.one * orbDiam;
             var auraMat = ShipAliveKit.Energy("Mat_CheckpointOrbAura", new Color(0.18f, 1.05f, 1.45f, 1f), new Color(0.95f, 2.10f, 2.60f, 1f), 3f, speed: 0.55f, freq: 2.8f, sharp: 4.5f, alpha: 0.48f, endFade: 0.02f, noise: 0.35f);
@@ -252,15 +327,15 @@ namespace PlanetDiscover.Presentation.ShipAlive
             _checkpointOrbAura = auraGo.transform;
 
             // 3) Dois anéis orbitais de plasma girando em eixos cruzados ao redor do orbe
-            _checkpointEnergyOrbitA = CreateCheckpointEnergyRing(parent, "Checkpoint_EnergyRingA", orbPos, orbDiam * 0.78f, new Color(0.22f, 0.96f, 1.00f, 0.95f), 0.028f);
-            _checkpointEnergyOrbitB = CreateCheckpointEnergyRing(parent, "Checkpoint_EnergyRingB", orbPos, orbDiam * 0.94f, new Color(1.00f, 0.82f, 0.30f, 0.90f), 0.022f);
+            _checkpointEnergyOrbitA = CreateCheckpointEnergyRing(fxGroup, "Checkpoint_EnergyRingA", orbPos, orbDiam * 0.78f, new Color(0.22f, 0.96f, 1.00f, 0.95f), 0.028f);
+            _checkpointEnergyOrbitB = CreateCheckpointEnergyRing(fxGroup, "Checkpoint_EnergyRingB", orbPos, orbDiam * 0.94f, new Color(1.00f, 0.82f, 0.30f, 0.90f), 0.022f);
             _checkpointEnergyOrbitA.localRotation = Quaternion.Euler(28f, 0f, 18f);
             _checkpointEnergyOrbitB.localRotation = Quaternion.Euler(-34f, 45f, -24f);
 
             // 4) Partículas ascendentes de energia ciano/dourada (usa ShipAliveEnergy modo softdot garantido em build)
             var psGo = new GameObject("Checkpoint_EnergyParticles");
-            psGo.transform.SetParent(parent, false);
-            psGo.transform.position = new Vector3(b.center.x, b.min.y + 0.15f, b.center.z);
+            psGo.transform.SetParent(fxGroup, false);
+            psGo.transform.position = new Vector3(baseCenter.x, baseCenter.y + 0.15f, baseCenter.z);
             var ps = psGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
@@ -273,7 +348,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             emission.rateOverTime = 18f;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = Mathf.Max(0.32f, baseSize * 0.65f);
+            shape.radius = Mathf.Max(0.32f, baseSize * 0.55f);
             shape.rotation = new Vector3(-90f, 0f, 0f);
             var psRenderer = psGo.GetComponent<ParticleSystemRenderer>();
             if (psRenderer != null)
@@ -284,7 +359,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
             // 5) Luz pontual ciano pulsante iluminando o Save Point e o piso ao redor
             var lightGo = new GameObject("Checkpoint_EnergyLight");
-            lightGo.transform.SetParent(parent, false);
+            lightGo.transform.SetParent(fxGroup, false);
             lightGo.transform.position = orbPos;
             _checkpointEnergyLight = lightGo.AddComponent<Light>();
             _checkpointEnergyLight.type = LightType.Point;
@@ -316,13 +391,54 @@ namespace PlanetDiscover.Presentation.ShipAlive
             return go.transform;
         }
 
-        private static Bounds Bounds(GameObject go)
+        /// <summary>
+        /// Calcula AABB em espaço de mundo diretamente a partir dos <see cref="MeshFilter.sharedMesh"/> e
+        /// <see cref="Transform.localToWorldMatrix"/> — imune a <see cref="Renderer.bounds"/> obsoleto ou zerado em objetos recém-movidos/reativados.
+        /// </summary>
+        public static bool TryComputeWorldBounds(GameObject go, out Bounds result)
         {
+            result = new Bounds(go != null ? go.transform.position : Vector3.zero, Vector3.zero);
+            if (go == null) return false;
+
+            bool hasAny = false;
+            var mfs = go.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var lb = mf.sharedMesh.bounds;
+                if (lb.size.sqrMagnitude < 1e-8f) continue;
+
+                Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+                Vector3 c = lb.center;
+                Vector3 e = lb.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 wp = l2w.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                    if (!hasAny) { result = new Bounds(wp, Vector3.zero); hasAny = true; }
+                    else result.Encapsulate(wp);
+                }
+            }
+
+            if (hasAny) return true;
+
             var rs = go.GetComponentsInChildren<Renderer>(true);
-            if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
-            var b = rs[0].bounds;
-            for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
-            return b;
+            for (int i = 0; i < rs.Length; i++)
+            {
+                var r = rs[i];
+                if (r == null || r is ParticleSystemRenderer || r is LineRenderer) continue;
+                if (r.bounds.size.sqrMagnitude < 1e-8f) continue;
+                if (!hasAny) { result = r.bounds; hasAny = true; }
+                else result.Encapsulate(r.bounds);
+            }
+            return hasAny;
+        }
+
+        private static Bounds ComputeWorldBounds(GameObject go)
+        {
+            return TryComputeWorldBounds(go, out var b) ? b : new Bounds(go != null ? go.transform.position : Vector3.zero, Vector3.zero);
         }
 
         // ---------------- relógio ----------------

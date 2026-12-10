@@ -49,6 +49,7 @@ namespace PlanetDiscover.Presentation
         private int _greetingIndex;
 
         private ParticleSystem _anvilAmbientSparks;
+        private ParticleSystem _anvilHeatGlow;
         private ParticleSystem _anvilBurstSparks;
         private Light _anvilForgeLight;
         private Light _counterMagicLight;
@@ -56,6 +57,13 @@ namespace PlanetDiscover.Presentation
         private float _forgeFlashBoost;
         private AudioSource _sfxSource;
         private AudioClip _forgeHitClip;
+
+        private static Texture2D _emberOrbTex;
+        private static Texture2D _softGlowTex;
+        private static Texture2D _sparkStreakTex;
+        private static Material _emberMat;
+        private static Material _softGlowMat;
+        private static Material _sparkStreakMat;
 
         private static readonly string[] ShipGreetings =
         {
@@ -74,6 +82,9 @@ namespace PlanetDiscover.Presentation
 
         public bool IsAliveAndAnimating => isActiveAndEnabled && (_hasValidHumanoidAnim || _bonesResolved);
         public bool HasAnvilForgeVfx => _anvilAmbientSparks != null;
+        public ParticleSystem AnvilAmbientSparks => _anvilAmbientSparks;
+        public ParticleSystem AnvilHeatGlow => _anvilHeatGlow;
+        public ParticleSystem AnvilBurstSparks => _anvilBurstSparks;
 
         public void Configure(
             Transform heroTarget,
@@ -338,16 +349,33 @@ namespace PlanetDiscover.Presentation
         {
             if (_anvilTransform != null && _anvilAmbientSparks == null)
             {
+                var existing = _anvilTransform.Find("DwarfAnvil_LivingForgeVfx");
+                if (existing != null)
+                {
+                    if (Application.isPlaying) Destroy(existing.gameObject);
+                    else DestroyImmediate(existing.gameObject);
+                }
+
                 var vfxRoot = new GameObject("DwarfAnvil_LivingForgeVfx");
                 vfxRoot.transform.SetParent(_anvilTransform, false);
-                vfxRoot.transform.localPosition = new Vector3(0f, 0.88f, 0f);
 
-                _anvilAmbientSparks = CreateForgeSparkParticles(vfxRoot.transform, "PS_ForgeEmbersAmbient", isBurst: false);
-                _anvilBurstSparks = CreateForgeSparkParticles(vfxRoot.transform, "PS_ForgeHammerBurst", isBurst: true);
+                // Posiciona exatamente sobre a face superior da bigorna em metros reais do mundo (independe da escala do FBX)
+                Vector3 anvilTopWorld = ResolveAnvilStrikingSurfaceWorldPos(_anvilTransform);
+                vfxRoot.transform.position = anvilTopWorld;
+                vfxRoot.transform.rotation = Quaternion.identity;
+                Vector3 parentScale = _anvilTransform.lossyScale;
+                vfxRoot.transform.localScale = new Vector3(
+                    Mathf.Abs(parentScale.x) > 0.001f ? 1f / parentScale.x : 1f,
+                    Mathf.Abs(parentScale.y) > 0.001f ? 1f / parentScale.y : 1f,
+                    Mathf.Abs(parentScale.z) > 0.001f ? 1f / parentScale.z : 1f);
+
+                _anvilAmbientSparks = CreateForgeEmberParticles(vfxRoot.transform, "PS_ForgeEmbersAmbient");
+                _anvilHeatGlow = CreateForgeHeatGlowParticles(vfxRoot.transform, "PS_ForgeHeatHazeGlow");
+                _anvilBurstSparks = CreateForgeHammerBurstParticles(vfxRoot.transform, "PS_ForgeHammerBurst");
 
                 var lightGo = new GameObject("AnvilForgeWarmLight");
                 lightGo.transform.SetParent(vfxRoot.transform, false);
-                lightGo.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+                lightGo.transform.localPosition = new Vector3(0f, 0.36f, 0f);
                 _anvilForgeLight = lightGo.AddComponent<Light>();
                 _anvilForgeLight.type = LightType.Point;
                 _anvilForgeLight.color = new Color(1.00f, 0.58f, 0.18f);
@@ -370,30 +398,136 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static ParticleSystem CreateForgeSparkParticles(Transform parent, string name, bool isBurst)
+        private static Vector3 ResolveAnvilStrikingSurfaceWorldPos(Transform anvil)
+        {
+            var renderers = anvil.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds bounds = default;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer) continue;
+                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            if (hasBounds && bounds.size.y > 0.05f)
+            {
+                // ~76% da altura total fica exatamente na junção da face quente da bigorna com o martelo
+                return new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * 0.76f, bounds.center.z);
+            }
+            return anvil.position + Vector3.up * 0.72f;
+        }
+
+        private static ParticleSystem CreateForgeEmberParticles(Transform parent, string name)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var ps = go.AddComponent<ParticleSystem>();
+
             var main = ps.main;
-            main.loop = !isBurst;
-            main.playOnAwake = !isBurst;
+            main.loop = true;
+            main.playOnAwake = true;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = isBurst ? new ParticleSystem.MinMaxCurve(0.45f, 0.95f) : new ParticleSystem.MinMaxCurve(1.4f, 2.8f);
-            main.startSpeed = isBurst ? new ParticleSystem.MinMaxCurve(1.8f, 4.2f) : new ParticleSystem.MinMaxCurve(0.18f, 0.55f);
-            main.startSize = isBurst ? new ParticleSystem.MinMaxCurve(0.03f, 0.075f) : new ParticleSystem.MinMaxCurve(0.022f, 0.052f);
-            main.gravityModifier = isBurst ? 0.65f : -0.14f;
-            main.maxParticles = isBurst ? 60 : 28;
+            main.scalingMode = ParticleSystemScalingMode.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.05f, 2.10f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.22f, 0.56f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.044f);
+            main.gravityModifier = -0.07f;
+            main.maxParticles = 36;
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1.00f, 0.86f, 0.34f, 1f),
-                new Color(1.00f, 0.40f, 0.08f, 1f));
+                new Color(1.00f, 0.96f, 0.72f, 1f),
+                new Color(1.00f, 0.62f, 0.18f, 1f));
 
             var emission = ps.emission;
-            emission.rateOverTime = isBurst ? 0f : 7.5f;
+            emission.rateOverTime = 11.5f;
 
             var shape = ps.shape;
-            shape.shapeType = isBurst ? ParticleSystemShapeType.Hemisphere : ParticleSystemShapeType.Circle;
-            shape.radius = isBurst ? 0.22f : 0.36f;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.rotation = new Vector3(-90f, 0f, 0f); // Aponta para +Y (cima) com dispersão natural
+            shape.angle = 24f;
+            shape.radius = 0.24f;
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.36f;
+            noise.frequency = 1.45f;
+            noise.scrollSpeed = 0.45f;
+            noise.damping = true;
+            noise.quality = ParticleSystemNoiseQuality.Medium;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.00f, 0.35f),
+                new Keyframe(0.16f, 1.00f),
+                new Keyframe(0.72f, 0.58f),
+                new Keyframe(1.00f, 0.00f)));
+
+            // RGB também faz fade de/para preto (necessário para Blend One One sumir suavemente sem corte!)
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.black, 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.95f, 0.66f), 0.14f),
+                    new GradientColorKey(new Color(1.00f, 0.52f, 0.12f), 0.54f),
+                    new GradientColorKey(new Color(0.68f, 0.16f, 0.03f), 0.84f),
+                    new GradientColorKey(Color.black, 1.00f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(1.00f, 0.14f),
+                    new GradientAlphaKey(0.85f, 0.60f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            colOverLife.color = grad;
+
+            ConfigureAdditiveRenderer(go, GetForgeEmberMaterial(), ParticleSystemRenderMode.Billboard);
+            return ps;
+        }
+
+        private static ParticleSystem CreateForgeHeatGlowParticles(Transform parent, string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.scalingMode = ParticleSystemScalingMode.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.42f);
+            main.gravityModifier = -0.02f;
+            main.maxParticles = 10;
+            main.startColor = new Color(1.00f, 0.52f, 0.14f, 0.35f);
+
+            var emission = ps.emission;
+            emission.rateOverTime = 2.6f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+            shape.angle = 16f;
+            shape.radius = 0.18f;
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.12f;
+            noise.frequency = 0.8f;
+            noise.scrollSpeed = 0.25f;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.0f, 0.55f),
+                new Keyframe(0.45f, 1.00f),
+                new Keyframe(1.0f, 1.25f)));
 
             var colOverLife = ps.colorOverLifetime;
             colOverLife.enabled = true;
@@ -401,39 +535,257 @@ namespace PlanetDiscover.Presentation
             grad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1.00f, 0.92f, 0.48f), 0f),
-                    new GradientColorKey(new Color(1.00f, 0.48f, 0.10f), 0.55f),
-                    new GradientColorKey(new Color(0.85f, 0.16f, 0.04f), 1f)
+                    new GradientColorKey(Color.black, 0.00f),
+                    new GradientColorKey(new Color(0.32f, 0.12f, 0.02f), 0.35f),
+                    new GradientColorKey(new Color(0.20f, 0.06f, 0.01f), 0.72f),
+                    new GradientColorKey(Color.black, 1.00f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0f, 0f),
-                    new GradientAlphaKey(0.95f, 0.15f),
-                    new GradientAlphaKey(0f, 1f)
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(0.36f, 0.35f),
+                    new GradientAlphaKey(0.00f, 1.00f)
                 });
             colOverLife.color = grad;
 
-            var rend = go.GetComponent<ParticleSystemRenderer>();
+            ConfigureAdditiveRenderer(go, GetForgeSoftGlowMaterial(), ParticleSystemRenderMode.Billboard);
+            return ps;
+        }
+
+        private static ParticleSystem CreateForgeHammerBurstParticles(Transform parent, string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.scalingMode = ParticleSystemScalingMode.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.0f, 4.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.020f, 0.052f);
+            main.gravityModifier = 1.10f;
+            main.maxParticles = 64;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.00f, 0.98f, 0.84f, 1f),
+                new Color(1.00f, 0.64f, 0.18f, 1f));
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+            shape.radius = 0.16f;
+
+            var limitVel = ps.limitVelocityOverLifetime;
+            limitVel.enabled = true;
+            limitVel.dampen = 0.08f;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.00f, 1.00f),
+                new Keyframe(0.65f, 0.55f),
+                new Keyframe(1.00f, 0.00f)));
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.00f, 0.98f, 0.86f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.68f, 0.18f), 0.35f),
+                    new GradientColorKey(new Color(0.85f, 0.22f, 0.04f), 0.78f),
+                    new GradientColorKey(Color.black, 1.00f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(1.00f, 0.00f),
+                    new GradientAlphaKey(0.95f, 0.35f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            colOverLife.color = grad;
+
+            var rend = ConfigureAdditiveRenderer(go, GetForgeSparkStreakMaterial(), ParticleSystemRenderMode.Stretch);
             if (rend != null)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                             ?? Shader.Find("Particles/Standard Unlit")
-                             ?? Shader.Find("Sprites/Default");
-                if (shader != null)
-                {
-                    var mat = new Material(shader) { name = "Mat_DwarfForgeSparks" };
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(1.00f, 0.72f, 0.24f, 1f));
-                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(1.00f, 0.72f, 0.24f, 1f));
-                    if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-                    if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f); // Additive
-                    rend.sharedMaterial = mat;
-                }
-                rend.shadowCastingMode = ShadowCastingMode.Off;
-                rend.receiveShadows = false;
+                rend.velocityScale = 0.12f;
+                rend.lengthScale = 1.65f;
             }
 
-            if (isBurst) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             return ps;
+        }
+
+        private static ParticleSystemRenderer ConfigureAdditiveRenderer(GameObject go, Material mat, ParticleSystemRenderMode mode)
+        {
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            if (rend == null) return null;
+            rend.renderMode = mode;
+            if (mode == ParticleSystemRenderMode.Billboard)
+                rend.alignment = ParticleSystemRenderSpace.View;
+            rend.sharedMaterial = mat;
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+            return rend;
+        }
+
+        private static Material GetForgeEmberMaterial()
+        {
+            if (_emberMat != null) return _emberMat;
+            _emberMat = BuildForgeAdditiveMaterial(GetForgeEmberOrbTexture(), "Mat_DwarfForgeEmberOrb");
+            return _emberMat;
+        }
+
+        private static Material GetForgeSoftGlowMaterial()
+        {
+            if (_softGlowMat != null) return _softGlowMat;
+            _softGlowMat = BuildForgeAdditiveMaterial(GetForgeSoftGlowTexture(), "Mat_DwarfForgeHeatGlow");
+            return _softGlowMat;
+        }
+
+        private static Material GetForgeSparkStreakMaterial()
+        {
+            if (_sparkStreakMat != null) return _sparkStreakMat;
+            _sparkStreakMat = BuildForgeAdditiveMaterial(GetForgeSparkStreakTexture(), "Mat_DwarfForgeSparkStreak");
+            return _sparkStreakMat;
+        }
+
+        private static Material BuildForgeAdditiveMaterial(Texture2D tex, string matName)
+        {
+            // Usa o mesmo pipeline build-safe de SkillWorldVfx (Resources/VFX/SkillVfxAdditive -> URP Particles/Unlit)
+            var mat = SkillWorldVfx.MaterialFor(tex, additive: true);
+            if (mat != null) return mat;
+
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                         ?? Shader.Find("Particles/Standard Unlit")
+                         ?? Shader.Find("Sprites/Default");
+            if (shader == null) return null;
+
+            var fallback = new Material(shader) { name = matName };
+            if (tex != null)
+            {
+                fallback.mainTexture = tex;
+                if (fallback.HasProperty("_BaseMap")) fallback.SetTexture("_BaseMap", tex);
+                if (fallback.HasProperty("_MainTex")) fallback.SetTexture("_MainTex", tex);
+            }
+            if (fallback.HasProperty("_BaseColor")) fallback.SetColor("_BaseColor", Color.white);
+            if (fallback.HasProperty("_Color")) fallback.SetColor("_Color", Color.white);
+            if (fallback.HasProperty("_Surface")) fallback.SetFloat("_Surface", 1f);
+            if (fallback.HasProperty("_Blend")) fallback.SetFloat("_Blend", 2f);
+            if (fallback.HasProperty("_SrcBlend")) fallback.SetInt("_SrcBlend", (int)BlendMode.One);
+            if (fallback.HasProperty("_DstBlend")) fallback.SetInt("_DstBlend", (int)BlendMode.One);
+            if (fallback.HasProperty("_ZWrite")) fallback.SetInt("_ZWrite", 0);
+            fallback.SetOverrideTag("RenderType", "Transparent");
+            fallback.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            fallback.EnableKeyword("_BLENDMODE_ADD");
+            fallback.EnableKeyword("_BLENDMODE_ADDITIVE");
+            fallback.DisableKeyword("_ALPHATEST_ON");
+            fallback.renderQueue = 3000;
+            return fallback;
+        }
+
+        /// <summary>
+        /// Textura radial incandescente (núcleo brilhante + halo suave) com falloff tanto no RGB quanto no Alfa,
+        /// garantindo zero bordas quadradas em Blend One One (URP Additive) e em fallbacks alpha-blended.
+        /// </summary>
+        private static Texture2D GetForgeEmberOrbTexture()
+        {
+            if (_emberOrbTex != null) return _emberOrbTex;
+            const int n = 64;
+            _emberOrbTex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                name = "Tex_DwarfForgeEmberOrb",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+            {
+                float dy = (y + 0.5f) / n * 2f - 1f;
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float t = Mathf.Clamp01(1f - r);
+                    float core = t * t * t * t * 0.90f;
+                    float halo = t * t * 0.35f;
+                    float v = Mathf.Clamp01(core + halo);
+                    if (r >= 0.96f) v = 0f;
+                    px[y * n + x] = new Color(v, v, v, v);
+                }
+            }
+            _emberOrbTex.SetPixels(px);
+            _emberOrbTex.Apply(false, false);
+            return _emberOrbTex;
+        }
+
+        /// <summary>Textura de névoa térmica ultra-suave para o halo quente sobre a bigorna.</summary>
+        private static Texture2D GetForgeSoftGlowTexture()
+        {
+            if (_softGlowTex != null) return _softGlowTex;
+            const int n = 64;
+            _softGlowTex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                name = "Tex_DwarfForgeSoftGlow",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+            {
+                float dy = (y + 0.5f) / n * 2f - 1f;
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float t = Mathf.Clamp01(1f - r);
+                    float v = t * t * t;
+                    if (r >= 0.96f) v = 0f;
+                    px[y * n + x] = new Color(v, v, v, v);
+                }
+            }
+            _softGlowTex.SetPixels(px);
+            _softGlowTex.Apply(false, false);
+            return _softGlowTex;
+        }
+
+        /// <summary>Textura alongada de faísca metálica para Stretched Billboard nas marteladas da forja.</summary>
+        private static Texture2D GetForgeSparkStreakTexture()
+        {
+            if (_sparkStreakTex != null) return _sparkStreakTex;
+            const int w = 64;
+            const int h = 32;
+            _sparkStreakTex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                name = "Tex_DwarfForgeSparkStreak",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f) / h * 2f - 1f;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) / w * 2f - 1f;
+                    // Elipse fina brilhante com ponta suave e cauda que some antes da borda do quad
+                    float rx = dx;
+                    float ry = dy * 1.45f;
+                    float d = Mathf.Sqrt(rx * rx + ry * ry);
+                    float t = Mathf.Clamp01(1f - d);
+                    float v = Mathf.Clamp01(t * t * t * 0.85f + t * t * 0.25f);
+                    if (Mathf.Abs(dx) >= 0.95f || Mathf.Abs(dy) >= 0.92f) v = 0f;
+                    px[y * w + x] = new Color(v, v, v, v);
+                }
+            }
+            _sparkStreakTex.SetPixels(px);
+            _sparkStreakTex.Apply(false, false);
+            return _sparkStreakTex;
         }
 
         private void EnsureForgeAudio()

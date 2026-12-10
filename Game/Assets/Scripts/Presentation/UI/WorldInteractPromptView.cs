@@ -134,11 +134,31 @@ namespace PlanetDiscover.Presentation.UI
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRt, screen, eventCam, out local);
             }
 
-            float bob = Mathf.Sin(Time.unscaledTime * (Mathf.PI * 2f * BobHz)) * BobPixels;
-            _root.anchoredPosition = new Vector2(local.x, local.y + bob);
+            string displayForSize = _label != null && !string.IsNullOrEmpty(_label.text) ? _label.text : _text;
+            float width = Mathf.Clamp(44f + (displayForSize != null ? displayForSize.Length * 11.2f : 80f), 190f, 680f);
+            const float height = 52f;
+            _root.sizeDelta = new Vector2(width, height);
 
-            float width = Mathf.Clamp(28f + (_text != null ? _text.Length * 11f : 80f), 180f, 640f);
-            _root.sizeDelta = new Vector2(width, 52f);
+            float bob = Mathf.Sin(Time.unscaledTime * (Mathf.PI * 2f * BobHz)) * BobPixels;
+            float posX = local.x;
+            float posY = local.y + bob;
+            if (_canvasRt != null)
+            {
+                Rect canvasRect = _canvasRt.rect;
+                const float marginX = 24f;
+                const float marginBottom = 20f;
+                const float marginTop = 84f;
+                float halfW = width * 0.5f;
+                float minX = canvasRect.xMin + halfW + marginX;
+                float maxX = canvasRect.xMax - halfW - marginX;
+                if (minX <= maxX)
+                    posX = Mathf.Clamp(posX, minX, maxX);
+                float minY = canvasRect.yMin + marginBottom;
+                float maxY = canvasRect.yMax - height - marginTop;
+                if (minY <= maxY)
+                    posY = Mathf.Clamp(posY, minY, maxY);
+            }
+            _root.anchoredPosition = new Vector2(posX, posY);
         }
 
         public void Hide(float dt)

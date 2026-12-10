@@ -1,35 +1,67 @@
+using System;
 using System.Collections.Generic;
-using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
-    /// Ponte com o COMBATE UNIVERSAL do projeto (mesmo padrão da Fase 1 / Khar-Dûn):
-    ///  • herói = CombatUnitState da sessão (PlayerSquad[0]) ou CreateBalancedHeroForLevel + KharDunWorldCombatController.ApplyCurveTo;
-    ///  • dano = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage (VaelMoraCombatRules.HeroHit/MobHit), crítico 8%;
-    ///  • Espaço / Clique Esquerdo / Gamepad = combo da arma (KharDunWorldCombatController.ResolveComboClip + TriggerWeaponComboAttack);
-    ///    G (WeaponCombo) = golpe pesado; 1–8 / Clique no HUD / Clique Direito curto (Slot 2) = barra completa de 8 skills da classe
-    ///    com recargas reais na Session/HUD (CompactSceneVitalsAndClassBarHud), VFX 3D (AetherMagicArtEffect3DController) e números flutuantes.
-    /// Regras de água mantidas: pesado (G ou skill com potência ≥ 1,5) quebra parede/postura e dá recuo aquático.
+    /// Combate Global Unificado de Vael-Mora — 100% alinhado ao padrão oficial da Fase 1 (Khar-Dûn):
+    ///  • Curva real (CombatEarlyGameBalanceSystem + ApplyCurveTo), ofensa física/mágica (ATK/MAG), crítico real (22%/32% costas + bônus),
+    ///    arco tático Frente/Flanco/Costas + vantagem de altura (TacticalTerrainRules);
+    ///  • Auto-combate contínuo ao clicar/segurar no inimigo ou Espaço (AutoCombatRules), aproximação automática até o alcance da skill,
+    ///    fila de habilidade (_queuedSkillSlot) e retarget automático ao abater (CombatLogicSettings.Active.AutoTargetNextEnemyOnKill);
+    ///  • Entrega real por tipo de habilidade (SkillDeliveryRules): Projétil com voo e impacto, Área com telegraph no chão, Cone, Feixe,
+    ///    Investida (Dash), Passo Dimensional (BlinkBehind), Suporte (cura grupo + buffs reais MapStatusRules + remove debuffs);
+    ///  • Impacto visceral completo: VisceralCombatImpactController, TargetHitFlash, Hit-Stop, WeaponSwingTrail, Knockback e números flutuantes;
+    ///  • Tick global de PotionBuffSystem, mana passiva e cooldowns/status de toda a party;
+    ///  • Mantém 100% da compatibilidade com o Abismo 2.5D e os 4 Bosses de Vael-Mora.
     /// </summary>
     public sealed partial class VaelMoraSceneRuntimeController
     {
         public const int SkillSlotsUsed = ClassSkillBarAndCooldownSystem.MaxBarSlots;
+
+        private sealed class VmPendingHit { public float Timer; public Action Apply; }
+        private sealed class VmSkillProjectile
+        {
+            public ClassSkillBarSlotData Slot;
+            public SkillDeliverySpec Spec;
+            public Vector3 Pos;
+            public Vector3 Dir;
+            public float Left;
+            public LineRenderer Lr;
+            public GameObject Vfx;
+        }
+
         private CombatUnitState _heroUnit;
         private readonly Dictionary<VaelMoraMobKind, CombatUnitState> _mobUnits = new Dictionary<VaelMoraMobKind, CombatUnitState>();
         private List<ClassSkillBarSlotData> _skillSlots;
         private readonly float[] _skillCd = new float[SkillSlotsUsed];
+        private readonly List<VmPendingHit> _vmPendingHits = new List<VmPendingHit>();
+        private readonly List<VmSkillProjectile> _vmProjectiles = new List<VmSkillProjectile>();
+
         private float _curPower = 1f, _curReachBonus, _curHalfAngle = 70f, _mpRegenAcc;
         private int _comboStep;
+        private float _sinceLastBasic = 99f;
+        private bool _bufferedAttack;
         private float _skillImpactOverride = -1f;
         private float _comboWindowT;
+        private int _queuedSkillSlot = -1;
+        private ClassSkillBarSlotData _queuedSupportSlot;
+        private float _autoRetargetSeconds;
+        private bool _autoInReach;
+        private float _groundHoldRepathTimer;
+        private float _regenTickAcc;
         private System.Func<int, bool> _vmHotbarCaster;
         private bool _lastHitWasCrit;
+        private bool _pendingMouseAttack;
+
         public string LastCastSkillId { get; private set; } = "";
         public int LastHitDamage { get; private set; }
 
@@ -37,6 +69,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public float HeroMaxHp => _heroUnit != null ? _heroUnit.MaxHp : 1000f;
         public int HeroLevel => _heroUnit != null ? _heroUnit.Level : VaelMoraCombatRules.DefaultHeroLevel;
         public IReadOnlyList<ClassSkillBarSlotData> SkillSlots => GetLiveSkillSlots();
+
         public float SkillCooldownRemaining(int i)
         {
             if (i < 0 || i >= SkillSlotsUsed) return 0f;
@@ -45,6 +78,33 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return Mathf.Max(0f, _heroUnit.GetSkillCooldown(slots[i].SkillId));
             return Mathf.Max(0f, _skillCd[i]);
         }
+
+        // ================================================================ Helpers puros de paridade com a Fase 1
+        public static int ResolveHeroOffenseStat(CombatUnitState hero, ElementType element)
+        {
+            if (hero == null) return 116;
+            int stat = element != ElementType.Physical
+                ? Mathf.Max(hero.EffectiveAtk, hero.EffectiveMag)
+                : hero.EffectiveAtk;
+            float mult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
+            return Mathf.Max(1, Mathf.RoundToInt(stat * mult));
+        }
+
+        public static float ResolveHeroCritChance(CombatUnitState hero, RelativeArc arc)
+        {
+            float baseCrit = arc == RelativeArc.Back ? 0.32f : 0.22f;
+            float bonus = hero != null ? Mathf.Max(0f, hero.BonusCritChance) : 0f;
+            return Mathf.Clamp(baseCrit + bonus, 0f, 0.85f);
+        }
+
+        public static float SlotRangeMeters(ClassSkillBarSlotData s)
+        {
+            if (s == null || s.RangeMax <= 2) return 2.4f;
+            return s.RangeMax * SkillDeliveryRules.TileMeters;
+        }
+
+        private static bool IsSupportSlot(ClassSkillBarSlotData s)
+            => s != null && (s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description)));
 
         private List<ClassSkillBarSlotData> GetLiveSkillSlots()
         {
@@ -67,8 +127,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _heroUnit = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(VaelMoraCombatRules.DefaultHeroLevel);
                 KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
             }
-            _heroUnit.CurrentHp = _heroUnit.MaxHp; _heroUnit.CurrentMp = _heroUnit.MaxMp;
-            _heroHp = HeroMaxHp;
+            else
+            {
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
+            }
+            if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            if (_heroUnit.CurrentMp <= 0) _heroUnit.CurrentMp = _heroUnit.MaxMp;
+            _heroHp = Mathf.Clamp(_heroUnit.CurrentHp, 1, Mathf.Max(1, _heroUnit.MaxHp));
             _skillSlots = GetLiveSkillSlots();
             RegisterHotbarCaster();
         }
@@ -91,6 +156,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return false;
             if (UIInputBlocker.AreGameplayKeysBlocked || IsVaelMoraMenuOpen)
                 return false;
+            if (Mode == VmMode.Surface)
+                return TryUseSurfaceSkillSlot(slotIndex);
             if (_atkCd > 0f)
                 return false;
             return BeginSkill(slotIndex);
@@ -99,34 +166,117 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickHeroUnitSkillCooldowns(float dt)
         {
             if (dt <= 0f) return;
+            _sinceLastBasic += dt;
             for (int i = 0; i < SkillSlotsUsed; i++)
                 if (_skillCd[i] > 0f) _skillCd[i] = Mathf.Max(0f, _skillCd[i] - dt);
 
-            if (Session != null && Session.PlayerSquad != null)
+            var squad = Session?.PlayerSquad;
+            if (squad != null && squad.Count > 0)
             {
-                for (int uIdx = 0; uIdx < Session.PlayerSquad.Count; uIdx++)
+                for (int uIdx = 0; uIdx < squad.Count; uIdx++)
                 {
-                    var u = Session.PlayerSquad[uIdx];
-                    if (u == null || u.SkillCooldowns == null) continue;
-                    for (int i = u.SkillCooldowns.Count - 1; i >= 0; i--)
+                    var u = squad[uIdx];
+                    if (u == null) continue;
+                    if (Mode != VmMode.Dead) u.TickPassiveManaRegen(dt);
+                    if (u.SkillCooldowns != null)
                     {
-                        u.SkillCooldowns[i].RemainingSeconds -= dt;
-                        if (u.SkillCooldowns[i].RemainingSeconds <= 0f)
-                            u.SkillCooldowns.RemoveAt(i);
+                        for (int i = u.SkillCooldowns.Count - 1; i >= 0; i--)
+                        {
+                            u.SkillCooldowns[i].RemainingSeconds -= dt;
+                            if (u.SkillCooldowns[i].RemainingSeconds <= 0f)
+                                u.SkillCooldowns.RemoveAt(i);
+                        }
+                    }
+                    TickUnitStatuses(u, dt, uIdx == 0 ? _hero : (u == ValeriusUnit ? _valerius : (u == AureliaUnit ? _aurelia : null)), uIdx == 0);
+                }
+                PotionBuffSystem.TickPotionBuffs(squad, dt);
+            }
+            else if (_heroUnit != null)
+            {
+                if (Mode != VmMode.Dead) _heroUnit.TickPassiveManaRegen(dt);
+                if (_heroUnit.SkillCooldowns != null)
+                {
+                    for (int i = _heroUnit.SkillCooldowns.Count - 1; i >= 0; i--)
+                    {
+                        _heroUnit.SkillCooldowns[i].RemainingSeconds -= dt;
+                        if (_heroUnit.SkillCooldowns[i].RemainingSeconds <= 0f)
+                            _heroUnit.SkillCooldowns.RemoveAt(i);
                     }
                 }
+                TickUnitStatuses(_heroUnit, dt, _hero, isHero: true);
             }
-            else if (_heroUnit != null && _heroUnit.SkillCooldowns != null)
+
+            if (_queuedSupportSlot != null && (_heroAnim == null || !_heroAnim.IsActionCommitted))
             {
-                for (int i = _heroUnit.SkillCooldowns.Count - 1; i >= 0; i--)
+                var q = _queuedSupportSlot;
+                _queuedSupportSlot = null;
+                if (Mode != VmMode.Dead && _heroUnit != null && _heroUnit.GetSkillCooldown(q.SkillId) <= 0.05f && _heroUnit.CurrentMp >= q.MpCost)
+                    ExecuteSupportSkill(q);
+            }
+
+            TickVmPendingHits(dt);
+            TickVmProjectiles(dt);
+        }
+
+        private void TickUnitStatuses(CombatUnitState u, float dt, Transform t, bool isHero)
+        {
+            if (u?.Statuses == null || u.Statuses.Count == 0) return;
+            if (t != null && Application.isPlaying)
+            {
+                var fx = t.GetComponent<AetherStatusVfx3DController>();
+                if (fx == null || !ReferenceEquals(fx.BoundUnit, u))
                 {
-                    _heroUnit.SkillCooldowns[i].RemainingSeconds -= dt;
-                    if (_heroUnit.SkillCooldowns[i].RemainingSeconds <= 0f)
-                        _heroUnit.SkillCooldowns.RemoveAt(i);
+                    if (fx == null) fx = t.gameObject.AddComponent<AetherStatusVfx3DController>();
+                    fx.BindUnit(u);
+                }
+            }
+            bool hasRegen = false;
+            for (int i = u.Statuses.Count - 1; i >= 0; i--)
+            {
+                u.Statuses[i].RemainingSeconds -= dt;
+                if (u.Statuses[i].Type == StatusEffectType.Regen) hasRegen = true;
+                if (u.Statuses[i].RemainingSeconds <= 0f) u.Statuses.RemoveAt(i);
+            }
+            if (hasRegen && Mode != VmMode.Dead)
+            {
+                _regenTickAcc += dt;
+                if (_regenTickAcc >= 1.5f)
+                {
+                    _regenTickAcc = 0f;
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(u.MaxHp * 0.04f));
+                    HealUnitWithFeedback(u, heal, t, isHero);
                 }
             }
         }
 
+        private void TickVmPendingHits(float dt)
+        {
+            for (int i = _vmPendingHits.Count - 1; i >= 0; i--)
+            {
+                var h = _vmPendingHits[i];
+                h.Timer -= dt;
+                if (h.Timer > 0f) continue;
+                _vmPendingHits.RemoveAt(i);
+                h.Apply?.Invoke();
+            }
+        }
+
+        private void ResetVmSkillRuntimeOnDeath()
+        {
+            _queuedSkillSlot = -1;
+            _queuedSupportSlot = null;
+            _bufferedAttack = false;
+            _autoRetargetSeconds = 0f;
+            _vmPendingHits.Clear();
+            for (int i = _vmProjectiles.Count - 1; i >= 0; i--)
+            {
+                ReturnVmLine(_vmProjectiles[i].Lr);
+                SkillWorldVfx.EndProjectile(_vmProjectiles[i].Vfx);
+            }
+            _vmProjectiles.Clear();
+        }
+
+        // ================================================================ Escalamento de monstros (curva oficial)
         /// <summary>
         /// Mantém o catálogo canônico (Lv.14–18) para testes e jogadores já upados, mas evita parede impossível
         /// quando o jogador chega direto da Fase 1 em nível mais baixo (ex.: Lv.6–10), escalando monstros comuns para HeroLevel +0/+2.
@@ -163,6 +313,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             return u;
         }
+
         public int MobMaxHp(VaelMoraMobDef d)
         {
             int effLv = EffectiveMobLevel(d);
@@ -170,21 +321,28 @@ namespace PlanetDiscover.Presentation.VaelMora
             return MobUnitFor(d).MaxHp;
         }
 
-        private bool RollCrit() => Random.value < VaelMoraCombatRules.BaseCritChance;
+        private bool RollCrit(RelativeArc arc = RelativeArc.Front) => UnityEngine.Random.value < ResolveHeroCritChance(_heroUnit, arc);
 
         public int HeroHitOn(int targetLevel, int targetDef, float flank = 1f)
+            => HeroHitOnElement(targetLevel, targetDef, ElementType.Physical, RelativeArc.Front, flank, _curPower);
+
+        public int HeroHitOnElement(int targetLevel, int targetDef, ElementType element, RelativeArc arc, float envMult, float power)
         {
-            int atk = _heroUnit != null ? _heroUnit.EffectiveAtk : 116;
-            _lastHitWasCrit = RollCrit();
-            LastHitDamage = VaelMoraCombatRules.HeroHit(HeroLevel, atk, targetLevel, targetDef, _curPower, _lastHitWasCrit, flank);
+            int offense = ResolveHeroOffenseStat(_heroUnit, element);
+            _lastHitWasCrit = RollCrit(arc);
+            LastHitDamage = VaelMoraCombatRules.HeroHit(HeroLevel, offense, targetLevel, targetDef, power, _lastHitWasCrit, envMult);
             return LastHitDamage;
         }
+
         public int HeroHitOnMob(VaelMoraMobDef d) { var u = MobUnitFor(d); return HeroHitOn(u.Level, u.EffectiveDef); }
 
         public float MobHitOnHero(VaelMoraMobDef d, float mult = 1f)
         {
             var u = MobUnitFor(d);
-            return VaelMoraCombatRules.MobHit(u.Level, u.EffectiveAtk, HeroLevel, _heroUnit != null ? _heroUnit.EffectiveDef : 74, mult);
+            float raw = VaelMoraCombatRules.MobHit(u.Level, u.EffectiveAtk, HeroLevel, _heroUnit != null ? _heroUnit.EffectiveDef : 74, mult);
+            if (_heroUnit?.Statuses != null && _heroUnit.Statuses.Count > 0)
+                raw *= MapStatusRules.IncomingDamageMultiplier(_heroUnit.Statuses, physical: true);
+            return Mathf.Max(1f, raw);
         }
 
         /// <summary>Mecânica de chefe/armadilha: valor em "por mil" da vida máxima (os números antigos eram sobre 1000 HP).</summary>
@@ -192,7 +350,859 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private float CurrentReach(float baseReach) => baseReach + _curReachBonus;
 
-        /// <summary>Lê Espaço / Clique / G / 1–8 (e clique direito curto = Skill 2) respeitando UIInputBlocker.</summary>
+        // ================================================================ Pointer + Auto-Combate (mesma UX da Fase 1!)
+        private void HandleSurfaceCombatPointer(Vector3 feet, bool menuOpen)
+        {
+            if (menuOpen || _cam == null || _hero == null) return;
+            if (VitalCrystalHintOverlay.IsPointerOverInteractive()) return;
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+
+            bool pressed = mouse.leftButton.wasPressedThisFrame;
+            bool held = mouse.leftButton.isPressed;
+            if (!pressed && !held) return;
+            if (UIInputBlocker.IsWorldPointerBlocked) return;
+
+            if (pressed && _hoveredMob != null && _hoveredMob.Alive)
+            {
+                _lockedTarget = _hoveredMob;
+                _queuedSkillSlot = -1;
+                _clickMoveGoal = null;
+                _autoRetargetSeconds = 0f;
+                return;
+            }
+
+            // Segurando botão esquerdo sobre alvo vivo = continua atacando automaticamente (padrão Fase 1)
+            if (!pressed && _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
+                return;
+
+            Ray ray = _cam.ScreenPointToRay(mouse.position.ReadValue());
+            if (pressed)
+            {
+                var mob = FindMobUnderCursor(ray);
+                if (mob != null && mob.Alive)
+                {
+                    _lockedTarget = mob;
+                    _queuedSkillSlot = -1;
+                    _clickMoveGoal = null;
+                    _autoRetargetSeconds = 0f;
+                    return;
+                }
+            }
+
+            if (Physics.Raycast(ray, out RaycastHit hit, 180f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.normal.y >= 0.45f)
+            {
+                if (pressed)
+                {
+                    _lockedTarget = null;
+                    _queuedSkillSlot = -1;
+                    _autoRetargetSeconds = 0f;
+                    _clickMoveGoal = hit.point;
+                    ShowVmClickMarker(hit.point);
+                    _groundHoldRepathTimer = 0.2f;
+                }
+                else
+                {
+                    _groundHoldRepathTimer -= Time.deltaTime;
+                    if (_groundHoldRepathTimer <= 0f)
+                    {
+                        _groundHoldRepathTimer = 0.2f;
+                        _clickMoveGoal = hit.point;
+                    }
+                }
+            }
+        }
+
+        private SurfaceMob FindAutoSurfaceMob(Vector3 from, float maxSurfaceDist, bool engagedOnly)
+        {
+            SurfaceMob best = null;
+            float bestScore = float.MaxValue;
+            Vector2 f = new Vector2(from.x, from.z);
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                if (engagedOnly && !m.Aggro) continue;
+                float radius = Mathf.Max(0.5f, m.Body);
+                float surf = AutoCombatRules.SurfaceDistance(f, new Vector2(m.T.position.x, m.T.position.z), radius);
+                if (surf > maxSurfaceDist) continue;
+                float score = AutoCombatRules.TargetScore(surf, m.Def != null && m.Def.IsElite, false, m.Aggro);
+                if (score < bestScore) { bestScore = score; best = m; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Combate automático na superfície (idêntico a KharDunWorldCombatController.TickHeroEngage):
+        /// aproxima até a distância da superfície do alvo (golpe básico ou skill enfileirada), ataca continuamente
+        /// e faz retarget ao abater se o jogador tiver a opção ativa.
+        /// </summary>
+        private Vector3 TickSurfaceAutoEngage(float dt, Vector3 feet, bool movingWithKeys, bool keysBlocked)
+        {
+            if (movingWithKeys)
+            {
+                _lockedTarget = null;
+                _queuedSkillSlot = -1;
+                _autoRetargetSeconds = 0f;
+                _bufferedAttack = false;
+                return Vector3.zero;
+            }
+
+            if (_autoRetargetSeconds > 0f)
+            {
+                _autoRetargetSeconds -= dt;
+                if (_lockedTarget == null && CombatLogicSettings.Active.AutoTargetNextEnemyOnKill)
+                {
+                    var next = FindAutoSurfaceMob(feet, AutoCombatRules.RetargetSearchSurfaceMeters, engagedOnly: true);
+                    if (next != null)
+                    {
+                        _lockedTarget = next;
+                        _queuedSkillSlot = -1;
+                        _autoRetargetSeconds = 0f;
+                    }
+                }
+            }
+
+            if (!keysBlocked)
+            {
+                // Teclas 1–8 ou botão direito curto (Slot 2)
+                int slot = SkillHotbarInput.TryReadPressedSlot();
+                if (slot < 0 && Mode == VmMode.Surface && CameraOrbitInput.WorldRightClickThisFrame())
+                    slot = 1;
+                if (slot >= 0) TryUseSurfaceSkillSlot(slot);
+
+                // G = golpe pesado (mantém compatibilidade com mecânicas de quebra de escudo / Tronco Escudo / Boss)
+                if (_atkCd <= 0f && GameInputBindings.WasPressed(GameInputAction.WeaponCombo))
+                {
+                    BeginBasic(true);
+                    return Vector3.zero;
+                }
+
+                // Espaço / botão de ataque do controle (apertar ou segurar adquire alvo automaticamente!)
+                var mouse = Mouse.current;
+                bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
+                bool attackKeyPressed = (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))
+                    && (mouse == null || !mouse.leftButton.wasPressedThisFrame);
+                bool hasLiveTarget = _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy;
+
+                if (KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLiveTarget))
+                {
+                    var acquired = FindAutoSurfaceMob(feet, attackKeyHeld ? 9.5f : 5.5f, engagedOnly: false);
+                    if (acquired != null)
+                    {
+                        _lockedTarget = acquired;
+                        _clickMoveGoal = null;
+                    }
+                    else if (attackKeyPressed && _atkCd <= 0f)
+                    {
+                        // Sem mob comum perto (ex.: batendo em Guardião / Boss / Porta): desfere o golpe à frente
+                        BeginBasic(false);
+                        return Vector3.zero;
+                    }
+                }
+            }
+
+            if (_lockedTarget == null) return Vector3.zero;
+            if (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy)
+            {
+                _lockedTarget = null;
+                _queuedSkillSlot = -1;
+                return Vector3.zero;
+            }
+
+            var slots = _queuedSkillSlot >= 0 ? GetLiveSkillSlots() : null;
+            ClassSkillBarSlotData queuedSlot = slots != null && _queuedSkillSlot < slots.Count ? slots[_queuedSkillSlot] : null;
+            float reachSurface = SlotRangeMeters(queuedSlot);
+            float bodyRadius = Mathf.Max(0.55f, _lockedTarget.Body);
+            Vector3 tp = _lockedTarget.T.position;
+
+            bool inReach = AutoCombatRules.InReach(new Vector2(feet.x, feet.z), new Vector2(tp.x, tp.z), bodyRadius, reachSurface, _autoInReach);
+            _autoInReach = inReach;
+            var autoAct = AutoCombatRules.Decide(targetable: true, heroRooted: RootSnared, inReach: inReach);
+
+            if (autoAct == AutoCombatAction.Hold)
+                return Vector3.zero;
+
+            if (autoAct == AutoCombatAction.Approach)
+            {
+                var dirToMob = Flat(tp - feet);
+                return dirToMob.sqrMagnitude > 0.01f ? dirToMob.normalized : Vector3.zero;
+            }
+
+            // No alcance: para o clique-mover, encara o alvo e executa skill enfileirada ou combo contínuo!
+            _clickMoveGoal = null;
+            var faceDir = Flat(tp - feet);
+            if (faceDir.sqrMagnitude > 0.001f && (_heroAnim == null || !_heroAnim.IsActionCommitted))
+                _hero.rotation = Quaternion.LookRotation(faceDir.normalized, Vector3.up);
+
+            bool attackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld());
+            var mouseCur = Mouse.current;
+            bool mouseLeftNow = mouseCur != null && mouseCur.leftButton.wasPressedThisFrame;
+            bool pressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame()
+                || (!mouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
+
+            if (_heroAnim != null && _heroAnim.IsActionCommitted)
+            {
+                if (pressedAgain || attackHeld) _bufferedAttack = true;
+                return Vector3.zero;
+            }
+
+            if (queuedSlot != null)
+            {
+                int slotIdx = _queuedSkillSlot;
+                _queuedSkillSlot = -1;
+                if (CanPayAndCastSlot(queuedSlot))
+                    ExecuteTypedSurfaceSkill(slotIdx, queuedSlot, _lockedTarget);
+                return Vector3.zero;
+            }
+
+            if (_atkCd <= 0f)
+            {
+                var tgt = _lockedTarget;
+                bool chained = KharDunWorldCombatController.ShouldChainContinuousBasicAttack(
+                    _bufferedAttack,
+                    _sinceLastBasic <= 1.25f,
+                    attackHeld,
+                    tgt.Aggro);
+                _bufferedAttack = false;
+                StartSurfaceBasicStrike(tgt);
+                if (_lockedTarget == tgt && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.Def != null && tgt.Def.IsElite, false, !tgt.Aggro))
+                    _lockedTarget = null;
+            }
+            return Vector3.zero;
+        }
+
+        // ================================================================ Validação & Execução de Skills (Padrão Fase 1)
+        private bool CanPayAndCastSlot(ClassSkillBarSlotData s)
+        {
+            if (s == null || !s.HasSkill) return false;
+            if (!s.IsUnlocked) { _hud?.Toast(!string.IsNullOrEmpty(s.LockReasonPt) ? s.LockReasonPt : Ui("vaelmora.ui.skill_locked"), 1.6f); return false; }
+            string block = ClassSkillBarAndCooldownSystem.WorldUseBlockReason(s, Lang);
+            if (!string.IsNullOrEmpty(block)) { _hud?.Toast(block, 1.8f); return false; }
+            if (_heroUnit != null && _heroUnit.GetSkillCooldown(s.SkillId) > 0.05f) return false;
+            if (_heroUnit?.Statuses != null && !MapStatusRules.CanUseSkills(_heroUnit.Statuses) && !s.IsBasicFreeSkill)
+            {
+                _hud?.Toast(LocalizationCatalog.T("Silenciado — apenas golpe básico!", "Silenced — basic attack only!", Lang), 1.5f);
+                return false;
+            }
+            if (_heroUnit != null && _heroUnit.CurrentMp < s.MpCost)
+            {
+                _hud?.Toast(LocalizationCatalog.T($"MP insuficiente para {s.DisplayName}!", $"Not enough MP for {s.DisplayName}!", Lang), 1.5f);
+                return false;
+            }
+            return true;
+        }
+
+        private void PaySkillCostAndCooldown(int slotIndex, ClassSkillBarSlotData s)
+        {
+            if (_heroUnit != null)
+            {
+                _heroUnit.CurrentMp = Mathf.Max(0, _heroUnit.CurrentMp - s.MpCost);
+                float cd = Mathf.Max(0.5f, s.CooldownTotalSeconds);
+                if (cd > 0.01f) _heroUnit.SetSkillCooldown(s.SkillId, cd);
+                if (slotIndex >= 0 && slotIndex < _skillCd.Length) _skillCd[slotIndex] = cd;
+            }
+            else if (slotIndex >= 0 && slotIndex < _skillCd.Length)
+            {
+                _skillCd[slotIndex] = Mathf.Max(0.5f, s.CooldownTotalSeconds);
+            }
+            LastCastSkillId = s.SkillId;
+
+            // Status positivo automático de skills ofensivas (ex.: Haste/Berserk/Protect)
+            if (s.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
+                ApplyPartyPositiveStatus(s.SkillId, s.InflictsStatus);
+        }
+
+        private bool TryUseSurfaceSkillSlot(int slotIndex)
+        {
+            var slots = GetLiveSkillSlots();
+            if (slots == null || slotIndex < 0 || slotIndex >= slots.Count) return false;
+            var s = slots[slotIndex];
+            if (!s.HasSkill)
+            {
+                _hud?.Toast(LocalizationCatalog.T($"Slot {slotIndex + 1} vazio para a classe atual.", $"Slot {slotIndex + 1} is empty for the current class.", Lang), 1.4f);
+                return false;
+            }
+            if (!CanPayAndCastSlot(s)) return false;
+
+            // 1) Suporte (cura/buff): sai na hora (ou na recuperação do golpe atual) sem precisar de inimigo
+            if (IsSupportSlot(s))
+            {
+                if (_heroAnim != null && _heroAnim.IsActionCommitted) { _queuedSupportSlot = s; return true; }
+                ExecuteSupportSkill(s);
+                return true;
+            }
+
+            // 2) Área em volta de si ou mira no chão: free-cast imediato
+            var spec = SkillDeliveryRules.ForSlot(s);
+            if (!s.IsBasicFreeSkill && (spec.Type == SkillDeliveryType.AreaAroundSelf || spec.Type == SkillDeliveryType.GroundTarget))
+            {
+                ExecuteFreeCastSurfaceSkill(slotIndex, s, spec);
+                return true;
+            }
+
+            // 3) Com alvo: procura sob o mouse → travado → mais próximo. Se estiver em luta de Guardião/Boss sem mob comum, executa na frente!
+            Vector3 feet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
+            var tgt = (_hoveredMob != null && _hoveredMob.Alive) ? _hoveredMob
+                : (_lockedTarget != null && _lockedTarget.Alive ? _lockedTarget : null);
+            if (tgt == null)
+                tgt = FindAutoSurfaceMob(feet, Mathf.Max(8f, SlotRangeMeters(s) + 3f), engagedOnly: false);
+
+            if (tgt != null)
+            {
+                _lockedTarget = tgt;
+                _queuedSkillSlot = slotIndex;
+                _clickMoveGoal = null;
+                return true;
+            }
+
+            // Em combate com Guardião (Árvore / Serpente / Vael Arena), permite disparar a skill direto na frente
+            if (InGuardianFight() || Mode == VmMode.Arena)
+                return BeginSkill(slotIndex);
+
+            _hud?.Toast(LocalizationCatalog.T($"Sem alvo para {s.DisplayName}.", $"No target for {s.DisplayName}.", Lang), 1.4f);
+            return false;
+        }
+
+        private void ExecuteSupportSkill(ClassSkillBarSlotData s)
+        {
+            PaySkillCostAndCooldown(-1, s);
+            _atkCd = LightCooldown;
+            float impact = 0.25f;
+            if (_heroAnim != null)
+            {
+                var g = SkillDeliveryRules.ClassifySupportGesture(s.IsHeal, s.Description, s.SkillId);
+                HeroMotionState st = g == SupportGesture.Summon ? HeroMotionState.MagicSummoner
+                    : g == SupportGesture.Buff ? HeroMotionState.Blessing : HeroMotionState.MagicHeal;
+                if (_heroAnim.GetLoadedClip(st) == null) st = HeroMotionState.MagicHeal;
+                var c = _heroAnim.GetLoadedClip(st);
+                var info = c != null ? _heroAnim.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), st, 0.34f, s.SkillId, null, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f) : default;
+                if (info.Valid) impact = info.ImpactSeconds;
+            }
+
+            _vmPendingHits.Add(new VmPendingHit
+            {
+                Timer = impact,
+                Apply = () =>
+                {
+                    if (Mode == VmMode.Dead) return;
+                    if (s.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
+                        ApplyPartyPositiveStatus(s.SkillId, s.InflictsStatus);
+
+                    string desc = (s.Description ?? "").ToLowerInvariant();
+                    if (desc.Contains("remove") && desc.Contains("debuff"))
+                    {
+                        RemoveNegativeStatuses(_heroUnit);
+                        RemoveNegativeStatuses(ValeriusUnit);
+                        RemoveNegativeStatuses(AureliaUnit);
+                    }
+
+                    if (_hero != null && Application.isPlaying)
+                    {
+                        var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
+                        if (spec != null) AetherMagicArtEffect3DController.SpawnNow(spec, _hero.position, _hero.position, _hero);
+                        else AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, _hero.position + Vector3.up, this, _hero);
+                    }
+                    _audio?.Play(_audio.Chime, 0.65f, 1.15f);
+
+                    if (!s.IsHeal)
+                    {
+                        _hud?.Toast($"{s.DisplayName} ativado.", 1.8f);
+                        return;
+                    }
+
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(HeroMaxHp * 0.24f * Mathf.Max(1f, s.PowerMultiplier)));
+                    HealUnitWithFeedback(_heroUnit, heal, _hero, isHero: true);
+                    var val = ValeriusUnit;
+                    if (val != null && !val.IsDowned && _valerius != null && _hero != null && Vector3.Distance(_valerius.position, _hero.position) < 12f)
+                        HealUnitWithFeedback(val, heal, _valerius, isHero: false);
+                    var aur = AureliaUnit;
+                    if (aur != null && !aur.IsDowned && _aurelia != null && _hero != null && Vector3.Distance(_aurelia.position, _hero.position) < 12f)
+                        HealUnitWithFeedback(aur, heal, _aurelia, isHero: false);
+                    _hud?.Toast($"{s.DisplayName}: +{heal} HP", 1.8f);
+                }
+            });
+        }
+
+        private void HealUnitWithFeedback(CombatUnitState u, int amount, Transform t, bool isHero)
+        {
+            if (u == null || amount <= 0) return;
+            u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + amount);
+            if (isHero)
+            {
+                _heroHp = Mathf.Min(HeroMaxHp, _heroHp + amount);
+                _lastSyncedSessionHp = u.CurrentHp;
+            }
+            if (t != null)
+                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.45f, amount, DamagePopupKind.Heal);
+        }
+
+        private void ApplyPartyPositiveStatus(string skillId, StatusEffectType status)
+        {
+            float sec = MapStatusRules.ResolveDurationSeconds(skillId, status);
+            if (_heroUnit != null)
+            {
+                MapStatusRules.ApplyOrRefresh(_heroUnit.Statuses, status, sec);
+                if (_hero != null) FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 2.0f, 0, DamagePopupKind.Status, false, false, status.ToString().ToUpperInvariant());
+            }
+            var val = ValeriusUnit;
+            if (val != null && _valerius != null && _hero != null && Vector3.Distance(_valerius.position, _hero.position) < 12f)
+                MapStatusRules.ApplyOrRefresh(val.Statuses, status, sec);
+            var aur = AureliaUnit;
+            if (aur != null && _aurelia != null && _hero != null && Vector3.Distance(_aurelia.position, _hero.position) < 12f)
+                MapStatusRules.ApplyOrRefresh(aur.Statuses, status, sec);
+        }
+
+        private static void RemoveNegativeStatuses(CombatUnitState u)
+        {
+            if (u?.Statuses == null) return;
+            for (int i = u.Statuses.Count - 1; i >= 0; i--)
+                if (!MapStatusRules.IsPositive(u.Statuses[i].Type)) u.Statuses.RemoveAt(i);
+        }
+
+        private float PlayVmSkillGesture(string skillId, Vector3? face, ElementType element)
+        {
+            SkillVfxLayers.NoteSkillElement(skillId, element);
+            if (_heroAnim == null) return 0.25f;
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            string clip = spec != null && KharDunWorldCombatController.IsUsableStrikeClip(spec.AnimationClip)
+                ? spec.AnimationClip
+                : _heroAnim.ActiveProfile?.CastDefaultClip;
+            if (!KharDunWorldCombatController.IsUsableStrikeClip(clip))
+                clip = "Sword_and_Shield_Pack_sword and shield power up";
+            var info = _heroAnim.PlayTimedAction(clip, HeroMotionState.MagicCast1, 0.34f, skillId, face, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
+            float impact = info.Valid ? info.ImpactSeconds : 0.28f;
+            Color trailCol = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.22f, trailCol, 1.35f);
+            return impact;
+        }
+
+        private void ExecuteFreeCastSurfaceSkill(int slotIndex, ClassSkillBarSlotData s, SkillDeliverySpec spec)
+        {
+            PaySkillCostAndCooldown(slotIndex, s);
+            _atkCd = LightCooldown;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            Vector3 center = feet;
+            if (spec.Type == SkillDeliveryType.GroundTarget)
+            {
+                var mouse = Mouse.current;
+                if (mouse != null && _cam != null && Physics.Raycast(_cam.ScreenPointToRay(mouse.position.ReadValue()), out RaycastHit hit, 120f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    Vector3 delta = Flat(hit.point - feet);
+                    float d = Mathf.Min(spec.RangeMeters, delta.magnitude);
+                    center = feet + (delta.sqrMagnitude > 0.001f ? delta.normalized * d : _hero.forward * d);
+                    center.y = ProbeGround(center, out _);
+                }
+                else
+                {
+                    center = feet + _hero.forward * Mathf.Min(spec.RangeMeters, 6f);
+                    center.y = ProbeGround(center, out _);
+                }
+                var look = Flat(center - feet);
+                if (look.sqrMagnitude > 0.001f) _hero.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            }
+
+            float impact = PlayVmSkillGesture(s.SkillId, center, s.Element);
+            ShowVmRingTelegraph(s.SkillId, center, spec.RadiusMeters, impact);
+            if (Application.isPlaying)
+                AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, center + Vector3.up * 0.6f, this);
+
+            var capturedCenter = center;
+            _vmPendingHits.Add(new VmPendingHit
+            {
+                Timer = impact,
+                Apply = () => ApplySurfaceAreaSkill(s, spec, capturedCenter)
+            });
+        }
+
+        private void ExecuteTypedSurfaceSkill(int slotIndex, ClassSkillBarSlotData s, SurfaceMob target)
+        {
+            if (target == null || !target.Alive || target.T == null) return;
+            PaySkillCostAndCooldown(slotIndex, s);
+            _atkCd = LightCooldown;
+
+            var spec = SkillDeliveryRules.ForSlot(s);
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            Vector3 tp = target.T.position;
+            Vector3 dir = Flat(tp - feet);
+            if (dir.sqrMagnitude < 0.001f) dir = _hero.forward;
+            dir.y = 0f; dir.Normalize();
+
+            float impact = PlayVmSkillGesture(s.SkillId, tp, s.Element);
+            if (Application.isPlaying)
+                AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, tp + Vector3.up * 0.9f, this);
+
+            bool isHeavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
+
+            // Passo Dimensional / Blink Behind
+            if (KharDunWorldCombatController.IsBlinkBehindSkill(s.SkillId))
+            {
+                _vmPendingHits.Add(new VmPendingHit
+                {
+                    Timer = Mathf.Max(0f, impact * 0.5f),
+                    Apply = () => TryVmBlinkBehind(target)
+                });
+            }
+
+            if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(s.SkillId) && Application.isPlaying)
+                DualLightDarkMeteorVfx.Spawn(tp);
+
+            switch (spec.Type)
+            {
+                case SkillDeliveryType.AreaAroundSelf:
+                {
+                    Vector3 c = feet;
+                    ShowVmRingTelegraph(s.SkillId, c, spec.RadiusMeters, impact);
+                    _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceAreaSkill(s, spec, c) });
+                    break;
+                }
+                case SkillDeliveryType.AreaAtTarget:
+                case SkillDeliveryType.GroundTarget:
+                {
+                    Vector3 c = tp;
+                    ShowVmRingTelegraph(s.SkillId, c, spec.RadiusMeters, impact);
+                    _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceAreaSkill(s, spec, c) });
+                    break;
+                }
+                case SkillDeliveryType.Cone:
+                {
+                    ShowVmConeTelegraph(s.SkillId, feet, dir, spec.RangeMeters, spec.ConeCosHalfAngle, impact);
+                    _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceConeSkill(s, spec, dir) });
+                    break;
+                }
+                case SkillDeliveryType.LineBeam:
+                {
+                    Vector3 end = feet + dir * spec.RangeMeters;
+                    ShowVmLineTelegraph(s.SkillId, feet, end, spec.HalfWidthMeters, impact);
+                    _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceLineSkill(s, spec, dir) });
+                    break;
+                }
+                case SkillDeliveryType.Projectile:
+                {
+                    Vector3 end = feet + dir * (spec.RangeMeters + 1f);
+                    ShowVmLineTelegraph(s.SkillId, feet, end, 0.12f, impact);
+                    _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => SpawnVmProjectile(s, spec, target) });
+                    break;
+                }
+                case SkillDeliveryType.Dash:
+                {
+                    Vector3 stopPos = tp - dir * Mathf.Max(1.2f, target.Body + 0.55f);
+                    ShowVmLineTelegraph(s.SkillId, feet, stopPos, 0.35f, impact * 0.6f);
+                    _vmPendingHits.Add(new VmPendingHit
+                    {
+                        Timer = impact * 0.45f,
+                        Apply = () => TryMoveHeroSafelyTo(stopPos, tp)
+                    });
+                    _vmPendingHits.Add(new VmPendingHit
+                    {
+                        Timer = impact,
+                        Apply = () =>
+                        {
+                            if (!target.Alive || Mode == VmMode.Dead) return;
+                            ApplySurfaceHeroStrikeOnMob(target, Mathf.Max(0.8f, s.PowerMultiplier), true, isHeavy, s.Element, s.SkillId, s.InflictsStatus);
+                        }
+                    });
+                    break;
+                }
+                default: // Single / BlinkStrike (inclui multi-golpe se houver)
+                {
+                    int hits = Mathf.Clamp(SkillHitRules.ParseExactHitCount(s.Description), 1, 5);
+                    float perHitPower = Mathf.Max(0.6f, s.PowerMultiplier) / hits;
+                    for (int k = 0; k < hits; k++)
+                    {
+                        bool lastPart = k == hits - 1;
+                        _vmPendingHits.Add(new VmPendingHit
+                        {
+                            Timer = impact + k * 0.11f,
+                            Apply = () =>
+                            {
+                                if (!target.Alive || Mode == VmMode.Dead) return;
+                                ApplySurfaceHeroStrikeOnMob(target, perHitPower, true, isHeavy && lastPart, s.Element, s.SkillId, lastPart ? s.InflictsStatus : StatusEffectType.None);
+                            }
+                        });
+                    }
+                    break;
+                }
+            }
+        }
+
+        private void StartSurfaceBasicStrike(SurfaceMob target)
+        {
+            _atkCd = LightCooldown;
+            _comboStep = _sinceLastBasic <= 1.25f ? (_comboStep + 1) % 3 : 0;
+            _sinceLastBasic = 0f;
+            _comboWindowT = 1.45f;
+            bool finisher = _comboStep == 2;
+            string tag = "basic_" + (_comboStep + 1);
+            LastCastSkillId = tag;
+
+            Vector3 tp = target != null && target.T != null ? target.T.position : ResolveAttackAimPoint(2.6f);
+            float impact = finisher ? 0.26f : LightImpact;
+            if (_heroAnim != null)
+            {
+                string clip = KharDunWorldCombatController.ResolveComboClip(_heroAnim, _comboStep);
+                var st = _comboStep == 0 ? HeroMotionState.StrikeObject : _comboStep == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
+                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
+                if (info.Valid) impact = info.ImpactSeconds;
+            }
+            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, null, finisher ? 1.18f : 1.0f);
+
+            float power = finisher ? 1.25f : 1.0f;
+            _vmPendingHits.Add(new VmPendingHit
+            {
+                Timer = impact,
+                Apply = () =>
+                {
+                    if (Mode == VmMode.Dead || _hero == null) return;
+                    Vector3 curFeet = _hero.position - Vector3.up * _heroFoot;
+                    if (target != null && target.Alive && target.T != null)
+                    {
+                        float dist = Vector3.Distance(Flat(curFeet), Flat(target.T.position));
+                        if (dist <= 3.6f + target.Body)
+                            ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, ElementType.Physical, tag, StatusEffectType.None);
+                    }
+                    else
+                    {
+                        ResolveHeroStrikeSurface(curFeet, false);
+                    }
+                }
+            });
+        }
+
+        private void TryVmBlinkBehind(SurfaceMob target)
+        {
+            if (target == null || !target.Alive || target.T == null || _hero == null) return;
+            Vector3 ep = target.T.position;
+            Vector3 dir = Flat(ep - _hero.position);
+            if (dir.sqrMagnitude < 0.001f) dir = _hero.forward;
+            dir.Normalize();
+            float behind = Mathf.Max(1.2f, target.Body + 0.75f);
+            TryMoveHeroSafelyTo(ep + dir * behind, ep);
+        }
+
+        private void TryMoveHeroSafelyTo(Vector3 dest, Vector3 lookAtPos)
+        {
+            if (_hero == null) return;
+            float gy = ProbeGround(dest + Vector3.up * 2f, out bool found);
+            if (!found) return;
+            var candidate = new Vector3(dest.x, gy, dest.z);
+            if (IsHeroInAcid(candidate) || VaelMoraLayout.IsChasm(new VmVec2(candidate.x, candidate.z))) return;
+            _hero.position = candidate + Vector3.up * _heroFoot;
+            var look = Flat(lookAtPos - candidate);
+            if (look.sqrMagnitude > 0.001f) _hero.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+        }
+
+        private void CollectSurfaceMobCandidates(List<SurfaceMob> mobs, List<Vector3> pos, List<float> radii)
+        {
+            mobs.Clear(); pos.Clear(); radii.Clear();
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                mobs.Add(m);
+                pos.Add(m.T.position);
+                radii.Add(Mathf.Max(0.45f, m.Body));
+            }
+        }
+
+        private readonly List<SurfaceMob> _vmSkillCands = new List<SurfaceMob>();
+        private readonly List<Vector3> _vmSkillPos = new List<Vector3>();
+        private readonly List<float> _vmSkillRadii = new List<float>();
+        private readonly List<int> _vmSkillHits = new List<int>();
+
+        private void ApplySurfaceAreaSkill(ClassSkillBarSlotData s, SkillDeliverySpec spec, Vector3 center)
+        {
+            if (Mode == VmMode.Dead) return;
+            CollectSurfaceMobCandidates(_vmSkillCands, _vmSkillPos, _vmSkillRadii);
+            SkillDeliveryRules.ResolveAreaHits(center, spec.RadiusMeters, _vmSkillPos, _vmSkillRadii, null, _vmSkillHits);
+            bool heavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
+            for (int i = 0; i < _vmSkillHits.Count; i++)
+            {
+                var m = _vmSkillCands[_vmSkillHits[i]];
+                if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
+            }
+            var chor = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
+            Color primary = chor != null ? chor.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+            Color secondary = chor != null ? chor.SecondaryColor : Color.white;
+            if (Application.isPlaying)
+                SkillWorldVfx.GroundShockwave(center, spec.RadiusMeters, primary, secondary, 0.35f);
+            _audio?.Play(_audio.Impact, 0.85f, 0.85f);
+        }
+
+        private void ApplySurfaceConeSkill(ClassSkillBarSlotData s, SkillDeliverySpec spec, Vector3 dir)
+        {
+            if (Mode == VmMode.Dead || _hero == null) return;
+            Vector3 origin = _hero.position - Vector3.up * _heroFoot;
+            CollectSurfaceMobCandidates(_vmSkillCands, _vmSkillPos, _vmSkillRadii);
+            SkillDeliveryRules.ResolveConeHits(origin, dir, spec.RangeMeters, spec.ConeCosHalfAngle, _vmSkillPos, _vmSkillRadii, null, _vmSkillHits);
+            bool heavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
+            for (int i = 0; i < _vmSkillHits.Count; i++)
+            {
+                var m = _vmSkillCands[_vmSkillHits[i]];
+                if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
+            }
+            _audio?.Play(_audio.Impact, 0.8f, 0.9f);
+        }
+
+        private void ApplySurfaceLineSkill(ClassSkillBarSlotData s, SkillDeliverySpec spec, Vector3 dir)
+        {
+            if (Mode == VmMode.Dead || _hero == null) return;
+            Vector3 origin = _hero.position - Vector3.up * _heroFoot;
+            CollectSurfaceMobCandidates(_vmSkillCands, _vmSkillPos, _vmSkillRadii);
+            SkillDeliveryRules.ResolveLineHits(origin, dir, spec.RangeMeters, spec.HalfWidthMeters, _vmSkillPos, _vmSkillRadii, null, _vmSkillHits);
+            bool heavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
+            for (int i = 0; i < _vmSkillHits.Count; i++)
+            {
+                var m = _vmSkillCands[_vmSkillHits[i]];
+                if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
+            }
+            ShowVmLineTelegraph(s.SkillId, origin, origin + dir * spec.RangeMeters, spec.HalfWidthMeters, 0.18f, secondary: true);
+            _audio?.Play(_audio.Impact, 0.8f, 1.0f);
+        }
+
+        private void SpawnVmProjectile(ClassSkillBarSlotData s, SkillDeliverySpec spec, SurfaceMob target)
+        {
+            if (Mode == VmMode.Dead || _hero == null) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            Vector3 aim = target != null && target.Alive && target.T != null ? target.T.position : feet + _hero.forward * spec.RangeMeters;
+            Vector3 dir = Flat(aim - feet);
+            if (dir.sqrMagnitude < 0.001f) dir = _hero.forward;
+            dir.y = 0f; dir.Normalize();
+
+            var chor = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
+            Color primary = chor != null ? chor.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+            Color secondary = chor != null ? chor.SecondaryColor : Color.white;
+            float scale = chor != null ? chor.Scale : 1f;
+
+            var lr = TakeVmLine(s.SkillId, false);
+            if (lr != null) { lr.positionCount = 2; lr.loop = false; }
+
+            var p = new VmSkillProjectile
+            {
+                Slot = s,
+                Spec = spec,
+                Pos = feet,
+                Dir = dir,
+                Left = spec.RangeMeters + 1f,
+                Lr = lr,
+                Vfx = Application.isPlaying ? SkillWorldVfx.SpawnProjectile(feet + Vector3.up * 1.1f, dir, primary, secondary, scale) : null
+            };
+            _vmProjectiles.Add(p);
+        }
+
+        private void TickVmProjectiles(float dt)
+        {
+            if (_vmProjectiles.Count == 0) return;
+            CollectSurfaceMobCandidates(_vmSkillCands, _vmSkillPos, _vmSkillRadii);
+            for (int i = _vmProjectiles.Count - 1; i >= 0; i--)
+            {
+                var p = _vmProjectiles[i];
+                float step = Mathf.Min(p.Left, SkillDeliveryRules.ProjectileSpeedMetersPerSecond * dt);
+                Vector3 next = p.Pos + p.Dir * step;
+                int hitIdx = SkillDeliveryRules.FirstHitAlongSegment(p.Pos, next, p.Spec.HalfWidthMeters, _vmSkillPos, _vmSkillRadii);
+                if (hitIdx >= 0)
+                {
+                    var m = _vmSkillCands[hitIdx];
+                    Vector3 at = _vmSkillPos[hitIdx];
+                    EndVmProjectile(i, p);
+                    if (p.Spec.RadiusMeters > 0f)
+                        ApplySurfaceAreaSkill(p.Slot, p.Spec, at);
+                    else if (m.Alive)
+                        ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.8f, p.Slot.PowerMultiplier), true, VaelMoraCombatRules.IsHeavySkill(p.Slot.PowerMultiplier), p.Slot.Element, p.Slot.SkillId, p.Slot.InflictsStatus);
+                    continue;
+                }
+
+                p.Pos = next;
+                p.Left -= step;
+                if (p.Lr != null)
+                {
+                    Vector3 up = Vector3.up * 1.1f;
+                    p.Lr.SetPosition(0, p.Pos + up - p.Dir * 0.9f);
+                    p.Lr.SetPosition(1, p.Pos + up);
+                }
+                SkillWorldVfx.MoveProjectile(p.Vfx, p.Pos + Vector3.up * 1.1f, p.Dir);
+                if (p.Left <= 0.001f)
+                {
+                    Vector3 endPos = p.Pos;
+                    EndVmProjectile(i, p);
+                    if (p.Spec.RadiusMeters > 0f)
+                        ApplySurfaceAreaSkill(p.Slot, p.Spec, endPos);
+                }
+            }
+        }
+
+        private void EndVmProjectile(int idx, VmSkillProjectile p)
+        {
+            _vmProjectiles.RemoveAt(idx);
+            ReturnVmLine(p.Lr);
+            SkillWorldVfx.EndProjectile(p.Vfx);
+            p.Vfx = null;
+        }
+
+        /// <summary>
+        /// Aplica golpe completo do herói sobre um SurfaceMob usando exatamente a fórmula e sensação visceral da Fase 1:
+        /// altura, arco Frente/Flanco/Costas, crítico real, elemento, VisceralCombatImpactController, TargetHitFlash, hit-stop, knockback e debuff.
+        /// </summary>
+        private void ApplySurfaceHeroStrikeOnMob(
+            SurfaceMob m,
+            float power,
+            bool isSkill,
+            bool heavy,
+            ElementType element,
+            string skillTag,
+            StatusEffectType statusToInflict)
+        {
+            if (m == null || !m.Alive || m.T == null || _hero == null) return;
+            Vector3 hp = _hero.position - Vector3.up * _heroFoot;
+            Vector3 ep = m.T.position;
+
+            float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(hp.y, ep.y);
+            var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, m.T.eulerAngles.y);
+            float arcMult = Session != null && Session.Rng != null
+                ? TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng)
+                : (arc == RelativeArc.Back ? 1.25f : arc == RelativeArc.Flank ? 1.12f : 1.0f);
+
+            var mu = MobUnitFor(m.Def);
+            int dmg = HeroHitOnElement(mu.Level, mu.EffectiveDef, element, arc, heightMult * arcMult, power);
+            if (m.Kind == VaelMoraMobKind.TroncoEscudo)
+            {
+                var to = Flat(ep - hp);
+                float ang = to.sqrMagnitude > 0.001f ? Vector3.Angle(m.T.forward, -to.normalized) : 0f;
+                dmg = TreeMobRules.ApplyShieldTrunkDamage(dmg, ang, heavy, ref m.HeavyHits, ref m.ShieldBroken);
+                if (m.ShieldBroken)
+                {
+                    foreach (var tr in m.T.GetComponentsInChildren<Transform>(true))
+                        if (tr.name == "BranchShield") { tr.gameObject.SetActive(false); break; }
+                }
+            }
+
+            m.Aggro = true;
+            m.HitThisFrame = true;
+            m.LastAttackerIsPartner = false;
+            m.ShowBarTimer = 6.0f;
+
+            // Aplica debuff real da skill no mob (mostrado nos quadradinhos da CombatTargetHeaderHud!)
+            if (statusToInflict != StatusEffectType.None && !MapStatusRules.IsPositive(statusToInflict) && MapStatusRules.IsSupportedOnMap(statusToInflict))
+            {
+                var rank = m.Def != null && m.Def.IsElite ? StatusTargetRank.General : StatusTargetRank.Common;
+                float dur = MapStatusRules.ResolveDurationFor(skillTag, statusToInflict, rank);
+                if (dur > 0.05f)
+                {
+                    MapStatusRules.ApplyOrRefresh(m.Statuses, statusToInflict, dur);
+                    FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 0.5f), 0, DamagePopupKind.Status, false, false, statusToInflict.ToString().ToUpperInvariant());
+                }
+            }
+
+            string arcTag = TacticalTerrainRules.ArcLabel(arc);
+            if (!string.IsNullOrEmpty(arcTag))
+                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 0.65f), 0, DamagePopupKind.Status, false, false, arcTag);
+
+            DamageMobDetailed(m, dmg, heavy, isSkill, element, hp, _lastHitWasCrit, fromPartner: false);
+            _audio?.Play(_audio.Impact, heavy ? 0.9f : 0.65f, _lastHitWasCrit ? 1.15f : (heavy ? 0.85f : 1.0f));
+        }
+
+        // ================================================================ API legada/Abismo/Guardiões preservada
+        /// <summary>Lê Espaço / Clique / G / 1–8 respeitando UIInputBlocker (usado no Abismo 2.5D e Arena).</summary>
         private bool TryBeginHeroAttack(float dt)
         {
             _comboWindowT -= dt;
@@ -200,10 +1210,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (UIInputBlocker.AreGameplayKeysBlocked || IsVaelMoraMenuOpen) return false;
             if (_atkCd > 0f) return false;
 
-            // Teclas 1–8 da barra universal de skills
             int pressedSlot = SkillHotbarInput.TryReadPressedSlot();
             if (pressedSlot < 0 && Mode == VmMode.Surface && CameraOrbitInput.WorldRightClickThisFrame())
-                pressedSlot = 1; // clique direito curto no mundo = Skill 2 (mesmo padrão da Fase 1)
+                pressedSlot = 1;
             if (pressedSlot >= 0) return BeginSkill(pressedSlot);
 
             if (GameInputBindings.WasPressed(GameInputAction.WeaponCombo)) return BeginBasic(true);
@@ -219,8 +1228,6 @@ namespace PlanetDiscover.Presentation.VaelMora
             return false;
         }
 
-        private bool _pendingMouseAttack;
-
         private bool BeginBasic(bool heavy)
         {
             FaceNearestCombatTargetForAttack();
@@ -233,7 +1240,6 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (heavy) { _comboStep = 0; _heroAnim?.TriggerWeaponComboAttack(tp, 0.85f); }
             else
             {
-                // mesmo encadeamento de Khar-Dûn: passo 0→1→2 (finalizador) dentro da janela de combo
                 _comboStep = _comboWindowT > 0f ? (_comboStep + 1) % 3 : 0; _comboWindowT = 1.45f;
                 bool finisher = _comboStep == 2;
                 if (_heroAnim != null)
@@ -245,6 +1251,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 if (finisher) _curPower = 1.25f;
             }
+            _heroWeapon?.TriggerWeaponSwingTrail(_atkImpactT + (heavy ? 0.22f : 0.14f), null, heavy ? 1.25f : 1.0f);
             LastCastSkillId = heavy ? "heavy" : "basic_" + (_comboStep + 1);
             return true;
         }
@@ -254,47 +1261,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             var slots = GetLiveSkillSlots();
             if (slots == null || i < 0 || i >= slots.Count) return false;
             var s = slots[i];
-            if (s == null || !s.HasSkill || !s.IsUnlocked) { _hud?.Toast(Ui("vaelmora.ui.skill_locked"), 1.2f); return false; }
-            float cdRem = _heroUnit != null ? _heroUnit.GetSkillCooldown(s.SkillId) : (i < _skillCd.Length ? _skillCd[i] : 0f);
-            if (cdRem > 0.05f) return false;
-            if (_heroUnit != null && _heroUnit.CurrentMp < s.MpCost) { _hud?.Toast(Ui("vaelmora.ui.no_mp"), 1.2f); return false; }
+            if (!CanPayAndCastSlot(s)) return false;
 
             FaceNearestCombatTargetForAttack();
+            PaySkillCostAndCooldown(i, s);
 
-            if (_heroUnit != null)
-            {
-                _heroUnit.CurrentMp = Mathf.Max(0, _heroUnit.CurrentMp - s.MpCost);
-                float cd = Mathf.Max(1f, s.CooldownTotalSeconds);
-                _heroUnit.SetSkillCooldown(s.SkillId, cd);
-                if (i < _skillCd.Length) _skillCd[i] = cd;
-            }
-            else if (i < _skillCd.Length)
-            {
-                _skillCd[i] = Mathf.Max(1f, s.CooldownTotalSeconds);
-            }
-
-            LastCastSkillId = s.SkillId;
             Vector3 targetPos = ResolveAttackAimPoint(4.0f);
-            if (_heroAnim != null)
-            {
-                var ch = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
-                string clip = ch != null && KharDunWorldCombatController.IsUsableStrikeClip(ch.AnimationClip) ? ch.AnimationClip : (_heroAnim.ActiveProfile != null ? _heroAnim.ActiveProfile.CastDefaultClip : null);
-                if (!KharDunWorldCombatController.IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
-                var info = _heroAnim.PlayTimedAction(clip, HeroMotionState.MagicCast1, 0.34f, s.SkillId, targetPos, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
-                _skillImpactOverride = info.Valid ? info.ImpactSeconds : -1f;
-            }
-            else _skillImpactOverride = -1f;
+            float impact = PlayVmSkillGesture(s.SkillId, targetPos, s.Element);
+            _skillImpactOverride = impact;
 
-            // VFX 3D universal das habilidades (mesmo pipeline de Khar-Dûn)
             if (_hero != null && Application.isPlaying)
                 AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up * 1.0f, targetPos, this);
 
-            if (s.IsHeal || s.IsSelfOrPartyBuff)
+            if (IsSupportSlot(s))
             {
-                float heal = HeroMaxHp * (s.IsHeal ? 0.22f : 0.08f) * Mathf.Max(1f, s.PowerMultiplier);
-                _heroHp = Mathf.Min(HeroMaxHp, _heroHp + heal);
-                if (_hero != null)
-                    FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.5f, Mathf.RoundToInt(heal), DamagePopupKind.Heal);
+                float heal = HeroMaxHp * (s.IsHeal ? 0.24f : 0.08f) * Mathf.Max(1f, s.PowerMultiplier);
+                HealUnitWithFeedback(_heroUnit, Mathf.RoundToInt(heal), _hero, isHero: true);
                 _audio?.Play(_audio.Chime, 0.6f, 1.2f);
                 _atkCd = LightCooldown;
                 return true;
@@ -307,7 +1289,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case SkillDeliveryType.AreaAroundSelf: _curHalfAngle = 180f; _curReachBonus = Mathf.Clamp(spec.RadiusMeters - 2.9f, 0f, 5f); break;
                 case SkillDeliveryType.Cone: _curHalfAngle = Mathf.Acos(Mathf.Clamp(spec.ConeCosHalfAngle, -1f, 1f)) * Mathf.Rad2Deg; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 6f); break;
                 case SkillDeliveryType.Single: _curHalfAngle = 75f; _curReachBonus = 0.8f; break;
-                default: _curHalfAngle = 40f; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 8f); break; // projétil/feixe/área no alvo/dash: linha à frente
+                default: _curHalfAngle = 40f; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 8f); break;
             }
             _atkCd = HeavyCooldown * 0.6f;
             _atkImpactT = _skillImpactOverride > 0f ? _skillImpactOverride : HeavyImpact;
@@ -331,8 +1313,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (itemId != VaelMoraIds.AmuletoCorrenteAbissalItemId || _heroUnit == null) return;
             if (!AbyssAmuletRules.ShouldAutoEquip(_heroUnit.EquippedNecklaceId)) { _hud?.Toast(Ui("vaelmora.ui.amulet_in_bag"), 3f); return; }
             bool ok = false;
-            if (Session != null && Session.Inventory != null) ok = PlanetDiscover.Core.Items.EquipmentManager.EquipItem(_heroUnit, itemId, Session.Inventory, out _);
-            if (!ok) PlanetDiscover.Core.Items.EquipmentManager.SetEquippedItemId(_heroUnit, PlanetDiscover.Core.Items.EquipmentSlot.Necklace, itemId);
+            if (Session != null && Session.Inventory != null) ok = EquipmentManager.EquipItem(_heroUnit, itemId, Session.Inventory, out _);
+            if (!ok) EquipmentManager.SetEquippedItemId(_heroUnit, EquipmentSlot.Necklace, itemId);
             ApplyAmuletEffects();
             _hud?.Toast(Ui("vaelmora.ui.amulet_equipped"), 3.5f);
         }

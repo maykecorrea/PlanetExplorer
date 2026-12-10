@@ -9,34 +9,46 @@ using UnityEngine.Rendering;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Rig reutilizável de VFX AAA de Turbina Espacial:
-    /// - Chama dual-core (núcleo branco-quente + pluma externa translúcida na cor identidade da nave)
-    /// - Anéis de choque Mach (Mach diamonds) sob alta potência
-    /// - ParticleSystem de jato de exaustão/faíscas em espaço mundial (com textura gaussiana procedural suave)
+    /// Rig reutilizável de VFX AAA de Turbina Espacial Volumétrica:
+    /// - Malha aerodinâmica ogival/cônica procedural (zero cápsulas primitivas!) com shader URP <c>VFX_SpaceThrusterPlume</c>
+    /// - Chama dual-core (núcleo branco-quente + envelope plasma turbulento com Fresnel suave + diamantes de Mach animados)
+    /// - Transição dinâmica de cor em tempo real (Cruzeiro Ciano → Pós-Combustão/Dobra Dourado Supernova)
+    /// - Halo incandescente no bocal + anéis de choque Mach dinâmicos
+    /// - ParticleSystem de íons/faíscas esticadas pela velocidade (<c>ParticleSystemRenderMode.Stretch</c>)
     /// - ParticleSystem opcional de Ground Wash (anel 360º de vapor/poeira no chão do pad no pouso SpaceX)
     /// - PointLight dinâmica com flickering de motor a jato
     /// </summary>
     public class ShipThrusterVfxRig : MonoBehaviour
     {
         private static Texture2D _softGlowTexture;
+        private static Texture2D _turbulenceTexture;
+        private static Shader _thrusterPlumeShader;
+        private static Mesh _sharedPlumeMesh;
+        private static Mesh _sharedNozzleGlowMesh;
         private static Material _additiveParticleMat;
         private static Material _smokeParticleMat;
 
         private Transform _plumeRoot;
         private Transform _innerCoreCone;
         private Transform _outerPlumeCone;
+        private Transform _nozzleHalo;
         private Transform _machRing1;
         private Transform _machRing2;
         private MeshRenderer _innerRenderer;
         private MeshRenderer _outerRenderer;
+        private MeshRenderer _nozzleHaloRenderer;
         private MeshRenderer _mach1Renderer;
         private MeshRenderer _mach2Renderer;
+        private Material _innerMat;
+        private Material _outerMat;
+        private Material _nozzleHaloMat;
         private Light _thrusterLight;
         private ParticleSystem _exhaustPs;
         private ParticleSystem _groundWashPs;
         private Transform _groundWashTransform;
 
         private Color _identityColor = new Color(0.05f, 0.90f, 1.0f);
+        private Color _overdriveColor = new Color(1.00f, 0.68f, 0.16f);
         private float _flickerSeed;
         private float _baseScale = 1.0f;
 
@@ -62,6 +74,19 @@ namespace PlanetDiscover.Presentation
             float scale = 1.0f,
             bool enableGroundWash = true)
         {
+            return AttachToWithColor(parent, GetRoleIdentityColor(role), new Color(1.00f, 0.68f, 0.16f),
+                localNozzleOffset, localExhaustDirection, scale, enableGroundWash);
+        }
+
+        public static ShipThrusterVfxRig AttachToWithColor(
+            Transform parent,
+            Color identityColor,
+            Color overdriveColor,
+            Vector3 localNozzleOffset,
+            Vector3 localExhaustDirection,
+            float scale = 1.0f,
+            bool enableGroundWash = false)
+        {
             var go = new GameObject("ShipThrusterVfxRig");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localNozzleOffset;
@@ -71,7 +96,8 @@ namespace PlanetDiscover.Presentation
             }
 
             var rig = go.AddComponent<ShipThrusterVfxRig>();
-            rig.Initialize(GetRoleIdentityColor(role), scale, enableGroundWash);
+            rig._overdriveColor = overdriveColor;
+            rig.Initialize(identityColor, scale, enableGroundWash);
             return rig;
         }
 
@@ -85,70 +111,117 @@ namespace PlanetDiscover.Presentation
             _plumeRoot = new GameObject("PlumeRoot").transform;
             _plumeRoot.SetParent(transform, false);
 
-            // 1. Cone interno branco-quente (núcleo de plasma)
-            _innerCoreCone = CreatePlumeMesh("InnerCore", _plumeRoot, new Color(0.95f, 0.98f, 1.0f, 0.92f), 2.8f, out _innerRenderer);
-            // 2. Cone externo na cor identidade da nave
-            _outerPlumeCone = CreatePlumeMesh("OuterPlume", _plumeRoot, new Color(_identityColor.r, _identityColor.g, _identityColor.b, 0.58f), 2.2f, out _outerRenderer);
-            // 3. Anéis de choque Mach (Mach diamonds)
+            // 1. Cone volumétrico interno branco-quente (núcleo plasma com diamantes de Mach)
+            _innerCoreCone = CreateVolumetricPlumeMesh("InnerCore", _plumeRoot,
+                coreHdr: new Color(3.4f, 4.0f, 4.6f, 1f),
+                outerHdr: new Color(Mathf.Lerp(_identityColor.r, 1f, 0.45f) * 2.4f, Mathf.Lerp(_identityColor.g, 1f, 0.45f) * 2.4f, Mathf.Lerp(_identityColor.b, 1f, 0.45f) * 2.4f, 1f),
+                boostHdr: new Color(3.4f, 2.3f, 0.9f, 1f),
+                fresnel: 1.55f, machCount: 4.5f, scrollSpeed: 8.2f, alpha: 0.96f,
+                out _innerRenderer, out _innerMat);
+
+            // 2. Envelope externo turbulento de plasma com Fresnel macio
+            _outerPlumeCone = CreateVolumetricPlumeMesh("OuterPlume", _plumeRoot,
+                coreHdr: new Color(_identityColor.r * 2.6f, _identityColor.g * 2.6f, _identityColor.b * 2.6f, 1f),
+                outerHdr: new Color(_identityColor.r * 1.9f, _identityColor.g * 1.9f, _identityColor.b * 1.9f, 1f),
+                boostHdr: new Color(_overdriveColor.r * 2.6f, _overdriveColor.g * 2.2f, _overdriveColor.b * 1.5f, 1f),
+                fresnel: 2.15f, machCount: 3.0f, scrollSpeed: 6.2f, alpha: 0.72f,
+                out _outerRenderer, out _outerMat);
+
+            // 3. Halo incandescente na boca do propulsor
+            _nozzleHalo = CreateNozzleHalo("NozzleGlowHalo", _plumeRoot, _identityColor, out _nozzleHaloRenderer, out _nozzleHaloMat);
+
+            // 4. Anéis de choque Mach (Mach diamonds) sob alta potência / overdrive
             _machRing1 = CreateMachRing("MachRing1", _plumeRoot, _identityColor, out _mach1Renderer);
             _machRing2 = CreateMachRing("MachRing2", _plumeRoot, Color.Lerp(_identityColor, Color.white, 0.45f), out _mach2Renderer);
 
-            // 4. Luz dinâmica da turbina
+            // 5. Luz dinâmica da turbina
             var lightGo = new GameObject("ThrusterPointLight");
             lightGo.transform.SetParent(transform, false);
             lightGo.transform.localPosition = new Vector3(0f, -0.35f * _baseScale, 0f);
             _thrusterLight = lightGo.AddComponent<Light>();
             _thrusterLight.type = LightType.Point;
             _thrusterLight.color = Color.Lerp(_identityColor, Color.white, 0.25f);
-            _thrusterLight.range = 6.5f * _baseScale;
+            _thrusterLight.range = 8.5f * _baseScale;
             _thrusterLight.intensity = 0f;
+            _thrusterLight.shadows = LightShadows.None;
 
-            // 5. ParticleSystem de Jato de Exaustão + Faíscas
+            // 6. ParticleSystem de Jato de Íons & Faíscas Esticadas pela Velocidade
             _exhaustPs = CreateExhaustParticleSystem();
 
-            // 6. ParticleSystem de Ground Wash (anel 360º de vapor no pad durante pouso SpaceX)
+            // 7. ParticleSystem de Ground Wash (anel 360º de vapor no pad durante pouso SpaceX)
             if (enableGroundWash)
             {
                 _groundWashPs = CreateGroundWashParticleSystem();
                 _groundWashTransform = _groundWashPs.transform;
             }
 
-            ApplyState(0f, 0f, transform.position, Time.time);
+            ApplyState(0f, 0f, transform.position, Time.time, 0f);
         }
 
         public void ApplyState(float throttle, float groundWashIntensity, Vector3 padGroundWorldPos, float timeNow)
         {
-            float t = Mathf.Clamp(throttle, 0f, 1.5f);
+            ApplyState(throttle, groundWashIntensity, padGroundWorldPos, timeNow, throttle > 1.05f ? Mathf.Clamp01((throttle - 1.0f) * 2.0f) : 0f);
+        }
+
+        public void ApplyState(float throttle, float groundWashIntensity, Vector3 padGroundWorldPos, float timeNow, float boostBlend)
+        {
+            float t = Mathf.Clamp(throttle, 0f, 1.85f);
+            float b = Mathf.Clamp01(boostBlend);
             bool active = t > 0.02f;
 
             float flicker = 1.0f
-                + Mathf.Sin((timeNow + _flickerSeed) * 49.0f) * 0.11f
-                + Mathf.Sin((timeNow + _flickerSeed) * 79.0f) * 0.06f;
+                + Mathf.Sin((timeNow + _flickerSeed) * 52.0f) * 0.09f
+                + Mathf.Sin((timeNow + _flickerSeed) * 87.0f) * 0.05f;
+
+            Color liveColor = Color.Lerp(_identityColor, _overdriveColor, b);
 
             if (_plumeRoot != null)
             {
                 _plumeRoot.gameObject.SetActive(active);
                 if (active)
                 {
-                    float len = (0.55f + t * 1.15f) * flicker * _baseScale;
-                    float rad = (0.14f + t * 0.11f) * _baseScale;
+                    float len = (0.72f + t * 1.48f + b * 0.95f) * flicker * _baseScale;
+                    float rad = (0.19f + t * 0.13f + b * 0.06f) * _baseScale;
 
-                    _innerCoreCone.localPosition = new Vector3(0f, -len * 0.34f, 0f);
-                    _innerCoreCone.localScale = new Vector3(rad * 0.56f, len * 0.38f, rad * 0.56f);
+                    // A malha ogival procedural vai de y=0 (bocal) até y=-1 (ponta) -> escala direta sem deslocar da boca!
+                    _innerCoreCone.localPosition = Vector3.zero;
+                    _innerCoreCone.localScale = new Vector3(rad * 0.62f, len * 0.72f, rad * 0.62f);
 
-                    _outerPlumeCone.localPosition = new Vector3(0f, -len * 0.52f, 0f);
-                    _outerPlumeCone.localScale = new Vector3(rad * 1.05f, len * 0.58f, rad * 1.05f);
+                    _outerPlumeCone.localPosition = Vector3.zero;
+                    _outerPlumeCone.localScale = new Vector3(rad * 1.28f, len * 1.15f, rad * 1.28f);
 
-                    bool showMach = t > 0.55f;
+                    if (_innerMat != null && _innerMat.HasProperty("_Throttle"))
+                    {
+                        _innerMat.SetFloat("_Throttle", t);
+                        _innerMat.SetFloat("_BoostBlend", b);
+                    }
+                    if (_outerMat != null && _outerMat.HasProperty("_Throttle"))
+                    {
+                        _outerMat.SetFloat("_Throttle", t);
+                        _outerMat.SetFloat("_BoostBlend", b);
+                    }
+
+                    if (_nozzleHalo != null)
+                    {
+                        float haloRad = rad * (1.55f + b * 0.45f) * flicker;
+                        _nozzleHalo.localPosition = new Vector3(0f, -0.05f * _baseScale, 0f);
+                        _nozzleHalo.localScale = new Vector3(haloRad, haloRad * 0.42f, haloRad);
+                        if (_nozzleHaloMat != null && _nozzleHaloMat.HasProperty("_BaseColor"))
+                            _nozzleHaloMat.SetColor("_BaseColor", new Color(liveColor.r, liveColor.g, liveColor.b, 0.75f + b * 0.22f));
+                    }
+
+                    bool showMach = t > 0.52f || b > 0.15f;
                     _machRing1.gameObject.SetActive(showMach);
                     _machRing2.gameObject.SetActive(showMach);
                     if (showMach)
                     {
-                        float pulse = 0.85f + Mathf.Sin((timeNow + _flickerSeed) * 62f) * 0.22f;
-                        _machRing1.localPosition = new Vector3(0f, -len * 0.32f, 0f);
-                        _machRing1.localScale = new Vector3(rad * 0.92f * pulse, rad * 0.16f, rad * 0.92f * pulse);
-                        _machRing2.localPosition = new Vector3(0f, -len * 0.62f, 0f);
-                        _machRing2.localScale = new Vector3(rad * 0.68f * pulse, rad * 0.14f, rad * 0.68f * pulse);
+                        float pulse = 0.88f + Mathf.Sin((timeNow + _flickerSeed) * 64f) * 0.20f;
+                        _machRing1.localPosition = new Vector3(0f, -len * 0.30f, 0f);
+                        _machRing1.localScale = new Vector3(rad * 0.98f * pulse, rad * 0.14f, rad * 0.98f * pulse);
+                        _machRing2.localPosition = new Vector3(0f, -len * 0.58f, 0f);
+                        _machRing2.localScale = new Vector3(rad * 0.72f * pulse, rad * 0.12f, rad * 0.72f * pulse);
+                        UpdateMachColor(_mach1Renderer, liveColor);
+                        UpdateMachColor(_mach2Renderer, Color.Lerp(liveColor, Color.white, 0.45f));
                     }
                 }
             }
@@ -156,15 +229,19 @@ namespace PlanetDiscover.Presentation
             if (_thrusterLight != null)
             {
                 _thrusterLight.enabled = active;
-                _thrusterLight.intensity = active ? Mathf.Clamp(t * 2.9f * flicker, 0f, 5.2f) : 0f;
+                _thrusterLight.color = Color.Lerp(liveColor, Color.white, 0.22f);
+                _thrusterLight.intensity = active ? Mathf.Clamp((t * 3.1f + b * 2.4f) * flicker, 0f, 6.8f) : 0f;
             }
 
             if (_exhaustPs != null)
             {
                 var em = _exhaustPs.emission;
-                em.rateOverTime = active ? Mathf.Lerp(14f, 58f, Mathf.Clamp01(t / 1.25f)) : 0f;
+                em.rateOverTime = active ? Mathf.Lerp(22f, 95f, Mathf.Clamp01((t + b * 0.5f) / 1.45f)) : 0f;
                 var main = _exhaustPs.main;
-                main.startSpeed = (2.6f + t * 4.2f) * _baseScale;
+                main.startSpeed = (3.8f + t * 5.8f + b * 4.5f) * _baseScale;
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    Color.Lerp(liveColor, Color.white, 0.55f),
+                    liveColor);
                 if (active && !_exhaustPs.isPlaying) _exhaustPs.Play();
             }
 
@@ -180,6 +257,14 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static void UpdateMachColor(MeshRenderer mr, Color col)
+        {
+            if (mr == null || mr.sharedMaterial == null) return;
+            var mat = mr.sharedMaterial;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(col.r, col.g, col.b, 0.72f));
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(col.r, col.g, col.b, 0.72f));
+        }
+
         private void OnDestroy()
         {
             if (_groundWashTransform != null && _groundWashTransform.parent != transform)
@@ -189,22 +274,52 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private Transform CreatePlumeMesh(string name, Transform parent, Color col, float emissionMult, out MeshRenderer mr)
+        private Transform CreateVolumetricPlumeMesh(
+            string name, Transform parent,
+            Color coreHdr, Color outerHdr, Color boostHdr,
+            float fresnel, float machCount, float scrollSpeed, float alpha,
+            out MeshRenderer mr, out Material mat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            go.name = name;
-            var colComp = go.GetComponent<Collider>();
-            if (colComp != null)
-            {
-                if (Application.isPlaying) Destroy(colComp);
-                else DestroyImmediate(colComp);
-            }
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            mr = go.GetComponent<MeshRenderer>();
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = _sharedPlumeMesh;
+            mr = go.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
 
-            var mat = CreateTransparentEmissiveMaterial(col, emissionMult);
+            if (_thrusterPlumeShader != null)
+            {
+                mat = new Material(_thrusterPlumeShader);
+                if (_turbulenceTexture != null) mat.SetTexture("_NoiseTex", _turbulenceTexture);
+                mat.SetColor("_CoreColor", coreHdr);
+                mat.SetColor("_OuterColor", outerHdr);
+                mat.SetColor("_BoostColor", boostHdr);
+                mat.SetFloat("_FresnelPower", fresnel);
+                mat.SetFloat("_MachCount", machCount);
+                mat.SetFloat("_ScrollSpeed", scrollSpeed);
+                mat.SetFloat("_Alpha", alpha);
+                mat.SetFloat("_Throttle", 1.0f);
+                mat.SetFloat("_BoostBlend", 0.0f);
+            }
+            else
+            {
+                mat = CreateTransparentEmissiveMaterial(new Color(outerHdr.r * 0.5f, outerHdr.g * 0.5f, outerHdr.b * 0.5f, alpha), 2.4f);
+            }
+            mr.sharedMaterial = mat;
+            return go.transform;
+        }
+
+        private Transform CreateNozzleHalo(string name, Transform parent, Color col, out MeshRenderer mr, out Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = _sharedNozzleGlowMesh;
+            mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mat = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.80f), 2.8f);
             mr.sharedMaterial = mat;
             return go.transform;
         }
@@ -223,7 +338,7 @@ namespace PlanetDiscover.Presentation
             mr = go.GetComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            mr.sharedMaterial = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.78f), 3.0f);
+            mr.sharedMaterial = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.78f), 3.2f);
             return go.transform;
         }
 
@@ -240,13 +355,13 @@ namespace PlanetDiscover.Presentation
             main.loop = true;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.45f);
-            main.startSpeed = 4.2f * _baseScale;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.14f * _baseScale, 0.34f * _baseScale);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
+            main.startSpeed = 5.4f * _baseScale;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.10f * _baseScale, 0.26f * _baseScale);
             main.startColor = new ParticleSystem.MinMaxGradient(
                 Color.Lerp(_identityColor, Color.white, 0.55f),
                 _identityColor);
-            main.maxParticles = 140;
+            main.maxParticles = 180;
 
             var emission = ps.emission;
             emission.rateOverTime = 0f;
@@ -254,12 +369,12 @@ namespace PlanetDiscover.Presentation
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 11f;
-            shape.radius = 0.12f * _baseScale;
+            shape.angle = 9f;
+            shape.radius = 0.15f * _baseScale;
 
             var sizeOverLife = ps.sizeOverLifetime;
             sizeOverLife.enabled = true;
-            var curve = new AnimationCurve(new Keyframe(0f, 0.9f), new Keyframe(0.35f, 1.15f), new Keyframe(1f, 0.05f));
+            var curve = new AnimationCurve(new Keyframe(0f, 0.95f), new Keyframe(0.30f, 1.15f), new Keyframe(1f, 0.04f));
             sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, curve);
 
             var colOverLife = ps.colorOverLifetime;
@@ -270,12 +385,12 @@ namespace PlanetDiscover.Presentation
                 {
                     new GradientColorKey(Color.white, 0f),
                     new GradientColorKey(_identityColor, 0.35f),
-                    new GradientColorKey(new Color(0.95f, 0.45f, 0.12f), 0.85f),
+                    new GradientColorKey(new Color(0.95f, 0.55f, 0.16f), 0.85f),
                     new GradientColorKey(new Color(0.2f, 0.2f, 0.25f), 1f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.95f, 0f),
+                    new GradientAlphaKey(0.96f, 0f),
                     new GradientAlphaKey(0.75f, 0.45f),
                     new GradientAlphaKey(0f, 1f)
                 });
@@ -283,7 +398,11 @@ namespace PlanetDiscover.Presentation
 
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
             psr.sharedMaterial = _additiveParticleMat;
-            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.renderMode = ParticleSystemRenderMode.Stretch;
+            psr.velocityScale = 0.085f;
+            psr.lengthScale = 1.85f;
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
             return ps;
         }
 
@@ -344,26 +463,46 @@ namespace PlanetDiscover.Presentation
 
         private static Material CreateTransparentEmissiveMaterial(Color col, float emissionMult)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Unlit")
-                         ?? Shader.Find("Universal Render Pipeline/Lit")
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                         ?? Shader.Find("Universal Render Pipeline/Unlit")
                          ?? Shader.Find("Sprites/Default")
                          ?? Shader.Find("Standard");
             var mat = new Material(shader);
-            mat.SetColor("_BaseColor", col);
-            mat.SetColor("_Color", col);
-            mat.SetFloat("_Surface", 1f);
+            Color hdr = new Color(col.r * emissionMult, col.g * emissionMult, col.b * emissionMult, col.a);
+            if (_softGlowTexture != null)
+            {
+                mat.mainTexture = _softGlowTexture;
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", _softGlowTexture);
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", hdr);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", hdr);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f); // Additive
             mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", new Color(col.r, col.g, col.b, 1f) * emissionMult);
-            mat.renderQueue = (int)RenderQueue.Transparent + 10;
+            mat.renderQueue = (int)RenderQueue.Transparent + 12;
             return mat;
         }
 
         private static void EnsureSharedResources()
         {
+            if (_thrusterPlumeShader == null)
+            {
+                _thrusterPlumeShader = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceThrusterPlume")
+                                       ?? Shader.Find("PlanetDiscover/VFX/SpaceThrusterPlume");
+            }
+            if (_turbulenceTexture == null)
+            {
+                _turbulenceTexture = Resources.Load<Texture2D>("Textures/VFX/vfx_03b_fluid_wisps")
+                                     ?? Resources.Load<Texture2D>("Textures/VFX/vfx_02_voronoi_energy");
+            }
+            if (_sharedPlumeMesh == null)
+                _sharedPlumeMesh = BuildVolumetricPlumeMesh();
+            if (_sharedNozzleGlowMesh == null)
+                _sharedNozzleGlowMesh = BuildNozzleHaloMesh();
+
             if (_softGlowTexture == null)
             {
                 const int sz = 64;
@@ -383,6 +522,7 @@ namespace PlanetDiscover.Presentation
                 }
                 _softGlowTexture.Apply(false, true);
             }
+            if (_turbulenceTexture == null) _turbulenceTexture = _softGlowTexture;
 
             if (_additiveParticleMat == null)
             {
@@ -419,6 +559,98 @@ namespace PlanetDiscover.Presentation
                 _smokeParticleMat.SetInt("_ZWrite", 0);
                 _smokeParticleMat.renderQueue = (int)RenderQueue.Transparent + 15;
             }
+        }
+
+        /// <summary>
+        /// Constrói uma malha ogival aerodinâmica (y=0 na boca do propulsor até y=-1 na ponta afilada)
+        /// com UVs limpos (u = ângulo circunferencial, v = 0..1 ao longo do jato) para o shader volumétrico.
+        /// </summary>
+        private static Mesh BuildVolumetricPlumeMesh()
+        {
+            const int radialSegs = 20;
+            const int axialSegs = 12;
+            int ringVerts = radialSegs + 1;
+            var verts = new Vector3[(axialSegs + 1) * ringVerts];
+            var normals = new Vector3[verts.Length];
+            var uvs = new Vector2[verts.Length];
+            var tris = new int[axialSegs * radialSegs * 6];
+
+            for (int iy = 0; iy <= axialSegs; iy++)
+            {
+                float v = iy / (float)axialSegs; // 0 = bocal, 1 = ponta da chama
+                float y = -v;
+                // Perfil supersônico real: expande levemente logo após o bocal e afunila até a ponta
+                float radius = Mathf.Lerp(0.72f, 1.08f, Mathf.Sin(Mathf.Clamp01(v * 3.5f) * Mathf.PI * 0.5f))
+                             * Mathf.Pow(1f - v, 0.78f);
+                if (iy == axialSegs) radius = 0.02f;
+
+                for (int ix = 0; ix <= radialSegs; ix++)
+                {
+                    float u = ix / (float)radialSegs;
+                    float ang = u * Mathf.PI * 2f;
+                    float cx = Mathf.Cos(ang);
+                    float cz = Mathf.Sin(ang);
+                    int idx = iy * ringVerts + ix;
+                    verts[idx] = new Vector3(cx * radius, y, cz * radius);
+                    normals[idx] = new Vector3(cx, 0.18f, cz).normalized;
+                    uvs[idx] = new Vector2(u, v);
+                }
+            }
+
+            int ti = 0;
+            for (int iy = 0; iy < axialSegs; iy++)
+            {
+                for (int ix = 0; ix < radialSegs; ix++)
+                {
+                    int a = iy * ringVerts + ix;
+                    int b = a + 1;
+                    int c = (iy + 1) * ringVerts + ix;
+                    int d = c + 1;
+                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
+                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
+                }
+            }
+
+            var mesh = new Mesh { name = "AAA_SpaceThrusterPlumeMesh" };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildNozzleHaloMesh()
+        {
+            const int segs = 16;
+            var verts = new Vector3[segs + 1];
+            var normals = new Vector3[segs + 1];
+            var uvs = new Vector2[segs + 1];
+            var tris = new int[segs * 3];
+
+            verts[0] = Vector3.zero;
+            normals[0] = Vector3.down;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                float cx = Mathf.Cos(a);
+                float cz = Mathf.Sin(a);
+                verts[i + 1] = new Vector3(cx, 0f, cz);
+                normals[i + 1] = Vector3.down;
+                uvs[i + 1] = new Vector2(0.5f + cx * 0.5f, 0.5f + cz * 0.5f);
+                tris[i * 3 + 0] = 0;
+                tris[i * 3 + 1] = i + 1;
+                tris[i * 3 + 2] = (i + 1) % segs + 1;
+            }
+
+            var mesh = new Mesh { name = "AAA_NozzleHaloMesh" };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
         }
     }
 

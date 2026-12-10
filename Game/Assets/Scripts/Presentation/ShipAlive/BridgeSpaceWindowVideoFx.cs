@@ -8,13 +8,15 @@ namespace PlanetDiscover.Presentation.ShipAlive
 {
     /// <summary>
     /// Fundo espacial animado em vídeo nas janelas da Ponte de Comando da Nave-Mãe (Deck 1):
-    /// substitui a textura estática da janela panorâmica (mat_01) e das vigias laterais (mat_36)
-    /// por um VideoPlayer em loop silencioso (StreamingAssets/Videos/mothership_bridge_space_bg.mp4)
-    /// projetado em espaço de mundo sem esticar, com parallax sutil e reflexo fresnel de vidro.
+    /// substitui o vidro da janela panorâmica (mat_01, preservando a moldura dourada) e das vigias laterais (mat_36)
+    /// por um VideoPlayer em loop contínuo silencioso (StreamingAssets/Videos/mothership_bridge_space_bg.mp4, com
+    /// retry automático de URL/caminho e fallback para loading_cosmic_map.mp4) projetado em espaço de mundo sem esticar,
+    /// com parallax de profundidade, estrelas vivas e reflexo fresnel de vidro.
     /// </summary>
     public sealed class BridgeSpaceWindowVideoFx
     {
         public const string DefaultVideoRelativePath = "Videos/mothership_bridge_space_bg.mp4";
+        public const string FallbackVideoRelativePath = "Videos/Loading/loading_cosmic_map.mp4";
         public const int VideoWidth = 1280;
         public const int VideoHeight = 720;
         public const float DefaultVideoAspect = 16f / 9f;
@@ -27,10 +29,13 @@ namespace PlanetDiscover.Presentation.ShipAlive
         private static readonly int UpId = Shader.PropertyToID("_Up");
         private static readonly int BrightnessId = Shader.PropertyToID("_Brightness");
         private static readonly int ParallaxId = Shader.PropertyToID("_Parallax");
+        private static readonly int PreserveGoldTrimId = Shader.PropertyToID("_PreserveGoldTrim");
 
         private readonly GameObject _root;
         private readonly List<(Renderer r, Material[] original)> _swapped = new List<(Renderer, Material[])>();
         private readonly List<Material> _windowMaterials = new List<Material>();
+        private readonly List<string> _candidateUrls = new List<string>(4);
+        private int _candidateIndex;
         private RenderTexture _rt;
         private VideoPlayer _player;
         private bool _prepared;
@@ -41,6 +46,9 @@ namespace PlanetDiscover.Presentation.ShipAlive
         public GameObject Root => _root;
         public int WindowSlotCount => _windowMaterials.Count;
         public bool HasVideoPlayer => _player != null;
+        public bool IsPlaying => _player != null && _player.isPlaying;
+        public float VideoBlend => _blend;
+        public string ActiveVideoUrl => _player != null ? _player.url : "";
         public string Diagnostics { get; private set; } = "";
 
         /// <summary>Identifica os materiais das janelas espaciais do Deck 1 (panorâmica mat_01 e vigias mat_36).</summary>
@@ -53,6 +61,35 @@ namespace PlanetDiscover.Presentation.ShipAlive
             return clean.IndexOf("deck1", StringComparison.OrdinalIgnoreCase) >= 0 &&
                    (clean.EndsWith("_mat_01", StringComparison.OrdinalIgnoreCase) ||
                     clean.EndsWith("_mat_36", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Monta a fila ordenada de URLs candidatas para o vídeo do cosmos (URI padrão → caminho bruto Windows → fallback cósmico),
+        /// eliminando falhas silenciosas por espaços/acentos no diretório de instalação.
+        /// </summary>
+        public static List<string> ResolveVideoCandidates(string streamingAssetsRoot, string primaryRelativePath = DefaultVideoRelativePath)
+        {
+            var list = new List<string>(4);
+            if (string.IsNullOrEmpty(streamingAssetsRoot)) return list;
+
+            void TryAdd(string rel)
+            {
+                if (string.IsNullOrWhiteSpace(rel)) return;
+                string full = Path.Combine(streamingAssetsRoot, rel);
+                if (!File.Exists(full)) return;
+                try
+                {
+                    string uri = new Uri(full).AbsoluteUri;
+                    if (!list.Contains(uri)) list.Add(uri);
+                }
+                catch (Exception) { /* segue para o caminho bruto */ }
+                if (!list.Contains(full)) list.Add(full);
+            }
+
+            TryAdd(string.IsNullOrWhiteSpace(primaryRelativePath) ? DefaultVideoRelativePath : primaryRelativePath);
+            if (!string.Equals(primaryRelativePath, FallbackVideoRelativePath, StringComparison.OrdinalIgnoreCase))
+                TryAdd(FallbackVideoRelativePath);
+            return list;
         }
 
         /// <summary>
@@ -70,7 +107,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
         {
             if (worldPoints == null || worldPoints.Count == 0)
             {
-                origin = new Vector3(-30.0f, 2.5f, -4.5f);
+                origin = new Vector3(-29.19f, 2.31f, -1.72f);
                 rightAxisScaled = new Vector3(-0.22f, 0f, 0f);
                 upAxisScaled = new Vector3(0f, 0.40f, 0f);
                 return;
@@ -146,8 +183,8 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 return;
             }
 
-            string fullPath = Path.Combine(Application.streamingAssetsPath, videoRelativePath ?? DefaultVideoRelativePath);
-            bool videoExists = File.Exists(fullPath);
+            _candidateUrls.AddRange(ResolveVideoCandidates(Application.streamingAssetsPath, videoRelativePath));
+            bool videoExists = _candidateUrls.Count > 0;
 
             if (Application.isPlaying && videoExists)
             {
@@ -163,26 +200,20 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 _player.playOnAwake = false;
                 _player.isLooping = true;
                 _player.skipOnDrop = true;
-                _player.waitForFirstFrame = true;
+                _player.waitForFirstFrame = false;
                 _player.audioOutputMode = VideoAudioOutputMode.None;
                 _player.timeUpdateMode = VideoTimeUpdateMode.UnscaledGameTime;
                 _player.renderMode = VideoRenderMode.RenderTexture;
                 _player.aspectRatio = VideoAspectRatio.Stretch;
                 _player.targetTexture = _rt;
                 _player.source = VideoSource.Url;
-                _player.url = new Uri(fullPath).AbsoluteUri;
-                _player.errorReceived += (vp, msg) =>
-                {
-                    _failed = true;
-                    Debug.LogWarning("[ShipAlive] BridgeSpaceWindowVideo erro: " + msg);
-                };
-                _player.prepareCompleted += vp =>
-                {
-                    _prepared = true;
-                    if (_wantPlaying && !_failed)
-                        vp.Play();
-                };
-                _player.Prepare();
+
+                _player.errorReceived += OnVideoError;
+                _player.prepareCompleted += OnVideoPrepared;
+                _player.loopPointReached += OnVideoLoopReached;
+
+                _candidateIndex = 0;
+                StartCandidate(_candidateIndex);
             }
 
             int mainSlots = 0;
@@ -216,8 +247,9 @@ namespace PlanetDiscover.Presentation.ShipAlive
                     wmat.SetVector(OriginId, new Vector4(origin.x, origin.y, origin.z, 0f));
                     wmat.SetVector(RightId, new Vector4(rightScaled.x, rightScaled.y, rightScaled.z, 0f));
                     wmat.SetVector(UpId, new Vector4(upScaled.x, upScaled.y, upScaled.z, 0f));
-                    wmat.SetFloat(BrightnessId, isPanoramic ? 1.15f : 1.05f);
-                    wmat.SetFloat(ParallaxId, isPanoramic ? 0.045f : 0.025f);
+                    wmat.SetFloat(BrightnessId, isPanoramic ? 1.30f : 1.16f);
+                    wmat.SetFloat(ParallaxId, isPanoramic ? 0.048f : 0.028f);
+                    wmat.SetFloat(PreserveGoldTrimId, isPanoramic ? 1f : 0f);
 
                     next[i] = wmat;
                     _windowMaterials.Add(wmat);
@@ -232,7 +264,47 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 }
             }
 
-            Diagnostics = $"windows={_windowMaterials.Count} (main={mainSlots}, portholes={portholeSlots}) videoExists={videoExists}";
+            Diagnostics = $"windows={_windowMaterials.Count} (main={mainSlots}, portholes={portholeSlots}) candidates={_candidateUrls.Count}";
+        }
+
+        private void StartCandidate(int index)
+        {
+            if (_player == null || index < 0 || index >= _candidateUrls.Count)
+            {
+                _failed = true;
+                return;
+            }
+            _prepared = false;
+            _failed = false;
+            _player.Stop();
+            _player.url = _candidateUrls[index];
+            _player.Prepare();
+        }
+
+        private void OnVideoError(VideoPlayer vp, string msg)
+        {
+            Debug.LogWarning($"[ShipAlive] BridgeSpaceWindowVideo erro (candidato {_candidateIndex + 1}/{_candidateUrls.Count}): {msg}");
+            _candidateIndex++;
+            if (_candidateIndex < _candidateUrls.Count)
+                StartCandidate(_candidateIndex);
+            else
+                _failed = true;
+        }
+
+        private void OnVideoPrepared(VideoPlayer vp)
+        {
+            _prepared = true;
+            if (_rt != null && !_rt.IsCreated())
+                _rt.Create();
+            if (_wantPlaying && !_failed && vp != null)
+                vp.Play();
+        }
+
+        private void OnVideoLoopReached(VideoPlayer vp)
+        {
+            // Salvaguarda explícita para loop infinito contínuo em qualquer driver Media Foundation
+            if (_wantPlaying && !_failed && vp != null && !vp.isPlaying)
+                vp.Play();
         }
 
         private static List<Vector3> ExtractSubmeshWorldPoints(Renderer r, int submeshIndex)
@@ -288,10 +360,15 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
             if (onDeck1)
             {
-                if (_prepared && !_player.isPlaying)
+                if (_rt != null && !_rt.IsCreated())
+                    _rt.Create();
+
+                bool ready = _prepared || _player.isPrepared;
+                if (ready && !_player.isPlaying)
                     _player.Play();
 
-                if (_player.isPlaying && _player.frame >= 0 && _blend < 1f)
+                bool hasFrame = _player.isPlaying && (_player.frame >= 0 || _player.time > 0.01 || _player.texture != null);
+                if (hasFrame && _blend < 1f)
                 {
                     _blend = Mathf.MoveTowards(_blend, 1f, Mathf.Max(0.016f, dt) * 3.0f);
                     for (int i = 0; i < _windowMaterials.Count; i++)
@@ -311,6 +388,9 @@ namespace PlanetDiscover.Presentation.ShipAlive
         {
             if (_player != null)
             {
+                _player.errorReceived -= OnVideoError;
+                _player.prepareCompleted -= OnVideoPrepared;
+                _player.loopPointReached -= OnVideoLoopReached;
                 _player.Stop();
                 _player.targetTexture = null;
                 ShipAliveKit.SafeDestroy(_player);

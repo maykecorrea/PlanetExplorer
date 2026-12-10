@@ -54,6 +54,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private Transform _hero, _aurelia, _valerius;
         private HeroAnimationController _heroAnim, _aurAnim, _valAnim;
+        private CharacterWeaponAttachmentController _heroWeapon, _aurWeapon, _valWeapon;
         private float _heroFoot, _aurFoot, _valFoot;
         private VaelMoraInteractable _aureliaInteractable;
         private GameObject _aureliaBeaconFx;
@@ -79,7 +80,17 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _deadT;
         private string _lastZoneLabel;
         private GameLanguage Lang => GameSettingsManager.CurrentLanguage;
-        private string HeroName => "Portador";
+        private string HeroName
+        {
+            get
+            {
+                if (Session?.Journey != null && !string.IsNullOrWhiteSpace(Session.Journey.HeroName))
+                    return Session.Journey.HeroName.Trim();
+                if (_heroUnit != null && !string.IsNullOrWhiteSpace(_heroUnit.Name))
+                    return _heroUnit.Name.Trim();
+                return "Portador";
+            }
+        }
 
         /// <summary>Mapa da fase 3 com a arte do Mayke (streaming por chunks).</summary>
         public VaelMoraMapDresser MapDresser { get; private set; }
@@ -182,7 +193,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud = VaelMoraHud.Create(_cam);
             _audio = VaelMoraAudio.Create(_cam.transform, VaelMoraVisuals.W(VaelMoraLayout.TempleHallCenter, 4f));
             SpawnParty();
-            SnapSurfaceCameraToHero();
+            bool playArrival = PlayArrivalCutscene && !Progress.ArrivalCutsceneSeen;
+            SnapSurfaceCameraToHero(playArrival);
             EnsureUnifiedGroundHud();
             Banter.AureliaInParty = IsAureliaInParty;
             SpawnMobs();
@@ -190,8 +202,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             Banter.LineStarted += l => { };
             RefreshWorldFromProgress();
 
-            if (PlayArrivalCutscene && !Progress.ArrivalCutsceneSeen)
-                PlayScene(VaelMoraDialogueCatalog.Cena1Chegada, false, () => { Progress.ArrivalCutsceneSeen = true; });
+            if (playArrival)
+            {
+                PlayScene(VaelMoraDialogueCatalog.Cena1Chegada, false, () =>
+                {
+                    Progress.ArrivalCutsceneSeen = true;
+                    _camTargetPitch = CameraOrbitRules.ClampPitch(DefaultSurfacePitchDegrees);
+                    _camTargetDistance = DefaultSurfaceDistanceMeters;
+                });
+            }
         }
 
         private void OnItemGranted(string itemId)
@@ -231,21 +250,38 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _cam = cgo.AddComponent<Camera>(); cgo.AddComponent<AudioListener>();
             }
             _cam.farClipPlane = 1500f; _cam.nearClipPlane = 0.2f;
-            _camPivot = new GameObject("VM_CamPivot").transform; _camPivot.SetParent(World.Root, false);
+
+            // Posiciona o pivô já no spawn do herói na Margem (NUNCA em 0,0,0, onde fica o paredão da borda do mapa!).
+            float spawnGy = VaelMoraWorldBuilder.TerrainHeight(VaelMoraLayout.PlayerSpawn.X, VaelMoraLayout.PlayerSpawn.Z);
+            Vector3 initialPivotPos = new Vector3(VaelMoraLayout.PlayerSpawn.X, spawnGy + 0.9f, VaelMoraLayout.PlayerSpawn.Z);
+            _camPivot = new GameObject("VM_CamPivot").transform;
+            _camPivot.SetParent(World.Root, false);
+            _camPivot.position = initialPivotPos;
+            _camPivot.rotation = Quaternion.Euler(0f, _camYaw, 0f);
+
             _sideTarget = new GameObject("VM_SideTarget").transform; _sideTarget.SetParent(World.Root, false);
             _brain = _cam.GetComponent<CinemachineBrain>(); if (_brain == null) _brain = _cam.gameObject.AddComponent<CinemachineBrain>();
             _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 1f);
 
+            Vector3 initialOffset = ComputeSurfaceFollowOffset(
+                PlayArrivalCutscene && !Progress.ArrivalCutsceneSeen ? ArrivalCutscenePitchDegrees : DefaultSurfacePitchDegrees,
+                PlayArrivalCutscene && !Progress.ArrivalCutsceneSeen ? ArrivalCutsceneDistanceMeters : DefaultSurfaceDistanceMeters);
+
             _vSurface = new GameObject("VCam_Surface_ThirdPerson").AddComponent<CinemachineCamera>();
             _vSurface.transform.SetParent(World.Root, false);
+            _vSurface.transform.position = initialPivotPos + initialOffset;
+            _vSurface.transform.LookAt(initialPivotPos + Vector3.up * 1.4f);
             _vSurface.Target.TrackingTarget = _camPivot; _vSurface.Lens = LensSettings.Default; _vSurface.Lens.FieldOfView = 50f; _vSurface.Lens.FarClipPlane = 1500f;
             var fol = _vSurface.gameObject.AddComponent<CinemachineFollow>();
             _vSurfaceFollow = fol;
-            fol.FollowOffset = new Vector3(0f, 7.5f, -11.5f);
+            fol.FollowOffset = initialOffset;
             fol.TrackerSettings.BindingMode = Unity.Cinemachine.TargetTracking.BindingMode.LockToTargetWithWorldUp;
+            fol.TrackerSettings.PositionDamping = new Vector3(0.28f, 0.28f, 0.28f);
             var rot = _vSurface.gameObject.AddComponent<CinemachineRotationComposer>();
             rot.TargetOffset = new Vector3(0f, 1.4f, 0f);
+            rot.Damping = new Vector2(0.18f, 0.18f);
             _vSurface.Priority = 20;
+            _vSurface.PreviousStateIsValid = false;
 
 
             // Câmera lateral 2.5D do labirinto (Pass 2: FOV 32–36, distância 15–18, look-ahead, confinador)
@@ -281,12 +317,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             var spawn = new Vector3(sp.X, 2f, sp.Z);
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, spawn, 0f, Session, World.Root, false, true);
             _hero = rig.Transform; _heroAnim = rig.AnimatorController; _heroFoot = rig.FootOffsetY;
+            _heroWeapon = rig.WeaponController ?? (_hero != null ? _hero.GetComponent<CharacterWeaponAttachmentController>() : null);
             StripColliders(_hero);
             PlaceOnGround(_hero, _heroFoot);
             _respawn = _hero.position;
 
             // Valerius já acompanha o Portador desde Khar-Dûn / Nave-Mãe
             _valerius = SpawnCompanion("party_valerius_korr", "grao_arquiteto_lamina", spawn + new Vector3(2.2f, 0f, -2f), HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters, out _valAnim, out _valFoot, "Valerius_Korr");
+            _valWeapon = _valerius != null ? _valerius.GetComponent<CharacterWeaponAttachmentController>() : null;
 
             // Aurelia Solis NÃO brota do nada no spawn inicial: ela só acompanha desde a chegada se já foi recrutada antes;
             // caso contrário, é posicionada mais à frente no mapa (antes da Ponte Sul, de frente para o Portão de Luz) para ser encontrada!
@@ -299,6 +337,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ? spawn + new Vector3(-2.2f, 0f, -2f)
                 : new Vector3(VaelMoraLayout.AureliaEncounterSpot.X, 2f, VaelMoraLayout.AureliaEncounterSpot.Z);
             _aurelia = SpawnCompanion("party_aurelia_solis", "paladina_solar", aureliaPos, HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters, out _aurAnim, out _aurFoot, "Aurelia_Solis");
+            _aurWeapon = _aurelia != null ? _aurelia.GetComponent<CharacterWeaponAttachmentController>() : null;
 
             if (!alreadyRecruited && _aurelia != null)
             {
@@ -381,11 +420,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _aureliaBeaconFx.SetActive(false);
             }
 
-            if (Session?.MainStory?.RecruitedLegendaryIds != null
-                && !Session.MainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
-            {
-                Session.MainStory.RecruitedLegendaryIds.Add("paladina_solar");
-            }
+            EnsureAureliaInPlayerSquad();
 
             _hud?.Banner(Ui("vaelmora.ui.aurelia_joined"), 3.5f);
             _hud?.RadialFlash(new Color(1.00f, 0.88f, 0.45f), 0.45f);
@@ -421,42 +456,120 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        public const float DefaultSurfacePitchDegrees = 31f;
+        public const float DefaultSurfaceDistanceMeters = 12.2f;
+        public const float ArrivalCutscenePitchDegrees = 21f;
+        public const float ArrivalCutsceneDistanceMeters = 10.2f;
+        public const float SurfaceCameraMinCollisionMeters = 0.55f;
+        public const float SurfaceCameraTerrainClearanceMeters = 1.15f;
+
         private float _camTargetYaw;
-        private float _camPitch = 33f;
-        private float _camTargetPitch = 33f;
-        private float _camDistance = 13.7f;
+        private float _camPitch = DefaultSurfacePitchDegrees;
+        private float _camTargetPitch = DefaultSurfacePitchDegrees;
+        private float _camDistance = DefaultSurfaceDistanceMeters;
+        private float _camTargetDistance = DefaultSurfaceDistanceMeters;
         private const float MinSurfaceCamDistance = CameraOrbitRules.MinFreeZoomDistance;
         private const float MaxSurfaceCamDistance = CameraOrbitRules.MaxFreeZoomDistance;
         private Vector3? _clickMoveGoal;
 
-        private Vector3 CurrentSurfaceFollowOffset()
+        /// <summary>Calcula o offset local da câmera de superfície a partir do pitch (graus) e distância (m).</summary>
+        public static Vector3 ComputeSurfaceFollowOffset(float pitchDegrees, float distanceMeters)
         {
-            float pitchRad = Mathf.Clamp(_camPitch, CameraOrbitRules.MinPitchDegrees, CameraOrbitRules.MaxPitchDegrees) * Mathf.Deg2Rad;
-            float dist = Mathf.Clamp(_camDistance, MinSurfaceCamDistance, MaxSurfaceCamDistance);
+            float pitchRad = Mathf.Clamp(pitchDegrees, CameraOrbitRules.MinPitchDegrees, CameraOrbitRules.MaxPitchDegrees) * Mathf.Deg2Rad;
+            float dist = Mathf.Clamp(distanceMeters, MinSurfaceCamDistance, MaxSurfaceCamDistance);
             float y = Mathf.Max(0.30f, Mathf.Sin(pitchRad) * dist + 1.15f);
             return new Vector3(0f, y, -Mathf.Cos(pitchRad) * dist);
         }
 
-        private void SnapSurfaceCameraToHero()
+        /// <summary>
+        /// Recua a distância da câmera diante de um obstáculo SEM empurrá-la para dentro da parede/rocha quando
+        /// <paramref name="hitDistance"/> for menor que <see cref="MinSurfaceCamDistance"/>.
+        /// </summary>
+        public static float ClampSurfaceCollisionDistance(float hitDistance, float desiredLength, float padding = 0.35f, float minCollisionDistance = SurfaceCameraMinCollisionMeters)
+        {
+            float maxSafe = Mathf.Max(0.25f, hitDistance - padding);
+            float floor = Mathf.Min(minCollisionDistance, maxSafe);
+            return Mathf.Clamp(maxSafe, floor, desiredLength);
+        }
+
+        /// <summary>Impede que a câmera de superfície mergulhe abaixo do relevo do terreno/borda do mapa.</summary>
+        public static Vector3 ApplyTerrainFloorClearance(Vector3 pivotPosition, Quaternion pivotRotation, Vector3 localOffset, Func<float, float, float> terrainHeightAt, float minClearanceMeters = SurfaceCameraTerrainClearanceMeters)
+        {
+            if (terrainHeightAt == null || pivotPosition.y < -50f) return localOffset;
+            Vector3 worldCam = pivotPosition + pivotRotation * localOffset;
+            float minY = terrainHeightAt(worldCam.x, worldCam.z) + minClearanceMeters;
+            if (worldCam.y < minY)
+                localOffset.y += (minY - worldCam.y);
+            return localOffset;
+        }
+
+        private Vector3 CurrentSurfaceFollowOffset() => ComputeSurfaceFollowOffset(_camPitch, _camDistance);
+
+        private Vector3 ResolveSafeSurfaceFollowOffset(Vector3 pivotPos, Quaternion pivotRot, Vector3 desiredLocal)
+        {
+            Vector3 pivotEye = pivotPos + Vector3.up * 1.4f;
+            Vector3 worldDir = pivotRot * desiredLocal;
+            float desiredLen = worldDir.magnitude;
+            if (desiredLen > 0.5f && Physics.SphereCast(pivotEye, 0.35f, worldDir / desiredLen, out RaycastHit hit, desiredLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                float clamped = ClampSurfaceCollisionDistance(hit.distance, desiredLen);
+                desiredLocal *= (clamped / desiredLen);
+            }
+            return ApplyTerrainFloorClearance(pivotPos, pivotRot, desiredLocal, VaelMoraWorldBuilder.TerrainHeight);
+        }
+
+        private void SyncSurfaceCameraOffsetSafe(float dt)
+        {
+            float blend = CameraOrbitRules.DampingFactor(dt);
+            _camYaw = Mathf.LerpAngle(_camYaw, _camTargetYaw, blend);
+            _camPitch = Mathf.Lerp(_camPitch, _camTargetPitch, blend);
+            _camDistance = Mathf.Lerp(_camDistance, _camTargetDistance, blend);
+
+            if (_camPivot == null) return;
+            _camPivot.rotation = Quaternion.Euler(0f, _camYaw, 0f);
+            if (_vSurface == null || _serpCamS > 0.001f) return;
+            var fol = _vSurfaceFollow != null ? _vSurfaceFollow : _vSurface.GetComponent<CinemachineFollow>();
+            if (fol == null) return;
+            fol.FollowOffset = ResolveSafeSurfaceFollowOffset(_camPivot.position, _camPivot.rotation, CurrentSurfaceFollowOffset());
+        }
+
+        private void SnapSurfaceCameraToHero(bool arrivalFraming = false)
         {
             if (_hero == null || _camPivot == null) return;
             _camTargetYaw = _camYaw;
-            _camTargetPitch = _camPitch = CameraOrbitRules.ClampPitch(33f);
+            float pitch = arrivalFraming ? ArrivalCutscenePitchDegrees : DefaultSurfacePitchDegrees;
+            float dist = arrivalFraming ? ArrivalCutsceneDistanceMeters : DefaultSurfaceDistanceMeters;
+            _camTargetPitch = _camPitch = CameraOrbitRules.ClampPitch(pitch);
+            _camTargetDistance = _camDistance = Mathf.Clamp(dist, MinSurfaceCamDistance, MaxSurfaceCamDistance);
+
             _camPivot.position = _hero.position;
             _camPivot.rotation = Quaternion.Euler(0f, _camYaw, 0f);
-            Vector3 offset = CurrentSurfaceFollowOffset();
+            Vector3 safeOffset = ResolveSafeSurfaceFollowOffset(_camPivot.position, _camPivot.rotation, CurrentSurfaceFollowOffset());
+            Vector3 camPos = _camPivot.position + _camPivot.rotation * safeOffset;
+            Vector3 lookPoint = _camPivot.position + Vector3.up * 1.4f;
+            Vector3 lookDir = lookPoint - camPos;
+            Quaternion camRot = lookDir.sqrMagnitude > 1e-5f
+                ? Quaternion.LookRotation(lookDir.normalized, Vector3.up)
+                : Quaternion.Euler(pitch, _camYaw, 0f);
+
             if (_vSurface != null)
             {
-                var fol = _vSurface.GetComponent<CinemachineFollow>();
-                if (fol != null) fol.FollowOffset = offset;
-                _vSurface.transform.position = _camPivot.position + _camPivot.rotation * offset;
-                _vSurface.transform.LookAt(_camPivot.position + Vector3.up * 1.4f);
+                var fol = _vSurfaceFollow != null ? _vSurfaceFollow : _vSurface.GetComponent<CinemachineFollow>();
+                if (fol != null) fol.FollowOffset = safeOffset;
+                _vSurface.ForceCameraPosition(camPos, camRot);
+                _vSurface.CancelDamping(true);
                 _vSurface.PreviousStateIsValid = false;
             }
             if (_cam != null && Mode != VmMode.Abyss)
             {
-                _cam.transform.position = _camPivot.position + _camPivot.rotation * offset;
-                _cam.transform.LookAt(_camPivot.position + Vector3.up * 1.4f);
+                _cam.transform.SetPositionAndRotation(camPos, camRot);
+            }
+            if (Application.isPlaying && _brain != null && _brain.enabled && Mode != VmMode.Abyss)
+            {
+                var prevBlend = _brain.DefaultBlend;
+                _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 0f);
+                _brain.ManualUpdate();
+                _brain.DefaultBlend = prevBlend;
             }
         }
 
@@ -483,70 +596,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 // Zoom livre (scroll do mouse + analógico direito Y: 1,6 m .. 85 m)
                 float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
                 if (Mathf.Abs(zoomDelta) > 0.001f)
-                    _camDistance = CameraOrbitRules.ApplyZoom(_camDistance, zoomDelta, MinSurfaceCamDistance, MaxSurfaceCamDistance);
+                    _camTargetDistance = _camDistance = CameraOrbitRules.ApplyZoom(_camDistance, zoomDelta, MinSurfaceCamDistance, MaxSurfaceCamDistance);
             }
             else
             {
                 CameraOrbitInput.Poll();
             }
 
-            float blend = CameraOrbitRules.DampingFactor(dt);
-            _camYaw = Mathf.LerpAngle(_camYaw, _camTargetYaw, blend);
-            _camPitch = Mathf.Lerp(_camPitch, _camTargetPitch, blend);
-
             _camPivot.position = Vector3.Lerp(_camPivot.position, _hero.position, 1f - Mathf.Exp(-14f * dt));
-            _camPivot.rotation = Quaternion.Euler(0f, _camYaw, 0f);
-
-            if (_vSurface != null && _serpCamS <= 0.001f)
-            {
-                var fol = _vSurface.GetComponent<CinemachineFollow>();
-                if (fol != null)
-                {
-                    Vector3 desiredLocal = CurrentSurfaceFollowOffset();
-                    // Evita câmera atravessar rochas/paredes na superfície
-                    Vector3 pivotEye = _camPivot.position + Vector3.up * 1.4f;
-                    Vector3 worldDir = _camPivot.rotation * desiredLocal;
-                    float desiredLen = worldDir.magnitude;
-                    if (desiredLen > 0.5f && Physics.SphereCast(pivotEye, 0.35f, worldDir / desiredLen, out RaycastHit hit, desiredLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    {
-                        float clamped = Mathf.Clamp(hit.distance - 0.35f, MinSurfaceCamDistance, desiredLen);
-                        desiredLocal *= (clamped / desiredLen);
-                    }
-                    fol.FollowOffset = desiredLocal;
-                }
-            }
-        }
-
-        private void HandleSurfacePointer(Vector3 feet, bool menuOpen)
-        {
-            if (menuOpen || _cam == null || _hero == null) return;
-            if (!UIInputBlocker.WorldLeftPressedThisFrame()) return;
-            var mouse = Mouse.current;
-            if (mouse == null) return;
-
-            Ray ray = _cam.ScreenPointToRay(mouse.position.ReadValue());
-            var mob = FindMobUnderCursor(ray);
-            if (mob != null)
-            {
-                _lockedTarget = mob;
-                float dist = Vector3.Distance(Flat(feet), Flat(mob.T.position));
-                if (dist <= 3.6f)
-                {
-                    _clickMoveGoal = null;
-                    _pendingMouseAttack = true;
-                }
-                else
-                {
-                    _clickMoveGoal = mob.T.position;
-                }
-                return;
-            }
-
-            if (Physics.Raycast(ray, out RaycastHit hit, 180f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.normal.y >= 0.45f)
-            {
-                _lockedTarget = null;
-                _clickMoveGoal = hit.point;
-            }
+            SyncSurfaceCameraOffsetSafe(dt);
         }
 
         // ================================================================ ganchos de teste (PlayMode smoke) — não usados pelo jogo
@@ -588,6 +646,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickBanter(dt);
             UpdateHudStatus();
             TickUnifiedGroundHud();
+            if (Mode != VmMode.Surface && Mode != VmMode.Arena)
+            {
+                UpdateWorldInteractPrompt(rawDt);
+                UpdateSurfaceCombatOverlayUi(rawDt);
+            }
         }
 
         // ================================================================ superfície
@@ -599,43 +662,34 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked || menuOpen;
 
             Vector3 pos = _hero.position - Vector3.up * _heroFoot;
-            HandleSurfacePointer(pos, menuOpen);
+            UpdateSurfaceHoverAndCursor();
+            HandleSurfaceCombatPointer(pos, menuOpen);
 
             Vector2 mv = DebugMove ?? (keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector());
-            if (mv.sqrMagnitude > 0.01f) _clickMoveGoal = null; // WASD cancela clique-para-andar
+            bool movingWithKeys = mv.sqrMagnitude > 0.01f;
+            if (movingWithKeys) _clickMoveGoal = null; // WASD cancela clique-para-andar
+
+            Vector3 autoWish = Mode == VmMode.Surface
+                ? TickSurfaceAutoEngage(dt, pos, movingWithKeys, keysBlocked)
+                : Vector3.zero;
 
             Vector3 wish;
-            if (mv.sqrMagnitude > 0.01f)
+            if (movingWithKeys)
             {
                 var fwd = Quaternion.Euler(0f, _camYaw, 0f) * Vector3.forward;
                 var right = Quaternion.Euler(0f, _camYaw, 0f) * Vector3.right;
                 wish = (fwd * mv.y + right * mv.x);
                 if (wish.sqrMagnitude > 1f) wish.Normalize();
             }
+            else if (autoWish.sqrMagnitude > 0.01f)
+            {
+                wish = autoWish;
+            }
             else if (_clickMoveGoal.HasValue)
             {
-                if (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null)
-                {
-                    _clickMoveGoal = _lockedTarget.T.position;
-                    float toMobDist = Vector3.Distance(Flat(pos), Flat(_lockedTarget.T.position));
-                    if (toMobDist <= 2.9f)
-                    {
-                        _clickMoveGoal = null;
-                        _pendingMouseAttack = true;
-                        wish = Vector3.zero;
-                    }
-                    else
-                    {
-                        var dirToMob = Flat(_lockedTarget.T.position - pos);
-                        wish = dirToMob.sqrMagnitude > 0.01f ? dirToMob.normalized : Vector3.zero;
-                    }
-                }
-                else
-                {
-                    var toGoal = Flat(_clickMoveGoal.Value - pos);
-                    if (toGoal.magnitude <= 0.55f) { _clickMoveGoal = null; wish = Vector3.zero; }
-                    else wish = toGoal.normalized;
-                }
+                var toGoal = Flat(_clickMoveGoal.Value - pos);
+                if (toGoal.magnitude <= 0.55f) { _clickMoveGoal = null; wish = Vector3.zero; }
+                else wish = toGoal.normalized;
             }
             else
             {
@@ -651,6 +705,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (Mode == VmMode.Arena) NotifyVaelDash(_hero.position, wish);
             }
             float speed = (_dodgeT > 0f ? 14f : (sprint ? SprintSpeed : WalkSpeed)) * (Mode == VmMode.Arena ? VaelMoveScale : 1f);
+            if (_heroUnit?.Statuses != null && _heroUnit.Statuses.Count > 0)
+                speed *= MapStatusRules.MoveSpeedMultiplier(_heroUnit.Statuses);
             if (RootSnared) speed = 0f;
             var target = wish * speed;
             _heroVel = Vector3.MoveTowards(_heroVel, target, 40f * dt);
@@ -683,8 +739,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickGuardiansSurface(dt, pos);
             TickSurfaceCombat(dt, pos);
             UpdateTargetHeaderHud(pos);
+            UpdateSurfaceCombatOverlayUi(dt);
             if (Mode == VmMode.Arena) TickArena(dt, pos);
             UpdateInteractFocus(pos);
+            UpdateWorldInteractPrompt(dt);
             if (!UIInputBlocker.AreConfirmKeysBlocked && !menuOpen)
             {
                 if (_focus != null && GameInputBindings.WasPressed(GameInputAction.Interact)) HandleInteract(_focus);
@@ -765,9 +823,14 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void TickCompanionsSurface(float dt)
         {
+            var ai = ActivePartnerAiSettings;
+            float keepDist = ai != null ? PlanetDiscover.Core.Story.PartnerAiRules.KeepDistanceMeters(ai.KeepDistance) : 2.2f;
+            float back = -Mathf.Max(1.8f, keepDist);
+            float side = Mathf.Max(1.8f, keepDist * 0.9f);
+
             if (IsAureliaInParty)
             {
-                FollowSurface(_aurelia, _aurAnim, _aurFoot, -2.4f, -2.2f, dt, _aureliaOverride);
+                FollowSurface(_aurelia, _aurAnim, _aurFoot, -side, back, dt, _aureliaOverride);
             }
             else if (_aurelia != null)
             {
@@ -784,7 +847,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         TriggerAureliaEncounter();
                 }
             }
-            FollowSurface(_valerius, _valAnim, _valFoot, 2.4f, -2.2f, dt, _valeriusOverride);
+            FollowSurface(_valerius, _valAnim, _valFoot, side, back, dt, _valeriusOverride);
         }
 
         private Vector3? _aureliaOverride, _valeriusOverride;
@@ -957,7 +1020,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             LastHeroDamageTaken = amount;
             if (!DebugGodMode) _heroHp = Mathf.Max(0f, _heroHp - amount);
             if (_hero != null)
+            {
                 FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.5f, -Mathf.Max(1, Mathf.RoundToInt(amount)), DamagePopupKind.Dark);
+                if (Application.isPlaying)
+                {
+                    VisceralCombatImpactController.PlayStaggeredHitSequence(_hero.position + Vector3.up * 0.9f, from,
+                        PlanetDiscover.Core.Combat.ElementType.Physical, false, spawnBlood: true, intensity: 0.8f, allowHitStop: false);
+                    TargetHitFlash.Flash(_hero, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
+                    CombatCameraFeel.TriggerShake(0.14f, 0.12f);
+                }
+            }
             _heroAnim?.TriggerTimedHitReact(from);
             _audio?.Play(Mode == VmMode.Abyss ? _audio.DeepImpact : _audio.Impact, 0.7f);
             _invulnT = 0.4f;
@@ -978,6 +1050,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vy = 0f;
             _clickMoveGoal = null;
             _lockedTarget = null;
+            ResetVmSkillRuntimeOnDeath();
             _vmTargetHeader?.Hide();
 
             if (_heroAnim != null)

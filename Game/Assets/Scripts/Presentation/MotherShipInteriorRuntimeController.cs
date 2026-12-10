@@ -3,10 +3,15 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Dream;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Loading;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Loading;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -171,6 +176,7 @@ namespace PlanetDiscover.Presentation
         private Text _dialogueTitleText;
         private Text _dialogueBodyText;
         private MotherShipElevatorModalView _elevatorModal;
+        private KitchenCookingModalView _kitchenModal;
 
         public Transform HeroTransform => _heroActor;
         public GameObject Deck1RoomRoot => _deck1RoomRoot;
@@ -185,7 +191,11 @@ namespace PlanetDiscover.Presentation
         public string ActiveNearestInteractableId => _currentNearestSpot != null ? _currentNearestSpot.Id : "";
         public bool IsDwarfWorkshopModalOpen => _dwarfModal != null && _dwarfModal.IsOpen;
         public bool IsElevatorModalOpen => _elevatorModal != null && _elevatorModal.IsOpen;
+        public bool IsKitchenModalOpen => _kitchenModal != null && _kitchenModal.IsOpen;
         public bool IsShipInfoModalOpen => (_shipInfoModal != null && _shipInfoModal.IsOpen) || (_dialogueOverlay != null && _dialogueOverlay.activeSelf);
+        public DreamReturnTicket LastCaptainCabinDreamTicket { get; private set; }
+        public bool LastSleepEnteredDreamWorld { get; private set; }
+        private bool _dreamPreloadRegistered;
 
         private bool IsAnyModalOpen =>
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
@@ -193,6 +203,7 @@ namespace PlanetDiscover.Presentation
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
             IsShipInfoModalOpen ||
             (_elevatorModal != null && _elevatorModal.IsOpen) ||
+            (_kitchenModal != null && _kitchenModal.IsOpen) ||
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
             HudShortcutsMenu.IsAnyBlockingInput;
 
@@ -206,6 +217,7 @@ namespace PlanetDiscover.Presentation
         {
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
+            UnregisterDreamPreloadSource();
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             // Cursor: a Nave sempre quer o cursor do jogo visível; ao sair devolve o controle para a próxima cena.
             GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, false);
@@ -317,6 +329,15 @@ namespace PlanetDiscover.Presentation
                 ActiveDeck = _session.ActiveMotherShipDeck;
             }
 
+            // Acordou do Mundo dos Sonhos (Scene_DreamWorld): volta ao Deck 3 e à pose exata diante do Quarto do Capitão
+            bool wakingFromDream = TryConsumeMotherShipDreamReturn(out Vector3 dreamReturnPos, out float dreamReturnYaw, out string dreamReturnSocket);
+            if (wakingFromDream && (string.Equals(dreamReturnSocket, "Socket_L3_CaptainCabin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(dreamReturnSocket, "Socket_L3_KorrAndLegendariesCabins", StringComparison.OrdinalIgnoreCase)))
+            {
+                ActiveDeck = MotherShipDeckLevel.Level3_CrewQuarters;
+                _session.EnterMotherShipDeck(ActiveDeck);
+            }
+
             if (createHud)
                 EnsureEventSystem();
             EnsureRoomsAndPropsBootstrapped();
@@ -341,8 +362,15 @@ namespace PlanetDiscover.Presentation
             }
             SwitchToDeck(ActiveDeck);
 
+            if (wakingFromDream)
+            {
+                ApplyDreamReturnPose(dreamReturnPos, dreamReturnYaw);
+                ShowToast("Despertar no Quarto do Capitão — você voltou do Mundo dos Sonhos com HP/MP 100% restaurados.");
+            }
+
             if (Application.isPlaying)
             {
+                EnsureDreamPreloadRegistration();
                 // Cursor do jogo sempre visível na Nave (o combate de Khar-Dûn desliga o desejo ao sair da cena).
                 GameCursorTheme.SetSoftwareCursorDesired(true);
                 CelestialManaCursorOverlay.Ensure();
@@ -475,6 +503,7 @@ namespace PlanetDiscover.Presentation
             if (_session != null) _session.EnterMotherShipDeck(deck);
             ClearClickMoveTarget();
             CloseElevatorModal();
+            CloseKitchenCookingModal();
 
             // Ativa apenas o cômodo do deck atual (reduz em 3x o pico de VRAM/GPU e leitura de texturas 2K!)
             if (_deck1RoomRoot != null) _deck1RoomRoot.SetActive(deck == MotherShipDeckLevel.Level1_Cockpit);
@@ -488,6 +517,8 @@ namespace PlanetDiscover.Presentation
                 if (showDwarf)
                     AttachDwarfNpcIdleAnimation();
             }
+            if (deck == MotherShipDeckLevel.Level2_EngineRoom)
+                EnsureShipCheckpointVisualReady();
 
             Transform camPos = null;
             Transform camTgt = null;
@@ -674,9 +705,17 @@ namespace PlanetDiscover.Presentation
                 {
                     CloseElevatorModal();
                 }
-                else if (DesktopInputRouter.WasDigitPressed(1)) SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
-                else if (DesktopInputRouter.WasDigitPressed(2)) SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
-                else if (DesktopInputRouter.WasDigitPressed(3)) SwitchToDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                else if (DesktopInputRouter.WasDigitPressed(1)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level1_Cockpit);
+                else if (DesktopInputRouter.WasDigitPressed(2)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level2_EngineRoom);
+                else if (DesktopInputRouter.WasDigitPressed(3)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level3_CrewQuarters);
+                return;
+            }
+
+            if (IsKitchenModalOpen)
+            {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    CloseKitchenCookingModal();
                 return;
             }
 
@@ -733,6 +772,11 @@ namespace PlanetDiscover.Presentation
                 cycleMinimap: null,
                 tryCloseLegacy: () =>
                 {
+                    if (IsKitchenModalOpen)
+                    {
+                        CloseKitchenCookingModal();
+                        return true;
+                    }
                     if (IsElevatorModalOpen)
                     {
                         CloseElevatorModal();
@@ -1388,11 +1432,13 @@ namespace PlanetDiscover.Presentation
             Vector3 dwarfNpcPos = new Vector3(MotherShipInteriorGridData.Deck2OffsetX - 4.98f, 0.3644f, 8.55f);
             Vector3 dwarfCounterPos = new Vector3(MotherShipInteriorGridData.Deck2OffsetX - 4.42f, 0.3644f, 8.55f);
             Vector3 dwarfAnvilPos = new Vector3(MotherShipInteriorGridData.Deck2OffsetX - 4.58f, 0.3644f, 6.15f);
+            Vector3 diningTablePos = new Vector3(MotherShipInteriorGridData.Deck3OffsetX + 2.00f, 0.250f, 3.50f);
             foreach (var s in sockets)
             {
                 if (s.SocketId == "Socket_L2_DwarfNpc3D") dwarfNpcPos = ResolveSocketWorldPos(s);
                 else if (s.SocketId == "Socket_L2_DwarfCounter3D") dwarfCounterPos = ResolveSocketWorldPos(s);
                 else if (s.SocketId == "Socket_L2_DwarfAnvil3D") dwarfAnvilPos = ResolveSocketWorldPos(s);
+                else if (s.SocketId == "Socket_L3_BanterDiningTable") diningTablePos = ResolveSocketWorldPos(s);
             }
 
             foreach (var s in sockets)
@@ -1501,25 +1547,17 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
-                            PromptWorldPos = pos,
-                            ClickPickRadius = 1.50f,
-                            Label = "Cozinha & Cafeteira (Conversas da Tripulação)",
-                            OnInteract = () => RestAndTriggerCrewInteraction("Cozinha da Tripulação", playSceneFirst: false, heals: false)
+                            PromptWorldPos = pos + Vector3.up * 0.25f,
+                            CustomInteractionRadius = 4.45f,
+                            ClickPickRadius = 2.05f,
+                            ExtraClickAnchors = new[] { diningTablePos },
+                            Label = "Cozinha (Cozinhar Alimentos & Refeições)",
+                            OnInteract = OpenKitchenCookingModal
                         });
                         break;
 
-                    case "Socket_L3_BanterDiningTable":
-                        _interactables.Add(new InteractableSpot
-                        {
-                            Id = s.SocketId,
-                            Deck = MotherShipDeckLevel.Level3_CrewQuarters,
-                            WorldPos = pos,
-                            PromptWorldPos = pos,
-                            ClickPickRadius = 1.50f,
-                            Label = "Mesa de Refeições (Conversas & Banters da Tripulação)",
-                            OnInteract = () => RestAndTriggerCrewInteraction("Refeitório da Nave-Mãe", playSceneFirst: true, heals: false)
-                        });
-                        break;
+                    // Socket_L3_BanterDiningTable: conversas/banters da mesa removidos;
+                    // a mesa de refeições faz parte da zona interativa da Cozinha (mesmo sistema da Base).
 
                     case "Socket_L3_CaptainCabin":
                         _interactables.Add(new InteractableSpot
@@ -1529,8 +1567,8 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.50f,
-                            Label = "Quarto do Capitão (Descansar 100% HP/MP)",
-                            OnInteract = () => RestAndTriggerCrewInteraction("Quarto do Capitão", playSceneFirst: true)
+                            Label = "Quarto do Capitão (Dormir · 100% HP/MP · Mundo dos Sonhos)",
+                            OnInteract = SleepInCaptainCabinAndEnterDreamWorld
                         });
                         break;
 
@@ -1553,8 +1591,10 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
-                            PromptWorldPos = pos,
-                            ClickPickRadius = 1.65f,
+                            PromptWorldPos = pos + Vector3.up * 0.35f,
+                            CustomInteractionRadius = 3.85f,
+                            ClickPickRadius = 2.25f,
+                            ExtraClickAnchors = new[] { pos + new Vector3(0f, 0.90f, -0.45f) },
                             Label = "Elevador da Nave (Escolher Andar: 1 · 2 · 3)",
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
@@ -1568,23 +1608,78 @@ namespace PlanetDiscover.Presentation
         private void OpenElevatorDeckSelectorModal()
         {
             ClearClickMoveTarget();
-            if (_elevatorModal == null)
+            if ((_elevatorModal == null || !_elevatorModal.IsReady) && (_uiTheme != null || _hudCanvas != null))
+                EnsureUiHostAndModals();
+
+            if (_elevatorModal == null || !_elevatorModal.IsReady)
             {
-                // Fallback seguro quando sem HUD (ex.: cena headless)
+                // Fallback seguro quando sem HUD (ex.: cena headless sem UI)
                 int next = ((int)ActiveDeck + 1) > 3 ? 1 : ((int)ActiveDeck + 1);
                 SwitchToDeck((MotherShipDeckLevel)next);
                 return;
             }
 
             _elevatorModal.Open((int)ActiveDeck);
-            _worldPrompt.Hide(1f);
-            UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+            if (_elevatorModal.IsOpen)
+            {
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, true);
+            }
+        }
+
+        private void SelectDeckFromElevatorModal(MotherShipDeckLevel targetDeck)
+        {
+            if (targetDeck == ActiveDeck)
+            {
+                CloseElevatorModal();
+                return;
+            }
+            SwitchToDeck(targetDeck);
         }
 
         private void CloseElevatorModal()
         {
             if (_elevatorModal != null) _elevatorModal.Hide();
-            UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+            bool anyModal = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
+            GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, anyModal);
+        }
+
+        public void OpenKitchenCookingModal()
+        {
+            if (_session == null) return;
+            ClearClickMoveTarget();
+            if ((_kitchenModal == null || !_kitchenModal.IsReady) && (_uiTheme != null || _hudCanvas != null))
+                EnsureUiHostAndModals();
+
+            if (_kitchenModal == null || !_kitchenModal.IsReady)
+            {
+                _kitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
+                _kitchenModal.Initialize(_uiTheme, CloseKitchenCookingModal, ShowToast);
+            }
+
+            if (_kitchenModal == null || !_kitchenModal.IsReady)
+            {
+                ShowToast("Cozinha da Nave-Mãe indisponível neste modo sem UI.");
+                return;
+            }
+
+            _kitchenModal.Open(_session, KitchenLocation.MotherShipGalley);
+            if (_kitchenModal.IsOpen)
+            {
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, true);
+            }
+        }
+
+        public void CloseKitchenCookingModal()
+        {
+            if (_kitchenModal != null) _kitchenModal.Hide();
+            bool anyModal = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
+            GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, anyModal);
         }
 
         private void OpenDwarfWorkshopModal()
@@ -1674,6 +1769,174 @@ namespace PlanetDiscover.Presentation
                 $"Combustível de Dobra: {ship.Fuel}/{ship.MaxFuel}\n" +
                 $"Motor Warp: Tier {warpTier}   ·   Escudo Planetário: Tier {shieldTier}\n" +
                 $"Órbita Atual: {planetName}   ·   Soberanos: {_session.Inventory.Gold:N0}");
+        }
+
+        /// <summary>
+        /// Quarto do Capitão (Deck 3): pressionar [F] faz o herói dormir, restaura 100% HP/MP + checkpoint
+        /// e leva diretamente ao Mundo dos Sonhos (Scene_DreamWorld), voltando para a porta do quarto ao acordar.
+        /// </summary>
+        private void SleepInCaptainCabinAndEnterDreamWorld()
+        {
+            if (_session == null) return;
+            ClearClickMoveTarget();
+            CloseElevatorModal();
+            CloseDialogueCard();
+
+            _session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+            var rest = _session.RestAtCampOrShip("Quarto do Capitão", "Socket_L3_CaptainCabin");
+            HealEntireSquadFull();
+            PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Quarto do Capitão");
+            _worldPrompt.Hide(1f);
+
+            var ticket = BuildCaptainCabinDreamTicket();
+            LastCaptainCabinDreamTicket = ticket;
+            LastSleepEnteredDreamWorld = TryBeginDreamFromCaptainCabin(ticket);
+            if (LastSleepEnteredDreamWorld)
+            {
+                ShowToast("Quarto do Capitão: adormecendo… entrando no Mundo dos Sonhos.");
+                return;
+            }
+
+            ShowToast(rest.Ok
+                ? "Quarto do Capitão: HP e MP de todo o esquadrão restaurados em 100%!"
+                : "Quarto do Capitão: descanso concluído.");
+        }
+
+        public DreamReturnTicket BuildCaptainCabinDreamTicket()
+        {
+            string sceneName = !string.IsNullOrEmpty(gameObject.scene.name)
+                ? gameObject.scene.name
+                : "Scene_MotherShip_Base";
+            Vector3 hp = _heroActor != null
+                ? _heroActor.position
+                : new Vector3(MotherShipInteriorGridData.Deck3OffsetX - 2.60f, _currentFloorY, 3.00f);
+            float footOffset = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+            float feetY = hp.y - footOffset;
+            float yaw = _heroActor != null ? _heroActor.eulerAngles.y : 90f;
+            return DreamWorldRules.MakeTicket(
+                sceneName,
+                MapTransitionLoadingController.ResolveDefaultMapIdForScene(sceneName),
+                "Socket_L3_CaptainCabin",
+                hp.x, feetY, hp.z, yaw);
+        }
+
+        private bool TryBeginDreamFromCaptainCabin(DreamReturnTicket ticket)
+        {
+            if (!Application.isPlaying || _heroActor == null || _session == null) return false;
+            if (!ticket.IsValid) return false;
+            if (MapTransitionLoadingController.IsAnyTransitioning || DreamWorldState.IsDreaming) return false;
+            if (!Application.CanStreamedLevelBeLoaded(DreamWorldRules.SceneName)) return false;
+
+            int crystals = DreamWorldRules.CountCollectedCrystals(_session.MainStory?.CollectedSwordFragmentNames);
+            var prog = _session.Chapter01Trilogy;
+            bool partner = prog != null && (prog.ValeriusKorrRecruited || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            return DreamWorldDirector.BeginDream(_session, ticket, crystals, partner);
+        }
+
+        private bool TryConsumeMotherShipDreamReturn(out Vector3 pos, out float yaw, out string campSocket)
+        {
+            pos = Vector3.zero;
+            yaw = 90f;
+            campSocket = null;
+            var t = KharDunSceneRuntimeController.PendingDreamReturn;
+            if (!t.IsValid) return false;
+            string myScene = !string.IsNullOrEmpty(gameObject.scene.name)
+                ? gameObject.scene.name
+                : "Scene_MotherShip_Base";
+            if (!string.Equals(t.SceneName, myScene, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            KharDunSceneRuntimeController.PendingDreamReturn = default;
+            pos = new Vector3(t.X, t.Y, t.Z);
+            yaw = t.YawDegrees;
+            campSocket = t.CampSocketName;
+            return true;
+        }
+
+        private void ApplyDreamReturnPose(Vector3 dreamPos, float dreamYaw)
+        {
+            if (_heroActor == null) return;
+            Vector3 targetPos = dreamPos;
+            float navFloorY = _activeNavBounds != null ? _activeNavBounds.DefaultFloorY : dreamPos.y;
+
+            if (!IsPointWalkableOnActiveDeck(targetPos, out navFloorY))
+            {
+                if (MotherShipNavigationRules.ResolveClickDestinationWalkable(
+                        _activeNavBounds, targetPos.x, targetPos.z, MotherShipNavigationRules.DefaultAgentRadius,
+                        out float rx, out float rz, out float ry))
+                {
+                    targetPos = new Vector3(rx, ry, rz);
+                    navFloorY = ry;
+                }
+                else if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(targetPos, IsPointWalkableOnActiveDeck, out Vector3 snapped, out float snappedY))
+                {
+                    targetPos = snapped;
+                    navFloorY = snappedY;
+                }
+            }
+
+            float realGroundY = SampleShipGroundY(targetPos, navFloorY);
+            _currentFloorY = realGroundY;
+            float footOffset = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+            _heroActor.position = new Vector3(targetPos.x, realGroundY + footOffset, targetPos.z);
+            _heroActor.rotation = Quaternion.Euler(0f, dreamYaw, 0f);
+
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f);
+            UpdateSmartShipCamera(0f, instant: true);
+            CheckNearestInteraction(allowInputTrigger: false);
+        }
+
+        private void EnsureDreamPreloadRegistration()
+        {
+            if (_dreamPreloadRegistered || !Application.isPlaying) return;
+            _dreamPreloadRegistered = true;
+            LoadingPreloadDirector.Ensure().RegisterSource(this, CollectDreamPreloadCandidates);
+        }
+
+        private void UnregisterDreamPreloadSource()
+        {
+            if (_dreamPreloadRegistered && LoadingPreloadDirector.Instance != null)
+                LoadingPreloadDirector.Instance.UnregisterSource(this);
+            _dreamPreloadRegistered = false;
+        }
+
+        private bool CollectDreamPreloadCandidates(List<PreloadCandidate> into, out bool inHeavyCombat)
+        {
+            inHeavyCombat = false;
+            if (this == null || !isActiveAndEnabled || _heroActor == null || _session == null) return false;
+            if (ActiveDeck != MotherShipDeckLevel.Level3_CrewQuarters || DreamWorldState.IsDreaming) return false;
+            if (!Application.CanStreamedLevelBeLoaded(DreamWorldRules.SceneName)) return false;
+
+            InteractableSpot cabin = null;
+            for (int i = 0; i < _interactables.Count; i++)
+            {
+                if (string.Equals(_interactables[i].Id, "Socket_L3_CaptainCabin", StringComparison.Ordinal))
+                {
+                    cabin = _interactables[i];
+                    break;
+                }
+            }
+            if (cabin == null) return false;
+
+            int crystals = DreamWorldRules.CountCollectedCrystals(_session.MainStory?.CollectedSwordFragmentNames);
+            string dreamMap = DreamWorldRules.MapIdForTier(DreamWorldRules.TierForCrystals(crystals));
+            float dist = Vector2.Distance(
+                new Vector2(_heroActor.position.x, _heroActor.position.z),
+                new Vector2(cabin.WorldPos.x, cabin.WorldPos.z));
+            into.Add(new PreloadCandidate
+            {
+                Id = "mothership_captain_cabin_dream",
+                SceneName = DreamWorldRules.SceneName,
+                MapId = dreamMap,
+                Distance = dist,
+                StartRadius = ScenePreloadRules.CampStartRadius,
+                Available = true,
+                Approaching = false,
+                AllowSceneLoad = false
+            });
+            return true;
         }
 
         /// <summary>Só o Quarto do Capitão e as Cabines curam (100% HP/MP); Cozinha e Refeitório só têm as conversas.</summary>
@@ -2104,6 +2367,21 @@ namespace PlanetDiscover.Presentation
                     UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
                 });
             }
+
+            if (_uiTheme != null && (_elevatorModal == null || !_elevatorModal.IsReady))
+            {
+                _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
+                _elevatorModal.Initialize(
+                    _uiTheme,
+                    deckIdx => SelectDeckFromElevatorModal((MotherShipDeckLevel)deckIdx),
+                    CloseElevatorModal);
+            }
+
+            if (_uiTheme != null && (_kitchenModal == null || !_kitchenModal.IsReady))
+            {
+                _kitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
+                _kitchenModal.Initialize(_uiTheme, CloseKitchenCookingModal, ShowToast);
+            }
         }
 
         private void EnsureRoomsAndPropsBootstrapped()
@@ -2211,10 +2489,10 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Garante que o Checkpoint 3D do Deck 2 (`Socket_L2_ShipCheckpoint` + `Socket_L2_ShipCheckpoint_Model3D`)
-        /// exista, esteja ativo, posicionado na coordenada visível calibrada (Z=9.20 acima da barra HUD),
-        /// em pé com 1,85m e com colisor clicável — mesmo se a cena salva estiver desatualizada ou sem visual.
+        /// exista, esteja ativo (incluindo toda a cadeia de pais), com materiais URP válidos em D3D11,
+        /// posicionado na coordenada visível calibrada (Z=8.60 acima da barra HUD), em pé com 1,85m e com colisor clicável.
         /// </summary>
-        private void EnsureShipCheckpointVisualReady()
+        public void EnsureShipCheckpointVisualReady()
         {
             MotherShipSocketDefinition cpDef = null;
             foreach (var s in MotherShipInteriorGridData.GetAllSockets())
@@ -2238,22 +2516,13 @@ namespace PlanetDiscover.Presentation
                 if (socketsParent != null)
                     socketGo.transform.SetParent(socketsParent.transform, false);
             }
-            if (!socketGo.activeSelf) socketGo.SetActive(true);
+            ActivateHierarchyChain(socketGo.transform);
             socketGo.transform.position = targetPos;
             socketGo.transform.rotation = Quaternion.Euler(0f, cpDef.YawDegrees, 0f);
+            socketGo.transform.localScale = Vector3.one;
 
             GameObject modelGo = FindObjectByNameIncludingInactive(ShipAlive.MotherShipAliveFx.CheckpointModelName);
-            bool hasRenderableMesh = false;
-            if (modelGo != null)
-            {
-                foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
-                {
-                    if (r == null) continue;
-                    var mf = r.GetComponent<MeshFilter>();
-                    if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) { hasRenderableMesh = true; break; }
-                    if (mf != null && mf.sharedMesh != null) { hasRenderableMesh = true; break; }
-                }
-            }
+            bool hasRenderableMesh = HasValidRenderableMesh(modelGo);
 
             if (modelGo == null || !hasRenderableMesh)
             {
@@ -2263,17 +2532,24 @@ namespace PlanetDiscover.Presentation
                 if (prefab == null)
                     prefab = Resources.Load<GameObject>("Prefabs/World/PD_CheckpointMonolith");
 
+                if (modelGo != null)
+                {
+                    if (Application.isPlaying) Destroy(modelGo);
+                    else DestroyImmediate(modelGo);
+                    modelGo = null;
+                }
+
                 if (prefab != null)
                 {
-                    if (modelGo != null)
-                    {
-                        if (Application.isPlaying) Destroy(modelGo);
-                        else DestroyImmediate(modelGo);
-                    }
                     modelGo = Instantiate(prefab, socketGo.transform, false);
                     modelGo.name = ShipAlive.MotherShipAliveFx.CheckpointModelName;
                     modelGo.transform.localPosition = Vector3.zero;
                     modelGo.transform.localRotation = Quaternion.identity;
+                    modelGo.transform.localScale = Vector3.one;
+                }
+                else
+                {
+                    modelGo = BuildEmergencyCheckpointMonolith(socketGo.transform);
                 }
             }
 
@@ -2281,13 +2557,212 @@ namespace PlanetDiscover.Presentation
             {
                 if (modelGo.transform.parent != socketGo.transform)
                     modelGo.transform.SetParent(socketGo.transform, false);
-                if (!modelGo.activeSelf) modelGo.SetActive(true);
+                ActivateHierarchyChain(modelGo.transform);
                 foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
                     if (r != null) r.enabled = true;
 
+                EnsureCheckpointUrpMaterials(modelGo);
                 ShipAlive.MotherShipAliveFx.FixCheckpointUpright(modelGo, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight);
-                EnsureWorkshopClickCollider(socketGo, new Vector3(0f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight * 0.5f, 0f), new Vector3(1.55f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight, 1.55f));
+
+                var fxChild = socketGo.transform.Find("Checkpoint_VisualFxRoot");
+                if (fxChild != null && !fxChild.gameObject.activeSelf)
+                    fxChild.gameObject.SetActive(true);
+
+                EnsureWorkshopClickCollider(
+                    socketGo,
+                    new Vector3(0f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight * 0.5f, 0f),
+                    new Vector3(1.55f, ShipAlive.MotherShipAliveFx.CheckpointUprightHeight, 1.55f));
             }
+        }
+
+        private static void ActivateHierarchyChain(Transform tr)
+        {
+            var cur = tr;
+            while (cur != null)
+            {
+                if (!cur.gameObject.activeSelf) cur.gameObject.SetActive(true);
+                cur = cur.parent;
+            }
+        }
+
+        private static bool HasValidRenderableMesh(GameObject modelGo)
+        {
+            if (modelGo == null) return false;
+            foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null && smr.sharedMesh.vertexCount > 0)
+                    return true;
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null && mf.sharedMesh.vertexCount > 0 && mf.sharedMesh.bounds.size.sqrMagnitude > 1e-6f)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Garante que todos os sub-materiais do Checkpoint (`base_checkpoint_anu.fbx`) usem shader URP Lit suportado
+        /// no build Standalone D3D11 (nunca Standard/null/invisível), preservando basalto, alabastro, ouro e emissão ciano/dourada.
+        /// </summary>
+        private static void EnsureCheckpointUrpMaterials(GameObject modelGo)
+        {
+            if (modelGo == null) return;
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (urpLit == null) return;
+
+            var mrs = modelGo.GetComponentsInChildren<MeshRenderer>(true);
+            for (int rIdx = 0; rIdx < mrs.Length; rIdx++)
+            {
+                var mr = mrs[rIdx];
+                if (mr == null) continue;
+                mr.shadowCastingMode = ShadowCastingMode.On;
+                mr.receiveShadows = true;
+
+                var shared = mr.sharedMaterials;
+                if (shared == null || shared.Length == 0) continue;
+
+                bool anyChanged = false;
+                var updated = new Material[shared.Length];
+                for (int i = 0; i < shared.Length; i++)
+                {
+                    var src = shared[i];
+                    string matName = src != null ? src.name : $"CheckpointMat_{i}";
+                    string low = matName.ToLowerInvariant();
+                    bool alreadyUpgraded = src != null && src.name.StartsWith("PD_ShipCP_", StringComparison.Ordinal)
+                                        && src.shader != null && src.shader.isSupported;
+                    if (alreadyUpgraded)
+                    {
+                        updated[i] = src;
+                        continue;
+                    }
+
+                    bool needsUpgrade = src == null || src.shader == null || !src.shader.isSupported
+                        || !src.shader.name.Contains("Universal Render Pipeline")
+                        || low.Contains("aether") || low.Contains("star script") || low.Contains("sun script")
+                        || low.Contains("obsidian") || low.Contains("ivory") || low.Contains("electrum") || low.Contains("onyx");
+                    if (!needsUpgrade)
+                    {
+                        updated[i] = src;
+                        continue;
+                    }
+
+                    var m = new Material(urpLit) { name = "PD_ShipCP_" + matName };
+                    Color baseCol = new Color(0.22f, 0.26f, 0.34f, 1f);
+                    float metallic = 0.28f;
+                    float smoothness = 0.62f;
+                    bool emissive = false;
+                    Color emCol = Color.black;
+
+                    if (src != null)
+                    {
+                        if (src.HasProperty("_BaseColor")) baseCol = src.GetColor("_BaseColor");
+                        else if (src.HasProperty("_Color")) baseCol = src.GetColor("_Color");
+                        Texture mainTex = src.HasProperty("_BaseMap") ? src.GetTexture("_BaseMap") : src.mainTexture;
+                        if (mainTex != null)
+                        {
+                            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", mainTex);
+                            m.mainTexture = mainTex;
+                        }
+                    }
+
+                    if (low.Contains("obsidian") || low.Contains("onyx"))
+                    {
+                        baseCol = new Color(0.08f, 0.10f, 0.14f, 1f);
+                        metallic = 0.35f;
+                        smoothness = 0.72f;
+                    }
+                    else if (low.Contains("ivory") || low.Contains("alabaster"))
+                    {
+                        baseCol = new Color(0.84f, 0.80f, 0.72f, 1f);
+                        metallic = 0.12f;
+                        smoothness = 0.56f;
+                    }
+                    else if (low.Contains("electrum") || low.Contains("gold"))
+                    {
+                        baseCol = new Color(0.88f, 0.66f, 0.24f, 1f);
+                        metallic = 0.86f;
+                        smoothness = 0.78f;
+                    }
+                    else if (low.Contains("aether") || low.Contains("teal"))
+                    {
+                        baseCol = new Color(0.20f, 0.88f, 1.00f, 1f);
+                        metallic = 0.20f;
+                        smoothness = 0.90f;
+                        emissive = true;
+                        emCol = new Color(0.32f, 1.45f, 1.85f, 1f);
+                    }
+                    else if (low.Contains("star script") || low.Contains("ion"))
+                    {
+                        baseCol = new Color(0.28f, 0.96f, 1.00f, 1f);
+                        metallic = 0.15f;
+                        smoothness = 0.85f;
+                        emissive = true;
+                        emCol = new Color(0.42f, 1.95f, 2.35f, 1f);
+                    }
+                    else if (low.Contains("sun script") || low.Contains("luminous"))
+                    {
+                        baseCol = new Color(1.00f, 0.78f, 0.26f, 1f);
+                        metallic = 0.45f;
+                        smoothness = 0.82f;
+                        emissive = true;
+                        emCol = new Color(2.15f, 1.45f, 0.35f, 1f);
+                    }
+
+                    baseCol.a = 1f;
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseCol);
+                    if (m.HasProperty("_Color")) m.SetColor("_Color", baseCol);
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+                    if (emissive)
+                    {
+                        m.EnableKeyword("_EMISSION");
+                        if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", emCol);
+                    }
+
+                    updated[i] = m;
+                    anyChanged = true;
+                }
+
+                if (anyChanged) mr.sharedMaterials = updated;
+            }
+        }
+
+        private static GameObject BuildEmergencyCheckpointMonolith(Transform parent)
+        {
+            var root = new GameObject(ShipAlive.MotherShipAliveFx.CheckpointModelName);
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
+            var ped = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            ped.name = "CheckpointPedestal";
+            if (ped.TryGetComponent<Collider>(out var c1)) { if (Application.isPlaying) Destroy(c1); else DestroyImmediate(c1); }
+            ped.transform.SetParent(root.transform, false);
+            ped.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+            ped.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
+
+            var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            orb.name = "CheckpointOrb";
+            if (orb.TryGetComponent<Collider>(out var c2)) { if (Application.isPlaying) Destroy(c2); else DestroyImmediate(c2); }
+            orb.transform.SetParent(root.transform, false);
+            orb.transform.localPosition = new Vector3(0f, 1.45f, 0f);
+            orb.transform.localScale = Vector3.one * 0.62f;
+
+            var urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (urp != null)
+            {
+                var pMat = new Material(urp) { name = "PD_ShipCP_Obsidian" };
+                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", new Color(0.10f, 0.13f, 0.18f, 1f));
+                ped.GetComponent<MeshRenderer>().sharedMaterial = pMat;
+
+                var oMat = new Material(urp) { name = "PD_ShipCP_Aether" };
+                if (oMat.HasProperty("_BaseColor")) oMat.SetColor("_BaseColor", new Color(0.24f, 0.92f, 1.0f, 1f));
+                oMat.EnableKeyword("_EMISSION");
+                if (oMat.HasProperty("_EmissionColor")) oMat.SetColor("_EmissionColor", new Color(0.35f, 1.75f, 2.2f, 1f));
+                orb.GetComponent<MeshRenderer>().sharedMaterial = oMat;
+            }
+            return root;
         }
 
         private static GameObject FindObjectByNameIncludingInactive(string targetName)
@@ -2710,17 +3185,28 @@ namespace PlanetDiscover.Presentation
             _dialogueBodyText.alignment = TextAnchor.UpperLeft;
             _dialogueOverlay.SetActive(false);
 
-            // Modal AAA do Elevador Quântico (UI Toolkit + MotherShipElevatorModal.uss + CosmicUi)
+            // Modal Cyberpunk Futurístico Neon do Elevador Quântico (montado na raiz compartilhada do UIThemeAndPanelManager)
             try
             {
-                _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
-                _elevatorModal.Initialize(
-                    deckIdx => SwitchToDeck((MotherShipDeckLevel)deckIdx),
-                    CloseElevatorModal);
+                if (_uiTheme == null)
+                    EnsureUiHostAndModals();
+                if (_elevatorModal == null || !_elevatorModal.IsReady)
+                {
+                    _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
+                    _elevatorModal.Initialize(
+                        _uiTheme,
+                        deckIdx => SelectDeckFromElevatorModal((MotherShipDeckLevel)deckIdx),
+                        CloseElevatorModal);
+                }
+                if (_kitchenModal == null || !_kitchenModal.IsReady)
+                {
+                    _kitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
+                    _kitchenModal.Initialize(_uiTheme, CloseKitchenCookingModal, ShowToast);
+                }
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[MotherShip] Falha ao inicializar modal do Elevador (prosseguindo sem abortar Nave Viva): " + ex);
+                Debug.LogWarning("[MotherShip] Falha ao inicializar modais do Elevador/Cozinha (prosseguindo sem abortar Nave Viva): " + ex);
             }
         }
 

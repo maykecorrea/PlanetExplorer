@@ -1,0 +1,653 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.VaelMora
+{
+    /// <summary>
+    /// Camada visual e de HUD de combate global de Vael-Mora — 100% idêntica ao padrão da Fase 1 (Khar-Dûn):
+    /// - Overlay de barras de HP compactas (74×9 px) + nameplate formatado (LevelGapRewardPolicy) sobre inimigos
+    ///   (em hover, travados ou atingidos recentemente), eliminando TextMesh branco solto;
+    /// - Cursor contextual de espada/mão/movimento (GameCursorTheme + CelestialManaCursorOverlay);
+    /// - Anéis de hover (vermelho), alvo travado (laranja) e clique no chão (ciano) conformados ao terreno (VfxGroundAlign);
+    /// - Telegraphs no chão para habilidades (anel, cone, feixe/linha);
+    /// - Prompt [F] flutuante sobre o objeto interagível no mundo (WorldInteractPromptView);
+    /// - Barra lateral da party (HudPartyFrame) + Controle da IA dos Parceiros ([Y], PartnerAiControlPanel).
+    /// </summary>
+    public sealed partial class VaelMoraSceneRuntimeController
+    {
+        private Canvas _vmCombatOverlayCanvas;
+        private readonly List<GameObject> _vmBarPool = new List<GameObject>();
+        private LineRenderer _vmHoverRing;
+        private LineRenderer _vmTargetRing;
+        private LineRenderer _vmClickMarker;
+        private float _vmClickMarkerTimer;
+        private Vector3 _vmClickMarkerPos;
+        private static Material _vmLineMat;
+        private static Sprite _vmWhiteSprite;
+
+        private readonly Stack<LineRenderer> _vmLinePool = new Stack<LineRenderer>();
+        private sealed class VmTelegraph { public LineRenderer Lr; public float Left; }
+        private readonly List<VmTelegraph> _vmTelegraphs = new List<VmTelegraph>();
+
+        private SurfaceMob _hoveredMob;
+        private bool _hoverInteractable;
+
+        private readonly WorldInteractPromptView _vmWorldPrompt = new WorldInteractPromptView();
+        private HudPartyFrame _vmPartyFrame;
+        private PartnerAiControlPanel _vmAiPanel;
+        private float _vmPartyHudRefreshTimer;
+
+        public HudPartyFrame VaelMoraPartyFrame => _vmPartyFrame;
+        public PartnerAiControlPanel VaelMoraAiPanel => _vmAiPanel;
+        public bool IsSurfaceCombatOverlayActive => _vmCombatOverlayCanvas != null;
+        public SurfaceMob HoveredMobThisFrame => _hoveredMob;
+
+        private PartnerAiSettings ActivePartnerAiSettings
+        {
+            get
+            {
+                if (Session?.Chapter01Trilogy == null) return null;
+                Session.Chapter01Trilogy.EnsurePartyData();
+                return Session.Chapter01Trilogy.PartnerAi;
+            }
+        }
+
+        private void EnsureSurfaceCombatOverlay()
+        {
+            if (_vmCombatOverlayCanvas == null)
+            {
+                var go = new GameObject("VaelMora_WorldCombatOverlay");
+                go.transform.SetParent(transform, false);
+                _vmCombatOverlayCanvas = go.AddComponent<Canvas>();
+                _vmCombatOverlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _vmCombatOverlayCanvas.sortingOrder = 45;
+                go.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+
+                _vmHoverRing = MakeVmRing("VmHoverRing", new Color(1f, 0.25f, 0.2f, 0.9f));
+                _vmTargetRing = MakeVmRing("VmTargetRing", new Color(1f, 0.62f, 0.15f, 0.95f));
+                _vmClickMarker = MakeVmRing("VmClickMarker", new Color(0.35f, 0.9f, 1f, 0.95f));
+            }
+
+            if (Application.isPlaying)
+            {
+                SkillWorldVfx.PrewarmCombatPools();
+                GameCursorTheme.SetSoftwareCursorDesired(true);
+                CelestialManaCursorOverlay.Ensure();
+            }
+
+            // Oculta labels TextMesh legados dos mobs já spawnados na superfície
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m?.Label != null)
+                {
+                    m.Label.text = "";
+                    m.Label.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private void EnsureVaelMoraPartyUiAndPrompt(Transform unifiedHudRoot, Font font)
+        {
+            if (unifiedHudRoot == null) return;
+
+            // Prompt [F] flutuante oficial (mesmo componente da Fase 1 / Nave-Mãe)
+            _vmWorldPrompt.Ensure(unifiedHudRoot, font, () =>
+            {
+                if (_focus != null && !IsVaelMoraMenuOpen && Mode == VmMode.Surface)
+                    HandleInteract(_focus);
+            });
+            if (_hud != null)
+                _hud.SuppressLegacyPrompt = true;
+
+            // Barra lateral da party (Valerius + Aurelia) logo abaixo do cartão do herói
+            if (_vmPartyFrame == null)
+            {
+                _vmPartyFrame = HudPartyFrame.Build(unifiedHudRoot);
+                _vmPartyFrame.Clicked += ToggleVaelMoraPartnerAiPanel;
+            }
+
+            // Painel oficial "Controle da IA dos Parceiros" ([Y] ou clique no cartão da party)
+            if (_vmAiPanel == null)
+            {
+                _vmAiPanel = gameObject.GetComponent<PartnerAiControlPanel>() ?? gameObject.AddComponent<PartnerAiControlPanel>();
+                _vmAiPanel.Build(transform);
+                _vmAiPanel.SettingsChanged += _ => RefreshVaelMoraPartyHud(force: true);
+            }
+
+            RefreshVaelMoraPartyHud(force: true);
+        }
+
+        private void EnsureVaelMoraPartySquad()
+        {
+            if (Session == null) return;
+            Session.Chapter01Trilogy?.EnsurePartyData();
+
+            // Valerius Korr já acompanha o herói desde Khar-Dûn / Nave-Mãe
+            var val = Session.EnsureValeriusKorrInPlayerSquad();
+            if (val != null)
+            {
+                int targetLv = _heroUnit != null ? Mathf.Max(1, _heroUnit.Level) : 1;
+                if (val.Level < targetLv) val.Level = targetLv;
+                KharDunWorldCombatController.ApplyCurveTo(val);
+                if (val.CurrentHp <= 0) val.CurrentHp = val.MaxHp;
+                if (val.CurrentMp <= 0) val.CurrentMp = val.MaxMp;
+            }
+
+            if (IsAureliaInParty)
+                EnsureAureliaInPlayerSquad();
+        }
+
+        private CombatUnitState EnsureAureliaInPlayerSquad()
+        {
+            if (Session == null || Session.PlayerSquad == null) return null;
+            if (Session.MainStory != null && Session.MainStory.RecruitedLegendaryIds != null
+                && !Session.MainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
+                Session.MainStory.RecruitedLegendaryIds.Add("paladina_solar");
+            if (Session.Party != null && !Session.Party.Contains("party_aurelia"))
+                Session.Party.TryAddMember("party_aurelia", out _);
+
+            CombatUnitState existing = FindSquadUnitByTag("aurelia", "paladina_solar");
+            if (existing != null)
+            {
+                KharDunWorldCombatController.ApplyCurveTo(existing);
+                if (existing.CurrentHp <= 0) existing.CurrentHp = existing.MaxHp;
+                return existing;
+            }
+
+            int lv = _heroUnit != null ? Mathf.Max(1, _heroUnit.Level) : 1;
+            var aurelia = new CombatUnitState
+            {
+                UnitId = "party_aurelia",
+                Name = "Aurelia Solis",
+                IsPlayerTeam = true,
+                Level = lv,
+                ActiveJob = JobType.StarPaladin,
+                SecondaryJob = JobType.WhiteMage,
+                ArcanaClassId = "paladina_solar",
+                BaseMaxHp = 130,
+                CurrentHp = 130,
+                BaseMaxMp = 64,
+                CurrentMp = 64,
+                BaseAtk = 24,
+                BaseMag = 24,
+                BaseDef = 16,
+                BaseSpeed = 14,
+                UnlockedSkillIds = new List<string> { "skill_basic_strike", "skill_leg_supernova_sagrada" }
+            };
+            KharDunWorldCombatController.ApplyCurveTo(aurelia);
+            aurelia.CurrentHp = aurelia.MaxHp;
+            aurelia.CurrentMp = aurelia.MaxMp;
+
+            if (Session.PlayerSquad.Count < GameSession.MaxActivePartySize)
+                Session.PlayerSquad.Add(aurelia);
+            else if (Session.ReserveSquad != null)
+                Session.ReserveSquad.Add(aurelia);
+
+            RefreshVaelMoraPartyHud(force: true);
+            return aurelia;
+        }
+
+        private CombatUnitState FindSquadUnitByTag(string tokenA, string tokenB)
+        {
+            var squad = Session?.PlayerSquad;
+            if (squad == null) return null;
+            for (int i = 0; i < squad.Count; i++)
+            {
+                var u = squad[i];
+                if (u == null) continue;
+                string hay = ((u.UnitId ?? "") + " " + (u.ArcanaClassId ?? "") + " " + (u.Name ?? "")).ToLowerInvariant();
+                if ((!string.IsNullOrEmpty(tokenA) && hay.Contains(tokenA))
+                    || (!string.IsNullOrEmpty(tokenB) && hay.Contains(tokenB)))
+                    return u;
+            }
+            return null;
+        }
+
+        private CombatUnitState ValeriusUnit => FindSquadUnitByTag("valerius", "grao_arquiteto");
+        private CombatUnitState AureliaUnit => IsAureliaInParty ? FindSquadUnitByTag("aurelia", "paladina_solar") : null;
+
+        public void ToggleVaelMoraPartnerAiPanel()
+        {
+            if (_vmAiPanel == null) return;
+            if (_vmAiPanel.IsOpen)
+            {
+                _vmAiPanel.Close();
+                return;
+            }
+            var settings = ActivePartnerAiSettings ?? new PartnerAiSettings();
+            var members = BuildVaelMoraPartyMemberViews(includeLeader: true);
+            if (members.Count <= 1)
+            {
+                _hud?.Toast(LocalizationCatalog.T("Nenhum parceiro no grupo ainda.", "No partner in the party yet.", Lang), 2f);
+                return;
+            }
+            GetComponent<GameplayUiRuntime>()?.CloseAllMenus();
+            _vmAiPanel.Open(settings, members);
+        }
+
+        private List<PartyMemberView> BuildVaelMoraPartyMemberViews(bool includeLeader)
+        {
+            var list = new List<PartyMemberView>(4);
+            var squad = Session?.PlayerSquad;
+            if (squad == null || squad.Count == 0) return list;
+
+            bool female = Session?.Journey != null && Session.Journey.HeroIsFemale;
+            string heroPortraitId = Session != null
+                ? Session.HeroPortraitId
+                : CharacterPortraitCatalog.SanitizePortraitId(null, female);
+
+            int start = includeLeader ? 0 : 1;
+            for (int i = start; i < squad.Count; i++)
+            {
+                var u = squad[i];
+                if (u == null) continue;
+                bool isLeader = i == 0;
+                bool isProtag = PartyLeaderSwitchRules.IsProtagonistUnit(u);
+                string portraitKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(u, heroPortraitId, female);
+                string name = isProtag ? HeroName : (!string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : PartyCompanionIds.ValeriusDisplayName);
+                string role = isProtag
+                    ? ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female)
+                    : (!string.IsNullOrWhiteSpace(u.ArcanaClassId) ? PartyCompanionLore.Title(u.ArcanaClassId) : u.ActiveJob.ToString());
+                if (isLeader) role = "Líder · " + role;
+
+                Texture portraitTex = CharacterPortraitView.LoadForDialogueSpeaker(portraitKey, name, fallbackToHero: false);
+                string roleIcon = PartyLeaderSwitchRules.ResolveRoleIconForUnit(u);
+                if (string.Equals(u.ArcanaClassId, "paladina_solar", StringComparison.OrdinalIgnoreCase))
+                    roleIcon = "healer";
+
+                list.Add(new PartyMemberView
+                {
+                    MemberId = !string.IsNullOrWhiteSpace(u.UnitId) ? u.UnitId : ("member_" + i),
+                    Name = name,
+                    Role = role,
+                    Hp = Mathf.Max(0, u.CurrentHp),
+                    MaxHp = Mathf.Max(1, u.MaxHp),
+                    Mp = Mathf.Max(0, u.CurrentMp),
+                    MaxMp = Mathf.Max(1, u.MaxMp),
+                    IsLeader = isLeader,
+                    IsDowned = u.IsDowned || u.CurrentHp <= 0,
+                    Portrait = portraitTex,
+                    PortraitKey = portraitKey,
+                    RoleIcon = roleIcon
+                });
+            }
+            return list;
+        }
+
+        private void RefreshVaelMoraPartyHud(bool force = false)
+        {
+            if (_vmPartyFrame == null) return;
+            if (!force)
+            {
+                _vmPartyHudRefreshTimer -= Time.unscaledDeltaTime;
+                if (_vmPartyHudRefreshTimer > 0f) return;
+            }
+            _vmPartyHudRefreshTimer = 0.12f;
+
+            var settings = ActivePartnerAiSettings ?? new PartnerAiSettings();
+            var companions = BuildVaelMoraPartyMemberViews(includeLeader: false);
+            bool show = companions.Count > 0 && Mode != VmMode.Dialogue && Mode != VmMode.Tribunal && !BossVideoBlocking;
+            _vmPartyFrame.SetVisible(show);
+            if (show)
+                _vmPartyFrame.Refresh(companions, settings.Mode);
+
+            if (_vmAiPanel != null && _vmAiPanel.IsOpen)
+                _vmAiPanel.RefreshMembers(BuildVaelMoraPartyMemberViews(includeLeader: true));
+        }
+
+        private void UpdateWorldInteractPrompt(float dt)
+        {
+            if (_vmWorldPrompt == null) return;
+            bool show = Mode == VmMode.Surface && !IsVaelMoraMenuOpen && _focus != null;
+            string promptText = show ? PromptFor(_focus) : null;
+            show = show && !string.IsNullOrEmpty(promptText);
+            Vector3 worldPos = _focus != null
+                ? _focus.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset
+                : Vector3.zero;
+            _vmWorldPrompt.Tick(_cam != null ? _cam : Camera.main, worldPos, promptText, show, dt);
+        }
+
+        // ================================================================ Hover por elipse projetada + Cursor + Anéis + Barras HP
+        private void UpdateSurfaceHoverAndCursor()
+        {
+            _hoveredMob = null;
+            _hoverInteractable = false;
+
+            var mouse = Mouse.current;
+            Camera cam = _cam != null ? _cam : Camera.main;
+            if (mouse == null || cam == null || (Mode != VmMode.Surface && Mode != VmMode.Arena))
+            {
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+                return;
+            }
+
+            if (UIInputBlocker.IsWorldPointerBlocked || IsVaelMoraMenuOpen)
+            {
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+                return;
+            }
+
+            Vector2 mp = mouse.position.ReadValue();
+            float best = float.MaxValue;
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                float h = MobHeight(m.Kind);
+                Vector3 basePos = m.T.position;
+                Vector3 mid = basePos + Vector3.up * (h * 0.5f);
+                Vector3 s = cam.WorldToScreenPoint(mid);
+                if (s.z <= 0f || s.z > 85f) continue;
+
+                float radius = Mathf.Max(0.75f, m.Body * 1.15f);
+                Vector3 sEdge = cam.WorldToScreenPoint(mid + cam.transform.right * radius);
+                Vector3 sTop = cam.WorldToScreenPoint(basePos + Vector3.up * h);
+                float rx = Mathf.Max(28f, Mathf.Abs(sEdge.x - s.x));
+                float ry = Mathf.Max(36f, Mathf.Abs(sTop.y - s.y) * 1.1f);
+                float nx = (mp.x - s.x) / rx;
+                float ny = (mp.y - s.y) / ry;
+                float d = nx * nx + ny * ny;
+                if (d <= 1f && d < best)
+                {
+                    best = d;
+                    _hoveredMob = m;
+                }
+            }
+
+            if (_hoveredMob == null)
+                _hoverInteractable = IsPointerOverVaelMoraInteractable(mp, cam);
+
+            if (!GameCursorTheme.IsUiPointerRequired && !UIInputBlocker.IsWorldPointerBlocked)
+            {
+                if (_hoveredMob != null) GameCursorTheme.SetHoverKind(CursorHoverKind.Attack);
+                else if (_hoverInteractable) GameCursorTheme.SetHoverKind(CursorHoverKind.Interact);
+                else GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+            }
+            else
+            {
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+            }
+        }
+
+        private bool IsPointerOverVaelMoraInteractable(Vector2 screenPos, Camera cam)
+        {
+            if (cam == null) return false;
+            for (int i = 0; i < _interactables.Count; i++)
+            {
+                var it = _interactables[i];
+                if (it == null || it.Consumed || !it.enabled || !it.gameObject.activeInHierarchy) continue;
+                if (string.IsNullOrEmpty(PromptFor(it))) continue;
+                Vector3 s = cam.WorldToScreenPoint(it.transform.position + Vector3.up * 1.0f);
+                if (s.z <= 0f || s.z > 40f) continue;
+                if (Vector2.Distance(screenPos, new Vector2(s.x, s.y)) <= 56f)
+                    return true;
+            }
+            return false;
+        }
+
+        private void ShowVmClickMarker(Vector3 p)
+        {
+            if (_vmClickMarker == null) return;
+            _vmClickMarkerTimer = 0.6f;
+            _vmClickMarkerPos = p;
+            _vmClickMarker.gameObject.SetActive(true);
+        }
+
+        private void UpdateSurfaceCombatOverlayUi(float dt)
+        {
+            TickVmTelegraphs(dt);
+            if (_vmCombatOverlayCanvas == null) return;
+            Camera cam = _cam != null ? _cam : Camera.main;
+
+            if (_vmHoverRing != null)
+            {
+                bool showHover = _hoveredMob != null && _hoveredMob.Alive && _hoveredMob != _lockedTarget && _hoveredMob.T != null;
+                _vmHoverRing.gameObject.SetActive(showHover);
+                if (showHover) PlaceVmRing(_vmHoverRing, _hoveredMob.T.position, Mathf.Max(0.9f, _hoveredMob.Body * 1.15f));
+
+                bool showTarget = _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy;
+                _vmTargetRing.gameObject.SetActive(showTarget);
+                if (showTarget) PlaceVmRing(_vmTargetRing, _lockedTarget.T.position, Mathf.Max(1.0f, _lockedTarget.Body * 1.25f));
+            }
+
+            if (_vmClickMarker != null && _vmClickMarkerTimer > 0f)
+            {
+                _vmClickMarkerTimer -= dt;
+                PlaceVmRing(_vmClickMarker, _vmClickMarkerPos, Mathf.Lerp(0.15f, 0.7f, Mathf.Clamp01(_vmClickMarkerTimer / 0.6f)));
+                if (_vmClickMarkerTimer <= 0f) _vmClickMarker.gameObject.SetActive(false);
+            }
+
+            // Barras de HP compactas (74×9 px) + nameplate oficial — idênticas às da Fase 1 (Khar-Dûn)!
+            int used = 0;
+            if (cam != null && (Mode == VmMode.Surface || Mode == VmMode.Arena))
+            {
+                int playerLv = LevelGapRewardPolicy.ResolvePlayerLevel(_heroUnit);
+                for (int i = 0; i < SurfaceMobs.Count; i++)
+                {
+                    var m = SurfaceMobs[i];
+                    if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                    if (m.ShowBarTimer > 0f) m.ShowBarTimer = Mathf.Max(0f, m.ShowBarTimer - dt);
+                    bool show = m.ShowBarTimer > 0f || m == _hoveredMob || m == _lockedTarget;
+                    if (!show) continue;
+
+                    Vector3 worldTop = m.T.position + Vector3.up * (MobHeight(m.Kind) + 0.35f);
+                    Vector3 s = cam.WorldToScreenPoint(worldTop);
+                    if (s.z <= 0f || s.z > 75f) continue;
+
+                    var bar = GetVmBar(used++);
+                    bar.transform.position = new Vector3(s.x, s.y, 0f);
+                    int maxHp = Mathf.Max(1, MobMaxHp(m.Def));
+                    bar.transform.GetChild(0).GetComponent<Image>().fillAmount = Mathf.Clamp01((float)m.Hp / maxHp);
+
+                    var nameLbl = bar.transform.GetChild(1).GetComponent<Text>();
+                    if (m == _hoveredMob || m == _lockedTarget)
+                    {
+                        int effLv = EffectiveMobLevel(m.Def);
+                        var rank = m.Def.IsElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier;
+                        bool gray = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, effLv, false, rank);
+                        string mobName = LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang);
+                        nameLbl.supportRichText = true;
+                        nameLbl.text = LevelGapRewardPolicy.FormatNameplate(mobName, effLv, gray);
+                    }
+                    else
+                    {
+                        nameLbl.text = "";
+                    }
+                }
+            }
+            for (int i = used; i < _vmBarPool.Count; i++)
+                _vmBarPool[i].SetActive(false);
+        }
+
+        private GameObject GetVmBar(int index)
+        {
+            while (_vmBarPool.Count <= index)
+            {
+                var root = MakeVmRect("EnemyHpBar", _vmCombatOverlayCanvas.transform, new Vector2(74f, 9f), new Color(0f, 0f, 0f, 0.75f));
+                var fill = MakeVmRect("Fill", root.transform, new Vector2(70f, 5f), new Color(0.86f, 0.14f, 0.14f, 0.95f)).GetComponent<Image>();
+                SetupVmFill(fill);
+                var label = MakeVmText("Name", root.transform, 12, new Vector2(220f, 18f));
+                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 14f);
+                _vmBarPool.Add(root);
+            }
+            var b = _vmBarPool[index];
+            b.SetActive(true);
+            return b;
+        }
+
+        private static void SetupVmFill(Image img)
+        {
+            if (_vmWhiteSprite == null)
+                _vmWhiteSprite = Sprite.Create(Texture2D.whiteTexture,
+                    new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
+                    new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            img.sprite = _vmWhiteSprite;
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Horizontal;
+            img.fillOrigin = 0;
+        }
+
+        private static GameObject MakeVmRect(string name, Transform parent, Vector2 size, Color col)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            ((RectTransform)go.transform).sizeDelta = size;
+            var img = go.AddComponent<Image>();
+            img.color = col;
+            img.raycastTarget = false;
+            return go;
+        }
+
+        private static Text MakeVmText(string name, Transform parent, int size, Vector2 dims)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            ((RectTransform)go.transform).sizeDelta = dims;
+            var t = go.AddComponent<Text>();
+            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.fontSize = size;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.color = Color.white;
+            t.supportRichText = true;
+            t.raycastTarget = false;
+            go.AddComponent<Shadow>().effectDistance = new Vector2(1f, -1f);
+            return t;
+        }
+
+        private static Material VmLineMaterial()
+        {
+            if (_vmLineMat == null)
+            {
+                var sh = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                if (sh != null) _vmLineMat = new Material(sh) { name = "VaelMoraCombatRings" };
+            }
+            return _vmLineMat;
+        }
+
+        private LineRenderer MakeVmRing(string name, Color col)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.sharedMaterial = VmLineMaterial();
+            lr.loop = true;
+            lr.useWorldSpace = true;
+            lr.positionCount = 40;
+            lr.widthMultiplier = 0.07f;
+            lr.startColor = lr.endColor = col;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            go.SetActive(false);
+            return lr;
+        }
+
+        private static void PlaceVmRing(LineRenderer lr, Vector3 center, float radius)
+        {
+            if (lr == null) return;
+            Vector3 n = Vector3.up;
+            if (Application.isPlaying)
+                n = VfxGroundAlign.PlaceOnGround(lr.transform, center, Vector3.forward, 0.08f, null, null, radius);
+            VfxGroundAlign.ConformLineRing(lr, center, radius, n, 0.08f);
+        }
+
+        // ================================================================ Telegraphs de skills no chão (mesmo sistema da Fase 1)
+        private LineRenderer TakeVmLine(string skillId, bool loop, bool secondaryColor = false)
+        {
+            if (!Application.isPlaying) return null;
+            LineRenderer lr = null;
+            while (_vmLinePool.Count > 0 && lr == null) lr = _vmLinePool.Pop();
+            if (lr == null) lr = MakeVmRing("VmSkillTelegraph", Color.white);
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            Color c = spec != null ? (secondaryColor ? spec.SecondaryColor : spec.PrimaryColor) : new Color(0.35f, 0.92f, 1f);
+            c.a = 0.9f;
+            lr.startColor = lr.endColor = c;
+            lr.widthMultiplier = 0.07f * Mathf.Clamp(spec != null ? spec.Scale : 1f, 0.6f, 1.6f);
+            lr.loop = loop;
+            lr.positionCount = 40;
+            lr.alignment = LineAlignment.View;
+            lr.transform.rotation = Quaternion.identity;
+            lr.gameObject.SetActive(true);
+            return lr;
+        }
+
+        private void ReturnVmLine(LineRenderer lr)
+        {
+            if (lr == null) return;
+            lr.gameObject.SetActive(false);
+            _vmLinePool.Push(lr);
+        }
+
+        private void ShowVmRingTelegraph(string skillId, Vector3 center, float radius, float seconds)
+        {
+            var lr = TakeVmLine(skillId, true);
+            if (lr != null)
+            {
+                PlaceVmRing(lr, center, radius);
+                _vmTelegraphs.Add(new VmTelegraph { Lr = lr, Left = Mathf.Max(0.12f, seconds) });
+            }
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            Color primary = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+            Color secondary = spec != null ? spec.SecondaryColor : Color.white;
+            if (Application.isPlaying)
+                SkillWorldVfx.GroundTelegraph(center, radius, primary, secondary, Mathf.Max(0.15f, seconds));
+        }
+
+        private void ShowVmConeTelegraph(string skillId, Vector3 origin, Vector3 dir, float length, float cosHalf, float seconds)
+        {
+            var lr = TakeVmLine(skillId, true);
+            if (lr == null) return;
+            VfxGroundAlign.LayLineFlat(lr, Vector3.up);
+            float half = Mathf.Acos(Mathf.Clamp(cosHalf, -1f, 1f));
+            float baseYaw = Mathf.Atan2(dir.x, dir.z);
+            int arcPts = lr.positionCount - 1;
+            lr.SetPosition(0, origin + Vector3.up * 0.08f);
+            for (int i = 0; i < arcPts; i++)
+            {
+                float a = baseYaw - half + (2f * half) * i / Mathf.Max(1, arcPts - 1);
+                lr.SetPosition(i + 1, origin + new Vector3(Mathf.Sin(a) * length, 0.08f, Mathf.Cos(a) * length));
+            }
+            _vmTelegraphs.Add(new VmTelegraph { Lr = lr, Left = Mathf.Max(0.12f, seconds) });
+        }
+
+        private void ShowVmLineTelegraph(string skillId, Vector3 from, Vector3 to, float halfWidth, float seconds, bool secondary = false)
+        {
+            var lr = TakeVmLine(skillId, true, secondary);
+            if (lr == null) return;
+            Vector3 d = to - from; d.y = 0f;
+            Vector3 side = d.sqrMagnitude > 0.0001f ? new Vector3(-d.z, 0f, d.x).normalized * halfWidth : Vector3.right * halfWidth;
+            Vector3 up = Vector3.up * 0.08f;
+            VfxGroundAlign.LayLineFlat(lr, Vector3.up);
+            lr.positionCount = 4;
+            lr.SetPosition(0, from + side + up);
+            lr.SetPosition(1, new Vector3(to.x, from.y, to.z) + side + up);
+            lr.SetPosition(2, new Vector3(to.x, from.y, to.z) - side + up);
+            lr.SetPosition(3, from - side + up);
+            _vmTelegraphs.Add(new VmTelegraph { Lr = lr, Left = Mathf.Max(0.12f, seconds) });
+        }
+
+        private void TickVmTelegraphs(float dt)
+        {
+            for (int i = _vmTelegraphs.Count - 1; i >= 0; i--)
+            {
+                var t = _vmTelegraphs[i];
+                t.Left -= dt;
+                if (t.Left > 0f) continue;
+                _vmTelegraphs.RemoveAt(i);
+                ReturnVmLine(t.Lr);
+            }
+        }
+    }
+}

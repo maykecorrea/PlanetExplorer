@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -418,5 +419,326 @@ namespace PlanetDiscover.Tests.EditMode
                 availWidth: 300f, availHeight: 270f, effectLineCount: 2, descriptionLength: 140);
             Assert.IsFalse(smallScreenSpec.UseShowcaseLayout, "Resolução baixa deve adaptar automaticamente para o modo compacto.");
         }
+
+        [Test]
+        public void MotherShipRuntime_ElevatorInteraction_OpensCyberpunkModal_WithoutNestedUIDocumentCrash()
+        {
+            var camGo = new GameObject("TestShipElevatorCam");
+            var cam = camGo.AddComponent<Camera>();
+            var ctrlGo = new GameObject("TestShipElevatorCtrl");
+            var ctrl = ctrlGo.AddComponent<MotherShipInteriorRuntimeController>();
+            ctrl.ShipCamera = cam;
+
+            try
+            {
+                var session = new GameSession();
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level2_EngineRoom);
+                ctrl.InitializeMotherShipRuntime(session, createHud: true);
+
+                var ui = ctrlGo.GetComponent<PlanetDiscover.Presentation.UI.UIThemeAndPanelManager>();
+                Assert.IsNotNull(ui, "UIThemeAndPanelManager deve estar presente na Nave-Mãe.");
+                Assert.IsNotNull(ui.Root, "Root UI Toolkit compartilhada deve estar inicializada.");
+
+                // CRÍTICO Unity 6: nenhum UIDocument aninhado pode existir sob o controller (causava AssertionException e impedia [F] de abrir o elevador)
+                var docsInHierarchy = ctrlGo.GetComponentsInChildren<UnityEngine.UIElements.UIDocument>(true);
+                Assert.AreEqual(1, docsInHierarchy.Length,
+                    "MotherShipElevatorModalView deve montar na raiz do UIThemeAndPanelManager sem criar UIDocument filho aninhado.");
+
+                var elevSocket = MotherShipInteriorGridData.GetAllSockets().Find(s => s.SocketId == "Socket_L2_Elevator");
+                Assert.IsNotNull(elevSocket, "Socket_L2_Elevator deve existir no layout do Deck 2.");
+                Assert.IsNotNull(ctrl.HeroTransform, "Herói deve estar instanciado na Nave-Mãe.");
+
+                ctrl.HeroTransform.position = new Vector3(elevSocket.X - 0.65f, ctrl.CurrentHeroGroundY, elevSocket.Z);
+
+                bool interacted = ctrl.TryInteractNearestForTest();
+                Assert.IsTrue(interacted, "Pressionar [F] em frente ao Elevador do Deck 2 deve disparar a interação.");
+                Assert.AreEqual("Socket_L2_Elevator", ctrl.ActiveNearestInteractableId);
+                Assert.IsTrue(ctrl.IsElevatorModalOpen, "Interagir com o Elevador da Nave deve abrir o modal Cyberpunk Neon.");
+
+                // Verifica estrutura completa do novo modal Cyberpunk Neon na raiz compartilhada
+                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("MotherShipElevatorBackdrop"));
+                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("MotherShipElevatorWindow"));
+                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("MotherShipElevatorCloseBtn"));
+                for (int deck = 1; deck <= 3; deck++)
+                {
+                    Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>($"ElevatorDeckCard_{deck}"),
+                        $"Cartão do Deck {deck} deve estar montado no modal do elevador.");
+                    Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>($"ElevatorRailNode_{deck}"),
+                        $"Nó do poço holográfico do Deck {deck} deve estar montado no modal do elevador.");
+                }
+
+                // Selecionar outro andar via controller fecha automaticamente o modal
+                ctrl.SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
+                Assert.AreEqual(MotherShipDeckLevel.Level1_Cockpit, ctrl.ActiveDeck);
+                Assert.IsFalse(ctrl.IsElevatorModalOpen, "Trocar de andar deve fechar automaticamente o modal do elevador.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(ctrlGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void MotherShipRuntime_CaptainCabinSleep_RestoresParty_CreatesDreamTicket_AndRestoresPoseOnWake()
+        {
+            var camGo = new GameObject("TestShipCabinCam");
+            var cam = camGo.AddComponent<Camera>();
+            var ctrlGo = new GameObject("TestShipCabinCtrl");
+            var ctrl = ctrlGo.AddComponent<MotherShipInteriorRuntimeController>();
+            ctrl.ShipCamera = cam;
+
+            try
+            {
+                KharDunSceneRuntimeController.PendingDreamReturn = default;
+                PlanetDiscover.Core.Dream.DreamWorldState.ResetForTests();
+
+                var session = new GameSession();
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                Assert.Greater(session.PlayerSquad.Count, 0);
+                var heroUnit = session.PlayerSquad[0];
+                heroUnit.CurrentHp = 1;
+                heroUnit.CurrentMp = 0;
+
+                ctrl.InitializeMotherShipRuntime(session, createHud: true);
+
+                var cabinSocket = MotherShipInteriorGridData.GetAllSockets().Find(s => s.SocketId == "Socket_L3_CaptainCabin");
+                Assert.IsNotNull(cabinSocket, "Socket_L3_CaptainCabin deve existir no Deck 3.");
+                Assert.IsNotNull(ctrl.HeroTransform, "Herói deve estar instanciado na Nave-Mãe.");
+
+                // Posiciona o herói diante da porta do Quarto do Capitão
+                Vector3 sleepPos = new Vector3(cabinSocket.X + 0.85f, ctrl.CurrentHeroGroundY, cabinSocket.Z);
+                ctrl.HeroTransform.position = sleepPos;
+                ctrl.HeroTransform.rotation = Quaternion.Euler(0f, 115f, 0f);
+
+                bool interacted = ctrl.TryInteractNearestForTest();
+                Assert.IsTrue(interacted, "Pressionar [F] no Quarto do Capitão deve disparar a ação de dormir.");
+                Assert.AreEqual("Socket_L3_CaptainCabin", ctrl.ActiveNearestInteractableId);
+
+                // Dormir cura 100% HP/MP e prepara ticket de retorno do Mundo dos Sonhos para o Quarto do Capitão
+                Assert.AreEqual(heroUnit.MaxHp, heroUnit.CurrentHp, "Dormir no Quarto do Capitão deve restaurar 100% HP.");
+                Assert.AreEqual(heroUnit.MaxMp, heroUnit.CurrentMp, "Dormir no Quarto do Capitão deve restaurar 100% MP.");
+                Assert.IsFalse(ctrl.IsShipInfoModalOpen, "Dormir no Quarto do Capitão não deve abrir diálogo de banter em vez de dormir.");
+
+                var ticket = ctrl.LastCaptainCabinDreamTicket;
+                Assert.IsTrue(ticket.IsValid, "Ticket de retorno do Mundo dos Sonhos deve ser válido.");
+                Assert.AreEqual("Socket_L3_CaptainCabin", ticket.CampSocketName);
+                Assert.AreEqual(sleepPos.x, ticket.X, 0.05f);
+                Assert.AreEqual(sleepPos.z, ticket.Z, 0.05f);
+
+                // Simula o despertar do Mundo dos Sonhos voltando para a Nave-Mãe (mesmo que outro deck estivesse selecionado)
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.PendingDreamReturn = ticket;
+
+                ctrl.InitializeMotherShipRuntime(session, createHud: false);
+
+                Assert.IsFalse(KharDunSceneRuntimeController.PendingDreamReturn.IsValid,
+                    "PendingDreamReturn deve ser consumido uma única vez ao acordar na Nave-Mãe.");
+                Assert.AreEqual(MotherShipDeckLevel.Level3_CrewQuarters, ctrl.ActiveDeck,
+                    "Ao acordar do Mundo dos Sonhos o herói deve retornar ao Deck 3 (Quarto do Capitão).");
+                float wakeDist = Vector2.Distance(
+                    new Vector2(ctrl.HeroTransform.position.x, ctrl.HeroTransform.position.z),
+                    new Vector2(sleepPos.x, sleepPos.z));
+                Assert.LessOrEqual(wakeDist, 1.5f,
+                    "Ao acordar do Mundo dos Sonhos o herói deve reaparecer diante da porta do Quarto do Capitão.");
+            }
+            finally
+            {
+                KharDunSceneRuntimeController.PendingDreamReturn = default;
+                PlanetDiscover.Core.Dream.DreamWorldState.ResetForTests();
+                UnityEngine.Object.DestroyImmediate(ctrlGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void DwarfBlacksmithLivingController_AnvilForgeVfx_UsesAdditiveSoftGlowTextures_WithZeroHardSquares()
+        {
+            var heroGo = new GameObject("TestHero");
+            var anvilGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            anvilGo.name = "TestAnvil";
+            anvilGo.transform.position = new Vector3(0f, 0.46f, 0f);
+            anvilGo.transform.localScale = new Vector3(0.70f, 0.92f, 0.55f);
+            var dwarfGo = new GameObject("TestDwarf");
+
+            try
+            {
+                var ctrl = dwarfGo.AddComponent<DwarfBlacksmithLivingController>();
+                ctrl.Configure(heroGo.transform, anvilGo.transform, counterTransform: null, isInMotherShip: true);
+
+                Assert.IsTrue(ctrl.HasAnvilForgeVfx, "Bigorna deve criar o VFX vivo de forja.");
+                Assert.IsNotNull(ctrl.AnvilAmbientSparks, "PS_ForgeEmbersAmbient deve existir.");
+                Assert.IsNotNull(ctrl.AnvilHeatGlow, "PS_ForgeHeatHazeGlow deve existir.");
+                Assert.IsNotNull(ctrl.AnvilBurstSparks, "PS_ForgeHammerBurst deve existir.");
+
+                // Verifica cada camada: material transparente/aditivo + textura radial suave sem bordas quadradas!
+                var systems = new[] { ctrl.AnvilAmbientSparks, ctrl.AnvilHeatGlow, ctrl.AnvilBurstSparks };
+                for (int i = 0; i < systems.Length; i++)
+                {
+                    var ps = systems[i];
+                    var rend = ps.GetComponent<ParticleSystemRenderer>();
+                    Assert.IsNotNull(rend);
+                    Assert.IsNotNull(rend.sharedMaterial, $"{ps.name} precisa de material atribuído.");
+                    Assert.GreaterOrEqual(rend.sharedMaterial.renderQueue, 3000,
+                        $"{ps.name} deve renderizar em fila Transparent/Additive (>= 3000), nunca Opaque.");
+
+                    var tex = rend.sharedMaterial.mainTexture as Texture2D;
+                    Assert.IsNotNull(tex, $"{ps.name} deve usar textura radial/faísca suave (nunca quad sem textura!).");
+
+                    Color corner = tex.GetPixel(0, 0);
+                    Color center = tex.GetPixel(tex.width / 2, tex.height / 2);
+                    Assert.Less(corner.r, 0.02f, $"{ps.name} não pode ter RGB aceso nos cantos (evita quadrados).");
+                    Assert.Less(corner.a, 0.02f, $"{ps.name} não pode ter alfa nos cantos (evita quadrados).");
+                    Assert.Greater(center.r, 0.70f, $"{ps.name} deve ter núcleo incandescente brilhante no centro.");
+                    Assert.Greater(center.a, 0.70f, $"{ps.name} deve ter alfa cheio no centro.");
+                }
+
+                // Brasas ambiente: cone apontado para cima + turbulência orgânica + redução de tamanho ao morrer
+                Assert.AreEqual(ParticleSystemShapeType.Cone, ctrl.AnvilAmbientSparks.shape.shapeType);
+                Assert.IsTrue(ctrl.AnvilAmbientSparks.noise.enabled, "Brasas da bigorna devem ter turbulência orgânica (Noise).");
+                Assert.IsTrue(ctrl.AnvilAmbientSparks.sizeOverLifetime.enabled, "Brasas devem diminuir até desaparecer.");
+                Assert.IsTrue(ctrl.AnvilAmbientSparks.colorOverLifetime.enabled);
+
+                // Explosão de martelada: faíscas metálicas esticadas pela velocidade (Stretched Billboard)
+                var burstRend = ctrl.AnvilBurstSparks.GetComponent<ParticleSystemRenderer>();
+                Assert.AreEqual(ParticleSystemRenderMode.Stretch, burstRend.renderMode,
+                    "Faíscas de martelada devem usar Stretched Billboard para parecer metal incandescente real.");
+
+                Assert.DoesNotThrow(() => ctrl.TriggerForgeWorkBurst(isMajorSuccess: true));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(dwarfGo);
+                UnityEngine.Object.DestroyImmediate(anvilGo);
+                UnityEngine.Object.DestroyImmediate(heroGo);
+            }
+        }
+
+        [Test]
+        public void KitchenCookingSystem_UnifiedCatalog_BatchCook_CookAndServe_AndAntiExploitPantry()
+        {
+            var recipes = KitchenCookingSystem.GetAllRecipes();
+            Assert.AreEqual(10, recipes.Count, "Cozinha unificada deve expor todos os 10 pratos oficiais (7 buffs + 3 especiais).");
+            Assert.AreEqual(7, KitchenCookingSystem.GetFilteredRecipes(KitchenRecipeCategory.CombatBuff, null).Count);
+            Assert.AreEqual(3, KitchenCookingSystem.GetFilteredRecipes(KitchenRecipeCategory.SpecialBanquet, null).Count);
+
+            var offers = KitchenCookingSystem.GetPantryOffers();
+            Assert.GreaterOrEqual(offers.Count, 9, "Despensa deve oferecer todos os ingredientes culinários crus.");
+
+            // Anti-exploit: custo de comprar os ingredientes crus na Despensa sempre excede o preço de venda (50%) do prato
+            foreach (var info in recipes)
+            {
+                int rawBuyCost = 0;
+                foreach (var ing in info.Recipe.Ingredients)
+                {
+                    var offer = KitchenCookingSystem.GetPantryOffer(ing.ItemId);
+                    Assert.IsNotNull(offer, $"Ingrediente {ing.ItemId} da receita {info.Recipe.RecipeId} deve estar na Despensa.");
+                    rawBuyCost += offer.UnitPriceSovereigns * ing.Quantity;
+                }
+                int maxSellValue = (int)System.Math.Ceiling(info.ResultDef.BasePrice * 0.65f);
+                Assert.Greater(rawBuyCost, maxSellValue,
+                    $"Receita {info.Recipe.RecipeId} não pode gerar exploit de ouro pela Despensa ({rawBuyCost} vs venda {maxSellValue}).");
+            }
+
+            var session = new GameSession(9201);
+            session.Inventory.MaxSlots = 64;
+            session.Inventory.Gold = 5000;
+            var hero = session.PlayerSquad[0];
+
+            // Compra ingredientes na Despensa
+            int goldBefore = session.Inventory.Gold;
+            Assert.IsTrue(session.BuyKitchenIngredient("crop_turnip", 10).Ok);
+            Assert.IsTrue(session.BuyKitchenIngredient("res_organic", 6).Ok);
+            Assert.IsTrue(session.BuyKitchenIngredient("prod_milk", 4).Ok);
+            Assert.Less(session.Inventory.Gold, goldBefore);
+            Assert.GreaterOrEqual(session.Inventory.GetCount("crop_turnip"), 10);
+
+            // Cozinha em lote na Nave-Mãe (Deck 3)
+            int maxSteaks = KitchenCookingSystem.GetMaxCookableQuantity("cook_atk_steak", session.Inventory, 1, KitchenLocation.MotherShipGalley);
+            Assert.GreaterOrEqual(maxSteaks, 3);
+            var batchRes = session.CookKitchenRecipe("cook_atk_steak", 3, KitchenLocation.MotherShipGalley);
+            Assert.IsTrue(batchRes.Ok, batchRes.Message);
+            Assert.GreaterOrEqual(session.Inventory.GetCount("food_atk_steak"), 3);
+
+            // Banquete Especial funciona de forma idêntica na Nave-Mãe e na Base Planetária
+            var shipSpecial = session.CookKitchenRecipe("cook_special_tupa_feast", 1, KitchenLocation.MotherShipGalley);
+            Assert.IsTrue(shipSpecial.Ok, shipSpecial.Message);
+            var baseSpecial = session.CookKitchenRecipe("cook_special_tupa_feast", 1, KitchenLocation.PlanetaryBase);
+            Assert.IsTrue(baseSpecial.Ok, baseSpecial.Message);
+            Assert.GreaterOrEqual(session.Inventory.GetCount("food_special_tupa_feast"), 2);
+
+            // Cozinhar e Servir aplica buff real e impede desperdício se o buff já estiver ativo
+            Assert.IsTrue(session.BuyKitchenIngredient("crop_solarpepper", 6).Ok);
+            int spdBefore = hero.EffectiveSpeed;
+            int peppersBefore = session.Inventory.GetCount("crop_solarpepper");
+            var serve1 = session.CookAndServeKitchenRecipe("cook_spd_pepper", hero.UnitId, KitchenLocation.PlanetaryBase);
+            Assert.IsTrue(serve1.Ok, serve1.Message);
+            Assert.Greater(hero.EffectiveSpeed, spdBefore, "Comida servida pela Cozinha deve aplicar bônus real de atributo.");
+            Assert.AreEqual(peppersBefore - 2, session.Inventory.GetCount("crop_solarpepper"));
+
+            int peppersAfterFirst = session.Inventory.GetCount("crop_solarpepper");
+            var serveDuplicate = session.CookAndServeKitchenRecipe("cook_spd_pepper", hero.UnitId, KitchenLocation.MotherShipGalley);
+            Assert.IsFalse(serveDuplicate.Ok, "Não deve desperdiçar ingredientes se o herói já está sob o mesmo buff de comida.");
+            Assert.AreEqual(peppersAfterFirst, session.Inventory.GetCount("crop_solarpepper"));
+        }
+
+        [Test]
+        public void MotherShipRuntime_Deck3DiningBanterRemoved_AndKitchenCounterOpensUnifiedKitchenModal()
+        {
+            var session = new GameSession(9202);
+            session.Inventory.Gold = 2000;
+
+            var ctrlGo = new GameObject("MotherShipKitchenTestHost");
+            var camGo = new GameObject("MotherShipKitchenTestCamera");
+            var cam = camGo.AddComponent<Camera>();
+            var ctrl = ctrlGo.AddComponent<MotherShipInteriorRuntimeController>();
+            ctrl.ShipCamera = cam;
+
+            try
+            {
+                Assert.DoesNotThrow(() => ctrl.InitializeMotherShipRuntime(session, MotherShipDeckLevel.Level3_CrewQuarters));
+
+                // Posiciona o herói exatamente onde ficava a antiga Mesa de Refeições (Conversas & Banters)
+                var diningSocket = MotherShipInteriorGridData.GetAllSockets().Find(s => s.SocketId == "Socket_L3_BanterDiningTable");
+                Assert.IsNotNull(diningSocket);
+                Assert.IsNotNull(ctrl.HeroTransform);
+                ctrl.HeroTransform.position = new Vector3(diningSocket.X, ctrl.CurrentHeroGroundY, diningSocket.Z);
+
+                var checkNearest = typeof(MotherShipInteriorRuntimeController).GetMethod(
+                    "CheckNearestInteraction",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert.IsNotNull(checkNearest);
+                checkNearest.Invoke(ctrl, new object[] { false });
+
+                Assert.AreNotEqual("Socket_L3_BanterDiningTable", ctrl.ActiveNearestInteractableId,
+                    "O interagível antigo de Conversas & Banters da Mesa de Refeições deve ter sido removido.");
+                Assert.AreEqual("Socket_L3_KitchenCounter", ctrl.ActiveNearestInteractableId,
+                    "A área da mesa/balcão no Deck 3 deve apontar diretamente para a Cozinha unificada.");
+
+                Assert.DoesNotThrow(() => ctrl.TriggerCurrentInteractable(),
+                    "Pressionar [F] na Cozinha deve abrir o modal unificado sem AssertionException de UIDocument aninhado.");
+                Assert.IsTrue(ctrl.IsKitchenModalOpen, "Modal da Cozinha deve estar aberto após pressionar [F].");
+                Assert.IsFalse(ctrl.IsShipInfoModalOpen, "Não deve abrir diálogo/conversa da tripulação na Cozinha.");
+
+                var kitchenView = ctrlGo.GetComponent<KitchenCookingModalView>();
+                Assert.IsNotNull(kitchenView);
+                Assert.AreEqual(KitchenLocation.MotherShipGalley, kitchenView.CurrentLocation);
+                Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(KitchenCookingModalView.StyleSheetResourcePath),
+                    "Stylesheet KitchenCookingModal.uss deve existir em Resources/UI/.");
+
+                ctrl.CloseKitchenCookingModal();
+                Assert.IsFalse(ctrl.IsKitchenModalOpen);
+            }
+            finally
+            {
+                var standaloneDoc = GameObject.Find("KitchenCookingModal_UIDoc");
+                if (standaloneDoc != null) UnityEngine.Object.DestroyImmediate(standaloneDoc);
+                var elevDoc = GameObject.Find("MotherShipElevatorModal_UIDoc");
+                if (elevDoc != null) UnityEngine.Object.DestroyImmediate(elevDoc);
+                UnityEngine.Object.DestroyImmediate(ctrlGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
     }
 }
+

@@ -44,11 +44,12 @@ namespace PlanetDiscover.Core.Items
         HiddenWeapon = 13, // Arma Oculta
         Backpack = 14,     // Mochila de Itens de Cura (Nv 1=20, Nv 2=50, Nv 3=150)
         ShipWeapon = 15,   // Arma Orbital da Nave (Canhão Laser, Torpedo, Míssil Guiado)
-        ShipArmor = 16,    // Blindagem/Casco da Nave
-        ShipModule = 17,   // Propulsor / Radar de Mira da Nave
+        ShipArmor = 16,    // Campo de Força / Escudo & Blindagem da Nave (Defesa)
+        ShipModule = 17,   // Motor de Dobra / Propulsor & Velocidade da Nave
         Pet = 18,          // Pet Companheiro (1 equipado por vez: concede status passivos + anda 24h atrás do herói)
         Ring2 = 19,        // Anel 2 (segundo slot de anel)
-        Gloves = 20        // Luvas / Manoplas
+        Gloves = 20,       // Luvas / Manoplas
+        ShipRegenAi = 21   // IA Regenerativa da Nave (Regeneração Passiva de Vida & Energia/Força de Ataque)
     }
 
     /// <summary>
@@ -186,6 +187,13 @@ namespace PlanetDiscover.Core.Items
         public int BonusJump;
         public int BackpackTier;      // 1, 2 ou 3
         public int BackpackCapacity;  // 20, 50 ou 150
+
+        // Atributos exclusivos de equipamentos da Nave-Mãe (Armas, Campo de Força, Motor de Dobra e IA Regenerativa)
+        public float ShipShieldBonus;        // Campo de Força (Escudo Máximo)
+        public float ShipWarpSpeedBonus;     // Motor de Dobra (Velocidade de Deslocamento m/s)
+        public float ShipHullRegenPerSec;    // IA Regenerativa (Regeneração passiva de Casco HP/s)
+        public float ShipEnergyRegenPerSec;  // IA Regenerativa (Regeneração passiva de Energia/Força de Ataque/s)
+        public float ShipMaxEnergyBonus;     // Energia/Força Máxima para disparos e skills da nave
 
         public string GetVisualAssetId() => string.IsNullOrEmpty(VisualAssetId) ? Id : VisualAssetId;
 
@@ -1126,131 +1134,279 @@ namespace PlanetDiscover.Core.Items
 
         private static void RegisterShipEquipments()
         {
-            // Armas de Nave
+            // ==================== 1. ARMAS DA NAVE (LASER & MÍSSIL -> ATAQUE) ====================
             Add(new ItemDefinition
             {
                 Id = "ship_wpn_twin_laser",
                 Name = "Canhão Laser Duplo [Nave]",
-                Description = "Arma orbital rápida para Caças/Naves: +14 ATQ e +2 Velocidade.",
+                Description = "Armamento laser rápido: +14 ATQ, +2 Velocidade e +15 Energia Máx.",
                 Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Normal,
                 BasePrice = 240,
                 MaxStack = 20,
                 Weight = 10.0f,
                 GridWidth = 2,
                 GridHeight = 2,
-                RequiredLevel = 2,
+                RequiredLevel = 1,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipWeapon,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_weapon_plasma",
                 BonusAtk = 14,
-                BonusSpeed = 2
+                BonusSpeed = 2,
+                ShipMaxEnergyBonus = 15f
             });
             Add(new ItemDefinition
             {
                 Id = "ship_wpn_heavy_torpedo",
                 Name = "Lançador de Torpedos Pesados [Nave]",
-                Description = "Bombardeio de alto impacto para Tanques: +24 ATQ e +5% Crítico.",
+                Description = "Mísseis de alto impacto orbital: +24 ATQ, +5% Crítico e +20 Energia Máx.",
                 Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Rare,
                 BasePrice = 340,
                 MaxStack = 20,
                 Weight = 12.0f,
                 GridWidth = 2,
                 GridHeight = 2,
-                RequiredLevel = 3,
+                RequiredLevel = 2,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipWeapon,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_weapon_torpedo",
                 BonusAtk = 24,
-                BonusCritChance = 0.05f
+                BonusCritChance = 0.05f,
+                ShipMaxEnergyBonus = 20f
             });
             Add(new ItemDefinition
             {
                 Id = "ship_wpn_rail_missiles",
                 Name = "Bateria de Mísseis Railgun [Nave]",
-                Description = "Disparo de longo alcance guiado: +20 ATQ, +12% Precisão e +10% Crítico.",
+                Description = "Salva guiada de longo alcance: +20 ATQ, +12% Precisão, +10% Crítico e +25 Energia Máx.",
                 Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 380,
                 MaxStack = 20,
                 Weight = 11.0f,
                 GridWidth = 2,
                 GridHeight = 2,
-                RequiredLevel = 4,
+                RequiredLevel = 3,
                 GemSlots = 3,
                 EquipSlot = EquipmentSlot.ShipWeapon,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_missile_salvo",
                 BonusAtk = 20,
                 BonusHitChance = 0.12f,
-                BonusCritChance = 0.10f
+                BonusCritChance = 0.10f,
+                ShipMaxEnergyBonus = 25f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_wpn_nova_plasma_cannon",
+                Name = "Canhão Laser & Míssil Supernova [Nave]",
+                Description = "Artilharia híbrida de elite da Nave-Mãe: +36 ATQ, +14% Crítico e +35 Energia Máx.",
+                Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Legendary,
+                BasePrice = 620,
+                MaxStack = 20,
+                Weight = 13.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 5,
+                GemSlots = 3,
+                EquipSlot = EquipmentSlot.ShipWeapon,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_weapon_supernova",
+                BonusAtk = 36,
+                BonusCritChance = 0.14f,
+                BonusHitChance = 0.10f,
+                ShipMaxEnergyBonus = 35f
             });
 
-            // Blindagens / Cascos de Nave
+            // ==================== 2. CAMPO DE FORÇA / ESCUDO DA NAVE (-> DEFESA) ====================
             Add(new ItemDefinition
             {
                 Id = "ship_arm_titanium_plate",
-                Name = "Placa de Titânio Reforçada [Nave]",
-                Description = "Blindagem orbital pesada: +110 HP Máx e +10 DEF.",
+                Name = "Campo de Força Titânio Mk.I [Nave]",
+                Description = "Barreira defensiva + blindagem: +110 HP Máx, +10 DEF e +65 Escudo.",
                 Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Normal,
                 BasePrice = 280,
                 MaxStack = 20,
                 Weight = 12.0f,
                 GridWidth = 2,
                 GridHeight = 2,
-                RequiredLevel = 2,
+                RequiredLevel = 1,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipArmor,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_shield_aegis",
                 BonusMaxHp = 110,
-                BonusDef = 10
+                BonusDef = 10,
+                ShipShieldBonus = 65f
             });
             Add(new ItemDefinition
             {
                 Id = "ship_arm_deflector_hull",
-                Name = "Casco Defletor Aether [Nave]",
-                Description = "Revestimento energético avançado: +180 HP Máx e +16 DEF.",
+                Name = "Escudo Defletor Aether Mk.II [Nave]",
+                Description = "Campo de força energético avançado: +180 HP Máx, +16 DEF e +130 Escudo.",
                 Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Rare,
                 BasePrice = 440,
                 MaxStack = 20,
                 Weight = 14.0f,
                 GridWidth = 2,
                 GridHeight = 2,
+                RequiredLevel = 3,
+                GemSlots = 3,
+                EquipSlot = EquipmentSlot.ShipArmor,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_force_field",
+                BonusMaxHp = 180,
+                BonusDef = 16,
+                ShipShieldBonus = 130f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_shield_aegis_prism",
+                Name = "Campo de Força Prisma Aegis [Nave]",
+                Description = "Domo defletor prismático soberano: +240 HP Máx, +24 DEF e +210 Escudo.",
+                Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Legendary,
+                BasePrice = 680,
+                MaxStack = 20,
+                Weight = 15.0f,
+                GridWidth = 2,
+                GridHeight = 2,
                 RequiredLevel = 5,
                 GemSlots = 3,
                 EquipSlot = EquipmentSlot.ShipArmor,
-                BonusMaxHp = 180,
-                BonusDef = 16
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_shield_prism",
+                BonusMaxHp = 240,
+                BonusDef = 24,
+                ShipShieldBonus = 210f
             });
 
-            // Módulos / Propulsores de Nave
+            // ==================== 3. MOTOR DE DOBRA DA NAVE (-> VELOCIDADE DE DESLOCAMENTO) ====================
             Add(new ItemDefinition
             {
                 Id = "ship_mod_ion_thruster",
-                Name = "Propulsor Iônico Tático [Nave]",
-                Description = "Aumenta velocidade de ataque e evasão: +5 Velocidade e +8% Precisão.",
+                Name = "Motor de Dobra Iônico Mk.I [Nave]",
+                Description = "Impulsiona velocidade de cruzeiro e dobra: +5 Velocidade, +22 m/s Voo e +8% Precisão.",
                 Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Normal,
                 BasePrice = 260,
                 MaxStack = 20,
                 Weight = 8.0f,
                 GridWidth = 2,
                 GridHeight = 2,
-                RequiredLevel = 2,
+                RequiredLevel = 1,
                 GemSlots = 1,
                 EquipSlot = EquipmentSlot.ShipModule,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_warp_drive",
                 BonusSpeed = 5,
-                BonusHitChance = 0.08f
+                BonusHitChance = 0.08f,
+                ShipWarpSpeedBonus = 22f
             });
             Add(new ItemDefinition
             {
                 Id = "ship_mod_marshal_radar",
-                Name = "Computador de Mira Marechal [Nave]",
-                Description = "Otimiza disparo autônomo: +10 ATQ, +12% Crítico e +10% Precisão.",
+                Name = "Motor & Navegação Marechal Mk.II [Nave]",
+                Description = "Dobra tática com mira assistida: +10 ATQ, +12% Crítico, +10% Precisão e +30 m/s Voo.",
                 Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 420,
                 MaxStack = 20,
                 Weight = 9.0f,
                 GridWidth = 2,
                 GridHeight = 2,
-                RequiredLevel = 4,
+                RequiredLevel = 3,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipModule,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_warp_surge",
                 BonusAtk = 10,
+                BonusSpeed = 6,
                 BonusCritChance = 0.12f,
-                BonusHitChance = 0.10f
+                BonusHitChance = 0.10f,
+                ShipWarpSpeedBonus = 30f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_warp_tachyon_core",
+                Name = "Motor de Dobra Táquion Soberano [Nave]",
+                Description = "Dobra hiper-espacial de ponta: +10 Velocidade, +48 m/s Voo e aceleração estelar extrema.",
+                Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Legendary,
+                BasePrice = 640,
+                MaxStack = 20,
+                Weight = 9.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 5,
+                GemSlots = 3,
+                EquipSlot = EquipmentSlot.ShipModule,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_warp_tachyon",
+                BonusSpeed = 10,
+                BonusHitChance = 0.10f,
+                ShipWarpSpeedBonus = 48f
+            });
+
+            // ==================== 4. IA REGENERATIVA DA NAVE (-> REGEN PASSIVA VIDA & FORÇA DE ATAQUE) ====================
+            Add(new ItemDefinition
+            {
+                Id = "ship_ai_nanite_v1",
+                Name = "IA Regenerativa Nanita Mk.I [Nave]",
+                Description = "Auto-reparo de casco e recarga de força para ataques: +6 HP/s, +9 Energia/s e +30 Energia Máx.",
+                Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Normal,
+                BasePrice = 280,
+                MaxStack = 20,
+                Weight = 6.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 1,
+                GemSlots = 2,
+                EquipSlot = EquipmentSlot.ShipRegenAi,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_regen_ai",
+                ShipHullRegenPerSec = 6f,
+                ShipEnergyRegenPerSec = 9f,
+                ShipMaxEnergyBonus = 30f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_ai_aether_core_v2",
+                Name = "IA Regenerativa Núcleo Aether Mk.II [Nave]",
+                Description = "Matriz bio-quântica contínua: +12 HP/s, +16 Energia/s, +60 Energia Máx e +6 ATQ.",
+                Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Epic,
+                BasePrice = 480,
+                MaxStack = 20,
+                Weight = 7.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 3,
+                GemSlots = 2,
+                EquipSlot = EquipmentSlot.ShipRegenAi,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_regen_ai",
+                BonusAtk = 6,
+                ShipHullRegenPerSec = 12f,
+                ShipEnergyRegenPerSec = 16f,
+                ShipMaxEnergyBonus = 60f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_ai_sovereign_singularity",
+                Name = "IA Regenerativa Singularidade de ANU [Nave]",
+                Description = "Consciência estelar suprema: +20 HP/s, +26 Energia/s, +100 Energia Máx, +12 ATQ e +8 DEF.",
+                Category = ItemCategory.ShipPart,
+                RarityTier = EquipmentRarityTier.Legendary,
+                BasePrice = 760,
+                MaxStack = 20,
+                Weight = 8.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 5,
+                GemSlots = 3,
+                EquipSlot = EquipmentSlot.ShipRegenAi,
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_regen_singularity",
+                BonusAtk = 12,
+                BonusDef = 8,
+                ShipHullRegenPerSec = 20f,
+                ShipEnergyRegenPerSec = 26f,
+                ShipMaxEnergyBonus = 100f
             });
 
             // 7 Fragmentos dos Cristais do Destino + Anel que Conecta as Dimensões (Grupo A)

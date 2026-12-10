@@ -94,7 +94,7 @@ Shader "PlanetDiscover/ShipAlive/Energy"
                         if (rr <= 0.001) continue;
                         float ring = saturate(1.0 - abs(r - rr) / _RingWidth);
                         ring = ring * ring;
-                        float dir = (k % 2 == 0) ? 1.0 : -1.0;
+                        float dir = (k == 1) ? -1.0 : 1.0;
                         float c = frac(ang * _Comets - t * _Speed * dir * (0.6 + 0.2 * k) + k * 0.37);
                         float comet = pow(c, _Sharp * 4.0) ;
                         acc += ring * (_Base + comet * 2.2);

@@ -1,0 +1,706 @@
+/* ============================================================================
+   PLANET DISCOVER — MENU EXCLUSIVO DA NAVE-MÃE (EQUIPAMENTOS & PALCO 3D)
+   Tema: Cyberpunk Futurístico Neon Aeroespacial (CosmicNeon / PDDesignSystem)
+   Layout: Esquerda = 4 Slots Exclusivos + Atributos + Estoque da Nave | Direita = Nave 3D Flutuando
+   NOTA: Apenas propriedades USS nativas do Unity 6 UI Toolkit.
+   ============================================================================ */
+
+.shipmenu-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(2, 5, 14, 0.88);
+    padding: 18px;
+}
+
+.shipmenu-backdrop .shipmenu-shell {
+    width: 1260px;
+    max-width: 96%;
+    height: 790px;
+    max-height: 93%;
+    padding: 2px;
+    border-radius: 16px;
+    background-color: rgba(54, 224, 255, 0.14);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.52);
+    border-bottom-color: rgba(157, 107, 255, 0.48);
+    border-left-color: rgba(54, 224, 255, 0.24);
+    border-right-color: rgba(157, 107, 255, 0.24);
+    transition-property: opacity, translate, scale;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-out;
+}
+
+.shipmenu-backdrop .shipmenu-shell--entering {
+    opacity: 0;
+    translate: 0 -14px;
+    scale: 0.985 0.985;
+}
+
+.shipmenu-backdrop .shipmenu-window {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    background-color: rgba(5, 9, 22, 0.98);
+    border-radius: 14px;
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.78);
+    border-bottom-color: rgba(157, 107, 255, 0.60);
+    border-left-color: rgba(54, 224, 255, 0.28);
+    border-right-color: rgba(157, 107, 255, 0.28);
+    overflow: hidden;
+}
+
+.shipmenu-backdrop .shipmenu-top-beam {
+    flex-direction: row;
+    height: 3px;
+    width: 100%;
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-beam-cyan {
+    flex-grow: 54;
+    height: 100%;
+    background-color: rgb(54, 224, 255);
+}
+
+.shipmenu-backdrop .shipmenu-beam-violet {
+    flex-grow: 30;
+    height: 100%;
+    background-color: rgb(157, 107, 255);
+}
+
+.shipmenu-backdrop .shipmenu-beam-gold {
+    flex-grow: 16;
+    height: 100%;
+    background-color: rgb(245, 185, 66);
+}
+
+/* ---- Cabeçalho ---- */
+.shipmenu-backdrop .shipmenu-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 22px 12px 22px;
+    background-color: rgba(7, 14, 34, 0.96);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(54, 224, 255, 0.22);
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-header-left {
+    flex-direction: column;
+    flex-shrink: 1;
+}
+
+.shipmenu-backdrop .shipmenu-kicker {
+    font-size: 10px;
+    letter-spacing: 2px;
+    -unity-font-style: bold;
+    color: rgb(54, 224, 255);
+    margin: 0 0 2px 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-title {
+    font-size: 20px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+    color: rgb(242, 248, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-header-right {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-pill {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background-color: rgba(12, 24, 52, 0.92);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.36);
+    border-bottom-color: rgba(54, 224, 255, 0.36);
+    border-left-color: rgba(54, 224, 255, 0.36);
+    border-right-color: rgba(54, 224, 255, 0.36);
+    margin-right: 8px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(180, 236, 255);
+}
+
+.shipmenu-backdrop .shipmenu-pill--gold {
+    background-color: rgba(44, 30, 8, 0.90);
+    border-top-color: rgba(245, 185, 66, 0.56);
+    border-bottom-color: rgba(245, 185, 66, 0.56);
+    border-left-color: rgba(245, 185, 66, 0.56);
+    border-right-color: rgba(245, 185, 66, 0.56);
+    color: rgb(255, 224, 132);
+}
+
+.shipmenu-backdrop Button.shipmenu-close-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    margin: 0;
+    padding: 0;
+    border-radius: 9px;
+    background-color: rgba(18, 12, 28, 0.92);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(255, 90, 121, 0.52);
+    border-bottom-color: rgba(255, 90, 121, 0.52);
+    border-left-color: rgba(255, 90, 121, 0.52);
+    border-right-color: rgba(255, 90, 121, 0.52);
+    color: rgb(255, 174, 192);
+    font-size: 16px;
+    -unity-font-style: bold;
+}
+
+.shipmenu-backdrop Button.shipmenu-close-btn:hover {
+    background-color: rgba(255, 77, 109, 0.28);
+    color: rgb(255, 242, 246);
+}
+
+/* ---- Corpo Split: Esquerda Equipamentos/Atributos | Direita Nave 3D Flutuando ---- */
+.shipmenu-backdrop .shipmenu-body {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    padding: 14px 20px 10px 20px;
+    overflow: hidden;
+}
+
+.shipmenu-backdrop .shipmenu-left-col {
+    width: 58%;
+    flex-direction: column;
+    min-height: 0;
+    margin-right: 16px;
+    overflow: hidden;
+}
+
+.shipmenu-backdrop .shipmenu-section-lbl {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    -unity-font-style: bold;
+    color: rgb(118, 214, 255);
+    margin: 0 0 6px 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+/* ---- Grade 2×2 dos 4 Slots Exclusivos da Nave-Mãe ---- */
+.shipmenu-backdrop .shipmenu-slots-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-slot-card {
+    width: 49%;
+    flex-direction: row;
+    align-items: center;
+    padding: 9px 10px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    background-color: rgba(10, 19, 42, 0.94);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 3px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.24);
+    border-bottom-color: rgba(54, 224, 255, 0.18);
+    border-left-color: rgb(54, 224, 255);
+    border-right-color: rgba(54, 224, 255, 0.18);
+}
+
+.shipmenu-backdrop .shipmenu-slot-card--weapon { border-left-color: rgb(255, 114, 92); }
+.shipmenu-backdrop .shipmenu-slot-card--shield { border-left-color: rgb(54, 224, 255); }
+.shipmenu-backdrop .shipmenu-slot-card--warp   { border-left-color: rgb(245, 185, 66); }
+.shipmenu-backdrop .shipmenu-slot-card--ai     { border-left-color: rgb(44, 230, 181); }
+
+.shipmenu-backdrop .shipmenu-slot-card--selected {
+    background-color: rgba(20, 38, 76, 0.98);
+    border-top-color: rgb(245, 185, 66);
+    border-bottom-color: rgb(245, 185, 66);
+    border-right-color: rgb(245, 185, 66);
+}
+
+.shipmenu-backdrop .shipmenu-slot-icon-box {
+    width: 46px;
+    height: 46px;
+    border-radius: 8px;
+    background-color: rgba(4, 8, 20, 0.96);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.34);
+    border-bottom-color: rgba(54, 224, 255, 0.24);
+    border-left-color: rgba(54, 224, 255, 0.24);
+    border-right-color: rgba(54, 224, 255, 0.24);
+    overflow: hidden;
+    margin-right: 10px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.shipmenu-backdrop .shipmenu-slot-icon {
+    width: 100%;
+    height: 100%;
+}
+
+.shipmenu-backdrop .shipmenu-slot-empty-glyph {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgba(120, 162, 206, 0.55);
+    margin: 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-slot-meta {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 6px;
+}
+
+.shipmenu-backdrop .shipmenu-slot-type {
+    font-size: 9px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    color: rgb(116, 218, 255);
+    margin: 0 0 2px 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-slot-item-name {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(242, 248, 255);
+    margin: 0 0 2px 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.shipmenu-backdrop .shipmenu-slot-item-stats {
+    font-size: 10px;
+    color: rgb(120, 244, 204);
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.shipmenu-backdrop Button.shipmenu-slot-unequip {
+    height: 24px;
+    padding: 0 8px;
+    margin: 0;
+    border-radius: 6px;
+    background-color: rgba(255, 90, 121, 0.14);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(255, 90, 121, 0.45);
+    border-bottom-color: rgba(255, 90, 121, 0.45);
+    border-left-color: rgba(255, 90, 121, 0.45);
+    border-right-color: rgba(255, 90, 121, 0.45);
+    color: rgb(255, 168, 186);
+    font-size: 10px;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+}
+
+/* ---- Painel de Atributos da Nave-Mãe ---- */
+.shipmenu-backdrop .shipmenu-stats-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 9px 11px 4px 11px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background-color: rgba(8, 16, 36, 0.94);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.22);
+    border-bottom-color: rgba(54, 224, 255, 0.18);
+    border-left-color: rgba(54, 224, 255, 0.18);
+    border-right-color: rgba(54, 224, 255, 0.18);
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-stat-cell {
+    width: 24%;
+    flex-direction: column;
+    margin-bottom: 6px;
+}
+
+.shipmenu-backdrop .shipmenu-stat-k {
+    font-size: 9px;
+    letter-spacing: 0.8px;
+    -unity-font-style: bold;
+    color: rgb(138, 174, 212);
+    margin: 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-stat-v {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: rgb(242, 248, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-stat-b {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(104, 246, 202);
+    margin: 0;
+    padding: 0;
+}
+
+/* ---- Estoque Exclusivo da Nave & Arsenal de Módulos ---- */
+.shipmenu-backdrop .shipmenu-inv-box {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    flex-direction: column;
+    background-color: rgba(7, 13, 30, 0.94);
+    border-radius: 11px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.22);
+    border-bottom-color: rgba(54, 224, 255, 0.18);
+    border-left-color: rgba(54, 224, 255, 0.18);
+    border-right-color: rgba(54, 224, 255, 0.18);
+    overflow: hidden;
+}
+
+.shipmenu-backdrop .shipmenu-inv-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background-color: rgba(11, 20, 44, 0.96);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(54, 224, 255, 0.16);
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-tabs-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.shipmenu-backdrop Button.shipmenu-tab-btn {
+    height: 28px;
+    padding: 0 11px;
+    margin: 0 6px 0 0;
+    border-radius: 7px;
+    background-color: rgba(14, 24, 52, 0.90);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(86, 126, 178, 0.32);
+    border-bottom-color: rgba(86, 126, 178, 0.32);
+    border-left-color: rgba(86, 126, 178, 0.32);
+    border-right-color: rgba(86, 126, 178, 0.32);
+    color: rgb(166, 198, 232);
+    font-size: 10px;
+    -unity-font-style: bold;
+}
+
+.shipmenu-backdrop Button.shipmenu-tab-btn--active {
+    background-color: rgba(54, 224, 255, 0.20);
+    border-top-color: rgb(54, 224, 255);
+    border-bottom-color: rgb(54, 224, 255);
+    border-left-color: rgb(54, 224, 255);
+    border-right-color: rgb(54, 224, 255);
+    color: rgb(228, 250, 255);
+}
+
+.shipmenu-backdrop Button.shipmenu-filter-clear {
+    height: 24px;
+    padding: 0 9px;
+    margin: 0;
+    border-radius: 6px;
+    background-color: rgba(245, 185, 66, 0.14);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(245, 185, 66, 0.45);
+    border-bottom-color: rgba(245, 185, 66, 0.45);
+    border-left-color: rgba(245, 185, 66, 0.45);
+    border-right-color: rgba(245, 185, 66, 0.45);
+    color: rgb(255, 224, 140);
+    font-size: 10px;
+    -unity-font-style: bold;
+}
+
+.shipmenu-backdrop .shipmenu-inv-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    padding: 10px;
+}
+
+.shipmenu-backdrop .shipmenu-item-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    margin-bottom: 7px;
+    border-radius: 9px;
+    background-color: rgba(11, 21, 46, 0.92);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 3px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.18);
+    border-bottom-color: rgba(54, 224, 255, 0.16);
+    border-left-color: rgb(54, 224, 255);
+    border-right-color: rgba(54, 224, 255, 0.16);
+}
+
+.shipmenu-backdrop .shipmenu-item-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 10px;
+}
+
+.shipmenu-backdrop .shipmenu-item-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 7px;
+    background-color: rgba(4, 8, 20, 0.95);
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-item-meta {
+    flex-direction: column;
+    flex-shrink: 1;
+}
+
+.shipmenu-backdrop .shipmenu-item-name {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(238, 248, 255);
+    margin: 0 0 2px 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-item-bonus {
+    font-size: 11px;
+    color: rgb(110, 246, 204);
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.shipmenu-backdrop Button.shipmenu-action-equip {
+    height: 30px;
+    padding: 0 12px;
+    margin: 0;
+    border-radius: 7px;
+    background-color: rgba(44, 230, 181, 0.18);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgb(44, 230, 181);
+    border-bottom-color: rgb(44, 230, 181);
+    border-left-color: rgb(44, 230, 181);
+    border-right-color: rgb(44, 230, 181);
+    color: rgb(176, 255, 230);
+    font-size: 11px;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop Button.shipmenu-action-equip:hover {
+    background-color: rgba(44, 230, 181, 0.34);
+    color: rgb(242, 255, 250);
+}
+
+.shipmenu-backdrop Button.shipmenu-action-buy {
+    height: 30px;
+    padding: 0 12px;
+    margin: 0;
+    border-radius: 7px;
+    background-color: rgba(245, 185, 66, 0.18);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgb(245, 185, 66);
+    border-bottom-color: rgb(245, 185, 66);
+    border-left-color: rgb(245, 185, 66);
+    border-right-color: rgb(245, 185, 66);
+    color: rgb(255, 230, 152);
+    font-size: 11px;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop Button.shipmenu-action-buy:hover {
+    background-color: rgba(245, 185, 66, 0.34);
+    color: rgb(255, 250, 230);
+}
+
+/* ---- Coluna Direita: Nave-Mãe 3D Flutuando + Resumo das Skills ---- */
+.shipmenu-backdrop .shipmenu-right-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    flex-direction: column;
+    background-color: rgba(6, 12, 28, 0.94);
+    border-radius: 12px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.32);
+    border-bottom-color: rgba(157, 107, 255, 0.28);
+    border-left-color: rgba(54, 224, 255, 0.20);
+    border-right-color: rgba(157, 107, 255, 0.20);
+    overflow: hidden;
+}
+
+.shipmenu-backdrop .shipmenu-stage-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background-color: rgba(10, 18, 40, 0.96);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(54, 224, 255, 0.16);
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-stage-hint {
+    font-size: 10px;
+    color: rgb(146, 182, 218);
+    margin: 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-stage-viewport {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 280px;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(3, 7, 18, 0.96);
+    overflow: hidden;
+}
+
+.shipmenu-backdrop .shipmenu-stage-img {
+    width: 100%;
+    height: 100%;
+}
+
+.shipmenu-backdrop .shipmenu-skills-panel {
+    flex-direction: column;
+    padding: 10px 14px;
+    background-color: rgba(8, 15, 34, 0.96);
+    border-top-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.18);
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-skill-mini {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(54, 224, 255, 0.08);
+}
+
+.shipmenu-backdrop .shipmenu-skill-mini-name {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(222, 240, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-skill-mini-cost {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(245, 196, 86);
+    margin: 0;
+    padding: 0;
+}
+
+/* ---- Status Bar & Footer ---- */
+.shipmenu-backdrop .shipmenu-feedback {
+    padding: 7px 22px;
+    background-color: rgba(8, 16, 36, 0.96);
+    border-top-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.16);
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-feedback-txt {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(146, 206, 238);
+    margin: 0;
+    padding: 0;
+}
+
+.shipmenu-backdrop .shipmenu-feedback-txt--ok { color: rgb(104, 248, 204); }
+.shipmenu-backdrop .shipmenu-feedback-txt--err { color: rgb(255, 134, 158); }
+
+.shipmenu-backdrop .shipmenu-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 22px;
+    background-color: rgba(4, 8, 20, 0.98);
+    border-top-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.14);
+    flex-shrink: 0;
+}
+
+.shipmenu-backdrop .shipmenu-footer-txt {
+    font-size: 11px;
+    color: rgb(138, 170, 206);
+    margin: 0;
+    padding: 0;
+}

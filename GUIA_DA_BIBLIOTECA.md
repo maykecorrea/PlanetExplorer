@@ -19,7 +19,7 @@
 | **Tutorial do Jogo** | `Core/Story/GameplayTutorialFlow.cs`, `Presentation/UI/GameplayTutorialOverlay.cs` |
 | **Mapa Fase 1 (Khar-Dûn A/B/C) & Combate** | `Presentation/KharDunSceneRuntimeController*.cs`, `Presentation/KharDunWorldCombatController*.cs` |
 | **Mapa Fase 2 (Vael-Mora) & Boss Vael** | `Presentation/VaelMora/VaelMoraSceneRuntimeController*.cs`, `VaelBossPresenter.cs`, `VaelBossHud.cs`, `VaelLines.cs` |
-| **Nave-Mãe (3 Decks) & Mapa Estelar** | `Presentation/MotherShipInteriorRuntimeController.cs`, `Presentation/StarMapRenderer.cs`, `Presentation/UI/GalacticAndOnlinePanels.cs` |
+| **Nave-Mãe (3 Decks), Voo Espacial 3D & Menu da Nave** | `Presentation/MotherShipInteriorRuntimeController.cs`, `Presentation/SpaceFlightWorld3DController.cs`, `Presentation/UI/SpaceFlightHudOverlay.cs`, `Presentation/UI/ShipEquipmentModalView.cs`, `Core/Cosmos/MothershipLoadoutSystem.cs`, `Presentation/StarMapRenderer.cs` |
 | **Modelos 3D de Personagens & Armas na Mão** | `Resources/Models/Characters/`, `Resources/Models/Weapons/`, `Presentation/CharacterWeaponAttachmentController.cs`, `Presentation/HeroAnimationController*.cs` |
 | **Áudio, BGM, Rádio & Vozes** | `Presentation/Audio/GameAudioManager.cs`, `Presentation/Audio/SfxEventRouter.cs`, `Presentation/UI/BgmMusicPlayerOverlay.cs`, `Backend/VoiceLineService.cs` |
 | **Save, Conta, Login & API VPS** | `Backend/GameSession.cs`, `Backend/SaveRepository.cs`, `Backend/VpsAccountApiClient.cs`, `Server/server.mjs`, `Server/database_schema.sql` |
@@ -93,15 +93,16 @@ Pasta principal: `Game/Assets/Scripts/Presentation/UI/`
 | `BgmMusicPlayerOverlay.cs` | Rádio Cósmica (player de músicas BGM no HUD). |
 | `GameplayTutorialOverlay.cs` / `GameplayTutorialLayout.cs` / `TutorialSpotlightCoach.cs` | Tutorial AAA interativo com recorte de foco/desfoque e setinha/mãozinha animada (gameplay + loja). |
 | `GalacticAndOnlinePanels.cs` | Painéis galácticos, Mapa Estelar, Diálogo com Voz e Online/PvP. |
-| `SpaceFlightHudOverlay.cs` / `PlanetConquestHudOverlay.cs` | HUD de voo espacial 3D e conquista de planetas. |
+| `SpaceFlightHudOverlay.cs` / `ShipEquipmentModalView.cs` / `Ship3DInspectionStage.cs` / `PlanetConquestHudOverlay.cs` | HUD de voo espacial 3D (radar contido + barra de 6 skills + atalhos), Menu Exclusivo da Nave-Mãe (4 slots exclusivos + Nave 3D flutuando à direita) e conquista de planetas. |
 | `AionStyleGameHudOverlay.cs` / `CosmicCombatHudOverlay.cs` / `RpgPreBattlePanels.cs` / `FFXICombatAndAdminPanels.cs` | Overlays de combate clássico/arena e painel dev/admin. |
 
-### Loja & Ferreiro
+### Loja, Ferreiro & Cozinha
 | Arquivo | Para que serve |
 | :--- | :--- |
 | `UniversalNpcShopView.cs` | UI universal da Loja 3 colunas (Comprar, Vender, Recomprar, afinidade, inspetor). |
 | `KoorDwarfShopPanel.cs` | Loja do Anão de Koor (herda `UniversalNpcShopView`). |
 | `DwarfMerchantAndBlacksmithModal.cs` | Modal do Anão Ferreiro na Nave-Mãe (Forja +0→+11, Gemas 2→1, Desmontar). |
+| `KitchenCookingModalView.cs` | Modal Cyberpunk Neon da Cozinha Unificada (Nave-Mãe Deck 3 e Base Terra Nova: receitas, lote, servir ao esquadrão e despensa). |
 | `ShopUiWidgets.cs` | Componentes reutilizáveis das telas de loja. |
 
 ### Retratos 2D, Tema Cósmico & Tradutor Runtime
@@ -136,12 +137,12 @@ Pasta principal: `Game/Assets/Scripts/Presentation/UI/`
 | `GameBootstrapController.cs` | Controlador principal da cena `PlanetDiscover` (fluxo inicial e modos globais). |
 | `KharDunSceneRuntimeController*.cs` | Controlador runtime completo de Khar-Dûn A/B/C (spawn, interação `[F]`, portas, baús, transições, HUD direito). |
 | `MotherShipInteriorRuntimeController.cs` | Controlador runtime dos 3 decks da Nave-Mãe (elevador, câmeras, Ferreiro, diálogo da tripulação, Mapa Estelar). |
-| `VaelMora/VaelMoraSceneRuntimeController*.cs` | Controlador runtime de Vael-Mora (superfície, abismo/nado, templo temporal, arena, 4 bosses, mobs). |
+| `VaelMora/VaelMoraSceneRuntimeController*.cs` | Controlador runtime de Vael-Mora (superfície, combate global + `CombatOverlay` / Party HUD / IA `[Y]`, abismo/nado, templo temporal, arena, 4 bosses, mobs). |
 | `HD2DCameraRig.cs` / `CameraCollisionRules.cs` / `CombatCameraFeel.cs` | Câmera isométrica/HD-2D, zoom, colisão, hit-stop e micro-shake. |
 | `TreasureChestWorldController.cs` / `TreasureChestInteractable3D.cs` / `TreasureChestModelFit.cs` | Baús 3D no mundo, posicionamento no solo, abertura única e VFX. |
 | `KharDunPillarPuzzleController.cs` / `PillarSymbolArt.cs` / `PillarActivationGlow.cs` | Puzzle dos pilares em Khar-Dûn Cenário B. |
 | `CenarioCSlowMoDilemmaOverlay.cs` / `CenarioCBossArenaBarrierView.cs` | Dilema da caverna desmoronando e barreira da arena no Cenário C. |
-| `SpaceFlightWorld3DController.cs` / `OrbitalCombatRenderer.cs` / `StarMapRenderer.cs` / `PlanetSurfaceRenderer.cs` | Voo espacial 3D, combate orbital e renderização do Mapa Estelar. |
+| `SpaceFlightWorld3DController*.cs` / `HangarLaunchAndThrusterController.cs` / `OrbitalCombatRenderer.cs` / `StarMapRenderer.cs` / `PlanetSurfaceRenderer.cs` | Voo espacial 3D 6-DOF, 3 turbinas volumétricas AAA (`ShipThrusterVfxRig`), combate cósmico 8 fases/skill, Dreadnoughts orbitais, lock-on `[R]` + lead pip e Mapa Estelar. |
 | `Presentation/Interaction/` / `Presentation/World/` / `Presentation/Environment/` / `Presentation/ShipAlive/` | Interações no mundo, iluminação ambiente e vida na Nave-Mãe. |
 
 ---
@@ -214,8 +215,8 @@ Pasta principal: `Game/Assets/Scripts/Presentation/Party/`
 | `Game/Assets/Resources/Models/Weapons/` | 23 armas/escudos 3D calibrados + `Monsters/` (8 armas de monstros). |
 | `Game/Assets/Resources/Models/VaelMora/` | Modelos 3D do mapa, mobs e 4 bosses de Vael-Mora. |
 | `Game/Assets/Resources/Textures/UI/Portraits/` | Todos os retratos 2D de personagens (`Characters/`, `Cutout/`), Anão de Koor e Bosses (`portrait_boss_*`). |
-| `Game/Assets/Resources/Textures/UI/` | Artes 2D da UI por tela (`Shop/`, `Equipment/`, `Attributes/`, `Radio/`, `Items/`, `Skills/`, `Loading/`, `Login/`, `Professions/`, etc.). |
-| `Game/Assets/Resources/Shaders/` | Shaders URP de ambiente, UI (`UI_CosmicNeon.shader`, `UI_CelestialManaCursor.shader`), VFX e monstros. |
+| `Game/Assets/Resources/Textures/UI/` | Artes 2D da UI por tela (`Shop/`, `Equipment/`, `Attributes/`, `Radio/`, `Items/`, `Skills/`, `SpaceCombat/` — 15 ícones 512×512 AAA + 2 retículas HUD, `Loading/`, `Login/`, `Professions/`, etc.). |
+| `Game/Assets/Resources/Shaders/` | Shaders URP de ambiente, UI (`UI_CosmicNeon.shader`, `UI_CelestialManaCursor.shader`), VFX (`VFX/VFX_SpaceThrusterPlume.shader`, `VFX/VFX_SpaceHexShield.shader`) e monstros. |
 | `Game/Assets/StreamingAssets/Videos/` | Vídeos de abertura 1080p (PT-BR e EN) e cutscenes `.mp4`. |
 | `Game/Assets/StreamingAssets/Audio/BGM/` | 27 faixas da Rádio Cósmica / BGM. |
 | `BlenderSource/` | Arquivos fonte originais (`.glb`, `.blend`, concept arts, `ICONES PERSONAGENS - MONSTROS BOSS/`, scripts Python do Blender). |
@@ -285,7 +286,7 @@ Pasta: `Game/Assets/Scripts/Core/Items/`
 | `InventorySystem.cs` / `EquipmentAndConsumableSystem.cs` / `PotionBuffSystem.cs` | Bolsa 10×8, peso, equipar/desequipar e efeitos de poções. |
 | `ItemHoverComparisonEngine.cs` / `GearPassiveEffectsEngine.cs` | Motor de comparação de equipamentos no hover e passivas únicas. |
 | `UniversalShopLogic.cs` / `ShopLayoutMath.cs` / `ShopText.cs` | Lógica universal de compra, venda, recompra e preços. |
-| `BlacksmithEnchantAndDismantleSystem.cs` / `CraftingEngine.cs` | Evolução de armas (+0→+11), desmontagem e crafting. |
+| `BlacksmithEnchantAndDismantleSystem.cs` / `CraftingEngine.cs` / `KitchenCookingSystem.cs` | Evolução de armas (+0→+11), desmontagem, crafting e Sistema Unificado de Cozinha (Nave-Mãe & Base). |
 | `GemSocketSystem.cs` / `GemSocketRules.cs` / `DestinyCrystalGems.cs` | Sistema de sockets de gemas e Cristais do Destino. |
 | `TreasureChestSystem.cs` | Regras de drop de Baús Comuns e Super Baús 3×. |
 
@@ -316,7 +317,7 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Core/Monsters/` (`MonsterSystem.cs`, `MonsterWeaponCatalog.cs`, `EnemyPersistenceRules.cs`, `MonsterBestiaryCodex.cs`) | Catálogo de monstros, regra de persistência (sem leash), 8 armas de monstros e Bestiário. |
 | `Core/Navigation/` (`WalkGridNavGraph.cs`, `EnemyCrowdSteering.cs`) | Pathfinding A* em grid e desvio de obstáculos/multidão. |
 | `Core/World/` (`MotherShipInteriorGridData.cs`, `PlanetSurfaceGenerator.cs`, `WorldGrid3D.cs`) | Dados de grid da Nave-Mãe e geração de superfície planetária. |
-| `Core/Cosmos/` (`StarGalaxySystem.cs`, `PlanetConquestSystem.cs`, `OrbitalFleetCombatSystem.cs`, `SpaceFlightPhysicsEngine.cs`) | Galáxia, conquista colonial de planetas, combate orbital e física espacial. |
+| `Core/Cosmos/` (`StarGalaxySystem.cs`, `PlanetConquestSystem.cs`, `OrbitalFleetCombatSystem.cs`, `SpaceFlightPhysicsEngine.cs`, `MothershipLoadoutSystem.cs`) | Galáxia, conquista colonial de planetas, combate orbital, física espacial e equipamentos/skills/IA regenerativa da Nave-Mãe. |
 | `Core/Base/` (`BaseUpgradeSystem.cs`, `ResourceMineSystem.cs`, `BarracksAndFleetSystem.cs`) | Evolução da Base, minas de recursos e frota. |
 | `Core/Quests/` / `Core/Farming/` / `Core/PvP/` / `Core/TimeEvents/` / `Core/Dream/` / `Core/Security/` | Missões diárias/secundárias, fazenda, PvP, relógio galáctico, Mundo dos Sonhos e cofre de checkpoint. |
 

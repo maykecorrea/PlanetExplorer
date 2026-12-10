@@ -254,6 +254,52 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void ShipCheckpoint_FixUpright_NeverTeleportsWhenInitiallyInactive_AndRuntimeRestores3DModel()
+        {
+            var socket = new GameObject("Socket_TestInactiveCP");
+            socket.transform.position = new Vector3(0f, 0.232f, 8.60f);
+            var model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            model.transform.SetParent(socket.transform, false);
+            model.transform.localScale = new Vector3(0.55f, 0.55f, 0.66f);
+            model.transform.localPosition = new Vector3(0f, 0.275f, -0.33f);
+            // Simula renderer desabilitado e GO inativo (onde Renderer.bounds retornaria (0,0,0)!)
+            model.GetComponent<MeshRenderer>().enabled = false;
+            model.SetActive(false);
+
+            var ctrlGo = new GameObject("TestCheckpointRecoveryCtrl");
+            try
+            {
+                Assert.IsTrue(MotherShipAliveFx.FixCheckpointUpright(model, MotherShipAliveFx.CheckpointUprightHeight));
+                Assert.IsTrue(model.activeSelf, "FixCheckpointUpright deve reativar o modelo 3D.");
+                Assert.IsTrue(model.GetComponent<MeshRenderer>().enabled, "FixCheckpointUpright deve reabilitar MeshRenderer.");
+                Assert.IsTrue(MotherShipAliveFx.TryComputeWorldBounds(model, out var b));
+                Assert.AreEqual(MotherShipAliveFx.CheckpointUprightHeight, b.size.y, 0.03f, "Altura final deve ser 1.85m.");
+                Assert.AreEqual(0.232f, b.min.y, 0.02f, "Base deve apoiar exatamente no chão do Deck 2.");
+                Assert.AreEqual(8.60f, b.center.z, 0.05f, "Checkpoint jamais pode teleportar para fora do socket (ex.: Z=18.4 atrás da câmera).");
+                Assert.IsFalse(MotherShipAliveFx.FixCheckpointUpright(model, MotherShipAliveFx.CheckpointUprightHeight), "Chamada repetida deve ser idempotente.");
+
+                // Testa recuperação completa pelo MotherShipInteriorRuntimeController quando o modelo 3D sumiu
+                var ctrl = ctrlGo.AddComponent<MotherShipInteriorRuntimeController>();
+                ctrl.EnsureShipCheckpointVisualReady();
+                var recoveredSocket = GameObject.Find("Socket_L2_ShipCheckpoint");
+                var recoveredModel = GameObject.Find(MotherShipAliveFx.CheckpointModelName);
+                Assert.IsNotNull(recoveredSocket, "EnsureShipCheckpointVisualReady deve garantir Socket_L2_ShipCheckpoint ativo.");
+                Assert.IsNotNull(recoveredModel, "EnsureShipCheckpointVisualReady deve restaurar Socket_L2_ShipCheckpoint_Model3D.");
+                Assert.IsTrue(MotherShipAliveFx.TryComputeWorldBounds(recoveredModel, out var rb));
+                Assert.GreaterOrEqual(rb.size.y, 1.70f, "Checkpoint restaurado deve ter altura visível (~1.85m).");
+                Assert.AreEqual(8.60f, rb.center.z, 0.15f, "Checkpoint restaurado deve estar centralizado em Z=8.60 acima da HUD.");
+                Assert.AreEqual(0.232f, rb.min.y, 0.05f, "Checkpoint restaurado deve ficar apoiado no piso do Deck 2.");
+            }
+            finally
+            {
+                var createdSock = GameObject.Find("Socket_L2_ShipCheckpoint");
+                if (createdSock != null) Object.DestroyImmediate(createdSock);
+                Object.DestroyImmediate(ctrlGo);
+                Object.DestroyImmediate(socket);
+            }
+        }
+
+        [Test]
         public void ProceduralMeshes_HaveWhiteVertexColors_ForD3D11Safety()
         {
             var meshes = new[]
@@ -305,6 +351,64 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(uRight, 0.8f);
             Assert.Less(uLeft, 0.2f);
             Assert.Greater(vTop, 0.7f);
+        }
+
+        [Test]
+        public void Hologram_BuildsAllTexturedPlanets_Rings_Moons_Hyperlanes_AndTicksCleanly()
+        {
+            var host = new GameObject("TestDeck1HoloHost");
+            try
+            {
+                // Mesmo com galaxy == null deve popular todos os 11 planetas oficiais com texturas 2K
+                var holo = new StarMapHologramFx(host.transform, galaxy: null, ShipAliveTier.High);
+                Assert.IsNotNull(holo.Root);
+                Assert.GreaterOrEqual(holo.Planets.Count, 11, "Holograma AAA deve exibir todos os planetas da galáxia.");
+                Assert.AreEqual(holo.Planets.Count, holo.TexturedPlanetCount, "Cada planeta do holograma deve carregar sua textura 2K em Resources/Textures/Planets.");
+                Assert.GreaterOrEqual(holo.RingedPlanetCount, 3, "Planetas cristalinos/áridos/gigantes devem exibir anéis estilo Saturno.");
+                Assert.GreaterOrEqual(holo.MoonCount, 4, "Planetas maiores e o planeta atual devem exibir luas orbitais.");
+                Assert.GreaterOrEqual(holo.HyperlaneCount, 2, "Rotas de dobra parabólicas (hyperlanes) devem conectar o planeta atual.");
+
+                // Verifica objetos centrais (estrela, coroa, anel de acreção, retículo de bússola)
+                Assert.IsNotNull(holo.Root.transform.Find("Holo_Tilt/Holo_Spin/Holo_CoreStar"));
+                Assert.IsNotNull(holo.Root.transform.Find("Holo_Tilt/Holo_Spin/Holo_CoreCorona"));
+                Assert.IsNotNull(holo.Root.transform.Find("Holo_Tilt/Holo_Spin/Holo_CoreAccretionRing"));
+                Assert.IsNotNull(holo.Root.transform.Find("Holo_Tilt/Holo_Spin/Holo_CompassTick_0"));
+
+                // Verifica rotação própria dos planetas e órbita das luas em Tick
+                Quaternion rotBefore = holo.Planets[0].Body.localRotation;
+                Assert.DoesNotThrow(() => holo.Tick(1.25f, new Vector3(-31.4f, 2.0f, 9.0f)));
+                Quaternion rotAfter = holo.Planets[0].Body.localRotation;
+                Assert.Greater(Quaternion.Angle(rotBefore, rotAfter), 1f, "Planetas do holograma devem girar em torno do próprio eixo.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceWindow_ResolvesLoopingCosmosVideoCandidates_AndShaderSupportsGoldTrimMask()
+        {
+            var candidates = BridgeSpaceWindowVideoFx.ResolveVideoCandidates(Application.streamingAssetsPath);
+            Assert.GreaterOrEqual(candidates.Count, 2,
+                "Deve resolver mothership_bridge_space_bg.mp4 (URI + caminho bruto) e fallback loading_cosmic_map.mp4 em StreamingAssets.");
+            Assert.IsTrue(candidates[0].Contains("mothership_bridge_space_bg.mp4"),
+                "Vídeo principal do cosmos da Ponte deve ser o primeiro candidato.");
+
+            var sh = ShipAliveKit.LoadShader(ShipAliveKit.SpaceWindowShaderPath, "PlanetDiscover/ShipAlive/SpaceWindow");
+            Assert.IsNotNull(sh, "Shader PlanetDiscover/ShipAlive/SpaceWindow precisa existir em Resources.");
+            var mat = new Material(sh);
+            try
+            {
+                Assert.IsTrue(mat.HasProperty("_VideoTex"));
+                Assert.IsTrue(mat.HasProperty("_VideoBlend"));
+                Assert.IsTrue(mat.HasProperty("_PreserveGoldTrim"));
+                Assert.IsTrue(mat.HasProperty("_StarOverlay"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mat);
+            }
         }
     }
 }

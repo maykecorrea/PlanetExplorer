@@ -134,12 +134,25 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         // ------------------------------------------------------------ API
         private Text _dlgHint;
+        private Image _dlgAccent;
+        private GameObject _toastFrameRoot;
         private bool _unifiedHudOffsetApplied;
+        public bool SuppressLegacyPrompt { get; set; }
+
+        public Canvas HudCanvas => _canvas;
+        public RectTransform DialoguePanelRect => _dlgPanel != null ? _dlgPanel.rectTransform : null;
+        public bool IsUnifiedHudMode => _unifiedHudOffsetApplied;
+
+        public const float UnifiedDialogueBottomY = 208f;
+        public const float UnifiedDialogueHeight = 236f;
+        public const float UnifiedDialogueOptionsHeight = 296f;
+        public const float UnifiedDialogueWidth = 1360f;
 
         /// <summary>
         /// Oculta a barrinha verde provisória e os textos soltos do topo quando o HUD AAA unificado
         /// (cartão do herói/party, barras líquidas, barra de skills, minimapa e dock lateral) está ativo,
-        /// e sobe a caixa de diálogo/legendas/prompt acima da barra inferior de skills para nunca sobrepor.
+        /// promove o Canvas para ScreenSpaceOverlay acima do HUD inferior (sortingOrder 125 > 100)
+        /// e posiciona a caixa de diálogo/legendas/prompt com folga limpa acima da barra de vitais/skills.
         /// </summary>
         public void EnableUnifiedHudMode()
         {
@@ -151,48 +164,113 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (_canvas != null)
             {
-                // Mantém diálogos, prompts e alertas acima da barra de vitais/skills (sortingOrder 100)
-                _canvas.sortingOrder = 120;
+                // ScreenSpaceOverlay garante que diálogos/prompts nunca fiquem ATRÁS do _unifiedHudCanvas (Overlay 100)
+                _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _canvas.worldCamera = null;
+                _canvas.sortingOrder = 125;
             }
 
             if (!_unifiedHudOffsetApplied)
             {
                 _unifiedHudOffsetApplied = true;
-                const float lift = 185f;
-                LiftY(_dlgPanel, lift);
-                LiftY(_dlgPortrait, lift);
-                LiftY(_dlgSpeaker, lift);
-                LiftY(_dlgDirection, lift);
-                LiftY(_dlgText, lift);
-                LiftY(_timerFill, lift);
-                for (int i = 0; i < _options.Count; i++) LiftY(_options[i], lift);
-                LiftY(_subPanel, 95f);
-                LiftY(_subPortrait, 95f);
-                LiftY(_subtitle, 95f);
-                LiftY(_prompt, 45f);
+                float panelCenterY = UnifiedDialogueBottomY + UnifiedDialogueHeight * 0.5f;
+                float panelTopY = UnifiedDialogueBottomY + UnifiedDialogueHeight;
+
+                if (_dlgPanel != null)
+                {
+                    _dlgPanel.color = new Color(0.025f, 0.048f, 0.075f, 0.90f);
+                    SetRect(_dlgPanel.rectTransform, new Vector2(0f, panelCenterY), new Vector2(UnifiedDialogueWidth, UnifiedDialogueHeight));
+                    var outline = _dlgPanel.GetComponent<Outline>() ?? _dlgPanel.gameObject.AddComponent<Outline>();
+                    outline.effectColor = new Color(0.24f, 0.80f, 0.98f, 0.52f);
+                    outline.effectDistance = new Vector2(1.5f, -1.5f);
+                }
+
+                if (_dlgAccent == null)
+                {
+                    _dlgAccent = Img("DialogueTopAccent", new Color(0.28f, 0.88f, 1.00f, 0.85f),
+                        new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(0f, panelTopY - 1.5f), new Vector2(UnifiedDialogueWidth, 3f));
+                    _dlgAccent.enabled = _dlgPanel != null && _dlgPanel.enabled;
+                }
+
+                if (_dlgPortrait != null)
+                    SetRect(_dlgPortrait.rectTransform, new Vector2(-566f, panelCenterY), new Vector2(164f, 164f));
+
+                if (_dlgSpeaker != null)
+                {
+                    _dlgSpeaker.fontSize = 28;
+                    _dlgSpeaker.color = new Color(0.98f, 0.86f, 0.48f, 1f);
+                    SetRect(_dlgSpeaker.rectTransform, new Vector2(92f, panelTopY - 32f), new Vector2(1100f, 36f));
+                }
+                if (_dlgDirection != null)
+                {
+                    _dlgDirection.fontSize = 20;
+                    _dlgDirection.color = new Color(0.76f, 0.88f, 0.96f, 0.94f);
+                    SetRect(_dlgDirection.rectTransform, new Vector2(92f, panelTopY - 64f), new Vector2(1100f, 28f));
+                }
+                if (_dlgText != null)
+                {
+                    _dlgText.fontSize = 24;
+                    SetRect(_dlgText.rectTransform, new Vector2(92f, panelCenterY - 10f), new Vector2(1100f, 108f));
+                }
+                for (int i = 0; i < _options.Count; i++)
+                {
+                    if (_options[i] == null) continue;
+                    _options[i].fontSize = 22;
+                    SetRect(_options[i].rectTransform, new Vector2(92f, panelCenterY - 6f - i * 28f), new Vector2(1100f, 28f));
+                }
+                if (_timerFill != null)
+                    SetRect(_timerFill.rectTransform, new Vector2(0f, UnifiedDialogueBottomY + 6f), new Vector2(UnifiedDialogueWidth - 36f, 6f));
+
+                if (_subPanel != null) SetRect(_subPanel.rectTransform, new Vector2(0f, 250f), new Vector2(1240f, 76f));
+                if (_subPortrait != null) SetRect(_subPortrait.rectTransform, new Vector2(-574f, 250f), new Vector2(62f, 62f));
+                if (_subtitle != null) SetRect(_subtitle.rectTransform, new Vector2(28f, 250f), new Vector2(1130f, 76f));
+                if (_prompt != null) SetRect(_prompt.rectTransform, new Vector2(0f, 306f), new Vector2(1200f, 44f));
+
+                // Toast com a mesma moldura oficial TexBanner da Fase 1 (sem texto solto flutuando no topo)
+                if (_toastFrameRoot == null && _toast != null)
+                {
+                    _toastFrameRoot = HudUiKit.CreateFramedRect(transform, "UnifiedToastBanner",
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                        new Vector2(0f, -148f), new Vector2(700f, 118f), HudUiKit.TexBanner);
+                    var inner = HudUiKit.CreateInsetHost(_toastFrameRoot.transform, "ToastInner", HudUiKit.InsetBanner);
+                    _toast.transform.SetParent(inner, false);
+                    var trt = _toast.rectTransform;
+                    trt.anchorMin = Vector2.zero;
+                    trt.anchorMax = Vector2.one;
+                    trt.offsetMin = Vector2.zero;
+                    trt.offsetMax = Vector2.zero;
+                    _toast.fontSize = 18;
+                    _toast.resizeTextForBestFit = true;
+                    _toast.resizeTextMinSize = 13;
+                    _toast.resizeTextMaxSize = 18;
+                    _toast.color = new Color(0.45f, 0.96f, 1f);
+                    HudUiKit.ApplyTopCenterSafeArea((RectTransform)_toastFrameRoot.transform, 700f, 118f, -148f);
+                    _toastFrameRoot.SetActive(!string.IsNullOrEmpty(_toast.text));
+                }
 
                 if (_dlgHint == null)
                 {
                     _dlgHint = Txt("DlgContinueHint", 17, TextAnchor.LowerRight, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                        new Vector2(0f, 36f + lift), new Vector2(1440f, 28f), FontStyle.Italic);
-                    _dlgHint.color = new Color(0.68f, 0.88f, 1.00f, 0.85f);
+                        new Vector2(0f, UnifiedDialogueBottomY + 22f), new Vector2(UnifiedDialogueWidth - 48f, 26f), FontStyle.Italic);
+                    _dlgHint.color = new Color(0.68f, 0.90f, 1.00f, 0.88f);
                     _dlgHint.text = "";
                 }
             }
         }
 
-        private static void LiftY(Graphic g, float dy)
+        private static void SetRect(RectTransform rt, Vector2 pos, Vector2 size)
         {
-            if (g == null) return;
-            var rt = g.rectTransform;
-            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, rt.anchoredPosition.y + dy);
+            if (rt == null) return;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
         }
 
         public void SetZone(string z) => _zone.text = z ?? "";
         public void SetObjective(string o) => _objective.text = o ?? "";
         public void SetStatus(string s) => _status.text = s ?? "";
         public void SetHp(float f01) { _hpFill.rectTransform.sizeDelta = new Vector2(416f * Mathf.Clamp01(f01), 18f); _hpFill.color = f01 > 0.3f ? new Color(0.35f, 0.95f, 0.55f, 0.95f) : new Color(1f, 0.35f, 0.3f, 0.95f); }
-        public void ShowPrompt(string p) { _prompt.text = p ?? ""; }
+        public void ShowPrompt(string p) { _prompt.text = SuppressLegacyPrompt ? "" : (p ?? ""); }
         public void ShowSubtitle(string speaker, string text)
         {
             bool on = !string.IsNullOrEmpty(text);
@@ -208,7 +286,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (tex != null) CharacterPortraitView.ApplyUnstretched(_subPortrait, tex);
             }
         }
-        public void Toast(string msg, float seconds = 3.5f) { _toast.text = msg ?? ""; _toastT = seconds; }
+        public void Toast(string msg, float seconds = 3.5f)
+        {
+            _toast.text = msg ?? "";
+            _toastT = string.IsNullOrEmpty(msg) ? 0f : seconds;
+            if (_toastFrameRoot != null) _toastFrameRoot.SetActive(!string.IsNullOrEmpty(msg));
+        }
         public void Banner(string msg, float seconds = 3f) { _banner.text = msg ?? ""; _bannerT = seconds; }
         public void SetPause(bool on, string label) { _pause.text = on ? label : ""; }
         public void SetUnderwater(float a) { var c = _underwater.color; c.a = Mathf.Clamp01(a) * 0.55f; _underwater.color = c; }
@@ -224,18 +307,76 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void ShowDialogue(string speaker, string direction, string text, IList<string> options, float timer01)
         {
             _dlgPanel.enabled = true;
+            if (_dlgAccent != null) _dlgAccent.enabled = true;
+            bool hasSpeaker = !string.IsNullOrWhiteSpace(speaker);
+            bool hasSpokenText = !string.IsNullOrWhiteSpace(text);
+            bool stageOnly = !hasSpeaker && !hasSpokenText && !string.IsNullOrWhiteSpace(direction);
+
             _dlgSpeaker.text = speaker ?? "";
             _dlgDirection.text = string.IsNullOrEmpty(direction) ? "" : "(" + direction + ")";
             _dlgText.text = text ?? "";
+
+            bool portraitShown = false;
             if (_dlgPortrait != null)
             {
-                Texture2D tex = !string.IsNullOrWhiteSpace(speaker)
+                Texture2D tex = hasSpeaker
                     ? CharacterPortraitView.LoadForDialogueSpeaker(null, speaker, fallbackToHero: true)
                     : null;
-                _dlgPortrait.enabled = tex != null;
-                if (tex != null) CharacterPortraitView.ApplyUnstretched(_dlgPortrait, tex);
+                portraitShown = tex != null;
+                _dlgPortrait.enabled = portraitShown;
+                if (portraitShown) CharacterPortraitView.ApplyUnstretched(_dlgPortrait, tex);
             }
+
             bool hasOptions = options != null && options.Count > 0;
+            if (_unifiedHudOffsetApplied && _dlgDirection != null && _dlgText != null)
+            {
+                float panelHeight = hasOptions ? UnifiedDialogueOptionsHeight : UnifiedDialogueHeight;
+                float panelCenterY = UnifiedDialogueBottomY + panelHeight * 0.5f;
+                float panelTopY = UnifiedDialogueBottomY + panelHeight;
+                if (_dlgPanel != null)
+                    SetRect(_dlgPanel.rectTransform, new Vector2(0f, panelCenterY), new Vector2(UnifiedDialogueWidth, panelHeight));
+                if (_dlgAccent != null)
+                    SetRect(_dlgAccent.rectTransform, new Vector2(0f, panelTopY - 1.5f), new Vector2(UnifiedDialogueWidth, 3f));
+                if (_dlgPortrait != null)
+                    SetRect(_dlgPortrait.rectTransform, new Vector2(-566f, panelCenterY), new Vector2(164f, 164f));
+
+                if (stageOnly)
+                {
+                    _dlgDirection.alignment = TextAnchor.MiddleCenter;
+                    _dlgDirection.fontSize = 23;
+                    _dlgDirection.color = new Color(0.88f, 0.95f, 1.00f, 0.96f);
+                    SetRect(_dlgDirection.rectTransform, new Vector2(0f, panelCenterY + 12f), new Vector2(UnifiedDialogueWidth - 110f, 128f));
+                }
+                else
+                {
+                    float textX = portraitShown ? 92f : 0f;
+                    float textW = portraitShown ? 1100f : (UnifiedDialogueWidth - 96f);
+                    _dlgDirection.alignment = TextAnchor.UpperLeft;
+                    _dlgDirection.fontSize = 19;
+                    _dlgDirection.color = new Color(0.74f, 0.87f, 0.95f, 0.92f);
+                    if (_dlgSpeaker != null) SetRect(_dlgSpeaker.rectTransform, new Vector2(textX, panelTopY - 28f), new Vector2(textW, 36f));
+                    SetRect(_dlgDirection.rectTransform, new Vector2(textX, panelTopY - 58f), new Vector2(textW, 28f));
+                    if (hasOptions)
+                    {
+                        SetRect(_dlgText.rectTransform, new Vector2(textX, panelTopY - 115f), new Vector2(textW, 82f));
+                        for (int i = 0; i < _options.Count; i++)
+                        {
+                            if (_options[i] == null) continue;
+                            SetRect(_options[i].rectTransform, new Vector2(textX, panelTopY - 172f - i * 28f), new Vector2(textW, 28f));
+                        }
+                    }
+                    else
+                    {
+                        SetRect(_dlgText.rectTransform, new Vector2(textX, panelCenterY - 10f), new Vector2(textW, 108f));
+                        for (int i = 0; i < _options.Count; i++)
+                        {
+                            if (_options[i] == null) continue;
+                            SetRect(_options[i].rectTransform, new Vector2(textX, panelCenterY - 6f - i * 28f), new Vector2(textW, 28f));
+                        }
+                    }
+                }
+            }
+
             for (int i = 0; i < _options.Count; i++)
                 _options[i].text = hasOptions && i < options.Count ? $"[{i + 1}] {options[i]}" : "";
             if (_dlgHint != null)
@@ -247,7 +388,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             _timerFill.enabled = timer01 >= 0f;
             if (timer01 >= 0f)
             {
-                _timerFill.rectTransform.sizeDelta = new Vector2(1460f * Mathf.Clamp01(timer01), 8f);
+                float maxW = _unifiedHudOffsetApplied ? (UnifiedDialogueWidth - 36f) : 1460f;
+                _timerFill.rectTransform.sizeDelta = new Vector2(maxW * Mathf.Clamp01(timer01), _unifiedHudOffsetApplied ? 6f : 8f);
                 _timerFill.color = timer01 > 0.35f ? new Color(1f, 0.75f, 0.3f, 0.9f) : new Color(1f, 0.3f, 0.25f, 0.95f);
             }
         }
@@ -255,6 +397,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void HideDialogue()
         {
             _dlgPanel.enabled = false; _timerFill.enabled = false;
+            if (_dlgAccent != null) _dlgAccent.enabled = false;
             if (_dlgPortrait != null) _dlgPortrait.enabled = false;
             _dlgSpeaker.text = _dlgDirection.text = _dlgText.text = "";
             if (_dlgHint != null) _dlgHint.text = "";
@@ -267,7 +410,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            if (_toastT > 0f) { _toastT -= dt; if (_toastT <= 0f) _toast.text = ""; }
+            if (_toastT > 0f)
+            {
+                _toastT -= dt;
+                if (_toastT <= 0f)
+                {
+                    _toast.text = "";
+                    if (_toastFrameRoot != null) _toastFrameRoot.SetActive(false);
+                }
+            }
             if (_bannerT > 0f) { _bannerT -= dt; if (_bannerT <= 0f) _banner.text = ""; }
             if (_flashT > 0f)
             {

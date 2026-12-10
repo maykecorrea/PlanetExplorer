@@ -19,6 +19,8 @@ namespace PlanetDiscover.Presentation
     public sealed partial class SpaceFlightWorld3DController : MonoBehaviour
     {
         public SpaceFlightPhysicsWorld PhysicsWorld { get; private set; }
+        public MothershipCombatState CombatState { get; } = new MothershipCombatState();
+        public MothershipComputedStats CurrentStats { get; private set; }
         public bool IsActive { get; private set; }
         public GameObject PlayerShipObject => _shipRoot;
         public int SpawnedPlanetCount => _planetRoots.Count;
@@ -27,16 +29,29 @@ namespace PlanetDiscover.Presentation
         public event Action<string> OnToastMessage;
         public event Action<string> OnRequestLandOrConquerPlanet;
         public event Action OnRequestReturnToMotherShip;
+        public void RequestReturnToMotherShip() => OnRequestReturnToMotherShip?.Invoke();
+
+        public Camera FlightCamera => _flightCamera != null ? _flightCamera : Camera.main;
 
         private GameSession _session;
         private PixelArtGenerator _art;
         private Transform _worldRoot;
         private GameObject _shipRoot;
         private Transform _shipVisualPivot;
+        private GameObject _shipForceFieldDome;
+        private Material _shipForceFieldMat;
+        private float _shieldImpactFlashTimer;
         private TrailRenderer _shipTrail;
+        private TrailRenderer _shipTrailPort;
+        private TrailRenderer _shipTrailStarboard;
         private Light _shipEngineLight;
         private ShipThrusterVfxRig _shipThruster;
+        private ShipThrusterVfxRig _shipThrusterPort;
+        private ShipThrusterVfxRig _shipThrusterStarboard;
         private ParticleSystem _spaceDustVfx;
+        private ParticleSystem _warpStreakVfx;
+        private ParticleSystem _regenNaniteVfx;
+        private float _thrusterBoostBlend;
         private GameObject _progradeMarker;
         private Transform _sunCorona;
         private Transform _spaceSkyDome;
@@ -59,6 +74,7 @@ namespace PlanetDiscover.Presentation
         private Material _litTemplate;
         private Material _transparentTemplate;
         private Material _lineMat;
+        private Material _additiveTrailMat;
         private Shader _realisticPlanetShader;
         private Shader _atmosphereShader;
         private Texture2D _cloudsTex;
@@ -89,6 +105,7 @@ namespace PlanetDiscover.Presentation
             if (_transparentTemplate == null) _transparentTemplate = _litTemplate;
 
             _lineMat = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit"));
+            _additiveTrailMat = CreateAdditiveTrailMaterial();
             _realisticPlanetShader = Resources.Load<Shader>("Shaders/Environment/PD_RealisticPlanet")
                                   ?? Shader.Find("PlanetDiscover/Environment/RealisticPlanet");
             _atmosphereShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
@@ -104,10 +121,22 @@ namespace PlanetDiscover.Presentation
             {
                 _cameraShakeTimer = 0.28f;
                 _cameraShakePower = Mathf.Clamp(impulse * 0.045f, 0.12f, 0.95f);
+                _shieldImpactFlashTimer = 0.55f;
                 OnToastMessage?.Invoke($"Escudo Repulsor ativado! Impacto físico: {impulse:0.0} m/s");
             };
             PhysicsWorld.OnWarpArrived += body =>
             {
+                CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 6, 2.8f);
+                if (_shipRoot != null)
+                {
+                    SpawnSpaceShockwaveRing(_shipRoot.transform.position + _shipRoot.transform.forward * 4f,
+                        _shipRoot.transform.rotation, new Color(0.28f, 0.96f, 1.00f), 1.6f, 18.5f, 0.55f);
+                    SpawnSpaceShockwaveRing(_shipRoot.transform.position,
+                        _shipRoot.transform.rotation, new Color(1.00f, 0.80f, 0.28f), 1.2f, 14.0f, 0.42f);
+                }
+                _cameraShakeTimer = 0.30f;
+                _cameraShakePower = 0.34f;
+                CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 2.4f);
                 OnToastMessage?.Invoke($"Saída de Dobra Quântica concluída — Órbita estável em {body.Name}!");
             };
         }
@@ -148,7 +177,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 _spawnGraceTimer = 6.0f;
-                _playerShieldHp = PlayerShieldMaxHp;
+                SyncMothershipStatsToPhysics(refillVitals: true);
 
                 if (!string.IsNullOrWhiteSpace(spawnNearPlanetId))
                     PhysicsWorld.SpawnShipNearPlanet(spawnNearPlanetId);
@@ -179,6 +208,23 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        public void SyncMothershipStatsToPhysics(bool refillVitals = false)
+        {
+            CurrentStats = _session != null
+                ? _session.GetMothershipStats()
+                : MothershipLoadoutSystem.ComputeStats(null);
+
+            if (PhysicsWorld?.Ship != null)
+            {
+                float surgeMult = CombatState.IsWarpSurgeActive ? 1.28f : 1.0f;
+                PhysicsWorld.Ship.MaxNormalSpeed = CurrentStats.CruiseSpeed * surgeMult;
+                PhysicsWorld.Ship.MaxBoostSpeed = CurrentStats.BoostSpeed * surgeMult;
+                PhysicsWorld.Ship.MaxWarpSpeed = CurrentStats.WarpSpeed;
+            }
+
+            CombatState.SyncCaps(CurrentStats, refillVitals);
+        }
+
         public void BuildSpaceWorld3D()
         {
             if (PhysicsWorld == null)
@@ -207,6 +253,7 @@ namespace PlanetDiscover.Presentation
             BuildPlayerMothership();
 
             _built = true;
+            SyncMothershipStatsToPhysics(refillVitals: true);
             SyncAllVisuals(0f);
             _worldRoot.gameObject.SetActive(IsActive);
         }
@@ -219,6 +266,9 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             if (!IsActive || PhysicsWorld == null) return;
+
+            SyncMothershipStatsToPhysics(refillVitals: false);
+            CombatState.Tick(deltaTime, CurrentStats);
 
             SpaceFlightControlInput input = default;
             if (readLiveInput)
@@ -234,7 +284,6 @@ namespace PlanetDiscover.Presentation
         {
             var input = new SpaceFlightControlInput();
             var kb = Keyboard.current;
-            var mouse = Mouse.current;
             var gp = Gamepad.current;
 
             if (kb != null)
@@ -244,7 +293,7 @@ namespace PlanetDiscover.Presentation
                 if (kb.dKey.isPressed) input.StrafeRight += 1f;
                 if (kb.aKey.isPressed) input.StrafeRight -= 1f;
                 if (kb.spaceKey.isPressed) input.StrafeUp += 1f;
-                if (kb.leftCtrlKey.isPressed || kb.cKey.isPressed) input.StrafeUp -= 1f;
+                if (kb.leftCtrlKey.isPressed) input.StrafeUp -= 1f;
                 if (kb.qKey.isPressed) input.Roll += 1f;
                 if (kb.eKey.isPressed) input.Roll -= 1f;
 
@@ -253,8 +302,16 @@ namespace PlanetDiscover.Presentation
                 if (kb.leftArrowKey.isPressed) input.Yaw -= 1f;
                 if (kb.rightArrowKey.isPressed) input.Yaw += 1f;
 
-                input.Afterburner = kb.leftShiftKey.isPressed;
+                input.Afterburner = kb.leftShiftKey.isPressed || CombatState.IsWarpSurgeActive;
                 input.Brake = kb.xKey.isPressed;
+
+                // Atalhos de skills da Nave-Mãe (1..6) igual ao combate aberto
+                if (kb.digit1Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.LaserTwin);
+                if (kb.digit2Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.MissileSalvo);
+                if (kb.digit3Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge);
+                if (kb.digit4Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.WarpSurge);
+                if (kb.digit5Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.RegenAiPulse);
+                if (kb.digit6Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.QuantumWarp);
 
                 if (kb.zKey.wasPressedThisFrame)
                 {
@@ -270,24 +327,15 @@ namespace PlanetDiscover.Presentation
                 }
                 if (kb.tabKey.wasPressedThisFrame)
                 {
-                    if (PhysicsWorld.Ship.WarpActive)
-                    {
-                        PhysicsWorld.DisengageWarp();
-                        OnToastMessage?.Invoke("Dobra Quântica cancelada — controle manual retomado.");
-                    }
-                    else
-                    {
-                        PhysicsWorld.TryEngageWarpToTarget(out string msg);
-                        OnToastMessage?.Invoke(msg);
-                    }
+                    TriggerShipSkill(MothershipSkillId.QuantumWarp);
+                }
+                if (kb.rKey.wasPressedThisFrame)
+                {
+                    CycleLockedEnemyTarget();
                 }
                 if (kb.fKey.wasPressedThisFrame)
                 {
                     TryRequestDockOrConquer();
-                }
-                if (kb.escapeKey.wasPressedThisFrame)
-                {
-                    OnRequestReturnToMotherShip?.Invoke();
                 }
             }
 
@@ -385,12 +433,32 @@ namespace PlanetDiscover.Presentation
             coronaGo.name = "SunPlasmaCorona";
             SafeDestroy(coronaGo.GetComponent<Collider>());
             coronaGo.transform.SetParent(sunGo.transform, false);
-            coronaGo.transform.localScale = Vector3.one * 1.18f;
-            var corMat = new Material(_transparentTemplate);
-            corMat.SetColor("_BaseColor", new Color(1.00f, 0.58f, 0.14f, 0.22f));
-            corMat.EnableKeyword("_EMISSION");
-            corMat.SetColor("_EmissionColor", new Color(1.40f, 0.65f, 0.15f));
-            coronaGo.GetComponent<MeshRenderer>().sharedMaterial = corMat;
+            coronaGo.transform.localScale = Vector3.one * 1.24f;
+            var holoShader = Resources.Load<Shader>("Shaders/ShipAlive/ShipAliveHologram")
+                          ?? Shader.Find("PlanetDiscover/ShipAlive/Hologram");
+            Material corMat;
+            if (holoShader != null)
+            {
+                corMat = new Material(holoShader);
+                corMat.SetColor("_Color", new Color(1.00f, 0.72f, 0.22f, 0.85f));
+                corMat.SetFloat("_Mode", 0f);
+                corMat.SetFloat("_Intensity", 1.15f);
+                corMat.SetFloat("_FresnelPow", 2.6f);
+                corMat.SetFloat("_ScanDensity", 0f);
+                corMat.SetFloat("_ScanSpeed", 0f);
+                corMat.SetFloat("_PulseSpeed", 1.2f);
+                corMat.SetFloat("_PulseAmp", 0.14f);
+            }
+            else
+            {
+                corMat = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                if (corMat.HasProperty("_BaseColor")) corMat.SetColor("_BaseColor", new Color(1.00f, 0.62f, 0.16f, 0.35f));
+                if (corMat.HasProperty("_Color")) corMat.SetColor("_Color", new Color(1.00f, 0.62f, 0.16f, 0.35f));
+            }
+            var corMr = coronaGo.GetComponent<MeshRenderer>();
+            corMr.sharedMaterial = corMat;
+            corMr.shadowCastingMode = ShadowCastingMode.Off;
+            corMr.receiveShadows = false;
             _sunCorona = coronaGo.transform;
 
             var lightGo = new GameObject("SolarPointLight");
@@ -706,8 +774,7 @@ namespace PlanetDiscover.Presentation
             if (prefab != null)
             {
                 model = Instantiate(prefab, _shipVisualPivot);
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = prefab.transform.localRotation;
+                NormalizeImportedShipOrientation(model);
                 FitAndCenterVisualModel(model, 3.25f);
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
                 ApplyShipPbrTextures(model, "ship_cosmic_base");
@@ -722,6 +789,38 @@ namespace PlanetDiscover.Presentation
                 ApplyShipPbrTextures(model, "ship_cosmic_base");
             }
 
+            // Domo 3D Hexagonal de Campo de Força AAA (VFX_SpaceHexShield + vfx_hex_shield_alpha + Impact Ripple Flash!)
+            _shipForceFieldDome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _shipForceFieldDome.name = "MothershipForceFieldDome";
+            SafeDestroy(_shipForceFieldDome.GetComponent<Collider>());
+            _shipForceFieldDome.transform.SetParent(_shipVisualPivot, false);
+            _shipForceFieldDome.transform.localPosition = Vector3.zero;
+            _shipForceFieldDome.transform.localScale = new Vector3(7.5f, 3.9f, 8.4f);
+            var hexShader = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceHexShield")
+                         ?? Shader.Find("PlanetDiscover/VFX/SpaceHexShield")
+                         ?? Resources.Load<Shader>("Shaders/ShipAlive/ShipAliveHologram")
+                         ?? Shader.Find("PlanetDiscover/ShipAlive/Hologram");
+            var hexTex = Resources.Load<Texture2D>("Textures/VFX/vfx_hex_shield_alpha")
+                      ?? Resources.Load<Texture2D>("Textures/VFX/vfx_hex_shield");
+            _shipForceFieldMat = hexShader != null
+                ? new Material(hexShader)
+                : SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+            if (_shipForceFieldMat != null)
+            {
+                if (hexTex != null && _shipForceFieldMat.HasProperty("_HexTex")) _shipForceFieldMat.SetTexture("_HexTex", hexTex);
+                if (_shipForceFieldMat.HasProperty("_Color")) _shipForceFieldMat.SetColor("_Color", new Color(0.18f, 1.55f, 2.55f, 1f));
+                if (_shipForceFieldMat.HasProperty("_ImpactColor")) _shipForceFieldMat.SetColor("_ImpactColor", new Color(3.6f, 2.4f, 1.0f, 1f));
+                if (_shipForceFieldMat.HasProperty("_FresnelPower")) _shipForceFieldMat.SetFloat("_FresnelPower", 2.15f);
+                if (_shipForceFieldMat.HasProperty("_HexTiling")) _shipForceFieldMat.SetFloat("_HexTiling", 6.5f);
+                if (_shipForceFieldMat.HasProperty("_ImpactFlash")) _shipForceFieldMat.SetFloat("_ImpactFlash", 0f);
+                if (_shipForceFieldMat.HasProperty("_Alpha")) _shipForceFieldMat.SetFloat("_Alpha", 0.90f);
+            }
+            var ffMr = _shipForceFieldDome.GetComponent<MeshRenderer>();
+            ffMr.sharedMaterial = _shipForceFieldMat;
+            ffMr.shadowCastingMode = ShadowCastingMode.Off;
+            ffMr.receiveShadows = false;
+            _shipForceFieldDome.SetActive(false);
+
             // Luz suave dedicada na Nave Base para garantir leitura nítida da fuselagem mesmo em sombras planetárias
             var shipFillGo = new GameObject("ShipHullKeyLight");
             shipFillGo.transform.SetParent(_shipVisualPivot, false);
@@ -733,36 +832,50 @@ namespace PlanetDiscover.Presentation
             shipFill.range = 18f;
             shipFill.shadows = LightShadows.None;
 
-            // Rastro de plasma iônico atrás da Nave-Mãe (alinhado aos propulsores traseiros em -Z)
-            var trailGo = new GameObject("IonPlasmaTrail");
-            trailGo.transform.SetParent(_shipVisualPivot, false);
-            trailGo.transform.localPosition = new Vector3(0f, -0.08f, -3.20f);
-            _shipTrail = trailGo.AddComponent<TrailRenderer>();
-            _shipTrail.time = 0.95f;
-            _shipTrail.startWidth = 0.65f;
-            _shipTrail.endWidth = 0.04f;
-            _shipTrail.material = _lineMat;
-            _shipTrail.startColor = new Color(0.18f, 0.88f, 1.00f, 0.85f);
-            _shipTrail.endColor = new Color(0.10f, 0.42f, 0.95f, 0.0f);
+            // 3 Rastros de plasma iônico aditivos alinhados aos 3 bocais reais do FBX (central + 2 asas)
+            if (_additiveTrailMat == null) _additiveTrailMat = CreateAdditiveTrailMaterial();
+            _shipTrail = CreateShipPlasmaTrail("IonPlasmaTrail_Center", _shipVisualPivot, new Vector3(0f, 0.16f, -3.22f), 0.72f, 0.95f);
+            _shipTrailPort = CreateShipPlasmaTrail("IonPlasmaTrail_Port", _shipVisualPivot, new Vector3(-1.98f, 0.02f, -3.26f), 0.42f, 0.78f);
+            _shipTrailStarboard = CreateShipPlasmaTrail("IonPlasmaTrail_Starboard", _shipVisualPivot, new Vector3(1.98f, 0.02f, -3.26f), 0.42f, 0.78f);
 
-            // Luz traseira do motor iônico
+            // Luz traseira do conjunto propulsor
             var engLightGo = new GameObject("IonEngineLight");
             engLightGo.transform.SetParent(_shipVisualPivot, false);
-            engLightGo.transform.localPosition = new Vector3(0f, -0.08f, -3.55f);
+            engLightGo.transform.localPosition = new Vector3(0f, 0.10f, -3.65f);
             _shipEngineLight = engLightGo.AddComponent<Light>();
             _shipEngineLight.type = LightType.Point;
             _shipEngineLight.color = new Color(0.22f, 0.86f, 1.00f);
-            _shipEngineLight.intensity = 3.2f;
-            _shipEngineLight.range = 14f;
+            _shipEngineLight.intensity = 3.6f;
+            _shipEngineLight.range = 18f;
+            _shipEngineLight.shadows = LightShadows.None;
 
-            // Turbina VFX acoplada na cauda
-            _shipThruster = ShipThrusterVfxRig.AttachTo(
-                _shipVisualPivot,
-                CombatShipRole.InfantryFighter,
-                localNozzleOffset: new Vector3(0f, -0.08f, -3.25f),
+            // 3 Turbinas Volumétricas AAA calibradas nos bocais exatos de ship_cosmic_base.fbx!
+            Color mainCyan = new Color(0.08f, 0.90f, 1.00f);
+            Color warpGold = new Color(1.00f, 0.72f, 0.18f);
+            _shipThruster = ShipThrusterVfxRig.AttachToWithColor(
+                _shipVisualPivot, mainCyan, warpGold,
+                localNozzleOffset: new Vector3(0f, 0.18f, -3.18f),
                 localExhaustDirection: Vector3.back,
-                scale: 1.35f,
+                scale: 1.48f,
                 enableGroundWash: false);
+            _shipThrusterPort = ShipThrusterVfxRig.AttachToWithColor(
+                _shipVisualPivot, mainCyan, warpGold,
+                localNozzleOffset: new Vector3(-1.98f, 0.02f, -3.22f),
+                localExhaustDirection: Vector3.back,
+                scale: 0.92f,
+                enableGroundWash: false);
+            _shipThrusterStarboard = ShipThrusterVfxRig.AttachToWithColor(
+                _shipVisualPivot, mainCyan, warpGold,
+                localNozzleOffset: new Vector3(1.98f, 0.02f, -3.22f),
+                localExhaustDirection: Vector3.back,
+                scale: 0.92f,
+                enableGroundWash: false);
+
+            // Túnel de Linhas Estelares de Pós-Combustão / Dobra Quântica (Stretched Billboard)
+            _warpStreakVfx = CreateWarpStarStreakSystem(_shipRoot.transform);
+
+            // Enxame de Nanorrobôs Esmeralda da IA Regenerativa ([5] Regen AI Pulse)
+            _regenNaniteVfx = CreateRegenNaniteSwarmSystem(_shipVisualPivot);
 
             // Marcador do vetor prógrado (direção real de deslocamento no vácuo)
             _progradeMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -776,7 +889,7 @@ namespace PlanetDiscover.Presentation
             pgMat.SetColor("_EmissionColor", new Color(0.35f, 1.4f, 1.25f));
             _progradeMarker.GetComponent<MeshRenderer>().sharedMaterial = pgMat;
 
-            // Poeira espacial ao redor da nave para sensação visceral de velocidade e inércia
+            // Poeira espacial aditiva circular suave (zero quadrados brancos!)
             var dustGo = new GameObject("SpaceVelocityDust");
             dustGo.transform.SetParent(_shipRoot.transform, false);
             _spaceDustVfx = dustGo.AddComponent<ParticleSystem>();
@@ -784,16 +897,196 @@ namespace PlanetDiscover.Presentation
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startLifetime = 1.6f;
             main.startSpeed = 0f;
-            main.startSize = 0.08f;
-            main.maxParticles = 180;
-            main.startColor = new Color(0.75f, 0.92f, 1.00f, 0.65f);
+            main.startSize = 0.14f;
+            main.maxParticles = 140;
+            main.startColor = new Color(0.68f, 0.90f, 1.00f, 0.55f);
             var em = _spaceDustVfx.emission;
-            em.rateOverTime = 75f;
+            em.rateOverTime = 55f;
             var sh = _spaceDustVfx.shape;
             sh.shapeType = ParticleSystemShapeType.Sphere;
-            sh.radius = 22f;
+            sh.radius = 24f;
             var pr = dustGo.GetComponent<ParticleSystemRenderer>();
-            if (pr != null) pr.sharedMaterial = _lineMat;
+            if (pr != null)
+            {
+                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.shadowCastingMode = ShadowCastingMode.Off;
+                pr.receiveShadows = false;
+            }
+        }
+
+        private TrailRenderer CreateShipPlasmaTrail(string name, Transform parent, Vector3 localPos, float width, float duration)
+        {
+            var trailGo = new GameObject(name);
+            trailGo.transform.SetParent(parent, false);
+            trailGo.transform.localPosition = localPos;
+            var tr = trailGo.AddComponent<TrailRenderer>();
+            tr.time = duration;
+            tr.minVertexDistance = 0.25f;
+            tr.startWidth = width;
+            tr.endWidth = 0.02f;
+            tr.material = _additiveTrailMat ?? _lineMat;
+            tr.shadowCastingMode = ShadowCastingMode.Off;
+            tr.receiveShadows = false;
+            tr.startColor = new Color(0.18f, 0.90f, 1.00f, 0.78f);
+            tr.endColor = new Color(0.08f, 0.42f, 0.96f, 0.0f);
+            return tr;
+        }
+
+        private Material CreateAdditiveTrailMaterial()
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                  ?? Shader.Find("Particles/Standard Unlit")
+                  ?? Shader.Find("Sprites/Default");
+            var mat = new Material(sh);
+            var tex = CreateSoftSpaceDustTexture();
+            mat.mainTexture = tex;
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f); // Additive
+            mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.renderQueue = (int)RenderQueue.Transparent + 18;
+            return mat;
+        }
+
+        private ParticleSystem CreateWarpStarStreakSystem(Transform parent)
+        {
+            var go = new GameObject("WarpStarStreakTunnel");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0f, 22f);
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // dispara para trás passando pela nave!
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var m = ps.main;
+            m.loop = true;
+            m.playOnAwake = true;
+            m.simulationSpace = ParticleSystemSimulationSpace.Local;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.62f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(55f, 95f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f);
+            m.maxParticles = 240;
+            m.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.42f, 0.94f, 1.00f, 0.85f),
+                new Color(1.00f, 0.86f, 0.45f, 0.85f));
+
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+
+            var sh = ps.shape;
+            sh.enabled = true;
+            sh.shapeType = ParticleSystemShapeType.Donut;
+            sh.radius = 12f;
+            sh.donutRadius = 6f;
+
+            var pr = go.GetComponent<ParticleSystemRenderer>();
+            if (pr != null)
+            {
+                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.renderMode = ParticleSystemRenderMode.Stretch;
+                pr.velocityScale = 0.065f;
+                pr.lengthScale = 3.2f;
+                pr.shadowCastingMode = ShadowCastingMode.Off;
+                pr.receiveShadows = false;
+            }
+            return ps;
+        }
+
+        private ParticleSystem CreateRegenNaniteSwarmSystem(Transform parent)
+        {
+            var go = new GameObject("RegenAiNaniteSwarm");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = Vector3.zero;
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var m = ps.main;
+            m.loop = true;
+            m.playOnAwake = false;
+            m.simulationSpace = ParticleSystemSimulationSpace.Local;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.25f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.6f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.34f);
+            m.maxParticles = 160;
+            m.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.22f, 1.00f, 0.68f, 0.95f),
+                new Color(0.45f, 0.96f, 1.00f, 0.90f));
+
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+
+            var sh = ps.shape;
+            sh.enabled = true;
+            sh.shapeType = ParticleSystemShapeType.Sphere;
+            sh.radius = 3.8f;
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(2.4f);
+
+            var pr = go.GetComponent<ParticleSystemRenderer>();
+            if (pr != null)
+            {
+                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.shadowCastingMode = ShadowCastingMode.Off;
+                pr.receiveShadows = false;
+            }
+            return ps;
+        }
+
+        private static Texture2D _softSpaceDustTex;
+
+        private static Texture2D CreateSoftSpaceDustTexture()
+        {
+            if (_softSpaceDustTex != null) return _softSpaceDustTex;
+            const int size = 32;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "SpaceSoftStardustTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float falloff = Mathf.Clamp01(1f - r);
+                    float glow = falloff * falloff * falloff;
+                    tex.SetPixel(x, y, new Color(glow, glow, glow, glow));
+                }
+            }
+            tex.Apply(false, false);
+            _softSpaceDustTex = tex;
+            return tex;
+        }
+
+        /// <summary>
+        /// Corrige a orientação dos FBXs de nave do Espaço 3D (ship_cosmic_base, enemy_space_fighter/heavy/sniper):
+        /// seus vértices locais já estão em espaço Unity Y-up / Z-forward (+Z = nariz, -Z = propulsores, +Y = dorso),
+        /// porém os FBXs carregam uma rotação residual de +90° X que inclinava todas as naves de bico para baixo / ponta-cabeça.
+        /// Zerar a rotação local do nó raiz e dos MeshFilters filhos restaura a orientação correta e nivelada.
+        /// </summary>
+        public static void NormalizeImportedShipOrientation(GameObject model)
+        {
+            if (model == null) return;
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            var meshFilters = model.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                if (meshFilters[i] != null && meshFilters[i].transform != model.transform)
+                    meshFilters[i].transform.localRotation = Quaternion.identity;
+            }
+            var skinned = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                if (skinned[i] != null && skinned[i].transform != model.transform)
+                    skinned[i].transform.localRotation = Quaternion.identity;
+            }
         }
 
         private void SyncAllVisuals(float dt)
@@ -834,22 +1127,79 @@ namespace PlanetDiscover.Presentation
                     _shipVisualPivot.localRotation = Quaternion.Euler(0f, 0f, _visualBankAngle);
 
                 float throttle = ship.CurrentThrottleNormalized;
-                bool highEnergy = ship.WarpActive || throttle > 1.05f;
+                bool highEnergy = ship.WarpActive || CombatState.IsWarpSurgeActive || throttle > 1.05f;
+                float targetBoost = ship.WarpActive ? 1.0f : (CombatState.IsWarpSurgeActive ? 0.92f : (throttle > 1.05f ? 0.65f : 0f));
+                _thrusterBoostBlend = Mathf.Lerp(_thrusterBoostBlend, targetBoost, Mathf.Clamp01(dt * 6.5f));
+
+                if (_shieldImpactFlashTimer > 0f)
+                    _shieldImpactFlashTimer = Mathf.Max(0f, _shieldImpactFlashTimer - dt);
+
+                if (_shipForceFieldDome != null)
+                {
+                    bool showDome = CombatState.IsForceFieldOvercharged || CombatState.IsRegenPulseActive || _shieldImpactFlashTimer > 0.01f;
+                    if (_shipForceFieldDome.activeSelf != showDome)
+                        _shipForceFieldDome.SetActive(showDome);
+                    if (showDome)
+                    {
+                        float spinRate = CombatState.IsForceFieldOvercharged ? 42f : 26f;
+                        _shipForceFieldDome.transform.Rotate(Vector3.up, spinRate * dt, Space.Self);
+                        if (_shipForceFieldMat != null)
+                        {
+                            // Fase 7 alerta de despressurização (pisca nos últimos 0.85s do Campo de Força)
+                            float alphaScale = 0.88f;
+                            if (CombatState.IsForceFieldOvercharged && CombatState.ForceFieldOverchargeTimer < 0.85f)
+                                alphaScale = 0.45f + Mathf.Abs(Mathf.Sin(Time.time * 24f)) * 0.55f;
+                            else if (!CombatState.IsForceFieldOvercharged && !CombatState.IsRegenPulseActive)
+                                alphaScale = Mathf.Clamp01(_shieldImpactFlashTimer / 0.55f) * 0.85f;
+
+                            Color domeCol = CombatState.IsForceFieldOvercharged
+                                ? new Color(0.18f, 1.55f, 2.55f, 1f)
+                                : (CombatState.IsRegenPulseActive
+                                    ? new Color(0.22f, 2.20f, 1.25f, 1f)
+                                    : new Color(0.25f, 1.35f, 2.45f, 1f));
+                            if (_shipForceFieldMat.HasProperty("_Color")) _shipForceFieldMat.SetColor("_Color", domeCol);
+                            if (_shipForceFieldMat.HasProperty("_ImpactFlash"))
+                                _shipForceFieldMat.SetFloat("_ImpactFlash", Mathf.Clamp01(_shieldImpactFlashTimer * 2.2f));
+                            if (_shipForceFieldMat.HasProperty("_Alpha"))
+                                _shipForceFieldMat.SetFloat("_Alpha", alphaScale);
+                        }
+                    }
+                }
+
+                // Enxame de Nanorrobôs Esmeralda durante [5] IA Regenerativa (Fases 3..7)
+                if (_regenNaniteVfx != null)
+                {
+                    var rem = _regenNaniteVfx.emission;
+                    bool regenOn = CombatState.IsRegenPulseActive;
+                    rem.rateOverTime = regenOn ? 62f : 0f;
+                    if (regenOn && !_regenNaniteVfx.isPlaying) _regenNaniteVfx.Play();
+                }
+
+                // Túnel de Linhas Estelares em Pós-Combustão / [4] Turbo / [6] Dobra Quântica
+                if (_warpStreakVfx != null)
+                {
+                    var wem = _warpStreakVfx.emission;
+                    float streakRate = ship.WarpActive ? 165f : (CombatState.IsWarpSurgeActive ? 115f : (throttle > 1.05f ? 52f : 0f));
+                    wem.rateOverTime = streakRate;
+                }
+
+                Color liveTrailStart = Color.Lerp(new Color(0.16f, 0.90f, 1.00f, 0.82f), new Color(1.00f, 0.78f, 0.24f, 0.95f), _thrusterBoostBlend);
+                Color liveTrailEnd = Color.Lerp(new Color(0.08f, 0.42f, 0.96f, 0.0f), new Color(0.86f, 0.34f, 0.96f, 0.0f), _thrusterBoostBlend);
                 if (_shipEngineLight != null)
                 {
-                    _shipEngineLight.intensity = 2.4f + throttle * 3.8f;
-                    _shipEngineLight.color = highEnergy
-                        ? new Color(1.00f, 0.80f, 0.28f)
-                        : new Color(0.20f, 0.88f, 1.00f);
+                    _shipEngineLight.intensity = 2.8f + throttle * 3.8f + _thrusterBoostBlend * 2.6f;
+                    _shipEngineLight.color = Color.Lerp(new Color(0.18f, 0.88f, 1.00f), new Color(1.00f, 0.76f, 0.24f), _thrusterBoostBlend);
                 }
-                if (_shipTrail != null)
-                {
-                    _shipTrail.startColor = highEnergy
-                        ? new Color(1.00f, 0.82f, 0.32f, 0.92f)
-                        : new Color(0.18f, 0.88f, 1.00f, 0.82f);
-                }
-                if (_shipThruster != null)
-                    _shipThruster.ApplyState(Mathf.Clamp(0.35f + throttle, 0.2f, 1.4f), 0f, _shipRoot.transform.position, Time.time);
+                SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.68f, 1.08f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailPort, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.64f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailStarboard, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.64f, _thrusterBoostBlend));
+
+                float effectiveThrottle = Mathf.Clamp(0.42f + throttle + (ship.WarpActive ? 0.55f : 0f) + (CombatState.IsWarpSurgeActive ? 0.42f : 0f), 0.25f, 1.85f);
+                Vector3 shipWorldPos = _shipRoot.transform.position;
+                float now = Time.time;
+                _shipThruster?.ApplyState(effectiveThrottle, 0f, shipWorldPos, now, _thrusterBoostBlend);
+                _shipThrusterPort?.ApplyState(effectiveThrottle * 0.92f, 0f, shipWorldPos, now, _thrusterBoostBlend);
+                _shipThrusterStarboard?.ApplyState(effectiveThrottle * 0.92f, 0f, shipWorldPos, now, _thrusterBoostBlend);
 
                 if (_progradeMarker != null)
                 {
@@ -860,6 +1210,14 @@ namespace PlanetDiscover.Presentation
                         _progradeMarker.transform.localPosition = ToV3(ship.Position) + vel.normalized * 9.5f;
                 }
             }
+        }
+
+        private static void SyncTrailColor(TrailRenderer tr, Color startCol, Color endCol, float startWidth)
+        {
+            if (tr == null) return;
+            tr.startColor = startCol;
+            tr.endColor = endCol;
+            tr.startWidth = startWidth;
         }
 
         private void EnforceSpaceCameraSettings()

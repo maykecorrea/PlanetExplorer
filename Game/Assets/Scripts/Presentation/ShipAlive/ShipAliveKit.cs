@@ -66,6 +66,32 @@ namespace PlanetDiscover.Presentation.ShipAlive
             return m;
         }
 
+        /// <summary>Planeta 3D holográfico AAA (Mode 3): veste a esfera com a textura 2K real do planeta + atmosfera Fresnel + scanlines.</summary>
+        public static Material HologramPlanet(string name, Texture2D surfaceTex, Color tint, Color rim, float alpha = 1.08f, float rotSpeed = 0.055f, float texBlend = 0.78f)
+        {
+            var m = Hologram(name, tint, rim, mode: 3f, alpha: alpha);
+            if (surfaceTex != null)
+            {
+                m.mainTexture = surfaceTex;
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", surfaceTex);
+            }
+            if (m.HasProperty("_TexBlend")) m.SetFloat("_TexBlend", surfaceTex != null ? texBlend : 0f);
+            if (m.HasProperty("_RotSpeed")) m.SetFloat("_RotSpeed", rotSpeed);
+            if (m.HasProperty("_FresnelPow")) m.SetFloat("_FresnelPow", 2.15f);
+            if (m.HasProperty("_ScanFreq")) m.SetFloat("_ScanFreq", 48f);
+            return m;
+        }
+
+        /// <summary>Anéis planetários holográficos estilo Saturno (Mode 4): faixas concêntricas com divisão de Cassini e brilho orbital.</summary>
+        public static Material HologramRing(string name, Color color, Color rim, float inner = 0.48f, float outer = 0.96f, float alpha = 0.85f)
+        {
+            var m = Hologram(name, color, rim, mode: 4f, alpha: alpha);
+            if (m.HasProperty("_RingInner")) m.SetFloat("_RingInner", inner);
+            if (m.HasProperty("_RingOuter")) m.SetFloat("_RingOuter", outer);
+            if (m.HasProperty("_ScanFreq")) m.SetFloat("_ScanFreq", 36f);
+            return m;
+        }
+
         public static Material DataScreen(string name, Color color, Color accent, float seed)
         {
             var m = new Material(LoadShader(DataScreenShaderPath, "PlanetDiscover/ShipAlive/DataScreen")) { name = name };

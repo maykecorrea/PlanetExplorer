@@ -154,15 +154,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Session = KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
             KharDunSceneRuntimeController.SharedPhase1Session = Session;
 
-            // Garante sincronia inicial limpa entre _heroUnit e Session.PlayerSquad[0]
+            // Garante sincronia inicial limpa entre _heroUnit, Valerius/Aurelia e Session.PlayerSquad
             if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 && Session.PlayerSquad[0] != null)
             {
                 _heroUnit = Session.PlayerSquad[0];
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
                 if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
                 _heroHp = Mathf.Clamp(_heroUnit.CurrentHp, 1, Mathf.Max(1, _heroUnit.MaxHp));
                 _lastSyncedSessionHp = _heroUnit.CurrentHp;
                 _lastSyncedSessionMaxHp = _heroUnit.MaxHp;
             }
+            EnsureVaelMoraPartySquad();
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
@@ -177,7 +179,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            // 1) Cartão do Herói + Party (topo-esquerdo) + Barras Líquidas de HP/MP/EXP + 8 Skills da Classe (rodapé)
+            // 1) Cartão do Herói (topo-esquerdo) + Barras Líquidas de HP/MP/EXP + 8 Skills da Classe (rodapé)
             _unifiedCompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                               ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             _unifiedCompactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
@@ -197,14 +199,28 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vmMinimap = KharDunHudMinimap.Build(cGo.transform, font, _vmMinimapSource);
             _vmItemsDock = HudSideItemsDock.Build(cGo.transform, font, Session, BuildVaelMoraShortcutHost, msg => _hud?.Toast(msg, 3f));
 
-            // 4) Modais completos do jogo ([I] Ficha/Inventário, [C] Ficha, [K] Skills, [B] Bestiário, [J] Missões, [ESC] Config, [F5] Save)
+            // Conecta o aviso único de vida baixa à revelação da Base no minimapa (idêntico a Khar-Dûn)
+            var hints = _unifiedCompactHud.CrystalHints;
+            if (hints != null)
+            {
+                hints.OnBaseHealRevealRequested -= RevealVaelMoraBaseOnMinimapFromLowHp;
+                hints.OnBaseHealRevealRequested += RevealVaelMoraBaseOnMinimapFromLowHp;
+                if (GameSettingsManager.BaseHealHintTriggeredOnce)
+                    RevealVaelMoraBaseOnMinimapFromLowHp();
+            }
+
+            // 4) Overlay de Combate no Mundo (barras compactas 74x9, anéis no chão, cursor espada) + Party HUD + Controle IA [Y] + Prompt [F] flutuante
+            EnsureSurfaceCombatOverlay();
+            EnsureVaelMoraPartyUiAndPrompt(cGo.transform, font);
+
+            // 5) Modais completos do jogo ([I] Ficha/Inventário, [C] Ficha, [K] Skills, [B] Bestiário, [J] Missões, [Y] IA Party, [ESC] Config, [F5] Save)
             if (_vmSaveSlots == null)
                 _vmSaveSlots = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             GameplayUiRuntime.Ensure(gameObject, Session);
             var menu = cGo.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             menu?.SetHostFactory(BuildVaelMoraShortcutHost);
 
-            // 5) Áudio global + Rádio Cósmica (mesmo padrão da Fase 1)
+            // 6) Áudio global + Rádio Cósmica (mesmo padrão da Fase 1)
             if (Application.isPlaying)
             {
                 var bgm = PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureGlobal();
@@ -223,10 +239,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud?.EnableUnifiedHudMode();
         }
 
+        private void RevealVaelMoraBaseOnMinimapFromLowHp()
+        {
+            _vmMinimap?.RevealAndMarkBase(VaelMoraLayout.RestPoint.X, VaelMoraLayout.RestPoint.Z);
+        }
+
         private GameplayShortcutHost BuildVaelMoraShortcutHost()
         {
             var ui = GameplayUiRuntime.Ensure(gameObject, Session);
-            return ui.BuildHost(
+            var host = ui.BuildHost(
                 Session,
                 CurrentObjective(),
                 toggleMap: () => _vmMinimap?.CycleMode(),
@@ -239,6 +260,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 cycleMinimap: () => _vmMinimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
+                    if (_vmAiPanel != null && _vmAiPanel.IsOpen)
+                    {
+                        _vmAiPanel.Close();
+                        return true;
+                    }
                     if (_vmSaveSlots != null && _vmSaveSlots.IsVisibleOrClosing)
                     {
                         _vmSaveSlots.Close();
@@ -246,10 +272,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                     return false;
                 });
+            host.TogglePartyAi = ToggleVaelMoraPartnerAiPanel;
+            return host;
         }
 
         /// <summary>
-        /// Lê todos os atalhos universais do jogo ([I], [C], [K], [B], [H], [J], [M], [N], [F5], [ESC])
+        /// Lê todos os atalhos universais do jogo ([I], [C], [K], [B], [H], [J], [M], [N], [Y], [F5], [ESC])
         /// e mantém o UIInputBlocker alinhado com os modais abertos (exatamente como em Khar-Dûn).
         /// </summary>
         private void PollUnifiedShortcutsAndMenuGate()
@@ -266,13 +294,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool gameplayMenu = ui != null && ui.IsGameplayMenuOpen();
             bool settingsOpen = ui != null && ui.IsSettingsOpen();
             bool saveOpen = _vmSaveSlots != null && _vmSaveSlots.IsVisibleOrClosing;
+            bool aiPanelOpen = _vmAiPanel != null && _vmAiPanel.IsOpen;
             bool shortcutsOpen = HudShortcutsMenu.IsAnyBlockingInput;
             bool dialogueOpen = Mode == VmMode.Dialogue || Mode == VmMode.Tribunal || (_hud != null && _hud.DialogueVisible);
 
-            UIInputBlocker.SetSoftMenuOpen("VaelMora_GameplayMenu", gameplayMenu || shortcutsOpen);
+            UIInputBlocker.SetSoftMenuOpen("VaelMora_GameplayMenu", gameplayMenu || shortcutsOpen || aiPanelOpen);
             UIInputBlocker.SetModalOpen("VaelMora_HardModal", settingsOpen || saveOpen || BossVideoBlocking);
 
-            IsVaelMoraMenuOpen = gameplayMenu || settingsOpen || saveOpen || shortcutsOpen || MapTransitionLoadingController.IsAnyTransitioning || dialogueOpen;
+            IsVaelMoraMenuOpen = gameplayMenu || settingsOpen || saveOpen || aiPanelOpen || shortcutsOpen || MapTransitionLoadingController.IsAnyTransitioning || dialogueOpen;
         }
 
         private void TickUnifiedGroundHud()
@@ -314,6 +343,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _lastSyncedSessionHp = hero.CurrentHp;
                 _lastSyncedSessionMaxHp = hero.MaxHp;
             }
+
+            RefreshVaelMoraPartyHud();
         }
 
         private bool TryUseSessionPotion()
@@ -347,6 +378,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             UIInputBlocker.SetSoftMenuOpen("VaelMora_GameplayMenu", false);
             UIInputBlocker.SetModalOpen("VaelMora_HardModal", false);
+            PartyUiInputGate.Set("ai-panel", false);
+            GameCursorTheme.SetSoftwareCursorDesired(false);
+            GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
         }
     }
 }

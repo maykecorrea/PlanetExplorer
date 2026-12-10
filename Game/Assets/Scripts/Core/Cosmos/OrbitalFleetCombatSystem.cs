@@ -1691,6 +1691,7 @@ namespace PlanetDiscover.Core.Cosmos
     {
         public int HangarLevel = 1;
         public int FlagshipStructuralDamagePercent; // Dano estrutural na Nave-Mãe após Salto de Emergência (20% HP)
+        public MothershipLoadoutState MothershipLoadout = new MothershipLoadoutState();
         public List<HangarShipInstance> CombatShips = new List<HangarShipInstance>();
         public List<HangarShipOrder> ProductionQueue = new List<HangarShipOrder>();
 

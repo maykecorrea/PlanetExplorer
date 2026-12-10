@@ -31,7 +31,9 @@ namespace PlanetDiscover.Core.VaelMora
             b.BaseAtk = Math.Max(1, (int)Math.Round(curveAtk * RoleScale(d.Atk / RoleRefAtk)));
             b.BaseMag = b.BaseAtk;
             b.BaseDef = Math.Max(0, (int)Math.Round(curveDef * RoleScale(d.Def / RoleRefDef)));
-            b.CurrentHp = MobMaxHp(d);
+            int scaledHp = MobMaxHp(d);
+            b.BaseMaxHp += scaledHp - b.MaxHp;
+            b.CurrentHp = scaledHp;
             return b;
         }
 

@@ -59,8 +59,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_hero != null && _camPivot != null && Mode == VmMode.Dialogue)
             {
-                _camPivot.position = Vector3.Lerp(_camPivot.position, _hero.position, 1f - Mathf.Exp(-12f * Mathf.Max(dt, 0.016f)));
+                float safeDt = Mathf.Max(dt, 0.016f);
+                _camPivot.position = Vector3.Lerp(_camPivot.position, _hero.position, 1f - Mathf.Exp(-14f * safeDt));
                 _camPivot.rotation = Quaternion.Euler(0f, _camYaw, 0f);
+                if (_modeBeforeDialogue != VmMode.Abyss)
+                    SyncSurfaceCameraOffsetSafe(safeDt);
                 var feet = _hero.position - Vector3.up * _heroFoot;
                 HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, feet.y, dt, false, SprintSpeed);
             }

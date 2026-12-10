@@ -106,6 +106,35 @@ namespace PlanetDiscover.Editor
                 return false;
             }
 
+            // Chanfros decorativos de ~2 cm entre placas de piso (ex.: Deck 3) têm normal ~0,46.
+            // Se o raio central cair num chanfro mas o piso imediatamente ao redor (±5 cm) for plano
+            // na mesma altura (<= 8 cm), trata como piso plano para não assar "paredes invisíveis".
+            (float dx, float dz)[] bevelMicroOffsets =
+            {
+                (0.05f, 0f), (-0.05f, 0f), (0f, 0.05f), (0f, -0.05f),
+                (0.05f, 0.05f), (-0.05f, 0.05f), (0.05f, -0.05f), (-0.05f, -0.05f),
+            };
+
+            bool GroundFlatAware(float wx, float wz, float refY, out float gy, out float ny)
+            {
+                if (!Ground(wx, wz, refY, out gy, out ny)) return false;
+                if (ny >= 0.6f) return true;
+                float bestNy = ny;
+                float bestY = gy;
+                for (int m = 0; m < bevelMicroOffsets.Length; m++)
+                {
+                    if (Ground(wx + bevelMicroOffsets[m].dx, wz + bevelMicroOffsets[m].dz, refY, out float oy, out float ony)
+                        && ony >= 0.6f && Mathf.Abs(oy - gy) <= 0.08f && ony > bestNy)
+                    {
+                        bestNy = ony;
+                        bestY = oy;
+                    }
+                }
+                gy = bestY;
+                ny = bestNy;
+                return true;
+            }
+
             for (int iz = 0; iz < nz; iz++)
             {
                 for (int ix = 0; ix < nx; ix++)
@@ -113,7 +142,7 @@ namespace PlanetDiscover.Editor
                     float lx = minX + ix * Cell, lz = minZ + iz * Cell;
                     float wx = lx + nav.OffsetX;
                     float navY = nav.ResolveFloorY(lx, lz);
-                    if (!Ground(wx, lz, navY, out float gy, out float gny)) continue;
+                    if (!GroundFlatAware(wx, lz, navY, out float gy, out float gny)) continue;
                     if (Mathf.Abs(gy - navY) > 0.6f || gny < 0.6f) continue;
                     bool ringOk = true;
                     for (int k = 0; k < 8 && ringOk; k++)

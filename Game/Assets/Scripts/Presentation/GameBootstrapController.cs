@@ -66,8 +66,13 @@ namespace PlanetDiscover.Presentation
         private GameHUDController _hud;
         private PlanetConquestHudOverlay _conquestHud;
         private CutsceneVideoOverlayController _openingVideoOverlay;
+        private KitchenCookingModalView _baseKitchenModal;
+        private ShipEquipmentModalView _shipEquipModal;
         private bool _openingVideoInProgress;
         private bool _isTransitioningOutOfFrontend;
+
+        public bool IsBaseKitchenModalOpen => _baseKitchenModal != null && _baseKitchenModal.IsOpen;
+        public bool IsMothershipEquipmentModalOpen => _shipEquipModal != null && _shipEquipModal.IsOpen;
 
         private float _moveCooldown;
         private float _clockUiTimer;
@@ -162,10 +167,7 @@ namespace PlanetDiscover.Presentation
             _spaceFlightWorld.Initialize(Session, _art);
             _spaceFlightWorld.OnToastMessage += msg => ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
             _spaceFlightWorld.OnRequestLandOrConquerPlanet += LandOrConquerFromSpaceFlight;
-            _spaceFlightWorld.OnRequestReturnToMotherShip += ReturnToMotherShipScene;
-
-            _spaceFlightHud = gameObject.AddComponent<SpaceFlightHudOverlay>();
-            _spaceFlightHud.Initialize(Session, _spaceFlightWorld, ReturnToMotherShipScene);
+            _spaceFlightWorld.OnRequestReturnToMotherShip += HandleSpaceFlightReturnOrCloseMenu;
 
             _hud = gameObject.AddComponent<GameHUDController>();
             _hud.Initialize(this);
@@ -189,6 +191,15 @@ namespace PlanetDiscover.Presentation
 
             ExclusiveUI = gameObject.AddComponent<ExclusiveUISuiteController>();
             ExclusiveUI.Initialize(this);
+
+            _spaceFlightHud = gameObject.AddComponent<SpaceFlightHudOverlay>();
+            _spaceFlightHud.Initialize(
+                Session,
+                _spaceFlightWorld,
+                HandleSpaceFlightReturnOrCloseMenu,
+                onOpenShipMenu: ToggleMothershipEquipmentModal,
+                onOpenSettings: () => ExclusiveUI?.SettingsModal?.Open(returnToMainMenu: false),
+                uiTheme: ExclusiveUI?.ThemeManager);
 
             Session.ConfigureSaveRepository(SaveRepo);
             Session.SetLanguage(GameSettingsManager.CurrentLanguage);
@@ -684,7 +695,9 @@ namespace PlanetDiscover.Presentation
             }
             else if (Session.CurrentMode == GameModeState.SpaceFlight3D && _spaceFlightWorld != null)
             {
-                bool blockingUi = ExclusiveUI?.ThemeManager != null && ExclusiveUI.ThemeManager.ActivePanel != ExclusivePanelId.None;
+                bool blockingUi = IsMothershipEquipmentModalOpen
+                               || (ExclusiveUI?.ThemeManager != null && ExclusiveUI.ThemeManager.ActivePanel != ExclusivePanelId.None)
+                               || UIInputBlocker.AreGameplayKeysBlocked;
                 _spaceFlightWorld.StepAndSync(Time.deltaTime, readLiveInput: !blockingUi);
             }
             else if (Session.CurrentMode == GameModeState.StarMap && _starMapRenderer != null && _cameraRig != null)
@@ -862,6 +875,14 @@ namespace PlanetDiscover.Presentation
                     && ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen,
                 ToggleCharacterTab = tab =>
                 {
+                    if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)
+                    {
+                        // No Espaço 3D, a tecla [O] (Equipment) é usada para [O] SINC ÓRBITA durante o voo.
+                        if (tab == PlanetDiscover.Presentation.UI.CharacterModalTab.Equipment && !IsMothershipEquipmentModalOpen)
+                            return;
+                        ToggleMothershipEquipmentModal();
+                        return;
+                    }
                     var modal = ExclusiveUI != null ? ExclusiveUI.SplitCharacterModal : null;
                     if (modal != null)
                     {
@@ -878,19 +899,37 @@ namespace PlanetDiscover.Presentation
                         ToggleCharacterModal();
                 },
                 ToggleBestiary = () => ExclusiveUI?.ToggleBestiaryCodex(),
-                ToggleJournal = () => _hud?.ToggleTab(HudTab.StoryCampaign),
+                ToggleJournal = () =>
+                {
+                    if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D) return;
+                    _hud?.ToggleTab(HudTab.StoryCampaign);
+                },
                 ToggleMap = () =>
                 {
                     if (Session == null) return;
+                    if (Session.CurrentMode == GameModeState.SpaceFlight3D)
+                    {
+                        _spaceFlightHud?.ToggleRadarCollapsed();
+                        return;
+                    }
                     SwitchMode(Session.CurrentMode == GameModeState.StarMap
                         ? GameModeState.FarmAndExplore
                         : GameModeState.StarMap);
                 },
-                CycleMinimap = () => _hud?.Minimap?.CycleMapState(),
+                CycleMinimap = () =>
+                {
+                    if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D) return;
+                    _hud?.Minimap?.CycleMapState();
+                },
                 QuickSave = OpenQuickSaveSlots,
                 TryCloseLegacyMenus = TryCloseLegacyShortcutMenus,
                 OpenSettings = () =>
                 {
+                    if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)
+                    {
+                        ReturnToMotherShipScene();
+                        return;
+                    }
                     if (ExclusiveUI?.SettingsModal != null)
                         ExclusiveUI.SettingsModal.Open(returnToMainMenu: false);
                     else
@@ -910,6 +949,16 @@ namespace PlanetDiscover.Presentation
 
         private bool TryCloseLegacyShortcutMenus()
         {
+            if (_shipEquipModal != null && _shipEquipModal.IsOpen)
+            {
+                CloseMothershipEquipmentModal();
+                return true;
+            }
+            if (_baseKitchenModal != null && _baseKitchenModal.IsOpen)
+            {
+                CloseBaseKitchenModal();
+                return true;
+            }
             if (_shortcutSaveSlots != null && _shortcutSaveSlots.IsVisibleOrClosing)
             {
                 _shortcutSaveSlots.Close();
@@ -926,6 +975,87 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
             return false;
+        }
+
+        private void HandleSpaceFlightReturnOrCloseMenu()
+        {
+            if (IsMothershipEquipmentModalOpen)
+            {
+                CloseMothershipEquipmentModal();
+                return;
+            }
+            ReturnToMotherShipScene();
+        }
+
+        public void ToggleMothershipEquipmentModal()
+        {
+            if (IsMothershipEquipmentModalOpen) CloseMothershipEquipmentModal();
+            else OpenMothershipEquipmentModal();
+        }
+
+        public void OpenMothershipEquipmentModal()
+        {
+            if (Session == null) return;
+            if (_shipEquipModal == null || !_shipEquipModal.IsReady)
+            {
+                _shipEquipModal = GetComponent<ShipEquipmentModalView>() ?? gameObject.AddComponent<ShipEquipmentModalView>();
+                _shipEquipModal.Initialize(
+                    ExclusiveUI != null ? ExclusiveUI.ThemeManager : null,
+                    CloseMothershipEquipmentModal,
+                    () =>
+                    {
+                        _spaceFlightWorld?.SyncMothershipStatsToPhysics(refillVitals: false);
+                        _spaceFlightHud?.RefreshNow();
+                    });
+            }
+
+            _shipEquipModal.Open(Session);
+            if (_shipEquipModal.IsOpen)
+            {
+                UIInputBlocker.SetModalOpen("ShipEquipmentModal", true);
+                GameCursorTheme.SetUiPointerRequired("ShipEquipmentModal", true);
+            }
+        }
+
+        public void CloseMothershipEquipmentModal()
+        {
+            if (_shipEquipModal != null) _shipEquipModal.Hide();
+            UIInputBlocker.SetModalOpen("ShipEquipmentModal", false);
+            GameCursorTheme.SetUiPointerRequired("ShipEquipmentModal", false);
+            _spaceFlightWorld?.SyncMothershipStatsToPhysics(refillVitals: false);
+            _spaceFlightHud?.RefreshNow();
+        }
+
+        public void OpenBaseKitchenModal()
+        {
+            if (Session == null) return;
+            if (_baseKitchenModal == null || !_baseKitchenModal.IsReady)
+            {
+                _baseKitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
+                _baseKitchenModal.Initialize(
+                    ExclusiveUI != null ? ExclusiveUI.ThemeManager : null,
+                    CloseBaseKitchenModal,
+                    msg =>
+                    {
+                        ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
+                        _hud?.RefreshAll();
+                    });
+            }
+
+            _baseKitchenModal.Open(Session, KitchenLocation.PlanetaryBase);
+            if (_baseKitchenModal.IsOpen)
+            {
+                UIInputBlocker.SetModalOpen("BaseKitchenModal", true);
+                GameCursorTheme.SetUiPointerRequired("BaseKitchenModal", true);
+            }
+        }
+
+        public void CloseBaseKitchenModal()
+        {
+            if (_baseKitchenModal != null) _baseKitchenModal.Hide();
+            UIInputBlocker.SetModalOpen("BaseKitchenModal", false);
+            GameCursorTheme.SetUiPointerRequired("BaseKitchenModal", false);
+            _hud?.RefreshAll();
         }
 
         public void SetCosmicMapPhase(CosmicZoomPhase phase)
@@ -1270,6 +1400,8 @@ namespace PlanetDiscover.Presentation
             if (_spaceFlightWorld != null && _spaceFlightWorld.IsActive != isSpaceFlight)
                 _spaceFlightWorld.SetActive(isSpaceFlight, Session.ActivePlanet?.PlanetId);
             _spaceFlightHud?.SetVisible(isSpaceFlight);
+            if (!isSpaceFlight && IsMothershipEquipmentModalOpen)
+                CloseMothershipEquipmentModal();
             if (isSpaceFlight || isOrbital)
                 _hud?.SetGameplayHudVisible(false);
 
@@ -1357,6 +1489,7 @@ namespace PlanetDiscover.Presentation
             {
                 case "hangar_building":  return "Hangar da Base (Frota, Criação & Reparo)";
                 case "base_hub":         return "Quartel General (Upgrades da Base)";
+                case "kitchen_building": return "Cozinha da Base (Cozinhar Alimentos & Refeições)";
                 case "barn_building":    return "Celeiro Cósmico (Animais)";
                 case "starship_pad":     return "Plataforma Estelar (Mapa da Galáxia)";
                 case "planetary_mine":   return "Mina Planetária (Minerar & Robôs)";
@@ -1431,6 +1564,12 @@ namespace PlanetDiscover.Presentation
                     _surfaceRenderer.LiveHeroAnimator?.TriggerActionAnimation(HeroMotionState.PickupFactoryItems, 0.9f);
                     _hud.ToggleTab(HudTab.BaseUpgrades);
                     Session.Log("[F] Interagindo com o Quartel General (Base & Upgrades).");
+                    break;
+
+                case "kitchen_building":
+                    _surfaceRenderer.LiveHeroAnimator?.TriggerActionAnimation(HeroMotionState.PickupFactoryItems, 0.9f);
+                    OpenBaseKitchenModal();
+                    Session.Log("[F] Interagindo com a Cozinha da Base (Sistema Unificado de Culinária).");
                     break;
 
                 case "barn_building":

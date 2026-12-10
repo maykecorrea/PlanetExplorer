@@ -1,0 +1,339 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Palco 3D dedicado com RenderTexture transparente para exibir a Nave-Mãe 3D flutuando
+    /// à direita no Menu Exclusivo da Nave (<see cref="ShipEquipmentModalView"/>),
+    /// seguindo exatamente a mesma lógica do <see cref="Hero3DInspectionStage"/>.
+    /// </summary>
+    public sealed class Ship3DInspectionStage : MonoBehaviour
+    {
+        private static readonly Vector3 StageOrigin = new Vector3(1200f, -500f, 1200f);
+        public const int StageTextureWidth = 896;
+        public const int StageTextureHeight = 1024;
+        public const float DefaultYawDegrees = -32f;
+        public const float DefaultPitchDegrees = 14f;
+
+        private GameObject _stageRoot;
+        private Camera _stageCam;
+        private Transform _shipPivot;
+        private GameObject _shipModel;
+        private RenderTexture _renderTex;
+        private Light _keyLight;
+        private Light _rimLight;
+        private Light _fillLight;
+
+        private float _yawDegrees = DefaultYawDegrees;
+        private float _pitchDegrees = DefaultPitchDegrees;
+        private float _autoSpinSpeed = 14f;
+        private float _equipPulseRemaining;
+        private bool _stageVisible;
+
+        private const float EquipPulseDuration = 0.58f;
+        private const float BaseRimIntensity = 2.4f;
+        private static readonly Color BaseRimColor = new Color(0.24f, 0.88f, 1.00f);
+        private static readonly Color PulseRimColor = new Color(1.00f, 0.82f, 0.28f);
+
+        public RenderTexture StageTexture => _renderTex;
+        public GameObject ShipModel => _shipModel;
+        public bool IsStageVisible => _stageVisible;
+
+        public void EnsureBuilt()
+        {
+            EnsureRenderTexture();
+            if (_stageRoot != null) return;
+            BuildStudioRig();
+        }
+
+        public void SetStageVisible(bool visible)
+        {
+            _stageVisible = visible;
+            if (visible) EnsureBuilt();
+            if (_stageRoot != null) _stageRoot.SetActive(visible);
+            if (_stageCam != null) _stageCam.enabled = visible;
+            if (visible) RenderSingleFrame();
+        }
+
+        public void AddOrbitDelta(float deltaX, float deltaY)
+        {
+            _yawDegrees += deltaX * 0.45f;
+            _pitchDegrees = Mathf.Clamp(_pitchDegrees - deltaY * 0.30f, -38f, 45f);
+            _autoSpinSpeed = 0f;
+            UpdateShipPose(0f);
+            if (!Application.isPlaying) RenderSingleFrame();
+        }
+
+        public void ResetOrbit()
+        {
+            _yawDegrees = DefaultYawDegrees;
+            _pitchDegrees = DefaultPitchDegrees;
+            _autoSpinSpeed = 14f;
+            UpdateShipPose(0f);
+        }
+
+        public void TriggerEquipPulse()
+        {
+            _equipPulseRemaining = EquipPulseDuration;
+            if (!Application.isPlaying) RenderSingleFrame();
+        }
+
+        public void RenderSingleFrame()
+        {
+            if (_stageCam == null || _renderTex == null) return;
+            bool wasEnabled = _stageCam.enabled;
+            _stageCam.enabled = true;
+            _stageCam.Render();
+            _stageCam.enabled = wasEnabled;
+        }
+
+        private void Update()
+        {
+            if (!_stageVisible || _stageRoot == null) return;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            if (_autoSpinSpeed > 0f)
+                _yawDegrees += _autoSpinSpeed * dt;
+            else
+                _autoSpinSpeed = Mathf.MoveTowards(_autoSpinSpeed, 8f, dt * 1.5f);
+
+            UpdateShipPose(Time.unscaledTime);
+
+            if (_equipPulseRemaining > 0f)
+            {
+                _equipPulseRemaining = Mathf.Max(0f, _equipPulseRemaining - dt);
+                float env = Mathf.Sin((_equipPulseRemaining / EquipPulseDuration) * Mathf.PI);
+                if (_rimLight != null)
+                {
+                    _rimLight.intensity = BaseRimIntensity + env * 2.2f;
+                    _rimLight.color = Color.Lerp(BaseRimColor, PulseRimColor, env * 0.85f);
+                }
+                if (_equipPulseRemaining <= 0f && _rimLight != null)
+                {
+                    _rimLight.intensity = BaseRimIntensity;
+                    _rimLight.color = BaseRimColor;
+                }
+            }
+        }
+
+        private void UpdateShipPose(float t)
+        {
+            if (_shipPivot == null) return;
+            float hoverY = Mathf.Sin(t * 1.75f) * 0.14f;
+            float gentleRoll = Mathf.Sin(t * 1.15f) * 3.2f;
+            _shipPivot.localPosition = new Vector3(0f, hoverY, 0f);
+            _shipPivot.localRotation = Quaternion.Euler(_pitchDegrees, _yawDegrees, gentleRoll);
+        }
+
+        private void EnsureRenderTexture()
+        {
+            if (_renderTex != null) return;
+            int msaa = 1;
+            var d4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
+            if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d4) == 4) msaa = 4;
+            else
+            {
+                var d2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
+                if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d2) == 2) msaa = 2;
+            }
+            var desc = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+            {
+                msaaSamples = msaa,
+                useMipMap = false,
+                autoGenerateMips = false
+            };
+            _renderTex = new RenderTexture(desc)
+            {
+                name = "Ship3DInspectionStage_RT",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            _renderTex.Create();
+        }
+
+        private void BuildStudioRig()
+        {
+            _stageRoot = new GameObject("Ship3DInspectionStageRoot");
+            _stageRoot.transform.position = StageOrigin;
+
+            _shipPivot = new GameObject("FloatingShipPivot").transform;
+            _shipPivot.SetParent(_stageRoot.transform, false);
+
+            var prefab = Resources.Load<GameObject>("Models/Ships/ship_cosmic_base");
+            if (prefab != null)
+            {
+                _shipModel = Instantiate(prefab, _shipPivot);
+                SpaceFlightWorld3DController.NormalizeImportedShipOrientation(_shipModel);
+                foreach (var c in _shipModel.GetComponentsInChildren<Collider>(true))
+                {
+                    if (Application.isPlaying) Destroy(c);
+                    else DestroyImmediate(c);
+                }
+                FitShipModel(_shipModel, 1.55f);
+                ApplyShipStudioMaterial(_shipModel);
+            }
+            else
+            {
+                _shipModel = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                var col = _shipModel.GetComponent<Collider>();
+                if (col != null)
+                {
+                    if (Application.isPlaying) Destroy(col);
+                    else DestroyImmediate(col);
+                }
+                _shipModel.transform.SetParent(_shipPivot, false);
+                _shipModel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                _shipModel.transform.localScale = new Vector3(1.1f, 1.7f, 1.1f);
+            }
+
+            // Anel holográfico sutil sob a nave flutuando
+            var ringGo = new GameObject("ShipHoloPedestalRing");
+            ringGo.transform.SetParent(_stageRoot.transform, false);
+            ringGo.transform.localPosition = new Vector3(0f, -1.18f, 0f);
+            var lr = ringGo.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.widthMultiplier = 0.035f;
+            lr.material = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit"));
+            lr.startColor = new Color(0.22f, 0.88f, 1.00f, 0.72f);
+            lr.endColor = new Color(0.22f, 0.88f, 1.00f, 0.72f);
+            const int segs = 48;
+            lr.positionCount = segs;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.48f, 0f, Mathf.Sin(a) * 1.48f));
+            }
+
+            // Iluminação 3 pontos espacial de estúdio (Key + Cyan Rim + Soft Fill)
+            _keyLight = AddStageLight("ShipKeyLight", new Vector3(3.2f, 4.2f, 4.0f), new Color(1.00f, 0.96f, 0.90f), 3.0f, 22f);
+            _rimLight = AddStageLight("ShipRimLight", new Vector3(-3.6f, 1.8f, -3.2f), BaseRimColor, BaseRimIntensity, 22f);
+            _fillLight = AddStageLight("ShipFillLight", new Vector3(0.5f, -2.5f, 3.5f), new Color(0.52f, 0.72f, 1.00f), 1.3f, 20f);
+
+            var camGo = new GameObject("Ship3DStageCamera");
+            camGo.transform.SetParent(_stageRoot.transform, false);
+            camGo.transform.localPosition = new Vector3(0f, 0.35f, 5.2f);
+            camGo.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, -0.05f, 0f), Vector3.up);
+            _stageCam = camGo.AddComponent<Camera>();
+            _stageCam.clearFlags = CameraClearFlags.SolidColor;
+            _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _stageCam.fieldOfView = 32f;
+            _stageCam.nearClipPlane = 0.1f;
+            _stageCam.farClipPlane = 30f;
+            _stageCam.targetTexture = _renderTex;
+            _stageCam.allowHDR = false;
+            _stageCam.enabled = false;
+
+            UpdateShipPose(0f);
+            _stageRoot.SetActive(false);
+        }
+
+        private Light AddStageLight(string name, Vector3 localPos, Color col, float intensity, float range)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_stageRoot.transform, false);
+            go.transform.localPosition = localPos;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = col;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
+            return l;
+        }
+
+        private static void FitShipModel(GameObject model, float targetRadius)
+        {
+            model.transform.localScale = Vector3.one;
+            model.transform.localPosition = Vector3.zero;
+            var mfs = model.GetComponentsInChildren<MeshFilter>(true);
+            bool hasBounds = false;
+            Bounds b = default;
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                if (mfs[i] == null || mfs[i].sharedMesh == null) continue;
+                var mb = mfs[i].sharedMesh.bounds;
+                if (!hasBounds) { b = mb; hasBounds = true; }
+                else b.Encapsulate(mb);
+            }
+            if (!hasBounds) return;
+            float maxExt = Mathf.Max(b.extents.x, Mathf.Max(b.extents.y, b.extents.z));
+            if (maxExt > 0.0001f)
+            {
+                float s = targetRadius / maxExt;
+                model.transform.localScale = Vector3.one * s;
+                model.transform.localPosition = -b.center * s;
+            }
+        }
+
+        private static void ApplyShipStudioMaterial(GameObject model)
+        {
+            var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (litShader == null) return;
+            var mat = new Material(litShader) { name = "Mat_ShipStage_CosmicBase" };
+            var albedo = Resources.Load<Texture2D>("Textures/Ships/ship_cosmic_base_albedo");
+            var normal = Resources.Load<Texture2D>("Textures/Ships/ship_cosmic_base_normal");
+            var metallic = Resources.Load<Texture2D>("Textures/Ships/ship_cosmic_base_metallic");
+            var emissive = Resources.Load<Texture2D>("Textures/Ships/ship_cosmic_base_emissive");
+
+            if (albedo != null)
+            {
+                mat.SetTexture("_BaseMap", albedo);
+                mat.SetTexture("_MainTex", albedo);
+                mat.SetColor("_BaseColor", Color.white);
+            }
+            else mat.SetColor("_BaseColor", new Color(0.84f, 0.90f, 0.98f, 1f));
+
+            if (normal != null)
+            {
+                mat.SetTexture("_BumpMap", normal);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (metallic != null)
+            {
+                mat.SetTexture("_MetallicGlossMap", metallic);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                mat.SetFloat("_Metallic", 1.0f);
+                mat.SetFloat("_Smoothness", 0.88f);
+            }
+            else
+            {
+                mat.SetFloat("_Metallic", 0.35f);
+                mat.SetFloat("_Smoothness", 0.60f);
+            }
+            if (emissive != null)
+            {
+                mat.SetTexture("_EmissionMap", emissive);
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.white * 1.55f);
+            }
+
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r != null)
+                {
+                    r.sharedMaterial = mat;
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_stageRoot != null)
+            {
+                if (Application.isPlaying) Destroy(_stageRoot);
+                else DestroyImmediate(_stageRoot);
+                _stageRoot = null;
+            }
+            if (_renderTex != null)
+            {
+                _renderTex.Release();
+                if (Application.isPlaying) Destroy(_renderTex);
+                else DestroyImmediate(_renderTex);
+                _renderTex = null;
+            }
+        }
+    }
+}
