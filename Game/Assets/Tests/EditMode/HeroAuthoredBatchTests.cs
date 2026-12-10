@@ -15,8 +15,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public class HeroAuthoredBatchTests
     {
-        // hero_princess_anu (Hero_Female_Base V2 em T-pose) usa idle vivo em loop (UnarmedLook1) em vez do antigo Idle_Authored A-pose congelado.
-        public static readonly string[] AuthoredIds = { "hero_prince_anu", "paladina_solar", "grao_arquiteto_lamina", "engenheiro_balistico", "inquisidor_psionico", "hibrida_draconica", "quebradora_sistemas", "mercenario_dimensional", "gemea_celeste", "gemeo_abissal", "corsario_estelar",
+        public static readonly string[] AuthoredIds = { "hero_prince_anu", "hero_princess_anu", "paladina_solar", "grao_arquiteto_lamina", "engenheiro_balistico", "inquisidor_psionico", "hibrida_draconica", "quebradora_sistemas", "mercenario_dimensional", "gemea_celeste", "gemeo_abissal", "corsario_estelar",
             "sucateiro", "bio_alquimista", "luminar", "terraformador", "vanguarda", "emissario",
             "sintetizador", "lancador_orbital", "cibermonge", "psionico", "cronomante_estelar", "ronin_cristal",
             "saqueador", "cavaleiro_vazio", "oraculo_quantico", "arcanista_plasma", "atirador_fotons", "tecela_neon",

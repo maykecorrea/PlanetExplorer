@@ -168,38 +168,50 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var p = CharacterIdlePersonalityCatalog.Get("hero_princess_anu");
             Assert.IsNotNull(p);
-            Assert.IsFalse(p.AuthoredPose, "princesa V2 não usa mais Idle_Authored A-pose congelado");
-            Assert.IsFalse(p.AuthoredHandIK, "sem IK legado puxando o braço para trás das costas");
-            Assert.AreEqual(CharacterIdlePersonalityCatalog.UnarmedLook1, p.ClipName);
+            Assert.IsTrue(p.AuthoredPose, "princesa V2 usa o novo idle épico reto autorado no Blender (204 frames Foot-IK)");
+            Assert.IsTrue(p.AuthoredHandIK, "expõe HandTargets exatos do Blender");
+            Assert.AreEqual("Idle_Authored_hero_princess_anu", p.ClipName);
+            Assert.AreEqual(0f, p.LivingMotionScale, 1e-6f, "usa 100% o loop vivo de 204 frames Foot-IK sem drift procedural");
+            Assert.AreEqual(Vector3.zero, p.AuthoredBladeDir, "pose desarmada limpa no palco e preserva empunhadura real em combate");
             Assert.AreEqual(IdleWeaponCarry.BladeLowReady, p.BladeCarry);
             Assert.AreEqual(0f, p.MaxArmOutDegrees, "braços não devem ser esmagados contra a saia");
 
             var prof = CharacterActionProfileCatalog.GetProfile("hero_princess_anu");
-            Assert.AreEqual(CharacterIdlePersonalityCatalog.UnarmedLook1, prof.IdleClip);
-            Assert.AreEqual(CharacterIdlePersonalityCatalog.UnarmedLook1, prof.AfkClip);
+            Assert.AreEqual("Idle_Authored_hero_princess_anu", prof.IdleClip);
+            Assert.AreEqual("Idle_Authored_hero_princess_anu", prof.AfkClip);
 
             var go = SpawnWithLoadout("hero_princess_anu", out var anim, out var driver);
             try
             {
                 var a = anim.UnityAnimator;
                 var root = go.transform;
+                var hips = a.GetBoneTransform(HumanBodyBones.Hips);
+                var neck = a.GetBoneTransform(HumanBodyBones.Neck) ?? a.GetBoneTransform(HumanBodyBones.UpperChest) ?? a.GetBoneTransform(HumanBodyBones.Chest);
                 var head = a.GetBoneTransform(HumanBodyBones.Head);
                 var rHand = a.GetBoneTransform(HumanBodyBones.RightHand);
                 var weapon = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon.transform;
 
-                Quaternion headStart = head.localRotation;
+                // Postura reta épica: coluna nunca curvada para frente!
+                Vector3 hipsLocal = root.InverseTransformPoint(hips.position);
+                Vector3 neckLocal = root.InverseTransformPoint(neck.position);
+                Vector3 torsoDelta = neckLocal - hipsLocal;
+                float torsoFwdLeanDeg = Mathf.Atan2(torsoDelta.z, Mathf.Max(0.05f, torsoDelta.y)) * Mathf.Rad2Deg;
+                Assert.That(torsoFwdLeanDeg, Is.InRange(-6f, 6f), $"coluna da Princesa deve ser reta e altiva (medido {torsoFwdLeanDeg:F1}°)");
+
+                Quaternion headStart = Quaternion.Inverse(root.rotation) * head.rotation;
                 float maxHeadDeltaDeg = 0f;
                 for (int i = 0; i < 90; i++) // 3 segundos de idle vivo
                 {
                     anim.EvaluateGraphStepForBatch(1f / 30f);
                     driver.ApplyNow(1f / 30f);
-                    maxHeadDeltaDeg = Mathf.Max(maxHeadDeltaDeg, Quaternion.Angle(headStart, head.localRotation));
+                    Quaternion headNow = Quaternion.Inverse(root.rotation) * head.rotation;
+                    maxHeadDeltaDeg = Mathf.Max(maxHeadDeltaDeg, Quaternion.Angle(headStart, headNow));
                 }
                 Assert.Greater(maxHeadDeltaDeg, 5f, "idle da princesa precisa ter movimento vivo contínuo");
 
                 Vector3 rHandLocal = root.InverseTransformPoint(rHand.position);
                 Assert.Greater(rHandLocal.x, 0.14f, "mão direita fica ao lado direito do corpo, nunca escondida atrás das costas");
-                Assert.Greater(rHandLocal.z, -0.15f, "mão direita não torcida para trás das costas");
+                Assert.Greater(rHandLocal.z, -0.05f, "mão direita não torcida para trás das costas");
 
                 Vector3 bladeDirLocal = root.InverseTransformDirection(weapon.up).normalized;
                 Assert.Greater(bladeDirLocal.z, 0.35f, "lâmina da espada aponta à frente (não crava para baixo através da saia/coxa)");
@@ -237,16 +249,20 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(0f, p.Fallback.LivingMotionScale, 1e-6f, id + ": LivingMotionScale no Fallback deve ser 0");
             }
 
+            // hero_princess_anu também foi re-autorada no pipeline de 204 frames Foot-IK (LivingMotionScale = 0)
+            Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue("hero_princess_anu", out var princess), "hero_princess_anu ausente");
+            Assert.AreEqual(0f, princess.LivingMotionScale, 1e-6f, "hero_princess_anu usa loop Foot-IK puro (LivingMotionScale=0)");
+
             int nonTargetCount = 0;
             foreach (var kv in CharacterIdlePersonalityCatalog.All)
             {
-                if (targetSet.Contains(kv.Key)) continue;
+                if (targetSet.Contains(kv.Key) || string.Equals(kv.Key, "hero_princess_anu", System.StringComparison.OrdinalIgnoreCase)) continue;
                 nonTargetCount++;
                 Assert.AreEqual(1f, kv.Value.LivingMotionScale, 1e-6f, kv.Key + ": classe não-alvo deve preservar LivingMotionScale=1");
                 if (kv.Value.Fallback != null)
                     Assert.AreEqual(1f, kv.Value.Fallback.LivingMotionScale, 1e-6f, kv.Key + ": Fallback não-alvo deve preservar LivingMotionScale=1");
             }
-            Assert.GreaterOrEqual(nonTargetCount, 13, "todas as 13 personalidades não-alvo devem ser verificadas");
+            Assert.GreaterOrEqual(nonTargetCount, 12, "todas as 12 personalidades legadas não-alvo devem ser verificadas");
         }
 
         [Test]
@@ -464,8 +480,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(0f, driver.LastGroundShiftMeters, 1e-5f, "Configure deve zerar LastGroundShiftMeters");
                 Assert.AreEqual(0f, driver.LastFacingCorrectionDeg, 1e-5f, "Configure deve zerar LastFacingCorrectionDeg");
 
-                var princess = CharacterIdlePersonalityCatalog.Get("hero_princess_anu");
-                driver.Configure(princess, true);
+                var princessFb = CharacterIdlePersonalityCatalog.Get("hero_princess_anu").Fallback;
+                driver.Configure(princessFb, true);
                 driver.ApplyNow(0.05f);
                 driver.Configure(gemFb, true);
                 driver.ApplyNow(0f);

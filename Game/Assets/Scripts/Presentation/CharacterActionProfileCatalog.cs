@@ -530,7 +530,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hero_princess_anu", DisplayName = "Princesa de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Female_Base", HasZeroGDreads = true,
-                IdleClip = CharacterIdlePersonalityCatalog.UnarmedLook1, IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                IdleClip = "Idle_Authored_hero_princess_anu", IdleClipFallback = CharacterIdlePersonalityCatalog.UnarmedLook1, CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
                 // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
                 // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
@@ -540,8 +540,8 @@ namespace PlanetDiscover.Presentation
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",
                 DodgeClip = "Capoeira_Pack_esquiva 2", BlockClip = "Sword_and_Shield_Pack_sword and shield block (2)",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield casting",
-                VictoryClip = "COMEMORACAO", AfkClip = CharacterIdlePersonalityCatalog.UnarmedLook1,
-                Attack1Speed = 1.18f, Attack2Speed = 1.24f, Attack3Speed = 1.14f, SpineLeanDegrees = -3f, StrikeLungeMeters = 0.32f,
+                VictoryClip = "COMEMORACAO", AfkClip = "Idle_Authored_hero_princess_anu",
+                Attack1Speed = 1.18f, Attack2Speed = 1.24f, Attack3Speed = 1.14f, SpineLeanDegrees = 0f, StrikeLungeMeters = 0.32f,
                 PhilosophySignature = "Graça Estelar — cortes ascendentes ágeis combinados com giros harmônicos."
             });
 

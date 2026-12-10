@@ -276,10 +276,10 @@ namespace PlanetDiscover.Presentation
                 "Herdeiro épico (pose autorada): coluna ereta, peito aberto, ombros atrás e baixos, mão livre no quadril, espada baixa na palma com dedos fechados")
                 .HandTargets(new UnityEngine.Vector3(0.3243f, 0.9742f, 0.0167f), new UnityEngine.Vector3(-0.1090f, -0.9837f, 0.1433f), new UnityEngine.Vector3(-0.9668f, 0.1384f, 0.2148f), new UnityEngine.Vector3(0.1150f, -0.5149f, 0.8495f),
                     new UnityEngine.Vector3(-0.2550f, 1.1500f, 0.0300f), new UnityEngine.Vector3(0.3015f, -0.9045f, 0.3015f), new UnityEngine.Vector3(0.8780f, 0.1401f, -0.4577f));;
-            // Princesa de ANU (Hero_Female_Base V2 em T-pose): idle vivo e fluido em loop (11,3 s com troca de peso,
-            // respiração e olhar natural — sem o antigo Idle_Authored do rig A-pose que travava o corpo e torcia o braço
-            // para trás das costas). BladeLowReady mantém o braço livre na animação com a espada à frente/fora da saia.
-            Add("hero_princess_anu", UnarmedLook1, 0.95f, 0.15f, "Graça estelar viva: postura ereta, movimento natural contínuo, espada baixa à frente fora da saia e escudo limpo no antebraço").Cfg(c =>
+            // Princesa de ANU (Hero_Female_Base V2 em T-pose): idle épico autorado à mão no Blender (204 frames @ 30 FPS,
+            // Foot-IK exato com 0,0 mm de deslize, coluna 100% ereta sem corcunda, queixo erguido, olhar pelo horizonte e
+            // braços em guarda heróica equilibrada fora da saia — épico desarmado no palco e pronto para espada/escudo em jogo).
+            Add("hero_princess_anu", UnarmedLook1, 0.95f, 0.15f, "Princesa de ANU (Herói Épico): postura perfeitamente reta e altiva, respiração majestosa e olhar soberano").Cfg(c =>
             {
                 c.BladeCarry = IdleWeaponCarry.BladeLowReady;
                 c.PoleCarry = IdleWeaponCarry.PolePlanted;
@@ -288,18 +288,23 @@ namespace PlanetDiscover.Presentation
                 c.FacingFix = 0.85f;
                 c.BladedDegrees = 8f;
                 c.BreathPeriod = 4.6f;
-                c.BreathAmount = 0.85f;
-                c.SwayPeriod = 5.6f;
-                c.SwayAmount = 0.016f;
-                c.HeadLookAmount = 0f; // o próprio clip já olha ao redor com naturalidade (~35°)
+                c.BreathAmount = 0.90f;
+                c.SwayPeriod = 6.8f;
+                c.SwayAmount = 0.014f;
+                c.HeadLookAmount = 0.08f;
+                c.HeadLookPeriod = 6.8f;
+                c.LivingMotionScale = 0f;
             })
                 .P("Left Shoulder Down-Up", -0.08f).P("Right Shoulder Down-Up", -0.08f)
                 .P("Left Shoulder Front-Back", -0.06f).P("Right Shoulder Front-Back", -0.06f)
-                .P("Chest Front-Back", -0.06f).P("UpperChest Front-Back", -0.04f).P("Spine Front-Back", -0.03f)
-                .P("Head Nod Down-Up", -0.04f).P("Neck Nod Down-Up", -0.02f)
                 .P("Left Arm Down-Up", 0.06f).P("Right Arm Down-Up", 0.08f)
-                .P("Left Arm Front-Back", 0.04f).P("Right Arm Front-Back", 0.06f)
                 .P("Left Forearm Stretch", -0.10f).P("Right Forearm Stretch", -0.10f);
+            MakeAuthored(_map["hero_princess_anu"], "Idle_Authored_hero_princess_anu", UnityEngine.Vector3.zero, 0.0f,
+                "Princesa de ANU (Herói Épico — pose autorada): postura perfeitamente reta e altiva, peito aberto, queixo erguido, base firme e braços em guarda heróica equilibrada fora da saia")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2928f, 0.8565f, 0.0799f), new UnityEngine.Vector3(-0.0599f, -0.9690f, 0.2397f), new UnityEngine.Vector3(-0.9948f, 0.0779f, 0.0660f),
+                    UnityEngine.Vector3.zero,
+                    new UnityEngine.Vector3(-0.2846f, 0.8978f, 0.1505f), new UnityEngine.Vector3(0.1396f, -0.8877f, 0.4388f), new UnityEngine.Vector3(0.9901f, 0.1304f, -0.0512f));
 
             // ===== 9 Lendários =====
             Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: ponta da espada no chão ao lado do pé, escudo firme").Cfg(c =>
