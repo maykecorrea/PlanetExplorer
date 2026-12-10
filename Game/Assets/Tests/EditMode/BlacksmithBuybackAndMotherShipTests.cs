@@ -696,7 +696,8 @@ namespace PlanetDiscover.Tests.EditMode
 
             try
             {
-                Assert.DoesNotThrow(() => ctrl.InitializeMotherShipRuntime(session, MotherShipDeckLevel.Level3_CrewQuarters));
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                Assert.DoesNotThrow(() => ctrl.InitializeMotherShipRuntime(session, createHud: true));
 
                 // Posiciona o herói exatamente onde ficava a antiga Mesa de Refeições (Conversas & Banters)
                 var diningSocket = MotherShipInteriorGridData.GetAllSockets().Find(s => s.SocketId == "Socket_L3_BanterDiningTable");
@@ -715,8 +716,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("Socket_L3_KitchenCounter", ctrl.ActiveNearestInteractableId,
                     "A área da mesa/balcão no Deck 3 deve apontar diretamente para a Cozinha unificada.");
 
-                Assert.DoesNotThrow(() => ctrl.TriggerCurrentInteractable(),
+                bool triggered = false;
+                Assert.DoesNotThrow(() => triggered = ctrl.TryInteractNearestForTest(),
                     "Pressionar [F] na Cozinha deve abrir o modal unificado sem AssertionException de UIDocument aninhado.");
+                Assert.IsTrue(triggered, "Interação [F] na Cozinha deve disparar o modal unificado.");
                 Assert.IsTrue(ctrl.IsKitchenModalOpen, "Modal da Cozinha deve estar aberto após pressionar [F].");
                 Assert.IsFalse(ctrl.IsShipInfoModalOpen, "Não deve abrir diálogo/conversa da tripulação na Cozinha.");
 

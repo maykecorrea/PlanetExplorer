@@ -4,6 +4,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;

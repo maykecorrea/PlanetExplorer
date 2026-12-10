@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.VaelMora;
