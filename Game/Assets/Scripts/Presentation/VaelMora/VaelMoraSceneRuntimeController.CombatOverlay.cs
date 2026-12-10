@@ -175,7 +175,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 IsPlayerTeam = true,
                 Level = lv,
                 ActiveJob = JobType.StarPaladin,
-                SecondaryJob = JobType.WhiteMage,
+                SecondaryJob = JobType.BioMage,
                 ArcanaClassId = "paladina_solar",
                 BaseMaxHp = 130,
                 CurrentHp = 130,
@@ -234,7 +234,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _hud?.Toast(LocalizationCatalog.T("Nenhum parceiro no grupo ainda.", "No partner in the party yet.", Lang), 2f);
                 return;
             }
-            GetComponent<GameplayUiRuntime>()?.CloseAllMenus();
+            GetComponent<GameplayUiRuntime>()?.CloseAllExclusivePanels();
             _vmAiPanel.Open(settings, members);
         }
 

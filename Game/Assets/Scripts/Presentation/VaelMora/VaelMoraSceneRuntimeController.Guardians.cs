@@ -345,7 +345,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 m.Statuses[i].RemainingSeconds -= dt;
                 var t = m.Statuses[i].Type;
-                if (t == StatusEffectType.Poison || t == StatusEffectType.Burn || t == StatusEffectType.Bleed)
+                if (t == StatusEffectType.Poison || t == StatusEffectType.Burn)
                 {
                     hasDot = true;
                     dotType = t;
@@ -428,12 +428,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var cand = new PartnerTargetCandidate
                     {
                         Index = _vmPartnerCandMobs.Count,
+                        Alive = m.Alive,
                         IsHeroTarget = m == _lockedTarget,
-                        Engaged = m.Aggro,
-                        TargetingHero = m.Aggro && !m.LastAttackerIsPartner,
+                        ThreatensParty = m.Aggro,
+                        AttackingPartner = m.Aggro && m.LastAttackerIsPartner,
                         IsBoss = m.Def != null && m.Def.IsElite,
-                        DistanceToHero = distHero,
-                        DistanceToPartner = distPartner,
+                        DistToHero = distHero,
+                        DistToPartner = distPartner,
                         Hp = m.Hp,
                         MaxHp = Mathf.Max(1, MobMaxHp(m.Def))
                     };
@@ -459,7 +460,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     _valAtkCd = 1.9f;
                     var mu = MobUnitFor(partnerTarget.Def);
-                    bool useSpecial = valUnit != null && PartnerAiRules.ShouldUseSkill(settings.SkillPolicy, partnerTarget.Def != null && partnerTarget.Def.IsElite, _valSkillCd, valUnit.CurrentMp, 12);
+                    bool useSpecial = valUnit != null && PartnerAiRules.ShouldUseSkill(settings.Skill, partnerTarget.Def != null && partnerTarget.Def.IsElite, _valSkillCd, valUnit.CurrentMp, 12);
                     float power = useSpecial ? 1.8f : 1.0f;
                     int valAtk = valUnit != null ? valUnit.EffectiveAtk : (_heroUnit != null ? _heroUnit.EffectiveAtk : 45);
                     int valLv = valUnit != null ? valUnit.Level : HeroLevel;
