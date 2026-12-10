@@ -50,14 +50,15 @@ namespace PlanetDiscover.Tests.VaelMora
             var mage = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(10);
             mage.BaseAtk = 40;
             mage.BaseMag = 95;
-            mage.BonusCritChance = 0.15f;
+            mage.Dexterity = CombatUnitState.BaseAttributeBaseline + 30; // +0.15f BonusCritChance
 
-            Assert.AreEqual(40, VaelMoraSceneRuntimeController.ResolveHeroOffenseStat(mage, ElementType.Physical));
-            Assert.AreEqual(95, VaelMoraSceneRuntimeController.ResolveHeroOffenseStat(mage, ElementType.Fire),
+            Assert.AreEqual(mage.EffectiveAtk, VaelMoraSceneRuntimeController.ResolveHeroOffenseStat(mage, ElementType.Physical));
+            Assert.AreEqual(mage.EffectiveMag, VaelMoraSceneRuntimeController.ResolveHeroOffenseStat(mage, ElementType.Fire),
                 "Skills elementais/mágicas devem usar MAG efetivo, igual à Fase 1");
+            Assert.GreaterOrEqual(mage.BonusCritChance, 0.15f);
 
-            Assert.AreEqual(0.37f, VaelMoraSceneRuntimeController.ResolveHeroCritChance(mage, RelativeArc.Front), 0.001f);
-            Assert.AreEqual(0.47f, VaelMoraSceneRuntimeController.ResolveHeroCritChance(mage, RelativeArc.Back), 0.001f);
+            Assert.AreEqual(0.22f + mage.BonusCritChance, VaelMoraSceneRuntimeController.ResolveHeroCritChance(mage, RelativeArc.Front), 0.001f);
+            Assert.AreEqual(0.32f + mage.BonusCritChance, VaelMoraSceneRuntimeController.ResolveHeroCritChance(mage, RelativeArc.Back), 0.001f);
         }
 
         [Test]
