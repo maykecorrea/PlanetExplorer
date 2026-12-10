@@ -468,7 +468,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!show) return;
 
             var def = MothershipLoadoutSystem.GetSkill(feat);
-            bool isEn = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            bool isEn = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
             var phases = MothershipLoadoutSystem.GetSkillPhaseNames(feat, isEn);
             string phaseTxt = (phases != null && pIdx < phases.Count) ? phases[pIdx] : $"Fase {pIdx + 1}/8";
             _phaseRibbonTitle.text = def != null
@@ -508,7 +508,7 @@ namespace PlanetDiscover.Presentation.UI
                 _skillTooltipCard.style.display = DisplayStyle.None;
                 return;
             }
-            bool isEn = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            bool isEn = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
             _skillTooltipCard.style.display = DisplayStyle.Flex;
             if (_tooltipIconImg != null) _tooltipIconImg.image = LoadSpaceArt(def.IconResourcePath);
             _tooltipTitleLbl.text = $"[{def.HotkeyLabel}] {(isEn ? def.NameEn : def.NamePt)}";

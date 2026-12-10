@@ -254,13 +254,6 @@ namespace PlanetDiscover.Presentation.UI
                 standaloneRoot.style.width = Length.Percent(100);
                 standaloneRoot.style.height = Length.Percent(100);
                 UIInputBlocker.RegisterPanelRoot(standaloneRoot);
-                standaloneRoot.RegisterCallback<AttachToPanelEvent>(evt =>
-                {
-                    if (evt.destinationPanel != null)
-                        UIInputBlocker.RegisterPanel(evt.destinationPanel);
-                });
-                if (standaloneRoot.panel != null)
-                    UIInputBlocker.RegisterPanel(standaloneRoot.panel);
             }
             return standaloneRoot;
         }
