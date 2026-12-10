@@ -2455,6 +2455,20 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            bool savedInVaelMora = !string.IsNullOrWhiteSpace(Session.CurrentSaveLocationLabel)
+                                   && Session.CurrentSaveLocationLabel.IndexOf("Vael-Mora", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (savedInVaelMora && Application.isPlaying && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName))
+            {
+                PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(Session.Journey != null && Session.Journey.Chapter01Completed);
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
+                MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName,
+                    PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId,
+                    Session);
+                return;
+            }
+
             bool savedInMotherShip = (Session.Journey != null && Session.Journey.CurrentStage == PlayerJourneyStage.MotherShipHub)
                                      || Session.IsInsideMotherShip
                                      || !Session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled);

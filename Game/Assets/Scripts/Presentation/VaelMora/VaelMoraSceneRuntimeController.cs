@@ -178,6 +178,23 @@ namespace PlanetDiscover.Presentation.VaelMora
             GameSettingsManager.EnsureLoaded();
             if (Session == null) Session = KharDunSceneRuntimeController.SharedPhase1Session;
             Session?.EnsureProtagonistStarterGear();
+            if (Session != null && !string.IsNullOrWhiteSpace(Session.VaelMoraProgressSerialized))
+            {
+                Progress = VaelMoraProgress.FromSaveString(Session.VaelMoraProgressSerialized);
+            }
+            if (Session?.Journey != null && Session.Journey.Chapter02Completed)
+            {
+                Progress.Chapter02Completed = true;
+                Progress.VaelDefeated = true;
+                Progress.DestinyCrystalClaimed = true;
+            }
+            if (Session != null)
+            {
+                Session.CurrentSaveLocationLabel = Progress.Chapter02Completed
+                    ? "Vael-Mora — Cidadela (Concluída)"
+                    : "Vael-Mora — Superfície";
+            }
+            SyncRuntimeMachinesFromRestoredProgress();
             PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
@@ -207,10 +224,28 @@ namespace PlanetDiscover.Presentation.VaelMora
                 PlayScene(VaelMoraDialogueCatalog.Cena1Chegada, false, () =>
                 {
                     Progress.ArrivalCutsceneSeen = true;
+                    SaveVaelMoraProgressToSession();
                     _camTargetPitch = CameraOrbitRules.ClampPitch(DefaultSurfacePitchDegrees);
                     _camTargetDistance = DefaultSurfaceDistanceMeters;
                 });
             }
+        }
+
+        private void SyncRuntimeMachinesFromRestoredProgress()
+        {
+            if (Progress == null) return;
+            Temple.RestoreFromProgress(Progress.RingAwakened, Progress.FirstTimeShiftSeen, Progress.TempleSolved);
+            Tree.RestoreFromOutcome(Progress.GiganteArvore);
+            SerpentFight.RestoreFromOutcome(Progress.Serpente);
+            Slime.RestoreFromOutcome(Progress.Slime);
+            if (Progress.RuinsPrismRelicOpened) RuinsPrisms.RestoreSolved();
+            if (Progress.VaelDefeated) _arenaDone = true;
+        }
+
+        public void SaveVaelMoraProgressToSession()
+        {
+            if (Session != null && Progress != null)
+                Session.SaveVaelMoraProgress(Progress.ToSaveString());
         }
 
         private void OnItemGranted(string itemId)
@@ -421,6 +456,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             EnsureAureliaInPlayerSquad();
+            SaveVaelMoraProgressToSession();
 
             _hud?.Banner(Ui("vaelmora.ui.aurelia_joined"), 3.5f);
             _hud?.RadialFlash(new Color(1.00f, 0.88f, 0.45f), 0.45f);
@@ -644,6 +680,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             ApplyAmuletEffects();
             TickBanter(dt);
+            SyncVaelMoraBgmTrack();
             UpdateHudStatus();
             TickUnifiedGroundHud();
             if (Mode != VmMode.Surface && Mode != VmMode.Arena)
@@ -919,6 +956,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmInteractKind.TempleLock3: return Temple.Lock3ExposedRemaining > 0f ? "[Espaço/F] " + Ui("vaelmora.ui.lock3") : null;
                 case VmInteractKind.AbyssAnchor: return k + Ui("vaelmora.ui.anchor_use");
                 case VmInteractKind.AureliaEncounter: return IsAureliaInParty ? null : k + Ui("vaelmora.ui.talk_aurelia");
+                case VmInteractKind.BoardLandingShip: return k + Ui("vaelmora.ui.board_ship");
+                case VmInteractKind.ArenaVictoryReturn: return (Progress.VaelDefeated || _arenaDone) ? k + Ui("vaelmora.ui.arena_return_portal") : null;
                 default: return null;
             }
         }
@@ -928,10 +967,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             switch (it.Kind)
             {
                 case VmInteractKind.Scanner:
-                    if (Progress.ActivateScanner()) { _hud.Toast(Ui("vaelmora.ui.scanner_done"), 4f); RefreshWorldFromProgress(); _audio.Play(_audio.Chime); }
+                    if (Progress.ActivateScanner()) { SaveVaelMoraProgressToSession(); _hud.Toast(Ui("vaelmora.ui.scanner_done"), 4f); RefreshWorldFromProgress(); _audio.Play(_audio.Chime); }
                     break;
                 case VmInteractKind.Rest:
                     _heroHp = HeroMaxHp; _respawn = _hero.position; _potions = Mathf.Max(_potions, 3);
+                    SaveVaelMoraProgressToSession();
                     if (Session != null)
                     {
                         foreach (var u in Session.PlayerSquad) { if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; } }
@@ -942,9 +982,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmInteractKind.CyanCrystal:
                     it.Consumed = true; it.gameObject.SetActive(false);
                     Progress.CyanCrystalsCollected++; Progress.Grant(VaelMoraIds.CristalCianoItemId);
+                    SaveVaelMoraProgressToSession();
                     break;
                 case VmInteractKind.Inscription:
                     Progress.InscriptionsRead.Add(it.Id);
+                    SaveVaelMoraProgressToSession();
                     var insc = SerpentTribunal.RuinsInscriptions[Mathf.Clamp(it.Index, 0, SerpentTribunal.RuinsInscriptions.Length - 1)];
                     PlayLines(new List<VaelMoraLine> { new VaelMoraLine { Key = insc.id, Speaker = Ui("vaelmora.ui.inscription_speaker"), TextPt = insc.pt, TextEn = insc.en, Seconds = 6f } }, null);
                     break;
@@ -952,7 +994,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (RuinsPrisms.Rotate(it.Index)) { }
                     World.RuinsPrisms[it.Index].localRotation = Quaternion.Euler(0f, RuinsPrisms.Steps[it.Index] * 45f, 0f);
                     _audio.Play(_audio.Impact, 0.4f, 1.6f);
-                    if (RuinsPrisms.Solved) { _hud.Toast(Ui("vaelmora.ui.prism_solved"), 3f); _audio.Play(_audio.Chime); }
+                    if (RuinsPrisms.Solved) { SaveVaelMoraProgressToSession(); _hud.Toast(Ui("vaelmora.ui.prism_solved"), 3f); _audio.Play(_audio.Chime); }
                     else _hud.Toast(string.Format(Ui("vaelmora.ui.prism_progress"), RuinsPrisms.LitSegments()), 1.5f);
                     break;
                 case VmInteractKind.Chest:
@@ -969,6 +1011,28 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmInteractKind.TempleLock3: TempleLock3Strike(); break;
                 case VmInteractKind.AbyssAnchor: UseAnchor(it); break;
                 case VmInteractKind.AureliaEncounter: TriggerAureliaEncounter(); break;
+                case VmInteractKind.BoardLandingShip:
+                case VmInteractKind.ArenaVictoryReturn:
+                    ReturnToMotherShipFromVaelMora();
+                    break;
+            }
+        }
+
+        public void ReturnToMotherShipFromVaelMora()
+        {
+            SaveVaelMoraProgressToSession();
+            if (Session != null)
+            {
+                Session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
+                Session.CurrentSaveLocationLabel = "Nave-Mãe — Deck 1 (Ponte de Comando)";
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+            }
+            _hud?.Toast(Ui("vaelmora.ui.returning_mothership"), 2.5f);
+            _audio?.Play(_audio.Chime, 0.85f);
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
+            {
+                if (!PlanetDiscover.Presentation.UI.MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", Session))
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("Scene_MotherShip_Base");
             }
         }
 
@@ -980,6 +1044,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!Progress.MarkChestOpened(it.Id)) return;
             foreach (var reward in ChestRewards(it.Id)) Progress.Grant(reward);
             if (it.Id == "vm_chest_ruinas_prisma") Progress.RuinsPrismRelicOpened = true;
+            SaveVaelMoraProgressToSession();
             it.transform.localScale = Vector3.Scale(it.transform.localScale, new Vector3(1f, 0.6f, 1f));
             _audio.Play(_audio.Chime, 0.7f);
         }
@@ -1144,6 +1209,43 @@ namespace PlanetDiscover.Presentation.VaelMora
             SnapSurfaceCameraToHero();
         }
 
+        // ================================================================ BGM dinâmica por estado / zona / boss
+        private PlanetDiscover.Presentation.Audio.GameBgmTrack _activeVaelMoraBgmTrack = PlanetDiscover.Presentation.Audio.GameBgmTrack.None;
+
+        public PlanetDiscover.Presentation.Audio.GameBgmTrack ResolveDesiredBgmTrack()
+        {
+            bool bossFightActive =
+                (TreeFight != null && !Tree.IsResolved)
+                || (SerpentCombat != null && !SerpentFight.IsResolved)
+                || (GlobCombat != null && !GlobCombat.Defeated && !Slime.IsResolved)
+                || (Mode == VmMode.Arena && !_arenaDone && !Progress.VaelDefeated
+                    && ((ArenaFight != null && ArenaFight.Started) || _vaelBegun));
+
+            if (bossFightActive)
+                return PlanetDiscover.Presentation.Audio.GameBgmTrack.BossBattle;
+            if (Mode == VmMode.Abyss || Mode == VmMode.DiveTransition)
+                return PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss;
+            if (Mode == VmMode.Arena)
+                return (_arenaDone || Progress.VaelDefeated)
+                    ? PlanetDiscover.Presentation.Audio.GameBgmTrack.CosmicStarMap
+                    : PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss;
+            if (_bannerZone == VaelMoraZone.TemploDoPendulo || _bannerZone == VaelMoraZone.CovilDaSerpente)
+                return PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss;
+            return PlanetDiscover.Presentation.Audio.GameBgmTrack.TerraNovaBase;
+        }
+
+        private void SyncVaelMoraBgmTrack(bool force = false)
+        {
+            if (!Application.isPlaying) return;
+            var bgm = PlanetDiscover.Presentation.Audio.GameAudioManager.Instance;
+            if (bgm == null) return;
+            var desired = ResolveDesiredBgmTrack();
+            if (!force && desired == _activeVaelMoraBgmTrack) return;
+            _activeVaelMoraBgmTrack = desired;
+            bgm.PlayBgm(desired, immediate: false);
+            _audio?.SetBgmDucking(true);
+        }
+
         // ================================================================ estado do mundo
         public void RefreshWorldFromProgress()
         {
@@ -1156,7 +1258,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                 World.KeySocketGlows[i].sharedMaterial = VaelMoraVisuals.Gold(i < Progress.KeysInserted.Count);
             var portal = World.GateRoot != null ? World.GateRoot.Find("GatePortal_Light") : null;
             if (portal != null) portal.gameObject.SetActive(Progress.GateOpened);
-            if (World.TempleDome != null) World.TempleDome.gameObject.SetActive(!Temple.Solved && !Progress.TempleSolved);
+            bool templeDone = Temple.Solved || Progress.TempleSolved;
+            if (World.TempleDome != null) World.TempleDome.gameObject.SetActive(!templeDone);
+            if (templeDone)
+            {
+                if (World.TempleBarrier != null) World.TempleBarrier.gameObject.SetActive(false);
+                if (World.TempleChain != null) World.TempleChain.gameObject.SetActive(false);
+            }
+            if (RuinsPrisms.Solved)
+            {
+                for (int i = 0; i < World.RuinsPrisms.Count && i < RuinsPrisms.Steps.Length; i++)
+                    World.RuinsPrisms[i].localRotation = Quaternion.Euler(0f, RuinsPrisms.Steps[i] * 45f, 0f);
+            }
+            if (World.ArenaVictoryReturnPortal != null)
+                World.ArenaVictoryReturnPortal.gameObject.SetActive(Progress.VaelDefeated || _arenaDone);
         }
 
         private static void SetLines(List<LineRenderer> lines, bool visible, bool lit)
@@ -1180,6 +1295,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private string CurrentObjective()
         {
+            if (Progress.VaelDefeated || Progress.Chapter02Completed) return Ui("vaelmora.obj.vael_defeated");
             if (!Progress.ScannerOutpostActivated) return Ui("vaelmora.obj.scanner");
             if (!Progress.AureliaRecruited) return Ui("vaelmora.obj.find_aurelia");
             if (Progress.GateOpened) return Ui("vaelmora.obj.enter_gate");

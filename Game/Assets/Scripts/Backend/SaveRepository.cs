@@ -79,6 +79,7 @@ namespace PlanetDiscover.Backend
         public KoorDwarfMerchantSystem KoorDwarfMerchant;
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma;
         public Chapter01TrilogyProgressState Chapter01Trilogy;
+        public string VaelMoraProgressSerialized;
         public PlayerJourneyProgressState Journey;
         public PlanetConquestManager PlanetConquest;
         public int CrystalDust;
@@ -289,6 +290,7 @@ namespace PlanetDiscover.Backend
                 KoorDwarfMerchant = session.KoorDwarfMerchant,
                 CenarioCBossDilemma = session.CenarioCBossDilemma,
                 Chapter01Trilogy = session.Chapter01Trilogy,
+                VaelMoraProgressSerialized = session.VaelMoraProgressSerialized ?? "",
                 Journey = session.Journey,
                 PlanetConquest = session.PlanetConquest,
                 CrystalDust = session.CrystalDust,
@@ -364,6 +366,7 @@ namespace PlanetDiscover.Backend
             session.RestoreKoorDwarfMerchantState(snap.KoorDwarfMerchant);
             session.RestoreCenarioCBossDilemmaState(snap.CenarioCBossDilemma);
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
+            session.RestoreVaelMoraProgress(snap.VaelMoraProgressSerialized);
             session.RestoreJourneyState(snap.Journey);
             session.RestorePlanetConquestState(snap.PlanetConquest);
             session.RestoreReserveSquad(snap.ReserveSquad);

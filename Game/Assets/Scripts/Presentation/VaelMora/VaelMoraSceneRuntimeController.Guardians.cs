@@ -875,6 +875,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 World.GiantTree.rotation = Quaternion.Euler(0f, World.GiantTree.eulerAngles.y, 12f); // colosso tomba de lado
             _hud.Banner(Ui("vaelmora.ui.key1"), 3f);
             EndTreeFight();
+            SaveVaelMoraProgressToSession();
             RefreshWorldFromProgress();
         }
 
@@ -979,6 +980,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < 3; i++)
                 rig.SetPose(i, SerpentFight.Outcome == GuardianOutcome.VencidoEmCombate ? VaelMoraSerpentRig.HeadPose.Down : VaelMoraSerpentRig.HeadPose.Idle,
                     SerpentFight.Outcome == GuardianOutcome.VencidoEmCombate ? HeadGround(i, VaelMoraVisuals.W(VaelMoraLayout.SerpentAltar)) : rig.RestPosition(i));
+            SaveVaelMoraProgressToSession();
             RefreshWorldFromProgress();
         }
 
@@ -1091,9 +1093,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (Progress.TryInsertKey(g))
                 {
                     _audio.Play(_audio.Chime);
+                    SaveVaelMoraProgressToSession();
                     RefreshWorldFromProgress();
                     if (Progress.TryOpenGate())
+                    {
+                        SaveVaelMoraProgressToSession();
                         PlayScene(VaelMoraDialogueCatalog.Cena6Portao, false, () => { RefreshWorldFromProgress(); _hud.Banner(Ui("vaelmora.ui.gate_opened"), 3f); });
+                    }
                     return;
                 }
             }
@@ -1103,6 +1109,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (!Progress.GateOpened) return;
             Progress.EnteredCrystalGuardianArena = true;
+            SaveVaelMoraProgressToSession();
             World.GuardianArenaRoot.gameObject.SetActive(true);
             var c = World.GuardianArenaCenter;
             var entry = ArenaEntryLocal; // com a arte: vestíbulo fora da câmara (checkpoint), nunca no chão da luta
@@ -1121,8 +1128,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (mods.RingTemporalCooldownMultiplier < 1f) lines.Add(Ui("vaelmora.ui.mod_ring"));
             if (mods.PeriodicAcidWaveDissolvesShield) lines.Add(Ui("vaelmora.ui.mod_acid_wave"));
             foreach (var d in mods.CombatDropItemIds) lines.Add("+ " + d);
-            _hud.Banner(Ui("vaelmora.ui.crystal_guardian"), 4f);
-            _hud.Toast(string.Join("  •  ", lines), 8f);
+            _hud.Banner(Progress.VaelDefeated ? Ui("vaelmora.ui.chapter2_complete") : Ui("vaelmora.ui.crystal_guardian"), 4f);
+            if (!Progress.VaelDefeated && lines.Count > 0) _hud.Toast(string.Join("  •  ", lines), 8f);
         }
     }
 }

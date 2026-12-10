@@ -112,5 +112,12 @@ namespace PlanetDiscover.Core.VaelMora
             for (int i = 0; i < Steps.Length; i++) { if (Steps[i] != Solution[i]) break; n++; }
             return n;
         }
+
+        /// <summary>Restaura os 3 prismas para a posição alinhada ao carregar um save já resolvido.</summary>
+        public void RestoreSolved()
+        {
+            for (int i = 0; i < Steps.Length && i < Solution.Length; i++) Steps[i] = Solution[i];
+            Solved = true;
+        }
     }
 }

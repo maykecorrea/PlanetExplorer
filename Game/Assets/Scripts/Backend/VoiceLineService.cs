@@ -218,7 +218,8 @@ namespace PlanetDiscover.Backend
             if (!string.IsNullOrWhiteSpace(resourceClipKey))
             {
                 LastPlayedResourceKey = resourceClipKey;
-                var localClip = Resources.Load<AudioClip>("Audio/Voices/" + resourceClipKey);
+                var localClip = Resources.Load<AudioClip>("Audio/Voices/" + resourceClipKey)
+                    ?? Resources.Load<AudioClip>("Audio/VaelMora/" + resourceClipKey);
                 if (localClip != null)
                 {
                     PlayClip(localClip, volume);

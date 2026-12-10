@@ -121,21 +121,27 @@ namespace PlanetDiscover.Core.VaelMora
             // Party
             S("party_aurelia_solis", "Party", "Modelo DEDICADO da Aurelia Solis (nome canônico 'Aurelia' em todo texto). Placeholder atual: malha Legendary_01_AngelicaSolis (só a malha; nome nunca exibido).", "Models/Characters/Legendaries/Legendary_01_AngelicaSolis"),
             S("party_valerius_korr", "Party", "Valerius Korr.", "Models/Characters/Legendaries/Legendary_02_ValeriusKorr"),
-            // Ícones 2D (Flow, nunca gerador de IA)
-            S(VaelMoraIds.MemoriaIntactaAnuItemId, "Itens", "Ícone 256×256 — Memória Intacta de ANU.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.ChaveGiganteArvoreItemId, "Itens", "Ícone — Chave 1.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.ChaveSerpenteItemId, "Itens", "Ícone — Chave 2.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.ChaveSlimeItemId, "Itens", "Ícone — Chave 3.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.NucleoCascaDeVidroItemId, "Itens", "Ícone — Núcleo de Casca de Vidro.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.EscamaTrifasicaItemId, "Itens", "Ícone — Escama Trifásica.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.AmostraPlasmaEstelarItemId, "Itens", "Ícone — Amostra de Plasma Estelar.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.AmuletoCorrenteAbissalItemId, "Itens", "Ícone — Amuleto da Corrente Abissal.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            S(VaelMoraIds.CristalCianoItemId, "Itens", "Ícone — Cristal Ciano.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
-            // Áudio
+            // Ícones 2D (Flow, nunca gerador de IA — fallbacks apontam para ícones reais existentes no repo)
+            S(VaelMoraIds.AnelDimensionalItemId, "Itens", "Ícone 256×256 — Anel Dimensional (ressonante).", "Textures/UI/Items/relic_dimensional_ring", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.MemoriaIntactaAnuItemId, "Itens", "Ícone 256×256 — Memória Intacta de ANU.", "Textures/UI/Items/gem_diamante_t6", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.ChaveGiganteArvoreItemId, "Itens", "Ícone — Chave 1.", "Textures/UI/Items/gem_esmeralda_t5", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.ChaveSerpenteItemId, "Itens", "Ícone — Chave 2.", "Textures/UI/Items/gem_ametista_t5", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.ChaveSlimeItemId, "Itens", "Ícone — Chave 3.", "Textures/UI/Items/gem_safira_t5", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.NucleoCascaDeVidroItemId, "Itens", "Ícone — Núcleo de Casca de Vidro.", "Textures/UI/Items/gem_esmeralda_t6", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.EscamaTrifasicaItemId, "Itens", "Ícone — Escama Trifásica.", "Textures/UI/Items/gem_ametista_t6", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.AmostraPlasmaEstelarItemId, "Itens", "Ícone — Amostra de Plasma Estelar.", "Textures/UI/Items/eq_antimatter_orb", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.AmuletoCorrenteAbissalItemId, "Itens", "Ícone — Amuleto da Corrente Abissal.", "Textures/UI/Items/col_t3_amuleto_constelacao", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.CristalCianoItemId, "Itens", "Ícone — Cristal Ciano.", "Textures/UI/Items/ore_crystal", AssetSlotKind.Icone2D),
+            // Áudio (drop-in automático em Resources/Audio/VaelMora/<id> ou Resources/Audio/Voices/<id>; fallback procedural)
             S("sfx_estalo_vacuo", "Templo do Pêndulo", "Estalo grave de vácuo da troca de tempo.", Procedural, AssetSlotKind.Audio),
             S("sfx_bracada", "Labirinto do Abismo", "Braçada (substitui passos na água).", Procedural, AssetSlotKind.Audio),
             S("amb_subaquatico", "Labirinto do Abismo", "Ambiente subaquático.", Procedural, AssetSlotKind.Audio),
             S("vo_slime_graves", "Abismo Submerso", "Graves profundos do Slime Cósmico.", Procedural, AssetSlotKind.Audio),
+            S("sfx_impact_deep", "Geral", "Impacto grave (Abismo / Bosses).", Procedural, AssetSlotKind.Audio),
+            S("sfx_impact", "Geral", "Impacto seco de superfície / prismas.", Procedural, AssetSlotKind.Audio),
+            S("sfx_chime", "Geral", "Sino cristalino de conquista / chave / purificação.", Procedural, AssetSlotKind.Audio),
+            S("sfx_acid_hiss", "Geral", "Chiado de ácido corrosivo.", Procedural, AssetSlotKind.Audio),
+            S("sfx_ring_deny", "Templo do Pêndulo", "Pulso negado do Anel Dimensional.", Procedural, AssetSlotKind.Audio),
         };
 
         public static VaelMoraAssetSlot Get(string id) { foreach (var s in All) if (s.Id == id) return s; return null; }

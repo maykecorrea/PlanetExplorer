@@ -19,10 +19,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private AudioReverbFilter _reverb;
         private AudioReverbZone _templeZone;
         private float _target = SurfaceCutoff, _from = SurfaceCutoff, _blendT = 1f;
+        private bool _bgmDucking;
         public float CurrentCutoff => _lp != null ? _lp.cutoffFrequency : SurfaceCutoff;
         public bool Underwater { get; private set; }
 
-        public AudioClip VacuumThump, SwimStroke, DeepImpact, Impact, Deny, Chime, AcidHiss, AmbientDrone;
+        public AudioClip VacuumThump, SwimStroke, DeepImpact, Impact, Deny, Chime, AcidHiss, AmbientDrone, SlimeBass;
 
         public static VaelMoraAudio Create(Transform listenerHost, Vector3 templeCenter)
         {
@@ -50,6 +51,23 @@ namespace PlanetDiscover.Presentation.VaelMora
             Underwater = on;
             _from = _lp.cutoffFrequency; _target = on ? UnderwaterCutoff : SurfaceCutoff; _blendT = 0f;
             _reverb.enabled = on;
+            RefreshAmbientVolume();
+        }
+
+        /// <summary>Atenua o drone ambiente procedural quando a BGM oficial do GameAudioManager está tocando.</summary>
+        public void SetBgmDucking(bool realBgmPlaying)
+        {
+            _bgmDucking = realBgmPlaying;
+            RefreshAmbientVolume();
+        }
+
+        private void RefreshAmbientVolume()
+        {
+            if (_ambient == null) return;
+            if (_bgmDucking)
+                _ambient.volume = Underwater ? 0.11f : 0.045f;
+            else
+                _ambient.volume = Underwater ? 0.22f : 0.18f;
         }
 
         public void Play(AudioClip c, float vol = 1f, float pitch = 1f) { if (c == null || _sfx == null) return; _sfx.pitch = pitch; _sfx.PlayOneShot(c, vol); }
@@ -64,23 +82,36 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
-        // ------------------------------------------------------------ síntese
+        /// <summary>Carrega áudio drop-in de Resources/Audio/VaelMora/&lt;slot&gt; ou Audio/Voices/&lt;slot&gt;; senão gera síntese.</summary>
+        public static AudioClip LoadDropInOrSynth(string slotId, System.Func<AudioClip> synth)
+        {
+            if (!string.IsNullOrEmpty(slotId))
+            {
+                var dropIn = Resources.Load<AudioClip>("Audio/VaelMora/" + slotId)
+                    ?? Resources.Load<AudioClip>("Audio/Voices/" + slotId);
+                if (dropIn != null) return dropIn;
+            }
+            return synth != null ? synth() : null;
+        }
+
+        // ------------------------------------------------------------ drop-in + síntese fallback
         private void BuildClips()
         {
             // "Vácuo": sucção (ruído com volume subindo) + baque grave (seno 90→35 Hz)
-            VacuumThump = Synth("vm_vacuum_thump", 0.5f, (t, d) =>
+            VacuumThump = LoadDropInOrSynth("sfx_estalo_vacuo", () => Synth("vm_vacuum_thump", 0.5f, (t, d) =>
             {
                 float suck = t < 0.22f ? (t / 0.22f) * (t / 0.22f) * Noise() * 0.35f : 0f;
                 float th = t >= 0.2f ? Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(90f, 35f, (t - 0.2f) / 0.3f) * t) * Mathf.Exp(-(t - 0.2f) * 12f) : 0f;
                 return suck + th * 0.9f;
-            });
-            SwimStroke = Synth("vm_swim_stroke", 0.38f, (t, d) => LowNoise(0.08f) * Mathf.Sin(Mathf.PI * t / d) * 0.5f);
-            DeepImpact = Synth("vm_impact_deep", 0.35f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 55f * t) + LowNoise(0.2f) * 0.4f) * Mathf.Exp(-t * 10f));
-            Impact = Synth("vm_impact", 0.22f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 140f * t) * 0.6f + Noise() * 0.4f) * Mathf.Exp(-t * 18f));
-            Deny = Synth("vm_ring_deny", 0.3f, (t, d) => Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 180f * t)) * 0.25f * (t < 0.12f || t > 0.18f ? 1f : 0f) * Mathf.Exp(-t * 4f));
-            Chime = Synth("vm_chime", 1.2f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 880f * t) + 0.5f * Mathf.Sin(2f * Mathf.PI * 1320f * t)) * Mathf.Exp(-t * 3f) * 0.4f);
-            AcidHiss = Synth("vm_acid_hiss", 0.9f, (t, d) => Noise() * 0.3f * Mathf.Exp(-t * 2.5f));
-            AmbientDrone = Synth("vm_ambient_drone", 6f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 55f * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * 82.5f * t) * 0.3f) * (0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * t / d)));
+            }));
+            SwimStroke = LoadDropInOrSynth("sfx_bracada", () => Synth("vm_swim_stroke", 0.38f, (t, d) => LowNoise(0.08f) * Mathf.Sin(Mathf.PI * t / d) * 0.5f));
+            DeepImpact = LoadDropInOrSynth("sfx_impact_deep", () => Synth("vm_impact_deep", 0.35f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 55f * t) + LowNoise(0.2f) * 0.4f) * Mathf.Exp(-t * 10f)));
+            Impact = LoadDropInOrSynth("sfx_impact", () => Synth("vm_impact", 0.22f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 140f * t) * 0.6f + Noise() * 0.4f) * Mathf.Exp(-t * 18f)));
+            Deny = LoadDropInOrSynth("sfx_ring_deny", () => Synth("vm_ring_deny", 0.3f, (t, d) => Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 180f * t)) * 0.25f * (t < 0.12f || t > 0.18f ? 1f : 0f) * Mathf.Exp(-t * 4f)));
+            Chime = LoadDropInOrSynth("sfx_chime", () => Synth("vm_chime", 1.2f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 880f * t) + 0.5f * Mathf.Sin(2f * Mathf.PI * 1320f * t)) * Mathf.Exp(-t * 3f) * 0.4f));
+            AcidHiss = LoadDropInOrSynth("sfx_acid_hiss", () => Synth("vm_acid_hiss", 0.9f, (t, d) => Noise() * 0.3f * Mathf.Exp(-t * 2.5f)));
+            AmbientDrone = LoadDropInOrSynth("amb_subaquatico", () => Synth("vm_ambient_drone", 6f, (t, d) => (Mathf.Sin(2f * Mathf.PI * 55f * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * 82.5f * t) * 0.3f) * (0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * t / d))));
+            SlimeBass = LoadDropInOrSynth("vo_slime_graves", () => Synth("vm_slime_bass", 1.1f, (t, d) => (Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(62f, 36f, t / d) * t) * 0.65f + Mathf.Sin(2f * Mathf.PI * 94f * t) * 0.2f) * Mathf.Sin(Mathf.PI * t / d)));
         }
 
         private static System.Random _rng = new System.Random(11);

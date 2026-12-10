@@ -33,6 +33,7 @@ namespace PlanetDiscover.Core.Story
         public string HeroPortraitId;
         public bool PrologueCompleted;
         public bool Chapter01Completed;
+        public bool Chapter02Completed;
         public bool MotherShipUnlocked;
         public bool FirstPlanetConquered;
         public List<string> ConqueredPlanetIds = new List<string>();

@@ -2096,20 +2096,26 @@ namespace PlanetDiscover.Presentation
                         MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session);
                 });
 
-            // Portão de Vael-Mora (3ª fase): abre quando Khar-Dûn termina (Colosso vencido + embarque na Nave-Mãe).
+            // Portão de Vael-Mora (Capítulo II): abre quando Khar-Dûn termina (Colosso vencido + embarque na Nave-Mãe).
             bool vaelMoraOpen = PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(_session.Journey != null && _session.Journey.Chapter01Completed);
             if (vaelMoraOpen && Application.CanStreamedLevelBeLoaded(VaelMoraSceneName))
             {
+                bool vmDone = _session.Journey != null && _session.Journey.Chapter02Completed;
                 var vmRow = new GameObject("TravelVaelMoraRow");
                 vmRow.transform.SetParent(_starMapListRoot, false);
                 vmRow.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 54f);
-                vmRow.AddComponent<Image>().color = new Color(0.05f, 0.20f, 0.18f, 0.96f);
+                vmRow.AddComponent<Image>().color = vmDone
+                    ? new Color(0.08f, 0.24f, 0.16f, 0.96f)
+                    : new Color(0.05f, 0.20f, 0.18f, 0.96f);
+                string vmLabelText = vmDone
+                    ? "CAPÍTULO II  ·  VAEL-MORA — ✓ CONCLUÍDA  ·  Fragmento 2/7 (Chama Solar) conquistado · Revisita livre."
+                    : "CAPÍTULO II  ·  VAEL-MORA — CIDADELA SUBMERSA  ·  O Sinal Real de ANU chama o Portador.";
                 var vmLbl = CreateText(vmRow.transform, "VaelMoraLbl",
-                    "CAPÍTULO II  ·  VAEL-MORA — CIDADELA SUBMERSA  ·  O Sinal Real de ANU chama o Portador.",
-                    font, 13, new Color(0.55f, 1.00f, 0.86f), new Vector2(-115f, 0f), new Vector2(560f, 44f));
+                    vmLabelText,
+                    font, 13, vmDone ? new Color(0.68f, 1.00f, 0.72f) : new Color(0.55f, 1.00f, 0.86f), new Vector2(-115f, 0f), new Vector2(560f, 44f));
                 vmLbl.alignment = TextAnchor.MiddleLeft;
-                CreateButton(vmRow.transform, "TravelVaelMoraBtn", "VIAJAR A VAEL-MORA",
-                    new Color(0.10f, 0.50f, 0.42f), new Vector2(290f, 0f), new Vector2(205f, 38f), font, () =>
+                CreateButton(vmRow.transform, "TravelVaelMoraBtn", vmDone ? "REVISITAR VAEL-MORA" : "VIAJAR A VAEL-MORA",
+                    vmDone ? new Color(0.14f, 0.46f, 0.28f) : new Color(0.10f, 0.50f, 0.42f), new Vector2(290f, 0f), new Vector2(205f, 38f), font, () =>
                     {
                         PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(_session.Journey != null && _session.Journey.Chapter01Completed);
                         _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();

@@ -228,10 +228,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     case TempleEventKind.RingAwakened:
                         Progress.RingAwakened = true;
                         if (!Progress.GrantedItemIds.Contains(VaelMoraIds.AnelDimensionalItemId)) Progress.Grant(VaelMoraIds.AnelDimensionalItemId);
+                        SaveVaelMoraProgressToSession();
                         _hud.Toast(Ui("vaelmora.ui.ring_awake"), 5f); _hud.RadialFlash(new Color(0.6f, 0.8f, 1f), 0.4f);
                         break;
                     case TempleEventKind.FirstShift:
                         Progress.FirstTimeShiftSeen = true;
+                        SaveVaelMoraProgressToSession();
                         PlayScene(VaelMoraDialogueCatalog.Cena2PrimeiraTroca, false, null);
                         break;
                     case TempleEventKind.Lock1ChainBroken: _hud.Toast(Ui("vaelmora.ui.lock1_done"), 3f); _audio.Play(_audio.DeepImpact); break;
@@ -247,6 +249,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     case TempleEventKind.Lock3Exposed: _hud.Toast(Ui("vaelmora.ui.lock3_exposed"), 2f); break;
                     case TempleEventKind.Lock3Broken:
                         Progress.ApplyTempleSolved();
+                        SaveVaelMoraProgressToSession();
                         if (World.TempleBarrier != null) World.TempleBarrier.gameObject.SetActive(false);
                         KillTempleSentinels();
                         break;

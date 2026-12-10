@@ -36,6 +36,20 @@ namespace PlanetDiscover.Core.VaelMora
 
         /// <summary>Aplica o resultado no progresso (chave, drop/imunidade) — idempotente.</summary>
         public bool CommitTo(VaelMoraProgress p) => IsResolved && p != null && p.ResolveGuardian(Guardian, Outcome);
+
+        /// <summary>Restaura o estado resolvido do guardião a partir de um save carregado (idempotente).</summary>
+        public void RestoreFromOutcome(GuardianOutcome outcome)
+        {
+            if (outcome == GuardianOutcome.ConvencidoEmPaz)
+            {
+                Phase = GuardianPhase.ResolvidoEmPaz;
+            }
+            else if (outcome == GuardianOutcome.VencidoEmCombate)
+            {
+                Phase = GuardianPhase.ResolvidoEmCombate;
+                Hp = 0;
+            }
+        }
     }
 
     /// <summary>

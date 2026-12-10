@@ -168,6 +168,22 @@ namespace PlanetDiscover.Core.VaelMora
         public TimeLayer Layer => Time.Current;
         public bool IsPast => Time.Current == TimeLayer.Passado;
 
+        /// <summary>Restaura o estado do Templo do Pêndulo a partir de um save carregado (sem disparar eventos repetidos).</summary>
+        public void RestoreFromProgress(bool ringAwakened, bool firstShiftSeen, bool solved)
+        {
+            if (ringAwakened || solved) Time.Awaken();
+            if (firstShiftSeen || solved) _firstShiftDone = true;
+            if (solved)
+            {
+                Lock1Broken = true;
+                Lock2Broken = true;
+                Lock3Broken = true;
+                AureliaChanneling = false;
+                Lock3ExposedRemaining = 0f;
+            }
+            _events.Clear();
+        }
+
         // --------- Estado do mundo por camada ---------
         public bool CeilingOpenSunbeam => !IsPast;
         public bool MainBridgeIntact => IsPast;

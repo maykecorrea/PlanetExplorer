@@ -102,23 +102,81 @@ namespace PlanetDiscover.Presentation.VaelMora
             ? Lit("gold_lit", new Color(1f, 0.82f, 0.35f), 0.8f, 1f, new Color(3.2f, 2.3f, 0.8f))
             : Lit("gold_dim", new Color(0.35f, 0.30f, 0.20f), 0.4f, 0.6f);
 
-        public static Material Stone => Lit("stone_anu", new Color(0.58f, 0.56f, 0.52f), 0.25f);
-        public static Material Marble => Lit("marble", new Color(0.92f, 0.90f, 0.86f), 0.7f);
-        public static Material Basalt => Lit("basalt", new Color(0.16f, 0.17f, 0.19f), 0.3f);
-        /// <summary>Lit que respeita cor de vértice (URP Particles/Lit, opaco); fallback: Ground.</summary>
+        /// <summary>Material URP Lit com texturas PBR reais (albedo + normal map) em cache; fallback suave para cor sólida.</summary>
+        public static Material LitPbr(string key, string textureBasePath, Color tint, Vector2 tiling, float smooth = 0.3f, float metal = 0f, float bumpScale = 1.0f, Color? emission = null)
+        {
+            if (Cache.TryGetValue(key, out var m) && m != null) return m;
+            m = new Material(LitShader) { name = "VM_" + key };
+            m.SetColor("_BaseColor", tint);
+            m.color = tint;
+            m.SetFloat("_Smoothness", smooth);
+            m.SetFloat("_Metallic", metal);
+            if (!string.IsNullOrEmpty(textureBasePath))
+            {
+                var albedo = Resources.Load<Texture2D>(textureBasePath);
+                if (albedo != null)
+                {
+                    m.SetTexture("_BaseMap", albedo);
+                    m.SetTexture("_MainTex", albedo);
+                    m.SetTextureScale("_BaseMap", tiling);
+                    m.mainTextureScale = tiling;
+                }
+                var normal = Resources.Load<Texture2D>(textureBasePath + "_normal");
+                if (normal != null)
+                {
+                    m.SetTexture("_BumpMap", normal);
+                    m.SetTextureScale("_BumpMap", tiling);
+                    m.SetFloat("_BumpScale", bumpScale);
+                    m.EnableKeyword("_NORMALMAP");
+                }
+            }
+            if (emission.HasValue)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", emission.Value);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            Cache[key] = m;
+            return m;
+        }
+
+        public static Material Stone => LitPbr("stone_anu_pbr", "Textures/PBR/ground_rock", new Color(0.84f, 0.81f, 0.76f), new Vector2(2f, 2f), 0.28f, 0.04f, 1.05f);
+        public static Material Marble => LitPbr("marble_anu_pbr", "Textures/PBR/ground_pbr_01_sovereign_plaza", new Color(0.96f, 0.94f, 0.90f), new Vector2(2f, 2f), 0.56f, 0.06f, 0.85f);
+        public static Material Basalt => LitPbr("basalt_anu_pbr", "Textures/PBR/mat_basalt_ore", new Color(0.46f, 0.50f, 0.54f), new Vector2(2f, 2f), 0.34f, 0.12f, 1.15f);
+        /// <summary>Lit que respeita cor de vértice (URP Particles/Lit, opaco) com detalhe PBR de rocha cristalina; fallback: Ground.</summary>
         public static Material VertexColorLit()
         {
             if (Cache.TryGetValue("vtxlit", out var m) && m != null) return m;
             var sh = Shader.Find("Universal Render Pipeline/Particles/Lit");
             if (sh == null) return Ground;
             m = new Material(sh) { name = "VM_GroundVertexColor" };
-            m.SetColor("_BaseColor", Color.white);
-            m.SetFloat("_Surface", 0f); m.SetFloat("_Smoothness", 0.1f);
+            var bedrock = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock");
+            var bedrockNorm = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal");
+            if (bedrock != null)
+            {
+                m.SetTexture("_BaseMap", bedrock);
+                m.SetTexture("_MainTex", bedrock);
+                // Compensa a atenuação multiplicativa da textura escura sobre as cores de zona nos vértices
+                m.SetColor("_BaseColor", new Color(1.65f, 1.65f, 1.65f, 1f));
+                m.SetFloat("_Smoothness", 0.24f);
+            }
+            else
+            {
+                m.SetColor("_BaseColor", Color.white);
+                m.SetFloat("_Smoothness", 0.12f);
+            }
+            if (bedrockNorm != null)
+            {
+                m.SetTexture("_BumpMap", bedrockNorm);
+                m.SetFloat("_BumpScale", 0.95f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.SetFloat("_Surface", 0f);
             Cache["vtxlit"] = m;
             return m;
         }
 
-        public static Material Ground => Lit("ground_vael", new Color(0.30f, 0.33f, 0.27f), 0.15f);
+        public static Material Ground => LitPbr("ground_vael_pbr", "Textures/PBR/ground_pbr_03_crystal_vein_bedrock", new Color(0.55f, 0.60f, 0.52f), new Vector2(18f, 18f), 0.22f);
 
         /// <summary>Instancia o slot: arte final (drop-in) → fallback do repo → null.</summary>
         public static GameObject InstantiateSlot(string slotId, Transform parent, out bool isFinalArt)

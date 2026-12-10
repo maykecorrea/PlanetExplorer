@@ -45,7 +45,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_vBoss != null) { var pc = _vBoss.GetComponent<Unity.Cinemachine.CinemachinePositionComposer>(); if (pc != null) pc.CameraDistance = 44f; } // arena inteira no quadro (como a referência)
         }
 
-        private void EndGlobCombat() { if (_globHud != null) _globHud.Show(false); ApplyGlobTitanLook(false); if (_treeVfx != null && _treeVfx.UnderlayPrefix == GV) _treeVfx.UnderlayPrefix = null; GlobCombat = null; }
+        private void EndGlobCombat()
+        {
+            if (_globHud != null) _globHud.Show(false);
+            ApplyGlobTitanLook(false);
+            if (World != null && World.GlobTitanBackdrop != null) World.GlobTitanBackdrop.SetActive(false);
+            if (_treeVfx != null && _treeVfx.UnderlayPrefix == GV) _treeVfx.UnderlayPrefix = null;
+            GlobCombat = null;
+        }
 
         public const float Glob1BodyZ = 1f, Glob1BodyDepth = 1.6f, GlobUnderlay1 = 0.35f, GlobUnderlay2 = 0.6f;
         private bool _globTitan;

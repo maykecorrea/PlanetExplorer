@@ -127,6 +127,7 @@ namespace PlanetDiscover.Backend
             ActivePlanetConquestRecord != null && ActivePlanetConquestRecord.IsConquered;
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma { get; private set; } = new KharDunCenarioCBossDilemmaState();
         public Chapter01TrilogyProgressState Chapter01Trilogy { get; private set; } = new Chapter01TrilogyProgressState();
+        public string VaelMoraProgressSerialized { get; private set; } = "";
         public event Action<KharDunCenarioCBossDilemmaState> OnCenarioCSlowMoDilemmaStarted;
         public event Action<List<DialogueTurn>> OnDwarfShipGratitudeDialogueTriggered;
         public event Action<CenarioCDilemmaChoice, string> OnCenarioCDilemmaResolved;
@@ -1159,6 +1160,16 @@ namespace PlanetDiscover.Backend
             Chapter01Trilogy = loaded ?? new Chapter01TrilogyProgressState();
         }
 
+        public void RestoreVaelMoraProgress(string serialized)
+        {
+            VaelMoraProgressSerialized = serialized ?? "";
+        }
+
+        public void SaveVaelMoraProgress(string serialized)
+        {
+            VaelMoraProgressSerialized = serialized ?? "";
+        }
+
         public void RestoreJourneyState(PlayerJourneyProgressState loaded)
         {
             Journey = loaded ?? new PlayerJourneyProgressState();
@@ -1224,6 +1235,8 @@ namespace PlanetDiscover.Backend
             CharacterPortraitCatalog.BindActiveHero(Journey.HeroPortraitId, isFemale);
             Journey.PrologueCompleted = false;
             Journey.Chapter01Completed = false;
+            Journey.Chapter02Completed = false;
+            VaelMoraProgressSerialized = "";
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
@@ -1305,6 +1318,68 @@ namespace PlanetDiscover.Backend
             Log("Fase 1 (Khar-Dûn) concluída! Embarque na Nave-Mãe liberado — acesse o Mapa Estelar (Deck 1) para conquistar sua 1ª Base em Terra Nova!");
             OnStateChanged?.Invoke();
             return boardRes;
+        }
+
+        /// <summary>
+        /// Conclui o Capítulo II (Vael-Mora) após derrotar Vael / Guardião do Cristal:
+        /// marca Chapter02Completed, registra conquista de Vael-Mora, concede idempotentemente o
+        /// Fragmento 2/7 — Cristal da Chama Solar (crystal_02_chama_solar) na bolsa e entrega recompensas de chefe.
+        /// </summary>
+        public ActionResult CompleteChapter02VaelMora() => CompleteChapter02VaelMora(out _);
+
+        public ActionResult CompleteChapter02VaelMora(out bool crystalNewlyGranted)
+        {
+            crystalNewlyGranted = false;
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool firstCompletion = !Journey.Chapter02Completed;
+            Journey.Chapter02Completed = true;
+            Journey.MotherShipUnlocked = true;
+            Journey.RegisterConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId);
+            PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId, Galaxy);
+
+            if (MainStory != null)
+            {
+                string canonical = PlanetDiscover.Core.VaelMora.VaelMoraIds.DestinyCrystalCanonicalName;
+                if (MainStory.CollectedSwordFragmentNames != null && !MainStory.CollectedSwordFragmentNames.Contains(canonical))
+                    MainStory.CollectedSwordFragmentNames.Add(canonical);
+                MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 2);
+                if (MainStory.CompletedChapterIds != null && !MainStory.CompletedChapterIds.Contains(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId))
+                    MainStory.CompletedChapterIds.Add(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId);
+            }
+
+            var sync = SyncDestinyCrystalGems();
+            crystalNewlyGranted = sync != null && sync.Granted.Contains(PlanetDiscover.Core.VaelMora.VaelMoraIds.DestinyCrystalItemId);
+            // Garantia extra caso MainStory seja nulo em sessões sintéticas de teste
+            if (!crystalNewlyGranted && Inventory != null)
+            {
+                var units = new List<CombatUnitState>();
+                if (PlayerSquad != null) units.AddRange(PlayerSquad);
+                if (ReserveSquad != null) units.AddRange(ReserveSquad);
+                crystalNewlyGranted = DestinyCrystalGems.GrantIfMissing(PlanetDiscover.Core.VaelMora.VaelMoraIds.DestinyCrystalItemId, Inventory, units);
+            }
+
+            if (firstCompletion)
+            {
+                if (Inventory != null) Inventory.Gold += 650;
+                CrystalDust += 140;
+                if (PlayerSquad != null)
+                {
+                    for (int i = 0; i < PlayerSquad.Count; i++)
+                    {
+                        var u = PlayerSquad[i];
+                        if (u == null) continue;
+                        ExperienceSystem.AwardExperience(u, 1800, 80);
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+            }
+
+            CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
+            string msg = "💎 FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 Soberanos · +140 Pó de Cristal · Capítulo II (Vael-Mora) concluído!";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
         }
 
         /// <summary>

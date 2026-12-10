@@ -137,7 +137,7 @@ Pasta principal: `Game/Assets/Scripts/Presentation/UI/`
 | `GameBootstrapController.cs` | Controlador principal da cena `PlanetDiscover` (fluxo inicial e modos globais). |
 | `KharDunSceneRuntimeController*.cs` | Controlador runtime completo de Khar-Dûn A/B/C (spawn, interação `[F]`, portas, baús, transições, HUD direito). |
 | `MotherShipInteriorRuntimeController.cs` | Controlador runtime dos 3 decks da Nave-Mãe (elevador, câmeras, Ferreiro, diálogo da tripulação, Mapa Estelar). |
-| `VaelMora/VaelMoraSceneRuntimeController*.cs` | Controlador runtime de Vael-Mora (superfície, combate global + `CombatOverlay` / Party HUD / IA `[Y]`, abismo/nado, templo temporal, arena, 4 bosses, mobs). |
+| `VaelMora/VaelMoraSceneRuntimeController*.cs` | Controlador runtime completo de Vael-Mora (superfície, combate global + `CombatOverlay` / Party HUD / IA `[Y]`, abismo/nado, templo temporal, arena, 4 bosses, mobs, persistência em save/load, retorno à Nave-Mãe pela nave/portal de extração, BGM dinâmica e drop-in de áudio em `Audio/VaelMora/`). |
 | `HD2DCameraRig.cs` / `CameraCollisionRules.cs` / `CombatCameraFeel.cs` | Câmera isométrica/HD-2D, zoom, colisão, hit-stop e micro-shake. |
 | `TreasureChestWorldController.cs` / `TreasureChestInteractable3D.cs` / `TreasureChestModelFit.cs` | Baús 3D no mundo, posicionamento no solo, abertura única e VFX. |
 | `KharDunPillarPuzzleController.cs` / `PillarSymbolArt.cs` / `PillarActivationGlow.cs` | Puzzle dos pilares em Khar-Dûn Cenário B. |

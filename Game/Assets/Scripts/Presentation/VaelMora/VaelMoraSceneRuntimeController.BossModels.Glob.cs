@@ -46,12 +46,25 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (v > 2.5f && m.Current == VaelMoraBossModels.Idle) m.Play("Swim", 0.25f);
                 else if (v <= 2.5f && m.Current == "Swim") m.Play(VaelMoraBossModels.Idle, 0.3f);
             }
-            // titã 12x: fora do quadro (atrás da arte do fundo a névoa o transformava num fantasma gigante por cima dos avisos)
+            // titã 12x: modelo de primeiro plano sai de cena para não bloquear avisos, e o Titã colossal assume o plano de fundo
             bool titan = GlobCombat.Form >= 2;
             if (titan == m.Visible)
             {
                 m.SetVisible(!titan);
                 if (!titan) { m.SetTint(VaelMoraBossModels.GlobArenaTint); m.SetRimEnabled(true); }
+            }
+            if (World != null && World.GlobTitanBackdrop != null)
+            {
+                bool showBackdrop = titan && !GlobCombat.Defeated;
+                if (World.GlobTitanBackdrop.activeSelf != showBackdrop)
+                    World.GlobTitanBackdrop.SetActive(showBackdrop);
+                if (showBackdrop)
+                {
+                    float sway = Mathf.Sin(Time.time * 0.9f) * 0.65f;
+                    float breath = 1f + Mathf.Sin(Time.time * 1.4f) * 0.025f;
+                    World.GlobTitanBackdrop.transform.localPosition = new Vector3(4f + sway, 4.2f + Mathf.Cos(Time.time * 0.7f) * 0.45f, 26f);
+                    World.GlobTitanBackdrop.transform.localScale = new Vector3(breath, breath, 1f);
+                }
             }
             float yaw = 180f + Mathf.Clamp((GL.x - GlobCombat.BossX) * 2f, -12f, 12f); // pouco: a caixa do corpo fica atrás do plano de jogo
             var lr = m.transform.localRotation; m.transform.localRotation = Quaternion.Slerp(lr, Quaternion.Euler(0f, yaw, 0f), 1f - Mathf.Exp(-4f * dt));

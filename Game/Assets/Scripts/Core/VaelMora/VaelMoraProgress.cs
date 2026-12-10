@@ -49,6 +49,9 @@ namespace PlanetDiscover.Core.VaelMora
         public bool RuinsPrismRelicOpened;
         public bool GateOpened;
         public bool EnteredCrystalGuardianArena;
+        public bool VaelDefeated;
+        public bool Chapter02Completed;
+        public bool DestinyCrystalClaimed;
         public bool HasCristalDaGeneseViva;  // vem de Khar-Dûn (feat/boss-genese) via inventário
         public GuardianOutcome GiganteArvore;
         public GuardianOutcome Serpente;
@@ -152,6 +155,16 @@ namespace PlanetDiscover.Core.VaelMora
         public bool MarkChestOpened(string chestId) => !string.IsNullOrEmpty(chestId) && OpenedChestIds.Add(chestId);
         public bool IsChestOpened(string chestId) => OpenedChestIds.Contains(chestId);
 
+        /// <summary>Marca a derrota de Vael / Guardião do Cristal e a conclusão do Capítulo II (Vael-Mora).</summary>
+        public bool MarkVaelDefeated()
+        {
+            bool newlyDefeated = !VaelDefeated;
+            VaelDefeated = true;
+            Chapter02Completed = true;
+            DestinyCrystalClaimed = true;
+            return newlyDefeated;
+        }
+
         public CrystalGuardianFightModifiers BuildCrystalGuardianModifiers()
         {
             var m = new CrystalGuardianFightModifiers();
@@ -171,7 +184,8 @@ namespace PlanetDiscover.Core.VaelMora
             void B(string k, bool v) { if (v) sb.Append(k).Append("=1;"); }
             B("arr", ArrivalCutsceneSeen); B("aur", AureliaRecruited); B("scn", ScannerOutpostActivated); B("ring", RingAwakened); B("fts", FirstTimeShiftSeen);
             B("tmp", TempleSolved); B("mem", HasMemoriaIntactaAnu); B("eb", EastBridgeShortcutOpen); B("gp", GoldenPathsRevealed);
-            B("imm", HasAcidImmunity); B("prism", RuinsPrismRelicOpened); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena); B("gen", HasCristalDaGeneseViva);
+            B("imm", HasAcidImmunity); B("prism", RuinsPrismRelicOpened); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena);
+            B("vael", VaelDefeated); B("ch2", Chapter02Completed); B("dc2", DestinyCrystalClaimed); B("gen", HasCristalDaGeneseViva);
             sb.Append("cc=").Append(CyanCrystalsCollected).Append(';');
             sb.Append("g0=").Append((int)GiganteArvore).Append(";g1=").Append((int)Serpente).Append(";g2=").Append((int)Slime).Append(';');
             sb.Append("anchor=").Append(LastAnchorId ?? "").Append(';');
@@ -207,6 +221,9 @@ namespace PlanetDiscover.Core.VaelMora
                     case "prism": p.RuinsPrismRelicOpened = on; break;
                     case "gate": p.GateOpened = on; break;
                     case "cga": p.EnteredCrystalGuardianArena = on; break;
+                    case "vael": p.VaelDefeated = on; break;
+                    case "ch2": p.Chapter02Completed = on; break;
+                    case "dc2": p.DestinyCrystalClaimed = on; break;
                     case "gen": p.HasCristalDaGeneseViva = on; break;
                     case "cc": int.TryParse(v, out p.CyanCrystalsCollected); break;
                     case "g0": p.GiganteArvore = ParseOutcome(v); break;

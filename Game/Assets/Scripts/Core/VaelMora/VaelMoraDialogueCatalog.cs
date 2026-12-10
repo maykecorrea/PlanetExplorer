@@ -234,6 +234,18 @@ namespace PlanetDiscover.Core.VaelMora
             }
         };
 
+        public static readonly VaelMoraScene Cena7VitoriaVael = new VaelMoraScene
+        {
+            Id = "vaelmora.cena7", TitlePt = "Libertação de Vael — Fragmento da Chama Solar", TitleEn = "Liberation of Vael — Solar Flame Fragment",
+            StagePt = "Os anéis da mandala silenciam sob o céu cósmico aberto. A armadura temporal de Vael se desfaz em centelhas douradas, revelando o Fragmento 2/7 — Cristal da Chama Solar — pulsando no centro do estrado.",
+            StageEn = "The mandala rings fall quiet beneath the open cosmic sky. Vael's temporal armor dissolves into golden embers, revealing Fragment 2/7 — Solar Flame Crystal — pulsing at the center of the dais.",
+            Lines = {
+                L("vaelmora.cena7.01", Aurelia, "abaixa a lança solar, respirando fundo diante do cristal flamejante", "Ele não lutava por malícia… ele estava preso no próprio juramento, repetindo o último dia de ANU há milênios.", "He wasn't fighting out of malice… he was trapped in his own oath, replaying ANU's final day for millennia.", dirEn: "lowers her solar spear, catching her breath before the blazing crystal"),
+                L("vaelmora.cena7.02", Valerius, "embainha a espada em saudação silenciosa ao guardião caído", "Que o tempo dele finalmente descanse. O segundo fragmento respondeu à Espada do Destino — Vael-Mora está livre do bloqueio temporal.", "May his time finally rest. The second fragment has answered the Sword of Destiny — Vael-Mora is free of the temporal lock.", dirEn: "sheathes his blade in silent salute to the fallen guardian"),
+                L("vaelmora.cena7.03", Portador, "ergue o Cristal da Chama Solar enquanto um portal dourado se abre para a Nave-Mãe", "Dois de sete. O cristal está conosco e o sinal real aponta para além de Vael-Mora. Vamos voltar à Nave-Mãe e traçar o próximo salto.", "Two of seven. The crystal is ours and the royal signal points beyond Vael-Mora. Let's return to the MotherShip and chart our next jump.", dirEn: "raises the Solar Flame Crystal as a golden portal opens toward the MotherShip"),
+            }
+        };
+
         public static readonly VaelMoraBanter[] Banters =
         {
             new VaelMoraBanter { Id = "vaelmora.banter.bosque_a", Trigger = BanterTrigger.BosqueDeVidro, Lines = {
@@ -269,7 +281,7 @@ namespace PlanetDiscover.Core.VaelMora
         public static IEnumerable<VaelMoraScene> AllScenes()
         {
             yield return Cena1Chegada; yield return CenaEncontroAurelia; yield return Cena2PrimeiraTroca; yield return Cena3GiganteArvore;
-            yield return Cena4Serpente; yield return Cena5Slime; yield return Cena6Portao;
+            yield return Cena4Serpente; yield return Cena5Slime; yield return Cena6Portao; yield return Cena7VitoriaVael;
         }
 
         public static IEnumerable<VaelMoraLine> AllLines()
@@ -398,6 +410,11 @@ namespace PlanetDiscover.Core.VaelMora
             ["vaelmora.obj.enter_gate"] = ("Entre no Portão de Luz.", "Enter the Gate of Light."),
             ["vaelmora.obj.slime"] = ("Atravesse o labirinto até a câmara do Slime Cósmico (à direita).", "Cross the labyrinth to the Cosmic Slime's chamber (to the right)."),
             ["vaelmora.obj.return_surface"] = ("A bolha de pressão vai levá-los de volta.", "The pressure bubble will take you back."),
+            ["vaelmora.ui.board_ship"] = ("Voltar para a Nave-Mãe", "Return to the MotherShip"),
+            ["vaelmora.ui.arena_return_portal"] = ("Retornar à Nave-Mãe (Capítulo II Concluído)", "Return to MotherShip (Chapter II Complete)"),
+            ["vaelmora.ui.chapter2_complete"] = ("CAPÍTULO II CONCLUÍDO · FRAGMENTO 2/7 — CRISTAL DA CHAMA SOLAR", "CHAPTER II COMPLETE · FRAGMENT 2/7 — SOLAR FLAME CRYSTAL"),
+            ["vaelmora.ui.returning_mothership"] = ("Embarcando na Nave-Mãe… progresso salvo.", "Boarding the MotherShip… progress saved."),
+            ["vaelmora.obj.vael_defeated"] = ("Vael libertado! Use o Portal de Extração ou a Nave na Margem para retornar à Nave-Mãe.", "Vael liberated! Use the Extraction Portal or the Ship at the Shore to return to the MotherShip."),
         };
 
         public static string UiText(string key, GameLanguage lang) => Ui.TryGetValue(key, out var v) ? LocalizationCatalog.T(v.pt, v.en, lang) : key;

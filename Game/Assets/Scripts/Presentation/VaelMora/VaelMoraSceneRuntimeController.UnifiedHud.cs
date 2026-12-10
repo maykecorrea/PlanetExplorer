@@ -220,13 +220,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             var menu = cGo.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             menu?.SetHostFactory(BuildVaelMoraShortcutHost);
 
-            // 6) Áudio global + Rádio Cósmica (mesmo padrão da Fase 1)
+            // 6) Áudio global + Rádio Cósmica (mesmo padrão da Fase 1 — faixa dinâmica por zona/boss)
             if (Application.isPlaying)
             {
                 var bgm = PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureGlobal();
                 PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureAudioListener(_cam);
                 bgm?.SetBgmSuspended(false);
-                bgm?.PlayBgm(PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss, immediate: false);
+                SyncVaelMoraBgmTrack(force: true);
+                _audio?.SetBgmDucking(bgm != null);
                 if (bgm != null)
                 {
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
@@ -254,6 +255,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 quickSave: () =>
                 {
                     if (Session == null) return;
+                    SaveVaelMoraProgressToSession();
                     if (_vmSaveSlots == null) _vmSaveSlots = gameObject.AddComponent<SaveSlotsModalPanel>();
                     _vmSaveSlots.Open(Session, "Vael-Mora · Save Rápido");
                 },

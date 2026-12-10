@@ -348,6 +348,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _inBossChamber = true;
                 _abyssLookYaw = 0f; _abyssLookPitch = 0f;
                 SetActiveCam(_vBoss);
+                _audio?.Play(_audio.SlimeBass, 0.72f);
                 if (!_slimeIntroDone) { _slimeIntroDone = true; PlayScene(VaelMoraDialogueCatalog.Cena5Slime, false, () => _hud.Toast(Ui("vaelmora.ui.slime_hint"), 5f)); return; }
             }
             else if (_inBossChamber && SwimX < bxp - 1f) { _inBossChamber = false; _abyssLookYaw = 0f; _abyssLookPitch = 0f; SetActiveCam(_vSide); }
@@ -659,6 +660,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var lp = it.transform.position - World.LabyrinthOrigin;
             _ax = lp.x; _ay = lp.y + 1.9f; _anchorSet = true;
             Progress.LastAnchorId = it.Id;
+            SaveVaelMoraProgressToSession();
+            Session?.RememberCheckpointSnapshot("VaelMora_AbyssAnchor_" + it.Id);
             _hud.Toast(Ui("vaelmora.ui.anchor"), 3f);
             _audio.Play(_audio.Chime, 0.6f);
         }
@@ -708,6 +711,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!Slime.CommitTo(Progress)) return;
             if (_slimeWaveFx != null) _slimeWaveFx.SetActive(false);
             EndGlobCombat();
+            SaveVaelMoraProgressToSession();
             _hud.SetProgress(-1f, null);
             System.Action finish = () => { _hud.Banner(Ui("vaelmora.ui.key3"), 3f); _returnT = 4f; _hud.Toast(Ui("vaelmora.ui.bubble_return"), 4f); RefreshWorldFromProgress(); };
             if (Slime.Outcome == GuardianOutcome.ConvencidoEmPaz)

@@ -7,7 +7,8 @@ namespace PlanetDiscover.Presentation.VaelMora
     public enum VmInteractKind
     {
         Scanner, Rest, CyanCrystal, Inscription, PrismRotate, Chest, TreeTalk, AcidPocket, SerpentAltar, DivePoint,
-        KeySocket, GateEnter, TempleChain, TemplePrism, TempleLock3, AbyssAnchor, AbyssChest, SlimeCrystal, AureliaEncounter
+        KeySocket, GateEnter, TempleChain, TemplePrism, TempleLock3, AbyssAnchor, AbyssChest, SlimeCrystal, AureliaEncounter,
+        BoardLandingShip, ArenaVictoryReturn
     }
 
     public sealed class VaelMoraInteractable : MonoBehaviour
@@ -46,6 +47,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public readonly List<Transform> RuinsPrisms = new List<Transform>();
         public readonly List<GameObject> AbyssWallPieces = new List<GameObject>();
         public GameObject AbyssSecretFog;
+        /// <summary>Silhueta/núcleo cristalino do Rei Glob Titã 12x ao fundo da câmara 2.5D (ativo apenas na Forma 2).</summary>
+        public GameObject GlobTitanBackdrop;
         /// <summary>AABBs de colisão por camada do templo (para o anti-travamento do TimeShift; inativos não têm bounds).</summary>
         public readonly List<Bounds> PastSolids = new List<Bounds>();
         public readonly List<Bounds> PresentSolids = new List<Bounds>();
@@ -60,6 +63,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Transform CrystalGuardian, CrystalGuardianShield;
         /// <summary>Barreira da entrada da arena (ativa = selada) e checkpoint do vestíbulo (fora da câmara).</summary>
         public Transform ArenaBarrier, ArenaCheckpoint;
+        /// <summary>Portal dourado de extração + pedestal do Cristal da Chama Solar (ativo após derrotar Vael).</summary>
+        public Transform ArenaVictoryReturnPortal;
         /// <summary>Ganchos da arena final para o boss (anéis da mandala, nichos, paleta do chão, céu).</summary>
         public VaelArenaRig ArenaRig;
         public readonly List<string> PlaceholderLog = new List<string>();

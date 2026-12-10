@@ -27,16 +27,30 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void BeginArenaFight(CrystalGuardianFightModifiers mods)
         {
             ArenaFight = new CrystalGuardianFight(mods) { AmuletEquipped = AbyssAmuletRules.IsEquipped(_heroUnit != null ? _heroUnit.EquippedNecklaceId : null) };
-            _arenaDone = false;
             for (int i = 0; i < World.ArenaRootCovers.Count; i++) World.ArenaRootCovers[i].gameObject.SetActive(mods.LivingRootCoverAndHealPulses);
+            if (Progress.VaelDefeated)
+            {
+                _arenaDone = true;
+                SealArena(false);
+                if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(false);
+                if (World.ArenaVictoryReturnPortal != null) World.ArenaVictoryReturnPortal.gameObject.SetActive(true);
+                return;
+            }
+            _arenaDone = false;
+            if (World.ArenaVictoryReturnPortal != null) World.ArenaVictoryReturnPortal.gameObject.SetActive(false);
             if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(true);
             if (!TryBeginVael() && World.CrystalGuardian != null) GuardianBoss = VaelMoraCrystalGuardianBoss.AttachTo(World.CrystalGuardian);
         }
 
         private void TickArena(float dt, Vector3 feet)
         {
+            if (_arenaDone)
+            {
+                TickArenaVictoryPortal(dt);
+                return;
+            }
             var f = ArenaFight;
-            if (f == null || _arenaDone) return;
+            if (f == null) return;
             if (Vael != null) { TickVael(dt, feet); return; }
             var c = World.GuardianArenaCenter;
             if (!f.Started && Vector3.Distance(Flat(feet), Flat(c)) < VaelMoraWorldBuilder.ArenaPillarRing + 3f) { f.Begin(); SealArena(true); _hud.Banner(Ui("vaelmora.ui.crystal_guardian"), 2.5f); if (GuardianBoss != null) GuardianBoss.PlayIntro(); }
@@ -68,6 +82,19 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (toHero.sqrMagnitude > 0.1f && (GuardianBoss == null || !GuardianBoss.IsDead)) World.CrystalGuardian.rotation = Quaternion.Slerp(World.CrystalGuardian.rotation, Quaternion.LookRotation(toHero), 1f - Mathf.Exp(-2f * dt));
             }
             _hud.SetProgress(f.Hp / (float)f.MaxHp, LocalizationCatalog.T("Guardião do Cristal", "Crystal Guardian", Lang) + (f.ShieldUp ? $"  [{Mathf.CeilToInt(f.Shield)}]" : ""));
+        }
+
+        private void TickArenaVictoryPortal(float dt)
+        {
+            if (World == null || World.ArenaVictoryReturnPortal == null || !World.ArenaVictoryReturnPortal.gameObject.activeSelf) return;
+            var crystal = World.ArenaVictoryReturnPortal.Find("VictoryPortal_SolarFlameCrystal");
+            if (crystal != null)
+            {
+                crystal.Rotate(0f, 38f * dt, 0f, Space.World);
+                var lp = crystal.localPosition;
+                lp.y = 2.2f + Mathf.Sin(Time.time * 2.1f) * 0.18f;
+                crystal.localPosition = lp;
+            }
         }
 
         private GameObject ArenaDecal(string name, Vector3 pos, float radius, Color col)
@@ -186,6 +213,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _arenaDone = true;
             SealArena(false);
             ClearArenaTelegraphs();
+            _hud?.SetProgress(-1f, null);
             if (World.CrystalGuardian != null && Vael == null)
             {
                 if (GuardianBoss != null)
@@ -197,9 +225,33 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 else World.CrystalGuardian.gameObject.SetActive(false);
             }
-            foreach (var id in ArenaFight.Mods.CombatDropItemIds) OnItemGranted(id);
-            _hud.Banner(Ui("vaelmora.ui.guardian_defeated"), 4f);
-            _audio.Play(_audio.Chime, 1f, 0.8f);
+            if (ArenaFight != null && ArenaFight.Mods != null)
+            {
+                foreach (var id in ArenaFight.Mods.CombatDropItemIds) OnItemGranted(id);
+            }
+
+            // Conclusão oficial do Capítulo II (Vael-Mora): Fragmento 2/7 (Cristal da Chama Solar) + save + portal de extração
+            Progress.MarkVaelDefeated();
+            Session?.CompleteChapter02VaelMora(out _);
+            SaveVaelMoraProgressToSession();
+            Session?.RememberCheckpointSnapshot("VaelMora_Victory");
+
+            if (World.ArenaVictoryReturnPortal != null)
+            {
+                World.ArenaVictoryReturnPortal.gameObject.SetActive(true);
+                _interactables.Clear(); // força rediscover imediato do Portal de Extração
+            }
+
+            RefreshWorldFromProgress();
+            SyncVaelMoraBgmTrack(force: true);
+            _hud?.RadialFlash(new Color(1.00f, 0.82f, 0.32f), 0.75f);
+            _hud?.Banner(Ui("vaelmora.ui.chapter2_complete"), 5f);
+            _audio?.Play(_audio.Chime, 1f, 0.85f);
+
+            if (!Progress.SeenDialogueIds.Contains(VaelMoraDialogueCatalog.Cena7VitoriaVael.Id))
+            {
+                PlayScene(VaelMoraDialogueCatalog.Cena7VitoriaVael, false, SaveVaelMoraProgressToSession);
+            }
         }
 
         // ---- arena sem checkpoint (padrão fix/boss-arena-no-checkpoint): entrada selada durante a luta, retorno no vestíbulo
