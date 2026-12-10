@@ -132,16 +132,22 @@ namespace PlanetDiscover.Presentation.UI
             _card.style.paddingLeft = 38;
             _card.style.paddingRight = 38;
 
-            // Logo oficial
+            // Logo oficial (proporção nativa preservada via Contain, sem achatar)
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logo = new Image { image = logoTex, scaleMode = ScaleMode.ScaleToFit };
-                logo.style.height = 106;
-                logo.style.width = Length.Percent(60);
+                var logo = new VisualElement { name = "StartupBrandLogoArt", pickingMode = PickingMode.Ignore };
+                logo.style.height = 114;
+                logo.style.width = Length.Percent(64);
                 logo.style.alignSelf = Align.Center;
+                logo.style.flexShrink = 0;
                 logo.style.marginTop = 2;
-                logo.style.marginBottom = 8;
+                logo.style.marginBottom = 10;
+                logo.style.backgroundImage = new StyleBackground(logoTex);
+                logo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                logo.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                logo.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                logo.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
                 _card.Add(logo);
             }
             else

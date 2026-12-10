@@ -28,9 +28,9 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void SyntheticSideAlcoveOffNorthSouthCorridor_FacesTheLongApproach()
+        public void SyntheticSideAlcoveOffNorthSouthCorridor_PrefersCameraFacingWalkableSide()
         {
-            // Corredor norte-sul com alcova a leste no fim sul (como o Baú Sul do Cenário C).
+            // Alcova com chão andável ao sul/leste e norte: não pode virar de costas para a câmera (yaw 0).
             const int w = 10, h = 16;
             var walk = new bool[w, h];
             for (int y = 1; y <= 14; y++)
@@ -41,12 +41,27 @@ namespace PlanetDiscover.Tests.EditMode
                 walk[x, y] = true;
 
             float yaw = TreasureChestApproachFacing.ComputeYawDegrees(walk, w, h, 5, 12);
-            Assert.IsTrue(TreasureChestApproachFacing.YawMatches(yaw, 0f),
-                "A frente deve olhar para o norte (a chegada longa), yaw 0. Foi " + yaw);
+            Assert.IsTrue(TreasureChestApproachFacing.YawMatches(yaw, 180f),
+                "Com chão andável ao sul, a frente deve olhar para o sul/câmera (yaw 180), nunca invertido. Foi " + yaw);
+            Assert.IsTrue(TreasureChestApproachFacing.IsCameraFacingYaw(yaw));
         }
 
         [Test]
-        public void AllKharDunPlacedChests_FaceTheWalkableApproach()
+        public void SyntheticTightNorthOnlyPocket_FallsBackToNorthInsteadOfFacingWall()
+        {
+            // Bolso encostado na parede sul e leste (só o norte é andável): nunca olha para parede.
+            const int w = 7, h = 9;
+            var walk = new bool[w, h];
+            for (int y = 1; y <= 6; y++)
+                walk[3, y] = true;
+
+            float yaw = TreasureChestApproachFacing.ComputeYawDegrees(walk, w, h, 3, 6);
+            Assert.IsTrue(TreasureChestApproachFacing.YawMatches(yaw, 0f),
+                "Sem vizinho sul/leste andável, deve cair no único lado aberto (norte, yaw 0). Foi " + yaw);
+        }
+
+        [Test]
+        public void AllKharDunPlacedChests_FaceWalkableCameraSide()
         {
             var failures = new List<string>();
 
@@ -58,6 +73,8 @@ namespace PlanetDiscover.Tests.EditMode
                     a.Walkable, KharDunCenarioAGridData.Width, KharDunCenarioAGridData.Height, s.GridX, s.GridY);
                 if (!TreasureChestApproachFacing.YawMatches(s.YawDegrees, want))
                     failures.Add($"A {s.Name} @({s.GridX},{s.GridY}) yaw={s.YawDegrees} esperado={want} ({s.Notes})");
+                if (!TreasureChestApproachFacing.IsCameraFacingYaw(s.YawDegrees))
+                    failures.Add($"A {s.Name} @({s.GridX},{s.GridY}) yaw={s.YawDegrees} está invertido/de costas para a câmera.");
                 AssertApproachIsWalkable(failures, a.Walkable, KharDunCenarioAGridData.Width, KharDunCenarioAGridData.Height,
                     s.GridX, s.GridY, s.YawDegrees, s.Name);
             }
@@ -70,15 +87,17 @@ namespace PlanetDiscover.Tests.EditMode
                     c.Walkable, KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height, s.GridX, s.GridY);
                 if (!TreasureChestApproachFacing.YawMatches(s.YawDegrees, want))
                     failures.Add($"C {s.Name} @({s.GridX},{s.GridY}) yaw={s.YawDegrees} esperado={want} ({s.Notes})");
+                if (!TreasureChestApproachFacing.IsCameraFacingYaw(s.YawDegrees))
+                    failures.Add($"C {s.Name} @({s.GridX},{s.GridY}) yaw={s.YawDegrees} está invertido/de costas para a câmera.");
                 AssertApproachIsWalkable(failures, c.Walkable, KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height,
                     s.GridX, s.GridY, s.YawDegrees, s.Name);
             }
 
-            Assert.IsEmpty(failures, "Baús de costas para a chegada / parede:\n" + string.Join("\n", failures));
+            Assert.IsEmpty(failures, "Baús invertidos ou de cara para a parede:\n" + string.Join("\n", failures));
         }
 
         [Test]
-        public void CenarioC_NorthFacesSouthApproach_SouthFacesNorthApproach()
+        public void CenarioC_BothNorthAndSouthChests_FaceSouthCamera()
         {
             var c = KharDunCenarioCGridData.Build();
             var north = c.Sockets.Find(s => s.Name == "Socket_Chest_C_North");
@@ -86,9 +105,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(north);
             Assert.IsNotNull(south);
             Assert.IsTrue(TreasureChestApproachFacing.YawMatches(north.YawDegrees, 180f),
-                "Baú Norte (bolso no fim norte) deve olhar para o sul, yaw 180. Foi " + north.YawDegrees);
-            Assert.IsTrue(TreasureChestApproachFacing.YawMatches(south.YawDegrees, 0f),
-                "Baú Sul (corredor sem saída, chegada pelo norte) deve olhar para o norte, yaw 0. Foi " + south.YawDegrees);
+                "Baú Norte deve olhar para o sul/câmera, yaw 180. Foi " + north.YawDegrees);
+            Assert.IsTrue(TreasureChestApproachFacing.YawMatches(south.YawDegrees, 180f),
+                "Baú Sul deve olhar para o sul/câmera (nunca invertido para o norte), yaw 180. Foi " + south.YawDegrees);
         }
 
         [Test]

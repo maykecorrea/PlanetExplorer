@@ -1,0 +1,632 @@
+{
+  "arcanista_plasma": {
+    "clip_name": "Idle_Authored_arcanista_plasma",
+    "r_hand_pos": [
+      0.2517,
+      1.0654,
+      0.2603
+    ],
+    "l_hand_pos": [
+      -0.3216,
+      0.9455,
+      0.1188
+    ],
+    "r_hand_up": [
+      -0.3311,
+      0.0187,
+      0.9434
+    ],
+    "l_hand_up": [
+      0.08,
+      -0.9296,
+      0.3598
+    ],
+    "r_hand_fwd": [
+      -0.6727,
+      0.6965,
+      -0.2498
+    ],
+    "l_hand_fwd": [
+      0.993,
+      0.1056,
+      0.0521
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Base ampla de poder desarmada, mão direita à frente pulsando plasma elemental e braço esquerdo em contrapeso firme.",
+    "fbx_armature_scale": 0.008904,
+    "metrics": {
+      "max_edge_stretch": 2.379,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.011,
+        0.006
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.0,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.66,
+        -1.48
+      ],
+      "knee_angle_range_deg": [
+        149.16,
+        153.92
+      ],
+      "elbow_angle_range_deg": [
+        109.24,
+        157.82
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.43,
+        0.62
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "atirador_fotons": {
+    "clip_name": "Idle_Authored_atirador_fotons",
+    "r_hand_pos": [
+      0.2819,
+      0.9702,
+      0.149
+    ],
+    "l_hand_pos": [
+      -0.2813,
+      0.9628,
+      0.1799
+    ],
+    "r_hand_up": [
+      -0.0603,
+      -0.8948,
+      0.4424
+    ],
+    "l_hand_up": [
+      0.0699,
+      -0.8391,
+      0.5394
+    ],
+    "r_hand_fwd": [
+      -0.9981,
+      0.0591,
+      -0.0165
+    ],
+    "l_hand_fwd": [
+      0.9974,
+      0.0688,
+      -0.0223
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Postura quadrada de sentinela fotônica desarmada, braços livres relaxados, respiração controlada e varredura precisa do horizonte.",
+    "fbx_armature_scale": 0.008857,
+    "metrics": {
+      "max_edge_stretch": 2.283,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.2,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -3.05,
+        -1.26
+      ],
+      "knee_angle_range_deg": [
+        152.23,
+        155.26
+      ],
+      "elbow_angle_range_deg": [
+        119.85,
+        138.97
+      ],
+      "wrist_total_max_deg": 24.77,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.69,
+        0.65
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "espectro_fase": {
+    "clip_name": "Idle_Authored_espectro_fase",
+    "r_hand_pos": [
+      0.3188,
+      0.976,
+      0.2186
+    ],
+    "l_hand_pos": [
+      -0.302,
+      1.037,
+      0.1983
+    ],
+    "r_hand_up": [
+      -0.1404,
+      -0.5515,
+      0.8223
+    ],
+    "l_hand_up": [
+      0.1802,
+      -0.5105,
+      0.8408
+    ],
+    "r_hand_fwd": [
+      -0.9416,
+      -0.1823,
+      -0.283
+    ],
+    "l_hand_fwd": [
+      0.927,
+      -0.1977,
+      -0.3187
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Base atlética aterrada de assassino lunar desarmado, mãos baixas à frente livres das bainhas dorsais e olhar atento.",
+    "fbx_armature_scale": 0.008761,
+    "metrics": {
+      "max_edge_stretch": 1.915,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -1.6,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -1.92,
+        -1.27
+      ],
+      "knee_angle_range_deg": [
+        146.85,
+        149.58
+      ],
+      "elbow_angle_range_deg": [
+        103.53,
+        143.83
+      ],
+      "wrist_total_max_deg": 21.48,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.4,
+        0.4
+      ],
+      "toe_z_mm": [
+        0.91,
+        0.91
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "holografico": {
+    "clip_name": "Idle_Authored_holografico",
+    "r_hand_pos": [
+      0.3209,
+      1.1263,
+      0.2918
+    ],
+    "l_hand_pos": [
+      -0.4397,
+      1.1195,
+      0.1486
+    ],
+    "r_hand_up": [
+      0.1136,
+      -0.2219,
+      0.9684
+    ],
+    "l_hand_up": [
+      -0.0465,
+      -0.897,
+      0.4396
+    ],
+    "r_hand_fwd": [
+      -0.407,
+      -0.8996,
+      -0.1584
+    ],
+    "l_hand_fwd": [
+      0.992,
+      0.0103,
+      0.1259
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Postura esguia de espelho quântico desarmado, mão direita em varredura horizontal de calibração e inclinações curiosas da cabeça.",
+    "fbx_armature_scale": 0.009144,
+    "metrics": {
+      "max_edge_stretch": 2.108,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -1.899,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.54,
+        -1.76
+      ],
+      "knee_angle_range_deg": [
+        154.95,
+        158.9
+      ],
+      "elbow_angle_range_deg": [
+        110.01,
+        130.03
+      ],
+      "wrist_total_max_deg": 33.86,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.4,
+        0.4
+      ],
+      "toe_z_mm": [
+        1.03,
+        0.85
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "invocador_cosmico": {
+    "clip_name": "Idle_Authored_invocador_cosmico",
+    "r_hand_pos": [
+      0.3802,
+      1.1491,
+      0.2831
+    ],
+    "l_hand_pos": [
+      -0.3758,
+      1.2571,
+      0.2629
+    ],
+    "r_hand_up": [
+      0.0836,
+      -0.3818,
+      0.9205
+    ],
+    "l_hand_up": [
+      0.3331,
+      0.3259,
+      0.8848
+    ],
+    "r_hand_fwd": [
+      -0.7298,
+      0.6055,
+      0.3174
+    ],
+    "l_hand_fwd": [
+      0.769,
+      0.4491,
+      -0.455
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Postura solar cerimonial altiva e centrada, mão esquerda erguida em bênção astral e braço direito aberto livre do manto.",
+    "fbx_armature_scale": 0.008881,
+    "metrics": {
+      "max_edge_stretch": 2.255,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.06,
+        0.075
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.4,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.63,
+        -1.67
+      ],
+      "knee_angle_range_deg": [
+        151.55,
+        155.9
+      ],
+      "elbow_angle_range_deg": [
+        95.0,
+        128.4
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.71,
+        0.4
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.59
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "nucleo_primordial": {
+    "clip_name": "Idle_Authored_nucleo_primordial",
+    "r_hand_pos": [
+      0.3694,
+      0.9693,
+      0.1799
+    ],
+    "l_hand_pos": [
+      -0.3789,
+      0.9576,
+      0.1708
+    ],
+    "r_hand_up": [
+      0.14,
+      -0.83,
+      0.54
+    ],
+    "l_hand_up": [
+      -0.14,
+      -0.83,
+      0.54
+    ],
+    "r_hand_fwd": [
+      -0.984,
+      -0.0558,
+      0.1693
+    ],
+    "l_hand_fwd": [
+      0.984,
+      -0.0558,
+      0.1693
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Presença soberana primordial simétrica em base ampla, braços abertos livres da capa e respiração imperial cadenciada.",
+    "fbx_armature_scale": 0.008569,
+    "metrics": {
+      "max_edge_stretch": 2.099,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.194,
+        0.232
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.2,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.83,
+        -1.31
+      ],
+      "knee_angle_range_deg": [
+        150.15,
+        155.1
+      ],
+      "elbow_angle_range_deg": [
+        128.25,
+        148.28
+      ],
+      "wrist_total_max_deg": 22.75,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.71,
+        0.5
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "tecela_neon": {
+    "clip_name": "Idle_Authored_tecela_neon",
+    "r_hand_pos": [
+      0.4596,
+      1.1424,
+      0.2303
+    ],
+    "l_hand_pos": [
+      -0.4646,
+      1.1146,
+      0.217
+    ],
+    "r_hand_up": [
+      0.4278,
+      -0.4987,
+      0.7538
+    ],
+    "l_hand_up": [
+      -0.4144,
+      -0.5432,
+      0.7302
+    ],
+    "r_hand_fwd": [
+      -0.7315,
+      -0.681,
+      -0.0353
+    ],
+    "l_hand_fwd": [
+      0.7634,
+      -0.6443,
+      -0.0459
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Dança fluida centrada com os braços abertos em moldura baixa-média preservando os véus de fibra óptica em balanço contínuo.",
+    "fbx_armature_scale": 0.008761,
+    "metrics": {
+      "max_edge_stretch": 2.133,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.199,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.5,
+        -1.75
+      ],
+      "knee_angle_range_deg": [
+        149.68,
+        157.2
+      ],
+      "elbow_angle_range_deg": [
+        122.17,
+        142.22
+      ],
+      "wrist_total_max_deg": 17.8,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        1.02,
+        1.26
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  }
+}

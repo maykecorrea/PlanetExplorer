@@ -68,11 +68,32 @@ namespace PlanetDiscover.Presentation
 
         public void Configure(IdlePersonality personality, bool fullLayer)
         {
-            Personality = personality;
-            FullLayer = fullLayer;
-            _time = personality != null ? personality.StartNormalized * 7.3f : 0f;
+            RestoreWeapon();
+            _weapon = null;
+            _weaponId = 0;
+            ActiveWeaponFamily = IdleWeaponFamily.None;
+            ActiveCarry = IdleWeaponCarry.None;
+            _wroteLast = false;
+            LastFacingCorrectionDeg = 0f;
+            LastGroundShiftMeters = 0f;
+            _smoothedYaw = 0f;
             _yawInit = false;
             _livingAppliedFrame = -1;
+            Personality = personality;
+            FullLayer = fullLayer;
+            if (personality == null)
+            {
+                Weight = 0f;
+                _time = 0f;
+            }
+            else
+            {
+                if (float.IsNaN(Weight) || float.IsInfinity(Weight)) Weight = 0f;
+                float startNorm = (float.IsNaN(personality.StartNormalized) || float.IsInfinity(personality.StartNormalized))
+                    ? 0f : personality.StartNormalized;
+                float t0 = startNorm * 7.3f;
+                _time = (float.IsNaN(t0) || float.IsInfinity(t0) || Mathf.Abs(t0) > 1e6f) ? 0f : t0;
+            }
             EnsureRig();
             BuildIndices();
         }
@@ -152,7 +173,7 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Aplica a camada agora (edit mode / batch / render manual do palco). Idempotente se o Animator não reavaliou.</summary>
-        public void ApplyNow(float dt) => Tick(Mathf.Max(0f, dt));
+        public void ApplyNow(float dt) => Tick((float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) ? 0f : dt);
 
         private bool PoseUnchangedSinceLastWrite()
         {
@@ -173,6 +194,11 @@ namespace PlanetDiscover.Presentation
 
         private void Tick(float dt)
         {
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
+            else if (dt > 1e5f) dt = 1e5f;
+            if (float.IsNaN(Weight) || float.IsInfinity(Weight)) Weight = 0f;
+            else Weight = Mathf.Clamp01(Weight);
+            if (float.IsNaN(_time) || float.IsInfinity(_time) || Mathf.Abs(_time) > 1e6f) _time = 0f;
             if (Personality == null || !EnsureRig()) return;
             if (Personality.AuthoredPose && _anim != null
                 && string.Equals(_anim.ActiveClipResourceName, Personality.ClipName, StringComparison.OrdinalIgnoreCase))
@@ -189,8 +215,11 @@ namespace PlanetDiscover.Presentation
             }
             _wroteLast = false;
             float target = IsIdleNow() ? 1f : 0f;
-            Weight = Application.isPlaying ? Mathf.MoveTowards(Weight, target, dt / 0.18f) : target;
+            float moveStep = dt / 0.18f;
+            if (float.IsNaN(moveStep) || float.IsInfinity(moveStep)) moveStep = 1f;
+            Weight = Application.isPlaying ? Mathf.MoveTowards(Weight, target, moveStep) : target;
             _time += dt;
+            if (float.IsNaN(_time) || float.IsInfinity(_time) || Mathf.Abs(_time) > 1e6f) _time = 0f;
             if (Weight <= 0.0001f) { RestoreWeapon(); return; }
 
             bool clipMatches = _anim == null || string.Equals(_anim.ActiveClipResourceName, Personality.ClipName, StringComparison.OrdinalIgnoreCase);
@@ -211,8 +240,11 @@ namespace PlanetDiscover.Presentation
         private void TickAuthored(float dt)
         {
             float target = IsIdleNow() ? 1f : 0f;
-            Weight = Application.isPlaying ? Mathf.MoveTowards(Weight, target, dt / 0.18f) : target;
+            float moveStep = dt / 0.18f;
+            if (float.IsNaN(moveStep) || float.IsInfinity(moveStep)) moveStep = 1f;
+            Weight = Application.isPlaying ? Mathf.MoveTowards(Weight, target, moveStep) : target;
             _time += dt;
+            if (float.IsNaN(_time) || float.IsInfinity(_time) || Mathf.Abs(_time) > 1e6f) _time = 0f;
             _wroteLast = false;
             RefreshWeapon();
             bool on = Weight > 0.5f;
@@ -249,9 +281,21 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private void ApplyLivingAuthoredMotion(out Vector3 rHandLocalDelta, out Vector3 lHandLocalDelta, out float bladePitchDeg, out float bladeYawDeg)
         {
+            float rawScale = Personality.LivingMotionScale;
+            float safeWeight = (float.IsNaN(Weight) || float.IsInfinity(Weight)) ? 0f : Mathf.Clamp01(Weight);
+            if (float.IsNaN(rawScale) || float.IsInfinity(rawScale) || rawScale <= 0.0001f || safeWeight <= 0.0001f)
+            {
+                rHandLocalDelta = Vector3.zero;
+                lHandLocalDelta = Vector3.zero;
+                bladePitchDeg = 0f;
+                bladeYawDeg = 0f;
+                return;
+            }
+
             var src = Personality.Fallback ?? Personality;
-            float w = Weight;
-            float t = _time;
+            float livingScale = Mathf.Clamp01(rawScale);
+            float w = safeWeight * livingScale;
+            float t = (float.IsNaN(_time) || float.IsInfinity(_time) || Mathf.Abs(_time) > 1e6f) ? 0f : _time;
 
             float breathPeriod = Mathf.Clamp(src.BreathPeriod > 0.5f ? src.BreathPeriod : 3.8f, 2.8f, 4.8f);
             float breathScale = Mathf.Clamp(src.BreathAmount > 0.1f ? src.BreathAmount : 1f, 0.85f, 1.55f);

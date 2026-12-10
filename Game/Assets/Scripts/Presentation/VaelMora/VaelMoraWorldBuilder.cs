@@ -436,7 +436,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var fallen = Prim(PrimitiveType.Capsule, "Statue_ANU_Sage_Fallen_Ramp", pres, G(VaelMoraLayout.StatueBridgeSpot.X, VaelMoraLayout.StatueBridgeSpot.Z, 1.4f), new Vector3(2.2f, 4.5f, 2.2f), Stone, true, Quaternion.Euler(0f, 0f, 72f));
             w.StatueFallen = fallen.transform;
             w.PresentFloors.Add(fallen.GetComponent<Renderer>().bounds);
-            var statueChest = SlotOrPrim(w, "bau_reliquia", pres, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 2.6f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false));
+            var statueChest = SlotOrPrim(w, "bau_reliquia", pres, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 2.6f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
             Interact(statueChest, "vm_chest_estatua_rampa", VmInteractKind.Chest, 2.6f);
             Prim(PrimitiveType.Cube, "Statue_Ledge", root, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 1.2f), new Vector3(4f, 2.4f, 4f), Stone, true);
 

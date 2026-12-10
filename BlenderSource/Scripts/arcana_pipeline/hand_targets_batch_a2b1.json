@@ -1,0 +1,632 @@
+{
+  "cavaleiro_vazio": {
+    "clip_name": "Idle_Authored_cavaleiro_vazio",
+    "r_hand_pos": [
+      0.3392,
+      1.0908,
+      0.2782
+    ],
+    "l_hand_pos": [
+      -0.333,
+      0.9216,
+      0.1134
+    ],
+    "r_hand_up": [
+      -0.2196,
+      0.085,
+      0.9719
+    ],
+    "l_hand_up": [
+      -0.0599,
+      -0.9387,
+      0.3395
+    ],
+    "r_hand_fwd": [
+      -0.8516,
+      0.4693,
+      -0.2334
+    ],
+    "l_hand_fwd": [
+      0.992,
+      -0.0182,
+      0.1247
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Cavaleiro do Vazio (A Morte — Desarmado): base blindada imponente de elmo erguido, manopla direita elevada pulsando gravidade abissal e braço esquerdo pesado livre da capa.",
+    "fbx_armature_scale": 0.008617,
+    "metrics": {
+      "max_edge_stretch": 2.289,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.8,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.62,
+        -1.38
+      ],
+      "knee_angle_range_deg": [
+        149.02,
+        152.75
+      ],
+      "elbow_angle_range_deg": [
+        114.24,
+        137.88
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.4,
+        0.4
+      ],
+      "toe_z_mm": [
+        2.82,
+        2.5
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "cronomante_estelar": {
+    "clip_name": "Idle_Authored_cronomante_estelar",
+    "r_hand_pos": [
+      0.2997,
+      0.9565,
+      0.1816
+    ],
+    "l_hand_pos": [
+      -0.2384,
+      1.1559,
+      0.3132
+    ],
+    "r_hand_up": [
+      -0.0839,
+      -0.8933,
+      0.4416
+    ],
+    "l_hand_up": [
+      0.5154,
+      0.3131,
+      0.7977
+    ],
+    "r_hand_fwd": [
+      -0.9933,
+      0.1102,
+      0.034
+    ],
+    "l_hand_fwd": [
+      0.598,
+      0.5354,
+      -0.5965
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Cronomante Estelar (A Roda da Fortuna — Desarmado): coluna alinhada, mão esquerda elevada inspecionando mostrador temporal e mão direita em pêndulo lento ao lado do casaco.",
+    "fbx_armature_scale": 0.008617,
+    "metrics": {
+      "max_edge_stretch": 2.368,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.2,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.6,
+        -1.68
+      ],
+      "knee_angle_range_deg": [
+        152.81,
+        157.95
+      ],
+      "elbow_angle_range_deg": [
+        101.07,
+        145.28
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        1.87,
+        1.57
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "lancador_orbital": {
+    "clip_name": "Idle_Authored_lancador_orbital",
+    "r_hand_pos": [
+      0.3499,
+      0.9774,
+      0.0501
+    ],
+    "l_hand_pos": [
+      -0.3515,
+      0.9671,
+      0.0578
+    ],
+    "r_hand_up": [
+      0.14,
+      -0.93,
+      0.34
+    ],
+    "l_hand_up": [
+      -0.1403,
+      -0.922,
+      0.3608
+    ],
+    "r_hand_fwd": [
+      -0.9769,
+      -0.0736,
+      0.2008
+    ],
+    "l_hand_fwd": [
+      0.9785,
+      -0.0735,
+      0.1928
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Lançador Orbital (O Carro — Desarmado): base aerodinâmica centrada sobre botas niveladas, braços recuados como estabilizadores livres das asas dorsais e respiração firme.",
+    "fbx_armature_scale": 0.008474,
+    "metrics": {
+      "max_edge_stretch": 2.208,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.4,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -1.7,
+        -0.74
+      ],
+      "knee_angle_range_deg": [
+        147.54,
+        152.5
+      ],
+      "elbow_angle_range_deg": [
+        99.2,
+        113.64
+      ],
+      "wrist_total_max_deg": 22.54,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.4,
+        0.4
+      ],
+      "toe_z_mm": [
+        0.45,
+        0.94
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "oraculo_quantico": {
+    "clip_name": "Idle_Authored_oraculo_quantico",
+    "r_hand_pos": [
+      0.2996,
+      0.981,
+      0.248
+    ],
+    "l_hand_pos": [
+      -0.3097,
+      1.119,
+      0.277
+    ],
+    "r_hand_up": [
+      -0.2255,
+      -0.3393,
+      0.9133
+    ],
+    "l_hand_up": [
+      0.3845,
+      0.1366,
+      0.913
+    ],
+    "r_hand_fwd": [
+      -0.7758,
+      0.6296,
+      0.0423
+    ],
+    "l_hand_fwd": [
+      0.7487,
+      0.5324,
+      -0.3949
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Oráculo Quântico (A Temperança — Desarmado): postura meditativa equilibrada livre da capa dourada, palmas abertas em balança temporal antifásica e respiração calma.",
+    "fbx_armature_scale": 0.008617,
+    "metrics": {
+      "max_edge_stretch": 2.115,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.008,
+        0.002
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.4,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.6,
+        -1.68
+      ],
+      "knee_angle_range_deg": [
+        152.72,
+        156.86
+      ],
+      "elbow_angle_range_deg": [
+        104.58,
+        159.49
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.54,
+        2.27
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "psionico": {
+    "clip_name": "Idle_Authored_psionico",
+    "r_hand_pos": [
+      0.259,
+      1.15,
+      0.311
+    ],
+    "l_hand_pos": [
+      -0.2622,
+      1.1505,
+      0.2799
+    ],
+    "r_hand_up": [
+      -0.294,
+      0.3323,
+      0.8962
+    ],
+    "l_hand_up": [
+      0.2987,
+      0.3494,
+      0.8881
+    ],
+    "r_hand_fwd": [
+      -0.8196,
+      0.3948,
+      -0.4152
+    ],
+    "l_hand_fwd": [
+      0.8275,
+      0.3688,
+      -0.4234
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Psiônico (O Eremita — Desarmado): postura ereta e solene sob o capuz erguido, ambas as mãos abertas à altura do peito moldando esfera telecinética em órbita serena.",
+    "fbx_armature_scale": 0.008617,
+    "metrics": {
+      "max_edge_stretch": 2.433,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.102,
+        0.065
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.8,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.63,
+        -1.66
+      ],
+      "knee_angle_range_deg": [
+        155.14,
+        160.81
+      ],
+      "elbow_angle_range_deg": [
+        96.6,
+        111.59
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.4,
+        0.4
+      ],
+      "toe_z_mm": [
+        0.63,
+        0.73
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "ronin_cristal": {
+    "clip_name": "Idle_Authored_ronin_cristal",
+    "r_hand_pos": [
+      0.3562,
+      0.999,
+      0.1335
+    ],
+    "l_hand_pos": [
+      -0.3334,
+      1.0111,
+      0.2113
+    ],
+    "r_hand_up": [
+      0.0599,
+      -0.9387,
+      0.3395
+    ],
+    "l_hand_up": [
+      -0.0598,
+      -0.8968,
+      0.4384
+    ],
+    "r_hand_fwd": [
+      -0.9928,
+      -0.0208,
+      0.1177
+    ],
+    "l_hand_fwd": [
+      0.9945,
+      -0.0157,
+      0.1035
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Ronin de Cristal (A Justiça — Desarmado): postura marcial zanshin centrada sem katana, mãos vazias baixas e firmes junto ao quadril em respiração profunda e vigilante.",
+    "fbx_armature_scale": 0.008713,
+    "metrics": {
+      "max_edge_stretch": 2.358,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.4,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.63,
+        -1.52
+      ],
+      "knee_angle_range_deg": [
+        152.13,
+        157.16
+      ],
+      "elbow_angle_range_deg": [
+        112.98,
+        136.75
+      ],
+      "wrist_total_max_deg": 32.29,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        2.41,
+        0.87
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "saqueador": {
+    "clip_name": "Idle_Authored_saqueador",
+    "r_hand_pos": [
+      0.2828,
+      1.1351,
+      0.3127
+    ],
+    "l_hand_pos": [
+      -0.2982,
+      1.1094,
+      0.2277
+    ],
+    "r_hand_up": [
+      -0.2692,
+      0.3518,
+      0.8965
+    ],
+    "l_hand_up": [
+      0.14,
+      -0.61,
+      0.78
+    ],
+    "r_hand_fwd": [
+      -0.8156,
+      0.4118,
+      -0.4065
+    ],
+    "l_hand_fwd": [
+      0.9626,
+      -0.1006,
+      -0.2515
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Saqueador (O Enforcado — Desarmada): base ágil centrada sobre saltos nivelados, mão direita alta em prontidão de reconhecimento, esquerda em contrapeso e olhar rápido.",
+    "fbx_armature_scale": 0.008617,
+    "metrics": {
+      "max_edge_stretch": 2.487,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": -1.443,
+      "head_pitch_mean_deg": -2.0,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -3.01,
+        -1.3
+      ],
+      "knee_angle_range_deg": [
+        146.84,
+        151.15
+      ],
+      "elbow_angle_range_deg": [
+        95.0,
+        119.12
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.4,
+        0.85
+      ],
+      "toe_z_mm": [
+        0.72,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  }
+}

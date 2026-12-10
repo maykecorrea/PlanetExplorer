@@ -277,11 +277,11 @@ namespace PlanetDiscover.Core.Story
             AddEncounterGroup("E5", 21, 24, 5);
 
             // 2 Baús do Tesouro (Quadrados Norte e Sul).
-            // Yaw automático: a frente (fechadura) olha para o corredor de chegada, não para a parede.
+            // Yaw automático: a frente (fechadura/abertura) olha para o lado andável voltado à câmera (sem ficar invertido).
             AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, 21, 5, ChestYaw(21, 5), 0,
                 "chest_cube", "Baú Norte no bolso acima do loop superior (abre 1 vez). Frente para o sul.");
             AddSocket("Socket_Chest_C_South", KharDunCenarioCSocketCategory.TreasureChest, 21, 34, ChestYaw(21, 34), 0,
-                "chest_cube", "Baú Sul no corredor sem saída abaixo do cruzamento E5 (abre 1 vez). Frente para o norte.");
+                "chest_cube", "Baú Sul abaixo do cruzamento E5 (abre 1 vez). Frente para o sul/câmera.");
 
             // GENERAL (Estrela no Portão Oeste — Lv. 5): Colosso de Pedra da Crosta (luta bem mais hard + drops superiores!)
             AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, 20, 17, 90f, 5,

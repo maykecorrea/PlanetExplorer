@@ -1570,12 +1570,9 @@ namespace PlanetDiscover.Presentation.UI
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logoImg = new Image { image = logoTex, scaleMode = ScaleMode.ScaleToFit };
-                logoImg.style.height = 90;
-                logoImg.style.width = Length.Percent(94);
-                logoImg.style.alignSelf = Align.Center;
-                logoImg.style.marginBottom = 2;
-                card.Add(logoImg);
+                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 122f);
+                logoEl.style.marginBottom = 10;
+                card.Add(logoEl);
             }
             else
             {
@@ -1737,63 +1734,83 @@ namespace PlanetDiscover.Presentation.UI
         // 2. MENU PRINCIPAL
         // =====================================================================
 
+        private static VisualElement CreateAspectSafeLogo(Texture2D logoTex, float heightPx)
+        {
+            var el = new VisualElement { name = "BrandLogoArt", pickingMode = PickingMode.Ignore };
+            el.style.width = Length.Percent(100);
+            el.style.height = heightPx;
+            el.style.flexShrink = 0;
+            el.style.alignSelf = Align.Center;
+            el.style.backgroundImage = new StyleBackground(logoTex);
+            el.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            el.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            el.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            el.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+            return el;
+        }
+
         private void BuildMainMenuPanel()
         {
-            var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.FlexStart, leftPercent: 5f, dimFullBackdrop: false);
+            var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.FlexStart, leftPercent: 4.8f, dimFullBackdrop: false);
             _mainMenuBackdropElement = container;
-            var card = CreateFrontendCard(464f);
+            var card = CreateFrontendCard(496f);
             ApplyLoginCardGlassFrame(card);
-            card.style.width = 464f;
+            card.style.width = 496f;
             card.style.maxWidth = Length.Percent(92);
-            card.style.minHeight = 730f;
-            card.style.maxHeight = Length.Percent(88);
-            card.style.paddingTop = 64f;
-            card.style.paddingBottom = 70f;
-            card.style.paddingLeft = 46f;
-            card.style.paddingRight = 46f;
+            card.style.minHeight = 786f;
+            card.style.maxHeight = Length.Percent(90);
+            card.style.flexShrink = 0;
+            card.style.paddingTop = 68f;
+            card.style.paddingBottom = 74f;
+            card.style.paddingLeft = 48f;
+            card.style.paddingRight = 48f;
             card.style.justifyContent = Justify.Center;
 
             var kicker = new Label($"✦ {BackendEndpointConfig.GetBuildPlatformLabel().ToUpperInvariant()}  ·  v{BackendEndpointConfig.CurrentClientVersion}");
-            kicker.style.fontSize = 11.5f;
-            kicker.style.letterSpacing = 1.6f;
+            kicker.style.fontSize = 12f;
+            kicker.style.letterSpacing = 1.8f;
             kicker.style.color = ColCyanAccent;
             kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kicker.style.marginBottom = 14;
+            kicker.style.marginTop = 0;
+            kicker.style.marginBottom = 18;
+            kicker.style.flexShrink = 0;
             kicker.style.unityTextAlign = TextAnchor.MiddleCenter;
             card.Add(kicker);
 
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logoImg = new Image { image = logoTex, scaleMode = ScaleMode.ScaleToFit };
-                logoImg.style.height = 136;
-                logoImg.style.width = Length.Percent(96);
-                logoImg.style.alignSelf = Align.Center;
-                logoImg.style.marginBottom = 14;
-                card.Add(logoImg);
+                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 148f);
+                logoEl.style.marginBottom = 18;
+                card.Add(logoEl);
             }
             else
             {
                 var title = new Label("PLANETS DISCOVER");
                 title.AddToClassList("pd-title");
-                title.style.fontSize = 30;
+                title.style.fontSize = 32;
                 title.style.color = ColGoldTitle;
                 title.style.unityFontStyleAndWeight = FontStyle.Bold;
                 title.style.unityTextAlign = TextAnchor.MiddleCenter;
+                title.style.marginBottom = 16;
+                title.style.flexShrink = 0;
                 card.Add(title);
             }
 
             var div = CreateGoldDivider();
-            div.style.marginTop = 8;
-            div.style.marginBottom = 20;
+            div.style.marginTop = 4;
+            div.style.marginBottom = 22;
+            div.style.flexShrink = 0;
             card.Add(div);
 
             _menuAccountBadgeLabel = CreateStatusBanner("CONTA: —");
             _menuAccountBadgeLabel.style.color = ColTextPrimary;
-            _menuAccountBadgeLabel.style.fontSize = 12.5f;
-            _menuAccountBadgeLabel.style.paddingTop = 11;
-            _menuAccountBadgeLabel.style.paddingBottom = 11;
-            _menuAccountBadgeLabel.style.marginBottom = 22;
+            _menuAccountBadgeLabel.style.fontSize = 13f;
+            _menuAccountBadgeLabel.style.paddingTop = 13;
+            _menuAccountBadgeLabel.style.paddingBottom = 13;
+            _menuAccountBadgeLabel.style.marginTop = 0;
+            _menuAccountBadgeLabel.style.marginBottom = 26;
+            _menuAccountBadgeLabel.style.flexShrink = 0;
             card.Add(_menuAccountBadgeLabel);
 
             _continueJourneyBtn = CreateStyledButton("CONTINUAR JORNADA  ▸", ButtonVariant.GoldPrimary, () =>
@@ -1808,20 +1825,24 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _ui?.CloseAll();
                 }
-            }, height: 60f);
+            }, height: 64f);
             ApplyGoldPrimaryButtonArt(_continueJourneyBtn);
-            _continueJourneyBtn.style.height = 60f;
-            _continueJourneyBtn.style.fontSize = 15f;
-            _continueJourneyBtn.style.marginBottom = 16;
+            _continueJourneyBtn.style.height = 64f;
+            _continueJourneyBtn.style.fontSize = 15.5f;
+            _continueJourneyBtn.style.marginTop = 0;
+            _continueJourneyBtn.style.marginBottom = 20;
+            _continueJourneyBtn.style.flexShrink = 0;
             card.Add(_continueJourneyBtn);
 
             var newGameBtn = CreateStyledButton("NOVO JOGO (HISTÓRIA)", ButtonVariant.SapphireAction, () =>
             {
                 OnNewGameClicked?.Invoke();
                 _ui.OpenExclusive(ExclusivePanelId.HeroCreation);
-            }, height: 50f);
-            newGameBtn.style.fontSize = 14f;
-            newGameBtn.style.marginBottom = 14;
+            }, height: 54f);
+            newGameBtn.style.fontSize = 14.5f;
+            newGameBtn.style.marginTop = 0;
+            newGameBtn.style.marginBottom = 18;
+            newGameBtn.style.flexShrink = 0;
             card.Add(newGameBtn);
 
             _menuWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
@@ -1829,23 +1850,31 @@ namespace PlanetDiscover.Presentation.UI
                 _ui.CloseAll();
                 OnEnterWhiteboxTestArenaClicked?.Invoke();
             }, height: 42f);
-            _menuWhiteboxBtn.style.marginBottom = 12;
+            _menuWhiteboxBtn.style.marginTop = 0;
+            _menuWhiteboxBtn.style.marginBottom = 14;
+            _menuWhiteboxBtn.style.flexShrink = 0;
             DevModeController.ApplyDevVisibility(_menuWhiteboxBtn);
             card.Add(_menuWhiteboxBtn);
 
-            var settingsBtn = CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 48f);
-            settingsBtn.style.fontSize = 13f;
-            settingsBtn.style.marginBottom = 14;
+            var settingsBtn = CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 50f);
+            settingsBtn.style.fontSize = 13.5f;
+            settingsBtn.style.marginTop = 0;
+            settingsBtn.style.marginBottom = 16;
+            settingsBtn.style.flexShrink = 0;
             card.Add(settingsBtn);
 
-            var logoutBtn = CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 48f);
-            logoutBtn.style.fontSize = 13f;
-            logoutBtn.style.marginBottom = 14;
+            var logoutBtn = CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 50f);
+            logoutBtn.style.fontSize = 13.5f;
+            logoutBtn.style.marginTop = 0;
+            logoutBtn.style.marginBottom = 16;
+            logoutBtn.style.flexShrink = 0;
             card.Add(logoutBtn);
 
-            var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 48f);
-            exitBtn.style.fontSize = 13f;
+            var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 50f);
+            exitBtn.style.fontSize = 13.5f;
+            exitBtn.style.marginTop = 0;
             exitBtn.style.marginBottom = 0;
+            exitBtn.style.flexShrink = 0;
             card.Add(exitBtn);
 
             container.Add(card);

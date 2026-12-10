@@ -21,9 +21,25 @@ namespace PlanetDiscover.Core.Items
             Normalize180(GameplayCameraDefaultYawDegrees + 180f);
 
         /// <summary>
-        /// Yaw cardinal (0 / 90 / 180 / -90) que aponta a frente do baú para o lado andável mais aberto
-        /// a partir de (gx, gy): o "corredor de chegada" do bolso, medido por corrida reta + largura do corredor.
-        /// Se nenhum vizinho é andável, cai no yaw que enfrenta a câmera padrão.
+        /// Retorna true se a frente do baú (<paramref name="yawDegrees"/>) aponta para o hemisfério visível
+        /// da câmera padrão de jogo (produto escalar positivo com o vetor rumo à câmera — sem ficar "de costas").
+        /// </summary>
+        public static bool IsCameraFacingYaw(float yawDegrees)
+        {
+            double camRad = DefaultCameraFacingYawDegrees * Math.PI / 180.0;
+            double rad = (yawDegrees + ModelFrontYawOffsetDegrees) * Math.PI / 180.0;
+            double dot = Math.Sin(rad) * Math.Sin(camRad) + Math.Cos(rad) * Math.Cos(camRad);
+            return dot > 0.01;
+        }
+
+        /// <summary>
+        /// Yaw cardinal (0 / 90 / 180 / -90) que orienta a frente do baú para um lado andável SEM deixá-lo
+        /// invertido/de costas para a câmera padrão do jogo (yaw -35°, olhando para NNW):
+        /// - Se houver ao menos um lado andável virado para a câmera (Sul 180° ou Leste 90°), escolhe o que
+        ///   melhor enfrenta a câmera (priorizando Sul 180° — frente voltada ao jogador e à câmera — e usando
+        ///   corrida reta + largura para desempate).
+        /// - Só cai em Norte (0°) ou Oeste (-90°) se todos os lados voltados para a câmera forem parede.
+        /// - Se nenhum vizinho for andável, cai no yaw que enfrenta a câmera padrão.
         /// </summary>
         public static float ComputeYawDegrees(bool[,] walkable, int width, int height, int gx, int gy)
         {
@@ -35,24 +51,46 @@ namespace PlanetDiscover.Core.Items
             int[] dy = { -1, 0, 1, 0 };
             float[] faceYaw = { 0f, 90f, 180f, -90f };
 
-            int best = -1;
-            int bestScore = int.MinValue;
+            double camRad = DefaultCameraFacingYawDegrees * Math.PI / 180.0;
+            double camX = Math.Sin(camRad);
+            double camZ = Math.Cos(camRad);
+
+            int bestCamIdx = -1;
+            int bestCamScore = int.MinValue;
+            int bestAnyIdx = -1;
+            int bestAnyScore = int.MinValue;
+
             for (int i = 0; i < 4; i++)
             {
                 if (!IsWalkable(walkable, width, height, gx + dx[i], gy + dy[i]))
                     continue;
                 int run = StraightRun(walkable, width, height, gx, gy, dx[i], dy[i]);
                 int breadth = CorridorBreadth(walkable, width, height, gx, gy, dx[i], dy[i], run);
-                // Corrida reta manda (abertura do bolso); a largura desempata corredores iguais.
-                int score = run * 100 + breadth;
-                if (score > bestScore)
+                int openScore = run * 100 + breadth;
+
+                if (openScore > bestAnyScore)
                 {
-                    bestScore = score;
-                    best = i;
+                    bestAnyScore = openScore;
+                    bestAnyIdx = i;
+                }
+
+                double rad = (faceYaw[i] + ModelFrontYawOffsetDegrees) * Math.PI / 180.0;
+                double camDot = Math.Sin(rad) * camX + Math.Cos(rad) * camZ;
+                if (camDot > 0.01)
+                {
+                    // Alinhamento com a câmera manda (Sul +0,82 vence Leste +0,57 quando ambos são andáveis),
+                    // evitando que o baú abra de costas para o jogador.
+                    int camScore = (int)Math.Round(camDot * 100000.0) + openScore;
+                    if (camScore > bestCamScore)
+                    {
+                        bestCamScore = camScore;
+                        bestCamIdx = i;
+                    }
                 }
             }
 
-            return best < 0 ? DefaultCameraFacingYawDegrees : faceYaw[best];
+            if (bestCamIdx >= 0) return faceYaw[bestCamIdx];
+            return bestAnyIdx < 0 ? DefaultCameraFacingYawDegrees : faceYaw[bestAnyIdx];
         }
 
         public static float Normalize180(float yaw)

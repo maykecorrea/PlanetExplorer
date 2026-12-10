@@ -105,9 +105,7 @@ namespace PlanetDiscover.Tests.EditMode
             return go;
         }
 
-        [TestCase("luminar")]
-        [TestCase("terraformador")]
-        [TestCase("lancador_orbital")]
+        [TestCase("corsario_estelar")]
         public void PoleCarry_StaffStandsUp_BaseOnFloor_HandOnShaft(string profileId)
         {
             var go = SpawnWithLoadout(profileId, out var anim, out var driver);
@@ -151,7 +149,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void LeavingIdle_RestoresCombatWeaponCalibration()
         {
-            var go = SpawnWithLoadout("luminar", out var anim, out var driver);
+            var go = SpawnWithLoadout("paladina_solar", out var anim, out var driver);
             try
             {
                 var wc = go.GetComponent<CharacterWeaponAttachmentController>();
@@ -205,6 +203,273 @@ namespace PlanetDiscover.Tests.EditMode
 
                 Vector3 bladeDirLocal = root.InverseTransformDirection(weapon.up).normalized;
                 Assert.Greater(bladeDirLocal.z, 0.35f, "lâmina da espada aponta à frente (não crava para baixo através da saia/coxa)");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        private static readonly string[] Target21UnarmedClassIds =
+        {
+            "sucateiro", "bio_alquimista", "luminar", "terraformador", "vanguarda", "emissario",
+            "sintetizador", "lancador_orbital", "psionico", "cronomante_estelar", "ronin_cristal",
+            "saqueador", "cavaleiro_vazio", "oraculo_quantico", "arcanista_plasma", "atirador_fotons",
+            "tecela_neon", "espectro_fase", "invocador_cosmico", "holografico", "nucleo_primordial"
+        };
+
+        private static bool IsFiniteFloat(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool IsFiniteVec3(Vector3 v) =>
+            IsFiniteFloat(v.x) && IsFiniteFloat(v.y) && IsFiniteFloat(v.z);
+
+        private static bool IsFiniteQuat(Quaternion q) =>
+            IsFiniteFloat(q.x) && IsFiniteFloat(q.y) && IsFiniteFloat(q.z) && IsFiniteFloat(q.w);
+
+        [Test]
+        public void Target21UnarmedClasses_HaveZeroLivingMotionScale_AndNonTargetsPreserveDefault()
+        {
+            var targetSet = new HashSet<string>(Target21UnarmedClassIds, System.StringComparer.OrdinalIgnoreCase);
+            Assert.AreEqual(21, targetSet.Count, "devem existir exatamente 21 classes alvo desarmadas");
+
+            foreach (var id in Target21UnarmedClassIds)
+            {
+                Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
+                Assert.AreEqual(0f, p.LivingMotionScale, 1e-6f, id + ": LivingMotionScale primário deve ser 0");
+                Assert.IsNotNull(p.Fallback, id + ": Fallback obrigatório");
+                Assert.AreEqual(0f, p.Fallback.LivingMotionScale, 1e-6f, id + ": LivingMotionScale no Fallback deve ser 0");
+            }
+
+            int nonTargetCount = 0;
+            foreach (var kv in CharacterIdlePersonalityCatalog.All)
+            {
+                if (targetSet.Contains(kv.Key)) continue;
+                nonTargetCount++;
+                Assert.AreEqual(1f, kv.Value.LivingMotionScale, 1e-6f, kv.Key + ": classe não-alvo deve preservar LivingMotionScale=1");
+                if (kv.Value.Fallback != null)
+                    Assert.AreEqual(1f, kv.Value.Fallback.LivingMotionScale, 1e-6f, kv.Key + ": Fallback não-alvo deve preservar LivingMotionScale=1");
+            }
+            Assert.GreaterOrEqual(nonTargetCount, 13, "todas as 13 personalidades não-alvo devem ser verificadas");
+        }
+
+        [Test]
+        public void Target21UnarmedClasses_AreGrounded_OnPrimaryAndFallback()
+        {
+            foreach (var id in Target21UnarmedClassIds)
+            {
+                Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
+                Assert.AreEqual(0f, p.LevitateMeters, 1e-6f, id + ": classe desarmada deve ficar assentada no chão");
+                Assert.IsNotNull(p.Fallback, id + ": Fallback obrigatório");
+                Assert.AreEqual(0f, p.Fallback.LevitateMeters, 1e-6f, id + ": Fallback também deve ficar assentado no chão");
+            }
+
+            var celeste = CharacterIdlePersonalityCatalog.Get("gemea_celeste");
+            Assert.IsNotNull(celeste);
+            Assert.AreEqual(0.05f, celeste.LevitateMeters, 1e-5f, "gemea_celeste preserva levitação mística");
+            Assert.IsNotNull(celeste.Fallback);
+            Assert.AreEqual(0.05f, celeste.Fallback.LevitateMeters, 1e-5f, "gemea_celeste.Fallback preserva levitação mística");
+        }
+
+        [Test]
+        public void Target21UnarmedClasses_HaveWeaponFreeGrip_AndOrthonormalHandTargets()
+        {
+            var badFallbackPosture = new System.Text.StringBuilder();
+            foreach (var id in Target21UnarmedClassIds)
+            {
+                Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
+                Assert.IsTrue(p.AuthoredPose, id + ": deve usar pose autorada");
+                Assert.IsTrue(p.AuthoredHandIK, id + ": deve expor HandTargets autorados");
+                Assert.AreEqual(Vector3.zero, p.AuthoredBladeDir, id + ": AuthoredBladeDir deve ser zero (sem arma)");
+                Assert.AreEqual(Vector3.zero, p.AuthoredGripOffsetMeters, id + ": AuthoredGripOffsetMeters deve ser zero");
+                Assert.AreEqual(0f, p.AuthoredGripTwistDegrees, 1e-5f, id + ": AuthoredGripTwistDegrees deve ser zero");
+                Assert.Less(Quaternion.Angle(Quaternion.identity, p.AuthoredGripRotation), 1e-4f, id + ": AuthoredGripRotation deve ser identidade");
+
+                Assert.That(p.AuthoredRHandUp.magnitude, Is.InRange(0.98, 1.02), id + ": RHandUp unitário");
+                Assert.That(p.AuthoredRHandFwd.magnitude, Is.InRange(0.98, 1.02), id + ": RHandFwd unitário");
+                Assert.Less(Mathf.Abs(Vector3.Dot(p.AuthoredRHandUp, p.AuthoredRHandFwd)), 0.02f, id + ": RHand ortogonal");
+                Assert.Greater(Vector3.Cross(p.AuthoredRHandUp, p.AuthoredRHandFwd).magnitude, 0.98f, id + ": RHand base ortonormal");
+
+                Assert.That(p.AuthoredLHandUp.magnitude, Is.InRange(0.98, 1.02), id + ": LHandUp unitário");
+                Assert.That(p.AuthoredLHandFwd.magnitude, Is.InRange(0.98, 1.02), id + ": LHandFwd unitário");
+                Assert.Less(Mathf.Abs(Vector3.Dot(p.AuthoredLHandUp, p.AuthoredLHandFwd)), 0.02f, id + ": LHand ortogonal");
+                Assert.Greater(Vector3.Cross(p.AuthoredLHandUp, p.AuthoredLHandFwd).magnitude, 0.98f, id + ": LHand base ortonormal");
+
+                var fb = p.Fallback;
+                Assert.IsNotNull(fb, id + ": Fallback obrigatório");
+                Assert.IsFalse(fb.AuthoredPose, id + ": Fallback deve ser procedural");
+                Assert.GreaterOrEqual(fb.BreathPeriod, 3.5f, id + ": Fallback BreathPeriod >= 3.5s");
+                Assert.That(fb.GlitchAmount, Is.InRange(0.0, 0.5), id + ": Fallback GlitchAmount em [0, 0.5]");
+                foreach (var m in fb.Posture)
+                {
+                    if ((m.Key == "Spine Front-Back" || m.Key == "Chest Front-Back" || m.Key == "Head Nod Down-Up" || m.Key == "Neck Nod Down-Up") && m.Value > 0.001f)
+                        badFallbackPosture.AppendLine(id + ".Fallback: " + m.Key + "=" + m.Value);
+                }
+            }
+            Assert.AreEqual("", badFallbackPosture.ToString(), "Fallback de nenhuma classe alvo pode ter coluna curvada ou queixo baixo");
+        }
+
+        [Test]
+        public void Target21UnarmedClasses_PrimaryAndFallbackMoods_AreDistinctAndWeaponLevitationFree()
+        {
+            var forbidden = new System.Text.RegularExpressions.Regex(
+                @"\b(espada|espadas|foice|foices|escudo|escudos|lâmina|lâminas|lança|lanças|cajado|cajados|rifle|rifles|orbe|haste\s+atravessada|empunha|empunhadura|montante|katana|leque|leques|bainha|bainhas|tridente|machado|adaga|arma|armas|levita|levitando|levitação|flutua|flutuando|flutuação|paira|pairando|suspenso|suspensa|no\s+ar)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            var primaryMoods = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            var fallbackMoods = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+
+            foreach (var id in Target21UnarmedClassIds)
+            {
+                Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.Mood), id + ": Mood primário vazio");
+                Assert.IsTrue(primaryMoods.Add(p.Mood.Trim()), id + ": Mood primário duplicado");
+                var mPrimary = forbidden.Match(p.Mood);
+                Assert.IsFalse(mPrimary.Success, $"{id}: Mood primário cita arma/levitação ('{mPrimary.Value}'): {p.Mood}");
+
+                Assert.IsNotNull(p.Fallback, id + ": Fallback obrigatório");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.Fallback.Mood), id + ": Fallback.Mood vazio");
+                Assert.IsTrue(fallbackMoods.Add(p.Fallback.Mood.Trim()), id + ": Fallback.Mood duplicado");
+                var mFb = forbidden.Match(p.Fallback.Mood);
+                Assert.IsFalse(mFb.Success, $"{id}.Fallback: Mood cita arma/levitação ('{mFb.Value}'): {p.Fallback.Mood}");
+            }
+
+            Assert.AreEqual(21, primaryMoods.Count);
+            Assert.AreEqual(21, fallbackMoods.Count);
+        }
+
+        [Test]
+        public void Catalog_LookupBoundaries_HandleNullEmptyUnknownCaseAndTrim()
+        {
+            Assert.IsNull(CharacterIdlePersonalityCatalog.ResolveId(null));
+            Assert.IsNull(CharacterIdlePersonalityCatalog.ResolveId(""));
+            Assert.IsNull(CharacterIdlePersonalityCatalog.Get(null));
+            Assert.IsNull(CharacterIdlePersonalityCatalog.Get(""));
+            Assert.IsNull(CharacterIdlePersonalityCatalog.Get("   "));
+            Assert.IsNull(CharacterIdlePersonalityCatalog.Get("id_inexistente"));
+            Assert.AreSame(CharacterIdlePersonalityCatalog.Get("sucateiro"), CharacterIdlePersonalityCatalog.Get("SUCATEIRO"));
+            Assert.AreSame(CharacterIdlePersonalityCatalog.Get("hero_prince_anu"), CharacterIdlePersonalityCatalog.Get("  KAEL  "));
+        }
+
+        [Test]
+        public void Driver_NonFiniteOrNegativeLivingMotionScale_AndDt_NeverPoisonRig()
+        {
+            var go = SpawnWithLoadout("hero_prince_anu", out var anim, out var driver);
+            var p = driver.Personality;
+            float origScale = p.LivingMotionScale;
+            float origStart = p.StartNormalized;
+            bool prevFlag = CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests;
+            try
+            {
+                var a = anim.UnityAnimator;
+                var hips = a.GetBoneTransform(HumanBodyBones.Hips);
+                var chest = a.GetBoneTransform(HumanBodyBones.Chest);
+                var head = a.GetBoneTransform(HumanBodyBones.Head);
+
+                float[] scales = { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -1f, -0.0f, 0f, 0.0001f, 2f, float.MaxValue };
+                foreach (float s in scales)
+                {
+                    CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests = false;
+                    p.LivingMotionScale = 0f;
+                    anim.EvaluateGraphStepForBatch(1f / 30f);
+                    Vector3 hipsBefore = hips.position;
+                    Quaternion chestBefore = chest.rotation;
+                    Quaternion headBefore = head.rotation;
+
+                    CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests = true;
+                    p.LivingMotionScale = s;
+                    driver.ApplyNow(0.25f);
+
+                    Assert.IsTrue(IsFiniteVec3(hips.position), "hips.position finito para scale=" + s);
+                    Assert.IsTrue(IsFiniteQuat(hips.rotation), "hips.rotation finito para scale=" + s);
+                    Assert.IsTrue(IsFiniteQuat(chest.rotation), "chest.rotation finito para scale=" + s);
+                    Assert.IsTrue(IsFiniteQuat(head.rotation), "head.rotation finito para scale=" + s);
+
+                    if (float.IsNaN(s) || float.IsInfinity(s) || s <= 0.0001f)
+                    {
+                        Assert.Less(Vector3.Distance(hipsBefore, hips.position), 1e-4f, "sem deslocamento para scale=" + s);
+                        Assert.Less(Quaternion.Angle(chestBefore, chest.rotation), 1e-3f, "sem rotação no peito para scale=" + s);
+                        Assert.Less(Quaternion.Angle(headBefore, head.rotation), 1e-3f, "sem rotação na cabeça para scale=" + s);
+                    }
+                }
+
+                p.LivingMotionScale = origScale;
+                CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests = true;
+                float[] badDts = { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -1f };
+                foreach (float badDt in badDts)
+                {
+                    driver.ApplyNow(badDt);
+                    anim.EvaluateGraphStepForBatch(1f / 30f);
+                    driver.ApplyNow(0.25f);
+                    Assert.IsTrue(IsFiniteVec3(hips.position), "hips.position finito após dt=" + badDt);
+                    Assert.IsTrue(IsFiniteQuat(head.rotation), "head.rotation finito após dt=" + badDt);
+                    Assert.IsTrue(IsFiniteFloat(driver.Weight) && driver.Weight >= 0f && driver.Weight <= 1f, "Weight finito após dt=" + badDt);
+                }
+
+                float[] badStarts = { float.NaN, float.PositiveInfinity, float.NegativeInfinity };
+                foreach (float bs in badStarts)
+                {
+                    p.StartNormalized = bs;
+                    driver.Configure(p, true);
+                    anim.EvaluateGraphStepForBatch(1f / 30f);
+                    driver.ApplyNow(0.25f);
+                    Assert.IsTrue(IsFiniteVec3(hips.position), "hips.position finito para StartNormalized=" + bs);
+                    Assert.IsTrue(IsFiniteQuat(head.rotation), "head.rotation finito para StartNormalized=" + bs);
+                }
+            }
+            finally
+            {
+                p.LivingMotionScale = origScale;
+                p.StartNormalized = origStart;
+                CharacterIdlePersonalityDriver.ForceLivingMotionInEditModeForTests = prevFlag;
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void Driver_ConfigureReuse_ResetsDiagnosticsWeaponAndWroteLast()
+        {
+            var go = SpawnWithLoadout("paladina_solar", out var anim, out var driver);
+            try
+            {
+                var wc = go.GetComponent<CharacterWeaponAttachmentController>();
+                var weapon = wc.RightHandWeapon.transform;
+                Quaternion idleRot = weapon.localRotation;
+
+                driver.Configure(null, true);
+                Assert.AreEqual(0f, driver.Weight, 1e-5f, "Configure(null) zera Weight");
+                Assert.AreEqual(IdleWeaponFamily.None, driver.ActiveWeaponFamily, "Configure(null) zera ActiveWeaponFamily");
+                Assert.AreEqual(IdleWeaponCarry.None, driver.ActiveCarry, "Configure(null) zera ActiveCarry");
+                Quaternion combatRot = weapon.localRotation;
+                Vector3 combatPos = weapon.localPosition;
+                Assert.Greater(Quaternion.Angle(idleRot, combatRot), 1f, "Configure(null) restaura calibração de combate da arma");
+
+                var palFb = CharacterIdlePersonalityCatalog.Get("paladina_solar").Fallback;
+                var vanFb = CharacterIdlePersonalityCatalog.Get("vanguarda").Fallback;
+                driver.Configure(palFb, true);
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+                Assert.AreEqual(IdleWeaponCarry.BladeSideRest, driver.ActiveCarry);
+
+                driver.Configure(vanFb, true);
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+                Assert.AreEqual(IdleWeaponCarry.BladeGuard, driver.ActiveCarry, "ActiveCarry deve atualizar ao trocar personalidade no mesmo driver");
+
+                driver.Configure(null, true);
+                Assert.Less(Quaternion.Angle(combatRot, weapon.localRotation), 0.1f, "calibração original de combate preservada");
+                Assert.Less(Vector3.Distance(combatPos, weapon.localPosition), 0.001f, "posição original de combate preservada");
+
+                var gemFb = CharacterIdlePersonalityCatalog.Get("gemea_celeste").Fallback;
+                var suc = CharacterIdlePersonalityCatalog.Get("sucateiro");
+                driver.Configure(gemFb, true);
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+                Assert.Greater(driver.LastGroundShiftMeters, 0.02f);
+
+                driver.Configure(suc, true);
+                Assert.AreEqual(0f, driver.LastGroundShiftMeters, 1e-5f, "Configure deve zerar LastGroundShiftMeters");
+                Assert.AreEqual(0f, driver.LastFacingCorrectionDeg, 1e-5f, "Configure deve zerar LastFacingCorrectionDeg");
+
+                var princess = CharacterIdlePersonalityCatalog.Get("hero_princess_anu");
+                driver.Configure(princess, true);
+                driver.ApplyNow(0.05f);
+                driver.Configure(gemFb, true);
+                driver.ApplyNow(0f);
+                Assert.Greater(driver.LastGroundShiftMeters, 0.02f, "Configure deve resetar _wroteLast para ApplyNow(0f) aplicar nova personalidade");
             }
             finally { Object.DestroyImmediate(go); }
         }

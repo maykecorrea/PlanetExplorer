@@ -1,0 +1,632 @@
+{
+  "bio_alquimista": {
+    "clip_name": "Idle_Authored_bio_alquimista",
+    "r_hand_pos": [
+      0.2171,
+      0.993,
+      0.2177
+    ],
+    "l_hand_pos": [
+      -0.2641,
+      0.8958,
+      0.1035
+    ],
+    "r_hand_up": [
+      -0.4488,
+      -0.0441,
+      0.8926
+    ],
+    "l_hand_up": [
+      0.0805,
+      -0.9561,
+      0.2818
+    ],
+    "r_hand_fwd": [
+      -0.5526,
+      0.7987,
+      -0.2384
+    ],
+    "l_hand_fwd": [
+      0.9877,
+      0.1146,
+      0.1066
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Bio-Alquimista (O Mago — Desarmada): postura botânica centrada, mão direita erguida com palma aberta sentindo esporos luminosos e mão esquerda relaxada livre das pétalas.",
+    "fbx_armature_scale": 0.008426,
+    "metrics": {
+      "max_edge_stretch": 2.078,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.199,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.59,
+        -1.69
+      ],
+      "knee_angle_range_deg": [
+        151.13,
+        157.2
+      ],
+      "elbow_angle_range_deg": [
+        107.15,
+        143.42
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        3.45,
+        3.91
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "emissario": {
+    "clip_name": "Idle_Authored_emissario",
+    "r_hand_pos": [
+      0.2701,
+      1.0861,
+      0.2422
+    ],
+    "l_hand_pos": [
+      -0.2633,
+      0.9392,
+      0.1442
+    ],
+    "r_hand_up": [
+      -0.435,
+      0.1544,
+      0.8871
+    ],
+    "l_hand_up": [
+      0.1798,
+      -0.8989,
+      0.3995
+    ],
+    "r_hand_fwd": [
+      -0.6528,
+      0.6244,
+      -0.4288
+    ],
+    "l_hand_fwd": [
+      0.9609,
+      0.2474,
+      0.1242
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Emissário (O Hierofante — Desarmado): coluna aristocrática centrada diante do leque ciano, mão direita elevada em gesto retórico expressivo e mão esquerda composta junto à faixa.",
+    "fbx_armature_scale": 0.008522,
+    "metrics": {
+      "max_edge_stretch": 2.422,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.0,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.59,
+        -1.7
+      ],
+      "knee_angle_range_deg": [
+        154.46,
+        159.09
+      ],
+      "elbow_angle_range_deg": [
+        95.0,
+        126.8
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        3.58,
+        3.24
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "luminar": {
+    "clip_name": "Idle_Authored_luminar",
+    "r_hand_pos": [
+      0.2272,
+      1.0034,
+      0.2549
+    ],
+    "l_hand_pos": [
+      -0.2378,
+      1.0201,
+      0.2653
+    ],
+    "r_hand_up": [
+      -0.6026,
+      -0.153,
+      0.7833
+    ],
+    "l_hand_up": [
+      0.5832,
+      -0.1288,
+      0.8021
+    ],
+    "r_hand_fwd": [
+      -0.6646,
+      0.6396,
+      -0.3863
+    ],
+    "l_hand_fwd": [
+      0.6863,
+      0.6063,
+      -0.4017
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Luminar (A Sacerdotisa — Desarmada): coluna altiva sob os halos dourados, mãos aproximadas à frente em bênção estelar serena com palmas abertas e respiração majestosa.",
+    "fbx_armature_scale": 0.00833,
+    "metrics": {
+      "max_edge_stretch": 1.948,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.003,
+        0.012
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": -0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.5,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.62,
+        -1.66
+      ],
+      "knee_angle_range_deg": [
+        153.64,
+        159.47
+      ],
+      "elbow_angle_range_deg": [
+        113.59,
+        126.43
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.87,
+        0.53
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "sintetizador": {
+    "clip_name": "Idle_Authored_sintetizador",
+    "r_hand_pos": [
+      0.3249,
+      1.111,
+      0.2208
+    ],
+    "l_hand_pos": [
+      -0.3463,
+      1.1064,
+      0.1956
+    ],
+    "r_hand_up": [
+      -0.5293,
+      -0.1434,
+      0.8362
+    ],
+    "l_hand_up": [
+      0.4882,
+      -0.2129,
+      0.8463
+    ],
+    "r_hand_fwd": [
+      -0.7822,
+      0.4642,
+      -0.4156
+    ],
+    "l_hand_fwd": [
+      0.8139,
+      0.4611,
+      -0.3535
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Sintetizador (Os Enamorados — Desarmado): postura musical graciosa centrada sobre os saltos, ambas as mãos flutuando à frente em regência harmônica contrapontística e leve balanço rítmico.",
+    "fbx_armature_scale": 0.008617,
+    "metrics": {
+      "max_edge_stretch": 2.237,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.001,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.199,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.6,
+        -1.83
+      ],
+      "knee_angle_range_deg": [
+        152.0,
+        157.95
+      ],
+      "elbow_angle_range_deg": [
+        95.0,
+        95.0
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        2.57,
+        2.26
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "sucateiro": {
+    "clip_name": "Idle_Authored_sucateiro",
+    "r_hand_pos": [
+      0.2666,
+      0.9877,
+      0.177
+    ],
+    "l_hand_pos": [
+      -0.2851,
+      1.0555,
+      0.2725
+    ],
+    "r_hand_up": [
+      -0.2009,
+      -0.8841,
+      0.4219
+    ],
+    "l_hand_up": [
+      0.3218,
+      0.0126,
+      0.9467
+    ],
+    "r_hand_fwd": [
+      -0.9759,
+      0.2179,
+      -0.0083
+    ],
+    "l_hand_fwd": [
+      0.6663,
+      0.7074,
+      -0.2359
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Sucateiro (O Louco — Desarmado): base ágil centrada, mão esquerda erguida conferindo o bracelete, mão direita solta junto à bolsa e olhar curioso pelo horizonte.",
+    "fbx_armature_scale": 0.008622,
+    "metrics": {
+      "max_edge_stretch": 2.302,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 1.357,
+      "head_pitch_mean_deg": -2.0,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.58,
+        -1.71
+      ],
+      "knee_angle_range_deg": [
+        155.66,
+        164.65
+      ],
+      "elbow_angle_range_deg": [
+        114.31,
+        129.36
+      ],
+      "wrist_total_max_deg": 34.0,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        2.93,
+        3.23
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "terraformador": {
+    "clip_name": "Idle_Authored_terraformador",
+    "r_hand_pos": [
+      0.4325,
+      1.0615,
+      0.1533
+    ],
+    "l_hand_pos": [
+      -0.4349,
+      1.0335,
+      0.15
+    ],
+    "r_hand_up": [
+      0.3579,
+      -0.7212,
+      0.5931
+    ],
+    "l_hand_up": [
+      -0.3451,
+      -0.7442,
+      0.5719
+    ],
+    "r_hand_fwd": [
+      -0.4655,
+      -0.6885,
+      -0.5562
+    ],
+    "l_hand_fwd": [
+      0.478,
+      -0.6638,
+      -0.5753
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Terraformador (A Imperatriz — Desarmado): base ampla enraizada, braços livres das folhas do quadril com palmas voltadas para o solo sentindo o pulso tectônico.",
+    "fbx_armature_scale": 0.008713,
+    "metrics": {
+      "max_edge_stretch": 2.004,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.2,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.57,
+        -1.58
+      ],
+      "knee_angle_range_deg": [
+        146.37,
+        152.85
+      ],
+      "elbow_angle_range_deg": [
+        109.52,
+        137.16
+      ],
+      "wrist_total_max_deg": 18.74,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        1.79,
+        1.58
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  },
+  "vanguarda": {
+    "clip_name": "Idle_Authored_vanguarda",
+    "r_hand_pos": [
+      0.3537,
+      0.9251,
+      0.1307
+    ],
+    "l_hand_pos": [
+      -0.318,
+      0.9434,
+      0.1433
+    ],
+    "r_hand_up": [
+      0.08,
+      -0.9505,
+      0.3002
+    ],
+    "l_hand_up": [
+      0.1,
+      -0.9196,
+      0.3798
+    ],
+    "r_hand_fwd": [
+      -0.9897,
+      -0.04,
+      0.1374
+    ],
+    "l_hand_fwd": [
+      0.9886,
+      0.1351,
+      0.0669
+    ],
+    "blade_dir": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "summary_pt": "Vanguarda (O Imperador — Desarmado): bastião imperial de base larga e peito solar desobstruído, braços blindados firmes nas laterais em punhos serenos e respiração sólida.",
+    "fbx_armature_scale": 0.008665,
+    "metrics": {
+      "max_edge_stretch": 2.403,
+      "foot_z_mm": [
+        0.4,
+        0.4
+      ],
+      "foot_slide_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_slide_mesh_sole_mm": [
+        0.0,
+        0.0
+      ],
+      "foot_sole_leg_bleed_verts": [
+        0,
+        0
+      ],
+      "hips_yaw_mean_deg": 0.0,
+      "hips_x_mean_cm": 0.007,
+      "head_pitch_mean_deg": -2.8,
+      "tpose_pop": false,
+      "torso_fwd_lean_range_deg": [
+        -2.53,
+        -1.48
+      ],
+      "knee_angle_range_deg": [
+        151.08,
+        154.33
+      ],
+      "elbow_angle_range_deg": [
+        128.33,
+        148.81
+      ],
+      "wrist_total_max_deg": 25.01,
+      "loop_closure_mm": 0.0,
+      "heel_z_mm": [
+        0.4,
+        0.43
+      ],
+      "toe_z_mm": [
+        0.4,
+        0.4
+      ],
+      "frame20_hand_reach_ok": true,
+      "take_scene_range": [
+        1.0,
+        204.0
+      ]
+    }
+  }
+}
