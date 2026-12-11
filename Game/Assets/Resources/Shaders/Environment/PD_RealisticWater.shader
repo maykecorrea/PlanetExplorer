@@ -6,7 +6,7 @@ Shader "PlanetDiscover/Environment/RealisticWater"
         _NormalMap ("Water Normal Map", 2D) = "bump" {}
         _CausticsTex ("Caustics & Ripples Texture", 2D) = "white" {}
 
-        [Header(Color Palette — Only These Vary Per Biome or Scene)]
+        [Header(Color Palette Per Biome or Scene)]
         _ShallowColor ("Shallow Water Color", Color) = (0.12, 0.64, 0.76, 0.56)
         _DeepColor ("Deep Water Color", Color) = (0.02, 0.18, 0.30, 0.84)
         _FoamColor ("Shore, Crest & Wake Foam Color", Color) = (0.84, 0.96, 1.00, 0.92)
@@ -28,13 +28,13 @@ Shader "PlanetDiscover/Environment/RealisticWater"
         _WaveAmp ("Gerstner Wave Amplitude Scale", Range(0.0, 1.0)) = 0.24
         _UseEdgeMask ("Use UV Edge Shore Fallback", Range(0, 1)) = 0.0
 
-        [Header(4-Wave Gerstner Spectrum (DirX, DirZ, Steepness, Wavelength))]
+        [Header(Gerstner 4 Wave Spectrum)]
         _Wave0 ("Gerstner Wave 0 (Primary Swell)", Vector) = (0.94, 0.34, 0.14, 11.5)
         _Wave1 ("Gerstner Wave 1 (Cross Swell)", Vector) = (0.42, 0.91, 0.11, 7.4)
         _Wave2 ("Gerstner Wave 2 (Medium Chop)", Vector) = (-0.78, 0.62, 0.09, 4.6)
         _Wave3 ("Gerstner Wave 3 (Short Wind Wave)", Vector) = (0.25, -0.97, 0.07, 2.9)
 
-        [Header(Interactive Actor Ripples (XYZ=WorldPos, W=Age))]
+        [Header(Interactive Actor Ripples)]
         _Ripple0 ("Dynamic Ripple 0", Vector) = (0, -999, 0, 10)
         _Ripple1 ("Dynamic Ripple 1", Vector) = (0, -999, 0, 10)
         _Ripple2 ("Dynamic Ripple 2", Vector) = (0, -999, 0, 10)
