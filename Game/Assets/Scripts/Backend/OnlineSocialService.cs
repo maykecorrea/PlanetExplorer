@@ -144,7 +144,7 @@ namespace PlanetDiscover.Backend
             if (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
             {
                 var u = _session.PlayerSquad[0];
-                return Math.Max(100, u.Level * 35 + u.MaxHp / 4 + u.Attack * 4 + u.MagicPower * 4);
+                return Math.Max(100, u.Level * 35 + u.MaxHp / 4 + u.EffectiveAtk * 4 + u.EffectiveMag * 4);
             }
             return 150;
         }
