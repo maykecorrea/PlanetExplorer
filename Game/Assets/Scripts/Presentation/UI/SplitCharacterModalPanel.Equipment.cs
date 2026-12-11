@@ -500,7 +500,12 @@ namespace PlanetDiscover.Presentation.UI
             textCol.style.flexShrink = 1;
             textCol.style.minWidth = 0;
 
-            string titleText = isEquipped ? $"{displayTitle} — {def.Name}" : displayTitle;
+            int equippedWpnLv = (isEquipped && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
+                ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(equippedId) ?? 0)
+                : 0;
+            string titleText = isEquipped
+                ? (equippedWpnLv > 0 ? $"{displayTitle} — {def.Name} +{equippedWpnLv}" : $"{displayTitle} — {def.Name}")
+                : displayTitle;
             var slotTitle = new Label(titleText) { pickingMode = PickingMode.Ignore };
             slotTitle.style.fontSize = 12;
             slotTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -524,6 +529,16 @@ namespace PlanetDiscover.Presentation.UI
 
             textCol.Add(slotTitle);
             textCol.Add(slotDetail);
+            if (isEquipped && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
+            {
+                var rowMicroBar = WeaponMasteryXpBarView.Build(ResolveSession()?.WeaponEnchants, def, WeaponMasteryBarSize.MicroStrip);
+                if (rowMicroBar != null)
+                {
+                    rowMicroBar.style.marginTop = 3;
+                    rowMicroBar.style.maxWidth = 172;
+                    textCol.Add(rowMicroBar);
+                }
+            }
             if (isEquipped) AppendGemSocketPipsToEquipRow(textCol, slot, def, row); // encaixes de gema (GemSockets.cs)
             leftZone.Add(textCol);
             row.Add(leftZone);
@@ -914,7 +929,10 @@ namespace PlanetDiscover.Presentation.UI
                     curBox.Add(BuildMiniEquipIcon(equippedId, curDef, 42f));
                     var curInfo = new VisualElement();
                     curInfo.style.flexGrow = 1; curInfo.style.flexShrink = 1; curInfo.style.minWidth = 0;
-                    var curTag = new Label($"EQUIPADO: {curDef.Name}");
+                    int curEqLv = BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(curDef)
+                        ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(equippedId) ?? 0)
+                        : 0;
+                    var curTag = new Label(curEqLv > 0 ? $"EQUIPADO: {curDef.Name} +{curEqLv}" : $"EQUIPADO: {curDef.Name}");
                     curTag.style.fontSize = 11.5f; curTag.style.unityFontStyleAndWeight = FontStyle.Bold;
                     curTag.style.color = CosmicTheme.Gold;
                     curTag.style.whiteSpace = WhiteSpace.NoWrap; curTag.style.overflow = Overflow.Hidden; curTag.style.textOverflow = TextOverflow.Ellipsis;
@@ -922,6 +940,8 @@ namespace PlanetDiscover.Presentation.UI
                     curStats.style.fontSize = 10; curStats.style.color = new Color(0.88f, 0.90f, 0.96f);
                     curStats.style.whiteSpace = WhiteSpace.Normal;
                     curInfo.Add(curTag); curInfo.Add(curStats);
+                    var curMastery = WeaponMasteryXpBarView.Build(ResolveSession()?.WeaponEnchants, curDef, WeaponMasteryBarSize.Compact);
+                    if (curMastery != null) curInfo.Add(curMastery);
                     curBox.Add(curInfo);
                     drawer.Add(curBox);
                 }
@@ -973,7 +993,11 @@ namespace PlanetDiscover.Presentation.UI
 
                 var info = new VisualElement();
                 info.style.flexGrow = 1; info.style.flexShrink = 1; info.style.minWidth = 0;
-                var nLbl = new Label(qty > 1 ? $"{def.Name} x{qty}" : def.Name);
+                int candLv = BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def)
+                    ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(itemId) ?? 0)
+                    : 0;
+                string candTitle = candLv > 0 ? $"{def.Name} +{candLv}" : def.Name;
+                var nLbl = new Label(qty > 1 ? $"{candTitle} x{qty}" : candTitle);
                 nLbl.style.fontSize = 12; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nLbl.style.color = def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : CosmicTheme.TextTitle;
                 nLbl.style.whiteSpace = WhiteSpace.Normal;   // nome completo (quebra em 2 linhas) em vez de reticências; o card tem altura automática
@@ -981,6 +1005,8 @@ namespace PlanetDiscover.Presentation.UI
                 sLbl.style.fontSize = 10; sLbl.style.color = new Color(0.72f, 0.88f, 0.98f);
                 sLbl.style.whiteSpace = WhiteSpace.Normal;
                 info.Add(nLbl); info.Add(sLbl);
+                var candMastery = WeaponMasteryXpBarView.Build(ResolveSession()?.WeaponEnchants, def, WeaponMasteryBarSize.Compact);
+                if (candMastery != null) info.Add(candMastery);
                 card.Add(info);
 
                 var eqBadge = new Label("EQUIPAR") { pickingMode = PickingMode.Ignore };
@@ -1230,6 +1256,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_unit == null) return;
             if (EquipmentManager.UnequipSlot(_unit, slot, _inventory, out string msg))
             {
+                ResolveSession()?.SyncSquadWeaponMasteryBonuses();
                 _selectedEquipCandidateId = "";
                 _hoveredEquipCandidateId = "";
                 _heroStage?.RefreshEquippedLoadout(_unit);

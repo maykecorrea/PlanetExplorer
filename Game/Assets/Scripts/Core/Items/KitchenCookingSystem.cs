@@ -17,15 +17,32 @@ namespace PlanetDiscover.Core.Items
         SpecialBanquet = 2
     }
 
+    /// <summary>
+    /// Desfecho qualitativo de um preparo na Cozinha Cósmica:
+    /// - Failure: sobrecarga térmica / prato queimado (ingredientes consumidos, nada gerado).
+    /// - Success: preparo padrão bem-sucedido.
+    /// - GreatSuccess: Obra-Prima culinária — gera o alimento de NÍVEL SUPERIOR (★ Superior / ★ Obra-Prima).
+    /// </summary>
+    public enum KitchenCookOutcome
+    {
+        None = 0,
+        Failure = 1,
+        Success = 2,
+        GreatSuccess = 3
+    }
+
     public sealed class KitchenRecipeInfo
     {
         public CraftingRecipe Recipe;
         public ItemDefinition ResultDef;
+        public ItemDefinition SuperiorResultDef;
         public KitchenRecipeCategory Category;
         public string RoleTagPt;
         public string RoleTagEn;
         public string BuffSummaryPt;
         public string BuffSummaryEn;
+        public string SuperiorBuffSummaryPt;
+        public string SuperiorBuffSummaryEn;
     }
 
     public sealed class KitchenPantryOffer
@@ -46,13 +63,73 @@ namespace PlanetDiscover.Core.Items
         public readonly string ResultName;
         public readonly string Message;
 
+        public readonly KitchenCookOutcome Outcome;
+        public readonly int AttemptedCount;
+        public readonly int NormalProducedCount;
+        public readonly int SuperiorProducedCount;
+        public readonly int FailedCount;
+        public readonly string SuperiorItemId;
+        public readonly string SuperiorItemName;
+        public readonly string ServedToUnitName;
+        public readonly string ServedItemId;
+        public readonly bool ServedWasSuperior;
+        public readonly bool IsQualityFailure;
+
         public KitchenCookResult(bool ok, int cookedCount, string resultItemId, string resultName, string message)
+            : this(
+                ok,
+                cookedCount,
+                resultItemId,
+                resultName,
+                message,
+                ok ? KitchenCookOutcome.Success : KitchenCookOutcome.None,
+                ok ? Math.Max(1, cookedCount) : 0,
+                ok ? cookedCount : 0,
+                0,
+                0,
+                "",
+                "",
+                "",
+                "",
+                false,
+                false)
+        {
+        }
+
+        public KitchenCookResult(
+            bool ok,
+            int cookedCount,
+            string resultItemId,
+            string resultName,
+            string message,
+            KitchenCookOutcome outcome,
+            int attemptedCount,
+            int normalProducedCount,
+            int superiorProducedCount,
+            int failedCount,
+            string superiorItemId,
+            string superiorItemName,
+            string servedToUnitName = "",
+            string servedItemId = "",
+            bool servedWasSuperior = false,
+            bool isQualityFailure = false)
         {
             Ok = ok;
             CookedCount = cookedCount;
             ResultItemId = resultItemId ?? "";
             ResultName = resultName ?? "";
             Message = message ?? "";
+            Outcome = outcome;
+            AttemptedCount = attemptedCount;
+            NormalProducedCount = normalProducedCount;
+            SuperiorProducedCount = superiorProducedCount;
+            FailedCount = failedCount;
+            SuperiorItemId = superiorItemId ?? "";
+            SuperiorItemName = superiorItemName ?? "";
+            ServedToUnitName = servedToUnitName ?? "";
+            ServedItemId = servedItemId ?? "";
+            ServedWasSuperior = servedWasSuperior;
+            IsQualityFailure = isQualityFailure;
         }
 
         public static KitchenCookResult Fail(string message) =>
@@ -65,10 +142,12 @@ namespace PlanetDiscover.Core.Items
     ///
     /// Regras oficiais:
     /// - Reutiliza o catálogo oficial de receitas culinárias de <see cref="CraftingEngine.Recipes"/> (7 pratos de buff + 3 banquetes especiais).
-    /// - Tanto a Nave-Mãe quanto a Base Planetária têm estrutura completa para preparar todos os pratos (incluindo Especiais).
-    /// - Permite cozinhar em lote (×1 / ×3 / ×5 / Máx), cozinhar e servir imediatamente a qualquer membro do esquadrão,
-    ///   servir pratos já prontos da bolsa e reabastecer ingredientes frescos na Despensa (com taxa de suprimento +35%,
-    ///   sempre anti-exploit frente ao preço de venda, incentivando o cultivo gratuito na Base).
+    /// - Cada preparo qualitativo (<see cref="CookWithOutcome"/>) pode gerar:
+    ///     1) Falha (prato queimado por instabilidade térmica);
+    ///     2) Sucesso (alimento padrão pronto);
+    ///     3) Grande Sucesso (Obra-Prima — gera a versão de NÍVEL SUPERIOR <c>*_superior</c> com raridade +1, buffs ~+50% e +2 combates).
+    /// - A melhoria do Laboratório/Cozinha reduz a chance de falha e amplia a taxa de Grande Sucesso.
+    /// - Despensa integrada com taxa logística +35% anti-exploit, incentivando o cultivo gratuito na Base.
     /// </summary>
     public static class KitchenCookingSystem
     {
@@ -77,6 +156,8 @@ namespace PlanetDiscover.Core.Items
 
         private static readonly string[] PantryIngredientOrder =
         {
+            "drink_purified_water",
+            "food_travel_ration",
             "crop_turnip",
             "crop_moonwheat",
             "crop_solarpepper",
@@ -88,8 +169,25 @@ namespace PlanetDiscover.Core.Items
             "res_minerals"
         };
 
+        private static readonly object RngLock = new object();
+        private static readonly Random SharedRng = new Random();
+
         private static List<KitchenRecipeInfo> _cachedRecipes;
         private static List<KitchenPantryOffer> _cachedPantry;
+
+        private static float NextRoll01()
+        {
+            lock (RngLock)
+            {
+                return (float)SharedRng.NextDouble();
+            }
+        }
+
+        public static ItemDefinition GetSuperiorDef(string baseFoodId)
+        {
+            if (string.IsNullOrEmpty(baseFoodId)) return null;
+            return ItemCatalog.Get(ItemCatalog.GetSuperiorFoodId(baseFoodId));
+        }
 
         public static IReadOnlyList<KitchenRecipeInfo> GetAllRecipes()
         {
@@ -103,16 +201,20 @@ namespace PlanetDiscover.Core.Items
                 var def = ItemCatalog.Get(r.ResultItemId);
                 if (def == null || def.Category != ItemCategory.Food) continue;
 
+                var supDef = GetSuperiorDef(def.Id);
                 ResolveRoleTag(def, out string rolePt, out string roleEn);
                 list.Add(new KitchenRecipeInfo
                 {
                     Recipe = r,
                     ResultDef = def,
+                    SuperiorResultDef = supDef,
                     Category = def.IsSpecialFood ? KitchenRecipeCategory.SpecialBanquet : KitchenRecipeCategory.CombatBuff,
                     RoleTagPt = rolePt,
                     RoleTagEn = roleEn,
                     BuffSummaryPt = FormatBuffSummary(def, english: false),
-                    BuffSummaryEn = FormatBuffSummary(def, english: true)
+                    BuffSummaryEn = FormatBuffSummary(def, english: true),
+                    SuperiorBuffSummaryPt = supDef != null ? FormatBuffSummary(supDef, english: false) : "",
+                    SuperiorBuffSummaryEn = supDef != null ? FormatBuffSummary(supDef, english: true) : ""
                 });
             }
 
@@ -207,10 +309,45 @@ namespace PlanetDiscover.Core.Items
             }
         }
 
+        /// <summary>
+        /// Calcula as taxas oficiais de Falha, Sucesso e Grande Sucesso (Nível Superior ★) para uma receita,
+        /// escalando positivamente conforme o nível da Cozinha/Laboratório.
+        /// </summary>
+        public static void GetCookingOdds(
+            string recipeId,
+            int armoryLevel,
+            out float failureChance,
+            out float successChance,
+            out float greatSuccessChance)
+        {
+            var info = GetRecipe(recipeId);
+            bool isSpecial = info != null && info.Category == KitchenRecipeCategory.SpecialBanquet;
+            int bonusLevels = Math.Max(0, armoryLevel - 1);
+
+            float baseFail = isSpecial ? 0.18f : 0.12f;
+            float baseGreat = isSpecial ? 0.22f : 0.20f;
+
+            failureChance = Math.Max(0.04f, baseFail - bonusLevels * 0.02f);
+            greatSuccessChance = Math.Min(0.45f, baseGreat + bonusLevels * 0.035f);
+            successChance = Math.Max(0.10f, 1.0f - failureChance - greatSuccessChance);
+        }
+
+        public static void GetOwnedCountsForRecipe(string recipeId, InventorySystem inv, out int normalCount, out int superiorCount)
+        {
+            normalCount = 0;
+            superiorCount = 0;
+            if (inv == null) return;
+            var info = GetRecipe(recipeId);
+            if (info == null || info.ResultDef == null) return;
+            normalCount = inv.GetCount(info.ResultDef.Id);
+            if (info.SuperiorResultDef != null)
+                superiorCount = inv.GetCount(info.SuperiorResultDef.Id);
+        }
+
         public static string GetLocationTitle(KitchenLocation location, bool english = false)
         {
             if (location == KitchenLocation.PlanetaryBase)
-                return english ? "BASE KITCHEN · TERRA NOVA" : "COZINHA DA BASE · TERRA NOVA";
+                return english ? "BASE CULINARY LAB · TERRA NOVA" : "ESTAÇÃO CULINÁRIA DA BASE · TERRA NOVA";
             return english ? "MOTHERSHIP GALLEY · DECK 3" : "COZINHA DA NAVE-MÃE · DECK 3";
         }
 
@@ -219,12 +356,12 @@ namespace PlanetDiscover.Core.Items
             if (location == KitchenLocation.PlanetaryBase)
             {
                 return english
-                    ? "Planetary Base culinary station — identical recipes & special banquets shared with the Mothership."
-                    : "Estação culinária da Base Planetária — mesmas receitas e banquetes especiais da Nave-Mãe.";
+                    ? "Planetary Base precision kitchen — craft combat buff dishes, special banquets, and Superior ★ masterpieces."
+                    : "Cozinha de precisão da Base — prepare pratos de buff, banquetes especiais e obras-primas de Nível Superior ★.";
             }
             return english
-                ? "Mothership Deck 3 culinary station — prepare buff dishes and special banquets shared with your Base."
-                : "Estação culinária do Deck 3 — prepare pratos de buff e banquetes especiais (mesmo sistema da Base).";
+                ? "Deck 3 orbital culinary station — craft combat buff dishes, special banquets, and Superior ★ masterpieces."
+                : "Estação culinária orbital do Deck 3 — prepare pratos de buff, banquetes especiais e obras-primas de Nível Superior ★.";
         }
 
         /// <summary>
@@ -272,9 +409,8 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Prepara 1..N porções de uma receita culinária usando a lógica oficial do <see cref="CraftingEngine"/>.
-        /// Tanto <see cref="KitchenLocation.MotherShipGalley"/> quanto <see cref="KitchenLocation.PlanetaryBase"/>
-        /// autorizam todas as receitas culinárias (incluindo Banquetes Especiais).
+        /// Prepara 1..N porções de forma determinística usando <see cref="CraftingEngine"/> (compatibilidade com fluxos legados/testes).
+        /// Para o preparo completo com rolagem de Sucesso, Grande Sucesso (Nível Superior ★) e Falha, use <see cref="CookWithOutcome"/>.
         /// </summary>
         public static KitchenCookResult Cook(
             string recipeId,
@@ -293,7 +429,6 @@ namespace PlanetDiscover.Core.Items
             int targetQty = Math.Max(1, Math.Min(quantity, 99));
             int effectiveLevel = Math.Max(1, armoryLevel);
 
-            // Cozinha da Nave-Mãe e Cozinha da Base compartilham a mesma autorização culinária completa.
             string kitchenPlanetContext = CraftingEngine.MainBasePlanetId;
 
             int cookedBatches = 0;
@@ -330,8 +465,200 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Prepara 1 porção e serve imediatamente para um membro vivo do esquadrão.
-        /// Verifica antes se o herói já possui o mesmo buff de comida para não desperdiçar ingredientes.
+        /// Prepara 1..N porções com rolagem qualitativa AAA por porção:
+        /// - Falha (queima por sobrecarga térmica, ingredientes consumidos);
+        /// - Sucesso (gera o prato padrão);
+        /// - Grande Sucesso (gera o prato de NÍVEL SUPERIOR <c>*_superior</c> com raridade +1 e atributos ampliados!).
+        /// </summary>
+        public static KitchenCookResult CookWithOutcome(
+            string recipeId,
+            int quantity,
+            InventorySystem inv,
+            int armoryLevel = 1,
+            KitchenLocation location = KitchenLocation.MotherShipGalley,
+            Func<float> rng01 = null)
+        {
+            if (inv == null)
+                return KitchenCookResult.Fail(LocalizationCatalog.T("Inventário indisponível.", "Inventory unavailable."));
+
+            var info = GetRecipe(recipeId);
+            if (info == null || info.Recipe == null || info.ResultDef == null)
+                return KitchenCookResult.Fail(LocalizationCatalog.T("Receita culinária não encontrada.", "Culinary recipe not found."));
+
+            int targetQty = Math.Max(1, Math.Min(quantity, 99));
+            int effectiveLevel = Math.Max(1, armoryLevel);
+            if (effectiveLevel < info.Recipe.RequiredArmoryLevel)
+            {
+                return KitchenCookResult.Fail(LocalizationCatalog.T(
+                    $"Requer Estação Culinária Nível {info.Recipe.RequiredArmoryLevel}.",
+                    $"Requires Culinary Station Level {info.Recipe.RequiredArmoryLevel}."));
+            }
+
+            GetCookingOdds(recipeId, effectiveLevel, out float failChance, out _, out float greatChance);
+            var superiorDef = info.SuperiorResultDef ?? GetSuperiorDef(info.ResultDef.Id);
+            int qtyPerCraft = Math.Max(1, info.Recipe.ResultQuantity);
+
+            int attempted = 0;
+            int normalProduced = 0;
+            int superiorProduced = 0;
+            int failed = 0;
+            string stopReason = "";
+
+            for (int step = 0; step < targetQty; step++)
+            {
+                if (!HasAllIngredients(info.Recipe, inv))
+                {
+                    stopReason = LocalizationCatalog.T("Ingredientes insuficientes.", "Not enough ingredients.");
+                    break;
+                }
+
+                // Consome os ingredientes da porção antes da rolagem
+                ConsumeIngredients(info.Recipe, inv);
+
+                float roll = rng01 != null ? rng01() : NextRoll01();
+                if (roll < 0f) roll = 0f;
+                if (roll >= 1f) roll = 0.99999f;
+
+                if (roll < failChance)
+                {
+                    attempted++;
+                    failed++;
+                    continue;
+                }
+
+                bool isGreat = superiorDef != null && roll >= (1.0f - greatChance);
+                string grantId = isGreat ? superiorDef.Id : info.ResultDef.Id;
+
+                if (!inv.AddItem(grantId, qtyPerCraft))
+                {
+                    // Inventário cheio: devolve ingredientes desta porção para nunca perder item por bolsa cheia
+                    RefundIngredients(info.Recipe, inv);
+                    stopReason = LocalizationCatalog.T("Inventário cheio — libere espaço na bolsa.", "Inventory full — free up bag space.");
+                    break;
+                }
+
+                attempted++;
+                if (isGreat) superiorProduced += qtyPerCraft;
+                else normalProduced += qtyPerCraft;
+            }
+
+            if (attempted == 0)
+            {
+                return KitchenCookResult.Fail(string.IsNullOrEmpty(stopReason)
+                    ? LocalizationCatalog.T("Ingredientes insuficientes para cozinhar este prato.", "Not enough ingredients to cook this dish.")
+                    : stopReason);
+            }
+
+            int totalProduced = normalProduced + superiorProduced;
+            string supId = superiorDef != null ? superiorDef.Id : "";
+            string supName = superiorDef != null ? superiorDef.Name : "";
+
+            if (superiorProduced > 0)
+            {
+                string msg = normalProduced > 0
+                    ? LocalizationCatalog.T(
+                        $"GRANDE SUCESSO! Criado {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name}!",
+                        $"GREAT SUCCESS! Crafted {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name}!")
+                    : LocalizationCatalog.T(
+                        $"GRANDE SUCESSO! Obra-prima culinária: {superiorProduced}x {supName}!",
+                        $"GREAT SUCCESS! Culinary masterpiece: {superiorProduced}x {supName}!");
+
+                return new KitchenCookResult(
+                    ok: true,
+                    cookedCount: totalProduced,
+                    resultItemId: info.ResultDef.Id,
+                    resultName: info.ResultDef.Name,
+                    message: msg,
+                    outcome: KitchenCookOutcome.GreatSuccess,
+                    attemptedCount: attempted,
+                    normalProducedCount: normalProduced,
+                    superiorProducedCount: superiorProduced,
+                    failedCount: failed,
+                    superiorItemId: supId,
+                    superiorItemName: supName);
+            }
+
+            if (normalProduced > 0)
+            {
+                string msg = failed > 0
+                    ? LocalizationCatalog.T(
+                        $"Preparo concluído: {normalProduced}x {info.ResultDef.Name} ({failed} porção(ões) queimada(s)).",
+                        $"Cooking complete: {normalProduced}x {info.ResultDef.Name} ({failed} portion(s) burned).")
+                    : LocalizationCatalog.T(
+                        $"Sucesso culinário! Preparado {normalProduced}x {info.ResultDef.Name}.",
+                        $"Culinary success! Crafted {normalProduced}x {info.ResultDef.Name}.");
+
+                return new KitchenCookResult(
+                    ok: true,
+                    cookedCount: totalProduced,
+                    resultItemId: info.ResultDef.Id,
+                    resultName: info.ResultDef.Name,
+                    message: msg,
+                    outcome: KitchenCookOutcome.Success,
+                    attemptedCount: attempted,
+                    normalProducedCount: normalProduced,
+                    superiorProducedCount: 0,
+                    failedCount: failed,
+                    superiorItemId: supId,
+                    superiorItemName: supName);
+            }
+
+            string failMsg = LocalizationCatalog.T(
+                $"Falha no preparo! Instabilidade térmica queimou {failed}x {info.ResultDef.Name} — os ingredientes foram perdidos.",
+                $"Cooking failed! Thermal instability burned {failed}x {info.ResultDef.Name} — ingredients were lost.");
+
+            return new KitchenCookResult(
+                ok: false,
+                cookedCount: 0,
+                resultItemId: info.ResultDef.Id,
+                resultName: info.ResultDef.Name,
+                message: failMsg,
+                outcome: KitchenCookOutcome.Failure,
+                attemptedCount: attempted,
+                normalProducedCount: 0,
+                superiorProducedCount: 0,
+                failedCount: failed,
+                superiorItemId: supId,
+                superiorItemName: supName,
+                isQualityFailure: true);
+        }
+
+        private static bool HasAllIngredients(CraftingRecipe recipe, InventorySystem inv)
+        {
+            if (recipe?.Ingredients == null || inv == null) return false;
+            for (int i = 0; i < recipe.Ingredients.Count; i++)
+            {
+                var ing = recipe.Ingredients[i];
+                if (ing != null && ing.Quantity > 0 && inv.GetCount(ing.ItemId) < ing.Quantity)
+                    return false;
+            }
+            return true;
+        }
+
+        private static void ConsumeIngredients(CraftingRecipe recipe, InventorySystem inv)
+        {
+            if (recipe?.Ingredients == null || inv == null) return;
+            for (int i = 0; i < recipe.Ingredients.Count; i++)
+            {
+                var ing = recipe.Ingredients[i];
+                if (ing != null && ing.Quantity > 0)
+                    inv.RemoveItem(ing.ItemId, ing.Quantity);
+            }
+        }
+
+        private static void RefundIngredients(CraftingRecipe recipe, InventorySystem inv)
+        {
+            if (recipe?.Ingredients == null || inv == null) return;
+            for (int i = 0; i < recipe.Ingredients.Count; i++)
+            {
+                var ing = recipe.Ingredients[i];
+                if (ing != null && ing.Quantity > 0)
+                    inv.AddItem(ing.ItemId, ing.Quantity);
+            }
+        }
+
+        /// <summary>
+        /// Prepara 1 porção de forma determinística e serve imediatamente ao membro vivo do esquadrão (fluxo legado/testes).
         /// </summary>
         public static KitchenCookResult CookAndServe(
             string recipeId,
@@ -367,6 +694,82 @@ namespace PlanetDiscover.Core.Items
             }
 
             return new KitchenCookResult(true, cooked.CookedCount, info.ResultDef.Id, info.ResultDef.Name, eatMsg);
+        }
+
+        /// <summary>
+        /// Prepara 1 porção com rolagem qualitativa (Falha / Sucesso / Grande Sucesso ★) e serve imediatamente ao herói escolhido!
+        /// Se rolar Grande Sucesso, serve o prato de NÍVEL SUPERIOR direto para o herói!
+        /// </summary>
+        public static KitchenCookResult CookAndServeWithOutcome(
+            string recipeId,
+            CombatUnitState targetUnit,
+            InventorySystem inv,
+            int armoryLevel = 1,
+            KitchenLocation location = KitchenLocation.MotherShipGalley,
+            Func<float> rng01 = null)
+        {
+            if (targetUnit == null || !targetUnit.IsAlive)
+                return KitchenCookResult.Fail(LocalizationCatalog.T("Selecione um membro vivo do grupo.", "Select an alive squad member."));
+
+            var info = GetRecipe(recipeId);
+            if (info == null || info.ResultDef == null)
+                return KitchenCookResult.Fail(LocalizationCatalog.T("Receita culinária não encontrada.", "Culinary recipe not found."));
+
+            if (HasConflictingActiveFoodBuff(targetUnit, info.ResultDef, out var existing))
+            {
+                return KitchenCookResult.Fail(LocalizationCatalog.T(
+                    $"{targetUnit.DisplayNameWithStars} já está sob efeito de {existing.Name}.",
+                    $"{targetUnit.DisplayNameWithStars} already has the food buff {existing.Name}."));
+            }
+
+            var cooked = CookWithOutcome(recipeId, 1, inv, armoryLevel, location, rng01);
+            if (!cooked.Ok)
+                return cooked;
+
+            bool gotSuperior = cooked.Outcome == KitchenCookOutcome.GreatSuccess && !string.IsNullOrEmpty(cooked.SuperiorItemId);
+            string serveItemId = gotSuperior ? cooked.SuperiorItemId : info.ResultDef.Id;
+
+            if (!ConsumableAndFoodRules.EatBuffFood(targetUnit, serveItemId, inv, out string eatMsg))
+            {
+                return new KitchenCookResult(
+                    ok: true,
+                    cookedCount: cooked.CookedCount,
+                    resultItemId: cooked.ResultItemId,
+                    resultName: cooked.ResultName,
+                    message: LocalizationCatalog.T(
+                        $"Prato preparado na bolsa, mas não pôde ser servido: {eatMsg}",
+                        $"Dish cooked into inventory, but could not be served: {eatMsg}"),
+                    outcome: cooked.Outcome,
+                    attemptedCount: cooked.AttemptedCount,
+                    normalProducedCount: cooked.NormalProducedCount,
+                    superiorProducedCount: cooked.SuperiorProducedCount,
+                    failedCount: cooked.FailedCount,
+                    superiorItemId: cooked.SuperiorItemId,
+                    superiorItemName: cooked.SuperiorItemName);
+            }
+
+            string finalMsg = gotSuperior
+                ? LocalizationCatalog.T(
+                    $"GRANDE SUCESSO! {cooked.SuperiorItemName} servido imediatamente para {targetUnit.Name}!",
+                    $"GREAT SUCCESS! {cooked.SuperiorItemName} served immediately to {targetUnit.Name}!")
+                : eatMsg;
+
+            return new KitchenCookResult(
+                ok: true,
+                cookedCount: cooked.CookedCount,
+                resultItemId: cooked.ResultItemId,
+                resultName: cooked.ResultName,
+                message: finalMsg,
+                outcome: cooked.Outcome,
+                attemptedCount: cooked.AttemptedCount,
+                normalProducedCount: cooked.NormalProducedCount,
+                superiorProducedCount: cooked.SuperiorProducedCount,
+                failedCount: cooked.FailedCount,
+                superiorItemId: cooked.SuperiorItemId,
+                superiorItemName: cooked.SuperiorItemName,
+                servedToUnitName: targetUnit.Name,
+                servedItemId: serveItemId,
+                servedWasSuperior: gotSuperior);
         }
 
         /// <summary>
@@ -424,13 +827,19 @@ namespace PlanetDiscover.Core.Items
             if (unit?.ActiveFoodBuffs == null || foodDef == null)
                 return false;
 
+            string targetFamily = ItemCatalog.GetBaseFoodFamilyId(foodDef.Id);
             for (int i = 0; i < unit.ActiveFoodBuffs.Count; i++)
             {
                 var b = unit.ActiveFoodBuffs[i];
                 if (b == null) continue;
-                if (string.Equals(b.FoodId, foodDef.Id, StringComparison.OrdinalIgnoreCase) ||
-                    (foodDef.IsSpecialFood && b.IsSpecialFood))
+                bool sameFamily = string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), targetFamily, StringComparison.OrdinalIgnoreCase);
+                bool specialConflict = foodDef.IsSpecialFood && b.IsSpecialFood;
+                if (sameFamily || specialConflict)
                 {
+                    // Permite sobrepor buff normal da mesma comida se estivermos servindo explicitamente a versão Superior ★
+                    if (foodDef.IsSuperiorQuality && sameFamily && !ItemCatalog.IsSuperiorFoodId(b.FoodId))
+                        continue;
+
                     existing = b;
                     return true;
                 }
@@ -444,7 +853,11 @@ namespace PlanetDiscover.Core.Items
             int total = 0;
             var all = GetAllRecipes();
             for (int i = 0; i < all.Count; i++)
+            {
                 total += inv.GetCount(all[i].ResultDef.Id);
+                if (all[i].SuperiorResultDef != null)
+                    total += inv.GetCount(all[i].SuperiorResultDef.Id);
+            }
             return total;
         }
 
@@ -463,6 +876,31 @@ namespace PlanetDiscover.Core.Items
             if (def.HealHp > 0) parts.Add(english ? $"Restores {def.HealHp} HP" : $"Cura {def.HealHp} HP");
             if (def.BuffDurationCombats > 0)
                 parts.Add(english ? $"{def.BuffDurationCombats} combats" : $"{def.BuffDurationCombats} combates");
+            return string.Join(" · ", parts);
+        }
+
+        public static string FormatCombatStatsOnly(ItemDefinition def, bool english = false)
+        {
+            if (def == null) return "";
+            var parts = new List<string>(8);
+            if (def.BuffAtk > 0) parts.Add(english ? $"+{def.BuffAtk} ATK" : $"+{def.BuffAtk} ATQ");
+            if (def.BuffMag > 0) parts.Add($"+{def.BuffMag} MAG");
+            if (def.BuffDef > 0) parts.Add($"+{def.BuffDef} DEF");
+            if (def.BuffSpeed > 0) parts.Add(english ? $"+{def.BuffSpeed} SPD" : $"+{def.BuffSpeed} VEL");
+            if (def.BuffMaxHp > 0) parts.Add(english ? $"+{def.BuffMaxHp} Max HP" : $"+{def.BuffMaxHp} HP Máx");
+            if (def.BuffMaxMp > 0) parts.Add(english ? $"+{def.BuffMaxMp} Max MP" : $"+{def.BuffMaxMp} MP Máx");
+            if (def.BuffCritChance > 0f) parts.Add(english ? $"+{(int)Math.Round(def.BuffCritChance * 100f)}% Crit" : $"+{(int)Math.Round(def.BuffCritChance * 100f)}% Crít");
+            if (def.BuffHitChance > 0f) parts.Add(english ? $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Hit" : $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Acerto");
+            return string.Join(" · ", parts);
+        }
+
+        public static string FormatNutritionSummary(ItemDefinition def, bool english = false)
+        {
+            if (def == null) return "";
+            SurvivalNeedsSystem.ResolveNutritionValues(def, out float h, out float t);
+            var parts = new List<string>(3);
+            if (h > 0f) parts.Add(english ? $"+{Math.Round(h)} Hunger" : $"+{Math.Round(h)} Fome");
+            if (t > 0f) parts.Add(english ? $"+{Math.Round(t)} Thirst" : $"+{Math.Round(t)} Sede");
             return string.Join(" · ", parts);
         }
 
@@ -490,12 +928,20 @@ namespace PlanetDiscover.Core.Items
             switch (def.Category)
             {
                 case ItemCategory.Crop:
-                    pt = "Cultivo na Fazenda da Base";
-                    en = "Grown at the Base Farm";
+                    pt = "Cultivo na Fazenda da Base Planetária";
+                    en = "Grown at the Planetary Base Farm";
                     return;
                 case ItemCategory.AnimalProduct:
                     pt = "Produção do Celeiro da Base";
                     en = "Base Barn Livestock";
+                    return;
+                case ItemCategory.Food:
+                    pt = def.IsDrink
+                        ? "Hidratação essencial para a tripulação"
+                        : "Ração imediata contra Fome em missão";
+                    en = def.IsDrink
+                        ? "Essential crew hydration supply"
+                        : "Instant ration against Hunger on missions";
                     return;
                 default:
                     pt = "Coleta & Mineração Planetária";

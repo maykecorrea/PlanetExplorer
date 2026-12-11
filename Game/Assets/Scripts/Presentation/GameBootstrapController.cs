@@ -221,6 +221,8 @@ namespace PlanetDiscover.Presentation
             Session.OnSuperChestDropped += HandleSuperChestDropped;
             Session.OnArenaVictoryReady += HandleArenaVictoryReady;
             Session.OnPlayerRespawnedFromDeath += HandlePlayerRespawnedFromDeath;
+            Session.OnSurvivalWarning += HandleSurvivalWarning;
+            Session.OnSurvivalGameOver += HandleSurvivalGameOver;
 
             _cameraRig.SnapToFocus(new Vector3(Session.HeroMapTile.X, 0.6f, Session.HeroMapTile.Z));
 
@@ -420,6 +422,34 @@ namespace PlanetDiscover.Presentation
                 ? LocalizationCatalog.Get("checkpoint.rewind.line", Session.ActiveLanguage)
                 : LocalizationCatalog.Get("checkpoint.rewind.line");
             TimeLoopRewindOverlay.Play(lore);
+        }
+
+        private void HandleSurvivalWarning(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            ExclusiveUI?.Feedback?.ShowToast(message, CombatFeedbackStyle.NormalDamage, 3.2f);
+        }
+
+        private void HandleSurvivalGameOver(string reason)
+        {
+            if (Session == null || TimeLoopRewindOverlay.IsPlaying) return;
+            string lore = string.IsNullOrWhiteSpace(reason)
+                ? "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint..."
+                : reason;
+
+            void Restore()
+            {
+                Session.TryRewindToLastCheckpoint(out _);
+                RefreshVisualsNow();
+                _hud?.RefreshAll();
+            }
+
+            if (Application.isPlaying)
+                TimeLoopRewindOverlay.Play(lore, midRestore: Restore);
+            else
+                Restore();
+
+            ExclusiveUI?.Feedback?.ShowToast(lore, CombatFeedbackStyle.NormalDamage, 4.0f);
         }
 
         private void HandleArenaVictoryReady(BattleEndRewards rewards, bool superChestDropped)
@@ -995,6 +1025,16 @@ namespace PlanetDiscover.Presentation
 
         public void OpenMothershipEquipmentModal()
         {
+            OpenMothershipEquipmentModalInternal(allowArsenalCatalog: false, startOnArsenalTab: false);
+        }
+
+        public void OpenGroundBaseShipArsenalModal()
+        {
+            OpenMothershipEquipmentModalInternal(allowArsenalCatalog: true, startOnArsenalTab: true);
+        }
+
+        private void OpenMothershipEquipmentModalInternal(bool allowArsenalCatalog, bool startOnArsenalTab)
+        {
             if (Session == null) return;
             if (_shipEquipModal == null || !_shipEquipModal.IsReady)
             {
@@ -1006,10 +1046,11 @@ namespace PlanetDiscover.Presentation
                     {
                         _spaceFlightWorld?.SyncMothershipStatsToPhysics(refillVitals: false);
                         _spaceFlightHud?.RefreshNow();
+                        _hud?.RefreshAll();
                     });
             }
 
-            _shipEquipModal.Open(Session);
+            _shipEquipModal.Open(Session, allowArsenalCatalog, startOnArsenalTab);
             if (_shipEquipModal.IsOpen)
             {
                 UIInputBlocker.SetModalOpen("ShipEquipmentModal", true);
@@ -1833,20 +1874,8 @@ namespace PlanetDiscover.Presentation
 
         public void TravelToSelectedPlanet()
         {
-            string targetId = string.IsNullOrEmpty(SelectedStarMapPlanetId) ? "planet_terra_verde" : SelectedStarMapPlanetId;
-            Action performTravel = () =>
-            {
-                var res = Session.TravelToPlanet(targetId);
-                Session.Log(res.Message);
-                _dirtyVisual = true;
-                RefreshVisualsNow();
-                _hud?.RefreshAll();
-            };
-
-            if (ExclusiveUI?.MapLoading != null)
-                ExclusiveUI.MapLoading.TransitionToMap(Session, targetId, performTravel);
-            else
-                performTravel();
+            // A única maneira de alcançar e pousar nos planetas é pilotando a Nave-Mãe no Voo Espacial 3D.
+            LaunchSpaceFlight3D();
         }
 
         public void OpenCharacterModal(string unitId = null)
@@ -3151,6 +3180,25 @@ namespace PlanetDiscover.Presentation
 
         public void LandOrConquerFromSpaceFlight(string planetId)
         {
+            // Capítulo II — Vael-Mora (planet_oceania): ao pousar pela Nave-Mãe no Espaço 3D, entra na cena oficial Scene_VaelMora
+            if (string.Equals(planetId, "planet_oceania", StringComparison.OrdinalIgnoreCase)
+                && (PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(Session?.Journey != null && Session.Journey.Chapter01Completed)
+                    || DevModeController.IsDevModeEnabled)
+                && Application.CanStreamedLevelBeLoaded(MotherShipInteriorRuntimeController.VaelMoraSceneName))
+            {
+                PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(true);
+                Session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    MotherShipInteriorRuntimeController.VaelMoraSceneName,
+                    PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId,
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(MotherShipInteriorRuntimeController.VaelMoraSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
             var rec = Session.PlanetConquest?.GetOrCreateRecord(Session.Galaxy?.GetPlanet(planetId));
             if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
             {

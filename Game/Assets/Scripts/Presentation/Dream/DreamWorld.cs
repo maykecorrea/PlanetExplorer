@@ -64,6 +64,9 @@ namespace PlanetDiscover.Presentation.Dream
         public Transform Whale;
         public Light Moon;
         public Material Sky;
+        public Material WaterMaterial;
+        public Vector3 MirrorLakeCenter;
+        public float MirrorLakeRadius;
         public float KillY = -70f;
         public readonly List<string> Log = new List<string>();
     }

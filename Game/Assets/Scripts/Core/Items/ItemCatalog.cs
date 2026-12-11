@@ -197,8 +197,12 @@ namespace PlanetDiscover.Core.Items
 
         public string GetVisualAssetId() => string.IsNullOrEmpty(VisualAssetId) ? Id : VisualAssetId;
 
-        // Se for Comida (Buff de status ou Comida Especial fabricada apenas na Base Principal)
+        // Se for Comida ou Bebida (Buff de status, Comida Especial, Nível Superior ou Sobrevivência: Fome & Sede)
         public bool IsSpecialFood;
+        public bool IsSuperiorQuality;
+        public bool IsDrink;
+        public float RestoreHunger;
+        public float RestoreThirst;
         public int BuffAtk;
         public int BuffMag;
         public int BuffDef;
@@ -213,7 +217,29 @@ namespace PlanetDiscover.Core.Items
 
     public static class ItemCatalog
     {
+        public const string SuperiorFoodSuffix = "_superior";
+
         private static readonly Dictionary<string, ItemDefinition> Items = new Dictionary<string, ItemDefinition>();
+
+        public static bool IsSuperiorFoodId(string itemId)
+        {
+            return !string.IsNullOrEmpty(itemId) &&
+                   itemId.EndsWith(SuperiorFoodSuffix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string GetSuperiorFoodId(string baseFoodId)
+        {
+            if (string.IsNullOrEmpty(baseFoodId)) return "";
+            return IsSuperiorFoodId(baseFoodId) ? baseFoodId : baseFoodId + SuperiorFoodSuffix;
+        }
+
+        public static string GetBaseFoodFamilyId(string foodId)
+        {
+            if (string.IsNullOrEmpty(foodId)) return "";
+            return IsSuperiorFoodId(foodId)
+                ? foodId.Substring(0, foodId.Length - SuperiorFoodSuffix.Length)
+                : foodId;
+        }
 
         static ItemCatalog()
         {
@@ -271,13 +297,13 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition { Id = "item_animal_feed", Name = "Ração Espacial", Category = ItemCategory.Consumable, BasePrice = 12, Weight = 0.25f });
             Add(new ItemDefinition { Id = "item_warp_fuel", Name = "Célula de Dobra", Category = ItemCategory.Consumable, BasePrice = 60, Weight = 0.25f });
 
-            // Cura de HP + Mana contínua em %/s — 6 Tiers (T1: 3.5% HP/s + 1% MP/s por 15s = 15% Mana -> T6: 14.5% HP/s + 4% MP/s = 64% Mana!)
+            // Cura de HP contínua em %/s — 6 Tiers (T1: 3.5% HP/s por 10s = 35% HP -> T6: 14.5% HP/s por 15s = 217.5% HP; apenas Vida!)
             var t1Heal = CombatEarlyGameBalanceSystem.HealingPotionTiers[0];
             Add(new ItemDefinition
             {
                 Id = "pot_heal",
                 Name = "Poção de Vida Inicial (T1)",
-                Description = $"Recupera +{t1Heal.HealPercentPerSecond * 100f:0.#}% HP/s por {t1Heal.DurationSeconds:0}s ({t1Heal.TotalPercentRestored * 100f:0.#}% HP) e +{t1Heal.ManaPercentPerSecond * 100f:0.##}% MP/s por {t1Heal.ManaDurationSeconds:0}s ({t1Heal.TotalManaPercentRestored * 100f:0.#}% Mana).",
+                Description = $"Recupera +{t1Heal.HealPercentPerSecond * 100f:0.#}% HP/s por {t1Heal.DurationSeconds:0}s ({t1Heal.TotalPercentRestored * 100f:0.#}% HP).",
                 Category = ItemCategory.Consumable,
                 RarityTier = EquipmentRarityTier.Normal,
                 BasePrice = 35,
@@ -293,7 +319,7 @@ namespace PlanetDiscover.Core.Items
                 {
                     Id = spec.ItemId,
                     Name = spec.DisplayName,
-                    Description = $"Recupera +{spec.HealPercentPerSecond * 100f:0.#}% HP/s por {spec.DurationSeconds:0}s ({spec.TotalPercentRestored * 100f:0.#}% HP) e +{spec.ManaPercentPerSecond * 100f:0.##}% MP/s por {spec.ManaDurationSeconds:0}s ({spec.TotalManaPercentRestored * 100f:0.#}% Mana).",
+                    Description = $"Recupera +{spec.HealPercentPerSecond * 100f:0.#}% HP/s por {spec.DurationSeconds:0}s ({spec.TotalPercentRestored * 100f:0.#}% HP).",
                     Category = ItemCategory.Consumable,
                     RarityTier = (EquipmentRarityTier)spec.Tier,
                     BasePrice = spec.BasePrice,
@@ -308,7 +334,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "pot_heal_high",
                 Name = "Mega-Poção Bio-Celular",
-                Description = $"Recupera +{t3Heal.HealPercentPerSecond * 100f:0.#}% HP/s por {t3Heal.DurationSeconds:0}s ({t3Heal.TotalPercentRestored * 100f:0.#}% HP) e +{t3Heal.ManaPercentPerSecond * 100f:0.##}% MP/s por {t3Heal.ManaDurationSeconds:0}s ({t3Heal.TotalManaPercentRestored * 100f:0.#}% Mana).",
+                Description = $"Recupera +{t3Heal.HealPercentPerSecond * 100f:0.#}% HP/s por {t3Heal.DurationSeconds:0}s ({t3Heal.TotalPercentRestored * 100f:0.#}% HP).",
                 Category = ItemCategory.Consumable,
                 RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 160,
@@ -318,15 +344,16 @@ namespace PlanetDiscover.Core.Items
                 Weight = 0.30f
             });
 
-            // Poção de Mana Inicial (T1 — vendida em estoque limitado pelo Anão na Cidade do Koor!)
+            // Poção de Mana Inicial (T1 — recupera % MP/s igual à Poção de Vida T1: 3.5%/s por 10s = 35% MP)
+            var t1Mana = CombatEarlyGameBalanceSystem.ManaPotionTiers[0];
             Add(new ItemDefinition
             {
                 Id = "pot_mana",
                 Name = "Poção de Mana Inicial (T1)",
-                Description = "Restaura 15 MP em combate ou exploração. Estoque raro nas cavernas de Khar-Dûn.",
+                Description = $"Recupera +{t1Mana.ManaPercentPerSecond * 100f:0.#}% MP/s por {t1Mana.DurationSeconds:0}s ({t1Mana.TotalManaPercentRestored * 100f:0.#}% MP).",
                 Category = ItemCategory.Consumable,
                 RarityTier = EquipmentRarityTier.Normal,
-                BasePrice = 45,
+                BasePrice = t1Mana.BasePrice,
                 MaxStack = 20,
                 RestoreMp = 15,
                 IsMedicalSupply = true,
@@ -334,14 +361,15 @@ namespace PlanetDiscover.Core.Items
                 Weight = 0.22f
             });
 
-            // Poção de Mana: EXTREMAMENTE RARA (única forma de recuperar Mana fora do sono na Base Principal!)
+            // Poção de Mana Estelar [Rara] (T4 — recupera % MP/s igual à curva T4 de Vida: 8.5%/s por 12s = 102% MP)
+            var rareMana = CombatEarlyGameBalanceSystem.ManaPotionTiers[1];
             Add(new ItemDefinition
             {
                 Id = "pot_mana_rare",
                 Name = "Poção de Mana Estelar [Rara]",
-                Description = "Elixir raríssimo. Restaura 50 MP fora da Base Principal.",
+                Description = $"Elixir raríssimo. Recupera +{rareMana.ManaPercentPerSecond * 100f:0.#}% MP/s por {rareMana.DurationSeconds:0}s ({rareMana.TotalManaPercentRestored * 100f:0.#}% MP).",
                 Category = ItemCategory.Consumable,
-                BasePrice = 1200,
+                BasePrice = rareMana.BasePrice,
                 MaxStack = 20,
                 RestoreMp = 50,
                 IsMedicalSupply = true,
@@ -974,16 +1002,137 @@ namespace PlanetDiscover.Core.Items
 
         private static void RegisterBuffFoodsAndSpecialMeals()
         {
-            // 1 COMIDA PARA CADA STATUS (Buffs)
+            // PROVISÕES BÁSICAS DE SOBREVIVÊNCIA (FOME & SEDE — Low-Lvl, Comuns + 1 Raro)
+            Add(new ItemDefinition
+            {
+                Id = "food_reactor_biscuit",
+                Name = "Biscoito Energético de Nave",
+                Description = "Provisão comum de expedição. Restaura +45 Fome e +8 HP.",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 16,
+                Weight = 0.20f,
+                HealHp = 8,
+                RestoreHunger = 45f,
+                RestoreThirst = 0f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_travel_ration",
+                Name = "Ração de Viagem Comum",
+                Description = "Ração selada para longas marchas. Restaura +55 Fome e +12 HP.",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 22,
+                Weight = 0.25f,
+                HealHp = 12,
+                RestoreHunger = 55f,
+                RestoreThirst = 5f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_dried_starfruit",
+                Name = "Frutas Estelares Secas",
+                Description = "Lanche leve e suculento. Restaura +42 Fome, +28 Sede e +14 HP.",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 28,
+                Weight = 0.22f,
+                HealHp = 14,
+                RestoreHunger = 42f,
+                RestoreThirst = 28f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_purified_water",
+                Name = "Água Purificada do Reator",
+                Description = "Água filtrada de sobrevivência. Restaura +55 Sede instantaneamente.",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 18,
+                Weight = 0.22f,
+                IsDrink = true,
+                RestoreHunger = 0f,
+                RestoreThirst = 55f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_electrolyte_flask",
+                Name = "Cantil de Eletrólitos Estelares",
+                Description = "Bebida isotônica de expedição. Restaura +68 Sede e +6 HP.",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 26,
+                Weight = 0.24f,
+                IsDrink = true,
+                HealHp = 6,
+                RestoreHunger = 0f,
+                RestoreThirst = 68f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_solar_nectar",
+                Name = "Néctar Hidratante Solar",
+                Description = "Bebida doce de frutos cósmicos. Restaura +78 Sede, +12 Fome e +10 HP.",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 34,
+                Weight = 0.25f,
+                IsDrink = true,
+                HealHp = 10,
+                RestoreHunger = 12f,
+                RestoreThirst = 78f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_cryo_mineral_tonic",
+                Name = "Tônico Mineral Criogênico [Raro]",
+                Description = "Hidratação total rara de fontes profundas. Restaura +100 Sede, +18 Fome e +25 HP.",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Rare,
+                RequiredLevel = 3,
+                BasePrice = 58,
+                Weight = 0.25f,
+                IsDrink = true,
+                HealHp = 25,
+                RestoreHunger = 18f,
+                RestoreThirst = 100f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+
+            // 1 COMIDA PARA CADA STATUS (Buffs + Nutrição/Hidratação)
             Add(new ItemDefinition
             {
                 Id = "food_atk_steak",
                 Name = "Bife Tostado de Nabo Estelar",
-                Description = "Bônus de Força (+8 ATQ) por 3 combates.",
+                Description = "Bônus de Força (+8 ATQ) por 3 combates. Restaura +65 Fome e +10 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
                 BasePrice = 70,
                 Weight = 0.35f,
                 HealHp = 20,
+                RestoreHunger = 65f,
+                RestoreThirst = 10f,
                 BuffAtk = 8,
                 BuffDurationCombats = 3,
                 BuffDurationDays = 1
@@ -992,11 +1141,15 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_int_elixir_soup",
                 Name = "Caldo Místico de Fruta-Cristal",
-                Description = "Bônus de Inteligência / Poder Mágico (+10 MAG) por 3 combates.",
+                Description = "Bônus de Inteligência / Poder Mágico (+10 MAG) por 3 combates. Restaura +48 Fome e +62 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
                 BasePrice = 95,
                 Weight = 0.35f,
                 HealHp = 20,
+                RestoreHunger = 48f,
+                RestoreThirst = 62f,
                 BuffMag = 10,
                 BuffDurationCombats = 3,
                 BuffDurationDays = 1
@@ -1005,11 +1158,15 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_hp_pie",
                 Name = "Torta Vital de Trigo Lunar",
-                Description = "Bônus de Vitalidade (+45 HP Máx) por 3 combates.",
+                Description = "Bônus de Vitalidade (+45 HP Máx) por 3 combates. Restaura +70 Fome e +12 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
                 BasePrice = 85,
                 Weight = 0.35f,
                 HealHp = 35,
+                RestoreHunger = 70f,
+                RestoreThirst = 12f,
                 BuffMaxHp = 45,
                 BuffDurationCombats = 3,
                 BuffDurationDays = 1
@@ -1018,11 +1175,16 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_mp_tea",
                 Name = "Chá Nebuloso de Sabedoria",
-                Description = "Bônus de Sabedoria (+25 Mana Máxima) por 3 combates (não regenera MP atual).",
+                Description = "Bônus de Sabedoria (+25 Mana Máxima) por 3 combates. Restaura +20 Fome e +75 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
                 BasePrice = 90,
                 Weight = 0.35f,
+                IsDrink = true,
                 HealHp = 15,
+                RestoreHunger = 20f,
+                RestoreThirst = 75f,
                 BuffMaxMp = 25,
                 BuffDurationCombats = 3,
                 BuffDurationDays = 1
@@ -1031,11 +1193,15 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_def_fondue",
                 Name = "Fondue Cremoso Galáctico",
-                Description = "Bônus de Resistência (+7 DEF) por 3 combates.",
+                Description = "Bônus de Resistência (+7 DEF) por 3 combates. Restaura +62 Fome e +20 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
                 BasePrice = 80,
                 Weight = 0.35f,
                 HealHp = 25,
+                RestoreHunger = 62f,
+                RestoreThirst = 20f,
                 BuffDef = 7,
                 BuffDurationCombats = 3,
                 BuffDurationDays = 1
@@ -1044,11 +1210,15 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_spd_pepper",
                 Name = "Espetinho Picante Solar",
-                Description = "Bônus de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates.",
+                Description = "Bônus de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates. Restaura +58 Fome.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
                 BasePrice = 90,
                 Weight = 0.35f,
                 HealHp = 15,
+                RestoreHunger = 58f,
+                RestoreThirst = 5f,
                 BuffSpeed = 3,
                 BuffDurationCombats = 3,
                 BuffDurationDays = 1
@@ -1057,29 +1227,36 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_crit_omelet",
                 Name = "Omelete de Ovo de Cristal",
-                Description = "Bônus de Precisão (+12% Crítico e +8% Acerto) por 3 combates.",
+                Description = "Bônus de Precisão (+12% Crítico e +8% Acerto) por 3 combates. Restaura +60 Fome e +15 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
                 BasePrice = 88,
                 Weight = 0.35f,
                 HealHp = 20,
+                RestoreHunger = 60f,
+                RestoreThirst = 15f,
                 BuffCritChance = 0.12f,
                 BuffHitChance = 0.08f,
                 BuffDurationCombats = 3,
                 BuffDurationDays = 1
             });
 
-            // COMIDAS ESPECIAIS (Só podem ser fabricadas no Planeta Base Principal e dão múltiplos status extras!)
+            // COMIDAS ESPECIAIS (Banquetes lendários da Cozinha Unificada — Nave-Mãe & Base Planetária)
             Add(new ItemDefinition
             {
                 Id = "food_special_tupa_feast",
                 Name = "Banquete Cósmico de Tupã [Especial]",
-                Description = "Fabricado somente na Base Principal. Dá +12 ATQ, +12 MAG, +8 DEF, +3 VEL, +60 HP, +30 MP e +10% Crítico.",
+                Description = "Banquete cósmico completo: +12 ATQ, +12 MAG, +8 DEF, +3 VEL, +60 HP Máx, +30 MP Máx e +10% Crítico por 5 combates. Restaura +100 Fome e +85 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 450,
                 Weight = 0.60f,
                 GridWidth = 2,
                 GridHeight = 1,
                 HealHp = 80,
+                RestoreHunger = 100f,
+                RestoreThirst = 85f,
                 IsSpecialFood = true,
                 BuffAtk = 12,
                 BuffMag = 12,
@@ -1095,14 +1272,17 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition
             {
                 Id = "food_special_aether_ambrosia",
-                Name = "Ambrosia de Aether da Base [Especial]",
-                Description = "Fabricado somente na Base Principal. Inteligência (+18 MAG), +40 MP Máx, +6 DEF e +10% Crítico.",
+                Name = "Ambrosia de Aether [Especial]",
+                Description = "Elixir gastronômico arcano: +18 MAG, +40 MP Máx, +6 DEF e +10% Crítico por 5 combates. Restaura +80 Fome e +100 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 380,
                 Weight = 0.60f,
                 GridWidth = 2,
                 GridHeight = 1,
                 HealHp = 50,
+                RestoreHunger = 80f,
+                RestoreThirst = 100f,
                 IsSpecialFood = true,
                 BuffMag = 18,
                 BuffMaxMp = 40,
@@ -1115,13 +1295,16 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_special_titan_ration",
                 Name = "Ração de Guerra dos Exilados [Especial]",
-                Description = "Fabricado somente na Base Principal. Força (+15 ATQ), +10 DEF, +80 HP Máx e +3 VEL.",
+                Description = "Ração tática de alto vigor: +15 ATQ, +10 DEF, +80 HP Máx e +3 VEL por 5 combates. Restaura +100 Fome e +75 Sede.",
                 Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 360,
                 Weight = 0.60f,
                 GridWidth = 2,
                 GridHeight = 1,
                 HealHp = 90,
+                RestoreHunger = 100f,
+                RestoreThirst = 75f,
                 IsSpecialFood = true,
                 BuffAtk = 15,
                 BuffDef = 10,
@@ -1130,6 +1313,107 @@ namespace PlanetDiscover.Core.Items
                 BuffDurationCombats = 5,
                 BuffDurationDays = 2
             });
+
+            RegisterSuperiorFoodVariants();
+        }
+
+        /// <summary>
+        /// Registra automaticamente a versão de NÍVEL SUPERIOR (★ Superior / ★ Obra-Prima) de cada prato culinário
+        /// para recompensas de GRANDE SUCESSO na Cozinha: +1 grau de raridade, +50% nos buffs principais,
+        /// cura/nutrição aprimoradas e +2 combates de duração.
+        /// </summary>
+        private static void RegisterSuperiorFoodVariants()
+        {
+            string[] baseIds =
+            {
+                "food_atk_steak",
+                "food_int_elixir_soup",
+                "food_hp_pie",
+                "food_mp_tea",
+                "food_def_fondue",
+                "food_spd_pepper",
+                "food_crit_omelet",
+                "food_special_tupa_feast",
+                "food_special_aether_ambrosia",
+                "food_special_titan_ration"
+            };
+
+            for (int i = 0; i < baseIds.Length; i++)
+            {
+                if (!Items.TryGetValue(baseIds[i], out var b) || b == null) continue;
+
+                int supAtk = ScaleSuperiorStat(b.BuffAtk, 1.50f, 3);
+                int supMag = ScaleSuperiorStat(b.BuffMag, 1.50f, 3);
+                int supDef = ScaleSuperiorStat(b.BuffDef, 1.50f, 3);
+                int supSpd = ScaleSuperiorStat(b.BuffSpeed, 1.50f, 2);
+                int supHp = ScaleSuperiorStat(b.BuffMaxHp, 1.50f, 20);
+                int supMp = ScaleSuperiorStat(b.BuffMaxMp, 1.50f, 12);
+                float supCrit = b.BuffCritChance > 0f ? Math.Min(0.45f, b.BuffCritChance + 0.05f) : 0f;
+                float supHit = b.BuffHitChance > 0f ? Math.Min(0.40f, b.BuffHitChance + 0.04f) : 0f;
+                int supHeal = b.HealHp > 0 ? (int)Math.Ceiling(b.HealHp * 1.60f) : 0;
+                float supHunger = b.RestoreHunger > 0f ? Math.Min(100f, b.RestoreHunger + 25f) : 0f;
+                float supThirst = b.RestoreThirst > 0f ? Math.Min(100f, b.RestoreThirst + 20f) : 0f;
+                int supCombats = Math.Max(4, b.BuffDurationCombats + 2);
+                int supDays = Math.Max(2, b.BuffDurationDays + 1);
+
+                string cleanBaseName = b.Name.Replace(" [Especial]", "").Trim();
+                string supName = b.IsSpecialFood
+                    ? cleanBaseName + " ★ Obra-Prima"
+                    : cleanBaseName + " ★ Superior";
+
+                EquipmentRarityTier supRarity = b.IsSpecialFood
+                    ? EquipmentRarityTier.Legendary
+                    : EquipmentRarityTier.Rare;
+
+                var statSummary = new List<string>(8);
+                if (supAtk > 0) statSummary.Add($"+{supAtk} ATQ");
+                if (supMag > 0) statSummary.Add($"+{supMag} MAG");
+                if (supDef > 0) statSummary.Add($"+{supDef} DEF");
+                if (supSpd > 0) statSummary.Add($"+{supSpd} VEL");
+                if (supHp > 0) statSummary.Add($"+{supHp} HP Máx");
+                if (supMp > 0) statSummary.Add($"+{supMp} MP Máx");
+                if (supCrit > 0f) statSummary.Add($"+{(int)Math.Round(supCrit * 100f)}% Crít");
+                if (supHit > 0f) statSummary.Add($"+{(int)Math.Round(supHit * 100f)}% Acerto");
+
+                string desc = $"[Nível Superior — Grande Sucesso] {string.Join(", ", statSummary)} por {supCombats} combates · Cura {supHeal} HP · +{Math.Round(supHunger)} Fome / +{Math.Round(supThirst)} Sede.";
+
+                Add(new ItemDefinition
+                {
+                    Id = GetSuperiorFoodId(b.Id),
+                    Name = supName,
+                    Description = desc,
+                    Category = ItemCategory.Food,
+                    RarityTier = supRarity,
+                    RequiredLevel = b.RequiredLevel,
+                    BasePrice = (int)Math.Ceiling(b.BasePrice * 1.40f),
+                    Weight = b.Weight,
+                    GridWidth = b.GridWidth,
+                    GridHeight = b.GridHeight,
+                    ThumbnailResourcePath = b.GetThumbnailResourcePath(),
+                    IsSpecialFood = b.IsSpecialFood,
+                    IsSuperiorQuality = true,
+                    IsDrink = b.IsDrink,
+                    HealHp = supHeal,
+                    RestoreHunger = supHunger,
+                    RestoreThirst = supThirst,
+                    BuffAtk = supAtk,
+                    BuffMag = supMag,
+                    BuffDef = supDef,
+                    BuffSpeed = supSpd,
+                    BuffMaxHp = supHp,
+                    BuffMaxMp = supMp,
+                    BuffCritChance = supCrit,
+                    BuffHitChance = supHit,
+                    BuffDurationCombats = supCombats,
+                    BuffDurationDays = supDays
+                });
+            }
+        }
+
+        private static int ScaleSuperiorStat(int baseVal, float mult, int minAdd)
+        {
+            if (baseVal <= 0) return 0;
+            return Math.Max(baseVal + minAdd, (int)Math.Ceiling(baseVal * mult));
         }
 
         private static void RegisterShipEquipments()

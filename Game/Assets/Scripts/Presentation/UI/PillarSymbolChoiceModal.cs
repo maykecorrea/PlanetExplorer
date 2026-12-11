@@ -169,20 +169,51 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildDialogue(Transform parent)
         {
-            _dialogueRoot = NewRect("PartnerLine", parent, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(980f, 170f));
-            AddFrame(_dialogueRoot, ArtDialogueBox, new Color(0.03f, 0.05f, 0.09f, 0.95f));
-            var portrait = NewRect("Portrait", _dialogueRoot.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(128f, 128f));
-            AddFrame(portrait, ArtCardSlot, new Color(0.08f, 0.1f, 0.16f, 1f));
-            var face = NewRect("Face", portrait.transform, Vector2.zero, Vector2.one, new Vector2(0f, 0f), new Vector2(-22f, -22f));
-            var raw = face.AddComponent<RawImage>();
-            raw.texture = LoadArt(ArtPartnerPortrait);
-            raw.color = raw.texture != null ? Color.white : new Color(0.2f, 0.25f, 0.35f, 1f);
-            raw.raycastTarget = false;
-            _dialogueName = AddText(_dialogueRoot.transform, "Name", KharDunPillarPuzzleData.PartnerName, 24, FontStyle.Bold, new Color(1f, 0.84f, 0.42f), new Vector2(120f, 40f), new Vector2(700f, 34f));
+            _dialogueRoot = NewRect("PartnerLine", parent, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(980f, 174f));
+            GlobalCosmicChatTheme.ApplyToUguiBox(
+                (RectTransform)_dialogueRoot.transform,
+                existingBgImage: null,
+                accent: GlobalCosmicChatTheme.MentorAccentGold,
+                frameInset: -11f,
+                framePpuMultiplier: 3.1f,
+                compact: false,
+                insertBehindChildren: false);
+
+            var portraitChrome = GlobalCosmicChatTheme.ApplyToUguiPortrait(
+                _dialogueRoot.transform,
+                "Portrait",
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(30f, 0f), new Vector2(124f, 124f),
+                accent: GlobalCosmicChatTheme.MentorAccentGold,
+                photoInset: 11f);
+            var faceTex = LoadArt(ArtPartnerPortrait) ?? CharacterPortraitView.LoadForDialogueSpeaker("valerius", KharDunPillarPuzzleData.PartnerName, fallbackToHero: false);
+            if (faceTex != null)
+                CharacterPortraitView.ApplyUnstretched(portraitChrome.Photo, faceTex);
+            else
+                portraitChrome.Photo.color = new Color(0.10f, 0.14f, 0.22f, 1f);
+
+            _dialogueName = AddText(_dialogueRoot.transform, "Name", KharDunPillarPuzzleData.PartnerName.ToUpperInvariant(), 23, FontStyle.Bold, GlobalCosmicChatTheme.SpeakerGoldText, new Vector2(88f, 44f), new Vector2(730f, 34f));
             _dialogueName.alignment = TextAnchor.MiddleLeft;
-            _dialogueText = AddText(_dialogueRoot.transform, "Line", "", 30, FontStyle.Normal, new Color(0.94f, 0.97f, 1f), new Vector2(120f, -14f), new Vector2(700f, 70f));
+            GlobalCosmicChatTheme.StyleUguiText(_dialogueName, isSpeaker: true);
+
+            var divGo = new GameObject("SpeakerDivider", typeof(RectTransform), typeof(Image));
+            divGo.transform.SetParent(_dialogueRoot.transform, false);
+            var divRt = (RectTransform)divGo.transform;
+            divRt.anchorMin = divRt.anchorMax = new Vector2(0.5f, 0.5f);
+            divRt.anchoredPosition = new Vector2(88f, 24f);
+            divRt.sizeDelta = new Vector2(730f, 2f);
+            var divImg = divGo.GetComponent<Image>();
+            divImg.sprite = GlobalCosmicChatTheme.DividerGradientSprite;
+            divImg.color = new Color(GlobalCosmicChatTheme.MentorAccentGold.r, GlobalCosmicChatTheme.MentorAccentGold.g, GlobalCosmicChatTheme.MentorAccentGold.b, 0.85f);
+            divImg.raycastTarget = false;
+
+            _dialogueText = AddText(_dialogueRoot.transform, "Line", "", 27, FontStyle.Normal, GlobalCosmicChatTheme.BodyWhiteText, new Vector2(88f, -14f), new Vector2(730f, 74f));
             _dialogueText.alignment = TextAnchor.MiddleLeft;
-            AddText(_dialogueRoot.transform, "Skip", "Clique / F para continuar", 15, FontStyle.Italic, new Color(0.65f, 0.74f, 0.86f), new Vector2(330f, -62f), new Vector2(300f, 22f));
+            GlobalCosmicChatTheme.StyleUguiText(_dialogueText, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
+
+            var skipTxt = AddText(_dialogueRoot.transform, "Skip", "[Clique / F] Continuar", 14, FontStyle.Bold, GlobalCosmicChatTheme.HintIceText, new Vector2(310f, -62f), new Vector2(300f, 22f));
+            skipTxt.alignment = TextAnchor.LowerRight;
+            GlobalCosmicChatTheme.StyleUguiText(skipTxt, isHint: true);
         }
 
         public void Open(int pillarIndex, int currentSymbol, int wrongAttempts, Action<CavernPillarSymbol> onChoose, Action onCancel)

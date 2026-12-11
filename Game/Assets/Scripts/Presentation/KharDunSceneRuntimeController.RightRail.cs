@@ -36,6 +36,7 @@ namespace PlanetDiscover.Presentation
                 if (sliced) { var mb = KharDunHudMinimap.BuildSliced(hudCanvas, font, _railMinimapSource, m => _railMinimap = m); while (mb.MoveNext()) { yield return mb.Current; _initSw.Restart(); } }
                 else _railMinimap = KharDunHudMinimap.Build(hudCanvas, font, _railMinimapSource);
             }
+            _railMinimap?.SetTeleportToShipHandler(TeleportToMotherShipFromField);
             { InitStep("hud.rail.minimap"); if (sliced) { yield return null; _initSw.Restart(); } }
             if (_railItemsDock == null)
                 _railItemsDock = HudSideItemsDock.Build(hudCanvas, font, Session, BuildShortcutHost, ShowToast);

@@ -36,12 +36,24 @@ namespace PlanetDiscover.Presentation.UI
         private string _unlockPopupClassId = "";
         private VisualElement _professionUnlockPopupOverlay;
         private VisualElement _professionActivatedOverlay;
+        private VisualElement _professionActivatedExplosionLayer;
+        private VisualElement _professionActivatedCard;
+        private VisualElement _professionActivatedCardSheen;
+        private VisualElement _professionActivatedArrowBadge;
+        private float _professionActivatedStartTime;
+        private Color _professionActivatedPillarColor = CosmicTheme.Cyan;
         private VisualElement _professionSkillHoverModal;
         private Image _professionDetail3DImage;
         private bool _isDraggingProfessionStage;
         private float _lastProfessionDragX;
         private float _lastProfessionDragY;
         private static Texture2D _fallbackProfessionsTabIcon;
+        private static StyleSheet _professionRadarSciFiSheet;
+        private VisualElement _professionRadarChassisLayer;
+        private VisualElement _professionRadarCanvas;
+        private VisualElement _professionRadarPulseDot;
+        private readonly List<VisualElement> _professionRadarStatBars = new List<VisualElement>(6);
+        private float _professionRadarStartTime;
 
         public string InspectingProfessionClassId => _inspectingProfessionClassId;
         public string UnlockPopupProfessionClassId => _unlockPopupClassId;
@@ -54,6 +66,67 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _professionActivatedOverlay.RemoveFromHierarchy();
                 _professionActivatedOverlay = null;
+            }
+            _professionActivatedExplosionLayer = null;
+            _professionActivatedCard = null;
+            _professionActivatedCardSheen = null;
+            _professionActivatedArrowBadge = null;
+        }
+
+        private void UpdateProfessionActivatedCosmicVfx()
+        {
+            if (!IsProfessionActivatedModalOpen)
+                return;
+
+            float elapsed = Mathf.Max(0f, Time.unscaledTime - _professionActivatedStartTime);
+
+            if (_professionActivatedCard != null)
+            {
+                NextGenUpgradeCssVfx.EvaluateCosmicModalEntrance(elapsed, out float sc, out float offY, out float op);
+                _professionActivatedCard.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                _professionActivatedCard.style.translate = new Translate(0f, offY, 0f);
+                _professionActivatedCard.style.opacity = op;
+            }
+
+            if (_professionActivatedArrowBadge != null)
+            {
+                float pulse = 1.0f + 0.075f * Mathf.Sin(elapsed * 4.4f);
+                _professionActivatedArrowBadge.style.scale = new Scale(new Vector3(pulse, pulse, 1f));
+            }
+
+            _professionActivatedExplosionLayer?.MarkDirtyRepaint();
+            _professionActivatedCardSheen?.MarkDirtyRepaint();
+        }
+
+        private void UpdateProfessionRadarSciFiVfx()
+        {
+            if (_activeTab != CharacterModalTab.Professions)
+                return;
+
+            bool hasChassis = _professionRadarChassisLayer != null && _professionRadarChassisLayer.panel != null;
+            bool hasRadar = _professionRadarCanvas != null && _professionRadarCanvas.panel != null;
+            if (!hasChassis && !hasRadar)
+                return;
+
+            float t = Time.unscaledTime;
+            if (hasChassis)
+                _professionRadarChassisLayer.MarkDirtyRepaint();
+            if (hasRadar)
+                _professionRadarCanvas.MarkDirtyRepaint();
+
+            if (_professionRadarPulseDot != null && _professionRadarPulseDot.panel != null)
+            {
+                float p = 0.55f + 0.45f * Mathf.Sin(t * 4.8f);
+                _professionRadarPulseDot.style.opacity = p;
+                float sc = 0.90f + 0.28f * p;
+                _professionRadarPulseDot.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            }
+
+            for (int i = 0; i < _professionRadarStatBars.Count; i++)
+            {
+                var bar = _professionRadarStatBars[i];
+                if (bar != null && bar.panel != null)
+                    bar.MarkDirtyRepaint();
             }
         }
 
@@ -917,7 +990,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.minHeight = 130;
             card.style.position = Position.Relative;
             card.style.overflow = Overflow.Hidden;
-            card.style.backgroundColor = new Color(0.03f, 0.05f, 0.11f, 0.96f);
+            card.style.backgroundColor = new Color(0.020f, 0.026f, 0.042f, 0.98f);
             SetBorderRadius(card.style, 6f);
             string framePath = ProfArtRoot + "frame_card_" + prof.Group.ToString().ToLowerInvariant();
             var frameTex = Resources.Load<Texture2D>(framePath);
@@ -931,7 +1004,7 @@ namespace PlanetDiscover.Presentation.UI
             card.pickingMode = PickingMode.Position;
             card.tooltip = $"{displayName} (Arcano {ArcanaProfessionCatalog.ToRomanArcana(def != null ? def.ArcanaNumber : 0)}) — {(eval.IsUnlocked ? "Desbloqueada · Clique para inspecionar e equipar" : "Bloqueada · Clique para ver requisitos de desbloqueio")}";
 
-            // Arte vertical personalizada (Flow) ou retrato oficial
+            // Arte vertical silhueta dourada cósmica (512x1024) ou retrato oficial fallback
             var tex = LoadProfessionCardTexture(prof.ClassId);
             if (tex != null)
             {
@@ -941,17 +1014,19 @@ namespace PlanetDiscover.Presentation.UI
                 art.style.left = inset; art.style.top = inset; art.style.right = inset; art.style.bottom = inset;
                 art.style.backgroundImage = new StyleBackground(tex);
                 art.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                art.style.opacity = eval.IsUnlocked ? 0.98f : 0.44f;
+                art.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                art.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                art.style.opacity = eval.IsUnlocked ? 1.00f : 0.78f;
                 card.Add(art);
             }
 
-            // Vinheta inferior escura para leitura cristalina do nome
+            // Vinheta inferior escura para leitura cristalina do nome sem encobrir o brilho da silhueta
             var shade = new VisualElement { pickingMode = PickingMode.Ignore };
             shade.style.position = Position.Absolute;
             shade.style.left = hasCustomFrame ? 3f : 0f;
             shade.style.right = hasCustomFrame ? 3f : 0f;
             shade.style.bottom = hasCustomFrame ? 3f : 0f;
-            shade.style.height = Length.Percent(42);
+            shade.style.height = Length.Percent(32);
             shade.generateVisualContent += ctx =>
             {
                 Rect r = shade.contentRect;
@@ -1568,7 +1643,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // 3) RenderTexture 3D ao vivo do modelo da classe na frente do anel e sobre o pedestal
             _professionDetail3DImage = new Image { name = "profession_detail_3d_rt" };
-            _professionDetail3DImage.scaleMode = ScaleMode.StretchToFill; // a caixa já tem a proporção exata do RT
+            _professionDetail3DImage.scaleMode = ScaleMode.ScaleToFit; // preserva proporção exata do RT 1024x1280 sem espremer
             _professionDetail3DImage.pickingMode = PickingMode.Ignore;
             _professionDetail3DImage.style.position = Position.Absolute;
             _professionDetail3DImage.style.left = 0; _professionDetail3DImage.style.right = 0;
@@ -1605,6 +1680,14 @@ namespace PlanetDiscover.Presentation.UI
                 if (stageHost.HasPointerCapture(evt.pointerId))
                     stageHost.ReleasePointer(evt.pointerId);
             });
+            // Rolar o scroll do mouse sobre o palco aproxima/afasta o zoom da câmera 3D
+            stageHost.RegisterCallback<WheelEvent>(evt =>
+            {
+                if (_heroStage == null || Mathf.Approximately(evt.delta.y, 0f)) return;
+                _heroStage.ZoomCamera(evt.delta.y);
+                _professionDetail3DImage?.MarkDirtyRepaint();
+                evt.StopPropagation();
+            }, TrickleDown.TrickleDown);
 
             // Botões discretos de rotação na base do palco 3D
             var rotBar = new VisualElement();
@@ -1915,88 +1998,91 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // COLUNA DIREITA: RODA RADAR HEXAGONAL DE ATRIBUTOS DEFAULT (Print 5!)
+        // COLUNA DIREITA: CONSOLE DARK SCI-FI DE RADAR HOLOGRÁFICO & ATRIBUTOS BASE
         // =========================================================================
         private VisualElement BuildProfessionRightRadarColumn(
             ArcanaProfessionProfile prof,
             ArcanaClassDefinition def,
             Color pillarCol)
         {
+            _professionRadarStatBars.Clear();
+            _professionRadarStartTime = Time.unscaledTime;
+
             var col = new VisualElement { name = "profession_detail_right_radar_col" };
-            col.style.flexDirection = FlexDirection.Column;
-            col.style.alignItems = Align.Stretch;
-            col.style.justifyContent = Justify.SpaceBetween;
-            col.style.flexGrow = 0.96f;
+            col.AddToClassList("pd-radar-panel");
+            col.style.flexGrow = 0.98f;
             col.style.flexShrink = 1;
             col.style.flexBasis = 0;
-            col.style.minWidth = 290;
-            col.style.overflow = Overflow.Hidden;
+            col.style.minWidth = 308;
 
-            var radarFrameTex = Resources.Load<Texture2D>(ProfArtRoot + "frame_radar_panel");
-            bool hasRadarFrame = radarFrameTex != null;
-            if (hasRadarFrame)
-            {
-                // Sem nenhum painel/borda externa atrás: mantém APENAS o modal com a moldura de pedra esculpida!
-                col.style.backgroundColor = Color.clear;
-                SetBorderWidth(col.style, 0f);
-                col.style.paddingTop = 22;
-                col.style.paddingBottom = 18;
-                col.style.paddingLeft = 22;
-                col.style.paddingRight = 22;
+            if (_professionRadarSciFiSheet == null)
+                _professionRadarSciFiSheet = Resources.Load<StyleSheet>("UI/ProfessionRadarSciFi");
+            if (_professionRadarSciFiSheet != null && !col.styleSheets.Contains(_professionRadarSciFiSheet))
+                col.styleSheets.Add(_professionRadarSciFiSheet);
 
-                // Sombra interna contida estritamente dentro da janela vazada da pedra (nunca vaza fora da moldura)
-                var innerScrim = new VisualElement { pickingMode = PickingMode.Ignore };
-                innerScrim.style.position = Position.Absolute;
-                innerScrim.style.left = Length.Percent(12);
-                innerScrim.style.right = Length.Percent(12);
-                innerScrim.style.top = Length.Percent(12);
-                innerScrim.style.bottom = Length.Percent(9);
-                innerScrim.style.backgroundColor = new Color(0.012f, 0.018f, 0.044f, 0.78f);
-                SetBorderRadius(innerScrim.style, 4f);
-                col.Add(innerScrim);
+            // Paleta Dark Sci-Fi energética por Pilar (Ordem = Âmbar Solar, Equilíbrio = Ciano Hiper, Caos = Carmesim Plasma)
+            Color radarCol = prof.Group == ArcanaProfessionGroup.Ordem
+                ? CosmicTheme.Hex(0xFFB84D)
+                : (prof.Group == ArcanaProfessionGroup.Equilibrio ? CosmicTheme.Hex(0x36E8FF) : CosmicTheme.Hex(0xFF3E78));
+            Color secondaryCol = prof.Group == ArcanaProfessionGroup.Ordem
+                ? CosmicTheme.Hex(0x4EE8FF)
+                : (prof.Group == ArcanaProfessionGroup.Equilibrio ? CosmicTheme.Hex(0x6496FF) : CosmicTheme.Hex(0xB852FF));
 
-                var frameBg = new VisualElement { pickingMode = PickingMode.Ignore };
-                frameBg.style.position = Position.Absolute;
-                frameBg.style.left = 0; frameBg.style.top = 0; frameBg.style.right = 0; frameBg.style.bottom = 0;
-                frameBg.style.backgroundImage = new StyleBackground(radarFrameTex);
-                frameBg.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-                frameBg.style.opacity = 1.0f;
-                col.Add(frameBg);
-            }
-            else
-            {
-                CosmicSkin.Attach(col, CosmicSurface.Panel, pillarCol).Chamfer = 10f;
-                col.Add(CreateDarkCardShadowScrim(0.86f, 8f));
-                CosmicUi.SetPadding(col, 14, 14);
-            }
+            // Camada de fundo Dark Sci-Fi animada a 60 FPS (chassi chanfrado, scanline vertical, pulsos percorrendo a borda)
+            var chassisLayer = new VisualElement { name = "profession_radar_scifi_chassis", pickingMode = PickingMode.Ignore };
+            chassisLayer.AddToClassList("pd-radar-chassis-layer");
+            chassisLayer.generateVisualContent += ctx =>
+                PaintSciFiRadarChassis(ctx.painter2D, chassisLayer.contentRect, radarCol, secondaryCol, Time.unscaledTime);
+            col.Add(chassisLayer);
+            _professionRadarChassisLayer = chassisLayer;
 
-            // Topo ornamentado (igual ao Print 5: ✦ GUARDIÃO DO EQUILÍBRIO ✦)
+            // ---------------- Cabeçalho Estruturado (sem sobreposição!) ----------------
+            var header = new VisualElement { name = "profession_radar_header" };
+            header.AddToClassList("pd-radar-header");
+            header.style.borderBottomColor = new Color(radarCol.r, radarCol.g, radarCol.b, 0.28f);
+
+            var eyebrowRow = new VisualElement();
+            eyebrowRow.AddToClassList("pd-radar-eyebrow-row");
+            eyebrowRow.style.borderTopColor = new Color(radarCol.r, radarCol.g, radarCol.b, 0.42f);
+            eyebrowRow.style.borderBottomColor = new Color(radarCol.r, radarCol.g, radarCol.b, 0.42f);
+            eyebrowRow.style.borderLeftColor = new Color(radarCol.r, radarCol.g, radarCol.b, 0.42f);
+            eyebrowRow.style.borderRightColor = new Color(radarCol.r, radarCol.g, radarCol.b, 0.42f);
+
+            var pulseDot = new VisualElement { name = "profession_radar_pulse_dot", pickingMode = PickingMode.Ignore };
+            pulseDot.AddToClassList("pd-radar-pulse-dot");
+            pulseDot.style.backgroundColor = radarCol;
+            _professionRadarPulseDot = pulseDot;
+            eyebrowRow.Add(pulseDot);
+
+            var eyebrow = new Label("TELEMETRIA ARCANA · MATRIZ HOLOGRÁFICA");
+            eyebrow.AddToClassList("pd-radar-eyebrow");
+            eyebrow.style.color = Color.Lerp(radarCol, Color.white, 0.45f);
+            ApplyReadableTextShadow(eyebrow);
+            eyebrowRow.Add(eyebrow);
+            header.Add(eyebrowRow);
+
             var topTitle = new Label($"✦  {prof.PillarSubtitlePt}  ✦");
-            topTitle.style.fontSize = 14;
-            topTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            topTitle.style.letterSpacing = 1.6f;
-            topTitle.style.color = CosmicTheme.Hex(0xF5D992);
-            topTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
-            topTitle.style.marginBottom = hasRadarFrame ? 24 : 4;
-            ApplyReadableTextShadow(topTitle);
-            col.Add(topTitle);
+            topTitle.AddToClassList("pd-radar-title");
+            topTitle.style.color = Color.Lerp(radarCol, Color.white, 0.68f);
+            topTitle.style.textShadow = new TextShadow
+            {
+                offset = new Vector2(0f, 0f),
+                blurRadius = 10f,
+                color = new Color(radarCol.r, radarCol.g, radarCol.b, 0.72f)
+            };
+            header.Add(topTitle);
 
             var subCap = new Label($"ATRIBUTOS PADRÃO · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}");
-            subCap.style.fontSize = 10.5f;
-            subCap.style.color = CosmicTheme.Hex(0xC8D8EC);
-            subCap.style.unityTextAlign = TextAnchor.MiddleCenter;
-            subCap.style.marginBottom = 6;
+            subCap.AddToClassList("pd-radar-subcap");
+            subCap.style.color = CosmicTheme.Hex(0xB8D4F0);
             ApplyReadableTextShadow(subCap);
-            col.Add(subCap);
+            header.Add(subCap);
 
-            // Roda Radar Hexagonal (6 eixos: Ataque, Defesa, Mobilidade, Controle, Energia, Dificuldade)
+            col.Add(header);
+
+            // ---------------- Roda Radar Hexagonal Viva (6 Eixos + Varredura 360° + Pulso) ----------------
             var radarBox = new VisualElement { name = "profession_hex_radar_wheel" };
-            radarBox.style.position = Position.Relative;
-            radarBox.style.flexGrow = 1;
-            radarBox.style.minHeight = 230;
-            radarBox.style.maxHeight = 285;
-            radarBox.style.width = Length.Percent(100);
-            radarBox.style.marginBottom = 8;
+            radarBox.AddToClassList("pd-radar-wheel-box");
 
             float[] values =
             {
@@ -2007,131 +2093,462 @@ namespace PlanetDiscover.Presentation.UI
                 prof.RadarEnergy / 100f,
                 prof.RadarDifficulty / 100f
             };
-            Color radarCol = prof.Group == ArcanaProfessionGroup.Ordem
-                ? CosmicTheme.Hex(0xF5B942)
-                : (prof.Group == ArcanaProfessionGroup.Equilibrio ? CosmicTheme.Hex(0x42DCE8) : CosmicTheme.Hex(0xF26478));
 
             var radarCanvas = new VisualElement { name = "profession_radar_canvas", pickingMode = PickingMode.Ignore };
-            radarCanvas.style.position = Position.Absolute;
-            radarCanvas.style.left = 0; radarCanvas.style.top = 0; radarCanvas.style.right = 0; radarCanvas.style.bottom = 0;
-            radarCanvas.generateVisualContent += ctx => PaintHexagonalRadarWheel(ctx.painter2D, radarCanvas.contentRect, values, radarCol);
+            radarCanvas.AddToClassList("pd-radar-canvas");
+            radarCanvas.generateVisualContent += ctx =>
+            {
+                float now = Time.unscaledTime;
+                float intro = Mathf.Clamp01((now - _professionRadarStartTime) / 0.42f);
+                float easedIntro = 1f - Mathf.Pow(1f - intro, 3f);
+                PaintHexagonalRadarWheel(ctx.painter2D, radarCanvas.contentRect, values, radarCol, secondaryCol, now, easedIntro);
+            };
             radarBox.Add(radarCanvas);
+            _professionRadarCanvas = radarCanvas;
 
-            // 6 rótulos posicionados ao redor dos vértices do hexágono (100% PT-BR, idênticos ao Print 5!)
-            AddRadarVertexLabel(radarBox, "Ataque",     50f,  3f, TextAnchor.UpperCenter);
-            AddRadarVertexLabel(radarBox, "Defesa",     89f, 25f, TextAnchor.MiddleLeft);
-            AddRadarVertexLabel(radarBox, "Mobilidade", 89f, 72f, TextAnchor.MiddleLeft);
-            AddRadarVertexLabel(radarBox, "Controle",   50f, 94f, TextAnchor.LowerCenter);
-            AddRadarVertexLabel(radarBox, "Energia",    11f, 72f, TextAnchor.MiddleRight);
-            AddRadarVertexLabel(radarBox, "Dificuldade",11f, 25f, TextAnchor.MiddleRight);
+            // 6 badges de telemetria perfeitamente enquadrados ao redor do hexágono (rótulo + pontuação real 0–100)
+            AddRadarVertexBadge(radarBox, "Ataque",      prof.RadarAttack,     radarCol, 0);
+            AddRadarVertexBadge(radarBox, "Defesa",      prof.RadarDefense,    radarCol, 1);
+            AddRadarVertexBadge(radarBox, "Mobilidade",  prof.RadarMobility,   radarCol, 2);
+            AddRadarVertexBadge(radarBox, "Controle",    prof.RadarControl,    radarCol, 3);
+            AddRadarVertexBadge(radarBox, "Energia",     prof.RadarEnergy,     radarCol, 4);
+            AddRadarVertexBadge(radarBox, "Dificuldade", prof.RadarDifficulty, radarCol, 5);
 
             col.Add(radarBox);
 
-            // Tabela limpa dos 6 Atributos Default reais da profissão (escalando conforme dificuldade/grau)
+            // ---------------- Grade 2×3 de Atributos Base com Barras de Energia Vivas ----------------
             var statsGrid = new VisualElement { name = "profession_default_stats_grid" };
-            statsGrid.style.flexDirection = FlexDirection.Row;
-            statsGrid.style.flexWrap = Wrap.Wrap;
-            statsGrid.style.justifyContent = Justify.SpaceBetween;
-            statsGrid.style.paddingTop = 8;
-            statsGrid.style.borderTopWidth = 1f;
-            statsGrid.style.borderTopColor = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.30f);
+            statsGrid.AddToClassList("pd-radar-stats-grid");
+            statsGrid.style.borderTopColor = new Color(radarCol.r, radarCol.g, radarCol.b, 0.28f);
 
-            statsGrid.Add(CreateDefaultStatPill("Vida Base", prof.DefaultMaxHp.ToString(), CosmicTheme.Life));
-            statsGrid.Add(CreateDefaultStatPill("Mana Base", prof.DefaultMaxMp.ToString(), CosmicTheme.Cyan));
-            statsGrid.Add(CreateDefaultStatPill("Ataque Base", prof.DefaultAtk.ToString(), CosmicTheme.Gold));
-            statsGrid.Add(CreateDefaultStatPill("Magia Base", prof.DefaultMag.ToString(), CosmicTheme.Violet));
-            statsGrid.Add(CreateDefaultStatPill("Defesa Base", prof.DefaultDef.ToString(), CosmicTheme.Hex(0x88D0FF)));
-            statsGrid.Add(CreateDefaultStatPill("Velocidade", prof.DefaultSpeed.ToString(), EmeraldGlow));
+            statsGrid.Add(CreateDefaultStatPill("Vida Base",   prof.DefaultMaxHp.ToString(), prof.DefaultMaxHp / 290f, CosmicTheme.Life,             0));
+            statsGrid.Add(CreateDefaultStatPill("Mana Base",   prof.DefaultMaxMp.ToString(), prof.DefaultMaxMp / 135f, CosmicTheme.Cyan,             1));
+            statsGrid.Add(CreateDefaultStatPill("Ataque Base", prof.DefaultAtk.ToString(),   prof.DefaultAtk / 58f,    CosmicTheme.Gold,             2));
+            statsGrid.Add(CreateDefaultStatPill("Magia Base",  prof.DefaultMag.ToString(),   prof.DefaultMag / 54f,    CosmicTheme.Hex(0xB878FF),    3));
+            statsGrid.Add(CreateDefaultStatPill("Defesa Base", prof.DefaultDef.ToString(),   prof.DefaultDef / 34f,    CosmicTheme.Hex(0x6CD0FF),    4));
+            statsGrid.Add(CreateDefaultStatPill("Velocidade",  prof.DefaultSpeed.ToString(), prof.DefaultSpeed / 20f,  EmeraldGlow,                  5));
             col.Add(statsGrid);
 
+            // ---------------- Rodapé de Telemetria Limpo (sem invadir nenhuma borda!) ----------------
+            var footer = new VisualElement { name = "profession_radar_footer" };
+            footer.AddToClassList("pd-radar-footer");
+            footer.style.borderLeftColor = radarCol;
+
             var scalingNote = new Label("Quanto mais avançada e difícil de desbloquear a profissão, maiores os atributos padrão concedidos ao herói.");
-            scalingNote.style.fontSize = 10.5f;
-            scalingNote.style.color = CosmicTheme.Hex(0xC2D4EA);
-            scalingNote.style.unityTextAlign = TextAnchor.MiddleCenter;
-            scalingNote.style.whiteSpace = WhiteSpace.Normal;
-            scalingNote.style.marginTop = 6;
+            scalingNote.AddToClassList("pd-radar-footer-text");
             ApplyReadableTextShadow(scalingNote);
-            col.Add(scalingNote);
+            footer.Add(scalingNote);
+            col.Add(footer);
 
             return col;
         }
 
-        private static void AddRadarVertexLabel(VisualElement parent, string text, float pctX, float pctY, TextAnchor align)
+        private static void AddRadarVertexBadge(VisualElement parent, string text, int score, Color accent, int slotIndex)
         {
-            var lbl = new Label(text) { pickingMode = PickingMode.Ignore };
-            lbl.style.position = Position.Absolute;
-            lbl.style.fontSize = 11.5f;
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.color = CosmicTheme.Hex(0xE8F0FC);
-            lbl.style.unityTextAlign = align;
-            lbl.style.whiteSpace = WhiteSpace.NoWrap;
-            ApplyReadableTextShadow(lbl);
+            var badge = new VisualElement { pickingMode = PickingMode.Ignore };
+            badge.AddToClassList("pd-radar-vertex-badge");
+            Color border = new Color(accent.r, accent.g, accent.b, 0.34f);
+            SetBorderColor(badge.style, border);
 
-            if (align == TextAnchor.UpperCenter || align == TextAnchor.LowerCenter)
+            var nameLbl = new Label(text);
+            nameLbl.AddToClassList("pd-radar-vertex-name");
+            ApplyReadableTextShadow(nameLbl);
+
+            var valLbl = new Label(Mathf.Clamp(score, 0, 100).ToString());
+            valLbl.AddToClassList("pd-radar-vertex-val");
+            valLbl.style.color = Color.Lerp(accent, Color.white, 0.32f);
+            valLbl.style.textShadow = new TextShadow
             {
-                lbl.style.left = Length.Percent(20);
-                lbl.style.right = Length.Percent(20);
-                if (align == TextAnchor.UpperCenter) lbl.style.top = 2;
-                else lbl.style.bottom = 2;
-            }
-            else if (align == TextAnchor.MiddleLeft)
+                offset = Vector2.zero,
+                blurRadius = 6f,
+                color = new Color(accent.r, accent.g, accent.b, 0.65f)
+            };
+
+            badge.Add(nameLbl);
+            badge.Add(valLbl);
+
+            // Posicionamento matemático nos 6 setores sem nunca cortar ou invadir as bordas
+            switch (slotIndex)
             {
-                lbl.style.left = Length.Percent(pctX - 10f);
-                lbl.style.top = Length.Percent(pctY - 4f);
+                case 0: // Topo (Ataque)
+                    badge.style.top = 0;
+                    badge.style.left = Length.Percent(35);
+                    badge.style.right = Length.Percent(35);
+                    badge.style.flexDirection = FlexDirection.Row;
+                    badge.style.justifyContent = Justify.Center;
+                    nameLbl.style.marginRight = 5;
+                    break;
+                case 1: // Superior-Direito (Defesa)
+                    badge.style.right = 0;
+                    badge.style.top = Length.Percent(17);
+                    badge.style.alignItems = Align.FlexEnd;
+                    break;
+                case 2: // Inferior-Direito (Mobilidade)
+                    badge.style.right = 0;
+                    badge.style.bottom = Length.Percent(17);
+                    badge.style.alignItems = Align.FlexEnd;
+                    break;
+                case 3: // Base (Controle)
+                    badge.style.bottom = 0;
+                    badge.style.left = Length.Percent(34);
+                    badge.style.right = Length.Percent(34);
+                    badge.style.flexDirection = FlexDirection.Row;
+                    badge.style.justifyContent = Justify.Center;
+                    nameLbl.style.marginRight = 5;
+                    break;
+                case 4: // Inferior-Esquerdo (Energia)
+                    badge.style.left = 0;
+                    badge.style.bottom = Length.Percent(17);
+                    badge.style.alignItems = Align.FlexStart;
+                    break;
+                default: // Superior-Esquerdo (Dificuldade)
+                    badge.style.left = 0;
+                    badge.style.top = Length.Percent(17);
+                    badge.style.alignItems = Align.FlexStart;
+                    break;
             }
-            else
-            {
-                lbl.style.right = Length.Percent(100f - pctX - 10f);
-                lbl.style.top = Length.Percent(pctY - 4f);
-            }
-            parent.Add(lbl);
+
+            parent.Add(badge);
         }
 
-        private static VisualElement CreateDefaultStatPill(string label, string value, Color accent)
+        private VisualElement CreateDefaultStatPill(string label, string value, float normalizedFill, Color accent, int index)
         {
-            var pill = new VisualElement();
-            pill.style.width = Length.Percent(48);
-            pill.style.flexDirection = FlexDirection.Row;
-            pill.style.justifyContent = Justify.SpaceBetween;
-            pill.style.alignItems = Align.Center;
-            pill.style.paddingLeft = 8;
-            pill.style.paddingRight = 8;
-            pill.style.paddingTop = 5;
-            pill.style.paddingBottom = 5;
-            pill.style.marginBottom = 5;
-            pill.style.backgroundColor = new Color(0.03f, 0.055f, 0.12f, 0.85f);
-            SetBorderWidth(pill.style, 1f);
-            SetBorderColor(pill.style, new Color(accent.r, accent.g, accent.b, 0.32f));
-            SetBorderRadius(pill.style, 5f);
+            var card = new VisualElement { name = $"profession_stat_card_{index}" };
+            card.AddToClassList("pd-radar-stat-card");
+            card.style.borderLeftColor = accent;
+            card.style.borderTopColor = new Color(accent.r, accent.g, accent.b, 0.24f);
+            card.style.borderRightColor = new Color(accent.r, accent.g, accent.b, 0.24f);
+            card.style.borderBottomColor = new Color(accent.r, accent.g, accent.b, 0.24f);
 
-            var l = new Label(label);
-            l.style.fontSize = 11;
-            l.style.color = CosmicTheme.Hex(0xD2E0F4);
+            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            topRow.AddToClassList("pd-radar-stat-top");
+
+            var l = new Label(label) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList("pd-radar-stat-label");
             ApplyReadableTextShadow(l);
 
-            var v = new Label(value);
-            v.style.fontSize = 13;
-            v.style.unityFontStyleAndWeight = FontStyle.Bold;
-            v.style.color = accent;
-            ApplyReadableTextShadow(v);
+            var v = new Label(value) { pickingMode = PickingMode.Ignore };
+            v.AddToClassList("pd-radar-stat-value");
+            v.style.color = Color.Lerp(accent, Color.white, 0.18f);
+            v.style.textShadow = new TextShadow
+            {
+                offset = Vector2.zero,
+                blurRadius = 7f,
+                color = new Color(accent.r, accent.g, accent.b, 0.60f)
+            };
 
-            pill.Add(l);
-            pill.Add(v);
-            return pill;
+            topRow.Add(l);
+            topRow.Add(v);
+            card.Add(topRow);
+
+            // Barra de energia animada Dark Sci-Fi (pulso plasma + ponta incandescente)
+            float clampedFill = Mathf.Clamp(normalizedFill, 0.18f, 1.0f);
+            var barTrack = new VisualElement { name = $"profession_stat_bar_{index}", pickingMode = PickingMode.Ignore };
+            barTrack.AddToClassList("pd-radar-stat-bar-track");
+            barTrack.generateVisualContent += ctx =>
+                PaintSciFiStatEnergyBar(ctx.painter2D, barTrack.contentRect, clampedFill, accent, Time.unscaledTime, index);
+            card.Add(barTrack);
+            _professionRadarStatBars.Add(barTrack);
+
+            return card;
         }
 
-        private static void PaintHexagonalRadarWheel(Painter2D p, Rect rect, float[] vals, Color accent)
+        private static void PaintSciFiStatEnergyBar(Painter2D p, Rect rect, float fill01, Color accent, float time, int index)
+        {
+            if (rect.width < 8f || rect.height < 1f) return;
+            float w = rect.width;
+            float h = rect.height;
+            float fillW = Mathf.Clamp(w * fill01, 6f, w);
+
+            // Fundo segmentado escuro
+            p.fillColor = new Color(accent.r, accent.g, accent.b, 0.12f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 0f));
+            p.LineTo(new Vector2(w, 0f));
+            p.LineTo(new Vector2(w, h));
+            p.LineTo(new Vector2(0f, h));
+            p.ClosePath();
+            p.Fill();
+
+            // Núcleo preenchido com leve pulso de energia
+            float pulse = 0.84f + 0.16f * Mathf.Sin(time * 3.1f + index * 0.85f);
+            p.fillColor = new Color(accent.r * pulse, accent.g * pulse, accent.b * pulse, 0.92f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 0f));
+            p.LineTo(new Vector2(fillW, 0f));
+            p.LineTo(new Vector2(fillW, h));
+            p.LineTo(new Vector2(0f, h));
+            p.ClosePath();
+            p.Fill();
+
+            // Feixe de plasma viajando dentro da barra preenchida
+            float phase = Mathf.Repeat(time * 0.55f + index * 0.17f, 1.35f);
+            if (phase < 1.0f)
+            {
+                float sx = phase * fillW;
+                float sw = Mathf.Min(26f, fillW * 0.45f);
+                float x0 = Mathf.Max(0f, sx - sw);
+                float x1 = Mathf.Min(fillW, sx);
+                if (x1 > x0 + 1f)
+                {
+                    p.fillColor = new Color(1f, 1f, 1f, 0.52f * (1f - Mathf.Abs(phase - 0.5f) * 1.4f));
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(x0, 0f));
+                    p.LineTo(new Vector2(x1, 0f));
+                    p.LineTo(new Vector2(x1, h));
+                    p.LineTo(new Vector2(x0, h));
+                    p.ClosePath();
+                    p.Fill();
+                }
+            }
+
+            // Ponta incandescente da energia
+            p.fillColor = new Color(1f, 0.98f, 0.95f, 0.96f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(Mathf.Max(0f, fillW - 2.5f), 0f));
+            p.LineTo(new Vector2(fillW, 0f));
+            p.LineTo(new Vector2(fillW, h));
+            p.LineTo(new Vector2(Mathf.Max(0f, fillW - 2.5f), h));
+            p.ClosePath();
+            p.Fill();
+        }
+
+        private static void PaintSciFiRadarChassis(Painter2D p, Rect rect, Color accent, Color secondary, float time)
+        {
+            if (rect.width < 40f || rect.height < 40f) return;
+            float w = rect.width;
+            float h = rect.height;
+            float ch = 15f; // chanfro octogonal Dark Sci-Fi
+            float pad = 2f;
+
+            // 8 vértices do chassi chanfrado
+            Vector2[] frame =
+            {
+                new Vector2(pad + ch, pad),
+                new Vector2(w - pad - ch, pad),
+                new Vector2(w - pad, pad + ch),
+                new Vector2(w - pad, h - pad - ch),
+                new Vector2(w - pad - ch, h - pad),
+                new Vector2(pad + ch, h - pad),
+                new Vector2(pad, h - pad - ch),
+                new Vector2(pad, pad + ch),
+            };
+
+            // 1) Fundo escuro obsidiana chanfrado
+            p.fillColor = new Color(0.016f, 0.024f, 0.055f, 0.95f);
+            p.BeginPath();
+            for (int i = 0; i < frame.Length; i++)
+                if (i == 0) p.MoveTo(frame[i]); else p.LineTo(frame[i]);
+            p.ClosePath();
+            p.Fill();
+
+            // 2) Micro-grade horizontal sci-fi sutil
+            p.lineWidth = 0.7f;
+            p.strokeColor = new Color(secondary.r, secondary.g, secondary.b, 0.042f);
+            for (float y = 20f; y < h - 16f; y += 16f)
+            {
+                p.BeginPath();
+                p.MoveTo(new Vector2(10f, y));
+                p.LineTo(new Vector2(w - 10f, y));
+                p.Stroke();
+            }
+
+            // 3) Halo energético ambiente respirando atrás da zona do radar
+            float breathe = 0.5f + 0.5f * Mathf.Sin(time * 2.1f);
+            Vector2 glowCenter = new Vector2(w * 0.5f, h * 0.40f);
+            float baseGlowR = Mathf.Min(w, h) * 0.36f;
+            for (int g = 3; g >= 1; g--)
+            {
+                float r = baseGlowR * (0.45f + g * 0.25f) * (0.96f + 0.05f * breathe);
+                p.fillColor = new Color(accent.r, accent.g, accent.b, (0.022f + 0.012f * breathe) * (4 - g));
+                p.BeginPath();
+                p.Arc(glowCenter, r, 0f, 360f);
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // 4) Varredura holográfica vertical contínua (scanline Dark Sci-Fi)
+            float scanT = Mathf.Repeat(time * 0.26f, 1.0f);
+            float scanY = Mathf.Lerp(14f, h - 14f, scanT);
+            float scanAlpha = Mathf.Sin(scanT * Mathf.PI);
+            for (int s = 1; s <= 3; s++)
+            {
+                float bandH = s * 9f;
+                p.fillColor = new Color(secondary.r, secondary.g, secondary.b, 0.032f * scanAlpha * (4 - s));
+                p.BeginPath();
+                p.MoveTo(new Vector2(8f, Mathf.Max(8f, scanY - bandH)));
+                p.LineTo(new Vector2(w - 8f, Mathf.Max(8f, scanY - bandH)));
+                p.LineTo(new Vector2(w - 8f, scanY));
+                p.LineTo(new Vector2(8f, scanY));
+                p.ClosePath();
+                p.Fill();
+            }
+            p.lineWidth = 1.2f;
+            p.strokeColor = new Color(Color.Lerp(secondary, Color.white, 0.45f).r, Color.Lerp(secondary, Color.white, 0.45f).g, Color.Lerp(secondary, Color.white, 0.45f).b, 0.36f * scanAlpha);
+            p.BeginPath();
+            p.MoveTo(new Vector2(10f, scanY));
+            p.LineTo(new Vector2(w - 10f, scanY));
+            p.Stroke();
+
+            // 5) Borda externa chanfrada com bloom duplo
+            p.lineWidth = 4.2f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.16f + 0.08f * breathe);
+            p.BeginPath();
+            for (int i = 0; i < frame.Length; i++)
+                if (i == 0) p.MoveTo(frame[i]); else p.LineTo(frame[i]);
+            p.ClosePath();
+            p.Stroke();
+
+            p.lineWidth = 1.35f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.62f + 0.18f * breathe);
+            p.BeginPath();
+            for (int i = 0; i < frame.Length; i++)
+                if (i == 0) p.MoveTo(frame[i]); else p.LineTo(frame[i]);
+            p.ClosePath();
+            p.Stroke();
+
+            // 6) Dois pulsos energéticos percorrendo todo o perímetro chanfrado em sentidos opostos
+            PaintPerimeterEnergyPulse(p, frame, Mathf.Repeat(time * 0.22f, 1f), accent);
+            PaintPerimeterEnergyPulse(p, frame, Mathf.Repeat(1f - time * 0.17f + 0.5f, 1f), secondary);
+
+            // 7) 4 Garras táticas neon nos cantos (L-brackets pulsantes)
+            float bPulse = 0.72f + 0.28f * Mathf.Sin(time * 2.8f);
+            Color bracketCol = Color.Lerp(accent, Color.white, 0.28f);
+            bracketCol.a = bPulse;
+            p.lineWidth = 2.4f;
+            p.strokeColor = bracketCol;
+            float arm = 22f;
+            // Topo-Esquerdo
+            p.BeginPath(); p.MoveTo(new Vector2(pad, pad + ch + arm)); p.LineTo(frame[7]); p.LineTo(frame[0]); p.LineTo(new Vector2(pad + ch + arm, pad)); p.Stroke();
+            // Topo-Direito
+            p.BeginPath(); p.MoveTo(new Vector2(w - pad - ch - arm, pad)); p.LineTo(frame[1]); p.LineTo(frame[2]); p.LineTo(new Vector2(w - pad, pad + ch + arm)); p.Stroke();
+            // Base-Direita
+            p.BeginPath(); p.MoveTo(new Vector2(w - pad, h - pad - ch - arm)); p.LineTo(frame[3]); p.LineTo(frame[4]); p.LineTo(new Vector2(w - pad - ch - arm, h - pad)); p.Stroke();
+            // Base-Esquerda
+            p.BeginPath(); p.MoveTo(new Vector2(pad + ch + arm, h - pad)); p.LineTo(frame[5]); p.LineTo(frame[6]); p.LineTo(new Vector2(pad, h - pad - ch - arm)); p.Stroke();
+        }
+
+        private static void PaintPerimeterEnergyPulse(Painter2D p, Vector2[] poly, float t01, Color col)
+        {
+            int n = poly.Length;
+            float totalLen = 0f;
+            var segLen = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                segLen[i] = Vector2.Distance(poly[i], poly[(i + 1) % n]);
+                totalLen += segLen[i];
+            }
+            if (totalLen < 1f) return;
+
+            Vector2 SampleAt(float norm)
+            {
+                float dist = Mathf.Repeat(norm, 1f) * totalLen;
+                for (int i = 0; i < n; i++)
+                {
+                    if (dist <= segLen[i] || i == n - 1)
+                    {
+                        float k = segLen[i] > 1e-4f ? Mathf.Clamp01(dist / segLen[i]) : 0f;
+                        return Vector2.Lerp(poly[i], poly[(i + 1) % n], k);
+                    }
+                    dist -= segLen[i];
+                }
+                return poly[0];
+            }
+
+            const int steps = 8;
+            const float trailFrac = 0.085f;
+            for (int s = 0; s < steps; s++)
+            {
+                float k0 = (float)s / steps;
+                float k1 = (float)(s + 1) / steps;
+                Vector2 a = SampleAt(t01 - trailFrac * (1f - k0));
+                Vector2 b = SampleAt(t01 - trailFrac * (1f - k1));
+                float alpha = k1 * k1 * 0.90f;
+                p.lineWidth = 1.6f + k1 * 2.0f;
+                p.strokeColor = Color.Lerp(new Color(col.r, col.g, col.b, alpha), new Color(1f, 1f, 1f, alpha), k1 * 0.55f);
+                p.BeginPath();
+                p.MoveTo(a);
+                p.LineTo(b);
+                p.Stroke();
+            }
+
+            Vector2 head = SampleAt(t01);
+            p.fillColor = new Color(1f, 0.99f, 0.96f, 0.95f);
+            p.BeginPath();
+            p.Arc(head, 2.5f, 0f, 360f);
+            p.ClosePath();
+            p.Fill();
+        }
+
+        private static void PaintHexagonalRadarWheel(
+            Painter2D p,
+            Rect rect,
+            float[] vals,
+            Color accent,
+            Color secondary,
+            float time,
+            float introScale)
         {
             if (rect.width < 40f || rect.height < 40f || vals == null || vals.Length < 6) return;
             Vector2 c = new Vector2(rect.width * 0.5f, rect.height * 0.5f);
-            float maxR = Mathf.Min(rect.width * 0.31f, rect.height * 0.36f);
+            float maxR = Mathf.Min(rect.width * 0.275f, rect.height * 0.335f);
+            float breathe = 0.5f + 0.5f * Mathf.Sin(time * 2.5f);
 
-            // 4 teias hexagonais concêntricas
+            // 1) Anel tático circular externo com marcações de bússola e 2 arcos holográficos contra-rotativos
+            float outerRingR = maxR * 1.15f;
+            p.lineWidth = 1.0f;
+            p.strokeColor = new Color(secondary.r, secondary.g, secondary.b, 0.18f);
+            p.BeginPath();
+            p.Arc(c, outerRingR, 0f, 360f);
+            p.Stroke();
+
+            // 36 micro-traços táticos no anel externo
+            for (int tick = 0; tick < 36; tick++)
+            {
+                float ang = tick * 10f * Mathf.Deg2Rad;
+                bool major = tick % 6 == 0;
+                float r0 = outerRingR - (major ? 4.5f : 2.2f);
+                float r1 = outerRingR + (major ? 2.5f : 0.8f);
+                p.lineWidth = major ? 1.4f : 0.7f;
+                p.strokeColor = major
+                    ? new Color(accent.r, accent.g, accent.b, 0.52f)
+                    : new Color(secondary.r, secondary.g, secondary.b, 0.22f);
+                p.BeginPath();
+                p.MoveTo(c + new Vector2(Mathf.Cos(ang) * r0, Mathf.Sin(ang) * r0));
+                p.LineTo(c + new Vector2(Mathf.Cos(ang) * r1, Mathf.Sin(ang) * r1));
+                p.Stroke();
+            }
+
+            // 3 arcos neon girando no sentido horário + 2 arcos internos contra-horário
+            float rotCw = (time * 18f) % 360f;
+            p.lineWidth = 2.0f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.50f + 0.22f * breathe);
+            for (int a = 0; a < 3; a++)
+            {
+                float start = rotCw + a * 120f;
+                p.BeginPath();
+                p.Arc(c, outerRingR + 3.5f, start, start + 34f);
+                p.Stroke();
+            }
+            float rotCcw = (360f - (time * 26f) % 360f) % 360f;
+            p.lineWidth = 1.2f;
+            p.strokeColor = new Color(secondary.r, secondary.g, secondary.b, 0.45f);
+            for (int a = 0; a < 2; a++)
+            {
+                float start = rotCcw + a * 180f;
+                p.BeginPath();
+                p.Arc(c, outerRingR - 3.5f, start, start + 48f);
+                p.Stroke();
+            }
+
+            // 2) 4 teias hexagonais concêntricas Dark Sci-Fi
             for (int ring = 1; ring <= 4; ring++)
             {
                 float r = maxR * (ring / 4f);
-                p.lineWidth = ring == 4 ? 1.4f : 0.9f;
-                p.strokeColor = new Color(accent.r, accent.g, accent.b, ring == 4 ? 0.50f : 0.24f);
+                p.lineWidth = ring == 4 ? 1.5f : 0.9f;
+                p.strokeColor = ring == 4
+                    ? new Color(accent.r, accent.g, accent.b, 0.48f)
+                    : new Color(secondary.r, secondary.g, secondary.b, 0.22f);
                 p.BeginPath();
                 for (int i = 0; i < 6; i++)
                 {
@@ -2143,9 +2560,28 @@ namespace PlanetDiscover.Presentation.UI
                 p.Stroke();
             }
 
-            // 6 eixos radiais do centro aos vértices
-            p.lineWidth = 0.9f;
-            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.25f);
+            // 3) Onda de pulso hexagonal expandindo continuamente do núcleo até a borda
+            float waveT = Mathf.Repeat(time * 0.44f, 1.0f);
+            float waveR = maxR * (0.12f + 0.88f * waveT);
+            float waveA = (1f - waveT) * (1f - waveT) * 0.72f;
+            if (waveA > 0.02f)
+            {
+                p.lineWidth = 2.2f * (1f - waveT * 0.5f);
+                p.strokeColor = new Color(secondary.r, secondary.g, secondary.b, waveA);
+                p.BeginPath();
+                for (int i = 0; i < 6; i++)
+                {
+                    float ang = (-90f + i * 60f) * Mathf.Deg2Rad;
+                    Vector2 pt = c + new Vector2(Mathf.Cos(ang) * waveR, Mathf.Sin(ang) * waveR);
+                    if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+                }
+                p.ClosePath();
+                p.Stroke();
+            }
+
+            // 4) 6 eixos radiais do núcleo aos vértices
+            p.lineWidth = 0.95f;
+            p.strokeColor = new Color(secondary.r, secondary.g, secondary.b, 0.26f);
             for (int i = 0; i < 6; i++)
             {
                 float ang = (-90f + i * 60f) * Mathf.Deg2Rad;
@@ -2155,70 +2591,154 @@ namespace PlanetDiscover.Presentation.UI
                 p.Stroke();
             }
 
-            // Brilho central difuso
+            // 5) Feixe de varredura holográfica 360° (radar scanner vivo!)
+            float sweepDeg = (-90f + time * 68f) % 360f;
+            const int sweepSlices = 6;
+            const float sweepArc = 42f;
+            for (int s = 0; s < sweepSlices; s++)
+            {
+                float f0 = (float)s / sweepSlices;
+                float f1 = (float)(s + 1) / sweepSlices;
+                float a0 = (sweepDeg - sweepArc * (1f - f0)) * Mathf.Deg2Rad;
+                float a1 = (sweepDeg - sweepArc * (1f - f1)) * Mathf.Deg2Rad;
+                p.fillColor = new Color(secondary.r, secondary.g, secondary.b, 0.024f + 0.095f * f1 * f1);
+                p.BeginPath();
+                p.MoveTo(c);
+                p.LineTo(c + new Vector2(Mathf.Cos(a0) * maxR, Mathf.Sin(a0) * maxR));
+                p.LineTo(c + new Vector2(Mathf.Cos(a1) * maxR, Mathf.Sin(a1) * maxR));
+                p.ClosePath();
+                p.Fill();
+            }
+            float sweepRad = sweepDeg * Mathf.Deg2Rad;
+            p.lineWidth = 1.6f;
+            p.strokeColor = new Color(1f, 1f, 1f, 0.65f);
+            p.BeginPath();
+            p.MoveTo(c);
+            p.LineTo(c + new Vector2(Mathf.Cos(sweepRad) * maxR, Mathf.Sin(sweepRad) * maxR));
+            p.Stroke();
+
+            // 6) Núcleo reator central pulsante
             for (int g = 3; g >= 1; g--)
             {
-                p.fillColor = new Color(accent.r, accent.g, accent.b, 0.06f * (4 - g));
+                p.fillColor = new Color(accent.r, accent.g, accent.b, (0.08f + 0.05f * breathe) * (4 - g));
                 p.BeginPath();
-                p.Arc(c, maxR * 0.22f * g, 0f, 360f);
+                p.Arc(c, maxR * (0.09f + g * 0.09f) * (0.94f + 0.08f * breathe), 0f, 360f);
                 p.ClosePath();
                 p.Fill();
             }
 
-            // Polígono preenchido com os 6 valores da classe
+            // 7) Polígono vivo de atributos (respiração sutil + abertura animada + brilho de plasma)
             var pts = new Vector2[6];
+            float liveScale = Mathf.Lerp(0.18f, 1f, introScale) * (0.985f + 0.024f * Mathf.Sin(time * 3.0f));
             for (int i = 0; i < 6; i++)
             {
                 float ang = (-90f + i * 60f) * Mathf.Deg2Rad;
-                float r = maxR * Mathf.Clamp(vals[i], 0.12f, 1.0f);
+                float microBreath = 1f + 0.015f * Mathf.Sin(time * 3.4f + i * 1.05f);
+                float r = maxR * Mathf.Clamp(vals[i], 0.14f, 1.0f) * liveScale * microBreath;
                 pts[i] = c + new Vector2(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r);
             }
 
-            p.fillColor = new Color(accent.r, accent.g, accent.b, 0.28f);
+            // Preenchimento de plasma translúcido + camada interna mais quente
+            p.fillColor = new Color(accent.r, accent.g, accent.b, 0.24f + 0.08f * breathe);
+            p.BeginPath();
+            for (int i = 0; i < 6; i++)
+                if (i == 0) p.MoveTo(pts[i]); else p.LineTo(pts[i]);
+            p.ClosePath();
+            p.Fill();
+
+            p.fillColor = new Color(secondary.r, secondary.g, secondary.b, 0.12f + 0.05f * breathe);
             p.BeginPath();
             for (int i = 0; i < 6; i++)
             {
-                if (i == 0) p.MoveTo(pts[i]); else p.LineTo(pts[i]);
+                Vector2 inner = Vector2.Lerp(c, pts[i], 0.62f);
+                if (i == 0) p.MoveTo(inner); else p.LineTo(inner);
             }
             p.ClosePath();
             p.Fill();
 
-            // Contorno brilhante duplo (halo + linha nítida)
-            p.lineWidth = 4.2f;
-            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.35f);
+            // Contorno triplo incandescente (bloom largo + aura neon + filamento branco quente)
+            p.lineWidth = 7.2f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.18f + 0.10f * breathe);
             p.BeginPath();
             for (int i = 0; i < 6; i++)
-            {
                 if (i == 0) p.MoveTo(pts[i]); else p.LineTo(pts[i]);
-            }
             p.ClosePath();
             p.Stroke();
 
-            p.lineWidth = 1.9f;
-            p.strokeColor = Color.Lerp(accent, Color.white, 0.35f);
+            p.lineWidth = 3.2f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.58f + 0.22f * breathe);
             p.BeginPath();
             for (int i = 0; i < 6; i++)
-            {
                 if (i == 0) p.MoveTo(pts[i]); else p.LineTo(pts[i]);
-            }
             p.ClosePath();
             p.Stroke();
 
-            // Pontos luminosos nos 6 vértices
+            p.lineWidth = 1.65f;
+            p.strokeColor = Color.Lerp(accent, Color.white, 0.52f);
+            p.BeginPath();
+            for (int i = 0; i < 6; i++)
+                if (i == 0) p.MoveTo(pts[i]); else p.LineTo(pts[i]);
+            p.ClosePath();
+            p.Stroke();
+
+            // 8) Faíscas de energia correndo ao longo das 6 arestas do polígono
             for (int i = 0; i < 6; i++)
             {
-                p.fillColor = new Color(accent.r, accent.g, accent.b, 0.45f);
+                float sparkT = Mathf.Repeat(time * 0.65f + i * 0.166f, 1.0f);
+                Vector2 sp = Vector2.Lerp(pts[i], pts[(i + 1) % 6], sparkT);
+                p.fillColor = new Color(secondary.r, secondary.g, secondary.b, 0.55f);
                 p.BeginPath();
-                p.Arc(pts[i], 5.5f, 0f, 360f);
+                p.Arc(sp, 3.6f, 0f, 360f);
                 p.ClosePath();
                 p.Fill();
-
-                p.fillColor = new Color(1f, 0.98f, 0.90f, 0.98f);
+                p.fillColor = new Color(1f, 1f, 1f, 0.96f);
                 p.BeginPath();
-                p.Arc(pts[i], 2.6f, 0f, 360f);
+                p.Arc(sp, 1.6f, 0f, 360f);
                 p.ClosePath();
                 p.Fill();
             }
+
+            // 9) Nós reatores nos 6 vértices — brilham e pulsam mais forte quando o feixe do radar passa por cima!
+            for (int i = 0; i < 6; i++)
+            {
+                float vDeg = (-90f + i * 60f + 360f) % 360f;
+                float sDegNorm = (sweepDeg + 360f) % 360f;
+                float angDiff = Mathf.Abs(Mathf.DeltaAngle(sDegNorm, vDeg));
+                float sweepHit = Mathf.Clamp01(1f - angDiff / 36f);
+                float nodePulse = 0.5f + 0.5f * Mathf.Sin(time * 4.0f + i * 0.9f);
+
+                // Anel de choque ao passar o scanner
+                if (sweepHit > 0.05f)
+                {
+                    p.lineWidth = 1.6f;
+                    p.strokeColor = new Color(1f, 1f, 1f, sweepHit * 0.85f);
+                    p.BeginPath();
+                    p.Arc(pts[i], 5.5f + (1f - sweepHit) * 7.5f, 0f, 360f);
+                    p.ClosePath();
+                    p.Stroke();
+                }
+
+                // Halo energético
+                p.fillColor = new Color(accent.r, accent.g, accent.b, 0.36f + 0.25f * nodePulse + 0.35f * sweepHit);
+                p.BeginPath();
+                p.Arc(pts[i], 5.8f + 1.4f * nodePulse + 2.2f * sweepHit, 0f, 360f);
+                p.ClosePath();
+                p.Fill();
+
+                // Núcleo branco incandescente
+                p.fillColor = new Color(1f, 0.99f, 0.95f, 1f);
+                p.BeginPath();
+                p.Arc(pts[i], 2.7f + 0.9f * sweepHit, 0f, 360f);
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // 10) Ponto central do núcleo reator
+            p.fillColor = new Color(1f, 1f, 1f, 0.72f + 0.25f * breathe);
+            p.BeginPath();
+            p.Arc(c, 2.4f + 0.6f * breathe, 0f, 360f);
+            p.ClosePath();
+            p.Fill();
         }
 
         private static void PaintMiniPadlock(Painter2D p, Rect r)
@@ -2298,14 +2818,16 @@ namespace PlanetDiscover.Presentation.UI
                 return false;
 
             var session = ResolveSession();
-            if (session != null && session.Party != null && session.Party.Leader != null)
+            if (session != null && session.Party != null && session.Party.Leader != null &&
+                PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(_unit))
                 session.Party.Leader.ArcanaClassId = classId;
 
             var def = AetherChroniclesCatalog.GetClass(classId);
             string className = def != null ? def.Name : classId;
-            _feedback?.ShowToast($"Profissão ativada: {className}!", CombatFeedbackStyle.AchievementToast, 2.0f);
+            _feedback?.ShowToast($"Classe alterada com sucesso: {className}!", CombatFeedbackStyle.AchievementToast, 2.2f);
             RefreshHeroInfo();
             RefreshHeaderResourceIndicators();
+            TriggerPedestalEnergyPulse(EquipmentSlot.Weapon);
             if (IsOpen && _activeTab == CharacterModalTab.Professions)
                 RefreshActiveTabContent();
             if (IsOpen)
@@ -2314,8 +2836,9 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Modal AAA exibido ao ativar uma profissão: mostra a transição visual e organizada
-        /// "Profissão Anterior (X) » Nova Profissão Ativa (Y)" com retratos das classes, linhagem e resumo dos benefícios.
+        /// Modal Cósmico AAA "CLASSE ALTERADA COM SUCESSO" com explosão volumétrica de luz (24 god-rays,
+        /// corona supernova, astrolábio dos 22 Arcanos, tripla onda de choque, feixes anamórficos e cometas)
+        /// renderizada dinamicamente ATRÁS do modal a 60 FPS.
         /// </summary>
         public void ShowProfessionActivatedModal(string previousClassId, string newClassId)
         {
@@ -2323,27 +2846,35 @@ namespace PlanetDiscover.Presentation.UI
             if (_overlay == null || string.IsNullOrEmpty(newClassId)) return;
 
             var prevDef = AetherChroniclesCatalog.GetClass(previousClassId);
+            var prevLeg = prevDef == null ? AetherChroniclesCatalog.GetLegendary(previousClassId) : null;
             var prevProf = ArcanaProfessionCatalog.GetProfile(previousClassId);
             var newDef = AetherChroniclesCatalog.GetClass(newClassId);
             var newProf = ArcanaProfessionCatalog.GetProfile(newClassId);
 
-            string prevName = prevDef != null && !string.IsNullOrEmpty(prevDef.Name) ? prevDef.Name : (previousClassId ?? "Sucateiro");
+            string prevName = prevDef != null && !string.IsNullOrEmpty(prevDef.Name)
+                ? prevDef.Name
+                : (prevLeg != null && !string.IsNullOrEmpty(prevLeg.Name) ? prevLeg.Name : (previousClassId ?? "Sucateiro"));
             string newName = newDef != null && !string.IsNullOrEmpty(newDef.Name) ? newDef.Name : newClassId;
-            string prevArcana = prevDef != null ? $"ARCANO {ArcanaProfessionCatalog.ToRomanArcana(prevDef.ArcanaNumber)}" : "CLASSE ANTERIOR";
+            string prevArcana = prevDef != null
+                ? $"ARCANO {ArcanaProfessionCatalog.ToRomanArcana(prevDef.ArcanaNumber)}"
+                : (prevLeg != null ? "TIER BASE · ÚNICO" : "CLASSE ANTERIOR");
             string newArcana = newDef != null ? $"ARCANO {ArcanaProfessionCatalog.ToRomanArcana(newDef.ArcanaNumber)}" : "NOVA CLASSE";
             string heroName = _unit != null && !string.IsNullOrWhiteSpace(_unit.Name) ? _unit.Name : "Herói";
 
             Color pillarCol = newProf != null ? GetProfessionGroupColor(newProf.Group) : CosmicTheme.Cyan;
-            Color goldCol = CosmicTheme.Hex(0xFFE7A4);
+            Color goldCol = CosmicTheme.Hex(0xFFE9A8);
+            _professionActivatedStartTime = Time.unscaledTime;
+            _professionActivatedPillarColor = pillarCol;
 
             var backdrop = new VisualElement { name = "profession_activated_modal_overlay" };
             backdrop.AddToClassList(CosmicThemeApplier.SkipClass);
             backdrop.pickingMode = PickingMode.Position;
             backdrop.style.position = Position.Absolute;
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
-            backdrop.style.backgroundColor = new Color(0.012f, 0.020f, 0.050f, 0.84f);
+            backdrop.style.backgroundColor = new Color(0.008f, 0.012f, 0.036f, 0.86f);
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
+            backdrop.style.overflow = Overflow.Hidden;
             backdrop.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.target == backdrop)
@@ -2353,82 +2884,190 @@ namespace PlanetDiscover.Presentation.UI
                 }
             });
 
+            // CAMADA 0 (ATRÁS DO MODAL): Explosão Cósmica de Luz AAA Fullscreen (60 FPS Painter2D)
+            var explosionBg = new VisualElement
+            {
+                name = "profession_activated_cosmic_explosion_bg",
+                pickingMode = PickingMode.Ignore
+            };
+            explosionBg.style.position = Position.Absolute;
+            explosionBg.style.left = 0; explosionBg.style.right = 0;
+            explosionBg.style.top = 0; explosionBg.style.bottom = 0;
+            explosionBg.generateVisualContent += ctx =>
+            {
+                Rect r = explosionBg.contentRect;
+                if (r.width < 32f || r.height < 32f) return;
+                float elapsed = Mathf.Max(0f, Time.unscaledTime - _professionActivatedStartTime);
+                NextGenUpgradeCssVfx.PaintCosmicClassAscensionBackdrop(
+                    ctx.painter2D,
+                    r,
+                    elapsed,
+                    _professionActivatedPillarColor,
+                    CosmicTheme.Gold);
+            };
+            backdrop.Add(explosionBg);
+            _professionActivatedExplosionLayer = explosionBg;
+
+            // CAMADA 1: Modal Central Cósmico Glassmorphism
             var modal = CreateProfessionPanelCard(CosmicTheme.Gold, "profession_activated_modal_card", withLoreFrame: true);
             modal.AddToClassList(CosmicThemeApplier.SkipClass);
+            modal.AddToClassList("pd-cosmic-ascension-card");
             modal.pickingMode = PickingMode.Position;
-            modal.style.width = 680;
+            modal.style.position = Position.Relative;
+            modal.style.width = 720;
             modal.style.maxWidth = Length.Percent(92);
             modal.style.flexDirection = FlexDirection.Column;
             modal.style.alignItems = Align.Center;
             modal.style.borderTopWidth = 3f;
-            modal.style.borderTopColor = CosmicTheme.Gold;
-            SetBorderRadius(modal.style, 14f);
-            CosmicUi.SetPadding(modal, 26, 30);
+            modal.style.borderBottomWidth = 2.5f;
+            modal.style.borderLeftWidth = 1.8f;
+            modal.style.borderRightWidth = 1.8f;
+            modal.style.borderTopColor = new Color(1.00f, 0.96f, 0.80f, 1f);
+            modal.style.borderBottomColor = CosmicTheme.Gold;
+            modal.style.borderLeftColor = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.82f);
+            modal.style.borderRightColor = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.82f);
+            SetBorderRadius(modal.style, 16f);
+            CosmicUi.SetPadding(modal, 24, 30);
+            _professionActivatedCard = modal;
 
-            PDDesignSystem.AttachSoftModalBacklight(backdrop, modal, CosmicTheme.Gold, pillarCol);
+            // Reflexo especular diagonal (CSS Sheen) deslizando suavemente sobre o card cósmico
+            var cardSheen = new VisualElement
+            {
+                name = "profession_activated_card_sheen",
+                pickingMode = PickingMode.Ignore
+            };
+            cardSheen.style.position = Position.Absolute;
+            cardSheen.style.left = 0; cardSheen.style.right = 0;
+            cardSheen.style.top = 0; cardSheen.style.bottom = 0;
+            cardSheen.style.overflow = Overflow.Hidden;
+            SetBorderRadius(cardSheen.style, 15f);
+            cardSheen.generateVisualContent += ctx =>
+            {
+                Rect r = cardSheen.contentRect;
+                if (r.width < 24f || r.height < 24f) return;
+                float elapsed = Mathf.Max(0f, Time.unscaledTime - _professionActivatedStartTime);
+                if (elapsed >= 0.14f && elapsed <= 0.88f)
+                {
+                    float u = (elapsed - 0.14f) / 0.74f;
+                    NextGenUpgradeCssVfx.PaintButtonSpecularSheen(ctx.painter2D, r, u, CosmicTheme.Gold, 1.25f);
+                    return;
+                }
+                float ambientCycle = ((elapsed - 0.88f) * 0.24f) % 1f;
+                if (elapsed > 1.2f && ambientCycle >= 0f && ambientCycle < 0.28f)
+                {
+                    NextGenUpgradeCssVfx.PaintButtonSpecularSheen(ctx.painter2D, r, ambientCycle / 0.28f, _professionActivatedPillarColor, 0.52f);
+                }
+            };
+            modal.Add(cardSheen);
+            _professionActivatedCardSheen = cardSheen;
 
-            // Faixa superior de confirmação
-            var kickerPill = new VisualElement { pickingMode = PickingMode.Ignore };
-            kickerPill.style.paddingLeft = 16; kickerPill.style.paddingRight = 16;
-            kickerPill.style.paddingTop = 4; kickerPill.style.paddingBottom = 4;
-            kickerPill.style.marginBottom = 10;
-            kickerPill.style.backgroundColor = new Color(0.05f, 0.14f, 0.18f, 0.94f);
-            SetBorderWidth(kickerPill.style, 1f);
-            SetBorderColor(kickerPill.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.72f));
-            SetBorderRadius(kickerPill.style, 99f);
+            // Pílula celestial superior
+            var crestPill = new VisualElement { pickingMode = PickingMode.Ignore };
+            crestPill.style.paddingLeft = 18; crestPill.style.paddingRight = 18;
+            crestPill.style.paddingTop = 4; crestPill.style.paddingBottom = 4;
+            crestPill.style.marginBottom = 10;
+            crestPill.style.backgroundColor = new Color(0.055f, 0.105f, 0.210f, 0.94f);
+            SetBorderWidth(crestPill.style, 1.2f);
+            SetBorderColor(crestPill.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.82f));
+            SetBorderRadius(crestPill.style, 99f);
 
-            var kickerLbl = new Label("✦  PROFISSÃO ATIVADA COM SUCESSO  ✦")
+            var crestLbl = new Label("✦  ASCENSÃO DOS 22 ARCANOS  ✦") { pickingMode = PickingMode.Ignore };
+            crestLbl.style.fontSize = 10.5f;
+            crestLbl.style.letterSpacing = 2.2f;
+            crestLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            crestLbl.style.color = CosmicTheme.Cyan;
+            ApplyReadableTextShadow(crestLbl);
+            crestPill.Add(crestLbl);
+            modal.Add(crestPill);
+
+            // Proclamação Cósmica Principal: CLASSE ALTERADA COM SUCESSO
+            var kickerLbl = new Label("CLASSE ALTERADA COM SUCESSO")
             {
                 name = "profession_activated_kicker",
                 pickingMode = PickingMode.Ignore
             };
-            kickerLbl.style.fontSize = 11.5f;
+            kickerLbl.style.fontSize = 25f;
             kickerLbl.style.letterSpacing = 1.8f;
             kickerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kickerLbl.style.color = CosmicTheme.Cyan;
-            ApplyReadableTextShadow(kickerLbl);
-            kickerPill.Add(kickerLbl);
-            modal.Add(kickerPill);
+            kickerLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            kickerLbl.style.color = new Color(1.00f, 0.96f, 0.80f, 1f);
+            kickerLbl.style.marginBottom = 6;
+            kickerLbl.style.textShadow = new TextShadow
+            {
+                offset = Vector2.zero,
+                blurRadius = 14f,
+                color = new Color(1.00f, 0.80f, 0.28f, 0.78f)
+            };
+            modal.Add(kickerLbl);
 
-            // Título principal da nova profissão
+            // Ornamento divisório celestial (─── ✦ ───)
+            var dividerRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            dividerRow.style.width = Length.Percent(78);
+            dividerRow.style.flexDirection = FlexDirection.Row;
+            dividerRow.style.alignItems = Align.Center;
+            dividerRow.style.justifyContent = Justify.Center;
+            dividerRow.style.marginBottom = 8;
+
+            VisualElement MakeCelestialLine(Color c)
+            {
+                var ln = new VisualElement { pickingMode = PickingMode.Ignore };
+                ln.style.flexGrow = 1;
+                ln.style.height = 1.5f;
+                ln.style.backgroundColor = c;
+                return ln;
+            }
+            dividerRow.Add(MakeCelestialLine(new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.55f)));
+            var starDiv = new Label("  ✦  ") { pickingMode = PickingMode.Ignore };
+            starDiv.style.fontSize = 12f;
+            starDiv.style.color = CosmicTheme.Gold;
+            dividerRow.Add(starDiv);
+            dividerRow.Add(MakeCelestialLine(new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.65f)));
+            modal.Add(dividerRow);
+
+            // Título da nova classe arcana + linhagem
             var titleLbl = new Label($"{newName.ToUpperInvariant()} — {newArcana}")
             {
                 name = "profession_activated_title",
                 pickingMode = PickingMode.Ignore
             };
-            titleLbl.style.fontSize = 23f;
+            titleLbl.style.fontSize = 19.5f;
             titleLbl.style.letterSpacing = 1.2f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             titleLbl.style.color = goldCol;
-            titleLbl.style.marginBottom = 4;
+            titleLbl.style.marginBottom = 3;
             titleLbl.style.textShadow = new TextShadow
             {
                 offset = Vector2.zero,
                 blurRadius = 10f,
-                color = new Color(1.00f, 0.78f, 0.28f, 0.48f)
+                color = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.55f)
             };
             modal.Add(titleLbl);
 
+            var session = ResolveSession();
+            bool isFemaleHero = session != null && session.Journey != null && session.Journey.HeroIsFemale;
+            SkillTreeSystem.ResolveCharacterBaseTier(_unit, isFemaleHero, out _, out _, out string baseTierTitlePt, out string baseTierSubPt);
+
             string subText = newProf != null
-                ? $"{newProf.RoleTitlePt}  ·  {ArcanaProfessionCatalog.GroupTitlePt(newProf.Group)} (Grau {newProf.UnlockTier})"
-                : "Nova linhagem arcana canalizada";
+                ? $"TIER BASE MANTIDA: {baseTierTitlePt}  ·  {newProf.RoleTitlePt} ({ArcanaProfessionCatalog.GroupTitlePt(newProf.Group)} · Grau {newProf.UnlockTier})"
+                : $"TIER BASE MANTIDA: {baseTierTitlePt} ({baseTierSubPt})";
             var subLbl = new Label(subText) { pickingMode = PickingMode.Ignore };
-            subLbl.style.fontSize = 13f;
+            subLbl.style.fontSize = 12.2f;
             subLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             subLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             subLbl.style.color = pillarCol;
-            subLbl.style.marginBottom = 18;
+            subLbl.style.whiteSpace = WhiteSpace.Normal;
+            subLbl.style.marginBottom = 16;
             ApplyReadableTextShadow(subLbl);
             modal.Add(subLbl);
 
-            // Bloco central AAA: Profissão Atual (X)  >>  Profissão Escolhida (Y)
+            // Bloco central AAA: Classe Anterior (X)  »  Nova Classe Ativa (Y)
             var transitionRow = new VisualElement { name = "profession_activated_transition_row", pickingMode = PickingMode.Ignore };
             transitionRow.style.width = Length.Percent(100);
             transitionRow.style.flexDirection = FlexDirection.Row;
             transitionRow.style.alignItems = Align.Stretch;
             transitionRow.style.justifyContent = Justify.SpaceBetween;
-            transitionRow.style.marginBottom = 18;
+            transitionRow.style.marginBottom = 14;
 
             VisualElement BuildProfessionTransitionCard(string tagText, string clsId, string clsName, string arcanaTag, string roleTag, bool isNew)
             {
@@ -2438,15 +3077,20 @@ namespace PlanetDiscover.Presentation.UI
                 cardBox.style.flexDirection = FlexDirection.Row;
                 cardBox.style.alignItems = Align.Center;
                 cardBox.style.paddingLeft = 14; cardBox.style.paddingRight = 14;
-                cardBox.style.paddingTop = 14; cardBox.style.paddingBottom = 14;
+                cardBox.style.paddingTop = 12; cardBox.style.paddingBottom = 12;
                 cardBox.style.backgroundColor = isNew
-                    ? new Color(0.085f, 0.095f, 0.045f, 0.96f)
-                    : new Color(0.032f, 0.052f, 0.100f, 0.94f);
+                    ? new Color(0.082f, 0.092f, 0.052f, 0.96f)
+                    : new Color(0.026f, 0.044f, 0.090f, 0.94f);
                 SetBorderWidth(cardBox.style, isNew ? 1.8f : 1.2f);
                 SetBorderColor(cardBox.style, isNew
-                    ? new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.92f)
+                    ? new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.96f)
                     : new Color(0.38f, 0.52f, 0.72f, 0.45f));
-                SetBorderRadius(cardBox.style, 10f);
+                if (isNew)
+                {
+                    cardBox.style.borderTopWidth = 2.4f;
+                    cardBox.style.borderTopColor = new Color(1.00f, 0.96f, 0.76f, 1f);
+                }
+                SetBorderRadius(cardBox.style, 11f);
 
                 // Retrato da classe
                 var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -2455,14 +3099,18 @@ namespace PlanetDiscover.Presentation.UI
                 thumb.style.marginRight = 12;
                 thumb.style.overflow = Overflow.Hidden;
                 thumb.style.backgroundColor = new Color(0.02f, 0.035f, 0.075f, 1f);
-                SetBorderWidth(thumb.style, 1.4f);
+                SetBorderWidth(thumb.style, isNew ? 1.8f : 1.3f);
                 SetBorderColor(thumb.style, isNew ? CosmicTheme.Gold : new Color(0.40f, 0.54f, 0.72f, 0.55f));
-                SetBorderRadius(thumb.style, 8f);
+                SetBorderRadius(thumb.style, 9f);
+                thumb.style.position = Position.Relative;
                 var tex = LoadProfessionCardTexture(clsId);
                 if (tex != null)
                 {
                     var img = new Image { image = tex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
-                    img.style.width = Length.Percent(100); img.style.height = Length.Percent(100);
+                    img.style.position = Position.Absolute;
+                    img.style.left = 0; img.style.right = 0;
+                    img.style.top = -14;
+                    img.style.height = 132;
                     thumb.Add(img);
                 }
                 cardBox.Add(thumb);
@@ -2511,7 +3159,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var prevCard = BuildProfessionTransitionCard(
-                "PROFISSÃO ANTERIOR",
+                "CLASSE ANTERIOR",
                 previousClassId,
                 prevName,
                 prevArcana,
@@ -2520,28 +3168,35 @@ namespace PlanetDiscover.Presentation.UI
             prevCard.name = "profession_activated_previous_card";
 
             var arrowBadge = new VisualElement { pickingMode = PickingMode.Ignore };
-            arrowBadge.style.width = 48;
-            arrowBadge.style.height = 48;
+            arrowBadge.style.width = 50;
+            arrowBadge.style.height = 50;
             arrowBadge.style.alignSelf = Align.Center;
             arrowBadge.style.alignItems = Align.Center;
             arrowBadge.style.justifyContent = Justify.Center;
             arrowBadge.style.flexShrink = 0;
             arrowBadge.style.marginLeft = 12;
             arrowBadge.style.marginRight = 12;
-            arrowBadge.style.backgroundColor = new Color(0.12f, 0.10f, 0.04f, 0.96f);
-            SetBorderWidth(arrowBadge.style, 1.6f);
+            arrowBadge.style.backgroundColor = new Color(0.14f, 0.11f, 0.04f, 0.98f);
+            SetBorderWidth(arrowBadge.style, 2.0f);
             SetBorderColor(arrowBadge.style, CosmicTheme.Gold);
-            SetBorderRadius(arrowBadge.style, 24f);
+            SetBorderRadius(arrowBadge.style, 25f);
+            _professionActivatedArrowBadge = arrowBadge;
 
             var arrowLbl = new Label("»") { pickingMode = PickingMode.Ignore };
-            arrowLbl.style.fontSize = 26f;
+            arrowLbl.style.fontSize = 27f;
             arrowLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            arrowLbl.style.color = CosmicTheme.Gold;
+            arrowLbl.style.color = new Color(1.00f, 0.94f, 0.66f, 1f);
             arrowLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            arrowLbl.style.textShadow = new TextShadow
+            {
+                offset = Vector2.zero,
+                blurRadius = 10f,
+                color = new Color(1.00f, 0.80f, 0.25f, 0.80f)
+            };
             arrowBadge.Add(arrowLbl);
 
             var nextCard = BuildProfessionTransitionCard(
-                "★  NOVA PROFISSÃO ATIVA",
+                "★  NOVA CLASSE ATIVA",
                 newClassId,
                 newName,
                 newArcana,
@@ -2554,18 +3209,55 @@ namespace PlanetDiscover.Presentation.UI
             transitionRow.Add(nextCard);
             modal.Add(transitionRow);
 
+            // Faixa cósmica de atributos base sincronizados da nova classe
+            if (newProf != null)
+            {
+                var statsRow = new VisualElement { name = "profession_activated_stats_strip", pickingMode = PickingMode.Ignore };
+                statsRow.style.width = Length.Percent(100);
+                statsRow.style.flexDirection = FlexDirection.Row;
+                statsRow.style.justifyContent = Justify.SpaceBetween;
+                statsRow.style.marginBottom = 14;
+
+                void AddStatChip(string label, int val, Color accent, bool isLast = false)
+                {
+                    var chip = new VisualElement { pickingMode = PickingMode.Ignore };
+                    chip.AddToClassList("pd-cosmic-stat-chip");
+                    if (!isLast) chip.style.marginRight = 6;
+                    var kLbl = new Label(label) { pickingMode = PickingMode.Ignore };
+                    kLbl.style.fontSize = 9.5f;
+                    kLbl.style.letterSpacing = 1.0f;
+                    kLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    kLbl.style.color = new Color(0.66f, 0.78f, 0.92f, 0.92f);
+                    var vLbl = new Label(val.ToString()) { pickingMode = PickingMode.Ignore };
+                    vLbl.style.fontSize = 14.5f;
+                    vLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    vLbl.style.color = accent;
+                    chip.Add(kLbl);
+                    chip.Add(vLbl);
+                    statsRow.Add(chip);
+                }
+
+                AddStatChip("VIDA", newProf.DefaultMaxHp, new Color(1.00f, 0.44f, 0.56f, 1f));
+                AddStatChip("MANA", newProf.DefaultMaxMp, new Color(0.36f, 0.86f, 1.00f, 1f));
+                AddStatChip("ATAQUE", newProf.DefaultAtk, new Color(1.00f, 0.80f, 0.36f, 1f));
+                AddStatChip("MAGIA", newProf.DefaultMag, new Color(0.76f, 0.56f, 1.00f, 1f));
+                AddStatChip("DEFESA", newProf.DefaultDef, new Color(0.46f, 0.94f, 0.74f, 1f));
+                AddStatChip("VELOC.", newProf.DefaultSpeed, new Color(0.68f, 0.92f, 1.00f, 1f), isLast: true);
+                modal.Add(statsRow);
+            }
+
             // Caixa de resumo organizado (texto elegante e claro)
             var summaryBox = new VisualElement { name = "profession_activated_summary_box", pickingMode = PickingMode.Ignore };
             summaryBox.style.width = Length.Percent(100);
-            summaryBox.style.backgroundColor = new Color(0.020f, 0.036f, 0.078f, 0.92f);
+            summaryBox.style.backgroundColor = new Color(0.018f, 0.032f, 0.072f, 0.94f);
             SetBorderWidth(summaryBox.style, 1f);
-            SetBorderColor(summaryBox.style, new Color(0.30f, 0.58f, 0.86f, 0.40f));
+            SetBorderColor(summaryBox.style, new Color(0.32f, 0.62f, 0.90f, 0.44f));
             SetBorderRadius(summaryBox.style, 10f);
             summaryBox.style.paddingLeft = 18; summaryBox.style.paddingRight = 18;
-            summaryBox.style.paddingTop = 14; summaryBox.style.paddingBottom = 14;
-            summaryBox.style.marginBottom = 20;
+            summaryBox.style.paddingTop = 12; summaryBox.style.paddingBottom = 12;
+            summaryBox.style.marginBottom = 18;
 
-            var summaryLead = new Label($"A troca de profissão de {heroName} foi concluída: {prevName}  »  {newName}.")
+            var summaryLead = new Label($"A convergência estelar de {heroName} foi selada: {prevName}  »  {newName}.")
             {
                 name = "profession_activated_summary_text",
                 pickingMode = PickingMode.Ignore
@@ -2574,7 +3266,7 @@ namespace PlanetDiscover.Presentation.UI
             summaryLead.style.unityFontStyleAndWeight = FontStyle.Bold;
             summaryLead.style.color = Color.white;
             summaryLead.style.whiteSpace = WhiteSpace.Normal;
-            summaryLead.style.marginBottom = 8;
+            summaryLead.style.marginBottom = 6;
             ApplyReadableTextShadow(summaryLead);
             summaryBox.Add(summaryLead);
 
@@ -2602,25 +3294,32 @@ namespace PlanetDiscover.Presentation.UI
                 summaryBox.Add(row);
             }
 
-            AddHighlightLine("Atributos base da linhagem, árvore de magias e habilidades ativas foram atualizados imediatamente.", EmeraldGlow);
+            AddHighlightLine("Atributos base da linhagem, árvore de magias e habilidades ativas foram sincronizados imediatamente.", EmeraldGlow);
             if (newDef != null && newDef.AllowedEquipment != null && newDef.AllowedEquipment.Length > 0)
                 AddHighlightLine("Armamentos e trajes compatíveis: " + string.Join(" · ", newDef.AllowedEquipment) + ".", CosmicTheme.Gold);
 
             modal.Add(summaryBox);
 
-            // Botão principal dourado
-            var okBtn = PDDesignSystem.CreateButton("CONTINUAR  [Enter / Esc]", PDButtonStyle.Gold, CloseProfessionActivatedModal, height: 44f);
-            okBtn.name = "profession_activated_continue_btn";
-            okBtn.style.minWidth = 240;
-            okBtn.style.paddingLeft = 24;
-            okBtn.style.paddingRight = 24;
-            okBtn.style.fontSize = 14f;
+            // Botão principal dourado Tailwind acetinado
+            var okBtn = new Button(CloseProfessionActivatedModal)
+            {
+                name = "profession_activated_continue_btn",
+                text = "✦  CONTINUAR  [Enter / Esc]"
+            };
+            okBtn.AddToClassList("pd-tw-btn");
+            okBtn.AddToClassList("pd-tw-btn-gold");
+            okBtn.style.height = 46;
+            okBtn.style.minWidth = 264;
+            okBtn.style.paddingLeft = 28;
+            okBtn.style.paddingRight = 28;
+            okBtn.style.fontSize = 14.5f;
             modal.Add(okBtn);
 
             backdrop.Add(modal);
             _professionActivatedOverlay = backdrop;
             _overlay.Add(backdrop);
             backdrop.BringToFront();
+            UpdateProfessionActivatedCosmicVfx();
         }
     }
 }

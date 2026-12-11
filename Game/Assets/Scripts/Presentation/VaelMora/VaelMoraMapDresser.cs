@@ -79,10 +79,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             HideRenderers(FindDeep(s, "Glass_Tree_Through_Drone"), false);
             var m = FindDeep(s, "Zone1_MargemDosDestrocos");
             if (m != null) foreach (Transform t in m) if (t.name.StartsWith("Wreck_", StringComparison.Ordinal)) HideRenderers(t, true);
-            // Covil: colunas cilíndricas de basalto e convés liso da Passagem Partida viram arte (lajes/colunas do Mayke); colisor do convés fica.
+            // Covil: colunas cilíndricas de basalto e convés liso da Passagem Partida viram arte (lajes/colunas do Mayke);
+            // desliga também os colisores greybox para o herói não flutuar acima das lajes nem bater em colunas invisíveis.
             var cov = FindDeep(s, "Zone6_CovilDaSerpente") ?? FindDeep(s, "BrokenPassage_passagem_ruinas_covil")?.parent;
-            HideRenderers(FindDeep(s, "BrokenPassage_passagem_ruinas_covil"), false);
-            if (cov != null) foreach (var t in cov.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("BrokenColumn_", StringComparison.Ordinal)) HideRenderers(t, false);
+            HideRenderers(FindDeep(s, "BrokenPassage_passagem_ruinas_covil"), true);
+            if (cov != null) foreach (var t in cov.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("BrokenColumn_", StringComparison.Ordinal)) HideRenderers(t, true);
             // Templo: paredes/pórticos em cubo escondidos atrás da fachada de arcos — colisores continuam (o enigma não muda).
             var tz = FindDeep(s, "Zone4_TemploDoPendulo"); var tw = tz != null ? FindDeep(tz, "Wall_0")?.parent : null;
             if (tw != null) foreach (Transform t in tw)
@@ -166,14 +167,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 RenderSettings.skybox = m;
             }
             ApplyFog();
-            if (DressAcidShader()) { } else {
-            // rio ácido: verde mais fundo/escuro com brilho só na borda (ref.: canais verde-ácido luminosos, não uma placa clara)
-            var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface"); var am = acid != null ? acid.GetComponent<Renderer>()?.sharedMaterial : null;
-            if (am != null && am.HasProperty("_ShallowColor"))
+            if (!DressAcidShader())
             {
-                am.SetColor("_ShallowColor", new Color(0.10f, 0.62f, 0.34f, 0.82f)); am.SetColor("_DeepColor", new Color(0.01f, 0.14f, 0.09f, 0.96f));
-                am.SetColor("_FresnelColor", new Color(0.35f, 1f, 0.55f, 1f));
-            } }
+                var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface");
+                var am = acid != null ? acid.GetComponent<Renderer>()?.sharedMaterial : null;
+                if (am != null)
+                    RealisticWaterSurfaceLibrary.ApplyColorPalette(am, RealisticWaterPreset.VaelMoraEmeraldGreen);
+            }
             var vgo = new GameObject("Map_GlobalVolume"); vgo.transform.SetParent(_root, false);
             _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 1f;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -286,7 +286,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.name = pl.Piece;
             VaelMoraVisuals.SetupFbxLodGroupIfNeeded(go);
             VaelMoraVisuals.ApplyMapPiecePbr(go, pl.Piece);
-            float y = pl.AbsoluteY ? pl.Y : GroundY(pl.Pos) + pl.Y;
+            float baseY = pl.AbsoluteY ? 0f : GroundYForPlacementSlope(pl);
+            float y = pl.AbsoluteY ? pl.Y : baseY + pl.Y;
             go.transform.SetPositionAndRotation(new Vector3(pl.Pos.X, y, pl.Pos.Z), Quaternion.Euler(pl.Pitch, pl.Yaw, pl.Roll));
             go.transform.localScale = new Vector3(pl.ScaleX, pl.ScaleY, pl.ScaleZ);
             AddCollider(go, pl);
@@ -296,6 +297,33 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (pl.Piece == "vm_root_arch_bridge" && pl.Collider == VmPieceCollider.WalkableArch && World != null)
                 HideRenderers(FindDeep(World.SurfaceRoot, "RootBridge_ponte_raizes_clareira"), true);
             Instantiated++;
+        }
+
+        /// <summary>
+        /// Assenta árvores, cristais, ruínas, muralhas e destroços no terreno em encostas (amostra centro + 4 bordas
+        /// da base, limitando o afundamento a 0,45 m para nunca puxar para dentro de rios/ravinas) — impede base flutuando!
+        /// Peças com altura calibrada (passarela/rampa de raízes, altar da Serpente) mantêm o GroundY exato do centro.
+        /// </summary>
+        private float GroundYForPlacementSlope(VmPlacement pl)
+        {
+            float centerY = GroundY(pl.Pos);
+            if (pl.Collider == VmPieceCollider.RaisedDeck || pl.Collider == VmPieceCollider.RootRamp
+                || pl.Piece == "vm_serpent_wall_corner" || pl.Piece == "vm_temple_arch")
+                return centerY;
+
+            float probeR = pl.Piece.StartsWith("vm_ruined", StringComparison.Ordinal) || pl.Piece.StartsWith("vm_serpent_wall", StringComparison.Ordinal)
+                ? 1.8f
+                : 0.85f;
+            float minY = centerY;
+            float[] dx = { probeR, -probeR, 0f, 0f };
+            float[] dz = { 0f, 0f, probeR, -probeR };
+            for (int i = 0; i < 4; i++)
+            {
+                float sy = GroundY(new VmVec2(pl.Pos.X + dx[i], pl.Pos.Z + dz[i]));
+                if (sy < minY) minY = sy;
+            }
+            float seated = Mathf.Max(minY - 0.06f, centerY - 0.45f);
+            return Mathf.Min(centerY, seated);
         }
 
         private static void AddCollider(GameObject go, VmPlacement pl)

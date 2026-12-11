@@ -69,7 +69,7 @@ namespace PlanetDiscover.Presentation.UI
                 "Galactic navigation console, 3D Space launch and planetary star map.",
                 new[] { "Mapa Estelar", "Espaço 3D", "Rota Orbital" },
                 new[] { "Star Map", "3D Space", "Orbital Route" },
-                "Textures/UI/panels/bg_starmap_trade",
+                "Textures/UI/MotherShip/deck_01_bridge",
                 ""),
             new DeckCardMeta(
                 2,
@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.UI
                 "Dwarf Blacksmith workshop, weapon forging (+11), gem fusion, Quantum Reactor and Save.",
                 new[] { "Loja & Ferreiro", "Forja +11 & Gemas", "Terminal Save" },
                 new[] { "Shop & Blacksmith", "Forge +11 & Gems", "Save Terminal" },
-                "Textures/UI/panels/bg_blacksmith_forge_modal",
+                "Textures/UI/MotherShip/deck_02_engineering",
                 "violet"),
             new DeckCardMeta(
                 3,
@@ -91,7 +91,7 @@ namespace PlanetDiscover.Presentation.UI
                 "Galley kitchen to cook buff dishes (same system as your Base) and Captain's Cabin to sleep (100% HP/MP + Dream World).",
                 new[] { "Cozinha & Receitas", "Dormir · Mundo dos Sonhos", "Descanso 100%" },
                 new[] { "Kitchen & Recipes", "Sleep · Dream World", "100% Rest" },
-                "Textures/UI/panels/bg_classes_sanctuary",
+                "Textures/UI/MotherShip/deck_03_habitation",
                 "emerald")
         };
 
@@ -499,16 +499,16 @@ namespace PlanetDiscover.Presentation.UI
             var lang = GameSettingsManager.CurrentLanguage;
 
             _kickerLbl.text = LocalizationCatalog.T(
-                "ANU-OS // TRANSPORTE QUÂNTICO ONLINE",
-                "ANU-OS // QUANTUM TRANSIT ONLINE",
+                "ANU-OS // TELETRANSPORTE QUÂNTICO ONLINE",
+                "ANU-OS // QUANTUM TELEPORT ONLINE",
                 lang);
             _titleLbl.text = LocalizationCatalog.T(
-                "ELEVADOR QUÂNTICO",
-                "QUANTUM ELEVATOR",
+                "TELETRANSPORTE QUÂNTICO",
+                "QUANTUM TELEPORT",
                 lang);
             _subtitleLbl.text = LocalizationCatalog.T(
-                "Selecione o convés da Nave-Mãe para deslocamento instantâneo",
-                "Select a MotherShip deck for instant transit",
+                "Selecione o convés da Nave-Mãe para teletransporte instantâneo",
+                "Select a MotherShip deck for instant teleportation",
                 lang);
             _posPillLbl.text = LocalizationCatalog.T(
                 $"POSIÇÃO // DECK 0{_currentDeck}",

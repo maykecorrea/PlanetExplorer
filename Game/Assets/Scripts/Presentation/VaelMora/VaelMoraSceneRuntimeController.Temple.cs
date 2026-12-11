@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Input;
@@ -9,13 +10,36 @@ namespace PlanetDiscover.Presentation.VaelMora
 {
     public sealed partial class VaelMoraSceneRuntimeController
     {
-        // ================================================================ diálogo (bloqueante) + banter (não bloqueante)
+        // ================================================================ diálogo (bloqueante) + banter / legendas de boss (não bloqueantes)
         private readonly Queue<VaelMoraLine> _dlgQueue = new Queue<VaelMoraLine>();
         private Action _dlgDone;
         private VaelMoraLine _dlgLine;
         private float _dlgT, _dlgGuard;
         private VmMode _modeBeforeDialogue = VmMode.Surface;
+        private string _bossSubSpeaker, _bossSubText;
+        private float _bossSubTimer;
         public bool InDialogue => Mode == VmMode.Dialogue;
+
+        public void ShowBossCombatSubtitle(VaelMoraLine line, float seconds = 4.5f)
+        {
+            if (line == null) return;
+            ShowBossCombatSubtitle(line.SpeakerName(HeroName, Lang), line.Text(Lang), line.AudioId, seconds);
+        }
+
+        public void ShowBossCombatSubtitle(string speaker, string text, string audioId = null, float seconds = 4.5f)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            _bossSubSpeaker = speaker ?? string.Empty;
+            _bossSubText = text;
+            _bossSubTimer = Mathf.Max(2.5f, seconds);
+            _hud?.ShowSubtitle(_bossSubSpeaker, _bossSubText);
+            if (Application.isPlaying)
+            {
+                bool heroIsFemale = Session != null && Session.HeroGender == HeroGender.Female;
+                string charId = VoiceLineService.ResolveCharacterId(_bossSubSpeaker, null, heroIsFemale);
+                VoiceLineService.EnsureGlobal()?.PlayLine(charId, _bossSubText, audioId);
+            }
+        }
 
         public void PlayScene(VaelMoraScene s, bool outro, Action done)
         {
@@ -34,6 +58,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dlgDone = done;
             Mode = VmMode.Dialogue;
             Banter.Suspended = true;
+            _bossSubTimer = 0f;
             _hud?.ShowSubtitle(null, null);
             NextDialogueLine();
         }
@@ -43,6 +68,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_dlgQueue.Count == 0)
             {
                 _hud.HideDialogue();
+                if (Application.isPlaying) VoiceLineService.Instance?.Stop();
                 Mode = _modeBeforeDialogue;
                 Banter.Suspended = false;
                 var d = _dlgDone; _dlgDone = null;
@@ -52,7 +78,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dlgLine = _dlgQueue.Dequeue();
             _dlgT = (_dlgLine.Seconds > 0f ? _dlgLine.Seconds : 4.5f) + 3.5f;
             _dlgGuard = 0.25f;
-            _hud.ShowDialogue(_dlgLine.SpeakerName(HeroName, Lang), _dlgLine.Direction(Lang, HeroName), _dlgLine.Text(Lang), null, -1f);
+            string speaker = _dlgLine.SpeakerName(HeroName, Lang);
+            string spoken = _dlgLine.Text(Lang);
+            _hud.ShowDialogue(speaker, _dlgLine.Direction(Lang, HeroName), spoken, null, -1f);
+            if (Application.isPlaying && !string.IsNullOrWhiteSpace(spoken))
+            {
+                bool heroIsFemale = Session != null && Session.HeroGender == HeroGender.Female;
+                string charId = VoiceLineService.ResolveCharacterId(speaker, null, heroIsFemale);
+                VoiceLineService.EnsureGlobal()?.PlayLine(charId, spoken, string.IsNullOrWhiteSpace(_dlgLine.AudioId) ? null : _dlgLine.AudioId);
+            }
         }
 
         private void TickDialogue(float dt)
@@ -84,6 +118,17 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickBanter(float dt)
         {
             if (Mode != VmMode.Surface && Mode != VmMode.Abyss) return;
+            if (_bossSubTimer > 0f)
+            {
+                _bossSubTimer -= dt;
+                if (_bossSubTimer > 0f)
+                {
+                    _hud.ShowSubtitle(_bossSubSpeaker, _bossSubText);
+                    return;
+                }
+                _bossSubSpeaker = null;
+                _bossSubText = null;
+            }
             Banter.Tick(dt, Mode == VmMode.Abyss ? VaelMoraZone.AbismoSubmerso : _bannerZone, _heroMovingForBanter, _acidImmuneContact, Temple.Time.IsRapidShifting);
             var l = Banter.Current;
             _hud.ShowSubtitle(l != null ? l.SpeakerName(HeroName, Lang) : null, l != null ? l.Text(Lang) : null);
@@ -320,11 +365,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _hero.position = FromV3(fp[0]) + Vector3.up * _heroFoot;
                 if (IsAureliaInParty && _aurelia != null) _aurelia.position = FromV3(fp[1]) + Vector3.up * _aurFoot;
                 _valerius.position = FromV3(fp[2]) + Vector3.up * _valFoot;
+                _vy = 0f; _valVy = 0f; _aurVy = 0f;
             }
             else if (fp != null && fp.Length == 2)
             {
                 _hero.position = FromV3(fp[0]) + Vector3.up * _heroFoot;
                 _valerius.position = FromV3(fp[1]) + Vector3.up * _valFoot;
+                _vy = 0f; _valVy = 0f; _aurVy = 0f;
             }
             _hud.RadialFlash(Temple.IsPast ? new Color(1f, 0.85f, 0.5f) : new Color(0.6f, 1f, 0.6f), 0.18f);
             _audio.Play(_audio.VacuumThump, 0.9f);

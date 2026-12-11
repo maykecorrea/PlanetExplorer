@@ -98,6 +98,26 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public void SetPose(int i, HeadPose p, Vector3 target) { Pose[i] = p; PoseTarget[i] = target; }
 
+        /// <summary>Alinha os alvos de repouso do rig de gameplay exatamente às cabeças do modelo FBX em Idle (evita esmagar os 3 pescoços em repouso!).</summary>
+        public void SyncRestPositionsToModel(Vector3 h0, Vector3 h1, Vector3 h2)
+        {
+            _rest[0] = _cur[0] = PoseTarget[0] = h0;
+            _rest[1] = _cur[1] = PoseTarget[1] = h1;
+            _rest[2] = _cur[2] = PoseTarget[2] = h2;
+            for (int i = 0; i < 3; i++) Pose[i] = HeadPose.Idle;
+            Apply();
+        }
+
+        /// <summary>Retorna suavemente todas as 3 cabeças ao repouso majestoso no trono.</summary>
+        public void ResetAllToRest()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                Pose[i] = HeadPose.Idle;
+                PoseTarget[i] = _rest[i];
+            }
+        }
+
         private void Update() => Step(Time.deltaTime);
 
         /// <summary>Avança poses/respiração (Update em jogo; chamado à mão em captura no editor).</summary>

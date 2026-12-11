@@ -323,5 +323,59 @@ namespace PlanetDiscover.Tests
             }
             finally { UnityEngine.Object.DestroyImmediate(host); }
         }
+
+        [Test]
+        public void GemSocketOverlay_UsesLargeAdaptiveShowcaseVitrine_ForBagGems()
+        {
+            var host = new GameObject("TestGemVitrineShowcaseHost");
+            GameSession session = null;
+            try
+            {
+                var ui = host.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                session = new GameSession(4244);
+                session.ConfigureNewGameHero("Kael", false);
+                var hero = session.PlayerSquad[0];
+                var armor = ItemCatalog.All.First(d => d != null && d.Category == ItemCategory.Equipment
+                                                       && d.EquipSlot == EquipmentSlot.Armor && d.GemSlots >= 1);
+                session.Inventory.AddItem(armor.Id, 1);
+                Assert.IsTrue(EquipmentManager.EquipItem(hero, armor.Id, session.Inventory, out _));
+
+                var modal = host.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(ui, null, null, null, hero, session.Inventory, session.MedicalBackpack);
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Equipment);
+                var root = host.GetComponent<UIDocument>().rootVisualElement;
+
+                // 1 gema: Vitrine Hero Spotlight panorâmica (100% até 360px × 236px) preenchendo a coluna
+                session.Inventory.AddItem("gem_rubi_t1", 1);
+                modal.OpenGemSocketOverlay(EquipmentSlot.Armor, 0);
+                var card1 = root.Q<VisualElement>("gem_overlay_gem_gem_rubi_t1");
+                Assert.IsNotNull(card1);
+                Assert.AreEqual(FlexDirection.Column, card1.style.flexDirection.value);
+                var vit1 = card1.Q<VisualElement>("gem_overlay_gem_vitrine");
+                Assert.IsNotNull(vit1);
+                Assert.AreEqual(Length.Percent(100), vit1.style.width.value);
+                Assert.AreEqual(360f, vit1.style.maxWidth.value.value, 0.01f);
+                Assert.AreEqual(236f, vit1.style.height.value.value, 0.01f);
+
+                // 2 gemas: 2 cards horizontais amplos com vitrine 148x148
+                session.Inventory.AddItem("gem_safira_t1", 1);
+                modal.OpenGemSocketOverlay(EquipmentSlot.Armor, 0);
+                var card2 = root.Q<VisualElement>("gem_overlay_gem_gem_rubi_t1");
+                Assert.AreEqual(FlexDirection.Row, card2.style.flexDirection.value);
+                Assert.AreEqual(148f, card2.Q<VisualElement>("gem_overlay_gem_vitrine").style.width.value.value, 0.01f);
+
+                // 3+ gemas: lista espaçosa com vitrine 104x104
+                session.Inventory.AddItem("gem_esmeralda_t1", 1);
+                modal.OpenGemSocketOverlay(EquipmentSlot.Armor, 0);
+                var card3 = root.Q<VisualElement>("gem_overlay_gem_gem_rubi_t1");
+                Assert.AreEqual(104f, card3.Q<VisualElement>("gem_overlay_gem_vitrine").style.width.value.value, 0.01f);
+            }
+            finally
+            {
+                session?.Dispose();
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
     }
 }

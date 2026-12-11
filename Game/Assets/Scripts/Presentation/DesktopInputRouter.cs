@@ -214,9 +214,19 @@ namespace PlanetDiscover.Presentation
             return gp != null && gp.buttonSouth.wasPressedThisFrame; // A (Xbox) / X (PlayStation)
         }
 
+        public static bool WasJumpPressed()
+        {
+            if (GameInputBindings.WasPressed(GameInputAction.Jump))
+                return true;
+            var gp = Gamepad.current;
+            return gp != null && gp.buttonSouth.wasPressedThisFrame; // A (Xbox) / X (PlayStation)
+        }
+
         public static bool WasCancelOrSkipPressed()
         {
-            if (GameInputBindings.WasPressed(GameInputAction.Cancel) || GameInputBindings.WasPressed(GameInputAction.Attack))
+            if (GameInputBindings.WasPressed(GameInputAction.Cancel)
+                || GameInputBindings.WasPressed(GameInputAction.Jump)
+                || GameInputBindings.WasPressed(GameInputAction.Attack))
                 return true;
             var gp = Gamepad.current;
             return gp != null && (gp.buttonEast.wasPressedThisFrame || gp.startButton.wasPressedThisFrame); // B / O ou Start
@@ -238,7 +248,7 @@ namespace PlanetDiscover.Presentation
             return gp != null && gp.buttonWest.wasPressedThisFrame; // X (Xbox) / Quadrado (PS)
         }
 
-        /// <summary>True enquanto a tecla de ataque (Espaço ou rebind) ou o botão de ataque do controle estiver segurado.</summary>
+        /// <summary>True enquanto a tecla de ataque (se customizada) ou o botão de ataque do controle estiver segurado.</summary>
         public static bool IsPrimaryAttackKeyOrGamepadHeld()
         {
             if (GameInputBindings.IsHeld(GameInputAction.Attack)) return true;
@@ -348,7 +358,11 @@ namespace PlanetDiscover.Presentation
             {
                 case DesktopActionGlyph.ConfirmOrInteract: return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Interact) + " / " + GameInputBindings.KeycapOf(GameInputAction.Confirm) + "]" : (isPs ? "[✕]" : "[A]");
                 case DesktopActionGlyph.CancelOrBack:      return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Cancel) + "]" : (isPs ? "[○]" : "[B]");
-                case DesktopActionGlyph.PrimaryAttack:     return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Attack) + " / Clique]" : (isPs ? "[□]" : "[X]");
+                case DesktopActionGlyph.PrimaryAttack:
+                    if (isPad) return isPs ? "[□]" : "[X]";
+                    return GameInputBindings.GetKey(GameInputAction.Attack) == Key.None
+                        ? "[Clique / 1–8]"
+                        : "[" + GameInputBindings.KeycapOf(GameInputAction.Attack) + " / Clique]";
                 case DesktopActionGlyph.SkillPrimary:      return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Skill1) + "–" + GameInputBindings.KeycapOf(GameInputAction.Skill4) + " / Dir.]" : (isPs ? "[△]" : "[Y]");
                 case DesktopActionGlyph.UsePotion:         return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Potion) + "]" : (isPs ? "[L2 / ↓]" : "[LT / ↓]");
                 case DesktopActionGlyph.SprintOrDodge:     return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.SprintDodge) + "]" : (isPs ? "[R2]" : "[RT]");

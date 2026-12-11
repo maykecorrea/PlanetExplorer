@@ -16,7 +16,8 @@ namespace PlanetDiscover.Core.Items
         VitalityRegen = 6,
         StatusImmunity = 7,
         ProgressionAndLoot = 8,
-        CosmicElixir = 9
+        CosmicElixir = 9,
+        ManaRegen = 10
     }
 
     public sealed class PotionBuffDefinition

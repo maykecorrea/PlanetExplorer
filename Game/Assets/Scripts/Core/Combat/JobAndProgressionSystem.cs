@@ -312,6 +312,18 @@ namespace PlanetDiscover.Core.Combat
         public int DownedRoundsRemaining;
         public bool IsPermanentlyDead;
 
+        // Sistema de Sobrevivência — Fome & Sede (Personagem Principal e Personagens Secundários)
+        public float Hunger = 100f;
+        public float Thirst = 100f;
+        public bool SurvivalNeedsInitialized;
+        public bool DiedFromStarvationOrDehydration;
+
+        public float Hunger01 => Math.Max(0f, Math.Min(1f, Hunger / 100f));
+        public float Thirst01 => Math.Max(0f, Math.Min(1f, Thirst / 100f));
+        public bool IsHungryWarning => Hunger <= 25f;
+        public bool IsThirstyWarning => Thirst <= 25f;
+        public bool IsStarvingAndDehydrated => Hunger <= 0.01f && Thirst <= 0.01f;
+
         // Sistema de Estudo / Academia (24h, 48h ou 78h conforme o Tier 1..3 sorteado; ganha ★ no nome e habilidade especial)
         public int GraduationStars;
         public bool IsCurrentlyStudying;
@@ -602,6 +614,11 @@ namespace PlanetDiscover.Core.Combat
         public int Bravery = 70; // Determinação (0..100)
         public int Faith = 70;   // Sintonia (0..100)
         public string ArcanaClassId = "sucateiro";
+        /// <summary>
+        /// Identidade permanente da Tier Base do personagem ("herdeiro_anu" | LegendaryId único | "clone_soldier").
+        /// Nunca é sobrescrita quando o personagem troca de Classe Arcana.
+        /// </summary>
+        public string BaseLineageId = "";
         public int CrystallizedKills;
 
         public int EffectiveFaith
@@ -653,6 +670,11 @@ namespace PlanetDiscover.Core.Combat
         public QuantumRollbackSnapshot QuantumRollback = new QuantumRollbackSnapshot();
         public List<ActiveFoodBuff> ActiveFoodBuffs = new List<ActiveFoodBuff>();
         public List<ActivePotionBuff> ActivePotionBuffs = new List<ActivePotionBuff>();
+
+        /// <summary>Bônus sincronizados em runtime da Maestria de Arma (+0..+17) e da Maestria compartilhada do tipo (WeaponKind).</summary>
+        [NonSerialized] public float ActiveWeaponMasteryDamageMult = 1.0f;
+        [NonSerialized] public float ActiveWeaponMasteryCritBonus;
+        [NonSerialized] public float ActiveWeaponMasteryHitBonus;
 
         public int GetSkillRank(string skillId)
         {
@@ -900,11 +922,27 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
+        private int ComputeEquippedWeaponMasteryBonus(bool isMagic)
+        {
+            float extraPct = ActiveWeaponMasteryDamageMult - 1.0f;
+            if (extraPct <= 0.0001f || string.IsNullOrEmpty(EquippedWeaponId)) return 0;
+            var def = ItemCatalog.Get(EquippedWeaponId);
+            if (def == null) return 0;
+            int stat = isMagic ? def.BonusMag : def.BonusAtk;
+            if (stat <= 0)
+            {
+                bool primarilyMagic = def.BonusMag > def.BonusAtk;
+                if (primarilyMagic != isMagic) return 0;
+                stat = 10;
+            }
+            return Math.Max(1, (int)Math.Round(stat * extraPct));
+        }
+
         public int EffectiveAtk
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk) + SumPotionInt(p => p.BonusAtkFlat);
+                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk) + SumPotionInt(p => p.BonusAtkFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: false);
                 int raw = BaseAtk + BonusFlatAtk + MasteredJobCount * 2 + StrDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).AtkMultiplier;
                 float passiveMult = EquippedPassiveId == "passive_atk_up"
@@ -919,7 +957,7 @@ namespace PlanetDiscover.Core.Combat
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag) + SumPotionInt(p => p.BonusMagFlat);
+                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag) + SumPotionInt(p => p.BonusMagFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: true);
                 int raw = BaseMag + BonusFlatMag + MasteredJobCount * 2 + IntDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).MagMultiplier;
                 float passiveMult = EquippedPassiveId == "passive_mag_up"
@@ -932,8 +970,8 @@ namespace PlanetDiscover.Core.Combat
 
         public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) + SumPotionInt(p => p.BonusDefFlat));
         public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + SumPotionInt(p => p.BonusSpeedFlat));
-        public float BonusCritChance => (DexDelta / 2) * 0.01f + DharmaDelta * 0.005f + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + SumPotionFloat(p => p.BonusCritChance);
-        public float BonusHitChance => (DexDelta / 2) * 0.01f + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + SumPotionFloat(p => p.BonusHitChance);
+        public float BonusCritChance => (DexDelta / 2) * 0.01f + DharmaDelta * 0.005f + ActiveWeaponMasteryCritBonus + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + SumPotionFloat(p => p.BonusCritChance);
+        public float BonusHitChance => (DexDelta / 2) * 0.01f + ActiveWeaponMasteryHitBonus + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + SumPotionFloat(p => p.BonusHitChance);
         public float PotionCritDamageBonus => SumPotionFloat(p => p.BonusCritDamage);
         public float PotionDamageReduction => Math.Min(0.55f, Math.Max(0f, SumPotionFloat(p => p.DamageReductionPct)));
         public float PotionHasteBonus => Math.Min(0.50f, Math.Max(0f, SumPotionFloat(p => p.BonusHastePct)));

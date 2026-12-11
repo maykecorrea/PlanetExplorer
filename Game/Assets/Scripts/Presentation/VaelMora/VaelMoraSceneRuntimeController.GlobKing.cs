@@ -14,7 +14,8 @@ namespace PlanetDiscover.Presentation.VaelMora
     public sealed partial class VaelMoraSceneRuntimeController
     {
         public GlobKingFight GlobCombat { get; private set; }
-        private GlobKingHud _globHud; private float _globDashWarnT, _globDashWarnSide = 1f;
+        private GlobKingHud _globHud; private float _globDashWarnT, _globDashWarnSide = 1f, _globSmashBarkCd;
+        private int _globHalfHpBarkForm;
         public GlobKingHud DebugGlobHud => _globHud;
         private readonly List<GlobEvent> _globEv = new List<GlobEvent>();
         private bool _globVideoDone;
@@ -39,8 +40,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void BeginGlobCombat()
         {
             GlobCombat = new GlobKingFight { TransitionLength = BossVideoHook.KnownLength(BossVideoHook.GlobForm12x) };
+            _globHasLastPos = false;
+            _globSmashBarkCd = 4f;
+            _globHalfHpBarkForm = 0;
             if (_treeVfx == null) { _treeVfx = TreeVfx.Ensure(World.Root); _treeVfx.Cam = _cam; }
             if (_globHud == null) _globHud = GlobKingHud.Create(_cam);
+            HideOtherBossHuds("glob");
             _globHud.Show(true); _globVideoDone = false;
             if (_vBoss != null) { var pc = _vBoss.GetComponent<Unity.Cinemachine.CinemachinePositionComposer>(); if (pc != null) pc.CameraDistance = 44f; } // arena inteira no quadro (como a referência)
         }
@@ -50,11 +55,24 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_globHud != null) _globHud.Show(false);
             ApplyGlobTitanLook(false);
             if (World != null && World.GlobTitanBackdrop != null) World.GlobTitanBackdrop.SetActive(false);
+            if (GlobModel != null)
+            {
+                GlobModel.SetInflate(0f);
+                if (!Slime.IsResolved)
+                {
+                    GlobModel.Revive();
+                    GlobModel.SetVisible(true);
+                    GlobModel.SetTint(VaelMoraBossModels.GlobArenaTint);
+                    GlobModel.SetRimEnabled(true);
+                }
+            }
             if (_treeVfx != null && _treeVfx.UnderlayPrefix == GV) _treeVfx.UnderlayPrefix = null;
             GlobCombat = null;
         }
 
-        public const float Glob1BodyZ = 1f, Glob1BodyDepth = 1.6f, GlobUnderlay1 = 0.35f, GlobUnderlay2 = 0.6f;
+        // Profundidade 3D real (5,0 m centrado em z = 2,8 m): frente em z = +0,30 m (atrás do plano de jogo e dos VFX em z ≤ -0,3 m)
+        // e fundo em z = +5,30 m (à frente de GlobMidZ = 6,0 m) — elimina o achatamento 4,4× em panqueca e o cisalhamento diagonal!
+        public const float Glob1BodyZ = 2.8f, Glob1BodyDepth = 5.0f, GlobUnderlay1 = 0.35f, GlobUnderlay2 = 0.6f;
         private bool _globTitan;
         public bool GlobTitanLook => _globTitan;
 
@@ -89,11 +107,17 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickGlobKing(float dt)
         {
             if (GlobCombat == null) BeginGlobCombat();
+            if (_globSmashBarkCd > 0f) _globSmashBarkCd -= dt;
             var l = GL;
             if (GlobCombat.Transitioning && _globVideoDone) { _globEv.Clear(); GlobCombat.Tick(GlobCombat.TransitionLength + 1f, l.x, l.y, true, false, _globEv); foreach (var e in _globEv) PresentGlobEvent(e); }
             _globEv.Clear();
             GlobCombat.Tick(dt, l.x, l.y, _swimInvulnT > 0f || _invulnT > 0f, GlobSheltered(l.x, l.y), _globEv);
             foreach (var e in _globEv) PresentGlobEvent(e);
+            if (!GlobCombat.Defeated && GlobCombat.Hp > 0 && GlobCombat.Hp * 2 <= GlobCombat.MaxHp && _globHalfHpBarkForm != GlobCombat.Form)
+            {
+                _globHalfHpBarkForm = GlobCombat.Form;
+                ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobCombateFomeLine, 4.2f);
+            }
             PlaceGlobBody(dt);
             GlobModelPlace(dt);
             // câmera: puxa para o centro da arena (referência mostra a câmara inteira)
@@ -102,8 +126,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             _globHud.Arrows(GlobCombat.VortexActive, Mathf.Sign(GlobCombat.BossX - l.x));
             _globDashWarnT -= dt; _globHud.DashEdge(_globDashWarnT > 0f, _globDashWarnSide);
             bool f2 = GlobCombat.Form == 2;
-            _globHud.Set(GlobCombat.Hp / (float)GlobCombat.MaxHp, f2, f2 ? LocalizationCatalog.T("REI GLOB — O FUNDO DO RIO", "KING GLOB — THE RIVERBED", Lang) : LocalizationCatalog.T("O GLOB — O GRANDE COMEDOR", "THE GLOB — THE GREAT DEVOURER", Lang));
+            _globHud.Set(GlobCombat.Hp / (float)GlobCombat.MaxHp, f2, f2 ? LocalizationCatalog.T("REI GLOB — O FUNDO DO RIO", "KING GLOB — THE RIVERBED", Lang) : LocalizationCatalog.T("GLOB — O GRANDE COMEDOR", "GLOB — THE GREAT DEVOURER", Lang));
             if (GlobCombat.Defeated) { Slime.ApplyDamageToBody(1 << 24); EndGlobCombat(); if (Slime.IsResolved) OnSlimeResolved(); }
+        }
+
+        private void TrySpeakGlobSmashBark()
+        {
+            if (_globSmashBarkCd > 0f) return;
+            _globSmashBarkCd = 11f;
+            ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobCombateEsmagarLine, 3.8f);
         }
 
         private void PlaceGlobBody(float dt)
@@ -130,10 +161,19 @@ namespace PlanetDiscover.Presentation.VaelMora
         private bool StrikeGlob(float reach, int raw)
         {
             if (GlobCombat == null) return false;
-            var l = GL; float hr = (GlobCombat.CoreExposed ? 4.5f : 3.5f) * GlobCombat.GeoScale;
+            var l = GL; float hr = (GlobCombat.CoreExposed ? 5.5f : 4.5f) * GlobCombat.GeoScale;
             if ((new Vector2(GlobCombat.BossX, GlobCombat.BossY) - l).magnitude > reach + hr) return false;
             int d = GlobCombat.Damage(raw);
-            if (d > 0) GlobModel?.PlayHit();
+            if (d > 0)
+            {
+                GlobModel?.PlayHit();
+                Vector3 hitPop = GW(GlobCombat.BossX, GlobCombat.BossY, -1.2f) + Vector3.up * 1.4f;
+                FloatingDamageNumberSystem.Spawn(hitPop, d,
+                    GlobCombat.CoreExposed ? DamagePopupKind.Cosmic : DamagePopupKind.Physical,
+                    _lastHitWasCrit || GlobCombat.CoreExposed);
+                if (World != null && World.CosmicSlime != null && Application.isPlaying)
+                    TargetHitFlash.Flash(World.CosmicSlime, _lastHitWasCrit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, 0.10f);
+            }
             if (d > 0 && GlobCombat.CoreExposed && _treeVfx != null) _treeVfx.Spawn(GV + "glob_z6_crystal_fracture_lines", GW(GlobCombat.BossX, GlobCombat.BossY, -1f), 5f, new Color(0.7f, 1.4f, 1.5f), 0.4f, TreeVfx.Facing.Billboard, 1.2f);
             return true;
         }
@@ -147,6 +187,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             switch (e.Kind)
             {
                 case GlobEventKind.WallSlam:
+                    TrySpeakGlobSmashBark();
                     v.Spawn(GV + "glob_z2_neon_green_wall", GW(GlobKingFight.MaxX - 1f, e.Y, -0.5f), 9f * g, green, 0.6f, TreeVfx.Facing.Billboard, 1.2f);
                     _audio.Play(_audio.DeepImpact, 1f, 0.7f); _hud.Banner(LocalizationCatalog.T("Chuva de Sucata e Soberanos!", "Rain of Scrap and Sovereigns!", Lang), 1.2f);
                     break;
@@ -212,6 +253,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     v.Spawn(GV + "glob_z1_underwater_bubbles_and", GW(e.X, floor + 1.5f, -0.8f), 8f * g, cyan, e.Value, TreeVfx.Facing.Billboard, 0.8f);
                     break;
                 case GlobEventKind.CrashImpact:
+                    TrySpeakGlobSmashBark();
                     v.Spawn(GV + "glob_z5_seabed_slam_impact", GW(e.X, floor + 2f, -0.6f), e.X2 * 3f, violet, 0.8f, TreeVfx.Facing.Billboard, 1.4f);
                     _audio.Play(_audio.DeepImpact, 1f, 0.6f);
                     break;
@@ -242,9 +284,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _hud.Banner(LocalizationCatalog.T("O núcleo está exposto! (×2)", "The core is exposed! (×2)", Lang), 1.8f);
                     break;
                 case GlobEventKind.FormDefeated:
+                    ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobGanancia12xLine, 6.0f);
                     _hud.Banner(LocalizationCatalog.T("O Glob afunda… e algo maior acorda.", "The Glob sinks… and something bigger wakes.", Lang), 2f);
                     break;
                 case GlobEventKind.VideoStart:
+                    ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobGanancia12xLine, 6.0f);
                     PlayBossVideo(BossVideoHook.GlobForm12x, LocalizationCatalog.T("REI GLOB — O FUNDO DO RIO", "KING GLOB — THE RIVERBED", Lang), () => _globVideoDone = true, null);
                     GlobCombat.TransitionLength = _bossVideo.Length;
                     break;

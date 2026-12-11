@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.VaelMora;
@@ -21,6 +22,14 @@ namespace PlanetDiscover.Presentation.VaelMora
     public sealed partial class VaelMoraSceneRuntimeController : MonoBehaviour
     {
         public static VaelMoraSceneRuntimeController Instance { get; private set; }
+
+        public static readonly string[] AureliaIntroVideoCandidates =
+        {
+            CutsceneVideoOverlayController.VaelMoraAureliaIntroVideoRelativePath,
+            "Cutscenes/aurelia_intro.mp4",
+            "Videos/aurelia_solis_intro.mp4",
+            "Videos/aurelia_intro.mp4",
+        };
 
         public bool AutoInitialize = true;
         public bool PlayArrivalCutscene = true;
@@ -50,15 +59,18 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Transform Hero => _hero;
         public Transform Aurelia => _aurelia;
         public Transform Valerius => _valerius;
+        public PetCompanionController PetController => _petController;
         public float HeroHp => _heroHp;
 
         private Transform _hero, _aurelia, _valerius;
+        private PetCompanionController _petController;
         private HeroAnimationController _heroAnim, _aurAnim, _valAnim;
         private CharacterWeaponAttachmentController _heroWeapon, _aurWeapon, _valWeapon;
         private float _heroFoot, _aurFoot, _valFoot;
         private VaelMoraInteractable _aureliaInteractable;
         private GameObject _aureliaBeaconFx;
         private bool _aureliaEncounterInProgress;
+        private CutsceneVideoOverlayController _cutsceneVideoOverlay;
         private bool IsAureliaInParty => Progress != null && Progress.AureliaRecruited;
         private Camera _cam;
         private CinemachineBrain _brain;
@@ -77,6 +89,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _dodgeT, _dodgeCd, _invulnT;
         private int _potions = 3;
         private VaelMoraInteractable _focus;
+        private PlanetDiscover.Presentation.UI.CheckpointBannerUI _checkpointBanner;
+        private readonly PlanetDiscover.Presentation.UI.CheckpointFeedbackTracker _checkpointFeedback = new PlanetDiscover.Presentation.UI.CheckpointFeedbackTracker();
+        private string _activeAutoCheckpointId;
         private float _deadT;
         private string _lastZoneLabel;
         private GameLanguage Lang => GameSettingsManager.CurrentLanguage;
@@ -149,17 +164,21 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void OnModalUnitEquipmentChanged(PlanetDiscover.Core.Combat.CombatUnitState unit)
         {
+            Session?.SyncSquadWeaponMasteryBonuses();
             if (unit == null || _hero == null || Session == null || Session.PlayerSquad == null || Session.PlayerSquad.Count == 0)
                 return;
             if (!ReferenceEquals(Session.PlayerSquad[0], unit)
                 && !string.Equals(Session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
                 return;
             var wc = _hero.GetComponent<CharacterWeaponAttachmentController>();
-            if (wc == null) return;
-            string profileId = !string.IsNullOrEmpty(wc.ActiveProfileId)
-                ? wc.ActiveProfileId
-                : GameSettingsManager.GetActiveHeroProfileId();
-            wc.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
+            if (wc != null)
+            {
+                string profileId = !string.IsNullOrEmpty(wc.ActiveProfileId)
+                    ? wc.ActiveProfileId
+                    : GameSettingsManager.GetActiveHeroProfileId();
+                wc.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
+            }
+            UpdatePetCompanion(0f, visible: Mode != VmMode.Abyss && Mode != VmMode.DiveTransition);
         }
 
         public void InitializeRuntime()
@@ -285,6 +304,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _cam = cgo.AddComponent<Camera>(); cgo.AddComponent<AudioListener>();
             }
             _cam.farClipPlane = 1500f; _cam.nearClipPlane = 0.2f;
+            RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(_cam);
 
             // Posiciona o pivô já no spawn do herói na Margem (NUNCA em 0,0,0, onde fica o paredão da borda do mapa!).
             float spawnGy = VaelMoraWorldBuilder.TerrainHeight(VaelMoraLayout.PlayerSpawn.X, VaelMoraLayout.PlayerSpawn.Z);
@@ -348,17 +368,26 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void SpawnParty()
         {
+            bool spawnAtRuinsCp = Session != null
+                && string.Equals(Session.LastCheckpointSocketName, VaelMoraWorldBuilder.RuinsHouseCheckpointId, StringComparison.Ordinal)
+                && World != null && World.RuinsHouseCheckpoint != null;
+
             var sp = VaelMoraLayout.PlayerSpawn;
-            var spawn = new Vector3(sp.X, 2f, sp.Z);
-            var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, spawn, 0f, Session, World.Root, false, true);
+            Vector3 spawn = spawnAtRuinsCp
+                ? World.RuinsHouseCheckpoint.position + new Vector3(-2.4f, 0.25f, 0f)
+                : new Vector3(sp.X, 2f, sp.Z);
+            float spawnYaw = spawnAtRuinsCp ? 90f : 0f;
+            var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, spawn, spawnYaw, Session, World.Root, false, true);
             _hero = rig.Transform; _heroAnim = rig.AnimatorController; _heroFoot = rig.FootOffsetY;
             _heroWeapon = rig.WeaponController ?? (_hero != null ? _hero.GetComponent<CharacterWeaponAttachmentController>() : null);
             StripColliders(_hero);
             PlaceOnGround(_hero, _heroFoot);
             _respawn = _hero.position;
+            if (spawnAtRuinsCp) _activeAutoCheckpointId = VaelMoraWorldBuilder.RuinsHouseCheckpointId;
 
             // Valerius já acompanha o Portador desde Khar-Dûn / Nave-Mãe
-            _valerius = SpawnCompanion("party_valerius_korr", "grao_arquiteto_lamina", spawn + new Vector3(2.2f, 0f, -2f), HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters, out _valAnim, out _valFoot, "Valerius_Korr");
+            Vector3 valSpawn = spawnAtRuinsCp ? spawn + new Vector3(-1.4f, 0f, -1.6f) : spawn + new Vector3(2.2f, 0f, -2f);
+            _valerius = SpawnCompanion("party_valerius_korr", "grao_arquiteto_lamina", valSpawn, HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters, out _valAnim, out _valFoot, "Valerius_Korr");
             _valWeapon = _valerius != null ? _valerius.GetComponent<CharacterWeaponAttachmentController>() : null;
 
             // Aurelia Solis NÃO brota do nada no spawn inicial: ela só acompanha desde a chegada se já foi recrutada antes;
@@ -380,6 +409,54 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _aurelia.rotation = Quaternion.identity;
                 SetupAureliaWaitingEncounter();
             }
+
+            EnsurePetController();
+            UpdatePetCompanion(0f, visible: true);
+        }
+
+        private void EnsurePetController()
+        {
+            if (_petController != null) return;
+            _petController = gameObject.GetComponent<PetCompanionController>()
+                ?? gameObject.AddComponent<PetCompanionController>();
+            _petController.EnsureRoot(World != null && World.Root != null ? World.Root : transform);
+            _petController.WalkableConstraint = IsPetPointWalkableInVaelMora;
+        }
+
+        private bool IsPetPointWalkableInVaelMora(Vector3 flatPos)
+        {
+            if (_hero == null) return true;
+            float heroFeetY = _hero.position.y - _heroFoot;
+            float gy = ProbeGround(new Vector3(flatPos.x, heroFeetY + 1.8f, flatPos.z), out bool found);
+            if (!found) return false;
+            if (gy < VaelMoraWorldBuilder.RavineY + 8f) return false;
+            if (Mathf.Abs(gy - heroFeetY) > 4.5f) return false;
+            if (!(Progress != null && Progress.HasAcidImmunity) && IsHeroInAcid(new Vector3(flatPos.x, gy, flatPos.z)))
+                return false;
+            const float petRadius = 0.26f;
+            Vector3 capBot = new Vector3(flatPos.x, gy + 0.55f + petRadius, flatPos.z);
+            Vector3 capTop = new Vector3(flatPos.x, gy + 1.15f, flatPos.z);
+            return !Physics.CheckCapsule(capBot, capTop, petRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        private float SamplePetGroundY(Vector3 worldPos)
+        {
+            float heroFeetY = _hero != null ? (_hero.position.y - _heroFoot) : 0f;
+            float gy = ProbeGround(new Vector3(worldPos.x, heroFeetY + 1.8f, worldPos.z), out bool found);
+            if (found) return gy;
+            if (Mode == VmMode.Arena && World != null)
+                return World.GuardianArenaCenter.y;
+            return VaelMoraWorldBuilder.TerrainHeight(worldPos.x, worldPos.z);
+        }
+
+        public void UpdatePetCompanion(float dt, bool visible = true)
+        {
+            if (Session == null || _hero == null) return;
+            EnsurePetController();
+            bool isDarkZone = _arenaAtmo
+                || _bannerZone == VaelMoraZone.TemploDoPendulo
+                || _bannerZone == VaelMoraZone.CovilDaSerpente;
+            _petController.UpdateLiveForActor(Session, _hero, SamplePetGroundY, dt, visible: visible, isNight: isDarkZone);
         }
 
         private void SetupAureliaWaitingEncounter()
@@ -420,6 +497,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             _aureliaBeaconFx = fx;
         }
 
+        public static string ResolveAureliaIntroVideoRelativePath()
+        {
+            for (int i = 0; i < AureliaIntroVideoCandidates.Length; i++)
+            {
+                string rel = AureliaIntroVideoCandidates[i];
+                string full = CutsceneVideoOverlayController.ResolveVideoAbsolutePath(rel);
+                if (!string.IsNullOrEmpty(full) && File.Exists(full))
+                    return rel;
+            }
+            return null;
+        }
+
         private void TriggerAureliaEncounter()
         {
             if (IsAureliaInParty || _aureliaEncounterInProgress) return;
@@ -437,7 +526,31 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _hero.rotation = Quaternion.LookRotation(toAur.normalized, Vector3.up);
             }
 
-            PlayScene(VaelMoraDialogueCatalog.CenaEncontroAurelia, false, CompleteAureliaRecruitment);
+            bool dialogueStarted = false;
+            Action beginDialogue = () =>
+            {
+                if (dialogueStarted) return;
+                dialogueStarted = true;
+                PlayScene(VaelMoraDialogueCatalog.CenaEncontroAurelia, false, CompleteAureliaRecruitment);
+            };
+            string videoRel = ResolveAureliaIntroVideoRelativePath();
+            if (!string.IsNullOrEmpty(videoRel))
+            {
+                if (_cutsceneVideoOverlay == null)
+                    _cutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+                bool started = _cutsceneVideoOverlay.TryPlayStoryCutscene(
+                    videoRel,
+                    _ => beginDialogue(),
+                    hideHud: true,
+                    playVideoAudio: true);
+                if (started) return;
+            }
+            else
+            {
+                Debug.Log($"[VaelMora] Vídeo de encontro da Aurélia ainda ausente em StreamingAssets/{CutsceneVideoOverlayController.VaelMoraAureliaIntroVideoRelativePath} — abrindo diálogo diretamente.");
+            }
+
+            beginDialogue();
         }
 
         private void CompleteAureliaRecruitment()
@@ -541,15 +654,45 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private Vector3 CurrentSurfaceFollowOffset() => ComputeSurfaceFollowOffset(_camPitch, _camDistance);
 
+        private readonly RaycastHit[] _camHits = new RaycastHit[16];
+
+        private bool ShouldIgnoreCameraHit(Collider col)
+        {
+            if (col == null) return true;
+            var t = col.transform;
+            if (_hero != null && t.IsChildOf(_hero)) return true;
+            if (_valerius != null && t.IsChildOf(_valerius)) return true;
+            if (_aurelia != null && t.IsChildOf(_aurelia)) return true;
+            if (World != null)
+            {
+                if (World.SerpentRoot != null && t.IsChildOf(World.SerpentRoot)) return true;
+                if (World.GiantTree != null && t.IsChildOf(World.GiantTree)) return true;
+                if (World.CrystalGuardian != null && t.IsChildOf(World.CrystalGuardian)) return true;
+            }
+            if (Vael != null && Vael.Model != null && t.IsChildOf(Vael.Model.transform)) return true;
+            return false;
+        }
+
         private Vector3 ResolveSafeSurfaceFollowOffset(Vector3 pivotPos, Quaternion pivotRot, Vector3 desiredLocal)
         {
             Vector3 pivotEye = pivotPos + Vector3.up * 1.4f;
             Vector3 worldDir = pivotRot * desiredLocal;
             float desiredLen = worldDir.magnitude;
-            if (desiredLen > 0.5f && Physics.SphereCast(pivotEye, 0.35f, worldDir / desiredLen, out RaycastHit hit, desiredLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (desiredLen > 0.5f)
             {
-                float clamped = ClampSurfaceCollisionDistance(hit.distance, desiredLen);
-                desiredLocal *= (clamped / desiredLen);
+                int n = Physics.SphereCastNonAlloc(pivotEye, 0.35f, worldDir / desiredLen, _camHits, desiredLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float nearest = float.MaxValue;
+                for (int i = 0; i < n; i++)
+                {
+                    if (ShouldIgnoreCameraHit(_camHits[i].collider)) continue;
+                    if (_camHits[i].distance > 0.01f && _camHits[i].distance < nearest)
+                        nearest = _camHits[i].distance;
+                }
+                if (nearest < float.MaxValue)
+                {
+                    float clamped = ClampSurfaceCollisionDistance(nearest, desiredLen);
+                    desiredLocal *= (clamped / desiredLen);
+                }
             }
             return ApplyTerrainFloorClearance(pivotPos, pivotRot, desiredLocal, VaelMoraWorldBuilder.TerrainHeight);
         }
@@ -572,6 +715,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void SnapSurfaceCameraToHero(bool arrivalFraming = false)
         {
             if (_hero == null || _camPivot == null) return;
+            ResetSerpentCameraImmediate();
             _camTargetYaw = _camYaw;
             float pitch = arrivalFraming ? ArrivalCutscenePitchDegrees : DefaultSurfacePitchDegrees;
             float dist = arrivalFraming ? ArrivalCutsceneDistanceMeters : DefaultSurfaceDistanceMeters;
@@ -651,6 +795,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             _hero.position = feet + Vector3.up * _heroFoot; PlaceOnGround(_hero, _heroFoot);
             _heroVel = Vector3.zero; _vy = 0f; _clickMoveGoal = null;
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f, visible: Mode != VmMode.Abyss && Mode != VmMode.DiveTransition);
             SnapSurfaceCameraToHero();
         }
         public void DebugDive() => TryDive();
@@ -666,19 +812,23 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickHeroUnitSkillCooldowns(rawDt);
 
             float dt = rawDt;
-            if (BossVideoBlocking) return; // vídeo de boss em tela cheia: jogo congelado até o crossfade
+            if (BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying) return; // vídeo de boss ou cutscene de história em tela cheia: jogo congelado até concluir
 
             switch (Mode)
             {
-                case VmMode.Surface: TickSurface(dt); break;
-                case VmMode.Dialogue: TickDialogue(rawDt); break;
-                case VmMode.Tribunal: TickTribunal(rawDt); break;
-                case VmMode.DiveTransition: TickDiveTransition(rawDt); break;
-                case VmMode.Abyss: TickAbyss(dt); break;
-                case VmMode.Dead: TickDead(rawDt); break;
-                case VmMode.Arena: TickSurface(dt); break;
+                case VmMode.Surface:
+                    if (_globHud != null && _globHud.Visible) _globHud.Show(false);
+                    TickSurface(dt);
+                    break;
+                case VmMode.Dialogue: HideAllVaelMoraBossHuds(); TickDialogue(rawDt); UpdatePetCompanion(rawDt, visible: true); break;
+                case VmMode.Tribunal: HideAllVaelMoraBossHuds(); TickTribunal(rawDt); UpdatePetCompanion(rawDt, visible: true); break;
+                case VmMode.DiveTransition: HideAllVaelMoraBossHuds(); TickDiveTransition(rawDt); _petController?.SetVisible(false); break;
+                case VmMode.Abyss: HideOtherBossHuds("glob"); TickAbyss(dt); _petController?.SetVisible(false); break;
+                case VmMode.Dead: HideAllVaelMoraBossHuds(); TickDead(rawDt); UpdatePetCompanion(0f, visible: true); break;
+                case VmMode.Arena: HideOtherBossHuds("vael"); TickSurface(dt); break;
             }
             ApplyAmuletEffects();
+            TickVaelMoraCosmicTimeAndSurvival(dt);
             TickBanter(dt);
             SyncVaelMoraBgmTrack();
             UpdateHudStatus();
@@ -706,7 +856,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool movingWithKeys = mv.sqrMagnitude > 0.01f;
             if (movingWithKeys) _clickMoveGoal = null; // WASD cancela clique-para-andar
 
-            Vector3 autoWish = Mode == VmMode.Surface
+            Vector3 autoWish = (Mode == VmMode.Surface || Mode == VmMode.Arena)
                 ? TickSurfaceAutoEngage(dt, pos, movingWithKeys, keysBlocked)
                 : Vector3.zero;
 
@@ -754,10 +904,26 @@ namespace PlanetDiscover.Presentation.VaelMora
                 else { _heroVel = Vector3.zero; _clickMoveGoal = null; }
                 if (wish.sqrMagnitude > 0.01f) _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(wish), 1f - Mathf.Exp(-14f * dt));
             }
-            // gravidade / chão
+            // gravidade / chão / pulo com Espaço (padrão global)
             float gy = ProbeGround(pos, out bool found);
-            if (found && pos.y - gy <= 0.45f && _vy <= 0f) { pos.y = Mathf.Lerp(pos.y, gy, 1f - Mathf.Exp(-25f * dt)); _vy = 0f; }
-            else { _vy -= 24f * dt; pos.y += _vy * dt; if (found && pos.y < gy) { pos.y = gy; _vy = 0f; } }
+            bool grounded = found && pos.y - gy <= 0.45f && _vy <= 0f;
+            if (grounded && !keysBlocked && !RootSnared && DesktopInputRouter.WasJumpPressed())
+            {
+                _vy = 8.4f;
+                pos.y += _vy * dt;
+                _heroAnim?.TriggerJump(_heroVel.magnitude > 1.5f);
+            }
+            else if (grounded)
+            {
+                pos.y = Mathf.Lerp(pos.y, gy, 1f - Mathf.Exp(-25f * dt));
+                _vy = 0f;
+            }
+            else
+            {
+                _vy -= 24f * dt;
+                pos.y += _vy * dt;
+                if (found && pos.y < gy) { pos.y = gy; _vy = 0f; }
+            }
             _hero.position = pos + Vector3.up * _heroFoot;
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, _heroVel, pos.y, dt, sprint, SprintSpeed);
 
@@ -779,6 +945,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             UpdateSurfaceCombatOverlayUi(dt);
             if (Mode == VmMode.Arena) TickArena(dt, pos);
             UpdateInteractFocus(pos);
+            TickVaelMoraCheckpointProximity(pos);
             UpdateWorldInteractPrompt(dt);
             if (!UIInputBlocker.AreConfirmKeysBlocked && !menuOpen)
             {
@@ -796,10 +963,72 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (zl != _lastZoneLabel) { _lastZoneLabel = zl; _hud.SetZone(zl); }
             _bannerZone = zone; _heroMovingForBanter = _heroVel.sqrMagnitude > 0.5f;
             _acidImmuneContact = Progress.HasAcidImmunity && IsHeroInAcid(pos);
+            TickVaelMoraWaterRipples(dt, pos);
+            if (Mode == VmMode.Surface && Application.isPlaying)
+                TryTriggerSerpentArrivalIntro(pos);
             _hud.SetObjective(CurrentObjective());
         }
 
+        public const string SerpentIntroVideoSeenId = "video_serpent_intro_seen";
+
+        /// <summary>Retorna true quando o herói acaba de entrar na Grande Caverna da Serpente e o vídeo de apresentação ainda não foi exibido.</summary>
+        public bool ShouldTriggerSerpentArrivalVideo(Vector3 heroFeet)
+        {
+            if (Mode != VmMode.Surface || SerpentFight == null || SerpentFight.IsResolved) return false;
+            if (Progress == null || Progress.SeenDialogueIds.Contains(SerpentIntroVideoSeenId)) return false;
+            if (BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying) return false;
+            return VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(heroFeet.x, heroFeet.z), extraMargin: -1f);
+        }
+
+        /// <summary>Dispara Video_Serpent_Intro.mp4 imediatamente ao entrar na Grande Caverna da Serpente (nunca espera o combate começar).</summary>
+        public bool TryTriggerSerpentArrivalIntro(Vector3 heroFeet)
+        {
+            if (!ShouldTriggerSerpentArrivalVideo(heroFeet)) return false;
+            Progress.SeenDialogueIds.Add(SerpentIntroVideoSeenId);
+            SaveVaelMoraProgressToSession();
+            _heroVel = Vector3.zero;
+            _clickMoveGoal = null;
+            HideAllVaelMoraBossHuds();
+
+            // Orienta o herói e a câmera rumo ao Altar/Trono da Serpente para o crossfade cinematográfico de saída do vídeo
+            var toSerp = Flat(VaelMoraVisuals.W(VaelMoraLayout.SerpentBodyBase) - heroFeet);
+            if (toSerp.sqrMagnitude > 0.25f)
+            {
+                if (_hero != null) _hero.rotation = Quaternion.LookRotation(toSerp.normalized, Vector3.up);
+                _camYaw = Mathf.Atan2(toSerp.x, toSerp.z) * Mathf.Rad2Deg;
+            }
+            if (World != null && World.SerpentRoot != null)
+            {
+                var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
+                rig?.ResetAllToRest();
+            }
+
+            if (BossVideoHook.Exists(BossVideoHook.SerpentIntro) || !Application.isPlaying)
+            {
+                PlayBossVideo(
+                    BossVideoHook.SerpentIntro,
+                    LocalizationCatalog.T("SERPENTE CÓSMICA", "COSMIC SERPENT", Lang),
+                    onCrossfade: () => { if (_hero != null) SnapSurfaceCameraToHero(); },
+                    onDone: () => { _hud?.Banner(LocalizationCatalog.T("CAVERNA DA SERPENTE CÓSMICA", "COSMIC SERPENT CAVERN", Lang), 3.0f); });
+            }
+            return true;
+        }
+
         private VaelMoraZone _bannerZone; private bool _heroMovingForBanter, _acidImmuneContact;
+        private readonly WaterSurfaceRippleTracker _riverRipples = new WaterSurfaceRippleTracker();
+        private Renderer _acidRiverRenderer;
+
+        private void TickVaelMoraWaterRipples(float dt, Vector3 heroFeetPos)
+        {
+            if (_acidRiverRenderer == null && World != null && World.SurfaceRoot != null)
+            {
+                var surf = VaelMoraMapDresser.FindDeep(World.SurfaceRoot, "Acid_River_Surface");
+                if (surf != null) _acidRiverRenderer = surf.GetComponent<Renderer>();
+            }
+            if (_acidRiverRenderer == null || _acidRiverRenderer.sharedMaterial == null) return;
+            bool inRiver = IsHeroInAcid(heroFeetPos);
+            _riverRipples.TickAndPush(dt, _acidRiverRenderer.sharedMaterial, heroFeetPos, inRiver, VaelMoraWorldBuilder.AcidSurfaceY);
+        }
 
         /// <summary>Ácido físico: pé abaixo da superfície do rio sobre água ácida do layout, ou no fosso do Templo no Presente.</summary>
         public bool IsHeroInAcid(Vector3 feet)
@@ -885,29 +1114,127 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             FollowSurface(_valerius, _valAnim, _valFoot, side, back, dt, _valeriusOverride);
+            UpdatePetCompanion(dt, visible: true);
         }
 
         private Vector3? _aureliaOverride, _valeriusOverride;
+        private float _valVy, _aurVy;
 
         private void FollowSurface(Transform c, HeroAnimationController anim, float foot, float side, float back, float dt, Vector3? overrideTarget)
         {
             if (c == null) return;
+            bool isVal = c == _valerius;
+            float vy = isVal ? _valVy : _aurVy;
+
             var feet = c.position - Vector3.up * foot;
-            Vector3 goal = overrideTarget ?? (_hero.position - Vector3.up * _heroFoot + _hero.right * side + _hero.forward * back);
+            var heroFeet = _hero.position - Vector3.up * _heroFoot;
+            Vector3 goal = overrideTarget ?? (heroFeet + _hero.right * side + _hero.forward * back);
+
             var to = goal - feet; to.y = 0f;
             float dist = to.magnitude;
             Vector3 vel = Vector3.zero;
-            if (dist > 30f) { feet = goal; }
-            else if (dist > 0.6f)
+
+            if (dist > 30f)
             {
-                float sp = Mathf.Clamp(dist * 2f, 2f, SprintSpeed);
-                var step = to / dist * Mathf.Min(dist, sp * dt);
-                var np = feet + step;
-                float gy = ProbeGround(np, out bool f);
-                if (f && gy - feet.y < 0.9f && !IsHeroInAcid(new Vector3(np.x, gy, np.z))) { np.y = gy; feet = np; vel = step / Mathf.Max(dt, 1e-4f); }
-                else if (dist > 12f) feet = goal; // aliados contornam por "atalho" (teleporte curto fora de vista)
-                c.rotation = Quaternion.Slerp(c.rotation, Quaternion.LookRotation(to / dist), 1f - Mathf.Exp(-10f * dt));
+                float sgy = ProbeGround(goal + Vector3.up * 2.5f, out bool sf);
+                if (sf && !IsHeroInAcid(new Vector3(goal.x, sgy, goal.z)))
+                    feet = new Vector3(goal.x, sgy, goal.z);
+                else
+                {
+                    float hgy = ProbeGround(heroFeet + Vector3.up * 2.5f, out bool hf);
+                    feet = hf ? new Vector3(heroFeet.x, hgy, heroFeet.z) : heroFeet;
+                }
+                vy = 0f;
             }
+            else
+            {
+                Vector3 desiredMove = Vector3.zero;
+                if (dist > 0.6f)
+                {
+                    float sp = Mathf.Clamp(dist * 2.2f, 2.2f, SprintSpeed);
+                    desiredMove = (to / dist) * Mathf.Min(dist, sp * dt);
+                }
+
+                // Separação física para nunca sobrepor o herói nem o outro aliado
+                Vector3 fromHero = Flat(feet - heroFeet);
+                float hd = fromHero.magnitude;
+                if (hd > 1e-4f && hd < 0.90f)
+                    desiredMove += (fromHero / hd) * Mathf.Min(0.25f, (0.90f - hd) * 5f * dt);
+
+                Transform other = isVal ? _aurelia : _valerius;
+                if (other != null)
+                {
+                    Vector3 fromOther = Flat(feet - other.position);
+                    float od = fromOther.magnitude;
+                    if (od > 1e-4f && od < 0.85f)
+                        desiredMove += (fromOther / od) * Mathf.Min(0.25f, (0.85f - od) * 5f * dt);
+                }
+
+                if (desiredMove.sqrMagnitude > 1e-6f)
+                {
+                    bool movedOk = false;
+                    if (TryMove(feet, desiredMove, out var moved) && !IsHeroInAcid(moved))
+                    {
+                        float nextFloorY = ProbeGround(moved, out bool nextHasFloor);
+                        bool cliffAhead = vy >= -0.5f && heroFeet.y >= feet.y - 1.5f
+                                          && (!nextHasFloor || (feet.y - nextFloorY > 3.5f));
+                        if (!cliffAhead)
+                        {
+                            vel = new Vector3(moved.x - feet.x, 0f, moved.z - feet.z) / Mathf.Max(dt, 1e-4f);
+                            feet.x = moved.x;
+                            feet.z = moved.z;
+                            if (moved.y > feet.y)
+                            {
+                                feet.y = moved.y;
+                                vy = 0f;
+                            }
+                            movedOk = true;
+                        }
+                    }
+                    if (!movedOk && dist > 14f)
+                    {
+                        float sgy = ProbeGround(goal + Vector3.up * 2.5f, out bool sf);
+                        if (sf && !IsHeroInAcid(new Vector3(goal.x, sgy, goal.z)))
+                        {
+                            feet = new Vector3(goal.x, sgy, goal.z);
+                            vy = 0f;
+                        }
+                    }
+                }
+
+                // Gravidade real (24 m/s²) e pouso sólido no chão (idêntico ao herói; nunca flutua nem teleporta)
+                float groundY = ProbeGround(feet, out bool hasGround);
+                if (hasGround && feet.y - groundY <= 0.45f && vy <= 0f)
+                {
+                    feet.y = Mathf.Lerp(feet.y, groundY, 1f - Mathf.Exp(-25f * dt));
+                    vy = 0f;
+                }
+                else
+                {
+                    vy -= 24f * dt;
+                    feet.y += vy * dt;
+                    if (hasGround && feet.y <= groundY)
+                    {
+                        feet.y = groundY;
+                        vy = 0f;
+                    }
+                }
+
+                // Queda no abismo/ácido: recupera o aliado em piso sólido seguro próximo ao herói
+                if (feet.y < VaelMoraWorldBuilder.RavineY + 8f)
+                {
+                    float hgy = ProbeGround(heroFeet + Vector3.up * 2.0f, out bool hf);
+                    feet = hf ? new Vector3(heroFeet.x, hgy, heroFeet.z) : heroFeet;
+                    vy = 0f;
+                }
+
+                Vector3 face = vel.sqrMagnitude > 0.08f ? vel : (dist > 0.6f ? to : _hero.forward);
+                face.y = 0f;
+                if (face.sqrMagnitude > 1e-4f)
+                    c.rotation = Quaternion.Slerp(c.rotation, Quaternion.LookRotation(face.normalized), 1f - Mathf.Exp(-10f * dt));
+            }
+
+            if (isVal) _valVy = vy; else _aurVy = vy;
             c.position = feet + Vector3.up * foot;
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, vel, feet.y, dt, vel.magnitude > WalkSpeed, SprintSpeed);
         }
@@ -958,6 +1285,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmInteractKind.AureliaEncounter: return IsAureliaInParty ? null : k + Ui("vaelmora.ui.talk_aurelia");
                 case VmInteractKind.BoardLandingShip: return k + Ui("vaelmora.ui.board_ship");
                 case VmInteractKind.ArenaVictoryReturn: return (Progress.VaelDefeated || _arenaDone) ? k + Ui("vaelmora.ui.arena_return_portal") : null;
+                case VmInteractKind.Checkpoint: return k + Ui("vaelmora.ui.checkpoint");
                 default: return null;
             }
         }
@@ -978,6 +1306,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                         Session.RememberCheckpointSnapshot();
                     }
                     _hud.Toast(LocalizationCatalog.T("Ponto de Controle salvo · HP/MP 100% restaurados!", "Checkpoint saved · HP/MP 100% restored!", Lang), 3f);
+                    break;
+                case VmInteractKind.Checkpoint:
+                    ActivateVaelMoraCheckpoint(it, openSaveSlotsModal: true);
                     break;
                 case VmInteractKind.CyanCrystal:
                     it.Consumed = true; it.gameObject.SetActive(false);
@@ -1018,16 +1349,148 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
-        public void ReturnToMotherShipFromVaelMora()
+        private void TickVaelMoraCheckpointProximity(Vector3 feet)
         {
+            if (Mode != VmMode.Surface || _interactables.Count == 0) return;
+            VaelMoraInteractable nearestCp = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < _interactables.Count; i++)
+            {
+                var it = _interactables[i];
+                if (it == null || it.Kind != VmInteractKind.Checkpoint || !it.enabled || !it.gameObject.activeInHierarchy) continue;
+                if (Mathf.Abs(feet.y - it.transform.position.y) > 4f) continue;
+                float d = Vector3.Distance(Flat(feet), Flat(it.transform.position));
+                if (d < bestDist) { bestDist = d; nearestCp = it; }
+            }
+
+            if (nearestCp == null)
+            {
+                _activeAutoCheckpointId = null;
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_activeAutoCheckpointId))
+            {
+                if (bestDist >= KharDunSceneRuntimeController.CheckpointRearmRadiusMeters)
+                    _activeAutoCheckpointId = null;
+                return;
+            }
+
+            if (bestDist <= KharDunSceneRuntimeController.CheckpointAutoTriggerRadiusMeters)
+            {
+                _activeAutoCheckpointId = nearestCp.Id;
+                ActivateVaelMoraCheckpoint(nearestCp, openSaveSlotsModal: false);
+            }
+        }
+
+        private void ActivateVaelMoraCheckpoint(VaelMoraInteractable it, bool openSaveSlotsModal)
+        {
+            if (it == null) return;
+            string cpId = string.IsNullOrWhiteSpace(it.Id) ? VaelMoraWorldBuilder.RuinsHouseCheckpointId : it.Id;
+            string cpLabel = LocalizationCatalog.T("Vael-Mora · Casa das Ruínas", "Vael-Mora · Ruins Sanctuary", Lang);
+
+            // Ponto de respawn seguro dentro da casa sobre a laje de pedra, ao lado do monólito (fora do colisor do plinto)
+            Vector3 safeRespawn = it.transform.position + new Vector3(-2.4f, _heroFoot + 0.05f, 0f);
+            _respawn = safeRespawn;
+            _heroHp = HeroMaxHp;
+            _potions = Mathf.Max(_potions, 3);
             SaveVaelMoraProgressToSession();
+
+            var monolith = CheckpointMonolithVisual.FindOn(it.transform) ?? World?.RuinsHouseCheckpointVisual;
+            monolith?.SetActivated(true, instant: false);
+
+            bool firstActivation = _checkpointFeedback.TryMarkFirst(Session, cpId);
             if (Session != null)
             {
-                Session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
-                Session.CurrentSaveLocationLabel = "Nave-Mãe — Deck 1 (Ponte de Comando)";
+                if (Session.PlayerSquad != null)
+                {
+                    for (int i = 0; i < Session.PlayerSquad.Count; i++)
+                    {
+                        var u = Session.PlayerSquad[i];
+                        if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                    }
+                }
+                Session.Chapter01Trilogy?.MarkCheckpointActivated(cpId);
+                Session.CurrentSaveLocationLabel = cpLabel;
+                Session.RememberCheckpointSnapshot(cpId);
+
+                int autoSlot = Session.LastCheckpointSaveSlot >= 1 ? Session.LastCheckpointSaveSlot : 1;
+                var saveRes = Session.SaveToManualSlot(autoSlot, cpLabel);
+                if (!openSaveSlotsModal && saveRes.Ok)
+                {
+                    _hud?.Toast(LocalizationCatalog.T(
+                        $"✦ Checkpoint ativado e salvo no Slot {autoSlot}! ([F] p/ 4 Slots)",
+                        $"✦ Checkpoint activated & auto-saved to Slot {autoSlot}! ([F] for 4 Slots)", Lang), 3.4f);
+                }
+                else
+                {
+                    _hud?.Toast(Ui("vaelmora.ui.checkpoint_saved"), 3f);
+                }
+            }
+            else
+            {
+                _hud?.Toast(Ui("vaelmora.ui.checkpoint_saved"), 3f);
+            }
+
+            if (firstActivation || !openSaveSlotsModal)
+                ShowVaelMoraCheckpointBanner();
+
+            if (openSaveSlotsModal)
+            {
+                if (_vmSaveSlots == null)
+                    _vmSaveSlots = gameObject.GetComponent<PlanetDiscover.Presentation.UI.SaveSlotsModalPanel>()
+                                   ?? gameObject.AddComponent<PlanetDiscover.Presentation.UI.SaveSlotsModalPanel>();
+                _vmSaveSlots.Open(Session, cpLabel);
+            }
+        }
+
+        private void ShowVaelMoraCheckpointBanner()
+        {
+            if (_checkpointBanner == null)
+            {
+                _checkpointBanner = FindFirstObjectByType<PlanetDiscover.Presentation.UI.CheckpointBannerUI>();
+                if (_checkpointBanner == null)
+                {
+                    var theme = FindFirstObjectByType<PlanetDiscover.Presentation.UI.UIThemeAndPanelManager>();
+                    if (theme == null) theme = gameObject.AddComponent<PlanetDiscover.Presentation.UI.UIThemeAndPanelManager>();
+                    theme.EnsureInitialized();
+                    _checkpointBanner = gameObject.AddComponent<PlanetDiscover.Presentation.UI.CheckpointBannerUI>();
+                    _checkpointBanner.Initialize(theme);
+                }
+            }
+            _checkpointBanner.ShowBanner(LocalizationCatalog.T("Checkpoint ativado", "Checkpoint activated", Lang));
+            var audio = PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureGlobal();
+            audio?.EnsureInitialized();
+        }
+
+        public void ReturnToMotherShipFromVaelMora()
+        {
+            Time.timeScale = 1f;
+            HideAllVaelMoraBossHuds();
+            _hud?.HideDialogue();
+            SaveVaelMoraProgressToSession();
+            bool startDwarfMission = false;
+            if (Session != null)
+            {
+                if (Progress != null && Progress.Chapter02Completed && Session.Journey != null)
+                {
+                    Session.Journey.Chapter02Completed = true;
+                    Session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                    startDwarfMission = Session.Journey.IsDwarfForgeMissionActive;
+                }
+
+                var targetDeck = startDwarfMission
+                    ? PlanetDiscover.Core.World.MotherShipDeckLevel.Level2_EngineRoom
+                    : PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit;
+                Session.EnterMotherShipDeck(targetDeck);
+                Session.CurrentSaveLocationLabel = startDwarfMission
+                    ? "Nave-Mãe — Deck 2 (Oficina do Anão)"
+                    : "Nave-Mãe — Deck 1 (Ponte de Comando)";
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
             }
-            _hud?.Toast(Ui("vaelmora.ui.returning_mothership"), 2.5f);
+            _hud?.Toast(startDwarfMission
+                ? "NOVA MISSÃO: Fale com o Anão na Nave (Deck 2) e abra o Shopping de Itens!"
+                : Ui("vaelmora.ui.returning_mothership"), 3.2f);
             _audio?.Play(_audio.Chime, 0.85f);
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
             {
@@ -1101,6 +1564,25 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_heroHp <= 0f) Die(Ui("vaelmora.ui.party_down"));
         }
 
+        private void TickVaelMoraCosmicTimeAndSurvival(float dt)
+        {
+            if (Session == null || Mode == VmMode.Dead || TimeLoopRewindOverlay.IsPlaying) return;
+            bool paused = IsVaelMoraMenuOpen
+                          || Mode == VmMode.Dialogue
+                          || Mode == VmMode.Tribunal
+                          || Mode == VmMode.DiveTransition;
+            var surv = Session.TickCosmicTimeAndSurvival(dt, paused);
+            if (surv == null) return;
+
+            if (surv.SecondaryDeathMessages.Count > 0)
+                _hud?.Toast(surv.SecondaryDeathMessages[0], 3.2f);
+            else if (surv.WarningMessages.Count > 0)
+                _hud?.Toast(surv.WarningMessages[0], 3.0f);
+
+            if (surv.TriggerGameOver)
+                Die(surv.GameOverReason);
+        }
+
         private VmMode _modeBeforeDeath;
         private bool _deathRewindApplied;
 
@@ -1126,7 +1608,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             Banter.Suspended = true;
 
-            string lore = LocalizationCatalog.Get("checkpoint.rewind.line", Lang);
+            bool isExplicitGameOver = !string.IsNullOrWhiteSpace(reason) && reason.IndexOf("GAME OVER", StringComparison.OrdinalIgnoreCase) >= 0;
+            string lore = isExplicitGameOver ? reason : LocalizationCatalog.Get("checkpoint.rewind.line", Lang);
             if (string.IsNullOrWhiteSpace(lore))
                 lore = !string.IsNullOrWhiteSpace(reason) ? reason : LocalizationCatalog.T("Retornando ao último Ponto de Controle...", "Returning to last Checkpoint...", Lang);
             TimeLoopRewindOverlay.Play(lore, midRestore: CompleteDeathRewindToCheckpoint);
@@ -1191,21 +1674,27 @@ namespace PlanetDiscover.Presentation.VaelMora
                 : VaelMoraVisuals.W(VaelMoraLayout.RestPoint, _heroFoot);
 
             _hero.position = targetRespawn;
+            PlaceOnGround(_hero, _heroFoot);
+            _vy = 0f; _valVy = 0f; _aurVy = 0f;
             _heroAnim?.ResetAlive(true);
             _heroAnim?.SetCombatStance(false, false);
-            _heroAnim?.SetExplorationLocomotion(0f, false, targetRespawn.y - _heroFoot, 0.1f, 0f);
+            _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
 
             if (IsAureliaInParty && _aurelia != null)
             {
                 _aurelia.position = targetRespawn + new Vector3(-2f, 0f, -2f);
+                PlaceOnGround(_aurelia, _aurFoot);
                 _aurAnim?.ResetAlive(true);
             }
             if (_valerius != null)
             {
                 _valerius.position = targetRespawn + new Vector3(2f, 0f, -2f);
+                PlaceOnGround(_valerius, _valFoot);
                 _valAnim?.ResetAlive(true);
             }
             Mode = VmMode.Surface;
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f, visible: true);
             SnapSurfaceCameraToHero();
         }
 
@@ -1272,6 +1761,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             if (World.ArenaVictoryReturnPortal != null)
                 World.ArenaVictoryReturnPortal.gameObject.SetActive(Progress.VaelDefeated || _arenaDone);
+            if (World.RuinsHouseCheckpointVisual != null)
+            {
+                var cpIds = Session?.Chapter01Trilogy?.ActivatedCheckpointIds;
+                bool active = cpIds != null && cpIds.Contains(VaelMoraWorldBuilder.RuinsHouseCheckpointId);
+                World.RuinsHouseCheckpointVisual.SetActivated(active, instant: true);
+            }
         }
 
         private static void SetLines(List<LineRenderer> lines, bool visible, bool lit)

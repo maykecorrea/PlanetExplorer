@@ -285,7 +285,9 @@ namespace PlanetDiscover.Presentation.UI
                     if (string.IsNullOrEmpty(summary) && def != null) summary = def.Description;
                     Color accent = pb.Category == PotionBuffCategory.VitalityRegen
                         ? CosmicTheme.Hex(0x38E89E)
-                        : (pb.Category == PotionBuffCategory.OffensiveMagical ? CosmicTheme.Mana : CosmicTheme.Gold);
+                        : ((pb.Category == PotionBuffCategory.ManaRegen || pb.Category == PotionBuffCategory.OffensiveMagical)
+                            ? CosmicTheme.Mana
+                            : CosmicTheme.Gold);
 
                     outPositive.Add(new HeroActiveEffectViewData
                     {

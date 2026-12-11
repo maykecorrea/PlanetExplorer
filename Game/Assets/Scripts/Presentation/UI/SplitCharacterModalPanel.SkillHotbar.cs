@@ -75,13 +75,21 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Duplo clique em um nó da árvore:
-        /// - Se já aprendida, lançável e fora da barra: vai direto para o 1º slot livre (ou abre seletor se a barra estiver cheia).
-        /// - Caso contrário: tenta aprender/evoluir normalmente (ou abre seletor se já estiver no nível máximo).
+        /// Duplo clique rápido (2×) em um nó da árvore:
+        /// - Se a habilidade pode ser aprendida ou evoluída: faz o upgrade IMEDIATAMENTE (sem modal de confirmação)
+        ///   com efeito visual next-gen direto no nó.
+        /// - Se já estiver no nível máximo (ou sem evolução disponível): vincula ao 1º slot livre ou abre o seletor de atalho.
         /// </summary>
-        private void OnSkillNodeDoubleClicked(SkillTreeNodeDefinition node)
+        public void OnSkillNodeDoubleClicked(SkillTreeNodeDefinition node)
         {
             if (node == null || _unit == null) return;
+
+            if (SkillTreeSystem.CanUnlockOrUpgrade(_unit, node.SkillId, UiLang, out _))
+            {
+                TryInstantUpgradeSkillFromTree(node);
+                return;
+            }
+
             int rank = SkillTreeSystem.GetRank(_unit, node.SkillId);
             var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _, out int primaryCount);
             bool inPool = SkillHotbarBindings.IndexOfSkill(pool, node.SkillId) >= 0;
@@ -107,7 +115,9 @@ namespace PlanetDiscover.Presentation.UI
                     return;
                 }
             }
-            TryUpgradeSkillFromTree(node);
+
+            // Mostra motivo claro (JP insuficiente / pré-requisito) + feedback tátil no nó
+            TryInstantUpgradeSkillFromTree(node);
         }
 
         /// <summary>Selo da hotkey (1–8) no canto do nó aprendido + dica no tooltip.</summary>

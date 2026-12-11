@@ -19,6 +19,17 @@ namespace PlanetDiscover.Core.Combat
         Maxed = 4
     }
 
+    /// <summary>
+    /// Tier Base permanente do personagem (NUNCA muda ao trocar de Classe Arcana):
+    /// Herdeiro (Protagonista), Único (Herói Lendário) ou Clone (Soldados).
+    /// </summary>
+    public enum CharacterBaseTierKind
+    {
+        Heir = 0,
+        UniqueHero = 1,
+        CloneSoldier = 2
+    }
+
     public sealed class SkillTreePanelBranch
     {
         public string BranchId;
@@ -115,6 +126,7 @@ namespace PlanetDiscover.Core.Combat
     public static class SkillTreeSystem
     {
         public const string DefaultWhiteMockPath = "Textures/UI/Mocks/skill_mock_white";
+        public const string CloneSoldierBaseLineageId = "clone_soldier";
 
         private static readonly List<SkillTreeNodeDefinition> _nodes = new List<SkillTreeNodeDefinition>();
         private static readonly Dictionary<string, SkillTreeNodeDefinition> _byId =
@@ -836,8 +848,9 @@ namespace PlanetDiscover.Core.Combat
                                   (n.JobOwner == unit.ActiveJob || n.JobOwner == unit.SecondaryJob);
                 bool matchesArcana = !string.IsNullOrEmpty(n.ArcanaClassId) &&
                                      string.Equals(n.ArcanaClassId, unit.ArcanaClassId, StringComparison.OrdinalIgnoreCase);
+                bool matchesBaseTier = IsBaseTierNodeForUnit(unit, n);
                 bool alreadyUnlocked = unit.GetSkillRank(n.SkillId) > 0;
-                if (matchesJob || matchesArcana || alreadyUnlocked)
+                if (matchesJob || matchesArcana || matchesBaseTier || alreadyUnlocked)
                     AddIfMatch(n);
             }
 
@@ -931,9 +944,10 @@ namespace PlanetDiscover.Core.Combat
 
             bool isOwnArcana = !string.IsNullOrEmpty(node.ArcanaClassId) &&
                                string.Equals(unit.ArcanaClassId, node.ArcanaClassId, StringComparison.OrdinalIgnoreCase);
+            bool isOwnBaseTier = IsBaseTierNodeForUnit(unit, node);
             bool isLegendary = !string.IsNullOrEmpty(node.LegendaryId);
 
-            if (!isOwnArcana && !isLegendary && !ExperienceSystem.IsJobUnlocked(unit, node.JobOwner, out string missingJob))
+            if (!isOwnArcana && !isOwnBaseTier && !isLegendary && !ExperienceSystem.IsJobUnlocked(unit, node.JobOwner, out string missingJob))
             {
                 reason = LocalizationCatalog.IsPortuguese(language)
                     ? $"Classe bloqueada: {missingJob}"
@@ -966,15 +980,19 @@ namespace PlanetDiscover.Core.Combat
             int progJp = prog != null ? prog.AvailableJp : 0;
             int pool = Math.Max(progJp, targetJob == unit.ActiveJob ? unit.JobPoints : 0);
 
-            if (pool < node.JpCostPerRank && !string.IsNullOrEmpty(node.ArcanaClassId) &&
-                string.Equals(unit.ArcanaClassId, node.ArcanaClassId, StringComparison.OrdinalIgnoreCase) &&
-                targetJob != unit.ActiveJob)
+            bool eligibleForActivePool =
+                (!string.IsNullOrEmpty(node.ArcanaClassId) &&
+                 string.Equals(unit.ArcanaClassId, node.ArcanaClassId, StringComparison.OrdinalIgnoreCase))
+                || IsBaseTierNodeForUnit(unit, node)
+                || !string.IsNullOrEmpty(node.LegendaryId);
+
+            if (pool < node.JpCostPerRank && eligibleForActivePool && targetJob != unit.ActiveJob)
             {
                 JobType activeJob = unit.ActiveJob;
                 var activeProg = unit.JobProgress?.Find(j => j.Job == activeJob);
                 int activeProgJp = activeProg != null ? activeProg.AvailableJp : 0;
                 int activePool = Math.Max(activeProgJp, unit.JobPoints);
-                if (activePool >= node.JpCostPerRank)
+                if (activePool > pool)
                 {
                     poolJob = activeJob;
                     return activePool;
@@ -1154,9 +1172,257 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
+        /// Trava permanentemente a identidade da Tier Base do personagem (<see cref="CombatUnitState.BaseLineageId"/>)
+        /// antes de qualquer troca de Classe Arcana: Herdeiro, Único ou Clone (Soldado).
+        /// </summary>
+        public static void EnsureBaseLineageLocked(CombatUnitState unit)
+        {
+            if (unit == null || !string.IsNullOrWhiteSpace(unit.BaseLineageId))
+                return;
+
+            ResolveCharacterBaseTier(unit, isFemale: false, out _, out string baseLineageId, out _, out _);
+            unit.BaseLineageId = baseLineageId;
+        }
+
+        /// <summary>
+        /// Resolve o ID de Arquétipo Lendário (Herói Único) caso a unidade pertença a um dos 9/10 Heróis Únicos oficiais.
+        /// Verifica BaseLineageId, UnitId, ArcanaClassId e Nome (nesta ordem).
+        /// </summary>
+        public static string ResolveUniqueLegendaryIdFromUnit(CombatUnitState unit)
+        {
+            if (unit == null) return string.Empty;
+            AetherChroniclesCatalog.EnsureInitialized();
+
+            string fromBase = ResolveUniqueLegendaryIdFromToken(unit.BaseLineageId);
+            if (!string.IsNullOrEmpty(fromBase)) return fromBase;
+
+            string fromUid = ResolveUniqueLegendaryIdFromToken(unit.UnitId);
+            if (!string.IsNullOrEmpty(fromUid)) return fromUid;
+
+            string fromArc = ResolveUniqueLegendaryIdFromToken(unit.ArcanaClassId);
+            if (!string.IsNullOrEmpty(fromArc)) return fromArc;
+
+            return ResolveUniqueLegendaryIdFromName(unit.Name);
+        }
+
+        private static string ResolveUniqueLegendaryIdFromToken(string token)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return string.Empty;
+            string t = token.Trim();
+            var direct = AetherChroniclesCatalog.GetLegendary(t);
+            if (direct != null) return direct.Id;
+
+            switch (t.ToLowerInvariant())
+            {
+                case "party_valerius":
+                case "valerius_korr":
+                case "valerius":
+                case "leg_valerius":
+                    return "grao_arquiteto_lamina";
+                case "party_angelica":
+                case "angelica_solis":
+                case "angelica":
+                    return "paladina_solar";
+                case "party_dante":
+                case "dante_ferros":
+                case "dante":
+                    return "engenheiro_balistico";
+                case "party_lucien":
+                case "lucien_vey":
+                case "lucien":
+                    return "inquisidor_psionico";
+                case "party_nyra":
+                case "nyra_astria":
+                case "nyra":
+                    return "hibrida_draconica";
+                case "party_rhea":
+                case "rhea_voss":
+                case "rhea":
+                    return "quebradora_sistemas";
+                case "party_kieran":
+                case "kieran_ashvale":
+                case "kieran":
+                    return "mercenario_dimensional";
+                case "party_selene":
+                case "party_noxian":
+                case "gemea_celeste":
+                case "gemeo_abissal":
+                case "selene":
+                case "noxian":
+                    return "gemeos_anomalia";
+                case "party_darian":
+                case "darian_locke":
+                case "darian":
+                    return "corsario_estelar";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private static string ResolveUniqueLegendaryIdFromName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+            string nm = name.ToLowerInvariant();
+            if (nm.Contains("valerius") || nm.Contains("arquiteto")) return "grao_arquiteto_lamina";
+            if (nm.Contains("angelica") || nm.Contains("angélica") || nm.Contains("paladina")) return "paladina_solar";
+            if (nm.Contains("dante") || nm.Contains("ferros") || nm.Contains("balist") || nm.Contains("balíst")) return "engenheiro_balistico";
+            if (nm.Contains("lucien") || nm.Contains("inquisidor")) return "inquisidor_psionico";
+            if (nm.Contains("nyra") || nm.Contains("dracon") || nm.Contains("dracôn")) return "hibrida_draconica";
+            if (nm.Contains("rhea") || nm.Contains("voss") || nm.Contains("quebradora")) return "quebradora_sistemas";
+            if (nm.Contains("kieran") || nm.Contains("ashvale") || nm.Contains("dimensional")) return "mercenario_dimensional";
+            if (nm.Contains("selene") || nm.Contains("noxian") || nm.Contains("vaelor") || nm.Contains("gêmeo") || nm.Contains("gemeo") || nm.Contains("celeste") || nm.Contains("abissal")) return "gemeos_anomalia";
+            if (nm.Contains("darian") || nm.Contains("locke") || nm.Contains("corsario") || nm.Contains("corsário")) return "corsario_estelar";
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// Resolve a Tier Base permanente do personagem (NUNCA muda ao trocar de classe):
+        /// 1) Herdeiro (Protagonista: HERDEIRO/HERDEIRA DE ANU)
+        /// 2) Único (Herói Lendário: sua linhagem exclusiva)
+        /// 3) Clone (Soldados: árvore base de soldado/recruta)
+        /// </summary>
+        public static void ResolveCharacterBaseTier(
+            CombatUnitState unit,
+            bool isFemale,
+            out CharacterBaseTierKind tierKind,
+            out string baseLineageId,
+            out string baseTitlePt,
+            out string baseSubtitlePt)
+        {
+            AetherChroniclesCatalog.EnsureInitialized();
+
+            if (unit == null)
+            {
+                tierKind = CharacterBaseTierKind.Heir;
+                baseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+                baseTitlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
+                baseSubtitlePt = isFemale ? "TIER BASE · HERDEIRA" : "TIER BASE · HERDEIRO";
+                return;
+            }
+
+            // 1. BaseLineageId já gravado de forma permanente no personagem
+            if (!string.IsNullOrWhiteSpace(unit.BaseLineageId))
+            {
+                if (ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.BaseLineageId))
+                {
+                    tierKind = CharacterBaseTierKind.Heir;
+                    baseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+                    baseTitlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
+                    baseSubtitlePt = isFemale ? "TIER BASE · HERDEIRA" : "TIER BASE · HERDEIRO";
+                    return;
+                }
+                if (string.Equals(unit.BaseLineageId, CloneSoldierBaseLineageId, StringComparison.OrdinalIgnoreCase))
+                {
+                    tierKind = CharacterBaseTierKind.CloneSoldier;
+                    baseLineageId = CloneSoldierBaseLineageId;
+                    baseTitlePt = "CLONE · SOLDADO";
+                    baseSubtitlePt = "TIER BASE · CLONE (SOLDADO)";
+                    return;
+                }
+                string lockedLegId = ResolveUniqueLegendaryIdFromToken(unit.BaseLineageId);
+                if (!string.IsNullOrEmpty(lockedLegId))
+                {
+                    var lockedLeg = AetherChroniclesCatalog.GetLegendary(lockedLegId);
+                    tierKind = CharacterBaseTierKind.UniqueHero;
+                    baseLineageId = lockedLegId;
+                    baseTitlePt = (lockedLeg != null ? lockedLeg.Name : lockedLegId).ToUpperInvariant();
+                    baseSubtitlePt = "TIER BASE · ÚNICO";
+                    return;
+                }
+            }
+
+            // 2. Herói Único (9 Arquétipos / 10 Heróis Únicos oficiais)
+            string uniqueLegId = ResolveUniqueLegendaryIdFromUnit(unit);
+            if (!string.IsNullOrEmpty(uniqueLegId))
+            {
+                var leg = AetherChroniclesCatalog.GetLegendary(uniqueLegId);
+                tierKind = CharacterBaseTierKind.UniqueHero;
+                baseLineageId = uniqueLegId;
+                baseTitlePt = (leg != null ? leg.Name : uniqueLegId).ToUpperInvariant();
+                baseSubtitlePt = "TIER BASE · ÚNICO";
+                return;
+            }
+
+            // 3. Clone / Soldado explícito (por UnitId ou Nome)
+            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
+            string nm = (unit.Name ?? string.Empty).Trim().ToLowerInvariant();
+            if (uid.StartsWith("clone_", StringComparison.Ordinal)
+                || uid.StartsWith("soldier_", StringComparison.Ordinal)
+                || uid.StartsWith("soldado_", StringComparison.Ordinal)
+                || uid.StartsWith("recruit_", StringComparison.Ordinal)
+                || uid.StartsWith("recruta_", StringComparison.Ordinal)
+                || uid.StartsWith("trooper_", StringComparison.Ordinal)
+                || nm.Contains("clone")
+                || nm.Contains("soldado")
+                || nm.Contains("soldier")
+                || nm.Contains("recruta"))
+            {
+                tierKind = CharacterBaseTierKind.CloneSoldier;
+                baseLineageId = CloneSoldierBaseLineageId;
+                baseTitlePt = "CLONE · SOLDADO";
+                baseSubtitlePt = "TIER BASE · CLONE (SOLDADO)";
+                return;
+            }
+
+            // 4. Protagonista (Herdeiro / Herdeira de ANU)
+            bool isProtag = ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.ArcanaClassId)
+                || uid == "hero_lead"
+                || uid == "hero_captain"
+                || uid == "hero_main"
+                || uid == "hero"
+                || uid == "hero_01"
+                || uid == "hero_player"
+                || uid == "party_leader"
+                || uid == "tree_layout_hero"
+                || uid == "tree_hero_order"
+                || (uid.StartsWith("hero_", StringComparison.Ordinal) && uid != "hero_aria");
+            if (isProtag)
+            {
+                tierKind = CharacterBaseTierKind.Heir;
+                baseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+                baseTitlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
+                baseSubtitlePt = isFemale ? "TIER BASE · HERDEIRA" : "TIER BASE · HERDEIRO";
+                return;
+            }
+
+            // 5. Qualquer outra unidade genérica do esquadrão sem linhagem Única ou de Herdeiro → Clone (Soldado)
+            tierKind = CharacterBaseTierKind.CloneSoldier;
+            baseLineageId = CloneSoldierBaseLineageId;
+            baseTitlePt = "CLONE · SOLDADO";
+            baseSubtitlePt = "TIER BASE · CLONE (SOLDADO)";
+        }
+
+        /// <summary>
+        /// Verifica se um nó da árvore pertence à Tier Base permanente do personagem
+        /// (Herdeiro de ANU, Herói Único ou Clone/Soldado), permitindo mantê-lo e evoluí-lo
+        /// mesmo após ativar qualquer uma das 22 Classes Arcanas.
+        /// </summary>
+        public static bool IsBaseTierNodeForUnit(CombatUnitState unit, SkillTreeNodeDefinition node)
+        {
+            if (unit == null || node == null) return false;
+            ResolveCharacterBaseTier(unit, isFemale: false, out var tierKind, out string baseLineageId, out _, out _);
+
+            switch (tierKind)
+            {
+                case CharacterBaseTierKind.Heir:
+                    return !string.IsNullOrEmpty(node.ArcanaClassId) &&
+                           ClassSkillBarAndCooldownSystem.IsProtagonistClassName(node.ArcanaClassId);
+                case CharacterBaseTierKind.UniqueHero:
+                    return !string.IsNullOrEmpty(node.LegendaryId) &&
+                           string.Equals(node.LegendaryId, baseLineageId, StringComparison.OrdinalIgnoreCase);
+                case CharacterBaseTierKind.CloneSoldier:
+                    return node.JobOwner == JobType.Colonist &&
+                           string.IsNullOrEmpty(node.ArcanaClassId) &&
+                           string.IsNullOrEmpty(node.LegendaryId);
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
         /// Constrói o par de árvores de evolução para a tela de Habilidades (estilo dual-tree cósmico):
-        /// 1) Árvore da Classe Ativa (Herdeiro de ANU, Classe Arcana ou Herói Lendário)
-        /// 2) Árvore de Domínio &amp; Especialização (Ofício base, Passivas, Graduação e Afinidade)
+        /// 1) Esquerda (FIXA — Tier Base do Personagem): SEMPRE Herdeiro de ANU, Herói Único ou Clone (Soldado). Nunca muda ao trocar de classe!
+        /// 2) Direita (DINÂMICA — Classe Ativa): muda dinamicamente para a Classe Arcana escolhida (22 Arcanos / Especial) ou Domínio inicial do ofício.
         /// Cada árvore garante coordenadas (TreeRow, TreeCol) sem sobreposição e pré-requisitos ordenados de cima para baixo.
         /// </summary>
         public static List<SkillTreePanelBranch> BuildDualTreeForUnit(CombatUnitState unit, bool isFemale = false)
@@ -1165,56 +1431,130 @@ namespace PlanetDiscover.Core.Combat
             var branches = new List<SkillTreePanelBranch>(2);
             var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. Resolver Árvore da Classe Ativa (Esquerda)
-            string activeArcanaId = ResolvePrimaryClassIdForTree(unit, isFemale, out string activeLegendaryId, out string classTitlePt);
-            var classNodes = new List<SkillTreeNodeDefinition>();
+            // 1. Árvore da Esquerda — TIER BASE PERMANENTE DO PERSONAGEM (Herdeiro / Único / Clone Soldado)
+            ResolveCharacterBaseTier(unit, isFemale, out var baseTierKind, out string baseLineageId, out string baseTitlePt, out string baseSubtitlePt);
+            var baseNodes = new List<SkillTreeNodeDefinition>();
 
-            if (!string.IsNullOrEmpty(activeLegendaryId))
+            switch (baseTierKind)
             {
-                for (int i = 0; i < _nodes.Count; i++)
+                case CharacterBaseTierKind.Heir:
+                    baseNodes.AddRange(GetNodesForArcanaClass(ClassSkillBarAndCooldownSystem.ProtagonistClassId));
+                    break;
+                case CharacterBaseTierKind.UniqueHero:
+                    for (int i = 0; i < _nodes.Count; i++)
+                    {
+                        if (string.Equals(_nodes[i].LegendaryId, baseLineageId, StringComparison.OrdinalIgnoreCase))
+                            baseNodes.Add(_nodes[i]);
+                    }
+                    break;
+                case CharacterBaseTierKind.CloneSoldier:
+                    for (int i = 0; i < _nodes.Count; i++)
+                    {
+                        var n = _nodes[i];
+                        if (n.JobOwner == JobType.Colonist &&
+                            string.IsNullOrEmpty(n.ArcanaClassId) &&
+                            string.IsNullOrEmpty(n.LegendaryId))
+                        {
+                            baseNodes.Add(n);
+                        }
+                    }
+                    break;
+            }
+
+            if (baseNodes.Count > 0)
+            {
+                foreach (var n in baseNodes) claimed.Add(n.SkillId);
+                branches.Add(FinalizeBranch(
+                    "base_tier_lineage",
+                    baseTitlePt,
+                    baseSubtitlePt,
+                    baseNodes,
+                    unit));
+            }
+
+            // 2. Árvore da Direita — CLASSE ATIVA DINÂMICA (MUDA ao trocar de Classe Arcana!)
+            JobType activeJob = unit != null ? unit.ActiveJob : JobType.Colonist;
+            ArcanaClassDefinition activeArcana = null;
+            if (unit != null &&
+                !string.IsNullOrWhiteSpace(unit.ArcanaClassId) &&
+                !ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.ArcanaClassId))
+            {
+                AetherChroniclesCatalog.EnsureInitialized();
+                activeArcana = AetherChroniclesCatalog.GetClass(unit.ArcanaClassId);
+            }
+
+            if (activeArcana != null)
+            {
+                var arcanaNodes = new List<SkillTreeNodeDefinition>();
+                var rawArcNodes = GetNodesForArcanaClass(activeArcana.Id);
+                for (int i = 0; i < rawArcNodes.Count; i++)
                 {
-                    if (string.Equals(_nodes[i].LegendaryId, activeLegendaryId, StringComparison.OrdinalIgnoreCase))
-                        classNodes.Add(_nodes[i]);
+                    if (!claimed.Contains(rawArcNodes[i].SkillId))
+                        arcanaNodes.Add(rawArcNodes[i]);
+                }
+
+                if (arcanaNodes.Count > 0)
+                {
+                    foreach (var n in arcanaNodes) claimed.Add(n.SkillId);
+                    string arcTitle = (!string.IsNullOrWhiteSpace(activeArcana.Name)
+                        ? activeArcana.Name
+                        : activeArcana.BaseJobName).ToUpperInvariant();
+                    string arcSubtitle = string.Equals(activeArcana.Id, SpecialCosmicMageClassSystem.ClassId, StringComparison.OrdinalIgnoreCase)
+                        ? "CLASSE ATIVA · ESPECIAL"
+                        : "CLASSE ATIVA · 22 ARCANOS";
+                    branches.Add(FinalizeBranch(
+                        "active_class_branch",
+                        arcTitle,
+                        arcSubtitle,
+                        arcanaNodes,
+                        unit));
                 }
             }
-            else if (!string.IsNullOrEmpty(activeArcanaId))
+            else
             {
-                classNodes.AddRange(GetNodesForArcanaClass(activeArcanaId));
-            }
+                // Sem uma das 22 Classes Arcanas ativada ainda (ex: início da campanha no Herdeiro / Único):
+                // exibe a árvore de Domínio do Ofício atual à direita
+                var masteryNodes = new List<SkillTreeNodeDefinition>();
+                for (int i = 0; i < _nodes.Count; i++)
+                {
+                    var n = _nodes[i];
+                    if (claimed.Contains(n.SkillId)) continue;
+                    if (!string.IsNullOrEmpty(n.LegendaryId)) continue;
+                    if (!string.IsNullOrEmpty(n.ArcanaClassId)) continue;
+                    if (n.JobOwner != activeJob) continue;
+                    masteryNodes.Add(n);
+                }
 
-            if (classNodes.Count > 0)
-            {
-                foreach (var n in classNodes) claimed.Add(n.SkillId);
-                branches.Add(FinalizeBranch(
-                    "class_lineage",
-                    classTitlePt,
-                    "LINHAGEM DA CLASSE",
-                    classNodes,
-                    unit));
-            }
-
-            // 2. Resolver Árvore de Domínio & Especialização do Ofício (Direita)
-            JobType activeJob = unit != null ? unit.ActiveJob : JobType.Colonist;
-            var masteryNodes = new List<SkillTreeNodeDefinition>();
-            for (int i = 0; i < _nodes.Count; i++)
-            {
-                var n = _nodes[i];
-                if (claimed.Contains(n.SkillId)) continue;
-                if (!string.IsNullOrEmpty(n.LegendaryId)) continue;
-                if (!string.IsNullOrEmpty(n.ArcanaClassId)) continue;
-                if (n.JobOwner != activeJob) continue;
-                masteryNodes.Add(n);
-            }
-
-            if (masteryNodes.Count > 0)
-            {
-                string jobTitle = JobCatalog.Get(activeJob)?.Name ?? "Especialização";
-                branches.Add(FinalizeBranch(
-                    "job_mastery",
-                    $"DOMÍNIO · {jobTitle.ToUpperInvariant()}",
-                    "TÁTICA · SUPORTE · AFINIDADE",
-                    masteryNodes,
-                    unit));
+                if (masteryNodes.Count > 0)
+                {
+                    string jobTitle = JobCatalog.Get(activeJob)?.Name ?? "Especialização";
+                    branches.Add(FinalizeBranch(
+                        "job_mastery",
+                        $"DOMÍNIO · {jobTitle.ToUpperInvariant()}",
+                        "CLASSE ATIVA · TÁTICA & SUPORTE",
+                        masteryNodes,
+                        unit));
+                }
+                else
+                {
+                    // Ex: Clone (Soldado) cujos nós de Colonista já estão na Tier Base (Esquerda) e ainda sem classe explícita -> Sucateiro à direita
+                    var starterArcNodes = new List<SkillTreeNodeDefinition>();
+                    var rawStarter = GetNodesForArcanaClass("sucateiro");
+                    for (int i = 0; i < rawStarter.Count; i++)
+                    {
+                        if (!claimed.Contains(rawStarter[i].SkillId))
+                            starterArcNodes.Add(rawStarter[i]);
+                    }
+                    if (starterArcNodes.Count > 0)
+                    {
+                        branches.Add(FinalizeBranch(
+                            "active_class_branch",
+                            "SUCATEIRO",
+                            "CLASSE ATIVA · 22 ARCANOS",
+                            starterArcNodes,
+                            unit));
+                    }
+                }
             }
 
             // Fallback de segurança se nenhum nó foi encontrado
@@ -1226,42 +1566,6 @@ namespace PlanetDiscover.Core.Combat
             }
 
             return branches;
-        }
-
-        private static string ResolvePrimaryClassIdForTree(CombatUnitState unit, bool isFemale, out string legendaryId, out string titlePt)
-        {
-            legendaryId = "";
-            if (unit != null && !string.IsNullOrEmpty(unit.ArcanaClassId))
-            {
-                AetherChroniclesCatalog.EnsureInitialized();
-                if (ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.ArcanaClassId))
-                {
-                    titlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
-                    return ClassSkillBarAndCooldownSystem.ProtagonistClassId;
-                }
-                var arc = AetherChroniclesCatalog.GetClass(unit.ArcanaClassId);
-                if (arc != null)
-                {
-                    titlePt = arc.BaseJobName.ToUpperInvariant();
-                    return arc.Id;
-                }
-                var leg = AetherChroniclesCatalog.GetLegendary(unit.ArcanaClassId);
-                if (leg != null)
-                {
-                    legendaryId = leg.Id;
-                    titlePt = leg.Name.ToUpperInvariant();
-                    return "";
-                }
-            }
-
-            if (unit == null || unit.ActiveJob == JobType.Colonist)
-            {
-                titlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
-                return ClassSkillBarAndCooldownSystem.ProtagonistClassId;
-            }
-
-            titlePt = (JobCatalog.Get(unit.ActiveJob)?.Name ?? "CLASSE").ToUpperInvariant();
-            return "";
         }
 
         private static SkillTreePanelBranch FinalizeBranch(

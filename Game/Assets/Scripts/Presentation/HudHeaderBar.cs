@@ -250,9 +250,12 @@ namespace PlanetDiscover.Presentation
 
             HudHeaderSnapshot snap = session.GetHudHeaderSnapshot();
 
-            // 1. Vida (HP) e Mana (MP) do Herói principal (% na barra + total absoluto no hover)
+            // 1. Vida (HP) e Mana (MP) do Herói principal + Data e Hora do Sol Central Cósmico ao lado do nome
+            string cosmicInline = session.Clock != null
+                ? session.Clock.FormatCosmicDateAndTimeCompact()
+                : $"☀ Sol Central · D{snap.Day:00} · {snap.Hour:00}:{snap.Minute:00}";
             if (_heroNameText != null)
-                _heroNameText.text = $"{snap.HeroName}  Nv.{snap.HeroLevel}";
+                _heroNameText.text = $"{snap.HeroName}  Nv.{snap.HeroLevel}  ·  {cosmicInline}";
 
             _hpTargetPct = snap.HpNormalized;
             if (!Application.isPlaying) _hpDisplayPct = _hpTargetPct;
@@ -278,14 +281,15 @@ namespace PlanetDiscover.Presentation
             if (_mineralsValueText != null) _mineralsValueText.text = snap.Minerals.ToString();
             if (_goldValueText != null) _goldValueText.text = $"{snap.Gold:N0}";
 
-            // 3. Relógio Mundial (24h Real / Simulado + Fase do Dia)
+            // 3. Relógio do Sol Central Cósmico (ciclo 24h · dormir = 12h)
             string phaseName = GalacticClock.GetPhaseDisplayName(snap.DayPhase);
-            string modeTag = snap.SyncWithRealWorldClock ? "Mundial 24h" : "Simulado";
 
             if (_clockTimeText != null)
-                _clockTimeText.text = $"{snap.Hour:00}:{snap.Minute:00}:{snap.Second:00}  ·  Dia {snap.Day}";
+                _clockTimeText.text = session.Clock != null
+                    ? session.Clock.FormatCosmicDateAndTimeCompact()
+                    : $"{snap.Hour:00}:{snap.Minute:00} · Dia {snap.Day}";
             if (_clockSubText != null)
-                _clockSubText.text = $"{snap.PlanetName} · {phaseName} ({modeTag})";
+                _clockSubText.text = $"{snap.PlanetName} · {phaseName} (Sol Central)";
             if (_clockPhaseDot != null)
                 _clockPhaseDot.color = ResolvePhaseColor(snap.DayPhase);
 

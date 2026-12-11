@@ -295,6 +295,9 @@ namespace PlanetDiscover.Core.Combat
             int vitBonusHp = Math.Max(0, unit.Stamina - 10) * 8;
             int intBonusMp = Math.Max(0, unit.Intelligence - 10) * 4;
 
+            // Trava permanentemente a Tier Base do personagem (Herdeiro / Único / Clone) ANTES de trocar a Classe Arcana
+            SkillTreeSystem.EnsureBaseLineageLocked(unit);
+
             unit.ArcanaClassId = def.Id;
             unit.ActiveJob = def.MappedCoreJob;
             unit.GetOrCreateJobProgress(def.MappedCoreJob);

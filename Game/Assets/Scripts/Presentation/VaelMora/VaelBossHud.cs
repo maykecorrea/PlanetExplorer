@@ -15,10 +15,12 @@ namespace PlanetDiscover.Presentation.VaelMora
     {
         public static readonly Color Gold = new Color(0.86f, 0.70f, 0.38f), Amber = new Color(1f, 0.62f, 0.18f), Violet = new Color(0.66f, 0.38f, 1f),
             Crimson = new Color(0.62f, 0.06f, 0.10f), Ice = new Color(0.62f, 0.86f, 1f), Bronze = new Color(0.55f, 0.40f, 0.22f);
-        public const float BarWidthFraction = 0.55f;
+        public const float BarWidthFraction = 0.31f;
 
         private Canvas _canvas; private RectTransform _root;
         private Image _hp, _ghost, _special, _vignette, _hourglass, _subBg, _faceL, _faceC, _faceR, _warn;
+        private GlobalCosmicChatTheme.UguiChatChrome _subChrome;
+        private GlobalCosmicChatTheme.UguiPortraitChrome _subPortraitChrome;
         private RawImage _subPortrait;
         private Text _title, _sub;
         private float _subT, _warnT;
@@ -28,6 +30,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public bool WarningVisible => _warnT > 0f;
         public float GhostFill => _ghost != null ? _ghost.fillAmount : 0f;
         public float HpFill => _hp != null ? _hp.fillAmount : 0f;
+        public bool Visible { get; private set; }
 
         public static VaelBossHud Create(Camera cam)
         {
@@ -81,53 +84,55 @@ namespace PlanetDiscover.Presentation.VaelMora
             float half = BarWidthFraction * 0.5f;
             // vinheta da Dilatação (atrás de tudo)
             _vignette = Img("DilationVignette", transform, MakeSprite(128, (u, v) => Mathf.SmoothStep(0.55f, 1.25f, Mathf.Sqrt(u * u + v * v))), new Color(0.45f, 0.35f, 1f, 0f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            // título
-            _title = Txt("Title", transform, title, 30, Gold, TextAnchor.MiddleCenter, new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -60), new Vector2(0, -26));
+            // título centralizado com contraste AAA
+            _title = Txt("Title", transform, title, 22, Gold, TextAnchor.MiddleCenter, new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -48), new Vector2(0, -18));
             _title.text = Spaced("VAEL — O MESTRE DO TEMPO");
-            var sh = _title.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(1f, 0.55f, 0.1f, 0.45f); sh.effectDistance = new Vector2(0, 0);
-            var ol = _title.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(1f, 0.6f, 0.15f, 0.35f); ol.effectDistance = new Vector2(1.2f, 1.2f);
-            // barra de HP
-            // HpFrame = janela da barra (55% da largura); a moldura de bronze do Mayke fica por cima, em 9-slice a 1/3 da escala.
-            var frame = Img("HpFrame", transform, _white, new Color(0, 0, 0, 0), new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -92), new Vector2(0, -66));
-            Img("HpBack", frame.transform, _white, new Color(0.05f, 0.03f, 0.04f, 0.92f), Vector2.zero, Vector2.one, new Vector2(0, 0), new Vector2(0, 0));
+            VaelMoraBossHudLayout.StyleBossTitle(_title, Gold);
+            // barra de HP (31% da largura = ~595px; com pontas de bronze ~735px, imponente e com folga ampla para Party e Minimapa)
+            var frame = Img("HpFrame", transform, _white, new Color(0, 0, 0, 0), new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -82), new Vector2(0, -58));
+            Img("HpBack", frame.transform, _white, new Color(0.05f, 0.03f, 0.04f, 0.94f), Vector2.zero, Vector2.one, new Vector2(0, 0), new Vector2(0, 0));
             _ghost = Img("HpGhost", frame.transform, _white, new Color(1f, 0.93f, 0.75f, 0.85f), Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
             _ghost.type = Image.Type.Filled; _ghost.fillMethod = Image.FillMethod.Horizontal; _ghost.fillAmount = 1f;
             _hp = Img("HpFill", frame.transform, GradientSprite(), Color.white, Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
             _hp.type = Image.Type.Filled; _hp.fillMethod = Image.FillMethod.Horizontal; _hp.fillAmount = 1f;
+            Img("HpGlassSheen", frame.transform, VaelMoraBossHudLayout.GetGlassSheenSprite(), Color.white, Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
             var frameArt = ArtSprite(FrameArt, FrameBorderPx);
             var fa = Img("HpFrameArt", frame.transform, frameArt ?? _white, frameArt != null ? Color.white : Bronze, Vector2.zero, Vector2.one,
                 new Vector2(-FrameBorderPx.x, -FrameBorderPx.y) / FrameArtScale, new Vector2(FrameBorderPx.z, FrameBorderPx.w) / FrameArtScale);
             if (frameArt != null) { fa.type = Image.Type.Sliced; fa.pixelsPerUnitMultiplier = FrameArtScale; fa.fillCenter = true; }
             var diamond = ArtSprite(DiamondArt, Vector4.zero);
             foreach (var f in new[] { VaelBossFight.SpecialTrigger1, VaelBossFight.SpecialTrigger2 })
-                Img("Diamond_" + Mathf.RoundToInt(f * 100), frame.transform, diamond ?? _diamond, diamond != null ? Color.white : Gold, new Vector2(f, 1f), new Vector2(f, 1f), new Vector2(-11, -5), new Vector2(11, 25));
-            // medalhão astrolábio do Mayke (3 faces; esquerda da barra, além da ponta do ponteiro)
+                Img("Diamond_" + Mathf.RoundToInt(f * 100), frame.transform, diamond ?? _diamond, diamond != null ? Color.white : Gold, new Vector2(f, 1f), new Vector2(f, 1f), new Vector2(-9, -4), new Vector2(9, 20));
+            // medalhão astrolábio do Mayke (3 faces; acoplado à esquerda da ponta do ponteiro, com folga ampla do cartão do herói!)
             var medArt = ArtSprite(MedallionArt, Vector4.zero);
-            var med = Img("Medallion", transform, medArt ?? _disc, medArt != null ? Color.white : new Color(0.22f, 0.15f, 0.08f, 0.95f), new Vector2(0.5f - half, 1f), new Vector2(0.5f - half, 1f), new Vector2(-250, -150), new Vector2(-104, -4));
-            _special = Img("SpecialCharge", med.transform, _ring, Amber, Vector2.zero, Vector2.one, new Vector2(-10, -10), new Vector2(10, 10));
+            var med = Img("Medallion", transform, medArt ?? _disc, medArt != null ? Color.white : new Color(0.22f, 0.15f, 0.08f, 0.95f), new Vector2(0.5f - half, 1f), new Vector2(0.5f - half, 1f), new Vector2(-172, -118), new Vector2(-76, -22));
+            _special = Img("SpecialCharge", med.transform, _ring, Amber, Vector2.zero, Vector2.one, new Vector2(-8, -8), new Vector2(8, 8));
             _special.type = Image.Type.Filled; _special.fillMethod = Image.FillMethod.Radial360; _special.fillOrigin = 2; _special.fillAmount = 0f;
             // brilho sobre cada face da arte: Passado (esq., dourado), Presente (centro, âmbar), Futuro (dir., violeta)
-            _faceL = Img("Face_Passado", med.transform, _disc, Clear(Gold), new Vector2(FaceU[0], FaceV), new Vector2(FaceU[0], FaceV), new Vector2(-14, -16), new Vector2(14, 16));
-            _faceC = Img("Face_Presente", med.transform, _disc, Clear(Amber), new Vector2(FaceU[1], FaceV), new Vector2(FaceU[1], FaceV), new Vector2(-14, -16), new Vector2(14, 16));
-            _faceR = Img("Face_Futuro", med.transform, _disc, Clear(Violet), new Vector2(FaceU[2], FaceV), new Vector2(FaceU[2], FaceV), new Vector2(-14, -16), new Vector2(14, 16));
+            _faceL = Img("Face_Passado", med.transform, _disc, Clear(Gold), new Vector2(FaceU[0], FaceV), new Vector2(FaceU[0], FaceV), new Vector2(-11, -13), new Vector2(11, 13));
+            _faceC = Img("Face_Presente", med.transform, _disc, Clear(Amber), new Vector2(FaceU[1], FaceV), new Vector2(FaceU[1], FaceV), new Vector2(-11, -13), new Vector2(11, 13));
+            _faceR = Img("Face_Futuro", med.transform, _disc, Clear(Violet), new Vector2(FaceU[2], FaceV), new Vector2(FaceU[2], FaceV), new Vector2(-11, -13), new Vector2(11, 13));
             // aviso de feixe fora da câmera (meia-lua violeta na borda)
             _warn = Img("OffscreenBeamWarning", transform, _halfMoon, new Color(Violet.r, Violet.g, Violet.b, 0f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-70, -70), new Vector2(70, 70));
-            // ampulheta partida (ao lado do HP do jogador: canto inferior esquerdo)
+            // ampulheta partida (acima da barra cósmica de EXP no canto inferior esquerdo — sem sobreposição)
             var hgArt = ArtSprite(HourglassArt, Vector4.zero);
             _hourglassTint = hgArt != null ? Color.white : Ice;
-            _hourglass = Img("Hourglass", transform, hgArt ?? MakeSprite(64, (u, v) => (Mathf.Abs(u) < Mathf.Abs(v) * 0.8f + 0.08f && Mathf.Abs(v) < 0.9f && Mathf.Abs(u + v * 0.3f) > 0.04f) ? 1f : 0f), Clear(_hourglassTint), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(326, 28), new Vector2(370, 82));
+            _hourglass = Img("Hourglass", transform, hgArt ?? MakeSprite(64, (u, v) => (Mathf.Abs(u) < Mathf.Abs(v) * 0.8f + 0.08f && Mathf.Abs(v) < 0.9f && Mathf.Abs(u + v * 0.3f) > 0.04f) ? 1f : 0f), Clear(_hourglassTint), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(32, 92), new Vector2(78, 148));
             _hourglass.preserveAspect = true;
-            // legendas (terço inferior, acima da barra do jogador) + foto de perfil 2D do Vael
-            _subBg = Img("SubtitleBg", transform, _white, new Color(0, 0, 0, 0f), new Vector2(0.22f, 0.2f), new Vector2(0.78f, 0.2f), new Vector2(0, -34), new Vector2(0, 34));
-            var spGo = new GameObject("SubtitlePortrait", typeof(RectTransform));
-            spGo.transform.SetParent(_subBg.transform, false);
-            var spRt = (RectTransform)spGo.transform;
-            spRt.anchorMin = new Vector2(0f, 0.5f); spRt.anchorMax = new Vector2(0f, 0.5f); spRt.pivot = new Vector2(0f, 0.5f);
-            spRt.anchoredPosition = new Vector2(8f, 0f); spRt.sizeDelta = new Vector2(56f, 56f);
-            _subPortrait = spGo.AddComponent<RawImage>();
-            _subPortrait.raycastTarget = false;
-            _subPortrait.color = new Color(1f, 1f, 1f, 0f);
-            _sub = Txt("Subtitle", _subBg.transform, body, 26, new Color(1f, 0.95f, 0.85f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(72, 0), new Vector2(-12, 0));
+            // legendas (terço inferior, acima da barra do jogador) — Tema Global AAA Cósmico-Obsidiana + Medalhão de Perfil
+            _subBg = Img("SubtitleBg", transform, _white, new Color(1f, 1f, 1f, 0f), new Vector2(0.20f, 0.21f), new Vector2(0.80f, 0.21f), new Vector2(0, -44), new Vector2(0, 44));
+            _subChrome = GlobalCosmicChatTheme.ApplyToUguiBox(_subBg.rectTransform, _subBg,
+                accent: Gold, frameInset: -9f, framePpuMultiplier: 3.9f, compact: true);
+            _subChrome.SetAlpha(0f);
+            _subPortraitChrome = GlobalCosmicChatTheme.ApplyToUguiPortrait(_subBg.transform, "SubtitlePortrait",
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(66f, 66f),
+                accent: Gold, photoInset: 7f);
+            _subPortrait = _subPortraitChrome.Photo;
+            _subPortraitChrome.SetAlpha(0f);
+            _subPortraitChrome.SetVisible(false);
+            _sub = Txt("Subtitle", _subBg.transform, body, 24, new Color(1f, 0.99f, 0.96f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(96, 8), new Vector2(-24, -8));
+            _sub.horizontalOverflow = HorizontalWrapMode.Wrap;
+            GlobalCosmicChatTheme.StyleUguiText(_sub, colorOverride: new Color(1f, 0.99f, 0.96f, 0f));
             SetVisible(false);
         }
 
@@ -156,7 +161,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public static string Spaced(string s) { var sb = new System.Text.StringBuilder(); foreach (var ch in s.ToUpperInvariant()) { sb.Append(ch); sb.Append(' '); } return sb.ToString().TrimEnd(); }
 
-        public void SetVisible(bool v) { if (_root != null) foreach (Transform c in _root) c.gameObject.SetActive(v); }
+        public void SetVisible(bool v) { Visible = v; if (_root != null) foreach (Transform c in _root) c.gameObject.SetActive(v); }
 
         public void Bind(VaelBossFight f, float dt, bool dilation, float dilationRemaining)
         {
@@ -177,10 +182,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 _subT -= dt;
                 float a = Mathf.Clamp01(_subT / 0.3f) * Mathf.Clamp01((VaelLines.SubtitleSeconds - _subT) / 0.15f + 0.01f);
-                _sub.color = new Color(1f, 0.95f, 0.85f, a);
-                _subBg.color = new Color(0, 0, 0, 0.35f * a);
-                if (_subPortrait != null && _subPortrait.texture != null)
-                    _subPortrait.color = new Color(1f, 1f, 1f, a);
+                _sub.color = new Color(GlobalCosmicChatTheme.BodyWhiteText.r, GlobalCosmicChatTheme.BodyWhiteText.g, GlobalCosmicChatTheme.BodyWhiteText.b, a);
+                _subChrome?.SetAlpha(a);
+                _subChrome?.TickPulse(Time.unscaledTime, a);
+                bool showPortrait = _subPortrait != null && _subPortrait.texture != null && a > 0.004f;
+                _subPortraitChrome?.SetVisible(showPortrait);
+                if (showPortrait) _subPortraitChrome?.SetAlpha(a);
+            }
+            else if (_sub.color.a > 0f)
+            {
+                _sub.color = new Color(1f, 0.99f, 0.96f, 0f);
+                _subChrome?.SetAlpha(0f);
+                _subPortraitChrome?.SetVisible(false);
             }
             if (_warnT > 0f) { _warnT -= dt; var c = _warn.color; c.a = Mathf.Clamp01(_warnT / 0.25f) * (0.7f + 0.3f * Mathf.Sin(Time.time * 18f)); _warn.color = c; }
         }
@@ -191,12 +204,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Subtitle(string speaker, string text)
         {
             if (string.IsNullOrEmpty(text)) return;
-            LastSubtitle = text; _sub.text = speaker + ":  " + text; _subT = VaelLines.SubtitleSeconds;
+            LastSubtitle = text;
+            _sub.supportRichText = true;
+            _sub.text = $"<color=#FFD96A><b>{speaker}:</b></color>  {text}";
+            _subT = VaelLines.SubtitleSeconds;
             if (_subPortrait != null)
             {
                 Texture2D tex = CharacterPortraitView.LoadForDialogueSpeaker("vael", speaker, fallbackToHero: false);
                 CharacterPortraitView.ApplyUnstretched(_subPortrait, tex);
-                _subPortrait.enabled = tex != null;
+                _subPortraitChrome?.SetVisible(tex != null);
             }
         }
 

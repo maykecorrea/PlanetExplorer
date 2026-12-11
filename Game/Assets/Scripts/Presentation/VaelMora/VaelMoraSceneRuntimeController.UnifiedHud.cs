@@ -88,6 +88,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Label = "BASE"
             });
 
+            // Checkpoint 3D dentro da casa hexagonal das Ruínas Afundadas
+            into.Add(new KharDunHudMinimap.Marker
+            {
+                Kind = KharDunHudMinimap.MarkerKind.Checkpoint,
+                WorldX = VaelMoraLayout.RuinsHouseCheckpoint.X,
+                WorldZ = VaelMoraLayout.RuinsHouseCheckpoint.Z,
+                Label = "CHECKPOINT"
+            });
+
             // Companheira Aurelia
             if (_ctrl.Aurelia != null)
             {
@@ -197,6 +206,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             _vmMinimapSource = new VaelMoraMinimapSceneSource(this);
             _vmMinimap = KharDunHudMinimap.Build(cGo.transform, font, _vmMinimapSource);
+            _vmMinimap?.SetTeleportToShipHandler(ReturnToMotherShipFromVaelMora);
             _vmItemsDock = HudSideItemsDock.Build(cGo.transform, font, Session, BuildVaelMoraShortcutHost, msg => _hud?.Toast(msg, 3f));
 
             // Conecta o aviso único de vida baixa à revelação da Base no minimapa (idêntico a Khar-Dûn)

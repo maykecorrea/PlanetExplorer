@@ -427,6 +427,12 @@ namespace PlanetDiscover.Core.Monsters
             Add("vaelmora_glass_hydra", "Leviatã de Vidro de Vael-Mora", "planet_oceania", "Vael-Mora / Oceania Prime", PlanetBiome.Oceanic, 20, 24, MonsterTier.Tier3_Epic, true,
                 MonsterBehaviorType.Artillery, ElementType.Water, ElementType.Lightning, "Chefe prismático das águas vítreas de Vael-Mora.",
                 D("ore_crystal", 0.95f, 2, 3, 2), D("eq_t3_lt_lamina_luz", 0.26f, 1, 1, 3), D("ring_int_t3", 0.20f, 1, 1, 3), D("neck_leg_pal_nova_t3", 0.15f, 1, 1, 3));
+            AddWithRank("vaelmora_aracnideoosseo", "Aracnídeo Ósseo", "planet_oceania", "Vael-Mora / Oceania Prime", PlanetBiome.Oceanic, 15, 18, MonsterTier.Tier2_Rare, MonsterCombatRank.Soldier, "mob_aracnideo_osseo",
+                MonsterBehaviorType.Flanker, ElementType.Earth, ElementType.Fire, "Predador aracnídeo de exoesqueleto fóssil que ronda a Grande Caverna da Serpente; dispara Teia Venenosa e salta com presas ósseas.",
+                D("ore_crystal", 0.72f, 1, 2, 2), D("drop_slime", 0.65f, 1, 2, 1), D("pot_heal", 0.38f, 1, 1, 2), D("ring_dex_t2", 0.12f, 1, 1, 2));
+            AddWithRank("vaelmora_aracnideovenenocaverna", "Matriarca Abissal", "planet_oceania", "Vael-Mora / Oceania Prime", PlanetBiome.Oceanic, 16, 19, MonsterTier.Tier3_Epic, MonsterCombatRank.General, "mob_aracnideo_veneno",
+                MonsterBehaviorType.Artillery, ElementType.Dark, ElementType.Light, "Elite couraçada de obsidiana e veios de veneno esmeralda da Grande Caverna da Serpente; convoca Erupção de Espinhos Ósseos e Rajada de Ácido tripla.",
+                D("ore_crystal", 0.92f, 2, 3, 2), D("pot_arcane_t1", 0.45f, 1, 1, 2), D("eq_t2_md_cronos", 0.16f, 1, 1, 2), D("ring_int_t2", 0.15f, 1, 1, 2));
 
             // 04. FERRUM-IX — CAPÍTULO III (Lv. 22–34 · T2–T3)
             Add("ferrum_slag_hound", "Cão de Escória Industrial", "planet_ferrum", "Ferrum-IX", PlanetBiome.Volcanic, 22, 27, MonsterTier.Tier2_Rare, false,

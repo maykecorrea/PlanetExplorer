@@ -400,6 +400,13 @@ namespace PlanetDiscover.Presentation
             if (_stage01MapController != null)
                 _stage01MapController.SetActiveForStage01(useStage01BaseMap);
 
+            if (grid != null)
+            {
+                _activeWaterPreset = RealisticWaterSurfaceLibrary.PresetForBiome(grid.Biome);
+                _waterController?.SetColorPreset(_activeWaterPreset);
+            }
+            RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
+
             if (isWhitebox || isChapter01Explore)
             {
                 foreach (var kv in _tileBlocks)
@@ -631,7 +638,11 @@ namespace PlanetDiscover.Presentation
                     float uy = GetWorldSurfaceY(grid, unit.Position.X, unit.Position.Z);
                     Vector3 unitWorldPos = TileToWorldPos(unit.Position.X, unit.Position.Z, uy);
                     var tex = _art.GetUnitTexture(unit.IsPlayerTeam, unit.ActiveJob, unit.MonsterSpeciesId);
-                    string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(unit, unit.UnitId == mainHeroId, heroIsFemale);
+                    bool isProtagUnit = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(unit)
+                        || (string.IsNullOrWhiteSpace(unit.BaseLineageId)
+                            && string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))
+                            && unit.UnitId == mainHeroId);
+                    string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(unit, isProtagUnit, heroIsFemale);
                     var motionProfile = CharacterActionProfileCatalog.GetProfile(profileId);
 
                     string resPath = $"Models/unit_{unit.UnitId}";
@@ -892,8 +903,20 @@ namespace PlanetDiscover.Presentation
             mr.SetPropertyBlock(_tileUvMpb);
         }
 
+        private RealisticWaterPreset _activeWaterPreset = RealisticWaterPreset.RiverCrystalBlue;
+
         private Material GetGroundMaterial(GroundType ground)
         {
+            if (ground == GroundType.Water)
+            {
+                string waterKey = $"Water_{_activeWaterPreset}";
+                if (_groundMaterials.TryGetValue(waterKey, out var cachedWater) && cachedWater != null)
+                    return cachedWater;
+                var unifiedWater = RealisticWaterSurfaceLibrary.CreateWaterMaterial(_activeWaterPreset, $"Ground_{waterKey}");
+                _groundMaterials[waterKey] = unifiedWater;
+                return unifiedWater;
+            }
+
             string key = ground.ToString();
             if (_groundMaterials.TryGetValue(key, out var mat)) return mat;
 
@@ -908,7 +931,7 @@ namespace PlanetDiscover.Presentation
             var tex = _art.GetGroundTexture(ground);
             mat.SetTexture("_BaseMap", tex);
             mat.SetColor("_BaseColor", Color.white);
-            mat.SetFloat("_Smoothness", ground == GroundType.Water ? 0.85f : ground == GroundType.CrystalFloor ? 0.65f : 0.15f);
+            mat.SetFloat("_Smoothness", ground == GroundType.CrystalFloor ? 0.65f : 0.15f);
 
             if (ground == GroundType.LavaCrust)
             {
@@ -1286,6 +1309,12 @@ namespace PlanetDiscover.Presentation
         private void BuildArenaTerrainFeatures(WorldGrid3D grid, ArenaTerrainMap terrainMap)
         {
             _waterController?.ResetZones();
+            if (grid != null)
+            {
+                _activeWaterPreset = RealisticWaterSurfaceLibrary.PresetForBiome(grid.Biome);
+                _waterController?.SetColorPreset(_activeWaterPreset);
+            }
+            RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
             if (terrainMap.IsWhiteboxSandbox)
                 EnsureWhiteboxMaterials();
 
@@ -1295,7 +1324,9 @@ namespace PlanetDiscover.Presentation
             var rampMat = terrainMap.IsWhiteboxSandbox
                 ? _whiteboxRampMat
                 : CreateTacticalObsidianMat("arena_ramp_obsidian", new Color(0.12f, 0.17f, 0.24f, 0.94f), 0.50f, 0.42f);
-            var waterMat = GetHighlightMaterial("arena_water", new Color(0.10f, 0.68f, 0.98f, 0.58f));
+            var waterMat = RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null
+                ? RealisticWaterSurfaceLibrary.CreateWaterMaterial(_activeWaterPreset, "arena_water_unified", useUvEdgeFallback: true)
+                : GetHighlightMaterial("arena_water", new Color(0.10f, 0.68f, 0.98f, 0.58f));
             var pitMat = GetHighlightMaterial("arena_pit", terrainMap.IsWhiteboxSandbox
                 ? new Color(0.45f, 0.48f, 0.56f, 0.88f)
                 : new Color(0.10f, 0.12f, 0.20f, 0.85f));

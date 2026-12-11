@@ -107,6 +107,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _backdropOn;
         private bool _backdropHasArt;
         private float _backdropStartedAt;
+        private DreamSleepPreludeOverlay _sleepPrelude;
 
         public bool IsTransitioning => _isTransitioning;
         public string LastLoadedMapId { get; private set; }
@@ -1062,6 +1063,16 @@ namespace PlanetDiscover.Presentation.UI
             _isTransitioning = true;
             try
             {
+                var lang = GameSettingsManager.CurrentLanguage;
+                bool playDreamSleepPrelude = DreamSleepPreludeOverlay.IsDreamEntryMap(targetMapId);
+                if (playDreamSleepPrelude)
+                {
+                    Loading.FrameTag.Stage = "sleep_prelude";
+                    if (_sleepPrelude == null)
+                        _sleepPrelude = GetComponent<DreamSleepPreludeOverlay>() ?? gameObject.AddComponent<DreamSleepPreludeOverlay>();
+                    yield return _sleepPrelude.PlayFadeOutAndSleepTitleRoutine(lang);
+                }
+
                 // antes do vídeo (troca aditiva anterior): espera a coleta terminar — ela roda num frame do preloading,
                 // então precisa acabar ANTES de o overlay aparecer (senão cai num frame com o vídeo na tela)
                 Loading.FrameTag.Stage = "cleanup";
@@ -1069,7 +1080,6 @@ namespace PlanetDiscover.Presentation.UI
                 while (cleanup != null && !cleanup.isDone) yield return null;
                 BuildGlobalOverlayCanvas();
                 var meta = GetMetadataForMap(targetMapId);
-                var lang = GameSettingsManager.CurrentLanguage;
 
                 // Fonte fria do overlay (t563u): o 1º loading rasterizava todos os glifos num frame (122 ms de
                 // Font.CacheFontForText). Aquece antes do overlay aparecer, ≤ 4 ms/frame, nas escalas reais dos rótulos.
@@ -1118,6 +1128,10 @@ namespace PlanetDiscover.Presentation.UI
                 yield return null;
                 UpdateProgress(0.12f, "Carregando mapa...");
                 yield return null;
+
+                // Se veio do prelúdio "Dormindo", dissolve suavemente o véu preto revelando o vídeo de loading já ativo
+                if (playDreamSleepPrelude && _sleepPrelude != null)
+                    StartCoroutine(_sleepPrelude.FadeOutBlackVeilRoutine());
 
                 // Aquecimentos fatiados sob o vídeo (t562u): glifos da fonte do sonho e assets do spawn do herói (pedidos
                 // ANTES da cena entrar na fila). A ativação espera por eles só até um teto curto (nunca segura o jogador).
@@ -1260,6 +1274,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             finally
             {
+                _sleepPrelude?.ForceHideImmediate();
                 if (_globalGroup != null)
                 {
                     _globalGroup.alpha = 0f;

@@ -11,10 +11,13 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class Ship3DInspectionStage : MonoBehaviour
     {
         private static readonly Vector3 StageOrigin = new Vector3(1200f, -500f, 1200f);
-        public const int StageTextureWidth = 896;
-        public const int StageTextureHeight = 1024;
+        public const int StageTextureWidth = 1280;
+        public const int StageTextureHeight = 840;
         public const float DefaultYawDegrees = -32f;
         public const float DefaultPitchDegrees = 14f;
+        public const float DefaultCamDistance = 4.45f;
+        private const float MinCamDistance = 2.85f;
+        private const float MaxCamDistance = 6.80f;
 
         private GameObject _stageRoot;
         private Camera _stageCam;
@@ -27,6 +30,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private float _yawDegrees = DefaultYawDegrees;
         private float _pitchDegrees = DefaultPitchDegrees;
+        private float _camDistance = DefaultCamDistance;
         private float _autoSpinSpeed = 14f;
         private float _equipPulseRemaining;
         private bool _stageVisible;
@@ -65,12 +69,30 @@ namespace PlanetDiscover.Presentation.UI
             if (!Application.isPlaying) RenderSingleFrame();
         }
 
+        public void AddZoomDelta(float scrollDeltaY)
+        {
+            if (Mathf.Approximately(scrollDeltaY, 0f)) return;
+            _camDistance = Mathf.Clamp(_camDistance + scrollDeltaY * 0.14f, MinCamDistance, MaxCamDistance);
+            ApplyCameraDistance();
+            if (!Application.isPlaying) RenderSingleFrame();
+        }
+
         public void ResetOrbit()
         {
             _yawDegrees = DefaultYawDegrees;
             _pitchDegrees = DefaultPitchDegrees;
+            _camDistance = DefaultCamDistance;
             _autoSpinSpeed = 14f;
+            ApplyCameraDistance();
             UpdateShipPose(0f);
+        }
+
+        private void ApplyCameraDistance()
+        {
+            if (_stageCam == null || _stageRoot == null) return;
+            float camY = 0.26f * (_camDistance / DefaultCamDistance);
+            _stageCam.transform.localPosition = new Vector3(0f, camY, _camDistance);
+            _stageCam.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, -0.04f, 0f), Vector3.up);
         }
 
         public void TriggerEquipPulse()
@@ -169,7 +191,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (Application.isPlaying) Destroy(c);
                     else DestroyImmediate(c);
                 }
-                FitShipModel(_shipModel, 1.55f);
+                FitShipModel(_shipModel, 1.75f);
                 ApplyShipStudioMaterial(_shipModel);
             }
             else
@@ -189,7 +211,7 @@ namespace PlanetDiscover.Presentation.UI
             // Anel holográfico sutil sob a nave flutuando
             var ringGo = new GameObject("ShipHoloPedestalRing");
             ringGo.transform.SetParent(_stageRoot.transform, false);
-            ringGo.transform.localPosition = new Vector3(0f, -1.18f, 0f);
+            ringGo.transform.localPosition = new Vector3(0f, -1.24f, 0f);
             var lr = ringGo.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
@@ -202,7 +224,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < segs; i++)
             {
                 float a = (i / (float)segs) * Mathf.PI * 2f;
-                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.48f, 0f, Mathf.Sin(a) * 1.48f));
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.62f, 0f, Mathf.Sin(a) * 1.62f));
             }
 
             // Iluminação 3 pontos espacial de estúdio (Key + Cyan Rim + Soft Fill)
@@ -212,17 +234,16 @@ namespace PlanetDiscover.Presentation.UI
 
             var camGo = new GameObject("Ship3DStageCamera");
             camGo.transform.SetParent(_stageRoot.transform, false);
-            camGo.transform.localPosition = new Vector3(0f, 0.35f, 5.2f);
-            camGo.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, -0.05f, 0f), Vector3.up);
             _stageCam = camGo.AddComponent<Camera>();
             _stageCam.clearFlags = CameraClearFlags.SolidColor;
             _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
-            _stageCam.fieldOfView = 32f;
+            _stageCam.fieldOfView = 30f;
             _stageCam.nearClipPlane = 0.1f;
             _stageCam.farClipPlane = 30f;
             _stageCam.targetTexture = _renderTex;
             _stageCam.allowHDR = false;
             _stageCam.enabled = false;
+            ApplyCameraDistance();
 
             UpdateShipPose(0f);
             _stageRoot.SetActive(false);

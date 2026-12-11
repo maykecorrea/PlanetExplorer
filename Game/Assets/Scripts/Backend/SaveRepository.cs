@@ -81,6 +81,7 @@ namespace PlanetDiscover.Backend
         public Chapter01TrilogyProgressState Chapter01Trilogy;
         public string VaelMoraProgressSerialized;
         public PlayerJourneyProgressState Journey;
+        public WeaponEnchantProgressState WeaponEnchants;
         public PlanetConquestManager PlanetConquest;
         public int CrystalDust;
         public PvPRankingProfile PvPProfile;
@@ -292,6 +293,7 @@ namespace PlanetDiscover.Backend
                 Chapter01Trilogy = session.Chapter01Trilogy,
                 VaelMoraProgressSerialized = session.VaelMoraProgressSerialized ?? "",
                 Journey = session.Journey,
+                WeaponEnchants = session.WeaponEnchants,
                 PlanetConquest = session.PlanetConquest,
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
@@ -368,8 +370,11 @@ namespace PlanetDiscover.Backend
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
             session.RestoreVaelMoraProgress(snap.VaelMoraProgressSerialized);
             session.RestoreJourneyState(snap.Journey);
+            session.RestoreWeaponEnchants(snap.WeaponEnchants);
             session.RestorePlanetConquestState(snap.PlanetConquest);
             session.RestoreReserveSquad(snap.ReserveSquad);
+            SurvivalNeedsSystem.EnsureInitialized(session.PlayerSquad);
+            SurvivalNeedsSystem.EnsureInitialized(session.ReserveSquad);
             // Engaste de Gemas: vincula saves antigos ao item equipado e devolve gemas órfãs/adulteradas à bolsa.
             // (uma chamada só com ativo + reserva: a unicidade dos Cristais do Destino vale para o grupo inteiro)
             var gemUnits = new System.Collections.Generic.List<PlanetDiscover.Core.Combat.CombatUnitState>(session.PlayerSquad);

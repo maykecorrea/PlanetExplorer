@@ -112,6 +112,8 @@ namespace PlanetDiscover.Core.VaelMora
             S("mob_slime_atirador", "Ruínas externas / rota do Abismo", "Slime Atirador — rangeslime do Mayke.", Procedural),
             S("mob_slime_rapido", "Ruínas externas / rota do Abismo", "Slime Rápido — SLIMERAPIDO do Mayke.", Procedural),
             S("mob_guardiao_cristal_bosque", "Bosque de Vidro", "Guardião de Cristal errante — monstro43d do Mayke.", Procedural),
+            S("mob_aracnideo_osseo", "Grande Caverna da Serpente", "Aracnídeo Ósseo da Caverna — modelo 3D rigado multi-LOD (Salto Ósseo + Teia Venenosa).", "Models/VaelMora/Mobs/mob_aracnideo_osseo"),
+            S("mob_aracnideo_veneno", "Grande Caverna da Serpente", "Matriarca Abissal de Obsidiana — variante elite rigada multi-LOD (Erupção de Espinhos + Rajada de Ácido).", "Models/VaelMora/Mobs/mob_aracnideo_veneno"),
             S("mob_arvore_broto_de_vidro", "Bosque/Clareira", "Broto de Vidro (enxame).", Procedural),
             S("mob_arvore_tronco_escudo", "Bosque/Clareira", "Tronco-Escudo (escudo frontal de galhos).", "Models/Props/tree"),
             S("mob_arvore_flor_esporo", "Bosque/Clareira", "Flor-Esporo / Tecelã de Raiz.", "Models/Stage01Props/prop_flower_alien_01"),

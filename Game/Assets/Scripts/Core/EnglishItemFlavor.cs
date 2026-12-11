@@ -20,7 +20,11 @@ namespace PlanetDiscover.Core
             RegexOptions.Compiled);
 
         private static readonly Regex PotionHealRx = new Regex(
-            @"^Recupera \+(.+)% HP/s por (\S+)s \((.+) HP\) e \+(.+)% MP/s por (\S+)s \((.+) Mana\)\.$",
+            @"^Recupera \+(.+)% HP/s por (\S+)s \((.+) HP\)(?: e \+(.+)% MP/s por (\S+)s \((.+) Mana\))?\.$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex PotionManaRx = new Regex(
+            @"^(Elixir raríssimo\. )?Recupera \+(.+)% MP/s por (\S+)s \((.+) MP\)\.$",
             RegexOptions.Compiled);
 
         private static readonly Regex ArmorUniqueDescRx = new Regex(
@@ -437,12 +441,12 @@ namespace PlanetDiscover.Core
             ["Purifica todos os efeitos negativos + Imunidade a Efeitos Negativos por 2 min (2 combates)."] = "Purifies all negative effects + Immunity to Negative Effects for 2 min (2 battles).",
             ["Quarto fragmento da Espada do Destino: prisma de cristal suspenso em anéis de ouro, guardião da memória."] = "Fourth fragment of the Sword of Destiny: a crystal prism suspended in golden rings, keeper of memory.",
             ["Quinto fragmento da Espada do Destino: obelisco de ametista com constelações e 3º Olho."] = "Fifth fragment of the Sword of Destiny: an amethyst obelisk with constellations and the Third Eye.",
-            ["Recupera +11% HP/s por 14s (154% HP) e +3.25% MP/s por 16s (52% Mana)."] = "Restores +11% HP/s for 14s (154% HP) and +3.25% MP/s for 16s (52% Mana).",
-            ["Recupera +14.5% HP/s por 15s (217.5% HP) e +4% MP/s por 16s (64% Mana)."] = "Restores +14.5% HP/s for 15s (217.5% HP) and +4% MP/s for 16s (64% Mana).",
-            ["Recupera +3.5% HP/s por 10s (35% HP) e +1% MP/s por 15s (15% Mana)."] = "Restores +3.5% HP/s for 10s (35% HP) and +1% MP/s for 15s (15% Mana).",
-            ["Recupera +5% HP/s por 10s (50% HP) e +1.5% MP/s por 15s (22.5% Mana)."] = "Restores +5% HP/s for 10s (50% HP) and +1.5% MP/s for 15s (22.5% Mana).",
-            ["Recupera +6.5% HP/s por 12s (78% HP) e +2% MP/s por 15s (30% Mana)."] = "Restores +6.5% HP/s for 12s (78% HP) and +2% MP/s for 15s (30% Mana).",
-            ["Recupera +8.5% HP/s por 12s (102% HP) e +2.5% MP/s por 16s (40% Mana)."] = "Restores +8.5% HP/s for 12s (102% HP) and +2.5% MP/s for 16s (40% Mana).",
+            ["Recupera +11% HP/s por 14s (154% HP)."] = "Restores +11% HP/s for 14s (154% HP).",
+            ["Recupera +14.5% HP/s por 15s (217.5% HP)."] = "Restores +14.5% HP/s for 15s (217.5% HP).",
+            ["Recupera +3.5% HP/s por 10s (35% HP)."] = "Restores +3.5% HP/s for 10s (35% HP).",
+            ["Recupera +5% HP/s por 10s (50% HP)."] = "Restores +5% HP/s for 10s (50% HP).",
+            ["Recupera +6.5% HP/s por 12s (78% HP)."] = "Restores +6.5% HP/s for 12s (78% HP).",
+            ["Recupera +8.5% HP/s por 12s (102% HP)."] = "Restores +8.5% HP/s for 12s (102% HP).",
             ["Reduz cooldown de skills em 1 turno e +15% ganho de TP."] = "Reduces skill cooldowns by 1 turn and +15% TP gain.",
             ["Reduz custo de MP de todas as magias em 25% e concede Visão Verdadeira."] = "Reduces the MP cost of all spells by 25% and grants True Sight.",
             ["Reduz dano de Plasma em 8%."] = "Reduces Plasma damage by 8%.",
@@ -539,9 +543,26 @@ namespace PlanetDiscover.Core
             var h = PotionHealRx.Match(line);
             if (h.Success)
             {
-                translated = "Restores +" + h.Groups[1].Value + "% HP/s for " + h.Groups[2].Value
-                    + "s (" + h.Groups[3].Value + " HP) and +" + h.Groups[4].Value + "% MP/s for "
-                    + h.Groups[5].Value + "s (" + h.Groups[6].Value + " Mana).";
+                if (h.Groups[4].Success)
+                {
+                    translated = "Restores +" + h.Groups[1].Value + "% HP/s for " + h.Groups[2].Value
+                        + "s (" + h.Groups[3].Value + " HP) and +" + h.Groups[4].Value + "% MP/s for "
+                        + h.Groups[5].Value + "s (" + h.Groups[6].Value + " Mana).";
+                }
+                else
+                {
+                    translated = "Restores +" + h.Groups[1].Value + "% HP/s for " + h.Groups[2].Value
+                        + "s (" + h.Groups[3].Value + " HP).";
+                }
+                return true;
+            }
+
+            var mp = PotionManaRx.Match(line);
+            if (mp.Success)
+            {
+                string prefix = mp.Groups[1].Success ? "Exceedingly rare elixir. " : "";
+                translated = prefix + "Restores +" + mp.Groups[2].Value + "% MP/s for "
+                    + mp.Groups[3].Value + "s (" + mp.Groups[4].Value + " MP).";
                 return true;
             }
 

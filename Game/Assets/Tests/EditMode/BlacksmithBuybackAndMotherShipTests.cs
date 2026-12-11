@@ -14,12 +14,20 @@ namespace PlanetDiscover.Tests.EditMode
     public class BlacksmithBuybackAndMotherShipTests
     {
         [Test]
-        public void Blacksmith_WeaponEnchant_0To11_SameTierXp_6Runes_Costs3xPerTier_AndPlus11RegressesToPlus9()
+        public void Blacksmith_WeaponEnchant_0To17_CombatMasteryXp_SharedTypeBonus_LowSacrifice_6Runes_AndRegression()
         {
             var state = new WeaponEnchantProgressState();
             var inv = new InventorySystem(500f) { Gold = 1000000 };
             int metals = 50000;
             int minerals = 50000;
+
+            Assert.AreEqual(17, BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel);
+            // Curva oficial: 350 -> +150% (875) -> +300% (1400) -> +450% (1925) ... -> +2400% (8750 no +17)
+            Assert.AreEqual(350,  BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(1));
+            Assert.AreEqual(875,  BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(2));
+            Assert.AreEqual(1400, BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(3));
+            Assert.AreEqual(1925, BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(4));
+            Assert.AreEqual(8750, BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(17));
 
             // T1 arma principal e T1 arma secundária (mesma Tier!) + T2 arma diferente (deve bloquear!)
             string mainWpn = "w2m_t1_machado_orbital";
@@ -32,31 +40,61 @@ namespace PlanetDiscover.Tests.EditMode
             var wrongTier = BlacksmithEnchantAndDismantleSystem.FeedSacrificeWeaponXp(state, inv, mainWpn, sacT2, 1);
             Assert.IsFalse(wrongTier.Ok, "Não pode sacrificar arma T2 para alimentar arma T1.");
 
-            // Alimenta 2 armas T1 (200 XP) -> enche barra do +0 -> +1
+            // Sacrifício dá XP simbólico bem baixo (T1 = 12 XP cada)
+            int sacXpT1 = BlacksmithEnchantAndDismantleSystem.GetSacrificeXpForTier(1);
+            Assert.LessOrEqual(sacXpT1, 20, "Sacrificar arma deve dar bem pouco XP.");
             var fed = BlacksmithEnchantAndDismantleSystem.FeedSacrificeWeaponXp(state, inv, mainWpn, sacT1, 2);
             Assert.IsTrue(fed.Ok, fed.Message);
-            Assert.AreEqual(200, fed.CurrentXp);
+            Assert.AreEqual(sacXpT1 * 2, fed.CurrentXp);
 
-            // Evolui para +1 (100%)
+            // Combate: 10 XP de mob = 1 XP de arma!
+            string swordA = "wpn_espada_do_destino";
+            string swordB = "w1m_t1_lamina_titanio";
+            var k1 = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, swordA, 10);
+            Assert.IsNotNull(k1);
+            Assert.AreEqual(1, k1.WeaponXpGained, "Mob com 10 XP deve conceder exatamente 1 XP à arma.");
+            Assert.AreEqual(0, k1.NewWeaponLevel);
+
+            // 3490 XP de mob (+349 XP arma -> total 350 XP) sobe Espada A para +1 e Maestria de Espadas para Nv. 1!
+            var k2 = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, swordA, 3490);
+            Assert.IsTrue(k2.WeaponLeveledUp);
+            Assert.AreEqual(1, k2.NewWeaponLevel);
+            Assert.AreEqual(1, k2.NewMasteryLevel);
+            Assert.AreEqual(875, k2.WeaponNextXp, "Após +1, próximo nível exige 875 XP (+150%).");
+
+            // Maestria de Espadas vale 100% na Espada A e transfere bônus de Maestria para outra Espada (Espada B), mas não para Machado!
+            var snapA = BlacksmithEnchantAndDismantleSystem.ComputeWeaponMasterySnapshot(state, swordA);
+            var snapB = BlacksmithEnchantAndDismantleSystem.ComputeWeaponMasterySnapshot(state, swordB);
+            var snapAxe = BlacksmithEnchantAndDismantleSystem.ComputeWeaponMasterySnapshot(state, mainWpn);
+            Assert.AreEqual(WeaponKind.Sword, snapA.WeaponKind);
+            Assert.AreEqual(1, snapA.WeaponLevel);
+            Assert.AreEqual(1, snapA.TypeMasteryLevel);
+            Assert.AreEqual(1, snapB.TypeMasteryLevel, "Outra Espada herda a Maestria de Espadas!");
+            Assert.Greater(snapB.SharedTypeDamageBonusPct, 0f);
+            Assert.Greater(snapA.TotalDamageMultiplier, snapB.TotalDamageMultiplier, "A Espada A treinada recebe 100% do próprio +1 além da Maestria.");
+            Assert.AreEqual(0, snapAxe.TypeMasteryLevel, "Machado tem Maestria separada de Espadas.");
+
+            // Confere evolução pela Forja até +2 (libera 1ª Runa) e marcos das 6 Runas: +2, +4, +6, +8, +10, +11
+            var axeRec = state.GetOrCreate(mainWpn);
+            axeRec.CurrentXp = BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(1);
             var up1 = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(state, inv, ref metals, ref minerals, mainWpn, new System.Random(1), forcedSuccessRoll: 0.1);
             Assert.IsTrue(up1.Ok, up1.Message);
             Assert.AreEqual(1, up1.NewLevel);
             Assert.AreEqual(0, up1.UnlockedRuneSlots);
 
-            // Alimenta 4 armas T1 (400 XP) -> +2 libera 1ª Runa (100%)!
-            Assert.IsTrue(inv.AddItem(sacT1, 4));
-            BlacksmithEnchantAndDismantleSystem.FeedSacrificeWeaponXp(state, inv, mainWpn, sacT1, 4);
+            axeRec.CurrentXp = BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(2);
             var up2 = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(state, inv, ref metals, ref minerals, mainWpn, new System.Random(1), forcedSuccessRoll: 0.1);
             Assert.IsTrue(up2.Ok);
             Assert.AreEqual(2, up2.NewLevel);
             Assert.AreEqual(1, up2.UnlockedRuneSlots, "+2 deve liberar a 1ª Runa.");
+            Assert.AreEqual(2, state.GetTypeMasteryLevel(WeaponKind.Axe), "Subir o Machado para +2 eleva a Maestria de Machados.");
 
-            // Confere marcos das 6 Runas: +2, +4, +6, +8, +10, +11
             Assert.AreEqual(2, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(4));
             Assert.AreEqual(3, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(6));
             Assert.AreEqual(4, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(8));
             Assert.AreEqual(5, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(10));
             Assert.AreEqual(6, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(11));
+            Assert.AreEqual(6, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(17));
 
             // Confere escala >= 3x por Tier nos custos (Soberanos, Metais, Minerais)
             var cT1 = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2m_t1_machado_orbital", 0);
@@ -66,9 +104,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.GreaterOrEqual(cT2.MineralCost, cT1.MineralCost * 3);
 
             // Testa falha crítica no +10 -> +11 (5% sucesso, 1,0% regressão VOLTA PRO +9!)
-            var rec = state.GetOrCreate(mainWpn);
-            rec.EnhanceLevel = 10;
-            rec.CurrentXp = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(mainWpn, 10).XpRequired;
+            axeRec.EnhanceLevel = 10;
+            axeRec.CurrentXp = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(mainWpn, 10).XpRequired;
 
             var critFail = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
                 state, inv, ref metals, ref minerals, mainWpn, new System.Random(1),
@@ -78,6 +115,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(critFail.Ok);
             Assert.AreEqual(BlacksmithUpgradeOutcomeKind.FailedRegressed, critFail.Outcome);
             Assert.AreEqual(9, critFail.NewLevel, "Regressão crítica no +10->+11 deve voltar exatamente para +9!");
+
+            // Widget CSS/Painter2D de barra de Maestria renderiza para qualquer arma nos 3 tamanhos
+            var swordDef = ItemCatalog.Get(swordA);
+            Assert.IsNotNull(WeaponMasteryXpBarView.Build(state, swordDef, WeaponMasteryBarSize.FullCard));
+            Assert.IsNotNull(WeaponMasteryXpBarView.Build(state, swordDef, WeaponMasteryBarSize.Compact));
+            Assert.IsNotNull(WeaponMasteryXpBarView.Build(state, swordDef, WeaponMasteryBarSize.MicroStrip));
         }
 
         [Test]
@@ -348,11 +391,17 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Initialize(ui, session, fb);
                 modal.Open(PlanetDiscover.Presentation.UI.DwarfModalView.BlacksmithForge);
 
-                // Sem XP ainda: clicar em Forjar Upgrade informa claramente o motivo no status inline
+                // Sem XP ainda: clicar em Forjar Upgrade abre o Modal Negativo e informa o motivo
                 var failRes = modal.ExecuteForgeEnhance();
                 Assert.IsNotNull(failRes);
                 Assert.IsFalse(failRes.Ok);
                 StringAssert.Contains("XP insuficiente", modal.LastForgeStatusMessage);
+                Assert.IsTrue(modal.IsEnchantResultModalOpen, "Resultado negativo deve abrir o modal personalizado de falha.");
+                Assert.IsFalse(modal.LastEnchantResultWasSuccess);
+                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_fail"));
+                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("btn_enchant_result_close"));
+                modal.CloseEnchantResultModal();
+                Assert.IsFalse(modal.IsEnchantResultModalOpen);
 
                 // Alimenta XP cheio e executa o upgrade mesmo com Anão sobrevivente solo (IsPresentInShipEngineRoom == true)
                 var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2m_t1_machado_orbital", 0);
@@ -362,6 +411,15 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(okRes);
                 Assert.IsTrue(okRes.Ok, okRes.Message);
                 Assert.AreEqual(1, session.WeaponEnchants.GetEnhanceLevel("w2m_t1_machado_orbital"));
+                Assert.IsTrue(modal.IsEnchantResultModalOpen, "Resultado positivo deve abrir o modal personalizado de sucesso.");
+                Assert.IsTrue(modal.LastEnchantResultWasSuccess);
+                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_success"));
+                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("btn_enchant_result_close"));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultModalSuccessArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultModalFailArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultCloseBtnSuccessArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultCloseBtnFailArtPath));
+                modal.CloseEnchantResultModal();
 
                 // Verifica botão real com classe Tailwind e zero glifos ⚒/⚡ nos botões
                 var upgradeBtn = ui.Root.Q<UnityEngine.UIElements.Button>("btn_forge_upgrade");
@@ -728,6 +786,36 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(KitchenLocation.MotherShipGalley, kitchenView.CurrentLocation);
                 Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(KitchenCookingModalView.StyleSheetResourcePath),
                     "Stylesheet KitchenCookingModal.uss deve existir em Resources/UI/.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(KitchenCookingModalView.BgGalleyArtPath),
+                    "Arte de fundo AAA da Cozinha (kitchen_bg_cosmic_galley) deve existir em Resources/Textures/UI/Kitchen/.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(KitchenCookingModalView.ResultSuccessArtPath),
+                    "Moldura AAA de Sucesso Culinário deve existir em Resources/Textures/UI/Kitchen/.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(KitchenCookingModalView.ResultGreatSuccessArtPath),
+                    "Moldura AAA de Grande Sucesso Culinário deve existir em Resources/Textures/UI/Kitchen/.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(KitchenCookingModalView.ResultFailArtPath),
+                    "Moldura AAA de Falha Culinária deve existir em Resources/Textures/UI/Kitchen/.");
+
+                var steakInfo = KitchenCookingSystem.GetRecipe("cook_atk_steak");
+                Assert.IsNotNull(steakInfo);
+                var mockGreat = new KitchenCookResult(
+                    ok: true,
+                    cookedCount: 1,
+                    resultItemId: steakInfo.ResultDef.Id,
+                    resultName: steakInfo.ResultDef.Name,
+                    message: "GRANDE SUCESSO!",
+                    outcome: KitchenCookOutcome.GreatSuccess,
+                    attemptedCount: 1,
+                    normalProducedCount: 0,
+                    superiorProducedCount: 1,
+                    failedCount: 0,
+                    superiorItemId: steakInfo.SuperiorResultDef.Id,
+                    superiorItemName: steakInfo.SuperiorResultDef.Name);
+                Assert.DoesNotThrow(() => kitchenView.ShowCookResultModal(mockGreat, steakInfo));
+                Assert.IsTrue(kitchenView.IsResultModalOpen);
+                Assert.AreEqual(KitchenCookOutcome.GreatSuccess, kitchenView.LastResultOutcome);
+                kitchenView.RequestClose();
+                Assert.IsFalse(kitchenView.IsResultModalOpen, "ESC/RequestClose com modal de resultado aberto deve fechar apenas o resultado.");
+                Assert.IsTrue(kitchenView.IsOpen, "A Cozinha deve permanecer aberta ao fechar o modal de resultado.");
 
                 ctrl.CloseKitchenCookingModal();
                 Assert.IsFalse(ctrl.IsKitchenModalOpen);
@@ -742,6 +830,128 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(camGo);
             }
         }
+
+        [Test]
+        public void KitchenCookingSystem_QualityOutcomes_FailureSuccessAndGreatSuccessSuperiorFood()
+        {
+            var recipes = KitchenCookingSystem.GetAllRecipes();
+            Assert.AreEqual(10, recipes.Count);
+            foreach (var info in recipes)
+            {
+                Assert.IsNotNull(info.SuperiorResultDef, $"Receita {info.Recipe.RecipeId} deve possuir versão Superior ★ registrada no ItemCatalog.");
+                Assert.IsTrue(info.SuperiorResultDef.IsSuperiorQuality);
+                Assert.Greater((int)info.SuperiorResultDef.RarityTier, (int)info.ResultDef.RarityTier,
+                    $"Alimento Superior de {info.ResultDef.Id} deve subir pelo menos 1 grau de raridade.");
+                Assert.Greater(info.SuperiorResultDef.BuffDurationCombats, info.ResultDef.BuffDurationCombats);
+                Assert.GreaterOrEqual(info.SuperiorResultDef.HealHp, info.ResultDef.HealHp);
+            }
+
+            var session = new GameSession(9205);
+            session.Inventory.MaxSlots = 64;
+            session.Inventory.Gold = 5000;
+            var hero = session.PlayerSquad[0];
+
+            Assert.IsTrue(session.BuyKitchenIngredient("crop_turnip", 12).Ok);
+            Assert.IsTrue(session.BuyKitchenIngredient("res_organic", 12).Ok);
+
+            // 1) Falha (roll 0.01f < failChance): ingredientes consumidos, 0 pratos gerados, IsQualityFailure = true
+            int turnipsBeforeFail = session.Inventory.GetCount("crop_turnip");
+            var failRes = session.CookKitchenRecipeDetailed("cook_atk_steak", 1, KitchenLocation.MotherShipGalley, () => 0.01f);
+            Assert.IsFalse(failRes.Ok);
+            Assert.IsTrue(failRes.IsQualityFailure);
+            Assert.AreEqual(KitchenCookOutcome.Failure, failRes.Outcome);
+            Assert.AreEqual(1, failRes.FailedCount);
+            Assert.AreEqual(0, failRes.CookedCount);
+            Assert.Less(session.Inventory.GetCount("crop_turnip"), turnipsBeforeFail);
+
+            // 2) Sucesso Padrão (roll 0.50f): gera alimento padrão
+            var okRes = session.CookKitchenRecipeDetailed("cook_atk_steak", 1, KitchenLocation.MotherShipGalley, () => 0.50f);
+            Assert.IsTrue(okRes.Ok);
+            Assert.AreEqual(KitchenCookOutcome.Success, okRes.Outcome);
+            Assert.AreEqual(1, okRes.NormalProducedCount);
+            Assert.AreEqual(0, okRes.SuperiorProducedCount);
+            Assert.AreEqual(1, session.Inventory.GetCount("food_atk_steak"));
+
+            // 3) GRANDE SUCESSO (roll 0.99f): gera alimento de NÍVEL SUPERIOR (*_superior)
+            var greatRes = session.CookKitchenRecipeDetailed("cook_atk_steak", 1, KitchenLocation.MotherShipGalley, () => 0.99f);
+            Assert.IsTrue(greatRes.Ok);
+            Assert.AreEqual(KitchenCookOutcome.GreatSuccess, greatRes.Outcome);
+            Assert.AreEqual(1, greatRes.SuperiorProducedCount);
+            Assert.AreEqual("food_atk_steak_superior", greatRes.SuperiorItemId);
+            Assert.AreEqual(1, session.Inventory.GetCount("food_atk_steak_superior"));
+
+            // 4) Servir o prato Padrão e depois fazer UPGRADE direto para o Superior ★ na mesma família!
+            int atkBase = hero.EffectiveAtk;
+            Assert.IsTrue(session.EatFoodBuff(hero.UnitId, "food_atk_steak").Ok);
+            int atkWithNormal = hero.EffectiveAtk;
+            Assert.Greater(atkWithNormal, atkBase);
+
+            Assert.IsTrue(session.EatFoodBuff(hero.UnitId, "food_atk_steak_superior").Ok,
+                "Comer a versão Superior ★ deve atualizar o buff normal da mesma comida.");
+            Assert.Greater(hero.EffectiveAtk, atkWithNormal,
+                "O alimento de Nível Superior ★ gerado no Grande Sucesso deve conceder bônus estritamente maior que o padrão.");
+
+            // 5) CookAndServeWithOutcome com Grande Sucesso serve diretamente o Superior ★ ao herói!
+            Assert.IsTrue(session.BuyKitchenIngredient("crop_solarpepper", 6).Ok);
+            int spdBefore = hero.EffectiveSpeed;
+            var serveGreat = session.CookAndServeKitchenRecipeDetailed("cook_spd_pepper", hero.UnitId, KitchenLocation.PlanetaryBase, () => 0.99f);
+            Assert.IsTrue(serveGreat.Ok);
+            Assert.AreEqual(KitchenCookOutcome.GreatSuccess, serveGreat.Outcome);
+            Assert.IsTrue(serveGreat.ServedWasSuperior);
+            Assert.AreEqual("food_spd_pepper_superior", serveGreat.ServedItemId);
+            var supPepper = ItemCatalog.Get("food_spd_pepper_superior");
+            Assert.AreEqual(spdBefore + supPepper.BuffSpeed, hero.EffectiveSpeed);
+        }
+
+        [Test]
+        public void DreamSleepPrelude_AllSevenLanguagesAndEntryDetection_WorkCleanly()
+        {
+            Assert.IsTrue(DreamSleepPreludeOverlay.IsDreamEntryMap("dream_errante"));
+            Assert.IsTrue(DreamSleepPreludeOverlay.IsDreamEntryMap("dream_lucido"));
+            Assert.IsTrue(DreamSleepPreludeOverlay.IsDreamEntryMap("dream_pesadelo"));
+            Assert.IsFalse(DreamSleepPreludeOverlay.IsDreamEntryMap("dream_wake"),
+                "Acordar do sonho não deve exibir o prelúdio 'Dormindo'.");
+            Assert.IsFalse(DreamSleepPreludeOverlay.IsDreamEntryMap("mothership_hub"));
+            Assert.IsFalse(DreamSleepPreludeOverlay.IsDreamEntryMap("planet_vael_mora"));
+
+            Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(DreamSleepPreludeOverlay.StyleSheetResourcePath),
+                "Stylesheet DreamSleepPrelude.uss deve existir em Resources/UI/.");
+
+            var host = new GameObject("DreamSleepPreludeTestHost");
+            try
+            {
+                var overlay = host.AddComponent<DreamSleepPreludeOverlay>();
+                GameLanguage[] all7 =
+                {
+                    GameLanguage.BR, GameLanguage.EN, GameLanguage.PT,
+                    GameLanguage.FR, GameLanguage.AL, GameLanguage.CH, GameLanguage.AR
+                };
+
+                foreach (var lang in all7)
+                {
+                    string expectedTitle = LocalizationCatalog.GetDreamSleepingTitle(lang);
+                    string expectedSub = LocalizationCatalog.GetDreamSleepingSubtitle(lang);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(expectedTitle), $"Título vazio para {lang}");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(expectedSub), $"Subtítulo vazio para {lang}");
+                    Assert.DoesNotThrow(() => overlay.ApplyLocalizedContent(lang));
+                    Assert.AreEqual(expectedTitle, overlay.LastDisplayedTitle);
+                    Assert.AreEqual(expectedSub, overlay.LastDisplayedSubtitle);
+                }
+
+                Assert.AreEqual("Dormindo", LocalizationCatalog.GetDreamSleepingTitle(GameLanguage.BR));
+                Assert.AreEqual("Sleeping", LocalizationCatalog.GetDreamSleepingTitle(GameLanguage.EN));
+                Assert.AreEqual("A dormir", LocalizationCatalog.GetDreamSleepingTitle(GameLanguage.PT));
+                Assert.AreEqual("En sommeil", LocalizationCatalog.GetDreamSleepingTitle(GameLanguage.FR));
+                Assert.AreEqual("Schlafend", LocalizationCatalog.GetDreamSleepingTitle(GameLanguage.AL));
+                Assert.AreEqual("沉睡中", LocalizationCatalog.GetDreamSleepingTitle(GameLanguage.CH));
+                Assert.AreEqual("نائم", LocalizationCatalog.GetDreamSleepingTitle(GameLanguage.AR));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
     }
 }
+
 

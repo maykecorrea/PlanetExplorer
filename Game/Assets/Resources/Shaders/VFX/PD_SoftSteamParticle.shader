@@ -5,6 +5,7 @@ Shader "PlanetDiscover/VFX/SoftSteamParticle"
         _BaseMap ("Particle Texture", 2D) = "white" {}
         _BaseColor ("Tint", Color) = (1,1,1,1)
         _Softness ("Edge Softness", Range(0.5, 4.0)) = 2.2
+        _WispStrength ("Organic Wisp Strength", Range(0.0, 1.0)) = 1.0
     }
 
     SubShader
@@ -32,6 +33,7 @@ Shader "PlanetDiscover/VFX/SoftSteamParticle"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half _Softness;
+                half _WispStrength;
             CBUFFER_END
 
             struct Attributes
@@ -63,9 +65,10 @@ Shader "PlanetDiscover/VFX/SoftSteamParticle"
                 float dist = length(centered);
 
                 // Máscara circular/nuvem orgânica calculada no shader (jamais forma borda quadrada!)
-                float wisp = 0.84
-                           + 0.10 * sin(centered.x * 5.2 + centered.y * 3.7 + _Time.y * 0.9)
-                           + 0.06 * cos(centered.y * 6.8 - centered.x * 4.1 - _Time.y * 0.7);
+                float rawWisp = 0.84
+                              + 0.10 * sin(centered.x * 5.2 + centered.y * 3.7 + _Time.y * 0.9)
+                              + 0.06 * cos(centered.y * 6.8 - centered.x * 4.1 - _Time.y * 0.7);
+                float wisp = lerp(0.98, rawWisp, saturate(_WispStrength));
                 half radial = saturate(1.0 - dist / max(0.35, wisp));
                 radial = pow(radial, _Softness);
 

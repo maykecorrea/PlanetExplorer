@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -7,9 +9,8 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
-    /// Luta da Árvore Ancestral (GUARDIANS_DESIGN §1) na Clareira: <see cref="AncestralTreeFight"/> + VFX do Mayke (<see cref="TreeVfx"/>)
-    /// + <see cref="AncestralTreeHud"/>. Gatilho: escolha [Atacar] ("O rei de ANU nunca se curva"), ou sem o Cristal da Gênese.
-    /// Modelo da Árvore e dos soldados = placeholders (arte do Mayke pendente). Mapa: só o mínimo para testar (3 platôs de raiz, 2 canais).
+    /// Luta da Árvore Ancestral (GUARDIANS_DESIGN §1) na Clareira de Vidro: <see cref="AncestralTreeFight"/> + VFX do Mayke (<see cref="TreeVfx"/>)
+    /// + <see cref="AncestralTreeHud"/>. Roteiro oficial: VO_Arvore_01_Abertura..VO_Arvore_07_Derrota.
     /// </summary>
     public sealed partial class VaelMoraSceneRuntimeController
     {
@@ -21,24 +22,52 @@ namespace PlanetDiscover.Presentation.VaelMora
         private readonly List<TreeEvent> _treeEv = new List<TreeEvent>();
         private readonly Dictionary<int, GameObject> _treeSoldierGo = new Dictionary<int, GameObject>();
         private Transform _treeArenaMin, _treeWall;
-        private float _treeFloorY, _treeSunBase = -1f;
+        private float _treeFloorY, _treeSunBase = -1f, _treeGolpeBarkCd;
         private Color _treeSunColor, _treeAmbient;
-        private bool _treeChoiceOpen;
+        private bool _treeChoiceOpen, _treeChoiceVoicePlayed;
         private Vector3 _treeBaseScale;
 
         private Vector3 TreeCenter => VaelMoraVisuals.W(VaelMoraLayout.GiantTreeArena, _treeFloorY);
         private Vector3 TreeW(float x, float z, float up = 0f) => TreeCenter + new Vector3(x, up, z);
 
-        // ---------------------------------------------------------------- escolha [Negociar] / [Atacar]
-        private void OpenTreeChoice() { _treeChoiceOpen = true; }
+        // ---------------------------------------------------------------- escolha [Curvar-se e escutar] / [Erguer a lâmina e atacar]
+        private void OpenTreeChoice()
+        {
+            _treeChoiceOpen = true;
+            _treeChoiceVoicePlayed = false;
+        }
 
         private void TickTreeChoice()
         {
             if (!_treeChoiceOpen) return;
-            var opts = new List<string> { LocalizationCatalog.T("[Negociar] Ouvir o colosso", "[Negotiate] Hear the colossus", Lang), LocalizationCatalog.T("[Atacar] \"O rei de ANU nunca se curva.\"", "[Attack] \"The king of ANU never bows.\"", Lang) };
-            _hud.ShowDialogue(LocalizationCatalog.T("Árvore Ancestral", "Ancestral Tree", Lang), "", LocalizationCatalog.T("O colosso para. As raízes esperam a tua escolha.", "The colossus halts. The roots await your choice.", Lang), opts, -1f);
-            if (GameInputBindings.WasPressed(GameInputAction.Skill1)) { _treeChoiceOpen = false; _hud.HideDialogue(); PlayScene(VaelMoraDialogueCatalog.Cena3GiganteArvore, false, () => { Tree.AcceptPeaceQuest(); _hud.Toast(Ui("vaelmora.ui.tree_quest"), 4f); }); }
-            else if (GameInputBindings.WasPressed(GameInputAction.Skill2)) { _treeChoiceOpen = false; _hud.HideDialogue(); ChooseAttackTree(); }
+            var choiceLine = VaelMoraDialogueCatalog.Cena3ArvoreEscolhaLine;
+            string speaker = choiceLine.SpeakerName(HeroName, Lang);
+            string body = choiceLine.Text(Lang);
+            var opts = new List<string>
+            {
+                LocalizationCatalog.T("[Curvar-se e escutar] Aceitar o pacto e purificar as raízes (Rota Pacífica)", "[Bow and listen] Accept the pact and purify the roots (Peaceful Route)", Lang),
+                LocalizationCatalog.T("[Erguer a lâmina] Recusar e atacar a Árvore Ancestral (Rota de Ganância)", "[Raise blade] Refuse and attack the Ancestral Tree (Combat Route)", Lang)
+            };
+            _hud.ShowDialogue(speaker, choiceLine.Direction(Lang, HeroName), body, opts, -1f);
+            if (!_treeChoiceVoicePlayed && Application.isPlaying)
+            {
+                _treeChoiceVoicePlayed = true;
+                VoiceLineService.EnsureGlobal()?.PlayLine("enemy_boss", body, choiceLine.AudioId);
+            }
+            if (GameInputBindings.WasPressed(GameInputAction.Skill1))
+            {
+                _treeChoiceOpen = false;
+                _hud.HideDialogue();
+                Progress.SeenDialogueIds.Add(VaelMoraDialogueCatalog.Cena3GiganteArvore.Id);
+                Tree.AcceptPeaceQuest();
+                _hud.Toast(Ui("vaelmora.ui.tree_quest"), 4.5f);
+            }
+            else if (GameInputBindings.WasPressed(GameInputAction.Skill2))
+            {
+                _treeChoiceOpen = false;
+                _hud.HideDialogue();
+                ChooseAttackTree();
+            }
         }
 
         /// <summary>[Atacar] — também usado por testes/capturas.</summary>
@@ -47,7 +76,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _treeChoiceOpen = false;
             if (Tree.IsResolved) return;
             Tree.StartCombat();
-            _hud.Banner(LocalizationCatalog.T("\"O rei de ANU nunca se curva.\"", "\"The king of ANU never bows.\"", Lang), 3f);
+            ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena3ArvoreCombateInicioLine, 5.0f);
             // intro em vídeo antes da luta; nos últimos 0,4 s cruza para a pose viva do boss
             PlayBossVideo(BossVideoHook.TreeIntro, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang), () => { if (TreeFight == null) BeginTreeFight(DebugHeroFeet); }, null);
         }
@@ -83,9 +112,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void BeginTreeFight(Vector3 feet)
         {
             _treeFloorY = feet.y;
+            _treeGolpeBarkCd = 4f;
             TreeFight = new AncestralTreeFight(TreeRematch);
             if (_treeVfx == null) { _treeVfx = TreeVfx.Ensure(World.SurfaceRoot); _treeVfx.Cam = _cam; }
             if (_treeHud == null) _treeHud = AncestralTreeHud.Create(_cam);
+            HideOtherBossHuds("tree");
             _treeHud.Show(true);
             BuildTreeArenaMinimum();
             if (RenderSettings.sun != null) { _treeSunColor = RenderSettings.sun.color; RenderSettings.sun.color = new Color(1f, 0.8f, 0.72f); } // crepúsculo do vídeo de intro
@@ -102,22 +133,50 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void EndTreeFight()
         {
+            if (_lockedBossKind == VmBossTargetKind.AncestralTree || _lockedBossKind == VmBossTargetKind.TreeSoldier)
+                ClearLockedBossTarget();
             if (_treeHud != null) _treeHud.Show(false);
             foreach (var go in _treeSoldierGo.Values) if (go != null) go.SetActive(false);
             if (_treeWall != null) _treeWall.gameObject.SetActive(false);
             if (RenderSettings.sun != null && _treeSunBase >= 0f) RenderSettings.sun.intensity = _treeSunBase;
             if (RenderSettings.sun != null && _treeSunColor.a > 0f) RenderSettings.sun.color = _treeSunColor;
             if (_treeAmbient.a > 0f) RenderSettings.ambientLight = _treeAmbient;
+            if (World != null && World.GiantTree != null && _treeBaseScale != Vector3.zero)
+                World.GiantTree.localScale = _treeBaseScale;
+            if (TreeModel != null && !TreeModel.IsDead)
+            {
+                TreeModel.Rest = VaelMoraBossModels.Idle;
+                TreeModel.Play(VaelMoraBossModels.Idle, 0.25f);
+            }
             TreeFight = null;
         }
 
         private void TickTreeBoss(float dt, Vector3 feet)
         {
             TickTreeChoice();
-            if (Tree.Phase != GuardianPhase.Combate || World.GiantTree == null) { if (TreeFight != null && Tree.IsResolved) EndTreeFight(); return; }
+            if (Tree.Phase != GuardianPhase.Combate || World.GiantTree == null)
+            {
+                if (TreeFight != null && Tree.IsResolved) EndTreeFight();
+                else if (_treeHud != null && _treeHud.Visible) _treeHud.Show(false);
+                return;
+            }
             var local = feet - VaelMoraVisuals.W(VaelMoraLayout.GiantTreeArena, feet.y);
-            if (local.magnitude > 45f) return;
+            if (local.magnitude > 48f)
+            {
+                if (_treeHud != null && _treeHud.Visible) _treeHud.Show(false);
+                return;
+            }
             if (TreeFight == null) BeginTreeFight(feet);
+            if (_treeGolpeBarkCd > 0f) _treeGolpeBarkCd -= dt;
+            HideOtherBossHuds("tree");
+            if (_treeHud != null && !_treeHud.Visible) _treeHud.Show(true);
+            // Acompanha o herói suavemente durante o combate (exceto quando o galho está cravado no chão)
+            if (World.GiantTree != null && !TreeFight.BranchStuck)
+            {
+                var away = Flat(World.GiantTree.position - feet); // frente do treant = −Z local
+                if (away.sqrMagnitude > 1f)
+                    World.GiantTree.rotation = Quaternion.Slerp(World.GiantTree.rotation, Quaternion.LookRotation(away.normalized, Vector3.up), 1f - Mathf.Exp(-2.2f * dt));
+            }
             bool elevated = feet.y > _treeFloorY + 0.9f;
             _treeEv.Clear();
             TreeFight.Tick(dt, local.x, local.z, _invulnT > 0f, elevated, Tree.Hp / (float)Tree.MaxHp, _treeEv);
@@ -134,14 +193,14 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (TreeFight == null) return false;
             bool hit = false;
-            foreach (var s in TreeFight.Soldiers)
+            for (int i = 0; i < TreeFight.Soldiers.Count; i++)
             {
-                if (!s.Alive) continue;
-                if (Vector3.Distance(Flat(feet), Flat(TreeW(s.X, s.Z))) > reach + 0.6f * s.Scale) continue;
-                TreeFight.DamageSoldier(s, HeroHitOn(VaelMoraCombatRules.TreeLevel, VaelMoraCombatRules.TreeDef / 2), _treeEv);
-                hit = true;
+                var s = TreeFight.Soldiers[i];
+                if (s == null || !s.Alive) continue;
+                if (Vector3.Distance(Flat(feet), Flat(GetTreeSoldierWorldPos(s))) > reach + 1.25f * s.Scale) continue;
+                if (ApplyHeroDamageToBoss(VmBossTargetKind.TreeSoldier, s.Id, _curPower, _atkHeavy, _atkHeavy, ElementType.Physical, isRanged: reach >= 6f, reachMeters: reach) > 0)
+                    hit = true;
             }
-            if (hit) TreeModel?.PlayHit();
             return hit;
         }
 
@@ -161,6 +220,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 case TreeEventKind.RootLine:
                 {
+                    if (_treeGolpeBarkCd <= 0f)
+                    {
+                        _treeGolpeBarkCd = 11f;
+                        ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena3ArvoreCombateGolpeLine, 3.8f);
+                    }
                     v.SpawnBeam("tree_root_fissure", TreeW(0f, 0f, 0.1f), p, 2.2f, em, AncestralTreeFight.RootTelegraphSeconds + 1f, 1.2f);
                     v.Spawn("tree_root_veins", p, 4f, gold, AncestralTreeFight.RootTelegraphSeconds, TreeVfx.Facing.Ground, 1f);
                     break;
@@ -196,6 +260,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 case TreeEventKind.WaveStart:
                 {
+                    if (_treeGolpeBarkCd <= 0f)
+                    {
+                        _treeGolpeBarkCd = 11f;
+                        ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena3ArvoreCombateGolpeLine, 3.8f);
+                    }
                     float x0 = -e.Value * AncestralTreeFight.ArenaRadius;
                     v.SpawnFlipbook(TreeVfx.TideSplashFrames, TreeW(x0, 0f, 1.5f), 6f, acid, 0.8f, TreeVfx.Facing.Billboard, 1.2f);
                     var w = v.SpawnBeam("tree_tide_wave", TreeW(x0, -AncestralTreeFight.ArenaRadius, 0.9f), TreeW(x0, AncestralTreeFight.ArenaRadius, 0.9f), 2.2f, acid, AncestralTreeFight.ArenaRadius * 2f / AncestralTreeFight.WaveSpeed, 1.3f);
@@ -313,25 +382,41 @@ namespace PlanetDiscover.Presentation.VaelMora
             sun.intensity = Mathf.MoveTowards(sun.intensity, dark ? _treeSunBase * 0.4f : _treeSunBase, Time.deltaTime * 1.5f + (dark ? 0f : 0.001f));
         }
 
-        /// <summary>Mínimo para testar a luta (o mapa real da clareira vem do Mayke): 3 platôs de raiz com rampa, 2 canais do rio e a muralha do Especial.</summary>
+        /// <summary>Arena da Árvore Ancestral: 3 platôs de raiz/rocha PBR (MeshCollider plano andável), 2 canais de água verde realista e muralha de raízes do Especial.</summary>
         private void BuildTreeArenaMinimum()
         {
             if (_treeArenaMin != null) return;
             _treeArenaMin = new GameObject("TreeFight_ArenaMin").transform; _treeArenaMin.SetParent(World.SurfaceRoot, false);
-            var bark = VaelMoraVisuals.Lit("ph_root_plateau", new Color(0.3f, 0.22f, 0.15f), 0.2f);
+            var bark = VaelMoraVisuals.LitPbr("tree_root_plateau_pbr", "Textures/PBR/ground_rock", new Color(0.42f, 0.34f, 0.25f), new Vector2(2f, 2f), 0.24f, 0.04f, 1.15f);
+            var mossCap = VaelMoraVisuals.LitPbr("tree_root_cap_pbr", "Textures/VaelMoraMap/T_Map_Layer_moss", new Color(0.42f, 0.56f, 0.36f), new Vector2(2f, 2f), 0.22f, 0f, 1.0f);
             foreach (float ang in new[] { 60f, 180f, 300f })
             {
                 var dir = Quaternion.Euler(0f, ang, 0f) * Vector3.forward;
                 var c = TreeCenter + dir * 11.5f;
-                VaelMoraVisuals.Prim(PrimitiveType.Cylinder, "PH_RootPlateau_" + (int)ang, _treeArenaMin, c + Vector3.up * 0.6f, new Vector3(5f, 0.6f, 5f), bark, true);
+                var plat = VaelMoraVisuals.Prim(PrimitiveType.Cylinder, "PH_RootPlateau_" + (int)ang, _treeArenaMin, c + Vector3.up * 0.6f, new Vector3(5f, 0.6f, 5f), bark, true);
+                // Troca CapsuleCollider achatado (que virava esfera gigante bloqueando a subida) por MeshCollider real plano
+                var cap = plat.GetComponent<CapsuleCollider>();
+                if (cap != null) Object.DestroyImmediate(cap);
+                plat.AddComponent<MeshCollider>().sharedMesh = plat.GetComponent<MeshFilter>().sharedMesh;
+                VaelMoraVisuals.Prim(PrimitiveType.Cylinder, "PH_RootPlateauCap_" + (int)ang, _treeArenaMin, c + Vector3.up * 1.19f, new Vector3(4.85f, 0.03f, 4.85f), mossCap, false);
                 var rampMid = TreeCenter + dir * 7.6f + Vector3.up * 0.55f;
                 VaelMoraVisuals.Prim(PrimitiveType.Cube, "PH_RootRamp_" + (int)ang, _treeArenaMin, rampMid, new Vector3(2.2f, 0.25f, 4.3f), bark, true, Quaternion.LookRotation(dir) * Quaternion.Euler(-16f, 0f, 0f));
             }
-            var water = VaelMoraVisuals.Lit("ph_acid_channel", new Color(0.25f, 0.8f, 0.2f), 0.9f, 0f, new Color(0.2f, 0.9f, 0.15f));
+            var waterMat = VaelMoraVisuals.Acid();
+            var channelMesh = RealisticWaterSurfaceLibrary.CreateSubdividedWaterMesh("TreeArena_AcidChannelMesh", 1.8f, 30f, 4, 24);
             foreach (float sx in new[] { -1f, 1f })
-                VaelMoraVisuals.Prim(PrimitiveType.Cube, sx < 0 ? "PH_RiverChannel_W" : "PH_RiverChannel_E", _treeArenaMin, TreeW(sx * (AncestralTreeFight.ArenaRadius - 0.8f), 0f, 0.03f), new Vector3(1.4f, 0.04f, 30f), water, false);
+            {
+                var ch = new GameObject(sx < 0 ? "PH_RiverChannel_W" : "PH_RiverChannel_E");
+                ch.transform.SetParent(_treeArenaMin, false);
+                ch.transform.position = TreeW(sx * (AncestralTreeFight.ArenaRadius - 0.8f), 0f, 0.04f);
+                ch.layer = 4;
+                ch.AddComponent<MeshFilter>().sharedMesh = channelMesh;
+                var mr = ch.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = waterMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             _treeWall = new GameObject("PH_RootWall").transform; _treeWall.SetParent(_treeArenaMin, false);
-            var wallMat = VaelMoraVisuals.Lit("ph_root_wall", new Color(0.22f, 0.16f, 0.1f), 0.2f, 0f, new Color(0.05f, 0.25f, 0.1f));
+            var wallMat = VaelMoraVisuals.LitPbr("tree_root_wall_pbr", "Textures/PBR/mat_basalt_ore", new Color(0.26f, 0.22f, 0.17f), new Vector2(1.5f, 2f), 0.25f, 0.08f, 1.2f, new Color(0.04f, 0.20f, 0.08f));
             for (int i = 0; i < 24; i++)
             {
                 var d = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;

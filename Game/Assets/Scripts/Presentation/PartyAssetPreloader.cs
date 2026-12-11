@@ -57,7 +57,11 @@ namespace PlanetDiscover.Presentation
                 {
                     var unit = session.PlayerSquad[i];
                     if (unit == null) continue;
-                    string pid = CharacterActionProfileCatalog.ResolveProfileIdForUnit(unit, unit.UnitId == mainId, heroIsFemale);
+                    bool isProtagUnit = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(unit)
+                        || (string.IsNullOrWhiteSpace(unit.BaseLineageId)
+                            && string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))
+                            && unit.UnitId == mainId);
+                    string pid = CharacterActionProfileCatalog.ResolveProfileIdForUnit(unit, isProtagUnit, heroIsFemale);
                     if (!profileIds.Contains(pid))
                     {
                         profileIds.Add(pid);

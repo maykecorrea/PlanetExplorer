@@ -26,8 +26,17 @@ namespace PlanetDiscover.Core.Story
         public static bool IsProtagonistUnit(CombatUnitState unit)
         {
             if (unit == null) return false;
+            if (!string.IsNullOrWhiteSpace(unit.BaseLineageId))
+            {
+                if (ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.BaseLineageId))
+                    return true;
+                if (AetherChroniclesCatalog.GetLegendary(unit.BaseLineageId) != null)
+                    return false;
+                if (string.Equals(unit.BaseLineageId, SkillTreeSystem.CloneSoldierBaseLineageId, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
             string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
-            if (uid == "hero_lead" || uid == "hero_captain" || uid == "hero_main" || uid == "hero")
+            if (uid == "hero_lead" || uid == "hero_captain" || uid == "hero_main" || uid == "hero" || uid == "hero_01" || uid == "hero_player" || uid == "party_leader")
                 return true;
             if (uid.StartsWith("party_", StringComparison.Ordinal) || uid.StartsWith("leg_", StringComparison.Ordinal))
                 return false;
@@ -102,12 +111,16 @@ namespace PlanetDiscover.Core.Story
             if (unit == null || IsProtagonistUnit(unit))
                 return CharacterPortraitCatalog.SanitizePortraitId(protagonistPortraitId, heroIsFemale);
 
+            string lineageOrClass = !string.IsNullOrWhiteSpace(unit.BaseLineageId)
+                ? unit.BaseLineageId
+                : unit.ArcanaClassId;
+
             string resolved = CharacterPortraitCatalog.ResolveForPartyMember(
                 isLeader: false,
                 memberId: unit.UnitId,
                 unitId: unit.UnitId,
                 displayName: unit.Name,
-                classId: unit.ArcanaClassId);
+                classId: lineageOrClass);
 
             return !string.IsNullOrWhiteSpace(resolved)
                 ? resolved

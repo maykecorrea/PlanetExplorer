@@ -737,6 +737,14 @@ namespace PlanetDiscover.Presentation
         {
             if (IsDead) return;
             IsCrouching = false;
+            string profileDodge = ActiveProfile?.DodgeClip;
+            if (!string.IsNullOrWhiteSpace(profileDodge)
+                && profileDodge.StartsWith("Dodge_Authored_", StringComparison.OrdinalIgnoreCase))
+            {
+                var info = PlayTimedAction(profileDodge, HeroMotionState.ArcherSpecialDodge, DodgeRollState.MoveSeconds, "dodge",
+                    null, 0.05f, 0.9f, 2.2f, 0.72f);
+                if (info.Valid) return;
+            }
             var clip = GetLoadedClip(HeroMotionState.ArcherSpecialDodge);
             float dur = clip != null ? Mathf.Clamp(clip.length / 1.18f, 0.45f, 0.95f) : 0.62f;
             TriggerActionAnimation(HeroMotionState.ArcherSpecialDodge, dur);

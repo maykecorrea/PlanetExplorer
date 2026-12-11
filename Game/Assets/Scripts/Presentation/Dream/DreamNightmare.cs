@@ -158,6 +158,92 @@ namespace PlanetDiscover.Presentation.Dream
             return damageToHero;
         }
 
+        /// <summary>Coleta posições dos ecos vivos (usado pelo minimapa oficial do Mundo dos Sonhos).</summary>
+        public void CollectAlivePositions(List<Vector3> into)
+        {
+            if (into == null) return;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e != null && e.T != null && e.DeathT < 0f)
+                    into.Add(e.T.position);
+            }
+        }
+
+        /// <summary>Aplica dano de habilidades da barra 1-8 aos ecos de Pesadelo dentro do alcance.</summary>
+        public int ApplySkillStrike(Vector3 heroPos, Vector3 heroForward, float range, float damage, float maxAngleDeg = 120f)
+        {
+            int hits = 0;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e == null || e.T == null || e.DeathT >= 0f) continue;
+                var to = e.T.position - heroPos;
+                to.y = 0f;
+                if (to.magnitude > range) continue;
+                if (maxAngleDeg < 179f && to.sqrMagnitude > 0.01f && Vector3.Angle(heroForward, to) > maxAngleDeg) continue;
+                e.Hp -= damage;
+                e.HitFlash = 0.22f;
+                e.Knock = (to.sqrMagnitude > 0.01f ? to.normalized : heroForward) * 7.5f;
+                e.Windup = -1f;
+                if (e.Hp <= 0f) e.DeathT = 0f;
+                hits++;
+            }
+            return hits;
+        }
+
+        /// <summary>Encontra o eco vivo mais próximo dentro do raio informado (para skills 1-8 e auto-caça em cadeia).</summary>
+        public Transform FindNearestAliveEcho(Vector3 fromPos, float maxDist)
+        {
+            Transform best = null;
+            float bestSq = maxDist * maxDist;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e == null || e.T == null || e.DeathT >= 0f) continue;
+                Vector3 d = e.T.position - fromPos;
+                d.y = 0f;
+                float sq = d.sqrMagnitude;
+                if (sq < bestSq) { bestSq = sq; best = e.T; }
+            }
+            return best;
+        }
+
+        /// <summary>Retorna o eco vivo sob o raio do cursor (clique esquerdo ou direito sobre o monstro).</summary>
+        public Transform FindEchoNearRay(Ray ray, float hitRadius = 1.45f)
+        {
+            Transform best = null;
+            float bestDistAlong = float.MaxValue;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e == null || e.T == null || e.DeathT >= 0f) continue;
+                Vector3 center = e.T.position + Vector3.up * 1.4f;
+                Vector3 toCenter = center - ray.origin;
+                float along = Vector3.Dot(toCenter, ray.direction);
+                if (along < 0f || along > 80f) continue;
+                Vector3 closest = ray.origin + ray.direction * along;
+                if ((closest - center).sqrMagnitude <= hitRadius * hitRadius && along < bestDistAlong)
+                {
+                    bestDistAlong = along;
+                    best = e.T;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Verifica se um Transform pertence a um eco vivo do Pesadelo.</summary>
+        public bool IsEchoAlive(Transform t)
+        {
+            if (t == null) return false;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e != null && e.T == t && e.DeathT < 0f) return true;
+            }
+            return false;
+        }
+
         /// <summary>Para capturas/testes: posiciona ecos imediatamente.</summary>
         public void SpawnAt(Vector3 p) => Spawn(p);
 

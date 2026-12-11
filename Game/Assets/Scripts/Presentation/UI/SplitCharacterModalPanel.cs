@@ -225,6 +225,9 @@ namespace PlanetDiscover.Presentation.UI
             CloseAutoLevelUpDestinyModal();
             CloseSpeedStatModal();
             CloseProfessionActivatedModal();
+            _quickSkillFxSkillId = "";
+            _quickSkillFxNodeBox = null;
+            _quickSkillFxBurstOverlay = null;
             _isDraggingHeroStage = false;
             _inspectingProfessionClassId = "";
             RestoreHeroStageToActiveUnitIfNeeded();
@@ -248,6 +251,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!IsOpen) return;
             DesktopInputRouter.PollActiveDeviceAndRumble();
+            UpdateProfessionActivatedCosmicVfx();
+            UpdateProfessionRadarSciFiVfx();
+            UpdateSkillUpgradeNextGenVfx();
 
             // Suporte Completo a Teclado ([Q]/[E] alternam abas, [ESC] fecha) + Controle (Gamepad LB/RB/B):
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -333,9 +339,12 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
             Vector2 rStick = DesktopInputRouter.GetRightStickVector();
-            if (Mathf.Abs(rStick.x) > 0.05f && _heroStage != null)
+            if (_heroStage != null)
             {
-                _heroStage.RotateCharacter(rStick.x * 130f * Time.unscaledDeltaTime);
+                if (Mathf.Abs(rStick.x) > 0.05f)
+                    _heroStage.RotateCharacter(rStick.x * 130f * Time.unscaledDeltaTime);
+                if (Mathf.Abs(rStick.y) > 0.12f)
+                    _heroStage.ZoomCamera(-rStick.y * 12f * Time.unscaledDeltaTime);
             }
             if (IsPedestalPulseActive)
                 _heroPedestalPulseOverlay?.MarkDirtyRepaint();
@@ -1158,7 +1167,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildSkillTreeView(VisualElement root)
         {
-            var branches = SkillTreeSystem.BuildDualTreeForUnit(_unit, isFemale: false);
+            var session = ResolveSession();
+            bool isFemaleHero = session != null && session.Journey != null && session.Journey.HeroIsFemale;
+            var branches = SkillTreeSystem.BuildDualTreeForUnit(_unit, isFemale: isFemaleHero);
             var allVisibleNodes = new List<SkillTreeNodeDefinition>();
             int totalSpent = 0;
             int totalMax = 0;
@@ -1555,6 +1566,38 @@ namespace PlanetDiscover.Presentation.UI
 
             AddSkillNodeHotkeyBadge(nodeBox, node); // selo da hotkey 1–8 (skill aprendida na barra)
 
+            // Burst vetorial next-gen direto no nó quando evoluído por duplo clique rápido (2×)
+            if (!string.IsNullOrEmpty(_quickSkillFxSkillId)
+                && string.Equals(_quickSkillFxSkillId, node.SkillId, StringComparison.OrdinalIgnoreCase)
+                && (Time.unscaledTime - _quickSkillFxStartTime) < QuickSkillFxDuration)
+            {
+                _quickSkillFxNodeBox = nodeBox;
+                var quickBurst = new VisualElement { name = $"skill_node_quick_burst_{node.SkillId}", pickingMode = PickingMode.Ignore };
+                quickBurst.style.position = Position.Absolute;
+                quickBurst.style.left = -84; quickBurst.style.top = -84;
+                quickBurst.style.right = -84; quickBurst.style.bottom = -84;
+                quickBurst.generateVisualContent += ctx =>
+                {
+                    if (string.IsNullOrEmpty(_quickSkillFxSkillId)) return;
+                    float el = Time.unscaledTime - _quickSkillFxStartTime;
+                    if (el < 0f || el >= QuickSkillFxDuration) return;
+                    Rect r = quickBurst.contentRect;
+                    if (r.width < 16f || r.height < 16f) return;
+                    float t = Mathf.Clamp01(el / QuickSkillFxDuration);
+                    NextGenUpgradeCssVfx.PaintUpgradeBurst(
+                        ctx.painter2D,
+                        r,
+                        new Vector2(r.width * 0.5f, r.height * 0.5f),
+                        size * 0.54f,
+                        t,
+                        _quickSkillFxPalette,
+                        _quickSkillFxSuccess,
+                        1.05f);
+                };
+                nodeBox.Add(quickBurst);
+                _quickSkillFxBurstOverlay = quickBurst;
+            }
+
             // Selo de nível logo abaixo do quadrado (não sobrepõe a arte)
             var rankPill = new Label($"{curRank}/{node.MaxRank}") { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_{node.SkillId}" };
             rankPill.style.marginTop = 3;
@@ -1573,7 +1616,7 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(rankPill.style, borderColor);
             SetBorderRadius(rankPill.style, 4f);
 
-            // Eventos: Hover, Clique esquerdo (seleciona / duplo clique confirma evolução), Clique direito (aprendida: atalho; não aprendida: confirma aprender)
+            // Eventos: Hover, Clique esquerdo (1× seleciona / 2× rápido evolui direto!), Clique direito (aprendida: atalho; não aprendida: confirma aprender)
             nodeBox.RegisterCallback<PointerEnterEvent>(_ => { hovered = true; frameOverlay.MarkDirtyRepaint(); });
             nodeBox.RegisterCallback<PointerLeaveEvent>(_ => { hovered = false; frameOverlay.MarkDirtyRepaint(); });
             nodeBox.RegisterCallback<PointerDownEvent>(evt =>
@@ -1590,16 +1633,26 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     evt.StopPropagation();
                     float now = Time.unscaledTime;
-                    bool isDoubleClick = string.Equals(_lastSkillNodeClickedId, capturedNode.SkillId, StringComparison.OrdinalIgnoreCase)
-                                         && (now - _lastSkillNodeClickTime) <= 0.36f;
-                    _lastSkillNodeClickedId = capturedNode.SkillId;
-                    _lastSkillNodeClickTime = now;
+                    bool sameNode = string.Equals(_lastSkillNodeClickedId, capturedNode.SkillId, StringComparison.OrdinalIgnoreCase);
+                    bool isDoubleClick = evt.clickCount >= 2 || (sameNode && (now - _lastSkillNodeClickTime) <= 0.45f);
+                    bool wasAlreadySelected = string.Equals(_selectedSkillId, capturedNode.SkillId, StringComparison.OrdinalIgnoreCase);
                     _selectedSkillId = capturedNode.SkillId;
 
                     if (isDoubleClick)
+                    {
+                        // Consome o par de cliques para evitar disparo triplo acidental (2 cliques = 1 upgrade)
+                        _lastSkillNodeClickedId = string.Empty;
+                        _lastSkillNodeClickTime = 0f;
                         OnSkillNodeDoubleClicked(capturedNode);
+                    }
                     else
-                        RefreshActiveTabContent();
+                    {
+                        _lastSkillNodeClickedId = capturedNode.SkillId;
+                        _lastSkillNodeClickTime = now;
+                        // Se o nó já estava selecionado, mantém o DOM intacto para o 2º clique rápido não perder o foco
+                        if (!wasAlreadySelected)
+                            RefreshActiveTabContent();
+                    }
                 }
             });
 
@@ -1625,6 +1678,21 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private VisualElement _skillLevelUpBackdrop;
+        private VisualElement _skillUpgradeModalCard;
+        private VisualElement _skillUpgradeIconFrame;
+        private VisualElement _skillUpgradeBurstOverlay;
+        private VisualElement _skillUpgradeCardSheenOverlay;
+        private bool _skillUpgradeFxActive;
+        private float _skillUpgradeFxStartTime;
+        private const float SkillUpgradeFxDuration = 1.15f;
+        private NextGenUpgradeCssVfx.UpgradePalette _skillUpgradeFxPalette;
+        private string _quickSkillFxSkillId = "";
+        private float _quickSkillFxStartTime;
+        private const float QuickSkillFxDuration = 0.95f;
+        private bool _quickSkillFxSuccess;
+        private NextGenUpgradeCssVfx.UpgradePalette _quickSkillFxPalette;
+        private VisualElement _quickSkillFxNodeBox;
+        private VisualElement _quickSkillFxBurstOverlay;
         private SkillTreeNodeDefinition _pendingSkillUpgradeNode;
         private int _pendingSkillUpgradeOldRank;
         private bool _skillUpgradeConfirmBusy;
@@ -1640,10 +1708,82 @@ namespace PlanetDiscover.Presentation.UI
                 _skillLevelUpBackdrop.RemoveFromHierarchy();
                 _skillLevelUpBackdrop = null;
             }
+            _skillUpgradeModalCard = null;
+            _skillUpgradeIconFrame = null;
+            _skillUpgradeBurstOverlay = null;
+            _skillUpgradeCardSheenOverlay = null;
+            _skillUpgradeFxActive = false;
             _pendingSkillUpgradeNode = null;
             _pendingSkillUpgradeOldRank = 0;
             _skillUpgradeConfirmBusy = false;
             _skillUpgradeConsumed = false;
+        }
+
+        private void TriggerQuickSkillNodeBurst(SkillTreeNodeDefinition node, bool success, bool isMaxOrCapstone)
+        {
+            if (node == null) return;
+            _quickSkillFxSkillId = node.SkillId;
+            _quickSkillFxStartTime = Time.unscaledTime;
+            _quickSkillFxSuccess = success;
+            Color accent = isMaxOrCapstone ? CosmicTheme.Gold : CosmicTheme.Cyan;
+            _quickSkillFxPalette = NextGenUpgradeCssVfx.GetSkillUpgradePalette(accent, isMaxOrCapstone);
+        }
+
+        private void UpdateSkillUpgradeNextGenVfx()
+        {
+            // 1) Efeito no modal de confirmação (quando usado)
+            if (_skillUpgradeFxActive && _skillLevelUpBackdrop != null)
+            {
+                float elapsed = Time.unscaledTime - _skillUpgradeFxStartTime;
+                float t = Mathf.Clamp01(elapsed / SkillUpgradeFxDuration);
+
+                if (_skillUpgradeIconFrame != null)
+                {
+                    float s = NextGenUpgradeCssVfx.EvaluateElasticPopScale(t, isSuccess: true);
+                    _skillUpgradeIconFrame.style.scale = new Scale(new Vector3(s, s, 1f));
+                }
+
+                _skillUpgradeBurstOverlay?.MarkDirtyRepaint();
+                _skillUpgradeCardSheenOverlay?.MarkDirtyRepaint();
+
+                if (t > 0.80f && _skillLevelUpBackdrop != null)
+                {
+                    float fadeOut = Mathf.Clamp01(1f - (t - 0.80f) / 0.20f);
+                    _skillLevelUpBackdrop.style.opacity = fadeOut;
+                }
+
+                if (elapsed >= SkillUpgradeFxDuration)
+                    _skillUpgradeFxActive = false;
+            }
+
+            // 2) Efeito instantâneo direto no nó da árvore ao evoluir com duplo clique rápido (2×)
+            if (!string.IsNullOrEmpty(_quickSkillFxSkillId))
+            {
+                float qElapsed = Time.unscaledTime - _quickSkillFxStartTime;
+                if (qElapsed >= QuickSkillFxDuration)
+                {
+                    if (_quickSkillFxNodeBox != null)
+                    {
+                        _quickSkillFxNodeBox.style.scale = new Scale(Vector3.one);
+                        _quickSkillFxNodeBox.style.translate = new Translate(0f, 0f, 0f);
+                    }
+                    _quickSkillFxSkillId = "";
+                    _quickSkillFxNodeBox = null;
+                    _quickSkillFxBurstOverlay = null;
+                }
+                else
+                {
+                    float qt = Mathf.Clamp01(qElapsed / QuickSkillFxDuration);
+                    if (_quickSkillFxNodeBox != null)
+                    {
+                        float s = NextGenUpgradeCssVfx.EvaluateElasticPopScale(qt, _quickSkillFxSuccess);
+                        float shakeX = _quickSkillFxSuccess ? 0f : NextGenUpgradeCssVfx.EvaluateErrorShakeX(qt);
+                        _quickSkillFxNodeBox.style.scale = new Scale(new Vector3(s, s, 1f));
+                        _quickSkillFxNodeBox.style.translate = new Translate(shakeX, 0f, 0f);
+                    }
+                    _quickSkillFxBurstOverlay?.MarkDirtyRepaint();
+                }
+            }
         }
 
         public void CancelPendingSkillUpgrade()
@@ -1654,7 +1794,7 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>
         /// Abre o modal de confirmação (sim/não) antes de gastar JP. Não altera rank nem pontos.
-        /// Clique em APRENDER/EVOLUIR, duplo clique ou clique direito caem aqui.
+        /// Usado no clique único em APRENDER/EVOLUIR ou clique direito em skill não aprendida.
         /// </summary>
         private void TryUpgradeSkillFromTree(SkillTreeNodeDefinition node)
         {
@@ -1667,6 +1807,96 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             ShowSkillUpgradeConfirmModal(node);
+        }
+
+        /// <summary>
+        /// Duplo clique rápido (2×) na habilidade: faz o upgrade imediatamente (sem abrir modal de confirmação),
+        /// gasta JP uma vez, sincroniza hotbar se recém-aprendida e dispara o burst vetorial next-gen direto no nó.
+        /// </summary>
+        public bool TryInstantUpgradeSkillFromTree(SkillTreeNodeDefinition node)
+        {
+            if (node == null || _unit == null || _skillUpgradeConfirmBusy)
+                return false;
+
+            _skillUpgradeConfirmBusy = true;
+            var lang = UiLang;
+            try
+            {
+                if (!SkillTreeSystem.CanUnlockOrUpgrade(_unit, node.SkillId, lang, out string reason))
+                {
+                    TriggerQuickSkillNodeBurst(node, success: false, isMaxOrCapstone: node.IsCapstone);
+                    _feedback?.ShowToast(reason, CombatFeedbackStyle.NormalDamage, 1.6f);
+                    RefreshActiveTabContent();
+                    return false;
+                }
+
+                int oldRank = SkillTreeSystem.GetRank(_unit, node.SkillId);
+                bool hadExplicitRankBefore = _unit.SkillRanks != null &&
+                    _unit.SkillRanks.Exists(r => string.Equals(r.SkillId, node.SkillId, StringComparison.OrdinalIgnoreCase) && r.Rank > 0);
+
+                bool ok;
+                string msg;
+                var session = ResolveSession();
+                if (session != null && !string.IsNullOrEmpty(_unit.UnitId) && session.FindRosterUnit(_unit.UnitId) != null)
+                {
+                    var result = session.UnlockOrUpgradeUnitSkill(_unit.UnitId, node.SkillId);
+                    ok = result != null && result.Ok;
+                    msg = result != null ? result.Message : reason;
+                    if (ok)
+                    {
+                        var rosterUnit = session.FindRosterUnit(_unit.UnitId);
+                        if (rosterUnit != null && !ReferenceEquals(rosterUnit, _unit))
+                            _unit = rosterUnit;
+                    }
+                }
+                else
+                {
+                    ok = SkillTreeSystem.TryUnlockOrUpgrade(_unit, node.SkillId, lang, out msg);
+                }
+
+                if (!ok)
+                {
+                    TriggerQuickSkillNodeBurst(node, success: false, isMaxOrCapstone: node.IsCapstone);
+                    _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 1.6f);
+                    RefreshActiveTabContent();
+                    return false;
+                }
+
+                int newRank = SkillTreeSystem.GetRank(_unit, node.SkillId);
+                bool wasFirstLearn = oldRank <= 0;
+                bool isMaxed = newRank >= node.MaxRank;
+                string title = SkillTreeSystem.GetLocalizedSkillTitle(node, lang);
+
+                if ((wasFirstLearn || !hadExplicitRankBefore) && node.Kind == SkillKind.Active)
+                {
+                    int boundSlot = SkillHotbarBindings.BindNewlyLearnedSkill(_unit, node.SkillId);
+                    if (boundSlot >= 0)
+                    {
+                        _feedback?.ShowToast(
+                            HL("hotbar.assign.done", title, boundSlot + 1),
+                            CombatFeedbackStyle.AchievementToast,
+                            2.0f);
+                    }
+                    else
+                    {
+                        _feedback?.ShowToast($"✦ {title} — Nv. {newRank}/{node.MaxRank}!", CombatFeedbackStyle.AchievementToast, 1.8f);
+                    }
+                }
+                else
+                {
+                    _feedback?.ShowToast($"✦ {title} — Nv. {newRank}/{node.MaxRank}!", CombatFeedbackStyle.AchievementToast, 1.8f);
+                }
+
+                TriggerQuickSkillNodeBurst(node, success: true, isMaxOrCapstone: isMaxed || node.IsCapstone);
+                TriggerPedestalEnergyPulse(EquipmentSlot.Weapon);
+                RefreshHeaderResourceIndicators();
+                RefreshActiveTabContent();
+                return true;
+            }
+            finally
+            {
+                _skillUpgradeConfirmBusy = false;
+            }
         }
 
         public void ShowSkillUpgradeConfirmModal(SkillTreeNodeDefinition node)
@@ -1714,7 +1944,9 @@ namespace PlanetDiscover.Presentation.UI
             });
 
             var card = new VisualElement { name = "skill_level_up_alert_modal" };
+            card.AddToClassList("pd-skill-upgrade-card");
             card.pickingMode = PickingMode.Position;
+            card.style.position = Position.Relative;
             card.style.flexDirection = FlexDirection.Column;
             card.style.alignItems = Align.Center;
             card.style.width = 516;
@@ -1729,6 +1961,30 @@ namespace PlanetDiscover.Presentation.UI
             card.style.borderTopWidth = 2.5f;
             card.style.borderTopColor = primaryAccent;
             SetBorderRadius(card.style, 12f);
+            _skillUpgradeModalCard = card;
+            _skillUpgradeFxPalette = NextGenUpgradeCssVfx.GetSkillUpgradePalette(primaryAccent, isMaxed || node.IsCapstone);
+
+            var cardSheen = new VisualElement { name = "skill_level_up_card_sheen", pickingMode = PickingMode.Ignore };
+            cardSheen.style.position = Position.Absolute;
+            cardSheen.style.left = 0; cardSheen.style.right = 0;
+            cardSheen.style.top = 0; cardSheen.style.bottom = 0;
+            cardSheen.style.overflow = Overflow.Hidden;
+            SetBorderRadius(cardSheen.style, 12f);
+            cardSheen.style.display = DisplayStyle.None;
+            cardSheen.generateVisualContent += ctx =>
+            {
+                if (!_skillUpgradeFxActive) return;
+                Rect r = cardSheen.contentRect;
+                if (r.width < 20f || r.height < 20f) return;
+                float t = Mathf.Clamp01((Time.unscaledTime - _skillUpgradeFxStartTime) / SkillUpgradeFxDuration);
+                if (t >= 0.14f && t <= 0.72f)
+                {
+                    float u = (t - 0.14f) / 0.58f;
+                    NextGenUpgradeCssVfx.PaintButtonSpecularSheen(ctx.painter2D, r, u, _skillUpgradeFxPalette.Primary, 1.15f);
+                }
+            };
+            card.Add(cardSheen);
+            _skillUpgradeCardSheenOverlay = cardSheen;
 
             PDDesignSystem.AttachSoftModalBacklight(
                 backdrop,
@@ -1863,6 +2119,7 @@ namespace PlanetDiscover.Presentation.UI
             iconStage.style.marginBottom = 16;
 
             var iconFrame = new VisualElement { name = "skill_level_up_icon_frame", pickingMode = PickingMode.Ignore };
+            iconFrame.AddToClassList("pd-skill-upgrade-icon-frame");
             iconFrame.style.width = 168;
             iconFrame.style.height = 168;
             iconFrame.style.paddingTop = iconFrame.style.paddingBottom = 0;
@@ -1872,6 +2129,7 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(iconFrame.style, 2f);
             SetBorderColor(iconFrame.style, primaryAccent);
             SetBorderRadius(iconFrame.style, 12f);
+            _skillUpgradeIconFrame = iconFrame;
 
             var skillIconEl = new VisualElement { name = "skill_level_up_icon_image", pickingMode = PickingMode.Ignore };
             skillIconEl.style.width = Length.Percent(100);
@@ -1888,22 +2146,27 @@ namespace PlanetDiscover.Presentation.UI
 
             var burst = new VisualElement { name = "skill_level_up_success_burst", pickingMode = PickingMode.Ignore };
             burst.style.position = Position.Absolute;
-            burst.style.left = -10; burst.style.top = -10; burst.style.right = -10; burst.style.bottom = -10;
+            burst.style.left = -124; burst.style.top = -124; burst.style.right = -124; burst.style.bottom = -124;
             burst.style.display = DisplayStyle.None;
             burst.generateVisualContent += ctx =>
             {
+                if (!_skillUpgradeFxActive) return;
                 Rect r = burst.contentRect;
-                if (r.width < 8f) return;
-                var painter = ctx.painter2D;
+                if (r.width < 16f || r.height < 16f) return;
+                float t = Mathf.Clamp01((Time.unscaledTime - _skillUpgradeFxStartTime) / SkillUpgradeFxDuration);
                 Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.5f);
-                float maxR = Mathf.Min(r.width, r.height) * 0.5f;
-                painter.fillColor = new Color(primaryAccent.r, primaryAccent.g, primaryAccent.b, 0.16f);
-                painter.BeginPath(); painter.Arc(c, maxR, 0f, 360f); painter.ClosePath(); painter.Fill();
-                painter.lineWidth = 2.2f;
-                painter.strokeColor = new Color(1f, 0.92f, 0.55f, 0.85f);
-                painter.BeginPath(); painter.Arc(c, maxR * 0.72f, 0f, 360f); painter.ClosePath(); painter.Stroke();
+                NextGenUpgradeCssVfx.PaintUpgradeBurst(
+                    ctx.painter2D,
+                    r,
+                    c,
+                    88f,
+                    t,
+                    _skillUpgradeFxPalette,
+                    isSuccess: true,
+                    intensityScale: 1.08f);
             };
             iconStage.Add(burst);
+            _skillUpgradeBurstOverlay = burst;
 
             var rankBadge = new Label($"Nv. {summary.NewRank}/{summary.MaxRank}")
             {
@@ -2128,19 +2391,35 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_skillLevelUpBackdrop == null) return;
 
-            var burst = _skillLevelUpBackdrop.Q("skill_level_up_success_burst");
+            _skillUpgradeFxActive = true;
+            _skillUpgradeFxStartTime = Time.unscaledTime;
+
+            _skillUpgradeModalCard?.AddToClassList("pd-skill-upgrade-card--ignited");
+            _skillUpgradeIconFrame?.AddToClassList("pd-skill-upgrade-icon-frame--ignited");
+
+            var burst = _skillUpgradeBurstOverlay ?? _skillLevelUpBackdrop.Q("skill_level_up_success_burst");
             if (burst != null)
+            {
                 burst.style.display = DisplayStyle.Flex;
+                burst.MarkDirtyRepaint();
+            }
+
+            if (_skillUpgradeCardSheenOverlay != null)
+            {
+                _skillUpgradeCardSheenOverlay.style.display = DisplayStyle.Flex;
+                _skillUpgradeCardSheenOverlay.MarkDirtyRepaint();
+            }
 
             var icon = _skillLevelUpBackdrop.Q("skill_level_up_icon_image");
             if (icon != null)
-                icon.style.unityBackgroundImageTintColor = new Color(1.05f, 1.00f, 0.82f, 1f);
+                icon.style.unityBackgroundImageTintColor = new Color(1.12f, 1.06f, 0.88f, 1f);
 
             var headline = _skillLevelUpBackdrop.Q<Label>("skill_level_up_headline");
             if (headline != null)
             {
                 headline.text = LocalizationCatalog.Get(
                     wasUnlock ? "skills.confirm.success_learn" : "skills.confirm.success_upgrade", lang);
+                headline.style.color = new Color(1.00f, 0.96f, 0.72f, 1f);
             }
 
             var cancelBtn = _skillLevelUpBackdrop.Q<Button>("skill_level_up_cancel_btn");
@@ -2159,7 +2438,7 @@ namespace PlanetDiscover.Presentation.UI
                     CloseSkillLevelUpModal();
                     RefreshActiveTabContent();
                 }
-            }).ExecuteLater(700);
+            }).ExecuteLater((long)(SkillUpgradeFxDuration * 1000f));
         }
 
         private VisualElement BuildSkillTreeInspector(SkillTreeNodeDefinition selectedNode, List<SkillTreeNodeDefinition> visibleNodes)
@@ -2213,6 +2492,26 @@ namespace PlanetDiscover.Presentation.UI
                 bigIconWrap.style.backgroundImage = new StyleBackground(iconTex);
                 bigIconWrap.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
+            var capturedSelected = selectedNode;
+            bigIconWrap.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0) return;
+                evt.StopPropagation();
+                float now = Time.unscaledTime;
+                bool same = string.Equals(_lastSkillNodeClickedId, capturedSelected.SkillId, StringComparison.OrdinalIgnoreCase);
+                bool isDoubleClick = evt.clickCount >= 2 || (same && (now - _lastSkillNodeClickTime) <= 0.45f);
+                if (isDoubleClick)
+                {
+                    _lastSkillNodeClickedId = string.Empty;
+                    _lastSkillNodeClickTime = 0f;
+                    OnSkillNodeDoubleClicked(capturedSelected);
+                }
+                else
+                {
+                    _lastSkillNodeClickedId = capturedSelected.SkillId;
+                    _lastSkillNodeClickTime = now;
+                }
+            });
 
             var textCol = new VisualElement();
             textCol.style.flexGrow = 1;
@@ -2546,7 +2845,7 @@ namespace PlanetDiscover.Presentation.UI
             string hintText = isMaxed
                 ? "Habilidade evoluída ao máximo"
                 : (canUpgrade
-                    ? "Clique ou duplo-clique no ícone"
+                    ? "Clique no botão para confirmar · 2× rápido no ícone evolui direto"
                     : (!string.IsNullOrEmpty(reason) ? reason : "Veja os requisitos ao lado"));
             var hintLbl = new Label(hintText);
             hintLbl.style.fontSize = 13f;
@@ -3439,6 +3738,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!EquipmentManager.EquipItem(_unit, itemId, _inventory, out reason))
                 return false;
 
+            ResolveSession()?.SyncSquadWeaponMasteryBonuses();
             var after = EquipStatSnapshot.Capture(_unit);
             var deltas = EquipStatSnapshot.ComputeDeltas(before, after);
             if (def != null)
@@ -3542,7 +3842,13 @@ namespace PlanetDiscover.Presentation.UI
             titleCol.style.flexShrink = 1;
             titleCol.style.minWidth = 0;
 
-            var nameLbl = new Label(def != null ? def.Name : placement.ItemId) { name = "ctx_item_name" };
+            int ctxWpnLv = (def != null && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
+                ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(def.Id) ?? 0)
+                : 0;
+            string ctxNameText = def != null
+                ? (ctxWpnLv > 0 ? $"{def.Name} +{ctxWpnLv}" : def.Name)
+                : placement.ItemId;
+            var nameLbl = new Label(ctxNameText) { name = "ctx_item_name" };
             nameLbl.style.fontSize = 22f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             nameLbl.style.color = tierCol;
@@ -3574,6 +3880,15 @@ namespace PlanetDiscover.Presentation.UI
 
             // Divisor dourado/ciano com entalhe central (mesma assinatura visual do 2º Print)
             _itemContextMenu.Add(BuildAaaNotchedDivider(new Color(0.90f, 0.76f, 0.36f, 0.78f), 10f));
+
+            // Barra Personalizada CSS/Painter2D de XP & Maestria por Tipo de Arma (+0 → +17)
+            var ctxMasteryCard = WeaponMasteryXpBarView.Build(ResolveSession()?.WeaponEnchants, def, WeaponMasteryBarSize.FullCard);
+            if (ctxMasteryCard != null)
+            {
+                ctxMasteryCard.style.marginTop = 0;
+                ctxMasteryCard.style.marginBottom = 10;
+                _itemContextMenu.Add(ctxMasteryCard);
+            }
 
             // ── 2. BLOCO DETALHADO: TUDO QUE O ITEM FAZ ──
             var detailsBox = new VisualElement { name = "ctx_item_details" };
@@ -4110,7 +4425,13 @@ namespace PlanetDiscover.Presentation.UI
                     lines.Add(($"⏱ Duração: {buffDef.DurationSeconds:0}s ou {buffDef.DurationCombats} combate(s)", neutral, false));
             }
 
-            // 4. Alimentos & Refeições Especiais
+            // 4. Alimentos, Bebidas & Sobrevivência (Fome & Sede)
+            SurvivalNeedsSystem.ResolveNutritionValues(def, out float restoreHunger, out float restoreThirst);
+            if (restoreHunger > 0.5f)
+                lines.Add(($"★ Nutrição: +{restoreHunger:0} Fome (evita morte por inanição)", new Color(0.98f, 0.68f, 0.24f, 1f), true));
+            if (restoreThirst > 0.5f)
+                lines.Add(($"✦ Hidratação: +{restoreThirst:0} Sede (evita morte por desidratação)", new Color(0.24f, 0.88f, 1.00f, 1f), true));
+
             if (def.Category == ItemCategory.Food)
             {
                 var foodParts = new List<string>(6);
@@ -4958,6 +5279,16 @@ namespace PlanetDiscover.Presentation.UI
             headerRow.Add(titleStack);
             body.Add(headerRow);
 
+            // Barra de XP & Maestria por Tipo de Arma (+0 → +17) no hover de qualquer arma/escudo
+            var hoverMasteryBar = WeaponMasteryXpBarView.Build(ResolveSession()?.WeaponEnchants, def, WeaponMasteryBarSize.Compact);
+            if (hoverMasteryBar != null)
+            {
+                hoverMasteryBar.pickingMode = PickingMode.Ignore;
+                hoverMasteryBar.style.marginTop = 0;
+                hoverMasteryBar.style.marginBottom = 8;
+                body.Add(hoverMasteryBar);
+            }
+
             // ── 2. COMPARAÇÃO DE EQUIPAMENTO (IGUAL OU SUPERIOR AO 2º PRINT, SEM DUPLICATAS!) ──
             if (isEquip)
             {
@@ -5793,57 +6124,56 @@ namespace PlanetDiscover.Presentation.UI
             header.AddToClassList("pd-subtitle");
             header.style.color = new Color(0.45f, 0.94f, 1.00f);
             header.style.unityFontStyleAndWeight = FontStyle.Bold;
-            header.style.marginTop = 10;
-            header.style.marginBottom = 4;
+            header.style.fontSize = 14f;
+            header.style.marginTop = 12;
+            header.style.marginBottom = 8;
             parent.Add(header);
+
+            float vitrineSize = gems.Count <= 2 ? 112f : 88f;
 
             foreach (var (gemId, def, qty, tier) in gems)
             {
                 bool isActive = string.Equals(activeGemId, gemId, StringComparison.OrdinalIgnoreCase);
-                var row = new VisualElement();
+                Color gemAccent = ResolveGemVisualAccent(gemId, def);
+                Color rarityColor = GetTierHighlightColor(def.RarityTier);
+
+                var row = new VisualElement { name = $"gem_workshop_row_{gemId}" };
                 row.AddToClassList("pd-attr-row");
                 row.style.flexDirection = FlexDirection.Row;
                 row.style.alignItems = Align.Center;
-                row.style.marginBottom = 3;
-                if (isActive)
-                {
-                    SetBorderWidth(row.style, 1.5f);
-                    SetBorderColor(row.style, new Color(0.32f, 0.95f, 1f, 0.90f));
-                }
+                row.style.backgroundColor = isActive ? GemCardHoverBg : GemCardSolidBg;
+                row.style.paddingLeft = 10; row.style.paddingRight = 12;
+                row.style.paddingTop = 9; row.style.paddingBottom = 9;
+                row.style.marginBottom = 7;
+                SetBorderWidth(row.style, isActive ? 2f : 1.4f);
+                SetBorderColor(row.style, isActive ? CosmicTheme.Gold : CosmicTheme.WithAlpha(gemAccent, 0.62f));
+                SetBorderRadius(row.style, 9f);
 
                 Texture2D gTex = ResolveItemIconTexture(gemId);
-                var gThumb = new VisualElement();
-                gThumb.style.width = 30;
-                gThumb.style.height = 30;
-                gThumb.style.marginRight = 8;
-                gThumb.style.flexShrink = 0;
-                gThumb.style.position = Position.Relative;
-                SetBorderWidth(gThumb.style, 1);
-                SetBorderRadius(gThumb.style, 4);
-                if (gTex != null)
-                {
-                    var gImg = new Image { image = gTex, scaleMode = ScaleMode.ScaleToFit };
-                    gImg.style.width = Length.Percent(100);
-                    gImg.style.height = Length.Percent(100);
-                    gThumb.Add(gImg);
-                }
-                ApplyTierHighlightStyling(gThumb, def, showTierPill: true);
+                var gThumb = BuildGemShowcaseVitrine(gTex, vitrineSize, gemAccent, isActive, $"T{Mathf.Clamp(tier, 1, 6)}", $"×{qty}");
+                gThumb.style.marginRight = 14;
                 row.Add(gThumb);
 
                 var gInfo = new VisualElement();
                 gInfo.style.flexGrow = 1;
                 gInfo.style.flexShrink = 1;
-                var gName = new Label($"{def.Name}  x{qty}");
-                gName.style.fontSize = 11;
+                gInfo.style.minWidth = 0;
+                gInfo.style.marginRight = 10;
+                var gName = new Label($"{def.Name}  ×{qty}");
+                gName.style.fontSize = gems.Count <= 2 ? 16f : 14.5f;
                 gName.style.unityFontStyleAndWeight = FontStyle.Bold;
-                gName.style.color = GetTierHighlightColor(def.RarityTier);
-                var gStats = new Label(GemSocketManager.BuildGemShortBonusText(def));
-                gStats.style.fontSize = 10;
-                gStats.style.color = new Color(0.75f, 0.88f, 0.96f);
-                gStats.style.whiteSpace = WhiteSpace.Normal;
+                gName.style.color = rarityColor;
+                gName.style.textShadow = CosmicUi.Glow(gemAccent, 5f, 0.35f);
+                gName.style.whiteSpace = WhiteSpace.Normal;
+                gName.style.marginBottom = 6;
                 gInfo.Add(gName);
-                gInfo.Add(gStats);
+                gInfo.Add(BuildGemBonusPlate(GemSocketManager.BuildGemShortBonusText(def), isActive ? CosmicTheme.Gold : gemAccent, gems.Count <= 2 ? 13.5f : 12.5f, centered: false));
                 row.Add(gInfo);
+
+                var actionsCol = new VisualElement();
+                actionsCol.style.flexDirection = FlexDirection.Column;
+                actionsCol.style.alignItems = Align.Stretch;
+                actionsCol.style.flexShrink = 0;
 
                 string capturedGemId = gemId;
                 var selectBtn = new Button(() =>
@@ -5853,10 +6183,14 @@ namespace PlanetDiscover.Presentation.UI
                     RefreshActiveTabContent();
                 }) { text = isActive ? "✓ ATIVA" : "USAR" };
                 selectBtn.AddToClassList(isActive ? "pd-btn-primary" : "pd-btn-secondary");
-                selectBtn.style.fontSize = 9;
-                selectBtn.style.marginRight = 4;
+                selectBtn.style.fontSize = 11;
+                selectBtn.style.paddingTop = 5;
+                selectBtn.style.paddingBottom = 5;
+                selectBtn.style.paddingLeft = 10;
+                selectBtn.style.paddingRight = 10;
+                selectBtn.style.marginBottom = 4;
                 selectBtn.style.flexShrink = 0;
-                row.Add(selectBtn);
+                actionsCol.Add(selectBtn);
 
                 if (qty >= GemSocketManager.FusionRequiredCount && tier < GemSocketCatalog.TierCount)
                 {
@@ -5882,11 +6216,16 @@ namespace PlanetDiscover.Presentation.UI
                         }
                     }) { text = $"COMBINAR 2→1 · {chancePct}% ({sovereignCost} Sob.)" };
                     fuseBtn.AddToClassList("pd-btn-gold");
-                    fuseBtn.style.fontSize = 9;
+                    fuseBtn.style.fontSize = 10.5f;
+                    fuseBtn.style.paddingTop = 5;
+                    fuseBtn.style.paddingBottom = 5;
+                    fuseBtn.style.paddingLeft = 10;
+                    fuseBtn.style.paddingRight = 10;
                     fuseBtn.style.flexShrink = 0;
-                    row.Add(fuseBtn);
+                    actionsCol.Add(fuseBtn);
                 }
 
+                row.Add(actionsCol);
                 parent.Add(row);
             }
         }
@@ -6180,6 +6519,8 @@ namespace PlanetDiscover.Presentation.UI
                         return CosmicTheme.Hex(0xB9C9E0);
                     case PotionBuffCategory.VitalityRegen:
                         return CosmicTheme.Hex(0x38E89E);
+                    case PotionBuffCategory.ManaRegen:
+                        return CosmicTheme.Mana;
                     case PotionBuffCategory.StatusImmunity:
                     case PotionBuffCategory.CosmicElixir:
                     case PotionBuffCategory.OffensivePhysical:
@@ -6212,6 +6553,7 @@ namespace PlanetDiscover.Presentation.UI
                     case PotionBuffCategory.OffensiveMagical:  return "BUFF MÁGICO";
                     case PotionBuffCategory.DefensiveGuard:    return "DEFESA";
                     case PotionBuffCategory.VitalityRegen:     return "VITALIDADE";
+                    case PotionBuffCategory.ManaRegen:         return "MANA";
                     case PotionBuffCategory.AgilityHaste:      return "AGILIDADE";
                     case PotionBuffCategory.PrecisionCritical: return "PRECISÃO / CRÍT.";
                     case PotionBuffCategory.StatusImmunity:    return "PURIFICAÇÃO";
@@ -6220,7 +6562,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
             if (!string.IsNullOrEmpty(itemId) && itemId.IndexOf("heal", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "VIDA & MANA";
+                return "VIDA";
             if (!string.IsNullOrEmpty(itemId) && itemId.IndexOf("mana", StringComparison.OrdinalIgnoreCase) >= 0)
                 return "MANA";
             if (def != null && def.Category == ItemCategory.Food)
@@ -6774,6 +7116,14 @@ namespace PlanetDiscover.Presentation.UI
             stageHost.style.overflow = Overflow.Hidden;
             stageHost.Add(stage);
             stageHost.RegisterCallback<GeometryChangedEvent>(_ => FitHeroStageToHost());
+            // Rolar o scroll do mouse sobre o pedestal da ficha aproxima/afasta o zoom da câmera 3D
+            stageHost.RegisterCallback<WheelEvent>(evt =>
+            {
+                if (_heroStage == null || Mathf.Approximately(evt.delta.y, 0f)) return;
+                _heroStage.ZoomCamera(evt.delta.y);
+                _hero3DImage?.MarkDirtyRepaint();
+                evt.StopPropagation();
+            }, TrickleDown.TrickleDown);
 
             var rotCol = new VisualElement { name = "hero_preview_rotate" };
             rotCol.style.flexShrink = 0;

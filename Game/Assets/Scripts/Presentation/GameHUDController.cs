@@ -322,7 +322,7 @@ namespace PlanetDiscover.Presentation
             CreateButton(row.transform, "Pyros IV", new Color(0.56f, 0.22f, 0.16f), () => _ctrl.SelectPlanetOnMap("planet_vulcan"));
             CreateButton(row.transform, "Kharak Duna", new Color(0.52f, 0.36f, 0.16f), () => _ctrl.SelectPlanetOnMap("planet_duna"));
             CreateButton(row.transform, "Reabastecer Nave", new Color(0.26f, 0.34f, 0.42f), () => _ctrl.RefuelStarship());
-            CreateButton(row.transform, "VIAJAR / POUSAR", new Color(0.18f, 0.56f, 0.34f), () => _ctrl.TravelToSelectedPlanet());
+            CreateButton(row.transform, "VOO ESPACIAL (NAVE)", new Color(0.14f, 0.48f, 0.68f), () => _ctrl.LaunchSpaceFlight3D());
 
             _starMapPanel.SetActive(false);
         }
@@ -876,6 +876,8 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel("─── Módulos da Base & Nave ───");
                     CreateButton(_drawerContent, "Cozinha da Base (Cozinhar Alimentos & Banquetes Especiais)",
                         new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
+                    CreateButton(_drawerContent, "Arsenal da Nave-Mãe (Adquirir Módulos na Base de Solo)",
+                        new Color(0.14f, 0.44f, 0.62f), () => _ctrl.OpenGroundBaseShipArsenalModal());
                     foreach (var kv in BaseUpgradeManager.Catalog)
                     {
                         var mod = kv.Key;
@@ -1269,6 +1271,10 @@ namespace PlanetDiscover.Presentation
                         CreateButton(_drawerContent, $"Reparar Toda a Frota ({allMet}M + {allSov:N0} Sob.)",
                             new Color(0.18f, 0.54f, 0.38f), () => _ctrl.RepairEntireFleetInHangar());
                     }
+
+                    AddDrawerLabel("─── Arsenal de Módulos da Nave-Mãe (Exclusivo Base de Solo) ───");
+                    CreateButton(_drawerContent, "Abrir Arsenal da Nave-Mãe (Adquirir & Equipar Módulos)",
+                        new Color(0.14f, 0.44f, 0.62f), () => _ctrl.OpenGroundBaseShipArsenalModal());
 
                     AddDrawerLabel("─── Expansão & Criação de Frota ───");
                     if (s.Hangar.HangarLevel < 3)

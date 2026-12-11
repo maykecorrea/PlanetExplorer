@@ -63,16 +63,16 @@ namespace PlanetDiscover.Core.Dream
         public static readonly DreamLine PromptVase = new DreamLine("Falar com o Vaso", "Talk to the Vase");
         public static readonly DreamLine PromptCocoon = new DreamLine("Tocar o Casulo", "Touch the Cocoon");
         public static readonly DreamLine CocoonLine = new DreamLine(
-            "“O casulo não quebra para te destruir — quebra porque você ficou grande demais para a casca.”",
-            "“The cocoon doesn't break to destroy you — it breaks because you grew too big for the shell.”");
+            "“O casulo só se rompe quando\na lagarta sente que não basta apenas comer.\nÉ PRECISO VOAR!”",
+            "“The cocoon only breaks when\nthe caterpillar feels that merely eating is not enough.\nIT MUST FLY!”");
 
         public static readonly DreamLine WakeButton = new DreamLine("ACORDAR", "WAKE UP");
         public static readonly DreamLine HudErrante = new DreamLine("SONHO ERRANTE", "WANDERING DREAM");
         public static readonly DreamLine HudLucido = new DreamLine("SONHO LÚCIDO", "LUCID DREAM");
         public static readonly DreamLine HudPesadelo = new DreamLine("PESADELO", "NIGHTMARE");
-        public static readonly DreamLine HudHint = new DreamLine("[F] interagir · Shift correr · Botão direito/Ctrl girar câmera", "[F] interact · Shift run · Right mouse/Ctrl rotate camera");
+        public static readonly DreamLine HudHint = new DreamLine("[F] interagir · [Espaço] pular · Shift/Ctrl correr · Botão direito girar câmera", "[F] interact · [Space] jump · Shift/Ctrl run · Right mouse rotate camera");
         public static readonly DreamLine HudHintLucid = new DreamLine("[U] Anel Dimensional", "[U] Dimensional Ring");
-        public static readonly DreamLine HudHintNightmare = new DreamLine("[Espaço] atacar", "[Space] attack");
+        public static readonly DreamLine HudHintNightmare = new DreamLine("[Clique / 1–8] atacar · [Botão dir.] auto-caça", "[Click / 1–8] attack · [Right click] auto-hunt");
 
         public static readonly DreamLine[] RegionNames =
         {

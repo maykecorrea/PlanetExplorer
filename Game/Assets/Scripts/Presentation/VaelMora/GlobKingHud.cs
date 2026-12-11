@@ -4,18 +4,19 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
-    /// HUD do Rei Glob (GUARDIANS_DESIGN §3): barra no topo central com moldura de ferro de nave corroído (verde-violeta);
-    /// na 12x a moldura racha (glob_hp_frame_12x), o preenchimento vira violeta-carmesim e o título muda.
-    /// Setas de correnteza nas bordas durante o Vórtice (apontando para onde a água puxa). Sem postura.
+    /// HUD do Rei Glob (GUARDIANS_DESIGN §3): barra no topo central seguro com moldura de ferro de nave corroído
+    /// (proporção real casada com o vão hexagonal 723×77 de glob_hp_frame, sem cortar no topo nem sobrar buraco);
+    /// na forma 12x a moldura racha (glob_hp_frame_12x), o preenchimento vira violeta-carmesim e o título muda.
     /// </summary>
     public sealed class GlobKingHud : MonoBehaviour
     {
-        public const float BarWidth = 620f, BarHeight = 40f;
+        // glob_hp_frame.png (1188×504): vão principal da barra y=[213..289] (H=77), x=[234..956] (W=723), arte visível 1101×273
+        public const float BarWidth = 312f, BarHeight = 33f;
         public const string Folder = "Textures/UI/Glob/";
-        public const float FrameSrcW = 1188f, FrameSrcH = 504f, WindowX0 = 234f, WindowX1 = 955f;
+        public const float FrameSrcW = 1188f, FrameSrcH = 504f, WindowX0 = 234f, WindowX1 = 957f;
         public static readonly Color Green = new Color(0.35f, 1f, 0.55f), Violet = new Color(0.6f, 0.35f, 1f), Crimson = new Color(0.9f, 0.12f, 0.35f);
 
-        private Image _fill, _frame, _arrowL, _arrowR, _dashEdge; private Text _title; private GameObject _root;
+        private Image _fill, _ghost, _frame, _arrowL, _arrowR, _dashEdge; private Text _title; private GameObject _root;
         private Sprite _frame1, _frame12, _grad1, _grad12;
         public bool HasMaykeFrames => _frame1 != null && _frame12 != null;
         public bool Form12x { get; private set; }
@@ -24,6 +25,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public bool ArrowsOn => _arrowL != null && _arrowL.enabled;
         public bool DashEdgeOn => _dashEdge != null && _dashEdge.enabled;
         public float DashEdgeSide { get; private set; }
+        public bool Visible => _root != null && _root.activeSelf;
 
         public static GlobKingHud Create(Camera cam) { var go = new GameObject("GlobKing_HUD"); var h = go.AddComponent<GlobKingHud>(); h.Build(cam); return h; }
 
@@ -34,21 +36,37 @@ namespace PlanetDiscover.Presentation.VaelMora
             canvas.worldCamera = cam; canvas.planeDistance = 0.45f; canvas.sortingOrder = 55;
             var sc = gameObject.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920f, 1080f); sc.matchWidthOrHeight = 0.5f;
+
             _root = new GameObject("GlobBossBar", typeof(RectTransform));
             var rt = (RectTransform)_root.transform; rt.SetParent(transform, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f); rt.anchoredPosition = new Vector2(0f, -92f); rt.sizeDelta = new Vector2(BarWidth, BarHeight);
-            Img("Back", rt, new Color(0.02f, 0.05f, 0.05f, 0.85f), Vector2.zero, new Vector2(BarWidth, BarHeight));
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 0.5f);
+            // Centralizado em y = -90 px: arte visível (H ≈ 118 px) ocupa y = -31..-149 px (nunca corta no topo da tela!)
+            rt.anchoredPosition = new Vector2(0f, -90f);
+            rt.sizeDelta = new Vector2(BarWidth, BarHeight);
+
+            // Cavidade hexagonal mascarada (tip = 32/723 = 0.044) casada ao pixel com a abertura 723×77 da moldura
+            var cavity = VaelMoraBossHudLayout.CreateMaskedCavity(rt, new Vector2(BarWidth, BarHeight), 0.044f);
+            Img("Back", cavity, new Color(0.02f, 0.05f, 0.06f, 0.94f), Vector2.zero, new Vector2(BarWidth, BarHeight));
+            _ghost = Img("GhostFill", cavity, new Color(0.95f, 0.96f, 1f, 0.78f), Vector2.zero, new Vector2(BarWidth, BarHeight));
+            _ghost.sprite = SolidSprite(); _ghost.type = Image.Type.Filled; _ghost.fillMethod = Image.FillMethod.Horizontal; _ghost.fillOrigin = 0; _ghost.fillAmount = 1f;
             _grad1 = Grad(Green, Violet); _grad12 = Grad(Violet, Crimson);
-            _fill = Img("Fill", rt, new Color(1f, 1f, 1f, 0.92f), Vector2.zero, new Vector2(BarWidth, BarHeight));
-            _fill.sprite = _grad1; _fill.type = Image.Type.Filled; _fill.fillMethod = Image.FillMethod.Horizontal; _fill.fillAmount = 1f;
+            _fill = Img("Fill", cavity, new Color(1f, 1f, 1f, 0.96f), Vector2.zero, new Vector2(BarWidth, BarHeight));
+            _fill.sprite = _grad1; _fill.type = Image.Type.Filled; _fill.fillMethod = Image.FillMethod.Horizontal; _fill.fillOrigin = 0; _fill.fillAmount = 1f;
+            var sheen = Img("GlassSheen", cavity, Color.white, Vector2.zero, new Vector2(BarWidth, BarHeight));
+            sheen.sprite = VaelMoraBossHudLayout.GetGlassSheenSprite();
+
             _frame1 = Load("glob_hp_frame"); _frame12 = Load("glob_hp_frame_12x");
             float k = BarWidth / (WindowX1 - WindowX0);
-            _frame = Img("MaykeFrame", rt, Color.white, Vector2.zero, new Vector2(FrameSrcW * k, FrameSrcH * k));
+            _frame = Img("MaykeFrame", rt, Color.white, new Vector2(-1f * k, -1f * k), new Vector2(FrameSrcW * k, FrameSrcH * k));
             _frame.sprite = _frame1; _frame.enabled = _frame1 != null;
-            _title = Txt("Title", rt, new Vector2(0f, -BarHeight * 0.5f - 58f)); // abaixo da moldura
+
+            // Título nítido posicionado ACIMA da moldura (y = -20 px do topo), nunca enterrado dentro do ferro!
+            _title = Txt("Title", rt, new Vector2(0f, 70f));
+            VaelMoraBossHudLayout.StyleBossTitle(_title, Green);
+
             var at = Load("glob_current_arrows");
             _arrowL = Arrow("CurrentArrows_L", at, 0f); _arrowR = Arrow("CurrentArrows_R", at, 1f);
-            _dashEdge = Arrow("TitanDashEdge", at, 1f); _dashEdge.rectTransform.sizeDelta = new Vector2(300f, 420f);
+            _dashEdge = Arrow("TitanDashEdge", at, 1f); _dashEdge.rectTransform.sizeDelta = new Vector2(260f, 360f);
             Show(false);
         }
 
@@ -57,7 +75,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Image Arrow(string n, Sprite s, float ax)
         {
             var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(transform, false);
-            r.anchorMin = r.anchorMax = new Vector2(ax, 0.5f); r.pivot = new Vector2(ax, 0.5f); r.sizeDelta = new Vector2(220f, 220f);
+            r.anchorMin = r.anchorMax = new Vector2(ax, 0.5f); r.pivot = new Vector2(ax, 0.5f); r.sizeDelta = new Vector2(200f, 200f);
             var i = go.AddComponent<Image>(); i.sprite = s; i.raycastTarget = false; i.color = s != null ? Color.white : new Color(0.4f, 1f, 1f, 0.6f); i.enabled = false; return i;
         }
 
@@ -81,7 +99,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dashEdge.enabled = on; DashEdgeSide = side; if (!on) return;
             var r = _dashEdge.rectTransform; float ax = side > 0f ? 1f : 0f;
             r.anchorMin = r.anchorMax = new Vector2(ax, 0.32f); r.pivot = new Vector2(ax, 0.5f); r.anchoredPosition = Vector2.zero;
-            r.localScale = new Vector3(side > 0f ? 1f : -1f, 1f, 1f);   // arte aponta para a esquerda: da direita, aponta para dentro
+            r.localScale = new Vector3(side > 0f ? 1f : -1f, 1f, 1f);
             float k = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 12f);
             _dashEdge.color = new Color(1f, 0.25f + 0.2f * k, 0.4f, 0.7f + 0.3f * k);
         }
@@ -89,12 +107,25 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Set(float hp01, bool form12x, string title)
         {
             Hp01 = Mathf.Clamp01(hp01); _fill.fillAmount = Hp01;
+            if (_ghost != null)
+            {
+                float dt = Time.deltaTime > 0f ? Time.deltaTime : 0.016f;
+                _ghost.fillAmount = _ghost.fillAmount > Hp01
+                    ? Mathf.MoveTowards(_ghost.fillAmount, Hp01, dt * 0.35f)
+                    : Hp01;
+            }
             if (form12x != Form12x || _fill.sprite == null)
             {
                 Form12x = form12x; _fill.sprite = form12x ? _grad12 : _grad1;
                 var fr = form12x ? _frame12 : _frame1; _frame.sprite = fr; _frame.enabled = fr != null;
             }
-            if (title != null) { _title.text = title; _title.color = form12x ? new Color(1f, 0.55f, 0.75f) : new Color(0.75f, 1f, 0.9f); }
+            if (title != null) { _title.text = title; _title.color = form12x ? new Color(1f, 0.62f, 0.78f) : new Color(0.78f, 1f, 0.92f); }
+        }
+
+        private static Sprite SolidSprite()
+        {
+            var t = Texture2D.whiteTexture;
+            return Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f));
         }
 
         private static Sprite Grad(Color a, Color b)
@@ -114,8 +145,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static Text Txt(string n, RectTransform p, Vector2 pos)
         {
             var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(p, false);
-            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.anchoredPosition = pos; r.sizeDelta = new Vector2(BarWidth, 34f);
-            var t = go.AddComponent<Text>(); t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); t.fontSize = 26; t.fontStyle = FontStyle.Bold;
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.anchoredPosition = pos; r.sizeDelta = new Vector2(BarWidth + 220f, 32f);
+            var t = go.AddComponent<Text>();
+            t.font = Resources.Load<Font>("Fonts/PlanetDiscoverCosmicTitle") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.fontSize = 20; t.fontStyle = FontStyle.Bold;
             t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false; t.horizontalOverflow = HorizontalWrapMode.Overflow; return t;
         }
     }

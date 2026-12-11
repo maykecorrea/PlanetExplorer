@@ -23,6 +23,11 @@ namespace PlanetDiscover.Presentation.Party
         public string PortraitKey;
         /// <summary>Ícone de papel na barra lateral: "tank", "dps", "healer" ou "mage"; vazio = deduz pelo id.</summary>
         public string RoleIcon;
+        /// <summary>Fome e Sede normalizados (0..1) do personagem secundário/líder; valores <= 0 com HasSurvivalData indicam esgotado.</summary>
+        public float Hunger01;
+        public float Thirst01;
+        public bool HasSurvivalData;
+        public bool DiedFromSurvival;
     }
 
     /// <summary>

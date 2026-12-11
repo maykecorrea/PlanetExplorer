@@ -14,19 +14,24 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Modal Cyberpunk Futurístico Neon do Sistema Unificado de Cozinha (UI Toolkit + KitchenCookingModal.uss).
+    /// Modal Cyberpunk Futurístico Neon AAA (Full Screen) do Sistema Unificado de Cozinha (UI Toolkit + KitchenCookingModal.uss).
     /// Compartilhado de forma 100% idêntica entre:
     /// - Nave-Mãe (Deck 3 · Cozinha da Tripulação) via <see cref="KitchenLocation.MotherShipGalley"/>
     /// - Base Planetária (Terra Nova · Cozinha da Base) via <see cref="KitchenLocation.PlanetaryBase"/>
     ///
-    /// Arquitetura segura Unity 6 UI Toolkit:
-    /// - Monta diretamente na raiz compartilhada de <see cref="UIThemeAndPanelManager"/> (zero UIDocument aninhado).
-    /// - Fallback isolado com UIDocument raiz próprio caso usado sem UIThemeAndPanelManager.
-    /// - Suporte completo aos 7 idiomas via <see cref="LocalizationCatalog"/>.
+    /// Recursos AAA:
+    /// - Tela cheia real (100% × 100%) com arte espacial culinária dedicada e vitrines ampliadas (220px hero, 118px cards, 80px ingredientes, 112px despensa).
+    /// - Chips estruturados (Buff · Cura/Duração · Fome &amp; Sede) e painel transparente de probabilidades (Sucesso / Grande Sucesso ★ / Falha).
+    /// - Efeitos Painter2D animados nas ações (aura térmica no botão Cozinhar, explosão/pop na vitrine ao cozinhar e servir).
+    /// - Modais personalizados com artes dedicadas para Sucesso, GRANDE SUCESSO (alimento Nível Superior ★) e Falha (prato queimado).
     /// </summary>
     public sealed class KitchenCookingModalView : MonoBehaviour
     {
         public const string StyleSheetResourcePath = "UI/KitchenCookingModal";
+        public const string BgGalleyArtPath = "Textures/UI/Kitchen/kitchen_bg_cosmic_galley";
+        public const string ResultSuccessArtPath = "Textures/UI/Kitchen/kitchen_modal_success";
+        public const string ResultGreatSuccessArtPath = "Textures/UI/Kitchen/kitchen_modal_great_success";
+        public const string ResultFailArtPath = "Textures/UI/Kitchen/kitchen_modal_fail";
 
         private enum KitchenTabMode
         {
@@ -73,12 +78,23 @@ namespace PlanetDiscover.Presentation.UI
         private Label _leftColCountLbl;
         private ScrollView _recipeScroll;
 
+        private VisualElement _dishArtFrame;
         private Image _dishArtImg;
+        private VisualElement _dishArtVfxLayer;
         private Label _dishRolePillLbl;
         private Label _dishBagPillLbl;
+        private Label _dishSuperiorBagPillLbl;
         private Label _dishTitleLbl;
         private Label _dishDescLbl;
-        private Label _dishBuffsLbl;
+        private Label _dishCombatChipLbl;
+        private Label _dishVitalChipLbl;
+        private Label _dishNutritionChipLbl;
+
+        private Label _oddSuccessLbl;
+        private Label _oddGreatLbl;
+        private Label _oddFailLbl;
+        private Label _superiorPreviewLbl;
+
         private Label _ingSectionLbl;
         private VisualElement _ingListHost;
 
@@ -87,6 +103,7 @@ namespace PlanetDiscover.Presentation.UI
         private Button _qty3Btn;
         private Button _qty5Btn;
         private Button _qtyMaxBtn;
+        private VisualElement _cookCtaAuraLayer;
         private Button _cookCtaBtn;
         private Button _serveCtaBtn;
 
@@ -102,6 +119,21 @@ namespace PlanetDiscover.Presentation.UI
         private Label _footerCloseLbl;
         private Label _footerSigLbl;
 
+        // Modal personalizado de Resultado (Sucesso / Grande Sucesso ★ / Falha)
+        private VisualElement _resultOverlay;
+        private VisualElement _resultBackdropVfx;
+        private VisualElement _resultCard;
+        private VisualElement _resultCardVfx;
+        private float _resultModalStartTime;
+        private KitchenCookOutcome _resultModalOutcome = KitchenCookOutcome.None;
+
+        // Animação VFX contínua (zero CPU quando fechado)
+        private IVisualElementScheduledItem _vfxSchedule;
+        private bool _canCookCurrentBatch;
+        private bool _isCurrentRecipeSpecial;
+        private float _actionBurstStartTime = -10f;
+        private int _actionBurstOutcomeCode;
+
         private KitchenTabMode _activeTab = KitchenTabMode.All;
         private bool _onlyCookable;
         private string _selectedRecipeId;
@@ -114,6 +146,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
         public bool IsOpen => IsReady && _backdrop.style.display == DisplayStyle.Flex;
+        public bool IsResultModalOpen => _resultOverlay != null && _resultOverlay.parent != null;
+        public KitchenCookOutcome LastResultOutcome => _resultModalOutcome;
         public KitchenLocation CurrentLocation => _location;
         public VisualElement RootBackdrop => _backdrop;
 
@@ -135,13 +169,15 @@ namespace PlanetDiscover.Presentation.UI
             EnsureBuilt();
             if (_backdrop == null) return;
 
+            CloseResultModal();
+
             if (_activeTab == KitchenTabMode.Pantry && string.IsNullOrEmpty(_selectedRecipeId))
                 _activeTab = KitchenTabMode.All;
 
             EnsureValidSelections();
             _feedbackMessage = LocalizationCatalog.T(
-                "Escolha uma receita para cozinhar alimentos de buff ou reabasteça ingredientes na Despensa.",
-                "Pick a recipe to cook buff dishes or restock raw ingredients in the Pantry.");
+                "Selecione uma receita para preparar pratos de buff — um Grande Sucesso cria alimentos de Nível Superior ★!",
+                "Select a recipe to craft buff dishes — a Great Success produces Superior-tier ★ masterpieces!");
             _feedbackIsError = false;
 
             RefreshAll();
@@ -149,6 +185,7 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.BringToFront();
             UIInputBlocker.RegisterPickArea(_backdrop);
             SfxBus.RaisePanel("kitchen", true);
+            StartVfxLoop();
 
             if (_shell != null)
             {
@@ -166,6 +203,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Hide()
         {
+            CloseResultModal();
+            StopVfxLoop();
             if (_backdrop != null)
             {
                 bool wasOpen = _backdrop.style.display == DisplayStyle.Flex;
@@ -177,12 +216,31 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RequestClose()
         {
+            if (IsResultModalOpen)
+            {
+                CloseResultModal();
+                return;
+            }
             Hide();
             _onClose?.Invoke();
         }
 
+        public void CloseResultModal()
+        {
+            if (_resultOverlay != null)
+            {
+                _resultOverlay.RemoveFromHierarchy();
+                _resultOverlay = null;
+            }
+            _resultBackdropVfx = null;
+            _resultCard = null;
+            _resultCardVfx = null;
+        }
+
         private void OnDestroy()
         {
+            StopVfxLoop();
+            CloseResultModal();
             if (_backdrop != null)
             {
                 UIInputBlocker.UnregisterPickArea(_backdrop);
@@ -205,6 +263,87 @@ namespace PlanetDiscover.Presentation.UI
                 _standalonePanelSettings = null;
             }
             _built = false;
+        }
+
+        private void StartVfxLoop()
+        {
+            if (!Application.isPlaying || _backdrop == null) return;
+            if (_vfxSchedule == null)
+            {
+                _vfxSchedule = _backdrop.schedule.Execute(TickKitchenVfx).Every(16);
+            }
+            else
+            {
+                _vfxSchedule.Resume();
+            }
+        }
+
+        private void StopVfxLoop()
+        {
+            _vfxSchedule?.Pause();
+        }
+
+        private void TickKitchenVfx()
+        {
+            if (!IsOpen) return;
+
+            float now = Time.unscaledTime;
+
+            if (_canCookCurrentBatch && _cookCtaAuraLayer != null && _activeTab != KitchenTabMode.Pantry)
+                _cookCtaAuraLayer.MarkDirtyRepaint();
+
+            float burstElapsed = now - _actionBurstStartTime;
+            if (_dishArtVfxLayer != null && burstElapsed >= 0f && burstElapsed <= 1.25f)
+            {
+                _dishArtVfxLayer.MarkDirtyRepaint();
+                if (_dishArtFrame != null)
+                {
+                    float t = Mathf.Clamp01(burstElapsed / 0.72f);
+                    if (_actionBurstOutcomeCode == 1)
+                    {
+                        float dx = NextGenUpgradeCssVfx.EvaluateErrorShakeX(t);
+                        float sc = NextGenUpgradeCssVfx.EvaluateElasticPopScale(t, isSuccess: false);
+                        _dishArtFrame.style.translate = new Translate(dx, 0f, 0f);
+                        _dishArtFrame.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    }
+                    else
+                    {
+                        float sc = NextGenUpgradeCssVfx.EvaluateElasticPopScale(t, isSuccess: true);
+                        _dishArtFrame.style.translate = new Translate(0f, 0f, 0f);
+                        _dishArtFrame.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    }
+                }
+            }
+            else if (_dishArtFrame != null && burstElapsed > 1.25f && burstElapsed < 1.5f)
+            {
+                _dishArtFrame.style.translate = new Translate(0f, 0f, 0f);
+                _dishArtFrame.style.scale = new Scale(Vector3.one);
+                _dishArtVfxLayer?.MarkDirtyRepaint();
+            }
+
+            if (IsResultModalOpen)
+            {
+                float modalElapsed = Mathf.Max(0f, now - _resultModalStartTime);
+                if (_resultCard != null)
+                {
+                    NextGenUpgradeCssVfx.EvaluateCosmicModalEntrance(modalElapsed, out float sc, out float offY, out float op);
+                    float shakeX = _resultModalOutcome == KitchenCookOutcome.Failure && modalElapsed < 0.65f
+                        ? NextGenUpgradeCssVfx.EvaluateErrorShakeX(modalElapsed / 0.65f)
+                        : 0f;
+                    _resultCard.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    _resultCard.style.translate = new Translate(shakeX, offY, 0f);
+                    _resultCard.style.opacity = op;
+                }
+                _resultBackdropVfx?.MarkDirtyRepaint();
+                _resultCardVfx?.MarkDirtyRepaint();
+            }
+        }
+
+        private void TriggerActionBurst(int outcomeCode)
+        {
+            _actionBurstOutcomeCode = outcomeCode;
+            _actionBurstStartTime = Application.isPlaying ? Time.unscaledTime : -10f;
+            _dishArtVfxLayer?.MarkDirtyRepaint();
         }
 
         private VisualElement ResolveHostRoot()
@@ -283,6 +422,13 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.AddToClassList(CosmicThemeApplier.SkipClass);
             _backdrop.AddToClassList(SolidTextBackdrop.SkipClass);
             _backdrop.pickingMode = PickingMode.Position;
+            _backdrop.style.position = Position.Absolute;
+            _backdrop.style.left = 0;
+            _backdrop.style.top = 0;
+            _backdrop.style.right = 0;
+            _backdrop.style.bottom = 0;
+            _backdrop.style.width = Length.Percent(100);
+            _backdrop.style.height = Length.Percent(100);
             _backdrop.style.display = DisplayStyle.None;
             if (_sheet != null) _backdrop.styleSheets.Add(_sheet);
 
@@ -294,11 +440,30 @@ namespace PlanetDiscover.Presentation.UI
 
             _shell = new VisualElement { name = "KitchenShell" };
             _shell.AddToClassList("kitchen-shell");
+            _shell.style.width = Length.Percent(100);
+            _shell.style.height = Length.Percent(100);
             _shell.pickingMode = PickingMode.Position;
 
             _window = new VisualElement { name = "KitchenWindow" };
             _window.AddToClassList("kitchen-window");
             _window.pickingMode = PickingMode.Position;
+
+            // Arte AAA de fundo espacial culinário + véu escuro de contraste
+            var bgTex = LoadIcon(BgGalleyArtPath);
+            if (bgTex != null)
+            {
+                var bgArt = new VisualElement { name = "KitchenBgArt", pickingMode = PickingMode.Ignore };
+                bgArt.AddToClassList("kitchen-bg-art");
+                bgArt.style.backgroundImage = new StyleBackground(bgTex);
+                bgArt.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+                bgArt.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                bgArt.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                _window.Add(bgArt);
+
+                var bgScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+                bgScrim.AddToClassList("kitchen-bg-scrim");
+                _window.Add(bgScrim);
+            }
 
             // Retículos de canto neon
             AddCorner("kitchen-corner--tl");
@@ -446,7 +611,7 @@ namespace PlanetDiscover.Presentation.UI
             _recipesSplitHost.style.flexShrink = 1;
             _recipesSplitHost.style.overflow = Overflow.Hidden;
 
-            // Coluna esquerda: lista de receitas
+            // Coluna esquerda: cardápio de receitas
             var leftCol = new VisualElement();
             leftCol.AddToClassList("kitchen-left-col");
 
@@ -462,18 +627,33 @@ namespace PlanetDiscover.Presentation.UI
             _recipeScroll.AddToClassList("kitchen-recipe-scroll");
             leftCol.Add(_recipeScroll);
 
-            // Coluna direita: estação de preparo + esquadrão
+            // Coluna direita: estação de preparo + esquadrão (com ScrollView seguro contra sobreposição)
             var rightCol = new VisualElement();
             rightCol.AddToClassList("kitchen-right-col");
 
+            var detailScroll = new ScrollView(ScrollViewMode.Vertical) { name = "KitchenDetailScroll" };
+            detailScroll.AddToClassList("kitchen-detail-scroll");
+            rightCol.Add(detailScroll);
+
             var dishHero = new VisualElement();
             dishHero.AddToClassList("kitchen-dish-hero");
-            var artFrame = new VisualElement();
-            artFrame.AddToClassList("kitchen-dish-art-frame");
+            _dishArtFrame = new VisualElement { name = "KitchenDishArtFrame" };
+            _dishArtFrame.AddToClassList("kitchen-dish-art-frame");
             _dishArtImg = new Image { scaleMode = ScaleMode.ScaleAndCrop };
             _dishArtImg.AddToClassList("kitchen-dish-art");
-            artFrame.Add(_dishArtImg);
-            dishHero.Add(artFrame);
+            _dishArtFrame.Add(_dishArtImg);
+
+            _dishArtVfxLayer = new VisualElement { pickingMode = PickingMode.Ignore };
+            _dishArtVfxLayer.AddToClassList("kitchen-art-vfx-layer");
+            _dishArtVfxLayer.generateVisualContent += ctx =>
+            {
+                if (!Application.isPlaying) return;
+                float elapsed = Time.unscaledTime - _actionBurstStartTime;
+                if (elapsed >= 0f && elapsed <= 1.25f)
+                    NextGenUpgradeCssVfx.PaintKitchenActionBurstVfx(ctx.painter2D, _dishArtVfxLayer.contentRect, elapsed, _actionBurstOutcomeCode);
+            };
+            _dishArtFrame.Add(_dishArtVfxLayer);
+            dishHero.Add(_dishArtFrame);
 
             var dishMeta = new VisualElement();
             dishMeta.AddToClassList("kitchen-dish-meta");
@@ -481,25 +661,66 @@ namespace PlanetDiscover.Presentation.UI
             tagRow.AddToClassList("kitchen-dish-tag-row");
             _dishRolePillLbl = new Label(); _dishRolePillLbl.AddToClassList("kitchen-dish-role-pill");
             _dishBagPillLbl = new Label(); _dishBagPillLbl.AddToClassList("kitchen-dish-bag-pill");
+            _dishSuperiorBagPillLbl = new Label(); _dishSuperiorBagPillLbl.AddToClassList("kitchen-dish-superior-pill");
             tagRow.Add(_dishRolePillLbl);
             tagRow.Add(_dishBagPillLbl);
+            tagRow.Add(_dishSuperiorBagPillLbl);
+
             _dishTitleLbl = new Label(); _dishTitleLbl.AddToClassList("kitchen-dish-title");
             _dishDescLbl = new Label(); _dishDescLbl.AddToClassList("kitchen-dish-desc");
-            _dishBuffsLbl = new Label(); _dishBuffsLbl.AddToClassList("kitchen-dish-buffs");
+
+            var chipsRow = new VisualElement();
+            chipsRow.AddToClassList("kitchen-stat-chips-row");
+            _dishCombatChipLbl = new Label();
+            _dishCombatChipLbl.AddToClassList("kitchen-stat-chip");
+            _dishCombatChipLbl.AddToClassList("kitchen-stat-chip--combat");
+            _dishVitalChipLbl = new Label();
+            _dishVitalChipLbl.AddToClassList("kitchen-stat-chip");
+            _dishVitalChipLbl.AddToClassList("kitchen-stat-chip--vital");
+            _dishNutritionChipLbl = new Label();
+            _dishNutritionChipLbl.AddToClassList("kitchen-stat-chip");
+            _dishNutritionChipLbl.AddToClassList("kitchen-stat-chip--nutrition");
+            chipsRow.Add(_dishCombatChipLbl);
+            chipsRow.Add(_dishVitalChipLbl);
+            chipsRow.Add(_dishNutritionChipLbl);
+
             dishMeta.Add(tagRow);
             dishMeta.Add(_dishTitleLbl);
             dishMeta.Add(_dishDescLbl);
-            dishMeta.Add(_dishBuffsLbl);
+            dishMeta.Add(chipsRow);
             dishHero.Add(dishMeta);
-            rightCol.Add(dishHero);
+            detailScroll.Add(dishHero);
+
+            // Faixa de Probabilidades & Prévia do Grande Sucesso (Nível Superior ★)
+            var oddsCard = new VisualElement { name = "KitchenOddsCard" };
+            oddsCard.AddToClassList("kitchen-odds-card");
+            var oddsRow = new VisualElement();
+            oddsRow.AddToClassList("kitchen-odds-row");
+            _oddSuccessLbl = new Label();
+            _oddSuccessLbl.AddToClassList("kitchen-odd-pill");
+            _oddSuccessLbl.AddToClassList("kitchen-odd-pill--success");
+            _oddGreatLbl = new Label();
+            _oddGreatLbl.AddToClassList("kitchen-odd-pill");
+            _oddGreatLbl.AddToClassList("kitchen-odd-pill--great");
+            _oddFailLbl = new Label();
+            _oddFailLbl.AddToClassList("kitchen-odd-pill");
+            _oddFailLbl.AddToClassList("kitchen-odd-pill--fail");
+            oddsRow.Add(_oddSuccessLbl);
+            oddsRow.Add(_oddGreatLbl);
+            oddsRow.Add(_oddFailLbl);
+            _superiorPreviewLbl = new Label();
+            _superiorPreviewLbl.AddToClassList("kitchen-superior-preview");
+            oddsCard.Add(oddsRow);
+            oddsCard.Add(_superiorPreviewLbl);
+            detailScroll.Add(oddsCard);
 
             _ingSectionLbl = new Label();
             _ingSectionLbl.AddToClassList("kitchen-section-title");
-            rightCol.Add(_ingSectionLbl);
+            detailScroll.Add(_ingSectionLbl);
 
             _ingListHost = new VisualElement();
             _ingListHost.AddToClassList("kitchen-ing-list");
-            rightCol.Add(_ingListHost);
+            detailScroll.Add(_ingListHost);
 
             var qtyRow = new VisualElement();
             qtyRow.AddToClassList("kitchen-qty-row");
@@ -516,17 +737,36 @@ namespace PlanetDiscover.Presentation.UI
             qtyGroup.Add(_qty5Btn);
             qtyGroup.Add(_qtyMaxBtn);
             qtyRow.Add(qtyGroup);
-            rightCol.Add(qtyRow);
+            detailScroll.Add(qtyRow);
 
             var actionsRow = new VisualElement();
             actionsRow.AddToClassList("kitchen-actions-row");
+
+            var cookCtaHost = new VisualElement();
+            cookCtaHost.AddToClassList("kitchen-cta-vfx-host");
             _cookCtaBtn = new Button(OnCookClicked) { name = "KitchenCookButton" };
             _cookCtaBtn.AddToClassList("kitchen-cta-primary");
+            cookCtaHost.Add(_cookCtaBtn);
+
+            _cookCtaAuraLayer = new VisualElement { pickingMode = PickingMode.Ignore };
+            _cookCtaAuraLayer.AddToClassList("kitchen-cta-aura-layer");
+            _cookCtaAuraLayer.generateVisualContent += ctx =>
+            {
+                if (!Application.isPlaying || !_canCookCurrentBatch) return;
+                NextGenUpgradeCssVfx.PaintKitchenCookButtonAura(
+                    ctx.painter2D,
+                    _cookCtaAuraLayer.contentRect,
+                    Time.unscaledTime,
+                    _canCookCurrentBatch,
+                    _isCurrentRecipeSpecial);
+            };
+            cookCtaHost.Add(_cookCtaAuraLayer);
+
             _serveCtaBtn = new Button(OnServeClicked) { name = "KitchenServeButton" };
             _serveCtaBtn.AddToClassList("kitchen-cta-serve");
-            actionsRow.Add(_cookCtaBtn);
+            actionsRow.Add(cookCtaHost);
             actionsRow.Add(_serveCtaBtn);
-            rightCol.Add(actionsRow);
+            detailScroll.Add(actionsRow);
 
             var squadBox = new VisualElement();
             squadBox.AddToClassList("kitchen-squad-box");
@@ -536,13 +776,13 @@ namespace PlanetDiscover.Presentation.UI
             squadBox.Add(_squadSectionLbl);
             squadBox.Add(_squadRowHost);
             squadBox.Add(_unitBuffsLbl);
-            rightCol.Add(squadBox);
+            detailScroll.Add(squadBox);
 
             _recipesSplitHost.Add(leftCol);
             _recipesSplitHost.Add(rightCol);
             body.Add(_recipesSplitHost);
 
-            // ---- Modo Despensa (Reabastecer Ingredientes) ----
+            // ---- Modo Despensa (Grade Full Screen 2 Colunas) ----
             _pantryWrapHost = new VisualElement();
             _pantryWrapHost.AddToClassList("kitchen-pantry-wrap");
             _pantryWrapHost.style.display = DisplayStyle.None;
@@ -651,7 +891,7 @@ namespace PlanetDiscover.Presentation.UI
             int maxSlots = inv != null ? inv.MaxSlots : 0;
 
             _goldPillLbl.text = LocalizationCatalog.T($"◈ {gold:N0} Soberanos", $"◈ {gold:N0} Sovereigns");
-            _mealsPillLbl.text = LocalizationCatalog.T($"Pratos na bolsa: {mealsOwned}", $"Meals in bag: {mealsOwned}");
+            _mealsPillLbl.text = LocalizationCatalog.T($"Pratos prontos: {mealsOwned}", $"Ready meals: {mealsOwned}");
             _slotsPillLbl.text = LocalizationCatalog.T($"Bolsa {usedSlots}/{maxSlots}", $"Bag {usedSlots}/{maxSlots}");
 
             var allRecipes = KitchenCookingSystem.GetAllRecipes();
@@ -664,9 +904,9 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _tabAllBtn.text = LocalizationCatalog.T($"TODOS ({allRecipes.Count})", $"ALL ({allRecipes.Count})");
-            _tabBuffBtn.text = LocalizationCatalog.T($"BUFFS ({buffCount})", $"BUFFS ({buffCount})");
-            _tabSpecialBtn.text = LocalizationCatalog.T($"ESPECIAIS ({specialCount})", $"SPECIALS ({specialCount})");
-            _tabPantryBtn.text = LocalizationCatalog.T("DESPENSA (INGREDIENTES)", "PANTRY (INGREDIENTS)");
+            _tabBuffBtn.text = LocalizationCatalog.T($"PRATOS DE BUFF ({buffCount})", $"BUFF DISHES ({buffCount})");
+            _tabSpecialBtn.text = LocalizationCatalog.T($"BANQUETES ({specialCount})", $"BANQUETS ({specialCount})");
+            _tabPantryBtn.text = LocalizationCatalog.T("DESPENSA & SUPRIMENTOS", "PANTRY & SUPPLIES");
 
             _tabAllBtn.EnableInClassList("kitchen-tab-btn--active", _activeTab == KitchenTabMode.All);
             _tabBuffBtn.EnableInClassList("kitchen-tab-btn--active", _activeTab == KitchenTabMode.CombatBuff);
@@ -675,8 +915,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _onlyCookableBtn.style.display = _activeTab == KitchenTabMode.Pantry ? DisplayStyle.None : DisplayStyle.Flex;
             _onlyCookableBtn.text = _onlyCookable
-                ? LocalizationCatalog.T("✓ Só Cozinháveis", "✓ Cookable Only")
-                : LocalizationCatalog.T("Mostrar Só Cozinháveis", "Cookable Only");
+                ? LocalizationCatalog.T("✓ Somente Prontos", "✓ Cookable Only")
+                : LocalizationCatalog.T("Filtrar: Prontos para Cozinhar", "Filter: Cookable Only");
             _onlyCookableBtn.EnableInClassList("kitchen-filter-toggle--on", _onlyCookable);
 
             bool inPantry = _activeTab == KitchenTabMode.Pantry;
@@ -695,8 +935,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _footerCloseLbl.text = LocalizationCatalog.T("Fechar Cozinha", "Close Kitchen");
             _footerSigLbl.text = LocalizationCatalog.T(
-                "SISTEMA UNIFICADO · NAVE-MÃE & BASE PLANETÁRIA",
-                "UNIFIED SYSTEM · MOTHERSHIP & PLANETARY BASE");
+                "CULINÁRIA CÓSMICA AAA · NAVE-MÃE & BASE PLANETÁRIA · OBRA-PRIMA ★ SUPERIOR",
+                "AAA COSMIC CULINARY · MOTHERSHIP & PLANETARY BASE · SUPERIOR ★ MASTERPIECES");
 
             RefreshFeedbackBanner();
         }
@@ -710,20 +950,20 @@ namespace PlanetDiscover.Presentation.UI
                 : (_activeTab == KitchenTabMode.SpecialBanquet ? KitchenRecipeCategory.SpecialBanquet : KitchenRecipeCategory.All);
 
             var filtered = KitchenCookingSystem.GetFilteredRecipes(cat, inv, armoryLevel, _location, _onlyCookable);
-            _leftColTitleLbl.text = LocalizationCatalog.T("CARDÁPIO DE RECEITAS", "RECIPE MENU");
-            _leftColCountLbl.text = LocalizationCatalog.T($"{filtered.Count} prato(s)", $"{filtered.Count} dish(es)");
+            _leftColTitleLbl.text = LocalizationCatalog.T("CARDÁPIO GASTRONÔMICO", "CULINARY MENU");
+            _leftColCountLbl.text = LocalizationCatalog.T($"{filtered.Count} receitas", $"{filtered.Count} recipes");
 
             if (filtered.Count == 0)
             {
                 var empty = new Label(LocalizationCatalog.T(
-                    "Nenhuma receita pronta com os ingredientes atuais. Abra a aba DESPENSA para reabastecer ou desative o filtro.",
-                    "No cookable recipes with current ingredients. Open the PANTRY tab to restock or turn off the filter."));
-                empty.style.color = new Color(0.62f, 0.74f, 0.88f, 1f);
-                empty.style.fontSize = 12;
+                    "Nenhuma receita pronta com os ingredientes atuais. Reabasteça na aba DESPENSA ou desative o filtro.",
+                    "No cookable recipes with current ingredients. Restock in the PANTRY tab or disable the filter."));
+                empty.style.color = new Color(0.68f, 0.80f, 0.92f, 1f);
+                empty.style.fontSize = 14;
                 empty.style.whiteSpace = WhiteSpace.Normal;
-                empty.style.marginTop = 16;
-                empty.style.marginLeft = 8;
-                empty.style.marginRight = 8;
+                empty.style.marginTop = 20;
+                empty.style.marginLeft = 10;
+                empty.style.marginRight = 10;
                 _recipeScroll.Add(empty);
                 return;
             }
@@ -747,7 +987,7 @@ namespace PlanetDiscover.Presentation.UI
                 bool isSelected = string.Equals(recId, _selectedRecipeId, StringComparison.OrdinalIgnoreCase);
                 bool isSpecial = info.Category == KitchenRecipeCategory.SpecialBanquet;
                 int maxCook = KitchenCookingSystem.GetMaxCookableQuantity(recId, inv, armoryLevel, _location);
-                int owned = inv != null ? inv.GetCount(info.ResultDef.Id) : 0;
+                KitchenCookingSystem.GetOwnedCountsForRecipe(recId, inv, out int ownedNormal, out int ownedSuperior);
 
                 var card = new Button(() =>
                 {
@@ -799,12 +1039,20 @@ namespace PlanetDiscover.Presentation.UI
                 statusBadge.AddToClassList(maxCook > 0 ? "kitchen-badge-ready" : "kitchen-badge-missing");
                 statusBadge.pickingMode = PickingMode.Ignore;
 
-                var ownedLbl = new Label(LocalizationCatalog.T($"Na bolsa: {owned}", $"Owned: {owned}"));
+                var ownedLbl = new Label(LocalizationCatalog.T($"Bolsa: {ownedNormal}", $"Bag: {ownedNormal}"));
                 ownedLbl.AddToClassList("kitchen-owned-lbl");
                 ownedLbl.pickingMode = PickingMode.Ignore;
 
                 rightCol.Add(statusBadge);
                 rightCol.Add(ownedLbl);
+
+                if (ownedSuperior > 0)
+                {
+                    var supLbl = new Label($"★ Superior: {ownedSuperior}");
+                    supLbl.AddToClassList("kitchen-card-sup-tag");
+                    supLbl.pickingMode = PickingMode.Ignore;
+                    rightCol.Add(supLbl);
+                }
 
                 card.Add(iconWrap);
                 card.Add(infoCol);
@@ -825,14 +1073,68 @@ namespace PlanetDiscover.Presentation.UI
             int effectiveBatch = _batchUseMax
                 ? Mathf.Max(1, maxCook)
                 : Mathf.Max(1, _selectedBatchQty);
-            int ownedDish = inv != null ? inv.GetCount(info.ResultDef.Id) : 0;
+            KitchenCookingSystem.GetOwnedCountsForRecipe(info.Recipe.RecipeId, inv, out int ownedNormal, out int ownedSuperior);
 
             _dishArtImg.image = LoadIcon(info.ResultDef.GetThumbnailResourcePath());
             _dishRolePillLbl.text = LocalizationCatalog.T(info.RoleTagPt, info.RoleTagEn);
-            _dishBagPillLbl.text = LocalizationCatalog.T($"Na bolsa: {ownedDish}x", $"In bag: {ownedDish}x");
+            _dishBagPillLbl.text = LocalizationCatalog.T($"Padrão na bolsa: {ownedNormal}x", $"Standard in bag: {ownedNormal}x");
+
+            if (ownedSuperior > 0)
+            {
+                _dishSuperiorBagPillLbl.style.display = DisplayStyle.Flex;
+                _dishSuperiorBagPillLbl.text = LocalizationCatalog.T($"★ Superior: {ownedSuperior}x", $"★ Superior: {ownedSuperior}x");
+            }
+            else
+            {
+                _dishSuperiorBagPillLbl.style.display = DisplayStyle.None;
+            }
+
             _dishTitleLbl.text = LocalizationCatalog.TranslateText(info.ResultDef.Name);
             _dishDescLbl.text = LocalizationCatalog.TranslateText(info.ResultDef.Description ?? "");
-            _dishBuffsLbl.text = "✦ " + LocalizationCatalog.T(info.BuffSummaryPt, info.BuffSummaryEn);
+
+            // Chips estruturados (Buff · Cura/Duração · Fome & Sede)
+            string combatPt = KitchenCookingSystem.FormatCombatStatsOnly(info.ResultDef, english: false);
+            string combatEn = KitchenCookingSystem.FormatCombatStatsOnly(info.ResultDef, english: true);
+            _dishCombatChipLbl.text = "⚔ " + LocalizationCatalog.T(combatPt, combatEn);
+            _dishCombatChipLbl.style.display = string.IsNullOrEmpty(combatPt) ? DisplayStyle.None : DisplayStyle.Flex;
+
+            string vitalPt = info.ResultDef.HealHp > 0
+                ? $"♥ +{info.ResultDef.HealHp} HP · {info.ResultDef.BuffDurationCombats} combates"
+                : $"⏱ {info.ResultDef.BuffDurationCombats} combates";
+            string vitalEn = info.ResultDef.HealHp > 0
+                ? $"♥ +{info.ResultDef.HealHp} HP · {info.ResultDef.BuffDurationCombats} combats"
+                : $"⏱ {info.ResultDef.BuffDurationCombats} combats";
+            _dishVitalChipLbl.text = LocalizationCatalog.T(vitalPt, vitalEn);
+
+            string nutPt = KitchenCookingSystem.FormatNutritionSummary(info.ResultDef, english: false);
+            string nutEn = KitchenCookingSystem.FormatNutritionSummary(info.ResultDef, english: true);
+            _dishNutritionChipLbl.text = "✦ " + LocalizationCatalog.T(nutPt, nutEn);
+            _dishNutritionChipLbl.style.display = string.IsNullOrEmpty(nutPt) ? DisplayStyle.None : DisplayStyle.Flex;
+
+            // Taxas transparentes de Sucesso / Grande Sucesso ★ / Falha + prévia do prato Superior
+            KitchenCookingSystem.GetCookingOdds(info.Recipe.RecipeId, armoryLevel, out float failChance, out float okChance, out float greatChance);
+            int failPct = Mathf.RoundToInt(failChance * 100f);
+            int greatPct = Mathf.RoundToInt(greatChance * 100f);
+            int okPct = Mathf.Max(1, 100 - failPct - greatPct);
+
+            _oddSuccessLbl.text = LocalizationCatalog.T($"● Sucesso Padrão: {okPct}%", $"● Standard Success: {okPct}%");
+            _oddGreatLbl.text = LocalizationCatalog.T($"★ Grande Sucesso (Nível Superior): {greatPct}%", $"★ Great Success (Superior Tier): {greatPct}%");
+            _oddFailLbl.text = LocalizationCatalog.T($"▲ Risco Térmico (Falha): {failPct}%", $"▲ Thermal Risk (Fail): {failPct}%");
+
+            if (info.SuperiorResultDef != null)
+            {
+                string supRank = info.SuperiorResultDef.IsSpecialFood
+                    ? LocalizationCatalog.T("LENDÁRIO", "LEGENDARY")
+                    : LocalizationCatalog.T("RARO", "RARE");
+                string supSum = LocalizationCatalog.T(info.SuperiorBuffSummaryPt, info.SuperiorBuffSummaryEn);
+                _superiorPreviewLbl.text = LocalizationCatalog.T(
+                    $"★ Prêmio de Grande Sucesso ({supRank}): {info.SuperiorResultDef.Name} → {supSum}",
+                    $"★ Great Success Reward ({supRank}): {info.SuperiorResultDef.Name} → {supSum}");
+            }
+            else
+            {
+                _superiorPreviewLbl.text = "";
+            }
 
             // Ingredientes necessários para o lote selecionado
             _ingSectionLbl.text = LocalizationCatalog.T(
@@ -859,11 +1161,15 @@ namespace PlanetDiscover.Presentation.UI
 
                     var left = new VisualElement();
                     left.AddToClassList("kitchen-ing-left");
+                    var iconWrap = new VisualElement();
+                    iconWrap.AddToClassList("kitchen-ing-icon-wrap");
+                    iconWrap.AddToClassList(enough ? "kitchen-ing-icon-wrap--ok" : "kitchen-ing-icon-wrap--short");
                     var icon = new Image { image = LoadIcon(KitchenCookingSystem.GetIngredientThumbnailPath(ing.ItemId)), scaleMode = ScaleMode.ScaleAndCrop };
                     icon.AddToClassList("kitchen-ing-icon");
+                    iconWrap.Add(icon);
                     var nm = new Label(LocalizationCatalog.TranslateText(itemDef?.Name ?? ing.ItemId));
                     nm.AddToClassList("kitchen-ing-name");
-                    left.Add(icon);
+                    left.Add(iconWrap);
                     left.Add(nm);
 
                     var right = new VisualElement();
@@ -880,7 +1186,7 @@ namespace PlanetDiscover.Presentation.UI
                         string capturedId = ing.ItemId;
                         var buyBtn = new Button(() => OnQuickBuyIngredient(capturedId, missing))
                         {
-                            text = LocalizationCatalog.T($"+{missing} ({buyCost:N0} Sob.)", $"+{missing} ({buyCost:N0} Sov.)")
+                            text = LocalizationCatalog.T($"Comprar +{missing} ({buyCost:N0} Sob.)", $"Buy +{missing} ({buyCost:N0} Sov.)")
                         };
                         buyBtn.AddToClassList("kitchen-quick-buy-btn");
                         right.Add(buyBtn);
@@ -902,26 +1208,38 @@ namespace PlanetDiscover.Presentation.UI
             _qty5Btn.EnableInClassList("kitchen-qty-btn--active", !_batchUseMax && _selectedBatchQty == 5);
             _qtyMaxBtn.EnableInClassList("kitchen-qty-btn--active", _batchUseMax);
 
-            // CTA Cozinhar
+            // CTA Cozinhar (com aura térmica animada quando pronto)
             bool canCookBatch = allIngredientsReady && maxCook >= effectiveBatch && _session != null;
+            _canCookCurrentBatch = canCookBatch;
+            _isCurrentRecipeSpecial = info.Category == KitchenRecipeCategory.SpecialBanquet;
             _cookCtaBtn.text = canCookBatch
-                ? LocalizationCatalog.T($"COZINHAR ×{effectiveBatch}", $"COOK ×{effectiveBatch}")
+                ? LocalizationCatalog.T($"✦ COZINHAR ×{effectiveBatch}", $"✦ COOK ×{effectiveBatch}")
                 : LocalizationCatalog.T("INGREDIENTES INSUFICIENTES", "MISSING INGREDIENTS");
             _cookCtaBtn.EnableInClassList("kitchen-cta-primary--disabled", !canCookBatch);
+            _cookCtaAuraLayer?.MarkDirtyRepaint();
 
-            // CTA Servir ao Herói (da bolsa se já tiver pronto, ou cozinha 1x e serve!)
+            // CTA Servir ao Herói (prioriza ★ Superior na bolsa, depois Padrão na bolsa, ou Cozinhar & Servir)
             var targetUnit = ResolveSelectedUnit();
             string unitShort = targetUnit != null ? targetUnit.Name : LocalizationCatalog.T("Herói", "Hero");
-            bool hasConflict = targetUnit != null && KitchenCookingSystem.HasConflictingActiveFoodBuff(targetUnit, info.ResultDef, out _);
-            bool canServeFromBag = ownedDish > 0 && targetUnit != null && targetUnit.IsAlive && !hasConflict;
-            bool canCookAndServe = maxCook >= 1 && targetUnit != null && targetUnit.IsAlive && !hasConflict;
+            bool canServeSuperior = ownedSuperior > 0
+                && info.SuperiorResultDef != null
+                && targetUnit != null && targetUnit.IsAlive
+                && !KitchenCookingSystem.HasConflictingActiveFoodBuff(targetUnit, info.SuperiorResultDef, out _);
+            bool hasNormalConflict = targetUnit != null && KitchenCookingSystem.HasConflictingActiveFoodBuff(targetUnit, info.ResultDef, out _);
+            bool canServeNormal = ownedNormal > 0 && targetUnit != null && targetUnit.IsAlive && !hasNormalConflict;
+            bool canCookAndServe = maxCook >= 1 && targetUnit != null && targetUnit.IsAlive && !hasNormalConflict;
 
-            if (hasConflict)
+            if (canServeSuperior)
+            {
+                _serveCtaBtn.text = LocalizationCatalog.T($"★ SERVIR SUPERIOR → {unitShort}", $"★ SERVE SUPERIOR → {unitShort}");
+                _serveCtaBtn.EnableInClassList("kitchen-cta-serve--disabled", false);
+            }
+            else if (hasNormalConflict)
             {
                 _serveCtaBtn.text = LocalizationCatalog.T($"BUFF ATIVO EM {unitShort.ToUpperInvariant()}", $"BUFF ACTIVE ON {unitShort.ToUpperInvariant()}");
                 _serveCtaBtn.EnableInClassList("kitchen-cta-serve--disabled", true);
             }
-            else if (canServeFromBag)
+            else if (canServeNormal)
             {
                 _serveCtaBtn.text = LocalizationCatalog.T($"SERVIR DA BOLSA → {unitShort}", $"SERVE FROM BAG → {unitShort}");
                 _serveCtaBtn.EnableInClassList("kitchen-cta-serve--disabled", false);
@@ -943,8 +1261,8 @@ namespace PlanetDiscover.Presentation.UI
         private void RebuildSquadStrip(CombatUnitState selectedUnit)
         {
             _squadSectionLbl.text = LocalizationCatalog.T(
-                "SERVIR PARA O ESQUADRÃO (BUFFS DE COMIDA ATIVOS)",
-                "SERVE TO SQUAD (ACTIVE FOOD BUFFS)");
+                "ESQUADRÃO · SELECIONE QUEM RECEBE O PRATO",
+                "SQUAD · SELECT WHO RECEIVES THE DISH");
             _squadRowHost.Clear();
 
             if (_session?.PlayerSquad == null || _session.PlayerSquad.Count == 0)
@@ -957,12 +1275,15 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var u = _session.PlayerSquad[i];
                 if (u == null) continue;
+                SurvivalNeedsSystem.EnsureInitialized(u);
                 string uid = u.UnitId;
                 bool isSel = selectedUnit != null && u.UnitId == selectedUnit.UnitId;
                 int buffCount = u.ActiveFoodBuffs != null ? u.ActiveFoodBuffs.Count : 0;
+                int hPct = Mathf.RoundToInt(u.Hunger);
+                int tPct = Mathf.RoundToInt(u.Thirst);
                 string label = buffCount > 0
-                    ? $"{u.Name} · HP {u.CurrentHp}/{u.MaxHp} · ★{buffCount}"
-                    : $"{u.Name} · HP {u.CurrentHp}/{u.MaxHp}";
+                    ? $"{u.Name} · HP {u.CurrentHp}/{u.MaxHp} · F {hPct}% · S {tPct}% · ★{buffCount}"
+                    : $"{u.Name} · HP {u.CurrentHp}/{u.MaxHp} · F {hPct}% · S {tPct}%";
 
                 var pill = new Button(() =>
                 {
@@ -977,7 +1298,7 @@ namespace PlanetDiscover.Presentation.UI
             if (selectedUnit?.ActiveFoodBuffs != null && selectedUnit.ActiveFoodBuffs.Count > 0)
             {
                 var sb = new StringBuilder();
-                sb.Append(LocalizationCatalog.T($"Buffs ativos em {selectedUnit.Name}: ", $"Active buffs on {selectedUnit.Name}: "));
+                sb.Append(LocalizationCatalog.T($"Buffs culinários ativos em {selectedUnit.Name}: ", $"Active food buffs on {selectedUnit.Name}: "));
                 for (int i = 0; i < selectedUnit.ActiveFoodBuffs.Count; i++)
                 {
                     var b = selectedUnit.ActiveFoodBuffs[i];
@@ -991,21 +1312,24 @@ namespace PlanetDiscover.Presentation.UI
             {
                 string nm = selectedUnit != null ? selectedUnit.Name : LocalizationCatalog.T("Herói", "Hero");
                 _unitBuffsLbl.text = LocalizationCatalog.T(
-                    $"{nm}: nenhum buff de alimento ativo. Cozinhe e sirva pratos para ganhar bônus de atributos nos combates!",
-                    $"{nm}: no active food buffs. Cook and serve dishes to gain combat stat bonuses!");
+                    $"{nm}: nenhum buff culinário ativo. Cozinhe e sirva pratos para amplificar atributos em combate e recuperar Fome/Sede!",
+                    $"{nm}: no active culinary buffs. Cook and serve dishes to boost combat stats and restore Hunger/Thirst!");
             }
         }
 
         private void RebuildPantryList(InventorySystem inv)
         {
             _pantryHeaderTitleLbl.text = LocalizationCatalog.T(
-                "DESPENSA DE SUPRIMENTOS — INGREDIENTES FRESCOS",
-                "SUPPLY PANTRY — FRESH INGREDIENTS");
+                "DESPENSA DE SUPRIMENTOS — INGREDIENTES & PROVISÕES",
+                "SUPPLY PANTRY — INGREDIENTS & PROVISIONS");
             _pantryHeaderSubLbl.text = LocalizationCatalog.T(
-                "Compre ingredientes com Soberanos ou colha grátis na Base Planetária",
-                "Buy ingredients with Sovereigns or harvest free at your Planetary Base");
+                "Compre com Soberanos na hora ou cultive grátis na Fazenda da Base Planetária",
+                "Purchase with Sovereigns instantly or harvest free at your Planetary Base Farm");
 
             _pantryScroll.Clear();
+            var grid = new VisualElement { name = "KitchenPantryGrid" };
+            grid.AddToClassList("kitchen-pantry-grid");
+
             var offers = KitchenCookingSystem.GetPantryOffers();
             for (int i = 0; i < offers.Count; i++)
             {
@@ -1020,8 +1344,11 @@ namespace PlanetDiscover.Presentation.UI
 
                 var left = new VisualElement();
                 left.AddToClassList("kitchen-pantry-left");
+                var iconWrap = new VisualElement();
+                iconWrap.AddToClassList("kitchen-pantry-icon-wrap");
                 var icon = new Image { image = LoadIcon(offer.ThumbnailPath), scaleMode = ScaleMode.ScaleAndCrop };
                 icon.AddToClassList("kitchen-pantry-icon");
+                iconWrap.Add(icon);
 
                 var meta = new VisualElement();
                 meta.AddToClassList("kitchen-pantry-meta");
@@ -1029,15 +1356,16 @@ namespace PlanetDiscover.Presentation.UI
                 nameLbl.AddToClassList("kitchen-pantry-name");
                 var hintLbl = new Label(LocalizationCatalog.T(offer.SourceHintPt, offer.SourceHintEn));
                 hintLbl.AddToClassList("kitchen-pantry-hint");
+                var stockLbl = new Label(LocalizationCatalog.T($"Na bolsa: {stock}", $"Owned: {stock}"));
+                stockLbl.AddToClassList("kitchen-pantry-stock");
                 meta.Add(nameLbl);
                 meta.Add(hintLbl);
-                left.Add(icon);
+                meta.Add(stockLbl);
+                left.Add(iconWrap);
                 left.Add(meta);
 
                 var actions = new VisualElement();
                 actions.AddToClassList("kitchen-pantry-actions");
-                var stockLbl = new Label(LocalizationCatalog.T($"Na bolsa: {stock}", $"Owned: {stock}"));
-                stockLbl.AddToClassList("kitchen-pantry-stock");
 
                 var buy1 = new Button(() => OnQuickBuyIngredient(itemId, 1))
                 {
@@ -1050,32 +1378,30 @@ namespace PlanetDiscover.Presentation.UI
                     text = LocalizationCatalog.T($"+5 ({cost5:N0} Sob.)", $"+5 ({cost5:N0} Sov.)")
                 };
                 buy5.AddToClassList("kitchen-pantry-buy");
+                buy5.AddToClassList("kitchen-pantry-buy--last");
 
-                actions.Add(stockLbl);
                 actions.Add(buy1);
                 actions.Add(buy5);
 
                 row.Add(left);
                 row.Add(actions);
-                _pantryScroll.Add(row);
+                grid.Add(row);
             }
+            _pantryScroll.Add(grid);
         }
 
         private void OnCookClicked()
         {
             if (_session == null || string.IsNullOrEmpty(_selectedRecipeId)) return;
+            var info = KitchenCookingSystem.GetRecipe(_selectedRecipeId);
+            if (info == null) return;
+
             int armoryLevel = _session.Upgrades != null ? _session.Upgrades.ArmoryLabLevel : 1;
             int maxCook = KitchenCookingSystem.GetMaxCookableQuantity(_selectedRecipeId, _session.Inventory, armoryLevel, _location);
             int qty = _batchUseMax ? Mathf.Max(1, maxCook) : Mathf.Max(1, _selectedBatchQty);
 
-            var res = _session.CookKitchenRecipe(_selectedRecipeId, qty, _location);
-            SetFeedback(res.Message, isError: !res.Ok);
-            if (res.Ok)
-            {
-                SfxBus.RaisePickup();
-                _onStatusToast?.Invoke(res.Message);
-            }
-            RefreshAll();
+            var res = _session.CookKitchenRecipeDetailed(_selectedRecipeId, qty, _location);
+            HandleCookingActionResult(res, info);
         }
 
         private void OnServeClicked()
@@ -1085,18 +1411,305 @@ namespace PlanetDiscover.Presentation.UI
             var unit = ResolveSelectedUnit();
             if (info == null || unit == null) return;
 
-            int owned = _session.Inventory != null ? _session.Inventory.GetCount(info.ResultDef.Id) : 0;
-            ActionResult res = owned > 0
-                ? _session.EatFoodBuff(unit.UnitId, info.ResultDef.Id)
-                : _session.CookAndServeKitchenRecipe(_selectedRecipeId, unit.UnitId, _location);
+            KitchenCookingSystem.GetOwnedCountsForRecipe(info.Recipe.RecipeId, _session.Inventory, out int ownedNormal, out int ownedSuperior);
 
+            // 1) Se tiver versão Superior ★ pronta na bolsa e puder servir, serve a Obra-Prima!
+            if (ownedSuperior > 0 && info.SuperiorResultDef != null &&
+                !KitchenCookingSystem.HasConflictingActiveFoodBuff(unit, info.SuperiorResultDef, out _))
+            {
+                var serveSup = _session.EatFoodBuff(unit.UnitId, info.SuperiorResultDef.Id);
+                SetFeedback(serveSup.Message, isError: !serveSup.Ok);
+                if (serveSup.Ok)
+                {
+                    SfxBus.RaisePickup();
+                    TriggerActionBurst(3);
+                    _onStatusToast?.Invoke(serveSup.Message);
+                }
+                else
+                {
+                    TriggerActionBurst(1);
+                }
+                RefreshAll();
+                return;
+            }
+
+            // 2) Se tiver versão Padrão pronta na bolsa, serve da bolsa com efeito de vitalidade
+            if (ownedNormal > 0)
+            {
+                var serveNorm = _session.EatFoodBuff(unit.UnitId, info.ResultDef.Id);
+                SetFeedback(serveNorm.Message, isError: !serveNorm.Ok);
+                if (serveNorm.Ok)
+                {
+                    SfxBus.RaisePickup();
+                    TriggerActionBurst(4);
+                    _onStatusToast?.Invoke(serveNorm.Message);
+                }
+                else
+                {
+                    TriggerActionBurst(1);
+                }
+                RefreshAll();
+                return;
+            }
+
+            // 3) Caso contrário, cozinha 1x com rolagem qualitativa e serve imediatamente (abre modal de resultado!)
+            var res = _session.CookAndServeKitchenRecipeDetailed(_selectedRecipeId, unit.UnitId, _location);
+            HandleCookingActionResult(res, info);
+        }
+
+        private void HandleCookingActionResult(KitchenCookResult res, KitchenRecipeInfo info)
+        {
             SetFeedback(res.Message, isError: !res.Ok);
-            if (res.Ok)
+
+            if (res.Outcome == KitchenCookOutcome.GreatSuccess)
             {
                 SfxBus.RaisePickup();
+                TriggerActionBurst(3);
                 _onStatusToast?.Invoke(res.Message);
+                RefreshAll();
+                ShowCookResultModal(res, info);
             }
-            RefreshAll();
+            else if (res.Outcome == KitchenCookOutcome.Success)
+            {
+                SfxBus.RaisePickup();
+                TriggerActionBurst(2);
+                _onStatusToast?.Invoke(res.Message);
+                RefreshAll();
+                ShowCookResultModal(res, info);
+            }
+            else if (res.Outcome == KitchenCookOutcome.Failure && res.IsQualityFailure)
+            {
+                TriggerActionBurst(1);
+                _onStatusToast?.Invoke(res.Message);
+                RefreshAll();
+                ShowCookResultModal(res, info);
+            }
+            else
+            {
+                // Erro de validação (faltam ingredientes, buff duplicado ou bolsa cheia) — shake suave sem modal
+                TriggerActionBurst(1);
+                RefreshAll();
+            }
+        }
+
+        /// <summary>
+        /// Exibe o modal personalizado AAA correspondente ao resultado do preparo:
+        /// - Sucesso (moldura esmeralda/ouro + faíscas)
+        /// - GRANDE SUCESSO ★ (moldura coroa alada dourada + explosão solar + destaque do Alimento de Nível Superior)
+        /// - Falha / Queimado (moldura titânio rachado com brasas + pulso carmesim + tremor)
+        /// </summary>
+        public void ShowCookResultModal(KitchenCookResult res, KitchenRecipeInfo info)
+        {
+            if (_backdrop == null || info == null) return;
+            CloseResultModal();
+
+            _resultModalOutcome = res.Outcome;
+            _resultModalStartTime = Application.isPlaying ? Time.unscaledTime : 0f;
+            int outcomeCode = (int)res.Outcome;
+            bool isGreat = res.Outcome == KitchenCookOutcome.GreatSuccess;
+            bool isFail = res.Outcome == KitchenCookOutcome.Failure;
+            string modSuffix = isGreat ? "great" : (isFail ? "fail" : "success");
+
+            _resultOverlay = new VisualElement { name = "KitchenCookResultModal_" + modSuffix };
+            _resultOverlay.AddToClassList("kitchen-result-overlay");
+            _resultOverlay.pickingMode = PickingMode.Position;
+            _resultOverlay.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target == _resultOverlay)
+                    CloseResultModal();
+            });
+
+            _resultBackdropVfx = new VisualElement { pickingMode = PickingMode.Ignore };
+            _resultBackdropVfx.AddToClassList("kitchen-result-backdrop-vfx");
+            _resultBackdropVfx.generateVisualContent += ctx =>
+            {
+                float el = Application.isPlaying ? Mathf.Max(0f, Time.unscaledTime - _resultModalStartTime) : 0.45f;
+                float cw = isGreat ? 780f : 740f;
+                float ch = isGreat ? 585f : 540f;
+                NextGenUpgradeCssVfx.PaintKitchenResultModalBackdropVfx(ctx.painter2D, _resultBackdropVfx.contentRect, cw, ch, el, outcomeCode);
+            };
+            _resultOverlay.Add(_resultBackdropVfx);
+
+            _resultCard = new VisualElement { name = "KitchenCookResultCard" };
+            _resultCard.AddToClassList("kitchen-result-card");
+            if (isGreat) _resultCard.AddToClassList("kitchen-result-card--great");
+            else if (isFail) _resultCard.AddToClassList("kitchen-result-card--fail");
+
+            // Arte exclusiva da moldura do resultado
+            string artPath = isGreat ? ResultGreatSuccessArtPath : (isFail ? ResultFailArtPath : ResultSuccessArtPath);
+            var frameTex = LoadIcon(artPath);
+            if (frameTex != null)
+            {
+                var frameArt = new VisualElement { pickingMode = PickingMode.Ignore };
+                frameArt.AddToClassList("kitchen-result-frame-art");
+                frameArt.style.backgroundImage = new StyleBackground(frameTex);
+                frameArt.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                _resultCard.Add(frameArt);
+            }
+
+            // Conteúdo interno organizado
+            var content = new VisualElement();
+            content.AddToClassList("kitchen-result-content");
+
+            var kicker = new Label(isGreat
+                ? LocalizationCatalog.T("✦ OBRA-PRIMA CULINÁRIA · NÍVEL SUPERIOR ✦", "✦ CULINARY MASTERPIECE · SUPERIOR TIER ✦")
+                : (isFail
+                    ? LocalizationCatalog.T("⚠ SOBRECARGA TÉRMICA · PREPARO QUEIMADO", "⚠ THERMAL OVERLOAD · BURNED DISH")
+                    : LocalizationCatalog.T("✦ CRIAÇÃO CULINÁRIA CONCLUÍDA", "✦ CULINARY CREATION COMPLETE")));
+            kicker.AddToClassList("kitchen-result-kicker");
+            kicker.AddToClassList("kitchen-result-kicker--" + modSuffix);
+            content.Add(kicker);
+
+            var title = new Label(isGreat
+                ? LocalizationCatalog.T("GRANDE SUCESSO!", "GREAT SUCCESS!")
+                : (isFail
+                    ? LocalizationCatalog.T("FALHA NO PREPARO", "COOKING FAILED")
+                    : LocalizationCatalog.T("PRATO CRIADO COM SUCESSO!", "DISH CRAFTED SUCCESSFULLY!")));
+            title.AddToClassList("kitchen-result-title");
+            title.AddToClassList("kitchen-result-title--" + modSuffix);
+            content.Add(title);
+
+            // Showcase do prato resultante (Superior ★ no Grande Sucesso!)
+            var featuredDef = isGreat && info.SuperiorResultDef != null ? info.SuperiorResultDef : info.ResultDef;
+            var showcase = new VisualElement();
+            showcase.AddToClassList("kitchen-result-showcase");
+            if (isGreat) showcase.AddToClassList("kitchen-result-showcase--great");
+            else if (isFail) showcase.AddToClassList("kitchen-result-showcase--fail");
+
+            var iconFrame = new VisualElement();
+            iconFrame.AddToClassList("kitchen-result-icon-frame");
+            if (isGreat) iconFrame.AddToClassList("kitchen-result-icon-frame--great");
+            else if (isFail) iconFrame.AddToClassList("kitchen-result-icon-frame--fail");
+            var dishImg = new Image { image = LoadIcon(featuredDef.GetThumbnailResourcePath()), scaleMode = ScaleMode.ScaleAndCrop };
+            dishImg.AddToClassList("kitchen-result-icon");
+            if (isFail) dishImg.tintColor = new Color(0.55f, 0.36f, 0.38f, 0.85f);
+            iconFrame.Add(dishImg);
+            showcase.Add(iconFrame);
+
+            var meta = new VisualElement();
+            meta.AddToClassList("kitchen-result-meta");
+
+            var dishName = new Label(isFail
+                ? LocalizationCatalog.T($"{featuredDef.Name} (Carbonizado)", $"{featuredDef.Name} (Charred)")
+                : LocalizationCatalog.TranslateText(featuredDef.Name));
+            dishName.AddToClassList("kitchen-result-dish-name");
+            if (isGreat) dishName.AddToClassList("kitchen-result-dish-name--great");
+            meta.Add(dishName);
+
+            string rarityLine;
+            if (isGreat)
+            {
+                string tierTxt = featuredDef.IsSpecialFood
+                    ? LocalizationCatalog.T("GRAU LENDÁRIO ★ OBRA-PRIMA (+50% ATRIBUTOS · +2 COMBATES)", "LEGENDARY ★ MASTERPIECE (+50% STATS · +2 COMBATS)")
+                    : LocalizationCatalog.T("GRAU RARO ★ NÍVEL SUPERIOR (+50% ATRIBUTOS · +2 COMBATES)", "RARE ★ SUPERIOR TIER (+50% STATS · +2 COMBATS)");
+                rarityLine = tierTxt;
+            }
+            else if (isFail)
+            {
+                rarityLine = LocalizationCatalog.T("QUALIDADE PERDIDA · INGREDIENTES CONSUMIDOS", "QUALITY LOST · INGREDIENTS CONSUMED");
+            }
+            else
+            {
+                rarityLine = featuredDef.IsSpecialFood
+                    ? LocalizationCatalog.T("BANQUETE ESPECIAL · GRAU ÉPICO", "SPECIAL BANQUET · EPIC TIER")
+                    : LocalizationCatalog.T("ALIMENTO DE COMBATE · GRAU PADRÃO", "COMBAT DISH · STANDARD TIER");
+            }
+            var rarityTag = new Label(rarityLine);
+            rarityTag.AddToClassList("kitchen-result-rarity-tag");
+            rarityTag.AddToClassList("kitchen-result-rarity-tag--" + modSuffix);
+            meta.Add(rarityTag);
+
+            string statsLine = isFail
+                ? LocalizationCatalog.T(
+                    $"Porções perdidas no calor excessivo: ×{Mathf.Max(1, res.FailedCount)}",
+                    $"Portions lost to excess heat: ×{Mathf.Max(1, res.FailedCount)}")
+                : ("✦ " + LocalizationCatalog.T(
+                    KitchenCookingSystem.FormatBuffSummary(featuredDef, english: false),
+                    KitchenCookingSystem.FormatBuffSummary(featuredDef, english: true)));
+            var statsLbl = new Label(statsLine);
+            statsLbl.AddToClassList("kitchen-result-stats");
+            meta.Add(statsLbl);
+
+            var breakdownParts = new List<string>(4);
+            if (res.SuperiorProducedCount > 0)
+                breakdownParts.Add(LocalizationCatalog.T($"★ Nível Superior: ×{res.SuperiorProducedCount}", $"★ Superior Tier: ×{res.SuperiorProducedCount}"));
+            if (res.NormalProducedCount > 0)
+                breakdownParts.Add(LocalizationCatalog.T($"● Padrão: ×{res.NormalProducedCount}", $"● Standard: ×{res.NormalProducedCount}"));
+            if (res.FailedCount > 0)
+                breakdownParts.Add(LocalizationCatalog.T($"✕ Queimadas: ×{res.FailedCount}", $"✕ Burned: ×{res.FailedCount}"));
+            if (!string.IsNullOrEmpty(res.ServedToUnitName))
+            {
+                breakdownParts.Add(LocalizationCatalog.T(
+                    $"✓ Servido imediatamente a {res.ServedToUnitName}",
+                    $"✓ Served immediately to {res.ServedToUnitName}"));
+            }
+
+            var breakdownLbl = new Label(string.Join("   ·   ", breakdownParts));
+            breakdownLbl.AddToClassList("kitchen-result-breakdown");
+            meta.Add(breakdownLbl);
+
+            showcase.Add(meta);
+            content.Add(showcase);
+
+            string noteText;
+            if (isGreat)
+            {
+                noteText = !string.IsNullOrEmpty(res.ServedToUnitName)
+                    ? LocalizationCatalog.T(
+                        $"Harmonia térmica perfeita! {res.ServedToUnitName} recebeu o bônus ampliado do prato de Nível Superior ★!",
+                        $"Perfect thermal harmony! {res.ServedToUnitName} received the amplified Superior-tier ★ buff!")
+                    : LocalizationCatalog.T(
+                        "Harmonia térmica perfeita! O alimento de Nível Superior ★ foi guardado na sua bolsa com atributos, cura e duração ampliados.",
+                        "Perfect thermal harmony! The Superior-tier ★ dish was stored in your bag with enhanced stats, healing, and duration.");
+            }
+            else if (isFail)
+            {
+                noteText = LocalizationCatalog.T(
+                    "Os estabilizadores térmicos oscilaram durante a cocção. Aprimore a Estação/Laboratório para reduzir o risco de falha e elevar o Grande Sucesso!",
+                    "Thermal stabilizers fluctuated during cooking. Upgrade your Station/Lab to reduce failure risk and boost Great Success odds!");
+            }
+            else
+            {
+                noteText = !string.IsNullOrEmpty(res.ServedToUnitName)
+                    ? LocalizationCatalog.T(
+                        $"Prato servido com perfeição para {res.ServedToUnitName}! Buff culinário e nutrição já estão ativos.",
+                        $"Dish served flawlessly to {res.ServedToUnitName}! Culinary buff and nutrition are now active.")
+                    : LocalizationCatalog.T(
+                        "Prato armazenado na bolsa e pronto para servir ao esquadrão antes das próximas batalhas.",
+                        "Dish stored in your bag and ready to serve to your squad before upcoming battles.");
+            }
+
+            var noteLbl = new Label(noteText);
+            noteLbl.AddToClassList("kitchen-result-note");
+            content.Add(noteLbl);
+
+            var closeModalBtn = new Button(CloseResultModal)
+            {
+                name = "KitchenResultCloseButton",
+                text = isGreat
+                    ? LocalizationCatalog.T("✦ COLETAR OBRA-PRIMA", "✦ CLAIM MASTERPIECE")
+                    : (isFail
+                        ? LocalizationCatalog.T("ENTENDIDO", "UNDERSTOOD")
+                        : LocalizationCatalog.T("CONTINUAR", "CONTINUE"))
+            };
+            closeModalBtn.AddToClassList("kitchen-result-close-btn");
+            closeModalBtn.AddToClassList("kitchen-result-close-btn--" + modSuffix);
+            content.Add(closeModalBtn);
+
+            _resultCard.Add(content);
+
+            _resultCardVfx = new VisualElement { pickingMode = PickingMode.Ignore };
+            _resultCardVfx.AddToClassList("kitchen-result-card-vfx");
+            _resultCardVfx.generateVisualContent += ctx =>
+            {
+                float el = Application.isPlaying ? Mathf.Max(0f, Time.unscaledTime - _resultModalStartTime) : 0.35f;
+                NextGenUpgradeCssVfx.PaintKitchenResultModalCardOverlayVfx(ctx.painter2D, _resultCardVfx.contentRect, el, outcomeCode);
+            };
+            _resultCard.Add(_resultCardVfx);
+
+            _resultOverlay.Add(_resultCard);
+            _backdrop.Add(_resultOverlay);
+            _resultOverlay.BringToFront();
         }
 
         private void OnQuickBuyIngredient(string itemId, int quantity)
@@ -1104,7 +1717,15 @@ namespace PlanetDiscover.Presentation.UI
             if (_session == null) return;
             var res = _session.BuyKitchenIngredient(itemId, quantity);
             SetFeedback(res.Message, isError: !res.Ok);
-            if (res.Ok) SfxBus.RaisePickup();
+            if (res.Ok)
+            {
+                SfxBus.RaisePickup();
+                TriggerActionBurst(4);
+            }
+            else
+            {
+                TriggerActionBurst(1);
+            }
             RefreshAll();
         }
 

@@ -552,8 +552,8 @@
 /* Miniatura do Setor + Keycap Holográfico */
 .elev-backdrop .elev-deck-thumb-frame {
     position: relative;
-    width: 118px;
-    height: 86px;
+    width: 144px;
+    height: 96px;
     margin-right: 18px;
     flex-shrink: 0;
     align-items: center;

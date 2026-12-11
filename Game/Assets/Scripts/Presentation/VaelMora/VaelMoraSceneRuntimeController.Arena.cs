@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -191,12 +192,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             if (World.CrystalGuardian == null) return;
             if (Vector3.Distance(Flat(feet), Flat(World.CrystalGuardian.position)) > reach + ArenaGuardianBodyRadius) return;
-            bool wasShield = f.ShieldUp;
-            f.ApplyHit(HeroHitOn(VaelMoraCombatRules.CrystalGuardianLevel, VaelMoraCombatRules.CrystalGuardianDef), heavy);
-            if (wasShield && !f.ShieldUp) { _hud.Toast(Ui("vaelmora.ui.guardian_shield_broken"), 1.8f); _audio.Play(_audio.DeepImpact, 1f, 1.2f); if (GuardianBoss != null) GuardianBoss.PlayStagger(); }
-            else if (GuardianBoss != null) GuardianBoss.PlayHit();
-            hitAny = true;
-            if (f.Defeated) OnArenaGuardianDefeated();
+            if (ApplyHeroDamageToBoss(VmBossTargetKind.ArenaBoss, 0, _curPower, heavy, heavy, ElementType.Physical, isRanged: reach >= 6f, reachMeters: reach) > 0)
+                hitAny = true;
         }
 
         private void ArenaRingSlow()
@@ -211,6 +208,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_arenaDone) return;
             _arenaDone = true;
+            if (_lockedBossKind == VmBossTargetKind.ArenaBoss) ClearLockedBossTarget();
             SealArena(false);
             ClearArenaTelegraphs();
             _hud?.SetProgress(-1f, null);
@@ -248,9 +246,23 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud?.Banner(Ui("vaelmora.ui.chapter2_complete"), 5f);
             _audio?.Play(_audio.Chime, 1f, 0.85f);
 
+            void NotifyNewDwarfForgeMission()
+            {
+                SaveVaelMoraProgressToSession();
+                if (Session?.Journey != null && Session.Journey.IsDwarfForgeMissionActive)
+                    _hud?.Toast("★ NOVA MISSÃO: Retorne à Nave-Mãe (Deck 2), fale com o Anão e clique no Shopping de Itens!", 6f);
+            }
+
             if (!Progress.SeenDialogueIds.Contains(VaelMoraDialogueCatalog.Cena7VitoriaVael.Id))
             {
-                PlayScene(VaelMoraDialogueCatalog.Cena7VitoriaVael, false, SaveVaelMoraProgressToSession);
+                PlayLines(VaelMoraDialogueCatalog.CenaVaelDerrotaLines, () =>
+                {
+                    PlayScene(VaelMoraDialogueCatalog.Cena7VitoriaVael, false, NotifyNewDwarfForgeMission);
+                });
+            }
+            else
+            {
+                NotifyNewDwarfForgeMission();
             }
         }
 
@@ -279,10 +291,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             _respawn = _hero.position;
             _heroAnim?.SetCombatStance(false, false);
             _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
-            if (IsAureliaInParty && _aurelia != null) _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f);
-            if (_valerius != null) _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
+            if (IsAureliaInParty && _aurelia != null) { _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); PlaceOnGround(_aurelia, _aurFoot); }
+            if (_valerius != null) { _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f); PlaceOnGround(_valerius, _valFoot); }
+            _vy = 0f; _valVy = 0f; _aurVy = 0f;
             if (_camPivot != null) _camPivot.position = _hero.position;
             Mode = VmMode.Arena;
+            SnapSurfaceCameraToHero();
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f, visible: true);
             if (!_arenaDone) BeginArenaFight(Progress.BuildCrystalGuardianModifiers());
         }
 

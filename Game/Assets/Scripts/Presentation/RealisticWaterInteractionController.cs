@@ -42,17 +42,17 @@ namespace PlanetDiscover.Presentation
             public bool Active;
         }
 
-        private static readonly int PropRipple0 = Shader.PropertyToID("_Ripple0");
-        private static readonly int PropRipple1 = Shader.PropertyToID("_Ripple1");
-        private static readonly int PropRipple2 = Shader.PropertyToID("_Ripple2");
-        private static readonly int PropRipple3 = Shader.PropertyToID("_Ripple3");
-        private static readonly int PropCausticsTex = Shader.PropertyToID("_CausticsTex");
+        private static readonly int PropRipple0 = RealisticWaterSurfaceLibrary.PropRipple0;
+        private static readonly int PropRipple1 = RealisticWaterSurfaceLibrary.PropRipple1;
+        private static readonly int PropRipple2 = RealisticWaterSurfaceLibrary.PropRipple2;
+        private static readonly int PropRipple3 = RealisticWaterSurfaceLibrary.PropRipple3;
 
         private readonly List<WaterZone> _zones = new List<WaterZone>();
         private readonly List<WakeRingVfx> _activeWakes = new List<WakeRingVfx>();
         private readonly RippleSlot[] _ripples = new RippleSlot[4];
         private int _nextRippleSlot;
 
+        private RealisticWaterPreset _activePreset = RealisticWaterPreset.RiverCrystalBlue;
         private Material _sharedWaterMaterial;
         private Material _submergedStoneMat;
         private Material _shoreStoneMat;
@@ -67,6 +67,17 @@ namespace PlanetDiscover.Presentation
         public bool IsHeroInWater { get; private set; }
         public float WaterMovementSpeedMultiplier => IsHeroInWater ? 0.86f : 1.0f;
         public Material SharedWaterMaterial => _sharedWaterMaterial;
+        public RealisticWaterPreset ActivePreset => _activePreset;
+
+        /// <summary>
+        /// Altera exclusivamente a paleta de cores da água deste cenário mantendo 100% da mesma física global.
+        /// </summary>
+        public void SetColorPreset(RealisticWaterPreset preset)
+        {
+            _activePreset = preset;
+            if (_sharedWaterMaterial != null)
+                RealisticWaterSurfaceLibrary.ApplyColorPalette(_sharedWaterMaterial, preset);
+        }
 
         public void ResetZones()
         {
@@ -179,15 +190,30 @@ namespace PlanetDiscover.Presentation
                 rimStone.GetComponent<MeshRenderer>().sharedMaterial = _shoreStoneMat;
             }
 
-            // 4. Superfície de Água Translúcida URP com Caustics & Dynamic Ripples
-            var surface = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            SafeDestroy(surface.GetComponent<Collider>());
-            surface.name = $"WaterSurface_{zoneId}";
+            // 4. Superfície de Água Realista Física Padronizada (malha subdividida 3D com ondas de Gerstner, refração, cáusticas e ripples!)
+            var surface = new GameObject($"WaterSurface_{zoneId}");
             surface.transform.SetParent(poolRoot.transform, false);
             surface.transform.position = new Vector3(centerWorld.x, surfaceY, centerWorld.z);
-            surface.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            surface.transform.localScale = new Vector3(sx, sz, 1f);
-            surface.GetComponent<MeshRenderer>().sharedMaterial = _sharedWaterMaterial;
+            surface.transform.rotation = Quaternion.identity;
+            surface.transform.localScale = Vector3.one;
+            surface.layer = 4; // Water
+            Mesh waterMesh = isBox
+                ? RealisticWaterSurfaceLibrary.CreateSubdividedWaterMesh(
+                    $"PD_WaterPoolGrid_{zoneId}",
+                    sx,
+                    sz,
+                    Mathf.Clamp(Mathf.RoundToInt(sx * 2.5f), 10, 40),
+                    Mathf.Clamp(Mathf.RoundToInt(sz * 2.5f), 10, 40))
+                : RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh(
+                    $"PD_WaterPoolDisc_{zoneId}",
+                    Mathf.Max(1.0f, radius),
+                    Mathf.Clamp(Mathf.RoundToInt(radius * 2f), 8, 24),
+                    40);
+            surface.AddComponent<MeshFilter>().sharedMesh = waterMesh;
+            var surfaceRenderer = surface.AddComponent<MeshRenderer>();
+            surfaceRenderer.sharedMaterial = _sharedWaterMaterial;
+            surfaceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            surfaceRenderer.receiveShadows = true;
 
             _zones.Add(new WaterZone
             {
@@ -299,7 +325,8 @@ namespace PlanetDiscover.Presentation
             var wakeMat = new Material(wakeShader);
             var ringTex = Resources.Load<Texture2D>("Textures/VFX/vfx_07b_shockwave_ring");
             if (ringTex != null) wakeMat.mainTexture = ringTex;
-            wakeMat.color = new Color(0.74f, 0.94f, 1.0f, 0.72f * Mathf.Clamp01(intensity));
+            Color foamTint = RealisticWaterSurfaceLibrary.GetPalette(_activePreset).FoamColor;
+            wakeMat.color = new Color(foamTint.r, foamTint.g, foamTint.b, 0.72f * Mathf.Clamp01(intensity));
 
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             SafeDestroy(quad.GetComponent<Collider>());
@@ -387,15 +414,11 @@ namespace PlanetDiscover.Presentation
         {
             if (_sharedWaterMaterial == null)
             {
-                Shader waterShader = Shader.Find("PlanetDiscover/Environment/RealisticWater")
-                    ?? Resources.Load<Shader>("Shaders/Environment/PD_RealisticWater")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Sprites/Default");
-                _sharedWaterMaterial = new Material(waterShader);
-                var caustics = Resources.Load<Texture2D>("Textures/VFX/vfx_02b_caustics_fine")
-                    ?? Resources.Load<Texture2D>("Textures/VFX/vfx_02_voronoi_energy");
-                if (caustics != null && _sharedWaterMaterial.HasProperty(PropCausticsTex))
-                    _sharedWaterMaterial.SetTexture(PropCausticsTex, caustics);
+                _sharedWaterMaterial = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                    _activePreset,
+                    $"PD_PoolWater_{_activePreset}",
+                    useUvEdgeFallback: true);
+                RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
             }
 
             Shader lit = Shader.Find("Universal Render Pipeline/Lit")

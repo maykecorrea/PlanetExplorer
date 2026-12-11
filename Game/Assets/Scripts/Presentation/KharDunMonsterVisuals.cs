@@ -88,12 +88,29 @@ namespace PlanetDiscover.Presentation
             {
                 var r = renderers[i];
                 if (r == null) continue;
-                var shared = r.sharedMaterial;
-                bool hasTex = shared != null &&
-                    ((shared.HasProperty("_BaseMap") && shared.GetTexture("_BaseMap") != null) ||
-                     (shared.HasProperty("_MainTex") && shared.GetTexture("_MainTex") != null));
-                if (!hasTex)
+                var sharedArr = r.sharedMaterials;
+                if (sharedArr == null || sharedArr.Length == 0)
+                {
                     r.sharedMaterial = mat;
+                }
+                else
+                {
+                    bool changed = false;
+                    for (int m = 0; m < sharedArr.Length; m++)
+                    {
+                        var slotMat = sharedArr[m];
+                        bool hasTex = slotMat != null &&
+                            ((slotMat.HasProperty("_BaseMap") && slotMat.GetTexture("_BaseMap") != null) ||
+                             (slotMat.HasProperty("_MainTex") && slotMat.GetTexture("_MainTex") != null));
+                        if (!hasTex)
+                        {
+                            sharedArr[m] = mat;
+                            changed = true;
+                        }
+                    }
+                    if (changed)
+                        r.sharedMaterials = sharedArr;
+                }
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 r.receiveShadows = true;
             }

@@ -151,16 +151,19 @@ namespace PlanetDiscover.Presentation.UI
                     continue;
                 }
 
-                // Formata falas no padrão "Nome (Humor): texto" como cartão limpo
+                // Formata falas no padrão "Nome (Humor): texto" como cartão do Tema Global de Chat
                 int colon = line.IndexOf(':');
                 var card = new VisualElement();
                 card.AddToClassList("pd-comms-line-card");
+                card.AddToClassList("pd-cosmic-chat-line-card");
                 if (colon > 1 && colon < 48)
                 {
                     var spkLbl = new Label(line.Substring(0, colon).Trim());
                     spkLbl.AddToClassList("pd-comms-line-speaker");
+                    spkLbl.AddToClassList("pd-cosmic-chat-line-speaker");
                     var txtLbl = new Label(line.Substring(colon + 1).Trim());
                     txtLbl.AddToClassList("pd-comms-line-text");
+                    txtLbl.AddToClassList("pd-cosmic-chat-line-text");
                     card.Add(spkLbl);
                     card.Add(txtLbl);
                 }
@@ -168,6 +171,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var txtLbl = new Label(line);
                     txtLbl.AddToClassList("pd-comms-line-text");
+                    txtLbl.AddToClassList("pd-cosmic-chat-line-text");
                     card.Add(txtLbl);
                 }
                 scroll.Add(card);
@@ -218,6 +222,16 @@ namespace PlanetDiscover.Presentation.UI
             var window = new VisualElement { name = "mothership_aaa_modal_window" };
             window.AddToClassList(CosmicThemeApplier.SkipClass);
             window.AddToClassList("pd-ship-window");
+            GlobalCosmicChatTheme.ApplyToUitkBox(
+                window,
+                styleSheetHost: root,
+                accentPrimary: GlobalCosmicChatTheme.HeroAccentCyan,
+                accentSecondary: GlobalCosmicChatTheme.MentorAccentGold,
+                compact: false);
+            window.style.paddingLeft = 10;
+            window.style.paddingRight = 10;
+            window.style.paddingTop = 10;
+            window.style.paddingBottom = 10;
 
             var accent = new VisualElement();
             accent.AddToClassList("pd-ship-top-accent");
@@ -272,6 +286,7 @@ namespace PlanetDiscover.Presentation.UI
                 pImg.AddToClassList("pd-ship-portrait-img");
                 pInner.Add(pImg);
                 pOuter.Add(pInner);
+                GlobalCosmicChatTheme.ApplyToUitkPortrait(pOuter, root);
                 pCol.Add(pOuter);
 
                 var plate = new VisualElement();

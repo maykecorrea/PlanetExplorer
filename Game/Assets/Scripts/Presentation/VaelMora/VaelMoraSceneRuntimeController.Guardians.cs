@@ -38,6 +38,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             public bool Detouring; public Vector3 MoveDir; public float NavY; public float Body = 0.5f;
             public float LineT = -99f; public bool LineOk = true, PathReached = true;
             public System.Func<VmVec2, bool> CoreBlocked, CellBlocked;
+            // habilidades ativas e barra de conjuração UI-UX (aracnídeos da caverna e demais mobs)
+            public float SkillCd2;
+            public int ActiveSkillSlot;
+            public string ActiveSkillName;
+            public float ActiveSkillDuration;
+            public string ActiveSkillIconPath;
+            public Color ActiveSkillColor;
+            public Vector3 CastTargetPos;
         }
 
         public readonly List<SurfaceMob> SurfaceMobs = new List<SurfaceMob>();
@@ -55,7 +63,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (sp.Where == VmMobSpawnKind.Abyss) continue;
                 var def = VaelMoraMobCatalog.Get(sp.Kind);
-                bool isSwarm = !string.IsNullOrEmpty(sp.Id) && sp.Id.StartsWith("swarm_", System.StringComparison.Ordinal);
+                bool isSwarm = (!string.IsNullOrEmpty(sp.Id) && sp.Id.StartsWith("swarm_", System.StringComparison.Ordinal))
+                            || sp.Where == VmMobSpawnKind.SerpentCavern;
                 var m = new SurfaceMob
                 {
                     Kind = sp.Kind,
@@ -119,6 +128,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VaelMoraMobKind.SlimeAtirador: return 1.9f;
                 case VaelMoraMobKind.SlimeRapido: return 1.5f;
                 case VaelMoraMobKind.GuardiaoCristalBosque: return 3f;
+                case VaelMoraMobKind.AracnideoOsseo: return 1.55f;
+                case VaelMoraMobKind.AracnideoVenenoCaverna: return 2.20f;
                 default: return 1.4f;
             }
         }
@@ -186,8 +197,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickSurfaceCombat(float dt, Vector3 feet)
         {
             _atkCd -= dt; _rootSnareT -= dt;
-            // No modo Surface, o auto-combate/skills é regido por TickSurfaceAutoEngage; na Arena de Vael mantemos o gatilho direto.
-            if (Mode != VmMode.Surface)
+            // Em Surface e Arena, o auto-combate/skills [1–8] (mobs + bosses) é regido por TickSurfaceAutoEngage.
+            if (Mode != VmMode.Surface && Mode != VmMode.Arena)
                 TryBeginHeroAttack(dt);
             if (_atkImpactT >= 0f)
             {
@@ -255,8 +266,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float d = Mathf.Sqrt(dSqr);
                 if (m.Rig != null) m.Rig.enabled = d < MobRigCullDistance;
                 if (d > MobRigCullDistance && !m.Aggro) continue;
-                if (!m.Aggro && d < (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? 18f : 13f) && Mathf.Abs(mp.y - feet.y) < 8f) m.Aggro = true;
-                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 62f) { m.Aggro = false; m.Hp = MobMaxHp(m.Def); m.Telegraph = false; m.DashT = 0f; }
+                if (!m.Aggro && d < (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? 18f : (IsCavernArachnidMob(m.Kind) ? 16f : 13f)) && Mathf.Abs(mp.y - feet.y) < 8f)
+                {
+                    // Durante combate ativo contra a Serpente no Altar, aranhas distantes não invadem a arena central
+                    if (!IsCavernArachnidMob(m.Kind) || SerpentCombat == null || SerpentCombat.Defeated || d < 10f)
+                        m.Aggro = true;
+                }
+                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 62f) { m.Aggro = false; m.Hp = MobMaxHp(m.Def); m.Telegraph = false; m.DashT = 0f; m.ActiveSkillName = null; }
 
                 bool mobCanAct = m.Statuses.Count == 0 || MapStatusRules.CanAct(m.Statuses);
                 float mobDt = dt * (m.Statuses.Count > 0 ? MapStatusRules.MoveSpeedMultiplier(m.Statuses) : 1f);
@@ -332,6 +348,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             TickMobShots(dt, feet);
+            TickCavernHazards(dt, feet);
             TickMobDeaths(dt);
             TickCompanionsCombatAi(dt, feet);
         }
@@ -549,22 +566,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ApplySurfaceHeroStrikeOnMob(m, _curPower, heavy, heavy, ElementType.Physical, LastCastSkillId, StatusEffectType.None);
                 hitAny = true;
             }
-            // Gigante Árvore (o corpo é o alvo) — qualquer golpe quebra a trégua
-            if (World.GiantTree != null && !Tree.IsResolved && Vector3.Distance(Flat(feet), Flat(World.GiantTree.position)) < 9f)
+            // Gigante Árvore (o corpo é o alvo) — alcance generoso cobrindo o tronco + qualquer golpe quebra a trégua
+            if (World.GiantTree != null && !Tree.IsResolved && Vector3.Distance(Flat(feet), Flat(World.GiantTree.position)) <= reach + AncestralTreeBodyRadius + 1.8f)
             {
-                bool wasPeace = Tree.Phase != GuardianPhase.Combate;
-                Tree.ApplyDamageToBody(TreeTrunkDamage(HeroHitOn(VaelMoraCombatRules.TreeLevel, VaelMoraCombatRules.TreeDef)));
-                if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.tree_angry"), 2.5f); PlayBossVideo(BossVideoHook.TreeIntro, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang), () => { if (TreeFight == null) BeginTreeFight(feet); }, null); } // ataque direto: mesma intro
-                hitAny = true;
-                if (Tree.IsResolved) OnTreeResolved();
+                if (ApplyHeroDamageToBoss(VmBossTargetKind.AncestralTree, 0, _curPower, heavy, heavy, ElementType.Physical, isRanged: reach >= 6f, reachMeters: reach) > 0)
+                    hitAny = true;
             }
             if (StrikeTreeBoss(feet, reach)) hitAny = true;
             // Serpente Cósmica: HP compartilhado nas 3 cabeças (escamas ×0,4; cabeça do meio abaixada ×1/×2)
             if (World.SerpentRoot != null && !SerpentFight.IsResolved)
             {
                 var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
-                bool near = false;
-                for (int i = 0; i < 3 && rig != null; i++) if (Vector3.Distance(rig.Heads[i].position, feet + Vector3.up) <= reach + 4.5f) near = true;
+                bool near = Vector3.Distance(Flat(feet), Flat(SerpentFrontAltarAimPoint())) <= reach + 6.0f;
+                for (int i = 0; i < 3 && rig != null && !near; i++)
+                    if (rig.Heads[i] != null && Vector3.Distance(rig.Heads[i].position, feet + Vector3.up) <= reach + 5.5f) near = true;
                 if (near && SerpentFight.Phase == GuardianPhase.Adormecido) { SerpentFight.BeginFight(false); _hud.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f); }
                 if (SerpentFight.Phase == GuardianPhase.Combate && SerpentCombat == null) BeginSerpentCombat(feet);
                 if (StrikeSerpentCombat(feet, reach, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef))) hitAny = true;
@@ -579,6 +594,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
                 return _lockedTarget.T.position + Vector3.up * (MobHeight(_lockedTarget.Kind) * 0.55f);
+            if (_lockedBossKind != VmBossTargetKind.None && _hero != null
+                && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, _hero.position - Vector3.up * _heroFoot, out _, out Vector3 bossAim, out _, out _, out _))
+                return bossAim;
             if (_hero != null)
                 return _hero.position + _hero.forward * defaultDist + Vector3.up * 1.0f;
             return Vector3.zero;
@@ -586,7 +604,16 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void FaceNearestCombatTargetForAttack()
         {
-            if (_hero == null || Mode != VmMode.Surface) return;
+            if (_hero == null || (Mode != VmMode.Surface && Mode != VmMode.Arena)) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            if (_lockedBossKind != VmBossTargetKind.None && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bPos, out _, out _, out _, out _))
+            {
+                var bDir = Flat(bPos - _hero.position);
+                if (bDir.sqrMagnitude > 0.01f)
+                    _hero.rotation = Quaternion.LookRotation(bDir.normalized, Vector3.up);
+                return;
+            }
+
             SurfaceMob aim = (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
                 ? _lockedTarget
                 : null;
@@ -608,6 +635,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 _lockedTarget = aim;
                 var dir = Flat(aim.T.position - _hero.position);
+                if (dir.sqrMagnitude > 0.01f)
+                    _hero.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                return;
+            }
+
+            if (FindAutoBossTarget(feet, 22f, out var bossKind, out int bossIdx, out _)
+                && TryGetBossTargetInfo(bossKind, bossIdx, feet, out Vector3 autoBossPos, out _, out _, out _, out _))
+            {
+                var dir = Flat(autoBossPos - _hero.position);
                 if (dir.sqrMagnitude > 0.01f)
                     _hero.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
             }
@@ -636,9 +672,33 @@ namespace PlanetDiscover.Presentation.VaelMora
             return best;
         }
 
+        /// <summary>Retorna true se qualquer HUD dedicado de Boss de Vael-Mora estiver visível no topo da tela.</summary>
+        public bool IsAnyVaelMoraBossHudVisible =>
+            (_treeHud != null && _treeHud.Visible)
+            || (_serpHud != null && _serpHud.Visible)
+            || (_globHud != null && _globHud.Visible)
+            || (Vael != null && Vael.Hud != null && Vael.Hud.Visible);
+
+        /// <summary>Garante exclusividade mútua entre todos os HUDs de Boss de Vael-Mora (nunca dois títulos sobrepostos).</summary>
+        private void HideOtherBossHuds(string activeBossId)
+        {
+            if (activeBossId != "tree" && _treeHud != null && _treeHud.Visible) _treeHud.Show(false);
+            if (activeBossId != "serpent" && _serpHud != null && _serpHud.Visible) _serpHud.Show(false);
+            if (activeBossId != "glob" && _globHud != null && _globHud.Visible) _globHud.Show(false);
+            if (activeBossId != "vael" && Vael != null && Vael.Hud != null && Vael.Hud.Visible) Vael.Hud.SetVisible(false);
+            if (_vmTargetHeader != null) _vmTargetHeader.Hide();
+        }
+
+        private void HideAllVaelMoraBossHuds() => HideOtherBossHuds(null);
+
         private void UpdateTargetHeaderHud(Vector3 feet)
         {
             if (_vmTargetHeader == null) return;
+            if (IsAnyVaelMoraBossHudVisible)
+            {
+                _vmTargetHeader.Hide();
+                return;
+            }
 
             if (_lockedTarget != null && (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy || Vector3.Distance(Flat(feet), Flat(_lockedTarget.T.position)) > 48f))
                 _lockedTarget = null;
@@ -678,6 +738,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ? (valUnit.MaxHp > 0 ? Mathf.Clamp01((float)valUnit.CurrentHp / valUnit.MaxHp) : 1f)
                 : (HeroMaxHp > 0f ? Mathf.Clamp01(_heroHp / HeroMaxHp) : 1f);
 
+            bool showCast = shown.Telegraph && !string.IsNullOrEmpty(shown.ActiveSkillName) && shown.Timer > 0.01f && shown.ActiveSkillDuration > 0.05f;
             _vmTargetHeader.RefreshForWorldTarget(
                 shown.Id ?? shown.Kind.ToString(),
                 name,
@@ -689,7 +750,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 aggroLabel,
                 aggroLv,
                 aggroHpPct,
-                shown.Statuses);
+                shown.Statuses,
+                showCast ? shown.ActiveSkillName : null,
+                showCast ? shown.Timer : 0f,
+                showCast ? shown.ActiveSkillDuration : 0f,
+                showCast ? shown.ActiveSkillIconPath : null,
+                showCast ? (Color?)shown.ActiveSkillColor : null);
         }
 
         private void DamageMob(SurfaceMob m, int dmg, bool heavy, Vector3 from)
@@ -749,7 +815,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void KillMob(SurfaceMob m)
         {
-            m.Alive = false; m.Telegraph = false; m.DashT = 0f; m.ShowBarTimer = 0f; m.Statuses.Clear();
+            m.Alive = false; m.Telegraph = false; m.DashT = 0f; m.ShowBarTimer = 0f; m.ActiveSkillName = null; m.Statuses.Clear();
             if (_lockedTarget == m)
             {
                 _lockedTarget = null;
@@ -784,6 +850,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (squad[i] == null) continue;
                 var res = PlanetDiscover.Core.Combat.ExperienceSystem.AwardExperience(squad[i], xp, 15);
                 if (i == 0) levelsGainedTotal = res.levelsGained;
+            }
+            var wpnXpRes = Session.AwardCombatKillWeaponMasteryXp(xp);
+            if (wpnXpRes != null && (wpnXpRes.WeaponLeveledUp || wpnXpRes.MasteryLeveledUp))
+            {
+                string kindName = PlanetDiscover.Core.Items.BlacksmithEnchantAndDismantleSystem.GetWeaponKindDisplayName(wpnXpRes.WeaponKind);
+                _hud?.Toast($"⚔ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel}! Maestria {kindName}: Nv. {wpnXpRes.NewMasteryLevel}/17", 3.2f);
+                if (_heroUnit != null) OnModalUnitEquipmentChanged(_heroUnit);
             }
 
             if (Session.Inventory != null)
@@ -828,7 +901,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             foreach (var m in SurfaceMobs) if (m.Kind == VaelMoraMobKind.SentinelaDeCristal && m.Alive) KillMob(m);
         }
 
-        // ================================================================ Gigante Árvore
+        // ================================================================ Árvore Ancestral
 
         private void InteractTree()
         {
@@ -837,12 +910,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 bool neg = Tree.Approach(Progress.HasCristalDaGeneseViva);
                 if (neg)
-                    OpenTreeChoice(); // [Negociar] / [Atacar] ("O rei de ANU nunca se curva")
+                {
+                    // Primeiro contato oficial: VO_Arvore_01_Abertura -> VO_Arvore_02_Centelha -> escolha VO_Arvore_03_Escolha
+                    PlayLines(
+                        VaelMoraDialogueCatalog.Cena3ArvoreAberturaLines,
+                        OpenTreeChoice,
+                        VaelMoraDialogueCatalog.Cena3GiganteArvore.Stage(Lang, HeroName));
+                }
                 else
                 {
-                    var first = VaelMoraDialogueCatalog.Cena3GiganteArvore.Lines[0];
-                    PlayLines(new List<VaelMoraLine> { new VaelMoraLine { Key = "vaelmora.cena3.01_hostile", Speaker = first.Speaker, DirectionPt = first.DirectionPt, DirectionEn = first.DirectionEn, TextPt = "Mais botas de ferro… mais fogo…", TextEn = "More iron boots… more fire…", Seconds = 3f } },
-                        () => { _hud.Banner(Ui("vaelmora.ui.tree_no_crystal"), 3f); });
+                    var hostileLines = new List<VaelMoraLine>
+                    {
+                        VaelMoraDialogueCatalog.Cena3ArvoreAberturaLines[0],
+                        VaelMoraDialogueCatalog.Cena3ArvoreCombateInicioLine
+                    };
+                    PlayLines(hostileLines, () => { _hud.Banner(Ui("vaelmora.ui.tree_no_crystal"), 3f); });
                 }
                 return;
             }
@@ -861,7 +943,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud.SetProgress(Tree.PocketProgress(it.Index), Ui("vaelmora.ui.purifying"));
             if (done)
             {
-                World.AcidPocketRenderers[it.Index].sharedMaterial = VaelMoraVisuals.Lit("pocket_clean", new Color(0.3f, 0.7f, 0.9f), 0.9f, 0f, new Color(0.2f, 0.6f, 1f));
+                World.AcidPocketRenderers[it.Index].sharedMaterial = RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null
+                    ? RealisticWaterSurfaceLibrary.CreateWaterMaterial(RealisticWaterPreset.RiverCrystalBlue, "VM_PocketCleanWater", useUvEdgeFallback: true)
+                    : VaelMoraVisuals.Lit("pocket_clean", new Color(0.3f, 0.7f, 0.9f), 0.9f, 0f, new Color(0.2f, 0.6f, 1f));
                 _hud.SetProgress(-1f, null);
                 _hud.Toast(Tree.AllPocketsPurified ? Ui("vaelmora.ui.tree_return") : string.Format(Ui("vaelmora.ui.tree_pockets_left"), GiantTreeEncounter.PocketCount - Tree.PocketsPurified), 3f);
                 _audio.Play(_audio.Chime, 0.6f);
@@ -871,12 +955,23 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void OnTreeResolved()
         {
             if (!Tree.CommitTo(Progress)) return;
-            if (Tree.Outcome == GuardianOutcome.VencidoEmCombate && World.GiantTree != null)
-                World.GiantTree.rotation = Quaternion.Euler(0f, World.GiantTree.eulerAngles.y, 12f); // colosso tomba de lado
-            _hud.Banner(Ui("vaelmora.ui.key1"), 3f);
+            bool wonByCombat = Tree.Outcome == GuardianOutcome.VencidoEmCombate;
+            if (wonByCombat)
+            {
+                if (TreeModel != null) TreeModel.PlayDeath();
+                else if (World.GiantTree != null) World.GiantTree.rotation = Quaternion.Euler(0f, World.GiantTree.eulerAngles.y, 12f); // fallback procedural
+            }
             EndTreeFight();
             SaveVaelMoraProgressToSession();
             RefreshWorldFromProgress();
+            if (wonByCombat)
+            {
+                PlayLines(VaelMoraDialogueCatalog.Cena3ArvoreDerrotaLines, () => _hud.Banner(Ui("vaelmora.ui.key1"), 3f));
+            }
+            else
+            {
+                _hud.Banner(Ui("vaelmora.ui.key1"), 3f);
+            }
         }
 
         private void TickGuardiansSurface(float dt, Vector3 feet)
@@ -895,7 +990,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (SerpentFight.IsResolved || SerpentFight.Phase == GuardianPhase.Combate) return;
             var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
             for (int i = 0; i < 3; i++) rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Lean, _hero.position + Vector3.up * 9f + Quaternion.Euler(0f, (i - 1) * 50f, 0f) * (Flat(rig.RestPosition(i) - _hero.position).normalized * 12f));
-            PlayScene(VaelMoraDialogueCatalog.Cena4Serpente, false, StartTribunal);
+            Progress.SeenDialogueIds.Add(VaelMoraDialogueCatalog.Cena4Serpente.Id);
+            PlayLines(
+                VaelMoraDialogueCatalog.BuildCena4SerpenteOpeningLines(IsAureliaInParty),
+                StartTribunal,
+                VaelMoraDialogueCatalog.Cena4Serpente.Stage(Lang, HeroName));
         }
 
         private int RuinsInscriptionsRead() => SerpentTribunal.RuinsInscriptionIds.Count(id => Progress.InscriptionsRead.Contains(id));
@@ -929,7 +1028,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case TribunalPhase.FalsoBote:
                 {
                     _fakeStrikeGuard -= dt;
-                    // bote da Cabeça do Presente para a centímetros do [Portador]
+                    // bote da Cabeça Central para a centímetros do [Portador]
                     float k = 1f - Tribunal.FakeStrikeRemaining / SerpentTribunal.FakeStrikeSeconds;
                     var stop = _hero.position + _hero.forward * 1.6f + Vector3.up * 1.8f;
                     rig.SetPose((int)SerpentHead.Presente, k < 0.25f ? VaelMoraSerpentRig.HeadPose.SlamWindup : VaelMoraSerpentRig.HeadPose.Slam, stop);
@@ -949,11 +1048,22 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case TribunalPhase.Reprovado:
                     _hud.HideDialogue();
                     Mode = VmMode.Surface; Banter.Suspended = false;
-                    _hud.Banner(Ui("vaelmora.ui.tribunal_fail") + "\n" + FailReasonText(Tribunal.FailReason), 3.5f);
-                    SerpentFight.BeginFight(true);
+                    string failDetail = FailReasonText(Tribunal.FailReason);
                     for (int i = 0; i < 3; i++) rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Idle, rig.RestPosition(i));
-                    if (BossVideoHook.Exists(BossVideoHook.SerpentIntro))
-                        PlayBossVideo(BossVideoHook.SerpentIntro, LocalizationCatalog.T("SERPENTE CÓSMICA", "COSMIC SERPENT", Lang), () => { if (SerpentCombat == null) BeginSerpentCombat(DebugHeroFeet); }, null);
+                    PlayLines(VaelMoraDialogueCatalog.Cena4SerpenteMentiraCombateLines, () =>
+                    {
+                        _hud.Banner(Ui("vaelmora.ui.tribunal_fail") + (string.IsNullOrEmpty(failDetail) ? "" : "\n" + failDetail), 3.5f);
+                        SerpentFight.BeginFight(true);
+                        if (!Progress.SeenDialogueIds.Contains(SerpentIntroVideoSeenId) && BossVideoHook.Exists(BossVideoHook.SerpentIntro))
+                        {
+                            Progress.SeenDialogueIds.Add(SerpentIntroVideoSeenId);
+                            PlayBossVideo(BossVideoHook.SerpentIntro, LocalizationCatalog.T("SERPENTE CÓSMICA", "COSMIC SERPENT", Lang), () => { if (SerpentCombat == null) BeginSerpentCombat(DebugHeroFeet); }, null);
+                        }
+                        else if (SerpentCombat == null)
+                        {
+                            BeginSerpentCombat(DebugHeroFeet);
+                        }
+                    });
                     break;
             }
         }
@@ -964,8 +1074,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             GameInputBindings.WasPressed(GameInputAction.Skill3) || GameInputBindings.WasPressed(GameInputAction.Skill4) ||
             GameInputBindings.WasPressed(GameInputAction.SurfaceDodge) || GameInputBindings.WasPressed(GameInputAction.WeaponCombo);
 
-        private string HeadName(SerpentHead h) => h == SerpentHead.Passado ? LocalizationCatalog.T("Cabeça do Passado", "Head of the Past", Lang)
-            : h == SerpentHead.Presente ? LocalizationCatalog.T("Cabeça do Presente", "Head of the Present", Lang) : LocalizationCatalog.T("Cabeça do Futuro", "Head of the Future", Lang);
+        private string HeadName(SerpentHead h) => h == SerpentHead.Passado ? LocalizationCatalog.T("Cabeça Esquerda", "Left Head", Lang)
+            : h == SerpentHead.Presente ? LocalizationCatalog.T("Cabeça Central", "Central Head", Lang) : LocalizationCatalog.T("Cabeça Direita", "Right Head", Lang);
 
         private string FailReasonText(TribunalFailReason r) => Ui("vaelmora.ui.fail." + r.ToString().ToLowerInvariant());
 
@@ -973,15 +1083,23 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (!SerpentFight.CommitTo(Progress)) return;
             Progress.Grant(VaelMoraIds.PeleDeNevoaBuffId);
-            _hud.Banner(Ui("vaelmora.ui.key2_immunity"), 4f);
+            bool wonByCombat = SerpentFight.Outcome == GuardianOutcome.VencidoEmCombate;
             _hud.RadialFlash(new Color(0.6f, 0.5f, 1f), 0.5f);
             foreach (var fx in _serpentFx) if (fx != null) fx.SetActive(false);
             var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
             for (int i = 0; i < 3; i++)
-                rig.SetPose(i, SerpentFight.Outcome == GuardianOutcome.VencidoEmCombate ? VaelMoraSerpentRig.HeadPose.Down : VaelMoraSerpentRig.HeadPose.Idle,
-                    SerpentFight.Outcome == GuardianOutcome.VencidoEmCombate ? HeadGround(i, VaelMoraVisuals.W(VaelMoraLayout.SerpentAltar)) : rig.RestPosition(i));
+                rig.SetPose(i, wonByCombat ? VaelMoraSerpentRig.HeadPose.Down : VaelMoraSerpentRig.HeadPose.Idle,
+                    wonByCombat ? HeadGround(i, VaelMoraVisuals.W(VaelMoraLayout.SerpentAltar)) : rig.RestPosition(i));
             SaveVaelMoraProgressToSession();
             RefreshWorldFromProgress();
+            if (wonByCombat)
+            {
+                PlayLines(VaelMoraDialogueCatalog.Cena4SerpenteDerrotaLines, () => _hud.Banner(Ui("vaelmora.ui.key2_immunity"), 4f));
+            }
+            else
+            {
+                _hud.Banner(Ui("vaelmora.ui.key2_immunity"), 4f);
+            }
         }
 
         private Vector3 HeadGround(int i, Vector3 near)
@@ -1114,11 +1232,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             var c = World.GuardianArenaCenter;
             var entry = ArenaEntryLocal; // com a arte: vestíbulo fora da câmara (checkpoint), nunca no chão da luta
             _hero.position = c + entry + new Vector3(0f, _heroFoot, 0f);
-            if (IsAureliaInParty && _aurelia != null) _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f);
-            if (_valerius != null) _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f);
-            _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _camYaw = 0f; _clickMoveGoal = null;
+            if (IsAureliaInParty && _aurelia != null) { _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); PlaceOnGround(_aurelia, _aurFoot); }
+            if (_valerius != null) { _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f); PlaceOnGround(_valerius, _valFoot); }
+            _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _valVy = 0f; _aurVy = 0f; _camYaw = 0f; _clickMoveGoal = null;
             _respawn = _hero.position;
             Mode = VmMode.Arena;
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f, visible: true);
             SnapSurfaceCameraToHero();
             SetArenaAtmosphere(true);
             var mods = Progress.BuildCrystalGuardianModifiers();

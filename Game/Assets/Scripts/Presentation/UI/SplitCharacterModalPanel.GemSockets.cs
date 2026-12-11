@@ -356,27 +356,27 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.flexDirection = FlexDirection.Row;
                 row.style.alignItems = Align.Center;
                 row.style.backgroundColor = GemCardSolidBg;
-                row.style.paddingLeft = 8; row.style.paddingRight = 8; row.style.paddingTop = 6; row.style.paddingBottom = 6;
-                row.style.marginBottom = 5;
+                row.style.paddingLeft = 10; row.style.paddingRight = 10; row.style.paddingTop = 8; row.style.paddingBottom = 8;
+                row.style.marginBottom = 6;
                 SetBorderWidth(row.style, 1f);
                 SetBorderColor(row.style, CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.45f));
-                SetBorderRadius(row.style, 7f);
-                row.Add(BuildMiniEquipIcon(itemId, def, 44f));
+                SetBorderRadius(row.style, 8f);
+                row.Add(BuildMiniEquipIcon(itemId, def, 64f));
 
                 var col = new VisualElement { pickingMode = PickingMode.Ignore };
-                col.style.flexGrow = 1; col.style.flexShrink = 1;
+                col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.marginLeft = 4;
                 var nm = new Label($"{EquipmentManager.GetSlotDisplayName(slot)} — {def.Name}") { pickingMode = PickingMode.Ignore };
-                nm.style.fontSize = 13f;
+                nm.style.fontSize = 14f;
                 nm.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nm.style.color = GetTierHighlightColor(def.RarityTier);
                 nm.style.whiteSpace = WhiteSpace.Normal;
                 col.Add(nm);
                 var pips = new VisualElement { pickingMode = PickingMode.Ignore };
                 pips.style.flexDirection = FlexDirection.Row;
-                pips.style.marginTop = 3;
+                pips.style.marginTop = 5;
                 foreach (var v in views)
                 {
-                    var p = BuildSocketPip(v, 24f, false);
+                    var p = BuildSocketPip(v, 30f, false);
                     p.pickingMode = PickingMode.Ignore;
                     pips.Add(p);
                 }
@@ -515,34 +515,35 @@ namespace PlanetDiscover.Presentation.UI
             bool hasSword = DestinyCrystalGems.IsSwordOfDestiny(EquipmentManager.GetEquippedItemId(_unit, EquipmentSlot.Weapon));
             foreach (var cd in owned)
             {
+                var glow = new Color(cd.GlowR, cd.GlowG, cd.GlowB, 1f);
                 var row = new VisualElement { name = $"destiny_bag_{cd.CrystalId}" };
                 row.style.flexDirection = FlexDirection.Row;
                 row.style.alignItems = Align.Center;
                 row.style.backgroundColor = GemCardSolidBg;
-                row.style.paddingLeft = 8; row.style.paddingRight = 8; row.style.paddingTop = 5; row.style.paddingBottom = 5;
-                row.style.marginBottom = 4;
-                SetBorderWidth(row.style, 1f);
-                SetBorderColor(row.style, new Color(cd.GlowR, cd.GlowG, cd.GlowB, 0.7f));
-                SetBorderRadius(row.style, 6f);
+                row.style.paddingLeft = 10; row.style.paddingRight = 12; row.style.paddingTop = 9; row.style.paddingBottom = 9;
+                row.style.marginBottom = 7;
+                SetBorderWidth(row.style, 1.5f);
+                SetBorderColor(row.style, new Color(cd.GlowR, cd.GlowG, cd.GlowB, 0.78f));
+                SetBorderRadius(row.style, 9f);
 
-                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
-                icon.style.width = 40; icon.style.height = 40; icon.style.flexShrink = 0; icon.style.marginRight = 8;
                 var tex = Resources.Load<Texture2D>(cd.IconResourcePath);
-                if (tex != null) { icon.style.backgroundImage = new StyleBackground(tex); icon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain); }
-                row.Add(icon);
+                var vitrine = BuildGemShowcaseVitrine(tex, 92f, glow, selected: false, tierBadge: "★", qtyBadge: "×1");
+                vitrine.style.marginRight = 12;
+                row.Add(vitrine);
 
                 var col = new VisualElement();
-                col.style.flexGrow = 1; col.style.flexShrink = 1;
+                col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0; col.style.marginRight = 10;
                 var nm = new Label(DestinyCrystalGems.NameOf(cd.CrystalId, GemUiPt));
-                nm.style.fontSize = 13f; nm.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nm.style.color = new Color(1f, 0.62f, 0.18f, 1f);
+                nm.style.fontSize = 15f; nm.style.unityFontStyleAndWeight = FontStyle.Bold;
+                nm.style.color = new Color(1f, 0.68f, 0.24f, 1f);
+                nm.style.whiteSpace = WhiteSpace.Normal;
                 col.Add(nm);
                 var kind = new Label(GT($"Lendário · Único · Cristal do Destino · encaixe {cd.SwordSocketSlotIndex + 1}/7",
                                         $"Legendary · Unique · Destiny Crystal · socket {cd.SwordSocketSlotIndex + 1}/7"));
-                kind.style.fontSize = 11f; kind.style.color = CosmicTheme.TextMuted;
+                kind.style.fontSize = 11.5f; kind.style.color = CosmicTheme.TextMuted; kind.style.marginTop = 2; kind.style.whiteSpace = WhiteSpace.Normal;
                 col.Add(kind);
                 var eff = new Label(string.Join(" · ", DestinyCrystalGems.EffectLines(cd.CrystalId, GemUiPt)));
-                eff.style.fontSize = 11.5f; eff.style.whiteSpace = WhiteSpace.Normal; eff.style.color = CosmicTheme.Cyan;
+                eff.style.fontSize = 12.5f; eff.style.unityFontStyleAndWeight = FontStyle.Bold; eff.style.whiteSpace = WhiteSpace.Normal; eff.style.color = CosmicTheme.Cyan; eff.style.marginTop = 4;
                 col.Add(eff);
                 row.Add(col);
 
@@ -734,11 +735,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var panel = new VisualElement { name = "gem_socket_overlay_panel" };
             _gemOverlayPanel = panel;
-            panel.style.width = Length.Percent(92);
-            panel.style.maxWidth = 1180;
+            panel.style.width = Length.Percent(94);
+            panel.style.maxWidth = 1320;
             panel.style.maxHeight = Length.Percent(92);
             panel.style.backgroundColor = GemPanelSolidBg;
-            panel.style.paddingLeft = 16; panel.style.paddingRight = 16; panel.style.paddingTop = 12; panel.style.paddingBottom = 12;
+            panel.style.paddingLeft = 18; panel.style.paddingRight = 18; panel.style.paddingTop = 14; panel.style.paddingBottom = 14;
             SetBorderWidth(panel.style, 2f);
             SetBorderColor(panel.style, CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.9f));
             SetBorderRadius(panel.style, 12f);
@@ -770,16 +771,17 @@ namespace PlanetDiscover.Presentation.UI
             body.style.flexDirection = FlexDirection.Row;
             body.style.flexWrap = Wrap.Wrap;
             body.style.alignItems = Align.Stretch;
+            body.style.flexGrow = 1;
             body.style.flexShrink = 1;
             body.style.minHeight = 0;
             body.style.marginTop = 8;
 
             // Coluna 1: item + encaixes
-            var colItem = BuildGemOverlayColumn("gem_overlay_col_item", 300f, 1f);
+            var colItem = BuildGemOverlayColumn("gem_overlay_col_item", 275f, 1f);
             var itemHead = new VisualElement();
             itemHead.style.flexDirection = FlexDirection.Row;
             itemHead.style.alignItems = Align.Center;
-            if (hostDef != null) itemHead.Add(BuildMiniEquipIcon(hostId, hostDef, 84f));
+            if (hostDef != null) itemHead.Add(BuildMiniEquipIcon(hostId, hostDef, 100f));
             var itemTxt = new VisualElement();
             itemTxt.style.flexShrink = 1;
             itemTxt.style.flexGrow = 1;
@@ -823,7 +825,7 @@ namespace PlanetDiscover.Presentation.UI
                 var wrap = new VisualElement();
                 wrap.style.alignItems = Align.Center;
                 wrap.style.marginLeft = 4; wrap.style.marginRight = 4; wrap.style.marginBottom = 4;
-                var pip = BuildSocketPip(v, destinyMode ? 46f : 52f, v.Index == selRealIndex);
+                var pip = BuildSocketPip(v, destinyMode ? 48f : 56f, v.Index == selRealIndex);
                 pip.name = $"gem_overlay_socket_{v.Index}";
                 pip.style.marginRight = 0;
                 pip.tooltip = DescribeSocketView(v);
@@ -880,22 +882,25 @@ namespace PlanetDiscover.Presentation.UI
             colItem.Add(rule);
             body.Add(colItem);
 
-            // Coluna 2: gemas da bolsa
-            var colGems = BuildGemOverlayColumn("gem_overlay_col_gems", 320f, 1.25f);
+            // Coluna 2: gemas da bolsa (layout adaptativo AAA para máximo aproveitamento do espaço e arte da gema bem grande)
+            var colGems = BuildGemOverlayColumn("gem_overlay_col_gems", 345f, 1.45f);
             var gTitle = new Label(destinyMode
                 ? GT($"CRISTAL PARA ESTE ENCAIXE ({gems.Count})", $"CRYSTAL FOR THIS SOCKET ({gems.Count})")
                 : GT($"GEMAS NA BOLSA ({gems.Count})", $"GEMS IN BAG ({gems.Count})"));
-            gTitle.style.fontSize = 14f;
+            gTitle.style.fontSize = 14.5f;
             gTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             gTitle.style.color = CosmicTheme.Cyan;
-            gTitle.style.marginBottom = 6;
+            gTitle.style.letterSpacing = 0.6f;
+            gTitle.style.marginBottom = 8;
             colGems.Add(gTitle);
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "gem_overlay_gem_list" };
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             scroll.style.flexGrow = 1;
             scroll.style.flexShrink = 1;
-            scroll.style.minHeight = 120;
-            scroll.style.maxHeight = 420;
+            scroll.style.minHeight = 140;
+            scroll.style.maxHeight = 450;
+            if (gems.Count == 1)
+                scroll.contentContainer.style.flexGrow = 1;
             if (gems.Count == 0)
             {
                 var none = new Label(destinyMode
@@ -909,61 +914,12 @@ namespace PlanetDiscover.Presentation.UI
                 scroll.Add(none);
             }
             foreach (var g in gems)
-            {
-                bool isSel = string.Equals(g.itemId, _gemOverlayGemId, StringComparison.OrdinalIgnoreCase);
-                var row = new VisualElement { name = $"gem_overlay_gem_{g.itemId}" };
-                row.style.flexDirection = FlexDirection.Row;
-                row.style.alignItems = Align.Center;
-                row.style.backgroundColor = isSel ? GemCardHoverBg : GemCardSolidBg;
-                row.style.paddingLeft = 6; row.style.paddingRight = 8; row.style.paddingTop = 5; row.style.paddingBottom = 5;
-                row.style.marginBottom = 4;
-                SetBorderWidth(row.style, isSel ? 2f : 1f);
-                SetBorderColor(row.style, isSel ? CosmicTheme.Gold : CosmicTheme.WithAlpha(GetTierHighlightColor(g.def.RarityTier), 0.55f));
-                SetBorderRadius(row.style, 7f);
-                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
-                icon.style.width = 42; icon.style.height = 42; icon.style.marginRight = 8; icon.style.flexShrink = 0;
-                var tex = ResolveItemIconTexture(g.itemId);
-                if (tex != null)
-                {
-                    icon.style.backgroundImage = new StyleBackground(tex);
-                    icon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                }
-                row.Add(icon);
-                var txt = new VisualElement { pickingMode = PickingMode.Ignore };
-                txt.style.flexGrow = 1; txt.style.flexShrink = 1;
-                var nm = new Label($"{GemSocketRules.GemName(g.itemId, GemUiPt)}  x{g.qty}") { pickingMode = PickingMode.Ignore };
-                nm.style.fontSize = 13.5f;
-                nm.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nm.style.color = GetTierHighlightColor(g.def.RarityTier);
-                nm.style.whiteSpace = WhiteSpace.Normal;
-                txt.Add(nm);
-                var bn = new Label(DestinyCrystalGems.IsDestinyCrystal(g.itemId)
-                    ? string.Join(" · ", DestinyCrystalGems.EffectLines(g.itemId, GemUiPt))
-                    : GemSocketManager.BuildGemShortBonusText(g.def)) { pickingMode = PickingMode.Ignore };
-                bn.style.fontSize = 12f;
-                bn.style.unityFontStyleAndWeight = FontStyle.Bold;
-                bn.style.color = CosmicTheme.TextBody;
-                bn.style.whiteSpace = WhiteSpace.Normal;
-                txt.Add(bn);
-                row.Add(txt);
-                string capId = g.itemId;
-                row.RegisterCallback<PointerDownEvent>(evt =>
-                {
-                    if (evt.button != 0) return;
-                    evt.StopPropagation();
-                    bool dbl = _gemOverlayLastGemClickId == capId && Time.unscaledTime - _gemOverlayLastGemClickTime < 0.35f;
-                    _gemOverlayLastGemClickId = capId;
-                    _gemOverlayLastGemClickTime = Time.unscaledTime;
-                    _gemOverlayGemId = capId;
-                    if (dbl) ConfirmGemSocketOverlay(); else RebuildGemSocketOverlay();
-                });
-                scroll.Add(row);
-            }
+                scroll.Add(BuildOverlayGemCard(g.itemId, g.def, g.qty, g.tier, gems.Count));
             colGems.Add(scroll);
             body.Add(colGems);
 
             // Coluna 3: prévia + ações
-            var colPrev = BuildGemOverlayColumn("gem_overlay_col_preview", 280f, 1f);
+            var colPrev = BuildGemOverlayColumn("gem_overlay_col_preview", 265f, 1f);
             var pTitle = new Label(GT("PRÉVIA DE ATRIBUTOS", "STAT PREVIEW"));
             pTitle.style.fontSize = 14f;
             pTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -1042,13 +998,324 @@ namespace PlanetDiscover.Presentation.UI
             _gemOverlayBackdrop.Add(panel);
         }
 
+        /// <summary>
+        /// Card adaptativo AAA da coluna GEMAS NA BOLSA:
+        /// - 1 gema: Vitrine Hero Spotlight panorâmica vertical (100% × 236px) ocupando toda a coluna sem espaço morto.
+        /// - 2 gemas: 2 cards horizontais amplos com vitrine 148×148.
+        /// - 3+ gemas: lista generosa com vitrine 104×104 (>6x área visual do antigo ícone 42×42).
+        /// </summary>
+        private VisualElement BuildOverlayGemCard(string itemId, ItemDefinition def, int qty, int tier, int totalCount)
+        {
+            bool isSel = string.Equals(itemId, _gemOverlayGemId, StringComparison.OrdinalIgnoreCase);
+            bool isDestiny = DestinyCrystalGems.IsDestinyCrystal(itemId);
+            bool singleSpotlight = totalCount == 1;
+            bool dualLarge = totalCount == 2;
+
+            Color rarityColor = def != null ? GetTierHighlightColor(def.RarityTier) : CosmicTheme.Gold;
+            Color gemAccent = ResolveGemVisualAccent(itemId, def);
+            Color activeAccent = isSel ? CosmicTheme.Gold : gemAccent;
+            float vitrineHeight = singleSpotlight ? 236f : (dualLarge ? 148f : 104f);
+            string tierBadge = isDestiny ? "★" : $"T{Mathf.Clamp(tier, 1, 6)}";
+            string qtyBadge = $"×{qty}";
+            string bonusText = isDestiny
+                ? string.Join(" · ", DestinyCrystalGems.EffectLines(itemId, GemUiPt))
+                : (def != null ? GemSocketManager.BuildGemShortBonusText(def) : "");
+
+            var row = new VisualElement { name = $"gem_overlay_gem_{itemId}" };
+            row.style.backgroundColor = isSel ? GemCardHoverBg : GemCardSolidBg;
+            SetBorderWidth(row.style, isSel ? 2f : 1.5f);
+            SetBorderColor(row.style, isSel ? CosmicTheme.Gold : CosmicTheme.WithAlpha(gemAccent, 0.62f));
+            SetBorderRadius(row.style, singleSpotlight ? 11f : 9f);
+
+            var tex = ResolveItemIconTexture(itemId);
+            var vitrine = BuildGemShowcaseVitrine(tex, vitrineHeight, gemAccent, isSel, tierBadge, qtyBadge, fullWidthBanner: singleSpotlight);
+            vitrine.name = "gem_overlay_gem_vitrine";
+
+            if (singleSpotlight)
+            {
+                row.style.flexDirection = FlexDirection.Column;
+                row.style.alignItems = Align.Center;
+                row.style.justifyContent = Justify.Center;
+                row.style.flexGrow = 1;
+                row.style.minHeight = 368;
+                row.style.paddingLeft = 14; row.style.paddingRight = 14;
+                row.style.paddingTop = 14; row.style.paddingBottom = 14;
+                row.style.marginBottom = 2;
+
+                vitrine.style.marginBottom = 12;
+                row.Add(vitrine);
+
+                var nm = new Label(GemSocketRules.GemName(itemId, GemUiPt)) { pickingMode = PickingMode.Ignore };
+                nm.style.fontSize = 18.5f;
+                nm.style.unityFontStyleAndWeight = FontStyle.Bold;
+                nm.style.color = rarityColor;
+                nm.style.textShadow = CosmicUi.Glow(gemAccent, 6f, 0.42f);
+                nm.style.unityTextAlign = TextAnchor.MiddleCenter;
+                nm.style.whiteSpace = WhiteSpace.Normal;
+                nm.style.marginBottom = 8;
+                row.Add(nm);
+
+                var bonusBox = BuildGemBonusPlate(bonusText, activeAccent, 14.5f, centered: true);
+                bonusBox.style.width = Length.Percent(100);
+                bonusBox.style.marginBottom = 8;
+                row.Add(bonusBox);
+
+                var hint = new Label(GT("✦ Duplo clique ou [Enter] para engastar", "✦ Double-click or [Enter] to socket")) { pickingMode = PickingMode.Ignore };
+                hint.style.fontSize = 11.5f;
+                hint.style.unityFontStyleAndWeight = FontStyle.Bold;
+                hint.style.color = isSel ? CosmicTheme.Gold : CosmicTheme.Cyan;
+                hint.style.unityTextAlign = TextAnchor.MiddleCenter;
+                hint.style.whiteSpace = WhiteSpace.Normal;
+                row.Add(hint);
+            }
+            else
+            {
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.minHeight = dualLarge ? 176 : 118;
+                row.style.paddingLeft = dualLarge ? 12 : 10;
+                row.style.paddingRight = dualLarge ? 14 : 12;
+                row.style.paddingTop = dualLarge ? 12 : 8;
+                row.style.paddingBottom = dualLarge ? 12 : 8;
+                row.style.marginBottom = dualLarge ? 10 : 8;
+
+                vitrine.style.marginRight = dualLarge ? 14 : 12;
+                row.Add(vitrine);
+
+                var txt = new VisualElement { pickingMode = PickingMode.Ignore };
+                txt.style.flexGrow = 1;
+                txt.style.flexShrink = 1;
+                txt.style.minWidth = 0;
+                txt.style.justifyContent = Justify.Center;
+
+                var nm = new Label(GemSocketRules.GemName(itemId, GemUiPt)) { pickingMode = PickingMode.Ignore };
+                nm.style.fontSize = dualLarge ? 16.5f : 15f;
+                nm.style.unityFontStyleAndWeight = FontStyle.Bold;
+                nm.style.color = rarityColor;
+                nm.style.textShadow = CosmicUi.Glow(gemAccent, 5f, 0.35f);
+                nm.style.whiteSpace = WhiteSpace.Normal;
+                nm.style.marginBottom = dualLarge ? 8 : 6;
+                txt.Add(nm);
+
+                var bonusBox = BuildGemBonusPlate(bonusText, activeAccent, dualLarge ? 14f : 13f, centered: false);
+                txt.Add(bonusBox);
+
+                if (isSel)
+                {
+                    var selTag = new Label(GT("✦ SELECIONADA · DUPLO CLIQUE ENGASTA", "✦ SELECTED · DOUBLE-CLICK SOCKETS")) { pickingMode = PickingMode.Ignore };
+                    selTag.style.fontSize = 10.5f;
+                    selTag.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    selTag.style.color = CosmicTheme.Gold;
+                    selTag.style.marginTop = 6;
+                    selTag.style.whiteSpace = WhiteSpace.Normal;
+                    txt.Add(selTag);
+                }
+
+                row.Add(txt);
+            }
+
+            if (!isSel)
+            {
+                row.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    row.style.backgroundColor = GemCardHoverBg;
+                    SetBorderColor(row.style, CosmicTheme.WithAlpha(gemAccent, 0.95f));
+                });
+                row.RegisterCallback<PointerLeaveEvent>(_ =>
+                {
+                    row.style.backgroundColor = GemCardSolidBg;
+                    SetBorderColor(row.style, CosmicTheme.WithAlpha(gemAccent, 0.62f));
+                });
+            }
+
+            string capId = itemId;
+            row.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0) return;
+                evt.StopPropagation();
+                bool dbl = _gemOverlayLastGemClickId == capId && Time.unscaledTime - _gemOverlayLastGemClickTime < 0.35f;
+                _gemOverlayLastGemClickId = capId;
+                _gemOverlayLastGemClickTime = Time.unscaledTime;
+                _gemOverlayGemId = capId;
+                if (dbl) ConfirmGemSocketOverlay(); else RebuildGemSocketOverlay();
+            });
+            return row;
+        }
+
+        private static VisualElement BuildGemBonusPlate(string bonusText, Color accent, float fontSize, bool centered)
+        {
+            var box = new VisualElement { pickingMode = PickingMode.Ignore };
+            box.style.backgroundColor = new Color(0.016f, 0.025f, 0.062f, 0.96f);
+            box.style.paddingLeft = 10;
+            box.style.paddingRight = 10;
+            box.style.paddingTop = 6;
+            box.style.paddingBottom = 6;
+            box.style.borderLeftWidth = 3f;
+            box.style.borderLeftColor = CosmicTheme.WithAlpha(accent, 0.92f);
+            SetBorderRadius(box.style, 6f);
+
+            var lbl = new Label(bonusText) { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = fontSize;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = CosmicTheme.TextTitle;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            if (centered) lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            box.Add(lbl);
+            return box;
+        }
+
+        /// <summary>
+        /// Vitrine obsidiana AAA para gemas e Cristais do Destino:
+        /// fundo preto puro (para contorno da gema fundir 100% limpo) + linha cristalina e cantoneiras tech nos cantos livres + arte nítida ScaleToFit + selos de Tier e Quantidade.
+        /// </summary>
+        private static VisualElement BuildGemShowcaseVitrine(
+            Texture2D tex, float size, Color accent, bool selected, string tierBadge, string qtyBadge, bool fullWidthBanner = false)
+        {
+            float pad = size >= 180f ? 8f : (size >= 130f ? 7f : 5f);
+            float radius = size >= 180f ? 11f : (size >= 130f ? 9f : 8f);
+
+            var vitrine = new VisualElement { pickingMode = PickingMode.Ignore };
+            if (fullWidthBanner)
+            {
+                vitrine.style.width = Length.Percent(100);
+                vitrine.style.maxWidth = 360f;
+            }
+            else
+            {
+                vitrine.style.width = size;
+            }
+            vitrine.style.height = size;
+            vitrine.style.flexShrink = 0;
+            vitrine.style.position = Position.Relative;
+            vitrine.style.justifyContent = Justify.Center;
+            vitrine.style.alignItems = Align.Center;
+            vitrine.style.backgroundColor = Color.black;
+            vitrine.style.paddingLeft = pad;
+            vitrine.style.paddingRight = pad;
+            vitrine.style.paddingTop = pad;
+            vitrine.style.paddingBottom = pad;
+            vitrine.style.overflow = Overflow.Hidden;
+            SetBorderWidth(vitrine.style, selected ? 2.2f : 1.6f);
+            SetBorderColor(vitrine.style, selected ? CosmicTheme.Gold : CosmicTheme.WithAlpha(accent, 0.88f));
+            SetBorderRadius(vitrine.style, radius);
+
+            var glowLayer = new VisualElement { pickingMode = PickingMode.Ignore };
+            glowLayer.style.position = Position.Absolute;
+            glowLayer.style.left = 0; glowLayer.style.right = 0;
+            glowLayer.style.top = 0; glowLayer.style.bottom = 0;
+            Color paintAccent = accent;
+            bool paintSelected = selected;
+            glowLayer.generateVisualContent += ctx => PaintGemVitrineBackdrop(ctx.painter2D, glowLayer.contentRect, paintAccent, paintSelected);
+            vitrine.Add(glowLayer);
+
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.style.width = Length.Percent(100);
+                img.style.height = Length.Percent(100);
+                vitrine.Add(img);
+            }
+
+            if (!string.IsNullOrEmpty(tierBadge))
+            {
+                var tPill = new Label(tierBadge) { pickingMode = PickingMode.Ignore };
+                tPill.style.position = Position.Absolute;
+                tPill.style.top = 6;
+                tPill.style.left = 6;
+                tPill.style.fontSize = size >= 180f ? 12.5f : (size >= 130f ? 11f : 10f);
+                tPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                tPill.style.color = CosmicTheme.TextTitle;
+                tPill.style.backgroundColor = new Color(0.02f, 0.03f, 0.08f, 0.92f);
+                tPill.style.paddingLeft = 6; tPill.style.paddingRight = 6;
+                tPill.style.paddingTop = 2; tPill.style.paddingBottom = 2;
+                SetBorderWidth(tPill.style, 1f);
+                SetBorderColor(tPill.style, CosmicTheme.WithAlpha(accent, 0.88f));
+                SetBorderRadius(tPill.style, 4f);
+                vitrine.Add(tPill);
+            }
+
+            if (!string.IsNullOrEmpty(qtyBadge))
+            {
+                var qPill = new Label(qtyBadge) { pickingMode = PickingMode.Ignore };
+                qPill.style.position = Position.Absolute;
+                qPill.style.bottom = 6;
+                qPill.style.right = 6;
+                qPill.style.fontSize = size >= 180f ? 13.5f : (size >= 130f ? 12f : 11f);
+                qPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                qPill.style.color = CosmicTheme.Gold;
+                qPill.style.backgroundColor = new Color(0.02f, 0.03f, 0.08f, 0.94f);
+                qPill.style.paddingLeft = 7; qPill.style.paddingRight = 7;
+                qPill.style.paddingTop = 2; qPill.style.paddingBottom = 2;
+                SetBorderWidth(qPill.style, 1f);
+                SetBorderColor(qPill.style, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.88f));
+                SetBorderRadius(qPill.style, 4f);
+                vitrine.Add(qPill);
+            }
+
+            return vitrine;
+        }
+
+        private static Color ResolveGemVisualAccent(string itemId, ItemDefinition def)
+        {
+            if (DestinyCrystalGems.IsDestinyCrystal(itemId))
+            {
+                var cd = PlanetDiscover.Core.Story.DestinyCrystalCatalog.GetById(itemId);
+                return cd != null ? new Color(cd.GlowR, cd.GlowG, cd.GlowB, 1f) : CosmicTheme.Gold;
+            }
+            if (GemSocketManager.TryParseGemId(itemId, out var family, out _))
+            {
+                switch (family)
+                {
+                    case GemFamily.Rubi:      return new Color(1.00f, 0.24f, 0.30f, 1f);
+                    case GemFamily.Safira:    return new Color(0.24f, 0.72f, 1.00f, 1f);
+                    case GemFamily.Esmeralda: return new Color(0.20f, 0.94f, 0.56f, 1f);
+                    case GemFamily.Diamante:  return new Color(0.76f, 0.94f, 1.00f, 1f);
+                    case GemFamily.Ametista:  return new Color(0.74f, 0.42f, 1.00f, 1f);
+                    case GemFamily.Opala:     return new Color(1.00f, 0.78f, 0.30f, 1f);
+                }
+            }
+            return def != null ? GetTierHighlightColor(def.RarityTier) : CosmicTheme.Cyan;
+        }
+
+        private static void PaintGemVitrineBackdrop(Painter2D p, Rect r, Color accent, bool selected)
+        {
+            if (r.width < 12f || r.height < 12f) return;
+            Vector2 center = new Vector2(r.width * 0.5f, r.height * 0.5f);
+            float half = Mathf.Min(r.width, r.height) * 0.5f;
+
+            // Aura escura ultra-sutil (mantém preto obsidiana profundo para o recorte da gema fundir sem bordas)
+            p.fillColor = CosmicTheme.WithAlpha(accent, selected ? 0.08f : 0.05f);
+            p.BeginPath(); p.Arc(center, half * 0.84f, 0f, 360f); p.Fill();
+
+            // Losango fino geométrico ao redor do eixo da gema
+            float dm = half * 0.78f;
+            p.strokeColor = CosmicTheme.WithAlpha(selected ? CosmicTheme.Gold : accent, 0.22f);
+            p.lineWidth = 1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(center.x, center.y - dm));
+            p.LineTo(new Vector2(center.x + dm, center.y));
+            p.LineTo(new Vector2(center.x, center.y + dm));
+            p.LineTo(new Vector2(center.x - dm, center.y));
+            p.ClosePath();
+            p.Stroke();
+
+            // Cantoneiras tech neon nos 2 cantos livres (superior-direito e inferior-esquerdo, sem sobrepor os selos T / ×N)
+            float pad = 5f;
+            float arm = Mathf.Clamp(half * 0.22f, 8f, 16f);
+            p.strokeColor = CosmicTheme.WithAlpha(selected ? CosmicTheme.Gold : accent, 0.72f);
+            p.lineWidth = 1.6f;
+
+            p.BeginPath(); p.MoveTo(new Vector2(r.width - pad - arm, pad)); p.LineTo(new Vector2(r.width - pad, pad)); p.LineTo(new Vector2(r.width - pad, pad + arm)); p.Stroke();
+            p.BeginPath(); p.MoveTo(new Vector2(pad, r.height - pad - arm)); p.LineTo(new Vector2(pad, r.height - pad)); p.LineTo(new Vector2(pad + arm, r.height - pad)); p.Stroke();
+        }
+
         private VisualElement BuildGemOverlayColumn(string name, float minWidth, float grow)
         {
             var col = new VisualElement { name = name };
             col.style.flexGrow = grow;
             col.style.flexShrink = 1;
             col.style.flexBasis = minWidth;
-            col.style.minWidth = Mathf.Min(minWidth, 260f);
+            col.style.minWidth = Mathf.Min(minWidth, 240f);
             col.style.backgroundColor = GemCardSolidBg;
             col.style.paddingLeft = 12; col.style.paddingRight = 12; col.style.paddingTop = 10; col.style.paddingBottom = 10;
             col.style.marginLeft = 4; col.style.marginRight = 4; col.style.marginBottom = 8;

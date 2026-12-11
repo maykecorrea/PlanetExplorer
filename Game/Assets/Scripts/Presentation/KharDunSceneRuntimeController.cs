@@ -640,10 +640,15 @@ namespace PlanetDiscover.Presentation
         private CharacterWeaponAttachmentController _heroWeapon;
         private float _heroFootOffsetY;
         private float _currentHeroGroundY;
+        private float _heroJumpOffsetY;
+        private float _heroJumpVelocityY;
+        private const float HeroJumpVelocity = 7.6f;
+        private const float HeroJumpGravity = 22.0f;
         private Transform _partnerActor;
         private HeroAnimationController _partnerAnim;
         private CharacterWeaponAttachmentController _partnerWeapon;
         private float _partnerFootOffsetY;
+        private float _fallbackPartnerVy;
         private PetCompanionController _petController;
         public PetCompanionController PetController => _petController;
         private readonly List<HeroAnimationController> _ambientHumanoidAnimators = new List<HeroAnimationController>();
@@ -910,6 +915,10 @@ namespace PlanetDiscover.Presentation
                 _knightIntro.ApplyProgressPose(Session?.Chapter01Trilogy);
                 // Fase 2 (Cenário e História): Decals URP, 350–500 props em clusters (stalagmite_a só na caverna) e 4 vinhetas + VFX
                 KharDunZoneAPhase2StoryDresser.EnsureInScene(transform, _gridA);
+                // Garante que a Nave ANU acidentada em cena sempre esteja com suas texturas PBR 2K (albedo + normal + metallic/smoothness)
+                var shipGo = GameObject.Find("crashed_ship_anu") ?? GameObject.Find("CrashedShip_ANU");
+                if (shipGo != null)
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(shipGo, "Models/KharDun/crashed_ship_anu");
             }
 
             // Cristais decorativos: aplica textura PBR real (albedo + normal) e encosta os cristais dos pilares nos cantos da caverna.
@@ -1178,6 +1187,21 @@ namespace PlanetDiscover.Presentation
             _petController = gameObject.GetComponent<PetCompanionController>()
                 ?? gameObject.AddComponent<PetCompanionController>();
             _petController.EnsureRoot(transform);
+            _petController.WalkableConstraint = IsPetPointWalkableInKharDun;
+        }
+
+        private bool IsPetPointWalkableInKharDun(Vector3 flatPos)
+        {
+            if (!IsWorldPointWalkable(flatPos, out float gridY)) return false;
+            float baseY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(flatPos, gridY, _heroActor, _partnerActor);
+            return !CharacterCollisionSweep.IsBlockedAt(
+                flatPos,
+                baseY,
+                0.28f,
+                1.05f,
+                ExplorationMaxStepUpMeters,
+                _heroActor,
+                _partnerActor);
         }
 
         private float SamplePetGroundY(Vector3 worldPos)
@@ -2159,17 +2183,28 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        public void RefreshHeroWeaponVisuals()
+        {
+            if (Session == null || Session.PlayerSquad == null || Session.PlayerSquad.Count == 0) return;
+            OnModalUnitEquipmentChanged(Session.PlayerSquad[0]);
+        }
+
         private void OnModalUnitEquipmentChanged(CombatUnitState unit)
         {
-            if (unit == null || _heroWeapon == null || Session == null || Session.PlayerSquad == null || Session.PlayerSquad.Count == 0)
+            Session?.SyncSquadWeaponMasteryBonuses();
+            if (unit == null || Session == null || Session.PlayerSquad == null || Session.PlayerSquad.Count == 0)
                 return;
             if (!ReferenceEquals(Session.PlayerSquad[0], unit)
                 && !string.Equals(Session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
                 return;
-            string profileId = !string.IsNullOrEmpty(_heroWeapon.ActiveProfileId)
-                ? _heroWeapon.ActiveProfileId
-                : GameSettingsManager.GetActiveHeroProfileId();
-            _heroWeapon.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
+            if (_heroWeapon != null)
+            {
+                string profileId = !string.IsNullOrEmpty(_heroWeapon.ActiveProfileId)
+                    ? _heroWeapon.ActiveProfileId
+                    : GameSettingsManager.GetActiveHeroProfileId();
+                _heroWeapon.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
+            }
+            UpdatePetCompanion(0f);
         }
 
         /// <summary>Liga a inicialização fatiada no Start (padrão). Desligado = caminho síncrono antigo.</summary>
@@ -2246,6 +2281,7 @@ namespace PlanetDiscover.Presentation
             TickCameraSpiritVfx(Time.unscaledDeltaTime);
             TickHiddenCaveDoorAnimation(dt);
             TickCenarioCCavernCollapseSequence(dt);
+            TickKharDunCosmicTimeAndSurvival(dt, cutsceneOrSlowMo || menuWorld.AnyMenuOpen);
             TickReturnJourneyProximity();
             UpdatePetCompanion(dt);
             ScanNearestInteractable();
@@ -2451,7 +2487,7 @@ namespace PlanetDiscover.Presentation
 
                     if (_heroActor != null)
                     {
-                        _heroActor.position = new Vector3(nextPos.x, realGroundY + _heroFootOffsetY, nextPos.z);
+                        _heroActor.position = new Vector3(nextPos.x, realGroundY + _heroJumpOffsetY + _heroFootOffsetY, nextPos.z);
                         // Olha para a direção PEDIDA (input), não para o passo deslizado: ao raspar numa borda/prop o
                         // passo alterna entre eixos e o corpo tremia/torcia na diagonal.
                         Vector3 lookDir = dir.sqrMagnitude > 0.0001f ? dir.normalized : stepFlat.normalized;
@@ -2465,14 +2501,38 @@ namespace PlanetDiscover.Presentation
                 // Mantém aterramento exato mesmo parado
                 float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters);
                 _currentHeroGroundY = realGroundY;
-                _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroFootOffsetY, CameraFocusPoint.z);
+                _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroJumpOffsetY + _heroFootOffsetY, CameraFocusPoint.z);
+            }
+
+            // Pulo com Espaço (padrão global em todas as cenas)
+            bool canJumpInput = !IsWorldFrozenByUi
+                && !UIInputBlocker.AreGameplayKeysBlocked
+                && HeroInputLockSeconds <= 0f
+                && (_worldCombat == null || !_worldCombat.IsHeroRooted)
+                && (_heroAnim == null || !_heroAnim.IsDead);
+            if (canJumpInput && _heroJumpOffsetY <= 0.02f && _heroJumpVelocityY <= 0f && DesktopInputRouter.WasJumpPressed())
+            {
+                _heroJumpVelocityY = HeroJumpVelocity;
+                _heroAnim?.TriggerJump(actualVelocity.magnitude > 1.5f);
+            }
+            if (_heroJumpOffsetY > 0f || _heroJumpVelocityY > 0f)
+            {
+                _heroJumpOffsetY += _heroJumpVelocityY * dt;
+                _heroJumpVelocityY -= HeroJumpGravity * dt;
+                if (_heroJumpOffsetY <= 0f)
+                {
+                    _heroJumpOffsetY = 0f;
+                    _heroJumpVelocityY = 0f;
+                }
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(CameraFocusPoint.x, _currentHeroGroundY + _heroJumpOffsetY + _heroFootOffsetY, CameraFocusPoint.z);
             }
 
             LastHeroVelocity = actualVelocity;
 
             // Atualiza animação padrão Mixamo do herói (Idle / Walk / Run / Sprint)
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, actualVelocity, _currentHeroGroundY, dt, isSprinting, EffectiveHeroMoveSpeed);
-            if (_heroActor != null && Application.isPlaying)
+            if (_heroActor != null && Application.isPlaying && _heroJumpOffsetY <= 0.02f)
             {
                 _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
                     _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
@@ -2490,27 +2550,57 @@ namespace PlanetDiscover.Presentation
                     _heroActor.position.z - _heroActor.forward.z * 2.1f);
                 Vector3 partnerFlat = new Vector3(_partnerActor.position.x, 0f, _partnerActor.position.z);
                 Vector3 desiredFlat = new Vector3(desiredP.x, 0f, desiredP.z);
+                float curFeetY = _partnerActor.position.y - _partnerFootOffsetY;
                 float dist = Vector3.Distance(partnerFlat, desiredFlat);
+                float heroFlatDist = Vector2.Distance(
+                    new Vector2(_heroActor.position.x, _heroActor.position.z),
+                    new Vector2(partnerFlat.x, partnerFlat.z));
                 Vector3 partnerVel = Vector3.zero;
-                if (dist > 0.45f)
+                Vector3 newFlat = partnerFlat;
+
+                if (dist > 0.45f || heroFlatDist < PartnerFollowRules.MinHeroSeparationMeters)
                 {
-                    Vector3 newFlat = Vector3.Lerp(partnerFlat, desiredFlat, Mathf.Clamp01(dt * 5.2f));
-                    float pGridY = IsWorldPointWalkable(new Vector3(newFlat.x, _currentHeroGroundY, newFlat.z), out float pgY) ? pgY : _currentHeroGroundY;
-                    CharacterCollisionSweep.TrySweep(
-                        partnerFlat, newFlat, pGridY, out Vector3 stopped,
-                        CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                        ExplorationMaxStepUpMeters, CharacterCollisionSweep.DefaultSkinMeters,
-                        _partnerActor, _heroActor);
-                    newFlat = new Vector3(stopped.x, 0f, stopped.z);
-                    if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
-                    pGridY = IsWorldPointWalkable(new Vector3(newFlat.x, _currentHeroGroundY, newFlat.z), out pgY) ? pgY : _currentHeroGroundY;
-                    float pGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, pGridY, newFlat.z), pGridY, _partnerActor, _heroActor);
-                    _partnerActor.position = new Vector3(newFlat.x, pGroundY + _partnerFootOffsetY, newFlat.z);
-                    Vector3 toHero = new Vector3(_heroActor.position.x - _partnerActor.position.x, 0f, _heroActor.position.z - _partnerActor.position.z);
+                    Vector3 candFlat = dist > 0.45f
+                        ? Vector3.Lerp(partnerFlat, desiredFlat, Mathf.Clamp01(dt * 5.2f))
+                        : partnerFlat;
+                    float cx = candFlat.x, cz = candFlat.z;
+                    PartnerFollowRules.ResolveHeroSeparation(_heroActor.position.x, _heroActor.position.z, ref cx, ref cz);
+                    candFlat = new Vector3(cx, 0f, cz);
+
+                    if (IsWorldPointWalkable(new Vector3(candFlat.x, curFeetY, candFlat.z), out float pgY)
+                        && pgY - curFeetY <= ExplorationMaxStepUpMeters + 0.25f)
+                    {
+                        CharacterCollisionSweep.TrySweep(
+                            partnerFlat, candFlat, Mathf.Max(curFeetY, pgY), out Vector3 stopped,
+                            CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                            ExplorationMaxStepUpMeters, CharacterCollisionSweep.DefaultSkinMeters,
+                            _partnerActor, _heroActor);
+                        newFlat = new Vector3(stopped.x, 0f, stopped.z);
+                        if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
+                    }
+                    Vector3 toHero = new Vector3(_heroActor.position.x - newFlat.x, 0f, _heroActor.position.z - newFlat.z);
                     if (toHero.sqrMagnitude > 0.01f)
                         _partnerActor.rotation = Quaternion.Slerp(_partnerActor.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
                 }
-                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, partnerVel, _currentHeroGroundY, dt, isSprinting, EffectiveHeroMoveSpeed);
+
+                float fallbackGridY = IsWorldPointWalkable(new Vector3(newFlat.x, curFeetY, newFlat.z), out float fgY) ? fgY : curFeetY;
+                float targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, fallbackGridY, newFlat.z), fallbackGridY, _partnerActor, _heroActor);
+                float resolvedFeetY;
+                if (targetGroundY < curFeetY - 0.12f && curFeetY - targetGroundY < 6.0f)
+                {
+                    _fallbackPartnerVy = Mathf.Max(_fallbackPartnerVy - 24f * dt, -36f);
+                    resolvedFeetY = curFeetY + _fallbackPartnerVy * dt;
+                    if (resolvedFeetY <= targetGroundY) { resolvedFeetY = targetGroundY; _fallbackPartnerVy = 0f; }
+                }
+                else
+                {
+                    resolvedFeetY = Mathf.Abs(targetGroundY - curFeetY) > 6.0f
+                        ? targetGroundY
+                        : Mathf.MoveTowards(curFeetY, targetGroundY, 10f * dt);
+                    _fallbackPartnerVy = 0f;
+                }
+                _partnerActor.position = new Vector3(newFlat.x, resolvedFeetY + _partnerFootOffsetY, newFlat.z);
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, partnerVel, resolvedFeetY, dt, isSprinting, EffectiveHeroMoveSpeed);
             }
 
             return moved;
@@ -3017,13 +3107,15 @@ namespace PlanetDiscover.Presentation
                 _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: true);    // parceiro caído levanta (cheio)
                 _lastSafeSocketName = n; // dormir grava o ponto de rewind: a morte volta para este acampamento
                 var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn", n);
-                ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
-                if (rest.Ok)
+                if (!rest.Ok)
                 {
-                    NotifyLowHpHintsRestedAtBase();
-                    PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Acampamento de Khar-Dûn"); // SFX
-                    TryBeginDreamFromCamp(n); // t541u: dormir leva ao Mundo dos Sonhos
+                    TriggerKharDunSurvivalGameOver(rest.Message);
+                    return;
                 }
+                ShowToast(rest.Message);
+                NotifyLowHpHintsRestedAtBase();
+                PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Acampamento de Khar-Dûn"); // SFX
+                TryBeginDreamFromCamp(n); // t541u: dormir leva ao Mundo dos Sonhos
                 return;
             }
 
@@ -3614,6 +3706,7 @@ namespace PlanetDiscover.Presentation
         public void SnapPartnerNearHero()
         {
             if (_partnerActor == null || _heroActor == null) return;
+            _fallbackPartnerVy = 0f;
             CompanionEscortService.PlacePartnerBesideHero(
                 _heroActor, _partnerActor, _partnerFootOffsetY, IsWorldPointStandable,
                 (pos, gridY) => HeroRuntimeSpawnAndLocomotion.SampleGroundY(pos, gridY, _partnerActor, _heroActor));
@@ -4296,6 +4389,22 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        public void TeleportToMotherShipFromField()
+        {
+            Time.timeScale = 1f;
+            if (Session == null) Session = SharedPhase1Session ?? new GameSession();
+            bool dwarfMission = Session.Journey != null && Session.Journey.IsDwarfForgeMissionActive;
+            var targetDeck = dwarfMission
+                ? PlanetDiscover.Core.World.MotherShipDeckLevel.Level2_EngineRoom
+                : PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit;
+            Session.EnterMotherShipDeck(targetDeck);
+            Session.CurrentSaveLocationLabel = dwarfMission
+                ? "Nave-Mãe — Deck 2 (Oficina do Anão)"
+                : "Nave-Mãe — Deck 1 (Ponte de Comando)";
+            ShowToast(PlanetDiscover.Core.LocalizationCatalog.T("Teletransportando para a Nave-Mãe...", "Beaming up to the Mothership...", GameSettingsManager.CurrentLanguage));
+            LoadMotherShipScene();
+        }
+
         private void LoadMotherShipScene()
         {
             SharedPhase1Session = Session;
@@ -4849,6 +4958,47 @@ namespace PlanetDiscover.Presentation
             }
 
             ShowToast("VOCÊ MORREU NO DESABAMENTO! Voltando ao Checkpoint do Boss — derrote o Colosso Subterrâneo novamente!");
+        }
+
+        private bool _kharDunSurvivalRewindPending;
+
+        private void TickKharDunCosmicTimeAndSurvival(float dt, bool paused)
+        {
+            if (Session == null || _kharDunSurvivalRewindPending) return;
+            if (TimeLoopRewindOverlay.IsPlaying) return;
+            var surv = Session.TickCosmicTimeAndSurvival(dt, paused);
+            if (surv == null) return;
+
+            if (surv.SecondaryDeathMessages.Count > 0)
+                ShowToast(surv.SecondaryDeathMessages[0]);
+            else if (surv.WarningMessages.Count > 0)
+                ShowToast(surv.WarningMessages[0]);
+
+            if (surv.TriggerGameOver)
+                TriggerKharDunSurvivalGameOver(surv.GameOverReason);
+        }
+
+        private void TriggerKharDunSurvivalGameOver(string reason)
+        {
+            if (Session == null || _kharDunSurvivalRewindPending) return;
+            _kharDunSurvivalRewindPending = true;
+            string lore = string.IsNullOrWhiteSpace(reason)
+                ? "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint..."
+                : reason;
+
+            void Restore()
+            {
+                Session.TryRewindToLastCheckpoint(out _);
+                ApplyDeathRewindToWorld();
+                _kharDunSurvivalRewindPending = false;
+            }
+
+            if (Application.isPlaying)
+                TimeLoopRewindOverlay.Play(lore, midRestore: Restore);
+            else
+                Restore();
+
+            ShowToast(lore);
         }
 
         /// <summary>

@@ -30,6 +30,8 @@ namespace PlanetDiscover.Presentation.Party
         private RectTransform _root, _box, _leftPortrait, _rightPortrait, _namePlate;
         private RawImage _leftRaw, _rightRaw;
         private Text _nameText, _bodyText, _counterText, _leftFallback, _rightFallback;
+        private GlobalCosmicChatTheme.UguiChatChrome _boxChrome;
+        private Image _namePlateBorder;
         private CanvasGroup _group;
         private string _fullText = "";
         private float _visibleChars;
@@ -57,17 +59,19 @@ namespace PlanetDiscover.Presentation.Party
             var bottom = PartyUiKit.Solid(_root, "LetterboxBottom", new Color(0f, 0f, 0f, 0.78f));
             PartyUiKit.Place((RectTransform)bottom.transform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 330));
 
-            // Caixa
+            // Caixa — Tema Global AAA Cósmico-Obsidiana (corpo preto profundo + sombra/halo CSS + moldura 9-slice)
             _box = PartyUiKit.Place(PartyUiKit.Rect(_root, "DialogueBox"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 46f), new Vector2(1180f, 236f));
-            PartyUiKit.Frame(_box, PartyUiKit.TexDialogueBox, PartyUiKit.BorderDialogue, 1.2f);
-            // borda dourada fina por cima (a mesma do cartão de identidade) para dar o acabamento AAA
-            var trim = PartyUiKit.Rect(_box, "GoldTrim");
-            PartyUiKit.Stretch(trim, -6, -6, -6, -6);
-            var trimImg = PartyUiKit.Frame(trim, PartyUiKit.TexDeityGold, PartyUiKit.BorderDeity, 1.1f);
-            trimImg.fillCenter = false;
+            _boxChrome = GlobalCosmicChatTheme.ApplyToUguiBox(
+                _box,
+                existingBgImage: null,
+                accent: GlobalCosmicChatTheme.MentorAccentGold,
+                frameInset: -12f,
+                framePpuMultiplier: 2.8f,
+                compact: false,
+                insertBehindChildren: false);
 
-            _bodyText = PartyUiKit.Label(_box, "Body", "", PartyUiKit.BodyFont, 25, PartyUiKit.TextMain, TextAnchor.UpperLeft);
+            _bodyText = PartyUiKit.Label(_box, "Body", "", PartyUiKit.BodyFont, 25, GlobalCosmicChatTheme.BodyWhiteText, TextAnchor.UpperLeft);
             // falas longas (a 1ª de Valerius tem ~230 caracteres) encolhem em vez de cortar; o resto invisível do
             // typewriter entra na medida, então o tamanho não "pula" enquanto digita
             _bodyText.resizeTextForBestFit = true;
@@ -75,13 +79,15 @@ namespace PlanetDiscover.Presentation.Party
             _bodyText.resizeTextMaxSize = 25;
             PartyUiKit.Stretch((RectTransform)_bodyText.transform, 250, 58, 250, 46);
             _bodyText.lineSpacing = 1.12f;
+            GlobalCosmicChatTheme.StyleUguiText(_bodyText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
 
-            _counterText = PartyUiKit.Label(_box, "Counter", "", PartyUiKit.BodyFont, 15, PartyUiKit.GoldDim, TextAnchor.MiddleRight);
-            PartyUiKit.Place((RectTransform)_counterText.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-34, -16), new Vector2(120, 26));
+            _counterText = PartyUiKit.Label(_box, "Counter", "", PartyUiKit.BodyFont, 15, GlobalCosmicChatTheme.HintIceText, TextAnchor.MiddleRight);
+            PartyUiKit.Place((RectTransform)_counterText.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-34, -18), new Vector2(120, 26));
+            GlobalCosmicChatTheme.StyleUguiText(_counterText, isSpeaker: false, isHint: true);
 
             // Dicas de tecla (pd-frame-keycap)
             var hints = PartyUiKit.Place(PartyUiKit.Rect(_box, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 12f), new Vector2(560f, 40f));
+                new Vector2(0f, 14f), new Vector2(560f, 40f));
             var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
@@ -96,10 +102,14 @@ namespace PlanetDiscover.Presentation.Party
             _rightPortrait = BuildPortrait(_box, "PortraitRight", false, out _rightRaw, out _rightFallback);
 
             _namePlate = PartyUiKit.Place(PartyUiKit.Rect(_box, "NamePlate"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-                new Vector2(240f, 0f), new Vector2(380f, 56f));
-            PartyUiKit.Frame(_namePlate, PartyUiKit.TexGhostRow, PartyUiKit.BorderGhost, 2.6f);
-            _nameText = PartyUiKit.Label(_namePlate, "Name", "", PartyUiKit.TitleFont, 22, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            PartyUiKit.Stretch((RectTransform)_nameText.transform, 30, 2, 30, 2);
+                new Vector2(240f, 0f), new Vector2(380f, 52f));
+            GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateShadow", GlobalCosmicChatTheme.DeepShadowSprite, new Color(0f, 0f, 0f, 0.85f), -12f);
+            _namePlateBorder = GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateBorder", GlobalCosmicChatTheme.RoundedSprite,
+                new Color(GlobalCosmicChatTheme.MentorAccentGold.r, GlobalCosmicChatTheme.MentorAccentGold.g, GlobalCosmicChatTheme.MentorAccentGold.b, 0.90f), -2f);
+            GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateBody", GlobalCosmicChatTheme.DeepBlackCssBodySprite, Color.white, 0f);
+            _nameText = PartyUiKit.Label(_namePlate, "Name", "", PartyUiKit.TitleFont, 22, GlobalCosmicChatTheme.SpeakerGoldText, TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)_nameText.transform, 24, 2, 24, 2);
+            GlobalCosmicChatTheme.StyleUguiText(_nameText, isSpeaker: true);
 
             Canvas.gameObject.SetActive(false);
         }
@@ -210,7 +220,15 @@ namespace PlanetDiscover.Presentation.Party
 
             _namePlate.gameObject.SetActive(true);
             _nameText.text = narrator ? "Crônicas de ANU" : CurrentSpeaker;
-            _nameText.color = narrator ? new Color(0.98f, 0.80f, 0.42f) : isValerius ? PartyUiKit.Gold : PartyUiKit.Cyan;
+            Color accent = narrator
+                ? GlobalCosmicChatTheme.NarratorAccentIndigo
+                : (isValerius ? GlobalCosmicChatTheme.MentorAccentGold : GlobalCosmicChatTheme.HeroAccentCyan);
+            _boxChrome?.SetAccent(accent);
+            if (_namePlateBorder != null)
+                _namePlateBorder.color = new Color(accent.r, accent.g, accent.b, 0.90f);
+            _nameText.color = narrator
+                ? GlobalCosmicChatTheme.SpeakerGoldText
+                : (isValerius ? GlobalCosmicChatTheme.SpeakerGoldText : GlobalCosmicChatTheme.SpeakerCyanText);
             var npRt = _namePlate;
             if (isHero)
             {
@@ -238,7 +256,7 @@ namespace PlanetDiscover.Presentation.Party
             bodyRt.offsetMax = new Vector2(-r, -46f);
             _bodyText.fontStyle = narrator ? FontStyle.Italic : FontStyle.Normal;
             _bodyText.alignment = narrator ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
-            _bodyText.color = narrator ? new Color(1f, 0.92f, 0.74f) : PartyUiKit.TextMain;
+            _bodyText.color = GlobalCosmicChatTheme.BodyWhiteText;
             _bodyText.text = "";
 
             if (Application.isPlaying)
@@ -273,6 +291,7 @@ namespace PlanetDiscover.Presentation.Party
                 _fade = Mathf.Min(1f, _fade + dt / 0.18f);
                 _group.alpha = _fade;
             }
+            _boxChrome?.TickPulse(Time.unscaledTime, _fade);
             if (_visibleChars < _fullText.Length)
             {
                 _visibleChars = Mathf.Min(_fullText.Length, _visibleChars + dt * CharsPerSecond);

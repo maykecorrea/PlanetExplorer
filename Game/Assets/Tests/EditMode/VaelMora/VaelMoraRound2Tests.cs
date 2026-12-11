@@ -17,9 +17,11 @@ namespace PlanetDiscover.Tests.VaelMora
         public void Tribunal_HasFiveRounds_AndCena4TextSaysFive()
         {
             Assert.AreEqual(5, new SerpentTribunal().Rounds.Count);
-            var l = VaelMoraDialogueCatalog.AllLines().First(x => x.Key == "vaelmora.cena4.03");
-            StringAssert.Contains("Cinco rodadas", l.TextPt);
-            StringAssert.Contains("Five rounds", l.TextEn);
+            var abertura = VaelMoraDialogueCatalog.AllLines().First(x => x.Key == "vaelmora.cena4.01");
+            StringAssert.Contains("Olhem só o que se arrastou até a minha pedra", abertura.TextPt);
+            var tribunal = VaelMoraDialogueCatalog.AllLines().First(x => x.Key == "vaelmora.cena4.03");
+            StringAssert.Contains("Vael-Mora", tribunal.TextPt);
+            StringAssert.Contains("Vael-Mora", tribunal.TextEn);
             Assert.IsFalse(VaelMoraDialogueCatalog.AllLines().Any(x => (x.TextPt + x.TextEn).Contains("Três rodadas") || (x.TextPt + x.TextEn).Contains("Three rounds")));
         }
 

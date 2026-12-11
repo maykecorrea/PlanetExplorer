@@ -482,5 +482,78 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(LoadingSceneReadyGate.IsHeld);
             Assert.AreEqual("ok", LoadingSceneReadyGate.LastReport);
         }
+
+        [Test]
+        public void DreamHud_NextGenBarAndStylizedDigits_BuildAndUpdateCleanly()
+        {
+            Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(DreamHud.StyleSheetResourcePath),
+                "Stylesheet DreamHud.uss deve existir em Resources/UI/.");
+
+            var host = new GameObject("DreamHudTestHost");
+            try
+            {
+                var hud = DreamHud.Create(host.transform);
+                Assert.IsNotNull(hud);
+
+                Assert.DoesNotThrow(() =>
+                {
+                    hud.SetTier("Sonho Lúcido", new Color(0.28f, 0.90f, 1f));
+                    hud.SetWakeLabel("ACORDAR");
+                    hud.SetSleep(0.66f, 179f);
+                    Assert.AreEqual("02:59", hud.LastFormattedTimer);
+                    hud.SetSleep(0.08f, 12f);
+                    Assert.AreEqual("00:12", hud.LastFormattedTimer);
+                    hud.SetHpVisible(true);
+                    hud.SetHp(0.75f);
+                    hud.SetRegion("Mar de Espelhos");
+                    hud.SetPrompt("[F] Tocar Ampulheta");
+                    hud.ShowLine("O tempo dorme aqui.", 3f);
+                    hud.Toast("+40 Soberanos", 2f);
+                    hud.SetWarning(0.5f);
+                    hud.Flash(Color.white, 0.4f);
+                });
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void DreamWorld_Spawns50xChests_AndRespawnsFreshOnEveryVisit()
+        {
+            var root1 = new GameObject("DreamChest50x_Visit1");
+            var root2 = new GameObject("DreamChest50x_Visit2");
+            try
+            {
+                var w1 = DreamWorldBuilder.Build(root1.transform, DreamTier.Errante, 1);
+                var chests1 = w1.Interactables.FindAll(i => i != null && i.T != null && i.T.name.StartsWith("DreamChest_"));
+                Assert.GreaterOrEqual(chests1.Count, 300, "Mundo dos Sonhos deve ter ~50x mais baús (>= 300).");
+                foreach (var c in chests1)
+                {
+                    Assert.IsFalse(c.Consumed, "Todos os baús devem nascer fechados.");
+                    Assert.IsNotNull(c.T.GetComponentInChildren<MeshRenderer>(), c.T.name + " precisa de visual 3D renderizável.");
+                }
+
+                // Abre vários baús na 1ª visita
+                for (int i = 0; i < 20; i++)
+                {
+                    chests1[i].OnUse?.Invoke();
+                    chests1[i].Consumed = true;
+                }
+
+                // Ao dormir e entrar de novo (nova construção da cena), TODOS os baús voltam fechados e disponíveis
+                var w2 = DreamWorldBuilder.Build(root2.transform, DreamTier.Errante, 1);
+                var chests2 = w2.Interactables.FindAll(i => i != null && i.T != null && i.T.name.StartsWith("DreamChest_"));
+                Assert.GreaterOrEqual(chests2.Count, 300, "Na nova visita do sono todos os ~350 baús devem voltar.");
+                Assert.IsTrue(chests2.TrueForAll(c => !c.Consumed), "Nenhum baú pode permanecer aberto ao voltar dormindo.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(root1);
+                Object.DestroyImmediate(root2);
+                DreamMaterials.ReleaseAll();
+            }
+        }
     }
 }

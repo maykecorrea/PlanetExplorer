@@ -35,9 +35,46 @@ namespace PlanetDiscover.Presentation.UI
         private Label _partyHeaderLabel;
         private VisualElement _trustListContainer;
         private VisualElement _recruitListContainer;
+        private VisualElement _weaponUpgradeFxOverlay;
+        private VisualElement _weaponUpgradeCard;
+        private float _weaponUpgradeFxElapsed;
+        private float _weaponUpgradeFxDuration = 1.25f;
+        private bool _weaponUpgradeFxActive;
+        private bool _weaponUpgradeFxSuccess;
+        private NextGenUpgradeCssVfx.UpgradePalette _weaponUpgradeFxPalette;
 
         public event Action<string> OnBodyPartClicked;
         public event Action<EquipsetContext> OnGearSwapContextSelected;
+
+        private void Update()
+        {
+            if (!_weaponUpgradeFxActive) return;
+            _weaponUpgradeFxElapsed += Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.05f);
+            float t = Mathf.Clamp01(_weaponUpgradeFxElapsed / Mathf.Max(0.01f, _weaponUpgradeFxDuration));
+            if (_weaponUpgradeCard != null)
+            {
+                float s = NextGenUpgradeCssVfx.EvaluateElasticPopScale(t, _weaponUpgradeFxSuccess);
+                float sx = _weaponUpgradeFxSuccess ? 0f : NextGenUpgradeCssVfx.EvaluateErrorShakeX(t);
+                _weaponUpgradeCard.style.scale = new Scale(new Vector3(Mathf.Lerp(1f, s, 0.35f), Mathf.Lerp(1f, s, 0.35f), 1f));
+                _weaponUpgradeCard.style.translate = new Translate(sx, 0f, 0f);
+            }
+            if (_weaponUpgradeFxOverlay != null)
+            {
+                _weaponUpgradeFxOverlay.style.display = DisplayStyle.Flex;
+                _weaponUpgradeFxOverlay.MarkDirtyRepaint();
+            }
+            if (_weaponUpgradeFxElapsed >= _weaponUpgradeFxDuration)
+            {
+                _weaponUpgradeFxActive = false;
+                if (_weaponUpgradeCard != null)
+                {
+                    _weaponUpgradeCard.style.scale = new Scale(Vector3.one);
+                    _weaponUpgradeCard.style.translate = new Translate(0f, 0f, 0f);
+                }
+                if (_weaponUpgradeFxOverlay != null)
+                    _weaponUpgradeFxOverlay.style.display = DisplayStyle.None;
+            }
+        }
 
         public void BindPartyGroup(PartyGroupState partyGroup, Action onPartyChanged = null)
         {
@@ -502,6 +539,15 @@ namespace PlanetDiscover.Presentation.UI
                 var rtView = new VisualElement();
                 rtView.style.height = 250;
                 rtView.style.backgroundImage = Background.FromRenderTexture(_heroStage.StageTexture);
+                rtView.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                rtView.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                rtView.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                rtView.RegisterCallback<WheelEvent>(evt =>
+                {
+                    if (_heroStage == null || Mathf.Approximately(evt.delta.y, 0f)) return;
+                    _heroStage.ZoomCamera(evt.delta.y);
+                    evt.StopPropagation();
+                }, TrickleDown.TrickleDown);
                 stageCol.Add(rtView);
 
                 var rotRow = new VisualElement();
@@ -536,6 +582,9 @@ namespace PlanetDiscover.Presentation.UI
             // Card de Evolução de Arma (5 Tiers / 100 Níveis)
             var wpnCard = new VisualElement();
             wpnCard.AddToClassList("pd-card");
+            wpnCard.style.position = Position.Relative;
+            wpnCard.style.overflow = Overflow.Hidden;
+            _weaponUpgradeCard = wpnCard;
             _weaponHeaderLabel = new Label();
             _weaponHeaderLabel.style.fontSize = 18;
             _weaponHeaderLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -559,20 +608,47 @@ namespace PlanetDiscover.Presentation.UI
             var btnUpgrade = new Button(() =>
             {
                 int prevTier = _activeWeapon.Tier;
-                if (_activeWeapon.TryUpgradeOneLevel(ref _crystalDust, out _))
-                {
-                    if (_activeWeapon.Tier > prevTier)
-                        _feedback?.ShowToast($"ARMA EVOLUIU PARA TIER {_activeWeapon.Tier}!", CombatFeedbackStyle.AchievementToast);
-                }
+                bool ok = _activeWeapon.TryUpgradeOneLevel(ref _crystalDust, out _);
+                _weaponUpgradeFxActive = true;
+                _weaponUpgradeFxElapsed = 0f;
+                _weaponUpgradeFxSuccess = ok;
+                _weaponUpgradeFxDuration = ok ? (_activeWeapon.Tier > prevTier ? 1.65f : 1.15f) : 0.60f;
+                _weaponUpgradeFxPalette = NextGenUpgradeCssVfx.GetWeaponEnhancePalette(Mathf.Min(11, _activeWeapon.Tier * 2));
+                if (ok && _activeWeapon.Tier > prevTier)
+                    _feedback?.ShowToast($"ARMA EVOLUIU PARA TIER {_activeWeapon.Tier}!", CombatFeedbackStyle.AchievementToast);
                 RefreshWeaponPanel();
             }) { text = "UPAR NÍVEL DA ARMA (GASTAR PÓ DE CRISTAL)" };
-            btnUpgrade.AddToClassList("pd-btn-primary");
-            _ui.ApplyArtIfPresent(btnUpgrade, "btn_primary_9slice");
+            btnUpgrade.AddToClassList("pd-tw-btn");
+            btnUpgrade.AddToClassList("pd-tw-btn-forge");
+
+            var wpnFxOverlay = new VisualElement { name = "prebattle_weapon_upgrade_fx", pickingMode = PickingMode.Ignore };
+            wpnFxOverlay.style.position = Position.Absolute;
+            wpnFxOverlay.style.left = 0; wpnFxOverlay.style.right = 0;
+            wpnFxOverlay.style.top = 0; wpnFxOverlay.style.bottom = 0;
+            wpnFxOverlay.style.display = DisplayStyle.None;
+            wpnFxOverlay.generateVisualContent += ctx =>
+            {
+                if (!_weaponUpgradeFxActive) return;
+                Rect r = wpnFxOverlay.contentRect;
+                if (r.width < 16f || r.height < 16f) return;
+                float t = Mathf.Clamp01(_weaponUpgradeFxElapsed / Mathf.Max(0.01f, _weaponUpgradeFxDuration));
+                NextGenUpgradeCssVfx.PaintUpgradeBurst(
+                    ctx.painter2D,
+                    r,
+                    new Vector2(r.width * 0.5f, r.height * 0.45f),
+                    Mathf.Min(r.width, r.height) * 0.36f,
+                    t,
+                    _weaponUpgradeFxPalette,
+                    _weaponUpgradeFxSuccess,
+                    1.0f);
+            };
+            _weaponUpgradeFxOverlay = wpnFxOverlay;
 
             wpnCard.Add(_weaponHeaderLabel);
             wpnCard.Add(_weaponTierInfoLabel);
             wpnCard.Add(dustRow);
             wpnCard.Add(btnUpgrade);
+            wpnCard.Add(wpnFxOverlay);
             rightCol.Add(wpnCard);
 
             // Card das 5 Abas de GearSwap FFXI

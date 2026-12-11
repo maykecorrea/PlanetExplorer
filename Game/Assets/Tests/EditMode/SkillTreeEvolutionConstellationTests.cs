@@ -354,6 +354,43 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void SkillDoubleClick_UpgradesImmediatelyWithoutOpeningConfirmModal()
+        {
+            var holder = new GameObject("SkillDoubleClickInstantTestHolder");
+            var prevLang = GameSettingsManager.CurrentLanguage;
+            try
+            {
+                GameSettingsManager.SetLanguage(GameLanguage.BR);
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr);
+
+                var hero = PrepareUpgradeableLaminaHero(modal);
+                var node = SkillTreeSystem.GetNode("anu_lamina_astral");
+                Assert.IsNotNull(node);
+                int jpBefore = hero.JobPoints;
+                int rankBefore = SkillTreeSystem.GetRank(hero, node.SkillId);
+                int cost = node.JpCostPerRank;
+
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
+                modal.OnSkillNodeDoubleClicked(node);
+
+                Assert.IsFalse(modal.IsSkillLevelUpModalOpen, "Duplo clique rápido deve evoluir direto sem abrir modal de confirmação.");
+                Assert.AreEqual(rankBefore + 1, SkillTreeSystem.GetRank(hero, node.SkillId));
+                Assert.AreEqual(jpBefore - cost, hero.JobPoints);
+                modal.Close();
+            }
+            finally
+            {
+                GameSettingsManager.SetLanguage(prevLang);
+                UnityEngine.Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
         public void SkillUnlockConfirm_AndSpeciesTitle_UsesChipInsteadOfRawTag()
         {
             SkillTreeSystem.EnsureInitialized();
@@ -373,6 +410,93 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Species", summaryEn.SpeciesChipLabel);
             Assert.IsFalse(summaryEn.Headline.Contains("[Species]"));
             StringAssert.Contains("Prismatic Shard", summaryEn.Headline);
+        }
+
+        [Test]
+        public void BaseTier_NeverChangesOnClassSwitch_ForHeirUniqueAndClone_WhileActiveClassSwapsInRightBranch()
+        {
+            SkillTreeSystem.EnsureInitialized();
+            AetherChroniclesCatalog.EnsureInitialized();
+
+            // 1. HERDEIRO (Protagonista): Branch 0 fica SEMPRE em HERDEIRO DE ANU; Branch 1 muda ao trocar classe!
+            var heir = new CombatUnitState
+            {
+                UnitId = "hero_captain",
+                Name = "Kael",
+                IsPlayerTeam = true,
+                Level = 30,
+                ActiveJob = JobType.Colonist,
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId
+            };
+            ExperienceSystem.GrantJobPoints(heir, JobType.Colonist, 1500);
+            heir.SetSkillRank("anu_corte_soberano", 1);
+
+            Assert.IsTrue(ArcanaProfessionCatalog.ApplyProfessionToUnit(heir, "bio_alquimista"));
+            Assert.AreEqual(ClassSkillBarAndCooldownSystem.ProtagonistClassId, heir.BaseLineageId);
+            Assert.AreEqual("bio_alquimista", heir.ArcanaClassId);
+            Assert.AreEqual("hero_prince_anu", CharacterActionProfileCatalog.ResolveProfileIdForUnit(heir, isMainHero: false, isFemaleHero: false));
+
+            var heirBioBranches = SkillTreeSystem.BuildDualTreeForUnit(heir, isFemale: false);
+            Assert.AreEqual(2, heirBioBranches.Count);
+            Assert.AreEqual("HERDEIRO DE ANU", heirBioBranches[0].TitlePt);
+            Assert.IsTrue(heirBioBranches[0].Nodes.Exists(n => n.SkillId == "anu_corte_soberano"));
+            Assert.AreEqual("BIO-ALQUIMISTA", heirBioBranches[1].TitlePt);
+            Assert.IsTrue(heirBioBranches[1].Nodes.Exists(n => n.SkillId == "alq_nanosoro"));
+
+            // Troca novamente para Vanguarda: Tier Base CONTINUA Herdeiro de ANU, Branch 1 vira VANGUARDA!
+            Assert.IsTrue(ArcanaProfessionCatalog.ApplyProfessionToUnit(heir, "vanguarda"));
+            var heirVanBranches = SkillTreeSystem.BuildDualTreeForUnit(heir, isFemale: false);
+            Assert.AreEqual(2, heirVanBranches.Count);
+            Assert.AreEqual("HERDEIRO DE ANU", heirVanBranches[0].TitlePt);
+            Assert.AreEqual("VANGUARDA", heirVanBranches[1].TitlePt);
+            Assert.IsTrue(heirVanBranches[1].Nodes.Exists(n => n.SkillId == "van_bastion_taunt"));
+
+            // Pode evoluir skills TANTO da Tier Base (Herdeiro) quanto da Classe Ativa (Vanguarda) com JP ativo!
+            ExperienceSystem.GrantJobPoints(heir, JobType.Vanguard, 1500);
+            Assert.IsTrue(SkillTreeSystem.TryUnlockOrUpgrade(heir, "anu_lamina_astral", out _));
+            Assert.IsTrue(SkillTreeSystem.TryUnlockOrUpgrade(heir, "van_bastion_taunt", out _));
+
+            // 2. ÚNICO (Herói Lendário — Valerius Korr): Branch 0 fica SEMPRE na linhagem única + corpo 3D único!
+            var unique = new CombatUnitState
+            {
+                UnitId = "party_valerius",
+                Name = "Valerius Korr",
+                IsPlayerTeam = true,
+                Level = 30,
+                ActiveJob = JobType.Vanguard,
+                ArcanaClassId = "grao_arquiteto_lamina"
+            };
+            Assert.IsTrue(ArcanaProfessionCatalog.ApplyProfessionToUnit(unique, "bio_alquimista"));
+            Assert.AreEqual("grao_arquiteto_lamina", unique.BaseLineageId);
+            Assert.AreEqual("grao_arquiteto_lamina", CharacterActionProfileCatalog.ResolveProfileIdForUnit(unique, isMainHero: false, isFemaleHero: false));
+
+            var uniqueBranches = SkillTreeSystem.BuildDualTreeForUnit(unique, isFemale: false);
+            Assert.AreEqual(2, uniqueBranches.Count);
+            Assert.AreEqual("GRÃO-ARQUITETO DA LÂMINA", uniqueBranches[0].TitlePt);
+            Assert.IsTrue(uniqueBranches[0].Nodes.Exists(n => n.SkillId == "leg_orl_solar_cleave"));
+            Assert.AreEqual("BIO-ALQUIMISTA", uniqueBranches[1].TitlePt);
+            Assert.IsTrue(uniqueBranches[1].Nodes.Exists(n => n.SkillId == "alq_nanosoro"));
+
+            // 3. CLONE (Soldados): Branch 0 fica SEMPRE em CLONE · SOLDADO + corpo base; Branch 1 muda com a classe!
+            var clone = new CombatUnitState
+            {
+                UnitId = "clone_soldier_01",
+                Name = "Soldado Clone #1",
+                IsPlayerTeam = true,
+                Level = 25,
+                ActiveJob = JobType.Colonist,
+                ArcanaClassId = "sucateiro"
+            };
+            Assert.IsTrue(ArcanaProfessionCatalog.ApplyProfessionToUnit(clone, "vanguarda"));
+            Assert.AreEqual(SkillTreeSystem.CloneSoldierBaseLineageId, clone.BaseLineageId);
+            Assert.AreEqual("sucateiro", CharacterActionProfileCatalog.ResolveProfileIdForUnit(clone, isMainHero: false, isFemaleHero: false));
+
+            var cloneBranches = SkillTreeSystem.BuildDualTreeForUnit(clone, isFemale: false);
+            Assert.AreEqual(2, cloneBranches.Count);
+            Assert.AreEqual("CLONE · SOLDADO", cloneBranches[0].TitlePt);
+            Assert.IsTrue(cloneBranches[0].Nodes.Exists(n => n.SkillId == "skill_basic_strike"));
+            Assert.AreEqual("VANGUARDA", cloneBranches[1].TitlePt);
+            Assert.IsTrue(cloneBranches[1].Nodes.Exists(n => n.SkillId == "van_bastion_taunt"));
         }
 
         private static CombatUnitState PrepareUpgradeableLaminaHero(SplitCharacterModalPanel modal)

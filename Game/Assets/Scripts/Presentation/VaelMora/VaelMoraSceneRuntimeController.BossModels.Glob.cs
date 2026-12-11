@@ -8,7 +8,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     {
         public VaelMoraBossModel GlobModel => World != null && World.CosmicSlime != null ? World.CosmicSlime.GetComponentInChildren<VaelMoraBossModel>(true) : null;
 
-        private Vector3 _globLastPos; private bool _globWasDefeated;
+        private Vector3 _globLastPos; private bool _globHasLastPos, _globWasDefeated;
 
         private void GlobModelEvent(GlobEvent e)
         {
@@ -34,11 +34,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         /// <summary>Skills cujo efeito (vórtice, ondas, bolhas, redemoinho do especial) cobre o corpo: contorno reforçado.</summary>
         public static bool GlobRimCovered(GlobSkill s) => s == GlobSkill.Vortice || s == GlobSkill.Esmagamento || s == GlobSkill.JatoBolhas || s == GlobSkill.TudoQueAfunda;
 
-        /// <summary>Glob encarando a câmera (−Z), girando até 25° para o herói; nada (Swim) quando se desloca rápido.</summary>
+        /// <summary>Glob encarando a câmera (−Z), girando suavemente para o herói sem cisalhamento; nada (Swim) quando se desloca rápido.</summary>
         private void GlobModelPlace(float dt)
         {
             var m = GlobModel; if (m == null || GlobCombat == null || dt <= 0f) return;
             var t = World.CosmicSlime;
+            if (!_globHasLastPos) { _globLastPos = t.position; _globHasLastPos = true; }
             float v = (t.position - _globLastPos).magnitude / dt; _globLastPos = t.position;
             if (!m.IsDead)
             {
@@ -66,7 +67,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     World.GlobTitanBackdrop.transform.localScale = new Vector3(breath, breath, 1f);
                 }
             }
-            float yaw = 180f + Mathf.Clamp((GL.x - GlobCombat.BossX) * 2f, -12f, 12f); // pouco: a caixa do corpo fica atrás do plano de jogo
+            float yaw = 180f + Mathf.Clamp((GL.x - GlobCombat.BossX) * 1.6f, -10f, 10f);
             var lr = m.transform.localRotation; m.transform.localRotation = Quaternion.Slerp(lr, Quaternion.Euler(0f, yaw, 0f), 1f - Mathf.Exp(-4f * dt));
         }
 

@@ -47,22 +47,126 @@ namespace PlanetDiscover.Presentation.VaelMora
             return m;
         }
 
-        /// <summary>Ácido vivo: shader de água realista do projeto tingido de verde, ou Lit emissivo.</summary>
+        private static Texture2D _softMistTex;
+        private static Texture2D _softBubbleTex;
+
+        /// <summary>Textura 128×128 de névoa orgânica (alfa rigorosamente 0 nas bordas do quad — nunca forma quadrados).</summary>
+        public static Texture2D SoftMistTexture()
+        {
+            if (_softMistTex != null) return _softMistTex;
+            const int n = 128;
+            _softMistTex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                name = "VM_SoftMist128"
+            };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f;
+                    float dy = (y + 0.5f) / n * 2f - 1f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float edge = Mathf.Clamp01(1f - d / 0.92f);
+                    float falloff = edge * edge * (3f - 2f * edge);
+                    float fbm = 0.62f
+                              + 0.24f * Mathf.PerlinNoise(x * 0.085f + 3.1f, y * 0.085f + 1.7f)
+                              + 0.14f * Mathf.PerlinNoise(x * 0.19f + 11.4f, y * 0.19f + 7.2f);
+                    float a = Mathf.Clamp01(falloff * falloff * fbm);
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            _softMistTex.SetPixels(px);
+            _softMistTex.Apply(false, false);
+            return _softMistTex;
+        }
+
+        /// <summary>Textura 128×128 de bolha aquática translúcida com brilho especular e borda 100% circular.</summary>
+        public static Texture2D SoftBubbleTexture()
+        {
+            if (_softBubbleTex != null) return _softBubbleTex;
+            const int n = 128;
+            _softBubbleTex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                name = "VM_SoftBubble128"
+            };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f;
+                    float dy = (y + 0.5f) / n * 2f - 1f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d >= 0.90f)
+                    {
+                        px[y * n + x] = new Color(1f, 1f, 1f, 0f);
+                        continue;
+                    }
+                    float outerMask = Mathf.Clamp01((0.90f - d) / 0.14f);
+                    float rim = Mathf.Exp(-Mathf.Pow((d - 0.68f) / 0.14f, 2f)) * 0.82f;
+                    float body = Mathf.Clamp01(1f - d / 0.86f) * 0.22f;
+                    float specDist = Mathf.Sqrt((dx + 0.28f) * (dx + 0.28f) + (dy - 0.30f) * (dy - 0.30f));
+                    float spec = Mathf.Exp(-Mathf.Pow(specDist / 0.16f, 2f)) * 0.95f;
+                    float a = Mathf.Clamp01((rim + body + spec) * outerMask);
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            _softBubbleTex.SetPixels(px);
+            _softBubbleTex.Apply(false, false);
+            return _softBubbleTex;
+        }
+
+        /// <summary>
+        /// Material de partícula suave (respeita cor/alfa por vértice do ParticleSystem e máscara radial 100% orgânica).
+        /// Substitui Transparent() em ParticleSystemRenderer para impedir quadrados sólidos sem textura.
+        /// </summary>
+        public static Material SoftParticle(string key, Color tint, float softness = 2.4f, bool bubbleStyle = false)
+        {
+            string cacheKey = "soft_pt_" + key;
+            if (Cache.TryGetValue(cacheKey, out var m) && m != null) return m;
+
+            var sh = Resources.Load<Shader>("Shaders/VFX/PD_SoftSteamParticle")
+                  ?? Shader.Find("PlanetDiscover/VFX/SoftSteamParticle")
+                  ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                  ?? Shader.Find("Sprites/Default");
+            m = new Material(sh != null ? sh : UnlitShader) { name = "VM_Particle_" + key };
+
+            var tex = bubbleStyle ? SoftBubbleTexture() : SoftMistTexture();
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
+            if (m.HasProperty("_Softness")) m.SetFloat("_Softness", softness);
+            if (m.HasProperty("_WispStrength")) m.SetFloat("_WispStrength", bubbleStyle ? 0f : 1f);
+            if (m.HasProperty("_Surface"))
+            {
+                m.SetFloat("_Surface", 1f);
+                m.SetFloat("_Blend", 0f);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            m.renderQueue = 3050;
+            Cache[cacheKey] = m;
+            return m;
+        }
+
+        /// <summary>Água verde esmeralda realista padronizada (mesma física Gerstner/ótica do jogo inteiro, paleta esmeralda de Vael-Mora).</summary>
         public static Material Acid()
         {
             if (Cache.TryGetValue("acid", out var m) && m != null) return m;
-            var sh = Resources.Load<Shader>("Shaders/Environment/PD_RealisticWater")
-                  ?? Shader.Find("PlanetDiscover/Environment/RealisticWater");
+            var sh = RealisticWaterSurfaceLibrary.LoadUnifiedShader();
             if (sh != null)
-            {
-                m = new Material(sh) { name = "VM_AcidRiver" };
-                m.SetColor("_ShallowColor", new Color(0.14f, 0.72f, 0.32f, 0.76f));
-                m.SetColor("_DeepColor", new Color(0.02f, 0.16f, 0.08f, 0.94f));
-                m.SetColor("_FoamColor", new Color(0.55f, 0.95f, 0.50f, 0.85f));
-                m.SetColor("_FresnelColor", new Color(0.35f, 0.92f, 0.45f, 1f));
-                m.SetFloat("_WaveAmp", 0.06f);
-            }
-            else m = Lit("acid_fallback", new Color(0.08f, 0.36f, 0.16f), 0.85f, 0f, new Color(0.04f, 0.28f, 0.10f));
+                m = RealisticWaterSurfaceLibrary.CreateWaterMaterial(RealisticWaterPreset.VaelMoraEmeraldGreen, "VM_AcidRiver");
+            else
+                m = Lit("acid_fallback", new Color(0.08f, 0.44f, 0.22f), 0.85f, 0f, new Color(0.04f, 0.30f, 0.14f));
             Cache["acid"] = m;
             return m;
         }
@@ -191,6 +295,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             var go = Object.Instantiate(prefab, parent, false);
             go.name = (isFinalArt ? "ART_" : "PH_") + slotId;
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            if (!isFinalArt && !string.IsNullOrEmpty(slot.Fallback)
+                && slot.Fallback.IndexOf("Models/KharDun/", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                // FBXs de Models/KharDun usam texturas em Resources/Textures/KharDun e materiais em Resources/Materials/KharDun:
+                // garante em runtime que a nave pousada (crashed_ship_anu) e demais props nunca fiquem brancos.
+                PlanetDiscover.Presentation.KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, slot.Fallback);
+            }
             return go;
         }
 

@@ -96,6 +96,10 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _boostFill;
         private Button _flightAssistBtn;
         private Button _orbitMatchBtn;
+        private VisualElement _aiAimSideCard;
+        private Button _aiAimAssistBtn;
+        private Label _aiAimAssistLbl;
+        private VisualElement _aiAimLedDot;
 
         // Bottom-Center Dock: Alert + Orbit Prompt + Live 8-Phase Skill Ribbon + Hover Tooltip + Vitals + 6 AAA Art Skills
         private Label _warningPill;
@@ -274,6 +278,42 @@ namespace PlanetDiscover.Presentation.UI
             _orbitMatchBtn.style.backgroundColor = tel.OrbitMatchActive
                 ? new Color(0.14f, 0.52f, 0.36f, 0.96f)
                 : new Color(0.14f, 0.24f, 0.42f, 0.92f);
+
+            if (_aiAimAssistBtn != null && _aiAimAssistLbl != null)
+            {
+                bool aiOn = _flightCtrl != null && _flightCtrl.AiAimAssistEnabled;
+                bool aiEngaged = aiOn && _flightCtrl.IsAiAimMagnetEngaged;
+                _aiAimAssistLbl.text = !aiOn
+                    ? LocalizationCatalog.T("ATIVAR MIRA IA", "ENABLE AI AIM")
+                    : (aiEngaged
+                        ? LocalizationCatalog.T("MIRA IA: ASSISTINDO", "AI AIM: LOCKING")
+                        : LocalizationCatalog.T("MIRA IA: ATIVA", "AI AIM: ON"));
+
+                Color bg = !aiOn
+                    ? new Color(0.05f, 0.14f, 0.28f, 0.95f)
+                    : (aiEngaged
+                        ? new Color(0.08f, 0.44f, 0.38f, 0.98f)
+                        : new Color(0.06f, 0.30f, 0.34f, 0.96f));
+                Color rim = !aiOn
+                    ? new Color(0.24f, 0.72f, 0.94f, 0.78f)
+                    : (aiEngaged
+                        ? new Color(0.32f, 1.00f, 0.78f, 1.00f)
+                        : new Color(0.22f, 0.94f, 0.80f, 0.92f));
+                _aiAimAssistBtn.style.backgroundColor = bg;
+                _aiAimAssistBtn.style.borderTopColor = rim;
+                _aiAimAssistBtn.style.borderBottomColor = rim;
+                _aiAimAssistBtn.style.borderLeftColor = rim;
+                _aiAimAssistBtn.style.borderRightColor = rim;
+                _aiAimAssistLbl.style.color = !aiOn ? new Color(0.84f, 0.96f, 1.00f) : Color.white;
+                if (_aiAimLedDot != null)
+                {
+                    _aiAimLedDot.style.backgroundColor = !aiOn
+                        ? new Color(0.34f, 0.56f, 0.74f, 0.75f)
+                        : (aiEngaged
+                            ? new Color(0.34f, 1.00f, 0.72f, 1.00f)
+                            : new Color(0.24f, 0.94f, 0.88f, 0.95f));
+                }
+            }
 
             // --- Barras de Casco, Campo de Força & Energia de Ataque (IA Regenerativa) ---
             float hullPct = stats.MaxHullHp > 0.1f ? Mathf.Clamp01(combat.CurrentHullHp / stats.MaxHullHp) : 1f;
@@ -699,7 +739,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncPickAreas(bool register)
         {
-            VisualElement[] panels = { _shortcutsBar, _radarCard, _telCard, _combatDock, _dockCard };
+            VisualElement[] panels = { _shortcutsBar, _aiAimSideCard, _radarCard, _telCard, _combatDock, _dockCard };
             for (int i = 0; i < panels.Length; i++)
             {
                 if (panels[i] == null) continue;
@@ -1198,15 +1238,67 @@ namespace PlanetDiscover.Presentation.UI
             _controlsCard.Add(ctrlTitle);
 
             var ctrlText = new Label(LocalizationCatalog.T(
-                "WASD: Voar  ·  Espaço/Ctrl: Subir/Descer  ·  Q/E: Roll  ·  RMB: Mirar\n" +
-                "1–6: Skills (8 Fases)  ·  R: Travar Alvo  ·  C: Nave  ·  TAB: Dobra  ·  F: Pousar",
-                "WASD: Fly  ·  Space/Ctrl: Up/Down  ·  Q/E: Roll  ·  RMB: Aim\n" +
-                "1–6: Skills (8 Phases)  ·  R: Lock Target  ·  C: Ship  ·  TAB: Warp  ·  F: Land"));
+                "WASD: Voar  ·  Espaço/Ctrl: Subir/Descer  ·  Q/E: Roll  ·  Mouse: Pilotar Jato  ·  ALT: Cursor HUD\n" +
+                "1–6: Skills (8 Fases)  ·  R: Travar Alvo  ·  V: Mira IA  ·  C: Nave  ·  TAB: Dobra  ·  F: Pousar",
+                "WASD: Fly  ·  Space/Ctrl: Up/Down  ·  Q/E: Roll  ·  Mouse: Jet Steer  ·  ALT: HUD Cursor\n" +
+                "1–6: Skills (8 Phases)  ·  R: Lock Target  ·  V: AI Aim  ·  C: Ship  ·  TAB: Warp  ·  F: Land"));
             ctrlText.pickingMode = PickingMode.Ignore;
             ctrlText.style.fontSize = 10;
             ctrlText.style.marginTop = 3;
             ctrlText.style.color = new Color(0.84f, 0.92f, 0.98f);
             _controlsCard.Add(ctrlText);
+
+            // ==================== LEFT SIDE: BOTÃO ATIVAR MIRA IA ====================
+            _aiAimSideCard = new VisualElement { name = "SpaceAiAimSideCard" };
+            _aiAimSideCard.style.position = Position.Absolute;
+            _aiAimSideCard.style.top = 98;
+            _aiAimSideCard.style.left = 18;
+            _aiAimSideCard.style.flexDirection = FlexDirection.Row;
+            _aiAimSideCard.style.alignItems = Align.Center;
+            _container.Add(_aiAimSideCard);
+
+            _aiAimAssistBtn = CreateHudButton("", new Color(0.05f, 0.14f, 0.28f, 0.95f));
+            _aiAimAssistBtn.name = "SpaceBtnAiAimAssist";
+            _aiAimAssistBtn.style.height = 38;
+            _aiAimAssistBtn.style.minWidth = 196;
+            _aiAimAssistBtn.style.paddingLeft = 14;
+            _aiAimAssistBtn.style.paddingRight = 14;
+            _aiAimAssistBtn.style.flexDirection = FlexDirection.Row;
+            _aiAimAssistBtn.style.alignItems = Align.Center;
+            _aiAimAssistBtn.style.justifyContent = Justify.Center;
+            _aiAimAssistBtn.style.borderTopLeftRadius = 8; _aiAimAssistBtn.style.borderTopRightRadius = 8;
+            _aiAimAssistBtn.style.borderBottomLeftRadius = 8; _aiAimAssistBtn.style.borderBottomRightRadius = 8;
+            _aiAimAssistBtn.style.borderTopWidth = 1.6f; _aiAimAssistBtn.style.borderBottomWidth = 1.6f;
+            _aiAimAssistBtn.style.borderLeftWidth = 1.6f; _aiAimAssistBtn.style.borderRightWidth = 1.6f;
+            _aiAimAssistBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _flightCtrl?.ToggleAiAimAssist();
+                RefreshNow();
+            };
+
+            _aiAimLedDot = new VisualElement { name = "SpaceAiAimLed" };
+            _aiAimLedDot.pickingMode = PickingMode.Ignore;
+            _aiAimLedDot.style.width = 9;
+            _aiAimLedDot.style.height = 9;
+            _aiAimLedDot.style.marginRight = 8;
+            _aiAimLedDot.style.borderTopLeftRadius = 5; _aiAimLedDot.style.borderTopRightRadius = 5;
+            _aiAimLedDot.style.borderBottomLeftRadius = 5; _aiAimLedDot.style.borderBottomRightRadius = 5;
+            _aiAimLedDot.style.backgroundColor = new Color(0.32f, 0.62f, 0.78f, 0.85f);
+            _aiAimAssistBtn.Add(_aiAimLedDot);
+
+            _aiAimAssistLbl = new Label(LocalizationCatalog.T("ATIVAR MIRA IA", "ENABLE AI AIM"));
+            _aiAimAssistLbl.pickingMode = PickingMode.Ignore;
+            _aiAimAssistLbl.style.fontSize = 12;
+            _aiAimAssistLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _aiAimAssistLbl.style.color = new Color(0.84f, 0.96f, 1.00f);
+            _aiAimAssistLbl.style.marginTop = 0; _aiAimAssistLbl.style.marginBottom = 0;
+            _aiAimAssistLbl.style.marginLeft = 0; _aiAimAssistLbl.style.marginRight = 0;
+            _aiAimAssistLbl.style.paddingTop = 0; _aiAimAssistLbl.style.paddingBottom = 0;
+            _aiAimAssistLbl.style.paddingLeft = 0; _aiAimAssistLbl.style.paddingRight = 0;
+            _aiAimAssistBtn.Add(_aiAimAssistLbl);
+
+            _aiAimSideCard.Add(_aiAimAssistBtn);
 
             // ==================== TOP-RIGHT: BARRA DE ATALHOS (ESTILO MUNDO ABERTO) ====================
             _shortcutsBar = new VisualElement { name = "SpaceShortcutsBar" };
@@ -1624,7 +1716,7 @@ namespace PlanetDiscover.Presentation.UI
             _statsStripLbl.style.color = new Color(0.68f, 0.88f, 1.00f);
             infoRow.Add(_statsStripLbl);
 
-            var quickGearBtn = CreateHudButton(LocalizationCatalog.T("⚙ EQUIPAR NAVE [C]", "⚙ SHIP GEAR [C]"), new Color(0.36f, 0.24f, 0.08f, 0.94f));
+            var quickGearBtn = CreateHudButton(LocalizationCatalog.T("EQUIPAR NAVE [C]", "SHIP GEAR [C]"), new Color(0.36f, 0.24f, 0.08f, 0.94f));
             quickGearBtn.style.height = 22;
             quickGearBtn.style.fontSize = 10;
             quickGearBtn.style.paddingLeft = 8; quickGearBtn.style.paddingRight = 8;
@@ -1645,6 +1737,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 var btn = new Button(() =>
                 {
+                    UIInputBlocker.SwallowPointer();
                     _flightCtrl?.TriggerShipSkill(capturedId);
                     RefreshNow();
                 }) { name = "SpaceSkillBtn_" + sk.Id };

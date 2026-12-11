@@ -197,24 +197,21 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void DwarfMerchant_ShipEngineRoom_UnlocksSixTierEquipment_PreservingZeroMarkupPotions()
+        public void DwarfMerchant_ShipEngineRoom_UsesCuratedLowLevel24hRotation_WithZeroMarkupAnd1xBuyLimit()
         {
             var merchant = new KoorDwarfMerchantSystem();
-            // Na caverna ainda não desbloqueia equipamentos 6 Tiers da oficina da nave
+            // Na caverna ainda não é oficina da nave
             Assert.AreEqual(0, merchant.SyncShipBlacksmithEquipmentStock(heroLevel: 40, highestChapterUnlocked: 5));
 
-            // Após resgate para a Sala de Máquinas: 0% juros, poções ilimitadas + equipamentos T1..T3!
+            // Após resgate para a Sala de Máquinas: 0% juros, estoque curado (3..5/tipo, low-lvl, máx 1 raro, limite 1×/item)!
             merchant.RelocateToShipEngineRoomAfterRescue();
-            int added = merchant.SyncShipBlacksmithEquipmentStock(heroLevel: 40, highestChapterUnlocked: 5);
-            Assert.Greater(added, 20, "Anão na Sala de Máquinas deve liberar o catálogo T1..T3 de equipamentos.");
+            merchant.SyncShipBlacksmithEquipmentStock(heroLevel: 40, highestChapterUnlocked: 5, cosmicDayNumber: 2);
+            Assert.IsTrue(merchant.IsCurrentStockValidCuratedRotation(), "Vitrine da nave deve seguir estritamente a curadoria 24h.");
 
-            var healDef = ItemCatalog.Get("pot_heal");
-            Assert.AreEqual(healDef.BasePrice, merchant.GetBuyPrice("pot_heal"), "Poção de Vida segue a 0% juros na Nave.");
-            Assert.Less(merchant.GetRemainingStock("pot_heal"), 0, "Poção de Vida segue ilimitada na Nave.");
-
-            var armorDef = ItemCatalog.Get("eq_t3_hv_fortaleza");
-            Assert.IsNotNull(merchant.GetEntry("eq_t3_hv_fortaleza"), "Armadura T3 deve estar disponível na loja do Anão no Lv. 40.");
-            Assert.AreEqual(armorDef.BasePrice, merchant.GetBuyPrice("eq_t3_hv_fortaleza"), "Equipamentos no Anão da Nave também têm 0% de juros!");
+            var sampleEntry = merchant.Stock[0];
+            var sampleDef = ItemCatalog.Get(sampleEntry.ItemId);
+            Assert.AreEqual(sampleDef.BasePrice, merchant.GetBuyPrice(sampleEntry.ItemId), "Itens no Anão da Nave têm 0% de juros!");
+            Assert.AreEqual(1, merchant.GetRemainingStock(sampleEntry.ItemId), "Todo item da vitrine do Anão tem limite estrito de 1× por rotação 24h.");
         }
     }
 }

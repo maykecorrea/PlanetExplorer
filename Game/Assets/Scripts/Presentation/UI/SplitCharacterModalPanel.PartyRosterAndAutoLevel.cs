@@ -376,7 +376,17 @@ namespace PlanetDiscover.Presentation.UI
             var session = ResolveSession();
             bool isFemale = session != null && session.Journey != null && session.Journey.HeroIsFemale;
             CombatUnitState leader = session != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : _unit;
-            bool isMainHero = ReferenceEquals(_unit, leader) || (!string.IsNullOrEmpty(_unit.UnitId) && leader != null && _unit.UnitId == leader.UnitId);
+            bool hasDistinctIdentity = !string.IsNullOrWhiteSpace(_unit.BaseLineageId)
+                || !string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(_unit))
+                || (!string.IsNullOrWhiteSpace(_unit.UnitId) &&
+                    (_unit.UnitId.StartsWith("party_", StringComparison.OrdinalIgnoreCase)
+                     || _unit.UnitId.StartsWith("leg_", StringComparison.OrdinalIgnoreCase)
+                     || _unit.UnitId.StartsWith("clone_", StringComparison.OrdinalIgnoreCase)
+                     || _unit.UnitId.StartsWith("soldier_", StringComparison.OrdinalIgnoreCase)
+                     || _unit.UnitId.StartsWith("soldado_", StringComparison.OrdinalIgnoreCase)));
+            bool isMainHero = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(_unit)
+                || (!hasDistinctIdentity && (ReferenceEquals(_unit, leader)
+                    || (!string.IsNullOrEmpty(_unit.UnitId) && leader != null && _unit.UnitId == leader.UnitId)));
 
             string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(_unit, isMainHero: isMainHero, isFemaleHero: isFemale);
             var profile = CharacterActionProfileCatalog.GetProfile(profileId);

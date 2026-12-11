@@ -149,6 +149,31 @@ namespace PlanetDiscover.Presentation.UI
                 return entry;
             }
 
+            if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
+            {
+                session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                entry.SourceId = "post_ch2_dwarf_shop_forge";
+                entry.Required = 3;
+                switch (session.Journey.DwarfForgeMission)
+                {
+                    case DwarfForgeMissionStage.OpenDwarfItemShop:
+                        entry.Title = "MISSÃO · OFICINA DO ANÃO";
+                        entry.Objective = "No menu do Anão, clique em '1º · VENDA & COMPRA DE ITENS' para conhecer o Shopping de Itens.";
+                        entry.Current = 1;
+                        return entry;
+                    case DwarfForgeMissionStage.GoToForgeAndLearn:
+                        entry.Title = "MISSÃO · FORJA DO ANÃO";
+                        entry.Objective = "Avance para a FORJA (+0 → +11) do Anão para aprender como encantar armas, runas e desmontar.";
+                        entry.Current = 2;
+                        return entry;
+                    default:
+                        entry.Title = "MISSÃO · OFICINA DO ANÃO";
+                        entry.Objective = "Na Nave-Mãe (Deck 2 — Sala de Máquinas), fale com o Anão [F] e clique no Shopping de Itens.";
+                        entry.Current = 0;
+                        return entry;
+                }
+            }
+
             var ch = session.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(session.MainStory) : null;
             if (ch == null) return entry;
 

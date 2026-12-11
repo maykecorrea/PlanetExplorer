@@ -190,7 +190,10 @@ namespace PlanetDiscover.Tests.EditMode
             hero.CurrentMp = 5;
             session.Inventory.AddItem("pot_mana", 1);
             Assert.IsTrue(session.UseMedicalItem(hero.UnitId, "pot_mana").Ok);
-            Assert.AreEqual(20, hero.CurrentMp);
+            int mpAfterFirstTick = hero.CurrentMp;
+            Assert.Greater(mpAfterFirstTick, 5, "Poção de Mana deve iniciar a recuperação em % MP/s imediatamente.");
+            PotionBuffSystem.TickPotionBuffs(new[] { hero }, 9.0f);
+            Assert.Greater(hero.CurrentMp, mpAfterFirstTick, "Poção de Mana deve continuar enchendo em % MP/s igual à de Vida.");
 
             int mpBeforeCure = hero.CurrentMp;
             hero.CurrentHp = 40;

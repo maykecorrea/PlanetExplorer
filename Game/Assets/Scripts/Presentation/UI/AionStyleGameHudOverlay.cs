@@ -335,20 +335,27 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // 3. CHAT / LOG TRANSLÚCIDO (INFERIOR-ESQUERDA, IGUAL AO PRINT)
+        // 3. CHAT / LOG GLOBAL (INFERIOR-ESQUERDA · TEMA CÓSMICO-OBSIDIANA UNIFICADO)
         // =========================================================================
         private void BuildBottomLeftChatLog(Transform root)
         {
             _chatPanel = CreatePanel(root, "AionBottomLeftChatLog",
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(12f, 12f), new Vector2(410f, 152f), new Color(0f, 0f, 0f, 0f));
-            HudUiKit.AddFrame(_chatPanel.transform, HudUiKit.TexPanelMain);
-            _chatPanel.GetComponent<Image>().raycastTarget = false;
+                new Vector2(16f, 16f), new Vector2(422f, 160f), Color.white);
+            var bgImg = _chatPanel.GetComponent<Image>();
+            GlobalCosmicChatTheme.ApplyToUguiBox(
+                (RectTransform)_chatPanel.transform,
+                existingBgImage: bgImg,
+                accent: GlobalCosmicChatTheme.HeroAccentCyan,
+                frameInset: -8f,
+                framePpuMultiplier: 4.2f,
+                compact: true,
+                insertBehindChildren: true);
 
             _chatLogText = CreateLabel(_chatPanel.transform, "ChatLogTxt", "", 12, FontStyle.Normal,
-                new Color(0.92f, 0.90f, 0.86f), TextAnchor.LowerLeft,
-                Vector2.zero, Vector2.one, new Vector2(8f, 6f), new Vector2(-8f, -6f));
-            AddShadow(_chatLogText.gameObject);
+                GlobalCosmicChatTheme.BodyWhiteText, TextAnchor.LowerLeft,
+                Vector2.zero, Vector2.one, new Vector2(18f, 14f), new Vector2(-18f, -14f));
+            GlobalCosmicChatTheme.StyleUguiText(_chatLogText, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
         }
 
         // =========================================================================
@@ -800,8 +807,10 @@ namespace PlanetDiscover.Presentation.UI
                 row.MpFill.fillAmount = u.MaxMp > 0 ? Mathf.Clamp01((float)u.CurrentMp / u.MaxMp) : 0f;
                 int buffs = u.Statuses != null ? u.Statuses.Count : 0;
                 row.BuffsText.text = isTactical ? $"CT {(int)u.ChargeTime}%" : (buffs > 0 ? $"+{buffs}" : $"Nv.{u.Level}");
+                bool isProtag = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(u);
+                string portraitClassHint = !string.IsNullOrWhiteSpace(u.BaseLineageId) ? u.BaseLineageId : u.ArcanaClassId;
                 CharacterPortraitView.SetUguiPhoto(row.Portrait, CharacterPortraitView.LoadTexture(
-                    CharacterPortraitCatalog.ResolveForPartyMember(i == 0, null, u.UnitId, u.Name, u.ArcanaClassId)));
+                    CharacterPortraitCatalog.ResolveForPartyMember(isProtag, null, u.UnitId, u.Name, portraitClassHint)));
             }
         }
 

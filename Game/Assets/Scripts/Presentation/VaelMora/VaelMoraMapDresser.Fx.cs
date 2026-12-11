@@ -80,18 +80,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             return new Vector2(sa / ws, mo / ws);
         }
 
-        // ------------------------------------------------------------------ rio ácido
+        // ------------------------------------------------------------------ rio ácido (padronizado com água física realista global, paleta verde esmeralda)
         private bool DressAcidShader()
         {
-            var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface"); var sh = Resources.Load<Shader>(ShaderAcidResource) ?? Shader.Find(ShaderAcid);
-            if (acid == null || sh == null) return false;
-            var r = acid.GetComponent<Renderer>(); if (r == null) return false;
-            var m = new Material(sh) { name = "VM_AcidRiver_Map" }; // só esta superfície; o material em cache do builder fica intacto
-            m.SetColor("_ShallowColor", new Color(0.12f, 0.72f, 0.32f)); m.SetColor("_DeepColor", new Color(0.01f, 0.07f, 0.045f));
-            m.SetFloat("_Absorb", 1.5f); m.SetFloat("_FoamDepth", 0.4f); m.SetFloat("_Glow", 0.2f); m.SetFloat("_CausticScale", 0.42f);
-            m.SetColor("_EmeraldTint", new Color(0.05f, 0.40f, 0.19f));
-            m.SetColor("_CausticColor", new Color(0.18f, 1.5f, 0.55f)); m.SetFloat("_NormalStrength", 0.5f);
-            r.sharedMaterial = m;
+            var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface");
+            if (acid == null) return false;
+            var r = acid.GetComponent<Renderer>();
+            if (r == null) return false;
+            if (RealisticWaterSurfaceLibrary.LoadUnifiedShader() == null) return false;
+            r.sharedMaterial = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                RealisticWaterPreset.VaelMoraEmeraldGreen,
+                "VM_AcidRiver_Map");
             return true;
         }
 

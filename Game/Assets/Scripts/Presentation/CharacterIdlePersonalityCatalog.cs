@@ -307,16 +307,21 @@ namespace PlanetDiscover.Presentation
                     new UnityEngine.Vector3(-0.2846f, 0.8978f, 0.1505f), new UnityEngine.Vector3(0.1396f, -0.8877f, 0.4388f), new UnityEngine.Vector3(0.9901f, 0.1304f, -0.0512f));
 
             // ===== 9 Lendários =====
-            Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: ponta da espada no chão ao lado do pé, escudo firme").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 5.2f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.04f; })
+            Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: postura reta e altiva, braços equilibrados, base firme").Cfg(c =>
+            {
+                c.BladeCarry = IdleWeaponCarry.BladeSideRest;
+                c.BreathPeriod = 5.2f;
+                c.SwayAmount = 0.012f;
+                c.HeadLookAmount = 0.04f;
+                c.LivingMotionScale = 0f;
+            })
                 .Heroic(0.9f);
-            MakeAuthored(_map["paladina_solar"], "Idle_Authored_paladina_solar", new UnityEngine.Vector3(-0.0408f, -0.0148f, -0.0117f), 0.0f,
-                "Paladina solene: base quadrada, ponta da espada à frente do pé, escudo firme no antebraço, queixo erguido")
+            MakeAuthored(_map["paladina_solar"], "Idle_Authored_paladina_solar", UnityEngine.Vector3.zero, -5.0f,
+                "Aurelia / Angelica Solis (Paladina Solar — pose autorada): postura perfeitamente reta, nobre e simétrica, capa real alinhada, pés firmes no chão e braços naturais fora da armadura")
                 .HandTargets(
-                    new UnityEngine.Vector3(0.1957f, 0.8953f, 0.0994f), new UnityEngine.Vector3(0.3597f, -0.7184f, 0.5955f), new UnityEngine.Vector3(0.7140f, -0.1990f, -0.6713f),
-                    new UnityEngine.Vector3(0.0403f, -0.9455f, 0.3231f),
-                    new UnityEngine.Vector3(-0.2176f, 0.8702f, 0.0870f), new UnityEngine.Vector3(0.1541f, 0.1541f, 0.9760f), new UnityEngine.Vector3(0.9687f, 0.1710f, -0.1800f))
-                .GripRotation(0.00000f, 0.00000f, -0.21125f, 0.97743f);
+                    new UnityEngine.Vector3(0.3163f, 0.9025f, 0.0791f), new UnityEngine.Vector3(-0.0502f, -0.9740f, 0.2209f), new UnityEngine.Vector3(-0.9949f, 0.0682f, 0.0747f),
+                    UnityEngine.Vector3.zero,
+                    new UnityEngine.Vector3(-0.3115f, 0.9360f, 0.1328f), new UnityEngine.Vector3(0.0998f, -0.9279f, 0.3592f), new UnityEngine.Vector3(0.9932f, 0.1147f, 0.0203f));
             Add("grao_arquiteto_lamina", UnarmedIdle, 0.8f, 0.5f, "Mestre estoico: lâmina cravada à frente, as duas mãos no pomo, respiração longa").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.8f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; })
                 .Heroic(0.85f);

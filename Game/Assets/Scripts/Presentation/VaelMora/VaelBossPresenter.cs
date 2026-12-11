@@ -81,16 +81,25 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public void NotifyDash(Vector3 destination) { _ev.Clear(); Fight.NotifyDash(VaelArenaUtil.Flat(destination), _ev); Dispatch(); }
 
-        /// <summary>Golpe do herói. Pés = corpo-a-corpo perto da base (só dano); cristal = lock no peito com o cristal exposto ou golpe à distância na carga.</summary>
+        /// <summary>Golpe do herói. Pés/corpo = corpo-a-corpo ou à distância no alcance; cristal = lock no peito com o cristal exposto ou golpe à distância na carga.</summary>
         public bool HeroStrike(int damage, bool heavy, Vector3 heroFeet, float reach, bool ranged)
         {
             if (Fight == null || Fight.Defeated) return false;
             float bodyR = VaelMoraCrystalGuardianBoss.TargetHeightMeters * 0.26f;
             float d = Vector3.Distance(new Vector3(heroFeet.x, 0f, heroFeet.z), new Vector3(BossPosition.x, 0f, BossPosition.z));
-            bool atFeet = !ranged && d <= reach + bodyR;
+            bool atFeet = d <= reach + bodyR;
             bool crystalReach = Fight.CrystalVulnerable && (ranged || Lock == VaelLockTarget.Chest || Fight.Kneeling || Fight.Bowing) && d <= reach + bodyR + (ranged ? 30f : 2f);
             if (!atFeet && !crystalReach) return false;
+            int hpBefore = Fight.Hp;
             _ev.Clear(); Fight.ApplyHit(damage, heavy, atFeet, crystalReach, _ev);
+            int dealt = Mathf.Max(0, hpBefore - Fight.Hp);
+            if (dealt > 0)
+            {
+                Vector3 popPos = crystalReach ? CrystalPosition : (BossPosition + Vector3.up * 2.6f);
+                FloatingDamageNumberSystem.Spawn(popPos, dealt,
+                    crystalReach ? DamagePopupKind.Cosmic : DamagePopupKind.Physical,
+                    crystalReach || heavy);
+            }
             // sem flinch/stagger: o Vael não reage a golpes (fluxo contínuo; Consistência)
             if (crystalReach && Vfx != null) Vfx.Spawn("vael_est_crystal", CrystalPosition, 6f, VaelBossHud.Amber, 0.5f, VaelVfx.Facing.Billboard, 1.6f);
             Dispatch();
@@ -144,7 +153,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     string lineText = VaelLines.Get(e.LineId, _host.Language);
                     Hud.Subtitle(VaelLines.Speaker, lineText);
                     if (Application.isPlaying && !string.IsNullOrEmpty(lineText))
-                        VoiceLineService.EnsureGlobal()?.PlayLine("vael", lineText, VaelLines.AudioIdFor(e.LineId));
+                        VoiceLineService.EnsureGlobal()?.PlayLine("enemy_boss", lineText, VaelLines.AudioIdFor(e.LineId));
                     break;
                 }
                 case VaelEventKind.SkillStart:
@@ -370,6 +379,16 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Activate()
         {
             Active = true; Blend = 0f; _v.Priority = 40;
+            if (_host != null && _p != null)
+            {
+                var hero = _host.HeroFeet;
+                var boss = _p.BossPosition;
+                var toBoss = boss - hero; toBoss.y = 0f; if (toBoss.sqrMagnitude < 0.01f) toBoss = Vector3.forward;
+                _pivot.position = hero + Vector3.up * 1.6f;
+                _pivot.rotation = Quaternion.LookRotation(toBoss.normalized);
+                _look.position = Lock == VaelLockTarget.Chest ? _p.CrystalPosition : _p.FeetLockPosition;
+                _v.PreviousStateIsValid = false;
+            }
             var brain = _host.Camera != null ? _host.Camera.GetComponent<CinemachineBrain>() : null;
             if (brain != null) brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, TransitionSeconds);
         }
@@ -405,7 +424,28 @@ namespace PlanetDiscover.Presentation.VaelMora
             _pivot.position = hero + Vector3.up * 1.6f;
             _pivot.rotation = Quaternion.LookRotation(toBoss.normalized);
             float pull = Mathf.Lerp(1f, PullBack, e);
-            _follow.FollowOffset = new Vector3(1.2f * e, 7.5f * pull + (Lock == VaelLockTarget.Chest ? 2f : 0f), -11.5f * pull);
+            Vector3 desiredOffset = new Vector3(1.2f * e, 7.5f * pull + (Lock == VaelLockTarget.Chest ? 2f : 0f), -11.5f * pull);
+            // Evita que a câmera da Arena do Vael atravesse a muralha circular externa
+            Vector3 worldCam = _pivot.position + _pivot.rotation * desiredOffset;
+            Vector3 arenaCenter = (_p.Arena != null && _p.Arena.MandalaFloor != null)
+                ? _p.Arena.MandalaFloor.position
+                : VaelMoraWorldBuilder.GuardianArenaWorld;
+            float maxCamR = (_p.Fight != null && _p.Fight.Arena.ArenaRadius > 1f)
+                ? Mathf.Max(12f, _p.Fight.Arena.ArenaRadius - 0.8f)
+                : (VaelMoraWorldBuilder.ArenaWallRadius - 2.2f);
+            Vector2 relArena = new Vector2(worldCam.x - arenaCenter.x, worldCam.z - arenaCenter.z);
+            if (relArena.magnitude > maxCamR)
+            {
+                Vector3 worldDir = _pivot.rotation * desiredOffset;
+                float len = worldDir.magnitude;
+                if (len > 1f)
+                {
+                    float over = relArena.magnitude - maxCamR;
+                    float safeLen = Mathf.Clamp(len - over, 4.5f, len);
+                    desiredOffset *= (safeLen / len);
+                }
+            }
+            _follow.FollowOffset = desiredOffset;
             _v.Lens.FieldOfView = Mathf.Lerp(FovFrom, FovTo, e);
             if (_shake > 0f)
             {

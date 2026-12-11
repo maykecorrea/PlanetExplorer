@@ -105,15 +105,15 @@ namespace PlanetDiscover.Presentation
         }
 
         public static int ResolveGlowLevel(int enhanceLevel, int destinyCount)
-            => Mathf.Clamp(Mathf.Max(enhanceLevel, destinyCount > 0 ? 1 + Mathf.Clamp(destinyCount, 0, 7) : 0), 0, 11);
+            => Mathf.Clamp(Mathf.Max(enhanceLevel, destinyCount > 0 ? 1 + Mathf.Clamp(destinyCount, 0, 7) : 0), 0, 17);
 
         /// <summary>
-        /// Tabela oficial progressiva de brilho da lâmina por nível de encantamento (+0 → +11).
+        /// Tabela oficial progressiva de brilho da lâmina por nível de encantamento/maestria (+0 → +17).
         /// Começa a brilhar estritamente a partir do +2!
         /// </summary>
         public static WeaponEnchantGlowProfile EvaluateEnchantGlowProfile(int enhanceLevel)
         {
-            int lv = Mathf.Clamp(enhanceLevel, 0, 11);
+            int lv = Mathf.Clamp(enhanceLevel, 0, 17);
             if (lv < MinGlowEnhanceLevel)
             {
                 return new WeaponEnchantGlowProfile
@@ -175,22 +175,27 @@ namespace PlanetDiscover.Presentation
                 };
             }
 
-            // +8..+11: Transcendental ("MT Fodona" — brilho máximo + anel rúnico permanente + partículas cósmicas!)
-            float hi = (lv - 8) / 3f; // 0 (+8) .. 1 (+11)
+            // +8..+17: Transcendental & Suprema Cósmica (brilho máximo + anel rúnico permanente + partículas cósmicas!)
+            float hi = Mathf.Clamp01((lv - 8) / 3f); // 0 (+8) .. 1 (+11)
+            float supra = lv > 11 ? Mathf.Clamp01((lv - 11) / 6f) : 0f; // 0 (+11) .. 1 (+17)
             return new WeaponEnchantGlowProfile
             {
                 EnhanceLevel = lv,
                 Tier = WeaponEnchantGlowTier.Transcendent,
                 IsGlowVisible = true,
-                BaseEmission = Mathf.Lerp(3.20f, 4.65f, hi),
+                BaseEmission = Mathf.Lerp(3.20f, 4.65f, hi) + supra * 1.15f,
                 BaseAlpha = Mathf.Lerp(0.88f, 1.00f, hi),
-                SheathWidthMultiplier = Mathf.Lerp(1.48f, 1.78f, hi),
+                SheathWidthMultiplier = Mathf.Lerp(1.48f, 1.78f, hi) + supra * 0.20f,
                 HasPermanentHiltRing = true,
                 HasBladeParticles = true,
-                ParticleRate = Mathf.Lerp(22f, 42f, hi),
-                TintOverride = lv >= 10 ? new Color(1.00f, 0.84f, 0.34f, 1f) : new Color(0.96f, 0.42f, 0.92f, 1f),
-                TintBlendWeight = lv >= 10 ? 0.52f : 0.40f,
-                ShortLabelPt = lv >= 10 ? $"Divina Transcendental (+{lv} ★)" : $"Lendária Incandescente (+{lv})"
+                ParticleRate = Mathf.Lerp(22f, 42f, hi) + supra * 18f,
+                TintOverride = lv >= 14
+                    ? new Color(1.00f, 0.94f, 0.64f, 1f)
+                    : (lv >= 10 ? new Color(1.00f, 0.84f, 0.34f, 1f) : new Color(0.96f, 0.42f, 0.92f, 1f)),
+                TintBlendWeight = lv >= 14 ? 0.62f : (lv >= 10 ? 0.52f : 0.40f),
+                ShortLabelPt = lv >= 14
+                    ? $"Suprema Cósmica (+{lv} ✦)"
+                    : (lv >= 10 ? $"Divina Transcendental (+{lv} ★)" : $"Lendária Incandescente (+{lv})")
             };
         }
 

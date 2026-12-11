@@ -8,7 +8,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     {
         Scanner, Rest, CyanCrystal, Inscription, PrismRotate, Chest, TreeTalk, AcidPocket, SerpentAltar, DivePoint,
         KeySocket, GateEnter, TempleChain, TemplePrism, TempleLock3, AbyssAnchor, AbyssChest, SlimeCrystal, AureliaEncounter,
-        BoardLandingShip, ArenaVictoryReturn
+        BoardLandingShip, ArenaVictoryReturn, Checkpoint
     }
 
     public sealed class VaelMoraInteractable : MonoBehaviour
@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public bool Consumed;
     }
 
-    public enum VmMobSpawnKind { Surface, Abyss }
+    public enum VmMobSpawnKind { Surface, Abyss, SerpentCavern }
 
     public sealed class VaelMoraMobSpawn : MonoBehaviour
     {
@@ -63,6 +63,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Transform CrystalGuardian, CrystalGuardianShield;
         /// <summary>Barreira da entrada da arena (ativa = selada) e checkpoint do vestíbulo (fora da câmara).</summary>
         public Transform ArenaBarrier, ArenaCheckpoint;
+        /// <summary>Checkpoint 3D (Monólito Cósmico) instalado dentro da casa hexagonal nas Ruínas Afundadas (307, 250).</summary>
+        public Transform RuinsHouseCheckpoint;
+        public CheckpointMonolithVisual RuinsHouseCheckpointVisual;
         /// <summary>Portal dourado de extração + pedestal do Cristal da Chama Solar (ativo após derrotar Vael).</summary>
         public Transform ArenaVictoryReturnPortal;
         /// <summary>Ganchos da arena final para o boss (anéis da mandala, nichos, paleta do chão, céu).</summary>

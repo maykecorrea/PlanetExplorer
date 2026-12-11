@@ -431,32 +431,68 @@ namespace PlanetDiscover.Presentation
         public static string ResolveProfileIdForUnit(CombatUnitState unit, bool isMainHero, bool isFemaleHero)
         {
             EnsureInitialized();
-            if (isMainHero)
+            if (isMainHero || PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(unit))
                 return isFemaleHero ? "hero_princess_anu" : "hero_prince_anu";
 
             if (unit == null)
                 return "hero_prince_anu";
 
+            // 1. Identidade permanente do personagem (Tier Base: Heróis Únicos e Clones/Soldados)
+            // SEMPRE prevalece sobre unit.ArcanaClassId para que trocar de classe NUNCA troque o personagem!
+            if (!string.IsNullOrEmpty(unit.BaseLineageId) && _profiles.ContainsKey(unit.BaseLineageId))
+                return unit.BaseLineageId;
+
             if (!string.IsNullOrEmpty(unit.UnitId) && _profiles.ContainsKey(unit.UnitId))
                 return unit.UnitId;
-            if (string.Equals(unit.UnitId, "party_valerius", StringComparison.OrdinalIgnoreCase)
+
+            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
+            if (uid == "party_valerius" || uid == "valerius_korr"
                 || string.Equals(unit.UnitId, PlanetDiscover.Core.Story.PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
                 return "grao_arquiteto_lamina";
+            if (uid == "party_angelica") return "paladina_solar";
+            if (uid == "party_dante") return "engenheiro_balistico";
+            if (uid == "party_lucien") return "inquisidor_psionico";
+            if (uid == "party_nyra") return "hibrida_draconica";
+            if (uid == "party_rhea") return "quebradora_sistemas";
+            if (uid == "party_kieran") return "mercenario_dimensional";
+            if (uid == "party_selene") return "gemea_celeste";
+            if (uid == "party_noxian") return "gemeo_abissal";
+            if (uid == "party_darian") return "corsario_estelar";
 
-            if (!string.IsNullOrEmpty(unit.ArcanaClassId) && _profiles.ContainsKey(unit.ArcanaClassId))
-                return unit.ArcanaClassId;
-
-            string nm = (unit.Name ?? "").ToLowerInvariant();
+            string nm = (unit.Name ?? string.Empty).ToLowerInvariant();
             if (nm.Contains("angelica") || nm.Contains("paladina")) return "paladina_solar";
             if (nm.Contains("valerius") || nm.Contains("arquiteto")) return "grao_arquiteto_lamina";
-            if (nm.Contains("dante") || nm.Contains("balist")) return "engenheiro_balistico";
+            if (nm.Contains("dante") || nm.Contains("balist") || nm.Contains("balíst")) return "engenheiro_balistico";
             if (nm.Contains("lucien") || nm.Contains("inquisidor")) return "inquisidor_psionico";
-            if (nm.Contains("nyra") || nm.Contains("dracon")) return "hibrida_draconica";
+            if (nm.Contains("nyra") || nm.Contains("dracon") || nm.Contains("dracôn")) return "hibrida_draconica";
             if (nm.Contains("rhea") || nm.Contains("quebradora")) return "quebradora_sistemas";
-            if (nm.Contains("kieran") || nm.Contains("mercenario")) return "mercenario_dimensional";
+            if (nm.Contains("kieran") || nm.Contains("mercenario") || nm.Contains("mercenário")) return "mercenario_dimensional";
             if (nm.Contains("selene") || nm.Contains("celeste")) return "gemea_celeste";
             if (nm.Contains("noxian") || nm.Contains("abissal")) return "gemeo_abissal";
-            if (nm.Contains("darian") || nm.Contains("corsario")) return "corsario_estelar";
+            if (nm.Contains("darian") || nm.Contains("corsario") || nm.Contains("corsário")) return "corsario_estelar";
+
+            string uniqueLegId = SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit);
+            if (!string.IsNullOrEmpty(uniqueLegId))
+            {
+                if (string.Equals(uniqueLegId, "gemeos_anomalia", StringComparison.OrdinalIgnoreCase))
+                    return nm.Contains("noxian") || nm.Contains("abissal") || uid.Contains("noxian") ? "gemeo_abissal" : "gemea_celeste";
+                if (_profiles.ContainsKey(uniqueLegId))
+                    return uniqueLegId;
+            }
+
+            // Clone / Soldado mantém sempre o corpo base de soldado ao trocar de classe
+            if (string.Equals(unit.BaseLineageId, SkillTreeSystem.CloneSoldierBaseLineageId, StringComparison.OrdinalIgnoreCase)
+                || uid.StartsWith("clone_", StringComparison.Ordinal)
+                || uid.StartsWith("soldier_", StringComparison.Ordinal)
+                || uid.StartsWith("soldado_", StringComparison.Ordinal)
+                || nm.Contains("clone") || nm.Contains("soldado") || nm.Contains("soldier"))
+            {
+                return "sucateiro";
+            }
+
+            // 2. Fallback para unidades genéricas ou prévia direta de classe
+            if (!string.IsNullOrEmpty(unit.ArcanaClassId) && _profiles.ContainsKey(unit.ArcanaClassId))
+                return unit.ArcanaClassId;
 
             switch (unit.ActiveJob)
             {
@@ -538,7 +574,7 @@ namespace PlanetDiscover.Presentation
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield slash (2)",
                 Attack2Clip = "Capoeira_Pack_meia lua de frente",
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",
-                DodgeClip = "Capoeira_Pack_esquiva 2", BlockClip = "Sword_and_Shield_Pack_sword and shield block (2)",
+                DodgeClip = "Dodge_Authored_hero_princess_anu", BlockClip = "Sword_and_Shield_Pack_sword and shield block (2)",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield casting",
                 VictoryClip = "COMEMORACAO", AfkClip = "Idle_Authored_hero_princess_anu",
                 Attack1Speed = 1.18f, Attack2Speed = 1.24f, Attack3Speed = 1.14f, SpineLeanDegrees = 0f, StrikeLungeMeters = 0.32f,
@@ -561,7 +597,7 @@ namespace PlanetDiscover.Presentation
                 BlockClip = "Sword_and_Shield_Pack_sword and shield block",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield casting (2)",
                 VictoryClip = "blessing", AfkClip = "parado",
-                Attack1Speed = 1.04f, Attack2Speed = 1.12f, Attack3Speed = 0.96f, SpineLeanDegrees = -5f, StrikeLungeMeters = 0.26f,
+                Attack1Speed = 1.04f, Attack2Speed = 1.12f, Attack3Speed = 0.96f, SpineLeanDegrees = 0f, StrikeLungeMeters = 0.26f,
                 PhilosophySignature = "Luz que Vira Ponte — postura solar ereta, cortes radiantes disciplinados e guarda protetora."
             });
 

@@ -201,6 +201,8 @@ namespace PlanetDiscover.Backend
         public event Action<InventoryRejectReason, string, GameLanguage> OnInventoryOverloaded;
         public event Action<string, bool> OnCheckpointSaveAttempted;
         public event Action<string> OnPlayerRespawnedFromDeath;
+        public event Action<string> OnSurvivalGameOver;
+        public event Action<string> OnSurvivalWarning;
 
         public GameSession(int galaxySeed = 7742)
         {
@@ -225,6 +227,9 @@ namespace PlanetDiscover.Backend
             Party = new PartyGroupState();
 
             SeedStarterState();
+            SurvivalNeedsSystem.EnsureInitialized(PlayerSquad);
+            SurvivalNeedsSystem.EnsureInitialized(ReserveSquad);
+            KoorDwarfMerchant?.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
             DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, galaxySeed);
             Clock.SetPlanetaryTimezone(ActivePlanet.PlanetaryTimezoneOffsetHours);
             BindClockEvents();
@@ -246,6 +251,7 @@ namespace PlanetDiscover.Backend
                 ActiveJob = JobType.Colonist,
                 SecondaryJob = JobType.Colonist,
                 ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                BaseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
                 BaseMaxHp = 130,
                 CurrentHp = 130,
                 BaseMaxMp = 40,
@@ -303,6 +309,8 @@ namespace PlanetDiscover.Backend
             Inventory.AddItem("pot_panacea", 1);
             Inventory.AddItem("pot_xp_boost", 1);
             Inventory.AddItem("pot_crystal_luck", 1);
+            Inventory.AddItem("drink_purified_water", 2);
+            Inventory.AddItem("food_travel_ration", 2);
             Inventory.AddItem("res_metals", 10);
             Inventory.AddItem("res_organic", 10);
             Inventory.AddItem("res_minerals", 10);
@@ -877,6 +885,7 @@ namespace PlanetDiscover.Backend
             CurrentMode = GameModeState.FarmAndExplore;
             ConsumableAndFoodRules.ApplyRewoundPartyVitals(PlayerSquad, LastLoadedPartyVitals, restored);
             if (restored) ConsumableAndFoodRules.EnsureLeaderMinHpAfterRewind(PlayerSquad); // líder volta com no mínimo 25% do HP máx
+            SurvivalNeedsSystem.EnsurePostRewindSafeMinimum(PlayerSquad); // garante que rewind após Game Over por Fome/Sede não caia em loop de morte
 
             status = restored
                 ? LocalizationCatalog.Format("checkpoint.rewind", ActiveLanguage, label)
@@ -905,6 +914,53 @@ namespace PlanetDiscover.Backend
             return grid;
         }
 
+        /// <summary>
+        /// Avança o Relógio do Sol Central Cósmico e drena Fome &amp; Sede do Herói e de todos os
+        /// Personagens Secundários do esquadrão. Pausa automaticamente quando modais/cutscenes estão abertos.
+        /// </summary>
+        public SurvivalTickReport TickCosmicTimeAndSurvival(float deltaSeconds, bool paused = false)
+        {
+            SurvivalNeedsSystem.EnsureInitialized(PlayerSquad);
+            SurvivalNeedsSystem.EnsureInitialized(ReserveSquad);
+            if (paused || deltaSeconds <= 0f || Clock == null)
+                return new SurvivalTickReport();
+
+            float elapsedCosmicHours = Clock.TickAndGetElapsedHours(deltaSeconds, paused: false);
+            if (elapsedCosmicHours <= 0f)
+                return new SurvivalTickReport();
+
+            var report = SurvivalNeedsSystem.ApplyCosmicHoursDrain(PlayerSquad, elapsedCosmicHours, isSleeping: false);
+            EmitSurvivalReportEvents(report);
+            return report;
+        }
+
+        private void EmitSurvivalReportEvents(SurvivalTickReport report)
+        {
+            if (report == null) return;
+            for (int i = 0; i < report.WarningMessages.Count; i++)
+            {
+                string w = report.WarningMessages[i];
+                Log(w);
+                OnSurvivalWarning?.Invoke(w);
+            }
+            for (int i = 0; i < report.SecondaryDeathMessages.Count; i++)
+            {
+                string d = report.SecondaryDeathMessages[i];
+                Log(d);
+                OnSurvivalWarning?.Invoke(d);
+            }
+            if (report.TriggerGameOver)
+            {
+                string reason = string.IsNullOrWhiteSpace(report.GameOverReason)
+                    ? "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint..."
+                    : report.GameOverReason;
+                Log(reason);
+                OnSurvivalGameOver?.Invoke(reason);
+            }
+            if (report.AnyChanged || report.TriggerGameOver || report.WarningMessages.Count > 0 || report.SecondaryDeathMessages.Count > 0)
+                OnStateChanged?.Invoke();
+        }
+
         public void Tick(float deltaSeconds)
         {
             // Tick em tempo real dos Buffs de Poções (Regen HP/s + contagem regressiva em exploração e combate!)
@@ -918,7 +974,7 @@ namespace PlanetDiscover.Backend
 
             if (CurrentMode == GameModeState.FarmAndExplore)
             {
-                Clock.Tick(deltaSeconds, paused: false);
+                TickCosmicTimeAndSurvival(deltaSeconds, paused: false);
 
                 // 1. Mineração em tempo real
                 if (ResourceMine.TickMining(Galaxy, Inventory, deltaSeconds, out string mineLog, HeroHarvestSpeedMultiplier) > 0 && !string.IsNullOrEmpty(mineLog))
@@ -1148,6 +1204,8 @@ namespace PlanetDiscover.Backend
             KoorDwarfMerchant = (loaded != null && loaded.Stock != null && loaded.Stock.Count > 0)
                 ? loaded
                 : new KoorDwarfMerchantSystem();
+            if (Clock != null)
+                KoorDwarfMerchant.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
         }
 
         public void RestoreCenarioCBossDilemmaState(KharDunCenarioCBossDilemmaState loaded)
@@ -1236,6 +1294,9 @@ namespace PlanetDiscover.Backend
             Journey.PrologueCompleted = false;
             Journey.Chapter01Completed = false;
             Journey.Chapter02Completed = false;
+            Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
+            WeaponEnchants = new WeaponEnchantProgressState();
+            SyncSquadWeaponMasteryBonuses();
             VaelMoraProgressSerialized = "";
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
@@ -1333,9 +1394,12 @@ namespace PlanetDiscover.Backend
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter02Completed;
             Journey.Chapter02Completed = true;
+            Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId);
             PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId, Galaxy);
+            if (Journey.DwarfForgeMission == DwarfForgeMissionStage.TalkToDwarfOnShip)
+                Log("NOVA MISSÃO: Fale com o Anão na Sala de Máquinas da Nave-Mãe (Deck 2), abra o Shopping de Itens e aprenda a usar a Forja!");
 
             if (MainStory != null)
             {
@@ -1373,6 +1437,7 @@ namespace PlanetDiscover.Backend
                         u.CurrentMp = u.MaxMp;
                     }
                 }
+                AwardCombatKillWeaponMasteryXp(1800);
             }
 
             CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
@@ -1902,15 +1967,19 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Sincroniza o estoque de Equipamentos 6 Tiers (T1..T5) da Loja/Oficina do Anão na Sala de Máquinas da Nave.
+        /// Sincroniza a vitrine curada do Anão (3..5 por tipo, baixo nível, Comum + máx. 1 Raro, limite 1×/item)
+        /// de acordo com o Dia Cósmico do Sol Central (rotação a cada 24h).
         /// </summary>
         public int SyncDwarfShipEquipmentStock()
         {
-            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+            if (KoorDwarfMerchant == null)
                 return 0;
+            int cosmicDay = Clock != null ? Clock.CosmicCycleDay : 1;
+            if (!KoorDwarfMerchant.IsPresentInShipEngineRoom)
+                return KoorDwarfMerchant.EnsureCuratedStockForCosmicDay(cosmicDay);
             int heroLevel = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0].Level : 1;
             int chapter = MainStory != null ? MainStory.CurrentChapterIndex + 1 : 1;
-            return KoorDwarfMerchant.SyncShipBlacksmithEquipmentStock(heroLevel, chapter);
+            return KoorDwarfMerchant.SyncShipBlacksmithEquipmentStock(heroLevel, chapter, cosmicDay);
         }
 
         /// <summary>
@@ -1923,11 +1992,12 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Compra item do 1º NPC Comerciante ("O Anão" na Cidade do Koor: 5× Vida e 5× Mana com +50% de acréscimo).
+        /// Compra item do Anão (vitrine curada low-lvl · rotação 24h pelo Sol Central Cósmico · limite 1× por item).
         /// </summary>
         public ActionResult TryBuyFromKoorDwarf(string itemId, int quantity = 1)
         {
             if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            if (Clock != null) KoorDwarfMerchant.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
             if (KoorDwarfMerchant.TryBuyItem(Inventory, itemId, quantity, out _, out string msg))
                 return ActionResult.Success(msg);
             return ActionResult.Fail(msg);
@@ -1967,14 +2037,89 @@ namespace PlanetDiscover.Backend
             CurrentSaveLocationLabel = deck == MotherShipDeckLevel.Level1_Cockpit ? "Nave-Mãe (Cockpit)"
                 : (deck == MotherShipDeckLevel.Level3_CrewQuarters ? "Nave-Mãe (Cozinha & Quartos)" : "Nave-Mãe (Sala de Máquinas)");
             ReconcileDwarfRescueStateForMotherShip();
-            if (KoorDwarfMerchant != null && KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+            if (KoorDwarfMerchant != null && KoorDwarfMerchant.IsPresentInShipEngineRoom)
                 SyncDwarfShipEquipmentStock();
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Embarcado na {CurrentSaveLocationLabel}.");
         }
 
+        public void RestoreWeaponEnchants(WeaponEnchantProgressState loaded)
+        {
+            WeaponEnchants = loaded ?? new WeaponEnchantProgressState();
+            if (WeaponEnchants.Weapons == null) WeaponEnchants.Weapons = new List<WeaponEnchantRecord>();
+            if (WeaponEnchants.TypeMasteries == null) WeaponEnchants.TypeMasteries = new List<WeaponTypeMasteryRecord>();
+            SyncSquadWeaponMasteryBonuses();
+        }
+
         /// <summary>
-        /// Alimenta XP na arma principal no Ferreiro (O Anão na Sala de Máquinas) sacrificando arma da mesma Tier.
+        /// Sincroniza os bônus de Maestria &amp; Evolução (+0..+17) da arma equipada e da Maestria compartilhada
+        /// do tipo de arma em todos os membros da party ativa e reserva.
+        /// </summary>
+        public void SyncSquadWeaponMasteryBonuses()
+        {
+            SyncUnitListWeaponMastery(PlayerSquad);
+            SyncUnitListWeaponMastery(ReserveSquad);
+        }
+
+        private void SyncUnitListWeaponMastery(List<CombatUnitState> units)
+        {
+            if (units == null) return;
+            for (int i = 0; i < units.Count; i++)
+            {
+                var u = units[i];
+                if (u == null) continue;
+                string wpnId = !string.IsNullOrEmpty(u.EquippedWeaponId) ? u.EquippedWeaponId : u.EquippedShieldOrOffhandId;
+                if (string.IsNullOrEmpty(wpnId) || WeaponEnchants == null)
+                {
+                    u.ActiveWeaponMasteryDamageMult = 1.0f;
+                    u.ActiveWeaponMasteryCritBonus = 0f;
+                    u.ActiveWeaponMasteryHitBonus = 0f;
+                    continue;
+                }
+
+                var snap = BlacksmithEnchantAndDismantleSystem.ComputeWeaponMasterySnapshot(WeaponEnchants, wpnId);
+                u.ActiveWeaponMasteryDamageMult = snap.TotalDamageMultiplier;
+                u.ActiveWeaponMasteryCritBonus = snap.SharedTypeCritBonus;
+                u.ActiveWeaponMasteryHitBonus = snap.SharedTypeHitBonus;
+            }
+        }
+
+        /// <summary>
+        /// Concede XP de Maestria e evolução (+0 → +17) às armas equipadas pelo esquadrão ao abater um monstro:
+        /// 10 XP de mob = 1 XP de arma (350 → +150% → +300% → +450% ... até +17).
+        /// </summary>
+        public WeaponKillXpResult AwardCombatKillWeaponMasteryXp(int mobXp)
+        {
+            if (mobXp <= 0 || PlayerSquad == null || PlayerSquad.Count == 0) return null;
+            if (WeaponEnchants == null) WeaponEnchants = new WeaponEnchantProgressState();
+
+            WeaponKillXpResult highlight = null;
+            var awardedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < PlayerSquad.Count; i++)
+            {
+                var u = PlayerSquad[i];
+                if (u == null) continue;
+                string wpnId = !string.IsNullOrEmpty(u.EquippedWeaponId) ? u.EquippedWeaponId : u.EquippedShieldOrOffhandId;
+                if (string.IsNullOrEmpty(wpnId) || !awardedIds.Add(wpnId)) continue;
+
+                var res = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(WeaponEnchants, wpnId, mobXp);
+                if (res == null) continue;
+                if (i == 0 || (highlight == null) || (res.WeaponLeveledUp && !highlight.WeaponLeveledUp))
+                    highlight = res;
+
+                if (res.WeaponLeveledUp)
+                {
+                    string kindName = BlacksmithEnchantAndDismantleSystem.GetWeaponKindDisplayName(res.WeaponKind);
+                    Log($"⚔ MAESTRIA DE {kindName.ToUpperInvariant()}! {res.WeaponName} subiu para +{res.NewWeaponLevel} (Maestria {kindName}: Nv. {res.NewMasteryLevel}/17)!");
+                }
+            }
+
+            SyncSquadWeaponMasteryBonuses();
+            return highlight;
+        }
+
+        /// <summary>
+        /// Alimenta XP simbólico na arma principal no Ferreiro (O Anão na Sala de Máquinas) sacrificando arma da mesma Tier.
         /// </summary>
         public BlacksmithUpgradeResult TryFeedWeaponSacrificeXp(string targetWeaponId, string sacrificeWeaponId, int quantity = 1)
         {
@@ -1984,6 +2129,7 @@ namespace PlanetDiscover.Backend
             var res = BlacksmithEnchantAndDismantleSystem.FeedSacrificeWeaponXp(WeaponEnchants, Inventory, targetWeaponId, sacrificeWeaponId, quantity);
             if (res.Ok)
             {
+                SyncSquadWeaponMasteryBonuses();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -1991,7 +2137,7 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Tenta forjar o próximo nível (+1..+11) da arma no Ferreiro, consumindo Soberanos + Metais + Minerais.
+        /// Tenta forjar o próximo nível (+1..+17) da arma no Ferreiro, consumindo Soberanos + Metais + Minerais.
         /// </summary>
         public BlacksmithUpgradeResult TryEnhanceWeaponAtBlacksmith(string targetWeaponId, double? forcedSuccessRoll = null, double? forcedRegressionRoll = null)
         {
@@ -2001,6 +2147,7 @@ namespace PlanetDiscover.Backend
             var res = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
                 WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals,
                 targetWeaponId, Rng, forcedSuccessRoll, forcedRegressionRoll);
+            SyncSquadWeaponMasteryBonuses();
             Log(res.Message);
             OnStateChanged?.Invoke();
             return res;
@@ -2625,26 +2772,42 @@ namespace PlanetDiscover.Backend
 
         public ActionResult SleepAndAdvanceDay()
         {
-            Clock.SleepToNextMorning();
-            string place = ActivePlanet != null ? ActivePlanet.PlanetId : "";
-            ConsumableAndFoodRules.ApplySleepRecovery(PlayerSquad, place, out _, out string sleepLog);
-            RememberCheckpointSnapshot(); // dormir também grava o ponto de rewind
-            Log(sleepLog);
-            OnStateChanged?.Invoke();
-            return ActionResult.Success(sleepLog);
+            string place = ActivePlanet != null ? ActivePlanet.PlanetId : "base";
+            return RestAtCampOrShip(place, socketName: null);
         }
 
         /// <summary>
-        /// Descansa no acampamento ou na nave sem avançar o dia: restaura HP e MP do grupo e grava o ponto de rewind.
+        /// Dorme/descansa no acampamento ou na nave:
+        /// - Consome exatamente 12h do Relógio do Sol Central Cósmico (regra oficial).
+        /// - Aplica desgaste moderado de Fome &amp; Sede referente às 12h de sono.
+        /// - Se atravessar virada de 24h, rotaciona automaticamente o estoque do Anão.
+        /// - Restaura HP/MP do grupo e grava o ponto de rewind (Checkpoint).
         /// </summary>
         public ActionResult RestAtCampOrShip(string placeLabel, string socketName = null)
         {
             string place = string.IsNullOrWhiteSpace(placeLabel) ? "camp" : placeLabel;
+            int daysCrossed = Clock != null ? Clock.SleepHours(GalacticClock.DefaultSleepHours) : 0;
+
+            var sleepSurvival = SurvivalNeedsSystem.ApplyCosmicHoursDrain(
+                PlayerSquad,
+                GalacticClock.DefaultSleepHours,
+                isSleeping: true);
+
+            if (sleepSurvival.TriggerGameOver)
+            {
+                EmitSurvivalReportEvents(sleepSurvival);
+                return ActionResult.Fail(sleepSurvival.GameOverReason);
+            }
+
             ConsumableAndFoodRules.ApplySleepRecovery(PlayerSquad, place, out _, out string sleepLog);
             RememberCheckpointSnapshot(socketName);
-            Log(sleepLog);
+            string clockTag = Clock != null ? Clock.FormatCosmicDateAndTimeCompact() : "Sol Central";
+            string rotationNote = daysCrossed > 0 ? " · Nova rotação 24h da Loja do Anão disponível!" : "";
+            string fullLog = $"Dormiu {GalacticClock.DefaultSleepHours}h ({clockTag}) — {sleepLog}{rotationNote}";
+            Log(fullLog);
+            EmitSurvivalReportEvents(sleepSurvival);
             OnStateChanged?.Invoke();
-            return ActionResult.Success(sleepLog);
+            return ActionResult.Success(fullLog);
         }
 
         private void HandleNewDay()
@@ -2692,6 +2855,14 @@ namespace PlanetDiscover.Backend
             // 5. Buffs de Comida por Dia. HP/MP NÃO recuperam na virada automática do dia — só ao dormir no acampamento ou na nave.
             ConsumableAndFoodRules.AdvanceDayBuffs(PlayerSquad);
 
+            // 5b. Rotação automática de 24h do Sol Central Cósmico para a Loja do Anão (limite 1×/item renovado!)
+            if (KoorDwarfMerchant != null && Clock != null)
+            {
+                int rotatedCount = KoorDwarfMerchant.RotateDailyCuratedStock(Clock.CosmicCycleDay, forceReroll: true);
+                if (rotatedCount > 0)
+                    Log($"☀ Sol Central Cósmico (Dia {Clock.CosmicCycleDay:00}): O Anão renovou os itens da loja ({rotatedCount} ofertas curadas · limite 1×/item)!");
+            }
+
             Trade.AdvanceDay();
             Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 5);
 
@@ -2709,7 +2880,7 @@ namespace PlanetDiscover.Backend
             if (DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed))
                 Log($"[Missões Diárias] 5 novas tarefas do dia disponíveis (Recompensas em Pó de Cristal · Sequência: {DailyMissions.DailyStreakDays} dia(s))!");
 
-            Log($"Dia {Clock.Day} ({Clock.CurrentSeason}, Ano {Clock.Year}) — Energia restaurada. Animais: {prodCount} | Mina (Robôs/Seres): +{minedCount} recursos.");
+            Log($"☀ Sol Central · Dia {Clock.CosmicCycleDay:00} (Ano {Clock.Year}) — Energia restaurada. Animais: {prodCount} | Mina: +{minedCount} recursos.");
             if (!string.IsNullOrEmpty(evOutcome.LogMessage))
                 Log(evOutcome.LogMessage);
 
@@ -3451,6 +3622,7 @@ namespace PlanetDiscover.Backend
             var u = PlayerSquad.Find(x => x.UnitId == unitId);
             bool ok = EquipmentManager.EquipItem(u, itemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
+            SyncSquadWeaponMasteryBonuses();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3464,6 +3636,7 @@ namespace PlanetDiscover.Backend
             var u = PlayerSquad.Find(x => x.UnitId == unitId);
             bool ok = EquipmentManager.UnequipSlot(u, slot, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
+            SyncSquadWeaponMasteryBonuses();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3624,6 +3797,27 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success(res.Message);
         }
 
+        public KitchenCookResult CookKitchenRecipeDetailed(
+            string recipeId,
+            int quantity = 1,
+            KitchenLocation location = KitchenLocation.MotherShipGalley,
+            Func<float> rng01 = null)
+        {
+            int level = Upgrades != null ? Upgrades.ArmoryLabLevel : 1;
+            var res = KitchenCookingSystem.CookWithOutcome(recipeId, quantity, Inventory, level, location, rng01);
+            if (res.CookedCount > 0)
+            {
+                SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
+                DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
+            }
+            if (res.Ok || res.IsQualityFailure)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
         public ActionResult CookAndServeKitchenRecipe(string recipeId, string unitId, KitchenLocation location = KitchenLocation.MotherShipGalley)
         {
             var u = PlayerSquad.Find(x => x.UnitId == unitId) ?? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null);
@@ -3635,6 +3829,28 @@ namespace PlanetDiscover.Backend
             Log(res.Message);
             OnStateChanged?.Invoke();
             return ActionResult.Success(res.Message);
+        }
+
+        public KitchenCookResult CookAndServeKitchenRecipeDetailed(
+            string recipeId,
+            string unitId,
+            KitchenLocation location = KitchenLocation.MotherShipGalley,
+            Func<float> rng01 = null)
+        {
+            var u = PlayerSquad.Find(x => x.UnitId == unitId) ?? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null);
+            int level = Upgrades != null ? Upgrades.ArmoryLabLevel : 1;
+            var res = KitchenCookingSystem.CookAndServeWithOutcome(recipeId, u, Inventory, level, location, rng01);
+            if (res.CookedCount > 0)
+            {
+                SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
+                DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
+            }
+            if (res.Ok || res.IsQualityFailure)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
         }
 
         public ActionResult BuyKitchenIngredient(string itemId, int quantity = 1)
@@ -5246,11 +5462,12 @@ namespace PlanetDiscover.Backend
         /// no grupo ativo (inclusive migrando saves antigos onde o slot 2 ainda aparecia como Aria).
         /// </summary>
         public const string StarterShieldItemId = "eq_escudo_do_destino";
+        public const string StarterPetItemId = "pet_partoralemao";
 
         /// <summary>
-        /// Garante que o protagonista (masculino ou feminino) possua a Espada do Destino e o Escudo do Destino
-        /// como itens reais equipados — inclusive ao migrar saves antigos onde a mão esquerda estava vazia,
-        /// sem re-equipar caso o jogador já tenha desequipado para a bolsa, trocado por outro escudo ou equipado arma 2M.
+        /// Garante que o protagonista (masculino ou feminino) possua a Espada do Destino, o Escudo do Destino e o Pet
+        /// inicial como itens reais equipados — inclusive ao migrar saves antigos onde o slot estava vazio,
+        /// sem re-equipar caso o jogador já tenha desequipado para a bolsa, trocado por outro item ou equipado arma 2M.
         /// </summary>
         public void EnsureProtagonistStarterGear()
         {
@@ -5273,6 +5490,12 @@ namespace PlanetDiscover.Backend
                     if (leader.CurrentHp > 0)
                         leader.CurrentHp = Math.Min(leader.MaxHp, leader.CurrentHp);
                 }
+            }
+
+            if (string.IsNullOrEmpty(leader.EquippedPetId)
+                && !HasAnyPetOwnedInSession())
+            {
+                leader.EquippedPetId = StarterPetItemId;
             }
         }
 
@@ -5302,6 +5525,38 @@ namespace PlanetDiscover.Backend
                     if (stack == null || stack.Quantity <= 0 || string.IsNullOrEmpty(stack.ItemId)) continue;
                     var def = ItemCatalog.Get(stack.ItemId);
                     if (def != null && def.EquipSlot == EquipmentSlot.Shield)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private bool HasAnyPetOwnedInSession()
+        {
+            if (PlayerSquad != null)
+            {
+                for (int i = 0; i < PlayerSquad.Count; i++)
+                {
+                    if (PlayerSquad[i] != null && !string.IsNullOrEmpty(PlayerSquad[i].EquippedPetId))
+                        return true;
+                }
+            }
+            if (ReserveSquad != null)
+            {
+                for (int i = 0; i < ReserveSquad.Count; i++)
+                {
+                    if (ReserveSquad[i] != null && !string.IsNullOrEmpty(ReserveSquad[i].EquippedPetId))
+                        return true;
+                }
+            }
+            if (Inventory != null && Inventory.Stacks != null)
+            {
+                for (int i = 0; i < Inventory.Stacks.Count; i++)
+                {
+                    var stack = Inventory.Stacks[i];
+                    if (stack == null || stack.Quantity <= 0 || string.IsNullOrEmpty(stack.ItemId)) continue;
+                    var def = ItemCatalog.Get(stack.ItemId);
+                    if (def != null && def.EquipSlot == EquipmentSlot.Pet)
                         return true;
                 }
             }
@@ -5344,6 +5599,8 @@ namespace PlanetDiscover.Backend
             {
                 existing.UnitId = "party_valerius";
                 existing.Name = PartyCompanionIds.ValeriusDisplayName;
+                if (string.IsNullOrEmpty(existing.BaseLineageId))
+                    existing.BaseLineageId = PartyCompanionIds.ValeriusLegendaryId;
                 if (string.IsNullOrEmpty(existing.ArcanaClassId))
                     existing.ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId;
                 RemoveLegacyStarterMockAllyFromSquad();
@@ -5363,6 +5620,7 @@ namespace PlanetDiscover.Backend
                 legacyAria.ActiveJob = JobType.Vanguard;
                 legacyAria.SecondaryJob = JobType.StarPaladin;
                 legacyAria.ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId;
+                legacyAria.BaseLineageId = PartyCompanionIds.ValeriusLegendaryId;
                 legacyAria.BaseMaxHp = Math.Max(legacyAria.BaseMaxHp, 135);
                 legacyAria.BaseMaxMp = Math.Max(legacyAria.BaseMaxMp, 45);
                 legacyAria.BaseAtk = Math.Max(legacyAria.BaseAtk, 26);
@@ -5390,6 +5648,7 @@ namespace PlanetDiscover.Backend
                 ActiveJob = JobType.Vanguard,
                 SecondaryJob = JobType.StarPaladin,
                 ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId,
+                BaseLineageId = PartyCompanionIds.ValeriusLegendaryId,
                 BaseMaxHp = 135,
                 CurrentHp = 135,
                 BaseMaxMp = 45,
@@ -5585,6 +5844,7 @@ namespace PlanetDiscover.Backend
             if (!SideQuests.IsClassUnlocked(arcanaClassId))
                 return ActionResult.Fail($"A classe '{arcanaClassId}' ainda está bloqueada! Conclua a Missão Secundária de Classe dela para desbloquear.");
 
+            SkillTreeSystem.EnsureBaseLineageLocked(u);
             u.ArcanaClassId = arcanaClassId;
             string msg = $"{u.DisplayNameWithStars} assumiu a Classe Arcana [{arcanaClassId}]!";
             Log(msg);
@@ -5751,8 +6011,13 @@ namespace PlanetDiscover.Backend
         {
             Galaxy = galaxy ?? Galaxy;
             Clock = clock ?? Clock;
-            if (Clock != null && ActivePlanet != null)
-                Clock.SetPlanetaryTimezone(ActivePlanet.PlanetaryTimezoneOffsetHours);
+            if (Clock != null)
+            {
+                Clock.SyncWithRealWorldClock = false;
+                if (Clock.SecondsPerGameHour <= 1f) Clock.SecondsPerGameHour = 45f;
+                if (ActivePlanet != null)
+                    Clock.SetPlanetaryTimezone(ActivePlanet.PlanetaryTimezoneOffsetHours);
+            }
             BindClockEvents();
             Inventory = inv ?? new InventorySystem();
             Livestock = livestock;
@@ -5772,6 +6037,7 @@ namespace PlanetDiscover.Backend
             PlayerSquad.Clear();
             if (squad != null && squad.Count > 0) PlayerSquad.AddRange(squad);
             SyncStoryPartySquadForChapter01();
+            SurvivalNeedsSystem.EnsureInitialized(PlayerSquad);
             BindInventoryEvents();
             RecalculateInventoryMaxWeight();
             Events.RestoreEvent(activeEvent);

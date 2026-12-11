@@ -414,9 +414,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var travelBtn = new Button(() =>
             {
-                _starMapStatusLabel.text = $"Rota orbital traçada para {summary.PlanetName} (Lv. {summary.MinLevel}–{summary.MaxLevel})!";
+                _starMapStatusLabel.text = $"Rota orbital marcada para {summary.PlanetName} — decolando no Modo Nave (Voo Espacial)!";
                 OnTravelPlanetRequested?.Invoke(summary.PlanetId);
-            }) { text = "VIAJAR PARA O PLANETA ▸" };
+            }) { text = "VOO ESPACIAL — DECOLAR NA NAVE ▸" };
             travelBtn.AddToClassList("pd-btn-gold");
             _ui.ApplyArtIfPresent(travelBtn, "btn_primary_9slice");
 
@@ -886,35 +886,47 @@ namespace PlanetDiscover.Presentation.UI
             _dialogueRoot.style.position = Position.Absolute;
             _dialogueRoot.style.left = 0;
             _dialogueRoot.style.right = 0;
-            _dialogueRoot.style.bottom = 26;
+            _dialogueRoot.style.bottom = 34;
             _dialogueRoot.style.alignItems = Align.Center;
+            _dialogueRoot.pickingMode = PickingMode.Ignore;
 
             var box = new VisualElement();
-            box.AddToClassList("pd-panel");
-            box.style.width = 1120;
-            box.style.minHeight = 190;
+            box.style.width = 1140;
+            box.style.minHeight = 198;
             box.style.flexDirection = FlexDirection.Row;
             box.style.alignItems = Align.Center;
-            _ui.ApplyArtIfPresent(box, "bg_dialogue_box");
+            box.style.paddingLeft = 36;
+            box.style.paddingRight = 36;
+            box.style.paddingTop = 24;
+            box.style.paddingBottom = 24;
+            GlobalCosmicChatTheme.ApplyToUitkBox(
+                box,
+                styleSheetHost: _dialogueRoot,
+                accentPrimary: GlobalCosmicChatTheme.MentorAccentGold,
+                accentSecondary: GlobalCosmicChatTheme.HeroAccentCyan,
+                compact: false);
 
-            var portrait = CharacterPortraitView.CreateFramedUitk(132, CharacterPortraitView.LoadForCharacter("hero"));
-            portrait.style.marginRight = 20;
+            var portrait = CharacterPortraitView.CreateFramedUitk(136, CharacterPortraitView.LoadForCharacter("hero"));
+            portrait.style.marginRight = 24;
+            GlobalCosmicChatTheme.ApplyToUitkPortrait(portrait, _dialogueRoot);
             _dialoguePortraitElement = portrait;
             box.Add(portrait);
 
             var textCol = new VisualElement();
             textCol.style.flexGrow = 1;
+            textCol.style.minWidth = 0;
 
             _dialogueSpeakerLabel = new Label("KAEL (CAPITÃO)");
-            _dialogueSpeakerLabel.AddToClassList("pd-gold-accent");
-            _dialogueSpeakerLabel.style.fontSize = 18;
-            _dialogueSpeakerLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _dialogueSpeakerLabel.AddToClassList("pd-cosmic-chat-speaker");
+
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
+            divider.AddToClassList("pd-cosmic-chat-divider");
 
             _dialogueBodyLabel = new Label("O Éter Partido pulsa além da órbita. Preparem os Trusts — vamos avançar!");
-            _dialogueBodyLabel.style.fontSize = 15;
-            _dialogueBodyLabel.style.whiteSpace = WhiteSpace.Normal;
-            _dialogueBodyLabel.style.marginTop = 6;
-            _dialogueBodyLabel.style.marginBottom = 10;
+            _dialogueBodyLabel.AddToClassList("pd-cosmic-chat-body");
+            _dialogueBodyLabel.style.fontSize = 18;
+            _dialogueBodyLabel.style.marginTop = 2;
+            _dialogueBodyLabel.style.marginBottom = 14;
 
             var footer = new VisualElement();
             footer.style.flexDirection = FlexDirection.Row;
@@ -922,7 +934,7 @@ namespace PlanetDiscover.Presentation.UI
             footer.style.alignItems = Align.Center;
 
             _dialogueVoiceStatusLabel = new Label("Voz ElevenLabs: pronta (VPS)");
-            _dialogueVoiceStatusLabel.AddToClassList("pd-subtitle");
+            _dialogueVoiceStatusLabel.AddToClassList("pd-cosmic-chat-hint");
 
             var closeBtn = new Button(() =>
             {
@@ -936,6 +948,7 @@ namespace PlanetDiscover.Presentation.UI
             footer.Add(closeBtn);
 
             textCol.Add(_dialogueSpeakerLabel);
+            textCol.Add(divider);
             textCol.Add(_dialogueBodyLabel);
             textCol.Add(footer);
             box.Add(textCol);

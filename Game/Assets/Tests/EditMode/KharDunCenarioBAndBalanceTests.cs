@@ -1,5 +1,6 @@
 using System.IO;
 using NUnit.Framework;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
@@ -125,47 +126,106 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void HealingPotions_Restore15PercentManaAt1PercentPerSecOnT1_AndScaleMonotonicallyThroughT6()
+        public void HealingPotions_RestoreHpOnly_NeverMana_AcrossAllSixTiers()
         {
-            // 1) T1 = 1%/s por 15s = 15% Mana total; T1..T6 crescem monotonicamente em taxa/s e total
+            // 1) Poções de Vida T1..T6 recuperam APENAS Vida (ManaPercentPerSecond == 0) e sem menção a Mana na descrição
             var t1 = CombatEarlyGameBalanceSystem.GetHealingPotionSpec("pot_heal");
             Assert.NotNull(t1);
-            Assert.AreEqual(0.01f, t1.ManaPercentPerSecond, 0.0001f);
-            Assert.AreEqual(15f, t1.ManaDurationSeconds, 0.001f);
-            Assert.AreEqual(0.15f, t1.TotalManaPercentRestored, 0.0001f);
+            Assert.AreEqual(0f, t1.ManaPercentPerSecond, 0.0001f);
+            Assert.AreEqual(0f, t1.ManaDurationSeconds, 0.001f);
+            Assert.AreEqual(0f, t1.TotalManaPercentRestored, 0.0001f);
 
-            float prevMpRate = 0f;
-            float prevMpTotal = 0f;
             foreach (var tier in CombatEarlyGameBalanceSystem.HealingPotionTiers)
             {
-                Assert.Greater(tier.ManaPercentPerSecond, prevMpRate, $"Tier {tier.Tier} deve restaurar % MP/s maior que a anterior.");
-                Assert.Greater(tier.TotalManaPercentRestored, prevMpTotal, $"Tier {tier.Tier} deve restaurar % MP total maior que a anterior.");
-                prevMpRate = tier.ManaPercentPerSecond;
-                prevMpTotal = tier.TotalManaPercentRestored;
+                Assert.AreEqual(0f, tier.ManaPercentPerSecond, 0.0001f, $"Tier {tier.Tier} ({tier.ItemId}) deve restaurar apenas Vida, sem Mana.");
+                Assert.AreEqual(0f, tier.TotalManaPercentRestored, 0.0001f, $"Tier {tier.Tier} ({tier.ItemId}) não pode restaurar Mana.");
+                var def = ItemCatalog.Get(tier.ItemId);
+                Assert.NotNull(def);
+                StringAssert.DoesNotContain("Mana", def.Description, $"Descrição de {tier.ItemId} não deve citar Mana.");
+                StringAssert.DoesNotContain("MP/s", def.Description, $"Descrição de {tier.ItemId} não deve citar MP/s.");
             }
 
-            // 2) Simulação tick-a-tick real com MaxMP=200 (T1 -> 1%/s = 2 MP/s × 15s = exatos 30 MP = 15%!)
-            var unit = new CombatUnitState { UnitId = "mp_test", Level = 10, BaseMaxHp = 200, BaseMaxMp = 200 };
-            unit.CurrentHp = unit.MaxHp; // Mesmo com HP cheio, pode beber se faltar Mana!
+            // 2) Com HP cheio e MP zerado, Poção de Vida NÃO deve ser consumida
+            var unit = new CombatUnitState { UnitId = "hp_only_test", Level = 10, BaseMaxHp = 200, BaseMaxMp = 200 };
+            unit.CurrentHp = unit.MaxHp;
             unit.CurrentMp = 0;
             var inv = new InventorySystem();
-            inv.AddItem("pot_heal", 1);
+            inv.AddItem("pot_heal", 2);
+
+            Assert.IsFalse(ConsumableAndFoodRules.UseMedicalItem("pot_heal", unit, null, inv, false, out _),
+                "Com HP cheio e MP vazio, Poção de Vida não deve ser consumida.");
+            Assert.AreEqual(2, inv.GetCount("pot_heal"));
+
+            // 3) Com HP baixo e MP zerado, Poção de Vida cura HP ao longo dos 10s mantendo MP = 0
+            unit.CurrentHp = 40;
+            Assert.IsTrue(ConsumableAndFoodRules.UseMedicalItem("pot_heal", unit, null, inv, false, out _));
+            Assert.AreEqual(0, unit.CurrentMp, "1º segundo da Poção de Vida não pode restaurar Mana.");
+
+            for (int sec = 0; sec < 10; sec++)
+                PotionBuffSystem.TickPotionBuffs(new[] { unit }, 1.0f);
+
+            Assert.Greater(unit.CurrentHp, 100, "Poção de Vida T1 deve continuar curando HP continuamente.");
+            Assert.AreEqual(0, unit.CurrentMp, "Ao fim dos 10s, Poção de Vida T1 deve manter MP inalterado (apenas Vida).");
+        }
+
+        [Test]
+        public void ManaPotions_RestorePercentMaxMpPerSecond_MatchingHealingPotions_AndStackWithHpPotion()
+        {
+            // 1) Poção de Mana T1 (pot_mana) segue exatamente a mesma taxa percentual/s da Poção de Vida T1 (3.5%/s × 10s = 35%)
+            var healT1 = CombatEarlyGameBalanceSystem.GetHealingPotionSpec("pot_heal");
+            var manaT1 = CombatEarlyGameBalanceSystem.GetManaPotionSpec("pot_mana");
+            var manaRare = CombatEarlyGameBalanceSystem.GetManaPotionSpec("pot_mana_rare");
+            var healT4 = CombatEarlyGameBalanceSystem.GetHealingPotionSpec("pot_heal_t4");
+
+            Assert.NotNull(manaT1);
+            Assert.NotNull(manaRare);
+            Assert.AreEqual(healT1.HealPercentPerSecond, manaT1.ManaPercentPerSecond, 0.0001f);
+            Assert.AreEqual(healT1.DurationSeconds, manaT1.DurationSeconds, 0.001f);
+            Assert.AreEqual(healT1.TotalPercentRestored, manaT1.TotalManaPercentRestored, 0.0001f);
+            Assert.AreEqual(healT4.HealPercentPerSecond, manaRare.ManaPercentPerSecond, 0.0001f);
+            Assert.AreEqual(healT4.DurationSeconds, manaRare.DurationSeconds, 0.001f);
+
+            // Descrições percentuais (PT-BR e EN) sem números planos antigos
+            var manaDef = ItemCatalog.Get("pot_mana");
+            var manaRareDef = ItemCatalog.Get("pot_mana_rare");
+            StringAssert.Contains("% MP/s", manaDef.Description);
+            StringAssert.Contains("% MP/s", manaRareDef.Description);
+            StringAssert.Contains("% MP/s", EnglishTextCatalog.Translate(manaDef.Description));
+            StringAssert.Contains("% MP/s", EnglishTextCatalog.Translate(manaRareDef.Description));
+
+            // 2) Uso simultâneo de Poção de Vida + Poção de Mana: ambas empilham e recuperam 35% de HP e 35% de MP!
+            var unit = new CombatUnitState { UnitId = "mp_pct_test", Level = 20, BaseMaxHp = 200, BaseMaxMp = 200 };
+            unit.CurrentHp = 40;
+            unit.CurrentMp = 40;
+            var inv = new InventorySystem();
+            inv.AddItem("pot_heal", 2);
+            inv.AddItem("pot_mana", 2);
+            inv.AddItem("pot_mana_rare", 1);
 
             Assert.IsTrue(ConsumableAndFoodRules.UseMedicalItem("pot_heal", unit, null, inv, false, out _));
-            Assert.AreEqual(2, unit.CurrentMp, "1º segundo imediato da T1 deve recuperar 1% (2 MP de 200).");
+            Assert.IsTrue(ConsumableAndFoodRules.UseMedicalItem("pot_mana", unit, null, inv, false, out _),
+                "Poção de Mana deve empilhar normalmente enquanto a Poção de Vida estiver ativa.");
+            Assert.AreEqual(47, unit.CurrentHp, "1º segundo de pot_heal em 200 MaxHP = +7 HP (3.5%).");
+            Assert.AreEqual(47, unit.CurrentMp, "1º segundo de pot_mana em 200 MaxMP = +7 MP (3.5%).");
 
-            for (int sec = 0; sec < 14; sec++)
+            // 3) Duplicata de Poção de Mana bloqueada sem consumir item
+            Assert.IsFalse(ConsumableAndFoodRules.UseMedicalItem("pot_mana", unit, null, inv, false, out _));
+            Assert.AreEqual(1, inv.GetCount("pot_mana"), "2ª Poção de Mana bloqueada não pode ser consumida.");
+
+            // 4) Ao longo dos 9s restantes, ambas completam exatamente +70 (35% de 200) -> 110 HP e 110 MP!
+            for (int sec = 0; sec < 10; sec++)
                 PotionBuffSystem.TickPotionBuffs(new[] { unit }, 1.0f);
 
-            Assert.AreEqual(30, unit.CurrentMp, "Ao fim dos 15s, a Poção de Vida T1 deve ter enchido exatamente 15% da Mana máxima (30/200).");
+            Assert.AreEqual(110, unit.CurrentHp, "pot_heal T1 deve restaurar 35% do HP Máx em 10s.");
+            Assert.AreEqual(110, unit.CurrentMp, "pot_mana T1 deve restaurar 35% do MP Máx em 10s, igual à de Vida.");
 
-            // 3) Tier 6 (4%/s × 16s = 64% da Mana máxima -> 128/200 MP!)
+            // 5) Poção de Mana Estelar [Rara] (T4: 8.5%/s × 12s = 102% MP) enche 100% da barra a partir de 0 MP
             unit.CurrentMp = 0;
-            inv.AddItem("pot_heal_t6", 1);
-            Assert.IsTrue(ConsumableAndFoodRules.UseMedicalItem("pot_heal_t6", unit, null, inv, false, out _));
-            for (int sec = 0; sec < 15; sec++)
+            Assert.IsTrue(ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", unit, null, inv, false, out _));
+            Assert.AreEqual(17, unit.CurrentMp, "1º segundo de pot_mana_rare em 200 MaxMP = +17 MP (8.5%).");
+            for (int sec = 0; sec < 12; sec++)
                 PotionBuffSystem.TickPotionBuffs(new[] { unit }, 1.0f);
-            Assert.AreEqual(128, unit.CurrentMp, "Ao fim dos 16s, a Poção de Vida T6 deve encher exatamente 64% da Mana máxima (128/200).");
+            Assert.AreEqual(200, unit.CurrentMp, "pot_mana_rare deve encher completamente a barra de Mana em 12s.");
         }
     }
 }

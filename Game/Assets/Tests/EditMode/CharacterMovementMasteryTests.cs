@@ -276,5 +276,28 @@ namespace PlanetDiscover.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void HeroPrincessAnu_UsesAuthoredValkyrieDodgeClip_WithSyncedTiming()
+        {
+            var profile = CharacterActionProfileCatalog.GetProfile("hero_princess_anu");
+            Assert.IsNotNull(profile);
+            Assert.AreEqual("Dodge_Authored_hero_princess_anu", profile.DodgeClip,
+                "Protagonista feminina deve usar a nova esquiva Valquíria autorada no Blender.");
+
+            var clip = HeroAnimationController.LoadClipByResourceName(profile.DodgeClip);
+            Assert.IsNotNull(clip, "Dodge_Authored_hero_princess_anu.fbx deve carregar via Resources/Animations/Hero/.");
+            Assert.IsTrue(ClipMotionTable.TryGet(profile.DodgeClip, out var motion),
+                "Dodge_Authored_hero_princess_anu deve estar registrado em ClipMotionTable.");
+            Assert.Greater(motion.LengthSeconds, 0.5f);
+            Assert.Less(motion.LengthSeconds, 1.2f);
+
+            var timed = HeroAnimationController.ComputeTimedAction(
+                profile.DodgeClip, clip, DodgeRollState.MoveSeconds, 0.8f, 2.4f, 0.72f);
+            Assert.IsTrue(timed.Valid);
+            Assert.AreEqual(0f, timed.StartNormalized, 0.02f, "Esquiva autorada deve iniciar limpa no quadro 1 (sem corte da saída).");
+            Assert.That(timed.ImpactSeconds, Is.InRange(0.24f, 0.36f), "Pico do dash deve sincronizar com o deslocamento de 0,30 s.");
+            Assert.That(timed.DurationSeconds, Is.InRange(0.50f, 0.72f));
+        }
     }
 }

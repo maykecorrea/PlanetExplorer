@@ -1,9 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation
@@ -39,11 +42,12 @@ namespace PlanetDiscover.Presentation
     /// - Textura assada do grafo de navegação (piso por altura, contorno ciano nas bordas, grade holográfica).
     /// - Névoa de guerra por célula (revela ~26 m ao redor do herói; memória por cena enquanto o jogo roda).
     /// - Seta do herói, parceiro, inimigos vivos, chefe e baús fechados.
+    /// - Botão compacto ao lado esquerdo com silhueta sendo desmaterializada (estilo Star Trek) para teletransporte à Nave-Mãe.
     /// - N alterna: canto → mapa inteiro → oculto → canto.
     /// </summary>
     public sealed class KharDunHudMinimap : MonoBehaviour
     {
-        public enum MarkerKind { Enemy = 0, Boss = 1, Chest = 2, Ally = 3, Exit = 4, Base = 5, Mission = 6 }
+        public enum MarkerKind { Enemy = 0, Boss = 1, Chest = 2, Ally = 3, Exit = 4, Base = 5, Mission = 6, Checkpoint = 7 }
 
         public struct Marker
         {
@@ -55,6 +59,7 @@ namespace PlanetDiscover.Presentation
         }
 
         public const string RootName = "PD_KharDunMinimap";
+        public const string BeamButtonName = "BeamToShipButton";
         public const int PadCells = 12;
         public const int PixelsPerCell = 8;
         public const float RevealMeters = 16f;
@@ -96,6 +101,18 @@ namespace PlanetDiscover.Presentation
         private string _missionLabel = "";
         private Image _glow;
         private RectTransform _zoomHost;
+        // Botão compacto estilo Star Trek (ao lado do minimapa) para teletransporte imediato à Nave-Mãe
+        private RectTransform _beamHost;
+        private Button _beamBtn;
+        private Image _beamGlow;
+        private Image _beamIcon;
+        private RectTransform _beamScanBar;
+        private GameObject _beamTooltip;
+        private Text _beamTooltipText;
+        private bool _beamHovered;
+        private bool _beamingToShip;
+        private Action _onTeleportToShip;
+        private Func<bool> _canTeleportToShip;
         private Texture2D _baseTex;
         private Texture2D _fogTex;
         private float[] _fogCells;
@@ -121,6 +138,11 @@ namespace PlanetDiscover.Presentation
         public KharDunMinimapMode Mode => _mode;
         public bool IsVisible => _root != null && _root.gameObject.activeSelf;
         public RectTransform Root => _root;
+        public RectTransform BeamButtonRect => _beamHost;
+        public Button BeamToShipButton => _beamBtn;
+        public bool HasBeamToShipHandler => _onTeleportToShip != null;
+        public bool IsBeamButtonVisible => _beamHost != null && _beamHost.gameObject.activeSelf && IsVisible;
+        public bool IsBeamingToShip => _beamingToShip;
         public float ViewMeters => _viewMeters;
         public Texture2D BaseTexture => _baseTex;
         public bool IsBaseRevealed => _baseMarked;
@@ -131,6 +153,14 @@ namespace PlanetDiscover.Presentation
             _missionBarText != null && _missionBar != null && _missionBar.gameObject.activeSelf ? _missionBarText.text : "";
         public RectTransform MissionPointerRect => _missionPointer;
         public RectTransform MissionBeaconRect => _missionBeacon;
+
+        /// <summary>Registra o teletransporte quântico para a Nave-Mãe e exibe o botão compacto ao lado do minimapa.</summary>
+        public void SetTeleportToShipHandler(Action onTeleportToShip, Func<bool> canTeleport = null)
+        {
+            _onTeleportToShip = onTeleportToShip;
+            _canTeleportToShip = canTeleport;
+            RefreshBeamButtonVisibility();
+        }
 
         /// <summary>Seta de bússola 8-direções (relativa à câmera do minimapa) ou "◎" quando já está em cima do objetivo.</summary>
         public static string CompassArrowForLocalDirection(Vector2 localDir, float distanceMeters)
@@ -392,6 +422,228 @@ namespace PlanetDiscover.Presentation
             _baseTag = HudRightRailStyle.AddText(_markers, "BaseTag", _font, "BASE", 10, new Color(0.32f, 1f, 0.68f, 1f), TextAnchor.MiddleCenter);
             HudRightRailStyle.Place(_baseTag, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(44f, 14f));
             _baseTag.gameObject.SetActive(false);
+
+            BuildBeamToShipButton();
+        }
+
+        private void BuildBeamToShipButton()
+        {
+            float sz = HudRightRailStyle.BeamButtonSize;
+            var hostGo = new GameObject(BeamButtonName, typeof(RectTransform));
+            hostGo.transform.SetParent(_root, false);
+            _beamHost = (RectTransform)hostGo.transform;
+            _beamHost.anchorMin = _beamHost.anchorMax = new Vector2(0f, 1f);
+            _beamHost.pivot = new Vector2(1f, 1f);
+            _beamHost.anchoredPosition = new Vector2(-HudRightRailStyle.BeamButtonGap, -2f);
+            _beamHost.sizeDelta = new Vector2(sz, sz);
+
+            // Vidro escuro + aro neon ciano idêntico ao minimapa (com raycast para bloquear clique no chão!)
+            var bg = HudRightRailStyle.AddImage(_beamHost, "Glass", HudRightRailStyle.GlassPanel, Color.white);
+            bg.raycastTarget = true;
+            HudRightRailStyle.Stretch(bg, -4f);
+
+            _beamGlow = HudRightRailStyle.AddImage(_beamHost, "BeamGlow", HudRightRailStyle.GlowRim, new Color(0.26f, 0.92f, 1f, 0.24f));
+            HudRightRailStyle.Stretch(_beamGlow, -4f);
+
+            // Recorte interno com máscara para a silhueta Star Trek + linha de varredura quântica
+            var maskGo = new GameObject("IconMask", typeof(RectTransform), typeof(RectMask2D));
+            maskGo.transform.SetParent(_beamHost, false);
+            HudRightRailStyle.Stretch((RectTransform)maskGo.transform, 4f);
+
+            _beamIcon = HudRightRailStyle.AddImage(maskGo.transform, "SilhouetteIcon", HudRightRailStyle.BeamToShipIcon, Color.white, sliced: false);
+            _beamIcon.preserveAspect = true;
+            HudRightRailStyle.Stretch(_beamIcon, 0f);
+
+            var scanImg = HudRightRailStyle.AddImage(maskGo.transform, "QuantumScanBar", null, new Color(0.68f, 0.98f, 1f, 0.65f), sliced: false);
+            _beamScanBar = HudRightRailStyle.Place(scanImg, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0f, 2f));
+
+            _beamBtn = hostGo.AddComponent<Button>();
+            _beamBtn.targetGraphic = bg;
+            var cb = _beamBtn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(0.84f, 0.98f, 1f, 1f);
+            cb.pressedColor = new Color(0.55f, 0.90f, 1f, 1f);
+            cb.selectedColor = Color.white;
+            _beamBtn.colors = cb;
+            _beamBtn.onClick.AddListener(TriggerBeamToShip);
+
+            // Tooltip compacto ao passar o mouse
+            var tipBg = HudRightRailStyle.AddImage(_beamHost, "BeamTooltip", HudRightRailStyle.Chip, new Color(0.95f, 0.98f, 1f, 0.96f));
+            HudRightRailStyle.Place(tipBg, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(168f, 22f));
+            _beamTooltipText = HudRightRailStyle.AddText(tipBg.transform, "Label", _font, ResolveBeamTooltipLabel(), 10, HudRightRailStyle.NeonCyan, TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(_beamTooltipText, 4f);
+            _beamTooltip = tipBg.gameObject;
+            _beamTooltip.SetActive(false);
+
+            var hover = hostGo.AddComponent<BeamButtonHoverListener>();
+            hover.OnHoverChanged = isOver =>
+            {
+                _beamHovered = isOver;
+                if (_beamTooltip != null)
+                {
+                    if (isOver && _beamTooltipText != null) _beamTooltipText.text = ResolveBeamTooltipLabel();
+                    _beamTooltip.SetActive(isOver && !_beamingToShip);
+                }
+            };
+
+            RefreshBeamButtonVisibility();
+        }
+
+        private static string ResolveBeamTooltipLabel()
+        {
+            return LocalizationCatalog.T("TELETRANSPORTE → NAVE", "BEAM TO MOTHERSHIP", GameSettingsManager.CurrentLanguage);
+        }
+
+        private void RefreshBeamButtonVisibility()
+        {
+            if (_beamHost == null) return;
+            bool show = _mode == KharDunMinimapMode.Corner && _onTeleportToShip != null;
+            _beamHost.gameObject.SetActive(show);
+            if (!show && _beamTooltip != null)
+            {
+                _beamHovered = false;
+                _beamTooltip.SetActive(false);
+            }
+        }
+
+        /// <summary>Aciona o teletransporte quântico (efeito estilo Star Trek no herói em PlayMode e transição para a Nave-Mãe).</summary>
+        public void TriggerBeamToShip()
+        {
+            if (_onTeleportToShip == null || _beamingToShip) return;
+            if (_canTeleportToShip != null && !_canTeleportToShip()) return;
+
+            if (!Application.isPlaying)
+            {
+                _onTeleportToShip.Invoke();
+                return;
+            }
+
+            StartCoroutine(RunStarTrekBeamUpSequence());
+        }
+
+        private IEnumerator RunStarTrekBeamUpSequence()
+        {
+            _beamingToShip = true;
+            if (_beamTooltip != null) _beamTooltip.SetActive(false);
+            Time.timeScale = 1f;
+
+            // Som sci-fi de teletransporte
+            PlanetDiscover.Presentation.Audio.GameAudioManager.PlaySfxGlobal(
+                PlanetDiscover.Presentation.Audio.GameSfxKind.TimeLoopRewind, 0.9f);
+
+            // Feixe 3D cilíndrico estilo Star Trek + partículas quânticas subindo ao redor do herói
+            GameObject beamRoot = SpawnHeroTransporterBeam3D(_src?.Hero);
+            float duration = 0.78f;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float k = Mathf.Clamp01(elapsed / duration);
+                if (beamRoot != null && _src?.Hero != null)
+                {
+                    beamRoot.transform.position = _src.Hero.position;
+                    float pulse = 1f + 0.14f * Mathf.Sin(elapsed * 28f);
+                    float radiusScale = Mathf.Lerp(0.85f, 1.35f, k) * pulse;
+                    beamRoot.transform.localScale = new Vector3(radiusScale, 1f + k * 0.4f, radiusScale);
+                }
+                if (_beamGlow != null)
+                    _beamGlow.color = new Color(0.45f, 0.96f, 1f, 0.45f + 0.45f * Mathf.Sin(elapsed * 24f));
+                yield return null;
+            }
+
+            if (beamRoot != null) Destroy(beamRoot);
+            _beamingToShip = false;
+            _onTeleportToShip?.Invoke();
+        }
+
+        private static GameObject SpawnHeroTransporterBeam3D(Transform hero)
+        {
+            if (hero == null) return null;
+            var root = new GameObject("FX_StarTrekBeamUp");
+            root.transform.position = hero.position;
+
+            // Coluna holográfica translúcida ciano-branca envolvendo a silhueta do personagem
+            var col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            col.name = "TransporterColumn";
+            col.transform.SetParent(root.transform, false);
+            col.transform.localPosition = new Vector3(0f, 1.8f, 0f);
+            col.transform.localScale = new Vector3(1.15f, 2.6f, 1.15f);
+            var cCollider = col.GetComponent<Collider>();
+            if (cCollider != null) Destroy(cCollider);
+
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default");
+            var colMat = new Material(sh) { name = "StarTrekBeamCol" };
+            var colTint = new Color(0.24f, 0.90f, 1.0f, 0.28f);
+            colMat.color = colTint;
+            if (colMat.HasProperty("_BaseColor")) colMat.SetColor("_BaseColor", colTint);
+            if (colMat.HasProperty("_Surface")) colMat.SetFloat("_Surface", 1f);
+            if (colMat.HasProperty("_Blend")) colMat.SetFloat("_Blend", 2f); // Additive
+            if (colMat.HasProperty("_SrcBlend")) colMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (colMat.HasProperty("_DstBlend")) colMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            if (colMat.HasProperty("_ZWrite")) colMat.SetInt("_ZWrite", 0);
+            colMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            colMat.renderQueue = 3200;
+            var mr = col.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = colMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            // Partículas quânticas cintilantes subindo em espiral (desmaterialização Star Trek)
+            var psGo = new GameObject("QuantumSparkles");
+            psGo.transform.SetParent(root.transform, false);
+            psGo.transform.localPosition = new Vector3(0f, 0.2f, 0f);
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.70f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.30f, 0.94f, 1f, 0.95f), new Color(0.92f, 0.99f, 1f, 1f));
+            main.maxParticles = 140;
+            var em = ps.emission;
+            em.rateOverTime = 160f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cylinder;
+            shape.radius = 0.55f;
+            shape.length = 2.0f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = 0f;
+            vel.y = 2.6f;
+            vel.z = 0f;
+            vel.orbitalX = 0f;
+            vel.orbitalY = 4.5f;
+            vel.orbitalZ = 0f;
+            var psr = psGo.GetComponent<ParticleSystemRenderer>();
+            var pMat = new Material(sh) { name = "StarTrekSparkleMat" };
+            var pTint = new Color(0.55f, 0.96f, 1f, 1f);
+            pMat.color = pTint;
+            if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", pTint);
+            if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
+            if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", 2f); // Additive
+            if (pMat.HasProperty("_SrcBlend")) pMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (pMat.HasProperty("_DstBlend")) pMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            if (pMat.HasProperty("_ZWrite")) pMat.SetInt("_ZWrite", 0);
+            pMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            pMat.renderQueue = 3210;
+            var glowTex = HudRightRailStyle.GlowDot != null ? HudRightRailStyle.GlowDot.texture : null;
+            if (glowTex != null)
+            {
+                pMat.mainTexture = glowTex;
+                if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", glowTex);
+            }
+            psr.sharedMaterial = pMat;
+            psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            ps.Play();
+            return root;
+        }
+
+        private sealed class BeamButtonHoverListener : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+        {
+            public Action<bool> OnHoverChanged;
+            public void OnPointerEnter(PointerEventData eventData) => OnHoverChanged?.Invoke(true);
+            public void OnPointerExit(PointerEventData eventData) => OnHoverChanged?.Invoke(false);
         }
 
         private void ZoomButton(Transform parent, string name, string glyph, Vector2 pos, Action onClick)
@@ -423,6 +675,7 @@ namespace PlanetDiscover.Presentation
             if (_mode == KharDunMinimapMode.Hidden)
             {
                 _root.gameObject.SetActive(false);
+                RefreshBeamButtonVisibility();
                 return;
             }
             _root.gameObject.SetActive(true);
@@ -443,6 +696,7 @@ namespace PlanetDiscover.Presentation
                 if (HudRightRailStyle.YieldsToSidebar(HudSafeArea.RightInset))
                 {
                     _root.gameObject.SetActive(false); // inventário aberto: cede o canto (volta ao fechar)
+                    RefreshBeamButtonVisibility();
                     return;
                 }
                 _root.anchorMin = _root.anchorMax = _root.pivot = new Vector2(1f, 1f);
@@ -451,6 +705,7 @@ namespace PlanetDiscover.Presentation
                 if (_map != null) _map.color = Color.white;
                 if (_zoomHost != null) _zoomHost.gameObject.SetActive(true);
             }
+            RefreshBeamButtonVisibility();
         }
 
         // ================== Bake ==================
@@ -823,7 +1078,9 @@ namespace PlanetDiscover.Presentation
             if (_baseTex == null) return;
 
             var hero = _src.Hero;
-            Vector3 hp = hero != null ? hero.position : new Vector3(nav.Width * nav.TileSize * 0.5f, 0f, nav.Height * nav.TileSize * 0.5f);
+            Vector3 hp = hero != null
+                ? hero.position
+                : new Vector3(nav.OriginX + nav.Width * nav.TileSize * 0.5f, 0f, nav.OriginZ + nav.Height * nav.TileSize * 0.5f);
 
             // Névoa de guerra (100% oculto até o jogador passar, com linha de visão e memória persistente)
             if (nav.WorldToCell(hp.x, hp.z, out int hgx, out int hgy) && (hgx != _lastHeroCellX || hgy != _lastHeroCellY))
@@ -867,8 +1124,8 @@ namespace PlanetDiscover.Presentation
                 float spanCells = _viewMeters / nav.TileSize;
                 pxPerCell = side / spanCells;
                 imgW = imgH = side * 1.4143f; // quadrado maior: gira sem mostrar canto vazio
-                centerX = PadCells + hp.x / nav.TileSize;
-                centerY = PadCells + hp.z / nav.TileSize;
+                centerX = PadCells + (hp.x - nav.OriginX) / nav.TileSize;
+                centerY = PadCells + (hp.z - nav.OriginZ) / nav.TileSize;
             }
             float cellsW = imgW / pxPerCell, cellsH = imgH / pxPerCell;
             var uv = new Rect((centerX - cellsW * 0.5f) / _texW, (centerY - cellsH * 0.5f) / _texH, cellsW / _texW, cellsH / _texH);
@@ -877,7 +1134,7 @@ namespace PlanetDiscover.Presentation
             float cy0 = Mathf.Cos(yaw * Mathf.Deg2Rad), sy0 = Mathf.Sin(yaw * Mathf.Deg2Rad);
             Vector2 Rot(Vector2 v) => new Vector2(v.x * cy0 - v.y * sy0, v.x * sy0 + v.y * cy0);
             Vector2 ToLocal(float wx, float wz) =>
-                Rot(new Vector2((PadCells + wx / nav.TileSize - centerX) * pxPerCell, (PadCells + wz / nav.TileSize - centerY) * pxPerCell));
+                Rot(new Vector2((PadCells + (wx - nav.OriginX) / nav.TileSize - centerX) * pxPerCell, (PadCells + (wz - nav.OriginZ) / nav.TileSize - centerY) * pxPerCell));
 
             if (_northTag != null)
             {
@@ -907,11 +1164,31 @@ namespace PlanetDiscover.Presentation
                 _arrow.sizeDelta = new Vector2(s, s);
             }
 
-            // Pulso lento do aro neon
+            // Pulso lento do aro neon + animação holográfica estilo Star Trek do botão de teletransporte para a Nave
+            float tNow = Application.isPlaying ? Time.unscaledTime : 0f;
             if (_glow != null)
+                _glow.color = new Color(0.40f, 0.88f, 1f, 0.10f + 0.08f * (0.5f + 0.5f * Mathf.Sin(tNow * 1.6f)));
+
+            if (_beamHost != null && _beamHost.gameObject.activeSelf && !_beamingToShip)
             {
-                float t = Application.isPlaying ? Time.unscaledTime : 0f;
-                _glow.color = new Color(0.40f, 0.88f, 1f, 0.10f + 0.08f * (0.5f + 0.5f * Mathf.Sin(t * 1.6f)));
+                float scanPhase = Mathf.Repeat(tNow * 0.65f, 1f);
+                if (_beamScanBar != null)
+                {
+                    float halfH = (HudRightRailStyle.BeamButtonSize - 8f) * 0.5f;
+                    _beamScanBar.anchoredPosition = new Vector2(0f, Mathf.Lerp(-halfH, halfH, scanPhase));
+                }
+                if (_beamGlow != null)
+                {
+                    float baseA = _beamHovered ? 0.55f : 0.22f;
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(tNow * (_beamHovered ? 6.0f : 2.4f));
+                    Color col = Color.Lerp(HudRightRailStyle.NeonCyan, HudRightRailStyle.NeonViolet, 0.22f * pulse);
+                    _beamGlow.color = new Color(col.r, col.g, col.b, baseA + 0.16f * pulse);
+                }
+                if (_beamIcon != null)
+                {
+                    float iconScale = _beamHovered ? 1.08f : 1.0f;
+                    _beamIcon.rectTransform.localScale = Vector3.one * iconScale;
+                }
             }
 
             float halfW = wellW * 0.5f - 4f, halfH = wellH * 0.5f - 4f;
@@ -948,8 +1225,8 @@ namespace PlanetDiscover.Presentation
                         continue; // renderizado pela camada dedicada de Norte de Missão (sempre acima da névoa!)
                     }
                     if (used >= _pool.Count) continue;
-                    // escondido pela névoa? (aliado e Base revelada sempre aparecem)
-                    if (m.Kind != MarkerKind.Ally && m.Kind != MarkerKind.Base && !IsRevealed(nav, m.WorldX, m.WorldZ)) continue;
+                    // escondido pela névoa? (aliado, Base e Checkpoint sempre aparecem)
+                    if (m.Kind != MarkerKind.Ally && m.Kind != MarkerKind.Base && m.Kind != MarkerKind.Checkpoint && !IsRevealed(nav, m.WorldX, m.WorldZ)) continue;
                     var p = ToLocal(m.WorldX, m.WorldZ);
                     if (m.Kind == MarkerKind.Base)
                     {
@@ -981,6 +1258,14 @@ namespace PlanetDiscover.Presentation
                             img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.82f, 0.30f, 1f); rt.sizeDelta = new Vector2(13f, 13f); break;
                         case MarkerKind.Exit:
                             img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(0.60f, 0.50f, 1f, 1f); rt.sizeDelta = new Vector2(14f, 14f); break;
+                        case MarkerKind.Checkpoint:
+                        {
+                            float sz = 14f + pulseBase * 3f;
+                            img.sprite = HudRightRailStyle.GlowDiamond;
+                            img.color = Color.Lerp(new Color(0.22f, 0.94f, 1f, 1f), new Color(0.78f, 0.99f, 1f, 1f), pulseBase * 0.5f);
+                            rt.sizeDelta = new Vector2(sz, sz);
+                            break;
+                        }
                         case MarkerKind.Base:
                         {
                             float sz = 16f + pulseBase * 4f;
@@ -1203,8 +1488,8 @@ namespace PlanetDiscover.Presentation
         private bool IsRevealed(WalkGridNavGraph nav, float wx, float wz)
         {
             if (_fogCells == null) return true;
-            int cx = Mathf.FloorToInt(wx / nav.TileSize) + PadCells;
-            int cy = Mathf.FloorToInt(wz / nav.TileSize) + PadCells;
+            int cx = Mathf.FloorToInt((wx - nav.OriginX) / nav.TileSize) + PadCells;
+            int cy = Mathf.FloorToInt((wz - nav.OriginZ) / nav.TileSize) + PadCells;
             if (cx < 0 || cy < 0 || cx >= _texW || cy >= _texH) return false;
             return _fogCells[cy * _texW + cx] > 0.45f;
         }

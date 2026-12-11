@@ -1,8 +1,8 @@
 /* ============================================================================
-   PLANET DISCOVER — SISTEMA DE COZINHA (NAVE-MÃE & BASE PLANETÁRIA)
+   PLANET DISCOVER — SISTEMA DE COZINHA (FULL SCREEN · NAVE-MÃE & BASE PLANETÁRIA)
    Tema: Cyberpunk Futurístico Neon Culinário (Alinhado ao CosmicNeon / PDDesignSystem)
    Paleta:
-     - Obsidiana Espacial:   #040814 / #070E22 / #0B152E
+     - Obsidiana Espacial:   #030610 / #050916 / #0B152E
      - Ciano Elétrico Neon:  #36E0FF (rgb(54, 224, 255))
      - Âmbar Culinário:      #F5B942 (rgb(245, 185, 66))
      - Esmeralda Pronto:     #2CE6B5 (rgb(44, 230, 181))
@@ -11,45 +11,42 @@
    NOTA: Apenas propriedades USS nativas do Unity 6 UI Toolkit.
    ============================================================================ */
 
-/* ---- Backdrop Fullscreen ---- */
+/* ---- Backdrop Fullscreen Real (100% x 100% sem sobras) ---- */
 .kitchen-backdrop {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(2, 5, 14, 0.86);
-    padding: 20px;
+    width: 100%;
+    height: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
+    background-color: rgb(3, 6, 16);
+    padding: 0;
 }
 
-/* ---- Shell Neon & Janela Principal ---- */
+/* ---- Shell Neon & Janela Principal Full Screen ---- */
 .kitchen-backdrop .kitchen-shell {
-    width: 1180px;
-    max-width: 95%;
-    height: 760px;
-    max-height: 92%;
-    padding: 2px;
-    border-radius: 16px;
-    background-color: rgba(245, 185, 66, 0.14);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.50);
-    border-bottom-color: rgba(54, 224, 255, 0.45);
-    border-left-color: rgba(54, 224, 255, 0.24);
-    border-right-color: rgba(245, 185, 66, 0.24);
-    transition-property: opacity, translate, scale;
-    transition-duration: 0.18s;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    padding: 0;
+    border-radius: 0;
+    background-color: rgb(3, 6, 16);
+    border-top-width: 0;
+    border-bottom-width: 0;
+    border-left-width: 0;
+    border-right-width: 0;
+    transition-property: opacity, scale;
+    transition-duration: 0.16s;
     transition-timing-function: ease-out;
 }
 
 .kitchen-backdrop .kitchen-shell--entering {
     opacity: 0;
-    translate: 0 -14px;
-    scale: 0.985 0.985;
+    scale: 0.992 0.992;
 }
 
 .kitchen-backdrop .kitchen-window {
@@ -57,29 +54,25 @@
     width: 100%;
     height: 100%;
     flex-direction: column;
-    background-color: rgba(5, 9, 22, 0.98);
-    border-radius: 14px;
-    border-top-width: 1.5px;
-    border-bottom-width: 1.5px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.78);
-    border-bottom-color: rgba(54, 224, 255, 0.62);
-    border-left-color: rgba(54, 224, 255, 0.28);
-    border-right-color: rgba(245, 185, 66, 0.30);
+    background-color: rgb(5, 9, 22);
+    border-radius: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    border-left-width: 0;
+    border-right-width: 0;
     overflow: hidden;
 }
 
 /* ---- Retículos de Canto (L-Brackets Neon) ---- */
 .kitchen-backdrop .kitchen-corner {
     position: absolute;
-    width: 16px;
-    height: 16px;
+    width: 22px;
+    height: 22px;
 }
 
 .kitchen-backdrop .kitchen-corner--tl {
-    left: 8px;
-    top: 8px;
+    left: 10px;
+    top: 10px;
     border-top-width: 2px;
     border-left-width: 2px;
     border-top-color: rgb(245, 185, 66);
@@ -88,8 +81,8 @@
 }
 
 .kitchen-backdrop .kitchen-corner--tr {
-    right: 8px;
-    top: 8px;
+    right: 10px;
+    top: 10px;
     border-top-width: 2px;
     border-right-width: 2px;
     border-top-color: rgb(54, 224, 255);
@@ -98,8 +91,8 @@
 }
 
 .kitchen-backdrop .kitchen-corner--bl {
-    left: 8px;
-    bottom: 8px;
+    left: 10px;
+    bottom: 10px;
     border-bottom-width: 2px;
     border-left-width: 2px;
     border-bottom-color: rgb(54, 224, 255);
@@ -108,8 +101,8 @@
 }
 
 .kitchen-backdrop .kitchen-corner--br {
-    right: 8px;
-    bottom: 8px;
+    right: 10px;
+    bottom: 10px;
     border-bottom-width: 2px;
     border-right-width: 2px;
     border-bottom-color: rgb(44, 230, 181);
@@ -120,7 +113,7 @@
 /* ---- Feixe Laser Superior Tri-Tone ---- */
 .kitchen-backdrop .kitchen-top-beam {
     flex-direction: row;
-    height: 3px;
+    height: 4px;
     width: 100%;
     flex-shrink: 0;
 }
@@ -143,15 +136,15 @@
     background-color: rgb(44, 230, 181);
 }
 
-/* ---- Cabeçalho ---- */
+/* ---- Cabeçalho Full Screen ---- */
 .kitchen-backdrop .kitchen-header {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 24px 14px 24px;
-    background-color: rgba(7, 14, 34, 0.96);
+    padding: 18px 34px 16px 34px;
+    background-color: rgba(7, 14, 34, 0.98);
     border-bottom-width: 1px;
-    border-bottom-color: rgba(245, 185, 66, 0.22);
+    border-bottom-color: rgba(245, 185, 66, 0.28);
     flex-shrink: 0;
 }
 
@@ -163,26 +156,26 @@
 }
 
 .kitchen-backdrop .kitchen-emblem {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    background-color: rgba(245, 185, 66, 0.12);
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    background-color: rgba(245, 185, 66, 0.14);
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
     border-left-width: 1.5px;
     border-right-width: 1.5px;
-    border-top-color: rgba(245, 185, 66, 0.85);
-    border-bottom-color: rgba(54, 224, 255, 0.65);
-    border-left-color: rgba(245, 185, 66, 0.55);
-    border-right-color: rgba(54, 224, 255, 0.55);
+    border-top-color: rgba(245, 185, 66, 0.88);
+    border-bottom-color: rgba(54, 224, 255, 0.68);
+    border-left-color: rgba(245, 185, 66, 0.58);
+    border-right-color: rgba(54, 224, 255, 0.58);
     align-items: center;
     justify-content: center;
-    margin-right: 14px;
+    margin-right: 16px;
     flex-shrink: 0;
 }
 
 .kitchen-backdrop .kitchen-emblem-glyph {
-    font-size: 20px;
+    font-size: 24px;
     -unity-font-style: bold;
     color: rgb(252, 211, 108);
     margin: 0;
@@ -195,26 +188,26 @@
 }
 
 .kitchen-backdrop .kitchen-kicker {
-    font-size: 10px;
-    letter-spacing: 2px;
+    font-size: 11.5px;
+    letter-spacing: 2.4px;
     -unity-font-style: bold;
     color: rgb(245, 185, 66);
-    margin: 0 0 2px 0;
+    margin: 0 0 3px 0;
     padding: 0;
 }
 
 .kitchen-backdrop .kitchen-title {
-    font-size: 21px;
-    letter-spacing: 1px;
+    font-size: 26px;
+    letter-spacing: 1.3px;
     -unity-font-style: bold;
     color: rgb(242, 248, 255);
-    margin: 0 0 2px 0;
+    margin: 0 0 3px 0;
     padding: 0;
 }
 
 .kitchen-backdrop .kitchen-subtitle {
-    font-size: 12px;
-    color: rgb(146, 178, 214);
+    font-size: 13.5px;
+    color: rgb(152, 184, 220);
     margin: 0;
     padding: 0;
     white-space: normal;
@@ -224,36 +217,36 @@
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
-    margin-left: 14px;
+    margin-left: 18px;
 }
 
 .kitchen-backdrop .kitchen-stat-pill {
     flex-direction: row;
     align-items: center;
-    padding: 6px 12px;
+    padding: 8px 16px;
     border-radius: 999px;
-    background-color: rgba(12, 24, 52, 0.92);
+    background-color: rgba(12, 24, 52, 0.94);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.34);
-    border-bottom-color: rgba(54, 224, 255, 0.34);
-    border-left-color: rgba(54, 224, 255, 0.34);
-    border-right-color: rgba(54, 224, 255, 0.34);
-    margin-right: 8px;
+    border-top-color: rgba(54, 224, 255, 0.38);
+    border-bottom-color: rgba(54, 224, 255, 0.38);
+    border-left-color: rgba(54, 224, 255, 0.38);
+    border-right-color: rgba(54, 224, 255, 0.38);
+    margin-right: 10px;
 }
 
 .kitchen-backdrop .kitchen-stat-pill--gold {
-    background-color: rgba(44, 30, 8, 0.88);
-    border-top-color: rgba(245, 185, 66, 0.55);
-    border-bottom-color: rgba(245, 185, 66, 0.55);
-    border-left-color: rgba(245, 185, 66, 0.55);
-    border-right-color: rgba(245, 185, 66, 0.55);
+    background-color: rgba(44, 30, 8, 0.90);
+    border-top-color: rgba(245, 185, 66, 0.62);
+    border-bottom-color: rgba(245, 185, 66, 0.62);
+    border-left-color: rgba(245, 185, 66, 0.62);
+    border-right-color: rgba(245, 185, 66, 0.62);
 }
 
 .kitchen-backdrop .kitchen-stat-pill-txt {
-    font-size: 12px;
+    font-size: 14px;
     -unity-font-style: bold;
     color: rgb(206, 236, 255);
     margin: 0;
@@ -265,24 +258,24 @@
 }
 
 .kitchen-backdrop Button.kitchen-close-btn {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     margin: 0;
     padding: 0;
-    border-radius: 9px;
-    background-color: rgba(18, 12, 28, 0.92);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(255, 90, 121, 0.48);
-    border-bottom-color: rgba(255, 90, 121, 0.48);
-    border-left-color: rgba(255, 90, 121, 0.48);
-    border-right-color: rgba(255, 90, 121, 0.48);
-    color: rgb(255, 170, 188);
-    font-size: 16px;
+    border-radius: 10px;
+    background-color: rgba(18, 12, 28, 0.94);
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(255, 90, 121, 0.56);
+    border-bottom-color: rgba(255, 90, 121, 0.56);
+    border-left-color: rgba(255, 90, 121, 0.56);
+    border-right-color: rgba(255, 90, 121, 0.56);
+    color: rgb(255, 178, 194);
+    font-size: 19px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     transition-property: background-color, border-color, color;
@@ -290,12 +283,12 @@
 }
 
 .kitchen-backdrop Button.kitchen-close-btn:hover {
-    background-color: rgba(255, 77, 109, 0.24);
+    background-color: rgba(255, 77, 109, 0.28);
     border-top-color: rgb(255, 90, 121);
     border-bottom-color: rgb(255, 90, 121);
     border-left-color: rgb(255, 90, 121);
     border-right-color: rgb(255, 90, 121);
-    color: rgb(255, 240, 244);
+    color: rgb(255, 244, 248);
 }
 
 /* ---- Barra de Abas & Filtro ---- */
@@ -303,10 +296,10 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 24px;
-    background-color: rgba(6, 11, 28, 0.95);
+    padding: 12px 34px;
+    background-color: rgba(6, 11, 28, 0.96);
     border-bottom-width: 1px;
-    border-bottom-color: rgba(54, 224, 255, 0.16);
+    border-bottom-color: rgba(54, 224, 255, 0.18);
     flex-shrink: 0;
 }
 
@@ -316,60 +309,11 @@
 }
 
 .kitchen-backdrop Button.kitchen-tab-btn {
-    height: 32px;
-    padding: 0 14px;
-    margin: 0 8px 0 0;
-    border-radius: 8px;
-    background-color: rgba(12, 22, 46, 0.85);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(86, 124, 178, 0.30);
-    border-bottom-color: rgba(86, 124, 178, 0.30);
-    border-left-color: rgba(86, 124, 178, 0.30);
-    border-right-color: rgba(86, 124, 178, 0.30);
-    color: rgb(164, 194, 228);
-    font-size: 11px;
-    letter-spacing: 0.7px;
-    -unity-font-style: bold;
-    transition-property: background-color, border-color, color;
-    transition-duration: 0.14s;
-}
-
-.kitchen-backdrop Button.kitchen-tab-btn:hover {
-    background-color: rgba(20, 38, 76, 0.95);
-    border-top-color: rgba(54, 224, 255, 0.65);
-    border-bottom-color: rgba(54, 224, 255, 0.65);
-    border-left-color: rgba(54, 224, 255, 0.65);
-    border-right-color: rgba(54, 224, 255, 0.65);
-    color: rgb(232, 246, 255);
-}
-
-.kitchen-backdrop Button.kitchen-tab-btn--active {
-    background-color: rgba(245, 185, 66, 0.18);
-    border-top-color: rgb(245, 185, 66);
-    border-bottom-color: rgb(245, 185, 66);
-    border-left-color: rgb(245, 185, 66);
-    border-right-color: rgb(245, 185, 66);
-    color: rgb(255, 228, 148);
-}
-
-.kitchen-backdrop Button.kitchen-tab-btn--pantry-active {
-    background-color: rgba(44, 230, 181, 0.18);
-    border-top-color: rgb(44, 230, 181);
-    border-bottom-color: rgb(44, 230, 181);
-    border-left-color: rgb(44, 230, 181);
-    border-right-color: rgb(44, 230, 181);
-    color: rgb(166, 255, 228);
-}
-
-.kitchen-backdrop Button.kitchen-filter-toggle {
-    height: 30px;
-    padding: 0 12px;
-    margin: 0;
-    border-radius: 999px;
-    background-color: rgba(10, 20, 42, 0.88);
+    height: 40px;
+    padding: 0 20px;
+    margin: 0 10px 0 0;
+    border-radius: 10px;
+    background-color: rgba(12, 22, 46, 0.88);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
@@ -378,45 +322,94 @@
     border-bottom-color: rgba(86, 124, 178, 0.34);
     border-left-color: rgba(86, 124, 178, 0.34);
     border-right-color: rgba(86, 124, 178, 0.34);
-    color: rgb(156, 186, 220);
-    font-size: 11px;
+    color: rgb(168, 198, 232);
+    font-size: 13px;
+    letter-spacing: 0.8px;
     -unity-font-style: bold;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s;
 }
 
-.kitchen-backdrop Button.kitchen-filter-toggle--on {
-    background-color: rgba(44, 230, 181, 0.18);
+.kitchen-backdrop Button.kitchen-tab-btn:hover {
+    background-color: rgba(20, 38, 76, 0.96);
+    border-top-color: rgba(54, 224, 255, 0.72);
+    border-bottom-color: rgba(54, 224, 255, 0.72);
+    border-left-color: rgba(54, 224, 255, 0.72);
+    border-right-color: rgba(54, 224, 255, 0.72);
+    color: rgb(236, 248, 255);
+}
+
+.kitchen-backdrop Button.kitchen-tab-btn--active {
+    background-color: rgba(245, 185, 66, 0.20);
+    border-top-color: rgb(245, 185, 66);
+    border-bottom-color: rgb(245, 185, 66);
+    border-left-color: rgb(245, 185, 66);
+    border-right-color: rgb(245, 185, 66);
+    color: rgb(255, 232, 154);
+}
+
+.kitchen-backdrop Button.kitchen-tab-btn--pantry-active {
+    background-color: rgba(44, 230, 181, 0.20);
     border-top-color: rgb(44, 230, 181);
     border-bottom-color: rgb(44, 230, 181);
     border-left-color: rgb(44, 230, 181);
     border-right-color: rgb(44, 230, 181);
-    color: rgb(156, 255, 224);
+    color: rgb(172, 255, 232);
 }
 
-/* ---- Corpo Principal (Split 2 Colunas) ---- */
-.kitchen-backdrop .kitchen-body {
-    flex-direction: row;
-    flex-grow: 1;
-    flex-shrink: 1;
-    padding: 16px 24px 12px 24px;
-    overflow: hidden;
-}
-
-/* ---- Coluna Esquerda: Lista de Receitas ---- */
-.kitchen-backdrop .kitchen-left-col {
-    width: 44%;
-    min-width: 390px;
-    flex-direction: column;
-    margin-right: 16px;
-    background-color: rgba(7, 13, 30, 0.90);
-    border-radius: 12px;
+.kitchen-backdrop Button.kitchen-filter-toggle {
+    height: 36px;
+    padding: 0 18px;
+    margin: 0;
+    border-radius: 999px;
+    background-color: rgba(10, 20, 42, 0.90);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.22);
-    border-bottom-color: rgba(54, 224, 255, 0.18);
-    border-left-color: rgba(54, 224, 255, 0.18);
-    border-right-color: rgba(54, 224, 255, 0.18);
+    border-top-color: rgba(86, 124, 178, 0.38);
+    border-bottom-color: rgba(86, 124, 178, 0.38);
+    border-left-color: rgba(86, 124, 178, 0.38);
+    border-right-color: rgba(86, 124, 178, 0.38);
+    color: rgb(164, 194, 228);
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+
+.kitchen-backdrop Button.kitchen-filter-toggle--on {
+    background-color: rgba(44, 230, 181, 0.20);
+    border-top-color: rgb(44, 230, 181);
+    border-bottom-color: rgb(44, 230, 181);
+    border-left-color: rgb(44, 230, 181);
+    border-right-color: rgb(44, 230, 181);
+    color: rgb(164, 255, 228);
+}
+
+/* ---- Corpo Principal Full Screen (Split 2 Colunas) ---- */
+.kitchen-backdrop .kitchen-body {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    padding: 18px 34px 16px 34px;
+    overflow: hidden;
+}
+
+/* ---- Coluna Esquerda: Cardápio de Receitas com Imagens Grandes ---- */
+.kitchen-backdrop .kitchen-left-col {
+    width: 47%;
+    min-width: 480px;
+    flex-direction: column;
+    margin-right: 22px;
+    background-color: rgba(7, 13, 30, 0.92);
+    border-radius: 14px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(54, 224, 255, 0.26);
+    border-bottom-color: rgba(54, 224, 255, 0.20);
+    border-left-color: rgba(54, 224, 255, 0.20);
+    border-right-color: rgba(54, 224, 255, 0.20);
     overflow: hidden;
 }
 
@@ -424,16 +417,16 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 14px;
-    background-color: rgba(11, 20, 44, 0.94);
+    padding: 13px 20px;
+    background-color: rgba(11, 20, 44, 0.96);
     border-bottom-width: 1px;
-    border-bottom-color: rgba(54, 224, 255, 0.16);
+    border-bottom-color: rgba(54, 224, 255, 0.20);
     flex-shrink: 0;
 }
 
 .kitchen-backdrop .kitchen-col-title {
-    font-size: 11px;
-    letter-spacing: 1.4px;
+    font-size: 13px;
+    letter-spacing: 1.6px;
     -unity-font-style: bold;
     color: rgb(120, 214, 255);
     margin: 0;
@@ -441,8 +434,8 @@
 }
 
 .kitchen-backdrop .kitchen-col-count {
-    font-size: 11px;
-    color: rgb(146, 178, 214);
+    font-size: 13px;
+    color: rgb(156, 188, 222);
     margin: 0;
     padding: 0;
 }
@@ -450,45 +443,46 @@
 .kitchen-backdrop .kitchen-recipe-scroll {
     flex-grow: 1;
     flex-shrink: 1;
-    padding: 10px;
+    padding: 14px 16px;
 }
 
-/* ---- Card de Receita ---- */
+/* ---- Card de Receita (Imagem Grande 118x118) ---- */
 .kitchen-backdrop Button.kitchen-recipe-card {
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
-    padding: 10px 12px;
-    margin: 0 0 8px 0;
-    border-radius: 10px;
-    background-color: rgba(10, 19, 42, 0.92);
+    padding: 14px 18px;
+    margin: 0 0 12px 0;
+    min-height: 146px;
+    border-radius: 14px;
+    background-color: rgba(10, 19, 42, 0.94);
     border-top-width: 1px;
     border-bottom-width: 1px;
-    border-left-width: 3px;
+    border-left-width: 4px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.20);
-    border-bottom-color: rgba(54, 224, 255, 0.16);
-    border-left-color: rgba(54, 224, 255, 0.55);
-    border-right-color: rgba(54, 224, 255, 0.18);
+    border-top-color: rgba(54, 224, 255, 0.22);
+    border-bottom-color: rgba(54, 224, 255, 0.18);
+    border-left-color: rgba(54, 224, 255, 0.62);
+    border-right-color: rgba(54, 224, 255, 0.20);
     -unity-text-align: middle-left;
     transition-property: background-color, border-color;
     transition-duration: 0.12s;
 }
 
 .kitchen-backdrop Button.kitchen-recipe-card:hover {
-    background-color: rgba(17, 32, 68, 0.96);
-    border-top-color: rgba(54, 224, 255, 0.58);
-    border-bottom-color: rgba(54, 224, 255, 0.58);
-    border-right-color: rgba(54, 224, 255, 0.58);
+    background-color: rgba(18, 34, 72, 0.98);
+    border-top-color: rgba(54, 224, 255, 0.65);
+    border-bottom-color: rgba(54, 224, 255, 0.65);
+    border-right-color: rgba(54, 224, 255, 0.65);
 }
 
 .kitchen-backdrop Button.kitchen-recipe-card--special {
     border-left-color: rgb(245, 185, 66);
-    border-top-color: rgba(245, 185, 66, 0.28);
+    border-top-color: rgba(245, 185, 66, 0.34);
 }
 
 .kitchen-backdrop Button.kitchen-recipe-card--selected {
-    background-color: rgba(24, 42, 84, 0.98);
+    background-color: rgba(24, 44, 88, 0.99);
     border-top-color: rgb(54, 224, 255);
     border-bottom-color: rgb(54, 224, 255);
     border-left-color: rgb(245, 185, 66);
@@ -496,19 +490,19 @@
 }
 
 .kitchen-backdrop .kitchen-card-icon-wrap {
-    width: 52px;
-    height: 52px;
-    border-radius: 9px;
-    background-color: rgba(5, 10, 24, 0.95);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.36);
-    border-bottom-color: rgba(54, 224, 255, 0.24);
-    border-left-color: rgba(54, 224, 255, 0.24);
-    border-right-color: rgba(54, 224, 255, 0.24);
-    margin-right: 12px;
+    width: 118px;
+    height: 118px;
+    border-radius: 14px;
+    background-color: rgba(4, 8, 20, 0.98);
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-top-color: rgba(54, 224, 255, 0.56);
+    border-bottom-color: rgba(54, 224, 255, 0.34);
+    border-left-color: rgba(54, 224, 255, 0.38);
+    border-right-color: rgba(54, 224, 255, 0.38);
+    margin-right: 18px;
     overflow: hidden;
     flex-shrink: 0;
     align-items: center;
@@ -516,10 +510,10 @@
 }
 
 .kitchen-backdrop .kitchen-card-icon-wrap--special {
-    border-top-color: rgba(245, 185, 66, 0.72);
-    border-bottom-color: rgba(245, 185, 66, 0.45);
-    border-left-color: rgba(245, 185, 66, 0.45);
-    border-right-color: rgba(245, 185, 66, 0.45);
+    border-top-color: rgba(245, 185, 66, 0.85);
+    border-bottom-color: rgba(245, 185, 66, 0.55);
+    border-left-color: rgba(245, 185, 66, 0.60);
+    border-right-color: rgba(245, 185, 66, 0.60);
 }
 
 .kitchen-backdrop .kitchen-card-icon {
@@ -531,36 +525,36 @@
     flex-direction: column;
     flex-grow: 1;
     flex-shrink: 1;
-    margin-right: 8px;
+    margin-right: 14px;
 }
 
 .kitchen-backdrop .kitchen-card-name-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 3px;
+    margin-bottom: 4px;
+}
+
+.kitchen-backdrop .kitchen-card-role {
+    font-size: 11px;
+    letter-spacing: 1.1px;
+    -unity-font-style: bold;
+    color: rgb(245, 185, 66);
+    margin: 0 0 4px 0;
+    padding: 0;
 }
 
 .kitchen-backdrop .kitchen-card-name {
-    font-size: 13px;
+    font-size: 17px;
     -unity-font-style: bold;
-    color: rgb(236, 246, 255);
-    margin: 0;
+    color: rgb(242, 248, 255);
+    margin: 0 0 5px 0;
     padding: 0;
     white-space: normal;
 }
 
-.kitchen-backdrop .kitchen-card-role {
-    font-size: 9px;
-    letter-spacing: 0.9px;
-    -unity-font-style: bold;
-    color: rgb(245, 185, 66);
-    margin: 0 0 2px 0;
-    padding: 0;
-}
-
 .kitchen-backdrop .kitchen-card-buff {
-    font-size: 11px;
-    color: rgb(146, 186, 224);
+    font-size: 13.5px;
+    color: rgb(156, 198, 236);
     margin: 0;
     padding: 0;
     white-space: normal;
@@ -574,102 +568,109 @@
 }
 
 .kitchen-backdrop .kitchen-badge-ready {
-    padding: 3px 8px;
-    border-radius: 6px;
-    background-color: rgba(44, 230, 181, 0.16);
+    padding: 5px 12px;
+    border-radius: 7px;
+    background-color: rgba(44, 230, 181, 0.18);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(44, 230, 181, 0.62);
-    border-bottom-color: rgba(44, 230, 181, 0.62);
-    border-left-color: rgba(44, 230, 181, 0.62);
-    border-right-color: rgba(44, 230, 181, 0.62);
-    font-size: 10px;
+    border-top-color: rgba(44, 230, 181, 0.68);
+    border-bottom-color: rgba(44, 230, 181, 0.68);
+    border-left-color: rgba(44, 230, 181, 0.68);
+    border-right-color: rgba(44, 230, 181, 0.68);
+    font-size: 11.5px;
     -unity-font-style: bold;
-    color: rgb(144, 255, 220);
-    margin-bottom: 4px;
+    color: rgb(148, 255, 224);
+    margin-bottom: 6px;
 }
 
 .kitchen-backdrop .kitchen-badge-missing {
-    padding: 3px 8px;
-    border-radius: 6px;
-    background-color: rgba(255, 90, 121, 0.12);
+    padding: 5px 12px;
+    border-radius: 7px;
+    background-color: rgba(255, 90, 121, 0.14);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(255, 90, 121, 0.36);
-    border-bottom-color: rgba(255, 90, 121, 0.36);
-    border-left-color: rgba(255, 90, 121, 0.36);
-    border-right-color: rgba(255, 90, 121, 0.36);
-    font-size: 10px;
+    border-top-color: rgba(255, 90, 121, 0.44);
+    border-bottom-color: rgba(255, 90, 121, 0.44);
+    border-left-color: rgba(255, 90, 121, 0.44);
+    border-right-color: rgba(255, 90, 121, 0.44);
+    font-size: 11.5px;
     -unity-font-style: bold;
-    color: rgb(255, 158, 178);
-    margin-bottom: 4px;
+    color: rgb(255, 166, 184);
+    margin-bottom: 6px;
 }
 
 .kitchen-backdrop .kitchen-owned-lbl {
-    font-size: 10px;
-    color: rgb(138, 168, 202);
+    font-size: 12px;
+    color: rgb(148, 178, 212);
     margin: 0;
     padding: 0;
 }
 
-/* ---- Coluna Direita: Estação de Preparo & Esquadrão ---- */
+/* ---- Coluna Direita: Estação de Preparo & Esquadrão (Scroll Seguro) ---- */
 .kitchen-backdrop .kitchen-right-col {
     flex-grow: 1;
     flex-shrink: 1;
     flex-direction: column;
-    background-color: rgba(7, 13, 30, 0.90);
-    border-radius: 12px;
+    background-color: rgba(7, 13, 30, 0.92);
+    border-radius: 14px;
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.28);
-    border-bottom-color: rgba(54, 224, 255, 0.22);
-    border-left-color: rgba(54, 224, 255, 0.18);
-    border-right-color: rgba(245, 185, 66, 0.22);
-    padding: 16px 18px;
+    border-top-color: rgba(245, 185, 66, 0.34);
+    border-bottom-color: rgba(54, 224, 255, 0.24);
+    border-left-color: rgba(54, 224, 255, 0.20);
+    border-right-color: rgba(245, 185, 66, 0.24);
     overflow: hidden;
 }
 
-/* ---- Hero Showcase do Prato Selecionado ---- */
+.kitchen-backdrop .kitchen-detail-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    padding: 20px 24px;
+}
+
+/* ---- Hero Showcase do Prato Selecionado (Arte 220x220 AAA) ---- */
 .kitchen-backdrop .kitchen-dish-hero {
     flex-direction: row;
     align-items: center;
-    padding: 12px 14px;
-    border-radius: 10px;
-    background-color: rgba(11, 21, 46, 0.94);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.42);
-    border-bottom-color: rgba(54, 224, 255, 0.26);
-    border-left-color: rgba(245, 185, 66, 0.26);
-    border-right-color: rgba(54, 224, 255, 0.26);
-    margin-bottom: 12px;
-    flex-shrink: 0;
-}
-
-.kitchen-backdrop .kitchen-dish-art-frame {
-    width: 82px;
-    height: 82px;
-    border-radius: 11px;
-    background-color: rgba(4, 8, 20, 0.96);
+    padding: 18px 22px;
+    border-radius: 14px;
+    background-color: rgba(11, 21, 46, 0.96);
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
     border-left-width: 1.5px;
     border-right-width: 1.5px;
-    border-top-color: rgba(245, 185, 66, 0.78);
-    border-bottom-color: rgba(54, 224, 255, 0.56);
-    border-left-color: rgba(245, 185, 66, 0.48);
-    border-right-color: rgba(54, 224, 255, 0.48);
-    overflow: hidden;
-    margin-right: 14px;
+    border-top-color: rgba(245, 185, 66, 0.52);
+    border-bottom-color: rgba(54, 224, 255, 0.34);
+    border-left-color: rgba(245, 185, 66, 0.34);
+    border-right-color: rgba(54, 224, 255, 0.34);
+    margin-bottom: 18px;
     flex-shrink: 0;
+}
+
+.kitchen-backdrop .kitchen-dish-art-frame {
+    width: 220px;
+    height: 220px;
+    border-radius: 16px;
+    background-color: rgba(4, 8, 20, 0.98);
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-top-color: rgba(245, 185, 66, 0.88);
+    border-bottom-color: rgba(54, 224, 255, 0.68);
+    border-left-color: rgba(245, 185, 66, 0.62);
+    border-right-color: rgba(54, 224, 255, 0.62);
+    overflow: hidden;
+    margin-right: 24px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
 }
 
 .kitchen-backdrop .kitchen-dish-art {
@@ -686,30 +687,30 @@
 .kitchen-backdrop .kitchen-dish-tag-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 3px;
+    margin-bottom: 8px;
 }
 
 .kitchen-backdrop .kitchen-dish-role-pill {
-    padding: 2px 8px;
-    border-radius: 5px;
-    background-color: rgba(245, 185, 66, 0.18);
+    padding: 4px 12px;
+    border-radius: 6px;
+    background-color: rgba(245, 185, 66, 0.20);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.56);
-    border-bottom-color: rgba(245, 185, 66, 0.56);
-    border-left-color: rgba(245, 185, 66, 0.56);
-    border-right-color: rgba(245, 185, 66, 0.56);
-    font-size: 9px;
-    letter-spacing: 1px;
+    border-top-color: rgba(245, 185, 66, 0.65);
+    border-bottom-color: rgba(245, 185, 66, 0.65);
+    border-left-color: rgba(245, 185, 66, 0.65);
+    border-right-color: rgba(245, 185, 66, 0.65);
+    font-size: 11.5px;
+    letter-spacing: 1.2px;
     -unity-font-style: bold;
-    color: rgb(255, 224, 134);
-    margin-right: 8px;
+    color: rgb(255, 228, 142);
+    margin-right: 12px;
 }
 
 .kitchen-backdrop .kitchen-dish-bag-pill {
-    font-size: 11px;
+    font-size: 14px;
     -unity-font-style: bold;
     color: rgb(116, 228, 255);
     margin: 0;
@@ -717,24 +718,24 @@
 }
 
 .kitchen-backdrop .kitchen-dish-title {
-    font-size: 18px;
+    font-size: 26px;
     -unity-font-style: bold;
     color: rgb(246, 250, 255);
-    margin: 0 0 4px 0;
+    margin: 0 0 8px 0;
     padding: 0;
     white-space: normal;
 }
 
 .kitchen-backdrop .kitchen-dish-desc {
-    font-size: 12px;
-    color: rgb(164, 194, 228);
-    margin: 0 0 5px 0;
+    font-size: 15px;
+    color: rgb(172, 202, 236);
+    margin: 0 0 10px 0;
     padding: 0;
     white-space: normal;
 }
 
 .kitchen-backdrop .kitchen-dish-buffs {
-    font-size: 12px;
+    font-size: 15.5px;
     -unity-font-style: bold;
     color: rgb(110, 246, 206);
     margin: 0;
@@ -742,20 +743,20 @@
     white-space: normal;
 }
 
-/* ---- Seção de Ingredientes ---- */
+/* ---- Seção de Ingredientes (Ícones Grandes 80x80) ---- */
 .kitchen-backdrop .kitchen-section-title {
-    font-size: 10px;
-    letter-spacing: 1.5px;
+    font-size: 12px;
+    letter-spacing: 1.7px;
     -unity-font-style: bold;
     color: rgb(120, 214, 255);
-    margin: 0 0 8px 0;
+    margin: 0 0 10px 0;
     padding: 0;
     flex-shrink: 0;
 }
 
 .kitchen-backdrop .kitchen-ing-list {
     flex-direction: column;
-    margin-bottom: 12px;
+    margin-bottom: 16px;
     flex-shrink: 0;
 }
 
@@ -763,27 +764,28 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 7px 11px;
-    margin-bottom: 6px;
-    border-radius: 8px;
-    background-color: rgba(11, 20, 44, 0.88);
+    padding: 10px 16px;
+    margin-bottom: 10px;
+    border-radius: 12px;
+    background-color: rgba(11, 20, 44, 0.92);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.16);
-    border-bottom-color: rgba(54, 224, 255, 0.16);
-    border-left-color: rgba(54, 224, 255, 0.16);
-    border-right-color: rgba(54, 224, 255, 0.16);
+    border-top-color: rgba(54, 224, 255, 0.20);
+    border-bottom-color: rgba(54, 224, 255, 0.20);
+    border-left-color: rgba(54, 224, 255, 0.20);
+    border-right-color: rgba(54, 224, 255, 0.20);
+    flex-shrink: 0;
 }
 
 .kitchen-backdrop .kitchen-ing-row--ok {
-    border-left-width: 3px;
+    border-left-width: 4px;
     border-left-color: rgb(44, 230, 181);
 }
 
 .kitchen-backdrop .kitchen-ing-row--short {
-    border-left-width: 3px;
+    border-left-width: 4px;
     border-left-color: rgb(255, 90, 121);
 }
 
@@ -794,67 +796,99 @@
     flex-shrink: 1;
 }
 
-.kitchen-backdrop .kitchen-ing-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    background-color: rgba(4, 8, 20, 0.95);
-    margin-right: 10px;
+.kitchen-backdrop .kitchen-ing-icon-wrap {
+    width: 80px;
+    height: 80px;
+    border-radius: 11px;
+    background-color: rgba(4, 8, 20, 0.98);
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(54, 224, 255, 0.45);
+    border-bottom-color: rgba(54, 224, 255, 0.30);
+    border-left-color: rgba(54, 224, 255, 0.32);
+    border-right-color: rgba(54, 224, 255, 0.32);
+    overflow: hidden;
+    margin-right: 16px;
     flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.kitchen-backdrop .kitchen-ing-icon-wrap--ok {
+    border-top-color: rgba(44, 230, 181, 0.68);
+    border-bottom-color: rgba(44, 230, 181, 0.45);
+    border-left-color: rgba(44, 230, 181, 0.50);
+    border-right-color: rgba(44, 230, 181, 0.50);
+}
+
+.kitchen-backdrop .kitchen-ing-icon-wrap--short {
+    border-top-color: rgba(255, 90, 121, 0.68);
+    border-bottom-color: rgba(255, 90, 121, 0.45);
+    border-left-color: rgba(255, 90, 121, 0.50);
+    border-right-color: rgba(255, 90, 121, 0.50);
+}
+
+.kitchen-backdrop .kitchen-ing-icon {
+    width: 100%;
+    height: 100%;
 }
 
 .kitchen-backdrop .kitchen-ing-name {
-    font-size: 13px;
+    font-size: 16px;
     -unity-font-style: bold;
-    color: rgb(232, 244, 255);
+    color: rgb(238, 246, 255);
     margin: 0;
     padding: 0;
+    white-space: normal;
 }
 
 .kitchen-backdrop .kitchen-ing-right {
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
+    margin-left: 12px;
 }
 
 .kitchen-backdrop .kitchen-ing-qty-ok {
-    font-size: 13px;
+    font-size: 16px;
     -unity-font-style: bold;
     color: rgb(104, 246, 202);
-    margin: 0 8px 0 0;
+    margin: 0 12px 0 0;
     padding: 0;
 }
 
 .kitchen-backdrop .kitchen-ing-qty-short {
-    font-size: 13px;
+    font-size: 16px;
     -unity-font-style: bold;
     color: rgb(255, 134, 156);
-    margin: 0 8px 0 0;
+    margin: 0 12px 0 0;
     padding: 0;
 }
 
 .kitchen-backdrop Button.kitchen-quick-buy-btn {
-    height: 26px;
-    padding: 0 10px;
+    height: 38px;
+    padding: 0 14px;
     margin: 0;
-    border-radius: 6px;
-    background-color: rgba(245, 185, 66, 0.16);
+    border-radius: 8px;
+    background-color: rgba(245, 185, 66, 0.18);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.65);
-    border-bottom-color: rgba(245, 185, 66, 0.65);
-    border-left-color: rgba(245, 185, 66, 0.65);
-    border-right-color: rgba(245, 185, 66, 0.65);
-    color: rgb(255, 224, 138);
-    font-size: 11px;
+    border-top-color: rgba(245, 185, 66, 0.72);
+    border-bottom-color: rgba(245, 185, 66, 0.72);
+    border-left-color: rgba(245, 185, 66, 0.72);
+    border-right-color: rgba(245, 185, 66, 0.72);
+    color: rgb(255, 228, 146);
+    font-size: 13px;
     -unity-font-style: bold;
 }
 
 .kitchen-backdrop Button.kitchen-quick-buy-btn:hover {
-    background-color: rgba(245, 185, 66, 0.30);
-    color: rgb(255, 246, 214);
+    background-color: rgba(245, 185, 66, 0.34);
+    color: rgb(255, 248, 220);
 }
 
 /* ---- Controles de Quantidade & Botões de Cozinhar ---- */
@@ -862,7 +896,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: 14px;
     flex-shrink: 0;
 }
 
@@ -872,56 +906,57 @@
 }
 
 .kitchen-backdrop .kitchen-qty-label {
-    font-size: 11px;
+    font-size: 13px;
+    letter-spacing: 0.9px;
     -unity-font-style: bold;
-    color: rgb(154, 186, 220);
-    margin: 0 10px 0 0;
+    color: rgb(162, 194, 228);
+    margin: 0 14px 0 0;
     padding: 0;
 }
 
 .kitchen-backdrop Button.kitchen-qty-btn {
-    height: 28px;
-    min-width: 44px;
-    padding: 0 10px;
-    margin: 0 6px 0 0;
-    border-radius: 7px;
-    background-color: rgba(12, 22, 46, 0.90);
+    height: 36px;
+    min-width: 56px;
+    padding: 0 14px;
+    margin: 0 8px 0 0;
+    border-radius: 8px;
+    background-color: rgba(12, 22, 46, 0.92);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(86, 126, 178, 0.36);
-    border-bottom-color: rgba(86, 126, 178, 0.36);
-    border-left-color: rgba(86, 126, 178, 0.36);
-    border-right-color: rgba(86, 126, 178, 0.36);
-    color: rgb(186, 212, 240);
-    font-size: 11px;
+    border-top-color: rgba(86, 126, 178, 0.40);
+    border-bottom-color: rgba(86, 126, 178, 0.40);
+    border-left-color: rgba(86, 126, 178, 0.40);
+    border-right-color: rgba(86, 126, 178, 0.40);
+    color: rgb(192, 218, 246);
+    font-size: 13px;
     -unity-font-style: bold;
 }
 
 .kitchen-backdrop Button.kitchen-qty-btn--active {
-    background-color: rgba(54, 224, 255, 0.22);
+    background-color: rgba(54, 224, 255, 0.24);
     border-top-color: rgb(54, 224, 255);
     border-bottom-color: rgb(54, 224, 255);
     border-left-color: rgb(54, 224, 255);
     border-right-color: rgb(54, 224, 255);
-    color: rgb(224, 250, 255);
+    color: rgb(232, 252, 255);
 }
 
 .kitchen-backdrop .kitchen-actions-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 12px;
+    margin-bottom: 16px;
     flex-shrink: 0;
 }
 
 .kitchen-backdrop Button.kitchen-cta-primary {
     flex-grow: 1;
-    height: 44px;
-    margin: 0 10px 0 0;
-    padding: 0 16px;
-    border-radius: 10px;
-    background-color: rgba(245, 185, 66, 0.22);
+    height: 54px;
+    margin: 0 14px 0 0;
+    padding: 0 20px;
+    border-radius: 12px;
+    background-color: rgba(245, 185, 66, 0.24);
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
     border-left-width: 1.5px;
@@ -930,35 +965,35 @@
     border-bottom-color: rgb(245, 185, 66);
     border-left-color: rgb(245, 185, 66);
     border-right-color: rgb(245, 185, 66);
-    color: rgb(255, 236, 178);
-    font-size: 13px;
-    letter-spacing: 0.9px;
+    color: rgb(255, 240, 186);
+    font-size: 15px;
+    letter-spacing: 1px;
     -unity-font-style: bold;
     transition-property: background-color, border-color, color;
     transition-duration: 0.14s;
 }
 
 .kitchen-backdrop Button.kitchen-cta-primary:hover {
-    background-color: rgba(245, 185, 66, 0.36);
+    background-color: rgba(245, 185, 66, 0.38);
     color: rgb(255, 252, 236);
 }
 
 .kitchen-backdrop Button.kitchen-cta-primary--disabled {
-    background-color: rgba(20, 28, 48, 0.72);
-    border-top-color: rgba(96, 118, 152, 0.34);
-    border-bottom-color: rgba(96, 118, 152, 0.34);
-    border-left-color: rgba(96, 118, 152, 0.34);
-    border-right-color: rgba(96, 118, 152, 0.34);
-    color: rgb(112, 134, 166);
+    background-color: rgba(20, 28, 48, 0.78);
+    border-top-color: rgba(96, 118, 152, 0.38);
+    border-bottom-color: rgba(96, 118, 152, 0.38);
+    border-left-color: rgba(96, 118, 152, 0.38);
+    border-right-color: rgba(96, 118, 152, 0.38);
+    color: rgb(124, 146, 178);
 }
 
 .kitchen-backdrop Button.kitchen-cta-serve {
     flex-grow: 1;
-    height: 44px;
+    height: 54px;
     margin: 0;
-    padding: 0 16px;
-    border-radius: 10px;
-    background-color: rgba(44, 230, 181, 0.18);
+    padding: 0 20px;
+    border-radius: 12px;
+    background-color: rgba(44, 230, 181, 0.20);
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
     border-left-width: 1.5px;
@@ -967,126 +1002,139 @@
     border-bottom-color: rgb(44, 230, 181);
     border-left-color: rgb(44, 230, 181);
     border-right-color: rgb(44, 230, 181);
-    color: rgb(186, 255, 232);
-    font-size: 12px;
-    letter-spacing: 0.7px;
+    color: rgb(192, 255, 236);
+    font-size: 14px;
+    letter-spacing: 0.8px;
     -unity-font-style: bold;
     transition-property: background-color, border-color, color;
     transition-duration: 0.14s;
 }
 
 .kitchen-backdrop Button.kitchen-cta-serve:hover {
-    background-color: rgba(44, 230, 181, 0.32);
+    background-color: rgba(44, 230, 181, 0.34);
     color: rgb(240, 255, 250);
 }
 
 .kitchen-backdrop Button.kitchen-cta-serve--disabled {
-    background-color: rgba(20, 28, 48, 0.72);
-    border-top-color: rgba(96, 118, 152, 0.34);
-    border-bottom-color: rgba(96, 118, 152, 0.34);
-    border-left-color: rgba(96, 118, 152, 0.34);
-    border-right-color: rgba(96, 118, 152, 0.34);
-    color: rgb(112, 134, 166);
+    background-color: rgba(20, 28, 48, 0.78);
+    border-top-color: rgba(96, 118, 152, 0.38);
+    border-bottom-color: rgba(96, 118, 152, 0.38);
+    border-left-color: rgba(96, 118, 152, 0.38);
+    border-right-color: rgba(96, 118, 152, 0.38);
+    color: rgb(124, 146, 178);
 }
 
-/* ---- Faixa do Esquadrão (Quem Vai Comer + Buffs Ativos) ---- */
+/* ---- Faixa do Esquadrão (Quem Vai Comer + Buffs Ativos · Zero Overlap) ---- */
 .kitchen-backdrop .kitchen-squad-box {
-    flex-grow: 1;
     flex-direction: column;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background-color: rgba(6, 11, 26, 0.92);
+    flex-shrink: 0;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background-color: rgba(6, 11, 26, 0.94);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.18);
-    border-bottom-color: rgba(54, 224, 255, 0.18);
-    border-left-color: rgba(54, 224, 255, 0.18);
-    border-right-color: rgba(54, 224, 255, 0.18);
-    overflow: hidden;
+    border-top-color: rgba(54, 224, 255, 0.22);
+    border-bottom-color: rgba(54, 224, 255, 0.22);
+    border-left-color: rgba(54, 224, 255, 0.22);
+    border-right-color: rgba(54, 224, 255, 0.22);
 }
 
 .kitchen-backdrop .kitchen-squad-row {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-bottom: 6px;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 44px;
+    margin-bottom: 10px;
 }
 
 .kitchen-backdrop Button.kitchen-unit-pill {
-    height: 30px;
-    padding: 0 11px;
-    margin: 0 6px 6px 0;
-    border-radius: 8px;
-    background-color: rgba(14, 24, 52, 0.92);
+    height: 36px;
+    min-height: 36px;
+    padding: 0 15px;
+    margin: 0 8px 8px 0;
+    border-radius: 9px;
+    background-color: rgba(14, 24, 52, 0.94);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(86, 126, 178, 0.34);
-    border-bottom-color: rgba(86, 126, 178, 0.34);
-    border-left-color: rgba(86, 126, 178, 0.34);
-    border-right-color: rgba(86, 126, 178, 0.34);
-    color: rgb(186, 212, 242);
-    font-size: 11px;
+    border-top-color: rgba(86, 126, 178, 0.38);
+    border-bottom-color: rgba(86, 126, 178, 0.38);
+    border-left-color: rgba(86, 126, 178, 0.38);
+    border-right-color: rgba(86, 126, 178, 0.38);
+    color: rgb(192, 218, 246);
+    font-size: 13px;
     -unity-font-style: bold;
+    flex-shrink: 0;
 }
 
 .kitchen-backdrop Button.kitchen-unit-pill--selected {
-    background-color: rgba(54, 224, 255, 0.22);
+    background-color: rgba(54, 224, 255, 0.24);
     border-top-color: rgb(54, 224, 255);
     border-bottom-color: rgb(54, 224, 255);
     border-left-color: rgb(54, 224, 255);
     border-right-color: rgb(54, 224, 255);
-    color: rgb(232, 252, 255);
+    color: rgb(236, 252, 255);
 }
 
 .kitchen-backdrop .kitchen-unit-buffs-lbl {
-    font-size: 11px;
-    color: rgb(144, 198, 228);
-    margin: 0;
+    font-size: 13.5px;
+    color: rgb(156, 206, 236);
+    margin: 4px 0 0 0;
     padding: 0;
     white-space: normal;
+    flex-shrink: 0;
 }
 
-/* ---- Modo Despensa (Lista de Ingredientes para Reabastecer) ---- */
+/* ---- Modo Despensa Full Screen (Grade 2 Colunas com Imagens 112x112) ---- */
 .kitchen-backdrop .kitchen-pantry-wrap {
     flex-grow: 1;
     flex-direction: column;
-    background-color: rgba(7, 13, 30, 0.92);
-    border-radius: 12px;
+    background-color: rgba(7, 13, 30, 0.94);
+    border-radius: 14px;
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(44, 230, 181, 0.30);
-    border-bottom-color: rgba(54, 224, 255, 0.22);
-    border-left-color: rgba(54, 224, 255, 0.18);
-    border-right-color: rgba(44, 230, 181, 0.22);
+    border-top-color: rgba(44, 230, 181, 0.34);
+    border-bottom-color: rgba(54, 224, 255, 0.24);
+    border-left-color: rgba(54, 224, 255, 0.20);
+    border-right-color: rgba(44, 230, 181, 0.24);
     overflow: hidden;
 }
 
 .kitchen-backdrop .kitchen-pantry-scroll {
     flex-grow: 1;
-    padding: 12px 16px;
+    padding: 18px 22px;
+}
+
+.kitchen-backdrop .kitchen-pantry-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    width: 100%;
 }
 
 .kitchen-backdrop .kitchen-pantry-row {
+    width: 49.2%;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 14px;
-    margin-bottom: 8px;
-    border-radius: 10px;
-    background-color: rgba(10, 19, 42, 0.94);
+    padding: 16px 20px;
+    margin-bottom: 14px;
+    border-radius: 14px;
+    background-color: rgba(10, 19, 42, 0.96);
     border-top-width: 1px;
     border-bottom-width: 1px;
-    border-left-width: 3px;
+    border-left-width: 4px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.18);
-    border-bottom-color: rgba(54, 224, 255, 0.18);
+    border-top-color: rgba(54, 224, 255, 0.22);
+    border-bottom-color: rgba(54, 224, 255, 0.20);
     border-left-color: rgb(44, 230, 181);
-    border-right-color: rgba(54, 224, 255, 0.18);
+    border-right-color: rgba(54, 224, 255, 0.20);
 }
 
 .kitchen-backdrop .kitchen-pantry-left {
@@ -1094,15 +1142,32 @@
     align-items: center;
     flex-grow: 1;
     flex-shrink: 1;
+    margin-right: 12px;
+}
+
+.kitchen-backdrop .kitchen-pantry-icon-wrap {
+    width: 112px;
+    height: 112px;
+    border-radius: 14px;
+    background-color: rgba(4, 8, 20, 0.98);
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-top-color: rgba(44, 230, 181, 0.65);
+    border-bottom-color: rgba(54, 224, 255, 0.45);
+    border-left-color: rgba(44, 230, 181, 0.50);
+    border-right-color: rgba(54, 224, 255, 0.45);
+    overflow: hidden;
+    margin-right: 18px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
 }
 
 .kitchen-backdrop .kitchen-pantry-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 8px;
-    background-color: rgba(4, 8, 20, 0.96);
-    margin-right: 12px;
-    flex-shrink: 0;
+    width: 100%;
+    height: 100%;
 }
 
 .kitchen-backdrop .kitchen-pantry-meta {
@@ -1111,74 +1176,82 @@
 }
 
 .kitchen-backdrop .kitchen-pantry-name {
-    font-size: 14px;
+    font-size: 17px;
     -unity-font-style: bold;
-    color: rgb(238, 248, 255);
-    margin: 0 0 2px 0;
+    color: rgb(242, 248, 255);
+    margin: 0 0 5px 0;
     padding: 0;
+    white-space: normal;
 }
 
 .kitchen-backdrop .kitchen-pantry-hint {
-    font-size: 11px;
-    color: rgb(146, 180, 216);
+    font-size: 13px;
+    color: rgb(154, 188, 224);
+    margin: 0 0 6px 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.kitchen-backdrop .kitchen-pantry-stock {
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    color: rgb(116, 228, 255);
     margin: 0;
     padding: 0;
 }
 
 .kitchen-backdrop .kitchen-pantry-actions {
-    flex-direction: row;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
     flex-shrink: 0;
 }
 
-.kitchen-backdrop .kitchen-pantry-stock {
-    font-size: 12px;
-    -unity-font-style: bold;
-    color: rgb(116, 228, 255);
-    margin: 0 14px 0 0;
-    padding: 0;
-}
-
 .kitchen-backdrop Button.kitchen-pantry-buy {
-    height: 32px;
-    padding: 0 12px;
-    margin: 0 0 0 6px;
-    border-radius: 8px;
-    background-color: rgba(245, 185, 66, 0.16);
+    height: 38px;
+    min-width: 132px;
+    padding: 0 14px;
+    margin: 0 0 8px 0;
+    border-radius: 9px;
+    background-color: rgba(245, 185, 66, 0.18);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.65);
-    border-bottom-color: rgba(245, 185, 66, 0.65);
-    border-left-color: rgba(245, 185, 66, 0.65);
-    border-right-color: rgba(245, 185, 66, 0.65);
-    color: rgb(255, 228, 152);
-    font-size: 11px;
+    border-top-color: rgba(245, 185, 66, 0.70);
+    border-bottom-color: rgba(245, 185, 66, 0.70);
+    border-left-color: rgba(245, 185, 66, 0.70);
+    border-right-color: rgba(245, 185, 66, 0.70);
+    color: rgb(255, 232, 156);
+    font-size: 13px;
     -unity-font-style: bold;
 }
 
+.kitchen-backdrop Button.kitchen-pantry-buy--last {
+    margin-bottom: 0;
+}
+
 .kitchen-backdrop Button.kitchen-pantry-buy:hover {
-    background-color: rgba(245, 185, 66, 0.30);
+    background-color: rgba(245, 185, 66, 0.34);
     color: rgb(255, 250, 224);
 }
 
-/* ---- Faixa de Status / Feedback + Rodapé ---- */
+/* ---- Faixa de Status / Feedback + Rodapé Full Screen ---- */
 .kitchen-backdrop .kitchen-feedback-bar {
     flex-direction: row;
     align-items: center;
-    padding: 8px 24px;
-    background-color: rgba(8, 16, 36, 0.96);
+    padding: 10px 34px;
+    background-color: rgba(8, 16, 36, 0.98);
     border-top-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.16);
-    min-height: 34px;
+    border-top-color: rgba(54, 224, 255, 0.20);
+    min-height: 40px;
     flex-shrink: 0;
 }
 
 .kitchen-backdrop .kitchen-feedback-txt {
-    font-size: 12px;
+    font-size: 13.5px;
     -unity-font-style: bold;
-    color: rgb(146, 198, 232);
+    color: rgb(154, 204, 236);
     margin: 0;
     padding: 0;
     white-space: normal;
@@ -1196,10 +1269,10 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 9px 24px;
-    background-color: rgba(4, 8, 20, 0.98);
+    padding: 11px 34px;
+    background-color: rgba(4, 8, 20, 0.99);
     border-top-width: 1px;
-    border-top-color: rgba(245, 185, 66, 0.16);
+    border-top-color: rgba(245, 185, 66, 0.20);
     flex-shrink: 0;
 }
 
@@ -1209,34 +1282,543 @@
 }
 
 .kitchen-backdrop .kitchen-keycap {
-    padding: 2px 7px;
+    padding: 3px 9px;
     border-radius: 5px;
-    background-color: rgba(16, 28, 58, 0.95);
+    background-color: rgba(16, 28, 58, 0.96);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.45);
-    border-bottom-color: rgba(54, 224, 255, 0.45);
-    border-left-color: rgba(54, 224, 255, 0.45);
-    border-right-color: rgba(54, 224, 255, 0.45);
-    font-size: 10px;
+    border-top-color: rgba(54, 224, 255, 0.50);
+    border-bottom-color: rgba(54, 224, 255, 0.50);
+    border-left-color: rgba(54, 224, 255, 0.50);
+    border-right-color: rgba(54, 224, 255, 0.50);
+    font-size: 11px;
     -unity-font-style: bold;
     color: rgb(156, 234, 255);
-    margin-right: 7px;
+    margin-right: 9px;
 }
 
 .kitchen-backdrop .kitchen-footer-hint {
-    font-size: 11px;
-    color: rgb(138, 168, 202);
-    margin: 0 16px 0 0;
+    font-size: 12.5px;
+    color: rgb(148, 178, 212);
+    margin: 0 18px 0 0;
     padding: 0;
 }
 
 .kitchen-backdrop .kitchen-footer-sig {
-    font-size: 10px;
-    letter-spacing: 1px;
-    color: rgba(245, 185, 66, 0.72);
+    font-size: 11.5px;
+    letter-spacing: 1.2px;
+    color: rgba(245, 185, 66, 0.78);
     margin: 0;
     padding: 0;
 }
+
+/* ============================================================================
+   CAMADA AAA DE ARTE DE FUNDO, CHIPS ESTRUTURADOS, TAXAS & MODAIS DE RESULTADO
+   ============================================================================ */
+
+.kitchen-backdrop .kitchen-bg-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    opacity: 0.42;
+}
+
+.kitchen-backdrop .kitchen-bg-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 8, 20, 0.62);
+}
+
+/* ---- Chips Estruturados do Prato (Buff · Cura/Duração · Nutrição) ---- */
+.kitchen-backdrop .kitchen-stat-chips-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 4px;
+    margin-bottom: 6px;
+}
+
+.kitchen-backdrop .kitchen-stat-chip {
+    padding: 5px 12px;
+    margin: 0 8px 6px 0;
+    border-radius: 7px;
+    font-size: 13px;
+    -unity-font-style: bold;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+}
+
+.kitchen-backdrop .kitchen-stat-chip--combat {
+    background-color: rgba(44, 230, 181, 0.16);
+    border-top-color: rgba(44, 230, 181, 0.58);
+    border-bottom-color: rgba(44, 230, 181, 0.58);
+    border-left-color: rgba(44, 230, 181, 0.58);
+    border-right-color: rgba(44, 230, 181, 0.58);
+    color: rgb(144, 255, 224);
+}
+
+.kitchen-backdrop .kitchen-stat-chip--vital {
+    background-color: rgba(54, 224, 255, 0.14);
+    border-top-color: rgba(54, 224, 255, 0.50);
+    border-bottom-color: rgba(54, 224, 255, 0.50);
+    border-left-color: rgba(54, 224, 255, 0.50);
+    border-right-color: rgba(54, 224, 255, 0.50);
+    color: rgb(164, 238, 255);
+}
+
+.kitchen-backdrop .kitchen-stat-chip--nutrition {
+    background-color: rgba(245, 185, 66, 0.14);
+    border-top-color: rgba(245, 185, 66, 0.52);
+    border-bottom-color: rgba(245, 185, 66, 0.52);
+    border-left-color: rgba(245, 185, 66, 0.52);
+    border-right-color: rgba(245, 185, 66, 0.52);
+    color: rgb(255, 226, 148);
+}
+
+.kitchen-backdrop .kitchen-dish-superior-pill {
+    padding: 3px 10px;
+    margin-left: 10px;
+    border-radius: 6px;
+    background-color: rgba(245, 185, 66, 0.22);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgb(245, 185, 66);
+    border-bottom-color: rgb(245, 185, 66);
+    border-left-color: rgb(245, 185, 66);
+    border-right-color: rgb(245, 185, 66);
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(255, 232, 146);
+}
+
+/* ---- Faixa de Probabilidades & Prévia de Nível Superior ★ ---- */
+.kitchen-backdrop .kitchen-odds-card {
+    flex-direction: column;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 12px;
+    background-color: rgba(9, 17, 38, 0.94);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 3px;
+    border-right-width: 1px;
+    border-top-color: rgba(245, 185, 66, 0.34);
+    border-bottom-color: rgba(54, 224, 255, 0.22);
+    border-left-color: rgb(245, 185, 66);
+    border-right-color: rgba(245, 185, 66, 0.26);
+    flex-shrink: 0;
+}
+
+.kitchen-backdrop .kitchen-odds-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.kitchen-backdrop .kitchen-odd-pill {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    margin: 0 12px 2px 0;
+    padding: 0;
+}
+
+.kitchen-backdrop .kitchen-odd-pill--success {
+    color: rgb(116, 248, 206);
+}
+
+.kitchen-backdrop .kitchen-odd-pill--great {
+    color: rgb(255, 224, 118);
+}
+
+.kitchen-backdrop .kitchen-odd-pill--fail {
+    color: rgb(255, 142, 162);
+}
+
+.kitchen-backdrop .kitchen-superior-preview {
+    font-size: 12.5px;
+    color: rgb(252, 224, 152);
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+
+/* ---- Camadas de VFX nas Ações (Vitrine + Botão Cozinhar) ---- */
+.kitchen-backdrop .kitchen-art-vfx-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.kitchen-backdrop .kitchen-cta-vfx-host {
+    position: relative;
+    flex-grow: 1;
+    margin: 0 14px 0 0;
+}
+
+.kitchen-backdrop .kitchen-cta-vfx-host Button.kitchen-cta-primary {
+    margin: 0;
+    width: 100%;
+}
+
+.kitchen-backdrop .kitchen-cta-aura-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.kitchen-backdrop .kitchen-card-sup-tag {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(255, 224, 122);
+    margin-top: 3px;
+    padding: 0;
+}
+
+/* ============================================================================
+   MODAIS PERSONALIZADOS DE RESULTADO (SUCESSO / GRANDE SUCESSO ★ / FALHA)
+   ============================================================================ */
+
+.kitchen-backdrop .kitchen-result-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(2, 4, 12, 0.84);
+}
+
+.kitchen-backdrop .kitchen-result-backdrop-vfx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.kitchen-backdrop .kitchen-result-card {
+    position: relative;
+    width: 740px;
+    max-width: 92%;
+    min-height: 540px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 64px 56px 46px 56px;
+    border-radius: 18px;
+    background-color: rgb(6, 10, 22);
+    overflow: hidden;
+}
+
+.kitchen-backdrop .kitchen-result-card--great {
+    width: 780px;
+    min-height: 585px;
+    padding: 96px 60px 48px 60px;
+    background-color: rgb(10, 8, 18);
+}
+
+.kitchen-backdrop .kitchen-result-card--fail {
+    background-color: rgb(16, 6, 10);
+}
+
+.kitchen-backdrop .kitchen-result-frame-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.kitchen-backdrop .kitchen-result-card-vfx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.kitchen-backdrop .kitchen-result-content {
+    position: relative;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+}
+
+.kitchen-backdrop .kitchen-result-kicker {
+    padding: 4px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    letter-spacing: 2.2px;
+    -unity-font-style: bold;
+    margin: 0 0 10px 0;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+}
+
+.kitchen-backdrop .kitchen-result-kicker--success {
+    background-color: rgba(44, 230, 181, 0.16);
+    border-top-color: rgba(44, 230, 181, 0.72);
+    border-bottom-color: rgba(44, 230, 181, 0.72);
+    border-left-color: rgba(44, 230, 181, 0.72);
+    border-right-color: rgba(44, 230, 181, 0.72);
+    color: rgb(148, 255, 224);
+}
+
+.kitchen-backdrop .kitchen-result-kicker--great {
+    background-color: rgba(245, 185, 66, 0.24);
+    border-top-color: rgb(255, 218, 108);
+    border-bottom-color: rgb(255, 218, 108);
+    border-left-color: rgb(255, 218, 108);
+    border-right-color: rgb(255, 218, 108);
+    color: rgb(255, 240, 174);
+}
+
+.kitchen-backdrop .kitchen-result-kicker--fail {
+    background-color: rgba(255, 76, 106, 0.18);
+    border-top-color: rgba(255, 92, 120, 0.74);
+    border-bottom-color: rgba(255, 92, 120, 0.74);
+    border-left-color: rgba(255, 92, 120, 0.74);
+    border-right-color: rgba(255, 92, 120, 0.74);
+    color: rgb(255, 176, 192);
+}
+
+.kitchen-backdrop .kitchen-result-title {
+    font-size: 32px;
+    letter-spacing: 1.6px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0 0 16px 0;
+    padding: 0;
+}
+
+.kitchen-backdrop .kitchen-result-title--success {
+    color: rgb(146, 255, 220);
+}
+
+.kitchen-backdrop .kitchen-result-title--great {
+    color: rgb(255, 232, 134);
+    font-size: 35px;
+}
+
+.kitchen-backdrop .kitchen-result-title--fail {
+    color: rgb(255, 136, 152);
+}
+
+.kitchen-backdrop .kitchen-result-showcase {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    border-radius: 14px;
+    background-color: rgba(5, 10, 24, 0.88);
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(54, 224, 255, 0.36);
+    border-bottom-color: rgba(54, 224, 255, 0.24);
+    border-left-color: rgba(54, 224, 255, 0.28);
+    border-right-color: rgba(54, 224, 255, 0.28);
+}
+
+.kitchen-backdrop .kitchen-result-showcase--great {
+    background-color: rgba(26, 18, 6, 0.90);
+    border-top-color: rgb(255, 214, 96);
+    border-bottom-color: rgba(54, 224, 255, 0.65);
+    border-left-color: rgba(255, 214, 96, 0.72);
+    border-right-color: rgba(54, 224, 255, 0.65);
+}
+
+.kitchen-backdrop .kitchen-result-showcase--fail {
+    background-color: rgba(28, 8, 12, 0.90);
+    border-top-color: rgba(255, 90, 118, 0.60);
+    border-bottom-color: rgba(255, 90, 118, 0.42);
+    border-left-color: rgba(255, 90, 118, 0.48);
+    border-right-color: rgba(255, 90, 118, 0.48);
+}
+
+.kitchen-backdrop .kitchen-result-icon-frame {
+    width: 138px;
+    height: 138px;
+    border-radius: 14px;
+    background-color: rgba(4, 8, 20, 0.98);
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-top-color: rgba(44, 230, 181, 0.78);
+    border-bottom-color: rgba(245, 185, 66, 0.62);
+    border-left-color: rgba(44, 230, 181, 0.62);
+    border-right-color: rgba(245, 185, 66, 0.62);
+    overflow: hidden;
+    margin-right: 20px;
+    flex-shrink: 0;
+}
+
+.kitchen-backdrop .kitchen-result-icon-frame--great {
+    border-top-color: rgb(255, 226, 114);
+    border-bottom-color: rgb(54, 224, 255);
+    border-left-color: rgb(255, 212, 92);
+    border-right-color: rgb(54, 224, 255);
+}
+
+.kitchen-backdrop .kitchen-result-icon-frame--fail {
+    border-top-color: rgba(255, 92, 118, 0.75);
+    border-bottom-color: rgba(255, 126, 62, 0.60);
+    border-left-color: rgba(255, 92, 118, 0.60);
+    border-right-color: rgba(255, 126, 62, 0.60);
+}
+
+.kitchen-backdrop .kitchen-result-icon {
+    width: 100%;
+    height: 100%;
+}
+
+.kitchen-backdrop .kitchen-result-meta {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.kitchen-backdrop .kitchen-result-dish-name {
+    font-size: 21px;
+    -unity-font-style: bold;
+    color: rgb(246, 250, 255);
+    margin: 0 0 6px 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.kitchen-backdrop .kitchen-result-dish-name--great {
+    color: rgb(255, 236, 156);
+}
+
+.kitchen-backdrop .kitchen-result-rarity-tag {
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    color: rgb(118, 246, 212);
+    margin: 0 0 8px 0;
+    padding: 0;
+}
+
+.kitchen-backdrop .kitchen-result-rarity-tag--success {
+    color: rgb(118, 246, 212);
+}
+
+.kitchen-backdrop .kitchen-result-rarity-tag--great {
+    color: rgb(255, 216, 98);
+}
+
+.kitchen-backdrop .kitchen-result-rarity-tag--fail {
+    color: rgb(255, 146, 166);
+}
+
+.kitchen-backdrop .kitchen-result-stats {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: rgb(174, 232, 255);
+    margin: 0 0 6px 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.kitchen-backdrop .kitchen-result-breakdown {
+    font-size: 13px;
+    color: rgb(186, 208, 236);
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.kitchen-backdrop .kitchen-result-note {
+    font-size: 13.5px;
+    color: rgb(198, 218, 242);
+    -unity-text-align: middle-center;
+    margin: 0 0 18px 0;
+    padding: 0 10px;
+    white-space: normal;
+}
+
+.kitchen-backdrop Button.kitchen-result-close-btn {
+    min-width: 240px;
+    height: 48px;
+    padding: 0 28px;
+    margin: 0;
+    border-radius: 12px;
+    font-size: 15px;
+    letter-spacing: 1.3px;
+    -unity-font-style: bold;
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.14s;
+}
+
+.kitchen-backdrop Button.kitchen-result-close-btn--success {
+    background-color: rgba(44, 230, 181, 0.24);
+    border-top-color: rgb(44, 230, 181);
+    border-bottom-color: rgb(44, 230, 181);
+    border-left-color: rgb(44, 230, 181);
+    border-right-color: rgb(44, 230, 181);
+    color: rgb(224, 255, 244);
+}
+
+.kitchen-backdrop Button.kitchen-result-close-btn--success:hover {
+    background-color: rgba(44, 230, 181, 0.42);
+    scale: 1.03 1.03;
+}
+
+.kitchen-backdrop Button.kitchen-result-close-btn--great {
+    background-color: rgba(245, 185, 66, 0.28);
+    border-top-color: rgb(255, 224, 114);
+    border-bottom-color: rgb(54, 224, 255);
+    border-left-color: rgb(255, 212, 92);
+    border-right-color: rgb(54, 224, 255);
+    color: rgb(255, 246, 200);
+}
+
+.kitchen-backdrop Button.kitchen-result-close-btn--great:hover {
+    background-color: rgba(245, 185, 66, 0.46);
+    scale: 1.04 1.04;
+}
+
+.kitchen-backdrop Button.kitchen-result-close-btn--fail {
+    background-color: rgba(255, 76, 106, 0.24);
+    border-top-color: rgb(255, 96, 124);
+    border-bottom-color: rgb(255, 96, 124);
+    border-left-color: rgb(255, 96, 124);
+    border-right-color: rgb(255, 96, 124);
+    color: rgb(255, 228, 234);
+}
+
+.kitchen-backdrop Button.kitchen-result-close-btn--fail:hover {
+    background-color: rgba(255, 76, 106, 0.42);
+    scale: 1.03 1.03;
+}
+

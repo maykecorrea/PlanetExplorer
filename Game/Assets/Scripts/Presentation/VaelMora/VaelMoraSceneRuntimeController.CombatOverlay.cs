@@ -281,7 +281,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     IsDowned = u.IsDowned || u.CurrentHp <= 0,
                     Portrait = portraitTex,
                     PortraitKey = portraitKey,
-                    RoleIcon = roleIcon
+                    RoleIcon = roleIcon,
+                    Hunger01 = u.Hunger01,
+                    Thirst01 = u.Thirst01,
+                    HasSurvivalData = true,
+                    DiedFromSurvival = u.DiedFromStarvationOrDehydration
                 });
             }
             return list;
@@ -324,6 +328,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void UpdateSurfaceHoverAndCursor()
         {
             _hoveredMob = null;
+            _hoveredBossKind = VmBossTargetKind.None;
+            _hoveredBossIndex = -1;
             _hoverInteractable = false;
 
             var mouse = Mouse.current;
@@ -367,12 +373,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
 
-            if (_hoveredMob == null)
+            if (_hoveredMob == null && FindBossUnderScreenPoint(mp, cam, out var bKind, out int bIdx))
+            {
+                _hoveredBossKind = bKind;
+                _hoveredBossIndex = bIdx;
+            }
+
+            if (_hoveredMob == null && _hoveredBossKind == VmBossTargetKind.None)
                 _hoverInteractable = IsPointerOverVaelMoraInteractable(mp, cam);
 
             if (!GameCursorTheme.IsUiPointerRequired && !UIInputBlocker.IsWorldPointerBlocked)
             {
-                if (_hoveredMob != null) GameCursorTheme.SetHoverKind(CursorHoverKind.Attack);
+                if (_hoveredMob != null || _hoveredBossKind != VmBossTargetKind.None) GameCursorTheme.SetHoverKind(CursorHoverKind.Attack);
                 else if (_hoverInteractable) GameCursorTheme.SetHoverKind(CursorHoverKind.Interact);
                 else GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
             }
@@ -411,16 +423,24 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickVmTelegraphs(dt);
             if (_vmCombatOverlayCanvas == null) return;
             Camera cam = _cam != null ? _cam : Camera.main;
+            Vector3 heroFeet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
 
             if (_vmHoverRing != null)
             {
-                bool showHover = _hoveredMob != null && _hoveredMob.Alive && _hoveredMob != _lockedTarget && _hoveredMob.T != null;
-                _vmHoverRing.gameObject.SetActive(showHover);
-                if (showHover) PlaceVmRing(_vmHoverRing, _hoveredMob.T.position, Mathf.Max(0.9f, _hoveredMob.Body * 1.15f));
+                bool showHoverMob = _hoveredMob != null && _hoveredMob.Alive && _hoveredMob != _lockedTarget && _hoveredMob.T != null;
+                bool showHoverBoss = !showHoverMob && _hoveredBossKind != VmBossTargetKind.None
+                    && !(_hoveredBossKind == _lockedBossKind && _hoveredBossIndex == _lockedBossIndex)
+                    && TryGetBossTargetInfo(_hoveredBossKind, _hoveredBossIndex, heroFeet, out Vector3 hbPos, out _, out float hbRadius, out _, out _);
+                _vmHoverRing.gameObject.SetActive(showHoverMob || showHoverBoss);
+                if (showHoverMob) PlaceVmRing(_vmHoverRing, _hoveredMob.T.position, Mathf.Max(0.9f, _hoveredMob.Body * 1.15f));
+                else if (showHoverBoss) PlaceVmRing(_vmHoverRing, hbPos, Mathf.Max(1.1f, hbRadius * 1.05f));
 
-                bool showTarget = _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy;
-                _vmTargetRing.gameObject.SetActive(showTarget);
-                if (showTarget) PlaceVmRing(_vmTargetRing, _lockedTarget.T.position, Mathf.Max(1.0f, _lockedTarget.Body * 1.25f));
+                bool showTargetMob = _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy;
+                bool showTargetBoss = !showTargetMob && _lockedBossKind != VmBossTargetKind.None
+                    && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, heroFeet, out Vector3 tbPos, out _, out float tbRadius, out _, out _);
+                _vmTargetRing.gameObject.SetActive(showTargetMob || showTargetBoss);
+                if (showTargetMob) PlaceVmRing(_vmTargetRing, _lockedTarget.T.position, Mathf.Max(1.0f, _lockedTarget.Body * 1.25f));
+                else if (showTargetBoss) PlaceVmRing(_vmTargetRing, tbPos, Mathf.Max(1.2f, tbRadius * 1.10f));
             }
 
             if (_vmClickMarker != null && _vmClickMarkerTimer > 0f)
@@ -465,6 +485,39 @@ namespace PlanetDiscover.Presentation.VaelMora
                     else
                     {
                         nameLbl.text = "";
+                    }
+                }
+
+                // Barras compactas sobre os Soldados vivos da Árvore Ancestral (facilita foco e leitura da vida deles!)
+                if (Mode == VmMode.Surface && Tree.Phase == GuardianPhase.Combate && !Tree.IsResolved && TreeFight != null)
+                {
+                    for (int i = 0; i < TreeFight.Soldiers.Count; i++)
+                    {
+                        var sol = TreeFight.Soldiers[i];
+                        if (sol == null || !sol.Alive) continue;
+                        Vector3 worldTop = GetTreeSoldierWorldPos(sol) + Vector3.up * (2.8f * sol.Scale + 0.45f);
+                        Vector3 sp = cam.WorldToScreenPoint(worldTop);
+                        if (sp.z <= 0f || sp.z > 80f) continue;
+
+                        var bar = GetVmBar(used++);
+                        bar.transform.position = new Vector3(sp.x, sp.y, 0f);
+                        bar.transform.GetChild(0).GetComponent<Image>().fillAmount = Mathf.Clamp01(sol.Hp / (float)Mathf.Max(1, sol.MaxHp));
+
+                        var nameLbl = bar.transform.GetChild(1).GetComponent<Text>();
+                        bool focused = (_hoveredBossKind == VmBossTargetKind.TreeSoldier && _hoveredBossIndex == sol.Id)
+                            || (_lockedBossKind == VmBossTargetKind.TreeSoldier && _lockedBossIndex == sol.Id);
+                        if (focused)
+                        {
+                            string sName = sol.Archer
+                                ? LocalizationCatalog.T("Mago da Clareira", "Glade Mage", Lang)
+                                : LocalizationCatalog.T("Lanceiro da Clareira", "Glade Lancer", Lang);
+                            nameLbl.supportRichText = true;
+                            nameLbl.text = LevelGapRewardPolicy.FormatNameplate(sName, VaelMoraCombatRules.TreeLevel, false);
+                        }
+                        else
+                        {
+                            nameLbl.text = "";
+                        }
                     }
                 }
             }

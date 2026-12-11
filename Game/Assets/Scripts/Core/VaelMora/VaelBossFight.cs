@@ -165,6 +165,7 @@ namespace PlanetDiscover.Core.VaelMora
         private float _idleT = 1.5f, _beamIcd, _histT;
         private int _cycle, _fillerToggle;
         private bool _specialQueued, _echoPendingAfterSkill, _sentenceExploded;
+        private bool _malakorLineEmitted, _finalPhaseLineEmitted;
         private VmVec2 _hero, _vaelPos;
         private float _vaelFacingDeg;
         private readonly List<VmVec2> _history = new List<VmVec2>();
@@ -236,14 +237,19 @@ namespace PlanetDiscover.Core.VaelMora
                 ev?.Add(new VaelEvent { Kind = VaelEventKind.StasisInterrupted, Skill = Current });
                 EndSkill(ev); StartKneel(ev);
             }
-            CheckSpecialThresholds(before);
-            if (Defeated) { EndSkill(ev); ev?.Add(new VaelEvent { Kind = VaelEventKind.Defeated }); ev?.Add(new VaelEvent { Kind = VaelEventKind.Line, LineId = "vael.derrota" }); }
+            CheckSpecialThresholds(before, ev);
+            if (Defeated) { EndSkill(ev); ev?.Add(new VaelEvent { Kind = VaelEventKind.Line, LineId = "vael.derrota" }); ev?.Add(new VaelEvent { Kind = VaelEventKind.Defeated }); }
         }
 
-        private void CheckSpecialThresholds(int beforeHp)
+        private void CheckSpecialThresholds(int beforeHp, List<VaelEvent> ev)
         {
             float b = beforeHp / (float)MaxHp, a = HpFraction;
             if (!Special65Done && b > SpecialTrigger1 && a <= SpecialTrigger1) { Special65Done = true; _specialQueued = true; }
+            if (!_finalPhaseLineEmitted && !Defeated && b > 0.30f && a <= 0.30f)
+            {
+                _finalPhaseLineEmitted = true;
+                ev?.Add(new VaelEvent { Kind = VaelEventKind.Line, LineId = "vael.fasefinal" });
+            }
             if (!Special25Done && b > SpecialTrigger2 && a <= SpecialTrigger2) { Special25Done = true; _specialQueued = true; }
         }
 
@@ -270,6 +276,11 @@ namespace PlanetDiscover.Core.VaelMora
             if (!Started || Defeated) return;
             Time += dt; _lastDt = dt; _hero = hero; _vaelPos = vaelPos; _vaelFacingDeg = vaelFacingDeg;
             Dilation.Tick(dt); Ghost.Tick(dt);
+            if (!_malakorLineEmitted && Time >= 3.4f)
+            {
+                _malakorLineEmitted = true;
+                ev?.Add(new VaelEvent { Kind = VaelEventKind.Line, LineId = "vael.malakor" });
+            }
             _histT += dt; if (_histT >= 0.6f) { _histT = 0f; _history.Add(hero); if (_history.Count > 3) _history.RemoveAt(0); }
             if (_beamIcd > 0f) _beamIcd -= dt;
             if (PendulumCharge >= 100f && !Special65Done && !Special25Done && Current == VaelSkill.None) _specialQueued = true;

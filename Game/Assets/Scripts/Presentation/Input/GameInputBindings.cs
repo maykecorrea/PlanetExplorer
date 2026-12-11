@@ -280,6 +280,7 @@ namespace PlanetDiscover.Presentation.Input
 
         private static bool ControlPressedThisFrame(Keyboard kb, Key key)
         {
+            if (key == Key.None) return false;
             try
             {
                 var c = kb[key];
@@ -293,6 +294,7 @@ namespace PlanetDiscover.Presentation.Input
 
         private static bool ControlHeld(Keyboard kb, Key key)
         {
+            if (key == Key.None) return false;
             try
             {
                 var c = kb[key];

@@ -18,6 +18,19 @@ namespace PlanetDiscover.Core.Story
     }
 
     /// <summary>
+    /// Etapas da missão guiada pós-Capítulo II (Vael-Mora):
+    /// Falar com o Anão na Nave-Mãe -> Abrir Shopping de Itens -> Ir para a Forja e aprender como ela funciona.
+    /// </summary>
+    public enum DwarfForgeMissionStage
+    {
+        NotStarted = 0,
+        TalkToDwarfOnShip = 1,
+        OpenDwarfItemShop = 2,
+        GoToForgeAndLearn = 3,
+        Completed = 4
+    }
+
+    /// <summary>
     /// Estado persistente da jornada limpa do jogador e do desbloqueio da Base Planetária.
     /// A Tela da Base Planetária (colônia e produção em Terra Nova / planetas conquistados)
     /// fica RESERVADA até o jogador conquistar o 1º planeta!
@@ -41,8 +54,17 @@ namespace PlanetDiscover.Core.Story
         public bool GameplayTutorialFinished;
         /// <summary>True se o jogador pulou (em vez de concluir os passos). A lista de atalhos continua disponível em Configurações.</summary>
         public bool GameplayTutorialSkipped;
+        /// <summary>Missão pós-2ª fase (Vael-Mora): falar com o Anão na Nave -> abrir Shopping de Itens -> ir à Forja e aprender como funciona.</summary>
+        public DwarfForgeMissionStage DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
 
         public bool IsPlanetaryBaseUnlocked => FirstPlanetConquered || (ConqueredPlanetIds != null && ConqueredPlanetIds.Count > 0);
+        public bool IsDwarfForgeMissionActive => Chapter02Completed && DwarfForgeMission != DwarfForgeMissionStage.Completed;
+
+        public void EnsureDwarfForgeMissionStartedAfterChapter02()
+        {
+            if (Chapter02Completed && DwarfForgeMission == DwarfForgeMissionStage.NotStarted)
+                DwarfForgeMission = DwarfForgeMissionStage.TalkToDwarfOnShip;
+        }
 
         public bool RegisterConqueredPlanet(string planetId)
         {

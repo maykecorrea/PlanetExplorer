@@ -58,7 +58,36 @@ namespace PlanetDiscover.Presentation.VaelMora
             // bordas do mapa sobem (moldura natural)
             float edge = Mathf.Min(Mathf.Min(x, 500f - x), Mathf.Min(z, 500f - z));
             if (edge < 18f) n += (18f - edge) * 0.9f;
-            return n * 0.6f;
+            float h = n * 0.6f;
+            // Clareira Ancestral (arena plana de r = 19 m + transição suave até 27 m para Arena_Circle e árvore não flutuarem nas bordas)
+            float dTree = VmVec2.Distance(p, VaelMoraLayout.GiantTreeArena);
+            if (dTree < 27f)
+            {
+                float tFlat = Mathf.Clamp01((dTree - 19f) / 8f);
+                tFlat = tFlat * tFlat * (3f - 2f * tFlat);
+                h = Mathf.Lerp(0.38f, h, tFlat);
+            }
+            // Santuário Gigante da Serpente ("Casa Gigantesca" + Trono da Serpente): 100% plano em y = 0,0 m + transição suave de 16 m
+            {
+                var al = VaelMoraLayout.SerpentAltar;
+                var toCliff = VaelMoraLayout.SerpentBodyBase - al;
+                float clen = Mathf.Max(1e-4f, toCliff.Length);
+                float szx = toCliff.X / clen, szz = toCliff.Z / clen;
+                float sxx = szz, sxz = -szx;
+                float rx = x - al.X, rz = z - al.Z;
+                float lx = rx * sxx + rz * sxz;
+                float lz = rx * szx + rz * szz;
+                float ox = Mathf.Max(0f, Mathf.Abs(lx) - 44f);
+                float oz = lz < -38f ? (-38f - lz) : (lz > 98f ? (lz - 98f) : 0f);
+                float dBox = Mathf.Sqrt(ox * ox + oz * oz);
+                if (dBox < 16f)
+                {
+                    float tSerp = Mathf.Clamp01(dBox / 16f);
+                    tSerp = tSerp * tSerp * (3f - 2f * tSerp);
+                    h = Mathf.Lerp(0.0f, h, tSerp);
+                }
+            }
+            return h;
         }
 
         private static void BuildTerrainAndRiver(VaelMoraWorld w)
@@ -94,12 +123,43 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.AddComponent<MeshCollider>().sharedMesh = mesh;
             w.PlaceholderLog.Add("env_terreno_vaelmora: procedural PBR");
 
-            var acid = Prim(PrimitiveType.Plane, "Acid_River_Surface", w.SurfaceRoot, new Vector3(250f, AcidSurfaceY, 250f), new Vector3(50f, 1f, 50f), Acid(), false);
+            var acid = new GameObject("Acid_River_Surface");
+            acid.transform.SetParent(w.SurfaceRoot, false);
+            acid.transform.position = new Vector3(0f, AcidSurfaceY, 0f);
+            acid.transform.localScale = Vector3.one;
             acid.layer = 4; // Water
+            acid.AddComponent<MeshFilter>().sharedMesh = RealisticWaterSurfaceLibrary.CreateFilteredWaterGridMesh(
+                "VM_AcidRiverMesh",
+                VaelMoraLayout.Size,
+                VaelMoraLayout.Size,
+                2.0f,
+                IsRiverWaterMeshCell);
+            var acidRenderer = acid.AddComponent<MeshRenderer>();
+            acidRenderer.sharedMaterial = Acid();
+            acidRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            acidRenderer.receiveShadows = true;
             var ravine = Prim(PrimitiveType.Plane, "Ravine_Darkness", w.SurfaceRoot, new Vector3(100f, RavineY + 0.5f, 250f), new Vector3(2.2f, 1f, 52f), Lit("ravine", new Color(0.02f, 0.03f, 0.03f)), false);
             // vapor verde sobre o rio (partículas leves)
             foreach (var arm in VaelMoraLayout.RiverArms)
                 Vapor(w.SurfaceRoot, new Vector3((arm.A.X + arm.B.X) * 0.5f, AcidSurfaceY + 0.3f, (arm.A.Z + arm.B.Z) * 0.5f), new Vector3(24f, 1f, arm.Length * 0.8f), Quaternion.LookRotation(new Vector3(arm.B.X - arm.A.X, 0f, arm.B.Z - arm.A.Z)));
+        }
+
+        private static bool IsRiverWaterMeshCell(float cx, float cz)
+        {
+            var p = new VmVec2(cx, cz);
+            if (VaelMoraLayout.ClearingChasm.Contains(p)) return false;
+            if (VaelMoraLayout.IsAcidWater(p, false)) return true;
+            // Margem de 12m para encaixar a água sob as encostas sem frestas nas bordas
+            const float m1 = 6f;
+            const float m2 = 12f;
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * (Mathf.PI * 0.25f);
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                if (VaelMoraLayout.IsAcidWater(new VmVec2(cx + ca * m1, cz + sa * m1), false)) return true;
+                if (VaelMoraLayout.IsAcidWater(new VmVec2(cx + ca * m2, cz + sa * m2), false)) return true;
+            }
+            return false;
         }
 
         private static Color ZoneTint(VaelMoraZone z)
@@ -123,11 +183,40 @@ namespace PlanetDiscover.Presentation.VaelMora
             var go = new GameObject("FX_AcidVapor");
             go.transform.SetParent(parent, false); go.transform.position = pos; go.transform.rotation = rot;
             var ps = go.AddComponent<ParticleSystem>();
-            var main = ps.main; main.startLifetime = 6f; main.startSpeed = 0.6f; main.startSize = new ParticleSystem.MinMaxCurve(3f, 7f);
-            main.startColor = new Color(0.5f, 1f, 0.45f, 0.10f); main.maxParticles = 160; main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var em = ps.emission; em.rateOverTime = 14f;
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(4.2f, 6.8f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.6f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.34f, 0.94f, 0.48f, 0.22f),
+                new Color(0.54f, 1.00f, 0.62f, 0.30f));
+            main.maxParticles = 140;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 11f;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = box;
-            var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = Transparent("vapor", new Color(0.5f, 1f, 0.5f, 0.12f), new Color(0.2f, 0.6f, 0.2f));
+            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.25f, 0.35f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.32f, 0.72f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.35f);
+            var sol = ps.sizeOverLifetime; sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.55f, 1f, 1.45f));
+            var rol = ps.rotationOverLifetime; rol.enabled = true;
+            rol.z = new ParticleSystem.MinMaxCurve(-0.32f, 0.32f);
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.22f), new GradientAlphaKey(0.85f, 0.62f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var noise = ps.noise; noise.enabled = true; noise.strength = 0.35f; noise.frequency = 0.25f; noise.scrollSpeed = 0.18f;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = SoftParticle("vapor", Color.white, softness: 2.4f, bubbleStyle: false);
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            ps.Play();
         }
 
         // ------------------------------------------------------------------ pontes / rotas
@@ -166,10 +255,52 @@ namespace PlanetDiscover.Presentation.VaelMora
                         Deck(root, "BrokenPassage_" + r.Id, r.Shape, 0.3f, 0.8f, Basalt);
                         break;
                     case VmRouteKind.AtalhoLesteDoTemplo:
-                        var eb = Deck(root, "EastShortcutBridge_" + r.Id, r.Shape, 0.25f, 0.7f, Marble);
-                        w.EastBridge = eb.transform;
-                        eb.SetActive(false); // "desliza do muro leste" quando o Templo termina
+                    {
+                        float maxBankY = 0.25f;
+                        for (int s = 0; s <= 12; s++)
+                        {
+                            float t = s / 12f;
+                            float sx = Mathf.Lerp(r.Shape.A.X, r.Shape.B.X, t);
+                            float sz = Mathf.Lerp(r.Shape.A.Z, r.Shape.B.Z, t);
+                            float gh = GroundHeight(sx, sz);
+                            if (gh > AcidSurfaceY) maxBankY = Mathf.Max(maxBankY, gh);
+                        }
+                        float bridgeTopY = Mathf.Max(maxBankY + 0.16f, 0.72f);
+                        const float thick = 0.60f;
+                        var ebRoot = new GameObject("EastShortcutBridge_" + r.Id);
+                        ebRoot.transform.SetParent(root, false);
+                        Deck(ebRoot.transform, "EastBridge_Deck", r.Shape, bridgeTopY - thick * 0.5f, thick, Marble);
+                        var dirE = new Vector3(r.Shape.B.X - r.Shape.A.X, 0f, r.Shape.B.Z - r.Shape.A.Z);
+                        var fwdE = dirE.normalized;
+                        var sideE = Vector3.Cross(Vector3.up, fwdE);
+                        float hwE = r.Shape.HalfWidth;
+                        // Rampas suaves nas duas cabeceiras (encaixe físico no terreno sem degrau nem corte do morro)
+                        BuildSlopedApproachRamp(ebRoot.transform, "EastBridge_RampA",
+                            new Vector3(r.Shape.A.X, 0f, r.Shape.A.Z) - fwdE * 3.4f,
+                            new Vector3(r.Shape.A.X, 0f, r.Shape.A.Z) + fwdE * 0.6f,
+                            bridgeTopY, hwE * 2f, Marble, false);
+                        BuildSlopedApproachRamp(ebRoot.transform, "EastBridge_RampB",
+                            new Vector3(r.Shape.B.X, 0f, r.Shape.B.Z) + fwdE * 3.4f,
+                            new Vector3(r.Shape.B.X, 0f, r.Shape.B.Z) - fwdE * 0.6f,
+                            bridgeTopY, hwE * 2f, Marble, false);
+                        // Pilares de sustentação ancorados no leito do rio (nunca flutua sobre o ácido)
+                        foreach (float t in new[] { 0.36f, 0.50f, 0.64f, 0.78f })
+                        {
+                            float px = Mathf.Lerp(r.Shape.A.X, r.Shape.B.X, t);
+                            float pz = Mathf.Lerp(r.Shape.A.Z, r.Shape.B.Z, t);
+                            float baseY = ChannelFloorY - 1.5f;
+                            float topSupport = bridgeTopY - thick * 0.45f;
+                            float colH = Mathf.Max(0.8f, topSupport - baseY);
+                            for (int side = -1; side <= 1; side += 2)
+                            {
+                                var wp = new Vector3(px, baseY + colH * 0.5f, pz) + sideE * (side * (hwE - 0.55f));
+                                Prim(PrimitiveType.Cube, "EastBridge_Pier_" + Mathf.RoundToInt(t * 100f) + "_" + (side > 0 ? "R" : "L"), ebRoot.transform, wp, new Vector3(0.85f, colH, 0.85f), Marble, false);
+                            }
+                        }
+                        w.EastBridge = ebRoot.transform;
+                        ebRoot.SetActive(false); // "desliza do muro leste" quando o Templo termina
                         break;
+                    }
                     case VmRouteKind.TrilhaElevadaDeRaizes:
                         var tr = Deck(root, "RaisedRootTrail_" + r.Id, r.Shape, 3.2f, 0.6f, Lit("root_bark", new Color(0.33f, 0.24f, 0.16f)));
                         w.HiddenRouteVisuals.Add(Marker(root, r));
@@ -180,6 +311,86 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             foreach (var g in w.HiddenRouteVisuals) g.SetActive(false);
+        }
+
+        /// <summary>
+        /// Cria rampa de pedra suavemente inclinada do terreno em <paramref name="lowWorldXZ"/> até o topo <paramref name="highTopY"/>
+        /// em <paramref name="highWorldXZ"/> (com degraus ornamentais opcionais sem colisor para subida 100% lisa).
+        /// </summary>
+        private static GameObject BuildSlopedApproachRamp(
+            Transform parent, string name, Vector3 lowWorldXZ, Vector3 highWorldXZ,
+            float highTopY, float width, Material mat, bool decorativeSteps)
+        {
+            float lowGroundY = GroundHeight(lowWorldXZ.x, lowWorldXZ.z) - 0.08f;
+            Vector3 loTop = new Vector3(lowWorldXZ.x, lowGroundY, lowWorldXZ.z);
+            Vector3 hiTop = new Vector3(highWorldXZ.x, highTopY, highWorldXZ.z);
+            Vector3 span = hiTop - loTop;
+            float horiz = new Vector2(span.x, span.z).magnitude;
+            float length = Mathf.Max(0.8f, span.magnitude);
+            float pitchDeg = -Mathf.Atan2(span.y, Mathf.Max(0.1f, horiz)) * Mathf.Rad2Deg;
+            float yawDeg = Mathf.Atan2(span.x, span.z) * Mathf.Rad2Deg;
+            const float thick = 0.55f;
+            Quaternion rot = Quaternion.Euler(pitchDeg, yawDeg, 0f);
+            Vector3 midTop = (loTop + hiTop) * 0.5f;
+            Vector3 centerWorld = midTop - (rot * Vector3.up) * (thick * 0.5f);
+
+            var ramp = Prim(PrimitiveType.Cube, name, null, centerWorld, new Vector3(width, thick, length), mat, true, rot);
+            if (parent != null) ramp.transform.SetParent(parent, true);
+
+            if (decorativeSteps)
+            {
+                const int steps = 4;
+                Vector3 fwdFlat = new Vector3(span.x, 0f, span.z).normalized;
+                Quaternion flatRot = Quaternion.LookRotation(fwdFlat, Vector3.up);
+                for (int i = 0; i < steps; i++)
+                {
+                    float t = (i + 0.5f) / steps;
+                    Vector3 sp = Vector3.Lerp(loTop, hiTop, t);
+                    float stepH = Mathf.Max(0.18f, sp.y - (lowGroundY - 0.25f));
+                    var st = Prim(PrimitiveType.Cube, name + "_Step_" + i, null,
+                        new Vector3(sp.x, sp.y - stepH * 0.5f - 0.02f, sp.z),
+                        new Vector3(width * 0.96f, stepH, (horiz / steps) * 1.15f), mat, false, flatRot);
+                    if (parent != null) st.transform.SetParent(parent, true);
+                }
+            }
+            return ramp;
+        }
+
+        /// <summary>Adiciona colisor sólido ajustado aos limites reais da malha (evita atravessar nave, abrigo, baús e ruínas).</summary>
+        private static void AddSnugBoxCollider(GameObject go, float xzScale = 0.78f, float yScale = 0.96f)
+        {
+            if (go == null || go.GetComponent<Collider>() != null) return;
+            if (!TryComputeExactWorldBounds(go, out Bounds wb)) return;
+            var bc = go.AddComponent<BoxCollider>();
+            Vector3 localCenter = go.transform.InverseTransformPoint(wb.center);
+            Vector3 ls = go.transform.lossyScale;
+            float sx = Mathf.Max(0.01f, Mathf.Abs(ls.x));
+            float sy = Mathf.Max(0.01f, Mathf.Abs(ls.y));
+            float sz = Mathf.Max(0.01f, Mathf.Abs(ls.z));
+            bc.center = localCenter;
+            bc.size = new Vector3(
+                Mathf.Max(0.25f, wb.size.x * xzScale) / sx,
+                Mathf.Max(0.25f, wb.size.y * yScale) / sy,
+                Mathf.Max(0.25f, wb.size.z * xzScale) / sz);
+        }
+
+        private static void AddTrunkCollider(GameObject go, float radiusWorld = 0.55f, float heightWorld = 6.5f)
+        {
+            if (go == null || go.GetComponent<Collider>() != null) return;
+            Vector3 ls = go.transform.lossyScale;
+            float sXZ = Mathf.Max(0.05f, Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z)));
+            float sY = Mathf.Max(0.05f, Mathf.Abs(ls.y));
+            var cc = go.AddComponent<CapsuleCollider>();
+            cc.radius = radiusWorld / sXZ;
+            cc.height = heightWorld / sY;
+            cc.center = new Vector3(0f, (heightWorld * 0.5f) / sY, 0f);
+        }
+
+        private static void ReseatWorldBoundsOnGround(GameObject go, float groundY, float embedDepth = 0.12f)
+        {
+            if (go == null) return;
+            if (!TryComputeExactWorldBounds(go, out Bounds wb)) return;
+            go.transform.position += Vector3.up * ((groundY - embedDepth) - wb.min.y);
         }
 
         /// <summary>Marcas tracejadas no chão (rotas de flanco / ocultas) — aparecem após o Scanner Outpost.</summary>
@@ -234,6 +445,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // Ponto de embarque livre para retorno à Nave-Mãe diretamente no modelo 3D da nave (INTERACTABLE_VISUAL_GUARD)
             if (ship != null)
             {
+                AddSnugBoxCollider(ship, 0.72f);
                 Interact(ship, "landing_ship_return", VmInteractKind.BoardLandingShip, 9.5f);
                 var beaconPos = G(VaelMoraLayout.LandingShip.X, VaelMoraLayout.LandingShip.Z + 5.5f, 0.08f);
                 var pad = Prim(PrimitiveType.Cylinder, "ShipBoardingBeacon", root, beaconPos, new Vector3(3.2f, 0.06f, 3.2f), Fresnel("ship_return_beacon", new Color(0.25f, 0.88f, 1f), 0.55f), false);
@@ -247,6 +459,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var holo = Prim(PrimitiveType.Sphere, "Scanner_Holo", mast.transform, new Vector3(0f, 1.15f, 0f), new Vector3(4f, 0.4f, 4f), Fresnel("scan", new Color(0.25f, 0.9f, 1f), 0.5f), false);
             Interact(mast, "scanner_outpost", VmInteractKind.Scanner, 4.5f);
             var rest = SlotOrPrim(w, "ponto_descanso", root, G(VaelMoraLayout.RestPoint.X, VaelMoraLayout.RestPoint.Z), 3.2f, PrimitiveType.Cube, new Vector3(4f, 2.5f, 4f), Stone);
+            AddSnugBoxCollider(rest, 0.74f);
             Interact(Anchor(root, "Rest_Interact", G(VaelMoraLayout.RestPoint.X, VaelMoraLayout.RestPoint.Z, 1f)), "rest_margem", VmInteractKind.Rest, 4f);
             var crystalSpots = new[] { new VmVec2(210f, 88f), new VmVec2(292f, 96f), new VmVec2(318f, 64f), new VmVec2(186f, 52f), new VmVec2(236f, 112f), new VmVec2(270f, 120f) };
             for (int i = 0; i < crystalSpots.Length; i++)
@@ -271,21 +484,31 @@ namespace PlanetDiscover.Presentation.VaelMora
             var glassA = Crystal("glassA", new Color(0.55f, 0.85f, 0.85f), new Color(0.4f, 1.2f, 1.1f));
             var glassB = Crystal("glassB", new Color(0.65f, 0.75f, 0.95f), new Color(0.6f, 0.9f, 1.6f));
             var z2 = VaelMoraLayout.GetZone(VaelMoraZone.BosqueDeVidro);
+            var rootTrail = VaelMoraLayout.GetRoute("flanco_raizes_bosque");
             for (int i = 0; i < 34; i++)
             {
                 double a = rng.NextDouble() * Mathf.PI * 2, r = Mathf.Sqrt((float)rng.NextDouble()) * z2.Radius;
                 float x = z2.Center.X + (float)(System.Math.Cos(a) * r), z = z2.Center.Z + (float)(System.Math.Sin(a) * r);
                 var p = new VmVec2(x, z);
-                if (VaelMoraLayout.IsAcidWater(p) || VaelMoraLayout.IsChasm(p)) continue;
                 bool varA = i % 2 == 0;
-                var t = SlotOrPrim(w, varA ? "arvore_vidro_a" : "arvore_vidro_b", root, G(x, z), 9f + (float)rng.NextDouble() * 7f, PrimitiveType.Capsule, new Vector3(1.2f, 6f, 1.2f), varA ? glassA : glassB, (float)rng.NextDouble() * 360f);
+                float hTree = 9f + (float)rng.NextDouble() * 7f;
+                float yawTree = (float)rng.NextDouble() * 360f;
+                // Mantém o fluxo de rng determinístico e impede árvores sobre rios, pontes, trilha de raízes, corredor ou linha dourada
+                if (VaelMoraLayout.IsAcidWater(p) || VaelMoraLayout.IsChasm(p) || VaelMoraLayout.IsOnBridge(p, true)) continue;
+                if (rootTrail != null && rootTrail.Shape.DistanceTo(p) < rootTrail.Shape.HalfWidth + 5.5f) continue;
+                if (Mathf.Abs(p.Z - VaelMoraMapPlan.RootTrailCorridorZ) < 6.5f && p.X > 106f && p.X < 210f) continue;
+                if (VaelMoraMapPlan.DistanceToGoldenPaths(p) < VaelMoraMapPlan.PathClearance) continue;
+                var t = SlotOrPrim(w, varA ? "arvore_vidro_a" : "arvore_vidro_b", root, G(x, z, -0.14f), hTree, PrimitiveType.Capsule, new Vector3(1.2f, 6f, 1.2f), varA ? glassA : glassB, yawTree);
                 OverrideMaterials(t, varA ? glassA : glassB);
+                AddTrunkCollider(t, 0.52f, 6.5f);
             }
             var drone = SlotOrPrim(w, "drone_engolido_pelo_vidro", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 2.5f), 2.2f, PrimitiveType.Sphere, new Vector3(2f, 1f, 2f), Lit("drone", new Color(0.3f, 0.3f, 0.35f), 0.5f, 0.8f), 30f);
             if (drone != null) drone.transform.rotation = Quaternion.Euler(0f, 30f, 38f);
             var trunk = Prim(PrimitiveType.Cylinder, "Glass_Tree_Through_Drone", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 6f), new Vector3(1.1f, 6f, 1.1f), glassA, true);
             var trunkC = SlotOrPrim(w, "tronco_rachado", root, G(132f, 290f), 4f, PrimitiveType.Cylinder, new Vector3(2f, 2f, 2f), Lit("bark", new Color(0.3f, 0.25f, 0.2f)), 70f);
+            AddSnugBoxCollider(trunkC, 0.78f);
             var chest = SlotOrPrim(w, "bau_reliquia", root, G(129.5f, 292f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 160f);
+            AddSnugBoxCollider(chest, 0.80f);
             Interact(chest, "vm_chest_bosque_tronco", VmInteractKind.Chest, 2.6f);
             AddMob(root, VaelMoraMobKind.DroneOrdemCrepuscular, G(168f, 236f, 3f), "drone_bosque_1");
             AddMob(root, VaelMoraMobKind.DroneOrdemCrepuscular, G(146f, 270f, 3f), "drone_bosque_2");
@@ -331,6 +554,26 @@ namespace PlanetDiscover.Presentation.VaelMora
                         s.Patrol[k] = G(p.Patrol[k].X, p.Patrol[k].Z);
                 }
             }
+
+            // 36 Aracnídeos (22 Aracnídeos Ósseos + 14 Matriarcas Abissais) espalhados por toda a Grande Caverna da Serpente
+            var cavRoot = new GameObject("16_SerpentCavern_Arachnid_Mobs").transform;
+            cavRoot.SetParent(w.SurfaceRoot, false);
+            var cavernMobs = VaelMoraMobPlacement.SerpentCavern;
+            for (int i = 0; i < cavernMobs.Length; i++)
+            {
+                var p = cavernMobs[i];
+                var go = Anchor(cavRoot, "MobSpawn_" + p.Id, G(p.Pos.X, p.Pos.Z, 0.04f));
+                var s = go.AddComponent<VaelMoraMobSpawn>();
+                s.Kind = p.Kind;
+                s.Id = p.Id;
+                s.Where = VmMobSpawnKind.SerpentCavern;
+                if (p.Patrol != null && p.Patrol.Length > 0)
+                {
+                    s.Patrol = new Vector3[p.Patrol.Length];
+                    for (int k = 0; k < p.Patrol.Length; k++)
+                        s.Patrol[k] = G(p.Patrol[k].X, p.Patrol[k].Z, 0.04f);
+                }
+            }
         }
 
         private static void AddMob(Transform parent, VaelMoraMobKind k, Vector3 pos, string id, VmMobSpawnKind where = VmMobSpawnKind.Surface)
@@ -346,24 +589,40 @@ namespace PlanetDiscover.Presentation.VaelMora
             var spots = new[] { new VmVec2(330f, 230f), new VmVec2(340f, 276f), new VmVec2(366f, 236f), new VmVec2(378f, 258f), new VmVec2(326f, 262f), new VmVec2(356f, 290f), new VmVec2(388f, 228f) };
             for (int i = 0; i < spots.Length; i++)
             {
-                var pil = SlotOrPrim(w, "pilar_anu_quebrado", root, G(spots[i].X, spots[i].Z), 6f + (i % 3) * 2.5f, PrimitiveType.Cylinder, new Vector3(2f, 4f, 2f), Stone, i * 33f);
-                if (i % 2 == 1 && pil != null) pil.transform.rotation = Quaternion.Euler(0f, i * 33f, 78f); // pilares tombados
+                float gx = spots[i].X, gz = spots[i].Z;
+                var pil = SlotOrPrim(w, "pilar_anu_quebrado", root, G(gx, gz), 6f + (i % 3) * 2.5f, PrimitiveType.Cylinder, new Vector3(2f, 4f, 2f), Stone, i * 33f);
+                if (i % 2 == 1 && pil != null)
+                {
+                    pil.transform.rotation = Quaternion.Euler(0f, i * 33f, 78f); // pilares tombados assentados no chão real
+                    ReseatWorldBoundsOnGround(pil, GroundHeight(gx, gz), 0.18f);
+                }
+                AddSnugBoxCollider(pil, 0.78f);
             }
             for (int i = 0; i < 6; i++)
-                SlotOrPrim(w, "bloco_caido_cobertura", root, G(336f + i * 7f, 246f + (i % 2) * 14f), 2.2f, PrimitiveType.Cube, new Vector3(3f, 2f, 2f), Stone, i * 21f);
+            {
+                var blk = SlotOrPrim(w, "bloco_caido_cobertura", root, G(336f + i * 7f, 246f + (i % 2) * 14f, -0.10f), 2.2f, PrimitiveType.Cube, new Vector3(3f, 2f, 2f), Stone, i * 21f);
+                AddSnugBoxCollider(blk, 0.80f);
+            }
             var ped = SlotOrPrim(w, "pedestal_prisma_secundario", root, G(VaelMoraLayout.RuinsPrismPedestal.X, VaelMoraLayout.RuinsPrismPedestal.Z), 1.6f, PrimitiveType.Cylinder, new Vector3(1.4f, 0.8f, 1.4f), Stone);
+            AddSnugBoxCollider(ped, 0.78f);
             for (int i = 0; i < 3; i++)
             {
-                var pr = Prim(PrimitiveType.Cube, "Prism_" + i, root, G(VaelMoraLayout.RuinsPrismPedestal.X - 3f + i * 3f, VaelMoraLayout.RuinsPrismPedestal.Z + 4f, 1.4f), new Vector3(0.7f, 1.6f, 0.2f), Crystal("prism", new Color(0.8f, 0.8f, 0.6f), new Color(1.6f, 1.4f, 0.6f)), true);
+                float px = VaelMoraLayout.RuinsPrismPedestal.X - 3f + i * 3f;
+                float pz = VaelMoraLayout.RuinsPrismPedestal.Z + 4f;
+                // Pedestal de pedra assentado no solo sob cada prisma (antes os prismas flutuavam 60 cm no ar!)
+                Prim(PrimitiveType.Cube, "PrismBase_" + i, root, G(px, pz, 0.30f), new Vector3(0.95f, 0.72f, 0.95f), Stone, true);
+                var pr = Prim(PrimitiveType.Cube, "Prism_" + i, root, G(px, pz, 1.44f), new Vector3(0.7f, 1.6f, 0.2f), Crystal("prism", new Color(0.8f, 0.8f, 0.6f), new Color(1.6f, 1.4f, 0.6f)), true);
                 w.RuinsPrisms.Add(pr.transform);
                 Interact(pr, "ruins_prism_" + i, VmInteractKind.PrismRotate, 2.2f, i);
             }
             var relic = SlotOrPrim(w, "bau_reliquia", root, G(VaelMoraLayout.RuinsPrismPedestal.X, VaelMoraLayout.RuinsPrismPedestal.Z + 10f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
+            AddSnugBoxCollider(relic, 0.80f);
             Interact(relic, "vm_chest_ruinas_prisma", VmInteractKind.Chest, 2.6f);
             var insc = new[] { new VmVec2(334f, 240f), new VmVec2(372f, 280f), new VmVec2(394f, 246f) };
             for (int i = 0; i < 3; i++)
             {
                 var t = SlotOrPrim(w, "inscricao_ruinas", root, G(insc[i].X, insc[i].Z), 1.4f, PrimitiveType.Cube, new Vector3(2f, 1.4f, 0.4f), Stone, i * 60f);
+                AddSnugBoxCollider(t, 0.78f);
                 Interact(t, SerpentTribunal.RuinsInscriptionIds[i], VmInteractKind.Inscription, 2.8f, i);
             }
             AddMob(root, VaelMoraMobKind.SentinelaEliteDeAnu, G(VaelMoraLayout.RuinsEliteSpot.X, VaelMoraLayout.RuinsEliteSpot.Z), "elite_ruinas");
@@ -371,6 +630,61 @@ namespace PlanetDiscover.Presentation.VaelMora
             // pegadas militares (narrativa ambiental do banter do Valerius)
             for (int i = 0; i < 10; i++)
                 Prim(PrimitiveType.Cube, "BootPrint_" + i, root, G(344f + i * 1.3f, 252f + (i % 2) * 0.5f, 0.03f), new Vector3(0.3f, 0.02f, 0.5f), Lit("print", new Color(0.2f, 0.18f, 0.16f)), false);
+
+            BuildRuinsHouseCheckpoint(w, root);
+        }
+
+        /// <summary>Altura exata do piso interno de pedra da casa hexagonal vm_temple_arch em escala 1,15 (0,419 m × 1,15).</summary>
+        public const float RuinsHouseFloorOffsetY = 0.48f;
+        public const string RuinsHouseCheckpointId = "Socket_Checkpoint_VaelMora_Ruinas";
+
+        private static void BuildRuinsHouseCheckpoint(VaelMoraWorld w, Transform ruinasRoot)
+        {
+            var cp = VaelMoraLayout.RuinsHouseCheckpoint;
+            float baseGroundY = GroundHeight(cp.X, cp.Z);
+            float floorY = baseGroundY + RuinsHouseFloorOffsetY;
+
+            // Piso caminhável invisível rente à laje de pedra da casa hexagonal (degrau de 0,48 m < 0,75 m: o herói entra sem afundar os pés!)
+            var floorGo = new GameObject("RuinsHouse_FloorCollider");
+            floorGo.transform.SetParent(ruinasRoot, false);
+            floorGo.transform.position = new Vector3(cp.X, floorY - 0.30f, cp.Z);
+            var floorCol = floorGo.AddComponent<BoxCollider>();
+            floorCol.size = new Vector3(10.0f, 0.60f, 10.6f);
+
+            // Socket oficial do Monólito Cósmico de Checkpoint bem no centro da casa (100% em conformidade com INTERACTABLE_VISUAL_GUARD)
+            var socketGo = new GameObject(RuinsHouseCheckpointId);
+            socketGo.transform.SetParent(ruinasRoot, false);
+            socketGo.transform.position = new Vector3(cp.X, floorY, cp.Z);
+
+            var monolithPrefab = Resources.Load<GameObject>(CheckpointMonolithVisual.PrefabResourcePath);
+            CheckpointMonolithVisual vis = null;
+            if (monolithPrefab != null)
+            {
+                var inst = Object.Instantiate(monolithPrefab, socketGo.transform, false);
+                inst.name = CheckpointMonolithVisual.InstanceName;
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.Euler(0f, 270f, 0f); // voltado para o arco oeste (entrada pela Ponte Leste)
+                vis = inst.GetComponentInChildren<CheckpointMonolithVisual>(true);
+                if (vis != null) vis.SetActivated(false, instant: true);
+                w.PlaceholderLog.Add("checkpoint_casa_ruinas: PD_CheckpointMonolith (oficial)");
+            }
+            else
+            {
+                // Fallback 3D renderizável garantido (INTERACTABLE_VISUAL_GUARD) caso o prefab não esteja disponível no ambiente de teste
+                Prim(PrimitiveType.Cylinder, "CheckpointPlinth_Fallback", socketGo.transform, new Vector3(0f, 0.28f, 0f), new Vector3(2.2f, 0.28f, 2.2f), Basalt, true);
+                var cr = Prim(PrimitiveType.Capsule, "CheckpointCrystal_Fallback", socketGo.transform, new Vector3(0f, 1.65f, 0f), new Vector3(0.55f, 0.85f, 0.55f),
+                    Crystal("cp_ruinas_crystal", new Color(0.14f, 0.72f, 0.96f), new Color(0.35f, 1.45f, 2.1f)), false);
+                var lightGo = new GameObject("CheckpointGlow_Fallback");
+                lightGo.transform.SetParent(socketGo.transform, false);
+                lightGo.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+                var l = lightGo.AddComponent<Light>();
+                l.type = LightType.Point; l.range = 8f; l.intensity = 2.6f; l.color = new Color(0.32f, 0.88f, 1f);
+                w.PlaceholderLog.Add("checkpoint_casa_ruinas: procedural fallback");
+            }
+
+            Interact(socketGo, RuinsHouseCheckpointId, VmInteractKind.Checkpoint, 4.2f);
+            w.RuinsHouseCheckpoint = socketGo.transform;
+            w.RuinsHouseCheckpointVisual = vis;
         }
 
         // ------------------------------------------------------------------ 4 Templo do Pêndulo (Sala dos Dois Tempos)
@@ -462,7 +776,20 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             // ===== Layer_Presente =====
             var pres = new GameObject("Layer_Presente").transform; pres.SetParent(root, false); w.LayerPresente = pres;
-            var acidPit = Prim(PrimitiveType.Cylinder, "PitAcid_Present", pres, new Vector3(c.X, TemplePitFloorY + 0.4f, c.Z), new Vector3(TemplePitOuterRadius * 2f - 0.2f, 0.05f, TemplePitOuterRadius * 2f - 0.2f), Acid(), false);
+            var acidPit = new GameObject("PitAcid_Present");
+            acidPit.transform.SetParent(pres, false);
+            acidPit.transform.position = new Vector3(c.X, TemplePitFloorY + 0.42f, c.Z);
+            acidPit.transform.localScale = Vector3.one;
+            acidPit.layer = 4; // Water
+            acidPit.AddComponent<MeshFilter>().sharedMesh = RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh(
+                "VM_PitAcidMesh",
+                TemplePitOuterRadius - 0.1f,
+                14,
+                48);
+            var acidPitRenderer = acidPit.AddComponent<MeshRenderer>();
+            acidPitRenderer.sharedMaterial = Acid();
+            acidPitRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            acidPitRenderer.receiveShadows = true;
             for (int i = 0; i < 2; i++) // pontas quebradas da ponte
                 Prim(PrimitiveType.Cube, "BrokenBridgeStub_" + i, pres, new Vector3(c.X + (i == 0 ? -0.6f : 0.7f), -0.6f, i == 0 ? TempleBridgeGapZ.x + 0.8f : TempleBridgeGapZ.y - 0.8f), new Vector3(3.6f, 0.5f, 1.6f), Marble, true, Quaternion.Euler(i == 0 ? 18f : -14f, 0f, 6f));
             for (int i = 0; i < 9; i++)
@@ -476,7 +803,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             DressSageStatueVisuals(fallen.transform, bronzeTrim);
             w.StatueFallen = fallen.transform;
             w.PresentFloors.Add(fallen.GetComponent<Renderer>().bounds);
-            var statueChest = SlotOrPrim(w, "bau_reliquia", pres, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 2.6f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
+            var statueChest = SlotOrPrim(w, "bau_reliquia", pres, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 2.40f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
+            AddSnugBoxCollider(statueChest, 0.80f);
             Interact(statueChest, "vm_chest_estatua_rampa", VmInteractKind.Chest, 2.6f);
             Prim(PrimitiveType.Cube, "Statue_Ledge", root, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 1.2f), new Vector3(4f, 2.4f, 4f), Stone, true);
 
@@ -490,6 +818,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 float a = i * Mathf.PI * 0.5f;
                 var pp = SlotOrPrim(w, "templo_pedestal_prisma", root, new Vector3(c.X + Mathf.Cos(a) * (TempleIslandRadius - 1.5f), 0f, c.Z + Mathf.Sin(a) * (TempleIslandRadius - 1.5f)), 1.5f, PrimitiveType.Cylinder, new Vector3(1.2f, 0.75f, 1.2f), Stone);
+                AddSnugBoxCollider(pp, 0.75f);
                 if (i == 0) Interact(pp ?? Anchor(root, "Prism", Vector3.zero), "temple_prism", VmInteractKind.TemplePrism, 3f);
             }
             for (int i = 0; i < 4; i++) // lajes altas no fosso (onde o grupo fica protegido do ácido)
@@ -498,8 +827,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             Prim(PrimitiveType.Cube, "Lock3_Frame", lock3.transform, new Vector3(0f, -0.45f, 0f), new Vector3(1.35f, 0.14f, 1.45f), bronzeTrim, false);
             Prim(PrimitiveType.Cube, "Lock3_Crown", lock3.transform, new Vector3(0f, 0.52f, 0f), new Vector3(1.20f, 0.12f, 1.35f), Gold(true), false);
             Interact(lock3, "temple_lock3", VmInteractKind.TempleLock3, 3.2f);
-            // rampa de saída do fosso (oeste)
-            Prim(PrimitiveType.Cube, "PitRamp_West", root, new Vector3(c.X - 15f, -1.3f, c.Z - 6f), new Vector3(3f, 0.4f, 9f), Marble, true, Quaternion.Euler(16f, 0f, 0f));
+            // rampa de saída do fosso (oeste): ponta baixa no PitFloor (-2,5 m) e ponta alta encaixada no HallFloor (r = 20,8 m, y ≈ 0,0 m)
+            Prim(PrimitiveType.Cube, "PitRamp_West", root, new Vector3(c.X - 15f, -1.42f, c.Z - 9.0f), new Vector3(3f, 0.4f, 11.2f), Marble, true, Quaternion.Euler(13.5f, 0f, 0f));
 
             AddMob(past, VaelMoraMobKind.SentinelaDeCristal, new Vector3(c.X + 3f, 0.2f, 414f), "sentinela_ponte");
             AddMob(past, VaelMoraMobKind.SentinelaDeCristal, new Vector3(c.X - 12f, 0.2f, c.Z + 14f), "sentinela_salao");
@@ -520,31 +849,85 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var root = new GameObject("Zone5_ClareiraAncestral").transform; root.SetParent(w.SurfaceRoot, false);
             var a = VaelMoraLayout.GiantTreeArena;
-            Prim(PrimitiveType.Cylinder, "Arena_Circle", root, G(a.X, a.Z, 0.05f), new Vector3(36f, 0.05f, 36f), Lit("clearing_moss", new Color(0.28f, 0.45f, 0.26f)), false);
+            // Substitui o cilindro verde chapado (Arena_Circle) por anel natural de pedras rúnicas de basalto/musgo
+            // embutido no terreno PBR real da clareira (sem placa verde artificial sob as raízes do boss!)
+            var arenaRing = new GameObject("Arena_Circle").transform;
+            arenaRing.SetParent(root, false);
+            arenaRing.position = G(a.X, a.Z, 0f);
+            var runeVeinMat = Crystal("clearing_rune_vein", new Color(0.14f, 0.72f, 0.44f), new Color(0.18f, 1.05f, 0.52f));
+            const int ringStones = 18;
+            const float ringRadius = 18.2f;
+            for (int i = 0; i < ringStones; i++)
+            {
+                float ang = i / (float)ringStones * Mathf.PI * 2f;
+                // Abertura leste (ang ≈ 0) livre para chegada pela ponte de raízes
+                if (Mathf.Abs(Mathf.DeltaAngle(ang * Mathf.Rad2Deg, 0f)) < 20f) continue;
+                float sx = a.X + Mathf.Cos(ang) * ringRadius;
+                float sz = a.Z + Mathf.Sin(ang) * ringRadius;
+                float wScale = 1.6f + (i % 3) * 0.45f;
+                float hScale = 0.42f + (i % 4) * 0.16f;
+                Prim(PrimitiveType.Cube, "Clearing_BoundaryStone_" + i, arenaRing,
+                    G(sx, sz, hScale * 0.25f) - arenaRing.position,
+                    new Vector3(wScale, hScale, 1.15f),
+                    i % 2 == 0 ? Basalt : Stone,
+                    false,
+                    Quaternion.Euler((i % 3 - 1) * 5f, -ang * Mathf.Rad2Deg + 90f, (i % 2 == 0 ? 4f : -4f)));
+                if (i % 2 == 0)
+                {
+                    Prim(PrimitiveType.Cube, "Clearing_RuneInlay_" + i, arenaRing,
+                        G(sx, sz, 0.03f) - arenaRing.position,
+                        new Vector3(1.1f, 0.04f, 0.22f),
+                        runeVeinMat,
+                        false,
+                        Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + 90f, 0f));
+                }
+            }
             var tree = SlotOrPrim(w, "boss_gigante_arvore", root, G(a.X, a.Z), 28f, PrimitiveType.Capsule, new Vector3(6f, 14f, 6f), Lit("bark_big", new Color(0.32f, 0.26f, 0.2f)), 90f);
             w.GiantTree = tree.transform;
             if (tree.name.StartsWith("PROC_"))
             {
                 tree.GetComponent<Renderer>().enabled = false; // capsula fica só como colisor
                 // modelo real (monstro33d): suporte com frente −Z (o runtime gira o suporte para o herói); o FBX olha para +Z
-                var holder = new GameObject("Boss_ArvoreAncestral").transform; holder.SetParent(root, false); holder.position = G(a.X, a.Z);
+                // rotação inicial −90° faz a frente (−Z do holder) encarar o Leste (+X), de frente para quem chega pela Ponte de Raízes!
+                var holder = new GameObject("Boss_ArvoreAncestral").transform;
+                holder.SetParent(root, false);
+                holder.position = G(a.X, a.Z);
+                holder.rotation = Quaternion.Euler(0f, -90f, 0f);
                 var model = VaelMoraBossModel.Spawn(VaelMoraBossModels.Tree, holder, Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
                 if (model != null) { w.GiantTree = holder; w.PlaceholderLog.Add("boss_gigante_arvore: modelo real boss_arvore_ancestral (28 m, LOD0/1/2)"); }
                 else { Object.DestroyImmediate(holder.gameObject); w.GiantTree = BuildTreantPlaceholder(root, G(a.X, a.Z)).transform; }
             }
             Interact(Anchor(root, "Tree_Talk", G(a.X + 9f, a.Z, 1f)), "tree_talk", VmInteractKind.TreeTalk, 7f);
+            var pocketWaterMesh = RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh("VM_AcidPocketMesh", 2.0f, 8, 28);
+            var pocketMat = Acid();
             for (int i = 0; i < VaelMoraLayout.GiantTreeAcidPockets.Length; i++)
             {
                 var p = VaelMoraLayout.GiantTreeAcidPockets[i];
-                var pocket = Prim(PrimitiveType.Cylinder, "AcidPocket_" + i, root, G(p.X, p.Z, 0.08f), new Vector3(4f, 0.06f, 4f), Lit("pocket", new Color(0.2f, 0.9f, 0.25f), 0.9f, 0f, new Color(0.3f, 1.6f, 0.3f)), false);
-                w.AcidPocketRenderers.Add(pocket.GetComponent<Renderer>());
+                var pocket = new GameObject("AcidPocket_" + i);
+                pocket.transform.SetParent(root, false);
+                pocket.transform.position = G(p.X, p.Z, 0.06f);
+                pocket.layer = 4;
+                pocket.AddComponent<MeshFilter>().sharedMesh = pocketWaterMesh;
+                var pocketMr = pocket.AddComponent<MeshRenderer>();
+                pocketMr.sharedMaterial = pocketMat;
+                pocketMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // Anel de pedras de basalto moldurando a poça ácida no terreno
+                for (int rIdx = 0; rIdx < 8; rIdx++)
+                {
+                    float ra = rIdx / 8f * Mathf.PI * 2f;
+                    Prim(PrimitiveType.Cube, "PocketRim_" + rIdx, pocket.transform,
+                        new Vector3(Mathf.Cos(ra) * 2.05f, -0.02f, Mathf.Sin(ra) * 2.05f),
+                        new Vector3(0.65f, 0.24f, 0.48f),
+                        Basalt, false, Quaternion.Euler(0f, -ra * Mathf.Rad2Deg, 0f));
+                }
+                w.AcidPocketRenderers.Add(pocketMr);
                 Interact(pocket, "tree_pocket_" + i, VmInteractKind.AcidPocket, 3f, i);
-                // Rastros de Cristal no Solo: veios verdes apontando do centro da clareira para cada foco
+                // Rastros de Cristal no Solo: veios esmeralda facetados apontando do centro da clareira para cada foco
                 var v = new Vector3(p.X - a.X, 0f, p.Z - a.Z);
                 for (int k = 1; k <= 5; k++)
                 {
                     var q = new Vector3(a.X, 0f, a.Z) + v * (k / 6f);
-                    Prim(PrimitiveType.Cube, "CrystalVein_" + i + "_" + k, root, G(q.x, q.z, 0.04f), new Vector3(0.25f, 0.03f, 2.2f), Lit("vein", new Color(0.3f, 1f, 0.5f), 0.6f, 0f, new Color(0.2f, 1.2f, 0.4f)), false, Quaternion.LookRotation(v));
+                    Prim(PrimitiveType.Cube, "CrystalVein_" + i + "_" + k, root, G(q.x, q.z, 0.03f), new Vector3(0.22f, 0.03f, 2.0f), runeVeinMat, false, Quaternion.LookRotation(v));
                 }
             }
             w.PlaceholderLog.Add("veios_cristal_solo: procedural");
@@ -590,34 +973,811 @@ namespace PlanetDiscover.Presentation.VaelMora
             return t;
         }
 
-        // ------------------------------------------------------------------ 6 Covil da Serpente
+        // ------------------------------------------------------------------ 6 Covil da Serpente — Santuário Monumental Gigante ("Casa Gigantesca")
         private static void BuildCovil(VaelMoraWorld w)
         {
             var root = new GameObject("Zone6_CovilDaSerpente").transform; root.SetParent(w.SurfaceRoot, false);
             var al = VaelMoraLayout.SerpentAltar;
-            for (int t = 0; t < 3; t++) // altar de julgamento em 3 níveis — degraus de AltarStep (< 0,75 m, subida máxima do herói)
+            var toCliff = VaelMoraLayout.SerpentBodyBase - al;
+            float baseYaw = Mathf.Atan2(toCliff.X, toCliff.Z) * Mathf.Rad2Deg;
+
+            // 1) Arquitetura monumental do Santuário no frame local da Serpente (+Z = Trono, +X = Leste)
+            //    Piso inteiramente pavimentado em basalto/mármore esculpido (82×76 m salão + 104×62 m terraço do trono),
+            //    sempre abaixo de y = 0,035 m para todos os decais/telegraphs de combate (y = 0,05 m+) lerem 100% nítidos!
+            var arch = new GameObject("SerpentSanctuary_Architecture").transform;
+            arch.SetParent(root, false);
+            arch.position = new Vector3(al.X, 0f, al.Z);
+            arch.rotation = Quaternion.Euler(0f, baseYaw, 0f);
+
+            var floorBaseMat = LitPbr("serp_sanctuary_base_pbr", "Textures/PBR/mat_basalt_ore", new Color(0.24f, 0.25f, 0.28f), new Vector2(16f, 15f), 0.34f, 0.14f, 1.15f);
+            var floorTileDark = LitPbr("serp_sanctuary_slate_pbr", "Textures/PBR/mat_basalt_ore", new Color(0.18f, 0.20f, 0.24f), new Vector2(3.5f, 3.5f), 0.42f, 0.18f, 1.10f);
+            var floorTileLight = LitPbr("serp_sanctuary_marble_pbr", "Textures/PBR/ground_rock", new Color(0.36f, 0.36f, 0.39f), new Vector2(2.8f, 2.8f), 0.48f, 0.10f, 0.95f);
+            var carpetMat = LitPbr("serp_sanctuary_carpet_pbr", "Textures/PBR/mat_basalt_ore", new Color(0.11f, 0.15f, 0.16f), new Vector2(2.5f, 10f), 0.52f, 0.24f, 1.05f);
+            var bronzeTrim = LitPbr("serp_sanctuary_bronze_pbr", "Textures/PBR/mat_copper_roof", new Color(0.76f, 0.60f, 0.34f), new Vector2(3f, 1f), 0.66f, 0.80f, 0.90f);
+            var runeVeinMat = Crystal("serp_sanctuary_rune_vein", new Color(0.16f, 0.84f, 0.56f), new Color(0.28f, 1.55f, 0.92f));
+            var brazierFlameMat = Crystal("serp_brazier_flame", new Color(0.35f, 1.0f, 0.62f), new Color(0.65f, 1.85f, 0.95f));
+
+            // Fundação sólida caminhável do Salão Colossal da Caverna (120 m × 116 m, lz ∈ [-76..+40], topo em y = +0,015 m) + Terraço do Trono (128 m × 74 m)
+            Prim(PrimitiveType.Cube, "Sanctuary_HallFloor_Plinth", arch, new Vector3(0f, -0.735f, -18f), new Vector3(120f, 1.50f, 116f), floorBaseMat, true);
+            Prim(PrimitiveType.Cube, "Sanctuary_ThroneDais_Plinth", arch, new Vector3(0f, -0.735f, 75f), new Vector3(128f, 1.50f, 74f), floorBaseMat, true);
+            // Soleiras monumentais de chegada no Portal Sul (lz = -80) e no Túnel Oeste (lx = -61, lz = +15)
+            Prim(PrimitiveType.Cube, "Sanctuary_SouthPortal_Apron", arch, new Vector3(0f, -0.735f, -80f), new Vector3(30f, 1.50f, 14f), floorTileLight, true);
+            Prim(PrimitiveType.Cube, "Sanctuary_WestPortal_Apron", arch, new Vector3(-61f, -0.735f, 15.5f), new Vector3(14f, 1.50f, 22f), floorTileLight, true);
+
+            // Mosaico arquitetônico em 8×8 baias monumentais de pedra esculpida cobrindo toda a caverna (visual puro, caminhada 100% lisa)
+            for (int ix = 0; ix < 8; ix++)
             {
-                var tier = Prim(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, AltarStep * 0.5f + t * AltarStep), new Vector3(AltarTierRadius[t] * 2f, AltarStep * 0.5f, AltarTierRadius[t] * 2f), Basalt, true);
-                // o CapsuleCollider do cilindro achatado vira uma esfera de raio 9 m (bloqueava/“engolia” o herói): colisor da malha real
-                var cc = tier.GetComponent<CapsuleCollider>(); if (cc != null) { Object.DestroyImmediate(cc); tier.AddComponent<MeshCollider>().sharedMesh = tier.GetComponent<MeshFilter>().sharedMesh; }
+                float bx = -45.5f + ix * 13f;
+                for (int iz = 0; iz < 8; iz++)
+                {
+                    float bz = -64f + iz * 13f;
+                    bool lightSlab = ((ix + iz) & 1) == 0;
+                    Prim(PrimitiveType.Cube, $"Sanctuary_FloorBay_{ix}_{iz}", arch,
+                        new Vector3(bx, -0.008f, bz),
+                        new Vector3(12.2f, 0.06f, 12.2f),
+                        lightSlab ? floorTileLight : floorTileDark,
+                        false);
+                }
             }
-            Interact(Anchor(root, "Altar_Talk", G(al.X, al.Z, 2.5f)), "serpent_altar", VmInteractKind.SerpentAltar, 6f);
-            // Muralhas provisórias removidas: o anel de paredes, pilares, altar, crânio e costelas oficiais (TOCA DA SERPENTE)
-            // são montados pelo VaelMoraMapPlan/VaelMoraMapDresser deixando a entrada sul (Entrance_CovilSerpente) totalmente aberta.
-            // caminho silencioso: ossos antigos e colunas quebradas (ZERO mobs)
+
+            // Passadeira Processional Central (106 m do Portal Sul até o Altar e Trono) + Transepto amplo (110 m) com trilhos de bronze e veios esmeralda
+            Prim(PrimitiveType.Cube, "Sanctuary_ProcessionalCarpet", arch, new Vector3(0f, 0.003f, -21f), new Vector3(14.5f, 0.05f, 106f), carpetMat, false);
+            Prim(PrimitiveType.Cube, "Sanctuary_TranseptCarpet", arch, new Vector3(-2f, 0.002f, 15.5f), new Vector3(110f, 0.048f, 11.2f), carpetMat, false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_CarpetTrim_L" : "Sanctuary_CarpetTrim_R", arch,
+                    new Vector3(side * 7.5f, 0.010f, -21f), new Vector3(0.48f, 0.04f, 106f), bronzeTrim, false);
+                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_RuneChannel_L" : "Sanctuary_RuneChannel_R", arch,
+                    new Vector3(side * 6.75f, 0.014f, -21f), new Vector3(0.26f, 0.04f, 104f), runeVeinMat, false);
+                // Rodapés de pedra sob as muralhas colossais Leste/Oeste e borda externa do salão
+                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_PlinthSkirt_W_S" : "Sanctuary_PlinthSkirt_E", arch,
+                    new Vector3(side * 55.5f, 0.24f, side < 0 ? -34f : -18f),
+                    new Vector3(3.4f, 0.52f, side < 0 ? 78f : 112f),
+                    floorTileDark, false);
+                // Rodapé da fachada Sul flanqueando o grande Portal Sul aberto (lx ∈ [-11, +11])
+                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_PlinthSkirt_S_L" : "Sanctuary_PlinthSkirt_S_R", arch,
+                    new Vector3(side * 34f, 0.24f, -74f), new Vector3(44f, 0.52f, 3.4f), floorTileDark, false);
+            }
+            // Moldura de bronze contornando a borda do grande salão pavimentado
+            Prim(PrimitiveType.Cube, "Sanctuary_FloorBorder_N", arch, new Vector3(0f, 0.012f, 37.8f), new Vector3(114f, 0.045f, 0.72f), bronzeTrim, false);
+            Prim(PrimitiveType.Cube, "Sanctuary_FloorBorder_E", arch, new Vector3(54.2f, 0.012f, -18f), new Vector3(0.72f, 0.045f, 112f), bronzeTrim, false);
+            Prim(PrimitiveType.Cube, "Sanctuary_FloorBorder_W", arch, new Vector3(-54.2f, 0.012f, -18f), new Vector3(0.72f, 0.045f, 112f), bronzeTrim, false);
+
+            // 20 Braseiros Cerimoniais de Basalto + Bronze + Chama Cósmica Esmeralda iluminando toda a caverna
+            var brazierSpots = new[]
+            {
+                new Vector2(-12.5f, -70f), new Vector2(12.5f, -70f),
+                new Vector2(-24.0f, -56f), new Vector2(24.0f, -56f),
+                new Vector2(-24.0f, -40f), new Vector2(24.0f, -40f),
+                new Vector2(-24.0f, -24f), new Vector2(24.0f, -24f),
+                new Vector2(-24.0f,  -8f), new Vector2(24.0f,  -8f),
+                new Vector2(-24.0f,   8f), new Vector2(24.0f,   8f),
+                new Vector2(-24.0f,  26f), new Vector2(24.0f,  26f),
+                new Vector2(-46.0f, -58f), new Vector2(46.0f, -58f),
+                new Vector2(-46.0f, -26f), new Vector2(46.0f, -26f),
+                new Vector2(-46.0f,  26f), new Vector2(46.0f,  26f),
+            };
+            for (int i = 0; i < brazierSpots.Length; i++)
+            {
+                float bx = brazierSpots[i].x, bz = brazierSpots[i].y;
+                var br = new GameObject("Sanctuary_Brazier_" + i).transform;
+                br.SetParent(arch, false);
+                br.localPosition = new Vector3(bx, 0.02f, bz);
+                Prim(PrimitiveType.Cylinder, "Pedestal", br, new Vector3(0f, 1.25f, 0f), new Vector3(1.75f, 1.25f, 1.75f), floorTileDark, true);
+                Prim(PrimitiveType.Cylinder, "BronzeBowl", br, new Vector3(0f, 2.60f, 0f), new Vector3(2.25f, 0.28f, 2.25f), bronzeTrim, false);
+                Prim(PrimitiveType.Sphere, "FlameCore", br, new Vector3(0f, 3.18f, 0f), new Vector3(1.28f, 1.65f, 1.28f), brazierFlameMat, false);
+                if (i % 2 == 0)
+                {
+                    var bl = new GameObject("BrazierLight").AddComponent<Light>();
+                    bl.transform.SetParent(br, false);
+                    bl.transform.localPosition = new Vector3(0f, 4.2f, 0f);
+                    bl.type = LightType.Point;
+                    bl.range = 32f;
+                    bl.intensity = 2.8f;
+                    bl.color = new Color(0.42f, 0.96f, 0.70f);
+                }
+            }
+
+            // Iluminação dramática AAA sobre o Altar Central, Galeria de Entrada e Trono da Serpente Cósmica
+            var altarGlow = new GameObject("Sanctuary_AltarLight").AddComponent<Light>();
+            altarGlow.transform.SetParent(arch, false);
+            altarGlow.transform.localPosition = new Vector3(0f, 16f, 0f);
+            altarGlow.type = LightType.Point; altarGlow.range = 48f; altarGlow.intensity = 4.0f; altarGlow.color = new Color(0.66f, 0.95f, 0.84f);
+
+            var naveGlow = new GameObject("Sanctuary_SouthNaveLight").AddComponent<Light>();
+            naveGlow.transform.SetParent(arch, false);
+            naveGlow.transform.localPosition = new Vector3(0f, 22f, -46f);
+            naveGlow.type = LightType.Point; naveGlow.range = 62f; naveGlow.intensity = 3.2f; naveGlow.color = new Color(0.36f, 0.72f, 0.66f);
+
+            var throneLight = new GameObject("Sanctuary_SerpentThroneLight").AddComponent<Light>();
+            throneLight.transform.SetParent(arch, false);
+            throneLight.transform.localPosition = new Vector3(0f, 32f, 48f);
+            throneLight.type = LightType.Point; throneLight.range = 88f; throneLight.intensity = 5.6f; throneLight.color = new Color(0.88f, 0.94f, 0.76f);
+
+            // 2) Grande Caverna Subterrânea Colossal envolvendo TODO o Santuário (198 m de extensão, 138 m de altura, paredes rochosas de 30–48 m!):
+            BuildSerpentGreatCavern(arch, bronzeTrim, floorTileDark, floorTileLight);
+
+            // 3) Altar de Julgamento em 3 níveis — degraus exatos de AltarStep (0,45 m) e raios {9, 6,5, 4} com acabamento em bronze e runas!
+            for (int t = 0; t < 3; t++)
+            {
+                float tierCenterY = AltarStep * 0.5f + t * AltarStep;
+                float tierTopY = (t + 1) * AltarStep;
+                var tier = Prim(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, tierCenterY), new Vector3(AltarTierRadius[t] * 2f, AltarStep * 0.5f, AltarTierRadius[t] * 2f), Basalt, true);
+                var cc = tier.GetComponent<CapsuleCollider>(); if (cc != null) { Object.DestroyImmediate(cc); tier.AddComponent<MeshCollider>().sharedMesh = tier.GetComponent<MeshFilter>().sharedMesh; }
+                Prim(PrimitiveType.Cylinder, "JudgmentAltar_BronzeRim_" + (t + 1), root, G(al.X, al.Z, tierTopY - 0.03f), new Vector3(AltarTierRadius[t] * 2f + 0.22f, 0.035f, AltarTierRadius[t] * 2f + 0.22f), bronzeTrim, false);
+                Prim(PrimitiveType.Cylinder, "JudgmentAltar_RuneRing_" + (t + 1), root, G(al.X, al.Z, tierTopY - 0.01f), new Vector3(AltarTierRadius[t] * 2f - 0.28f, 0.02f, AltarTierRadius[t] * 2f - 0.28f), runeVeinMat, false);
+            }
+            var altarTalk = Anchor(root, "Altar_Talk", G(al.X, al.Z, 2.5f));
+            Prim(PrimitiveType.Cube, "Altar_JudgmentSeal", altarTalk.transform, new Vector3(0f, 1.35f, 0f), new Vector3(0.55f, 0.55f, 0.55f), runeVeinMat, false, Quaternion.Euler(45f, 45f, 45f));
+            Interact(altarTalk, "serpent_altar", VmInteractKind.SerpentAltar, 6f);
+
+            // 4) Caminho silencioso exterior (Passagem Partida): ossos antigos apenas FORA da Grande Caverna
             var path = VaelMoraLayout.GetRoute("passagem_ruinas_covil");
             for (int i = 0; i < 12; i++)
             {
                 float t = i / 11f;
                 float x = Mathf.Lerp(path.Shape.A.X, path.Shape.B.X, t) + (i % 2 == 0 ? 6f : -6f), z = Mathf.Lerp(path.Shape.A.Z, path.Shape.B.Z, t);
-                Prim(PrimitiveType.Capsule, "OldBone_" + i, root, G(x, z, 0.2f), new Vector3(0.35f, 1.4f + (i % 3) * 0.6f, 0.35f), Lit("bone", new Color(0.85f, 0.82f, 0.72f)), false, Quaternion.Euler(90f, i * 37f, 0f));
-                if (i % 3 == 0) Prim(PrimitiveType.Cylinder, "BrokenColumn_" + i, root, G(x * 0.98f + 6f, z, 1.5f), new Vector3(1.6f, 1.5f + i % 2, 1.6f), Basalt, true);
+                if (VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(x, z), 2f)) continue;
+                Prim(PrimitiveType.Capsule, "OldBone_" + i, root, G(x, z, 0.12f), new Vector3(0.35f, 1.4f + (i % 3) * 0.6f, 0.35f), Lit("bone", new Color(0.85f, 0.82f, 0.72f)), false, Quaternion.Euler(90f, i * 37f, 0f));
+                if (i % 3 == 0 && !VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(x * 0.98f + 6f, z), 2f))
+                    Prim(PrimitiveType.Cylinder, "BrokenColumn_" + i, root, G(x * 0.98f + 6f, z, 1.5f), new Vector3(1.6f, 1.5f + i % 2, 1.6f), Basalt, true);
             }
-            w.PlaceholderLog.Add("covil_ossos_antigos: procedural");
+            w.PlaceholderLog.Add("covil_grande_caverna: caverna rochosa colossal 198x126x138 m com paredoes de 30-48 m + claraboia + god rays + 36 aracnideos");
             var sp = new GameObject("Serpent_Colossus").transform; sp.SetParent(root, false);
             w.SerpentRoot = sp;
             var serpRig = VaelMoraSerpentRig.Build(sp, w);
-            if (VaelMoraSerpentModel.Attach(serpRig) != null) w.PlaceholderLog.Add("boss_serpente_tres_cabecas: modelo real boss_serpente_cosmica (IK sobre o rig de gameplay)");
+            if (VaelMoraSerpentModel.Attach(serpRig) != null) w.PlaceholderLog.Add("boss_serpente_tres_cabecas: modelo real boss_serpente_cosmica (IK estabilizado sobre o rig de gameplay)");
+        }
+
+        private static Mesh _serpentCavernInnerMesh;
+        private static Mesh _serpentCavernOuterMesh;
+        private static Mesh _serpentCavernFacadeMesh;
+        private static Material _serpentCavernRockMat;
+        private static Texture2D _serpentGodRayTex;
+        private static Material _serpentGodRayMat;
+
+        private static void BuildSerpentGreatCavern(Transform arch, Material bronzeTrim, Material darkStone, Material carvedStone)
+        {
+            var cavernRoot = new GameObject("SerpentCavern_GreatGrotto").transform;
+            cavernRoot.SetParent(arch, false);
+
+            var rockMat = GetOrCreateSerpentCavernRockMaterial();
+
+            // 1) Casca interna esculpida colossal (paredes de rocha + abóbada de 138 m + claraboia natural + túnel oeste)
+            var innerGo = new GameObject("SerpentCavern_InnerVault");
+            innerGo.transform.SetParent(cavernRoot, false);
+            innerGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreateSerpentCavernVaultMesh(outerShell: false);
+            var innerMr = innerGo.AddComponent<MeshRenderer>();
+            innerMr.sharedMaterial = rockMat;
+            innerMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+            innerMr.receiveShadows = true;
+
+            // 2) Maciço rochoso externo (montanha colossal de basalto de 154 m envolvendo o covil inteiro)
+            var outerGo = new GameObject("SerpentCavern_OuterMountain");
+            outerGo.transform.SetParent(cavernRoot, false);
+            outerGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreateSerpentCavernVaultMesh(outerShell: true);
+            var outerMr = outerGo.AddComponent<MeshRenderer>();
+            outerMr.sharedMaterial = rockMat;
+            outerMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            outerMr.receiveShadows = true;
+
+            // 3) Fachada rochosa Sul monumental (lz = -82..-78) fechando a boca da montanha com grande portal escavado de 24×26 m
+            var facadeGo = new GameObject("SerpentCavern_SouthMountainFacade");
+            facadeGo.transform.SetParent(cavernRoot, false);
+            facadeGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreateSerpentCavernSouthFacadeMesh();
+            var facadeMr = facadeGo.AddComponent<MeshRenderer>();
+            facadeMr.sharedMaterial = rockMat;
+            facadeMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            facadeMr.receiveShadows = true;
+
+            // 4) Grande Arco de Pedra Esculpida na Entrada Sul + Cipós Musgosos (túnel de 11 m de espessura!)
+            BuildCavernPortalArchway(cavernRoot, "Cavern_SouthPortalArch", new Vector3(0f, 0f, -79.5f), 0f,
+                openingHalfW: 12.0f, jambH: 15.0f, archRadius: 12.0f, depth: 11.0f, carvedStone, darkStone, bronzeTrim, addVines: true);
+
+            // 5) Arco de Pedra do Túnel Oeste (atravessa toda a espessura da montanha até a caverna, recebendo Atalho Leste do Templo em lz = +15,5)
+            BuildCavernPortalArchway(cavernRoot, "Cavern_WestPortalArch", new Vector3(-66.5f, 0f, 15.5f), 90f,
+                openingHalfW: 8.6f, jambH: 10.5f, archRadius: 8.6f, depth: 18.0f, carvedStone, darkStone, bronzeTrim, addVines: true);
+
+            // 6) Estalactites monumentais (34 formações pendendo de 16–32 m ao longo de toda a abóbada de 198 m!)
+            var stalRoot = new GameObject("Cavern_Stalactites").transform;
+            stalRoot.SetParent(cavernRoot, false);
+            var stalMat = LitPbr("serp_cavern_stalactite_pbr", "Textures/PBR/mat_basalt_ore", new Color(0.20f, 0.22f, 0.25f), new Vector2(1.5f, 3f), 0.22f, 0.08f, 1.30f);
+            var stalCoords = new[]
+            {
+                new Vector4(-36f, 102f, -64f, 22f), new Vector4( 37f, 101f, -62f, 21f),
+                new Vector4(-18f, 108f, -54f, 19f), new Vector4( 19f, 107f, -52f, 20f),
+                new Vector4(-44f,  96f, -44f, 24f), new Vector4( 45f,  95f, -42f, 23f),
+                new Vector4(-28f, 118f, -34f, 22f), new Vector4( 29f, 117f, -32f, 21f),
+                new Vector4(-46f, 102f, -22f, 26f), new Vector4( 47f, 101f, -20f, 25f),
+                new Vector4(-30f, 124f,  -8f, 24f), new Vector4( 31f, 123f,  -6f, 23f),
+                new Vector4(-48f, 104f,   6f, 26f), new Vector4( 49f, 103f,   8f, 25f),
+                new Vector4(-32f, 128f,  22f, 26f), new Vector4( 33f, 127f,  24f, 25f),
+                new Vector4(-48f, 110f,  40f, 28f), new Vector4( 49f, 109f,  42f, 27f),
+                new Vector4(-36f, 126f,  58f, 26f), new Vector4( 37f, 125f,  60f, 25f),
+                new Vector4(-30f, 122f,  76f, 24f), new Vector4( 31f, 121f,  78f, 23f),
+                new Vector4(-12f, 128f,  86f, 22f), new Vector4( 14f, 127f,  88f, 21f),
+                new Vector4(  0f, 104f, -66f, 18f), new Vector4( -4f, 114f, -40f, 20f),
+                new Vector4(  6f, 122f, -18f, 18f), new Vector4(-52f,  84f, -54f, 22f),
+                new Vector4( 53f,  83f, -52f, 21f), new Vector4(-54f,  82f, -12f, 24f),
+                new Vector4( 55f,  81f, -10f, 23f), new Vector4(-54f,  84f,  26f, 24f),
+                new Vector4( 55f,  83f,  28f, 23f), new Vector4(  0f, 124f,  94f, 20f),
+            };
+            for (int i = 0; i < stalCoords.Length; i++)
+            {
+                var sc = stalCoords[i];
+                float len = sc.w;
+                float r = 2.4f + (i % 3) * 0.95f;
+                Prim(PrimitiveType.Cylinder, "Stalactite_" + i, stalRoot,
+                    new Vector3(sc.x, sc.y - len * 0.45f, sc.z),
+                    new Vector3(r * 2f, len * 0.5f, r * 1.85f),
+                    stalMat, false, Quaternion.Euler((i % 3 - 1) * 5f, i * 37f, (i % 2 == 0 ? 4f : -4f)));
+                Prim(PrimitiveType.Capsule, "StalactiteTip_" + i, stalRoot,
+                    new Vector3(sc.x, sc.y - len * 0.92f, sc.z),
+                    new Vector3(r * 1.15f, len * 0.28f, r * 1.15f),
+                    stalMat, false, Quaternion.Euler(0f, i * 41f, 0f));
+            }
+
+            // 7) Paredões rochosos colossais + Contrafortes de 32–52 m + Estalagmites + Cristais Bioluminescentes (imersão 100% subterrânea!)
+            var buttRoot = new GameObject("Cavern_RockButtresses").transform;
+            buttRoot.SetParent(cavernRoot, false);
+            var crystalGlowMat = Crystal("serp_cavern_crystal_emerald", new Color(0.16f, 0.92f, 0.62f), new Color(0.28f, 1.55f, 0.95f));
+            var buttZ = new[] { -68f, -54f, -40f, -26f, -12f, 0f, 28f, 44f, 60f, 76f };
+            for (int i = 0; i < buttZ.Length; i++)
+            {
+                float bz = buttZ[i];
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    if (side < 0 && bz >= 4f && bz <= 26f) continue; // mantém o Túnel Oeste livre
+                    float bx = side * (bz > 38f ? 62.5f : 59.5f);
+                    float bh = bz > 38f ? 52f : 36f + (i % 3) * 7f;
+                    Prim(PrimitiveType.Cube, $"RockButtress_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
+                        new Vector3(bx, bh * 0.46f, bz),
+                        new Vector3(11.5f, bh, 14.5f),
+                        stalMat, false, Quaternion.Euler((i % 2 == 0 ? 5f : -4f), side * 12f, side * -11f));
+
+                    // Estalagmite rochosa + aglomerado de cristal esmeralda na base da parede da caverna
+                    float sx = side * 52.5f;
+                    float sh = 4.2f + (i % 3) * 2.4f;
+                    Prim(PrimitiveType.Capsule, $"Stalagmite_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
+                        new Vector3(sx, sh * 0.44f, bz + (side * 3.2f)),
+                        new Vector3(2.4f + (i % 2) * 0.8f, sh * 0.55f, 2.2f),
+                        stalMat, true, Quaternion.Euler(0f, i * 29f, side * -6f));
+                    if (i % 2 == 0 && bz < 36f)
+                    {
+                        Prim(PrimitiveType.Cube, $"CavernCrystal_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
+                            new Vector3(sx - side * 1.4f, 1.4f, bz + (side * 1.1f)),
+                            new Vector3(0.75f, 2.8f + (i % 3) * 0.7f, 0.75f),
+                            crystalGlowMat, false, Quaternion.Euler(14f, i * 47f, side * 18f));
+                    }
+                }
+            }
+            // Arcos rochosos naturais atravessando o alto da caverna (sensação claustrofóbica e épica de teto subterrâneo)
+            foreach (float ribZ in new[] { -62f, -38f, -14f, 14f })
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Prim(PrimitiveType.Cube, $"CavernCeilingRib_{(side < 0 ? "W" : "E")}_{ribZ:F0}", buttRoot,
+                        new Vector3(side * 42f, 52f, ribZ),
+                        new Vector3(26f, 7.5f, 7.2f),
+                        stalMat, false, Quaternion.Euler(0f, 0f, side * -44f));
+                }
+            }
+
+            // 8) Raios de Luz Volumétricos descendo da Claraboia Natural direto sobre a Serpente e o Altar (como Video_Serpent_Intro.mp4!)
+            BuildCavernSkylightGodRays(cavernRoot);
+
+            // 9) Iluminação cinematográfica da Grande Caverna (feixe solar principal pela claraboia + rebatimento frio das rochas)
+            var skySpot = new GameObject("Cavern_SkylightSpotLight").AddComponent<Light>();
+            skySpot.transform.SetParent(cavernRoot, false);
+            skySpot.transform.localPosition = new Vector3(-12f, 134f, 34f);
+            skySpot.transform.localRotation = Quaternion.LookRotation(new Vector3(12f, -92f, 18f).normalized, Vector3.up);
+            skySpot.type = LightType.Spot;
+            skySpot.spotAngle = 66f;
+            skySpot.innerSpotAngle = 38f;
+            skySpot.range = 195f;
+            skySpot.intensity = 22f;
+            skySpot.color = new Color(0.95f, 0.96f, 0.86f);
+
+            var fillPositions = new[]
+            {
+                new Vector3(-36f, 28f, -54f), new Vector3( 36f, 28f, -54f),
+                new Vector3(-38f, 30f, -18f), new Vector3( 38f, 30f, -18f),
+                new Vector3(-42f, 40f,  34f), new Vector3( 42f, 40f,  34f),
+            };
+            for (int i = 0; i < fillPositions.Length; i++)
+            {
+                var fl = new GameObject("Cavern_RockFillLight_" + i).AddComponent<Light>();
+                fl.transform.SetParent(cavernRoot, false);
+                fl.transform.localPosition = fillPositions[i];
+                fl.type = LightType.Point;
+                fl.range = 76f;
+                fl.intensity = 2.6f;
+                fl.color = new Color(0.38f, 0.62f, 0.66f);
+            }
+
+            // 10) Contenção física silenciosa ao redor de toda a Grande Caverna (paredes L/O, sul fora do portal e fundo da abside)
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_BackCliff_Collider", cavernRoot, new Vector3(0f, 22f, 108f), new Vector3(132f, 44f, 6f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_ApseWallW_Collider", cavernRoot, new Vector3(-62f, 22f, 74f), new Vector3(6f, 44f, 72f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_ApseWallE_Collider", cavernRoot, new Vector3( 62f, 22f, 74f), new Vector3(6f, 44f, 72f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_HallWallE_Collider", cavernRoot, new Vector3( 59f, 22f, -18f), new Vector3(5f, 44f, 118f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_HallWallW_South_Collider", cavernRoot, new Vector3(-59f, 22f, -35f), new Vector3(5f, 44f, 82f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_HallWallW_North_Collider", cavernRoot, new Vector3(-59f, 22f,  33f), new Vector3(5f, 44f, 16f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_SouthFacadeL_Collider", cavernRoot, new Vector3(-37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Cavern_SouthFacadeR_Collider", cavernRoot, new Vector3( 37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
+        }
+
+        private static void BuildCavernPortalArchway(
+            Transform parent, string name, Vector3 localPos, float localYaw,
+            float openingHalfW, float jambH, float archRadius, float depth,
+            Material carvedStone, Material darkStone, Material bronzeTrim, bool addVines)
+        {
+            var root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            root.localPosition = localPos;
+            root.localRotation = Quaternion.Euler(0f, localYaw, 0f);
+
+            // Ombreiras monumentais de pedra esculpida (colisores sólidos apenas nas colunas laterais — o vão central fica 100% livre!)
+            float jambW = 3.2f;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Prim(PrimitiveType.Cube, s < 0 ? "ArchJamb_L" : "ArchJamb_R", root,
+                    new Vector3(s * (openingHalfW + jambW * 0.5f), jambH * 0.5f, 0f),
+                    new Vector3(jambW, jambH, depth), carvedStone, true);
+                Prim(PrimitiveType.Cube, s < 0 ? "ArchBase_L" : "ArchBase_R", root,
+                    new Vector3(s * (openingHalfW + jambW * 0.5f), 0.75f, 0f),
+                    new Vector3(jambW + 0.8f, 1.5f, depth + 0.8f), darkStone, false);
+                Prim(PrimitiveType.Cube, s < 0 ? "ArchCapital_L" : "ArchCapital_R", root,
+                    new Vector3(s * (openingHalfW + jambW * 0.5f), jambH + 0.45f, 0f),
+                    new Vector3(jambW + 0.9f, 1.1f, depth + 0.9f), bronzeTrim, false);
+            }
+
+            // 11 Aduelas radiais formando o arco monumental de pedra esculpida + chave central em bronze
+            const int segs = 11;
+            float ringR = archRadius + 1.35f;
+            float arcStep = Mathf.PI / segs;
+            float blockLen = ringR * arcStep * 1.18f;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i + 0.5f) * arcStep; // 0 (direita) → π (esquerda)
+                float x = Mathf.Cos(a) * ringR;
+                float y = jambH + Mathf.Sin(a) * ringR;
+                bool keystone = i == segs / 2;
+                float thick = keystone ? 3.5f : 2.65f;
+                float d = keystone ? depth + 0.7f : depth;
+                float rotZ = (a - Mathf.PI * 0.5f) * Mathf.Rad2Deg;
+                Prim(PrimitiveType.Cube, keystone ? "Arch_Keystone" : "Arch_Voussoir_" + i, root,
+                    new Vector3(x, y, 0f),
+                    new Vector3(blockLen, thick, d),
+                    keystone ? bronzeTrim : (i % 2 == 0 ? carvedStone : darkStone),
+                    false, Quaternion.Euler(0f, 0f, rotZ));
+            }
+            // Cornija esculpida unindo o topo do arco à rocha da montanha
+            Prim(PrimitiveType.Cube, "Arch_BrowCornice", root,
+                new Vector3(0f, jambH + ringR + 2.2f, 0f),
+                new Vector3((openingHalfW + jambW + 2.5f) * 2f, 2.2f, depth + 1.0f),
+                darkStone, false);
+
+            if (!addVines) return;
+            var vineMat = Lit("cavern_hanging_vine", new Color(0.11f, 0.24f, 0.13f), 0.22f, 0f, new Color(0.02f, 0.06f, 0.03f));
+            var vineAngles = new[] { 0.22f, 0.34f, 0.42f, 0.56f, 0.65f, 0.74f, 0.82f };
+            for (int i = 0; i < vineAngles.Length; i++)
+            {
+                float a = vineAngles[i] * Mathf.PI;
+                float vx = Mathf.Cos(a) * (archRadius - 0.15f);
+                float vy = jambH + Mathf.Sin(a) * (archRadius - 0.15f);
+                for (int face = -1; face <= 1; face += 2)
+                {
+                    float len = 3.2f + ((i * 3 + (face > 0 ? 2 : 0)) % 5) * 1.15f;
+                    Prim(PrimitiveType.Capsule, $"ArchVine_{i}_{(face > 0 ? "In" : "Out")}", root,
+                        new Vector3(vx + face * 0.35f, vy - len * 0.5f, face * (depth * 0.46f)),
+                        new Vector3(0.24f, len * 0.5f, 0.24f),
+                        vineMat, false, Quaternion.Euler(0f, 0f, (i % 2 == 0 ? 4f : -4f)));
+                }
+            }
+        }
+
+        private static void BuildCavernSkylightGodRays(Transform cavernRoot)
+        {
+            var raysRoot = new GameObject("Cavern_GodRays").transform;
+            raysRoot.SetParent(cavernRoot, false);
+            var rayMat = GetOrCreateCavernGodRayMaterial();
+
+            // 5 feixes volumétricos inclinados da claraboia natural até a Serpente e o Altar (cada feixe com 2 planos cruzados)
+            var raySpecs = new[]
+            {
+                // (topX, topZ, botX, botZ, width)
+                new Vector4(-11f, 28f,  -2f, 44f),
+                new Vector4( -5f, 34f,   4f, 50f),
+                new Vector4(  1f, 38f,  10f, 54f),
+                new Vector4( -8f, 20f,   0f, 30f),
+                new Vector4(  6f, 26f,  15f, 42f),
+            };
+            float[] widths = { 16f, 20f, 15f, 14f, 13f };
+            var quadMesh = GetOrCreateUnitQuadMesh();
+
+            for (int i = 0; i < raySpecs.Length; i++)
+            {
+                var top = new Vector3(raySpecs[i].x, 102f, raySpecs[i].y);
+                var bot = new Vector3(raySpecs[i].z, 4f, raySpecs[i].w);
+                Vector3 span = top - bot;
+                Vector3 mid = (top + bot) * 0.5f;
+                float len = span.magnitude;
+                Vector3 upDir = span / Mathf.Max(0.01f, len);
+
+                for (int plane = 0; plane < 2; plane++)
+                {
+                    var go = new GameObject($"Cavern_GodRay_{i}_{plane}");
+                    go.transform.SetParent(raysRoot, false);
+                    go.transform.localPosition = mid;
+                    Vector3 refSide = plane == 0 ? Vector3.right : Vector3.forward;
+                    Vector3 fwd = Vector3.Cross(refSide, upDir).normalized;
+                    go.transform.localRotation = Quaternion.LookRotation(fwd, upDir);
+                    go.transform.localScale = new Vector3(widths[i], len, 1f);
+                    go.AddComponent<MeshFilter>().sharedMesh = quadMesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = rayMat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                }
+            }
+
+            // Partículas sutis de poeira/cinzas luminosas flutuando no feixe da claraboia (máscara circular orgânica)
+            var dust = new GameObject("Cavern_SunbeamDust_FX");
+            dust.transform.SetParent(raysRoot, false);
+            dust.transform.localPosition = new Vector3(0f, 32f, 36f);
+            var ps = dust.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(6.5f, 11.0f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.85f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.95f, 0.96f, 0.80f, 0.34f),
+                new Color(0.65f, 0.98f, 0.86f, 0.22f));
+            main.maxParticles = 160;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            var em = ps.emission; em.rateOverTime = 16f;
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(36f, 54f, 44f);
+            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.25f, 0.45f);
+            vel.y = new ParticleSystem.MinMaxCurve(-0.85f, -0.25f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.35f);
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.22f), new GradientAlphaKey(0.9f, 0.72f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var pr = dust.GetComponent<ParticleSystemRenderer>();
+            pr.sharedMaterial = SoftParticle("cavern_sunbeam_dust", Color.white, softness: 2.0f, bubbleStyle: false);
+            pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            pr.receiveShadows = false;
+            ps.Play();
+        }
+
+        private static Mesh GetOrCreateUnitQuadMesh()
+        {
+            if (_envQuad != null) return _envQuad;
+            _envQuad = new Mesh { name = "glob_env_quad" };
+            _envQuad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0), new Vector3(0.5f, -0.5f, 0), new Vector3(0.5f, 0.5f, 0), new Vector3(-0.5f, 0.5f, 0) };
+            _envQuad.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+            _envQuad.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            _envQuad.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            _envQuad.RecalculateNormals();
+            _envQuad.RecalculateBounds();
+            return _envQuad;
+        }
+
+        private static Material GetOrCreateCavernGodRayMaterial()
+        {
+            if (_serpentGodRayMat != null) return _serpentGodRayMat;
+            if (_serpentGodRayTex == null)
+            {
+                const int N = 128;
+                _serpentGodRayTex = new Texture2D(N, N, TextureFormat.RGBA32, false)
+                {
+                    name = "VM_CavernGodRayTex",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                var px = new Color[N * N];
+                for (int y = 0; y < N; y++)
+                {
+                    float v = y / (float)(N - 1); // 0 = base perto do chão, 1 = topo na claraboia
+                    float vFade = Mathf.SmoothStep(0f, 0.38f, v) * Mathf.SmoothStep(1f, 0.80f, v);
+                    for (int x = 0; x < N; x++)
+                    {
+                        float u = x / (float)(N - 1);
+                        float bell = Mathf.Pow(Mathf.Sin(u * Mathf.PI), 2.2f);
+                        float streak = 0.72f + 0.28f * Mathf.PerlinNoise(u * 9.5f + 2.3f, v * 1.4f + 0.7f);
+                        float a = Mathf.Clamp01(bell * vFade * streak);
+                        px[y * N + x] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+                _serpentGodRayTex.SetPixels(px);
+                _serpentGodRayTex.Apply(false, true);
+            }
+            var sh = Resources.Load<Shader>(TreeVfx.ShaderResource) ?? Shader.Find("PlanetDiscover/VFX/TreeSprite");
+            if (sh != null)
+            {
+                var m = new Material(sh) { name = "VM_SerpentCavern_GodRay", renderQueue = 3045 };
+                m.SetTexture("_MainTex", _serpentGodRayTex);
+                m.SetColor("_TintColor", new Color(0.86f, 0.94f, 0.84f, 0.26f));
+                m.SetFloat("_Intensity", 0.72f);
+                m.SetFloat("_Peak", 1.25f);
+                m.SetFloat("_Additive", 1f);
+                m.SetFloat("_Fade", 1f);
+                m.SetFloat("_UVScale", 1f);
+                _serpentGodRayMat = m;
+            }
+            else
+            {
+                _serpentGodRayMat = Transparent("serp_cavern_godray_fb", new Color(0.86f, 0.94f, 0.84f, 0.14f), new Color(0.55f, 0.65f, 0.55f));
+            }
+            return _serpentGodRayMat;
+        }
+
+        private static Material GetOrCreateSerpentCavernRockMaterial()
+        {
+            if (_serpentCavernRockMat != null) return _serpentCavernRockMat;
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Lit") ?? LitShader;
+            var m = new Material(sh) { name = "VM_SerpentCavern_Rock" };
+            var albedo = Resources.Load<Texture2D>("Textures/PBR/mat_basalt_ore") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock");
+            var normal = Resources.Load<Texture2D>("Textures/PBR/mat_basalt_ore_normal") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock_normal");
+            if (albedo != null)
+            {
+                m.SetTexture("_BaseMap", albedo);
+                m.SetTexture("_MainTex", albedo);
+            }
+            m.SetColor("_BaseColor", new Color(1.35f, 1.38f, 1.42f, 1f));
+            if (normal != null)
+            {
+                m.SetTexture("_BumpMap", normal);
+                m.SetFloat("_BumpScale", 1.25f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.SetFloat("_Smoothness", 0.18f);
+            m.SetFloat("_Metallic", 0.06f);
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 0f);
+            _serpentCavernRockMat = m;
+            return m;
+        }
+
+        private static bool IsInCavernSkylight(float lx, float lz, float y)
+        {
+            if (y < 104f) return false;
+            float cx = 0f, cz = 37f;
+            float dx = (lx - cx) / 24f;
+            float dz = (lz - cz) / 28f;
+            float ang = Mathf.Atan2(dz, dx);
+            float jag = 0.84f + 0.28f * Mathf.PerlinNoise(Mathf.Cos(ang) * 2.2f + 5.1f, Mathf.Sin(ang) * 2.2f + 9.3f);
+            return (dx * dx + dz * dz) < jag * jag;
+        }
+
+        private static bool IsInCavernWestTunnel(float lx, float lz, float y)
+        {
+            if (lx > -42f || y > 21.0f) return false;
+            float dz = (lz - 15.5f) / 10.5f;
+            if (Mathf.Abs(dz) >= 1f) return false;
+            if (y <= 12.0f) return true;
+            float dy = (y - 12.0f) / 9.0f;
+            return dz * dz + dy * dy < 1f;
+        }
+
+        private static bool IsInCavernSouthMouth(float lx, float y)
+        {
+            float ax = Mathf.Abs(lx) / 12.2f;
+            if (ax >= 1f) return false;
+            if (y <= 15.0f) return true;
+            float ay = (y - 15.0f) / 12.2f;
+            return ax * ax + ay * ay < 1f;
+        }
+
+        private static Mesh GetOrCreateSerpentCavernVaultMesh(bool outerShell)
+        {
+            if (!outerShell && _serpentCavernInnerMesh != null) return _serpentCavernInnerMesh;
+            if (outerShell && _serpentCavernOuterMesh != null) return _serpentCavernOuterMesh;
+
+            const int NZ = 56;
+            const int NT = 52;
+            const float zStart = -80f;
+            const float zEnd = 118f;
+            int stride = NT + 1;
+            int vCount = (NZ + 1) * stride;
+            var verts = new Vector3[vCount];
+            var uvs = new Vector2[vCount];
+            var cols = new Color[vCount];
+
+            for (int iz = 0; iz <= NZ; iz++)
+            {
+                float tz = iz / (float)NZ;
+                float lz = Mathf.Lerp(zStart, zEnd, tz);
+
+                // Largura: 63 m no salão colossal (envolve muralhas lx = ±56 e paredões rochosos!), abre para 69 m na abside e fecha em cúpula no fundo
+                float apseBlend = Mathf.SmoothStep(24f, 54f, lz);
+                float baseW = Mathf.Lerp(63.5f, 69.5f, apseBlend);
+                float baseH = Mathf.Lerp(94f, 138f, Mathf.SmoothStep(-80f, -20f, lz));
+                if (lz > 92f)
+                {
+                    float backT = Mathf.Clamp01((lz - 92f) / (zEnd - 92f));
+                    float cap = Mathf.Cos(backT * Mathf.PI * 0.5f);
+                    baseW *= cap;
+                    baseH *= Mathf.Pow(cap, 0.85f);
+                }
+                if (outerShell)
+                {
+                    baseW += 15.0f;
+                    baseH += 14.5f;
+                }
+
+                for (int it = 0; it <= NT; it++)
+                {
+                    float tt = it / (float)NT;
+                    float theta = tt * Mathf.PI; // 0 = base leste, π/2 = topo da abóbada, π = base oeste
+                    float cosT = Mathf.Cos(theta);
+                    float sinT = Mathf.Sin(theta);
+
+                    float crag = (Mathf.PerlinNoise(lz * 0.042f + 3.7f, tt * 7.2f + 1.9f) - 0.5f) * 8.4f
+                               + (Mathf.PerlinNoise(lz * 0.11f + 11.1f, tt * 16.0f + 4.3f) - 0.5f) * 2.9f;
+                    float strata = Mathf.Sin(sinT * 28f + lz * 0.065f) * 1.45f;
+                    float radialNoise = (crag + strata) * Mathf.Sin(Mathf.Clamp01(sinT) * Mathf.PI * 0.85f + 0.15f);
+                    if (lz < -72f) radialNoise *= 0.25f; // junta limpa com a fachada sul
+
+                    float rW = Mathf.Max(0f, baseW + radialNoise);
+                    float rH = Mathf.Max(0f, baseH + radialNoise * 0.72f);
+                    float lx = cosT * rW;
+                    float y = Mathf.Pow(Mathf.Max(0f, sinT), 0.78f) * rH;
+                    if (it == 0 || it == NT) y = -2.5f; // mergulha abaixo do piso para nunca deixar fresta
+
+                    int idx = iz * stride + it;
+                    verts[idx] = new Vector3(lx, y, lz);
+                    uvs[idx] = new Vector2(tt * 18f, tz * 24f);
+
+                    // Cor de vértice: AO escuro e dramático no interior subterrâneo + brilho solar na borda da claraboia
+                    float skyDist = Mathf.Sqrt(Mathf.Pow((lx - 0f) / 32f, 2f) + Mathf.Pow((lz - 37f) / 38f, 2f));
+                    float skyRim = Mathf.Clamp01(1f - Mathf.Abs(skyDist - 0.92f) / 0.45f) * Mathf.SmoothStep(76f, 124f, y);
+                    float ao = Mathf.Lerp(0.11f, 0.31f, Mathf.Clamp01(y / 128f));
+                    float nCol = Mathf.PerlinNoise(lz * 0.055f + 7.2f, tt * 9.5f);
+                    Color c;
+                    if (outerShell)
+                    {
+                        float hFrac = Mathf.Clamp01(y / 145f);
+                        c = Color.Lerp(new Color(0.19f, 0.20f, 0.22f), new Color(0.32f, 0.34f, 0.37f), hFrac) * (0.84f + 0.30f * nCol);
+                    }
+                    else
+                    {
+                        c = new Color(ao * 0.86f, ao * 0.98f, ao * 1.08f) * (0.80f + 0.36f * nCol);
+                        c = Color.Lerp(c, new Color(0.64f, 0.72f, 0.62f), skyRim * 0.85f);
+                    }
+                    c.a = 1f;
+                    cols[idx] = c;
+                }
+            }
+
+            var tris = new List<int>(NZ * NT * 6);
+            for (int iz = 0; iz < NZ; iz++)
+            {
+                for (int it = 0; it < NT; it++)
+                {
+                    int a = iz * stride + it;
+                    int b = (iz + 1) * stride + it;
+                    int c = iz * stride + (it + 1);
+                    int d = (iz + 1) * stride + (it + 1);
+                    Vector3 mid = (verts[a] + verts[b] + verts[c] + verts[d]) * 0.25f;
+                    if (IsInCavernSkylight(mid.x, mid.z, mid.y)) continue;
+                    if (IsInCavernWestTunnel(mid.x, mid.z, mid.y)) continue;
+                    if (outerShell)
+                    {
+                        tris.Add(a); tris.Add(c); tris.Add(b);
+                        tris.Add(b); tris.Add(c); tris.Add(d);
+                    }
+                    else
+                    {
+                        tris.Add(a); tris.Add(b); tris.Add(c);
+                        tris.Add(b); tris.Add(d); tris.Add(c);
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = outerShell ? "VM_SerpentCavern_OuterMountain" : "VM_SerpentCavern_InnerVault", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.colors = cols;
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            if (outerShell) _serpentCavernOuterMesh = mesh; else _serpentCavernInnerMesh = mesh;
+            return mesh;
+        }
+
+        private static Mesh GetOrCreateSerpentCavernSouthFacadeMesh()
+        {
+            if (_serpentCavernFacadeMesh != null) return _serpentCavernFacadeMesh;
+
+            const int NX = 44;
+            const int NY = 32;
+            const float xMin = -80f, xMax = 80f;
+            const float yMin = -2.5f, yMax = 112f;
+            int stride = NX + 1;
+            int faceVerts = (NY + 1) * stride;
+            var verts = new Vector3[faceVerts * 2];
+            var uvs = new Vector2[faceVerts * 2];
+            var cols = new Color[faceVerts * 2];
+
+            for (int f = 0; f < 2; f++)
+            {
+                bool inner = f == 1;
+                float zBase = inner ? -78.2f : -83.4f;
+                int vOff = f * faceVerts;
+                for (int iy = 0; iy <= NY; iy++)
+                {
+                    float ty = iy / (float)NY;
+                    float y = Mathf.Lerp(yMin, yMax, ty);
+                    for (int ix = 0; ix <= NX; ix++)
+                    {
+                        float tx = ix / (float)NX;
+                        float lx = Mathf.Lerp(xMin, xMax, tx);
+                        float cragZ = (Mathf.PerlinNoise(tx * 8.0f + 2.1f, ty * 7.0f + 4.3f) - 0.5f) * 4.2f;
+                        if (Mathf.Abs(lx) < 16f && y < 30f) cragZ *= 0.22f;
+                        int idx = vOff + iy * stride + ix;
+                        verts[idx] = new Vector3(lx, y, zBase + (inner ? cragZ * 0.5f : -Mathf.Abs(cragZ)));
+                        uvs[idx] = new Vector2(tx * 16f, ty * 11f);
+                        float hFrac = Mathf.Clamp01(y / 106f);
+                        float nCol = Mathf.PerlinNoise(tx * 10f + 1.7f, ty * 8f);
+                        Color c = inner
+                            ? new Color(0.15f, 0.18f, 0.21f) * (0.84f + 0.32f * nCol)
+                            : Color.Lerp(new Color(0.20f, 0.21f, 0.23f), new Color(0.32f, 0.34f, 0.37f), hFrac) * (0.85f + 0.28f * nCol);
+                        c.a = 1f;
+                        cols[idx] = c;
+                    }
+                }
+            }
+
+            var tris = new List<int>(NX * NY * 12);
+            for (int f = 0; f < 2; f++)
+            {
+                bool inner = f == 1;
+                int vOff = f * faceVerts;
+                float ellW = inner ? 64.5f : 79.0f;
+                float ellH = inner ? 95.5f : 109.5f;
+                for (int iy = 0; iy < NY; iy++)
+                {
+                    for (int ix = 0; ix < NX; ix++)
+                    {
+                        int a = vOff + iy * stride + ix;
+                        int b = a + 1;
+                        int c = a + stride;
+                        int d = c + 1;
+                        Vector3 mid = (verts[a] + verts[b] + verts[c] + verts[d]) * 0.25f;
+                        float nx = mid.x / ellW;
+                        float ny = Mathf.Max(0f, mid.y) / ellH;
+                        if (nx * nx + ny * ny > 1.03f) continue;
+                        if (IsInCavernSouthMouth(mid.x, mid.y)) continue;
+                        if (inner)
+                        {
+                            tris.Add(a); tris.Add(b); tris.Add(c);
+                            tris.Add(b); tris.Add(d); tris.Add(c);
+                        }
+                        else
+                        {
+                            tris.Add(a); tris.Add(c); tris.Add(b);
+                            tris.Add(b); tris.Add(c); tris.Add(d);
+                        }
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = "VM_SerpentCavern_SouthFacade", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.colors = cols;
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            _serpentCavernFacadeMesh = mesh;
+            return mesh;
         }
 
         // ------------------------------------------------------------------ 7 Abismo (superfície)
@@ -625,24 +1785,62 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var root = new GameObject("Zone7_AbismoSubmerso_Surface").transform; root.SetParent(w.SurfaceRoot, false);
             var d = VaelMoraLayout.AbyssDivePoint;
-            // píer de pedra basalto PBR da margem seca até o ponto de mergulho (a lagoa em si é ácido letal)
-            var pier = Deck(root, "DivePier", new VmCapsule("pier", new VmVec2(332f, 111f), new VmVec2(d.X - 1.5f, d.Z - 1.5f), 2f), 0.25f, 0.7f, Basalt);
-            // balizas luminosas de basalto + cristal ciano nas laterais da ponta do píer (sem colisor)
-            var pierDir = new Vector3((d.X - 1.5f) - 332f, 0f, (d.Z - 1.5f) - 111f).normalized;
+            // Píer/escada de basalto PBR posicionado exatamente na borda seca da lagoa (350,120 → ponto de mergulho),
+            // com topo acima de qualquer ondulação da margem, escada suave de entrada e pilares fincados no leito do rio!
+            var pierA = new VmVec2(350f, 120f);
+            var pierB = new VmVec2(d.X - 1.5f, d.Z - 1.5f);
+            float shoreMaxY = 0.35f;
+            for (int i = 0; i <= 8; i++)
+            {
+                float t = i / 8f * 0.42f;
+                float gh = GroundHeight(Mathf.Lerp(pierA.X, pierB.X, t), Mathf.Lerp(pierA.Z, pierB.Z, t));
+                if (gh > AcidSurfaceY) shoreMaxY = Mathf.Max(shoreMaxY, gh);
+            }
+            float pierTopY = Mathf.Max(shoreMaxY + 0.16f, 0.72f);
+            const float pierThick = 0.60f;
+            const float pierHalfW = 2.15f;
+            var pierDir = new Vector3(pierB.X - pierA.X, 0f, pierB.Z - pierA.Z).normalized;
             var pierSide = Vector3.Cross(Vector3.up, pierDir);
-            var tipCenter = new Vector3(d.X - 1.5f, 0.6f, d.Z - 1.5f);
+
+            // Tabuleiro principal do píer sobre o canal ácido até a ponta de mergulho
+            Deck(root, "DivePier", new VmCapsule("pier", pierA, pierB, pierHalfW), pierTopY - pierThick * 0.5f, pierThick, Basalt);
+
+            // Escada/rampa suave na margem seca (conecta o chão firme ao topo do píer sem corte de terra nem degrau brusco)
+            BuildSlopedApproachRamp(root, "DivePier_EntryRamp",
+                new Vector3(pierA.X, 0f, pierA.Z) - pierDir * 3.8f,
+                new Vector3(pierA.X, 0f, pierA.Z) + pierDir * 0.5f,
+                pierTopY, pierHalfW * 2f, Basalt, decorativeSteps: true);
+
+            // Pilares de basalto ancorados no leito do rio (física sólida — o píer nunca flutua sobre o ácido)
+            foreach (float t in new[] { 0.22f, 0.48f, 0.74f, 0.96f })
+            {
+                float px = Mathf.Lerp(pierA.X, pierB.X, t);
+                float pz = Mathf.Lerp(pierA.Z, pierB.Z, t);
+                float baseY = ChannelFloorY - 1.5f;
+                float topSupport = pierTopY - pierThick * 0.45f;
+                float colH = Mathf.Max(0.8f, topSupport - baseY);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 sp = new Vector3(px, baseY + colH * 0.5f, pz) + pierSide * (side * (pierHalfW - 0.35f));
+                    Prim(PrimitiveType.Cube, "DivePier_Support_" + Mathf.RoundToInt(t * 100f) + "_" + (side > 0 ? "R" : "L"), root, sp, new Vector3(0.55f, colH, 0.55f), Basalt, false);
+                }
+            }
+
+            // Balizas luminosas de basalto + cristal ciano assentadas diretamente no topo real da ponta do píer
+            var tipCenter = new Vector3(pierB.X, pierTopY, pierB.Z);
             var beaconCrystal = Crystal("pier_beacon", new Color(0.15f, 0.8f, 0.7f), new Color(0.35f, 1.5f, 1.3f));
             for (int side = -1; side <= 1; side += 2)
             {
-                Vector3 bp = tipCenter + pierSide * (side * 1.9f);
+                Vector3 bp = tipCenter + pierSide * (side * (pierHalfW - 0.22f));
                 Prim(PrimitiveType.Cylinder, "DivePier_Pylon_" + (side > 0 ? "R" : "L"), root, bp + Vector3.up * 0.9f, new Vector3(0.45f, 0.9f, 0.45f), Basalt, false);
                 Prim(PrimitiveType.Sphere, "DivePier_Lantern_" + (side > 0 ? "R" : "L"), root, bp + Vector3.up * 2.0f, new Vector3(0.42f, 0.56f, 0.42f), beaconCrystal, false);
             }
-            w.PlaceholderLog.Add("abismo_pier_mergulho: procedural PBR");
+            w.PlaceholderLog.Add("abismo_pier_mergulho: procedural PBR (escada + pilares no leito)");
             AddPlacedMobs(root, VaelMoraZone.AbismoSubmerso);
             var ring = Prim(PrimitiveType.Cylinder, "DivePoint_Ring", root, new Vector3(d.X, AcidSurfaceY + 0.1f, d.Z), new Vector3(6f, 0.05f, 6f), Fresnel("dive", new Color(0.3f, 1f, 0.6f), 0.5f), false);
             Interact(ring, "abyss_dive", VmInteractKind.DivePoint, 5f);
-            var bubble = Prim(PrimitiveType.Sphere, "PressureBubble_Glimpse", root, new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, -6f, VaelMoraLayout.AbyssLagoonCenter.Z), new Vector3(30f, 14f, 30f), Fresnel("bubble", new Color(0.6f, 0.4f, 1f), 0.35f), false);
+            // Domo de pressão submerso abaixo da superfície ácida (antes subia +1,7 m acima do rio parecendo um disco branco flutuando!)
+            var bubble = Prim(PrimitiveType.Sphere, "PressureBubble_Glimpse", root, new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, -8.6f, VaelMoraLayout.AbyssLagoonCenter.Z), new Vector3(28f, 12f, 28f), Fresnel("bubble", new Color(0.6f, 0.4f, 1f), 0.35f), false);
             var glow = new GameObject("Abyss_Glow").AddComponent<Light>(); glow.transform.SetParent(root, false);
             glow.transform.position = new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, 2f, VaelMoraLayout.AbyssLagoonCenter.Z); glow.type = LightType.Point; glow.range = 60f; glow.intensity = 3f; glow.color = new Color(0.4f, 1f, 0.7f);
         }
@@ -1185,8 +2383,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             main.startColor = up ? new Color(0.7f, 1f, 0.9f, 0.7f) : new Color(0.6f, 0.7f, 1f, 0.5f); main.maxParticles = 120;
             var em = ps.emission; em.rateOverTime = 40f;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(3.6f, 0.2f, 1f);
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.18f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
             go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = Transparent("bubble", new Color(0.8f, 1f, 0.95f, 0.5f), new Color(0.3f, 0.6f, 0.5f));
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = SoftParticle("bubble", Color.white, softness: 0.65f, bubbleStyle: true);
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         }
 
         private static void BuildBossChamber(VaelMoraWorld w, Transform lab)
@@ -1378,7 +2584,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             new[] { -16f, -9f, 2.3f, 0.8f }, new[] { -12.5f, -6f, -0.6f, 0.8f }, new[] { -9.5f, -2.5f, 5.2f, 0.7f }, new[] { 3f, 10f, -4f, 0.8f },
             new[] { -9f, 1f, -6.4f, 1.2f }, new[] { -21f, -16f, -4.5f, 6.5f } // laje do fundo + pilha de sucata à esquerda
         };
-        public const float GlobMidZ = 1.5f, GlobFarZ = 60f, GlobFgZ = -5f;
+        public const float GlobMidZ = 6.0f, GlobFarZ = 60f, GlobFgZ = -5f;
 
         private static void BuildGlobArena(VaelMoraWorld w, Transform root)
         {
@@ -1393,9 +2599,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var l = GlobLedges[i];
                 Hidden(Prim(PrimitiveType.Cube, "Glob_WreckLedge_" + i, root, new Vector3((l[0] + l[1]) * 0.5f, l[2] - l[3] * 0.5f, 0f), new Vector3(l[1] - l[0], l[3], 6f), null, true));
             }
-            // camadas de paralaxe (perspectiva real: fundo longe anda menos que a frente)
+            // camadas de paralaxe (perspectiva real: fundo longe anda menos que a frente; GlobMidZ = 6 m libera profundidade 3D real para o Rei Glob!)
             EnvPlane(root, "Glob_BG_Far", "glob_bg_far", new Vector3(3f, 4f, GlobFarZ), new Vector2(160f, 89f), true);
-            EnvPlane(root, "Glob_BG_Mid", "glob_bg_mid", new Vector3(1f, 0.6f, GlobMidZ), new Vector2(48f, 26.8f), false);
+            EnvPlane(root, "Glob_BG_Mid", "glob_bg_mid", new Vector3(1f, 0.6f, GlobMidZ), new Vector2(52.5f, 29.3f), false);
             EnvPlane(root, "Glob_FG", "glob_fg", new Vector3(1f, -1f, GlobFgZ), new Vector2(54f, 30.2f), false);
             // raios de deus + bolhas subindo
             for (int i = 0; i < 4; i++)
@@ -1411,7 +2617,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(44f, 0.5f, 6f);
             bub.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             var noise = ps.noise; noise.enabled = true; noise.strength = 0.4f; noise.frequency = 0.3f;
-            bub.GetComponent<ParticleSystemRenderer>().sharedMaterial = Transparent("bubble", new Color(0.8f, 1f, 0.95f, 0.5f), new Color(0.3f, 0.6f, 0.5f));
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.16f), new GradientAlphaKey(0.85f, 0.78f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var bubR = bub.GetComponent<ParticleSystemRenderer>();
+            bubR.sharedMaterial = SoftParticle("bubble", Color.white, softness: 0.65f, bubbleStyle: true);
+            bubR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; bubR.receiveShadows = false;
             var l2 = new GameObject("Glob_TealFill").AddComponent<Light>(); l2.transform.SetParent(root, false); l2.transform.localPosition = new Vector3(0f, 10f, -10f);
             l2.type = LightType.Point; l2.range = 60f; l2.intensity = 3f; l2.color = new Color(0.35f, 0.9f, 0.85f);
             w.GlobTitanBackdrop = BuildGlobTitanBackdrop(root);

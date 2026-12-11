@@ -109,6 +109,7 @@ namespace PlanetDiscover.Presentation
                     PotionBuffCategory.AgilityHaste      => new LiquidColors(new Color(0.20f, 0.98f, 0.72f, 1f), new Color(0.68f, 1.00f, 0.88f, 1f)),
                     PotionBuffCategory.PrecisionCritical => new LiquidColors(new Color(1.00f, 0.76f, 0.16f, 1f), new Color(1.00f, 0.94f, 0.62f, 1f)),
                     PotionBuffCategory.VitalityRegen     => new LiquidColors(new Color(0.18f, 0.92f, 0.44f, 1f), new Color(0.66f, 1.00f, 0.80f, 1f)),
+                    PotionBuffCategory.ManaRegen         => new LiquidColors(new Color(0.18f, 0.62f, 1.00f, 1f), new Color(0.58f, 0.90f, 1.00f, 1f)),
                     PotionBuffCategory.StatusImmunity    => new LiquidColors(new Color(0.84f, 0.97f, 1.00f, 1f), new Color(1.00f, 0.94f, 0.70f, 1f)),
                     PotionBuffCategory.ProgressionAndLoot=> new LiquidColors(new Color(1.00f, 0.68f, 0.14f, 1f), new Color(0.16f, 0.92f, 0.86f, 1f)),
                     PotionBuffCategory.CosmicElixir      => new LiquidColors(new Color(0.72f, 0.42f, 1.00f, 1f), new Color(1.00f, 0.86f, 0.36f, 1f)),

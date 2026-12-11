@@ -111,6 +111,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             Rot("head", Vector3.up, 9f * Mathf.Sin(_t * 0.45f + _seed)); Rot("head", Vector3.right, 3f * Mathf.Sin(_t * 0.9f + _seed));
             Rot("tail1", Vector3.up, 10f * Mathf.Sin(_t * 1.1f + _seed)); Rot("tail2", Vector3.up, 14f * Mathf.Sin(_t * 1.1f - 0.8f + _seed));
             if (!quad) { Rot("upperarm.L", Vector3.forward, 2f * br); Rot("upperarm.R", Vector3.forward, -2f * br); }
+            else
+            {
+                float mand = 5f * Mathf.Sin(_t * 2.8f + _seed);
+                Rot("mandible.L", Vector3.up, mand); Rot("mandible.R", Vector3.up, -mand);
+            }
             hipsOffset.y += 0.008f * Height * br;
 
             // andar (pesa por _move01)
@@ -134,11 +139,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 else
                 {
                     float sw = 24f * m;
-                    // trote em diagonal: dianteira E com traseira D
+                    // trote em diagonal / passo tripé aracnídeo (dianteira E + média D + traseira E em fase)
                     Rot("frontleg_up.L", Vector3.right, -sw * s); Rot("backleg_up.R", Vector3.right, -sw * s);
                     Rot("frontleg_up.R", Vector3.right, sw * s); Rot("backleg_up.L", Vector3.right, sw * s);
                     Rot("frontleg_lo.L", Vector3.right, 30f * m * Mathf.Max(0f, c)); Rot("backleg_lo.R", Vector3.right, -30f * m * Mathf.Max(0f, c));
                     Rot("frontleg_lo.R", Vector3.right, 30f * m * Mathf.Max(0f, -c)); Rot("backleg_lo.L", Vector3.right, -30f * m * Mathf.Max(0f, -c));
+                    // par médio de patas aracnídeas (em contrafase ao par frontal para corrida natural de aranha)
+                    Rot("midleg_up.L", Vector3.up, sw * 0.85f * s); Rot("midleg_up.R", Vector3.up, sw * 0.85f * s);
+                    Rot("midleg_up.L", Vector3.forward, 14f * m * Mathf.Max(0f, -c)); Rot("midleg_up.R", Vector3.forward, -14f * m * Mathf.Max(0f, c));
+                    Rot("midleg_lo.L", Vector3.forward, -22f * m * Mathf.Max(0f, -c)); Rot("midleg_lo.R", Vector3.forward, 22f * m * Mathf.Max(0f, c));
                     Rot("spine", Vector3.up, 5f * m * s); Rot("chest", Vector3.up, -6f * m * s);
                     Rot("head", Vector3.right, 5f * m * Mathf.Sin(_phase * 2f));
                     Rot("tail1", Vector3.up, 12f * m * s); Rot("tail2", Vector3.up, 18f * m * Mathf.Sin(_phase - 0.9f));
@@ -170,12 +179,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 else
                 {
-                    // empina (dianteiras sobem, cabeça recua) e dá o bote à frente
+                    // empina (dianteiras sobem, mandíbulas abrem e estalam no bote)
                     Rot("chest", Vector3.right, -18f * prep + 16f * hit); Rot("spine", Vector3.right, -8f * prep + 6f * hit);
                     Rot("neck", Vector3.right, -12f * prep + 18f * hit); Rot("head", Vector3.right, -16f * prep + 22f * hit + shake);
                     Rot("frontleg_up.L", Vector3.right, -38f * prep + 20f * hit); Rot("frontleg_up.R", Vector3.right, -38f * prep + 20f * hit);
                     Rot("frontleg_lo.L", Vector3.right, 40f * prep); Rot("frontleg_lo.R", Vector3.right, 40f * prep);
+                    Rot("midleg_up.L", Vector3.forward, 12f * prep - 8f * hit); Rot("midleg_up.R", Vector3.forward, -12f * prep + 8f * hit);
                     Rot("backleg_up.L", Vector3.right, 10f * prep - 14f * hit); Rot("backleg_up.R", Vector3.right, 10f * prep - 14f * hit);
+                    Rot("mandible.L", Vector3.up, 28f * prep - 18f * hit + shake); Rot("mandible.R", Vector3.up, -28f * prep + 18f * hit - shake);
                     Rot("tail1", Vector3.right, -15f * prep); Rot("tail2", Vector3.right, -15f * prep);
                     hipsOffset.y -= 0.05f * Height * prep;
                     rootOffset.z += 0.28f * Height * hit - 0.06f * Height * prep;
@@ -209,6 +220,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     foreach (var l in UpperLegs) Rot(l, Vector3.right, (l.StartsWith("front") ? -40f : 40f) * k1);
                     foreach (var l in FrontLower) Rot(l, Vector3.right, 70f * k1);
                     foreach (var l in BackLower) Rot(l, Vector3.right, -70f * k1);
+                    Rot("midleg_up.L", Vector3.forward, 38f * k1); Rot("midleg_up.R", Vector3.forward, -38f * k1);
+                    Rot("midleg_lo.L", Vector3.forward, -65f * k1); Rot("midleg_lo.R", Vector3.forward, 65f * k1);
+                    Rot("mandible.L", Vector3.up, -16f * k2); Rot("mandible.R", Vector3.up, 16f * k2);
                     Rot("head", Vector3.right, 30f * k2); Rot("tail1", Vector3.up, 25f * k2);
                     rootRoll = 82f * k2; hipsOffset.y -= 0.2f * Height * k1;
                 }

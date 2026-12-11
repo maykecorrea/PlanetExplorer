@@ -577,7 +577,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_bootstrap != null)
                 {
                     _bootstrap.SelectPlanetOnMap(pid);
-                    _bootstrap.TravelToSelectedPlanet();
+                    _bootstrap.LaunchSpaceFlight3D();
                 }
             };
             GalacticPanels.OnDialogueContinueClicked += () =>

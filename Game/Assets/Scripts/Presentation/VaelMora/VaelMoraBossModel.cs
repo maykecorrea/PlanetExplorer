@@ -182,8 +182,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Play(string clip, float fade = 0.2f, float speed = 1f)
         {
             if (Anim == null || IsDead || !HasClip(clip)) return;
-            var s = Anim[clip]; s.speed = speed; s.time = 0f;
-            if (fade <= 0f) Anim.Play(clip); else Anim.CrossFade(clip, fade);
+            var s = Anim[clip];
+            s.speed = speed;
+            s.time = 0f;
+            s.enabled = true;
+            if (fade <= 0f) { s.weight = 1f; Anim.Play(clip); }
+            else Anim.CrossFade(clip, fade);
             Current = clip;
         }
 
@@ -281,7 +285,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             StepSoftBody(Time.deltaTime); StepRim(Time.deltaTime);
             if (Anim == null || IsDead || Current == null) return;
             var s = Anim[Current];
-            if (s != null && s.wrapMode == WrapMode.Once && (!Anim.IsPlaying(Current) || s.normalizedTime >= 0.98f)) Play(Rest, 0.3f);
+            if (s != null && s.wrapMode == WrapMode.Once && (!Anim.IsPlaying(Current) || s.normalizedTime >= 0.98f))
+            {
+                Play(Rest, 0.3f);
+                return;
+            }
+            if (!Anim.isPlaying && HasClip(Rest) && (s == null || s.wrapMode != WrapMode.ClampForever))
+                Play(Rest, 0.2f);
         }
 
         /// <summary>Avança animação e corpo mole à mão (captura/testes no editor, sem Update).</summary>

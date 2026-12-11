@@ -506,7 +506,11 @@ namespace PlanetDiscover.Presentation.Party
                 PortraitKey = isValerius ? "valerius_korr" : portraitKey,
                 RoleIcon = PartyLeaderSwitchRules.ResolveRoleIconForUnit(u),
                 Mp = u != null ? u.CurrentMp : 0,
-                MaxMp = u != null ? u.MaxMp : 0
+                MaxMp = u != null ? u.MaxMp : 0,
+                Hunger01 = u != null ? u.Hunger01 : 1f,
+                Thirst01 = u != null ? u.Thirst01 : 1f,
+                HasSurvivalData = u != null,
+                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration
             };
         }
 
@@ -570,7 +574,11 @@ namespace PlanetDiscover.Presentation.Party
                 Mp = u != null ? u.CurrentMp : 0,
                 MaxMp = u != null ? u.MaxMp : 0,
                 PortraitKey = "valerius_korr",
-                RoleIcon = "tank"
+                RoleIcon = "tank",
+                Hunger01 = u != null ? u.Hunger01 : 1f,
+                Thirst01 = u != null ? u.Thirst01 : 1f,
+                HasSurvivalData = u != null,
+                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration
             };
         }
 
@@ -722,6 +730,8 @@ namespace PlanetDiscover.Presentation.Party
         private Vector3 _pathGoal;
         private float _sideSign = 1f;
         private float _stuckTimer;
+        private float _partnerVy;
+        private const float PartnerGravity = 24f;
         public PartnerFollowGait LastGait { get; private set; }
         public Vector3 LastVelocity { get; private set; }
 
@@ -741,6 +751,7 @@ namespace PlanetDiscover.Presentation.Party
             {
                 LastGait = PartnerFollowGait.Idle;
                 LastVelocity = Vector3.zero;
+                _partnerVy = 0f;
                 HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, Vector3.zero, partner.position.y - Scene.PartnerFootOffsetY, Time.unscaledDeltaTime, false, Scene.HeroMoveSpeed);
                 return;
             }
@@ -786,12 +797,17 @@ namespace PlanetDiscover.Presentation.Party
             {
                 Scene.NotifyCompanionsHeroRelocated(CompanionRelocateReason.StuckOrNoPath);
                 _path.Clear();
+                _partnerVy = 0f;
                 LastVelocity = Vector3.zero;
                 return;
             }
 
             Vector3 vel = Vector3.zero;
-            float groundY = partner.position.y - Scene.PartnerFootOffsetY;
+            float curFeetY = partner.position.y - Scene.PartnerFootOffsetY;
+            float targetGroundY = curFeetY;
+            bool movedHorizontal = false;
+            Vector3 nextPos = pp;
+
             if (gait != PartnerFollowGait.Idle && distGoal > stop)
             {
                 float speed = PartnerFollowRules.SpeedFor(gait, distGoal);
@@ -810,18 +826,57 @@ namespace PlanetDiscover.Presentation.Party
                     if (TryStep(pp, step, hp, out Vector3 next, out float gy))
                     {
                         vel = (next - pp) / dt; vel.y = 0f;
-                        groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(next, gy, partner, hero);
-                        partner.position = new Vector3(next.x, groundY + Scene.PartnerFootOffsetY, next.z);
+                        nextPos = next;
+                        targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(next, gy, partner, hero);
+                        movedHorizontal = true;
                         _stuckTimer = 0f;
                     }
                     else
                     {
                         _stuckTimer += dt;
                         if (_stuckTimer > 0.35f) { _path.Clear(); _repathTimer = 0f; } // tenta outro caminho
-                        if (_stuckTimer > 3f && distHero > 10f) { Scene.SnapPartnerNearHero(); _stuckTimer = 0f; }
+                        if (_stuckTimer > 3f && distHero > 10f) { Scene.SnapPartnerNearHero(); _stuckTimer = 0f; _partnerVy = 0f; return; }
                     }
                 }
             }
+            else if (distHero < PartnerFollowRules.MinHeroSeparationMeters)
+            {
+                // Mesmo parado, abre espaço físico se o herói caminhar diretamente para cima do parceiro
+                float sx = pp.x, sz = pp.z;
+                PartnerFollowRules.ResolveHeroSeparation(hp.x, hp.z, ref sx, ref sz);
+                Vector3 sepCand = new Vector3(sx, pp.y, sz);
+                if (Scene.CanPartnerStep(pp, sepCand, out float sepGy))
+                {
+                    vel = (sepCand - pp) / dt; vel.y = 0f;
+                    nextPos = sepCand;
+                    targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(sepCand, sepGy, partner, hero);
+                    movedHorizontal = true;
+                }
+            }
+
+            if (!movedHorizontal)
+                targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, curFeetY, partner, hero);
+
+            // Gravidade física real (24 m/s²) em desníveis de descida e subida suave de degraus
+            float resolvedFeetY;
+            if (targetGroundY < curFeetY - 0.12f && curFeetY - targetGroundY < 6.0f)
+            {
+                _partnerVy = Mathf.Max(_partnerVy - PartnerGravity * dt, -36f);
+                resolvedFeetY = curFeetY + _partnerVy * dt;
+                if (resolvedFeetY <= targetGroundY)
+                {
+                    resolvedFeetY = targetGroundY;
+                    _partnerVy = 0f;
+                }
+            }
+            else
+            {
+                resolvedFeetY = Mathf.Abs(targetGroundY - curFeetY) > 6.0f
+                    ? targetGroundY
+                    : Mathf.MoveTowards(curFeetY, targetGroundY, 10f * dt);
+                _partnerVy = 0f;
+            }
+            partner.position = new Vector3(nextPos.x, resolvedFeetY + Scene.PartnerFootOffsetY, nextPos.z);
 
             // Encara a direção do passo; parado, encara o mesmo lado do herói (ou o alvo em combate)
             Vector3 face = vel.sqrMagnitude > 0.05f ? vel : (combat ? goal - partner.position : hero.forward);
@@ -830,7 +885,7 @@ namespace PlanetDiscover.Presentation.Party
                 partner.rotation = Quaternion.Slerp(partner.rotation, Quaternion.LookRotation(face.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
 
             LastVelocity = vel;
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, vel, groundY, dt, false, Scene.EffectiveHeroMoveSpeed);
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, vel, resolvedFeetY, dt, false, Scene.EffectiveHeroMoveSpeed);
         }
 
         private Vector3 NextWaypoint(Vector3 from, Vector3 goal, float dt)

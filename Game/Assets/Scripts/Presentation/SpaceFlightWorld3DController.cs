@@ -187,9 +187,11 @@ namespace PlanetDiscover.Presentation
                 SyncAllVisuals(0f);
                 SnapCameraBehindShip();
                 RefreshConquestRings();
+                ApplyJetFlightCursorLock(wantLocked: true);
             }
             else
             {
+                ApplyJetFlightCursorLock(wantLocked: false);
                 if (_savedRenderEnv)
                 {
                     RenderSettings.skybox = _prevSkybox;
@@ -205,6 +207,54 @@ namespace PlanetDiscover.Presentation
                     _flightCamera.farClipPlane = Mathf.Max(200f, _prevCamFarClip);
                     _flightCamera.fieldOfView = 60f;
                 }
+            }
+        }
+
+        public bool IsJetMouseFlightLocked { get; private set; }
+        private Vector2 _jetMouseSteer;
+        private int _ignoreNextMouseDeltaFrames;
+
+        private void OnDisable()
+        {
+            ApplyJetFlightCursorLock(false);
+        }
+
+        private void OnDestroy()
+        {
+            ApplyJetFlightCursorLock(false);
+        }
+
+        private void ApplyJetFlightCursorLock(bool wantLocked)
+        {
+            if (!Application.isPlaying)
+            {
+                IsJetMouseFlightLocked = false;
+                _jetMouseSteer = Vector2.zero;
+                return;
+            }
+
+            if (wantLocked)
+            {
+                bool newlyLocking = !IsJetMouseFlightLocked || Cursor.lockState != CursorLockMode.Locked;
+                GameCursorTheme.SetSoftwareCursorDesired(false);
+                if (Cursor.lockState != CursorLockMode.Locked)
+                    Cursor.lockState = CursorLockMode.Locked;
+                if (Cursor.visible)
+                    Cursor.visible = false;
+                IsJetMouseFlightLocked = true;
+                if (newlyLocking)
+                {
+                    _ignoreNextMouseDeltaFrames = 2;
+                    _jetMouseSteer = Vector2.zero;
+                }
+            }
+            else if (IsJetMouseFlightLocked)
+            {
+                IsJetMouseFlightLocked = false;
+                _jetMouseSteer = Vector2.zero;
+                if (Cursor.lockState == CursorLockMode.Locked)
+                    Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
             }
         }
 
@@ -262,10 +312,16 @@ namespace PlanetDiscover.Presentation
         {
             if (IsInsideMockPlanet)
             {
+                ApplyJetFlightCursorLock(false);
                 TickMockPlanetInterior(deltaTime);
                 return;
             }
             if (!IsActive || PhysicsWorld == null) return;
+
+            var kbNow = Keyboard.current;
+            bool altFreeCursor = kbNow != null && (kbNow.leftAltKey.isPressed || kbNow.rightAltKey.isPressed);
+            bool wantJetLock = readLiveInput && !altFreeCursor && !GameCursorTheme.IsUiPointerRequired;
+            ApplyJetFlightCursorLock(wantJetLock);
 
             SyncMothershipStatsToPhysics(refillVitals: false);
             CombatState.Tick(deltaTime, CurrentStats);
@@ -273,6 +329,8 @@ namespace PlanetDiscover.Presentation
             SpaceFlightControlInput input = default;
             if (readLiveInput)
                 input = ReadPilotControls();
+
+            ApplyAiAimAssistToSteering(ref input, deltaTime);
 
             PhysicsWorld.Step(input, deltaTime);
             SyncAllVisuals(deltaTime);
@@ -325,6 +383,10 @@ namespace PlanetDiscover.Presentation
                     PhysicsWorld.ToggleOrbitMatch(out string msg);
                     OnToastMessage?.Invoke(msg);
                 }
+                if (kb.vKey.wasPressedThisFrame)
+                {
+                    ToggleAiAimAssist();
+                }
                 if (kb.tabKey.wasPressedThisFrame)
                 {
                     TriggerShipSkill(MothershipSkillId.QuantumWarp);
@@ -339,12 +401,48 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Direção de Pitch/Yaw livre em qualquer direção segurando o botão direito do mouse (padrão global)
-            Vector2 spaceOrbit = CameraOrbitInput.Poll().OrbitDelta;
-            if (spaceOrbit.sqrMagnitude > 0f)
+            // Controle de Jato direto pelo mouse (cursor escondido e travado: só mexer o mouse já gira o nariz da nave!)
+            if (IsJetMouseFlightLocked)
             {
-                input.Yaw = Mathf.Clamp(input.Yaw + spaceOrbit.x * 0.09f, -1f, 1f);
-                input.Pitch = Mathf.Clamp(input.Pitch - spaceOrbit.y * 0.09f, -1f, 1f);
+                var mouse = Mouse.current;
+                if (mouse != null)
+                {
+                    if (_ignoreNextMouseDeltaFrames > 0)
+                    {
+                        _ignoreNextMouseDeltaFrames--;
+                        _jetMouseSteer = Vector2.zero;
+                    }
+                    else
+                    {
+                        Vector2 md = mouse.delta.ReadValue();
+                        float dx = Mathf.Clamp(md.x, -120f, 120f);
+                        float dy = Mathf.Clamp(md.y, -120f, 120f);
+                        Vector2 rawSteer = new Vector2(
+                            Mathf.Clamp(dx * 0.085f, -1f, 1f),
+                            Mathf.Clamp(-dy * 0.085f, -1f, 1f));
+                        float blend = Mathf.Clamp01(Time.unscaledDeltaTime * 28f);
+                        _jetMouseSteer = Vector2.Lerp(_jetMouseSteer, rawSteer, blend > 0f ? blend : 1f);
+                        if (_jetMouseSteer.sqrMagnitude < 0.00002f)
+                            _jetMouseSteer = Vector2.zero;
+
+                        input.Yaw = Mathf.Clamp(input.Yaw + _jetMouseSteer.x, -1f, 1f);
+                        input.Pitch = Mathf.Clamp(input.Pitch + _jetMouseSteer.y, -1f, 1f);
+
+                        // Inclinação aerodinâmica sutil (banking de jato) ao virar com o mouse quando Q/E não estiverem pressionados
+                        if (Mathf.Abs(input.Roll) < 0.05f && Mathf.Abs(_jetMouseSteer.x) > 0.04f)
+                            input.Roll = Mathf.Clamp(-_jetMouseSteer.x * 0.22f, -0.25f, 0.25f);
+                    }
+                }
+            }
+            else
+            {
+                // Fallback quando o cursor estiver livre segurando ALT: segurar botão direito continua girando a nave
+                Vector2 spaceOrbit = CameraOrbitInput.Poll().OrbitDelta;
+                if (spaceOrbit.sqrMagnitude > 0f)
+                {
+                    input.Yaw = Mathf.Clamp(input.Yaw + spaceOrbit.x * 0.09f, -1f, 1f);
+                    input.Pitch = Mathf.Clamp(input.Pitch - spaceOrbit.y * 0.09f, -1f, 1f);
+                }
             }
 
             if (gp != null)

@@ -38,10 +38,18 @@ namespace PlanetDiscover.Presentation.UI
         public const float HeadViewportFromTop = 0.065f;
         public const float StageFieldOfView = 28f;
 
+        public const float DefaultZoomFactor = 1.0f;
+        public const float MinZoomFactor = 0.34f;
+        public const float MaxZoomFactor = 1.45f;
+
         private float _yawDegrees = DefaultYawDegrees;
         private float _orbitPitchDegrees;
+        private float _zoomFactor = DefaultZoomFactor;
+        private float _targetZoomFactor = DefaultZoomFactor;
         private Vector3 _framedPivotLocal = new Vector3(0f, 1.0f, 0f);
         private float _framedDistance = 4.8f;
+        private float _framedHeroMinY;
+        private float _framedHeroMaxY = 1.75f;
         private float _framedCamYOffset;
         private Light _keyLight;
         private Light _rimLight;
@@ -97,6 +105,14 @@ namespace PlanetDiscover.Presentation.UI
                 _reframePending = false;
                 EvaluateHeroPoseForShowcase();
                 FrameCameraOnHero();
+            }
+            if (Mathf.Abs(_zoomFactor - _targetZoomFactor) > 0.0005f)
+            {
+                float k = 1f - Mathf.Exp(-14f * Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.05f));
+                _zoomFactor = Mathf.Lerp(_zoomFactor, _targetZoomFactor, k);
+                if (Mathf.Abs(_zoomFactor - _targetZoomFactor) <= 0.0008f)
+                    _zoomFactor = _targetZoomFactor;
+                ApplyStageCameraOrbit();
             }
             if (_renderPending && !_deferRender && !MapTransitionLoadingController.OverlayVisible) { _renderPending = false; RenderSingleFrame(); }
             if (_equipPulseRemaining <= 0f) return;
@@ -408,6 +424,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _yawDegrees = DefaultYawDegrees;
                 _orbitPitchDegrees = 0f;
+                _zoomFactor = DefaultZoomFactor;
+                _targetZoomFactor = DefaultZoomFactor;
             }
 
             SpawnHeroInstanceInternal(characterResourcePath);
@@ -662,11 +680,31 @@ namespace PlanetDiscover.Presentation.UI
                 RenderSingleFrame();
         }
 
-        /// <summary>Restaura a orientação frontal oficial (yaw 3/4 + pitch reto 0°).</summary>
+        /// <summary>
+        /// Zoom suave com a rodinha do mouse sobre o palco 3D (wheelDeltaY &lt; 0 = aproximar, wheelDeltaY &gt; 0 = afastar).
+        /// Ao aproximar, eleva suavemente o foco da câmera para o tronco/rosto do personagem.
+        /// </summary>
+        public void ZoomCamera(float wheelDeltaY)
+        {
+            if (float.IsNaN(wheelDeltaY) || float.IsInfinity(wheelDeltaY) || Mathf.Abs(wheelDeltaY) < 0.0001f)
+                return;
+            float steps = Mathf.Sign(wheelDeltaY) * Mathf.Clamp(Mathf.Abs(wheelDeltaY) / 3f, 0.35f, 3.0f);
+            _targetZoomFactor = Mathf.Clamp(_targetZoomFactor * Mathf.Pow(1.14f, steps), MinZoomFactor, MaxZoomFactor);
+            if (!Application.isPlaying || !_stageVisible)
+            {
+                _zoomFactor = _targetZoomFactor;
+                ApplyStageCameraOrbit();
+                RenderSingleFrame();
+            }
+        }
+
+        /// <summary>Restaura a orientação frontal oficial (yaw 3/4 + pitch reto 0° + zoom 1×).</summary>
         public void ResetCameraOrbit()
         {
             _yawDegrees = DefaultYawDegrees;
             _orbitPitchDegrees = 0f;
+            _zoomFactor = DefaultZoomFactor;
+            _targetZoomFactor = DefaultZoomFactor;
             if (_heroInstance != null)
                 _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
             ApplyStageCameraOrbit();
@@ -735,6 +773,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public float YawDegrees => _yawDegrees;
         public float OrbitPitchDegrees => _orbitPitchDegrees;
+        public float ZoomFactor => _zoomFactor;
+        public float TargetZoomFactor => _targetZoomFactor;
         public string ActiveProfileId => _activeProfileId;
         public Camera StageCamera => _stageCam;
 
@@ -762,6 +802,8 @@ namespace PlanetDiscover.Presentation.UI
             float frontZ = Mathf.Max(0f, max.z);
             _framedPivotLocal = new Vector3(camX, camY, frontZ * 0.5f);
             _framedDistance = d;
+            _framedHeroMinY = min.y;
+            _framedHeroMaxY = max.y;
             _framedCamYOffset = 0f;
             ApplyStageCameraOrbit();
         }
@@ -769,19 +811,29 @@ namespace PlanetDiscover.Presentation.UI
         private void ApplyStageCameraOrbit()
         {
             if (_stageCam == null) return;
+            float zoom = Mathf.Clamp(_zoomFactor, MinZoomFactor, MaxZoomFactor);
+            float dist = Mathf.Max(0.45f, _framedDistance * zoom);
+            // Ao aproximar (zoom < 1), eleva suavemente o foco vertical para busto/rosto em vez da cintura
+            float closeT = zoom < DefaultZoomFactor
+                ? Mathf.Clamp01((DefaultZoomFactor - zoom) / (DefaultZoomFactor - MinZoomFactor))
+                : 0f;
+            float upperBodyY = Mathf.Lerp(_framedHeroMinY, _framedHeroMaxY, 0.72f);
+            Vector3 pivot = _framedPivotLocal;
+            pivot.y = Mathf.Lerp(_framedPivotLocal.y, upperBodyY, closeT * 0.85f);
+
             if (Mathf.Abs(_orbitPitchDegrees) < 0.01f)
             {
-                _stageCam.transform.localPosition = new Vector3(_framedPivotLocal.x, _framedPivotLocal.y, _framedPivotLocal.z + _framedDistance);
+                _stageCam.transform.localPosition = new Vector3(pivot.x, pivot.y, pivot.z + dist);
                 _stageCam.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             }
             else
             {
                 Quaternion rot = Quaternion.Euler(_orbitPitchDegrees, 180f, 0f);
-                _stageCam.transform.localPosition = _framedPivotLocal - (rot * Vector3.forward) * _framedDistance;
+                _stageCam.transform.localPosition = pivot - (rot * Vector3.forward) * dist;
                 _stageCam.transform.localRotation = rot;
             }
-            _stageCam.nearClipPlane = 0.1f;
-            _stageCam.farClipPlane = _framedDistance + 8f;
+            _stageCam.nearClipPlane = 0.05f;
+            _stageCam.farClipPlane = dist + 8f;
         }
 
         /// <summary>Expõe os bounds reais do corpo do herói no espaço do palco (usado pelo enquadramento e testes EditMode).</summary>

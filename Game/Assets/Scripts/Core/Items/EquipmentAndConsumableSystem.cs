@@ -474,8 +474,9 @@ namespace PlanetDiscover.Core.Items
             }
 
             var tieredHealSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId);
+            var tieredManaSpec = CombatEarlyGameBalanceSystem.GetManaPotionSpec(itemId);
             bool needHp = def.HealHp > 0 && target.CurrentHp < target.MaxHp;
-            bool needMp = (def.RestoreMp > 0 || (tieredHealSpec != null && tieredHealSpec.ManaPercentPerSecond > 0f)) && target.CurrentMp < target.MaxMp;
+            bool needMp = (def.RestoreMp > 0 || tieredManaSpec != null || (tieredHealSpec != null && tieredHealSpec.ManaPercentPerSecond > 0f)) && target.CurrentMp < target.MaxMp;
             bool needCt = def.CtBoost > 0f && target.ChargeTime < 100f;
             if (!needHp && !needMp && !needCt && !target.CanBeRevived)
             {
@@ -493,6 +494,20 @@ namespace PlanetDiscover.Core.Items
                     reason = LocalizationCatalog.T(
                         $"{target.DisplayNameWithStars} já está sob efeito de uma poção de cura ({existingHeal.Name} · {secs}s restantes).",
                         $"{target.DisplayNameWithStars} is already under a healing potion effect ({existingHeal.Name} · {secs}s left).");
+                    return false;
+                }
+            }
+
+            // Regra estrita paralela para Poções de Mana (ManaRegen): empilha livremente com Poção de Vida, mas bloqueia duplicata de Mana sem consumir!
+            if (tieredManaSpec != null && target.IsAlive && !target.CanBeRevived && target.ActivePotionBuffs != null)
+            {
+                var existingMana = target.ActivePotionBuffs.Find(b => b != null && b.Category == PotionBuffCategory.ManaRegen && b.RemainingSeconds > 0f);
+                if (existingMana != null)
+                {
+                    int secs = Math.Max(1, (int)Math.Ceiling(existingMana.RemainingSeconds));
+                    reason = LocalizationCatalog.T(
+                        $"{target.DisplayNameWithStars} já está sob efeito de uma poção de mana ({existingMana.Name} · {secs}s restantes).",
+                        $"{target.DisplayNameWithStars} is already under a mana potion effect ({existingMana.Name} · {secs}s left).");
                     return false;
                 }
             }
@@ -520,7 +535,7 @@ namespace PlanetDiscover.Core.Items
                 }
                 else if (tieredHealSpec != null)
                 {
-                    // Poção de Vida: recupera % HP Máx/s + % Mana Máx/s (T1 = 1%/s por 15s = 15% Mana total, subindo por Tier T1..T6!)
+                    // Poção de Vida: recupera apenas % HP Máx/s ao longo da duração (sem recuperar Mana)
                     int firstHpTick = Math.Max(1, (int)Math.Round(target.MaxHp * tieredHealSpec.HealPercentPerSecond));
                     target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + firstHpTick);
 
@@ -567,19 +582,53 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
-            if (def.RestoreMp > 0)
+            if (tieredManaSpec != null)
+            {
+                // Poção de Mana: recupera % MP Máx/s ao longo da duração (igual à Poção de Vida!)
+                float firstMpExact = target.MaxMp * tieredManaSpec.ManaPercentPerSecond;
+                int firstMpTick = Math.Max(1, (int)Math.Round(firstMpExact));
+                float mpCarry = Math.Max(0f, firstMpExact - firstMpTick);
+                target.CurrentMp = Math.Min(target.MaxMp, target.CurrentMp + firstMpTick);
+
+                float mpRem = Math.Max(1f, tieredManaSpec.DurationSeconds - 1f);
+                if (target.ActivePotionBuffs == null)
+                    target.ActivePotionBuffs = new List<ActivePotionBuff>();
+                target.ActivePotionBuffs.RemoveAll(b => b.Category == PotionBuffCategory.ManaRegen && b.Tier <= tieredManaSpec.Tier);
+                target.ActivePotionBuffs.Add(new ActivePotionBuff
+                {
+                    PotionId = tieredManaSpec.ItemId,
+                    Name = tieredManaSpec.DisplayName,
+                    Category = PotionBuffCategory.ManaRegen,
+                    Tier = tieredManaSpec.Tier,
+                    RemainingSeconds = mpRem,
+                    TotalSeconds = tieredManaSpec.DurationSeconds,
+                    RemainingCombats = 1,
+                    RegenHpPercentPerSecond = 0f,
+                    RegenMpPercentPerSecond = tieredManaSpec.ManaPercentPerSecond,
+                    RegenMpCarryBuffer = mpCarry,
+                    UsesSplitRegenTimers = true,
+                    HpRegenRemainingSeconds = 0f,
+                    MpRegenRemainingSeconds = mpRem
+                });
+            }
+            else if (def.RestoreMp > 0)
+            {
                 target.CurrentMp = Math.Min(target.MaxMp, target.CurrentMp + def.RestoreMp);
+            }
 
             if (def.CtBoost > 0f)
                 target.ChargeTime = Math.Min(100f, target.ChargeTime + def.CtBoost);
 
             int hpGained = target.CurrentHp - hpBefore;
             int mpGained = target.CurrentMp - mpBefore;
+            SurvivalNeedsSystem.ApplyConsumption(target, def, out float potHunger, out float potThirst);
+            string needsSuffix = SurvivalNeedsSystem.FormatNeedsDeltaSuffix(potHunger, potThirst);
             string sourceTag = consumedFromBackpack ? "Mochila" : "Inventário";
             reason = $"{target.DisplayNameWithStars} usou {def.Name} ({sourceTag}): " +
                      (hpGained > 0 ? $"+{hpGained} HP " : "") +
                      (mpGained > 0 ? $"+{mpGained} MP " : "") +
-                     (def.CtBoost > 0f ? $"+{def.CtBoost:0}% CT" : "");
+                     (def.CtBoost > 0f ? $"+{def.CtBoost:0}% CT" : "") +
+                     needsSuffix;
             MedicalItemUsed?.Invoke(target, def.Id, def.Name);
             return true;
         }
@@ -588,33 +637,46 @@ namespace PlanetDiscover.Core.Items
         public static event Action<CombatUnitState, string, string> MedicalItemUsed;
 
         /// <summary>
-        /// Consome comida de Buff (1 por status) ou Comida Especial, concedendo os bônus de atributo.
+        /// Consome comida de Buff, Comida Especial ou Provisão/Bebida de Sobrevivência (Fome &amp; Sede).
         /// Nunca restaura Mana gasta (Mana só volta ao dormir no acampamento ou na nave, ou com Poção de Mana).
         /// </summary>
         public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason)
         {
             if (unit == null || !unit.IsAlive)
             {
-                reason = "Unidade indisponível para se alimentar.";
+                reason = "Unidade indisponível para se alimentar ou hidratar.";
                 return false;
             }
 
             var def = ItemCatalog.Get(foodItemId);
             if (def == null || def.Category != ItemCategory.Food)
             {
-                reason = "Este item não é uma comida de buff.";
+                reason = "Este item não é uma comida ou bebida.";
                 return false;
             }
 
-            if (unit.ActiveFoodBuffs != null)
+            SurvivalNeedsSystem.EnsureInitialized(unit);
+            SurvivalNeedsSystem.ResolveNutritionValues(def, out float willHunger, out float willThirst);
+            bool grantsCombatBuff = def.BuffAtk != 0 || def.BuffMag != 0 || def.BuffDef != 0 || def.BuffSpeed != 0
+                                    || def.BuffMaxHp != 0 || def.BuffMaxMp != 0
+                                    || def.BuffCritChance > 0f || def.BuffHitChance > 0f;
+            bool needsSurvivalRefill = (willHunger > 0f && unit.Hunger < 95f)
+                                       || (willThirst > 0f && unit.Thirst < 95f);
+
+            string familyId = ItemCatalog.GetBaseFoodFamilyId(foodItemId);
+            if (grantsCombatBuff && !needsSurvivalRefill && unit.ActiveFoodBuffs != null)
             {
                 var existingFood = unit.ActiveFoodBuffs.Find(b =>
-                    b != null && (b.FoodId == foodItemId || (def.IsSpecialFood && b.IsSpecialFood)));
-                if (existingFood != null)
+                    b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
+                                  || (def.IsSpecialFood && b.IsSpecialFood)));
+                bool isUpgradingToSuperior = existingFood != null
+                    && def.IsSuperiorQuality
+                    && !ItemCatalog.IsSuperiorFoodId(existingFood.FoodId);
+                if (existingFood != null && !isUpgradingToSuperior)
                 {
                     reason = LocalizationCatalog.T(
-                        $"{unit.DisplayNameWithStars} já está sob efeito deste tipo de alimento ({existingFood.Name}).",
-                        $"{unit.DisplayNameWithStars} is already under this food buff ({existingFood.Name}).");
+                        $"{unit.DisplayNameWithStars} já está sob efeito deste tipo de alimento ({existingFood.Name}) e já está satisfeito.",
+                        $"{unit.DisplayNameWithStars} is already under this food buff ({existingFood.Name}) and is already full.");
                     return false;
                 }
             }
@@ -625,34 +687,43 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            if (unit.ActiveFoodBuffs == null)
-                unit.ActiveFoodBuffs = new List<ActiveFoodBuff>();
-
-            // Substitui buff anterior da mesma comida ou de outra comida especial para manter equilíbrio
-            unit.ActiveFoodBuffs.RemoveAll(b => b.FoodId == foodItemId || (def.IsSpecialFood && b.IsSpecialFood));
-
-            unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
+            if (grantsCombatBuff)
             {
-                FoodId = def.Id,
-                Name = def.Name,
-                IsSpecialFood = def.IsSpecialFood,
-                RemainingCombats = Math.Max(1, def.BuffDurationCombats),
-                RemainingDays = Math.Max(1, def.BuffDurationDays),
-                BuffAtk = def.BuffAtk,
-                BuffMag = def.BuffMag,
-                BuffDef = def.BuffDef,
-                BuffSpeed = def.BuffSpeed,
-                BuffMaxHp = def.BuffMaxHp,
-                BuffMaxMp = def.BuffMaxMp,
-                BuffCritChance = def.BuffCritChance,
-                BuffHitChance = def.BuffHitChance
-            });
+                if (unit.ActiveFoodBuffs == null)
+                    unit.ActiveFoodBuffs = new List<ActiveFoodBuff>();
+
+                // Substitui buff anterior da mesma família culinária (incluindo upgrade Normal → Superior) ou de outro banquete especial
+                unit.ActiveFoodBuffs.RemoveAll(b =>
+                    b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
+                                  || (def.IsSpecialFood && b.IsSpecialFood)));
+
+                unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
+                {
+                    FoodId = def.Id,
+                    Name = def.Name,
+                    IsSpecialFood = def.IsSpecialFood,
+                    RemainingCombats = Math.Max(1, def.BuffDurationCombats),
+                    RemainingDays = Math.Max(1, def.BuffDurationDays),
+                    BuffAtk = def.BuffAtk,
+                    BuffMag = def.BuffMag,
+                    BuffDef = def.BuffDef,
+                    BuffSpeed = def.BuffSpeed,
+                    BuffMaxHp = def.BuffMaxHp,
+                    BuffMaxMp = def.BuffMaxMp,
+                    BuffCritChance = def.BuffCritChance,
+                    BuffHitChance = def.BuffHitChance
+                });
+            }
 
             if (def.HealHp > 0)
                 unit.CurrentHp = Math.Min(unit.MaxHp, unit.CurrentHp + def.HealHp);
 
+            SurvivalNeedsSystem.ApplyConsumption(unit, def, out float hAdded, out float tAdded);
+            string deltaTxt = SurvivalNeedsSystem.FormatNeedsDeltaSuffix(hAdded, tAdded);
+            string verb = def.IsDrink ? "bebeu" : "comeu";
+
             // Não altera CurrentMp (Mana só recupera ao dormir no acampamento/nave ou com Poção de Mana).
-            reason = $"{unit.DisplayNameWithStars} comeu {def.Name}! {def.Description}";
+            reason = $"{unit.DisplayNameWithStars} {verb} {def.Name}{deltaTxt}!";
             FoodEaten?.Invoke(unit, def.Id, def.Name);
             return true;
         }

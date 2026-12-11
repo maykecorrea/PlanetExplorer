@@ -95,12 +95,14 @@ namespace PlanetDiscover.Core.VaelMora
             P("vm_debris_16", "destroços do templo/16", VmPieceCollider.Box),
             P("vm_debris_17", "destroços do templo/17", VmPieceCollider.Box),
             // Covil da Serpente — peças oficiais (TOCA DA SERPENTE)
-            P("vm_serpent_altar", "TOCA DA SERPENTE/ALTARSSERPENT", VmPieceCollider.None),
+            // Nota de inspeção 3D: vm_serpent_altar.fbx é a parede de canto 90° com cabeça de serpente rugindo,
+            // e vm_serpent_wall_corner.fbx é o altar circular escalonado com duas serpentes enroladas!
+            P("vm_serpent_altar", "TOCA DA SERPENTE/PAREDE DE CANTO 90° SERPENTE", VmPieceCollider.Box),
             P("vm_serpent_ribs", "TOCA DA SERPENTE/COSTELAS DE SERPENTE", VmPieceCollider.Box),
             P("vm_serpent_skull", "TOCA DA SERPENTE/CRANIO SERPENTE", VmPieceCollider.Box),
             P("vm_serpent_wall_arch", "TOCA DA SERPENTE/PAREDE COM FURO NO MEIO", VmPieceCollider.Box),
             P("vm_serpent_wall_straight", "TOCA DA SERPENTE/PAREDE SERPENTE", VmPieceCollider.Box),
-            P("vm_serpent_wall_corner", "TOCA DA SERPENTE/PAREDE TORTA", VmPieceCollider.Box),
+            P("vm_serpent_wall_corner", "TOCA DA SERPENTE/ALTAR CIRCULAR SERPENTE", VmPieceCollider.None),
             P("vm_serpent_pillar", "TOCA DA SERPENTE/PILAR SERPENTE", VmPieceCollider.Box),
             P("vm_serpent_wall_tall", "TOCA DA SERPENTE/parede fina grande", VmPieceCollider.Box),
             P("vm_serpent_wall_broken", "TOCA DA SERPENTE/parede", VmPieceCollider.Box),
@@ -136,7 +138,7 @@ namespace PlanetDiscover.Core.VaelMora
         public static readonly VmMapChunk[] Chunks =
         {
             C("margem", 250f, 100f, 95f), C("bosque", 150f, 254f, 70f), C("clareira_acesso", 100f, 258f, 30f), C("clareira", 55f, 262f, 50f),
-            C("ruinas", 350f, 262f, 70f), C("templo", 250f, 432f, 52f), C("covil", 405f, 345f, 85f),
+            C("ruinas", 350f, 262f, 70f), C("templo", 250f, 432f, 52f), C("covil", 426f, 392f, 125f),
             C("abismo", 410f, 100f, 70f), C("portao", 250f, 250f, 60f),
         };
 
@@ -236,7 +238,7 @@ namespace PlanetDiscover.Core.VaelMora
             Add(L, "vm_ruined_building", "ruinas", V(326, 294), 0f, false, 200f, 1.05f);
             Add(L, "vm_ruined_building", "ruinas", V(394, 224), 0f, false, 20f, 0.9f);
             Add(L, "vm_ruined_building", "ruinas", V(388, 298), -0.5f, false, 120f, 0.75f);
-            Add(L, "vm_temple_arch", "ruinas", V(307, 250), 0f, false, 90f, 1.15f);
+            Add(L, "vm_temple_arch", "ruinas", VaelMoraLayout.RuinsHouseCheckpoint, 0f, false, 90f, 1.15f);
             Add(L, "vm_broken_bridge", "ruinas", V(318, 322), -2.4f, true, 135f, sx: 0.55f, sy: 0.8f, sz: 1f);
             var ped = VaelMoraLayout.RuinsPrismPedestal;
             for (int i = 0; i < 4; i++)
@@ -306,94 +308,117 @@ namespace PlanetDiscover.Core.VaelMora
                 AddL(L, "vm_debris_08", "templo", p, 0f, false, i * 45f, 1.1f, VmTimeLayerMask.Presente);
             }
 
-            // ---------------- Covil: caminho silencioso (sem mobs perto do covil — só ruína e silêncio)
+            // ---------------- Covil: caminho silencioso exterior (sem mobs perto do covil — só ruína e silêncio até o portal da caverna)
             var pass = VaelMoraLayout.GetRoute("passagem_ruinas_covil").Shape;
             for (int i = 0; i < 6; i++)
             {
                 float t = 0.1f + i * 0.16f; var p = Lerp(pass.A, pass.B, t);
                 var n = Normal(pass.A, pass.B); float side = i % 2 == 0 ? 1f : -1f;
-                Add(L, i % 3 == 0 ? "vm_debris_05" : "vm_debris_08", "covil", p + n * (side * (pass.HalfWidth + 3.5f)), 0f, false, i * 60f, R(1.1f, 1.5f));
-                Add(L, Debris[(i + 3) % Debris.Length], "covil", p + n * (-side * (pass.HalfWidth + 5f)), -0.3f, false, i * 33f, R(1f, 1.6f), pitch: R(-10f, 10f), roll: R(-15f, 15f));
+                var pA = p + n * (side * (pass.HalfWidth + 3.5f));
+                var pB = p + n * (-side * (pass.HalfWidth + 5f));
+                if (!VaelMoraLayout.IsInsideSerpentSanctuary(pA, 2f))
+                    Add(L, i % 3 == 0 ? "vm_debris_05" : "vm_debris_08", "covil", pA, 0f, false, i * 60f, R(1.1f, 1.5f));
+                if (!VaelMoraLayout.IsInsideSerpentSanctuary(pB, 2f))
+                    Add(L, Debris[(i + 3) % Debris.Length], "covil", pB, -0.3f, false, i * 33f, R(1f, 1.6f), pitch: R(-10f, 10f), roll: R(-15f, 15f));
             }
 
-            for (int i = 0; i < 18; i++) // lajes partidas da Passagem Partida (o convés liso do greybox fica só como colisor)
+            for (int i = 0; i < 18; i++) // lajes partidas da Passagem Partida até a soleira do Portal Sul da Caverna
             {
                 float t = (i + 0.5f) / 18f; var n = Normal(pass.A, pass.B);
                 for (int k = -1; k <= 1; k += 2)
                 {
                     if ((i * 7 + k * 3) % 9 == 0) continue; // falhas na passagem
                     var p = Lerp(pass.A, pass.B, t) + n * (k * 2.2f + R(-0.4f, 0.4f));
+                    if (VaelMoraLayout.IsInsideSerpentSanctuary(p, -2f)) continue; // dentro da caverna vale o piso pavimentado do santuário
                     Add(L, i % 3 == 0 ? "vm_debris_01" : "vm_debris_02", "covil", p, 0.08f, false, YawOf(pass.A, pass.B) + R(-7f, 7f), 2.0f, 3.2f, 0.42f, -90f, R(-3f, 3f));
                     var v = L[L.Count - 1]; v.Collider = VmPieceCollider.None; L[L.Count - 1] = v; // piso visual: o convés do greybox é o chão
                 }
             }
 
-            // ---------------- Covil da Serpente — Planta oficial vista de cima (TOCA DA SERPENTE, origem = altar 420,380; +Z local = rumo ao penhasco 468,468)
+            // ---------------- Covil da Serpente — Grande Caverna Subterrânea Colossal (112×112 m salão + abside) + Muralhas Gigantescas (AAA)
+            // Origem = Altar de Julgamento (420,380); +Z local = rumo ao Trono da Serpente (468,468); +X local = leste do salão.
+            // Todas as muralhas gigantes (24–35 m de altura!), 4 bastiões colossais 90°, colunata dupla de 20 pilares, crânios,
+            // costelas fósseis e Altar Gêmeo ficam 100% DENTRO da Grande Caverna rochosa (abóbada de 138 m com claraboia e raios de luz).
             var al = VaelMoraLayout.SerpentAltar;
-            var toCliff = VaelMoraLayout.SerpentBodyBase - al;
-            float cliffLen = Math.Max(1e-4f, toCliff.Length);
-            var sZ = new VmVec2(toCliff.X / cliffLen, toCliff.Z / cliffLen); // +Z local (cabeças)
-            var sX = new VmVec2(sZ.Z, -sZ.X);                                // +X local (direita)
             float baseYaw = YawOf(al, VaelMoraLayout.SerpentBodyBase);       // ~28,6°
-            VmVec2 SL(float lx, float lz) => new VmVec2(al.X + sX.X * lx + sZ.X * lz, al.Z + sX.Z * lx + sZ.Z * lz);
+            VmVec2 SL(float lx, float lz) => VaelMoraLayout.SerpentLocalToWorld(lx, lz);
 
-            // #5 Altar da Serpente no topo do Altar de Julgamento (ponto focal central, sem colisão bloqueante para manter degraus andáveis)
-            Add(L, "vm_serpent_altar", "covil", SL(0f, 0f), 1.32f, false, baseYaw + 180f, 0.95f);
+            // 1) ALTAR CENTRAL REAL (vm_serpent_wall_corner.fbx = altar circular escalonado com duas serpentes!)
+            Add(L, "vm_serpent_wall_corner", "covil", SL(0f, 0f), 1.35f, false, baseYaw + 180f, 1.05f);
 
-            // #4 Pilares com serpente enrolada: 2 flanqueando a entrada sul (sem bloquear o acesso) + 2 no arco nordeste
-            Add(L, "vm_serpent_pillar", "covil", SL(-8.0f, -23.5f), -0.15f, false, baseYaw + 20f, 1.05f);
-            Add(L, "vm_serpent_pillar", "covil", SL(9.5f, -24.0f), -0.15f, false, baseYaw - 20f, 1.05f);
-            Add(L, "vm_serpent_pillar", "covil", SL(8.0f, 23.0f), -0.15f, false, baseYaw + 150f, 1.05f);
-            Add(L, "vm_serpent_pillar", "covil", SL(12.5f, 20.5f), -0.15f, false, baseYaw + 135f, 1.05f);
+            // 2) 4 BASTIÕES DE CANTO 90° MONUMENTAIS (escala vertical gigantesca sy = 4,8 → ~21 m de altura encaixados na rocha!)
+            Add(L, "vm_serpent_altar", "covil", SL(-56f, -74f), -0.10f, false, baseYaw + 180f, sx: 3.4f, sy: 4.9f, sz: 3.4f); // Canto Sudoeste
+            Add(L, "vm_serpent_altar", "covil", SL( 56f, -74f), -0.10f, false, baseYaw + 90f,  sx: 3.4f, sy: 4.9f, sz: 3.4f); // Canto Sudeste
+            Add(L, "vm_serpent_altar", "covil", SL(-56f,  38f), -0.10f, false, baseYaw - 90f,  sx: 3.4f, sy: 4.9f, sz: 3.4f); // Canto Noroeste
+            Add(L, "vm_serpent_altar", "covil", SL( 56f,  38f), -0.10f, false, baseYaw,        sx: 3.4f, sy: 4.9f, sz: 3.4f); // Canto Nordeste
 
-            // #1 Paredes retas: anel r ≈ 24 m no lado leste/sudeste, voltadas para o centro da arena
-            (float lx, float lz, string piece)[] eastWalls =
+            // 3) FACHADA INTERNA SUL GIGANTE DA CAVERNA (lz = -74): Muralhas altas de ~28–34 m + Portal Sul aberto de 22 m (lx ∈ [-11, +11])!
+            Add(L, "vm_serpent_wall_straight", "covil", SL(-45.5f, -74f), -0.10f, false, baseYaw,        sx: 3.4f, sy: 5.2f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_tall",     "covil", SL(-33.5f, -74f), -0.10f, false, baseYaw,        sx: 3.2f, sy: 5.6f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_broken",   "covil", SL(-22.5f, -74f), -0.10f, false, baseYaw,        sx: 3.0f, sy: 4.8f, sz: 2.8f);
+            Add(L, "vm_serpent_wall_tall",     "covil", SL(-15.0f, -74f), -0.10f, false, baseYaw,        sx: 2.9f, sy: 5.8f, sz: 3.1f); // Torre esquerda do Portal
+            Add(L, "vm_serpent_wall_tall",     "covil", SL( 15.0f, -74f), -0.10f, false, baseYaw + 180f, sx: 2.9f, sy: 5.8f, sz: 3.1f); // Torre direita do Portal
+            Add(L, "vm_serpent_wall_broken",   "covil", SL( 22.5f, -74f), -0.10f, false, baseYaw,        sx: 3.0f, sy: 4.8f, sz: 2.8f);
+            Add(L, "vm_serpent_wall_tall",     "covil", SL( 33.5f, -74f), -0.10f, false, baseYaw,        sx: 3.2f, sy: 5.6f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_straight", "covil", SL( 45.5f, -74f), -0.10f, false, baseYaw,        sx: 3.4f, sy: 5.2f, sz: 3.0f);
+            // Pilares colossais (~22 m) e crânios gigantes guardando o vestíbulo interno da caverna
+            Add(L, "vm_serpent_pillar",        "covil", SL(-12.2f, -72.0f), -0.05f, false, baseYaw + 15f, sx: 2.8f, sy: 4.2f, sz: 2.8f);
+            Add(L, "vm_serpent_pillar",        "covil", SL( 12.2f, -72.0f), -0.05f, false, baseYaw - 15f, sx: 2.8f, sy: 4.2f, sz: 2.8f);
+            Add(L, "vm_serpent_skull",         "covil", SL(-18.5f, -68.0f), -0.05f, false, baseYaw - 22f, 2.35f);
+            Add(L, "vm_serpent_skull",         "covil", SL( 18.5f, -68.0f), -0.05f, false, baseYaw + 22f, 2.35f);
+
+            // 4) MURALHA LESTE GIGANTE INTERNA DA CAVERNA (lx = +56, lz = -62..+26): muralhas de 26–35 m encostadas no paredão rochoso!
+            Add(L, "vm_serpent_wall_straight", "covil", SL(56f, -60.0f), -0.10f, false, baseYaw + 90f, sx: 3.4f, sy: 5.2f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_arch",     "covil", SL(56f, -45.5f), -0.10f, false, baseYaw + 90f, sx: 3.2f, sy: 5.0f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_tall",     "covil", SL(56f, -31.0f), -0.10f, false, baseYaw + 90f, sx: 3.5f, sy: 5.8f, sz: 3.2f);
+            Add(L, "vm_serpent_wall_straight", "covil", SL(56f, -16.5f), -0.10f, false, baseYaw + 90f, sx: 3.4f, sy: 5.2f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_arch",     "covil", SL(56f,  -2.0f), -0.10f, false, baseYaw + 90f, sx: 3.2f, sy: 5.0f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_tall",     "covil", SL(56f,  12.5f), -0.10f, false, baseYaw + 90f, sx: 3.5f, sy: 5.8f, sz: 3.2f);
+            Add(L, "vm_serpent_wall_straight", "covil", SL(56f,  26.5f), -0.10f, false, baseYaw + 90f, sx: 3.4f, sy: 5.2f, sz: 3.0f);
+
+            // 5) MURALHA OESTE GIGANTE INTERNA DA CAVERNA (lx = -56) com Grande Pórtico Oeste aberto em lz ∈ [+6, +26] para o túnel da ponte do Templo!
+            Add(L, "vm_serpent_wall_straight", "covil", SL(-56f, -60.0f), -0.10f, false, baseYaw - 90f, sx: 3.4f, sy: 5.2f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_arch",     "covil", SL(-56f, -45.5f), -0.10f, false, baseYaw - 90f, sx: 3.2f, sy: 5.0f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_tall",     "covil", SL(-56f, -31.0f), -0.10f, false, baseYaw - 90f, sx: 3.5f, sy: 5.8f, sz: 3.2f);
+            Add(L, "vm_serpent_wall_straight", "covil", SL(-56f, -16.5f), -0.10f, false, baseYaw - 90f, sx: 3.4f, sy: 5.2f, sz: 3.0f);
+            Add(L, "vm_serpent_wall_tall",     "covil", SL(-56f,  -2.5f), -0.10f, false, baseYaw - 90f, sx: 3.4f, sy: 5.6f, sz: 3.1f);
+            // Pilares colossais emoldurando o pórtico do Atalho do Templo (ponte cruza em lz ≈ +15)
+            Add(L, "vm_serpent_pillar",        "covil", SL(-56f,   6.5f), -0.05f, false, baseYaw - 90f, sx: 2.8f, sy: 4.5f, sz: 2.8f);
+            Add(L, "vm_serpent_pillar",        "covil", SL(-56f,  25.5f), -0.05f, false, baseYaw - 90f, sx: 2.8f, sy: 4.5f, sz: 2.8f);
+            Add(L, "vm_serpent_wall_straight", "covil", SL(-56f,  31.5f), -0.10f, false, baseYaw - 90f, sx: 2.5f, sy: 5.0f, sz: 2.8f);
+
+            // 6) COLUNATA SUBTERRÂNEA MONUMENTAL (20 pilares altíssimos de 18–21 m criando naves laterais para emboscadas dos aracnídeos!)
+            foreach (float lz in new[] { -58f, -44f, -30f, -16f, -2f, 8f, 28f })
             {
-                (17.5f,  16.5f, "vm_serpent_wall_straight"),
-                (21.2f,  11.0f, "vm_serpent_wall_tall"),
-                (23.5f,   5.0f, "vm_serpent_wall_straight"),
-                (24.0f,  -1.2f, "vm_serpent_wall_straight"),
-                (23.2f,  -7.2f, "vm_serpent_wall_tall"),
-                (17.5f, -17.0f, "vm_serpent_wall_straight"),
-                (21.0f, -20.5f, "vm_serpent_wall_straight"),
-            };
-            foreach (var ew in eastWalls)
+                Add(L, "vm_serpent_pillar", "covil", SL(-36.5f, lz), -0.05f, false, baseYaw + 90f, sx: 2.4f, sy: 3.9f, sz: 2.4f);
+                Add(L, "vm_serpent_pillar", "covil", SL( 36.5f, lz), -0.05f, false, baseYaw - 90f, sx: 2.4f, sy: 3.9f, sz: 2.4f);
+            }
+            // Pilares internos da galeria de entrada (criam ritmo de dungeon até o Altar!)
+            foreach (float lz in new[] { -54f, -38f, -22f })
             {
-                var wp = SL(ew.lx, ew.lz);
-                Add(L, ew.piece, "covil", wp, -0.15f, false, YawOf(wp, al), 1.15f);
+                Add(L, "vm_serpent_pillar", "covil", SL(-18.5f, lz), -0.05f, false, baseYaw + 18f, sx: 2.15f, sy: 3.4f, sz: 2.15f);
+                Add(L, "vm_serpent_pillar", "covil", SL( 18.5f, lz), -0.05f, false, baseYaw - 18f, sx: 2.15f, sy: 3.4f, sz: 2.15f);
             }
 
-            // #2 Parede de canto em L no sudeste, ligando o arco leste à lateral sul
-            {
-                var cp = SL(21.5f, -12.5f);
-                Add(L, "vm_serpent_wall_corner", "covil", cp, -0.15f, false, YawOf(cp, al) + 45f, 1.2f);
-            }
-
-            // #3 Paredes quebradas nas pontas abertas: nordeste (próximo à ponte) e sudoeste (beira do ácido, fora da entrada)
-            foreach (var bw in new[]
-            {
-                (4.5f,  26.5f, "vm_serpent_wall_broken", 1.05f),
-                (14.5f, 19.0f, "vm_serpent_wall_arch",   1.10f),
-                (-11.5f, -18.5f, "vm_serpent_wall_broken", 1.05f),
-                (-15.0f, -15.5f, "vm_serpent_wall_arch",   1.05f),
-            })
-            {
-                var wp = SL(bw.Item1, bw.Item2);
-                Add(L, bw.Item3, "covil", wp, -0.15f, false, YawOf(wp, al), bw.Item4);
-            }
-
-            // #6 Crânio de serpente gigante (~3,6 m, lado leste/nordeste fora do piso de combate)
-            {
-                var sp = SL(23.0f, 3.2f);
-                Add(L, "vm_serpent_skull", "covil", sp, -0.1f, false, YawOf(sp, al) - 15f, 1.05f);
-            }
-
-            // #8 Costelas gigantes (~6 m) no sudeste atrás das paredes + arcada óssea atrás do anel leste + ossos nos flancos da entrada sul
-            Add(L, "vm_serpent_ribs", "covil", SL(27.0f, -16.5f), -0.25f, false, baseYaw + 90f, 1.15f);
-            Add(L, "vm_serpent_ribs", "covil", SL(28.0f, 1.5f), -0.25f, false, baseYaw + 12f, 1.25f);
-            Add(L, "vm_serpent_ribs", "covil", SL(27.5f, -5.5f), -0.25f, false, baseYaw - 15f, 1.15f);
-            Add(L, "vm_serpent_ribs", "covil", SL(-15.5f, -24.5f), -0.35f, false, baseYaw + 55f, 0.72f);
-            Add(L, "vm_serpent_ribs", "covil", SL(15.5f, -21.5f), -0.35f, false, baseYaw - 48f, 0.72f);
+            // 7) ABSIDE COLOSSAL DO TRONO DA SERPENTE DENTRO DA CAVERNA (lz = +38..+72, muralhas altíssimas abraçando o boss!)
+            Add(L, "vm_serpent_wall_tall",   "covil", SL(-56f, 49f), -0.10f, false, baseYaw - 78f, sx: 3.5f, sy: 5.8f, sz: 3.4f);
+            Add(L, "vm_serpent_wall_tall",   "covil", SL( 56f, 49f), -0.10f, false, baseYaw + 78f, sx: 3.5f, sy: 5.8f, sz: 3.4f);
+            Add(L, "vm_serpent_wall_broken", "covil", SL(-58f, 64f), -0.10f, false, baseYaw - 86f, sx: 3.4f, sy: 5.2f, sz: 3.2f);
+            Add(L, "vm_serpent_wall_broken", "covil", SL( 58f, 64f), -0.10f, false, baseYaw + 86f, sx: 3.4f, sy: 5.2f, sz: 3.2f);
+            // Costelas fósseis colossais formando arcos subterrâneos nas naves e ao redor do trono
+            Add(L, "vm_serpent_ribs", "covil", SL(-50f,  46f), -0.20f, false, baseYaw - 18f, sx: 3.2f, sy: 4.4f, sz: 3.2f);
+            Add(L, "vm_serpent_ribs", "covil", SL( 50f,  46f), -0.20f, false, baseYaw + 18f, sx: 3.2f, sy: 4.4f, sz: 3.2f);
+            Add(L, "vm_serpent_ribs", "covil", SL(-54f,  62f), -0.20f, false, baseYaw - 10f, sx: 3.5f, sy: 4.8f, sz: 3.5f);
+            Add(L, "vm_serpent_ribs", "covil", SL( 54f,  62f), -0.20f, false, baseYaw + 10f, sx: 3.5f, sy: 4.8f, sz: 3.5f);
+            Add(L, "vm_serpent_ribs", "covil", SL(-48f, -50f), -0.20f, false, baseYaw + 8f,  sx: 2.8f, sy: 3.9f, sz: 2.8f);
+            Add(L, "vm_serpent_ribs", "covil", SL( 48f, -50f), -0.20f, false, baseYaw - 8f,  sx: 2.8f, sy: 3.9f, sz: 2.8f);
+            Add(L, "vm_serpent_ribs", "covil", SL(-48f, -24f), -0.20f, false, baseYaw + 6f,  sx: 2.8f, sy: 3.9f, sz: 2.8f);
+            Add(L, "vm_serpent_ribs", "covil", SL( 48f, -24f), -0.20f, false, baseYaw - 6f,  sx: 2.8f, sy: 3.9f, sz: 2.8f);
+            // Crânios ancestrais monumentais marcando os portais e o acesso ao Trono da Serpente
+            Add(L, "vm_serpent_skull", "covil", SL(-36f, 34f), -0.05f, false, baseYaw - 35f, 2.55f);
+            Add(L, "vm_serpent_skull", "covil", SL( 36f, 34f), -0.05f, false, baseYaw + 35f, 2.55f);
+            Add(L, "vm_serpent_skull", "covil", SL(-24f, -44f), -0.05f, false, baseYaw - 28f, 2.05f);
+            Add(L, "vm_serpent_skull", "covil", SL( 24f, -44f), -0.05f, false, baseYaw + 28f, 2.05f);
 
             // ---------------- Abismo Submerso: castelo do Glob meio afundado na lagoa (casteloslime) + cristais no píer
             var lag = VaelMoraLayout.AbyssLagoonCenter; var dive = VaelMoraLayout.AbyssDivePoint;

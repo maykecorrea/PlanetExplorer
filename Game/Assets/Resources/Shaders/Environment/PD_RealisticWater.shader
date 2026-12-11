@@ -2,19 +2,43 @@ Shader "PlanetDiscover/Environment/RealisticWater"
 {
     Properties
     {
+        [Header(Textures)]
+        _NormalMap ("Water Normal Map", 2D) = "bump" {}
         _CausticsTex ("Caustics & Ripples Texture", 2D) = "white" {}
-        _ShallowColor ("Shallow Water Color", Color) = (0.14, 0.36, 0.42, 0.52)
-        _DeepColor ("Deep Water Color", Color) = (0.05, 0.16, 0.22, 0.72)
-        _FoamColor ("Wake & Shore Foam Color", Color) = (0.72, 0.92, 0.98, 0.85)
-        _FresnelColor ("Sky Fresnel Reflection", Color) = (0.42, 0.74, 0.88, 1.0)
-        _FresnelPower ("Fresnel Power", Range(0.8, 6.0)) = 2.8
-        _WaveSpeed ("Wave Scroll Speed (XY, ZW)", Vector) = (0.05, 0.035, -0.04, 0.055)
-        _Tiling ("Caustics Tiling", Vector) = (0.28, 0.28, 0.0, 0.0)
-        _WaveAmp ("Vertex Wave Amplitude", Range(0.0, 0.15)) = 0.025
-        _Ripple0 ("Dynamic Ripple 0 (XYZ=WorldPos, W=Age)", Vector) = (0, -999, 0, 10)
-        _Ripple1 ("Dynamic Ripple 1 (XYZ=WorldPos, W=Age)", Vector) = (0, -999, 0, 10)
-        _Ripple2 ("Dynamic Ripple 2 (XYZ=WorldPos, W=Age)", Vector) = (0, -999, 0, 10)
-        _Ripple3 ("Dynamic Ripple 3 (XYZ=WorldPos, W=Age)", Vector) = (0, -999, 0, 10)
+
+        [Header(Color Palette — Only These Vary Per Biome or Scene)]
+        _ShallowColor ("Shallow Water Color", Color) = (0.12, 0.64, 0.76, 0.56)
+        _DeepColor ("Deep Water Color", Color) = (0.02, 0.18, 0.30, 0.84)
+        _FoamColor ("Shore, Crest & Wake Foam Color", Color) = (0.84, 0.96, 1.00, 0.92)
+        _FresnelColor ("Sky Fresnel Reflection", Color) = (0.48, 0.82, 0.98, 1.00)
+        [HDR] _CausticColor ("Submerged Caustics Color", Color) = (0.58, 1.08, 1.22, 1.00)
+        [HDR] _ScatterColor ("Wave Crest Subsurface Scatter", Color) = (0.16, 0.78, 0.88, 1.00)
+
+        [Header(Global Standardized Physical Water Dynamics)]
+        _DepthAbsorption ("Beer-Lambert Depth Absorption", Range(0.05, 3.0)) = 0.72
+        _RefractionStrength ("Snell Refraction Strength", Range(0.0, 0.12)) = 0.042
+        _FoamDepth ("Shoreline Foam Depth (m)", Range(0.05, 2.5)) = 0.78
+        _NormalStrength ("Micro-Wave Normal Strength", Range(0.0, 2.0)) = 0.85
+        _FresnelPower ("Fresnel Power", Range(0.8, 6.0)) = 4.2
+        _SpecularIntensity ("Sun Specular Glint Intensity", Range(0.0, 3.0)) = 1.0
+        _CausticScale ("Caustics World Scale", Float) = 0.34
+        _FlowDir ("Flow Direction (XY) + Speed (Z)", Vector) = (0.45, 0.89, 0.55, 0.0)
+        _WaveSpeed ("Wave Scroll Speed (XY, ZW)", Vector) = (0.045, 0.032, -0.036, 0.048)
+        _Tiling ("Detail Tiling", Vector) = (0.28, 0.28, 0.0, 0.0)
+        _WaveAmp ("Gerstner Wave Amplitude Scale", Range(0.0, 1.0)) = 0.24
+        _UseEdgeMask ("Use UV Edge Shore Fallback", Range(0, 1)) = 0.0
+
+        [Header(4-Wave Gerstner Spectrum (DirX, DirZ, Steepness, Wavelength))]
+        _Wave0 ("Gerstner Wave 0 (Primary Swell)", Vector) = (0.94, 0.34, 0.14, 11.5)
+        _Wave1 ("Gerstner Wave 1 (Cross Swell)", Vector) = (0.42, 0.91, 0.11, 7.4)
+        _Wave2 ("Gerstner Wave 2 (Medium Chop)", Vector) = (-0.78, 0.62, 0.09, 4.6)
+        _Wave3 ("Gerstner Wave 3 (Short Wind Wave)", Vector) = (0.25, -0.97, 0.07, 2.9)
+
+        [Header(Interactive Actor Ripples (XYZ=WorldPos, W=Age))]
+        _Ripple0 ("Dynamic Ripple 0", Vector) = (0, -999, 0, 10)
+        _Ripple1 ("Dynamic Ripple 1", Vector) = (0, -999, 0, 10)
+        _Ripple2 ("Dynamic Ripple 2", Vector) = (0, -999, 0, 10)
+        _Ripple3 ("Dynamic Ripple 3", Vector) = (0, -999, 0, 10)
     }
 
     SubShader
@@ -22,7 +46,7 @@ Shader "PlanetDiscover/Environment/RealisticWater"
         Tags
         {
             "RenderType" = "Transparent"
-            "Queue" = "Transparent"
+            "Queue" = "Transparent-10"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
         }
@@ -30,6 +54,7 @@ Shader "PlanetDiscover/Environment/RealisticWater"
         Pass
         {
             Name "PD_RealisticWater"
+            Tags { "LightMode" = "UniversalForward" }
             Blend SrcAlpha OneMinusSrcAlpha
             Cull Off
             ZWrite Off
@@ -38,8 +63,10 @@ Shader "PlanetDiscover/Environment/RealisticWater"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
+            #pragma multi_compile_fog
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "PD_RealisticWaterCommon.hlsl"
 
             struct Attributes
             {
@@ -54,94 +81,115 @@ Shader "PlanetDiscover/Environment/RealisticWater"
                 float3 posWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float3 viewDirWS : TEXCOORD2;
-                float2 uv : TEXCOORD3;
+                float4 screenPos : TEXCOORD3;
+                float4 uvCrestFog : TEXCOORD4; // xy = uv, z = waveCrest, w = fogFactor
             };
 
+            TEXTURE2D(_NormalMap);
+            SAMPLER(sampler_NormalMap);
             TEXTURE2D(_CausticsTex);
             SAMPLER(sampler_CausticsTex);
 
             CBUFFER_START(UnityPerMaterial)
+                float4 _NormalMap_ST;
                 float4 _CausticsTex_ST;
                 half4 _ShallowColor;
                 half4 _DeepColor;
                 half4 _FoamColor;
                 half4 _FresnelColor;
-                half _FresnelPower;
+                half4 _CausticColor;
+                half4 _ScatterColor;
+                float _DepthAbsorption;
+                float _RefractionStrength;
+                float _FoamDepth;
+                float _NormalStrength;
+                float _FresnelPower;
+                float _SpecularIntensity;
+                float _CausticScale;
+                float4 _FlowDir;
                 float4 _WaveSpeed;
                 float4 _Tiling;
                 float _WaveAmp;
+                float _UseEdgeMask;
+                float4 _Wave0;
+                float4 _Wave1;
+                float4 _Wave2;
+                float4 _Wave3;
                 float4 _Ripple0;
                 float4 _Ripple1;
                 float4 _Ripple2;
                 float4 _Ripple3;
             CBUFFER_END
 
-            half EvaluateRipple(float3 posWS, float4 ripple)
-            {
-                float age = ripple.w;
-                if (age < 0.0 || age > 2.2) return 0.0h;
-
-                float dist = length(posWS.xz - ripple.xz);
-                float radius = 0.25 + age * 2.15;
-                float band = abs(dist - radius);
-                float ring = exp(-band * band * 16.0);
-                float secondaryRing = exp(-pow(abs(dist - max(0.05, radius - 0.55)), 2.0) * 20.0) * 0.55;
-                float fade = saturate(1.0 - age / 2.2);
-                return (half)((ring + secondaryRing) * fade);
-            }
-
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
-                float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
-                float t = _Time.y;
-                float wave = sin(posWS.x * 1.35 + t * 1.8) * cos(posWS.z * 1.15 - t * 1.4) * _WaveAmp;
-                posWS.y += wave;
+                float3 basePosWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float3 displacedWS;
+                float3 gerstnerN;
+                float waveCrest;
 
-                OUT.posWS = posWS;
-                OUT.positionHCS = TransformWorldToHClip(posWS);
-                OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
-                OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
-                OUT.uv = IN.uv;
+                PD_EvaluateGerstnerSurface(
+                    basePosWS,
+                    _Time.y,
+                    _WaveAmp,
+                    _Wave0, _Wave1, _Wave2, _Wave3,
+                    displacedWS,
+                    gerstnerN,
+                    waveCrest);
+
+                OUT.posWS = displacedWS;
+                OUT.positionHCS = TransformWorldToHClip(displacedWS);
+                OUT.normalWS = gerstnerN;
+                OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(displacedWS);
+                OUT.screenPos = ComputeScreenPos(OUT.positionHCS);
+                float fog = ComputeFogFactor(OUT.positionHCS.z);
+                OUT.uvCrestFog = float4(IN.uv.x, IN.uv.y, waveCrest, fog);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float t = _Time.y;
-                float2 worldUv = IN.posWS.xz * _Tiling.xy;
-                float2 uv1 = worldUv + _WaveSpeed.xy * t;
-                float2 uv2 = worldUv * 1.35 + _WaveSpeed.zw * t;
+                PDWaterShadeParams P;
+                P.posWS = IN.posWS;
+                P.gerstnerNormalWS = normalize(IN.normalWS);
+                P.viewDirWS = IN.viewDirWS;
+                P.screenPos = IN.screenPos;
+                P.positionCSZ = IN.positionHCS.z;
+                P.uv = IN.uvCrestFog.xy;
+                P.waveCrest = IN.uvCrestFog.z;
+                P.fogFactor = IN.uvCrestFog.w;
 
-                half c1 = SAMPLE_TEXTURE2D(_CausticsTex, sampler_CausticsTex, uv1).r;
-                half c2 = SAMPLE_TEXTURE2D(_CausticsTex, sampler_CausticsTex, uv2).r;
-                half caustics = saturate((c1 * 0.58h + c2 * 0.58h));
+                P.shallowColor = _ShallowColor;
+                P.deepColor = _DeepColor;
+                P.foamColor = _FoamColor;
+                P.fresnelColor = _FresnelColor;
+                P.causticColor = _CausticColor;
+                P.scatterColor = _ScatterColor;
 
-                // Perturbação sutil da normal para reflexo realista
-                float3 n = normalize(IN.normalWS + float3((c1 - 0.5) * 0.16, 0.0, (c2 - 0.5) * 0.16));
-                float3 v = normalize(IN.viewDirWS);
-                half fresnel = pow(saturate(1.0h - abs(dot(n, v))), _FresnelPower);
+                P.depthAbsorption = _DepthAbsorption;
+                P.refractionStrength = _RefractionStrength;
+                P.foamDepth = _FoamDepth;
+                P.normalStrength = _NormalStrength;
+                P.fresnelPower = _FresnelPower;
+                P.specularIntensity = _SpecularIntensity;
+                P.causticScale = _CausticScale;
+                P.useEdgeMask = _UseEdgeMask;
 
-                // Espuma suave nas margens (UV 0..1 perto da borda)
-                float edgeDist = min(min(IN.uv.x, 1.0 - IN.uv.x), min(IN.uv.y, 1.0 - IN.uv.y));
-                half shoreMask = saturate((0.09 - edgeDist) * 11.0) * (0.45h + 0.55h * caustics);
+                P.flowDir = _FlowDir.xy;
+                P.flowSpeed = _FlowDir.z;
+                P.waveSpeed = _WaveSpeed;
+                P.tiling = _Tiling;
 
-                // Ondulações dinâmicas (wake) causadas por personagens atravessando a água
-                half wake = 0.0h;
-                wake += EvaluateRipple(IN.posWS, _Ripple0);
-                wake += EvaluateRipple(IN.posWS, _Ripple1);
-                wake += EvaluateRipple(IN.posWS, _Ripple2);
-                wake += EvaluateRipple(IN.posWS, _Ripple3);
-                wake = saturate(wake);
+                P.ripple0 = _Ripple0;
+                P.ripple1 = _Ripple1;
+                P.ripple2 = _Ripple2;
+                P.ripple3 = _Ripple3;
 
-                half4 waterCol = lerp(_ShallowColor, _DeepColor, saturate(0.35h + fresnel * 0.55h));
-                half3 rgb = waterCol.rgb;
-                rgb += caustics * half3(0.08h, 0.18h, 0.22h);
-                rgb = lerp(rgb, _FresnelColor.rgb, fresnel * 0.42h);
-                rgb = lerp(rgb, _FoamColor.rgb, saturate(shoreMask * 0.65h + wake * 0.90h));
-
-                half alpha = saturate(waterCol.a + fresnel * 0.16h + shoreMask * 0.25h + wake * 0.35h);
-                return half4(rgb, alpha);
+                return PD_ShadeRealisticWater(
+                    P,
+                    TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap),
+                    TEXTURE2D_ARGS(_CausticsTex, sampler_CausticsTex));
             }
             ENDHLSL
         }

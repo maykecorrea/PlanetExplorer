@@ -644,8 +644,13 @@ namespace PlanetDiscover.Presentation
         {
             var ha = _scene.HeroAnimator;
             if (ha == null) return;
-            var info = ha.PlayTimedAction(DodgeTimedClip, HeroMotionState.ArcherSpecialDodge, DodgeRollState.MoveSeconds, "dodge",
-                null, 0.06f, 0.8f, 2.4f, 0.55f);
+            string profileDodge = ha.ActiveProfile?.DodgeClip;
+            bool hasAuthoredDodge = !string.IsNullOrWhiteSpace(profileDodge)
+                && profileDodge.StartsWith("Dodge_Authored_", StringComparison.OrdinalIgnoreCase);
+            string chosenClip = hasAuthoredDodge ? profileDodge : DodgeTimedClip;
+            float maxTotal = hasAuthoredDodge ? 0.72f : 0.55f;
+            var info = ha.PlayTimedAction(chosenClip, HeroMotionState.ArcherSpecialDodge, DodgeRollState.MoveSeconds, "dodge",
+                null, 0.05f, 0.8f, 2.4f, maxTotal);
             if (!info.Valid) ha.TriggerDodge();
         }
 

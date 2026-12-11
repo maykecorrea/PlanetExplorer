@@ -244,5 +244,28 @@ namespace PlanetDiscover.Tests.EditMode
             session.EnsureProtagonistStarterGear();
             Assert.AreEqual("eq_escudo_do_destino", hero.EquippedShieldOrOffhandId);
         }
+
+        [Test]
+        public void ProtagonistStarterPet_MigratesLegacySaveWithoutReEquippingUnequippedPet()
+        {
+            var session = new PlanetDiscover.Backend.GameSession(4243);
+            var hero = session.PlayerSquad[0];
+            Assert.AreEqual(PlanetDiscover.Backend.GameSession.StarterPetItemId, hero.EquippedPetId);
+
+            // Desequipar pet para a bolsa: EnsureProtagonistStarterGear NÃO força re-equipar
+            Assert.IsTrue(EquipmentManager.UnequipSlot(hero, EquipmentSlot.Pet, session.Inventory, out _));
+            Assert.IsNull(hero.EquippedPetId);
+            session.EnsureProtagonistStarterGear();
+            Assert.IsNull(hero.EquippedPetId, "Desequipar pet voluntariamente deve ser preservado.");
+
+            // Save legado sem NENHUM pet equipado nem na bolsa -> restaura Pastor Alemão inicial
+            session.Inventory.RemoveItem("pet_partoralemao", 1);
+            session.Inventory.RemoveItem("pet_pug", 1);
+            session.Inventory.RemoveItem("pet_roundrover", 1);
+            session.Inventory.RemoveItem("pet_spacesgip", 1);
+            session.EnsureProtagonistStarterGear();
+            Assert.AreEqual(PlanetDiscover.Backend.GameSession.StarterPetItemId, hero.EquippedPetId,
+                "Save legado sem nenhum pet deve receber o Pastor Alemão inicial equipado.");
+        }
     }
 }

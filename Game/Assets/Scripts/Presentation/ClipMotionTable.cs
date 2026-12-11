@@ -78,6 +78,7 @@ namespace PlanetDiscover.Presentation
             { "Capoeira_Pack_rasteira 1", new ClipMotionData(1.867f, 1.047f, -1.000f, 0.000f, 0.054f, 0.268f, "RightHand") },
             { "Capoeira_Pack_rasteira 2", new ClipMotionData(2.467f, 1.193f, 0.007f, 0.000f, 0.122f, 0.270f, "LeftHand") },
             { "Capoeira_Pack_troca 1", new ClipMotionData(5.167f, 1.462f, 0.129f, 0.626f, 0.677f, 0.839f, "LeftHand") },
+            { "Dodge_Authored_hero_princess_anu", new ClipMotionData(0.833f, 2.400f, -1.000f, 0.080f, 0.440f, 0.640f, "LeftFoot") },
             { "Dying", new ClipMotionData(8.300f, 0.536f, 0.131f, 0.329f, 0.378f, 0.398f, "LeftHand") },
             { "ENDBATLEESPADAXIM", new ClipMotionData(1.667f, 0.208f, -1.000f, 0.100f, 0.200f, 0.400f, "RightHand") },
             { "ESCALANDOMONTANHA", new ClipMotionData(3.867f, 0.358f, 0.440f, 0.328f, 0.457f, 0.586f, "LeftFoot") },

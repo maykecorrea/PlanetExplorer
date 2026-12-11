@@ -221,6 +221,23 @@ namespace PlanetDiscover.Tests.VaelMora
                 Assert.AreEqual(0, w.GlobTitanBackdrop.GetComponentsInChildren<Collider>(true).Length, "GlobTitanBackdrop não deve ter colisores");
                 Assert.Greater(w.GlobTitanBackdrop.transform.localPosition.z, VaelMoraWorldBuilder.GlobMidZ + 5f);
                 Assert.Less(w.GlobTitanBackdrop.transform.localPosition.z, VaelMoraWorldBuilder.GlobFarZ);
+
+                // 5) Checkpoint 3D (Monólito Cósmico) instalado dentro da casa hexagonal das Ruínas Afundadas (307, 250)
+                Assert.IsNotNull(w.RuinsHouseCheckpoint, "Checkpoint dentro da casa das Ruínas deve ser construído");
+                var houseCp = w.RuinsHouseCheckpoint.GetComponent<VaelMoraInteractable>();
+                Assert.IsNotNull(houseCp, "Checkpoint da casa das Ruínas deve possuir VaelMoraInteractable");
+                Assert.AreEqual(VmInteractKind.Checkpoint, houseCp.Kind);
+                Assert.AreEqual(VaelMoraWorldBuilder.RuinsHouseCheckpointId, houseCp.Id);
+                Assert.AreEqual(VaelMoraLayout.RuinsHouseCheckpoint.X, w.RuinsHouseCheckpoint.position.x, 0.05f);
+                Assert.AreEqual(VaelMoraLayout.RuinsHouseCheckpoint.Z, w.RuinsHouseCheckpoint.position.z, 0.05f);
+                float expectedFloorY = VaelMoraWorldBuilder.TerrainHeight(VaelMoraLayout.RuinsHouseCheckpoint.X, VaelMoraLayout.RuinsHouseCheckpoint.Z)
+                    + VaelMoraWorldBuilder.RuinsHouseFloorOffsetY;
+                Assert.AreEqual(expectedFloorY, w.RuinsHouseCheckpoint.position.y, 0.05f, "Monólito deve assentar rente ao piso interno de pedra da casa");
+                Assert.IsTrue(w.RuinsHouseCheckpoint.GetComponentsInChildren<Renderer>(true).Any(r => r.enabled),
+                    "Checkpoint dentro da casa deve possuir Renderer 3D visível (INTERACTABLE_VISUAL_GUARD)");
+                var floorCollider = w.SurfaceRoot.Find("Zone3_RuinasAfundadas/RuinsHouse_FloorCollider");
+                Assert.IsNotNull(floorCollider, "Casa das Ruínas deve possuir colisor de piso caminhável para não afundar o herói");
+                Assert.IsNotNull(floorCollider.GetComponent<BoxCollider>());
             }
             finally
             {

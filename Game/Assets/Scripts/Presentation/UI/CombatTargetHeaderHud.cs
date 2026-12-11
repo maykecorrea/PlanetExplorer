@@ -9,30 +9,65 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Barra de Vida do Monstro / Chefe no Topo Central da Tela (Estilo Aion 2 AAA):
-    /// - Fica fixada no topo central (0, -8) com moldura alada dourada/obsidiana (auto-carrega arte Flow 'hud_boss_hp_frame' se existir).
-    /// - Emblema circular de Nível à esquerda + Nome do Monstro + Distância em metros ('2,4 m') + Estrela de Chefe à direita.
-    /// - Efeitos estilo CSS/Tailwind ao tomar dano:
-    ///     * Tremidinha amortecida (micro-shake multi-eixo mais forte em Crítico)
-    ///     * Piscar branco-dourado/carmesim (flash overlay + brilho da borda + micro-punch de escala)
-    ///     * Trilha fantasma de dano recente (ease-out suave) + pulso de perigo quando HP <= 25%.
-    /// - Mini-barra "Alvo do Alvo" (Target-of-Target / Top Aggro) colada à direita (ex.: '(45) Kael'), ligada direto à EnmityTable!
-    /// - Funciona na Arena 360°, no Combate Tático/PvP e em alvos de Exploração/Cavernas.
+    /// Barra de Vida Moderna AAA do Monstro / Chefe no Topo Central da Tela:
+    /// - Layout limpo e flutuante (ZERO caixa/sombra escura retangular atrás da barra).
+    /// - Barra encorpada/grossa com moldura metálica chanfrada 9-slice (<c>hud_target_hp_frame_modern</c>)
+    ///   e cavidade interna perfeitamente recortada por <see cref="RectMask2D"/>.
+    /// - Brasão exclusivo de Nível da criatura (<c>hud_target_level_crest</c>) acoplado ao LADO DIREITO da barra.
+    /// - Efeito visual moderno e realista via shader <c>UI/TargetVitalBarModern</c> + <see cref="DelayedVitalBarModel"/>
+    ///   + <see cref="LiquidVitalFxModel"/>:
+    ///     * Queda de vida suave com inércia física (menisco/onda viscosa reagindo à velocidade do dano)
+    ///     * Trilha fantasma âmbar-dourada com espera curta e escoamento suave
+    ///     * Brilho especular de vidro + varredura sedosa + flash local limpo na fronteira do dano
+    ///     * Tremidinha amortecida + pulso rítmico sutil abaixo de 25% HP
+    /// - Mini-barra azul "Alvo do Alvo" (Target-of-Target / Top Aggro) à direita do brasão de nível, ligada à EnmityTable.
     /// </summary>
     public sealed class CombatTargetHeaderHud : MonoBehaviour
     {
+        public const string ModernFrameResource = "Textures/UI/hud_header/hud_target_hp_frame_modern";
+        public const string LevelCrestResource = "Textures/UI/hud_header/hud_target_level_crest";
+        public const string ModernBarMaterialResource = "UI/TargetVitalBarModern";
+        public const string ModernBarShaderName = "UI/TargetVitalBarModern";
+
+        // Dimensões nativas medidas de hud_target_hp_frame_modern.png (1024×164, cavidade simétrica 37/37/36/36)
+        private const float FrameNativeWidth = 1024f;
+        private const float FrameNativeHeight = 164f;
+        private const float FrameBorderL = 350f;
+        private const float FrameBorderR = 350f;
+        private const float FrameBorderT = 38f;
+        private const float FrameBorderB = 38f;
+        private const float CavityInsetL = 35f;
+        private const float CavityInsetR = 35f;
+        private const float CavityInsetT = 34f;
+        private const float CavityInsetB = 34f;
+
+        private const float RootWidth = 584f;
+        private const float RootHeight = 96f;
+        private const float NormalBarLeft = 22f;
+        private const float NormalBarWidth = 480f;
+        private const float NormalBarHeight = 44f;
+        private const float BossBarLeft = 14f;
+        private const float BossBarWidth = 492f;
+        private const float BossBarHeight = 50f;
+        private const float BarTopOffset = -27f;
+
         private GameObject _rootPanel;
         private RectTransform _shakeContainerRect;
         private Vector2 _shakeBaseAnchoredPos;
 
+        private RectTransform _barFrameRect;
+        private RectTransform _barMaskHostRect;
         private Image _ornateFrameOverlay;
-        private Sprite _monsterFrameSprite;
-        private Sprite _bossFrameSprite;
-        private GameObject _leftProceduralWing;
-        private GameObject _rightProceduralWing;
+        private Sprite _modernFrameSprite;
+        private Sprite _levelCrestSprite;
+
+        private RectTransform _levelBadgeRect;
         private Image _levelBadgeBg;
+        private Text _levelCaptionText;
         private Text _levelBadgeText;
+        private RectTransform _nameRect;
         private Text _nameText;
+        private RectTransform _distRect;
         private Text _distText;
         private Text _bossStarText;
         private RawImage _targetPortrait;
@@ -40,18 +75,27 @@ namespace PlanetDiscover.Presentation.UI
         private RectTransform _targetPortraitRt;
         private string _portraitBoundId;
 
-        private Outline _barFrameOutline;
+        private Image _hpLiquidImage;
+        private Material _hpLiquidMat;
         private Image _hpFillImage;
         private Image _damageTrailImage;
         private Image _hitFlashOverlayImage;
         private Text _hpNumbersText;
 
+        public const string CastBarFrameResource = "Textures/UI/Abilities/Cavern/vfx_cavern_cast_frame";
         private GameObject _telegraphBarBg;
+        private RectTransform _telegraphBarRect;
         private Image _telegraphFillImage;
+        private Image _telegraphFrameOverlay;
+        private GameObject _telegraphIconRoot;
+        private RawImage _telegraphIconImg;
         private Text _telegraphLabelText;
+        private static Sprite _cachedCastFrameSprite;
+        private static readonly Dictionary<string, Texture2D> _castIconTexCache = new Dictionary<string, Texture2D>();
+        private RectTransform _debuffRowRect;
+        private RectTransform _statusSummaryRect;
         private Text _statusSummaryText;
 
-        // Fileira de quadradinhos de Debuffs com ícone 256px + contador de segundos logo abaixo da vida do monstro (estilo do print!)
         private sealed class StatusSquareSlot
         {
             public GameObject Root;
@@ -62,55 +106,135 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<StatusSquareSlot> _statusSquareSlots = new List<StatusSquareSlot>(8);
         private static readonly Dictionary<StatusEffectType, Texture2D> _debuffHudTexCache = new Dictionary<StatusEffectType, Texture2D>();
 
-        // Aliado Focado / Target-of-Target colado à direita da vida do monstro (EM AZUL igual ao print "(45) Judgement [Lum]")
+        // Aliado Focado / Target-of-Target colado à direita do brasão de nível (EM AZUL)
         private GameObject _totPanel;
-        private Outline _totPanelOutline;
         private Text _totLevelText;
         private Text _totNameText;
+        private Image _totLiquidImage;
+        private Material _totLiquidMat;
         private Image _totHpTrailImage;
         private Image _totHpFillImage;
         private Image _totHitFlashOverlay;
         private Text _totHpNumbersText;
         private Text _totCrestBadgeText;
 
+        // Modelos físicos suaves (queda realista + menisco/slosh + rastro fantasma)
+        private readonly DelayedVitalBarModel _hpBarModel = new DelayedVitalBarModel(1f)
+        {
+            FrontSharpness = 9.5f,
+            HoldSeconds = 0.34f,
+            DrainPerSecond = 0.22f,
+            DrainGapBoost = 2.35f
+        };
+        private readonly LiquidVitalFxModel _hpFxModel = new LiquidVitalFxModel();
+
+        private readonly DelayedVitalBarModel _allyBarModel = new DelayedVitalBarModel(1f)
+        {
+            FrontSharpness = 10.5f,
+            HoldSeconds = 0.32f,
+            DrainPerSecond = 0.25f,
+            DrainGapBoost = 2.2f
+        };
+        private readonly LiquidVitalFxModel _allyFxModel = new LiquidVitalFxModel();
+
         private string _lastTargetId;
         private int _lastTargetHp = -1;
-        private float _displayedTrailPct = 1f;
-        private float _targetHpPct = 1f;
         private bool _isBossStyle;
 
-        // Estado suave + flash da lifebar azul do aliado focado
         private string _lastAllyId;
         private int _lastAllyHp = -1;
-        private float _allyDisplayedTrailPct = 1f;
-        private float _allyTargetHpPct = 1f;
         private float _allyHitFlashTimer;
 
-        // Estado das animações CSS/Tailwind-like (Tremidinha + Piscar)
+        // Estado das animações de impacto (tremidinha suave + flash localizado)
         private float _hitShakeTimer;
-        private float _hitShakeDuration = 0.26f;
-        private float _hitShakeAmplitude = 5.5f;
+        private float _hitShakeDuration = 0.24f;
+        private float _hitShakeAmplitude = 4.2f;
         private float _hitFlashTimer;
-        private float _hitFlashDuration = 0.20f;
-        private Color _hitFlashColor = new Color(1f, 0.94f, 0.78f, 0.85f);
+        private float _hitFlashDuration = 0.18f;
+        private Color _hitFlashColor = new Color(1f, 0.95f, 0.84f, 0.72f);
 
-        private static readonly Color BaseGoldOutline = new Color(0.76f, 0.62f, 0.34f, 0.90f);
-        private static readonly Color AllyBlueBorder = new Color(0.32f, 0.76f, 1.00f, 0.92f);
-        private static readonly Color AllyBlueNameColor = new Color(0.56f, 0.88f, 1.00f, 1f);
+        private Color _curLiquidPrimary;
+        private Color _curLiquidDeep;
+        private Color _curLiquidHi;
+
+        private static Sprite _cachedModernFrameSprite;
+        private static Sprite _cachedLevelCrestSprite;
+        private static Sprite _circleSprite;
+
+        // Shader property IDs
+        private static readonly int IdFill = Shader.PropertyToID("_Fill");
+        private static readonly int IdGhostFill = Shader.PropertyToID("_GhostFill");
+        private static readonly int IdBgColor = Shader.PropertyToID("_BgColor");
+        private static readonly int IdLiquidColor = Shader.PropertyToID("_LiquidColor");
+        private static readonly int IdLiquidDeep = Shader.PropertyToID("_LiquidDeep");
+        private static readonly int IdLiquidHi = Shader.PropertyToID("_LiquidHi");
+        private static readonly int IdGhostColor = Shader.PropertyToID("_GhostColor");
+        private static readonly int IdSlosh = Shader.PropertyToID("_Slosh");
+        private static readonly int IdSloshPhase = Shader.PropertyToID("_SloshPhase");
+        private static readonly int IdFlash = Shader.PropertyToID("_Flash");
+        private static readonly int IdHealShimmer = Shader.PropertyToID("_HealShimmer");
+        private static readonly int IdHealPreview = Shader.PropertyToID("_HealPreview");
+        private static readonly int IdLowPulse = Shader.PropertyToID("_LowPulse");
+        private static readonly int IdAnimTime = Shader.PropertyToID("_AnimTime");
+        private static readonly int IdCheap = Shader.PropertyToID("_Cheap");
+        private static readonly int IdRectAspect = Shader.PropertyToID("_RectAspect");
+
+        // Paletas limpas e modernas
+        private static readonly Color NormalPrimary = new Color(0.86f, 0.14f, 0.22f, 1f);
+        private static readonly Color NormalDeep = new Color(0.32f, 0.03f, 0.08f, 1f);
+        private static readonly Color NormalHi = new Color(1.00f, 0.54f, 0.46f, 1f);
+        private static readonly Color NormalGhost = new Color(0.98f, 0.74f, 0.30f, 0.88f);
+        private static readonly Color NormalTrough = new Color(0.055f, 0.030f, 0.046f, 0.92f);
+
+        private static readonly Color LowPrimary = new Color(0.98f, 0.16f, 0.16f, 1f);
+        private static readonly Color LowDeep = new Color(0.40f, 0.02f, 0.05f, 1f);
+        private static readonly Color LowHi = new Color(1.00f, 0.62f, 0.42f, 1f);
+
+        private static readonly Color BossPrimary = new Color(0.92f, 0.26f, 0.14f, 1f);
+        private static readonly Color BossDeep = new Color(0.36f, 0.05f, 0.04f, 1f);
+        private static readonly Color BossHi = new Color(1.00f, 0.78f, 0.38f, 1f);
+        private static readonly Color BossGhost = new Color(1.00f, 0.88f, 0.46f, 0.92f);
+        private static readonly Color BossTrough = new Color(0.065f, 0.034f, 0.030f, 0.94f);
+
+        private static readonly Color AllyBlueBorder = new Color(0.32f, 0.78f, 1.00f, 0.90f);
+        private static readonly Color AllyBlueNameColor = new Color(0.62f, 0.90f, 1.00f, 1f);
         private static readonly Color AllyBlueBarColor = new Color(0.14f, 0.62f, 0.98f, 1f);
-        private static readonly Color BossHpColor = new Color(0.84f, 0.56f, 0.16f, 1f);
-        private static readonly Color NormalHpColor = new Color(0.78f, 0.14f, 0.18f, 1f);
-        private static readonly Color LowHpDangerColor = new Color(0.95f, 0.16f, 0.18f, 1f);
+        private static readonly Color AllyBlueDeep = new Color(0.04f, 0.18f, 0.42f, 1f);
+        private static readonly Color AllyBlueHi = new Color(0.56f, 0.90f, 1.00f, 1f);
+        private static readonly Color AllyBlueGhost = new Color(0.74f, 0.94f, 1.00f, 0.86f);
+        private static readonly Color AllyTrough = new Color(0.03f, 0.06f, 0.12f, 0.90f);
 
         public bool IsVisible => _rootPanel != null && _rootPanel.activeSelf;
         public bool IsHitShaking => _hitShakeTimer > 0.001f;
         public bool IsHitFlashing => _hitFlashTimer > 0.001f;
         public bool TargetOfTargetVisible => _totPanel != null && _totPanel.activeSelf;
+        public bool IsCastBarVisible => _telegraphBarBg != null && _telegraphBarBg.activeSelf;
+        public bool IsCastIconVisible => _telegraphIconRoot != null && _telegraphIconRoot.activeSelf;
+        public string DisplayedCastLabel => _telegraphLabelText != null ? _telegraphLabelText.text : "";
         public int ActiveDebuffBadgeCount { get; private set; }
         public Color FocusedAllyBarColor => _totHpFillImage != null ? _totHpFillImage.color : Color.clear;
         public string DisplayedTargetName => _nameText != null ? _nameText.text : "";
         public string DisplayedAggroHolderName => _totNameText != null ? _totNameText.text : "";
         public string FocusedAllyUnitId { get; private set; }
+
+        // Propriedades diagnósticas para validação automatizada do layout moderno
+        public bool HasBackdropShadow => _shakeContainerRect != null && _shakeContainerRect.Find("Backdrop") != null;
+        public float BarFrameHeight => _barFrameRect != null ? _barFrameRect.sizeDelta.y : 0f;
+        public bool HasLevelCrestSprite => _levelBadgeBg != null && _levelBadgeBg.sprite != null;
+        public bool HasModernFrameSprite => _ornateFrameOverlay != null && _ornateFrameOverlay.sprite != null;
+        public bool HasModernLiquidShader => _hpLiquidMat != null;
+        public float DisplayedFrontHpPct => _hpBarModel.Front;
+        public float DisplayedGhostHpPct => _hpBarModel.Ghost;
+        public bool IsLevelBadgeOnRightSide
+        {
+            get
+            {
+                if (_levelBadgeRect == null || _barFrameRect == null) return false;
+                float barCenterX = _barFrameRect.anchoredPosition.x + _barFrameRect.sizeDelta.x * 0.5f;
+                float crestCenterX = RootWidth + _levelBadgeRect.anchoredPosition.x;
+                return _levelBadgeRect.anchorMin.x >= 0.99f && crestCenterX > barCenterX;
+            }
+        }
 
         public void SetFocusedAlly(string allyUnitId)
         {
@@ -122,18 +246,18 @@ namespace PlanetDiscover.Presentation.UI
             if (_rootPanel != null) return;
             font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // Container mestre fixo no topo central (sem obstruir o centro da tela)
+            // Container mestre fixo no topo central — 100% transparente (sem caixa/sombra cinza ao fundo!)
             var rootGo = new GameObject("CombatTargetHeaderHud", typeof(RectTransform));
             rootGo.transform.SetParent(canvasRoot, false);
             var rt = (RectTransform)rootGo.transform;
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -8f);
-            rt.sizeDelta = new Vector2(560f, 82f);
+            rt.anchoredPosition = new Vector2(0f, -10f);
+            rt.sizeDelta = new Vector2(RootWidth, RootHeight);
             _rootPanel = rootGo;
 
-            // Sub-container que recebe a tremidinha (animate-hit-shake) e micro-punch de escala
+            // Sub-container de impacto (tremidinha suave + micro-punch orgânico)
             var shakeGo = new GameObject("TargetShakeContainer", typeof(RectTransform));
             shakeGo.transform.SetParent(rootGo.transform, false);
             _shakeContainerRect = (RectTransform)shakeGo.transform;
@@ -143,220 +267,318 @@ namespace PlanetDiscover.Presentation.UI
             _shakeContainerRect.offsetMax = Vector2.zero;
             _shakeBaseAnchoredPos = _shakeContainerRect.anchoredPosition;
 
-            // Fundo escuro translúcido discreto (estilo vidro Aion 2)
-            var backdrop = new GameObject("Backdrop", typeof(RectTransform), typeof(Image));
-            backdrop.transform.SetParent(_shakeContainerRect, false);
-            var bdRt = (RectTransform)backdrop.transform;
-            bdRt.anchorMin = new Vector2(0.04f, 0.24f);
-            bdRt.anchorMax = new Vector2(0.96f, 0.98f);
-            bdRt.offsetMin = Vector2.zero;
-            bdRt.offsetMax = Vector2.zero;
-            var bdImg = backdrop.GetComponent<Image>();
-            bdImg.color = new Color(0.04f, 0.05f, 0.08f, 0.62f);
-            bdImg.raycastTarget = false;
+            // Carrega as novas artes limpas e modernas (moldura 9-slice + brasão exclusivo de nível)
+            _modernFrameSprite = LoadModernFrameSprite();
+            _levelCrestSprite = LoadLevelCrestSprite();
 
-            // Carrega as duas artes oficiais do Flow em Resources/Textures/UI/hud_header/:
-            // - hud_monster_hp_frame (1º: Bichos / Monstros Normais)
-            // - hud_boss_hp_frame    (2º: Chefes / Bosses)
-            _monsterFrameSprite = LoadSpriteOrTexture("Textures/UI/hud_header/hud_monster_hp_frame");
-            _bossFrameSprite = LoadSpriteOrTexture("Textures/UI/hud_header/hud_boss_hp_frame");
-
-            // 1. Linha de cabeçalho: [Nível]  Nome do Monstro  [Distância] [★]
-            var badgeGo = new GameObject("LevelBadge", typeof(RectTransform), typeof(Image));
-            badgeGo.transform.SetParent(_shakeContainerRect, false);
-            var brt = (RectTransform)badgeGo.transform;
-            brt.anchorMin = new Vector2(0f, 1f);
-            brt.anchorMax = new Vector2(0f, 1f);
-            brt.pivot = new Vector2(0f, 1f);
-            brt.anchoredPosition = new Vector2(28f, -4f);
-            brt.sizeDelta = new Vector2(26f, 24f);
-            _levelBadgeBg = badgeGo.GetComponent<Image>();
-            _levelBadgeBg.color = new Color(0.10f, 0.13f, 0.20f, 0.96f);
-            _levelBadgeBg.raycastTarget = false;
-            var bOut = badgeGo.AddComponent<Outline>();
-            bOut.effectColor = BaseGoldOutline;
-            bOut.effectDistance = new Vector2(1.1f, -1.1f);
-            _levelBadgeText = CreateLabel(badgeGo.transform, "LvTxt", "1", font, 13, TextAnchor.MiddleCenter, new Color(0.98f, 0.94f, 0.80f));
-            _levelBadgeText.fontStyle = FontStyle.Bold;
-
+            // 1. Retrato circular opcional à esquerda (nunca colide com o nível, que agora fica na direita!)
             var portraitGo = new GameObject("TargetPortrait", typeof(RectTransform), typeof(Image), typeof(Mask));
             portraitGo.transform.SetParent(_shakeContainerRect, false);
             _targetPortraitRt = (RectTransform)portraitGo.transform;
             _targetPortraitRt.anchorMin = new Vector2(0f, 1f);
             _targetPortraitRt.anchorMax = new Vector2(0f, 1f);
-            _targetPortraitRt.pivot = new Vector2(0f, 1f);
-            _targetPortraitRt.anchoredPosition = new Vector2(10f, -2f);
-            _targetPortraitRt.sizeDelta = new Vector2(56f, 56f);
+            _targetPortraitRt.pivot = new Vector2(0.5f, 0.5f);
+            _targetPortraitRt.anchoredPosition = new Vector2(-10f, BarTopOffset - NormalBarHeight * 0.5f);
+            _targetPortraitRt.sizeDelta = new Vector2(52f, 52f);
             _targetPortraitMask = portraitGo.GetComponent<Image>();
             _targetPortraitMask.sprite = MakeCircleSprite();
             _targetPortraitMask.color = Color.white;
             _targetPortraitMask.raycastTarget = false;
             var mask = portraitGo.GetComponent<Mask>();
             mask.showMaskGraphic = false;
+
             var picGo = new GameObject("Pic", typeof(RectTransform), typeof(RawImage));
             picGo.transform.SetParent(portraitGo.transform, false);
-            var prt = (RectTransform)picGo.transform;
-            prt.anchorMin = Vector2.zero;
-            prt.anchorMax = Vector2.one;
-            prt.offsetMin = Vector2.zero;
-            prt.offsetMax = Vector2.zero;
+            Stretch(picGo.transform, 0f, 0f);
             _targetPortrait = picGo.GetComponent<RawImage>();
             _targetPortrait.raycastTarget = false;
             _targetPortrait.color = Color.white;
             portraitGo.SetActive(false);
 
+            // 2. Linha superior limpa e flutuante: Nome da Criatura centralizado sobre a barra + Distância à direita
             var nameGo = new GameObject("TargetName", typeof(RectTransform));
             nameGo.transform.SetParent(_shakeContainerRect, false);
-            var nrt = (RectTransform)nameGo.transform;
-            nrt.anchorMin = new Vector2(0f, 1f);
-            nrt.anchorMax = new Vector2(1f, 1f);
-            nrt.pivot = new Vector2(0.5f, 1f);
-            nrt.anchoredPosition = new Vector2(0f, -2f);
-            nrt.sizeDelta = new Vector2(-130f, 26f);
-            _nameText = CreateLabel(nameGo.transform, "NameTxt", "Alvo", font, 17, TextAnchor.MiddleCenter, new Color(1.0f, 0.84f, 0.42f));
+            _nameRect = (RectTransform)nameGo.transform;
+            _nameRect.anchorMin = new Vector2(0f, 1f);
+            _nameRect.anchorMax = new Vector2(0f, 1f);
+            _nameRect.pivot = new Vector2(0f, 1f);
+            _nameRect.anchoredPosition = new Vector2(NormalBarLeft + 56f, -1f);
+            _nameRect.sizeDelta = new Vector2(NormalBarWidth - 112f, 25f);
+            _nameText = CreateLabel(nameGo.transform, "NameTxt", "Alvo", font, 18, TextAnchor.MiddleCenter, new Color(1.0f, 0.90f, 0.84f));
             _nameText.fontStyle = FontStyle.Bold;
-            AddShadow(_nameText.gameObject);
+            AddCrispTextContour(_nameText.gameObject, 1.15f);
 
             var distGo = new GameObject("TargetDistance", typeof(RectTransform));
             distGo.transform.SetParent(_shakeContainerRect, false);
-            var drt = (RectTransform)distGo.transform;
-            drt.anchorMin = new Vector2(1f, 1f);
-            drt.anchorMax = new Vector2(1f, 1f);
-            drt.pivot = new Vector2(1f, 1f);
-            drt.anchoredPosition = new Vector2(-56f, -4f);
-            drt.sizeDelta = new Vector2(72f, 22f);
-            _distText = CreateLabel(distGo.transform, "DistTxt", "0m", font, 12, TextAnchor.MiddleRight, new Color(0.84f, 0.90f, 0.98f));
-            AddShadow(_distText.gameObject);
+            _distRect = (RectTransform)distGo.transform;
+            _distRect.anchorMin = new Vector2(0f, 1f);
+            _distRect.anchorMax = new Vector2(0f, 1f);
+            _distRect.pivot = new Vector2(1f, 1f);
+            _distRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth - 8f, -4f);
+            _distRect.sizeDelta = new Vector2(76f, 20f);
+            _distText = CreateLabel(distGo.transform, "DistTxt", "0,0m", font, 12, TextAnchor.MiddleRight, new Color(0.88f, 0.94f, 1.00f, 0.96f));
+            _distText.fontStyle = FontStyle.Bold;
+            AddCrispTextContour(_distText.gameObject, 0.95f);
 
-            var starGo = new GameObject("BossStar", typeof(RectTransform));
-            starGo.transform.SetParent(_shakeContainerRect, false);
-            var strt = (RectTransform)starGo.transform;
-            strt.anchorMin = new Vector2(1f, 1f);
-            strt.anchorMax = new Vector2(1f, 1f);
-            strt.pivot = new Vector2(1f, 1f);
-            strt.anchoredPosition = new Vector2(-26f, -3f);
-            strt.sizeDelta = new Vector2(24f, 24f);
-            _bossStarText = CreateLabel(starGo.transform, "StarTxt", "★", font, 15, TextAnchor.MiddleCenter, new Color(1.0f, 0.78f, 0.28f));
-
-            // 2. Barra Principal de HP (com trilha de dano, ticks 25/50/75% e overlay de Flash ao tomar dano!)
-            var barFrame = new GameObject("HpBarFrame", typeof(RectTransform), typeof(Image));
+            // 3. Barra Principal de HP — mais grossa, moderna, com cavidade mascarada e shader líquido suave
+            var barFrame = new GameObject("HpBarFrame", typeof(RectTransform));
             barFrame.transform.SetParent(_shakeContainerRect, false);
-            var frt = (RectTransform)barFrame.transform;
-            frt.anchorMin = new Vector2(0f, 1f);
-            frt.anchorMax = new Vector2(1f, 1f);
-            frt.pivot = new Vector2(0.5f, 1f);
-            frt.anchoredPosition = new Vector2(0f, -30f);
-            frt.sizeDelta = new Vector2(-52f, 16f);
-            var fImg = barFrame.GetComponent<Image>();
-            fImg.color = new Color(0.08f, 0.04f, 0.05f, 0.96f);
-            fImg.raycastTarget = false;
-            _barFrameOutline = barFrame.AddComponent<Outline>();
-            _barFrameOutline.effectColor = BaseGoldOutline;
-            _barFrameOutline.effectDistance = new Vector2(1.3f, -1.3f);
+            _barFrameRect = (RectTransform)barFrame.transform;
+            _barFrameRect.anchorMin = new Vector2(0f, 1f);
+            _barFrameRect.anchorMax = new Vector2(0f, 1f);
+            _barFrameRect.pivot = new Vector2(0f, 1f);
+            _barFrameRect.anchoredPosition = new Vector2(NormalBarLeft, BarTopOffset);
+            _barFrameRect.sizeDelta = new Vector2(NormalBarWidth, NormalBarHeight);
 
-            // Asas metálicas procedurais nas extremidades esquerda/direita (usadas apenas se não houver arte Flow)
-            _leftProceduralWing = CreateWingAccent(barFrame.transform, "LeftWing", true);
-            _rightProceduralWing = CreateWingAccent(barFrame.transform, "RightWing", false);
+            // Cavidade interna recortada exatamente na janela transparente da moldura 9-slice
+            var maskHost = new GameObject("BarMaskHost", typeof(RectTransform), typeof(RectMask2D));
+            maskHost.transform.SetParent(barFrame.transform, false);
+            _barMaskHostRect = (RectTransform)maskHost.transform;
+            _barMaskHostRect.anchorMin = Vector2.zero;
+            _barMaskHostRect.anchorMax = Vector2.one;
+            ApplyBarCavityInsets(NormalBarWidth, NormalBarHeight);
+
+            // Fallback limpo (usado automaticamente se o shader não carregar em ambiente headless)
+            var fallbackBg = new GameObject("FallbackTrough", typeof(RectTransform), typeof(Image));
+            fallbackBg.transform.SetParent(maskHost.transform, false);
+            Stretch(fallbackBg.transform, 0f, 0f);
+            var fbImg = fallbackBg.GetComponent<Image>();
+            fbImg.color = NormalTrough;
+            fbImg.raycastTarget = false;
 
             var trailGo = new GameObject("DamageTrailFill", typeof(RectTransform), typeof(Image));
-            trailGo.transform.SetParent(barFrame.transform, false);
-            Stretch(trailGo.transform, 1f, 1f);
+            trailGo.transform.SetParent(maskHost.transform, false);
+            Stretch(trailGo.transform, 0f, 0f);
             _damageTrailImage = trailGo.GetComponent<Image>();
-            _damageTrailImage.color = new Color(1.0f, 0.94f, 0.68f, 0.94f);
+            _damageTrailImage.sprite = HudUiKit.WhiteSprite;
+            _damageTrailImage.color = NormalGhost;
             _damageTrailImage.type = Image.Type.Filled;
             _damageTrailImage.fillMethod = Image.FillMethod.Horizontal;
             _damageTrailImage.fillAmount = 1f;
             _damageTrailImage.raycastTarget = false;
 
             var fillGo = new GameObject("HpFill", typeof(RectTransform), typeof(Image));
-            fillGo.transform.SetParent(barFrame.transform, false);
-            Stretch(fillGo.transform, 1f, 1f);
+            fillGo.transform.SetParent(maskHost.transform, false);
+            Stretch(fillGo.transform, 0f, 0f);
             _hpFillImage = fillGo.GetComponent<Image>();
-            _hpFillImage.color = NormalHpColor;
+            _hpFillImage.sprite = HudUiKit.WhiteSprite;
+            _hpFillImage.color = NormalPrimary;
             _hpFillImage.type = Image.Type.Filled;
             _hpFillImage.fillMethod = Image.FillMethod.Horizontal;
             _hpFillImage.fillAmount = 1f;
             _hpFillImage.raycastTarget = false;
 
-            // Brilho superior sutil estilo barra metálica AAA
-            var glossGo = new GameObject("HpTopGloss", typeof(RectTransform), typeof(Image));
-            glossGo.transform.SetParent(barFrame.transform, false);
-            var grt = (RectTransform)glossGo.transform;
-            grt.anchorMin = new Vector2(0f, 0.55f);
-            grt.anchorMax = new Vector2(1f, 1f);
-            grt.offsetMin = new Vector2(1f, 0f);
-            grt.offsetMax = new Vector2(-1f, -1f);
-            var gImg = glossGo.GetComponent<Image>();
-            gImg.color = new Color(1f, 1f, 1f, 0.14f);
-            gImg.raycastTarget = false;
+            // Camada principal moderna com shader fluido/suave (UI/TargetVitalBarModern)
+            var liquidGo = new GameObject("ModernLiquidFill", typeof(RectTransform), typeof(Image));
+            liquidGo.transform.SetParent(maskHost.transform, false);
+            Stretch(liquidGo.transform, 0f, 0f);
+            _hpLiquidImage = liquidGo.GetComponent<Image>();
+            _hpLiquidImage.sprite = HudUiKit.WhiteSprite;
+            _hpLiquidImage.type = Image.Type.Simple;
+            _hpLiquidImage.color = Color.white;
+            _hpLiquidImage.raycastTarget = false;
 
-            // Divisórias sutis em 25%, 50%, 75% (leitura rápida de fases de Chefe!)
-            CreateBarTick(barFrame.transform, 0.25f);
-            CreateBarTick(barFrame.transform, 0.50f);
-            CreateBarTick(barFrame.transform, 0.75f);
+            _hpLiquidMat = CreateModernBarMaterial();
+            if (_hpLiquidMat != null)
+            {
+                _hpLiquidImage.material = _hpLiquidMat;
+                // O shader já desenha cavidade + trilha fantasma + líquido + flash com recorte chanfrado limpo!
+                fbImg.enabled = false;
+                _damageTrailImage.enabled = false;
+                _hpFillImage.enabled = false;
+            }
+            else
+            {
+                _hpLiquidImage.gameObject.SetActive(false);
+            }
 
-            // Overlay de piscar (animate-hit-flash estilo CSS/Tailwind)
+            // Overlay sutil de impacto para fallback sem shader
             var flashGo = new GameObject("HitFlashOverlay", typeof(RectTransform), typeof(Image));
-            flashGo.transform.SetParent(barFrame.transform, false);
+            flashGo.transform.SetParent(maskHost.transform, false);
             Stretch(flashGo.transform, 0f, 0f);
             _hitFlashOverlayImage = flashGo.GetComponent<Image>();
-            _hitFlashOverlayImage.color = new Color(1f, 1f, 1f, 0f);
+            _hitFlashOverlayImage.color = new Color(1f, 0.96f, 0.88f, 0f);
             _hitFlashOverlayImage.raycastTarget = false;
+            if (_hpLiquidMat != null)
+                _hitFlashOverlayImage.enabled = false;
 
-            _hpNumbersText = CreateLabel(barFrame.transform, "HpNumTxt", "", font, 11, TextAnchor.MiddleCenter, new Color(1f, 0.98f, 0.94f, 0.96f));
-            _hpNumbersText.fontStyle = FontStyle.Bold;
-            AddShadow(_hpNumbersText.gameObject);
-
-            // Moldura Ornamental do Flow envolvendo a barra por cima (centro oco transparente deixa o fill brilhar por dentro!)
-            var artGo = new GameObject("OrnateFlowFrame", typeof(RectTransform), typeof(Image));
+            // Moldura moderna 9-slice envolvendo a cavidade sem cortar nem esticar os chanfros laterais
+            var artGo = new GameObject("OrnateModernFrame", typeof(RectTransform), typeof(Image));
             artGo.transform.SetParent(barFrame.transform, false);
-            var artRt = (RectTransform)artGo.transform;
-            artRt.anchorMin = Vector2.zero;
-            artRt.anchorMax = Vector2.one;
-            artRt.offsetMin = new Vector2(-38f, -14f);
-            artRt.offsetMax = new Vector2(38f, 14f);
+            Stretch(artGo.transform, 0f, 0f);
             _ornateFrameOverlay = artGo.GetComponent<Image>();
-            _ornateFrameOverlay.preserveAspect = false;
             _ornateFrameOverlay.raycastTarget = false;
-            _ornateFrameOverlay.gameObject.SetActive(false);
-            // Garante que os números de HP continuem 100% legíveis acima da moldura
-            _hpNumbersText.transform.SetAsLastSibling();
+            if (_modernFrameSprite != null)
+            {
+                _ornateFrameOverlay.sprite = _modernFrameSprite;
+                _ornateFrameOverlay.type = Image.Type.Sliced;
+                _ornateFrameOverlay.pixelsPerUnitMultiplier = FrameNativeHeight / NormalBarHeight;
+                _ornateFrameOverlay.color = Color.white;
+            }
+            else
+            {
+                _ornateFrameOverlay.color = new Color(0.18f, 0.20f, 0.24f, 0.92f);
+            }
 
-            // 3. Sub-barra Âmbar de Telegrafia / Cast do Monstro
+            // Números de HP centralizados dentro da barra grossa (alta legibilidade)
+            var numGo = new GameObject("HpNumHost", typeof(RectTransform));
+            numGo.transform.SetParent(barFrame.transform, false);
+            var numRt = (RectTransform)numGo.transform;
+            numRt.anchorMin = Vector2.zero;
+            numRt.anchorMax = Vector2.one;
+            numRt.offsetMin = new Vector2(14f, 2f);
+            numRt.offsetMax = new Vector2(-14f, -2f);
+            _hpNumbersText = CreateLabel(numGo.transform, "HpNumTxt", "", font, 14, TextAnchor.MiddleCenter, new Color(1f, 0.99f, 0.97f, 0.98f));
+            _hpNumbersText.fontStyle = FontStyle.Bold;
+            AddCrispTextContour(_hpNumbersText.gameObject, 1.15f);
+
+            // 4. Brasão Exclusivo de Nível da Criatura — NO LADO DIREITO da barra!
+            var badgeGo = new GameObject("LevelBadge", typeof(RectTransform), typeof(Image));
+            badgeGo.transform.SetParent(_shakeContainerRect, false);
+            _levelBadgeRect = (RectTransform)badgeGo.transform;
+            _levelBadgeRect.anchorMin = new Vector2(1f, 1f);
+            _levelBadgeRect.anchorMax = new Vector2(1f, 1f);
+            _levelBadgeRect.pivot = new Vector2(0.5f, 0.5f);
+            _levelBadgeRect.anchoredPosition = new Vector2(-56f, BarTopOffset - NormalBarHeight * 0.5f);
+            _levelBadgeRect.sizeDelta = new Vector2(60f, 60f);
+
+            _levelBadgeBg = badgeGo.GetComponent<Image>();
+            _levelBadgeBg.raycastTarget = false;
+            if (_levelCrestSprite != null)
+            {
+                _levelBadgeBg.sprite = _levelCrestSprite;
+                _levelBadgeBg.preserveAspect = true;
+                _levelBadgeBg.color = Color.white;
+            }
+            else
+            {
+                _levelBadgeBg.color = new Color(0.11f, 0.13f, 0.18f, 0.96f);
+                var fallbackOutline = badgeGo.AddComponent<Outline>();
+                fallbackOutline.effectColor = new Color(0.84f, 0.72f, 0.44f, 0.95f);
+                fallbackOutline.effectDistance = new Vector2(1.4f, -1.4f);
+            }
+
+            // Micro-rótulo "NV" no topo interno do brasão
+            var lvCapGo = new GameObject("LvCaption", typeof(RectTransform));
+            lvCapGo.transform.SetParent(badgeGo.transform, false);
+            var lvCapRt = (RectTransform)lvCapGo.transform;
+            lvCapRt.anchorMin = new Vector2(0.15f, 0.62f);
+            lvCapRt.anchorMax = new Vector2(0.85f, 0.84f);
+            lvCapRt.offsetMin = Vector2.zero;
+            lvCapRt.offsetMax = Vector2.zero;
+            _levelCaptionText = CreateLabel(lvCapGo.transform, "LvCapTxt", "NV", font, 8, TextAnchor.MiddleCenter, new Color(0.88f, 0.78f, 0.54f, 0.92f));
+            _levelCaptionText.fontStyle = FontStyle.Bold;
+
+            // Número do nível centralizado com destaque cristalino dentro do brasão
+            var lvValGo = new GameObject("LvValueHost", typeof(RectTransform));
+            lvValGo.transform.SetParent(badgeGo.transform, false);
+            var lvValRt = (RectTransform)lvValGo.transform;
+            lvValRt.anchorMin = new Vector2(0.10f, 0.16f);
+            lvValRt.anchorMax = new Vector2(0.90f, 0.68f);
+            lvValRt.offsetMin = Vector2.zero;
+            lvValRt.offsetMax = Vector2.zero;
+            _levelBadgeText = CreateLabel(lvValGo.transform, "LvTxt", "1", font, 17, TextAnchor.MiddleCenter, new Color(1.00f, 0.97f, 0.88f));
+            _levelBadgeText.fontStyle = FontStyle.Bold;
+            AddCrispTextContour(_levelBadgeText.gameObject, 1.0f);
+
+            // Estrela dourada de Chefe coroando o topo do brasão quando isBoss == true
+            var starGo = new GameObject("BossStar", typeof(RectTransform));
+            starGo.transform.SetParent(badgeGo.transform, false);
+            var strt = (RectTransform)starGo.transform;
+            strt.anchorMin = new Vector2(0.5f, 1f);
+            strt.anchorMax = new Vector2(0.5f, 1f);
+            strt.pivot = new Vector2(0.5f, 0.25f);
+            strt.anchoredPosition = new Vector2(0f, 3f);
+            strt.sizeDelta = new Vector2(24f, 22f);
+            _bossStarText = CreateLabel(starGo.transform, "StarTxt", "★", font, 15, TextAnchor.MiddleCenter, new Color(1.0f, 0.82f, 0.30f));
+            AddCrispTextContour(_bossStarText.gameObject, 1.0f);
+            starGo.SetActive(false);
+
+            // 5. Barra AAA de Habilidade / Cast do Monstro (moldura cósmica + ícone dedicado da skill + barra luminosa)
             _telegraphBarBg = new GameObject("TelegraphBar", typeof(RectTransform), typeof(Image));
             _telegraphBarBg.transform.SetParent(_shakeContainerRect, false);
-            var tbrt = (RectTransform)_telegraphBarBg.transform;
-            tbrt.anchorMin = new Vector2(0f, 1f);
-            tbrt.anchorMax = new Vector2(1f, 1f);
-            tbrt.pivot = new Vector2(0.5f, 1f);
-            tbrt.anchoredPosition = new Vector2(0f, -49f);
-            tbrt.sizeDelta = new Vector2(-88f, 10f);
+            _telegraphBarRect = (RectTransform)_telegraphBarBg.transform;
+            _telegraphBarRect.anchorMin = new Vector2(0f, 1f);
+            _telegraphBarRect.anchorMax = new Vector2(0f, 1f);
+            _telegraphBarRect.pivot = new Vector2(0f, 1f);
+            _telegraphBarRect.anchoredPosition = new Vector2(NormalBarLeft + 34f, BarTopOffset - NormalBarHeight - 4f);
+            _telegraphBarRect.sizeDelta = new Vector2(NormalBarWidth - 68f, 22f);
             var tbImg = _telegraphBarBg.GetComponent<Image>();
-            tbImg.color = new Color(0.14f, 0.08f, 0.03f, 0.94f);
+            tbImg.color = new Color(0.05f, 0.04f, 0.08f, 0.94f);
             tbImg.raycastTarget = false;
+            var tbOut = _telegraphBarBg.AddComponent<Outline>();
+            tbOut.effectColor = new Color(0.42f, 0.92f, 0.68f, 0.72f);
+            tbOut.effectDistance = new Vector2(1f, -1f);
 
             var tfGo = new GameObject("TelegraphFill", typeof(RectTransform), typeof(Image));
             tfGo.transform.SetParent(_telegraphBarBg.transform, false);
-            Stretch(tfGo.transform, 0f, 0f);
+            Stretch(tfGo.transform, 2f, 2f);
             _telegraphFillImage = tfGo.GetComponent<Image>();
-            _telegraphFillImage.color = new Color(1.0f, 0.72f, 0.18f, 0.98f);
+            _telegraphFillImage.sprite = HudUiKit.WhiteSprite;
+            _telegraphFillImage.color = new Color(1.0f, 0.72f, 0.18f, 0.96f);
             _telegraphFillImage.type = Image.Type.Filled;
             _telegraphFillImage.fillMethod = Image.FillMethod.Horizontal;
             _telegraphFillImage.raycastTarget = false;
-            _telegraphLabelText = CreateLabel(_telegraphBarBg.transform, "TelegraphTxt", "", font, 10, TextAnchor.MiddleCenter, Color.white);
+
+            // Moldura personalizada AAA sobre a barra de conjuração (vfx_cavern_cast_frame)
+            var frameTex = Resources.Load<Texture2D>(CastBarFrameResource);
+            if (frameTex != null)
+            {
+                if (_cachedCastFrameSprite == null)
+                    _cachedCastFrameSprite = Sprite.Create(frameTex, new Rect(0, 0, frameTex.width, frameTex.height), new Vector2(0.5f, 0.5f));
+                var cfGo = new GameObject("TelegraphCastFrame", typeof(RectTransform), typeof(Image));
+                cfGo.transform.SetParent(_telegraphBarBg.transform, false);
+                var cfrt = (RectTransform)cfGo.transform;
+                cfrt.anchorMin = Vector2.zero;
+                cfrt.anchorMax = Vector2.one;
+                cfrt.offsetMin = new Vector2(-34f, -11f);
+                cfrt.offsetMax = new Vector2(34f, 11f);
+                _telegraphFrameOverlay = cfGo.GetComponent<Image>();
+                _telegraphFrameOverlay.sprite = _cachedCastFrameSprite;
+                _telegraphFrameOverlay.type = Image.Type.Simple;
+                _telegraphFrameOverlay.preserveAspect = false;
+                _telegraphFrameOverlay.raycastTarget = false;
+                tbOut.enabled = false;
+            }
+
+            // Medalhão quadrado com ícone 2D da habilidade do monstro acoplado à esquerda da barra de cast
+            _telegraphIconRoot = new GameObject("TelegraphSkillIcon", typeof(RectTransform), typeof(Image));
+            _telegraphIconRoot.transform.SetParent(_telegraphBarBg.transform, false);
+            var icRt = (RectTransform)_telegraphIconRoot.transform;
+            icRt.anchorMin = new Vector2(0f, 0.5f);
+            icRt.anchorMax = new Vector2(0f, 0.5f);
+            icRt.pivot = new Vector2(1f, 0.5f);
+            icRt.anchoredPosition = new Vector2(-10f, 0f);
+            icRt.sizeDelta = new Vector2(30f, 30f);
+            var icBg = _telegraphIconRoot.GetComponent<Image>();
+            icBg.color = new Color(0.06f, 0.08f, 0.12f, 0.96f);
+            icBg.raycastTarget = false;
+            var icOut = _telegraphIconRoot.AddComponent<Outline>();
+            icOut.effectColor = new Color(0.45f, 0.96f, 0.68f, 0.92f);
+            icOut.effectDistance = new Vector2(1.2f, -1.2f);
+            var icRawGo = new GameObject("Tex", typeof(RectTransform), typeof(RawImage));
+            icRawGo.transform.SetParent(_telegraphIconRoot.transform, false);
+            Stretch(icRawGo.transform, 1f, 1f);
+            _telegraphIconImg = icRawGo.GetComponent<RawImage>();
+            _telegraphIconImg.raycastTarget = false;
+            _telegraphIconRoot.SetActive(false);
+
+            _telegraphLabelText = CreateLabel(_telegraphBarBg.transform, "TelegraphTxt", "", font, 11, TextAnchor.MiddleCenter, Color.white);
+            _telegraphLabelText.fontStyle = FontStyle.Bold;
+            AddCrispTextContour(_telegraphLabelText.gameObject, 1.0f);
             _telegraphBarBg.SetActive(false);
 
-            // 4. Linha limpa de quadradinhos de Debuffs (ícone 256px + contador de segundos, igual "2 5 6 3 5" no print!)
+            // 6. Fileira limpa de quadradinhos de Debuffs logo abaixo da barra
             var badgesRow = new GameObject("DebuffSquareBadgesRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             badgesRow.transform.SetParent(_shakeContainerRect, false);
-            var bdrt = (RectTransform)badgesRow.transform;
-            bdrt.anchorMin = new Vector2(0.5f, 0f);
-            bdrt.anchorMax = new Vector2(0.5f, 0f);
-            bdrt.pivot = new Vector2(0.5f, 1f);
-            bdrt.anchoredPosition = new Vector2(0f, 16f);
-            bdrt.sizeDelta = new Vector2(280f, 28f);
+            _debuffRowRect = (RectTransform)badgesRow.transform;
+            _debuffRowRect.anchorMin = new Vector2(0f, 1f);
+            _debuffRowRect.anchorMax = new Vector2(0f, 1f);
+            _debuffRowRect.pivot = new Vector2(0.5f, 1f);
+            _debuffRowRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth * 0.5f, BarTopOffset - NormalBarHeight - 6f);
+            _debuffRowRect.sizeDelta = new Vector2(288f, 28f);
             var bhl = badgesRow.GetComponent<HorizontalLayoutGroup>();
-            bhl.spacing = 4f;
+            bhl.spacing = 5f;
             bhl.childAlignment = TextAnchor.MiddleCenter;
             bhl.childControlWidth = false;
             bhl.childControlHeight = false;
@@ -382,96 +604,94 @@ namespace PlanetDiscover.Presentation.UI
 
                 var tmTxt = CreateLabel(sq.transform, "Sec", "", font, 11, TextAnchor.MiddleCenter, Color.white);
                 tmTxt.fontStyle = FontStyle.Bold;
-                AddShadow(tmTxt.gameObject);
+                AddCrispTextContour(tmTxt.gameObject, 0.9f);
 
                 sq.SetActive(false);
                 _statusSquareSlots.Add(new StatusSquareSlot { Root = sq, BorderBg = sqBg, IconImg = rImg, TimerText = tmTxt });
             }
 
-            // Linha de sinergias/alertas (Magic Burst / Orbe Detonável / Campo +35%) abaixo dos quadradinhos
+            // Linha de sinergias/alertas (Magic Burst / Orbe Detonável / Campo +35%)
             var stGo = new GameObject("DebuffSummary", typeof(RectTransform));
             stGo.transform.SetParent(_shakeContainerRect, false);
-            var srt = (RectTransform)stGo.transform;
-            srt.anchorMin = new Vector2(0f, 0f);
-            srt.anchorMax = new Vector2(1f, 0f);
-            srt.pivot = new Vector2(0.5f, 1f);
-            srt.anchoredPosition = new Vector2(0f, -14f);
-            srt.sizeDelta = new Vector2(-40f, 18f);
-            _statusSummaryText = CreateLabel(stGo.transform, "StatusTxt", "", font, 11, TextAnchor.MiddleCenter, new Color(0.84f, 0.92f, 1.0f));
-            AddShadow(_statusSummaryText.gameObject);
+            _statusSummaryRect = (RectTransform)stGo.transform;
+            _statusSummaryRect.anchorMin = new Vector2(0f, 1f);
+            _statusSummaryRect.anchorMax = new Vector2(0f, 1f);
+            _statusSummaryRect.pivot = new Vector2(0.5f, 1f);
+            _statusSummaryRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth * 0.5f, BarTopOffset - NormalBarHeight - 36f);
+            _statusSummaryRect.sizeDelta = new Vector2(460f, 18f);
+            _statusSummaryText = CreateLabel(stGo.transform, "StatusTxt", "", font, 11, TextAnchor.MiddleCenter, new Color(0.88f, 0.94f, 1.0f));
+            AddCrispTextContour(_statusSummaryText.gameObject, 0.9f);
 
-            // 5. Mini-Painel "Alvo do Alvo" (Target-of-Target / Quem segura o Aggro) colado à direita!
+            // 7. Mini-Painel "Alvo do Alvo" (Target-of-Target / Aliado Focado) à direita do brasão de nível
             BuildTargetOfTargetPanel(rootGo.transform, font);
+
+            _curLiquidPrimary = NormalPrimary;
+            _curLiquidDeep = NormalDeep;
+            _curLiquidHi = NormalHi;
+            PushTargetShaderColors(NormalPrimary, NormalDeep, NormalHi, NormalGhost, NormalTrough);
 
             _rootPanel.SetActive(false);
         }
 
         private void BuildTargetOfTargetPanel(Transform parent, Font font)
         {
-            // Lifebar do Aliado Focado (ou alvo de Aggro) colada à direita da vida do monstro EM AZUL igual ao print!
-            _totPanel = new GameObject("FocusedAllyBluePanel", typeof(RectTransform), typeof(Image));
+            // Painel flutuante limpo do aliado focado/aggro (sem caixa escura pesada, em azul-safira moderno)
+            _totPanel = new GameObject("FocusedAllyBluePanel", typeof(RectTransform));
             _totPanel.transform.SetParent(parent, false);
             var trt = (RectTransform)_totPanel.transform;
             trt.anchorMin = new Vector2(1f, 1f);
             trt.anchorMax = new Vector2(1f, 1f);
             trt.pivot = new Vector2(0f, 1f);
-            trt.anchoredPosition = new Vector2(14f, -4f);
-            trt.sizeDelta = new Vector2(226f, 52f);
-            var bg = _totPanel.GetComponent<Image>();
-            bg.color = new Color(0.03f, 0.06f, 0.12f, 0.76f);
-            bg.raycastTarget = false;
-            _totPanelOutline = _totPanel.AddComponent<Outline>();
-            _totPanelOutline.effectColor = AllyBlueBorder;
-            _totPanelOutline.effectDistance = new Vector2(1.2f, -1.2f);
+            trt.anchoredPosition = new Vector2(8f, -12f);
+            trt.sizeDelta = new Vector2(214f, 54f);
 
-            // Medalhão de nível do aliado à esquerda
-            var lvGo = new GameObject("TotLvBadge", typeof(RectTransform), typeof(Image));
-            lvGo.transform.SetParent(_totPanel.transform, false);
-            var lrt = (RectTransform)lvGo.transform;
-            lrt.anchorMin = new Vector2(0f, 1f);
-            lrt.anchorMax = new Vector2(0f, 1f);
-            lrt.pivot = new Vector2(0f, 1f);
-            lrt.anchoredPosition = new Vector2(8f, -5f);
-            lrt.sizeDelta = new Vector2(24f, 20f);
-            lvGo.GetComponent<Image>().color = new Color(0.08f, 0.14f, 0.24f, 0.96f);
-            var lvOut = lvGo.AddComponent<Outline>();
-            lvOut.effectColor = AllyBlueBorder;
-            lvOut.effectDistance = new Vector2(1f, -1f);
-            _totLevelText = CreateLabel(lvGo.transform, "TotLv", "1", font, 11, TextAnchor.MiddleCenter, Color.white);
-            _totLevelText.fontStyle = FontStyle.Bold;
-
-            // Nome do aliado em azul-celeste nítido (igual "Judgement [Lum]" no print!)
+            // Nome do aliado em azul-celeste nítido flutuando acima da barra
             var nameGo = new GameObject("TotName", typeof(RectTransform));
             nameGo.transform.SetParent(_totPanel.transform, false);
             var nrt = (RectTransform)nameGo.transform;
             nrt.anchorMin = new Vector2(0f, 1f);
             nrt.anchorMax = new Vector2(1f, 1f);
             nrt.pivot = new Vector2(0f, 1f);
-            nrt.anchoredPosition = new Vector2(36f, -4f);
-            nrt.sizeDelta = new Vector2(-42f, 22f);
+            nrt.anchoredPosition = new Vector2(6f, 0f);
+            nrt.sizeDelta = new Vector2(-42f, 20f);
             _totNameText = CreateLabel(nameGo.transform, "TotNameTxt", "Aliado", font, 13, TextAnchor.MiddleLeft, AllyBlueNameColor);
             _totNameText.fontStyle = FontStyle.Bold;
-            AddShadow(_totNameText.gameObject);
+            AddCrispTextContour(_totNameText.gameObject, 1.0f);
 
-            // Barra de Vida AZUL metálica do aliado focado (com asas laterais + trilha fantasma + flash de dano!)
+            // Escudinho discreto ao lado do nome
+            var crestGo = new GameObject("TotCenterCrest", typeof(RectTransform));
+            crestGo.transform.SetParent(_totPanel.transform, false);
+            var crt = (RectTransform)crestGo.transform;
+            crt.anchorMin = new Vector2(1f, 1f);
+            crt.anchorMax = new Vector2(1f, 1f);
+            crt.pivot = new Vector2(1f, 1f);
+            crt.anchoredPosition = new Vector2(-36f, -1f);
+            crt.sizeDelta = new Vector2(20f, 20f);
+            _totCrestBadgeText = CreateLabel(crestGo.transform, "CrestGlyph", "🛡", font, 11, TextAnchor.MiddleCenter, AllyBlueNameColor);
+            AddCrispTextContour(_totCrestBadgeText.gameObject, 0.9f);
+
+            // Barra de Vida AZUL moderna do aliado focado
             var barBg = new GameObject("TotHpBg", typeof(RectTransform), typeof(Image));
             barBg.transform.SetParent(_totPanel.transform, false);
             var bgrt = (RectTransform)barBg.transform;
-            bgrt.anchorMin = new Vector2(0f, 0f);
-            bgrt.anchorMax = new Vector2(1f, 0f);
-            bgrt.pivot = new Vector2(0.5f, 0f);
-            bgrt.anchoredPosition = new Vector2(0f, 9f);
-            bgrt.sizeDelta = new Vector2(-16f, 14f);
-            barBg.GetComponent<Image>().color = new Color(0.04f, 0.09f, 0.18f, 0.96f);
+            bgrt.anchorMin = new Vector2(0f, 1f);
+            bgrt.anchorMax = new Vector2(1f, 1f);
+            bgrt.pivot = new Vector2(0f, 1f);
+            bgrt.anchoredPosition = new Vector2(4f, -22f);
+            bgrt.sizeDelta = new Vector2(-34f, 22f);
+            var totBgImg = barBg.GetComponent<Image>();
+            totBgImg.color = AllyTrough;
+            totBgImg.raycastTarget = false;
             var barOut = barBg.AddComponent<Outline>();
-            barOut.effectColor = new Color(0.52f, 0.82f, 1.0f, 0.85f);
-            barOut.effectDistance = new Vector2(1f, -1f);
+            barOut.effectColor = AllyBlueBorder;
+            barOut.effectDistance = new Vector2(1.1f, -1.1f);
 
             var trail = new GameObject("TotHpTrail", typeof(RectTransform), typeof(Image));
             trail.transform.SetParent(barBg.transform, false);
             Stretch(trail.transform, 1f, 1f);
             _totHpTrailImage = trail.GetComponent<Image>();
-            _totHpTrailImage.color = new Color(0.76f, 0.94f, 1.0f, 0.92f);
+            _totHpTrailImage.sprite = HudUiKit.WhiteSprite;
+            _totHpTrailImage.color = AllyBlueGhost;
             _totHpTrailImage.type = Image.Type.Filled;
             _totHpTrailImage.fillMethod = Image.FillMethod.Horizontal;
             _totHpTrailImage.fillAmount = 1f;
@@ -481,69 +701,178 @@ namespace PlanetDiscover.Presentation.UI
             fill.transform.SetParent(barBg.transform, false);
             Stretch(fill.transform, 1f, 1f);
             _totHpFillImage = fill.GetComponent<Image>();
+            _totHpFillImage.sprite = HudUiKit.WhiteSprite;
             _totHpFillImage.color = AllyBlueBarColor;
             _totHpFillImage.type = Image.Type.Filled;
             _totHpFillImage.fillMethod = Image.FillMethod.Horizontal;
             _totHpFillImage.fillAmount = 1f;
             _totHpFillImage.raycastTarget = false;
 
-            // Brilho superior na barra azul
-            var gloss = new GameObject("TotGloss", typeof(RectTransform), typeof(Image));
-            gloss.transform.SetParent(barBg.transform, false);
-            var grt = (RectTransform)gloss.transform;
-            grt.anchorMin = new Vector2(0f, 0.55f);
-            grt.anchorMax = new Vector2(1f, 1f);
-            grt.offsetMin = new Vector2(1f, 0f);
-            grt.offsetMax = new Vector2(-1f, -1f);
-            gloss.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.22f);
-            gloss.GetComponent<Image>().raycastTarget = false;
+            var totLiqGo = new GameObject("TotModernLiquid", typeof(RectTransform), typeof(Image));
+            totLiqGo.transform.SetParent(barBg.transform, false);
+            Stretch(totLiqGo.transform, 1f, 1f);
+            _totLiquidImage = totLiqGo.GetComponent<Image>();
+            _totLiquidImage.sprite = HudUiKit.WhiteSprite;
+            _totLiquidImage.type = Image.Type.Simple;
+            _totLiquidImage.color = Color.white;
+            _totLiquidImage.raycastTarget = false;
+            _totLiquidMat = CreateModernBarMaterial();
+            if (_totLiquidMat != null)
+            {
+                _totLiquidImage.material = _totLiquidMat;
+                _totLiquidMat.SetColor(IdBgColor, AllyTrough);
+                _totLiquidMat.SetColor(IdLiquidColor, AllyBlueBarColor);
+                _totLiquidMat.SetColor(IdLiquidDeep, AllyBlueDeep);
+                _totLiquidMat.SetColor(IdLiquidHi, AllyBlueHi);
+                _totLiquidMat.SetColor(IdGhostColor, AllyBlueGhost);
+                _totLiquidMat.SetFloat(IdRectAspect, 8.5f);
+                _totHpTrailImage.enabled = false;
+                _totHpFillImage.enabled = false;
+            }
+            else
+            {
+                _totLiquidImage.gameObject.SetActive(false);
+            }
 
-            // Flash branco-ciano ao aliado tomar dano
             var flash = new GameObject("TotHitFlash", typeof(RectTransform), typeof(Image));
             flash.transform.SetParent(barBg.transform, false);
             Stretch(flash.transform, 0f, 0f);
             _totHitFlashOverlay = flash.GetComponent<Image>();
             _totHitFlashOverlay.color = new Color(0.85f, 0.98f, 1f, 0f);
             _totHitFlashOverlay.raycastTarget = false;
+            if (_totLiquidMat != null)
+                _totHitFlashOverlay.enabled = false;
 
-            _totHpNumbersText = CreateLabel(barBg.transform, "TotHpNum", "", font, 10, TextAnchor.MiddleCenter, Color.white);
+            _totHpNumbersText = CreateLabel(barBg.transform, "TotHpNum", "", font, 11, TextAnchor.MiddleCenter, Color.white);
             _totHpNumbersText.fontStyle = FontStyle.Bold;
-            AddShadow(_totHpNumbersText.gameObject);
+            AddCrispTextContour(_totHpNumbersText.gameObject, 0.95f);
 
-            // Escudinho centralizado na borda inferior da barra azul (igual ao brasão sob a barra no print!)
-            var crestGo = new GameObject("TotCenterCrest", typeof(RectTransform), typeof(Image));
-            crestGo.transform.SetParent(_totPanel.transform, false);
-            var crt = (RectTransform)crestGo.transform;
-            crt.anchorMin = new Vector2(0.5f, 0f);
-            crt.anchorMax = new Vector2(0.5f, 0f);
-            crt.pivot = new Vector2(0.5f, 0.5f);
-            crt.anchoredPosition = new Vector2(0f, 2f);
-            crt.sizeDelta = new Vector2(20f, 20f);
-            crestGo.GetComponent<Image>().color = new Color(0.06f, 0.12f, 0.22f, 0.98f);
-            var cOut = crestGo.AddComponent<Outline>();
-            cOut.effectColor = AllyBlueBorder;
-            cOut.effectDistance = new Vector2(1f, -1f);
-            _totCrestBadgeText = CreateLabel(crestGo.transform, "CrestGlyph", "🛡", font, 10, TextAnchor.MiddleCenter, AllyBlueNameColor);
+            // Mini brasão de nível do aliado também à direita (coerente com o alvo!)
+            var lvGo = new GameObject("TotLvBadge", typeof(RectTransform), typeof(Image));
+            lvGo.transform.SetParent(_totPanel.transform, false);
+            var lrt = (RectTransform)lvGo.transform;
+            lrt.anchorMin = new Vector2(1f, 1f);
+            lrt.anchorMax = new Vector2(1f, 1f);
+            lrt.pivot = new Vector2(0.5f, 0.5f);
+            lrt.anchoredPosition = new Vector2(-15f, -33f);
+            lrt.sizeDelta = new Vector2(34f, 34f);
+            var lvImg = lvGo.GetComponent<Image>();
+            lvImg.raycastTarget = false;
+            if (_levelCrestSprite != null)
+            {
+                lvImg.sprite = _levelCrestSprite;
+                lvImg.preserveAspect = true;
+                lvImg.color = new Color(0.76f, 0.92f, 1.0f, 1f);
+            }
+            else
+            {
+                lvImg.color = new Color(0.08f, 0.14f, 0.24f, 0.96f);
+                var lvOut = lvGo.AddComponent<Outline>();
+                lvOut.effectColor = AllyBlueBorder;
+                lvOut.effectDistance = new Vector2(1f, -1f);
+            }
+            _totLevelText = CreateLabel(lvGo.transform, "TotLv", "1", font, 11, TextAnchor.MiddleCenter, Color.white);
+            _totLevelText.fontStyle = FontStyle.Bold;
+            AddCrispTextContour(_totLevelText.gameObject, 0.9f);
 
             _totPanel.SetActive(false);
         }
 
+        private void ApplyBarCavityInsets(float barWidth, float barHeight)
+        {
+            if (_barMaskHostRect == null) return;
+            float scale = barHeight / FrameNativeHeight;
+            float inL = CavityInsetL * scale;
+            float inR = CavityInsetR * scale;
+            float inT = CavityInsetT * scale;
+            float inB = CavityInsetB * scale;
+            _barMaskHostRect.offsetMin = new Vector2(inL, inB);
+            _barMaskHostRect.offsetMax = new Vector2(-inR, -inT);
+
+            if (_hpLiquidMat != null)
+            {
+                float innerW = Mathf.Max(8f, barWidth - inL - inR);
+                float innerH = Mathf.Max(4f, barHeight - inT - inB);
+                _hpLiquidMat.SetFloat(IdRectAspect, innerW / innerH);
+            }
+        }
+
+        private void ApplyTargetLayoutGeometry(bool isBoss, bool telegraphVisible)
+        {
+            float barLeft = isBoss ? BossBarLeft : NormalBarLeft;
+            float barWidth = isBoss ? BossBarWidth : NormalBarWidth;
+            float barHeight = isBoss ? BossBarHeight : NormalBarHeight;
+            float barCenterY = BarTopOffset - barHeight * 0.5f;
+
+            if (_barFrameRect != null)
+            {
+                _barFrameRect.anchoredPosition = new Vector2(barLeft, BarTopOffset);
+                _barFrameRect.sizeDelta = new Vector2(barWidth, barHeight);
+                ApplyBarCavityInsets(barWidth, barHeight);
+            }
+
+            if (_ornateFrameOverlay != null)
+            {
+                if (_ornateFrameOverlay.type == Image.Type.Sliced)
+                    _ornateFrameOverlay.pixelsPerUnitMultiplier = FrameNativeHeight / barHeight;
+                _ornateFrameOverlay.color = isBoss ? new Color(1.08f, 0.96f, 0.80f, 1f) : Color.white;
+            }
+
+            if (_levelBadgeRect != null)
+            {
+                float crestSize = isBoss ? 66f : 60f;
+                float barRightEdge = barLeft + barWidth;
+                float crestCenterX = barRightEdge + crestSize * 0.36f;
+                _levelBadgeRect.anchoredPosition = new Vector2(crestCenterX - RootWidth, barCenterY);
+                _levelBadgeRect.sizeDelta = new Vector2(crestSize, crestSize);
+            }
+
+            if (_levelBadgeBg != null && _levelCrestSprite != null)
+                _levelBadgeBg.color = isBoss ? new Color(1.08f, 0.95f, 0.78f, 1f) : Color.white;
+
+            if (_targetPortraitRt != null)
+                _targetPortraitRt.anchoredPosition = new Vector2(barLeft - 30f, barCenterY);
+
+            if (_nameRect != null)
+            {
+                _nameRect.anchoredPosition = new Vector2(barLeft + 58f, -1f);
+                _nameRect.sizeDelta = new Vector2(barWidth - 116f, 25f);
+            }
+
+            if (_distRect != null)
+                _distRect.anchoredPosition = new Vector2(barLeft + barWidth - 8f, -4f);
+
+            float belowY = BarTopOffset - barHeight - 6f;
+            if (_telegraphBarRect != null)
+            {
+                _telegraphBarRect.anchoredPosition = new Vector2(barLeft + 34f, belowY);
+                _telegraphBarRect.sizeDelta = new Vector2(barWidth - 68f, 22f);
+            }
+
+            float debuffY = telegraphVisible ? (belowY - 30f) : (belowY - 2f);
+            if (_debuffRowRect != null)
+                _debuffRowRect.anchoredPosition = new Vector2(barLeft + barWidth * 0.5f, debuffY);
+
+            if (_statusSummaryRect != null)
+                _statusSummaryRect.anchoredPosition = new Vector2(barLeft + barWidth * 0.5f, debuffY - 30f);
+        }
+
         /// <summary>
-        /// Dispara imediatamente a tremidinha + flash branco/carmesim estilo CSS/Tailwind na barra do monstro!
+        /// Dispara imediatamente feedback físico suave (tremidinha amortecida + flash localizado na borda + onda líquida).
         /// </summary>
         public void TriggerHitFeedback(int damageAmount, bool isCritical = false)
         {
-            _hitShakeDuration = isCritical ? 0.34f : 0.24f;
+            _hitShakeDuration = isCritical ? 0.30f : 0.22f;
             _hitShakeTimer = _hitShakeDuration;
-            _hitShakeAmplitude = isCritical ? 8.5f : Mathf.Clamp(3.6f + damageAmount * 0.004f, 4.0f, 7.0f);
+            _hitShakeAmplitude = isCritical ? 6.4f : Mathf.Clamp(2.8f + damageAmount * 0.003f, 3.0f, 5.2f);
 
-            _hitFlashDuration = isCritical ? 0.26f : 0.18f;
+            _hitFlashDuration = isCritical ? 0.22f : 0.16f;
             _hitFlashTimer = _hitFlashDuration;
             _hitFlashColor = isCritical
-                ? new Color(1.0f, 0.88f, 0.38f, 0.92f)
-                : new Color(1.0f, 0.96f, 0.92f, 0.82f);
+                ? new Color(1.0f, 0.90f, 0.48f, 0.85f)
+                : new Color(1.0f, 0.96f, 0.90f, 0.72f);
 
-            if (_hitFlashOverlayImage != null)
+            if (_hitFlashOverlayImage != null && _hitFlashOverlayImage.enabled)
                 _hitFlashOverlayImage.color = _hitFlashColor;
         }
 
@@ -575,7 +904,6 @@ namespace PlanetDiscover.Presentation.UI
             float elevDelta = leader != null ? (target.ElevationY - leader.ElevationY) : 0f;
             bool isBoss = target.MaxHp >= 10000 || target.HasTailSpikeFlail || (!string.IsNullOrEmpty(target.Name) && (target.Name.Contains("Chefe") || target.Name.Contains("Colosso") || target.Name.Contains("Hidra") || target.Name.Contains("Wyrm") || target.Name.Contains("Arquiteto")));
 
-            // Resolve o Aliado Focado (prioridade: aliado clicado/focado pelo jogador -> senão Top Aggro da EnmityTable -> senão líder)
             FFXICombatant allyToShow = null;
             if (!string.IsNullOrEmpty(FocusedAllyUnitId))
                 allyToShow = arena.Get(FocusedAllyUnitId);
@@ -591,10 +919,11 @@ namespace PlanetDiscover.Presentation.UI
             int allyCurHp = allyToShow != null ? allyToShow.CurrentHp : 0;
             int allyMaxHp = allyToShow != null ? Math.Max(1, allyToShow.MaxHp) : 1;
 
+            bool showTelegraph = target.ActiveTelegraph != null && target.ActiveTelegraph.RemainingSeconds > 0f && target.ActiveTelegraph.Skill != null;
             ApplyCoreTargetVisuals(target.UnitId, target.Name, Mathf.Max(1, target.Level), target.CurrentHp, target.MaxHp, distM, elevDelta, isBoss,
-                allyId, aggroName, aggroLv, allyCurHp, allyMaxHp);
+                allyId, aggroName, aggroLv, allyCurHp, allyMaxHp, showTelegraph);
 
-            if (target.ActiveTelegraph != null && target.ActiveTelegraph.RemainingSeconds > 0f && target.ActiveTelegraph.Skill != null)
+            if (showTelegraph)
             {
                 _telegraphBarBg.SetActive(true);
                 float totalSec = Mathf.Max(0.2f, target.ActiveTelegraph.Skill.TelegraphSeconds);
@@ -654,7 +983,7 @@ namespace PlanetDiscover.Presentation.UI
 
             ApplyCoreTargetVisuals(target.UnitId, target.Name, Mathf.Max(1, target.Level), target.CurrentHp, target.MaxHp, distM, 0f, isBoss,
                 ally?.UnitId, ally?.Name, ally != null ? Mathf.Max(1, ally.Level) : 1,
-                ally != null ? ally.CurrentHp : 0, ally != null ? Math.Max(1, ally.MaxHp) : 1);
+                ally != null ? ally.CurrentHp : 0, ally != null ? Math.Max(1, ally.MaxHp) : 1, false);
             _telegraphBarBg.SetActive(false);
 
             RefreshStatusSquareBadges(target.Statuses);
@@ -711,7 +1040,12 @@ namespace PlanetDiscover.Presentation.UI
             string aggroHolderName = null,
             int aggroHolderLevel = 1,
             float aggroHolderHpPct = 1f,
-            List<ActiveStatusEffect> statuses = null)
+            List<ActiveStatusEffect> statuses = null,
+            string activeCastName = null,
+            float activeCastRemaining = 0f,
+            float activeCastDuration = 0f,
+            string activeCastIconResource = null,
+            Color? activeCastColor = null)
         {
             if (_rootPanel == null) return;
             if (string.IsNullOrEmpty(targetId) || maxHp <= 0)
@@ -721,11 +1055,48 @@ namespace PlanetDiscover.Presentation.UI
             }
             int allyMax = 100;
             int allyCur = Mathf.RoundToInt(Mathf.Clamp01(aggroHolderHpPct) * allyMax);
+            bool showCast = !string.IsNullOrEmpty(activeCastName) && activeCastRemaining > 0.01f && activeCastDuration > 0.05f;
             ApplyCoreTargetVisuals(targetId, targetName, Mathf.Max(1, level), currentHp, maxHp, distanceMeters, 0f, isBoss,
-                aggroHolderName, aggroHolderName, aggroHolderLevel, allyCur, allyMax);
-            _telegraphBarBg.SetActive(false);
+                aggroHolderName, aggroHolderName, aggroHolderLevel, allyCur, allyMax, showCast);
+
+            if (showCast && _telegraphBarBg != null)
+            {
+                _telegraphBarBg.SetActive(true);
+                float castPct = 1f - Mathf.Clamp01(activeCastRemaining / Mathf.Max(0.1f, activeCastDuration));
+                _telegraphFillImage.fillAmount = castPct;
+                Color baseC = activeCastColor ?? new Color(1.0f, 0.72f, 0.18f, 0.96f);
+                if (activeCastRemaining <= 0.35f)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 24f);
+                    baseC = Color.Lerp(baseC, Color.white, 0.32f * pulse);
+                }
+                _telegraphFillImage.color = baseC;
+                _telegraphLabelText.text = $"⚠ {activeCastName}  ({activeCastRemaining:0.1}s)";
+
+                if (_telegraphIconRoot != null && _telegraphIconImg != null)
+                {
+                    Texture2D icTex = LoadCastIconTexture(activeCastIconResource);
+                    _telegraphIconRoot.SetActive(icTex != null);
+                    if (icTex != null) _telegraphIconImg.texture = icTex;
+                }
+            }
+            else if (_telegraphBarBg != null)
+            {
+                _telegraphBarBg.SetActive(false);
+                if (_telegraphIconRoot != null) _telegraphIconRoot.SetActive(false);
+            }
+
             RefreshStatusSquareBadges(statuses);
             _statusSummaryText.text = "";
+        }
+
+        private static Texture2D LoadCastIconTexture(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (_castIconTexCache.TryGetValue(resourcePath, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            _castIconTexCache[resourcePath] = tex;
+            return tex;
         }
 
         private void ApplyCoreTargetVisuals(
@@ -741,17 +1112,24 @@ namespace PlanetDiscover.Presentation.UI
             string aggroName,
             int aggroLv,
             int allyCurHp,
-            int allyMaxHp)
+            int allyMaxHp,
+            bool telegraphVisible)
         {
             _rootPanel.SetActive(true);
             _isBossStyle = isBoss;
+            ApplyTargetLayoutGeometry(isBoss, telegraphVisible);
 
             float hpPct = maxHp > 0 ? Mathf.Clamp01((float)currentHp / maxHp) : 0f;
-            if (_lastTargetId != targetId)
+            bool switchedTarget = _lastTargetId != targetId;
+            if (switchedTarget)
             {
                 _lastTargetId = targetId;
                 _lastTargetHp = currentHp;
-                _displayedTrailPct = hpPct;
+                _hpBarModel.Snap(hpPct);
+                _hpFxModel.Snap(hpPct);
+                _curLiquidPrimary = isBoss ? BossPrimary : (hpPct <= 0.25f ? LowPrimary : NormalPrimary);
+                _curLiquidDeep = isBoss ? BossDeep : (hpPct <= 0.25f ? LowDeep : NormalDeep);
+                _curLiquidHi = isBoss ? BossHi : (hpPct <= 0.25f ? LowHi : NormalHi);
             }
             else if (_lastTargetHp > currentHp && currentHp >= 0)
             {
@@ -759,44 +1137,36 @@ namespace PlanetDiscover.Presentation.UI
                 bool bigHit = maxHp > 0 && (float)dmgTaken / maxHp >= 0.08f;
                 TriggerHitFeedback(dmgTaken, bigHit);
                 _lastTargetHp = currentHp;
+                _hpBarModel.SetTarget(hpPct);
             }
             else
             {
                 _lastTargetHp = currentHp;
+                _hpBarModel.SetTarget(hpPct);
             }
 
             _levelBadgeText.text = level.ToString();
+            _levelBadgeText.fontSize = level >= 100 ? 14 : 17;
+            _levelBadgeText.color = isBoss ? new Color(1.00f, 0.88f, 0.44f) : new Color(1.00f, 0.97f, 0.90f);
+            if (_levelCaptionText != null)
+                _levelCaptionText.color = isBoss ? new Color(1.00f, 0.82f, 0.36f, 0.96f) : new Color(0.84f, 0.78f, 0.62f, 0.90f);
+
             _nameText.text = targetName;
             BindTargetPortrait(targetId, targetName);
-            // Nome do monstro/chefe em vermelho-carmesim vibrante igual "Ludra da Eternidade" no print!
-            _nameText.color = isBoss ? new Color(1.0f, 0.34f, 0.30f) : new Color(0.98f, 0.56f, 0.48f);
+            _nameText.color = isBoss ? new Color(1.00f, 0.46f, 0.36f) : new Color(1.00f, 0.88f, 0.82f);
 
             string elevTag = Mathf.Abs(elevDelta) >= 0.4f ? (elevDelta > 0f ? $" ↑{elevDelta:0.0}m" : $" ↓{Mathf.Abs(elevDelta):0.0}m") : "";
             _distText.text = $"{distanceMeters:0.0}m{elevTag}";
-            if (_bossStarText != null) _bossStarText.gameObject.SetActive(isBoss);
+            if (_bossStarText != null) _bossStarText.transform.parent.gameObject.SetActive(isBoss);
 
-            _targetHpPct = hpPct;
-            _hpFillImage.fillAmount = hpPct;
-            _hpFillImage.color = hpPct <= 0.25f ? LowHpDangerColor : (isBoss ? BossHpColor : NormalHpColor);
             int pctInt = Mathf.RoundToInt(hpPct * 100f);
-            _hpNumbersText.text = $"{currentHp:N0} / {maxHp:N0}  ({pctInt}%)";
+            _hpNumbersText.text = $"{currentHp:N0} / {maxHp:N0}  ·  {pctInt}%";
 
-            // Alterna automaticamente a moldura do Flow: 1º (hud_monster_hp_frame) p/ Bichos vs 2º (hud_boss_hp_frame) p/ Bosses!
-            if (_ornateFrameOverlay != null)
+            if (switchedTarget)
             {
-                Sprite activeFrame = isBoss ? (_bossFrameSprite ?? _monsterFrameSprite) : (_monsterFrameSprite ?? _bossFrameSprite);
-                bool hasCustomArt = activeFrame != null;
-                _ornateFrameOverlay.gameObject.SetActive(hasCustomArt);
-                if (hasCustomArt)
-                {
-                    _ornateFrameOverlay.sprite = activeFrame;
-                    var artRt = (RectTransform)_ornateFrameOverlay.transform;
-                    artRt.offsetMin = isBoss ? new Vector2(-46f, -18f) : new Vector2(-36f, -13f);
-                    artRt.offsetMax = isBoss ? new Vector2(46f, 18f) : new Vector2(36f, 13f);
-                }
-                if (_leftProceduralWing != null) _leftProceduralWing.SetActive(!hasCustomArt);
-                if (_rightProceduralWing != null) _rightProceduralWing.SetActive(!hasCustomArt);
-                if (_barFrameOutline != null) _barFrameOutline.enabled = !hasCustomArt;
+                PushTargetShaderColors(_curLiquidPrimary, _curLiquidDeep, _curLiquidHi,
+                    isBoss ? BossGhost : NormalGhost, isBoss ? BossTrough : NormalTrough);
+                SyncTargetBarVisuals();
             }
 
             if (_totPanel != null)
@@ -806,32 +1176,37 @@ namespace PlanetDiscover.Presentation.UI
                 if (showTot)
                 {
                     float allyPct = allyMaxHp > 0 ? Mathf.Clamp01((float)allyCurHp / allyMaxHp) : 0f;
-                    if (_lastAllyId != allyId)
+                    bool switchedAlly = _lastAllyId != allyId;
+                    if (switchedAlly)
                     {
                         _lastAllyId = allyId;
                         _lastAllyHp = allyCurHp;
-                        _allyDisplayedTrailPct = allyPct;
+                        _allyBarModel.Snap(allyPct);
+                        _allyFxModel.Snap(allyPct);
                     }
                     else if (_lastAllyHp > allyCurHp && allyCurHp >= 0)
                     {
                         _allyHitFlashTimer = 0.20f;
                         _lastAllyHp = allyCurHp;
+                        _allyBarModel.SetTarget(allyPct);
                     }
                     else
                     {
                         _lastAllyHp = allyCurHp;
+                        _allyBarModel.SetTarget(allyPct);
                     }
 
-                    _allyTargetHpPct = allyPct;
                     _totLevelText.text = aggroLv.ToString();
                     _totNameText.text = aggroName;
                     _totNameText.color = AllyBlueNameColor;
                     _totHpFillImage.color = AllyBlueBarColor;
-                    _totHpFillImage.fillAmount = allyPct;
                     if (_totHpNumbersText != null)
                         _totHpNumbersText.text = $"{Mathf.RoundToInt(allyPct * 100f)}%";
                     if (_totCrestBadgeText != null)
                         _totCrestBadgeText.text = !string.IsNullOrEmpty(FocusedAllyUnitId) && FocusedAllyUnitId == allyId ? "★" : "🛡";
+
+                    if (switchedAlly)
+                        SyncAllyBarVisuals();
                 }
             }
         }
@@ -847,48 +1222,70 @@ namespace PlanetDiscover.Presentation.UI
             float dt = Time.unscaledDeltaTime;
             if (dt <= 0f) return;
 
-            // 1. Trilha fantasma de dano do Monstro e do Aliado Focado (ease-out suave estilo Tailwind)
-            if (_damageTrailImage != null)
+            bool cheap = HudUiKit.CheapMotion;
+
+            // 1. Física suave da vida do alvo (queda orgânica + rastro fantasma + menisco/slosh realista)
+            _hpBarModel.Cheap = cheap;
+            _hpBarModel.Step(dt);
+            _hpFxModel.Step(_hpBarModel, dt, cheap);
+
+            // Transição suave de cor conforme o HP cai (normal -> crítico < 25% ou paleta de Boss)
+            Color desiredPrimary = _isBossStyle
+                ? (_hpBarModel.Front <= 0.25f ? LowPrimary : BossPrimary)
+                : (_hpBarModel.Front <= 0.25f ? LowPrimary : NormalPrimary);
+            Color desiredDeep = _isBossStyle
+                ? (_hpBarModel.Front <= 0.25f ? LowDeep : BossDeep)
+                : (_hpBarModel.Front <= 0.25f ? LowDeep : NormalDeep);
+            Color desiredHi = _isBossStyle
+                ? (_hpBarModel.Front <= 0.25f ? LowHi : BossHi)
+                : (_hpBarModel.Front <= 0.25f ? LowHi : NormalHi);
+
+            float colorBlend = 1f - Mathf.Exp(-7.5f * dt);
+            _curLiquidPrimary = Color.Lerp(_curLiquidPrimary, desiredPrimary, colorBlend);
+            _curLiquidDeep = Color.Lerp(_curLiquidDeep, desiredDeep, colorBlend);
+            _curLiquidHi = Color.Lerp(_curLiquidHi, desiredHi, colorBlend);
+
+            PushTargetShaderColors(_curLiquidPrimary, _curLiquidDeep, _curLiquidHi,
+                _isBossStyle ? BossGhost : NormalGhost, _isBossStyle ? BossTrough : NormalTrough);
+            SyncTargetBarVisuals();
+
+            // 2. Física suave da barra azul do aliado focado
+            if (_totPanel != null && _totPanel.activeSelf)
             {
-                if (_displayedTrailPct > _targetHpPct)
-                    _displayedTrailPct = Mathf.MoveTowards(_displayedTrailPct, _targetHpPct, dt * 0.42f);
-                else
-                    _displayedTrailPct = _targetHpPct;
-                _damageTrailImage.fillAmount = _displayedTrailPct;
+                _allyBarModel.Cheap = cheap;
+                _allyBarModel.Step(dt);
+                _allyFxModel.Step(_allyBarModel, dt, cheap);
+                SyncAllyBarVisuals();
             }
-            if (_totHpTrailImage != null)
-            {
-                if (_allyDisplayedTrailPct > _allyTargetHpPct)
-                    _allyDisplayedTrailPct = Mathf.MoveTowards(_allyDisplayedTrailPct, _allyTargetHpPct, dt * 0.42f);
-                else
-                    _allyDisplayedTrailPct = _allyTargetHpPct;
-                _totHpTrailImage.fillAmount = _allyDisplayedTrailPct;
-            }
-            if (_allyHitFlashTimer > 0f && _totHitFlashOverlay != null)
+
+            if (_allyHitFlashTimer > 0f)
             {
                 _allyHitFlashTimer = Mathf.Max(0f, _allyHitFlashTimer - dt);
-                float ap = _allyHitFlashTimer / 0.20f;
-                _totHitFlashOverlay.color = new Color(0.86f, 0.98f, 1.0f, ap * 0.78f);
+                if (_totHitFlashOverlay != null && _totHitFlashOverlay.enabled)
+                {
+                    float ap = _allyHitFlashTimer / 0.20f;
+                    _totHitFlashOverlay.color = new Color(0.86f, 0.98f, 1.0f, ap * 0.72f);
+                }
             }
-            else if (_totHitFlashOverlay != null && _totHitFlashOverlay.color.a > 0f)
+            else if (_totHitFlashOverlay != null && _totHitFlashOverlay.enabled && _totHitFlashOverlay.color.a > 0f)
             {
                 _totHitFlashOverlay.color = new Color(0.86f, 0.98f, 1.0f, 0f);
             }
 
-            // 2. Tremidinha (animate-hit-shake com amortecimento exponencial + micro-punch de escala)
+            // 3. Tremidinha amortecida + micro-punch orgânico no impacto
             if (_shakeContainerRect != null)
             {
                 if (_hitShakeTimer > 0f)
                 {
                     _hitShakeTimer = Mathf.Max(0f, _hitShakeTimer - dt);
                     float progress = _hitShakeDuration > 0f ? (_hitShakeTimer / _hitShakeDuration) : 0f;
-                    float decay = progress * progress; // ease-out quadrático
-                    float t = (_hitShakeDuration - _hitShakeTimer) * 58f;
+                    float decay = progress * progress;
+                    float t = (_hitShakeDuration - _hitShakeTimer) * 54f;
                     float dx = Mathf.Sin(t) * _hitShakeAmplitude * decay;
-                    float dy = Mathf.Cos(t * 1.45f) * (_hitShakeAmplitude * 0.45f) * decay;
+                    float dy = Mathf.Cos(t * 1.4f) * (_hitShakeAmplitude * 0.40f) * decay;
                     _shakeContainerRect.anchoredPosition = _shakeBaseAnchoredPos + new Vector2(dx, dy);
 
-                    float punch = 1f + 0.026f * decay;
+                    float punch = 1f + 0.018f * decay;
                     _shakeContainerRect.localScale = new Vector3(punch, punch, 1f);
                 }
                 else
@@ -898,50 +1295,147 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // 3. Piscar de impacto (animate-hit-flash branco/dourado + borda acendendo) + pulso de perigo <25% HP
+            // 4. Flash de impacto limpo (concentrado na fronteira do dano via shader; fallback suave sem shader)
             if (_hitFlashTimer > 0f)
             {
                 _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - dt);
                 float p = _hitFlashDuration > 0f ? (_hitFlashTimer / _hitFlashDuration) : 0f;
-                // Piscada rápida dupla (estilo CSS keyframes 0%->45%->100%)
-                float blink = Mathf.Abs(Mathf.Sin(p * Mathf.PI * 2.0f)) * p;
-                if (_hitFlashOverlayImage != null)
+                if (_hpLiquidMat != null)
+                {
+                    _hpLiquidMat.SetFloat(IdFlash, Mathf.Max(_hpFxModel.Flash, p));
+                }
+                else if (_hitFlashOverlayImage != null)
                 {
                     Color c = _hitFlashColor;
-                    c.a = Mathf.Clamp01(blink * 0.92f + p * 0.35f);
+                    c.a = Mathf.Clamp01(p * 0.55f);
                     _hitFlashOverlayImage.color = c;
                 }
-                if (_barFrameOutline != null)
-                {
-                    _barFrameOutline.effectColor = Color.Lerp(BaseGoldOutline, new Color(1f, 0.95f, 0.72f, 1f), p);
-                }
             }
-            else
+            else if (_hitFlashOverlayImage != null && _hitFlashOverlayImage.enabled && _hitFlashOverlayImage.color.a > 0f)
             {
-                if (_hitFlashOverlayImage != null)
-                    _hitFlashOverlayImage.color = new Color(1f, 1f, 1f, 0f);
-                if (_barFrameOutline != null)
-                {
-                    if (_targetHpPct <= 0.25f)
-                    {
-                        float warn = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8.5f);
-                        _barFrameOutline.effectColor = Color.Lerp(BaseGoldOutline, new Color(1f, 0.22f, 0.22f, 1f), warn);
-                    }
-                    else
-                    {
-                        _barFrameOutline.effectColor = _isBossStyle ? BaseGoldOutline : new Color(0.66f, 0.64f, 0.62f, 0.85f);
-                    }
-                }
+                _hitFlashOverlayImage.color = new Color(1f, 1f, 1f, 0f);
             }
         }
 
-        private static Sprite LoadSpriteOrTexture(string resourcePath)
+        private void PushTargetShaderColors(Color primary, Color deep, Color hi, Color ghost, Color trough)
         {
-            var sp = Resources.Load<Sprite>(resourcePath);
-            if (sp != null) return sp;
-            var tex = Resources.Load<Texture2D>(resourcePath);
-            if (tex == null) return null;
-            return Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            if (_hpLiquidMat == null) return;
+            _hpLiquidMat.SetColor(IdBgColor, trough);
+            _hpLiquidMat.SetColor(IdLiquidColor, primary);
+            _hpLiquidMat.SetColor(IdLiquidDeep, deep);
+            _hpLiquidMat.SetColor(IdLiquidHi, hi);
+            _hpLiquidMat.SetColor(IdGhostColor, ghost);
+        }
+
+        private void SyncTargetBarVisuals()
+        {
+            if (_hpFillImage != null)
+            {
+                _hpFillImage.fillAmount = _hpBarModel.Front;
+                _hpFillImage.color = _curLiquidPrimary;
+            }
+            if (_damageTrailImage != null)
+                _damageTrailImage.fillAmount = _hpBarModel.Ghost;
+
+            if (_hpLiquidMat != null)
+            {
+                _hpLiquidMat.SetFloat(IdFill, _hpBarModel.Front);
+                _hpLiquidMat.SetFloat(IdGhostFill, _hpBarModel.Ghost);
+                _hpLiquidMat.SetFloat(IdHealPreview, _hpBarModel.HealPreviewActive ? 1f : 0f);
+                _hpLiquidMat.SetFloat(IdSlosh, _hpFxModel.Slosh);
+                _hpLiquidMat.SetFloat(IdSloshPhase, _hpFxModel.SloshPhase);
+                _hpLiquidMat.SetFloat(IdFlash, _hpFxModel.Flash);
+                _hpLiquidMat.SetFloat(IdHealShimmer, _hpFxModel.HealShimmer);
+                _hpLiquidMat.SetFloat(IdLowPulse, _hpFxModel.LowPulse);
+                _hpLiquidMat.SetFloat(IdAnimTime, _hpFxModel.AnimTime);
+                _hpLiquidMat.SetFloat(IdCheap, _hpBarModel.Cheap ? 1f : 0f);
+            }
+        }
+
+        private void SyncAllyBarVisuals()
+        {
+            if (_totHpFillImage != null)
+                _totHpFillImage.fillAmount = _allyBarModel.Front;
+            if (_totHpTrailImage != null)
+                _totHpTrailImage.fillAmount = _allyBarModel.Ghost;
+
+            if (_totLiquidMat != null)
+            {
+                _totLiquidMat.SetFloat(IdFill, _allyBarModel.Front);
+                _totLiquidMat.SetFloat(IdGhostFill, _allyBarModel.Ghost);
+                _totLiquidMat.SetFloat(IdHealPreview, _allyBarModel.HealPreviewActive ? 1f : 0f);
+                _totLiquidMat.SetFloat(IdSlosh, _allyFxModel.Slosh);
+                _totLiquidMat.SetFloat(IdSloshPhase, _allyFxModel.SloshPhase);
+                _totLiquidMat.SetFloat(IdFlash, Mathf.Max(_allyFxModel.Flash, _allyHitFlashTimer / 0.20f));
+                _totLiquidMat.SetFloat(IdHealShimmer, _allyFxModel.HealShimmer);
+                _totLiquidMat.SetFloat(IdLowPulse, _allyFxModel.LowPulse);
+                _totLiquidMat.SetFloat(IdAnimTime, _allyFxModel.AnimTime);
+                _totLiquidMat.SetFloat(IdCheap, _allyBarModel.Cheap ? 1f : 0f);
+            }
+        }
+
+        private static Sprite LoadModernFrameSprite()
+        {
+            if (_cachedModernFrameSprite != null) return _cachedModernFrameSprite;
+            var tex = Resources.Load<Texture2D>(ModernFrameResource);
+            if (tex != null)
+            {
+                _cachedModernFrameSprite = Sprite.Create(
+                    tex,
+                    new Rect(0f, 0f, tex.width, tex.height),
+                    new Vector2(0.5f, 0.5f),
+                    100f,
+                    0,
+                    SpriteMeshType.FullRect,
+                    new Vector4(FrameBorderL, FrameBorderB, FrameBorderR, FrameBorderT));
+                _cachedModernFrameSprite.name = "PD_TargetHpFrameModern9Slice";
+                return _cachedModernFrameSprite;
+            }
+            return Resources.Load<Sprite>(ModernFrameResource);
+        }
+
+        private static Sprite LoadLevelCrestSprite()
+        {
+            if (_cachedLevelCrestSprite != null) return _cachedLevelCrestSprite;
+            var tex = Resources.Load<Texture2D>(LevelCrestResource);
+            if (tex != null)
+            {
+                _cachedLevelCrestSprite = Sprite.Create(
+                    tex,
+                    new Rect(0f, 0f, tex.width, tex.height),
+                    new Vector2(0.5f, 0.5f),
+                    100f,
+                    0,
+                    SpriteMeshType.FullRect);
+                _cachedLevelCrestSprite.name = "PD_TargetLevelCrest";
+                return _cachedLevelCrestSprite;
+            }
+            return Resources.Load<Sprite>(LevelCrestResource);
+        }
+
+        private static Material CreateModernBarMaterial()
+        {
+            var src = Resources.Load<Material>(ModernBarMaterialResource);
+            if (src != null) return new Material(src) { name = "PD_TargetVitalBarModern_Inst" };
+
+            var sh = Resources.Load<Shader>("Shaders/UI/UI_TargetVitalBarModern")
+                     ?? Shader.Find(ModernBarShaderName);
+            if (sh == null) return null;
+            return new Material(sh) { name = "PD_TargetVitalBarModern_Inst" };
+        }
+
+        private void OnDestroy()
+        {
+            DestroyMaterialSafe(ref _hpLiquidMat);
+            DestroyMaterialSafe(ref _totLiquidMat);
+        }
+
+        private static void DestroyMaterialSafe(ref Material mat)
+        {
+            if (mat == null) return;
+            if (Application.isPlaying) Destroy(mat);
+            else DestroyImmediate(mat);
+            mat = null;
         }
 
         private void BindTargetPortrait(string targetId, string targetName)
@@ -955,17 +1449,11 @@ namespace PlanetDiscover.Presentation.UI
             }
             bool has = _targetPortrait.texture != null;
             _targetPortraitRt.gameObject.SetActive(has);
-            if (_levelBadgeBg != null)
-            {
-                var brt = (RectTransform)_levelBadgeBg.transform;
-                brt.anchoredPosition = has ? new Vector2(72f, -4f) : new Vector2(28f, -4f);
-            }
         }
 
         /// <summary>
         /// Retrato do monstro no quadro de alvo/chefe: bestiário por id ou nome, ou
-        /// <c>Textures/UI/Bestiary/khardun_lava_crab</c> quando o alvo é o caranguejo de lava
-        /// (a entrada do códice vive em fix/crab-alive e entra no merge).
+        /// <c>Textures/UI/Bestiary/khardun_lava_crab</c> quando o alvo é o caranguejo de lava.
         /// </summary>
         public static Texture2D ResolveTargetPortrait(string targetId, string targetName)
         {
@@ -990,6 +1478,11 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (LooksLikeLavaCrab(targetId, targetName))
                 return Resources.Load<Texture2D>("Textures/UI/Bestiary/khardun_lava_crab");
+            string low = ((targetId ?? "") + " " + (targetName ?? "")).ToLowerInvariant();
+            if (low.Contains("cavern_veneno") || low.Contains("aracnideoveneno") || low.Contains("matriarca abissal") || low.Contains("venom matriarch"))
+                return Resources.Load<Texture2D>("Textures/UI/Bestiary/vaelmora_aracnideovenenocaverna");
+            if (low.Contains("cavern_osseo") || low.Contains("aracnideoosseo") || low.Contains("aracnídeo ósseo") || low.Contains("bone stalker"))
+                return Resources.Load<Texture2D>("Textures/UI/Bestiary/vaelmora_aracnideoosseo");
             return null;
         }
 
@@ -1008,7 +1501,6 @@ namespace PlanetDiscover.Presentation.UI
                 || s.Contains("devorador_crosta");
         }
 
-        private static Sprite _circleSprite;
         private static Sprite MakeCircleSprite()
         {
             if (_circleSprite != null) return _circleSprite;
@@ -1029,37 +1521,6 @@ namespace PlanetDiscover.Presentation.UI
             return _circleSprite;
         }
 
-
-        private static GameObject CreateWingAccent(Transform parent, string name, bool left)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(left ? 0f : 1f, 0.5f);
-            rt.anchorMax = new Vector2(left ? 0f : 1f, 0.5f);
-            rt.pivot = new Vector2(left ? 1f : 0f, 0.5f);
-            rt.anchoredPosition = new Vector2(left ? -2f : 2f, 0f);
-            rt.sizeDelta = new Vector2(16f, 10f);
-            var img = go.GetComponent<Image>();
-            img.color = new Color(0.78f, 0.64f, 0.34f, 0.88f);
-            img.raycastTarget = false;
-            return go;
-        }
-
-        private static void CreateBarTick(Transform parent, float normX)
-        {
-            var go = new GameObject($"Tick_{Mathf.RoundToInt(normX * 100)}", typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(normX, 0f);
-            rt.anchorMax = new Vector2(normX, 1f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(1.2f, -2f);
-            var img = go.GetComponent<Image>();
-            img.color = new Color(0f, 0f, 0f, 0.38f);
-            img.raycastTarget = false;
-        }
-
         private static void Stretch(Transform tr, float padX, float padY)
         {
             var rt = (RectTransform)tr;
@@ -1069,11 +1530,15 @@ namespace PlanetDiscover.Presentation.UI
             rt.offsetMax = new Vector2(-padX, -padY);
         }
 
-        private static void AddShadow(GameObject go)
+        private static void AddCrispTextContour(GameObject go, float dist)
         {
-            var s = go.AddComponent<Shadow>();
-            s.effectColor = new Color(0f, 0f, 0f, 0.92f);
-            s.effectDistance = new Vector2(1.4f, -1.4f);
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(0.02f, 0.02f, 0.04f, 0.88f);
+            outline.effectDistance = new Vector2(dist, -dist);
+
+            var shadow = go.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
+            shadow.effectDistance = new Vector2(0f, -dist * 1.1f);
         }
 
         private static Text CreateLabel(Transform parent, string name, string text, Font font, int fontSize, TextAnchor anchor, Color color)

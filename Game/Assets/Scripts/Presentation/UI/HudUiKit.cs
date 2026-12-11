@@ -22,6 +22,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string TexCrest = "Textures/UI/hud_header/hud_center_diamond_crest";
         public const string TexBossHp = "Textures/UI/hud_header/hud_boss_hp_frame";
         public const string TexMonsterHp = "Textures/UI/hud_header/hud_monster_hp_frame";
+        public const string TexTargetHpModern = "Textures/UI/hud_header/hud_target_hp_frame_modern";
+        public const string TexTargetLevelCrest = "Textures/UI/hud_header/hud_target_level_crest";
+        public const string TexCosmicExpBar = "Textures/UI/hud_header/hud_cosmic_exp_bar_frame";
         public const string TexPanelMain = "Textures/UI/panels/frame_panel_main";
         public const string TexDeityGold = "Textures/UI/panels/frame_deity_gold";
         public const string TexCardSlot = "Textures/UI/panels/frame_card_slot";

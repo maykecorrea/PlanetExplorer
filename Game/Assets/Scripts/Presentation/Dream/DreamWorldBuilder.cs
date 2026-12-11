@@ -54,7 +54,7 @@ namespace PlanetDiscover.Presentation.Dream
             DreamBudget.CurrentStep = "shaders"; yield return DreamMaterials.LoadShaders();
             DreamBudget.CurrentStep = "kit"; yield return DreamKit.Load();
             DreamBudget.CurrentStep = "slots"; yield return DreamAssetSlots.Preload(tier); // arte do Mayke, se existir
-            DreamBudget.CurrentStep = "materials"; CreateMaterials(Palette);
+            DreamBudget.CurrentStep = "materials"; CreateMaterials(Palette); w.WaterMaterial = _dreamWater;
             if (DreamBudget.Over) yield return null;
             DreamBudget.CurrentStep = "font"; var _ = LabelFont;
             if (DreamBudget.Over) yield return null;
@@ -79,6 +79,7 @@ namespace PlanetDiscover.Presentation.Dream
             DreamBudget.CurrentStep = "sea"; yield return BuildUpwardSea(w);
             DreamBudget.CurrentStep = "cocoon"; yield return BuildCocoonHeart(w);
             DreamBudget.CurrentStep = "bridges"; yield return BuildBridges(w);
+            DreamBudget.CurrentStep = "chests50x"; yield return BuildScatteredDreamChests(w);
             DreamBudget.CurrentStep = "portals"; yield return BuildRandomPortals(w);
             DreamBudget.CurrentStep = "sky"; yield return BuildSkyGiants(w);
             DreamBudget.CurrentStep = "fissures"; yield return BuildFissures(w);
@@ -171,6 +172,24 @@ namespace PlanetDiscover.Presentation.Dream
             _moteGold = DreamAssetSlots.Mat("Mote_Accent", _moteGold); _moteCyan = DreamAssetSlots.Mat("Mote_Cool", _moteCyan);
             _moteViolet = DreamAssetSlots.Mat("Mote_Soft", _moteViolet); _moteWater = DreamAssetSlots.Mat("Mote_Water", _moteWater);
             _moteRed = DreamAssetSlots.Mat("Mote_Ash", _moteRed);
+
+            // Água física realista padronizada do jogo (mesmas ondas de Gerstner/ótica; muda só a paleta do tier do sonho)
+            _dreamWater = RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null
+                ? RealisticWaterSurfaceLibrary.CreateWaterMaterial(DreamWaterPresetForTier(_tier), $"Dream_Water_{_tier}", useUvEdgeFallback: true)
+                : _veilWater;
+            _dreamWater = DreamAssetSlots.Mat("Water_Surface", _dreamWater);
+        }
+
+        private static Material _dreamWater;
+
+        public static RealisticWaterPreset DreamWaterPresetForTier(DreamTier tier)
+        {
+            switch (tier)
+            {
+                case DreamTier.Lucido: return RealisticWaterPreset.DreamLucidCyan;
+                case DreamTier.Pesadelo: return RealisticWaterPreset.DreamNightmareCrimson;
+                default: return RealisticWaterPreset.DreamAstralBlue;
+            }
         }
 
         // ============================================================ helpers
@@ -392,7 +411,7 @@ namespace PlanetDiscover.Presentation.Dream
             return l;
         }
 
-        private static DreamInteractable Chest(DreamWorld w, string name, Vector3 pos, float yaw, bool rare)
+        private static DreamInteractable Chest(DreamWorld w, string name, Vector3 pos, float yaw, bool rare, bool withParticles = true)
         {
             var root = new GameObject("DreamChest_" + name).transform; root.SetParent(w.DynamicRoot, false);
             root.position = pos; root.rotation = Quaternion.Euler(0, yaw, 0);
@@ -403,16 +422,127 @@ namespace PlanetDiscover.Presentation.Dream
             if (Kit("ChestLid", "Lid", lid, _gold, new Vector3(0, 0.0f, 0.42f), Quaternion.identity, Vector3.one) == null)
                 Prim(PrimitiveType.Cube, "Lid", lid, _gold, new Vector3(0, 0.12f, 0.42f), Quaternion.identity, new Vector3(1.36f, 0.24f, 0.9f), false);
             var glow = Prim(PrimitiveType.Sphere, "Glow", root, rare ? _veilFissure : _veilGold, new Vector3(0, 0.9f, 0), Quaternion.identity, Vector3.one * 1.1f, false);
-            Particles(name + "_motes", root, pos + Vector3.up * 0.9f, rare ? _moteRed : _moteGold, 10f, 2.4f, 0.12f, new Vector3(0, 0.5f, 0),
-                ParticleSystemShapeType.Sphere, Vector3.one * 0.8f, Color.white, new Color(1, 1, 1, 0.6f), 40, 0.3f);
+            ParticleSystem motes = null;
+            if (withParticles)
+            {
+                motes = Particles(name + "_motes", root, pos + Vector3.up * 0.9f, rare ? _moteRed : _moteGold, 10f, 2.4f, 0.12f, new Vector3(0, 0.5f, 0),
+                    ParticleSystemShapeType.Sphere, Vector3.one * 0.8f, Color.white, new Color(1, 1, 1, 0.6f), 40, 0.3f);
+            }
             var it = new DreamInteractable { T = root, Radius = 2.4f, PromptPt = rare ? DreamLines.ChestRare.Pt : DreamLines.PromptChest.Pt, PromptEn = rare ? DreamLines.ChestRare.En : DreamLines.PromptChest.En };
             it.OnUse = () =>
             {
                 lid.localRotation = Quaternion.Euler(-105f, 0, 0);
                 if (glow != null) glow.SetActive(false);
+                if (motes != null) motes.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             };
             w.Interactables.Add(it);
             return it;
+        }
+
+        /// <summary>
+        /// Espalha ~50x mais baús (~350 no total) por todas as 9 ilhas do Mundo dos Sonhos,
+        /// sempre aterrados em piso sólido, longe de spawns/âncoras e reembaralhados a cada vez que o jogador dorme.
+        /// </summary>
+        private static IEnumerator BuildScatteredDreamChests(DreamWorld w)
+        {
+            Physics.SyncTransforms();
+
+            int seed = unchecked(0x51A7F3 ^ (DreamWorldDirector.DreamVisitCount * 7919) ^ (Application.isPlaying ? System.Environment.TickCount : 1337));
+            var rng = new System.Random(seed);
+
+            var existingPoints = new List<Vector3>(384);
+            for (int i = 0; i < w.Interactables.Count; i++)
+                if (w.Interactables[i]?.T != null) existingPoints.Add(w.Interactables[i].T.position);
+
+            var avoidPoints = new List<Vector3>(16) { w.HeroSpawn, w.PartnerSpawn };
+            for (int i = 0; i < w.RegionAnchors.Count; i++)
+                if (w.RegionAnchors[i] != null) avoidPoints.Add(w.RegionAnchors[i].position);
+
+            var regions = new (string tag, Vector3 center, float radius, int count)[]
+            {
+                ("Hearth",        Hearth,                                   18.5f, 44),
+                ("Hourglass",     Hourglass,                                29.0f, 68),
+                ("HourglassSat1", Hourglass + new Vector3(-44f, 9f, 18f),    7.6f, 10),
+                ("HourglassSat2", Hourglass + new Vector3(40f, -4f, 26f),    5.8f,  8),
+                ("Library",       Library,                                  24.5f, 54),
+                ("Doors",         Doors + new Vector3(0f, -0.6f, 0f),       32.0f, 66),
+                ("Sea",           Sea,                                      30.0f, 56),
+                ("SkyIsle",       SkyIsle,                                  11.0f, 14),
+                ("Cocoon",        Cocoon,                                   21.0f, 25),
+            };
+
+            int totalPlaced = 0;
+            for (int r = 0; r < regions.Length; r++)
+            {
+                var reg = regions[r];
+                int placedHere = 0;
+                int maxAttempts = reg.count * 16;
+
+                for (int attempt = 0; attempt < maxAttempts && placedHere < reg.count; attempt++)
+                {
+                    float minSpacing = attempt < reg.count * 9 ? 2.15f : 1.45f;
+                    float minSpacingSq = minSpacing * minSpacing;
+                    float u = (float)rng.NextDouble();
+                    float dist = Mathf.Sqrt(u) * reg.radius;
+                    float angle = (float)(rng.NextDouble() * Mathf.PI * 2.0);
+                    float wx = reg.center.x + Mathf.Cos(angle) * dist;
+                    float wz = reg.center.z + Mathf.Sin(angle) * dist;
+
+                    bool tooCloseToAvoid = false;
+                    for (int a = 0; a < avoidPoints.Count; a++)
+                    {
+                        float dx = wx - avoidPoints[a].x;
+                        float dz = wz - avoidPoints[a].z;
+                        if (dx * dx + dz * dz < 3.2f * 3.2f) { tooCloseToAvoid = true; break; }
+                    }
+                    if (tooCloseToAvoid) continue;
+
+                    bool tooCloseToChest = false;
+                    for (int e = 0; e < existingPoints.Count; e++)
+                    {
+                        float dx = wx - existingPoints[e].x;
+                        float dz = wz - existingPoints[e].z;
+                        if (dx * dx + dz * dz < minSpacingSq) { tooCloseToChest = true; break; }
+                    }
+                    if (tooCloseToChest) continue;
+
+                    // Amostra o piso sólido da ilha; evita topo de ampulhetas, livros gigantes e pilares
+                    float wy = reg.center.y + 0.04f;
+                    bool hasFloor = false;
+                    if (Physics.Raycast(new Vector3(wx, reg.center.y + 14f, wz), Vector3.down, out var hit, 20f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (hit.normal.y >= 0.65f && Mathf.Abs(hit.point.y - reg.center.y) <= 2.6f)
+                        {
+                            wy = hit.point.y + 0.03f;
+                            hasFloor = true;
+                        }
+                        else
+                        {
+                            continue; // obstruído por prop alto (ampulheta / estante / coluna)
+                        }
+                    }
+                    else if (attempt < reg.count * 12)
+                    {
+                        continue;
+                    }
+
+                    if (!hasFloor && dist > reg.radius * 0.80f) continue;
+
+                    Vector3 pos = new Vector3(wx, wy, wz);
+                    float yaw = (float)(rng.NextDouble() * 360.0);
+                    bool rare = _tier == DreamTier.Pesadelo ? rng.NextDouble() < 0.14 : rng.NextDouble() < 0.06;
+                    bool withParticles = (totalPlaced % 18) == 0;
+
+                    Chest(w, $"Scatter_{reg.tag}_{placedHere:00}", pos, yaw, rare, withParticles);
+                    existingPoints.Add(pos);
+                    placedHere++;
+                    totalPlaced++;
+
+                    if ((totalPlaced & 7) == 0 && DreamBudget.Over) yield return null;
+                }
+                if (DreamBudget.Over) yield return null;
+            }
+            w.Log.Add($"[DreamChests] scattered={totalPlaced} total={w.Interactables.FindAll(i => i?.T != null && i.T.name.StartsWith("DreamChest_")).Count} visit={DreamWorldDirector.DreamVisitCount}");
         }
 
         /// <summary>Livro do kit (capa com cantoneiras/fecho + miolo de páginas). size = (largura, altura, espessura) como o cubo antigo.</summary>
@@ -537,7 +667,13 @@ namespace PlanetDiscover.Presentation.Dream
             var cup = Obj("GiantTeacup", w.StaticRoot,
                 DreamMeshes.Lathe(P(0.1f, 0f, 3.5f, 0.1f, 4.2f, 0.6f, 6.5f, 3.2f, 7.2f, 6.2f, 7.0f, 6.4f, 6.4f, 6.0f, 5.8f, 3.0f, 3.8f, 0.9f, 0.1f, 0.8f), 48, "Teacup", new Color(0.95f, 0.9f, 1f), Color.white),
                 _porcelain, Hourglass + new Vector3(-30f, -0.3f, -10f), Quaternion.Euler(9f, 0f, -14f), Vector3.one, true);
-            Obj("TeacupLake", cup.transform, DreamMeshes.Disc(6.1f, 40, "Lake"), _veilWater, new Vector3(0, 4.6f, 0), Quaternion.Euler(90, 0, 0), Vector3.one);
+            var teacupLake = Obj("TeacupLake", cup.transform,
+                RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh("Dream_TeacupLakeMesh", 6.1f, 10, 40),
+                _dreamWater ?? _veilWater,
+                new Vector3(0, 4.6f, 0), Quaternion.identity, Vector3.one);
+            teacupLake.layer = 4;
+            var teacupMr = teacupLake.GetComponent<MeshRenderer>();
+            if (teacupMr != null) teacupMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Obj("TeacupHandle", cup.transform, DreamMeshes.Torus(2.2f, 0.5f, 28, 12, "Handle", Color.white), _porcelain, new Vector3(7.4f, 3.4f, 0), Quaternion.Euler(0, 0, 10), Vector3.one);
             PointLight(w, "Hourglass", Hourglass + new Vector3(0, 8, 4), new Color(1.0f, 0.78f, 0.45f), 2.6f, 40f);
             Chest(w, "Hourglass", Hourglass + new Vector3(22f, 0.05f, 4f), -60f, false);
@@ -750,8 +886,17 @@ namespace PlanetDiscover.Presentation.Dream
             if (DreamBudget.Over) yield return null;
             Island(w, "Isle_SeaShore", Sea, 34f, 22f, 51, _isleSea);
             w.RegionAnchors.Add(Anchor(w, "Sea", Sea + new Vector3(0, 0, 22), 180f));
-            // lago-espelho e cachoeiras que caem para CIMA
-            Obj("MirrorLake", w.DynamicRoot, DreamMeshes.Disc(16f, 56, "SeaLake"), _veilWater, Sea + new Vector3(0, 0.15f, -6f), Quaternion.Euler(90, 0, 0), Vector3.one);
+            // lago-espelho (água física realista padronizada) e cachoeiras que caem para CIMA
+            Vector3 mirrorCenter = Sea + new Vector3(0, 0.15f, -6f);
+            var mirrorLake = Obj("MirrorLake", w.DynamicRoot,
+                RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh("Dream_MirrorLakeMesh", 16f, 16, 56),
+                _dreamWater ?? _veilWater,
+                mirrorCenter, Quaternion.identity, Vector3.one);
+            mirrorLake.layer = 4;
+            var mirrorMr = mirrorLake.GetComponent<MeshRenderer>();
+            if (mirrorMr != null) mirrorMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            w.MirrorLakeCenter = mirrorCenter;
+            w.MirrorLakeRadius = 16f;
             for (int i = 0; i < 4; i++)
             {
                 if (DreamBudget.Over) yield return null;

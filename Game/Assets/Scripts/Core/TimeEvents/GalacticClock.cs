@@ -19,16 +19,20 @@ namespace PlanetDiscover.Core.TimeEvents
     }
 
     /// <summary>
-    /// Relógio Galáctico e Planetário de 24h conectado ao Tempo do Mundo Real (DateTime.Now):
-    /// - Sincroniza horas, minutos e segundos com o relógio real de 24h do jogador (e permite offset por fuso horário planetário)
-    /// - Calcula Dia e Noite Planetária em ciclo completo de 24h (00:00 -> 23:59)
-    /// - Preserva suporte a avanço manual / descanso ("Dormir / Avançar Ciclo") somando offset sobre o relógio real
+    /// Relógio Cósmico de 24h baseado no Sol Central Cósmico:
+    /// - Controla a Data Cósmica (Ano / Dia Cósmico) e a Hora Cósmica (00:00 -> 23:59)
+    /// - A cada 24h muda o ciclo diário (rotação da Loja do Anão, plantio, missões diárias)
+    /// - Dormir consome exatamente 12h do Sol Central Cósmico
+    /// - Mantém suporte opcional a sincronização com relógio real caso explicitamente habilitada
     /// </summary>
     [Serializable]
     public class GalacticClock
     {
+        public const string CosmicAnchorName = "Sol Central Cósmico";
         public const int DaysPerSeason = 15;
         public const int SeasonsPerYear = 4;
+        public const int DefaultSleepHours = 12;
+        public const int ShopRotationHours = 24;
 
         public int Year = 1;
         public Season CurrentSeason = Season.Spring;
@@ -36,25 +40,27 @@ namespace PlanetDiscover.Core.TimeEvents
         public int Hour = 6;
         public int Minute = 0;
         public int Second = 0;
-        public float SecondsPerGameHour = 12f;
+        /// <summary>Segundos reais por 1 hora cósmica do Sol Central (45s = 1 dia cósmico de 24h a cada 18 min reais).</summary>
+        public float SecondsPerGameHour = 45f;
 
         /// <summary>
-        /// Quando verdadeiro (padrão), o relógio 24h do jogo fica conectado em tempo real ao relógio 24h do mundo real.
+        /// Falso por padrão: o tempo corre de forma contínua pelo Sol Central Cósmico,
+        /// permitindo que dormir consuma exatamente 12h e rotações de 24h avancem no ritmo do jogo.
         /// </summary>
-        public bool SyncWithRealWorldClock = true;
+        public bool SyncWithRealWorldClock = false;
 
         /// <summary>
-        /// Offset axial do planeta atual em horas (-12h a +12h) somado à hora real de 24h.
+        /// Offset axial do planeta atual em horas (-12h a +12h).
         /// </summary>
         public float PlanetaryTimezoneOffsetHours = 0f;
 
         /// <summary>
-        /// Offset manual acumulado (em horas) caso o jogador use "Dormir / Avançar Ciclo" ou eventos avancem horas.
+        /// Offset manual acumulado (em horas) quando o jogador dorme (12h) ou eventos avançam horas.
         /// </summary>
         public double ManualOffsetHours = 0.0;
 
         /// <summary>
-        /// Carimbo de data/hora real do último dia processado (para virar o dia agrícola automaticamente à meia-noite real).
+        /// Carimbo de data/hora real do último dia processado (apenas quando SyncWithRealWorldClock == true).
         /// </summary>
         public long LastSyncedRealDayNumber;
 
@@ -66,7 +72,14 @@ namespace PlanetDiscover.Core.TimeEvents
 
         public GalacticClock()
         {
-            SyncFromRealWorldTime(DateTime.Now, triggerEvents: false);
+            Year = 1;
+            CurrentSeason = Season.Spring;
+            Day = 1;
+            Hour = 6;
+            Minute = 0;
+            Second = 0;
+            if (SyncWithRealWorldClock)
+                SyncFromRealWorldTime(DateTime.Now, triggerEvents: false);
         }
 
         /// <summary>
@@ -76,9 +89,34 @@ namespace PlanetDiscover.Core.TimeEvents
 
         public int TotalDaysElapsed => ((Year - 1) * SeasonsPerYear + (int)CurrentSeason) * DaysPerSeason + (Day - 1);
 
+        /// <summary>Dia Cósmico contínuo (1-based) a partir da fundação do Sol Central Cósmico.</summary>
+        public int CosmicCycleDay => TotalDaysElapsed + 1;
+
+        /// <summary>Horas cósmicas restantes até a próxima virada de 24h (00:00) do Sol Central Cósmico.</summary>
+        public int HoursUntilNext24hRotation => Math.Max(1, ShopRotationHours - Math.Clamp(Hour, 0, 23));
+
+        /// <summary>Total contínuo de horas cósmicas decorridas desde o Dia 1 00:00.</summary>
+        public double TotalCosmicHoursElapsed => TotalDaysElapsed * 24.0 + Hour + Minute / 60.0 + Second / 3600.0;
+
         public PlanetaryDayPhase CurrentPhase => GetPhaseForNormalizedTime(NormalizedTimeOfDay);
 
         public bool IsPlanetaryNight => CurrentPhase == PlanetaryDayPhase.Night;
+
+        public string FormatCosmicDateShort() => $"A{Math.Max(1, Year)}·D{Math.Max(1, CosmicCycleDay):00}";
+
+        public string FormatCosmicTimeShort() => $"{Math.Clamp(Hour, 0, 23):00}:{Math.Clamp(Minute, 0, 59):00}";
+
+        /// <summary>Texto compacto para exibir ao lado do nome do herói no HUD (Sol Central Cósmico · Data e Hora).</summary>
+        public string FormatCosmicDateAndTimeCompact() =>
+            $"☀ Sol Central · {FormatCosmicDateShort()} · {FormatCosmicTimeShort()}";
+
+        /// <summary>Versão ainda mais curta caso o cartão esteja estreito.</summary>
+        public string FormatCosmicDateAndTimeBadge() =>
+            $"☀ {FormatCosmicDateShort()} · {FormatCosmicTimeShort()}";
+
+        /// <summary>Descrição completa para tooltips e cabeçalhos de lojas/diários.</summary>
+        public string FormatCosmicFullSummary() =>
+            $"{CosmicAnchorName} · Ano {Math.Max(1, Year)} · Dia {Math.Max(1, CosmicCycleDay):00} · {FormatCosmicTimeShort()} ({GetPhaseDisplayName(CurrentPhase)})";
 
         public static PlanetaryDayPhase GetPhaseForNormalizedTime(float normalized24h)
         {
@@ -93,15 +131,15 @@ namespace PlanetDiscover.Core.TimeEvents
         {
             switch (phase)
             {
-                case PlanetaryDayPhase.Dawn: return "Alvorada Planetária";
-                case PlanetaryDayPhase.Day: return "Dia Planetário";
-                case PlanetaryDayPhase.Dusk: return "Crepúsculo Planetário";
-                default: return "Noite Planetária";
+                case PlanetaryDayPhase.Dawn: return "Alvorada do Sol Central";
+                case PlanetaryDayPhase.Day: return "Dia Solar Cósmico";
+                case PlanetaryDayPhase.Dusk: return "Crepúsculo Cósmico";
+                default: return "Noite Estelar";
             }
         }
 
         /// <summary>
-        /// Sincroniza o relógio 24h do planeta com um DateTime do mundo real (DateTime.Now).
+        /// Sincroniza o relógio 24h do planeta com um DateTime do mundo real (opcional).
         /// </summary>
         public void SyncFromRealWorldTime(DateTime realLocalTime, bool triggerEvents = true)
         {
@@ -115,8 +153,6 @@ namespace PlanetDiscover.Core.TimeEvents
             long currentRealDayNum = realLocalTime.Ticks / TimeSpan.TicksPerDay;
             if (LastSyncedRealDayNumber == 0 || currentRealDayNum < LastSyncedRealDayNumber)
             {
-                // 1ª sincronização, ou o relógio real voltou (data do PC alterada): reancora sem avançar dias,
-                // senão o dia agrícola ficaria congelado até o calendário real alcançar a data antiga.
                 LastSyncedRealDayNumber = currentRealDayNum;
             }
             else if (currentRealDayNum > LastSyncedRealDayNumber)
@@ -146,8 +182,6 @@ namespace PlanetDiscover.Core.TimeEvents
             PlanetaryTimezoneOffsetHours = offsetHours;
             if (SyncWithRealWorldClock)
             {
-                // Trocar de fuso (viagem) só reposiciona a hora; não "consome" a virada de dia real — antes a viagem
-                // marcava o dia como já sincronizado sem avançar o dia agrícola (a virada era perdida).
                 long keepDay = LastSyncedRealDayNumber;
                 SyncFromRealWorldTime(referenceRealTime ?? DateTime.Now, triggerEvents: false);
                 if (keepDay != 0) LastSyncedRealDayNumber = keepDay;
@@ -156,22 +190,32 @@ namespace PlanetDiscover.Core.TimeEvents
 
         public void Tick(float deltaSeconds, bool paused = false)
         {
-            if (paused || deltaSeconds <= 0f) return;
+            TickAndGetElapsedHours(deltaSeconds, paused);
+        }
 
+        /// <summary>
+        /// Avança o relógio do Sol Central Cósmico e retorna a quantidade exata de horas cósmicas decorridas neste quadro.
+        /// </summary>
+        public float TickAndGetElapsedHours(float deltaSeconds, bool paused = false)
+        {
+            if (paused || deltaSeconds <= 0f) return 0f;
+
+            float secPerHour = SecondsPerGameHour > 1f ? SecondsPerGameHour : 45f;
             if (SyncWithRealWorldClock)
             {
                 SyncFromRealWorldTime(DateTime.Now, triggerEvents: true);
-                return;
+                return deltaSeconds / secPerHour;
             }
 
             _accumulatedSeconds += deltaSeconds;
-            float secondsPerMinute = SecondsPerGameHour / 60f;
+            float secondsPerMinute = secPerHour / 60f;
 
             while (_accumulatedSeconds >= secondsPerMinute)
             {
                 _accumulatedSeconds -= secondsPerMinute;
                 AdvanceMinute();
             }
+            return deltaSeconds / secPerHour;
         }
 
         public void AdvanceHours(int hours)
@@ -191,21 +235,22 @@ namespace PlanetDiscover.Core.TimeEvents
             }
         }
 
+        /// <summary>
+        /// Dormir consome 12 horas cósmicas do Sol Central (regra oficial).
+        /// Retorna quantas viradas de dia (24h) ocorreram durante o sono.
+        /// </summary>
+        public int SleepHours(int hours = DefaultSleepHours)
+        {
+            int clamped = Math.Max(1, hours);
+            int daysBefore = TotalDaysElapsed;
+            AdvanceHours(clamped);
+            return Math.Max(0, TotalDaysElapsed - daysBefore);
+        }
+
         public void SleepToNextMorning()
         {
-            // Se estiver conectado ao tempo real, mantém a hora real 24h (ou avança o ciclo agrícola de 24h)
-            if (SyncWithRealWorldClock)
-            {
-                SyncFromRealWorldTime(DateTime.Now, triggerEvents: false);
-                AdvanceDayInternal();
-                return;
-            }
-
-            Hour = 6;
-            Minute = 0;
-            Second = 0;
-            _accumulatedSeconds = 0f;
-            AdvanceDayInternal();
+            // Regra oficial: dormir sempre consome exatamente 12h do Sol Central Cósmico!
+            SleepHours(DefaultSleepHours);
         }
 
         private void AdvanceMinute()

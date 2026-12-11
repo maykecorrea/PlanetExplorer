@@ -35,7 +35,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float CardHeight = Pad + PortraitSize + Pad;
         public const float TextLeft = Pad + PortraitSize + PortraitTextGap;
         public const float MinCardWidth = 300f;
-        public const float MaxCardWidth = 520f;
+        public const float MaxCardWidth = 640f;
 
         /// <summary>Largura atual do cartão (e da party), atualizada quando o texto muda.</summary>
         public static float CurrentCardWidth { get; private set; } = 360f;

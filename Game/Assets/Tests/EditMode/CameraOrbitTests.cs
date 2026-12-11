@@ -245,5 +245,21 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(holder);
             }
         }
+
+        [Test]
+        public void MotherShipInterior_CameraLaw_StaysFixedInsideSmallShipRooms()
+        {
+            var go = new GameObject("MotherShipCameraLawTest");
+            try
+            {
+                var ship = go.AddComponent<MotherShipInteriorRuntimeController>();
+                Assert.IsTrue(ship.IsFixedInteriorCamera,
+                    "Lei de Câmera: apenas dentro da Nave-Mãe (cenário interno pequeno) a câmera permanece fixa; nos mapas abertos a câmera segue livre.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

@@ -55,6 +55,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _comboWindowT;
         private int _queuedSkillSlot = -1;
         private ClassSkillBarSlotData _queuedSupportSlot;
+        private const float AutoHuntChainRadiusMeters = 18.0f;
+        private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
         private bool _autoInReach;
         private float _groundHoldRepathTimer;
@@ -157,7 +159,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return false;
             if (UIInputBlocker.AreGameplayKeysBlocked || IsVaelMoraMenuOpen)
                 return false;
-            if (Mode == VmMode.Surface)
+            if (Mode == VmMode.Surface || Mode == VmMode.Arena)
                 return TryUseSurfaceSkillSlot(slotIndex);
             if (_atkCd > 0f)
                 return false;
@@ -268,6 +270,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             _queuedSupportSlot = null;
             _bufferedAttack = false;
             _autoRetargetSeconds = 0f;
+            ClearLockedBossTarget();
+            _hoveredBossKind = VmBossTargetKind.None;
+            _hoveredBossIndex = -1;
             _vmPendingHits.Clear();
             for (int i = _vmProjectiles.Count - 1; i >= 0; i--)
             {
@@ -367,14 +372,28 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (pressed && _hoveredMob != null && _hoveredMob.Alive)
             {
                 _lockedTarget = _hoveredMob;
+                ClearLockedBossTarget();
                 _queuedSkillSlot = -1;
                 _clickMoveGoal = null;
                 _autoRetargetSeconds = 0f;
                 return;
             }
 
-            // Segurando botão esquerdo sobre alvo vivo = continua atacando automaticamente (padrão Fase 1)
+            if (pressed && _hoveredBossKind != VmBossTargetKind.None && IsBossTargetValid(_hoveredBossKind, _hoveredBossIndex))
+            {
+                _lockedTarget = null;
+                _lockedBossKind = _hoveredBossKind;
+                _lockedBossIndex = _hoveredBossIndex;
+                _queuedSkillSlot = -1;
+                _clickMoveGoal = null;
+                _autoRetargetSeconds = 0f;
+                return;
+            }
+
+            // Segurando botão esquerdo sobre alvo vivo (mob OU boss!) = continua atacando automaticamente (padrão Fase 1)
             if (!pressed && _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
+                return;
+            if (!pressed && _lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex))
                 return;
 
             Ray ray = _cam.ScreenPointToRay(mouse.position.ReadValue());
@@ -384,6 +403,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (mob != null && mob.Alive)
                 {
                     _lockedTarget = mob;
+                    ClearLockedBossTarget();
+                    _queuedSkillSlot = -1;
+                    _clickMoveGoal = null;
+                    _autoRetargetSeconds = 0f;
+                    return;
+                }
+
+                if (FindBossUnderCursor(ray, out var bossKind, out int bossIdx) && IsBossTargetValid(bossKind, bossIdx))
+                {
+                    _lockedTarget = null;
+                    _lockedBossKind = bossKind;
+                    _lockedBossIndex = bossIdx;
                     _queuedSkillSlot = -1;
                     _clickMoveGoal = null;
                     _autoRetargetSeconds = 0f;
@@ -396,8 +427,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (pressed)
                 {
                     _lockedTarget = null;
+                    ClearLockedBossTarget();
                     _queuedSkillSlot = -1;
                     _autoRetargetSeconds = 0f;
+                    _autoHuntChainActive = false;
                     _clickMoveGoal = hit.point;
                     ShowVmClickMarker(hit.point);
                     _groundHoldRepathTimer = 0.2f;
@@ -434,73 +467,250 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         /// <summary>
-        /// Combate automático na superfície (idêntico a KharDunWorldCombatController.TickHeroEngage):
-        /// aproxima até a distância da superfície do alvo (golpe básico ou skill enfileirada), ataca continuamente
-        /// e faz retarget ao abater se o jogador tiver a opção ativa.
+        /// Combate automático na superfície e na arena (idêntico a KharDunWorldCombatController.TickHeroEngage):
+        /// - Clique esquerdo no monstro ou Boss: aproxima automaticamente (respeitando o raio do colisor) e ataca.
+        /// - Clique direito em cima do monstro ou Boss: ativa Auto-Caça Contínua (_autoHuntChainActive) e encadeia
+        ///   automaticamente entre soldados, monstros vivos próximos e o Boss sem precisar clicar um por um.
+        /// - Skills [1–8]: miram automaticamente no Boss/Soldado ou inimigo vivo mais próximo.
         /// </summary>
         private Vector3 TickSurfaceAutoEngage(float dt, Vector3 feet, bool movingWithKeys, bool keysBlocked)
         {
+            var curMouse = Mouse.current;
+            bool leftClickAttackNow = !keysBlocked && curMouse != null && curMouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked;
+
             if (movingWithKeys)
+            {
+                _autoRetargetSeconds = 0f;
+                _autoHuntChainActive = false;
+                if (!leftClickAttackNow)
+                {
+                    _lockedTarget = null;
+                    ClearLockedBossTarget();
+                    _queuedSkillSlot = -1;
+                    _bufferedAttack = false;
+                }
+            }
+
+            if (_lockedTarget != null && (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy))
             {
                 _lockedTarget = null;
                 _queuedSkillSlot = -1;
-                _autoRetargetSeconds = 0f;
-                _bufferedAttack = false;
-                return Vector3.zero;
+                _autoRetargetSeconds = _autoHuntChainActive ? Mathf.Max(1.2f, AutoCombatRules.RetargetWindowSeconds) : AutoCombatRules.RetargetWindowSeconds;
+            }
+            if (_lockedBossKind != VmBossTargetKind.None && !IsBossTargetValid(_lockedBossKind, _lockedBossIndex))
+            {
+                ClearLockedBossTarget();
+                _queuedSkillSlot = -1;
+                _autoRetargetSeconds = _autoHuntChainActive ? Mathf.Max(1.2f, AutoCombatRules.RetargetWindowSeconds) : AutoCombatRules.RetargetWindowSeconds;
             }
 
-            if (_autoRetargetSeconds > 0f)
+            if (!movingWithKeys && _lockedTarget == null && _lockedBossKind == VmBossTargetKind.None && _autoHuntChainActive)
             {
-                _autoRetargetSeconds -= dt;
-                if (_lockedTarget == null && CombatLogicSettings.Active.AutoTargetNextEnemyOnKill)
+                if (FindAutoBossTarget(feet, AutoHuntChainRadiusMeters, out var nextBoss, out int nextBossIdx, out _))
                 {
-                    var next = FindAutoSurfaceMob(feet, AutoCombatRules.RetargetSearchSurfaceMeters, engagedOnly: true);
-                    if (next != null)
+                    _lockedBossKind = nextBoss;
+                    _lockedBossIndex = nextBossIdx;
+                    _queuedSkillSlot = -1;
+                    _autoRetargetSeconds = 0f;
+                }
+                else
+                {
+                    var nextChain = FindAutoSurfaceMob(feet, AutoHuntChainRadiusMeters, engagedOnly: false);
+                    if (nextChain != null)
                     {
-                        _lockedTarget = next;
+                        _lockedTarget = nextChain;
                         _queuedSkillSlot = -1;
                         _autoRetargetSeconds = 0f;
+                    }
+                    else
+                    {
+                        if (_autoRetargetSeconds > 0f) _autoRetargetSeconds -= dt;
+                        if (_autoRetargetSeconds <= 0f) _autoHuntChainActive = false;
+                    }
+                }
+            }
+            else if (!movingWithKeys && _autoRetargetSeconds > 0f)
+            {
+                _autoRetargetSeconds -= dt;
+                if (_lockedTarget == null && _lockedBossKind == VmBossTargetKind.None && CombatLogicSettings.Active.AutoTargetNextEnemyOnKill)
+                {
+                    if (FindAutoBossTarget(feet, AutoCombatRules.RetargetSearchSurfaceMeters + 6f, out var nextBoss, out int nextBossIdx, out _))
+                    {
+                        _lockedBossKind = nextBoss;
+                        _lockedBossIndex = nextBossIdx;
+                        _queuedSkillSlot = -1;
+                        _autoRetargetSeconds = 0f;
+                    }
+                    else
+                    {
+                        var next = FindAutoSurfaceMob(feet, AutoCombatRules.RetargetSearchSurfaceMeters, engagedOnly: true);
+                        if (next != null)
+                        {
+                            _lockedTarget = next;
+                            _queuedSkillSlot = -1;
+                            _autoRetargetSeconds = 0f;
+                        }
                     }
                 }
             }
 
             if (!keysBlocked)
             {
-                // Teclas 1–8 ou botão direito curto (Slot 2)
+                // Teclas 1–8 (funcionam mesmo andando com WASD — miram automaticamente no Boss/Soldado ou inimigo mais próximo!)
                 int slot = SkillHotbarInput.TryReadPressedSlot();
-                if (slot < 0 && Mode == VmMode.Surface && CameraOrbitInput.WorldRightClickThisFrame())
-                    slot = 1;
                 if (slot >= 0) TryUseSurfaceSkillSlot(slot);
 
-                // G = golpe pesado (mantém compatibilidade com mecânicas de quebra de escudo / Tronco Escudo / Boss)
+                // Clique direito curto em cima de um monstro ou Boss = ativa Auto-Ataque Contínuo em Cadeia!
+                // Arrastar com o botão direito continua girando a câmera 360°.
+                if (!movingWithKeys && (Mode == VmMode.Surface || Mode == VmMode.Arena) && CameraOrbitInput.WorldRightClickThisFrame())
+                {
+                    var rightMob = (_hoveredMob != null && _hoveredMob.Alive) ? _hoveredMob : null;
+                    if (rightMob == null && _cam != null && Mouse.current != null)
+                    {
+                        Ray rRay = _cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+                        rightMob = FindMobUnderCursor(rRay);
+                    }
+                    if (rightMob != null && rightMob.Alive)
+                    {
+                        _lockedTarget = rightMob;
+                        ClearLockedBossTarget();
+                        _queuedSkillSlot = -1;
+                        _clickMoveGoal = null;
+                        _autoHuntChainActive = true;
+                        _autoRetargetSeconds = 0f;
+                    }
+                    else
+                    {
+                        VmBossTargetKind rbKind = _hoveredBossKind;
+                        int rbIdx = _hoveredBossIndex;
+                        if ((rbKind == VmBossTargetKind.None || !IsBossTargetValid(rbKind, rbIdx)) && _cam != null && Mouse.current != null)
+                        {
+                            Ray rRay = _cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+                            FindBossUnderCursor(rRay, out rbKind, out rbIdx);
+                        }
+                        if (rbKind != VmBossTargetKind.None && IsBossTargetValid(rbKind, rbIdx))
+                        {
+                            _lockedTarget = null;
+                            _lockedBossKind = rbKind;
+                            _lockedBossIndex = rbIdx;
+                            _queuedSkillSlot = -1;
+                            _clickMoveGoal = null;
+                            _autoHuntChainActive = true;
+                            _autoRetargetSeconds = 0f;
+                        }
+                    }
+                }
+
+                // G = golpe pesado (funciona mesmo andando com WASD; quebra escudo / Tronco Escudo / Boss)
                 if (_atkCd <= 0f && GameInputBindings.WasPressed(GameInputAction.WeaponCombo))
                 {
                     BeginBasic(true);
                     return Vector3.zero;
                 }
 
-                // Espaço / botão de ataque do controle (apertar ou segurar adquire alvo automaticamente!)
+                // Botão de ataque do controle (ou tecla customizada em Attack; Espaço agora é Pular)
                 var mouse = Mouse.current;
                 bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
                 bool attackKeyPressed = (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))
                     && (mouse == null || !mouse.leftButton.wasPressedThisFrame);
-                bool hasLiveTarget = _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy;
+                bool hasLiveTarget = (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
+                    || (_lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex));
 
-                if (KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLiveTarget))
+                if (!movingWithKeys && KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLiveTarget))
                 {
-                    var acquired = FindAutoSurfaceMob(feet, attackKeyHeld ? 9.5f : 5.5f, engagedOnly: false);
-                    if (acquired != null)
+                    float searchR = attackKeyHeld ? 12.5f : 8.5f;
+                    var acquiredMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
+                    bool foundBoss = FindAutoBossTarget(feet, searchR + 6f, out var acquiredBoss, out int acquiredBossIdx, out float bossScore);
+                    float mobScore = acquiredMob != null
+                        ? AutoCombatRules.TargetScore(AutoCombatRules.SurfaceDistance(new Vector2(feet.x, feet.z), new Vector2(acquiredMob.T.position.x, acquiredMob.T.position.z), Mathf.Max(0.5f, acquiredMob.Body)), acquiredMob.Def != null && acquiredMob.Def.IsElite, false, acquiredMob.Aggro)
+                        : float.MaxValue;
+
+                    if (foundBoss && bossScore <= mobScore)
                     {
-                        _lockedTarget = acquired;
+                        _lockedTarget = null;
+                        _lockedBossKind = acquiredBoss;
+                        _lockedBossIndex = acquiredBossIdx;
+                        _clickMoveGoal = null;
+                    }
+                    else if (acquiredMob != null)
+                    {
+                        _lockedTarget = acquiredMob;
+                        ClearLockedBossTarget();
                         _clickMoveGoal = null;
                     }
                     else if (attackKeyPressed && _atkCd <= 0f)
                     {
-                        // Sem mob comum perto (ex.: batendo em Guardião / Boss / Porta): desfere o golpe à frente
+                        // Sem mob/boss travado: desfere o golpe à frente (também quebra trégua se perto da Árvore!)
                         BeginBasic(false);
                         return Vector3.zero;
                     }
                 }
+            }
+
+            // ---- Fluxo de Auto-Ataque & Skills em Boss / Soldado da Clareira ----
+            if (_lockedBossKind != VmBossTargetKind.None)
+            {
+                if (!TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bossPos, out _, out float bossRadius, out _, out _))
+                {
+                    ClearLockedBossTarget();
+                    _queuedSkillSlot = -1;
+                    _autoRetargetSeconds = _autoHuntChainActive ? Mathf.Max(1.2f, AutoCombatRules.RetargetWindowSeconds) : AutoCombatRules.RetargetWindowSeconds;
+                    return Vector3.zero;
+                }
+
+                var bSlots = _queuedSkillSlot >= 0 ? GetLiveSkillSlots() : null;
+                ClassSkillBarSlotData bQueuedSlot = bSlots != null && _queuedSkillSlot < bSlots.Count ? bSlots[_queuedSkillSlot] : null;
+                float bReach = SlotRangeMeters(bQueuedSlot);
+
+                bool bInReach = IsBossInStrikeReach(_lockedBossKind, _lockedBossIndex, feet, bReach, _autoInReach);
+                _autoInReach = bInReach;
+                var bAct = AutoCombatRules.Decide(targetable: true, heroRooted: RootSnared, inReach: bInReach);
+
+                if (bAct == AutoCombatAction.Hold)
+                    return Vector3.zero;
+
+                if (bAct == AutoCombatAction.Approach)
+                {
+                    if (movingWithKeys) { ClearLockedBossTarget(); _queuedSkillSlot = -1; return Vector3.zero; }
+                    var dirToBoss = Flat(bossPos - feet);
+                    return dirToBoss.sqrMagnitude > 0.01f ? dirToBoss.normalized : Vector3.zero;
+                }
+
+                // No alcance do Boss: para, encara o Boss e executa skill enfileirada ou combo contínuo!
+                _clickMoveGoal = null;
+                var bFace = Flat(bossPos - feet);
+                if (bFace.sqrMagnitude > 0.001f && (_heroAnim == null || !_heroAnim.IsActionCommitted))
+                    _hero.rotation = Quaternion.LookRotation(bFace.normalized, Vector3.up);
+
+                bool bAttackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld() || _autoHuntChainActive);
+                var bMouse = Mouse.current;
+                bool bMouseLeftNow = bMouse != null && bMouse.leftButton.wasPressedThisFrame;
+                bool bPressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame()
+                    || (!bMouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
+
+                if (_heroAnim != null && _heroAnim.IsActionCommitted)
+                {
+                    if (bPressedAgain || bAttackHeld) _bufferedAttack = true;
+                    return Vector3.zero;
+                }
+
+                if (bQueuedSlot != null)
+                {
+                    int bSlotIdx = _queuedSkillSlot;
+                    _queuedSkillSlot = -1;
+                    if (CanPayAndCastSlot(bQueuedSlot))
+                        ExecuteTypedSurfaceSkillOnBoss(bSlotIdx, bQueuedSlot, _lockedBossKind, _lockedBossIndex);
+                    if (movingWithKeys) ClearLockedBossTarget();
+                    return Vector3.zero;
+                }
+
+                if (_atkCd <= 0f)
+                {
+                    _bufferedAttack = false;
+                    StartSurfaceBasicStrikeOnBoss(_lockedBossKind, _lockedBossIndex);
+                    if (movingWithKeys) ClearLockedBossTarget();
+                }
+                return Vector3.zero;
             }
 
             if (_lockedTarget == null) return Vector3.zero;
@@ -508,6 +718,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 _lockedTarget = null;
                 _queuedSkillSlot = -1;
+                _autoRetargetSeconds = _autoHuntChainActive ? Mathf.Max(1.2f, AutoCombatRules.RetargetWindowSeconds) : AutoCombatRules.RetargetWindowSeconds;
                 return Vector3.zero;
             }
 
@@ -526,6 +737,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (autoAct == AutoCombatAction.Approach)
             {
+                if (movingWithKeys) { _lockedTarget = null; _queuedSkillSlot = -1; return Vector3.zero; }
                 var dirToMob = Flat(tp - feet);
                 return dirToMob.sqrMagnitude > 0.01f ? dirToMob.normalized : Vector3.zero;
             }
@@ -536,7 +748,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (faceDir.sqrMagnitude > 0.001f && (_heroAnim == null || !_heroAnim.IsActionCommitted))
                 _hero.rotation = Quaternion.LookRotation(faceDir.normalized, Vector3.up);
 
-            bool attackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld());
+            bool attackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld() || _autoHuntChainActive);
             var mouseCur = Mouse.current;
             bool mouseLeftNow = mouseCur != null && mouseCur.leftButton.wasPressedThisFrame;
             bool pressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame()
@@ -554,6 +766,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _queuedSkillSlot = -1;
                 if (CanPayAndCastSlot(queuedSlot))
                     ExecuteTypedSurfaceSkill(slotIdx, queuedSlot, _lockedTarget);
+                if (movingWithKeys) _lockedTarget = null;
                 return Vector3.zero;
             }
 
@@ -567,7 +780,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     tgt.Aggro);
                 _bufferedAttack = false;
                 StartSurfaceBasicStrike(tgt);
-                if (_lockedTarget == tgt && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.Def != null && tgt.Def.IsElite, false, !tgt.Aggro))
+                if (movingWithKeys || (_lockedTarget == tgt && !_autoHuntChainActive && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.Def != null && tgt.Def.IsElite, false, !tgt.Aggro)))
                     _lockedTarget = null;
             }
             return Vector3.zero;
@@ -634,7 +847,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return true;
             }
 
-            // 2) Área em volta de si ou mira no chão: free-cast imediato
+            // 2) Área em volta de si ou mira no chão: free-cast imediato (atinge mobs E bosses!)
             var spec = SkillDeliveryRules.ForSlot(s);
             if (!s.IsBasicFreeSkill && (spec.Type == SkillDeliveryType.AreaAroundSelf || spec.Type == SkillDeliveryType.GroundTarget))
             {
@@ -642,16 +855,58 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return true;
             }
 
-            // 3) Com alvo: procura sob o mouse → travado → mais próximo. Se estiver em luta de Guardião/Boss sem mob comum, executa na frente!
+            // 3) Com alvo: mouse (mob → boss) → travado (mob → boss) → melhor candidato próximo (mobs vs Boss/Soldados)!
             Vector3 feet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
-            var tgt = (_hoveredMob != null && _hoveredMob.Alive) ? _hoveredMob
-                : (_lockedTarget != null && _lockedTarget.Alive ? _lockedTarget : null);
-            if (tgt == null)
-                tgt = FindAutoSurfaceMob(feet, Mathf.Max(8f, SlotRangeMeters(s) + 3f), engagedOnly: false);
-
-            if (tgt != null)
+            if (_hoveredMob != null && _hoveredMob.Alive)
             {
-                _lockedTarget = tgt;
+                _lockedTarget = _hoveredMob;
+                ClearLockedBossTarget();
+                _queuedSkillSlot = slotIndex;
+                _clickMoveGoal = null;
+                return true;
+            }
+            if (_hoveredBossKind != VmBossTargetKind.None && IsBossTargetValid(_hoveredBossKind, _hoveredBossIndex))
+            {
+                _lockedTarget = null;
+                _lockedBossKind = _hoveredBossKind;
+                _lockedBossIndex = _hoveredBossIndex;
+                _queuedSkillSlot = slotIndex;
+                _clickMoveGoal = null;
+                return true;
+            }
+            if (_lockedTarget != null && _lockedTarget.Alive)
+            {
+                _queuedSkillSlot = slotIndex;
+                _clickMoveGoal = null;
+                return true;
+            }
+            if (_lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex))
+            {
+                _queuedSkillSlot = slotIndex;
+                _clickMoveGoal = null;
+                return true;
+            }
+
+            float searchR = Mathf.Max(AutoHuntChainRadiusMeters, SlotRangeMeters(s) + 6f);
+            var autoMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
+            bool foundBoss = FindAutoBossTarget(feet, searchR + 8f, out var autoBoss, out int autoBossIdx, out float bossScore);
+            float mobScore = autoMob != null
+                ? AutoCombatRules.TargetScore(AutoCombatRules.SurfaceDistance(new Vector2(feet.x, feet.z), new Vector2(autoMob.T.position.x, autoMob.T.position.z), Mathf.Max(0.5f, autoMob.Body)), autoMob.Def != null && autoMob.Def.IsElite, false, autoMob.Aggro)
+                : float.MaxValue;
+
+            if (foundBoss && bossScore <= mobScore)
+            {
+                _lockedTarget = null;
+                _lockedBossKind = autoBoss;
+                _lockedBossIndex = autoBossIdx;
+                _queuedSkillSlot = slotIndex;
+                _clickMoveGoal = null;
+                return true;
+            }
+            if (autoMob != null)
+            {
+                _lockedTarget = autoMob;
+                ClearLockedBossTarget();
                 _queuedSkillSlot = slotIndex;
                 _clickMoveGoal = null;
                 return true;
@@ -1022,6 +1277,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var m = _vmSkillCands[_vmSkillHits[i]];
                 if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
+            ApplySurfaceBossAreaDamage(s, spec, center);
             var chor = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             Color primary = chor != null ? chor.PrimaryColor : new Color(0.35f, 0.92f, 1f);
             Color secondary = chor != null ? chor.SecondaryColor : Color.white;
@@ -1042,6 +1298,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var m = _vmSkillCands[_vmSkillHits[i]];
                 if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
+            ApplySurfaceBossConeDamage(s, spec, origin, dir);
             _audio?.Play(_audio.Impact, 0.8f, 0.9f);
         }
 
@@ -1057,6 +1314,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var m = _vmSkillCands[_vmSkillHits[i]];
                 if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
+            ApplySurfaceBossLineDamage(s, spec, origin, dir);
             ShowVmLineTelegraph(s.SkillId, origin, origin + dir * spec.RangeMeters, spec.HalfWidthMeters, 0.18f, secondary: true);
             _audio?.Play(_audio.Impact, 0.8f, 1.0f);
         }
@@ -1110,6 +1368,16 @@ namespace PlanetDiscover.Presentation.VaelMora
                         ApplySurfaceAreaSkill(p.Slot, p.Spec, at);
                     else if (m.Alive)
                         ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.8f, p.Slot.PowerMultiplier), true, VaelMoraCombatRules.IsHeavySkill(p.Slot.PowerMultiplier), p.Slot.Element, p.Slot.SkillId, p.Slot.InflictsStatus);
+                    continue;
+                }
+
+                if (TryHitBossAlongProjectileSegment(p.Pos, next, Mathf.Max(0.35f, p.Spec.HalfWidthMeters), out var hitBoss, out int hitBossIdx, out Vector3 hitBossAt))
+                {
+                    EndVmProjectile(i, p);
+                    if (p.Spec.RadiusMeters > 0f)
+                        ApplySurfaceAreaSkill(p.Slot, p.Spec, hitBossAt);
+                    else
+                        ApplyHeroDamageToBoss(hitBoss, hitBossIdx, Mathf.Max(0.8f, p.Slot.PowerMultiplier), true, VaelMoraCombatRules.IsHeavySkill(p.Slot.PowerMultiplier), p.Slot.Element, isRanged: true, reachMeters: Mathf.Max(p.Spec.RangeMeters, 14f));
                     continue;
                 }
 
@@ -1203,7 +1471,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ================================================================ API legada/Abismo/Guardiões preservada
-        /// <summary>Lê Espaço / Clique / G / 1–8 respeitando UIInputBlocker (usado no Abismo 2.5D e Arena).</summary>
+        /// <summary>Lê Clique / G / 1–8 respeitando UIInputBlocker (usado no Abismo 2.5D; Espaço agora é Pular).</summary>
         private bool TryBeginHeroAttack(float dt)
         {
             _comboWindowT -= dt;
@@ -1212,15 +1480,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_atkCd > 0f) return false;
 
             int pressedSlot = SkillHotbarInput.TryReadPressedSlot();
-            if (pressedSlot < 0 && Mode == VmMode.Surface && CameraOrbitInput.WorldRightClickThisFrame())
-                pressedSlot = 1;
             if (pressedSlot >= 0) return BeginSkill(pressedSlot);
 
             if (GameInputBindings.WasPressed(GameInputAction.WeaponCombo)) return BeginBasic(true);
 
             bool attackPressed = GameInputBindings.WasPressed(GameInputAction.Attack)
                               || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld()
-                              || (Mode == VmMode.Surface && UIInputBlocker.WorldLeftPressedThisFrame() && _pendingMouseAttack);
+                              || UIInputBlocker.WorldLeftPressedThisFrame()
+                              || CameraOrbitInput.WorldRightClickThisFrame();
             if (attackPressed)
             {
                 _pendingMouseAttack = false;
@@ -1287,10 +1554,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             _atkHeavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
             switch (spec.Type)
             {
-                case SkillDeliveryType.AreaAroundSelf: _curHalfAngle = 180f; _curReachBonus = Mathf.Clamp(spec.RadiusMeters - 2.9f, 0f, 5f); break;
-                case SkillDeliveryType.Cone: _curHalfAngle = Mathf.Acos(Mathf.Clamp(spec.ConeCosHalfAngle, -1f, 1f)) * Mathf.Rad2Deg; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 6f); break;
-                case SkillDeliveryType.Single: _curHalfAngle = 75f; _curReachBonus = 0.8f; break;
-                default: _curHalfAngle = 40f; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 8f); break;
+                case SkillDeliveryType.AreaAroundSelf: _curHalfAngle = 180f; _curReachBonus = Mathf.Clamp(spec.RadiusMeters - 2.9f, 0f, 8f); break;
+                case SkillDeliveryType.Cone: _curHalfAngle = Mathf.Acos(Mathf.Clamp(spec.ConeCosHalfAngle, -1f, 1f)) * Mathf.Rad2Deg; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 10f); break;
+                case SkillDeliveryType.Single: _curHalfAngle = 75f; _curReachBonus = Mathf.Clamp(SlotRangeMeters(s) - 2.9f, 0.8f, 18f); break;
+                default: _curHalfAngle = 40f; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 18f); break;
             }
             _atkCd = HeavyCooldown * 0.6f;
             _atkImpactT = _skillImpactOverride > 0f ? _skillImpactOverride : HeavyImpact;

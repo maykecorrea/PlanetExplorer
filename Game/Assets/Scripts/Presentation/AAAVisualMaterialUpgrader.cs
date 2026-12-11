@@ -165,6 +165,15 @@ namespace PlanetDiscover.Presentation
                     bump = 0.90f;
                     break;
                 case GroundType.Water:
+                    if (RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null)
+                    {
+                        const string waterCacheKey = "Ground_Water_Unified";
+                        if (CachedMaterials.TryGetValue(waterCacheKey, out var cachedWaterMat) && cachedWaterMat != null)
+                            return cachedWaterMat;
+                        var unifiedWater = RealisticWaterSurfaceLibrary.CreateWaterMaterial(RealisticWaterPreset.RiverCrystalBlue, waterCacheKey);
+                        CachedMaterials[waterCacheKey] = unifiedWater;
+                        return unifiedWater;
+                    }
                     stem = LoadPbrTexture("ground_pbr_06_liquid_aether_shallows") != null
                         ? "ground_pbr_06_liquid_aether_shallows" : "ground_water";
                     tint = new Color(0.94f, 0.99f, 1.00f);
@@ -761,6 +770,66 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
+        private static Material TryResolveCrashedShipMaterial(string localKey, string rootKey)
+        {
+            string combined = $"{localKey} {rootKey}";
+            if (!combined.Contains("crashed_ship_anu") && !combined.Contains("crashedship_anu")
+                && !combined.Contains("nave_exploracao_pousada"))
+                return null;
+
+            const string cacheKey = "CrashedShip_ANU_PBR";
+            if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            var prebuilt = Resources.Load<Material>("Materials/KharDun/Prop_crashed_ship_anu");
+            if (prebuilt != null &&
+                ((prebuilt.HasProperty("_BaseMap") && prebuilt.GetTexture("_BaseMap") != null) ||
+                 (prebuilt.HasProperty("_MainTex") && prebuilt.GetTexture("_MainTex") != null)))
+            {
+                MaterialCache[cacheKey] = prebuilt;
+                return prebuilt;
+            }
+
+            var albedo = Resources.Load<Texture2D>("Textures/KharDun/crashed_ship_anu_albedo");
+            if (albedo == null) return null;
+
+            var normal = Resources.Load<Texture2D>("Textures/KharDun/crashed_ship_anu_normal");
+            var ms = Resources.Load<Texture2D>("Textures/KharDun/crashed_ship_anu_metallic_smoothness");
+
+            var mat = new Material(GetLitTemplate());
+            mat.name = "AAA_" + cacheKey;
+            mat.SetFloat("_Surface", 0f);
+            mat.SetInt("_ZWrite", 1);
+            mat.renderQueue = (int)RenderQueue.Geometry;
+            mat.SetTexture("_BaseMap", albedo);
+            mat.mainTexture = albedo;
+            mat.SetColor("_BaseColor", Color.white);
+            mat.color = Color.white;
+
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.05f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+
+            if (ms != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.SetTexture("_MetallicGlossMap", ms);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                mat.SetFloat("_Metallic", 1.0f);
+                mat.SetFloat("_Smoothness", 0.86f);
+            }
+            else
+            {
+                mat.SetFloat("_Metallic", 0.35f);
+                mat.SetFloat("_Smoothness", 0.54f);
+            }
+
+            MaterialCache[cacheKey] = mat;
+            return mat;
+        }
+
         private static Material ResolveAAAMaterialForSubmesh(string rootHint, string meshName, string matName)
         {
             // Prioridade 1 e 2 usam APENAS o material e sub-mesh (localKey) para evitar que o nome do prédio
@@ -768,7 +837,11 @@ namespace PlanetDiscover.Presentation
             string localKey = $"{matName} {meshName}".ToLowerInvariant();
             string rootKey = (rootHint ?? "").ToLowerInvariant();
 
-            // --- NÍVEL 0A: OS 7 CRISTAIS DO DESTINO + BAÚS DO TESOURO (PBR DEDICADO) ---
+            // --- NÍVEL 0A: NAVE ACIDENTADA ANU, OS 7 CRISTAIS DO DESTINO + BAÚS DO TESOURO (PBR DEDICADO) ---
+            var crashedShipMat = TryResolveCrashedShipMaterial(localKey, rootKey);
+            if (crashedShipMat != null)
+                return crashedShipMat;
+
             var superChestMat = TryResolveSuperTreasureChestMaterial(localKey, rootKey);
             if (superChestMat != null)
                 return superChestMat;

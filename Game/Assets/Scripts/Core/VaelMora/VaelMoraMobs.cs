@@ -20,7 +20,10 @@ namespace PlanetDiscover.Core.VaelMora
         // Slimes de superfície (modelos do Mayke): Ruínas externas e rota do Abismo
         SlimeBruto = 50, SlimeAtirador = 51, SlimeRapido = 52,
         // Guardião de Cristal errante do Bosque de Vidro (monstro43d do Mayke; os soldados da Árvore são do branch da luta)
-        GuardiaoCristalBosque = 60
+        GuardiaoCristalBosque = 60,
+        // Aracnídeos da Grande Caverna da Serpente (modelos 3D rigados do pacote da caverna — 2 espécies distintas com habilidades e UI-UX)
+        AracnideoOsseo = 61,
+        AracnideoVenenoCaverna = 62
     }
 
     public sealed class VaelMoraMobDef
@@ -53,6 +56,9 @@ namespace PlanetDiscover.Core.VaelMora
             D(VaelMoraMobKind.SlimeAtirador, "Slime Atirador", "Gunner Slime", "Mantém 7–13 m, mira (0,7 s) e cospe uma bolha ácida em linha reta; foge se o herói colar.", 15, 320, 42, 10, 2.4f, slot: "mob_slime_atirador"),
             D(VaelMoraMobKind.SlimeRapido, "Slime Rápido", "Swift Slime", "Corredor: circula, agacha (0,35 s) e dá o bote a 12 m/s; frágil.", 14, 230, 36, 8, 5.2f, slot: "mob_slime_rapido"),
             D(VaelMoraMobKind.GuardiaoCristalBosque, "Guardião de Cristal", "Crystal Guardian", "Ronda o Bosque de Vidro por waypoints; golpe de garras telegrafado (0,55 s) em arco à frente.", 16, 860, 46, 22, 2.4f, slot: "mob_guardiao_cristal_bosque"),
+            // ---- Grande Caverna da Serpente: 2 espécies aracnídeas com habilidades telegrafadas e UI-UX dedicada
+            D(VaelMoraMobKind.AracnideoOsseo, "Aracnídeo Ósseo", "Bone Stalker Spider", "Caçador ágil da Grande Caverna: dispara Teia Venenosa (lentidão + área tóxica) e executa Salto Ósseo telegrafado em alta velocidade.", 16, 740, 46, 20, 4.6f, slot: "mob_aracnideo_osseo"),
+            D(VaelMoraMobKind.AracnideoVenenoCaverna, "Matriarca Abissal", "Obsidian Venom Matriarch", "Elite couraçada da Grande Caverna: libera Erupção de Espinhos Ósseos em área e Rajada de Ácido Esmeralda em leque triplo com poças corrosivas.", 17, 1520, 52, 26, 3.2f, elite: true, slot: "mob_aracnideo_veneno"),
         };
 
         private static VaelMoraMobDef D(VaelMoraMobKind k, string pt, string en, string beh, int lv, int hp, int atk, int def, float spd, bool elite = false, bool priority = false, string slot = null) =>

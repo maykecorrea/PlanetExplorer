@@ -780,13 +780,25 @@ namespace PlanetDiscover.Presentation
             if (movingWithKeys) { _target = null; _queuedSlot = -1; CancelAutoRetarget(); } // WASD cancela para permitir desviar livremente
 
             int slot = SkillHotbarInput.TryReadPressedSlot();
-            // Clique direito curto no mundo solta a skill ao SOLTAR; arrastar com o direito gira a câmera e não solta nada (t532u).
-            if (slot < 0 && CameraOrbitInput.WorldRightClickThisFrame()) slot = 1;
             if (slot >= 0) TryUseSlot(slot);
+
+            // Clique direito curto em cima de um monstro = ativa Auto-Ataque Contínuo em Cadeia (vai para todos os próximos!).
+            // Arrastar com o botão direito continua girando a câmera livremente (CameraOrbitInput).
+            if (!movingWithKeys && CameraOrbitInput.WorldRightClickThisFrame())
+            {
+                UpdateHover();
+                var rightTarget = _hovered != null && IsTargetable(_hovered) ? _hovered : null;
+                if (rightTarget != null)
+                {
+                    _target = rightTarget;
+                    _queuedSlot = -1;
+                    _autoHuntChainActive = true;
+                    if (rightTarget == _boss) OnBossClicked(); else _bossFocusZone = CrabHitZone.Body;
+                }
+            }
             if (GameInputBindings.WasPressed(GameInputAction.GenesisRoots)) TryCastGenesisRoots();
 
-            // Espaço / botão do controle (clique OU segurando apertado):
-            // ataca continuamente sem precisar ficar clicando — e ao abater um alvo, já engata no próximo inimigo vivo próximo!
+            // Botão de ataque do controle (ou tecla customizada em Attack; Espaço agora é Pular)
             bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
             bool attackKeyPressed = DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame);
             if (!movingWithKeys && ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, _target != null && IsAlive(_target)))
@@ -820,7 +832,7 @@ namespace PlanetDiscover.Presentation
                 bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_mana", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg)
                           || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", Hero, Session.MedicalBackpack, Session.Inventory, false, out msg);
                 if (ok) HudConsumableQuickBar.MarkInputConsumedThisFrame();
-                if (_scene != null) _scene.Toast(ok ? msg : "Sem Poção de Mana no inventário!");
+                if (_scene != null) _scene.Toast(!string.IsNullOrEmpty(msg) ? msg : "Sem Poção de Mana no inventário!");
             }
         }
 
@@ -847,7 +859,7 @@ namespace PlanetDiscover.Presentation
             }
             if (TryFreeCastSlot(s)) return; // área em volta de si / mira no chão: sem alvo
             var tgt = _hovered ?? _target;
-            if (tgt == null || !IsTargetable(tgt)) tgt = FindAutoTarget(HeroPos, Mathf.Max(6f, SlotRangeMeters(s) + 2f), false) ?? (IsAlive(tgt) ? tgt : null);
+            if (tgt == null || !IsTargetable(tgt)) tgt = FindAutoTarget(HeroPos, Mathf.Max(AutoHuntChainRadiusMeters, SlotRangeMeters(s) + 6f), false) ?? (IsAlive(tgt) ? tgt : null);
             if (tgt == null) { _scene.Toast($"Sem alvo para {s.DisplayName}."); return; }
             _target = tgt;
             _queuedSlot = slotIndex;
@@ -948,16 +960,16 @@ namespace PlanetDiscover.Presentation
             _scene.ClearClickMove();
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool attackKeyHeld = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
-            bool holding = UIInputBlocker.WorldLeftHeld() || attackKeyHeld;
+            bool holding = UIInputBlocker.WorldLeftHeld() || attackKeyHeld || _autoHuntChainActive;
             bool mouseLeftNow = mouse != null && mouse.leftButton.wasPressedThisFrame;
             bool pressedAgain = UIInputBlocker.WorldLeftPressedThisFrame()
                 || (!mouseLeftNow && !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasPrimaryAttackPressed());
 
-            // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando (inclusive segurando Espaço!)
+            // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando
             var anim = _scene.HeroAnimator;
             if (anim != null && anim.IsActionCommitted)
             {
-                if (pressedAgain || attackKeyHeld) _bufferedAttack = true;
+                if (pressedAgain || attackKeyHeld || _autoHuntChainActive) _bufferedAttack = true;
                 return;
             }
             _scene.FaceHeroTowards(tp);
@@ -978,7 +990,6 @@ namespace PlanetDiscover.Presentation
             {
                 _basicCd = BasicAttackInterval;
                 var tgt = _target;
-                // Buffer só vale para o golpe seguinte (≤ janela do combo); segurar Espaço/clique mantém o combo contínuo!
                 bool chained = ShouldChainContinuousBasicAttack(
                     _bufferedAttack,
                     _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval,
@@ -986,9 +997,7 @@ namespace PlanetDiscover.Presentation
                     tgt.State != EnemyState.Idle);
                 _bufferedAttack = false;
                 StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
-                // Clique simples = 1 golpe em alvo parado; segurar Espaço/clique, clicar de novo durante o golpe
-                // (buffer) ou alvo já agressivo mantém o ataque
-                if (_target == tgt && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.IsBoss, tgt.IsGenesisNode, tgt.State == EnemyState.Idle)) _target = null;
+                if (_target == tgt && !_autoHuntChainActive && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.IsBoss, tgt.IsGenesisNode, tgt.State == EnemyState.Idle)) _target = null;
             }
         }
 
@@ -1933,8 +1942,23 @@ namespace PlanetDiscover.Presentation
             if (!_bossAnnounced)
             {
                 _bossAnnounced = true;
+                _bossFuria50VoPlayed = false;
+                _bossLastVoMove = CrabBossMoveKind.Idle;
+                _bossLaminasVoCd = 0f;
                 _scene.NotifyBossEngaged();
-                _scene.Toast($"{_boss.Name} desperta!");
+                var lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                var introEntry = BossDialogueCatalog.Get(BossDialogueCatalog.VoKharDunCrab01Emergencia);
+                if (introEntry != null)
+                {
+                    string echoLine = introEntry.GetText(lang);
+                    _scene.Toast($"{introEntry.GetSpeaker(lang)}: \"{echoLine}\"");
+                    if (Application.isPlaying)
+                        VoiceLineService.EnsureGlobal()?.PlayLine("enemy_boss", echoLine, introEntry.AudioId);
+                }
+                else
+                {
+                    _scene.Toast($"{_boss.Name} desperta!");
+                }
             }
             // A barreira só fecha com o herói DENTRO da câmara. Se o Boss acordou por golpe à distância (herói ainda no vestíbulo),
             // espera: nunca tranca o herói do lado de fora nem em cima do portão.
@@ -1954,6 +1978,25 @@ namespace PlanetDiscover.Presentation
             _boss.Boss.TickVisuals(dt, tPos);
             _bossGroundY = brain.SampleElevation(brain.PosX, brain.PosZ);
             _boss.Hp = brain.CurrentHp;
+
+            if (_bossLaminasVoCd > 0f) _bossLaminasVoCd -= dt;
+            if (brain.CurrentMove != _bossLastVoMove)
+            {
+                if (brain.CurrentMove == CrabBossMoveKind.Attack3_SwordCleave && _bossLaminasVoCd <= 0f)
+                {
+                    _bossLaminasVoCd = 5.5f;
+                    if (Application.isPlaying)
+                        VoiceLineService.EnsureGlobal()?.PlayDropInClipIfPresent(BossDialogueCatalog.VoKharDunCrab02Laminas);
+                }
+                _bossLastVoMove = brain.CurrentMove;
+            }
+            if (!_bossFuria50VoPlayed && !brain.IsDead && brain.CurrentHp * 2 <= brain.MaxHp)
+            {
+                _bossFuria50VoPlayed = true;
+                if (Application.isPlaying)
+                    VoiceLineService.EnsureGlobal()?.PlayDropInClipIfPresent(BossDialogueCatalog.VoKharDunCrab03Furia50);
+            }
+
             TickGenesis(dt, brain);
             if (HandleGenesisOutcome(outcome, brain, targetsPartner)) outcome = null;
 
@@ -1983,6 +2026,9 @@ namespace PlanetDiscover.Presentation
 
         private bool _bossAnnounced;
         private bool _bossSealed;
+        private bool _bossFuria50VoPlayed;
+        private CrabBossMoveKind _bossLastVoMove = CrabBossMoveKind.Idle;
+        private float _bossLaminasVoCd;
 
         // ===== Morte do inimigo / recompensas (portado de ParallelCombatArenaController.FinishBattle, por inimigo) =====
         private void OnEnemyKilled(WorldEnemy e)
@@ -1992,7 +2038,12 @@ namespace PlanetDiscover.Presentation
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
             MonsterEmberGlow.NotifyDying(e.T); // brilho do Colosso apaga na morte
-            if (e.IsBoss) ResetGenesisPresentation();
+            if (e.IsBoss)
+            {
+                if (Application.isPlaying)
+                    VoiceLineService.EnsureGlobal()?.PlayDropInClipIfPresent(BossDialogueCatalog.VoKharDunCrab04Colapso);
+                ResetGenesisPresentation();
+            }
             BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
             LoseTargetOnDeath(e);
             e.AttackImpactTimer = -1f;
@@ -2040,6 +2091,16 @@ namespace PlanetDiscover.Presentation
                 xp = CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(e.Level, e.Rank);
                 for (int i = 0; i < squad.Count; i++)
                     if (squad[i] != null) ExperienceSystem.AwardExperience(squad[i], xp, 15);
+                var wpnXpRes = Session.AwardCombatKillWeaponMasteryXp(xp);
+                if (wpnXpRes != null && (wpnXpRes.WeaponLeveledUp || wpnXpRes.MasteryLeveledUp))
+                {
+                    string kindName = PlanetDiscover.Core.Items.BlacksmithEnchantAndDismantleSystem.GetWeaponKindDisplayName(wpnXpRes.WeaponKind);
+                    Vector3 heroPos = _scene != null && _scene.HeroTransform != null ? _scene.HeroTransform.position : ep;
+                    FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                        heroPos + Vector3.up * 2.45f,
+                        $"⚔ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel} · Maestria {kindName} Nv.{wpnXpRes.NewMasteryLevel}!");
+                    _scene?.RefreshHeroWeaponVisuals();
+                }
 
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
                 gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
@@ -2211,6 +2272,9 @@ namespace PlanetDiscover.Presentation
                 _bossEngaged = false;
                 _bossAnnounced = false;
                 _bossSealed = false;
+                _bossFuria50VoPlayed = false;
+                _bossLastVoMove = CrabBossMoveKind.Idle;
+                _bossLaminasVoCd = 0f;
             }
         }
 
@@ -2309,14 +2373,65 @@ namespace PlanetDiscover.Presentation
             _canvas.sortingOrder = 45;
             go.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
 
-            _bossBarRoot = MakeRect("BossBar", go.transform, new Vector2(560f, 26f), new Color(0f, 0f, 0f, 0.72f));
+            // Barra de Boss AAA responsiva em Canvas próprio ScaleWithScreenSize (1920×1080) — não interfere nas barras flutuantes de mobs!
+            var bossCanvasGo = new GameObject("KharDun_BossHudCanvas");
+            bossCanvasGo.transform.SetParent(transform, false);
+            var bossCanvas = bossCanvasGo.AddComponent<Canvas>();
+            bossCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            bossCanvas.sortingOrder = 55;
+            var bossScaler = bossCanvasGo.AddComponent<CanvasScaler>();
+            bossScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            bossScaler.referenceResolution = new Vector2(1920f, 1080f);
+            bossScaler.matchWidthOrHeight = 0.5f;
+
+            const float kharBossW = 580f;
+            const float kharBossH = 44f;
+            _bossBarRoot = new GameObject("BossBar", typeof(RectTransform));
+            _bossBarRoot.transform.SetParent(bossCanvasGo.transform, false);
             var brt = (RectTransform)_bossBarRoot.transform;
             brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 1f);
             brt.pivot = new Vector2(0.5f, 1f);
-            brt.anchoredPosition = new Vector2(0f, -64f);
-            _bossBarFill = MakeRect("Fill", _bossBarRoot.transform, new Vector2(552f, 18f), new Color(0.78f, 0.12f, 0.16f, 0.95f)).GetComponent<Image>();
+            brt.anchoredPosition = new Vector2(0f, -44f);
+            brt.sizeDelta = new Vector2(kharBossW, kharBossH);
+
+            // Cavidade mascarada alinhada com hud_target_hp_frame_modern (1024×164, bordas 350/350/38/38)
+            var cavityGo = new GameObject("Cavity", typeof(RectTransform));
+            cavityGo.transform.SetParent(_bossBarRoot.transform, false);
+            var cavityRt = (RectTransform)cavityGo.transform;
+            cavityRt.anchorMin = Vector2.zero; cavityRt.anchorMax = Vector2.one;
+            cavityRt.offsetMin = new Vector2(12f, 9f); cavityRt.offsetMax = new Vector2(-12f, -9f);
+            cavityGo.AddComponent<RectMask2D>();
+            var bgImg = MakeRect("Back", cavityGo.transform, Vector2.zero, new Color(0.04f, 0.03f, 0.06f, 0.92f)).GetComponent<Image>();
+            var bgRt = bgImg.rectTransform; bgRt.anchorMin = Vector2.zero; bgRt.anchorMax = Vector2.one; bgRt.offsetMin = bgRt.offsetMax = Vector2.zero;
+
+            _bossBarFill = MakeRect("Fill", cavityGo.transform, Vector2.zero, new Color(0.86f, 0.16f, 0.22f, 0.98f)).GetComponent<Image>();
+            var fillRt = _bossBarFill.rectTransform; fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = Vector2.one; fillRt.offsetMin = fillRt.offsetMax = Vector2.zero;
             SetupFill(_bossBarFill);
-            _bossBarText = MakeText("Label", _bossBarRoot.transform, 14, new Vector2(560f, 26f));
+
+            var frameTex = Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.CombatTargetHeaderHud.ModernFrameResource);
+            if (frameTex != null)
+            {
+                var frameGo = new GameObject("OrnateFrame", typeof(RectTransform));
+                frameGo.transform.SetParent(_bossBarRoot.transform, false);
+                var frt = (RectTransform)frameGo.transform;
+                frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one; frt.offsetMin = frt.offsetMax = Vector2.zero;
+                var fimg = frameGo.AddComponent<Image>();
+                fimg.sprite = Sprite.Create(frameTex, new Rect(0, 0, frameTex.width, frameTex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(350f, 38f, 350f, 38f));
+                fimg.type = Image.Type.Sliced;
+                fimg.pixelsPerUnitMultiplier = frameTex.height / kharBossH;
+                fimg.raycastTarget = false;
+            }
+
+            _bossBarText = MakeText("Label", _bossBarRoot.transform, 19, new Vector2(kharBossW + 120f, 28f));
+            var trt = (RectTransform)_bossBarText.transform;
+            trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 1f);
+            trt.pivot = new Vector2(0.5f, 0f);
+            trt.anchoredPosition = new Vector2(0f, 4f);
+            _bossBarText.fontStyle = FontStyle.Bold;
+            _bossBarText.color = new Color(1f, 0.94f, 0.80f);
+            var txtOutline = _bossBarText.gameObject.AddComponent<Outline>();
+            txtOutline.effectColor = new Color(0.02f, 0.02f, 0.05f, 0.95f);
+            txtOutline.effectDistance = new Vector2(1.4f, -1.4f);
             _bossBarRoot.SetActive(false);
 
             // O cursor de espada + aura vive no overlay global (sorting 32000), acima de toda a UI.

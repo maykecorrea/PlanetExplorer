@@ -133,12 +133,12 @@ namespace PlanetDiscover.Presentation.UI
                 ShowBackToHubLabel = true,
                 IdleQuotes = new[]
                 {
-                    "\"Na Sala de Máquinas é 0% de juros e estoque liberado!\"",
+                    "\"Vitrine rotativa de 24h (Sol Central): poucos itens selecionados e limite 1× por peça!\"",
                     "\"Vendeu algo por engano? Eu seguro no Buy Back (+5%) até a Nave decolar.\""
                 },
                 BuyQuotes = new[]
                 {
-                    "\"Equipamento de primeira direto da oficina da Nave-Mãe!\"",
+                    "\"Peça única da rotação de hoje! Volte após 24h (ou 2 descansos de 12h) para novas ofertas.\"",
                     "\"Negócio fechado sem juros — parceria de tripulação!\""
                 },
                 SellQuotes = new[]
@@ -221,6 +221,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _inspectorShownKey;
         private readonly List<CardRefs> _cards = new List<CardRefs>();
         private Label _quoteLabel;
+        private Label _rotationPillLabel;
         private Label _goldNumberLabel;
         private Label _affinityLabel;
         private VisualElement _affinityFillClip;
@@ -624,9 +625,23 @@ namespace PlanetDiscover.Presentation.UI
             _quoteLabel.style.flexShrink = 0;
             _quoteLabel.style.whiteSpace = WhiteSpace.Normal;
             _quoteLabel.style.marginTop = 2;
-            _quoteLabel.style.marginBottom = 8;
-            _quoteLabel.style.minHeight = 34;
+            _quoteLabel.style.marginBottom = 4;
+            _quoteLabel.style.minHeight = 30;
             rightCol.Add(_quoteLabel);
+
+            _rotationPillLabel = ShopUi.MakeLabel(string.Empty, 10.5f, new Color(1f, 0.90f, 0.56f), true, TextAnchor.MiddleCenter);
+            _rotationPillLabel.style.flexShrink = 0;
+            _rotationPillLabel.style.whiteSpace = WhiteSpace.Normal;
+            _rotationPillLabel.style.backgroundColor = new Color(0.06f, 0.09f, 0.14f, 0.92f);
+            _rotationPillLabel.style.paddingLeft = 8;
+            _rotationPillLabel.style.paddingRight = 8;
+            _rotationPillLabel.style.paddingTop = 4;
+            _rotationPillLabel.style.paddingBottom = 4;
+            _rotationPillLabel.style.marginBottom = 8;
+            SetBorder(_rotationPillLabel, 1f, new Color(0.95f, 0.78f, 0.36f, 0.55f));
+            SetRadius(_rotationPillLabel, 6f);
+            _rotationPillLabel.style.display = DisplayStyle.None;
+            rightCol.Add(_rotationPillLabel);
 
             // Bloco SEU SALDO + AFINIDADE agrupado para foco limpo no tutorial
             _balanceAndAffinityBox = new VisualElement { name = "ShopBalanceAndAffinityBox" };
@@ -1110,6 +1125,21 @@ namespace PlanetDiscover.Presentation.UI
             var session = _sessionProvider?.Invoke();
             var shop = ResolveShop();
             var inv = session?.Inventory;
+
+            if (shop is KoorDwarfMerchantSystem dwarf && session?.Clock != null)
+            {
+                dwarf.EnsureCuratedStockForCosmicDay(session.Clock.CosmicCycleDay);
+                if (_rotationPillLabel != null)
+                {
+                    _rotationPillLabel.style.display = DisplayStyle.Flex;
+                    ShopUi.SetText(_rotationPillLabel,
+                        $"{session.Clock.FormatCosmicDateAndTimeCompact()} · Rotação 24h em {session.Clock.HoursUntilNext24hRotation}h · Limite 1×/item");
+                }
+            }
+            else if (_rotationPillLabel != null)
+            {
+                _rotationPillLabel.style.display = DisplayStyle.None;
+            }
 
             var built = UniversalShopLogic.BuildRows(shop, inv, _activeMode, _activeCategory, _sortMode, _searchQuery);
             _visibleRows.AddRange(built);
@@ -1884,6 +1914,15 @@ namespace PlanetDiscover.Presentation.UI
                 titleCol.Add(badgeRow);
                 headRow.Add(titleCol);
                 topSection.Add(headRow);
+            }
+
+            // Barra de XP & Maestria por Tipo de Arma (+0 → +17) sempre que inspecionar uma arma/escudo na Loja
+            var shopMasteryBar = WeaponMasteryXpBarView.Build(_sessionProvider?.Invoke()?.WeaponEnchants, def, WeaponMasteryBarSize.Compact);
+            if (shopMasteryBar != null)
+            {
+                shopMasteryBar.style.marginTop = 0;
+                shopMasteryBar.style.marginBottom = layout.SectionGap;
+                topSection.Add(shopMasteryBar);
             }
 
             // 2. Cartão de atributos e efeitos (uma linha por efeito, com marcador em losango)

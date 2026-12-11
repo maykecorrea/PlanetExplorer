@@ -80,15 +80,94 @@ namespace PlanetDiscover.Core.VaelMora
             return best;
         }
 
-        /// <summary>Raio do corpo para colisão com troncos (m).</summary>
+        /// <summary>Raio do corpo para colisão com troncos/pilares (m).</summary>
         public static float BodyRadius(VaelMoraMobKind k)
         {
             switch (k)
             {
+                case VaelMoraMobKind.AracnideoVenenoCaverna: return 1.45f;
+                case VaelMoraMobKind.AracnideoOsseo: return 1.05f;
                 case VaelMoraMobKind.GuardiaoCristalBosque: case VaelMoraMobKind.SlimeBruto: case VaelMoraMobKind.CriaturaDaFossa: return 1.0f;
                 case VaelMoraMobKind.SlimeAtirador: return 0.7f;
                 default: return 0.5f;
             }
+        }
+
+        private static VmMobPlacement[] _cavernCache;
+
+        /// <summary>
+        /// 36 Aracnídeos (22 Aracnídeos Ósseos + 14 Matriarcas Abissais de Obsidiana) espalhados por todas as galerias,
+        /// naves laterais e corredores da Grande Caverna Subterrânea da Serpente (112×112 m) para gameplay intenso e duradouro,
+        /// mantendo um raio limpo de 17 m ao redor do Altar de Julgamento.
+        /// </summary>
+        public static VmMobPlacement[] SerpentCavern => _cavernCache ?? (_cavernCache = BuildSerpentCavernSpawns());
+
+        private static VmMobPlacement[] BuildSerpentCavernSpawns()
+        {
+            // (kind, id, lx, lz, patrolDx, patrolDz) em coordenadas locais da Grande Caverna (lx ∈ [-50..+50], lz ∈ [-68..+30])
+            var specs = new (VaelMoraMobKind kind, string id, float lx, float lz, float px, float pz)[]
+            {
+                // ---- Ala 1: Galeria de Entrada Sul (lz = -67 .. -50) — primeira emboscada ao atravessar o Portal Sul
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_01", -11f, -66f,  -5f, -59f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_02",  11f, -66f,   5f, -59f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_01",  0f, -57f,   7f, -55f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_03", -26f, -64f, -19f, -58f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_04",  26f, -64f,  19f, -58f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_02",-42f, -62f, -35f, -55f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_03", 42f, -62f,  35f, -55f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_05", -43f, -55f, -41f, -45f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_06",  43f, -55f,  41f, -45f),
+
+                // ---- Ala 2: Nave Inferior & Colunata Sul (lz = -48 .. -28)
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_07", -14f, -46f,  -8f, -39f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_08",  14f, -46f,   8f, -39f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_04",-28f, -39f, -23f, -32f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_05", 28f, -39f,  23f, -32f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_09",  -4f, -34f,   6f, -33f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_10", -44f, -36f, -43f, -27f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_11",  44f, -36f,  43f, -27f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_06",-16f, -29f,  -9f, -24f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_07", 16f, -29f,   9f, -24f),
+
+                // ---- Ala 3: Galerias Laterais Oeste e Leste (lx = ±30..±49, lz = -22 .. +8) — flancos sombrios
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_12", -46f, -20f, -41f, -12f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_08",-32f, -14f, -29f,  -6f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_13", -46f,  -4f, -41f,   3f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_14", -25f,  -8f, -22f,   2f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_15",  46f, -20f,  41f, -12f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_09", 32f, -14f,  29f,  -6f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_16",  46f,  -4f,  41f,   3f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_17",  25f,  -8f,  22f,   2f),
+
+                // ---- Ala 4: Transepto & Câmaras Superiores antes do Trono da Serpente (lz = +10 .. +31)
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_10",-45f,  10f, -42f,  18f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_18", -32f,  21f, -26f,  26f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_11",-46f,  27f, -43f,  20f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_19", -22f,  27f, -15f,  29f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_12", 45f,  10f,  42f,  18f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_20",  32f,  21f,  26f,  26f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_13", 46f,  27f,  43f,  20f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_21",  22f,  27f,  15f,  29f),
+                (VaelMoraMobKind.AracnideoVenenoCaverna,"cavern_veneno_14",  0f,  26f,   8f,  28f),
+                (VaelMoraMobKind.AracnideoOsseo,        "cavern_osseo_22",  -9f,  24f,   9f,  24f),
+            };
+
+            var list = new VmMobPlacement[specs.Length];
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var sp = specs[i];
+                var p0 = VaelMoraLayout.SerpentLocalToWorld(sp.lx, sp.lz);
+                var p1 = VaelMoraLayout.SerpentLocalToWorld(sp.px, sp.pz);
+                list[i] = new VmMobPlacement
+                {
+                    Kind = sp.kind,
+                    Id = sp.id,
+                    Zone = VaelMoraZone.CovilDaSerpente,
+                    Pos = p0,
+                    Patrol = new[] { p0, p1 }
+                };
+            }
+            return list;
         }
 
         public const int SwarmMultiplier = 14;
@@ -136,6 +215,7 @@ namespace PlanetDiscover.Core.VaelMora
                 if (VmVec2.Distance(p, VaelMoraLayout.TempleHallCenter) < VaelMoraLayout.TempleHallRadius + 8f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.TemplePortico) < 14f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.GiantTreeArena) < 24f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RuinsHouseCheckpoint) < 14f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.RuinsPrismPedestal) < 16f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.RuinsEliteSpot) < 14f) continue;
                 if (pier.DistanceTo(p) < 10f) continue;

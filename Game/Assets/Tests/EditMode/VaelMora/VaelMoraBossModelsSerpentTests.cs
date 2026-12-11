@@ -39,6 +39,24 @@ namespace PlanetDiscover.Tests.VaelMora
         }
 
         [Test]
+        public void SerpentLiveCamera_CapsPullbackAndAimWithinGreatCavern_EvenAtMaxFit()
+        {
+            var near = VaelMoraSceneRuntimeController.SerpentCamNearOffset;
+            VaelMoraSceneRuntimeController.ComputeLiveSerpentCamera(near, 0f, out var off0, out var aim0);
+            Assert.AreEqual(near, off0, "blend 0 mantém exatamente o offset do jogador");
+            Assert.AreEqual(VaelMoraSceneRuntimeController.SerpentCamNearAim, aim0, "blend 0 mantém a mira normal");
+
+            VaelMoraSceneRuntimeController.ComputeLiveSerpentCamera(near, 3f, out var offMax, out var aimMax);
+            Assert.LessOrEqual(Mathf.Abs(offMax.z), VaelMoraSceneRuntimeController.SerpentLiveCamMaxPullbackMeters + 0.01f, "nunca arremessa a câmera -163 m para fora da caverna");
+            Assert.LessOrEqual(offMax.y, VaelMoraSceneRuntimeController.SerpentLiveCamMaxHeightMeters + 0.01f, "nunca sobe +87 m acima da caverna");
+            Assert.LessOrEqual(aimMax.y, VaelMoraSceneRuntimeController.SerpentLiveCamMaxAimY + 0.01f, "nunca aponta +75 m para o céu");
+
+            var manualWide = new Vector3(0f, 16f, -35f);
+            VaelMoraSceneRuntimeController.ComputeLiveSerpentCamera(manualWide, 1f, out var offWide, out _);
+            Assert.AreEqual(-35f, offWide.z, 0.01f, "preserva zoom manual mais afastado do jogador");
+        }
+
+        [Test]
         public void SerpentModel_IkReachesGameplayHeads_AtRestAndOnSlam()
         {
             var wgo = new GameObject("W"); var w = wgo.AddComponent<VaelMoraWorld>();

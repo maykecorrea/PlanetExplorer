@@ -407,6 +407,15 @@ namespace PlanetDiscover.Core
             ["Checkpoint da Nave-Mãe pronto."] = "Mothership Checkpoint ready.",
             ["Console de Comando (Mapa Estelar & Rota Orbital)"] = "Command Console (Star Map & Orbital Route)",
             ["Abrir Mapa Estelar Holográfico (Viajar para Planetas)"] = "Open Holographic Star Map (Travel to Planets)",
+            ["Voo Espacial (Decolar no Modo Nave 3D)"] = "Space Flight (Launch in 3D Ship Mode)",
+            ["Console de Comando — Voo Espacial (Modo Nave 3D)"] = "Command Console — Space Flight (3D Ship Mode)",
+            ["VOO ESPACIAL"] = "SPACE FLIGHT",
+            ["MODO NAVE 3D · ROTA PLANETÁRIA"] = "3D SHIP MODE · PLANETARY ROUTE",
+            ["Clique na imagem ou no botão abaixo para pilotar a Nave-Mãe pelo Espaço 3D — a única maneira de chegar nos planetas."] = "Click the image or the button below to pilot the Mothership through 3D Space — the only way to reach planets.",
+            ["DECOLAR — VOO ESPACIAL ▸"] = "LAUNCH — SPACE FLIGHT ▸",
+            ["VOO ESPACIAL — DECOLAR NA NAVE ▸"] = "SPACE FLIGHT — LAUNCH SHIP ▸",
+            ["VOO ESPACIAL (NAVE)"] = "SPACE FLIGHT (SHIP)",
+            ["Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para combater em órbita ou pousar."] = "Approach any planet with the Mothership in 3D Space to engage in orbital combat or land.",
             ["Elevador -> Descer para Sala de Máquinas (Nível 2)"] = "Elevator -> Go down to Engine Room (Deck 2)",
             ["Elevador -> Subir para Ponte de Comando (Nível 1)"] = "Elevator -> Go up to Command Bridge (Deck 1)",
             ["Elevador -> Voltar para Sala de Máquinas (Nível 2)"] = "Elevator -> Return to Engine Room (Deck 2)",
@@ -1349,8 +1358,9 @@ namespace PlanetDiscover.Core
             ["Bebe uma poção de mana da mochila ou inventário."] = "Drinks a mana potion from your backpack or inventory.",
             ["Abre os 4 slots para salvar o jogo."] = "Opens the 4 save game slots.",
 
-            // --- Nave-Mãe: Elevador, Oficina do Anão & Checkpoint ---
+            // --- Nave-Mãe: Teletransporte, Oficina do Anão & Checkpoint ---
             ["Elevador da Nave (Escolher Andar: 1 · 2 · 3)"] = "Ship Elevator (Select Deck: 1 · 2 · 3)",
+            ["Teletransporte da Nave (Escolher Andar: 1 · 2 · 3)"] = "Ship Teleport (Select Deck: 1 · 2 · 3)",
             ["Falar com O Anão (Loja & Ferreiro +0 → +11)"] = "Talk to The Dwarf (Shop & Blacksmith +0 → +11)",
             ["Checkpoint da Nave (Salvar nos 4 Slots)"] = "Ship Checkpoint (Save in 4 Slots)",
             ["ELEVADOR DA NAVE-MÃE — SELECIONE O ANDAR"] = "MOTHERSHIP ELEVATOR — SELECT DECK",

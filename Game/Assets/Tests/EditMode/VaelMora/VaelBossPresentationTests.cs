@@ -72,8 +72,13 @@ namespace PlanetDiscover.Tests.VaelMora
         [Test]
         public void Lines_Have_Maykes_Text_And_Every_Skill_Has_A_Line()
         {
-            Assert.AreEqual("Você ainda está PRESO AO QUE já acabou...", VaelLines.Get("vael.eco", "pt"));
-            Assert.AreEqual("Não corra antes da hora. O medo adianta o passo e abre a guarda.", VaelLines.Get("vael.sentenca", "pt"));
+            Assert.AreEqual("Sejam bem-vindos ao meu reino, eu sou Vael. Aqueles que aqui entrarem não retornarão. O tempo de vocês agora é meu.", VaelLines.Get("vael.intro", "pt"));
+            Assert.AreEqual("Eons vigiando um relógio quebrado... Malakor corrompeu a própria espiral enquanto eu tentava congelar o erro. Se vieram atravessar meu domínio, provem que habitam o instante — e não a sombra dele.", VaelLines.Get("vael.malakor", "pt"));
+            Assert.AreEqual("Você ainda está PRESO AO QUE já acabou.", VaelLines.Get("vael.eco", "pt"));
+            Assert.AreEqual("Não corra antes da hora.", VaelLines.Get("vael.sentenca", "pt"));
+            Assert.AreEqual("Fique imóvel. Sinta o peso de um segundo que nunca termina.", VaelLines.Get("vael.estase", "pt"));
+            Assert.AreEqual("O pêndulo racha... finalmente alguém caminha no ritmo do presente. Mostrem-me se conseguem romper o ciclo!", VaelLines.Get("vael.fasefinal", "pt"));
+            Assert.AreEqual("Enfim, poderei seguir no tempo... Estava preso há eons... Adeus...", VaelLines.Get("vael.derrota", "pt"));
             foreach (VaelSkill s in new[] { VaelSkill.EcoDoPassado, VaelSkill.SentencaDoFuturo, VaelSkill.PenduloDaMandala, VaelSkill.MaosDosNichos, VaelSkill.EstaseDasCostelas, VaelSkill.Especial })
             {
                 Assert.IsNotNull(VaelLines.Get(VaelBossFight.LineFor(s), "pt"), s.ToString());

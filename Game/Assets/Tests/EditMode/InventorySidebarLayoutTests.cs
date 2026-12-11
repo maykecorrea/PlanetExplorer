@@ -464,7 +464,7 @@ namespace PlanetDiscover.Tests.EditMode
                 inventory.AddItem("pot_oblivion", 1);
                 var backpack = new PlanetDiscover.Core.Items.MedicalBackpackState();
                 Assert.IsNotNull(PlanetDiscover.Core.Items.ItemCatalog.Get("pot_oblivion"), "Poção do Esquecimento deve estar registrada no ItemCatalog.");
-                Assert.IsNotNull(new PlanetDiscover.Core.Story.KoorDwarfMerchantSystem().GetEntry("pot_oblivion"), "O Anão deve vender Poção do Esquecimento.");
+                Assert.IsTrue(new PlanetDiscover.Core.Story.KoorDwarfMerchantSystem().IsCurrentStockValidCuratedRotation(), "O Anão deve apresentar vitrine curada low-lvl de 24h.");
 
                 var modal = holder.AddComponent<SplitCharacterModalPanel>();
                 modal.Initialize(uiMgr, starterUnit: unit, inventory: inventory, medicalBackpack: backpack);
@@ -582,7 +582,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("profession_detail_root"));
                 Assert.IsNotNull(panel.Q("profession_detail_center_3d_col"));
                 Assert.IsNotNull(panel.Q("profession_detail_right_radar_col"));
+                Assert.IsNotNull(panel.Q("profession_radar_scifi_chassis"), "Radar deve renderizar o chassi Dark Sci-Fi animado.");
                 Assert.IsNotNull(panel.Q("profession_hex_radar_wheel"));
+                Assert.IsNotNull(panel.Q("profession_radar_canvas"));
+                Assert.IsNotNull(panel.Q("profession_stat_bar_0"));
+                Assert.IsNotNull(panel.Q("profession_stat_bar_5"));
                 Assert.IsNotNull(panel.Q("profession_unlock_requirements_card"), "Classe bloqueada deve explicar o que fazer para desbloquear.");
                 Assert.IsFalse(modal.ActivateProfessionForHero("cavaleiro_vazio"), "Classe bloqueada não pode ser equipada.");
 

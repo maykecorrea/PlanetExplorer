@@ -138,47 +138,69 @@
     color: #0B0F1A;
 }
 
-/* Variante Forja Ouro Profundo (CTA com título + subtítulo de custo: FORJAR UPGRADE) */
+/* Variante Forja Chamas Cósmicas + Raios (CTA FORJAR UPGRADE — núcleo escuro para texto ultra-nítido) */
 .pd-root .pd-tw-btn-forge {
-    background-color: rgba(132, 98, 28, 0.95);
-    color: #FFF7DF;
-    border-color: rgba(232, 192, 86, 0.78);
-    border-top-color: rgba(255, 236, 162, 0.92);
-    border-bottom-color: rgba(78, 54, 12, 0.98);
+    background-color: rgba(14, 10, 30, 0.94);
+    color: #FFFFFF;
+    border-width: 1.5px;
+    border-top-width: 2px;
+    border-bottom-width: 2.5px;
+    border-color: rgba(255, 196, 86, 0.90);
+    border-top-color: rgba(255, 240, 178, 0.98);
+    border-bottom-color: rgba(168, 72, 255, 0.92);
+    border-radius: 12px;
+    overflow: hidden;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    transition-property: background-color, border-color, border-top-color, color, translate, scale, opacity, text-shadow;
+    transition-duration: 0.16s, 0.16s, 0.16s, 0.14s, 0.14s, 0.14s, 0.16s, 0.18s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
 }
 
 .pd-root .pd-tw-btn-forge:hover {
-    background-color: rgba(164, 122, 38, 0.98);
-    border-color: rgba(252, 222, 124, 0.96);
-    border-top-color: #FFF7D6;
-    border-bottom-color: rgba(102, 72, 18, 0.98);
-    text-shadow: 0 0 6px rgba(255, 234, 160, 0.35);
+    background-color: rgba(22, 14, 42, 0.96);
+    border-color: rgba(88, 244, 255, 0.98);
+    border-top-color: #FFFFFF;
+    border-bottom-color: rgba(255, 168, 56, 0.98);
+    translate: 0 -2px;
+    scale: 1.012 1.012;
+    text-shadow: 0 0 12px rgba(255, 232, 148, 0.85);
 }
 
 .pd-root .pd-tw-btn-forge:active {
-    background-color: rgba(108, 78, 22, 0.98);
-    border-color: rgba(214, 174, 72, 0.85);
+    background-color: rgba(12, 8, 26, 0.98);
+    border-color: rgba(255, 214, 110, 0.95);
+    translate: 0 1px;
+    scale: 0.988 0.988;
 }
 
-/* Variante Forja Aguardando Requisito (clicável para mostrar o que falta, visual discreto) */
+/* Variante Forja Aguardando Requisito (ainda envolta em chamas cósmicas e raios violeta/ciano, clicável) */
 .pd-root .pd-tw-btn-forge-locked {
-    background-color: rgba(34, 32, 34, 0.94);
-    color: #D8CEB6;
-    border-color: rgba(164, 134, 76, 0.45);
-    border-top-color: rgba(206, 174, 108, 0.52);
-    border-bottom-color: rgba(22, 20, 24, 0.96);
+    background-color: rgba(12, 10, 26, 0.95);
+    color: #F4EEFF;
+    border-width: 1.5px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2px;
+    border-color: rgba(186, 118, 255, 0.72);
+    border-top-color: rgba(255, 198, 112, 0.82);
+    border-bottom-color: rgba(68, 214, 255, 0.76);
+    border-radius: 12px;
+    overflow: hidden;
+    text-shadow: 0 2px 7px rgba(0, 0, 0, 0.96);
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s, 0.14s;
 }
 
 .pd-root .pd-tw-btn-forge-locked:hover {
-    background-color: rgba(48, 42, 38, 0.96);
-    border-color: rgba(214, 176, 96, 0.72);
-    border-top-color: rgba(242, 210, 134, 0.78);
-    color: #FFF3D4;
-    text-shadow: 0 0 4px rgba(242, 206, 118, 0.22);
+    background-color: rgba(20, 14, 38, 0.97);
+    border-color: rgba(96, 236, 255, 0.92);
+    border-top-color: rgba(255, 232, 152, 0.95);
+    color: #FFFFFF;
+    translate: 0 -1px;
 }
 
 .pd-root .pd-tw-btn-forge-locked:active {
-    background-color: rgba(28, 26, 28, 0.98);
+    background-color: rgba(10, 8, 22, 0.98);
+    scale: 0.99 0.99;
 }
 
 /* Variante Safira / Ciano Suave (Ações secundárias: Desmontar Todas, Guia) */
@@ -1434,5 +1456,249 @@
 .pd-root.pd-lowspec .pd-ctx-btn {
     transition-duration: 0s;
 }
+
+/* ============================================================================
+ * NEXT-GEN UPGRADE CSS (Forja +0→+11, Fusão de Gemas, Evolução de Skills)
+ * Glassmorphism espacial + borda especular + transições fluidas 60fps
+ * ============================================================================ */
+.pd-root .pd-upgrade-focal-ring {
+    transition-property: border-color, background-color, scale, translate;
+    transition-duration: 0.24s, 0.24s, 0.14s, 0.10s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-upgrade-cta-ignited {
+    background-color: rgba(212, 156, 38, 0.99);
+    border-color: rgba(255, 246, 186, 1.0);
+    border-top-color: #FFFFFF;
+    scale: 1.018 1.018;
+    text-shadow: 0 0 12px rgba(255, 246, 188, 0.85);
+}
+
+.pd-root .pd-upgrade-banner {
+    border-radius: 10px;
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2px;
+    padding: 7px 16px;
+    margin-top: 8px;
+    transition-property: background-color, border-color, opacity, translate, scale;
+    transition-duration: 0.22s, 0.22s, 0.22s, 0.22s, 0.20s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-upgrade-banner--success {
+    background-color: rgba(8, 28, 36, 0.95);
+    border-color: rgba(68, 232, 198, 0.68);
+    border-top-color: rgba(164, 255, 234, 0.92);
+    border-bottom-color: rgba(22, 118, 108, 0.92);
+}
+
+.pd-root .pd-upgrade-banner--error {
+    background-color: rgba(42, 12, 18, 0.95);
+    border-color: rgba(252, 96, 116, 0.70);
+    border-top-color: rgba(255, 174, 184, 0.90);
+    border-bottom-color: rgba(128, 22, 36, 0.94);
+}
+
+.pd-root .pd-upgrade-holo-plaque {
+    background-color: rgba(7, 13, 28, 0.94);
+    border-radius: 14px;
+    border-width: 1.5px;
+    border-top-width: 2.5px;
+    border-bottom-width: 2.5px;
+    padding: 10px 24px;
+    align-items: center;
+    justify-content: center;
+    transition-property: border-color, background-color, opacity;
+    transition-duration: 0.20s, 0.20s, 0.20s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-skill-upgrade-card {
+    transition-property: border-color, border-top-color, background-color, scale;
+    transition-duration: 0.24s, 0.24s, 0.24s, 0.22s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-skill-upgrade-card--ignited {
+    background-color: rgba(12, 22, 46, 0.98);
+    border-color: rgba(255, 228, 126, 0.96);
+    border-top-color: #FFF9DF;
+    scale: 1.022 1.022;
+}
+
+.pd-root .pd-skill-upgrade-icon-frame {
+    transition-property: border-color, scale;
+    transition-duration: 0.22s, 0.16s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-root .pd-skill-upgrade-icon-frame--ignited {
+    border-color: #FFF4B8;
+}
+
+.pd-root.pd-lowspec .pd-upgrade-focal-ring,
+.pd-root.pd-lowspec .pd-upgrade-banner,
+.pd-root.pd-lowspec .pd-upgrade-holo-plaque,
+.pd-root.pd-lowspec .pd-skill-upgrade-card,
+.pd-root.pd-lowspec .pd-skill-upgrade-icon-frame,
+.pd-root.pd-lowspec .pd-cosmic-ascension-card {
+    transition-duration: 0s;
+}
+
+/* ============================================================================
+ * MODAL CÓSMICO AAA — CLASSE ALTERADA COM SUCESSO (22 ARCANOS)
+ * ============================================================================ */
+.pd-root .pd-cosmic-ascension-card {
+    background-color: rgba(8, 13, 30, 0.96);
+    border-radius: 16px;
+    border-width: 1.8px;
+    border-top-width: 3px;
+    border-bottom-width: 2.5px;
+    border-color: rgba(246, 206, 102, 0.86);
+    border-top-color: #FFF7D4;
+    border-bottom-color: rgba(164, 118, 36, 0.95);
+    overflow: hidden;
+    transition-property: border-color, background-color, scale, opacity;
+    transition-duration: 0.24s, 0.24s, 0.18s, 0.20s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-cosmic-stat-chip {
+    background-color: rgba(11, 20, 44, 0.92);
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-color: rgba(96, 174, 232, 0.36);
+    border-top-color: rgba(154, 224, 255, 0.58);
+    border-radius: 8px;
+    padding: 5px 8px;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-basis: 0;
+}
+
+/* ============================================================================
+ * MODAL AAA RESULTADO DO ENCANTAMENTO (POSITIVO vs NEGATIVO + BOTÃO FECHAR)
+ * ============================================================================ */
+.pd-root .pd-enchant-result-card {
+    border-radius: 14px;
+    overflow: hidden;
+    transition-property: scale, translate, opacity;
+    transition-duration: 0.22s, 0.22s, 0.20s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-enchant-result-card--success {
+    background-color: rgba(8, 13, 30, 0.98);
+    border-width: 1.5px;
+    border-color: rgba(255, 214, 108, 0.72);
+}
+
+.pd-root .pd-enchant-result-card--fail {
+    background-color: rgba(14, 8, 14, 0.98);
+    border-width: 1.5px;
+    border-color: rgba(236, 72, 76, 0.72);
+}
+
+.pd-root .pd-enchant-stat-chip {
+    background-color: rgba(10, 16, 36, 0.88);
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-color: rgba(112, 206, 255, 0.36);
+    border-top-color: rgba(255, 224, 132, 0.62);
+    border-radius: 10px;
+    padding: 8px 12px;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-basis: 0;
+}
+
+.pd-root .pd-enchant-stat-chip--fail {
+    background-color: rgba(26, 11, 16, 0.90);
+    border-color: rgba(235, 76, 86, 0.42);
+    border-top-color: rgba(255, 138, 92, 0.65);
+}
+
+/* Botão Personalizado de Fechar (Arte esculpida + hover/active next-gen) */
+.pd-root .pd-enchant-close-btn {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    transition-property: scale, translate, opacity, -unity-background-image-tint-color;
+    transition-duration: 0.16s, 0.16s, 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-enchant-close-btn--success:hover {
+    scale: 1.055 1.055;
+    translate: 0 -2px;
+    -unity-background-image-tint-color: rgba(255, 250, 232, 1);
+}
+
+.pd-root .pd-enchant-close-btn--success:active {
+    scale: 0.96 0.96;
+    translate: 0 1px;
+}
+
+.pd-root .pd-enchant-close-btn--fail:hover {
+    scale: 1.055 1.055;
+    translate: 0 -2px;
+    -unity-background-image-tint-color: rgba(255, 228, 222, 1);
+}
+
+.pd-root .pd-enchant-close-btn--fail:active {
+    scale: 0.96 0.96;
+    translate: 0 1px;
+}
+
+/* Botão Circular Personalizado [✕] no Canto Superior Direito do Modal */
+.pd-root .pd-enchant-close-x {
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    border-width: 1.6px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 16px;
+    -unity-font-style: bold;
+    transition-property: scale, background-color, border-color, color;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root .pd-enchant-close-x--success {
+    background-color: rgba(10, 20, 44, 0.92);
+    border-color: rgba(255, 214, 108, 0.85);
+    color: #FFF5CC;
+}
+
+.pd-root .pd-enchant-close-x--success:hover {
+    background-color: rgba(24, 52, 92, 0.98);
+    border-color: #5CF2FF;
+    color: #FFFFFF;
+    scale: 1.12 1.12;
+}
+
+.pd-root .pd-enchant-close-x--fail {
+    background-color: rgba(34, 10, 16, 0.94);
+    border-color: rgba(246, 86, 82, 0.85);
+    color: #FFD6D2;
+}
+
+.pd-root .pd-enchant-close-x--fail:hover {
+    background-color: rgba(78, 18, 26, 0.98);
+    border-color: #FF8C5A;
+    color: #FFFFFF;
+    scale: 1.12 1.12;
+}
+
+
+
 
 

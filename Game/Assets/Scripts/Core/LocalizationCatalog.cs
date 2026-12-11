@@ -477,6 +477,40 @@ namespace PlanetDiscover.Core
             return key;
         }
 
+        /// <summary>
+        /// Texto principal "Dormindo" para o prelúdio cinematográfico de entrada no Mundo dos Sonhos em todos os 7 idiomas oficiais.
+        /// </summary>
+        public static string GetDreamSleepingTitle(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return "Sleeping";
+                case GameLanguage.PT: return "A dormir";
+                case GameLanguage.FR: return "En sommeil";
+                case GameLanguage.AL: return "Schlafend";
+                case GameLanguage.CH: return "沉睡中";
+                case GameLanguage.AR: return "نائم";
+                default:              return "Dormindo";
+            }
+        }
+
+        /// <summary>
+        /// Subtítulo etéreo do prelúdio de sono antes do loading do Mundo dos Sonhos em todos os 7 idiomas oficiais.
+        /// </summary>
+        public static string GetDreamSleepingSubtitle(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return "ENTERING THE DREAM WORLD";
+                case GameLanguage.PT: return "A ENTRAR NO MUNDO DOS SONHOS";
+                case GameLanguage.FR: return "ENTRÉE DANS LE MONDE DES RÊVES";
+                case GameLanguage.AL: return "EINTRITT IN DIE TRAUMWELT";
+                case GameLanguage.CH: return "正在步入梦境世界";
+                case GameLanguage.AR: return "الدخول إلى عالم الأحلام";
+                default:              return "ADENTRANDO O MUNDO DOS SONHOS";
+            }
+        }
+
         public static string Format(string key, GameLanguage lang, params object[] args)
         {
             string pattern = Get(key, lang);

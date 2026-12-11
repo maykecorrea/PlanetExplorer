@@ -31,6 +31,17 @@ namespace PlanetDiscover.Core.Combat
         public float TotalManaPercentRestored => ManaPercentPerSecond * ManaDurationSeconds;
     }
 
+    public sealed class ManaPotionTierSpec
+    {
+        public string ItemId;
+        public string DisplayName;
+        public int Tier;
+        public float ManaPercentPerSecond; // ex: 0.035f = 3.5% da Mana Máxima por segundo (igual à Poção de Vida!)
+        public float DurationSeconds;
+        public int BasePrice;
+        public float TotalManaPercentRestored => ManaPercentPerSecond * DurationSeconds;
+    }
+
     public sealed class EarlyCombatSimulationOutcome
     {
         public bool HeroWon;
@@ -49,19 +60,25 @@ namespace PlanetDiscover.Core.Combat
     ///     * Lv. 1 vs Lv. 1 = luta justa (2–3 dano por golpe; 1ª batalha sobe direto pro Lv. 2!).
     ///     * Lv. 1 vs Lv. 2 = difícil mas vencível com críticos/flanco + Poção de Vida T1 (% HP/s)!
     ///     * Lv. 1 vs Lv. 3 = MORTE CERTA (DEATH!) — quase não arranha (1 dano) e cai em 2–3 golpes!
-    /// - Poções de Vida recuperam % da Vida Máxima por segundo (T1 = 3.5%/s até T6 = 14.5%/s).
+    /// - Poções de Vida e Poções de Mana recuperam % do recurso máximo por segundo (T1 = 3.5%/s por 10s = 35%).
     /// - Progressão de XP: 1ª batalha -> Lv. 2; depois 3+ batalhas -> Lv. 3; cada nível exige mais.
     /// </summary>
     public static class CombatEarlyGameBalanceSystem
     {
         public static readonly HealingPotionTierSpec[] HealingPotionTiers =
         {
-            new HealingPotionTierSpec { ItemId = "pot_heal",    DisplayName = "Poção de Vida Inicial (T1)",      Tier = 1, HealPercentPerSecond = 0.035f, DurationSeconds = 10f, ManaPercentPerSecond = 0.0100f, ManaDurationSeconds = 15f, BasePrice = 35 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t2", DisplayName = "Poção de Vida Refinada (T2)",     Tier = 2, HealPercentPerSecond = 0.050f, DurationSeconds = 10f, ManaPercentPerSecond = 0.0150f, ManaDurationSeconds = 15f, BasePrice = 95 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t3", DisplayName = "Elixir Vital de Éter (T3)",       Tier = 3, HealPercentPerSecond = 0.065f, DurationSeconds = 12f, ManaPercentPerSecond = 0.0200f, ManaDurationSeconds = 15f, BasePrice = 240 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t4", DisplayName = "Soro Solar Concentrado (T4)",     Tier = 4, HealPercentPerSecond = 0.085f, DurationSeconds = 12f, ManaPercentPerSecond = 0.0250f, ManaDurationSeconds = 16f, BasePrice = 620 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t5", DisplayName = "Néctar da Nebulosa (T5)",         Tier = 5, HealPercentPerSecond = 0.110f, DurationSeconds = 14f, ManaPercentPerSecond = 0.0325f, ManaDurationSeconds = 16f, BasePrice = 1550 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t6", DisplayName = "Elixir Primordial de ANU (T6)",   Tier = 6, HealPercentPerSecond = 0.145f, DurationSeconds = 15f, ManaPercentPerSecond = 0.0400f, ManaDurationSeconds = 16f, BasePrice = 3800 }
+            new HealingPotionTierSpec { ItemId = "pot_heal",    DisplayName = "Poção de Vida Inicial (T1)",      Tier = 1, HealPercentPerSecond = 0.035f, DurationSeconds = 10f, ManaPercentPerSecond = 0f, ManaDurationSeconds = 0f, BasePrice = 35 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t2", DisplayName = "Poção de Vida Refinada (T2)",     Tier = 2, HealPercentPerSecond = 0.050f, DurationSeconds = 10f, ManaPercentPerSecond = 0f, ManaDurationSeconds = 0f, BasePrice = 95 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t3", DisplayName = "Elixir Vital de Éter (T3)",       Tier = 3, HealPercentPerSecond = 0.065f, DurationSeconds = 12f, ManaPercentPerSecond = 0f, ManaDurationSeconds = 0f, BasePrice = 240 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t4", DisplayName = "Soro Solar Concentrado (T4)",     Tier = 4, HealPercentPerSecond = 0.085f, DurationSeconds = 12f, ManaPercentPerSecond = 0f, ManaDurationSeconds = 0f, BasePrice = 620 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t5", DisplayName = "Néctar da Nebulosa (T5)",         Tier = 5, HealPercentPerSecond = 0.110f, DurationSeconds = 14f, ManaPercentPerSecond = 0f, ManaDurationSeconds = 0f, BasePrice = 1550 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t6", DisplayName = "Elixir Primordial de ANU (T6)",   Tier = 6, HealPercentPerSecond = 0.145f, DurationSeconds = 15f, ManaPercentPerSecond = 0f, ManaDurationSeconds = 0f, BasePrice = 3800 }
+        };
+
+        public static readonly ManaPotionTierSpec[] ManaPotionTiers =
+        {
+            new ManaPotionTierSpec { ItemId = "pot_mana",      DisplayName = "Poção de Mana Inicial (T1)",     Tier = 1, ManaPercentPerSecond = 0.035f, DurationSeconds = 10f, BasePrice = 45 },
+            new ManaPotionTierSpec { ItemId = "pot_mana_rare", DisplayName = "Poção de Mana Estelar [Rara]",   Tier = 4, ManaPercentPerSecond = 0.085f, DurationSeconds = 12f, BasePrice = 1200 }
         };
 
         public static HealingPotionTierSpec GetHealingPotionSpec(string itemId)
@@ -75,6 +92,19 @@ namespace PlanetDiscover.Core.Combat
             {
                 if (string.Equals(HealingPotionTiers[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
                     return HealingPotionTiers[i];
+            }
+            return null;
+        }
+
+        public static ManaPotionTierSpec GetManaPotionSpec(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return null;
+            if (string.Equals(itemId, "pot_mana_t1", StringComparison.OrdinalIgnoreCase))
+                return ManaPotionTiers[0];
+            for (int i = 0; i < ManaPotionTiers.Length; i++)
+            {
+                if (string.Equals(ManaPotionTiers[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    return ManaPotionTiers[i];
             }
             return null;
         }

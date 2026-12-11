@@ -7,32 +7,95 @@ namespace PlanetDiscover.Core.Items
     [Serializable]
     public sealed class WeaponEnchantLevelRule
     {
-        public int TargetLevel;            // 1..11
-        public int BaseT1XpRequired;       // XP base na Tier 1 (escala por multiplicador da Tier)
-        public int WeaponsNeededSameTier;  // Equivalente em armas secundárias da mesma Tier
+        public int TargetLevel;            // 1..17
+        public int BaseT1XpRequired;       // XP exigido (350 -> +150% -> +300% -> +450% ... até +17)
+        public int WeaponsNeededSameTier;  // Referência aproximada
         public int UnlocksRuneSlotIndex;   // 0 = nenhum; 1..6 nos marcos +2, +4, +6, +8, +10, +11
-        public float SuccessChance;        // 1.00 .. 0.05
-        public float RegressionChance;     // 0.00 .. 0.01 (em falha crítica)
-        public int RegressionFallbackLevel;// Para onde volta se cair na regressão (ex: +11 -> +9!)
-        public float AttackMagicBonusPct;  // +0.06 (+6%) .. +1.40 (+140%)
-        public float CostLevelMultiplier;  // 1.0x (+1) .. 6.0x (+11)
+        public float SuccessChance;        // 1.00 .. 0.03
+        public float RegressionChance;     // 0.00 .. 0.015 (em falha crítica na forja)
+        public int RegressionFallbackLevel;// Para onde volta se cair na regressão (ex: +11 -> +9)
+        public float AttackMagicBonusPct;  // +0.06 (+6%) .. +2.20 (+220% no +17)
+        public float CostLevelMultiplier;  // 1.0x (+1) .. 9.5x (+17)
     }
 
     [Serializable]
     public sealed class WeaponEnchantRecord
     {
         public string WeaponItemId;
-        public int EnhanceLevel;    // 0..11
-        public int CurrentXp;       // XP acumulado rumo ao próximo nível
+        public int EnhanceLevel;          // 0..17
+        public int CurrentXp;             // XP acumulado rumo ao próximo nível (+0 -> +17)
+        public int PendingMobXpRemainder; // Resto 0..9 para taxa exata de 10 XP de mob = 1 XP de arma
         public int TotalAttempts;
         public int TotalSuccesses;
         public int TotalRegressions;
+    }
+
+    /// <summary>
+    /// Maestria compartilhada por TIPO DE ARMA (Espadas, Machados, Cajados, Arcos, Rifles, etc.):
+    /// - Vale 100% na arma em uso (somada ao nível +0..+17 da própria arma) e também transfere bônus
+    ///   de Maestria para TODAS as outras armas do mesmo tipo.
+    /// - Sobe conforme você abate monstros (10 XP de mob = 1 XP) e acompanha a curva 350 -> +150% -> +300%... até +17.
+    /// </summary>
+    [Serializable]
+    public sealed class WeaponTypeMasteryRecord
+    {
+        public WeaponKind WeaponKind;
+        public int MasteryLevel;          // 0..17
+        public int CurrentXp;             // XP acumulado rumo ao próximo nível de maestria
+        public int PendingMobXpRemainder; // Resto 0..9 para taxa exata de 10 XP de mob = 1 XP
+        public long TotalMasteryXp;
+        public int TotalKills;
+    }
+
+    public sealed class WeaponKillXpResult
+    {
+        public string WeaponItemId;
+        public string WeaponName;
+        public WeaponKind WeaponKind;
+        public int WeaponXpGained;
+        public int PreviousWeaponLevel;
+        public int NewWeaponLevel;
+        public int WeaponCurrentXp;
+        public int WeaponNextXp;
+        public int PreviousMasteryLevel;
+        public int NewMasteryLevel;
+        public int MasteryCurrentXp;
+        public int MasteryNextXp;
+        public bool WeaponLeveledUp => NewWeaponLevel > PreviousWeaponLevel;
+        public bool MasteryLeveledUp => NewMasteryLevel > PreviousMasteryLevel;
+    }
+
+    public struct WeaponMasterySnapshot
+    {
+        public string WeaponItemId;
+        public WeaponKind WeaponKind;
+        public string WeaponKindDisplayName;
+        public string WeaponKindPluralName;
+        public int WeaponLevel;                // 0..17 (nível desta arma)
+        public int WeaponCurrentXp;
+        public int WeaponRequiredXp;
+        public int TypeMasteryLevel;           // 0..17 (maestria compartilhada deste tipo de arma)
+        public int TypeMasteryCurrentXp;
+        public int TypeMasteryRequiredXp;
+        public int TypeTotalKills;
+        public float OwnDamageBonusPct;        // +0% .. +220% (100% desta arma)
+        public float SharedTypeDamageBonusPct; // +0% .. +42.5% (vale para todas as armas deste tipo)
+        public float SharedTypeCritBonus;      // +0% .. +8.5%
+        public float SharedTypeHitBonus;       // +0% .. +8.5%
+        public float TotalDamageMultiplier => 1.0f + OwnDamageBonusPct + SharedTypeDamageBonusPct;
+        public float WeaponProgress01 => WeaponLevel >= BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel
+            ? 1f
+            : (WeaponRequiredXp > 0 ? Math.Max(0f, Math.Min(1f, (float)WeaponCurrentXp / WeaponRequiredXp)) : 0f);
+        public float TypeMasteryProgress01 => TypeMasteryLevel >= BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel
+            ? 1f
+            : (TypeMasteryRequiredXp > 0 ? Math.Max(0f, Math.Min(1f, (float)TypeMasteryCurrentXp / TypeMasteryRequiredXp)) : 0f);
     }
 
     [Serializable]
     public sealed class WeaponEnchantProgressState
     {
         public List<WeaponEnchantRecord> Weapons = new List<WeaponEnchantRecord>();
+        public List<WeaponTypeMasteryRecord> TypeMasteries = new List<WeaponTypeMasteryRecord>();
 
         public WeaponEnchantRecord GetOrCreate(string weaponItemId)
         {
@@ -57,6 +120,37 @@ namespace PlanetDiscover.Core.Items
                     return Weapons[i].EnhanceLevel;
             }
             return 0;
+        }
+
+        public WeaponTypeMasteryRecord GetOrCreateTypeMastery(WeaponKind kind)
+        {
+            if (kind == WeaponKind.None) return null;
+            if (TypeMasteries == null) TypeMasteries = new List<WeaponTypeMasteryRecord>();
+            for (int i = 0; i < TypeMasteries.Count; i++)
+            {
+                if (TypeMasteries[i] != null && TypeMasteries[i].WeaponKind == kind)
+                    return TypeMasteries[i];
+            }
+            var rec = new WeaponTypeMasteryRecord { WeaponKind = kind, MasteryLevel = 0, CurrentXp = 0 };
+            TypeMasteries.Add(rec);
+            return rec;
+        }
+
+        public WeaponTypeMasteryRecord FindTypeMastery(WeaponKind kind)
+        {
+            if (kind == WeaponKind.None || TypeMasteries == null) return null;
+            for (int i = 0; i < TypeMasteries.Count; i++)
+            {
+                if (TypeMasteries[i] != null && TypeMasteries[i].WeaponKind == kind)
+                    return TypeMasteries[i];
+            }
+            return null;
+        }
+
+        public int GetTypeMasteryLevel(WeaponKind kind)
+        {
+            var rec = FindTypeMastery(kind);
+            return rec != null ? rec.MasteryLevel : 0;
         }
     }
 
@@ -86,8 +180,8 @@ namespace PlanetDiscover.Core.Items
     public enum BlacksmithUpgradeOutcomeKind
     {
         Invalid = 0,
-        FedXpOnly = 1,       // Alimentou XP com arma(s) da mesma Tier, ainda enchendo a barra
-        SuccessLevelUp = 2,  // Subiu de nível (+1 .. +11)!
+        FedXpOnly = 1,       // Alimentou XP simbólico com arma(s) da mesma Tier
+        SuccessLevelUp = 2,  // Subiu de nível (+1 .. +17)!
         FailedNoDrop = 3,    // Falhou a tentativa (consumiu materiais/Soberanos/XP, manteve o nível)
         FailedRegressed = 4  // Falha crítica de regressão (ex: +11 voltou pro +9!)
     }
@@ -108,34 +202,44 @@ namespace PlanetDiscover.Core.Items
     }
 
     /// <summary>
-    /// Motor Oficial do Ferreiro da Nave (O Anão na Sala de Máquinas):
-    /// 1) Encantamento / Evolução de Armas (+0 -> +11) sacrificando armas secundárias da MESMA TIER:
-    ///    - T1=100 XP | T2=300 XP | T3=900 XP | T4=2.700 XP | T5=8.100 XP | T6=24.300 XP
-    ///    - Libera 6 Runas nos marcos: +2 (1ª 100%), +4 (2ª 100%), +6 (3ª 85%), +8 (4ª 50% / 0,5% reg.),
-    ///      +10 (5ª 25% / 0,8% reg.), +11 (6ª ★ 5% / 1,0% volta pro +9!).
-    ///    - Custos em Soberanos (3,2x/Tier) + Metais (3x/Tier) + Minerais (3x/Tier).
-    /// 2) Desmontagem de Equipamentos: taxa crescente em Soberanos (3x/Tier) -> retorna Metais + Minerais.
-    /// 3) SEM crafting de equipamentos do zero (equipamentos vêm apenas de drop/baú/loja).
+    /// Motor Oficial de Maestria &amp; Forja de Armas (+0 → +17):
+    /// 1) Combate &amp; Maestria por Tipo de Arma (`WeaponKind`):
+    ///    - Abater monstros concede 1 XP de arma para cada 10 XP do mob (10:1).
+    ///    - Curva de XP: 350 XP para o 1º nível (+0→+1 / Nv. 2), depois +150% (875), +300% (1.400), +450% (1.925)... até +17 (8.750).
+    ///    - A Maestria do tipo (ex: Espadas) vale integralmente na arma equipada e também compartilha bônus com TODAS as outras armas do mesmo tipo.
+    /// 2) Forja do Anão:
+    ///    - Sacrificar armas secundárias da mesma Tier dá apenas XP simbólico bem baixo (o foco real é combater monstros).
+    ///    - Libera 6 Runas nos marcos: +2, +4, +6, +8, +10, +11, e evolui até +17 (+220% ATK/MAG).
+    /// 3) Desmontagem de Equipamentos: taxa crescente em Soberanos (3x/Tier) -> retorna Metais + Minerais.
     /// </summary>
     public static class BlacksmithEnchantAndDismantleSystem
     {
-        public const int MaxEnhanceLevel = 11;
+        public const int MaxEnhanceLevel = 17;
         public const int MaxRuneSlotsFromEnhance = 6;
+        public const int BaseLevel1XpRequired = 350;
+        public const double LevelXpStepPercentIncrease = 1.50; // +150%, +300%, +450%, ...
+        public const int MobXpPerWeaponXp = 10;               // 10 XP de mob = 1 XP de arma
 
-        // Tabela oficial +1 .. +11 aprovada pelo diretor (2026-11-24)
+        // Tabela oficial +1 .. +17 (XP: 350 -> +150% -> +300% -> +450% ... -> +2400%)
         private static readonly WeaponEnchantLevelRule[] Rules =
         {
-            new WeaponEnchantLevelRule { TargetLevel = 1,  BaseT1XpRequired = 200,   WeaponsNeededSameTier = 2,   UnlocksRuneSlotIndex = 0, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.06f, CostLevelMultiplier = 1.00f },
-            new WeaponEnchantLevelRule { TargetLevel = 2,  BaseT1XpRequired = 400,   WeaponsNeededSameTier = 4,   UnlocksRuneSlotIndex = 1, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.12f, CostLevelMultiplier = 1.45f },
-            new WeaponEnchantLevelRule { TargetLevel = 3,  BaseT1XpRequired = 700,   WeaponsNeededSameTier = 7,   UnlocksRuneSlotIndex = 0, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.19f, CostLevelMultiplier = 1.90f },
-            new WeaponEnchantLevelRule { TargetLevel = 4,  BaseT1XpRequired = 1100,  WeaponsNeededSameTier = 11,  UnlocksRuneSlotIndex = 2, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.27f, CostLevelMultiplier = 2.35f },
-            new WeaponEnchantLevelRule { TargetLevel = 5,  BaseT1XpRequired = 1700,  WeaponsNeededSameTier = 17,  UnlocksRuneSlotIndex = 0, SuccessChance = 0.92f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.36f, CostLevelMultiplier = 2.80f },
-            new WeaponEnchantLevelRule { TargetLevel = 6,  BaseT1XpRequired = 2600,  WeaponsNeededSameTier = 26,  UnlocksRuneSlotIndex = 3, SuccessChance = 0.85f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.46f, CostLevelMultiplier = 3.25f },
-            new WeaponEnchantLevelRule { TargetLevel = 7,  BaseT1XpRequired = 4000,  WeaponsNeededSameTier = 40,  UnlocksRuneSlotIndex = 0, SuccessChance = 0.70f, RegressionChance = 0.002f, RegressionFallbackLevel = 6,  AttackMagicBonusPct = 0.58f, CostLevelMultiplier = 3.70f },
-            new WeaponEnchantLevelRule { TargetLevel = 8,  BaseT1XpRequired = 6500,  WeaponsNeededSameTier = 65,  UnlocksRuneSlotIndex = 4, SuccessChance = 0.50f, RegressionChance = 0.005f, RegressionFallbackLevel = 6,  AttackMagicBonusPct = 0.72f, CostLevelMultiplier = 4.15f },
-            new WeaponEnchantLevelRule { TargetLevel = 9,  BaseT1XpRequired = 10500, WeaponsNeededSameTier = 105, UnlocksRuneSlotIndex = 0, SuccessChance = 0.35f, RegressionChance = 0.0065f,RegressionFallbackLevel = 7,  AttackMagicBonusPct = 0.88f, CostLevelMultiplier = 4.60f },
-            new WeaponEnchantLevelRule { TargetLevel = 10, BaseT1XpRequired = 18000, WeaponsNeededSameTier = 180, UnlocksRuneSlotIndex = 5, SuccessChance = 0.25f, RegressionChance = 0.008f, RegressionFallbackLevel = 8,  AttackMagicBonusPct = 1.08f, CostLevelMultiplier = 5.05f },
-            new WeaponEnchantLevelRule { TargetLevel = 11, BaseT1XpRequired = 35000, WeaponsNeededSameTier = 350, UnlocksRuneSlotIndex = 6, SuccessChance = 0.05f, RegressionChance = 0.010f, RegressionFallbackLevel = 9,  AttackMagicBonusPct = 1.40f, CostLevelMultiplier = 6.00f }
+            new WeaponEnchantLevelRule { TargetLevel = 1,  BaseT1XpRequired = 350,  WeaponsNeededSameTier = 30,  UnlocksRuneSlotIndex = 0, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.06f, CostLevelMultiplier = 1.00f },
+            new WeaponEnchantLevelRule { TargetLevel = 2,  BaseT1XpRequired = 875,  WeaponsNeededSameTier = 73,  UnlocksRuneSlotIndex = 1, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.12f, CostLevelMultiplier = 1.45f },
+            new WeaponEnchantLevelRule { TargetLevel = 3,  BaseT1XpRequired = 1400, WeaponsNeededSameTier = 117, UnlocksRuneSlotIndex = 0, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.19f, CostLevelMultiplier = 1.90f },
+            new WeaponEnchantLevelRule { TargetLevel = 4,  BaseT1XpRequired = 1925, WeaponsNeededSameTier = 161, UnlocksRuneSlotIndex = 2, SuccessChance = 1.00f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.27f, CostLevelMultiplier = 2.35f },
+            new WeaponEnchantLevelRule { TargetLevel = 5,  BaseT1XpRequired = 2450, WeaponsNeededSameTier = 205, UnlocksRuneSlotIndex = 0, SuccessChance = 0.92f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.36f, CostLevelMultiplier = 2.80f },
+            new WeaponEnchantLevelRule { TargetLevel = 6,  BaseT1XpRequired = 2975, WeaponsNeededSameTier = 248, UnlocksRuneSlotIndex = 3, SuccessChance = 0.85f, RegressionChance = 0.000f, RegressionFallbackLevel = 0,  AttackMagicBonusPct = 0.46f, CostLevelMultiplier = 3.25f },
+            new WeaponEnchantLevelRule { TargetLevel = 7,  BaseT1XpRequired = 3500, WeaponsNeededSameTier = 292, UnlocksRuneSlotIndex = 0, SuccessChance = 0.70f, RegressionChance = 0.002f, RegressionFallbackLevel = 6,  AttackMagicBonusPct = 0.58f, CostLevelMultiplier = 3.70f },
+            new WeaponEnchantLevelRule { TargetLevel = 8,  BaseT1XpRequired = 4025, WeaponsNeededSameTier = 336, UnlocksRuneSlotIndex = 4, SuccessChance = 0.50f, RegressionChance = 0.005f, RegressionFallbackLevel = 6,  AttackMagicBonusPct = 0.72f, CostLevelMultiplier = 4.15f },
+            new WeaponEnchantLevelRule { TargetLevel = 9,  BaseT1XpRequired = 4550, WeaponsNeededSameTier = 380, UnlocksRuneSlotIndex = 0, SuccessChance = 0.35f, RegressionChance = 0.0065f,RegressionFallbackLevel = 7,  AttackMagicBonusPct = 0.88f, CostLevelMultiplier = 4.60f },
+            new WeaponEnchantLevelRule { TargetLevel = 10, BaseT1XpRequired = 5075, WeaponsNeededSameTier = 423, UnlocksRuneSlotIndex = 5, SuccessChance = 0.25f, RegressionChance = 0.008f, RegressionFallbackLevel = 8,  AttackMagicBonusPct = 1.08f, CostLevelMultiplier = 5.05f },
+            new WeaponEnchantLevelRule { TargetLevel = 11, BaseT1XpRequired = 5600, WeaponsNeededSameTier = 467, UnlocksRuneSlotIndex = 6, SuccessChance = 0.05f, RegressionChance = 0.010f, RegressionFallbackLevel = 9,  AttackMagicBonusPct = 1.40f, CostLevelMultiplier = 6.00f },
+            new WeaponEnchantLevelRule { TargetLevel = 12, BaseT1XpRequired = 6125, WeaponsNeededSameTier = 511, UnlocksRuneSlotIndex = 0, SuccessChance = 0.05f, RegressionChance = 0.010f, RegressionFallbackLevel = 10, AttackMagicBonusPct = 1.52f, CostLevelMultiplier = 6.50f },
+            new WeaponEnchantLevelRule { TargetLevel = 13, BaseT1XpRequired = 6650, WeaponsNeededSameTier = 555, UnlocksRuneSlotIndex = 0, SuccessChance = 0.05f, RegressionChance = 0.010f, RegressionFallbackLevel = 11, AttackMagicBonusPct = 1.65f, CostLevelMultiplier = 7.00f },
+            new WeaponEnchantLevelRule { TargetLevel = 14, BaseT1XpRequired = 7175, WeaponsNeededSameTier = 598, UnlocksRuneSlotIndex = 0, SuccessChance = 0.04f, RegressionChance = 0.012f, RegressionFallbackLevel = 12, AttackMagicBonusPct = 1.78f, CostLevelMultiplier = 7.50f },
+            new WeaponEnchantLevelRule { TargetLevel = 15, BaseT1XpRequired = 7700, WeaponsNeededSameTier = 642, UnlocksRuneSlotIndex = 0, SuccessChance = 0.04f, RegressionChance = 0.012f, RegressionFallbackLevel = 13, AttackMagicBonusPct = 1.92f, CostLevelMultiplier = 8.10f },
+            new WeaponEnchantLevelRule { TargetLevel = 16, BaseT1XpRequired = 8225, WeaponsNeededSameTier = 686, UnlocksRuneSlotIndex = 0, SuccessChance = 0.03f, RegressionChance = 0.015f, RegressionFallbackLevel = 14, AttackMagicBonusPct = 2.06f, CostLevelMultiplier = 8.75f },
+            new WeaponEnchantLevelRule { TargetLevel = 17, BaseT1XpRequired = 8750, WeaponsNeededSameTier = 730, UnlocksRuneSlotIndex = 0, SuccessChance = 0.03f, RegressionChance = 0.015f, RegressionFallbackLevel = 15, AttackMagicBonusPct = 2.20f, CostLevelMultiplier = 9.50f }
         };
 
         public static IReadOnlyList<WeaponEnchantLevelRule> AllRules => Rules;
@@ -146,23 +250,309 @@ namespace PlanetDiscover.Core.Items
             return Rules[targetLevel - 1];
         }
 
-        /// <summary>XP concedido por 1 arma secundária sacrificada da Tier informada (1..6).</summary>
+        /// <summary>
+        /// XP necessário para alcançar o nível alvo (1..17):
+        /// Nv. 1 (+0→+1) = 350; depois +150% (875), +300% (1.400), +450% (1.925), ..., +2400% (8.750 no +17).
+        /// </summary>
+        public static int GetRequiredXpForTargetLevel(int targetLevel)
+        {
+            if (targetLevel < 1 || targetLevel > MaxEnhanceLevel) return 0;
+            return (int)Math.Round(BaseLevel1XpRequired * (1.0 + LevelXpStepPercentIncrease * (targetLevel - 1)));
+        }
+
+        /// <summary>
+        /// XP concedido por 1 arma secundária sacrificada da Tier informada (1..6).
+        /// Propositalmente BEM baixo: o progresso real de maestria vem do combate contra monstros (10 XP mob = 1 XP arma).
+        /// </summary>
         public static int GetSacrificeXpForTier(int tier)
         {
             switch (Math.Max(1, Math.Min(6, tier)))
             {
-                case 1: return 100;
-                case 2: return 300;
-                case 3: return 900;
-                case 4: return 2700;
-                case 5: return 8100;
-                case 6: return 24300;
-                default: return 100;
+                case 1: return 12;
+                case 2: return 20;
+                case 3: return 32;
+                case 4: return 48;
+                case 5: return 68;
+                case 6: return 95;
+                default: return 12;
             }
         }
 
-        /// <summary>Multiplicador da barra de XP por Tier (mantém o nº de armas da mesma Tier desafiador em toda Tier).</summary>
-        public static int GetTierXpScale(int tier) => GetSacrificeXpForTier(tier) / 100;
+        /// <summary>Retorna 1 (a curva de XP 350 → +150% → +300% ... é universal para todas as armas).</summary>
+        public static int GetTierXpScale(int tier) => 1;
+
+        public static bool IsWeaponOrShield(ItemDefinition def)
+        {
+            if (def == null || def.Category != ItemCategory.Equipment) return false;
+            return def.EquipSlot == EquipmentSlot.Weapon
+                || def.EquipSlot == EquipmentSlot.Shield
+                || def.EquipSlot == EquipmentSlot.HiddenWeapon;
+        }
+
+        /// <summary>Resolve o tipo oficial de maestria (`WeaponKind`) de qualquer arma/escudo do catálogo.</summary>
+        public static WeaponKind ResolveWeaponKind(ItemDefinition def)
+        {
+            if (def == null || !IsWeaponOrShield(def)) return WeaponKind.None;
+            if (def.WeaponKind != WeaponKind.None) return def.WeaponKind;
+            if (def.EquipSlot == EquipmentSlot.Shield) return WeaponKind.Shield;
+            if (def.EquipSlot == EquipmentSlot.HiddenWeapon) return WeaponKind.HiddenBlade;
+
+            string id = (def.Id ?? "").ToLowerInvariant();
+            string nm = (def.Name ?? "").ToLowerInvariant();
+            if (id.Contains("machado") || id.Contains("axe") || nm.Contains("machado")) return WeaponKind.Axe;
+            if (id.Contains("cajado") || id.Contains("staff") || nm.Contains("cajado")) return WeaponKind.Staff;
+            if (id.Contains("arco") || id.Contains("bow") || nm.Contains("arco")) return WeaponKind.Bow;
+            if (id.Contains("rifle") || id.Contains("canhao") || nm.Contains("rifle") || nm.Contains("canhão")) return WeaponKind.Rifle;
+            if (id.Contains("pistol") || nm.Contains("pistola")) return WeaponKind.DualPistols;
+            if (id.Contains("livro") || id.Contains("grimo") || id.Contains("spellbook") || nm.Contains("grimório")) return WeaponKind.Spellbook;
+            if (id.Contains("orbe") || id.Contains("orb") || nm.Contains("orbe") || nm.Contains("astrolábio")) return WeaponKind.AntimatterOrb;
+            if (id.Contains("foice") || id.Contains("scythe") || nm.Contains("foice")) return WeaponKind.Scythe;
+            if (id.Contains("chicot") || id.Contains("whip") || nm.Contains("chicote")) return WeaponKind.Whip;
+            if (id.Contains("trident") || nm.Contains("tridente")) return WeaponKind.Trident;
+            if (id.Contains("leque") || id.Contains("fan") || nm.Contains("leque")) return WeaponKind.WarFans;
+            if (id.Contains("chakram") || nm.Contains("chakram") || nm.Contains("meia-lua")) return WeaponKind.Chakram;
+            if (id.Contains("rapieir") || id.Contains("rapier") || nm.Contains("rapieira")) return WeaponKind.Rapier;
+            if (id.Contains("ancor") || id.Contains("anchor") || nm.Contains("âncora")) return WeaponKind.AnchorBlade;
+            return WeaponKind.Sword;
+        }
+
+        public static WeaponKind ResolveWeaponKind(string weaponItemId)
+            => string.IsNullOrWhiteSpace(weaponItemId) ? WeaponKind.None : ResolveWeaponKind(ItemCatalog.Get(weaponItemId));
+
+        public static string GetWeaponKindDisplayName(WeaponKind kind)
+        {
+            switch (kind)
+            {
+                case WeaponKind.Sword: return "Espada";
+                case WeaponKind.Axe: return "Machado";
+                case WeaponKind.Shield: return "Escudo";
+                case WeaponKind.Staff: return "Cajado";
+                case WeaponKind.Bow: return "Arco";
+                case WeaponKind.Rifle: return "Rifle / Canhão";
+                case WeaponKind.DualPistols: return "Pistolas Duplas";
+                case WeaponKind.Spellbook: return "Grimório";
+                case WeaponKind.AntimatterOrb: return "Orbe Cósmico";
+                case WeaponKind.HiddenBlade: return "Lâmina Oculta";
+                case WeaponKind.Scythe: return "Foice";
+                case WeaponKind.Whip: return "Chicote";
+                case WeaponKind.Trident: return "Tridente";
+                case WeaponKind.WarFans: return "Leques de Combate";
+                case WeaponKind.Chakram: return "Chakram";
+                case WeaponKind.Rapier: return "Rapieira";
+                case WeaponKind.AnchorBlade: return "Âncora Dimensional";
+                default: return "Arma";
+            }
+        }
+
+        public static string GetWeaponKindPluralName(WeaponKind kind)
+        {
+            switch (kind)
+            {
+                case WeaponKind.Sword: return "Espadas";
+                case WeaponKind.Axe: return "Machados";
+                case WeaponKind.Shield: return "Escudos";
+                case WeaponKind.Staff: return "Cajados";
+                case WeaponKind.Bow: return "Arcos";
+                case WeaponKind.Rifle: return "Rifles";
+                case WeaponKind.DualPistols: return "Pistolas Duplas";
+                case WeaponKind.Spellbook: return "Grimórios";
+                case WeaponKind.AntimatterOrb: return "Orbes";
+                case WeaponKind.HiddenBlade: return "Lâminas Ocultas";
+                case WeaponKind.Scythe: return "Foices";
+                case WeaponKind.Whip: return "Chicotes";
+                case WeaponKind.Trident: return "Tridentes";
+                case WeaponKind.WarFans: return "Leques";
+                case WeaponKind.Chakram: return "Chakrams";
+                case WeaponKind.Rapier: return "Rapieiras";
+                case WeaponKind.AnchorBlade: return "Âncoras";
+                default: return "Armas";
+            }
+        }
+
+        /// <summary>Bônus de dano compartilhado por TODAS as armas do mesmo tipo (+2,5% ATK/MAG por nível de Maestria, até +42,5% no Nv. 17).</summary>
+        public static float GetSharedTypeMasteryDamageBonusPct(int masteryLevel)
+            => Math.Max(0, Math.Min(MaxEnhanceLevel, masteryLevel)) * 0.025f;
+
+        /// <summary>Bônus de chance crítica compartilhado por TODAS as armas do mesmo tipo (+0,5% por nível, até +8,5% no Nv. 17).</summary>
+        public static float GetSharedTypeMasteryCritBonus(int masteryLevel)
+            => Math.Max(0, Math.Min(MaxEnhanceLevel, masteryLevel)) * 0.005f;
+
+        /// <summary>Bônus de precisão compartilhado por TODAS as armas do mesmo tipo (+0,5% por nível, até +8,5% no Nv. 17).</summary>
+        public static float GetSharedTypeMasteryHitBonus(int masteryLevel)
+            => Math.Max(0, Math.Min(MaxEnhanceLevel, masteryLevel)) * 0.005f;
+
+        /// <summary>Resumo completo de nível +0..+17 da arma e Maestria do tipo (para combate e UI em todos os modais).</summary>
+        public static WeaponMasterySnapshot ComputeWeaponMasterySnapshot(WeaponEnchantProgressState state, string weaponItemId)
+        {
+            var def = !string.IsNullOrWhiteSpace(weaponItemId) ? ItemCatalog.Get(weaponItemId) : null;
+            WeaponKind kind = ResolveWeaponKind(def);
+
+            int wpnLv = 0;
+            int wpnXp = 0;
+            if (state != null && !string.IsNullOrWhiteSpace(weaponItemId) && state.Weapons != null)
+            {
+                for (int i = 0; i < state.Weapons.Count; i++)
+                {
+                    var w = state.Weapons[i];
+                    if (w != null && string.Equals(w.WeaponItemId, weaponItemId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        wpnLv = Math.Max(0, Math.Min(MaxEnhanceLevel, w.EnhanceLevel));
+                        wpnXp = Math.Max(0, w.CurrentXp);
+                        break;
+                    }
+                }
+            }
+
+            var typeRec = state != null ? state.FindTypeMastery(kind) : null;
+            int typeLv = typeRec != null ? Math.Max(0, Math.Min(MaxEnhanceLevel, typeRec.MasteryLevel)) : 0;
+            if (wpnLv > typeLv) typeLv = wpnLv; // Invariante: subir o nível da arma sempre eleva a Maestria do tipo
+            int typeXp = typeRec != null ? Math.Max(0, typeRec.CurrentXp) : 0;
+            int typeKills = typeRec != null ? Math.Max(0, typeRec.TotalKills) : 0;
+
+            int wpnReq = wpnLv < MaxEnhanceLevel ? GetRequiredXpForTargetLevel(wpnLv + 1) : 0;
+            int typeReq = typeLv < MaxEnhanceLevel ? GetRequiredXpForTargetLevel(typeLv + 1) : 0;
+            float ownBonus = GetDamageBonusMultiplier(wpnLv) - 1.0f;
+
+            return new WeaponMasterySnapshot
+            {
+                WeaponItemId = weaponItemId ?? "",
+                WeaponKind = kind,
+                WeaponKindDisplayName = GetWeaponKindDisplayName(kind),
+                WeaponKindPluralName = GetWeaponKindPluralName(kind),
+                WeaponLevel = wpnLv,
+                WeaponCurrentXp = wpnXp,
+                WeaponRequiredXp = wpnReq,
+                TypeMasteryLevel = typeLv,
+                TypeMasteryCurrentXp = typeXp,
+                TypeMasteryRequiredXp = typeReq,
+                TypeTotalKills = typeKills,
+                OwnDamageBonusPct = ownBonus,
+                SharedTypeDamageBonusPct = GetSharedTypeMasteryDamageBonusPct(typeLv),
+                SharedTypeCritBonus = GetSharedTypeMasteryCritBonus(typeLv),
+                SharedTypeHitBonus = GetSharedTypeMasteryHitBonus(typeLv)
+            };
+        }
+
+        /// <summary>
+        /// Concede XP de Maestria &amp; Evolução de Arma ao abater um monstro em combate:
+        /// - Taxa exata: 10 XP de mob = 1 XP de arma (com resto acumulado para zero perda).
+        /// - Ao atingir a meta (350 → +150% → +300% → +450% ... até +17), a arma sobe de nível automaticamente
+        ///   e a Maestria compartilhada do tipo (WeaponKind) evolui junto!
+        /// </summary>
+        public static WeaponKillXpResult AwardMonsterKillWeaponXp(
+            WeaponEnchantProgressState state,
+            string equippedWeaponId,
+            int mobXp)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(equippedWeaponId) || mobXp <= 0)
+                return null;
+
+            var def = ItemCatalog.Get(equippedWeaponId);
+            if (!IsWeaponOrShield(def))
+                return null;
+
+            WeaponKind kind = ResolveWeaponKind(def);
+            var wpnRec = state.GetOrCreate(equippedWeaponId);
+            var typeRec = state.GetOrCreateTypeMastery(kind);
+
+            int prevWpnLv = wpnRec.EnhanceLevel;
+            int prevMasteryLv = typeRec != null ? typeRec.MasteryLevel : 0;
+
+            // Taxa exata 10:1 (se mob dá 10 XP, arma ganha 1 XP; resto 0..9 preservado)
+            int wpnNum = wpnRec.PendingMobXpRemainder + mobXp;
+            int wpnGain = wpnNum / MobXpPerWeaponXp;
+            wpnRec.PendingMobXpRemainder = wpnNum % MobXpPerWeaponXp;
+
+            if (wpnGain > 0 && wpnRec.EnhanceLevel < MaxEnhanceLevel)
+            {
+                wpnRec.CurrentXp += wpnGain;
+                while (wpnRec.EnhanceLevel < MaxEnhanceLevel)
+                {
+                    int req = GetRequiredXpForTargetLevel(wpnRec.EnhanceLevel + 1);
+                    if (req <= 0 || wpnRec.CurrentXp < req) break;
+                    wpnRec.CurrentXp -= req;
+                    wpnRec.EnhanceLevel++;
+                    wpnRec.TotalSuccesses++;
+                }
+                if (wpnRec.EnhanceLevel >= MaxEnhanceLevel)
+                    wpnRec.CurrentXp = 0;
+            }
+
+            if (typeRec != null)
+            {
+                typeRec.TotalKills++;
+                int typeNum = typeRec.PendingMobXpRemainder + mobXp;
+                int typeGain = typeNum / MobXpPerWeaponXp;
+                typeRec.PendingMobXpRemainder = typeNum % MobXpPerWeaponXp;
+                typeRec.TotalMasteryXp += typeGain;
+
+                if (typeGain > 0 && typeRec.MasteryLevel < MaxEnhanceLevel)
+                {
+                    typeRec.CurrentXp += typeGain;
+                    while (typeRec.MasteryLevel < MaxEnhanceLevel)
+                    {
+                        int req = GetRequiredXpForTargetLevel(typeRec.MasteryLevel + 1);
+                        if (req <= 0 || typeRec.CurrentXp < req) break;
+                        typeRec.CurrentXp -= req;
+                        typeRec.MasteryLevel++;
+                    }
+                    if (typeRec.MasteryLevel >= MaxEnhanceLevel)
+                        typeRec.CurrentXp = 0;
+                }
+
+                // Garante que subir o nível da arma sempre eleva a Maestria daquele tipo de arma
+                if (typeRec.MasteryLevel < wpnRec.EnhanceLevel)
+                {
+                    typeRec.MasteryLevel = wpnRec.EnhanceLevel;
+                    if (typeRec.MasteryLevel >= MaxEnhanceLevel)
+                        typeRec.CurrentXp = 0;
+                }
+            }
+
+            return new WeaponKillXpResult
+            {
+                WeaponItemId = equippedWeaponId,
+                WeaponName = def.Name ?? equippedWeaponId,
+                WeaponKind = kind,
+                WeaponXpGained = wpnGain,
+                PreviousWeaponLevel = prevWpnLv,
+                NewWeaponLevel = wpnRec.EnhanceLevel,
+                WeaponCurrentXp = wpnRec.CurrentXp,
+                WeaponNextXp = wpnRec.EnhanceLevel < MaxEnhanceLevel ? GetRequiredXpForTargetLevel(wpnRec.EnhanceLevel + 1) : 0,
+                PreviousMasteryLevel = prevMasteryLv,
+                NewMasteryLevel = typeRec != null ? typeRec.MasteryLevel : wpnRec.EnhanceLevel,
+                MasteryCurrentXp = typeRec != null ? typeRec.CurrentXp : 0,
+                MasteryNextXp = (typeRec != null && typeRec.MasteryLevel < MaxEnhanceLevel)
+                    ? GetRequiredXpForTargetLevel(typeRec.MasteryLevel + 1)
+                    : 0
+            };
+        }
+
+        private static void AddSymbolicTypeMasteryXp(WeaponEnchantProgressState state, WeaponKind kind, int xpGain, int minLevelFloor)
+        {
+            if (state == null || kind == WeaponKind.None) return;
+            var typeRec = state.GetOrCreateTypeMastery(kind);
+            if (typeRec == null) return;
+            if (xpGain > 0)
+            {
+                typeRec.TotalMasteryXp += xpGain;
+                if (typeRec.MasteryLevel < MaxEnhanceLevel)
+                {
+                    typeRec.CurrentXp += xpGain;
+                    while (typeRec.MasteryLevel < MaxEnhanceLevel)
+                    {
+                        int req = GetRequiredXpForTargetLevel(typeRec.MasteryLevel + 1);
+                        if (req <= 0 || typeRec.CurrentXp < req) break;
+                        typeRec.CurrentXp -= req;
+                        typeRec.MasteryLevel++;
+                    }
+                }
+            }
+            if (typeRec.MasteryLevel < minLevelFloor)
+                typeRec.MasteryLevel = Math.Min(MaxEnhanceLevel, minLevelFloor);
+            if (typeRec.MasteryLevel >= MaxEnhanceLevel)
+                typeRec.CurrentXp = 0;
+        }
 
         /// <summary>Quantos slots de Runa (0..6) a arma liberou no nível de encantamento atual.</summary>
         public static int GetUnlockedRuneSlotsForEnhanceLevel(int enhanceLevel)
@@ -176,7 +566,7 @@ namespace PlanetDiscover.Core.Items
             return 0;
         }
 
-        /// <summary>Bônus percentual de ATK/MAG (+0% .. +140%) concedido pelo nível +0..+11 da arma.</summary>
+        /// <summary>Bônus percentual de ATK/MAG (+0% .. +220%) concedido pelo nível +0..+17 da arma.</summary>
         public static float GetDamageBonusMultiplier(int enhanceLevel)
         {
             if (enhanceLevel <= 0) return 1.0f;
@@ -184,7 +574,7 @@ namespace PlanetDiscover.Core.Items
             return rule != null ? (1.0f + rule.AttackMagicBonusPct) : 1.0f;
         }
 
-        /// <summary>Calcula custo completo (Soberanos 3,2x/Tier + Metais 3x/Tier + Minerais 3x/Tier) e chances para o próximo nível.</summary>
+        /// <summary>Calcula custo completo (Soberanos 3,2x/Tier + Metais 3x/Tier + Minerais 3x/Tier) e XP da curva 350→+150%→+300%...</summary>
         public static BlacksmithUpgradeCost GetUpgradeCost(string weaponItemId, int currentEnhanceLevel)
         {
             var def = ItemCatalog.Get(weaponItemId);
@@ -196,7 +586,7 @@ namespace PlanetDiscover.Core.Items
             double sovTierScale = Math.Pow(3.2, tier - 1);
             int matTierScale = (int)Math.Round(Math.Pow(3.0, tier - 1));
 
-            int xpReq = rule.BaseT1XpRequired * GetTierXpScale(tier);
+            int xpReq = GetRequiredXpForTargetLevel(targetLevel);
             int sovCost = (int)Math.Round(150.0 * sovTierScale * rule.CostLevelMultiplier);
             int metalCost = (int)Math.Round(4.0 * matTierScale * rule.CostLevelMultiplier);
             int mineralCost = (int)Math.Round(3.0 * matTierScale * rule.CostLevelMultiplier);
@@ -217,7 +607,8 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Alimenta XP na arma principal sacrificando arma(s) secundária(s) da MESMA TIER (da bolsa).
+        /// Alimenta XP simbólico (bem reduzido) na arma sacrificando arma(s) secundária(s) da MESMA TIER (da bolsa).
+        /// O grosso do XP e Maestria vem do combate contra monstros (10 XP mob = 1 XP arma).
         /// </summary>
         public static BlacksmithUpgradeResult FeedSacrificeWeaponXp(
             WeaponEnchantProgressState state,
@@ -231,12 +622,10 @@ namespace PlanetDiscover.Core.Items
 
             var targetDef = ItemCatalog.Get(targetWeaponId);
             var sacDef = ItemCatalog.Get(sacrificeWeaponId);
-            if (targetDef == null || targetDef.Category != ItemCategory.Equipment ||
-                (targetDef.EquipSlot != EquipmentSlot.Weapon && targetDef.EquipSlot != EquipmentSlot.Shield))
+            if (!IsWeaponOrShield(targetDef))
                 return Fail("Selecione uma arma ou escudo válido para evoluir.");
 
-            if (sacDef == null || sacDef.Category != ItemCategory.Equipment ||
-                (sacDef.EquipSlot != EquipmentSlot.Weapon && sacDef.EquipSlot != EquipmentSlot.Shield))
+            if (!IsWeaponOrShield(sacDef))
                 return Fail("Somente armas/escudos secundários podem ser sacrificados como XP.");
 
             int targetTier = Math.Max(1, Math.Min(6, (int)targetDef.RarityTier));
@@ -257,6 +646,7 @@ namespace PlanetDiscover.Core.Items
 
             int xpGained = GetSacrificeXpForTier(targetTier) * quantity;
             rec.CurrentXp = Math.Min(cost.XpRequired, rec.CurrentXp + xpGained);
+            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), xpGained, rec.EnhanceLevel);
 
             bool ready = rec.CurrentXp >= cost.XpRequired;
             return new BlacksmithUpgradeResult
@@ -269,14 +659,14 @@ namespace PlanetDiscover.Core.Items
                 XpRequiredForNext = cost.XpRequired,
                 UnlockedRuneSlots = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel),
                 Message = ready
-                    ? $"+{xpGained:N0} XP de arma! Barra cheia ({rec.CurrentXp:N0}/{cost.XpRequired:N0}) — pronta para forjar +{cost.TargetLevel}!"
-                    : $"+{xpGained:N0} XP de arma absorvido ({rec.CurrentXp:N0}/{cost.XpRequired:N0})."
+                    ? $"+{xpGained:N0} XP (Sacrifício leve)! Barra cheia ({rec.CurrentXp:N0}/{cost.XpRequired:N0}) — pronta para forjar +{cost.TargetLevel}!"
+                    : $"+{xpGained:N0} XP (Sacrifício leve) absorvido ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Abata monstros para evoluir muito mais rápido!"
             };
         }
 
         /// <summary>
-        /// Tenta forjar o próximo nível (+1 .. +11) da arma quando a barra de XP estiver cheia,
-        /// consumindo Soberanos + Metais + Minerais e aplicando a chance real de sucesso e regressão (+11 -> +9).
+        /// Tenta forjar o próximo nível (+1 .. +17) da arma quando a barra de XP estiver cheia,
+        /// consumindo Soberanos + Metais + Minerais, sincronizando a Maestria do tipo e aplicando chances de sucesso/regressão.
         /// </summary>
         public static BlacksmithUpgradeResult AttemptEnhanceLevelUp(
             WeaponEnchantProgressState state,
@@ -301,7 +691,7 @@ namespace PlanetDiscover.Core.Items
 
             var cost = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel);
             if (rec.CurrentXp < cost.XpRequired)
-                return Fail($"XP insuficiente na arma ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Sacrifique armas T{cost.Tier} primeiro!");
+                return Fail($"XP insuficiente na arma ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Abata monstros com esta arma (10 XP mob = 1 XP) ou sacrifique armas T{cost.Tier}!");
 
             if (inventory.Gold < cost.SovereignCost)
                 return Fail($"Soberanos insuficientes ({inventory.Gold:N0}/{cost.SovereignCost:N0} Soberanos).");
@@ -325,6 +715,7 @@ namespace PlanetDiscover.Core.Items
             {
                 rec.EnhanceLevel = cost.TargetLevel;
                 rec.TotalSuccesses++;
+                AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), 0, rec.EnhanceLevel);
                 int runes = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel);
                 string runeTag = cost.UnlocksRuneSlotIndex > 0 ? $" ★ {cost.UnlocksRuneSlotIndex}ª RUNA LIBERADA!" : "";
                 return new BlacksmithUpgradeResult

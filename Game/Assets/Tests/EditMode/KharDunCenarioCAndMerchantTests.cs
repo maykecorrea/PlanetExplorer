@@ -74,37 +74,27 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void KoorDwarfMerchant_Enforces50PercentMarkup_5Heal5ManaCap_25PercentSellBack_SavePersistence_AndBossVideoHook()
+        public void KoorDwarfMerchant_Enforces50PercentMarkup_Curated1xCap_25PercentSellBack_SavePersistence_AndBossVideoHook()
         {
             var merchant = new KoorDwarfMerchantSystem();
-            var inv = new InventorySystem { Gold = 1000 };
+            var inv = new InventorySystem { Gold = 5000 };
 
-            var healDef = ItemCatalog.Get("pot_heal");
-            var manaDef = ItemCatalog.Get("pot_mana");
-            Assert.NotNull(healDef);
-            Assert.NotNull(manaDef);
+            Assert.IsTrue(merchant.IsCurrentStockValidCuratedRotation(), "Vitrine inicial do Anão deve respeitar a curadoria 3..5 por tipo, low-lvl, máx 1 raro e 1×/item.");
+            var firstEntry = merchant.Stock[0];
+            var firstDef = ItemCatalog.Get(firstEntry.ItemId);
+            Assert.NotNull(firstDef);
 
-            // 1. +50% mais caro que o normal!
-            int expectedHealPrice = KoorDwarfMerchantSystem.ComputeMarkedUpPrice(healDef.BasePrice);
-            int expectedManaPrice = KoorDwarfMerchantSystem.ComputeMarkedUpPrice(manaDef.BasePrice);
-            Assert.AreEqual(expectedHealPrice, merchant.GetBuyPrice("pot_heal"));
-            Assert.AreEqual(expectedManaPrice, merchant.GetBuyPrice("pot_mana"));
-            Assert.Greater(expectedHealPrice, healDef.BasePrice);
-            Assert.Greater(expectedManaPrice, manaDef.BasePrice);
+            // 1. +50% mais caro na caverna!
+            int expectedMarkedUp = KoorDwarfMerchantSystem.ComputeMarkedUpPrice(firstDef.BasePrice);
+            Assert.AreEqual(expectedMarkedUp, merchant.GetBuyPrice(firstEntry.ItemId));
+            Assert.Greater(expectedMarkedUp, firstDef.BasePrice);
 
-            // 2. Limite de 5× Vida e 5× Mana
-            Assert.AreEqual(5, merchant.GetRemainingStock("pot_heal"));
-            Assert.AreEqual(5, merchant.GetRemainingStock("pot_mana"));
-
-            Assert.IsTrue(merchant.TryBuyItem(inv, "pot_heal", 5, out int healCost, out _));
-            Assert.AreEqual(expectedHealPrice * 5, healCost);
-            Assert.AreEqual(0, merchant.GetRemainingStock("pot_heal"));
-            Assert.IsFalse(merchant.TryBuyItem(inv, "pot_heal", 1, out _, out _), "Não pode comprar 6ª Poção de Vida do Anão!");
-
-            Assert.IsTrue(merchant.TryBuyItem(inv, "pot_mana", 5, out int manaCost, out _));
-            Assert.AreEqual(expectedManaPrice * 5, manaCost);
-            Assert.AreEqual(0, merchant.GetRemainingStock("pot_mana"));
-            Assert.IsFalse(merchant.TryBuyItem(inv, "pot_mana", 1, out _, out _), "Não pode comprar 6ª Poção de Mana do Anão!");
+            // 2. Limite estrito de 1× compra por item na rotação de 24h
+            Assert.AreEqual(1, merchant.GetRemainingStock(firstEntry.ItemId));
+            Assert.IsTrue(merchant.TryBuyItem(inv, firstEntry.ItemId, 1, out int buyCost, out _));
+            Assert.AreEqual(expectedMarkedUp, buyCost);
+            Assert.AreEqual(0, merchant.GetRemainingStock(firstEntry.ItemId));
+            Assert.IsFalse(merchant.TryBuyItem(inv, firstEntry.ItemId, 1, out _, out _), "Não pode comprar 2× o mesmo item na mesma rotação 24h!");
 
             // 3. Regra global de Venda ao Vendedor: SEMPRE compra por 25% do preço normal de compra (BasePrice)!
             Assert.AreEqual(0.25f, NpcMerchantShop.GlobalSellBackRatio, 0.0001f);
@@ -124,9 +114,10 @@ namespace PlanetDiscover.Tests.EditMode
             using (var sessionA = new GameSession())
             using (var sessionB = new GameSession())
             {
-                sessionA.Inventory.Gold = 500;
-                Assert.IsTrue(sessionA.TryBuyFromKoorDwarf("pot_heal", 3).Ok);
-                Assert.AreEqual(2, sessionA.KoorDwarfMerchant.GetRemainingStock("pot_heal"));
+                sessionA.Inventory.Gold = 5000;
+                string buyId = sessionA.KoorDwarfMerchant.Stock[0].ItemId;
+                Assert.IsTrue(sessionA.TryBuyFromKoorDwarf(buyId, 1).Ok);
+                Assert.AreEqual(0, sessionA.KoorDwarfMerchant.GetRemainingStock(buyId));
 
                 string tempDir = Path.Combine(Path.GetTempPath(), "pd_koor_merchant_test_" + Guid.NewGuid().ToString("N"));
                 try
@@ -134,8 +125,8 @@ namespace PlanetDiscover.Tests.EditMode
                     var repo = new LocalJsonSaveRepository(tempDir);
                     Assert.IsTrue(repo.Save(sessionA, "slot_koor_test"));
                     Assert.IsTrue(repo.Load(sessionB, "slot_koor_test"));
-                    Assert.AreEqual(2, sessionB.KoorDwarfMerchant.GetRemainingStock("pot_heal"),
-                        "Estoque restante do Anão deve persistir no Save/Load!");
+                    Assert.AreEqual(0, sessionB.KoorDwarfMerchant.GetRemainingStock(buyId),
+                        "Estoque esgotado (0/1) do Anão deve persistir no Save/Load!");
                 }
                 finally
                 {
@@ -479,17 +470,17 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsFalse(abandoned.TalkToDwarfInShipEngineRoom(out _).Ok);
                 }
 
-                // 2. Se salvar a Cidade do Koor e voltar para a Nave -> Sala de Máquinas, 0% juros, estoque ilimitado + diálogo de gratidão!
+                // 2. Se salvar a Cidade do Koor e voltar para a Nave -> Sala de Máquinas, 0% juros, vitrine curada 24h (1×/item) + diálogo de gratidão!
                 using (var session = new GameSession())
                 using (var restored = new GameSession())
                 {
-                    var healDef = ItemCatalog.Get("pot_heal");
-                    var manaDef = ItemCatalog.Get("pot_mana");
+                    var sampleEntry = session.KoorDwarfMerchant.Stock[0];
+                    var sampleDef = ItemCatalog.Get(sampleEntry.ItemId);
 
-                    // Na caverna: +50% juros e limite 5
+                    // Na caverna: +50% juros e limite 1×
                     Assert.AreEqual(DwarfMerchantLocation.KharDunCavern, session.KoorDwarfMerchant.Location);
-                    Assert.AreEqual(KoorDwarfMerchantSystem.ComputeMarkedUpPrice(healDef.BasePrice), session.KoorDwarfMerchant.GetBuyPrice("pot_heal"));
-                    Assert.AreEqual(5, session.KoorDwarfMerchant.GetRemainingStock("pot_heal"));
+                    Assert.AreEqual(KoorDwarfMerchantSystem.ComputeMarkedUpPrice(sampleDef.BasePrice), session.KoorDwarfMerchant.GetBuyPrice(sampleEntry.ItemId));
+                    Assert.AreEqual(1, session.KoorDwarfMerchant.GetRemainingStock(sampleEntry.ItemId));
 
                     // Salva a Cidade do Koor e embarca na nave
                     session.EnterCenarioCBossArenaWithAutoCheckpoint(tempDir);
@@ -498,20 +489,22 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(session.ChooseCenarioCDilemmaOption(CenarioCDilemmaChoice.SaveCidadeDoKoor).Ok);
                     Assert.IsTrue(session.CompleteCenarioCBacktrackEscapeToShip().Ok);
 
-                    // Agora está na Sala de Máquinas: 0% de juros e estoque ilimitado (-1)!
+                    // Agora está na Sala de Máquinas: 0% de juros e estoque curado (1× por item)!
                     Assert.IsTrue(session.KoorDwarfMerchant.IsRescuedToShipEngineRoom);
                     Assert.AreEqual(DwarfMerchantLocation.ShipEngineRoom, session.KoorDwarfMerchant.Location);
                     Assert.AreEqual(1.0f, session.KoorDwarfMerchant.BuyMarkupMultiplier, 0.0001f);
-                    Assert.AreEqual(healDef.BasePrice, session.KoorDwarfMerchant.GetBuyPrice("pot_heal"), "Na Sala de Máquinas não há juros (+0%).");
-                    Assert.AreEqual(manaDef.BasePrice, session.KoorDwarfMerchant.GetBuyPrice("pot_mana"), "Na Sala de Máquinas não há juros (+0%).");
-                    Assert.Less(session.KoorDwarfMerchant.GetRemainingStock("pot_heal"), 0, "Estoque de Vida deve ser ilimitado na nave.");
-                    Assert.Less(session.KoorDwarfMerchant.GetRemainingStock("pot_mana"), 0, "Estoque de Mana deve ser ilimitado na nave.");
+                    Assert.IsTrue(session.KoorDwarfMerchant.IsCurrentStockValidCuratedRotation());
 
-                    // Compra 25× Vida e 25× Mana sem limite!
+                    var shipEntry = session.KoorDwarfMerchant.Stock[0];
+                    var shipDef = ItemCatalog.Get(shipEntry.ItemId);
+                    Assert.AreEqual(shipDef.BasePrice, session.KoorDwarfMerchant.GetBuyPrice(shipEntry.ItemId), "Na Sala de Máquinas não há juros (+0%).");
+                    Assert.AreEqual(1, session.KoorDwarfMerchant.GetRemainingStock(shipEntry.ItemId), "Limite 1× de compra por item na rotação 24h.");
+
+                    // Compra 1× sem juros e bloqueia 2ª compra no mesmo dia
                     session.Inventory.Gold = 5000;
-                    Assert.IsTrue(session.TryBuyFromKoorDwarf("pot_heal", 25).Ok);
-                    Assert.IsTrue(session.TryBuyFromKoorDwarf("pot_mana", 25).Ok);
-                    Assert.AreEqual(5000 - (healDef.BasePrice * 25 + manaDef.BasePrice * 25), session.Inventory.Gold);
+                    Assert.IsTrue(session.TryBuyFromKoorDwarf(shipEntry.ItemId, 1).Ok);
+                    Assert.AreEqual(5000 - shipDef.BasePrice, session.Inventory.Gold);
+                    Assert.IsFalse(session.TryBuyFromKoorDwarf(shipEntry.ItemId, 1).Ok, "Limite 1× bloqueia 2ª compra na mesma rotação.");
 
                     // 1ª conversa na Sala de Máquinas dispara diálogo completo de gratidão (7 falas)
                     int eventCount = 0;
@@ -533,14 +526,14 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.NotNull(catalogScene);
                     Assert.AreEqual(7, catalogScene.Turns.Count);
 
-                    // Save/Load preserva Sala de Máquinas, 0% juros, estoque ilimitado e flag do diálogo!
+                    // Save/Load preserva Sala de Máquinas, 0% juros, limite esgotado (0/1) e flag do diálogo!
                     Assert.IsTrue(session.SaveToManualSlot(1, "Nave · Sala de Máquinas", tempDir).Ok);
                     Assert.IsTrue(restored.LoadFromManualSlot(1, tempDir).Ok);
                     Assert.IsTrue(restored.KoorDwarfMerchant.IsRescuedToShipEngineRoom);
                     Assert.AreEqual(DwarfMerchantLocation.ShipEngineRoom, restored.KoorDwarfMerchant.Location);
                     Assert.IsTrue(restored.KoorDwarfMerchant.HasPlayedShipGratitudeDialogue);
-                    Assert.AreEqual(healDef.BasePrice, restored.KoorDwarfMerchant.GetBuyPrice("pot_heal"));
-                    Assert.Less(restored.KoorDwarfMerchant.GetRemainingStock("pot_heal"), 0);
+                    Assert.AreEqual(shipDef.BasePrice, restored.KoorDwarfMerchant.GetBuyPrice(shipEntry.ItemId));
+                    Assert.AreEqual(0, restored.KoorDwarfMerchant.GetRemainingStock(shipEntry.ItemId));
                 }
             }
             finally

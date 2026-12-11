@@ -102,7 +102,14 @@ namespace PlanetDiscover.Backend
                 return "merchant";
 
             if (key == "enemy_boss" || key.Contains("boss") || key.Contains("malakor") || key.Contains("colosso") ||
-                name.Contains("malakor") || name.Contains("colosso") || name.Contains("arquiteto"))
+                key.Contains("vael") || key.Contains("arvore") || key.Contains("serpente") || key.Contains("glob") ||
+                key.Contains("devorador") ||
+                name.Contains("malakor") || name.Contains("colosso") || name.Contains("arquiteto") ||
+                name.Contains("devorador") || name.Contains("crust devourer") ||
+                name.Contains("árvore") || name.Contains("arvore") || name.Contains("ancestral tree") || name.Contains("giant tree") ||
+                name.Contains("serpente") || name.Contains("serpent") || name.Contains("cabeça") || name.Contains("cabeca") ||
+                name.Contains("central head") || name.Contains("left head") || name.Contains("right head") ||
+                name.Contains("glob") || name.Contains("vael"))
                 return "enemy_boss";
 
             if (key == "hero_aria" || key == "hero_princess_anu" || name.Contains("aelira") || name.Contains("aria") || name.Contains("princesa"))
@@ -201,6 +208,30 @@ namespace PlanetDiscover.Backend
             PlayLineInternal(characterId, text, resourceClipKey, VoiceVolume, onComplete);
         }
 
+        /// <summary>
+        /// Reproduz apenas um clipe drop-in em Resources (sem acionar TTS) — ideal para vocalizações monstruosas/SFX (ex.: VO_KharDun_Crab_*).
+        /// </summary>
+        public bool PlayDropInClipIfPresent(string resourceClipKey, float? volumeOverride = null)
+        {
+            if (string.IsNullOrWhiteSpace(resourceClipKey)) return false;
+            EnsureAudioSource();
+            var localClip = LoadDropInVoiceClip(resourceClipKey);
+            if (localClip == null) return false;
+            LastPlayedResourceKey = resourceClipKey;
+            LastResolvedCharacterId = "enemy_boss";
+            PlayClip(localClip, volumeOverride ?? VoiceVolume);
+            return true;
+        }
+
+        public static AudioClip LoadDropInVoiceClip(string resourceClipKey)
+        {
+            if (string.IsNullOrWhiteSpace(resourceClipKey)) return null;
+            return Resources.Load<AudioClip>("Audio/Voices/" + resourceClipKey)
+                ?? Resources.Load<AudioClip>("Audio/Bosses/" + resourceClipKey)
+                ?? Resources.Load<AudioClip>("Audio/VaelMora/" + resourceClipKey)
+                ?? Resources.Load<AudioClip>("Audio/KharDun/" + resourceClipKey);
+        }
+
         private void PlayLineInternal(string characterId, string text, string resourceClipKey, float volume, Action<bool, string> onComplete)
         {
             EnsureAudioSource();
@@ -218,8 +249,7 @@ namespace PlanetDiscover.Backend
             if (!string.IsNullOrWhiteSpace(resourceClipKey))
             {
                 LastPlayedResourceKey = resourceClipKey;
-                var localClip = Resources.Load<AudioClip>("Audio/Voices/" + resourceClipKey)
-                    ?? Resources.Load<AudioClip>("Audio/VaelMora/" + resourceClipKey);
+                var localClip = LoadDropInVoiceClip(resourceClipKey);
                 if (localClip != null)
                 {
                     PlayClip(localClip, volume);

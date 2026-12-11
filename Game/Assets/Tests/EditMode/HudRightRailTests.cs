@@ -280,5 +280,49 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(w1);
             Assert.AreSame(w1, w2);
         }
+
+        [Test]
+        public void Minimap_BeamToShipButton_SitsBesideMinimap_HasStarTrekIcon_AndTriggersShipTeleport()
+        {
+            var canvas = NewCanvas();
+            var hero = new GameObject("Hero"); _spawned.Add(hero);
+            var nav = Room(32, 24, 3.2f);
+            hero.transform.position = new Vector3(nav.CellCenterX(8), 0f, nav.CellCenterZ(8));
+            var src = new FakeSource { Nav = nav, Hero = hero.transform };
+
+            var mm = KharDunHudMinimap.Build(canvas, null, src);
+            Assert.IsNotNull(mm);
+            Assert.IsFalse(mm.HasBeamToShipHandler);
+            Assert.IsFalse(mm.IsBeamButtonVisible, "Sem handler de retorno à Nave, botão fica oculto.");
+
+            int teleportClicks = 0;
+            mm.SetTeleportToShipHandler(() => teleportClicks++);
+            Assert.IsTrue(mm.HasBeamToShipHandler);
+            Assert.IsTrue(mm.IsBeamButtonVisible, "Em modo Corner com handler registrado, botão deve aparecer ao lado do minimapa.");
+
+            var btnRt = mm.BeamButtonRect;
+            Assert.IsNotNull(btnRt);
+            Assert.AreEqual(new Vector2(0f, 1f), btnRt.anchorMin, "Ancorado à esquerda-topo do minimapa.");
+            Assert.AreEqual(new Vector2(1f, 1f), btnRt.pivot, "Pivô direito encosta externamente ao lado esquerdo do minimapa.");
+            Assert.AreEqual(-HudRightRailStyle.BeamButtonGap, btnRt.anchoredPosition.x, 0.01f);
+            Assert.AreEqual(HudRightRailStyle.BeamButtonSize, btnRt.sizeDelta.x, 0.01f);
+            Assert.AreEqual(HudRightRailStyle.BeamButtonSize, btnRt.sizeDelta.y, 0.01f);
+
+            Assert.IsNotNull(HudRightRailStyle.BeamToShipIcon, "Ícone de silhueta desmaterializando estilo Star Trek deve carregar.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudRightRailStyle.BeamToShipIconResource), "Arte Textures/UI/Hud/icon_beam_to_ship.png deve existir em Resources.");
+
+            // Clique dispara teletransporte para a Nave-Mãe
+            Assert.IsNotNull(mm.BeamToShipButton);
+            mm.BeamToShipButton.onClick.Invoke();
+            Assert.AreEqual(1, teleportClicks, "Clicar no botão deve acionar o teletransporte para a Nave-Mãe.");
+
+            // Modos Expanded e Hidden ocultam o botão lateral; voltar para Corner reexibe
+            mm.SetMode(KharDunMinimapMode.Expanded);
+            Assert.IsFalse(mm.IsBeamButtonVisible, "Mapa expandido não exibe o botão lateral.");
+            mm.SetMode(KharDunMinimapMode.Hidden);
+            Assert.IsFalse(mm.IsBeamButtonVisible, "Mapa oculto não exibe o botão lateral.");
+            mm.SetMode(KharDunMinimapMode.Corner);
+            Assert.IsTrue(mm.IsBeamButtonVisible, "Voltar para o canto reexibe o botão de teletransporte.");
+        }
     }
 }

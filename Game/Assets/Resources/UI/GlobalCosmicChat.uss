@@ -1,0 +1,166 @@
+/* ============================================================================
+   PLANET DISCOVER — ESTILO CSS/USS GLOBAL PARA TODOS OS CHATS & DIÁLOGOS
+   Visual AAA Cósmico-Obsidiana Unificado:
+     - Corpo preto profundo obsidiana (#04060D) de máximo contraste
+     - Texto branco puro (#FAFCFF) ultra-legível com sombra profunda
+     - Moldura personalizada 9-slice (dialogue_balloon_cosmic_frame) + medalhão (dialogue_portrait_cosmic_frame)
+     - Efeito CSS profundo nas bordas via camadas USS + Painter2D (PaintCosmicChatFrameVfx)
+   NOTA: 100% compatível com propriedades nativas USS do Unity 6 UI Toolkit.
+   ============================================================================ */
+
+.pd-cosmic-chat-box {
+    position: relative;
+    background-color: rgba(4, 6, 13, 0.96);
+    border-radius: 14px;
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(247, 202, 105, 0.72);
+    border-bottom-color: rgba(66, 224, 255, 0.62);
+    border-left-color: rgba(66, 224, 255, 0.44);
+    border-right-color: rgba(247, 202, 105, 0.44);
+    padding: 22px 36px;
+    overflow: visible;
+    transition-property: opacity, scale, border-color;
+    transition-duration: 0.20s;
+}
+
+.pd-cosmic-chat-box--compact {
+    padding: 14px 26px;
+    border-radius: 12px;
+}
+
+.pd-cosmic-chat-vfx-layer {
+    position: absolute;
+    left: -14px;
+    right: -14px;
+    top: -14px;
+    bottom: -14px;
+    overflow: visible;
+}
+
+.pd-cosmic-chat-frame-art {
+    position: absolute;
+    left: -9px;
+    right: -9px;
+    top: -9px;
+    bottom: -9px;
+}
+
+.pd-cosmic-chat-frame-art--compact {
+    left: -6px;
+    right: -6px;
+    top: -6px;
+    bottom: -6px;
+}
+
+.pd-cosmic-chat-speaker {
+    font-size: 19px;
+    letter-spacing: 1.8px;
+    -unity-font-style: bold;
+    color: rgb(255, 218, 114);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96);
+    margin: 0 0 6px 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.pd-cosmic-chat-speaker--hero {
+    color: rgb(112, 240, 255);
+}
+
+.pd-cosmic-chat-divider {
+    height: 1.5px;
+    width: 100%;
+    margin: 0 0 10px 0;
+    background-color: rgba(66, 224, 255, 0.48);
+}
+
+.pd-cosmic-chat-body {
+    font-size: 18px;
+    color: rgb(250, 252, 255);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96);
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-cosmic-chat-body--whisper {
+    font-size: 22px;
+    -unity-font-style: italic;
+    -unity-text-align: middle-center;
+    color: rgb(252, 253, 255);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.98);
+    letter-spacing: 0.4px;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-cosmic-chat-hint {
+    font-size: 13px;
+    letter-spacing: 0.8px;
+    -unity-font-style: bold;
+    color: rgb(196, 236, 255);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-cosmic-chat-portrait-shell {
+    position: relative;
+    background-color: rgba(4, 6, 13, 0.98);
+    border-radius: 14px;
+    border-width: 1.5px;
+    border-top-color: rgba(247, 202, 105, 0.78);
+    border-bottom-color: rgba(66, 224, 255, 0.68);
+    border-left-color: rgba(66, 224, 255, 0.50);
+    border-right-color: rgba(247, 202, 105, 0.50);
+    padding: 9px;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    flex-shrink: 0;
+}
+
+.pd-cosmic-chat-portrait-rim {
+    position: absolute;
+    left: -5px;
+    right: -5px;
+    top: -5px;
+    bottom: -5px;
+}
+
+.pd-cosmic-chat-line-card {
+    position: relative;
+    padding: 12px 18px;
+    margin-bottom: 10px;
+    background-color: rgba(4, 6, 13, 0.96);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 3px;
+    border-right-width: 1px;
+    border-top-color: rgba(247, 202, 105, 0.36);
+    border-bottom-color: rgba(66, 224, 255, 0.32);
+    border-left-color: rgb(66, 224, 255);
+    border-right-color: rgba(66, 224, 255, 0.26);
+    border-radius: 10px;
+    flex-direction: column;
+}
+
+.pd-cosmic-chat-line-speaker {
+    font-size: 13px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    color: rgb(255, 218, 114);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
+    margin-bottom: 4px;
+}
+
+.pd-cosmic-chat-line-text {
+    font-size: 15px;
+    color: rgb(250, 252, 255);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
+    white-space: normal;
+}

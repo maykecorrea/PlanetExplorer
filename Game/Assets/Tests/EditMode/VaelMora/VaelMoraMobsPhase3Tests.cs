@@ -210,5 +210,124 @@ namespace PlanetDiscover.Tests.VaelMora
                 Assert.IsNotNull(go.GetComponent<VaelMoraMobRig>(), slot.Id);
             }
         }
+
+        // ------------------------------------------------------------ Grande Caverna da Serpente + 2 Aracnídeos (36 spawns + habilidades + UI-UX)
+        [Test]
+        public void SerpentCavern_ExpandedBounds_36ArachnidSpawns_AndWorldPlacement()
+        {
+            Assert.GreaterOrEqual(VaelMoraLayout.SerpentSanctuaryHalfWidth, 60f, "Grande Caverna deve ter largura expandida (>= 120m)");
+            Assert.LessOrEqual(VaelMoraLayout.SerpentSanctuaryMinZ, -82f, "Galeria sul da Caverna deve ser estendida");
+            Assert.GreaterOrEqual(VaelMoraLayout.SerpentSanctuaryMaxZ, 112f, "Abside do trono da Serpente deve ser estendida");
+
+            var cavern = VaelMoraMobPlacement.SerpentCavern;
+            Assert.GreaterOrEqual(cavern.Length, 36, "Grande Caverna deve possuir pelo menos 36 aracnídeos espalhados");
+            Assert.AreEqual(cavern.Length, cavern.Select(p => p.Id).Distinct().Count(), "IDs únicos de aracnídeos");
+            Assert.GreaterOrEqual(cavern.Count(p => p.Kind == VaelMoraMobKind.AracnideoOsseo), 20, "Aracnídeos Ósseos");
+            Assert.GreaterOrEqual(cavern.Count(p => p.Kind == VaelMoraMobKind.AracnideoVenenoCaverna), 12, "Matriarcas Abissais");
+
+            foreach (var p in cavern)
+            {
+                float body = VaelMoraMobPlacement.BodyRadius(p.Kind);
+                foreach (var q in new[] { p.Pos }.Concat(p.Patrol))
+                {
+                    Assert.IsTrue(VaelMoraLayout.IsInsideMap(q), p.Id);
+                    Assert.IsTrue(VaelMoraLayout.IsInsideSerpentSanctuary(q), p.Id + " dentro da Grande Caverna");
+                    Assert.IsFalse(VaelMoraSceneRuntimeController.IsCavernMobBlocked(q, body), p.Id + " navegável na Caverna");
+                    Assert.IsFalse(VaelMoraLayout.IsAcidWater(q), p.Id + " fora do ácido");
+                    Assert.IsFalse(VaelMoraLayout.IsChasm(q), p.Id + " fora da ravina");
+                    Assert.GreaterOrEqual(VaelMoraLayout.WorldToSerpentLocal(q).Length, 17f, p.Id + " mantém Altar central limpo");
+                }
+            }
+
+            var root = new GameObject("VM_Test_CavernArachnids");
+            try
+            {
+                var w = VaelMoraWorldBuilder.Build(root.transform);
+                var spawns = w.GetComponentsInChildren<VaelMoraMobSpawn>(true);
+                Assert.AreEqual(cavern.Length, spawns.Count(s => s.Where == VmMobSpawnKind.SerpentCavern), "Todos os 36 aracnídeos devem ser instanciados no mundo");
+                Assert.AreEqual(0, w.SerpentRoot.parent.GetComponentsInChildren<VaelMoraMobSpawn>(true).Length, "Hierarquia direta do Boss Serpente intacta");
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
+        [Test]
+        public void SerpentCavern_ArachnidModels_PbrTextures_AbilityIcons_VfxDecals_AndBestiary()
+        {
+            var cavernKinds = new[] { VaelMoraMobKind.AracnideoOsseo, VaelMoraMobKind.AracnideoVenenoCaverna };
+            var holder = new GameObject("VM_Test_ArachnidVisuals");
+            try
+            {
+                foreach (var k in cavernKinds)
+                {
+                    var def = VaelMoraMobCatalog.Get(k);
+                    Assert.IsNotNull(def, k.ToString());
+                    Assert.IsTrue(VaelMoraSceneRuntimeController.IsCavernArachnidMob(k));
+                    Assert.IsTrue(VaelMoraSceneRuntimeController.IsPhase3SurfaceMob(k));
+                    var slot = VaelMoraAssetSlots.Get(def.AssetSlotId);
+                    Assert.IsNotNull(slot, def.AssetSlotId);
+
+                    var vis = VaelMoraSceneRuntimeController.CreateMobVisual(k, holder.transform, out var rig);
+                    Assert.IsNotNull(vis, k + " visual 3D");
+                    Assert.IsNotNull(rig, k + " VaelMoraMobRig configurado em runtime");
+                    Assert.IsTrue(rig.Bind(), k + " rig.Bind()");
+                    var smrs = vis.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                    Assert.GreaterOrEqual(smrs.Length, 3, k + " 3 LODs skinned");
+                    Assert.IsNotNull(smrs[0].sharedMaterial?.GetTexture("_BaseMap"), k + " textura PBR _BaseMap");
+                }
+
+                // Bestiário + retratos 3D
+                Assert.IsNotNull(PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster("vaelmora_aracnideoosseo"));
+                Assert.IsNotNull(PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster("vaelmora_aracnideovenenocaverna"));
+                Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Bestiary/vaelmora_aracnideoosseo"));
+                Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Bestiary/vaelmora_aracnideovenenocaverna"));
+
+                // 4 ícones AAA de habilidades + moldura da barra de conjuração + 3 decals VFX no chão
+                foreach (var path in new[]
+                {
+                    VaelMoraSceneRuntimeController.CavernIconBonePounce,
+                    VaelMoraSceneRuntimeController.CavernIconVenomWeb,
+                    VaelMoraSceneRuntimeController.CavernIconBoneSpikes,
+                    VaelMoraSceneRuntimeController.CavernIconVenomBarrage,
+                    PlanetDiscover.Presentation.UI.CombatTargetHeaderHud.CastBarFrameResource,
+                    VaelMoraSceneRuntimeController.CavernVfxWebTrap,
+                    VaelMoraSceneRuntimeController.CavernVfxBoneNova,
+                    VaelMoraSceneRuntimeController.CavernVfxAcidPool,
+                })
+                {
+                    Assert.IsNotNull(Resources.Load<Texture2D>(path), "Asset 2D UI/VFX ausente em Resources: " + path);
+                }
+            }
+            finally { Object.DestroyImmediate(holder); }
+        }
+
+        [Test]
+        public void SerpentCavern_EnemyCastBarHud_DisplaysAbilityIconAndCountdown_AndResolvesArachnidPortraits()
+        {
+            Assert.IsNotNull(PlanetDiscover.Presentation.UI.CombatTargetHeaderHud.ResolveTargetPortrait("cavern_osseo_01", "Aracnídeo Ósseo"));
+            Assert.IsNotNull(PlanetDiscover.Presentation.UI.CombatTargetHeaderHud.ResolveTargetPortrait("cavern_veneno_01", "Matriarca Abissal"));
+
+            var canvasGo = new GameObject("VM_Test_CastBarHud");
+            canvasGo.AddComponent<Canvas>();
+            var hud = canvasGo.AddComponent<PlanetDiscover.Presentation.UI.CombatTargetHeaderHud>();
+            try
+            {
+                hud.Initialize(canvasGo.transform, Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+                hud.RefreshForWorldTarget(
+                    "cavern_veneno_01", "Matriarca Abissal", 17, 1200, 1600, 6.2f, true,
+                    "Herói", 16, 0.92f, null,
+                    "Erupção de Espinhos", 0.55f, 0.95f,
+                    VaelMoraSceneRuntimeController.CavernIconBoneSpikes,
+                    new Color(0.74f, 0.32f, 1.0f, 0.96f));
+
+                Assert.IsTrue(hud.IsVisible);
+                Assert.IsTrue(hud.IsCastBarVisible, "Barra de conjuração inimiga deve ficar visível durante o cast");
+                Assert.IsTrue(hud.IsCastIconVisible, "Ícone da habilidade inimiga deve aparecer acoplado à barra de conjuração");
+                StringAssert.Contains("Erupção de Espinhos", hud.DisplayedCastLabel);
+
+                hud.RefreshForWorldTarget("cavern_veneno_01", "Matriarca Abissal", 17, 1200, 1600, 6.2f, true);
+                Assert.IsFalse(hud.IsCastBarVisible, "Barra de conjuração deve sumir quando o inimigo não está conjurando");
+            }
+            finally { Object.DestroyImmediate(canvasGo); }
+        }
     }
 }

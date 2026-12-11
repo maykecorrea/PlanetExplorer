@@ -123,6 +123,10 @@ namespace PlanetDiscover.Presentation
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
         private float _currentFloorY = 0.232f;
+        private float _heroJumpOffsetY;
+        private float _heroJumpVelocityY;
+        private const float HeroJumpVelocity = 7.0f;
+        private const float HeroJumpGravity = 22.0f;
         private PetCompanionController _petController;
         private DwarfBlacksmithLivingController _livingDwarf;
         public PetCompanionController PetController => _petController;
@@ -165,13 +169,17 @@ namespace PlanetDiscover.Presentation
         private Text _deckBannerText;
         private Text _promptText;
         private Text _toastText;
+        private HudQuestTrackerCard _questTrackerCard;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private System.Action _shipPromptClick;
         private float _toastTimer;
 
+        private const string SpaceFlightBannerResourcePath = "Textures/UI/MotherShip/space_flight_launch_banner";
         private GameObject _starMapOverlay;
         private Transform _starMapListRoot;
+        private Texture2D _spaceFlightBannerTex;
         private GameObject _dialogueOverlay;
+        private GlobalCosmicChatTheme.UguiPortraitChrome _dialoguePortraitChrome;
         private RawImage _dialoguePortrait;
         private Text _dialogueTitleText;
         private Text _dialogueBodyText;
@@ -189,6 +197,8 @@ namespace PlanetDiscover.Presentation
             ? HeroRuntimeSpawnAndLocomotion.ComputeGroundFootDelta(_heroActor, _currentFloorY)
             : 0f;
         public string ActiveNearestInteractableId => _currentNearestSpot != null ? _currentNearestSpot.Id : "";
+        /// <summary>Lei de Câmera: dentro da Nave-Mãe a câmera é sempre fixa (cenário interno pequeno); no mundo aberto a câmera é livre.</summary>
+        public bool IsFixedInteriorCamera => true;
         public bool IsDwarfWorkshopModalOpen => _dwarfModal != null && _dwarfModal.IsOpen;
         public bool IsElevatorModalOpen => _elevatorModal != null && _elevatorModal.IsOpen;
         public bool IsKitchenModalOpen => _kitchenModal != null && _kitchenModal.IsOpen;
@@ -248,6 +258,7 @@ namespace PlanetDiscover.Presentation
                 && !string.Equals(_session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
                 return;
             RefreshLiveHeroEquipment(_session);
+            UpdatePetCompanion(0f);
         }
 
         private const string ShipCursorOwner = "mothership-modal";
@@ -321,6 +332,7 @@ namespace PlanetDiscover.Presentation
 
             // Garante consistência do estado do Anão na Nave-Mãe (salvou Korr -> IsRescuedToShipEngineRoom = true)
             _session.ReconcileDwarfRescueStateForMotherShip();
+            _session.Journey?.EnsureDwarfForgeMissionStartedAfterChapter02();
 
             if (_session.ActiveMotherShipDeck == MotherShipDeckLevel.Level1_Cockpit ||
                 _session.ActiveMotherShipDeck == MotherShipDeckLevel.Level2_EngineRoom ||
@@ -361,11 +373,19 @@ namespace PlanetDiscover.Presentation
                 menu?.SetHostFactory(BuildShortcutHost);
             }
             SwitchToDeck(ActiveDeck);
+            _questTrackerCard?.Refresh(_session);
 
             if (wakingFromDream)
             {
                 ApplyDreamReturnPose(dreamReturnPos, dreamReturnYaw);
                 ShowToast("Despertar no Quarto do Capitão — você voltou do Mundo dos Sonhos com HP/MP 100% restaurados.");
+            }
+            else if (_session?.Journey != null && _session.Journey.IsDwarfForgeMissionActive)
+            {
+                bool onForgeStep = _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
+                ShowToast(onForgeStep
+                    ? "★ MISSÃO ATIVA: Fale com o Anão [F] na Sala de Máquinas (Deck 2) e entre na FORJA para aprender como ela funciona!"
+                    : "★ MISSÃO ATIVA: Fale com o Anão [F] na Sala de Máquinas (Deck 2) e clique no Shopping de Itens!");
             }
 
             if (Application.isPlaying)
@@ -554,14 +574,12 @@ namespace PlanetDiscover.Presentation
             }
 
             _cameraZoomOffsetDeg = 0f;
-            _shipFreeOrbitActive = false;
             if (ShipCamera != null && camPos != null && camTgt != null)
             {
                 _deckBaseCamPos = camPos.position;
                 _deckBaseCamTarget = camTgt.position;
                 _deckBaseFov = fov;
                 _hasDeckCameraAnchor = true;
-                SeedShipOrbitFromDeckAnchor();
 
                 ShipCamera.fieldOfView = fov;
                 ShipCamera.transform.position = _deckBaseCamPos;
@@ -609,7 +627,7 @@ namespace PlanetDiscover.Presentation
             UpdatePetCompanion(0f);
             UpdateSmartShipCamera(0f, instant: true);
             CheckNearestInteraction(allowInputTrigger: false);
-            ShowToast($"Elevador: {deckLabel}");
+            ShowToast($"Teletransporte: {deckLabel}");
         }
 
         private void EnsurePetController()
@@ -650,11 +668,15 @@ namespace PlanetDiscover.Presentation
             _petController.UpdateLiveForActor(_session, _heroActor, SamplePetGroundY, dt, visible: true, isNight: false);
         }
 
+        private bool _survivalRewindPending;
+
         private void Update()
         {
             DesktopInputRouter.PollActiveDeviceAndRumble();
             if (_session?.PlanetConquest != null && _session.Galaxy != null)
                 _session.PlanetConquest.TickColonyProduction(Time.deltaTime, _session.Galaxy);
+
+            TickMotherShipCosmicTimeAndSurvival(Time.deltaTime);
 
             if (!IsShipInfoModalOpen
                 && (_starMapOverlay == null || !_starMapOverlay.activeSelf)
@@ -1123,7 +1145,7 @@ namespace PlanetDiscover.Presentation
                         actualVelocity = stepFlat / dt;
 
                     _currentFloorY = Mathf.Lerp(_currentFloorY, realY, Mathf.Clamp01(dt * 18f));
-                    _heroActor.position = new Vector3(nextX, _currentFloorY + footOffset, nextZ);
+                    _heroActor.position = new Vector3(nextX, _currentFloorY + _heroJumpOffsetY + footOffset, nextZ);
 
                     Vector3 lookDir = stepFlat.sqrMagnitude > 0.00004f ? stepFlat.normalized : normDir;
                     _heroActor.rotation = Quaternion.Slerp(
@@ -1144,7 +1166,25 @@ namespace PlanetDiscover.Presentation
             {
                 float realY = SampleShipGroundY(currentFlatPos, curNavY > 0.001f ? curNavY : _currentFloorY);
                 _currentFloorY = Mathf.Lerp(_currentFloorY, realY, Mathf.Clamp01(dt * 12f));
-                _heroActor.position = new Vector3(_heroActor.position.x, _currentFloorY + footOffset, _heroActor.position.z);
+                _heroActor.position = new Vector3(_heroActor.position.x, _currentFloorY + _heroJumpOffsetY + footOffset, _heroActor.position.z);
+            }
+
+            // Pulo com Espaço (padrão global em todas as cenas)
+            if (!UIInputBlocker.AreGameplayKeysBlocked && _heroJumpOffsetY <= 0.02f && _heroJumpVelocityY <= 0f && DesktopInputRouter.WasJumpPressed())
+            {
+                _heroJumpVelocityY = HeroJumpVelocity;
+                _heroRig?.AnimatorController?.TriggerJump(actualVelocity.magnitude > 1.5f);
+            }
+            if (_heroJumpOffsetY > 0f || _heroJumpVelocityY > 0f)
+            {
+                _heroJumpOffsetY += _heroJumpVelocityY * dt;
+                _heroJumpVelocityY -= HeroJumpGravity * dt;
+                if (_heroJumpOffsetY <= 0f)
+                {
+                    _heroJumpOffsetY = 0f;
+                    _heroJumpVelocityY = 0f;
+                }
+                _heroActor.position = new Vector3(_heroActor.position.x, _currentFloorY + _heroJumpOffsetY + footOffset, _heroActor.position.z);
             }
 
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(
@@ -1155,97 +1195,36 @@ namespace PlanetDiscover.Presentation
                 isSprinting,
                 EffectiveHeroMoveSpeed);
 
-            if (_heroRig != null && Application.isPlaying)
+            if (_heroRig != null && Application.isPlaying && _heroJumpOffsetY <= 0.02f)
             {
                 _heroRig.FootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
                     _heroActor, _heroRig.AnimatorController, _heroRig.FootOffsetY, _currentFloorY, dt);
             }
         }
 
-        private bool _shipFreeOrbitActive;
-        private float _shipOrbitYaw;
-        private float _shipOrbitTargetYaw;
-        private float _shipOrbitPitch = 24f;
-        private float _shipOrbitTargetPitch = 24f;
-        private float _shipOrbitDistance = 8.5f;
-        private const float MinShipCamDistance = 1.8f;
-        private const float MaxShipCamDistance = 24f;
-
-        private void SeedShipOrbitFromDeckAnchor()
-        {
-            Vector3 look = _heroActor != null ? _heroActor.position + Vector3.up * 1.35f : _deckBaseCamTarget;
-            Vector3 fromLook = _deckBaseCamPos - look;
-            float dist = Mathf.Clamp(fromLook.magnitude, MinShipCamDistance, MaxShipCamDistance);
-            Vector3 flat = new Vector3(fromLook.x, 0f, fromLook.z);
-            float yaw = flat.sqrMagnitude > 0.001f ? Mathf.Atan2(-flat.x, -flat.z) * Mathf.Rad2Deg : 0f;
-            float pitch = Mathf.Atan2(fromLook.y, Mathf.Max(0.01f, flat.magnitude)) * Mathf.Rad2Deg;
-            _shipOrbitYaw = _shipOrbitTargetYaw = yaw;
-            _shipOrbitPitch = _shipOrbitTargetPitch = CameraOrbitRules.ClampPitch(pitch);
-            _shipOrbitDistance = dist;
-        }
-
+        /// <summary>
+        /// LEI DE CÂMERA DA NAVE-MÃE:
+        /// Apenas dentro da Nave-Mãe (3 decks internos pequenos) a câmera permanece FIXA no ângulo calibrado
+        /// de cada cômodo (sem órbita livre / sem rotação por botão direito), evitando sair das paredes.
+        /// Nos mapas abertos (Khar-Dûn, Vael-Mora, Mundo dos Sonhos, Espaço 3D, etc.) a câmera livre continua ativa.
+        /// </summary>
         private void UpdateSmartShipCamera(float dt, bool instant)
         {
             if (ShipCamera == null || !_hasDeckCameraAnchor || _heroActor == null) return;
 
-            if (instant)
+            // Garante que gestos de órbita do mouse direito nunca girem a câmera dentro da Nave nem vazem estado.
+            if (!instant)
+                CameraOrbitInput.CancelGesture();
+
+            // Zoom óptico bem sutil pela roda do mouse (±6° de FOV sem deslocar a câmera para fora do cômodo)
+            if (!instant && !IsAnyModalOpen && !UIInputBlocker.IsModalOpen && !UIInputBlocker.IsWorldPointerBlocked)
             {
-                _shipFreeOrbitActive = false;
-                SeedShipOrbitFromDeckAnchor();
+                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+                if (Mathf.Abs(zoomDelta) > 0.0001f)
+                    _cameraZoomOffsetDeg = Mathf.Clamp(_cameraZoomOffsetDeg - zoomDelta * 5.5f, -6f, 6f);
             }
 
-            if (!instant && !UIInputBlocker.IsModalOpen)
-            {
-                Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
-                bool rotLeft = GameInputBindings.IsHeld(GameInputAction.CameraLeft);
-                bool rotRight = GameInputBindings.IsHeld(GameInputAction.CameraRight);
-                Vector2 rStick = DesktopInputRouter.GetRightStickVector();
-                float zoomDelta = UIInputBlocker.IsWorldPointerBlocked ? 0f : DesktopInputRouter.GetCameraZoomDelta(dt);
-
-                bool anyInput = orbit.sqrMagnitude > 0f || rotLeft || rotRight || Mathf.Abs(rStick.x) > 0.05f || Mathf.Abs(zoomDelta) > 0.001f;
-                if (anyInput)
-                {
-                    if (!_shipFreeOrbitActive)
-                    {
-                        SeedShipOrbitFromDeckAnchor();
-                        _shipFreeOrbitActive = true;
-                    }
-                    if (orbit.sqrMagnitude > 0f)
-                    {
-                        _shipOrbitTargetYaw = CameraOrbitRules.ApplyYaw(_shipOrbitTargetYaw, orbit.x);
-                        _shipOrbitTargetPitch = CameraOrbitRules.ApplyPitch(_shipOrbitTargetPitch, orbit.y);
-                    }
-                    if (rotLeft) _shipOrbitTargetYaw -= 115f * dt;
-                    if (rotRight) _shipOrbitTargetYaw += 115f * dt;
-                    if (Mathf.Abs(rStick.x) > 0.05f) _shipOrbitTargetYaw += rStick.x * 125f * dt;
-                    if (Mathf.Abs(zoomDelta) > 0.001f)
-                        _shipOrbitDistance = CameraOrbitRules.ApplyZoom(_shipOrbitDistance, zoomDelta, MinShipCamDistance, MaxShipCamDistance);
-                }
-            }
-            else if (!instant)
-            {
-                CameraOrbitInput.Poll();
-            }
-
-            if (_shipFreeOrbitActive)
-            {
-                float blend = CameraOrbitRules.DampingFactor(dt);
-                _shipOrbitYaw = Mathf.LerpAngle(_shipOrbitYaw, _shipOrbitTargetYaw, blend);
-                _shipOrbitPitch = Mathf.Lerp(_shipOrbitPitch, _shipOrbitTargetPitch, blend);
-
-                Vector3 lookTarget = _heroActor.position + Vector3.up * 1.35f;
-                Quaternion rot = Quaternion.Euler(_shipOrbitPitch, _shipOrbitYaw, 0f);
-                Vector3 desiredPos = lookTarget - (rot * Vector3.forward) * _shipOrbitDistance;
-                float minY = _currentFloorY + 0.35f;
-                if (desiredPos.y < minY) desiredPos.y = minY;
-
-                ShipCamera.transform.position = Vector3.Lerp(ShipCamera.transform.position, desiredPos, Mathf.Clamp01(dt * 12f));
-                ShipCamera.transform.LookAt(lookTarget, Vector3.up);
-                ShipCamera.fieldOfView = Mathf.Lerp(ShipCamera.fieldOfView, _deckBaseFov, Mathf.Clamp01(dt * 8f));
-                return;
-            }
-
-            // Enquadramento inicial calibrado do cômodo até o jogador girar ou dar zoom livre
+            // Enquadramento fixo calibrado do cômodo com acompanhamento mínimo contido dentro das paredes
             Vector3 heroOffset = _heroActor.position - _deckBaseCamTarget;
             heroOffset.y = 0f;
 
@@ -1389,7 +1368,7 @@ namespace PlanetDiscover.Presentation
                     : $"[{move}] ou Clique: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
                 _promptText.text = nearest != null
                     ? deckHint
-                    : $"{deckHint}   |   Aproxime-se ou clique em um console, elevador ou NPC";
+                    : $"{deckHint}   |   Aproxime-se ou clique em um console, teletransporte ou NPC";
             }
 
             // TRAVA: ponto com prompt precisa de algo 3D em cima (console/porta/NPC); erro alto 1× (editor/dev build)
@@ -1454,7 +1433,7 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
-                            Label = "Abrir Mapa Estelar Holográfico (Viajar para Planetas)",
+                            Label = "Voo Espacial (Decolar no Modo Nave 3D)",
                             OnInteract = OpenStarMapTravelModal
                         });
                         break;
@@ -1467,7 +1446,7 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.50f,
-                            Label = "Console de Comando (Mapa Estelar & Rota Orbital)",
+                            Label = "Console de Comando — Voo Espacial (Modo Nave 3D)",
                             OnInteract = OpenStarMapTravelModal
                         });
                         break;
@@ -1480,7 +1459,7 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
-                            Label = "Elevador da Nave (Escolher Andar: 1 · 2 · 3)",
+                            Label = "Teletransporte da Nave (Escolher Andar: 1 · 2 · 3)",
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -1536,7 +1515,7 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
-                            Label = "Elevador da Nave (Escolher Andar: 1 · 2 · 3)",
+                            Label = "Teletransporte da Nave (Escolher Andar: 1 · 2 · 3)",
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -1595,7 +1574,7 @@ namespace PlanetDiscover.Presentation
                             CustomInteractionRadius = 3.85f,
                             ClickPickRadius = 2.25f,
                             ExtraClickAnchors = new[] { pos + new Vector3(0f, 0.90f, -0.45f) },
-                            Label = "Elevador da Nave (Escolher Andar: 1 · 2 · 3)",
+                            Label = "Teletransporte da Nave (Escolher Andar: 1 · 2 · 3)",
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -1709,6 +1688,7 @@ namespace PlanetDiscover.Presentation
             EnsureUiHostAndModals();
             _dwarfModal.BindSession(_session);
             _dwarfModal.Open(DwarfModalView.ChoiceHub);
+            _questTrackerCard?.Refresh(_session);
             _worldPrompt.Hide(1f);
             UIInputBlocker.SetModalOpen(ModalGateOwner, true);
         }
@@ -1771,9 +1751,53 @@ namespace PlanetDiscover.Presentation
                 $"Órbita Atual: {planetName}   ·   Soberanos: {_session.Inventory.Gold:N0}");
         }
 
+        private void TickMotherShipCosmicTimeAndSurvival(float dt)
+        {
+            if (_session == null || _survivalRewindPending) return;
+            bool paused = IsAnyModalOpen
+                          || (_starMapOverlay != null && _starMapOverlay.activeSelf)
+                          || TimeLoopRewindOverlay.IsPlaying;
+            var surv = _session.TickCosmicTimeAndSurvival(dt, paused);
+            if (surv == null) return;
+            if (surv.SecondaryDeathMessages.Count > 0)
+                ShowToast(surv.SecondaryDeathMessages[0]);
+            else if (surv.WarningMessages.Count > 0)
+                ShowToast(surv.WarningMessages[0]);
+
+            if (surv.TriggerGameOver)
+                HandleMotherShipSurvivalGameOver(surv.GameOverReason);
+        }
+
+        private void HandleMotherShipSurvivalGameOver(string reason)
+        {
+            if (_survivalRewindPending || _session == null) return;
+            _survivalRewindPending = true;
+            ClearClickMoveTarget();
+            CloseElevatorModal();
+            CloseDialogueCard();
+
+            string lore = string.IsNullOrWhiteSpace(reason)
+                ? "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint..."
+                : reason;
+
+            void Restore()
+            {
+                _session.TryRewindToLastCheckpoint(out _);
+                HealEntireSquadFull();
+                _survivalRewindPending = false;
+            }
+
+            if (Application.isPlaying)
+                TimeLoopRewindOverlay.Play(lore, midRestore: Restore);
+            else
+                Restore();
+
+            ShowToast(lore);
+        }
+
         /// <summary>
-        /// Quarto do Capitão (Deck 3): pressionar [F] faz o herói dormir, restaura 100% HP/MP + checkpoint
-        /// e leva diretamente ao Mundo dos Sonhos (Scene_DreamWorld), voltando para a porta do quarto ao acordar.
+        /// Quarto do Capitão (Deck 3): pressionar [F] faz o herói dormir (consome 12h do Sol Central Cósmico),
+        /// restaura 100% HP/MP + checkpoint e leva diretamente ao Mundo dos Sonhos (Scene_DreamWorld).
         /// </summary>
         private void SleepInCaptainCabinAndEnterDreamWorld()
         {
@@ -1784,6 +1808,11 @@ namespace PlanetDiscover.Presentation
 
             _session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
             var rest = _session.RestAtCampOrShip("Quarto do Capitão", "Socket_L3_CaptainCabin");
+            if (!rest.Ok)
+            {
+                HandleMotherShipSurvivalGameOver(rest.Message);
+                return;
+            }
             HealEntireSquadFull();
             PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Quarto do Capitão");
             _worldPrompt.Hide(1f);
@@ -1793,13 +1822,14 @@ namespace PlanetDiscover.Presentation
             LastSleepEnteredDreamWorld = TryBeginDreamFromCaptainCabin(ticket);
             if (LastSleepEnteredDreamWorld)
             {
-                ShowToast("Quarto do Capitão: adormecendo… entrando no Mundo dos Sonhos.");
+                string clk = _session.Clock != null ? _session.Clock.FormatCosmicDateAndTimeCompact() : "";
+                ShowToast($"Quarto do Capitão (-12h · {clk}): adormecendo… entrando no Mundo dos Sonhos.");
                 return;
             }
 
-            ShowToast(rest.Ok
-                ? "Quarto do Capitão: HP e MP de todo o esquadrão restaurados em 100%!"
-                : "Quarto do Capitão: descanso concluído.");
+            ShowToast(!string.IsNullOrWhiteSpace(rest.Message)
+                ? rest.Message
+                : "Quarto do Capitão: dormiu 12h e restaurou HP/MP em 100%!");
         }
 
         public DreamReturnTicket BuildCaptainCabinDreamTicket()
@@ -1939,14 +1969,26 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
-        /// <summary>Só o Quarto do Capitão e as Cabines curam (100% HP/MP); Cozinha e Refeitório só têm as conversas.</summary>
+        /// <summary>Só o Quarto do Capitão e as Cabines dormem/curam (consomem 12h do Sol Central + 100% HP/MP); Cozinha e Refeitório não curam.</summary>
         private void RestAndTriggerCrewInteraction(string areaLabel, bool playSceneFirst, bool heals = true)
         {
             if (_session == null) return;
-            int healedCount = heals ? HealEntireSquadFull() : 0;
-            if (heals) _session.RememberCheckpointSnapshot(); // descansar na cabine grava o ponto de rewind
-            if (heals) PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest(areaLabel); // SFX
-            string restoredTxt = heals ? "HP/MP 100% restaurados" : "sem cura aqui — descanse no Quarto do Capitão ou nas Cabines";
+            int healedCount = 0;
+            if (heals)
+            {
+                var rest = _session.RestAtCampOrShip(areaLabel);
+                if (!rest.Ok)
+                {
+                    HandleMotherShipSurvivalGameOver(rest.Message);
+                    return;
+                }
+                healedCount = HealEntireSquadFull();
+                PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest(areaLabel); // SFX
+            }
+            string clkTag = _session.Clock != null ? _session.Clock.FormatCosmicDateAndTimeCompact() : "";
+            string restoredTxt = heals
+                ? $"dormiu 12h ({clkTag}) · HP/MP 100% restaurados"
+                : "sem cura aqui — descanse no Quarto do Capitão ou nas Cabines";
 
             if (playSceneFirst && _session.MainStory != null)
             {
@@ -2020,273 +2062,162 @@ namespace PlanetDiscover.Presentation
         /// <summary>Cena da 3ª fase (mesmo nome de VaelMoraFeature.SceneName, que fica no assembly de Vael-Mora).</summary>
         public const string VaelMoraSceneName = "Scene_VaelMora";
 
+        private void LaunchSpaceFlight3DFromMotherShip()
+        {
+            if (_session == null) return;
+            var launch = _session.LaunchIntoSpaceFlight3D();
+            if (!launch.Ok)
+            {
+                ShowToast(launch.Message);
+                return;
+            }
+            _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            GameBootstrapController.PendingCrossScenePlanetResume = true;
+            GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = true;
+            if (_starMapOverlay != null)
+                _starMapOverlay.SetActive(false);
+            ShowToast(launch.Message);
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session);
+        }
+
         private void OpenStarMapTravelModal()
         {
-            if (_starMapOverlay == null || _starMapListRoot == null || _session?.Galaxy?.Planets == null) return;
-
-            _session.PlanetConquest?.EnsureInitializedForGalaxy(_session.Galaxy);
+            if (_starMapOverlay == null || _starMapListRoot == null || _session == null) return;
 
             for (int i = _starMapListRoot.childCount - 1; i >= 0; i--)
                 Destroy(_starMapListRoot.GetChild(i).gameObject);
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            int heroLv = (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0].Level : 1;
-            string currentId = _session.Galaxy.Ship != null ? _session.Galaxy.Ship.CurrentPlanetId : "";
-            var conquest = _session.PlanetConquest;
-            bool hasFirstBase = conquest != null && conquest.HasFirstBase;
-            var pendingTributes = conquest != null ? conquest.GetTotalPendingTributes() : new ColonyTributeSummary();
+            if (_spaceFlightBannerTex == null)
+                _spaceFlightBannerTex = Resources.Load<Texture2D>(SpaceFlightBannerResourcePath);
 
-            // Cabeçalho tático da Ponte (Linha Oficial: F1 -> Nave-Mãe -> Conquista 1ª Base -> Colônias)
-            var headerBanner = new GameObject("ConquestEmpireHeader");
-            headerBanner.transform.SetParent(_starMapListRoot, false);
-            headerBanner.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 54f);
-            headerBanner.AddComponent<Image>().color = !hasFirstBase
-                ? new Color(0.24f, 0.17f, 0.04f, 0.96f)
-                : new Color(0.06f, 0.20f, 0.28f, 0.96f);
+            // Moldura externa neon ciano do banner clicável (proporção exata 16:9 sem distorção)
+            var frameGo = new GameObject("SpaceFlightHeroFrame");
+            frameGo.transform.SetParent(_starMapListRoot, false);
+            var frameRt = frameGo.AddComponent<RectTransform>();
+            frameRt.anchoredPosition = new Vector2(0f, 45f);
+            frameRt.sizeDelta = new Vector2(840f, 476f);
+            var frameImg = frameGo.AddComponent<Image>();
+            frameImg.color = new Color(0.18f, 0.86f, 1.00f, 0.88f);
+            frameImg.raycastTarget = false;
+            var frameShadow = frameGo.AddComponent<Shadow>();
+            frameShadow.effectColor = new Color(0.00f, 0.56f, 0.88f, 0.45f);
+            frameShadow.effectDistance = new Vector2(0f, -4f);
 
-            string bannerText = !hasFirstBase
-                ? "OBJETIVO DA LINHA OFICIAL: Selecione TERRA NOVA abaixo para iniciar a Conquista da sua 1ª Base Planetária!"
-                : $"IMPÉRIO COLONIAL: {conquest.TotalConqueredCount}/10 Planetas Conquistados" +
-                  (pendingTributes.HasAny
-                      ? $"  ·  Tributos prontos: +{pendingTributes.Sovereigns:N0} Soberanos (+{pendingTributes.Metals}M/{pendingTributes.Minerals}Min/{pendingTributes.Organic}Org)"
-                      : "  ·  Colônias produzindo recursos e Soberanos em tempo real");
-            var headerLbl = CreateText(headerBanner.transform, "HeaderLbl", bannerText, font, 14,
-                !hasFirstBase ? new Color(1.00f, 0.88f, 0.42f) : new Color(0.70f, 0.96f, 1.00f),
-                new Vector2(pendingTributes.HasAny ? -110f : 0f, 0f),
-                new Vector2(pendingTributes.HasAny ? 580f : 790f, 44f));
-            headerLbl.alignment = TextAnchor.MiddleLeft;
+            // Cartão clicável da arte VOO ESPACIAL (832 x 468 = 16:9 exato para 1024 x 576)
+            var heroCard = new GameObject("SpaceFlightHeroCard");
+            heroCard.transform.SetParent(frameGo.transform, false);
+            var cardRt = heroCard.AddComponent<RectTransform>();
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(832f, 468f);
 
-            if (pendingTributes.HasAny)
-            {
-                CreateButton(headerBanner.transform, "CollectAllBtn",
-                    $"COLETAR (+{pendingTributes.Sovereigns:N0})",
-                    new Color(0.14f, 0.54f, 0.36f),
-                    new Vector2(290f, 0f), new Vector2(205f, 36f), font, () =>
-                    {
-                        var res = _session.CollectColonyTributes(null);
-                        ShowToast(res.Message);
-                        OpenStarMapTravelModal();
-                    });
-            }
+            var heroArt = heroCard.AddComponent<RawImage>();
+            heroArt.texture = _spaceFlightBannerTex;
+            heroArt.color = _spaceFlightBannerTex != null
+                ? new Color(0.96f, 0.98f, 1.00f, 1.00f)
+                : new Color(0.05f, 0.14f, 0.28f, 1.00f);
+            heroArt.uvRect = new Rect(0f, 0f, 1f, 1f);
 
-            // Botão Principal de Decolagem: Mapa Espacial 3D com Física 6-DOF Real
-            var spaceFlightRow = new GameObject("LaunchSpaceFlight3DRow");
-            spaceFlightRow.transform.SetParent(_starMapListRoot, false);
-            spaceFlightRow.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 54f);
-            spaceFlightRow.AddComponent<Image>().color = new Color(0.06f, 0.16f, 0.30f, 0.96f);
-            var sfLbl = CreateText(spaceFlightRow.transform, "SfLbl",
-                "MAPA ESPACIAL 3D (VOO LIVRE 6-DOF)  ·  Pilote a Nave-Mãe com Gravidade, Inércia Newtoniana, Órbitas e Dobra!",
-                font, 13, new Color(0.56f, 0.94f, 1.00f), new Vector2(-115f, 0f), new Vector2(560f, 44f));
-            sfLbl.alignment = TextAnchor.MiddleLeft;
-            CreateButton(spaceFlightRow.transform, "LaunchSpaceBtn", "DECOLAR NO ESPAÇO 3D",
-                new Color(0.12f, 0.52f, 0.72f), new Vector2(290f, 0f), new Vector2(205f, 38f), font, () =>
-                {
-                    var launch = _session.LaunchIntoSpaceFlight3D();
-                    if (!launch.Ok)
-                    {
-                        ShowToast(launch.Message);
-                        return;
-                    }
-                    KharDunSceneRuntimeController.SharedPhase1Session = _session;
-                    GameBootstrapController.PendingCrossScenePlanetResume = true;
-                    GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = true;
-                    _starMapOverlay.SetActive(false);
-                    ShowToast(launch.Message);
-                    if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
-                        MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session);
-                });
+            var cardBtn = heroCard.AddComponent<Button>();
+            cardBtn.targetGraphic = heroArt;
+            var cardColors = cardBtn.colors;
+            cardColors.normalColor = new Color(0.95f, 0.98f, 1.00f, 1.00f);
+            cardColors.highlightedColor = Color.white;
+            cardColors.pressedColor = new Color(0.76f, 0.94f, 1.00f, 1.00f);
+            cardColors.selectedColor = Color.white;
+            cardBtn.colors = cardColors;
+            cardBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
 
-            // Portão de Vael-Mora (Capítulo II): abre quando Khar-Dûn termina (Colosso vencido + embarque na Nave-Mãe).
-            bool vaelMoraOpen = PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(_session.Journey != null && _session.Journey.Chapter01Completed);
-            if (vaelMoraOpen && Application.CanStreamedLevelBeLoaded(VaelMoraSceneName))
-            {
-                bool vmDone = _session.Journey != null && _session.Journey.Chapter02Completed;
-                var vmRow = new GameObject("TravelVaelMoraRow");
-                vmRow.transform.SetParent(_starMapListRoot, false);
-                vmRow.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 54f);
-                vmRow.AddComponent<Image>().color = vmDone
-                    ? new Color(0.08f, 0.24f, 0.16f, 0.96f)
-                    : new Color(0.05f, 0.20f, 0.18f, 0.96f);
-                string vmLabelText = vmDone
-                    ? "CAPÍTULO II  ·  VAEL-MORA — ✓ CONCLUÍDA  ·  Fragmento 2/7 (Chama Solar) conquistado · Revisita livre."
-                    : "CAPÍTULO II  ·  VAEL-MORA — CIDADELA SUBMERSA  ·  O Sinal Real de ANU chama o Portador.";
-                var vmLbl = CreateText(vmRow.transform, "VaelMoraLbl",
-                    vmLabelText,
-                    font, 13, vmDone ? new Color(0.68f, 1.00f, 0.72f) : new Color(0.55f, 1.00f, 0.86f), new Vector2(-115f, 0f), new Vector2(560f, 44f));
-                vmLbl.alignment = TextAnchor.MiddleLeft;
-                CreateButton(vmRow.transform, "TravelVaelMoraBtn", vmDone ? "REVISITAR VAEL-MORA" : "VIAJAR A VAEL-MORA",
-                    vmDone ? new Color(0.14f, 0.46f, 0.28f) : new Color(0.10f, 0.50f, 0.42f), new Vector2(290f, 0f), new Vector2(205f, 38f), font, () =>
-                    {
-                        PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(_session.Journey != null && _session.Journey.Chapter01Completed);
-                        _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
-                        KharDunSceneRuntimeController.SharedPhase1Session = _session;
-                        _starMapOverlay.SetActive(false);
-                        if (!MapTransitionLoadingController.TransitionToScene(VaelMoraSceneName, PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId, _session))
-                            SceneManager.LoadScene(VaelMoraSceneName, LoadSceneMode.Single);
-                    });
-            }
+            // Badge superior esquerdo indicando Modo Nave 3D
+            var badgeGo = new GameObject("SpaceFlightModeBadge");
+            badgeGo.transform.SetParent(heroCard.transform, false);
+            var badgeRt = badgeGo.AddComponent<RectTransform>();
+            badgeRt.anchorMin = new Vector2(0f, 1f);
+            badgeRt.anchorMax = new Vector2(0f, 1f);
+            badgeRt.pivot = new Vector2(0f, 1f);
+            badgeRt.anchoredPosition = new Vector2(18f, -18f);
+            badgeRt.sizeDelta = new Vector2(292f, 30f);
+            var badgeImg = badgeGo.AddComponent<Image>();
+            badgeImg.color = new Color(0.02f, 0.05f, 0.12f, 0.86f);
+            badgeImg.raycastTarget = false;
+            var badgeOutline = badgeGo.AddComponent<Outline>();
+            badgeOutline.effectColor = new Color(0.24f, 0.90f, 1.00f, 0.85f);
+            badgeOutline.effectDistance = new Vector2(1f, -1f);
+            var badgeTxt = CreateText(badgeGo.transform, "BadgeLbl", "MODO NAVE 3D · ROTA PLANETÁRIA",
+                font, 11, new Color(0.54f, 0.96f, 1.00f), Vector2.zero, new Vector2(280f, 26f));
+            badgeTxt.raycastTarget = false;
 
-            foreach (var p in _session.Galaxy.Planets)
-            {
-                if (p == null) continue;
-                string pid = p.PlanetId;
-                bool isOriginKharDun = string.Equals(pid, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
-                bool isFirstBaseTarget = !hasFirstBase &&
-                                         string.Equals(pid, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
-                bool isCurrent = string.Equals(pid, currentId, StringComparison.OrdinalIgnoreCase);
-                bool levelOk = heroLv >= p.RequiredMinLevel || DevModeController.IsDevModeEnabled;
-                var rec = conquest != null ? conquest.GetOrCreateRecord(p) : null;
-                var stage = rec != null ? rec.Stage : PlanetConquestStage.Unexplored;
+            // Faixa inferior translúcida sobre a arte com o título VOO ESPACIAL
+            var scrimGo = new GameObject("SpaceFlightBannerScrim");
+            scrimGo.transform.SetParent(heroCard.transform, false);
+            var scrimRt = scrimGo.AddComponent<RectTransform>();
+            scrimRt.anchorMin = new Vector2(0f, 0f);
+            scrimRt.anchorMax = new Vector2(1f, 0f);
+            scrimRt.pivot = new Vector2(0.5f, 0f);
+            scrimRt.anchoredPosition = Vector2.zero;
+            scrimRt.sizeDelta = new Vector2(0f, 116f);
+            var scrimImg = scrimGo.AddComponent<Image>();
+            scrimImg.color = new Color(0.01f, 0.03f, 0.08f, 0.82f);
+            scrimImg.raycastTarget = false;
 
-                var row = new GameObject($"Planet_{pid}");
-                row.transform.SetParent(_starMapListRoot, false);
-                row.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 56f);
-                row.AddComponent<Image>().color = isFirstBaseTarget
-                    ? new Color(0.24f, 0.19f, 0.05f, 0.96f)
-                    : (rec != null && rec.IsConquered)
-                        ? new Color(0.08f, 0.24f, 0.28f, 0.96f)
-                        : isCurrent
-                            ? new Color(0.10f, 0.20f, 0.32f, 0.95f)
-                            : new Color(0.08f, 0.11f, 0.18f, 0.94f);
+            var scrimLineGo = new GameObject("ScrimAccentLine");
+            scrimLineGo.transform.SetParent(scrimGo.transform, false);
+            var scrimLineRt = scrimLineGo.AddComponent<RectTransform>();
+            scrimLineRt.anchorMin = new Vector2(0f, 1f);
+            scrimLineRt.anchorMax = new Vector2(1f, 1f);
+            scrimLineRt.pivot = new Vector2(0.5f, 1f);
+            scrimLineRt.anchoredPosition = Vector2.zero;
+            scrimLineRt.sizeDelta = new Vector2(0f, 2f);
+            var scrimLineImg = scrimLineGo.AddComponent<Image>();
+            scrimLineImg.color = new Color(0.20f, 0.88f, 1.00f, 0.72f);
+            scrimLineImg.raycastTarget = false;
 
-                string resList = FormatPlanetResourcesShort(p);
-                string statusTag;
-                if (isOriginKharDun)
-                    statusTag = "[CAP. I · ORIGEM]";
-                else if (rec != null && rec.IsConquered)
-                    statusTag = rec.IsFirstBase
-                        ? $"[1ª BASE · COLÔNIA NV.{rec.ColonyLevel}]"
-                        : $"[CONQUISTADO · NV.{rec.ColonyLevel}]";
-                else if (isFirstBaseTarget && stage == PlanetConquestStage.ReadyForMothershipLanding)
-                    statusTag = "[★ 1ª BASE · POUSAR NAVE-MÃE]";
-                else if (isFirstBaseTarget)
-                    statusTag = $"[★ 1ª BASE · GUARDIÕES {rec.GuardiansDefeated}/{rec.RequiredGuardianClears}]";
-                else if (stage == PlanetConquestStage.ReadyForMothershipLanding)
-                    statusTag = "[POUSO DA NAVE-MÃE LIBERADO]";
-                else if (stage == PlanetConquestStage.SurfaceLandingContested && rec != null)
-                    statusTag = $"[CONQUISTA: {rec.GuardiansDefeated}/{rec.RequiredGuardianClears} GUARDIÕES]";
-                else if (stage == PlanetConquestStage.OrbitalContested)
-                    statusTag = "[ÓRBITA HOSTIL · COMBATE CÓSMICO]";
-                else
-                    statusTag = "[INEXPLORADO]";
+            var heroTitle = CreateText(scrimGo.transform, "SpaceFlightTitle", "VOO ESPACIAL",
+                font, 30, Color.white, new Vector2(0f, 18f), new Vector2(780f, 44f));
+            heroTitle.raycastTarget = false;
+            var titleShadow = heroTitle.gameObject.AddComponent<Shadow>();
+            titleShadow.effectColor = new Color(0.06f, 0.68f, 0.96f, 0.85f);
+            titleShadow.effectDistance = new Vector2(0f, -2f);
 
-                string info = $"{p.Name}  {statusTag}\n" +
-                              $"Bioma: {p.Biome}  ·  Perigo {p.DangerLevel}  ·  Nível mín.: {p.RequiredMinLevel}  ·  Recursos: {resList}";
-                var lbl = CreateText(row.transform, "Lbl", info, font, 13,
-                    isFirstBaseTarget
-                        ? new Color(1.00f, 0.93f, 0.66f)
-                        : (levelOk ? Color.white : new Color(0.62f, 0.66f, 0.74f)),
-                    new Vector2(-115f, 0f), new Vector2(560f, 48f));
-                lbl.alignment = TextAnchor.MiddleLeft;
+            var heroSub = CreateText(scrimGo.transform, "SpaceFlightSubtitle",
+                "Clique na imagem ou no botão abaixo para pilotar a Nave-Mãe pelo Espaço 3D — a única maneira de chegar nos planetas.",
+                font, 13, new Color(0.76f, 0.94f, 1.00f), new Vector2(0f, -24f), new Vector2(780f, 36f));
+            heroSub.fontStyle = FontStyle.Normal;
+            heroSub.raycastTarget = false;
 
-                string btnText;
-                Color btnCol;
-                if (isOriginKharDun)
-                {
-                    btnText = "CAPÍTULO I CONCLUÍDO";
-                    btnCol = new Color(0.24f, 0.26f, 0.32f);
-                }
-                else if (!levelOk)
-                {
-                    btnText = $"REQ. NV.{p.RequiredMinLevel}";
-                    btnCol = new Color(0.24f, 0.24f, 0.28f);
-                }
-                else if (rec != null && rec.IsConquered)
-                {
-                    btnText = rec.HasPendingTribute
-                        ? $"IR P/ BASE (+{rec.AccumulatedSovereigns})"
-                        : "IR PARA BASE";
-                    btnCol = new Color(0.14f, 0.48f, 0.38f);
-                }
-                else if (stage == PlanetConquestStage.ReadyForMothershipLanding)
-                {
-                    btnText = "POUSAR NAVE-MÃE";
-                    btnCol = new Color(0.74f, 0.52f, 0.08f);
-                }
-                else if (isFirstBaseTarget)
-                {
-                    btnText = "CONQUISTAR 1ª BASE";
-                    btnCol = new Color(0.78f, 0.56f, 0.10f);
-                }
-                else if (stage == PlanetConquestStage.SurfaceLandingContested)
-                {
-                    btnText = "CONTINUAR CONQUISTA";
-                    btnCol = new Color(0.18f, 0.44f, 0.68f);
-                }
-                else
-                {
-                    btnText = DevModeController.IsDevModeEnabled ? "CONQUISTAR (DEV)" : "COMBATE CÓSMICO";
-                    btnCol = DevModeController.IsDevModeEnabled
-                        ? new Color(0.46f, 0.28f, 0.62f)
-                        : new Color(0.58f, 0.16f, 0.34f);
-                }
+            // Botão principal de decolagem (mesmo nome LaunchSpaceBtn)
+            var btnGo = new GameObject("LaunchSpaceBtn");
+            btnGo.transform.SetParent(_starMapListRoot, false);
+            var btnRt = btnGo.AddComponent<RectTransform>();
+            btnRt.anchoredPosition = new Vector2(0f, -234f);
+            btnRt.sizeDelta = new Vector2(440f, 54f);
+            var btnImg = btnGo.AddComponent<Image>();
+            btnImg.color = Color.white;
+            var btnOutline = btnGo.AddComponent<Outline>();
+            btnOutline.effectColor = new Color(0.45f, 0.96f, 1.00f, 0.92f);
+            btnOutline.effectDistance = new Vector2(1.5f, -1.5f);
+            var launchBtn = btnGo.AddComponent<Button>();
+            launchBtn.targetGraphic = btnImg;
+            var launchColors = launchBtn.colors;
+            launchColors.normalColor = new Color(0.07f, 0.54f, 0.78f, 1.00f);
+            launchColors.highlightedColor = new Color(0.14f, 0.72f, 0.96f, 1.00f);
+            launchColors.pressedColor = new Color(0.05f, 0.38f, 0.58f, 1.00f);
+            launchColors.selectedColor = new Color(0.12f, 0.66f, 0.90f, 1.00f);
+            launchBtn.colors = launchColors;
+            launchBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
+            var btnLbl = CreateText(btnGo.transform, "Lbl", "DECOLAR — VOO ESPACIAL ▸",
+                font, 17, Color.white, Vector2.zero, new Vector2(420f, 44f));
+            btnLbl.raycastTarget = false;
 
-                CreateButton(row.transform, "GoBtn", btnText, btnCol, new Vector2(290f, 0f), new Vector2(205f, 38f), font, () =>
-                {
-                    if (isOriginKharDun)
-                    {
-                        ShowToast("Khar-Dûn já foi concluída! Escolha Terra Nova para fundar sua 1ª Base Planetária.");
-                        return;
-                    }
-
-                    // Se o planeta ainda está em ÓRBITA HOSTIL (e fora do Modo DEV), abre direto a Ponte do Marechal (Combate Cósmico)!
-                    if (stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
-                    {
-                        var combatRes = _session.StartOrbitalCombatFromSpace(pid);
-                        if (!combatRes.Ok)
-                        {
-                            ShowToast(combatRes.Message);
-                            return;
-                        }
-                        KharDunSceneRuntimeController.SharedPhase1Session = _session;
-                        GameBootstrapController.PendingCrossScenePlanetResume = true;
-                        GameBootstrapController.PendingCrossSceneOrbitalCombatLaunch = true;
-                        _starMapOverlay.SetActive(false);
-                        ShowToast(combatRes.Message);
-                        if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
-                            MapTransitionLoadingController.TransitionToScene("PlanetDiscover", pid, _session);
-                        return;
-                    }
-
-                    var conquestRes = _session.StartPlanetConquestFromMotherShip(pid, DevModeController.IsDevModeEnabled);
-                    if (!conquestRes.Ok)
-                    {
-                        ShowToast(conquestRes.Message);
-                        return;
-                    }
-
-                    // Preserva a sessão viva para PlanetDiscover.unity (conquista de superfície + pouso da Gota d'Água!)
-                    _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
-                    KharDunSceneRuntimeController.SharedPhase1Session = _session;
-                    GameBootstrapController.PendingCrossScenePlanetResume = true;
-                    _starMapOverlay.SetActive(false);
-                    ShowToast(conquestRes.Message);
-
-                    if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
-                    {
-                        MapTransitionLoadingController.TransitionToScene("PlanetDiscover", pid, _session);
-                    }
-                });
-            }
+            var hintTxt = CreateText(_starMapListRoot, "SpaceFlightHint",
+                "Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para combater em órbita ou pousar.",
+                font, 12, new Color(0.56f, 0.76f, 0.90f, 0.92f), new Vector2(0f, -278f), new Vector2(832f, 22f));
+            hintTxt.fontStyle = FontStyle.Normal;
+            hintTxt.raycastTarget = false;
 
             _starMapOverlay.SetActive(true);
-        }
-
-        private static string FormatPlanetResourcesShort(PlanetNode p)
-        {
-            if (p == null || p.AvailableResources == null || p.AvailableResources.Count == 0)
-                return "Orgânicos";
-            var parts = new List<string>(p.AvailableResources.Count);
-            for (int i = 0; i < p.AvailableResources.Count; i++)
-            {
-                switch (p.AvailableResources[i])
-                {
-                    case PlanetDiscover.Core.Base.PlanetResourceType.Metals: parts.Add("Metais"); break;
-                    case PlanetDiscover.Core.Base.PlanetResourceType.Minerals: parts.Add("Minerais"); break;
-                    case PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter: parts.Add("Orgânicos"); break;
-                }
-            }
-            return string.Join(" · ", parts);
         }
 
         private void ShowDialogueCard(string title, string body)
@@ -2305,7 +2236,8 @@ namespace PlanetDiscover.Presentation
                 if (_dialogueBodyText != null) _dialogueBodyText.text = body;
                 if (_dialoguePortrait != null)
                 {
-                    _dialoguePortrait.enabled = tex != null;
+                    if (_dialoguePortraitChrome != null) _dialoguePortraitChrome.SetVisible(tex != null);
+                    else _dialoguePortrait.enabled = tex != null;
                     if (tex != null) CharacterPortraitView.ApplyUnstretched(_dialoguePortrait, tex);
                 }
                 _dialogueOverlay.SetActive(true);
@@ -2352,8 +2284,17 @@ namespace PlanetDiscover.Presentation
                 _dwarfModal = GetComponent<DwarfMerchantAndBlacksmithModal>() ?? FindFirstObjectByType<DwarfMerchantAndBlacksmithModal>() ?? gameObject.AddComponent<DwarfMerchantAndBlacksmithModal>();
                 _dwarfModal.Initialize(_uiTheme, _session, _feedback);
                 _dwarfModal.OnWeaponEnhanced += RefreshLiveHeroEquipment;
-                _dwarfModal.OnForgeActionPerformed += ok => _livingDwarf?.TriggerForgeWorkBurst(ok);
-                _dwarfModal.OnTradeCompleted += () => _livingDwarf?.TriggerTradeCheer();
+                _dwarfModal.OnForgeActionPerformed += ok =>
+                {
+                    _livingDwarf?.TriggerForgeWorkBurst(ok);
+                    _questTrackerCard?.Refresh(_session);
+                };
+                _dwarfModal.OnTradeCompleted += () =>
+                {
+                    _livingDwarf?.TriggerTradeCheer();
+                    _questTrackerCard?.Refresh(_session);
+                };
+                _dwarfModal.OnMissionProgressChanged += () => _questTrackerCard?.Refresh(_session);
             }
 
             if (_saveSlotsPanel == null)
@@ -3124,71 +3065,85 @@ namespace PlanetDiscover.Presentation
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             compactHud.Initialize(cGo.transform, _session, font, showSkillSlots: true);
+            _questTrackerCard = HudQuestTrackerCard.Build(cGo.transform, font);
+            _questTrackerCard?.Refresh(_session);
             LootFeedOverlay.Ensure();
-            LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
+            LootFeedOverlay.ConfigureRightColumn(480f, LootFeedLayout.DefaultBottomReserve);
             HudSideItemsDock.Build(cGo.transform, font, _session, BuildShortcutHost, ShowToast);
             LowHpBloodOverlay.Ensure().BindSession(_session);
 
-            // Modal Mapa Estelar Holográfico (Deck 1) com rolagem suave para todos os 11 planetas + cabeçalho imperial
-            _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", "MAPA ESTELAR HOLOGRÁFICO — CONQUISTA & COLÔNIAS",
-                font, new Vector2(920f, 740f), () => _starMapOverlay.SetActive(false), out Transform starPanel);
+            // Modal VOO ESPACIAL (Deck 1 — única porta de entrada para os planetas via Modo Nave 3D)
+            _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", "VOO ESPACIAL",
+                font, new Vector2(920f, 670f), () => _starMapOverlay.SetActive(false), out Transform starPanel);
 
-            var viewportGo = new GameObject("StarMapViewport");
-            viewportGo.transform.SetParent(starPanel, false);
-            var vpRt = viewportGo.AddComponent<RectTransform>();
-            vpRt.anchoredPosition = new Vector2(0f, -24f);
-            vpRt.sizeDelta = new Vector2(856f, 620f);
-            viewportGo.AddComponent<Image>().color = new Color(0.02f, 0.04f, 0.08f, 0.35f);
-            viewportGo.AddComponent<RectMask2D>();
+            var starPanelImg = starPanel.GetComponent<Image>();
+            if (starPanelImg != null)
+                starPanelImg.color = new Color(0.03f, 0.05f, 0.11f, 0.98f);
+            var panelOutline = starPanel.gameObject.AddComponent<Outline>();
+            panelOutline.effectColor = new Color(0.18f, 0.84f, 1.00f, 0.78f);
+            panelOutline.effectDistance = new Vector2(2f, -2f);
+            var panelShadow = starPanel.gameObject.AddComponent<Shadow>();
+            panelShadow.effectColor = new Color(0.00f, 0.42f, 0.74f, 0.48f);
+            panelShadow.effectDistance = new Vector2(0f, -6f);
 
-            var scroll = viewportGo.AddComponent<ScrollRect>();
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 32f;
-            scroll.viewport = vpRt;
+            var starTitleText = starPanel.Find("Title")?.GetComponent<Text>();
+            if (starTitleText != null)
+            {
+                starTitleText.fontSize = 24;
+                starTitleText.color = new Color(0.76f, 0.96f, 1.00f);
+                starTitleText.alignment = TextAnchor.MiddleLeft;
+                var stRt = (RectTransform)starTitleText.transform;
+                stRt.anchoredPosition = new Vector2(-84f, 301f);
+                stRt.sizeDelta = new Vector2(680f, 40f);
+            }
+
+            var dividerGo = new GameObject("HeaderNeonDivider");
+            dividerGo.transform.SetParent(starPanel, false);
+            var divRt = dividerGo.AddComponent<RectTransform>();
+            divRt.anchoredPosition = new Vector2(0f, 268f);
+            divRt.sizeDelta = new Vector2(856f, 2f);
+            var divImg = dividerGo.AddComponent<Image>();
+            divImg.color = new Color(0.18f, 0.86f, 1.00f, 0.65f);
+            divImg.raycastTarget = false;
 
             var listGo = new GameObject("StarMapList");
-            listGo.transform.SetParent(viewportGo.transform, false);
+            listGo.transform.SetParent(starPanel, false);
             var lrt = listGo.AddComponent<RectTransform>();
-            lrt.anchorMin = new Vector2(0f, 1f);
-            lrt.anchorMax = new Vector2(1f, 1f);
-            lrt.pivot = new Vector2(0.5f, 1f);
-            lrt.anchoredPosition = Vector2.zero;
-            lrt.sizeDelta = new Vector2(0f, 0f);
-            var vlg = listGo.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 6;
-            vlg.padding = new RectOffset(8, 8, 8, 12);
-            vlg.childAlignment = TextAnchor.UpperCenter;
-            vlg.childControlWidth = false;
-            vlg.childControlHeight = false;
-            vlg.childForceExpandWidth = false;
-            vlg.childForceExpandHeight = false;
-            var csf = listGo.AddComponent<ContentSizeFitter>();
-            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            scroll.content = lrt;
+            lrt.anchorMin = new Vector2(0.5f, 0.5f);
+            lrt.anchorMax = new Vector2(0.5f, 0.5f);
+            lrt.pivot = new Vector2(0.5f, 0.5f);
+            lrt.anchoredPosition = new Vector2(0f, -26f);
+            lrt.sizeDelta = new Vector2(856f, 586f);
 
             _starMapListRoot = listGo.transform;
             _starMapOverlay.SetActive(false);
 
-            // Modal Diálogos da Tripulação / Status do Reator (Deck 2/3)
+            // Modal Diálogos da Tripulação / Status do Reator (Deck 2/3 — fallback UGUI com Tema Global de Chat)
             _dialogueOverlay = BuildModalFrame(cGo.transform, "CrewDialogueOverlay", "COMUNICAÇÃO INTERNA DA NAVE-MÃE",
                 font, new Vector2(880f, 440f), CloseDialogueCard, out Transform dlgPanel);
+            GlobalCosmicChatTheme.ApplyToUguiBox(
+                (RectTransform)dlgPanel,
+                existingBgImage: dlgPanel.GetComponent<Image>(),
+                accent: GlobalCosmicChatTheme.HeroAccentCyan,
+                frameInset: -12f,
+                framePpuMultiplier: 2.8f,
+                compact: false,
+                insertBehindChildren: true);
             _dialogueTitleText = dlgPanel.Find("Title")?.GetComponent<Text>();
-            var dlgPortraitGo = new GameObject("SpeakerPortrait", typeof(RectTransform));
-            dlgPortraitGo.transform.SetParent(dlgPanel, false);
-            var dlgPortraitRt = (RectTransform)dlgPortraitGo.transform;
-            dlgPortraitRt.anchorMin = new Vector2(0.5f, 0.5f);
-            dlgPortraitRt.anchorMax = new Vector2(0.5f, 0.5f);
-            dlgPortraitRt.anchoredPosition = new Vector2(-335f, -15f);
-            dlgPortraitRt.sizeDelta = new Vector2(144f, 144f);
-            _dialoguePortrait = dlgPortraitGo.AddComponent<RawImage>();
-            _dialoguePortrait.raycastTarget = false;
-            _dialoguePortrait.enabled = false;
-            _dialogueBodyText = CreateText(dlgPanel, "BodyText", "", font, 16, new Color(0.92f, 0.95f, 1.0f),
-                new Vector2(85f, -15f), new Vector2(630f, 300f));
+            if (_dialogueTitleText != null) GlobalCosmicChatTheme.StyleUguiText(_dialogueTitleText, isSpeaker: true);
+            _dialoguePortraitChrome = GlobalCosmicChatTheme.ApplyToUguiPortrait(
+                dlgPanel,
+                "SpeakerPortrait",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-328f, -15f), new Vector2(148f, 148f),
+                accent: GlobalCosmicChatTheme.HeroAccentCyan,
+                photoInset: 12f);
+            _dialoguePortrait = _dialoguePortraitChrome.Photo;
+            _dialoguePortraitChrome.SetVisible(false);
+            _dialogueBodyText = CreateText(dlgPanel, "BodyText", "", font, 17, GlobalCosmicChatTheme.BodyWhiteText,
+                new Vector2(85f, -15f), new Vector2(620f, 300f));
             _dialogueBodyText.alignment = TextAnchor.UpperLeft;
+            GlobalCosmicChatTheme.StyleUguiText(_dialogueBodyText, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
             _dialogueOverlay.SetActive(false);
 
             // Modal Cyberpunk Futurístico Neon do Elevador Quântico (montado na raiz compartilhada do UIThemeAndPanelManager)

@@ -498,11 +498,13 @@ namespace PlanetDiscover.Core.Combat
                     skillId.StartsWith("passive_", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                // Nunca mistura skills exclusivas de outra Classe Arcana ou Arquétipo Lendário
-                if (node != null && !string.IsNullOrEmpty(node.ArcanaClassId) &&
+                // Permite skills da própria Tier Base do personagem (Herdeiro / Único / Clone),
+                // mas nunca mistura skills exclusivas de outra Classe Arcana ou outro Herói Único
+                bool isOwnBaseTierSkill = node != null && SkillTreeSystem.IsBaseTierNodeForUnit(unit, node);
+                if (!isOwnBaseTierSkill && node != null && !string.IsNullOrEmpty(node.ArcanaClassId) &&
                     !string.Equals(node.ArcanaClassId, activeClassId, StringComparison.OrdinalIgnoreCase))
                     continue;
-                if (node != null && !string.IsNullOrEmpty(node.LegendaryId) &&
+                if (!isOwnBaseTierSkill && node != null && !string.IsNullOrEmpty(node.LegendaryId) &&
                     !string.Equals(node.LegendaryId, activeClassId, StringComparison.OrdinalIgnoreCase))
                     continue;
 

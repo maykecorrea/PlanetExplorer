@@ -472,11 +472,13 @@ namespace PlanetDiscover.Core.Story
     }
 
     /// <summary>
-    /// Primeiro NPC Comerciante do jogo: "O Anão" na Cidade do Koor (Cenário C de Khar-Dûn).
-    /// - Na caverna: compra qualquer item por 25% do valor normal, cobra +50% de juros e limita a 5× Vida / 5× Mana.
-    /// - Se for salvo junto com a Cidade do Koor e embarcar na Nave: instala-se na Sala de Máquinas da Nave,
-    ///   e por gratidão ao Personagem Principal remove os juros (+50% → 0%) e acaba com o limite de poções (ilimitado!),
-    ///   disparando o diálogo especial na primeira conversa na nave.
+    /// Primeiro NPC Comerciante do jogo: "O Anão" (Cidade do Koor / Sala de Máquinas da Nave).
+    /// Regras oficiais de estoque curado:
+    /// - Apresenta apenas poucos itens por vez: 3 a 5 itens de cada tipo (Consumíveis, Equipamentos e Materiais).
+    /// - Sempre itens de baixo nível (RequiredLevel <= 15), Comuns e no máximo 1 item Raro por rotação.
+    /// - Seleção aleatória que rotaciona automaticamente a cada 24h do Sol Central Cósmico.
+    /// - Limite estrito de 1× de compra por item a cada rotação de 24h.
+    /// - Na caverna cobra +50% de juros; na Sala de Máquinas cobra 0% de juros (ou +15% se abandonado).
     /// </summary>
     [Serializable]
     public sealed class KoorDwarfMerchantSystem : NpcMerchantShop
@@ -492,8 +494,12 @@ namespace PlanetDiscover.Core.Story
         public const float PriceMarkupMultiplier = 1.50f;           // +50% na caverna
         public const float ShipEngineRoomMarkupMultiplier = 1.00f;  // 0% de juros na Sala de Máquinas da Nave (quando salvo!)
         public const float SellBackRatio = GlobalSellBackRatio;     // 25% do preço normal de compra!
-        public const int MaxHealPotionStock = 5;
-        public const int MaxManaPotionStock = 5;
+
+        public const int CuratedMinItemsPerType = 3;
+        public const int CuratedMaxItemsPerType = 5;
+        public const int CuratedMaxRareItemsTotal = 1;
+        public const int CuratedBuyLimitPerItem = 1;
+        public const int CuratedMaxRequiredLevel = 15;
 
         public DwarfMerchantLocation Location = DwarfMerchantLocation.KharDunCavern;
         public bool IsRescuedToShipEngineRoom;
@@ -504,6 +510,11 @@ namespace PlanetDiscover.Core.Story
         public bool SurvivedAloneWithoutRescue;
         public bool HasPlayedShipGratitudeDialogue;
 
+        /// <summary>Dia Cósmico do Sol Central em que a rotação atual de 24h foi gerada.</summary>
+        public int LastRotationCosmicDay = -1;
+        /// <summary>Sal aleatório extra para garantir rotações variadas entre campanhas e re-rolagens.</summary>
+        public int RotationSeedSalt = 0;
+
         /// <summary>True quando o Anão está presente na Sala de Máquinas da Nave (seja salvo ou sobrevivente solo).</summary>
         public bool IsPresentInShipEngineRoom => IsRescuedToShipEngineRoom || SurvivedAloneWithoutRescue || Location == DwarfMerchantLocation.ShipEngineRoom;
 
@@ -513,34 +524,289 @@ namespace PlanetDiscover.Core.Story
             DisplayName = MerchantDisplayName;
             Location = DwarfMerchantLocation.KharDunCavern;
             BuyMarkupMultiplier = PriceMarkupMultiplier;
-            ResetDefaultStock();
+            RotationSeedSalt = 1;
+            RotateDailyCuratedStock(cosmicDayNumber: 1, forceReroll: true);
         }
 
         public static int ComputeMarkedUpPrice(int normalBasePrice) =>
             ComputeBuyPrice(normalBasePrice, PriceMarkupMultiplier);
 
+        /// <summary>Verifica se um item do catálogo pode entrar na vitrine curada low-level do Anão.</summary>
+        public static bool IsEligibleForCuratedDwarfShop(ItemDefinition def)
+        {
+            if (def == null || def.BasePrice <= 0) return false;
+            if (def.IsSellProtected || def.IsStoryBound || def.IsExtremelyRare || def.IsSpecialFood) return false;
+            if (!string.IsNullOrEmpty(def.OwnerHeroOrClassId)) return false;
+            if (def.RequiredLevel > CuratedMaxRequiredLevel) return false;
+            if (def.RarityTier != EquipmentRarityTier.Normal && def.RarityTier != EquipmentRarityTier.Rare) return false;
+            if (def.Category == ItemCategory.ShipPart || def.Category == ItemCategory.Seed) return false;
+            if (def.EquipSlot == EquipmentSlot.Pet
+                || def.EquipSlot == EquipmentSlot.ShipWeapon
+                || def.EquipSlot == EquipmentSlot.ShipArmor
+                || def.EquipSlot == EquipmentSlot.ShipModule
+                || def.EquipSlot == EquipmentSlot.ShipRegenAi
+                || def.EquipSlot == EquipmentSlot.Backpack)
+                return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Verifica se o estoque atual já segue a regra curada (3..5 por tipo, low-lvl, máx. 1 Raro, limite 1× por item).
+        /// Usado para migrar saves antigos automaticamente.
+        /// </summary>
+        public bool IsCurrentStockValidCuratedRotation()
+        {
+            if (Stock == null || Stock.Count < CuratedMinItemsPerType * 3 || Stock.Count > CuratedMaxItemsPerType * 3)
+                return false;
+
+            int consumables = 0;
+            int equipment = 0;
+            int materials = 0;
+            int rareCount = 0;
+
+            for (int i = 0; i < Stock.Count; i++)
+            {
+                var entry = Stock[i];
+                if (entry == null || entry.MaxStock != CuratedBuyLimitPerItem)
+                    return false;
+                var def = ItemCatalog.Get(entry.ItemId);
+                if (!IsEligibleForCuratedDwarfShop(def))
+                    return false;
+                if (def.RarityTier == EquipmentRarityTier.Rare)
+                    rareCount++;
+
+                var cat = UniversalShopLogic.ClassifyCategory(def);
+                if (cat == ShopCategoryFilter.Consumables) consumables++;
+                else if (cat == ShopCategoryFilter.Equipment) equipment++;
+                else if (cat == ShopCategoryFilter.Materials) materials++;
+                else return false;
+            }
+
+            return rareCount <= CuratedMaxRareItemsTotal
+                   && consumables >= CuratedMinItemsPerType && consumables <= CuratedMaxItemsPerType
+                   && equipment >= CuratedMinItemsPerType && equipment <= CuratedMaxItemsPerType
+                   && materials >= CuratedMinItemsPerType && materials <= CuratedMaxItemsPerType;
+        }
+
         public void ResetDefaultStock()
         {
-            Stock.Clear();
-            if (IsPresentInShipEngineRoom)
+            BuyMarkupMultiplier = IsPresentInShipEngineRoom
+                ? ShipEngineRoomMarkupMultiplier
+                : PriceMarkupMultiplier;
+            int day = LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1;
+            RotateDailyCuratedStock(day, forceReroll: true);
+        }
+
+        /// <summary>
+        /// Garante que o estoque do Anão esteja sincronizado com o dia cósmico atual do Sol Central (rotação a cada 24h).
+        /// </summary>
+        public int EnsureCuratedStockForCosmicDay(int cosmicDayNumber)
+        {
+            int day = Math.Max(1, cosmicDayNumber);
+            BuyMarkupMultiplier = IsPresentInShipEngineRoom
+                ? ShipEngineRoomMarkupMultiplier
+                : PriceMarkupMultiplier;
+
+            if (LastRotationCosmicDay == day && IsCurrentStockValidCuratedRotation())
             {
-                BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
-                AddStockEntry("pot_heal", maxStock: -1); // Ilimitado na Sala de Máquinas!
-                AddStockEntry("pot_mana", maxStock: -1); // Ilimitado na Sala de Máquinas!
-                AddStockEntry("pot_oblivion", maxStock: -1); // Poção do Esquecimento (redistribuir atributos salvos)
+                RepriceCurrentStockForLocation();
+                return 0;
             }
-            else
+
+            return RotateDailyCuratedStock(day, forceReroll: true);
+        }
+
+        /// <summary>
+        /// Gera uma nova rotação aleatória de 24h para a Loja do Anão:
+        /// - 3 a 5 itens por tipo (Consumíveis, Equipamentos e Materiais)
+        /// - Sempre baixo nível (<= Nv. 15), Comum e no máximo 1 item Raro em toda a vitrine
+        /// - Garante pelo menos 1 Comida e 1 Bebida low-level em Consumíveis (sobrevivência Fome/Sede)
+        /// - Limite estrito de 1× compra por item (MaxStock = 1, RemainingStock = 1)
+        /// </summary>
+        public int RotateDailyCuratedStock(int cosmicDayNumber, bool forceReroll = false)
+        {
+            int day = Math.Max(1, cosmicDayNumber);
+            if (!forceReroll && LastRotationCosmicDay == day && IsCurrentStockValidCuratedRotation())
             {
-                BuyMarkupMultiplier = PriceMarkupMultiplier;
-                AddStockEntry("pot_heal", MaxHealPotionStock);
-                AddStockEntry("pot_mana", MaxManaPotionStock);
-                AddStockEntry("pot_oblivion", maxStock: 2);
+                RepriceCurrentStockForLocation();
+                return 0;
+            }
+
+            if (forceReroll && LastRotationCosmicDay == day)
+                RotationSeedSalt++;
+
+            LastRotationCosmicDay = day;
+            BuyMarkupMultiplier = IsPresentInShipEngineRoom
+                ? ShipEngineRoomMarkupMultiplier
+                : PriceMarkupMultiplier;
+
+            int seed = unchecked((day * 7919) ^ ((RotationSeedSalt + 17) * 104729) ^ 0x4B00D1);
+            var rng = new Random(seed);
+
+            var commonFoods = new List<ItemDefinition>();
+            var commonDrinks = new List<ItemDefinition>();
+            var commonPotions = new List<ItemDefinition>();
+            var rareConsumables = new List<ItemDefinition>();
+
+            var commonWeapons = new List<ItemDefinition>();
+            var commonArmors = new List<ItemDefinition>();
+            var rareEquipment = new List<ItemDefinition>();
+
+            var commonMaterials = new List<ItemDefinition>();
+
+            foreach (var def in ItemCatalog.All)
+            {
+                if (!IsEligibleForCuratedDwarfShop(def)) continue;
+                var cat = UniversalShopLogic.ClassifyCategory(def);
+                bool isRare = def.RarityTier == EquipmentRarityTier.Rare;
+
+                if (cat == ShopCategoryFilter.Consumables)
+                {
+                    if (isRare)
+                    {
+                        rareConsumables.Add(def);
+                    }
+                    else if (def.Category == ItemCategory.Food && def.IsDrink)
+                    {
+                        commonDrinks.Add(def);
+                    }
+                    else if (def.Category == ItemCategory.Food)
+                    {
+                        commonFoods.Add(def);
+                    }
+                    else
+                    {
+                        commonPotions.Add(def);
+                    }
+                }
+                else if (cat == ShopCategoryFilter.Equipment)
+                {
+                    if (isRare)
+                    {
+                        rareEquipment.Add(def);
+                    }
+                    else if (def.EquipSlot == EquipmentSlot.Weapon || def.EquipSlot == EquipmentSlot.Shield)
+                    {
+                        commonWeapons.Add(def);
+                    }
+                    else
+                    {
+                        commonArmors.Add(def);
+                    }
+                }
+                else if (cat == ShopCategoryFilter.Materials)
+                {
+                    if (!isRare)
+                        commonMaterials.Add(def);
+                }
+            }
+
+            ShuffleInPlace(commonFoods, rng);
+            ShuffleInPlace(commonDrinks, rng);
+            ShuffleInPlace(commonPotions, rng);
+            ShuffleInPlace(rareConsumables, rng);
+            ShuffleInPlace(commonWeapons, rng);
+            ShuffleInPlace(commonArmors, rng);
+            ShuffleInPlace(rareEquipment, rng);
+            ShuffleInPlace(commonMaterials, rng);
+
+            int targetConsumables = rng.Next(CuratedMinItemsPerType, CuratedMaxItemsPerType + 1); // 3..5
+            int targetEquipment = rng.Next(CuratedMinItemsPerType, CuratedMaxItemsPerType + 1);   // 3..5
+            int targetMaterials = rng.Next(CuratedMinItemsPerType, CuratedMaxItemsPerType + 1);   // 3..5
+
+            // No máximo 1 item Raro em toda a rotação (0 ou 1)
+            bool includeOneRare = (rareConsumables.Count > 0 || rareEquipment.Count > 0) && rng.NextDouble() < 0.75;
+            bool rareGoesToEquipment = includeOneRare && rareEquipment.Count > 0
+                && (rareConsumables.Count == 0 || rng.NextDouble() < 0.65);
+            bool rareGoesToConsumables = includeOneRare && !rareGoesToEquipment && rareConsumables.Count > 0;
+
+            var chosen = new List<ItemDefinition>(targetConsumables + targetEquipment + targetMaterials);
+            var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void TryAddItem(ItemDefinition item, ref int bucketCount, int bucketTarget)
+            {
+                if (item == null || bucketCount >= bucketTarget) return;
+                if (usedIds.Add(item.Id))
+                {
+                    chosen.Add(item);
+                    bucketCount++;
+                }
+            }
+
+            // 1) CONSUMÍVEIS (3..5): garante ao menos 1 Comida + 1 Bebida + Poções/Consumíveis comuns
+            int cCount = 0;
+            if (rareGoesToConsumables && rareConsumables.Count > 0)
+                TryAddItem(rareConsumables[0], ref cCount, targetConsumables);
+            if (commonFoods.Count > 0)
+                TryAddItem(commonFoods[0], ref cCount, targetConsumables);
+            if (commonDrinks.Count > 0)
+                TryAddItem(commonDrinks[0], ref cCount, targetConsumables);
+            if (commonPotions.Count > 0)
+                TryAddItem(commonPotions[0], ref cCount, targetConsumables);
+
+            var remainingConsumables = new List<ItemDefinition>();
+            remainingConsumables.AddRange(commonPotions);
+            remainingConsumables.AddRange(commonFoods);
+            remainingConsumables.AddRange(commonDrinks);
+            ShuffleInPlace(remainingConsumables, rng);
+            for (int i = 0; i < remainingConsumables.Count && cCount < targetConsumables; i++)
+                TryAddItem(remainingConsumables[i], ref cCount, targetConsumables);
+
+            // 2) EQUIPAMENTOS (3..5): mistura low-lvl de Armas/Escudos e Armaduras/Acessórios
+            int eCount = 0;
+            if (rareGoesToEquipment && rareEquipment.Count > 0)
+                TryAddItem(rareEquipment[0], ref eCount, targetEquipment);
+            if (commonWeapons.Count > 0)
+                TryAddItem(commonWeapons[0], ref eCount, targetEquipment);
+            if (commonArmors.Count > 0)
+                TryAddItem(commonArmors[0], ref eCount, targetEquipment);
+
+            var remainingEquipment = new List<ItemDefinition>();
+            remainingEquipment.AddRange(commonWeapons);
+            remainingEquipment.AddRange(commonArmors);
+            ShuffleInPlace(remainingEquipment, rng);
+            for (int i = 0; i < remainingEquipment.Count && eCount < targetEquipment; i++)
+                TryAddItem(remainingEquipment[i], ref eCount, targetEquipment);
+
+            // 3) MATERIAIS (3..5): recursos e ingredientes básicos low-lvl
+            int mCount = 0;
+            for (int i = 0; i < commonMaterials.Count && mCount < targetMaterials; i++)
+                TryAddItem(commonMaterials[i], ref mCount, targetMaterials);
+
+            Stock.Clear();
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                AddStockEntry(chosen[i].Id, maxStock: CuratedBuyLimitPerItem);
+            }
+            return Stock.Count;
+        }
+
+        private void RepriceCurrentStockForLocation()
+        {
+            if (Stock == null) return;
+            for (int i = 0; i < Stock.Count; i++)
+            {
+                var entry = Stock[i];
+                if (entry == null) continue;
+                entry.MerchantUnitPrice = ComputeBuyPrice(entry.NormalBasePrice, BuyMarkupMultiplier);
+            }
+        }
+
+        private static void ShuffleInPlace<T>(IList<T> list, Random rng)
+        {
+            if (list == null || list.Count <= 1) return;
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                T tmp = list[i];
+                list[i] = list[j];
+                list[j] = tmp;
             }
         }
 
         /// <summary>
         /// Acionado quando o jogador salva a Cidade do Koor e o Anão embarca para a Sala de Máquinas da Nave:
-        /// zera os juros (+50% → 0%) e remove todo limite de estoque de poções!
+        /// zera os juros (+50% → 0%) mantendo a vitrine curada de rotação 24h (limite 1× por item).
         /// </summary>
         public void RelocateToShipEngineRoomAfterRescue()
         {
@@ -550,20 +816,10 @@ namespace PlanetDiscover.Core.Story
             DisplayName = ShipEngineRoomDisplayName;
             BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
 
-            if (Stock == null || Stock.Count == 0)
-            {
-                ResetDefaultStock();
-                return;
-            }
-
-            for (int i = 0; i < Stock.Count; i++)
-            {
-                var entry = Stock[i];
-                if (entry == null) continue;
-                entry.MaxStock = -1;
-                entry.RemainingStock = -1;
-                entry.MerchantUnitPrice = ComputeBuyPrice(entry.NormalBasePrice, ShipEngineRoomMarkupMultiplier);
-            }
+            if (!IsCurrentStockValidCuratedRotation())
+                RotateDailyCuratedStock(LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1, forceReroll: true);
+            else
+                RepriceCurrentStockForLocation();
         }
 
         /// <summary>
@@ -580,56 +836,28 @@ namespace PlanetDiscover.Core.Story
             BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
             ApplyAffinityLevelPenaltyToHostile(MinAffinityLevel); // Lv. -3 => +15% mais caro em tudo!
 
-            if (Stock == null || Stock.Count == 0)
-            {
-                ResetDefaultStock();
-                return;
-            }
-
-            for (int i = 0; i < Stock.Count; i++)
-            {
-                var entry = Stock[i];
-                if (entry == null) continue;
-                entry.MaxStock = -1;
-                entry.RemainingStock = -1;
-                entry.MerchantUnitPrice = ComputeBuyPrice(entry.NormalBasePrice, ShipEngineRoomMarkupMultiplier);
-            }
+            if (!IsCurrentStockValidCuratedRotation())
+                RotateDailyCuratedStock(LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1, forceReroll: true);
+            else
+                RepriceCurrentStockForLocation();
         }
 
         /// <summary>
-        /// Sincroniza o estoque de peças &amp; equipamentos 6 Tiers (T1..T5 progressivo) da Oficina/Loja do Anão
-        /// na Sala de Máquinas da Nave (preservando sempre Poções de Vida e Mana ilimitadas).
-        /// Se foi salvo: 0% juros + desconto de afinidade; se foi abandonado: Afinidade Lv. -3 (+15% mais caro em tudo!).
+        /// Sincroniza a loja curada do Anão na Sala de Máquinas da Nave com o Dia Cósmico atual (rotação 24h).
         /// </summary>
         public int SyncShipBlacksmithEquipmentStock(int heroLevel, int highestChapterUnlocked)
         {
+            return SyncShipBlacksmithEquipmentStock(heroLevel, highestChapterUnlocked, LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1);
+        }
+
+        /// <summary>
+        /// Sincroniza a loja curada do Anão na Sala de Máquinas com o dia cósmico informado (3..5 por tipo, low-lvl, máx. 1 Raro, 1× compra).
+        /// </summary>
+        public int SyncShipBlacksmithEquipmentStock(int heroLevel, int highestChapterUnlocked, int cosmicDayNumber)
+        {
             if (!IsPresentInShipEngineRoom)
                 return 0;
-
-            BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
-            if (GetEntry("pot_heal") == null) AddStockEntry("pot_heal", maxStock: -1);
-            if (GetEntry("pot_mana") == null) AddStockEntry("pot_mana", maxStock: -1);
-            if (GetEntry("pot_oblivion") == null) AddStockEntry("pot_oblivion", maxStock: -1);
-
-            var unlockedEquipIds = SixTierLootAndShopCatalog.GetDwarfShipEquipmentIds(heroLevel, highestChapterUnlocked);
-            int added = 0;
-            for (int i = 0; i < unlockedEquipIds.Count; i++)
-            {
-                string eqId = unlockedEquipIds[i];
-                var existing = GetEntry(eqId);
-                if (existing == null)
-                {
-                    AddStockEntry(eqId, maxStock: -1);
-                    added++;
-                }
-                else
-                {
-                    existing.MaxStock = -1;
-                    existing.RemainingStock = -1;
-                    existing.MerchantUnitPrice = ComputeBuyPrice(existing.NormalBasePrice, ShipEngineRoomMarkupMultiplier);
-                }
-            }
-            return added;
+            return EnsureCuratedStockForCosmicDay(cosmicDayNumber);
         }
 
         /// <summary>

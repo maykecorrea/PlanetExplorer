@@ -23,7 +23,9 @@ namespace PlanetDiscover.Presentation
         private const float AutoStuckCheckSeconds = 0.6f;
         private const float AutoStuckMinProgressMeters = 0.12f;
         private const float AutoTargetMovedRepathMeters = 1.0f;
+        public const float AutoHuntChainRadiusMeters = 18.0f;
 
+        private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
         private WorldEnemy _autoTargetRef;
         private bool _autoInReach;
@@ -53,18 +55,22 @@ namespace PlanetDiscover.Presentation
 
         private static Vector2 Flat2(Vector3 v) => new Vector2(v.x, v.z);
 
-        /// <summary>Alvo morreu / foi removido: abre a janela de retarget automático (se era o alvo atual).</summary>
+        /// <summary>Alvo morreu / foi removido: abre a janela de retarget automático (e encadeia imediatamente se em auto-caça).</summary>
         private void LoseTargetOnDeath(WorldEnemy e)
         {
             if (_target != e) return;
             _target = null;
             _queuedSlot = -1;
             _bufferedAttack = false;
-            _autoRetargetSeconds = AutoCombatRules.RetargetWindowSeconds;
+            _autoRetargetSeconds = _autoHuntChainActive ? Mathf.Max(1.2f, AutoCombatRules.RetargetWindowSeconds) : AutoCombatRules.RetargetWindowSeconds;
         }
 
-        /// <summary>WASD / clique no chão: o jogador quer andar, nada de reengatar sozinho.</summary>
-        private void CancelAutoRetarget() { _autoRetargetSeconds = 0f; }
+        /// <summary>WASD / clique no chão: o jogador quer andar, cancela retarget e auto-caça contínua.</summary>
+        private void CancelAutoRetarget()
+        {
+            _autoRetargetSeconds = 0f;
+            _autoHuntChainActive = false;
+        }
 
         /// <summary>Próximo inimigo vivo, perto de <paramref name="from"/>, medido até a SUPERFÍCIE (o Colosso conta pelo corpo,
         /// não pelo pivô). <paramref name="engagedOnly"/>: só quem já está em combate (Chase/Attack, Boss acordado).</summary>
@@ -87,13 +93,43 @@ namespace PlanetDiscover.Presentation
             return best;
         }
 
-        /// <summary>Depois de abater o alvo, engata sozinho o próximo inimigo em combate perto (configuração AutoTargetNextEnemyOnKill).</summary>
+        /// <summary>
+        /// Depois de abater o alvo:
+        /// - Em Auto-Caça (clique direito no monstro): busca QUALQUER inimigo vivo próximo (inclusive Idle/Patrol) até limpar a área.
+        /// - Normal (clique esquerdo / skill): engata o próximo inimigo em combate se AutoTargetNextEnemyOnKill estiver ativo.
+        /// </summary>
         private void TickAutoRetarget(float dt)
         {
+            if (_target != null)
+            {
+                _autoRetargetSeconds = 0f;
+                return;
+            }
+            if (_heroDeathTimer > 0f)
+            {
+                _autoHuntChainActive = false;
+                _autoRetargetSeconds = 0f;
+                return;
+            }
+
+            if (_autoHuntChainActive)
+            {
+                var nextChain = FindAutoTarget(HeroPos, AutoHuntChainRadiusMeters, engagedOnly: false);
+                if (nextChain != null)
+                {
+                    _target = nextChain;
+                    _queuedSlot = -1;
+                    _autoRetargetSeconds = 0f;
+                    return;
+                }
+                if (_autoRetargetSeconds > 0f) _autoRetargetSeconds -= dt;
+                if (_autoRetargetSeconds <= 0f) _autoHuntChainActive = false;
+                return;
+            }
+
             if (_autoRetargetSeconds <= 0f) return;
             _autoRetargetSeconds -= dt;
-            if (_target != null) { _autoRetargetSeconds = 0f; return; }
-            if (_heroDeathTimer > 0f || !CombatLogicSettings.Active.AutoTargetNextEnemyOnKill) return;
+            if (!CombatLogicSettings.Active.AutoTargetNextEnemyOnKill) return;
             var next = FindAutoTarget(HeroPos, AutoCombatRules.RetargetSearchSurfaceMeters, engagedOnly: true);
             if (next == null) return;
             _target = next;

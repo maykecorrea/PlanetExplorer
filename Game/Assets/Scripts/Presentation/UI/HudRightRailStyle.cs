@@ -40,6 +40,9 @@ namespace PlanetDiscover.Presentation.UI
         public const float MinimapWidth = PadS + MinimapWellSize + PadS;                                 // 248 (antes 224)
         public const float MinimapHeight = PadS + MinimapHeaderHeight + PadS + MinimapWellHeight + PadS; // 312 (antes 252)
         public const float MinimapTop = PadS;                                                            // 8 (topo da página, sem vão morto)
+        public const float BeamButtonSize = 44f;                                                         // botão compacto ao lado esquerdo do minimapa
+        public const float BeamButtonGap = 8f;                                                           // folga entre o botão e a borda do minimapa
+        public const string BeamToShipIconResource = "Textures/UI/Hud/icon_beam_to_ship";
 
         // ===== Feed de loot =====
         public const float LootTop = MinimapTop + MinimapHeight + PadL;                                  // 336
@@ -449,6 +452,85 @@ namespace PlanetDiscover.Presentation.UI
             var t = AddText(chip.transform, "Key", font, key, Mathf.RoundToInt(height * 0.68f), new Color(0.80f, 0.96f, 1f, 1f), TextAnchor.MiddleCenter);
             Stretch(t);
             return t;
+        }
+
+        /// <summary>
+        /// Ícone AAA de silhueta humana sendo desmaterializada em feixes verticais estilo Star Trek
+        /// (carrega Textures/UI/Hud/icon_beam_to_ship.png; gera fallback procedural nítido caso indisponível).
+        /// </summary>
+        public static Sprite BeamToShipIcon
+        {
+            get
+            {
+                const string key = "beam_to_ship_icon";
+                if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+                var tex = Resources.Load<Texture2D>(BeamToShipIconResource);
+                if (tex != null)
+                {
+                    var loaded = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                    loaded.name = "PD_Rail_BeamToShipIcon";
+                    Cache[key] = loaded;
+                    return loaded;
+                }
+
+                // Fallback procedural: silhueta humana em ciano neon + feixes verticais + pernas desmaterializando
+                const int n = 64;
+                var proc = new Texture2D(n, n, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                    name = "PD_Rail_BeamToShipIcon_Proc"
+                };
+                var px = new Color[n * n];
+                for (int y = 0; y < n; y++)
+                {
+                    float ny = (y + 0.5f) / n; // 0 base, 1 topo
+                    for (int x = 0; x < n; x++)
+                    {
+                        float nx = ((x + 0.5f) / n) * 2f - 1f; // -1..1
+                        float ax = Mathf.Abs(nx);
+                        // Silhueta humana: cabeça + tronco + braços + pernas
+                        float dHead = Vector2.Distance(new Vector2(nx, (ny - 0.78f) * 1.15f), Vector2.zero) - 0.135f;
+                        bool inTorso = ny >= 0.42f && ny <= 0.66f && ax <= Mathf.Lerp(0.17f, 0.27f, (ny - 0.42f) / 0.24f);
+                        bool inArms = ny >= 0.38f && ny <= 0.62f && ax >= 0.20f && ax <= 0.34f;
+                        bool inLegs = ny >= 0.10f && ny < 0.43f && ax >= 0.035f && ax <= 0.17f;
+                        bool inBody = dHead <= 0f || inTorso || inArms || inLegs;
+
+                        float alpha = 0f;
+                        if (inBody)
+                        {
+                            // Desmaterialização estilo Star Trek da cintura para baixo (faixas + partículas)
+                            if (ny < 0.46f)
+                            {
+                                float dissolve = Mathf.Clamp01((ny - 0.08f) / 0.38f);
+                                float hash = Mathf.Abs(Mathf.Sin(x * 12.9898f + y * 78.233f) * 43758.5453f) % 1f;
+                                bool scanGap = (y % 3 == 0) && ny < 0.32f;
+                                if (!scanGap && hash < dissolve * 1.15f)
+                                    alpha = Mathf.Lerp(0.45f, 1f, dissolve);
+                            }
+                            else
+                            {
+                                alpha = 0.95f;
+                            }
+                        }
+
+                        // Feixes verticais quânticos atravessando a silhueta
+                        float beamX = Mathf.Exp(-Mathf.Pow(ax / 0.42f, 2f));
+                        float streak = (x % 5 == 0 || x % 7 == 2) ? 0.34f : 0.08f;
+                        float beam = beamX * streak * (1f - Mathf.Abs(ny - 0.50f) * 1.35f);
+                        float totalA = Mathf.Clamp01(Mathf.Max(alpha, beam));
+                        Color col = Color.Lerp(NeonCyan, Color.white, alpha > 0.7f ? 0.45f : 0.15f);
+                        px[y * n + x] = new Color(col.r, col.g, col.b, totalA);
+                    }
+                }
+                proc.SetPixels(px);
+                proc.Apply(false, true);
+                var sp = Sprite.Create(proc, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+                sp.name = proc.name;
+                Cache[key] = sp;
+                return sp;
+            }
         }
     }
 }

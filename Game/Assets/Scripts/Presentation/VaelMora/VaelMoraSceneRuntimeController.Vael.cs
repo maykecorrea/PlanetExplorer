@@ -55,7 +55,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (Vael == null) return;
             if (!_vaelBegun && Vector3.Distance(Flat(feet), Flat(World.GuardianArenaCenter)) < VaelMoraWorldBuilder.ArenaPillarRing + 6f)
-            { _vaelBegun = true; Vael.Begin(); SealArena(true); } // sem checkpoint: a passagem sul fecha até a vitória/queda
+            { _vaelBegun = true; HideOtherBossHuds("vael"); Vael.Begin(); SealArena(true); } // sem checkpoint: a passagem sul fecha até a vitória/queda
             if (_vaelBegun) Vael.Tick(dt);
         }
 
@@ -65,6 +65,6 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ---- depuração
-        public void DebugBeginVael() { if (Vael != null && !_vaelBegun) { _vaelBegun = true; Vael.Begin(); SealArena(true); } }
+        public void DebugBeginVael() { if (Vael != null && !_vaelBegun) { _vaelBegun = true; HideOtherBossHuds("vael"); Vael.Begin(); SealArena(true); } }
     }
 }

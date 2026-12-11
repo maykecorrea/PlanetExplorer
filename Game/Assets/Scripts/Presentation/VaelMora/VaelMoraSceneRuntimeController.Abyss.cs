@@ -80,7 +80,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             var em = ps.emission; em.rateOverTime = 45f;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(26f, 2f, 10f);
             var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World; vel.x = new ParticleSystem.MinMaxCurve(0f, 0f); vel.y = new ParticleSystem.MinMaxCurve(0.6f, 1.4f); vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
-            _camParticles.GetComponent<ParticleSystemRenderer>().sharedMaterial = VaelMoraVisuals.Transparent("cam_bubbles", new Color(0.8f, 1f, 0.95f, 0.5f), new Color(0.3f, 0.7f, 0.6f));
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0.85f, 0.75f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var camPsr = _camParticles.GetComponent<ParticleSystemRenderer>();
+            camPsr.sharedMaterial = VaelMoraVisuals.SoftParticle("cam_bubbles", Color.white, softness: 0.65f, bubbleStyle: true);
+            camPsr.shadowCastingMode = ShadowCastingMode.Off; camPsr.receiveShadows = false;
             _camParticles.SetActive(false);
 
             // slimes do labirinto (IA 2D, sem navmesh)
@@ -218,6 +226,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vSide.PreviousStateIsValid = false;
             SetActiveCam(_vSide);
             PlaceSwimmers(0f);
+            _petController?.SetVisible(false);
         }
 
         /// <summary>Capturas/testes: simula o grupo nadando de (x,y) com velocidade (vx,vy) por n passos e aplica a pose de nado.</summary>
@@ -253,16 +262,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             var p = new Vector3(d.X - 6f, 0.5f, d.Z - 3f);
             _hero.rotation = Quaternion.Euler(0f, 225f, 0f);
             _hero.position = p + Vector3.up * _heroFoot; PlaceOnGround(_hero, _heroFoot);
+            _vy = 0f; _valVy = 0f; _aurVy = 0f;
             if (IsAureliaInParty && _aurelia != null)
             {
                 _aurelia.rotation = Quaternion.identity;
                 _aurelia.position = p + new Vector3(-2f, _aurFoot, -2f);
+                PlaceOnGround(_aurelia, _aurFoot);
             }
             if (_valerius != null)
             {
                 _valerius.rotation = Quaternion.identity;
                 _valerius.position = p + new Vector3(2f, _valFoot, -2f);
+                PlaceOnGround(_valerius, _valFoot);
             }
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f, visible: true);
             _camPivot.position = _hero.position;
             _vSurface.PreviousStateIsValid = false;
             SetActiveCam(_vSurface);
@@ -368,7 +382,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _hud.ShowPrompt("[F] " + Ui("vaelmora.ui.surface_return"));
                 if (!UIInputBlocker.AreConfirmKeysBlocked && !IsVaelMoraMenuOpen && GameInputBindings.WasPressed(GameInputAction.Interact)) { ReturnToSurface(); return; }
             }
-            _hud.SetZone(_inBossChamber ? LocalizationCatalog.T("Câmara do Slime Cósmico", "Cosmic Slime Chamber", Lang) : LocalizationCatalog.T("Labirinto do Abismo Ácido", "Acid Abyss Labyrinth", Lang));
+            _hud.SetZone(_inBossChamber ? LocalizationCatalog.T("Abismo do Glob", "Glob's Abyss", Lang) : LocalizationCatalog.T("Labirinto do Abismo Ácido", "Acid Abyss Labyrinth", Lang));
             _lastZoneLabel = null;
             _bannerZone = VaelMoraZone.AbismoSubmerso; _heroMovingForBanter = _swim.Speed > 0.5f; _acidImmuneContact = true;
             _hud.SetObjective(Slime.IsResolved ? Ui("vaelmora.obj.return_surface") : Ui("vaelmora.obj.slime"));
@@ -441,7 +455,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             var main = ps.main; main.startLifetime = 1.2f; main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 3f); main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.18f);
             main.startColor = new Color(0.85f, 1f, 0.95f, 0.8f); main.loop = false; main.duration = 0.2f; main.stopAction = ParticleSystemStopAction.Destroy;
             var em = ps.emission; em.rateOverTime = 0f; em.SetBursts(new[] { new ParticleSystem.Burst(0f, 18) });
-            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = VaelMoraVisuals.Transparent("bubble_burst", new Color(0.85f, 1f, 0.95f, 0.7f), new Color(0.3f, 0.6f, 0.5f));
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = VaelMoraVisuals.SoftParticle("bubble_burst", Color.white, softness: 0.65f, bubbleStyle: true);
+            r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
             ps.Play();
         }
 
@@ -462,7 +484,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (b.State == SlimeAiState.Morto) continue;
                 float dx = b.X - SwimX, dy = b.Y - SwimY;
                 if ((!around && dx * face < -0.6f) || dx * dx + dy * dy > reach * reach) continue;
-                if (b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind))) > 0 && b.State != SlimeAiState.Morto) s.Rig?.PlayHit();
+                int dealt = b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind)));
+                if (dealt > 0)
+                {
+                    FloatingDamageNumberSystem.Spawn(LabToWorld(b.X, b.Y, -0.8f) + Vector3.up * 1.1f, dealt, DamagePopupKind.Physical, _lastHitWasCrit);
+                    if (b.State != SlimeAiState.Morto) s.Rig?.PlayHit();
+                }
                 hit = true;
             }
             // parede de cristal rachada: só golpe pesado/stagger/explosão
@@ -479,7 +506,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         break;
                     }
                 }
-            // cristais ressonantes / núcleo do Slime
+            // cristais ressonantes / núcleo do Slime (e Rei Glob Forma 1 e 12x)
             if (_inBossChamber && !Slime.IsResolved)
             {
                 for (int i = 0; i < World.SlimeChamberCrystals.Count; i++)
@@ -495,13 +522,24 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                     hit = true;
                 }
+                if (Slime.Phase == GuardianPhase.Combate && GlobCombat != null)
+                {
+                    if (StrikeGlob(reach, HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef))) hit = true;
+                    goto glob_done;
+                }
                 var sc = World.CosmicSlime.position - World.LabyrinthOrigin;
-                if ((new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude < reach + 4.5f)
+                if ((new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude < reach + 5.0f)
                 {
                     bool wasPeace = Slime.Phase != GuardianPhase.Combate;
-                    if (!wasPeace && GlobCombat != null) { if (StrikeGlob(reach, HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef))) hit = true; goto glob_done; }
-                    Slime.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef));
-                    if (wasPeace) { _hud.Banner(Ui("vaelmora.ui.slime_angry"), 2.5f); _slimeAtkCd = 2f; }
+                    int dealtSlime = Slime.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef));
+                    if (dealtSlime > 0)
+                        FloatingDamageNumberSystem.Spawn(World.CosmicSlime.position + Vector3.up * 1.5f, dealtSlime, DamagePopupKind.Physical, _lastHitWasCrit);
+                    if (wasPeace)
+                    {
+                        _hud.Banner(Ui("vaelmora.ui.slime_angry"), 2.5f);
+                        ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobGanancia12xLine, 5.5f);
+                        _slimeAtkCd = 2f;
+                    }
                     if (Slime.IsResolved) OnSlimeResolved();
                     hit = true;
                 }
@@ -666,7 +704,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _audio.Play(_audio.Chime, 0.6f);
         }
 
-        // ---------------------------------------------------------------- Slime Cósmico
+        // ---------------------------------------------------------------- Glob, o Grande Comedor
         private void OverrideCrystalStable(int i) =>
             VaelMoraVisuals.OverrideMaterials(World.SlimeChamberCrystals[i].gameObject, VaelMoraVisuals.Crystal("reson_stable", new Color(0.1f, 0.4f, 0.5f), new Color(0.3f, 1.6f, 2f)));
 
@@ -696,7 +734,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (!_slimeHit && Mathf.Abs(hd - front) < 1.2f && _swimInvulnT <= 0f) { _slimeHit = true; DamageHero(Hazard(260f), World.CosmicSlime.position); }
                     if (front >= 22f) { _slimeWaveT = -1f; _slimeWaveFx.SetActive(false); _slimeAtkCd = 4f; }
                 }
-                _hud.SetProgress(Slime.Hp / (float)Slime.MaxHp, LocalizationCatalog.T("Slime Cósmico", "Cosmic Slime", Lang));
+                _hud.SetProgress(Slime.Hp / (float)Slime.MaxHp, LocalizationCatalog.T("Glob, o Grande Comedor", "Glob, the Great Devourer", Lang));
                 // Valerius ataca o núcleo de perto (lite)
                 _valAtkCd -= dt;
                 if (_valAtkCd <= 0f) { _valAtkCd = 1.3f; Slime.ApplyDamageToBody(70); if (Slime.IsResolved) OnSlimeResolved(); }
@@ -719,7 +757,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 VaelMoraVisuals.OverrideMaterials(World.CosmicSlime.gameObject, VaelMoraVisuals.Fresnel("slime_calm", new Color(0.3f, 0.9f, 1f), 0.7f));
                 PlayScene(VaelMoraDialogueCatalog.Cena5Slime, true, finish);
             }
-            else { World.CosmicSlime.gameObject.SetActive(false); finish(); }
+            else
+            {
+                World.CosmicSlime.gameObject.SetActive(false);
+                PlayLines(VaelMoraDialogueCatalog.Cena5GlobDerrotaLines, finish);
+            }
         }
     }
 

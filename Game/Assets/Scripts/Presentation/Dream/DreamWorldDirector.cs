@@ -17,12 +17,15 @@ namespace PlanetDiscover.Presentation.Dream
         public static bool PartnerInParty { get; private set; }
         public static GameSession Session { get; private set; }
         public static DreamWakeReason LastWakeReason { get; private set; }
+        /// <summary>Incrementado a cada vez que o jogador dorme: garante que todos os baús voltem fechados e reembaralhados.</summary>
+        public static int DreamVisitCount { get; private set; }
 
         public static bool BeginDream(GameSession session, DreamReturnTicket ticket, int crystals, bool partnerInParty)
         {
             if (!ticket.IsValid || DreamWorldState.IsDreaming) return false;
             Session = session;
             PartnerInParty = partnerInParty;
+            DreamVisitCount++;
             DreamWorldState.Begin(ticket, crystals);
             string mapId = DreamWorldRules.MapIdForTier(DreamWorldState.Tier);
             bool ok = MapTransitionLoadingController.TransitionToScene(DreamWorldRules.SceneName, mapId, session);

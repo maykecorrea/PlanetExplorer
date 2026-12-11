@@ -357,5 +357,99 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(canvasGo);
             }
         }
+
+        [Test]
+        public void GlobalCosmicChatTheme_LoadsAssets_AndStylesBothUguiAndUitkCleanly()
+        {
+            Assert.IsNotNull(GlobalCosmicChatTheme.LoadStyleSheet(),
+                "GlobalCosmicChat.uss deve existir em Resources/UI/.");
+            Assert.IsNotNull(GlobalCosmicChatTheme.BalloonFrameTexture,
+                "Moldura global 9-slice dialogue_balloon_cosmic_frame.png deve existir em Resources/Textures/UI/Dialogue/.");
+            Assert.IsNotNull(GlobalCosmicChatTheme.PortraitFrameTexture,
+                "Moldura global de retrato dialogue_portrait_cosmic_frame.png deve existir em Resources/Textures/UI/Dialogue/.");
+            Assert.IsNotNull(GlobalCosmicChatTheme.BalloonFrameSprite);
+            Assert.IsNotNull(GlobalCosmicChatTheme.PortraitFrameSprite);
+
+            // Valida UGUI decorator + retrato
+            var go = new GameObject("GlobalChatUguiTest", typeof(RectTransform));
+            try
+            {
+                var rt = (RectTransform)go.transform;
+                var chrome = GlobalCosmicChatTheme.ApplyToUguiBox(rt, accent: GlobalCosmicChatTheme.HeroAccentCyan);
+                Assert.IsNotNull(chrome.OuterDepthShadow);
+                Assert.IsNotNull(chrome.OuterNeonHalo);
+                Assert.IsNotNull(chrome.BodyBg);
+                Assert.IsNotNull(chrome.CustomFrameOverlay);
+                chrome.SetAccent(GlobalCosmicChatTheme.MentorAccentGold);
+                chrome.TickPulse(1.25f);
+                chrome.SetVisible(false);
+                Assert.IsFalse(chrome.CustomFrameOverlay.enabled);
+
+                var portrait = GlobalCosmicChatTheme.ApplyToUguiPortrait(
+                    rt, "TestPortrait", Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(96f, 96f));
+                Assert.IsNotNull(portrait.Photo);
+                Assert.IsNotNull(portrait.CustomRim);
+                portrait.SetVisible(false);
+                Assert.IsFalse(portrait.Container.gameObject.activeSelf);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+
+            // Valida UI Toolkit decorator + retrato
+            var root = new UnityEngine.UIElements.VisualElement();
+            var box = new UnityEngine.UIElements.VisualElement();
+            var uitkChrome = GlobalCosmicChatTheme.ApplyToUitkBox(box, root);
+            Assert.IsNotNull(uitkChrome.VfxLayer);
+            Assert.IsNotNull(uitkChrome.FrameArtOverlay);
+            Assert.IsTrue(box.ClassListContains("pd-cosmic-chat-box"));
+            var pHost = new UnityEngine.UIElements.VisualElement();
+            GlobalCosmicChatTheme.ApplyToUitkPortrait(pHost, root);
+            Assert.IsTrue(pHost.ClassListContains("pd-cosmic-chat-portrait-shell"));
+            Assert.IsNotNull(pHost.Q<UnityEngine.UIElements.VisualElement>("GlobalCosmicPortraitRim"));
+        }
+
+        [Test]
+        public void CompactHud_PlacesCosmicExpBar_InBottomLeftLateral_WithArtAndShader()
+        {
+            Assert.IsNotNull(Resources.Load<Texture2D>(CosmicExpBarView.FrameResource), "Moldura 9-slice hud_cosmic_exp_bar_frame ausente");
+            Assert.IsNotNull(Resources.Load<Material>(CosmicExpBarView.MaterialResource), "Material UI/CosmicExpBar ausente");
+
+            var canvasGo = new GameObject("TestLateralExpCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var session = new PlanetDiscover.Backend.GameSession(4242);
+                session.ConfigureNewGameHero("Aelira", true, PlanetDiscover.Core.Story.CharacterPortraitCatalog.DefaultFemalePortraitId);
+                var hud = canvasGo.AddComponent<CompactSceneVitalsAndClassBarHud>();
+                hud.Initialize(canvasGo.transform, session, showSkillSlots: true);
+
+                var dock = canvasGo.transform.Find("CompactVitalsAndClassDock");
+                Assert.IsNotNull(dock);
+                Assert.IsNull(dock.Find("ExpTrack"), "A barra antiga de EXP não deve ficar espremida no dock central.");
+
+                var exp = hud.ExpBarView;
+                Assert.IsNotNull(exp, "CosmicExpBarView deve ser criado na lateral esquerda inferior.");
+                Assert.IsTrue(exp.IsBottomLeftLateral, "Barra de EXP deve ficar ancorada no canto inferior esquerdo.");
+                Assert.IsTrue(exp.HasFrameArt, "Barra de EXP deve carregar a arte dedicada hud_cosmic_exp_bar_frame.");
+                Assert.GreaterOrEqual(exp.BarHeight, 40f, "Barra de EXP deve ter altura encorpada AAA.");
+
+                float w1920 = CosmicExpBarView.ComputeResponsiveWidth(1920f);
+                Assert.Less(CosmicExpBarView.LeftMargin + w1920, 1920f * 0.5f - 260f, "Barra lateral de EXP não pode sobrepor o plinto central de skills.");
+
+                var hero = session.PlayerSquad[0];
+                int req = PlanetDiscover.Core.Combat.ExperienceSystem.XpForNextLevel(hero.Level);
+                exp.SetExperience(hero.Level, 0, req, snap: true);
+                Assert.AreEqual(0f, exp.DisplayedFill, 0.001f);
+                exp.SetExperience(hero.Level, req / 2, req, snap: false);
+                exp.Step(0.05f, cheap: false);
+                Assert.Greater(exp.DisplayedFill, 0.01f);
+                Assert.Less(exp.DisplayedFill, 0.49f, "EXP deve deslizar suavemente até o novo valor.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasGo);
+            }
+        }
     }
 }

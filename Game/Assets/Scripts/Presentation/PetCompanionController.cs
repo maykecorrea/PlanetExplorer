@@ -118,6 +118,7 @@ namespace PlanetDiscover.Presentation
             public float LateralSign = 1f; // lado de formação atual (+1 = definição, -1 = espelhado quando a parede bloqueia)
             public float LateralCooldown;
             public float SmoothedGroundY;
+            public float VerticalVelocity;
             public bool HasGroundY;
             public float Bank;
             public float Pitch;
@@ -537,6 +538,7 @@ namespace PlanetDiscover.Presentation
             pet.Velocity = Vector3.zero;
             pet.Yaw = pet.PrevYaw = Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg;
             pet.SmoothedGroundY = sampleGroundY(pet.Position);
+            pet.VerticalVelocity = 0f;
             pet.HasGroundY = true;
             ApplyTransform(pet, 0f);
         }
@@ -556,6 +558,7 @@ namespace PlanetDiscover.Presentation
             pet.Velocity = heroFwd * runSpeed;
             pet.Yaw = pet.PrevYaw = Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg;
             pet.SmoothedGroundY = sampleGroundY(pet.Position);
+            pet.VerticalVelocity = 0f;
             pet.HasGroundY = true;
             pet.IdleTimer = 0f;
             pet.State = PetLocomotionState.Run;
@@ -712,10 +715,33 @@ namespace PlanetDiscover.Presentation
             pet.DistanceTravelled += speed * dt;
             float yawRate = Mathf.DeltaAngle(pet.PrevYaw, pet.Yaw) / dt;
 
-            // 4. Altura do chão (suavizada para subir/descer degraus sem teleporte)
+            // 4. Altura do chão com gravidade real (pets terrestres caem com aceleração física e sobem degraus suaves)
             float groundY = sampleGroundY(pet.Position);
-            if (!pet.HasGroundY || Mathf.Abs(groundY - pet.SmoothedGroundY) > 2.5f) pet.SmoothedGroundY = groundY;
-            else pet.SmoothedGroundY = Mathf.MoveTowards(pet.SmoothedGroundY, groundY, 5.5f * dt);
+            if (!pet.HasGroundY || Mathf.Abs(groundY - pet.SmoothedGroundY) > 6.0f)
+            {
+                pet.SmoothedGroundY = groundY;
+                pet.VerticalVelocity = 0f;
+            }
+            else if (def.Kind == PetMotionKind.HoverShip)
+            {
+                pet.SmoothedGroundY = Mathf.MoveTowards(pet.SmoothedGroundY, groundY, 5.5f * dt);
+                pet.VerticalVelocity = 0f;
+            }
+            else if (groundY < pet.SmoothedGroundY - 0.08f)
+            {
+                pet.VerticalVelocity = Mathf.Max(pet.VerticalVelocity - 24f * dt, -36f);
+                pet.SmoothedGroundY += pet.VerticalVelocity * dt;
+                if (pet.SmoothedGroundY <= groundY)
+                {
+                    pet.SmoothedGroundY = groundY;
+                    pet.VerticalVelocity = 0f;
+                }
+            }
+            else
+            {
+                pet.SmoothedGroundY = Mathf.MoveTowards(pet.SmoothedGroundY, groundY, 8.5f * dt);
+                pet.VerticalVelocity = 0f;
+            }
             pet.HasGroundY = true;
 
             // 5. Animação / movimento procedural por tipo

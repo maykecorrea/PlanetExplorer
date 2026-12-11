@@ -85,8 +85,43 @@ namespace PlanetDiscover.Core.VaelMora
         public const float SerpentBodyHeight = 150f;
         /// <summary>Altar de julgamento em 3 níveis (onde as cabeças descem).</summary>
         public static readonly VmVec2 SerpentAltar = new VmVec2(420f, 380f);
-        /// <summary>Raio livre do rio de ácido em volta do altar da Serpente (arena r = 18 m + margem de borda segura).</summary>
-        public const float SerpentArenaSafeRadius = 21.5f;
+        /// <summary>Raio livre do rio de ácido em volta do altar da Serpente (Santuário Gigante da Serpente 100% seco).</summary>
+        public const float SerpentArenaSafeRadius = 38f;
+
+        /// <summary>Dimensões canônicas da Grande Caverna Subterrânea da Serpente (salão colossal 112×112 m + abside do trono 100% planos e secos).</summary>
+        public const float SerpentSanctuaryHalfWidth = 60f;
+        public const float SerpentSanctuaryMinZ = -82f;
+        public const float SerpentSanctuaryMaxZ = 112f;
+
+        /// <summary>Converte coordenadas locais (lx, lz) da Grande Caverna (origem no Altar, +Z rumo ao Trono) para coordenadas do mundo.</summary>
+        public static VmVec2 SerpentLocalToWorld(float lx, float lz)
+        {
+            var toCliff = SerpentBodyBase - SerpentAltar;
+            float len = Math.Max(1e-4f, toCliff.Length);
+            float szx = toCliff.X / len, szz = toCliff.Z / len;
+            float sxx = szz, sxz = -szx;
+            return new VmVec2(SerpentAltar.X + sxx * lx + szx * lz, SerpentAltar.Z + sxz * lx + szz * lz);
+        }
+
+        /// <summary>Converte coordenadas do mundo (X, Z) para o espaço local (lx, lz) da Grande Caverna da Serpente.</summary>
+        public static VmVec2 WorldToSerpentLocal(VmVec2 p)
+        {
+            var toCliff = SerpentBodyBase - SerpentAltar;
+            float len = Math.Max(1e-4f, toCliff.Length);
+            float szx = toCliff.X / len, szz = toCliff.Z / len;
+            float sxx = szz, sxz = -szx;
+            float rx = p.X - SerpentAltar.X, rz = p.Z - SerpentAltar.Z;
+            return new VmVec2(rx * sxx + rz * sxz, rx * szx + rz * szz);
+        }
+
+        /// <summary>Retângulo canônico da Grande Caverna Subterrânea da Serpente (pátio colossal + galeria de entrada + trono, 100% plano e seco).</summary>
+        public static bool IsInsideSerpentSanctuary(VmVec2 p, float extraMargin = 0f)
+        {
+            var loc = WorldToSerpentLocal(p);
+            return Math.Abs(loc.X) <= SerpentSanctuaryHalfWidth + extraMargin
+                && loc.Z >= SerpentSanctuaryMinZ - extraMargin
+                && loc.Z <= SerpentSanctuaryMaxZ + extraMargin;
+        }
 
         public static readonly VmVec2 LandingShip = new VmVec2(250f, 34f);
         public static readonly VmVec2 ScannerOutpost = new VmVec2(272f, 70f);
@@ -108,6 +143,7 @@ namespace PlanetDiscover.Core.VaelMora
         /// <summary>Abismo/ravina entre o Bosque e a Clareira (queda = morte); só a ponte de raízes cruza.</summary>
         public static readonly VmCapsule ClearingChasm = new VmCapsule("chasm_clareira", new VmVec2(100f, -10f), new VmVec2(100f, 510f), 8f);
 
+        public static readonly VmVec2 RuinsHouseCheckpoint = new VmVec2(307f, 250f);
         public static readonly VmVec2 RuinsPrismPedestal = new VmVec2(352f, 236f);
         public static readonly VmVec2 RuinsEliteSpot = new VmVec2(372f, 270f);
         public static readonly VmVec2 GlassForestSwallowedDrone = new VmVec2(160f, 268f);
@@ -119,14 +155,14 @@ namespace PlanetDiscover.Core.VaelMora
             Z(VaelMoraZone.RuinasAfundadas, "Ruínas Afundadas", "Sunken Ruins", "Lore ambiental, puzzle menor opcional e saque raro", 352f, 252f, 50f),
             Z(VaelMoraZone.TemploDoPendulo, "Templo do Pêndulo", "Temple of the Pendulum", "Grande enigma temporal (Sala dos Dois Tempos)", 250f, 432f, 50f),
             Z(VaelMoraZone.ClareiraAncestral, "Clareira Ancestral", "Ancestral Clearing", "Território do Boss 1: Gigante Árvore (Chave 1)", 55f, 262f, 46f),
-            Z(VaelMoraZone.CovilDaSerpente, "Covil da Serpente", "Serpent's Lair", "Território do Boss 2: Serpente de 3 Cabeças (Chave 2 + Imunidade)", 428f, 398f, 52f),
+            Z(VaelMoraZone.CovilDaSerpente, "Covil da Serpente", "Serpent's Lair", "Território do Boss 2: Serpente de 3 Cabeças (Chave 2 + Imunidade)", 428f, 398f, 64f),
             Z(VaelMoraZone.AbismoSubmerso, "Abismo Submerso", "Submerged Abyss", "Território do Boss 3: Slime Cósmico (Chave 3)", 405f, 100f, 56f),
             Z(VaelMoraZone.PortaoDeLuz, "Portão de Luz", "Gate of Light", "Hub visual e saída para a fase final do mapa", 250f, 250f, 15f),
         };
 
         public static readonly VmCapsule[] RiverArms =
         {
-            new VmCapsule("rio_ne", Center, new VmVec2(458f, 458f), RiverArmHalfWidth),
+            new VmCapsule("rio_ne", Center, new VmVec2(368f, 368f), RiverArmHalfWidth),
             new VmCapsule("rio_nw", Center, new VmVec2(140f, 360f), RiverArmHalfWidth),
             new VmCapsule("rio_sw", Center, new VmVec2(140f, 140f), RiverArmHalfWidth),
             new VmCapsule("rio_se", Center, AbyssLagoonCenter, RiverArmHalfWidth),
@@ -166,13 +202,13 @@ namespace PlanetDiscover.Core.VaelMora
 
         public static bool IsInsideMap(VmVec2 p) => p.X >= 0f && p.Z >= 0f && p.X <= Size && p.Z <= Size;
 
-        /// <summary>Água ácida (lago central, 4 braços e lagoa do Abismo), sem contar ilha e pontes.</summary>
+        /// <summary>Água ácida (lago central, 4 braços e lagoa do Abismo), sem contar ilha, Santuário da Serpente e pontes.</summary>
         public static bool IsAcidWater(VmVec2 p) => IsAcidWater(p, eastShortcutOpen: true);
 
         public static bool IsAcidWater(VmVec2 p, bool eastShortcutOpen)
         {
             if (VmVec2.Distance(p, Center) <= GateIslandRadius) return false;
-            if (VmVec2.Distance(p, SerpentAltar) <= SerpentArenaSafeRadius) return false;
+            if (VmVec2.Distance(p, SerpentAltar) <= SerpentArenaSafeRadius || IsInsideSerpentSanctuary(p)) return false;
             if (IsOnBridge(p, eastShortcutOpen)) return false;
             if (VmVec2.Distance(p, Center) <= CentralPoolRadius) return true;
             if (VmVec2.Distance(p, AbyssLagoonCenter) <= AbyssLagoonRadius) return true;

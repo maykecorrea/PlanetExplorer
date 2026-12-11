@@ -24,6 +24,8 @@ namespace PlanetDiscover.Core.Navigation
         public readonly int Height;
         public readonly float TileSize;
         public readonly float StepMeters;
+        public readonly float OriginX;
+        public readonly float OriginZ;
         public int MaxStepDelta = 1;
 
         private readonly Func<int, int, bool> _walkable;
@@ -34,12 +36,15 @@ namespace PlanetDiscover.Core.Navigation
         private static readonly int[] DY = { 0, 0, 1, -1, 1, -1, 1, -1 };
 
         public WalkGridNavGraph(int width, int height, float tileSize, float stepMeters,
-            Func<int, int, bool> walkable, Func<int, int, int> elevationSteps)
+            Func<int, int, bool> walkable, Func<int, int, int> elevationSteps,
+            float originX = 0f, float originZ = 0f)
         {
             Width = width;
             Height = height;
             TileSize = tileSize;
             StepMeters = stepMeters;
+            OriginX = originX;
+            OriginZ = originZ;
             _walkable = walkable ?? ((x, y) => false);
             _elevation = elevationSteps ?? ((x, y) => 0);
         }
@@ -64,14 +69,14 @@ namespace PlanetDiscover.Core.Navigation
         }
         public int Elevation(int gx, int gy) => InBounds(gx, gy) ? _elevation(gx, gy) : 0;
 
-        public float CellCenterX(int gx) => (gx + 0.5f) * TileSize;
-        public float CellCenterZ(int gy) => ((Height - 1) - gy + 0.5f) * TileSize;
+        public float CellCenterX(int gx) => OriginX + (gx + 0.5f) * TileSize;
+        public float CellCenterZ(int gy) => OriginZ + ((Height - 1) - gy + 0.5f) * TileSize;
         public float CellWorldY(int gx, int gy) => Elevation(gx, gy) * StepMeters;
 
         public bool WorldToCell(float wx, float wz, out int gx, out int gy)
         {
-            gx = (int)Math.Floor(wx / TileSize);
-            gy = (Height - 1) - (int)Math.Floor(wz / TileSize);
+            gx = (int)Math.Floor((wx - OriginX) / TileSize);
+            gy = (Height - 1) - (int)Math.Floor((wz - OriginZ) / TileSize);
             return InBounds(gx, gy);
         }
 

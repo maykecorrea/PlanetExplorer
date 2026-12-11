@@ -32,6 +32,8 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             new MobArt { Id = "vm_mob_slime_bruto", Source = "monstrobrutoslime", Arch = MobRigArchetype.Biped, Height = 2.7f, Stride = 1.1f, Slots = new[] { "mob_slime_bruto", "mob_slime_divisor_meduso" } },
             new MobArt { Id = "vm_mob_criatura_fossa", Source = "MONSTRO1", Arch = MobRigArchetype.Biped, Height = 2.6f, Stride = 1.2f, Slots = new[] { "mob_criatura_fossa" } },
             new MobArt { Id = "vm_mob_guardiao_cristal", Source = "monstro43d", Arch = MobRigArchetype.Biped, Height = 3.0f, Stride = 1.3f, Slots = new[] { "mob_guardiao_cristal_bosque" } },
+            new MobArt { Id = "vm_mob_aracnideo_osseo", Source = "base_basic_pbr", Arch = MobRigArchetype.Quadruped, Height = 1.55f, Stride = 1.15f, Slots = new[] { "mob_aracnideo_osseo" } },
+            new MobArt { Id = "vm_mob_aracnideo_veneno", Source = "base_basic_pbr_matriarch", Arch = MobRigArchetype.Quadruped, Height = 2.20f, Stride = 1.25f, Slots = new[] { "mob_aracnideo_veneno" } },
         };
 
         [MenuItem("Planet Discover/Vael-Mora/Mobs: prefabs da arte do Mayke")]
@@ -147,6 +149,16 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             {   // bioluminescência da Fossa: verde-água, pulso lento, aro forte (silhueta contra as rochas escuras)
                 m.SetColor("_GlowColor", new Color(1.3f, 1.7f, 1.6f)); m.SetFloat("_GlowBase", 0.9f); m.SetFloat("_PulseAmp", 1.0f); m.SetFloat("_PulseSpeed", 1.3f);
                 m.SetColor("_RimColor", new Color(0.22f, 0.95f, 0.82f) * 0.85f); m.SetFloat("_RimPower", 2.8f); m.SetFloat("_RimPulse", 0.45f);
+            }
+            else if (id.Contains("aracnideo_veneno"))
+            {   // matriarca de obsidiana da caverna: veios esmeralda pulsantes + aro violeta abissal
+                m.SetColor("_GlowColor", new Color(0.65f, 1.65f, 1.05f)); m.SetFloat("_GlowBase", 0.75f); m.SetFloat("_PulseAmp", 1.15f); m.SetFloat("_PulseSpeed", 2.1f);
+                m.SetColor("_RimColor", new Color(0.55f, 0.18f, 0.95f) * 0.95f); m.SetFloat("_RimPower", 2.6f); m.SetFloat("_RimPulse", 0.55f);
+            }
+            else if (id.Contains("aracnideo_osseo"))
+            {   // aracnídeo ósseo fóssil: medula esmeralda sutil destacando nas galerias sombrias
+                m.SetColor("_GlowColor", new Color(0.75f, 1.35f, 0.95f)); m.SetFloat("_GlowBase", 0.45f); m.SetFloat("_PulseAmp", 0.70f); m.SetFloat("_PulseSpeed", 1.6f);
+                m.SetColor("_RimColor", new Color(0.18f, 0.65f, 0.42f) * 0.65f); m.SetFloat("_RimPower", 3.5f); m.SetFloat("_RimPulse", 0.35f);
             }
             else
             {   // guardião: cristais ciano que pulsam em onda subindo pelo corpo, aro discreto

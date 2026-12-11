@@ -18,14 +18,16 @@ namespace PlanetDiscover.Presentation.Dream
     /// Scene_DreamWorld: constrói o Mundo dos Sonhos procedural (~500×500 m), traz o Portador (com Koor e o pet),
     /// roda o relógio do sono e acorda de volta para a cena/pose exatas. Sem menus, sem pausa, sem save.
     /// </summary>
-    public sealed class DreamWorldSceneRuntimeController : MonoBehaviour
+    public sealed partial class DreamWorldSceneRuntimeController : MonoBehaviour
     {
         [Header("Sem sonho ativo (abrir a cena direto / capturas)")]
         public DreamTier DebugTier = DreamTier.Errante;
         public int DebugCrystals = 1;
 
         public const string ValeriusModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr";
-        public const float WalkSpeed = 5.2f, SprintSpeed = 9.5f, Gravity = 24f, HeroMaxHp = 200f;
+        public const float WalkSpeed = 6.5f, SprintSpeed = 13.3f, Gravity = 24f, HeroMaxHp = 200f;
+        public float EffectiveWalkSpeed => WalkSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
+        public float EffectiveSprintSpeed => SprintSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
         private const int IgnoreRaycastLayer = 2;
 
         public DreamWorld World { get; private set; }
@@ -65,6 +67,17 @@ namespace PlanetDiscover.Presentation.Dream
         private float _revealK;
         private Vector3 _lastSafe, _prevHeroPos;
         private float _safeTimer;
+        private float _voidFallTimer;
+        private Vector3? _pendingFallSafePos;
+        private float _partnerVy;
+        private bool _partnerGrounded = true;
+        private float _partnerStuckTimer;
+        private float _partnerSideSign = 1f;
+        private Vector3 _partnerLastSafe;
+        private const float CompanionRadius = 0.38f;
+        private const float CompanionMaxStepUp = 0.95f;
+        private const float CompanionMaxSafeDrop = 3.2f;
+        private const float CompanionHeroClearance = 0.88f;
         private Transform _pendingTeleport;
         private SurrealTeleporter _talkingTp;
         private readonly List<Renderer> _hiddenBridgeRenderers = new List<Renderer>();
@@ -191,6 +204,8 @@ namespace PlanetDiscover.Presentation.Dream
                 _hud.ShowLine(L(arrival), 5f);
                 _hud.SetHpVisible(Tier == DreamTier.Pesadelo);
                 if (DreamWorldRules.ShowsNightmareFissures(Crystals) && Tier != DreamTier.Pesadelo) _hud.Toast(L(DreamLines.FissureWhisper), 6f);
+                DreamBudget.CurrentStep = "hud.unified";
+                EnsureDreamUnifiedHud();
             }
             if (Tier == DreamTier.Pesadelo) _nightmare = new DreamNightmare(World, World.DynamicRoot);
 
@@ -203,10 +218,12 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void OnDestroy()
         {
+            ClearDreamInputGates();
             DreamWorldState.ForcedAwake -= OnForcedAwake;
             LoadingSceneReadyGate.Release(this);
             if (LoadingPreloadDirector.Instance != null) LoadingPreloadDirector.Instance.UnregisterSource(this);
             if (_profile != null) DreamWorldBuilder.Kill(_profile);
+            if (World != null && World.WaterMaterial != null) DreamWorldBuilder.Kill(World.WaterMaterial);
             DreamMaterials.ReleaseAll();
         }
 
@@ -235,6 +252,7 @@ namespace PlanetDiscover.Presentation.Dream
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
             data.requiresDepthTexture = true; // névoa em camadas e god rays fazem fade suave pela profundidade
+            RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(_cam); // refração de Snell e absorção Beer-Lambert nos lagos do sonho
 
             var p = _pal ?? DreamPalette.For(Tier);
             var vgo = new GameObject("DreamVolume"); vgo.transform.SetParent(transform, false);
@@ -518,6 +536,7 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 _pet = gameObject.GetComponent<PetCompanionController>() ?? gameObject.AddComponent<PetCompanionController>();
                 _pet.EnsureRoot(World.Root);
+                _pet.WalkableConstraint = IsDreamPointWalkableForPet;
             }
             SnapCamera();
         }
@@ -567,6 +586,10 @@ namespace PlanetDiscover.Presentation.Dream
             World.Log.Add("[DreamActors] partner breakdown ms:" + tl);
             _partner = go.transform;
             _partner.position = new Vector3(p.x, g + _partnerFoot, p.z);
+            _partnerLastSafe = new Vector3(p.x, g, p.z);
+            _partnerVy = 0f;
+            _partnerGrounded = true;
+            _partnerStuckTimer = 0f;
             PrepActor(_partner);
         }
 
@@ -580,10 +603,26 @@ namespace PlanetDiscover.Presentation.Dream
         // ------------------------------------------------------------------ física simples
         private const int GroundMask = ~(1 << IgnoreRaycastLayer);
 
+        public static bool SampleGroundHit(Vector3 from, out RaycastHit hit, float maxDown = 120f)
+        {
+            return Physics.Raycast(from, Vector3.down, out hit, maxDown, GroundMask, QueryTriggerInteraction.Ignore);
+        }
+
         public static float? SampleGround(Vector3 from, float maxDown = 120f)
         {
-            if (Physics.Raycast(from, Vector3.down, out var hit, maxDown, GroundMask, QueryTriggerInteraction.Ignore)) return hit.point.y;
+            if (SampleGroundHit(from, out var hit, maxDown)) return hit.point.y;
             return null;
+        }
+
+        private static bool SampleWalkableFloor(Vector3 from, out float groundY, float maxDown = 120f)
+        {
+            if (SampleGroundHit(from, out var hit, maxDown) && hit.normal.y >= 0.55f)
+            {
+                groundY = hit.point.y;
+                return true;
+            }
+            groundY = 0f;
+            return false;
         }
 
         private float? GroundUnder(Vector3 feet) => SampleGround(feet + Vector3.up * 0.75f);
@@ -601,6 +640,9 @@ namespace PlanetDiscover.Presentation.Dream
             AnimateWorld(dt);
             if (_hero == null || _waking) { UpdateCamera(dt); return; }
 
+            PollDreamUnifiedShortcutsAndMenuGate();
+            TickDreamUnifiedHud(dt);
+
             TickSleep(dt);
             TickReveal(dt);
             TickRandomPortals(dt);
@@ -614,32 +656,104 @@ namespace PlanetDiscover.Presentation.Dream
             }
 
             bool talking = _talkT >= 0f;
-            if (_pendingTeleport != null && (_hud == null || _hud.FlashAtPeak)) DoTeleport(_pendingTeleport);
+            if ((_pendingTeleport != null || _pendingFallSafePos.HasValue) && (_hud == null || _hud.FlashAtPeak))
+            {
+                if (_pendingFallSafePos.HasValue)
+                    DoTeleportToPoint(_pendingFallSafePos.Value, _camYaw);
+                else
+                    DoTeleport(_pendingTeleport);
+            }
 
+            bool keysBlocked = IsDreamMenuOpen || UIInputBlocker.AreGameplayKeysBlocked;
             Vector3 move = Vector3.zero; bool sprint = false;
-            if (!talking && _pendingTeleport == null)
+            bool movingWithKeys = false;
+            if (!talking && !keysBlocked && _pendingTeleport == null && !_pendingFallSafePos.HasValue)
             {
                 var kb = Keyboard.current;
                 float f = (GameInputBindings.IsHeld(GameInputAction.MoveForward) ? 1f : 0f) - (GameInputBindings.IsHeld(GameInputAction.MoveBack) ? 1f : 0f);
                 float r = (GameInputBindings.IsHeld(GameInputAction.MoveRight) ? 1f : 0f) - (GameInputBindings.IsHeld(GameInputAction.MoveLeft) ? 1f : 0f);
                 var fwd = Quaternion.Euler(0, _camYaw, 0) * Vector3.forward; var right = Quaternion.Euler(0, _camYaw, 0) * Vector3.right;
-                move = fwd * f + right * r; if (move.sqrMagnitude > 1f) move.Normalize();
-                sprint = kb != null && (kb.leftShiftKey.isPressed || GameInputBindings.IsHeld(GameInputAction.SprintDodge));
+                move = fwd * f + right * r;
+                if (move.sqrMagnitude > 0.001f)
+                {
+                    movingWithKeys = true;
+                    if (move.sqrMagnitude > 1f) move.Normalize();
+                    _dreamTargetEcho = null;
+                    _dreamAutoHuntChain = false;
+                }
+                sprint = DesktopInputRouter.IsSprintHeld()
+                         || GameInputBindings.IsHeld(GameInputAction.SprintDodge)
+                         || (kb != null && kb.leftShiftKey.isPressed);
             }
-            MoveHero(move * (sprint ? SprintSpeed : WalkSpeed), dt, sprint);
+
+            if (!movingWithKeys && !talking && !keysBlocked && _nightmare != null && _pendingTeleport == null && !_pendingFallSafePos.HasValue)
+            {
+                Vector3 autoDir = ResolveDreamNightmareAutoMove();
+                if (autoDir.sqrMagnitude > 0.001f)
+                    move = autoDir;
+            }
+
+            bool jumpPressed = !talking && !keysBlocked && _pendingTeleport == null && !_pendingFallSafePos.HasValue && DesktopInputRouter.WasJumpPressed();
+            MoveHero(move * (sprint ? EffectiveSprintSpeed : EffectiveWalkSpeed), dt, sprint, jumpPressed);
             CheckWalkTeleporters();
             TickInteractions(dt);
-            TickLucidRing();
+            if (!keysBlocked) TickLucidRing();
             TickNightmare(dt);
             TickCompanions(dt);
+            TickDreamWaterRipples(dt);
             TickRegionName();
+            UpdateDreamWorldPrompt(dt);
             UpdateCamera(dt);
             _prevHeroPos = _hero.position;
         }
 
-        private void MoveHero(Vector3 vel, float dt, bool sprint)
+        private readonly WaterSurfaceRippleTracker _dreamWaterRipples = new WaterSurfaceRippleTracker();
+
+        private void TickDreamWaterRipples(float dt)
+        {
+            if (World == null || World.WaterMaterial == null || _hero == null || World.MirrorLakeRadius <= 0.1f) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            float dx = feet.x - World.MirrorLakeCenter.x;
+            float dz = feet.z - World.MirrorLakeCenter.z;
+            bool onMirrorLake = (dx * dx + dz * dz) <= (World.MirrorLakeRadius * World.MirrorLakeRadius)
+                                && Mathf.Abs(feet.y - World.MirrorLakeCenter.y) <= 1.25f;
+            _dreamWaterRipples.TickAndPush(dt, World.WaterMaterial, feet, onMirrorLake, World.MirrorLakeCenter.y);
+        }
+
+        private Transform _dreamTargetEcho;
+        private bool _dreamAutoHuntChain;
+
+        private Vector3 ResolveDreamNightmareAutoMove()
+        {
+            if (_nightmare == null || _hero == null) return Vector3.zero;
+            Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+            if (_dreamTargetEcho != null && !_nightmare.IsEchoAlive(_dreamTargetEcho))
+            {
+                _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, 18.0f) : null;
+                if (_dreamTargetEcho == null) _dreamAutoHuntChain = false;
+            }
+            if (_dreamTargetEcho == null) return Vector3.zero;
+            Vector3 to = _dreamTargetEcho.position - heroFeet;
+            to.y = 0f;
+            float dist = to.magnitude;
+            if (dist <= DreamNightmare.HeroAttackRange - 0.35f)
+            {
+                if (dist > 0.01f) _hero.rotation = Quaternion.LookRotation(to / dist, Vector3.up);
+                return Vector3.zero;
+            }
+            return to / dist;
+        }
+
+        private void MoveHero(Vector3 vel, float dt, bool sprint, bool jumpPressed = false)
         {
             var pos = _hero.position; var feet = pos - Vector3.up * _heroFoot;
+            if (_pendingFallSafePos.HasValue || _pendingTeleport != null)
+            {
+                _vy = 0f;
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, feet.y, dt, false, EffectiveWalkSpeed);
+                return;
+            }
+
             var step = vel * dt;
             if (step.sqrMagnitude > 1e-6f)
             {
@@ -653,18 +767,25 @@ namespace PlanetDiscover.Presentation.Dream
                 _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(dir), 12f * dt);
             }
 
-            // gravidade estranha: colunas que levantam / campos de queda lenta
+            float? ground = GroundUnder(feet);
+
+            // gravidade estranha: colunas que levantam / campos de queda lenta (só sobre piso válido acima do Mar)
             bool inLift = false, slowFall = false; float liftTop = 0f;
             foreach (var z in World.GravityZones)
             {
                 var d = feet - z.Center; float h = new Vector2(d.x, d.z).magnitude;
                 if (h > z.Radius) continue;
                 if (z.Lift && d.y > -1.5f && d.y < z.Height + 2f) { inLift = true; liftTop = z.Center.y + z.Height; }
-                if (!z.Lift && d.y > -40f && d.y < z.Height) slowFall = true;
+                if (!z.Lift && ground.HasValue && feet.y >= DreamWorldBuilder.Sea.y - 1.5f && d.y > -40f && d.y < z.Height) slowFall = true;
             }
 
-            float? ground = GroundUnder(feet);
-            if (inLift)
+            if (jumpPressed && _grounded && !inLift)
+            {
+                _vy = 8.6f;
+                _grounded = false;
+                _heroAnim?.TriggerJump(vel.magnitude > 1.5f);
+            }
+            else if (inLift)
             {
                 float target = feet.y < liftTop ? 7f : 0.6f * Mathf.Sin(Time.time * 2f);
                 _vy = Mathf.MoveTowards(_vy, target, 18f * dt);
@@ -678,31 +799,67 @@ namespace PlanetDiscover.Presentation.Dream
             feet.y += _vy * dt;
             if (ground.HasValue && feet.y <= ground.Value + 0.02f && _vy <= 0.5f)
             {
-                feet.y = ground.Value; _vy = 0f; _grounded = true;
+                feet.y = ground.Value; _vy = 0f; _grounded = true; _voidFallTimer = 0f;
                 _safeTimer += dt;
-                if (_safeTimer > 0.6f) { _lastSafe = feet + Vector3.up * _heroFoot; _safeTimer = 0f; }
+                if (_safeTimer > 0.35f) { _lastSafe = feet + Vector3.up * _heroFoot; _safeTimer = 0f; }
             }
-            else if (ground.HasValue && feet.y - ground.Value < 0.35f && _vy <= 0f && _grounded) { feet.y = ground.Value; _vy = 0f; }
-            else _grounded = false;
-
-            if (feet.y < World.KillY)
+            else if (ground.HasValue && feet.y - ground.Value < 0.35f && _vy <= 0f && _grounded)
             {
-                // caiu do sonho: o sonho te pega de volta (flash + âncora mais próxima)
-                Transform best = null; float bd = float.MaxValue;
-                foreach (var a in World.RegionAnchors) { if (a == null) continue; float d = (a.position - _lastSafe).sqrMagnitude; if (d < bd) { bd = d; best = a; } }
-                _hud?.ShowLine(L(DreamLines.FellOut), 3f);
-                RequestTeleport(best, new Color(0.9f, 0.8f, 1f));
-                if (_hud == null) DoTeleport(best);
-                _vy = 0f; feet.y = World.KillY + 0.1f;
+                feet.y = ground.Value; _vy = 0f; _voidFallTimer = 0f;
+            }
+            else
+            {
+                _grounded = false;
+                if (!inLift && !ground.HasValue && _vy < -0.5f) _voidFallTimer += dt;
+                else _voidFallTimer = 0f;
+            }
+
+            // Queda no vazio: retorno RÁPIDO (~0,35 s ou ~6 m abaixo da última plataforma) sem ficar caindo na névoa!
+            float lastSafeFeetY = _lastSafe.y - _heroFoot;
+            bool fastVoidCatch = !inLift && !ground.HasValue && (_voidFallTimer >= 0.35f || (lastSafeFeetY - feet.y) >= 6.0f || feet.y < -18f);
+            if (fastVoidCatch || feet.y < World.KillY)
+            {
+                _voidFallTimer = 0f;
+                _vy = 0f;
+                _hud?.ShowLine(L(DreamLines.FellOut), 1.8f);
+                TriggerFastFallRecovery();
+                return;
             }
             _hero.position = feet + Vector3.up * _heroFoot;
             var hv = vel; hv.y = 0f;
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, _grounded ? hv : hv * 0.5f, feet.y, dt, sprint);
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, _grounded ? hv : hv * 0.5f, feet.y, dt, sprint, EffectiveWalkSpeed);
+        }
+
+        private void TriggerFastFallRecovery()
+        {
+            // Tenta devolver direto para a borda segura onde o jogador escorregou (se tiver chão sólido), senão âncora mais próxima
+            Vector3 safeFoot = _lastSafe - Vector3.up * _heroFoot;
+            if (SampleWalkableFloor(safeFoot + Vector3.up * 2.5f, out float safeGy, 8f))
+            {
+                _pendingFallSafePos = new Vector3(safeFoot.x, safeGy, safeFoot.z);
+                if (_hud != null) _hud.Flash(new Color(0.9f, 0.8f, 1f), 0.22f);
+                else DoTeleportToPoint(_pendingFallSafePos.Value, _camYaw);
+                return;
+            }
+
+            Transform best = null; float bd = float.MaxValue;
+            foreach (var a in World.RegionAnchors)
+            {
+                if (a == null) continue;
+                float d = (a.position - _lastSafe).sqrMagnitude;
+                if (d < bd) { bd = d; best = a; }
+            }
+            if (best != null)
+            {
+                _pendingTeleport = best;
+                if (_hud != null) _hud.Flash(new Color(0.9f, 0.8f, 1f), 0.22f);
+                else DoTeleport(best);
+            }
         }
 
         private void CheckWalkTeleporters()
         {
-            if (_pendingTeleport != null) return;
+            if (_pendingTeleport != null || _pendingFallSafePos.HasValue) return;
             var a = _prevHeroPos - Vector3.up * (_heroFoot - 1.0f); var b = _hero.position - Vector3.up * (_heroFoot - 1.0f);
             foreach (var tp in World.Teleporters)
             {
@@ -714,28 +871,40 @@ namespace PlanetDiscover.Presentation.Dream
         public void RequestTeleport(Transform dest, Color flash)
         {
             if (dest == null) return;
+            _pendingFallSafePos = null;
             _pendingTeleport = dest;
-            if (_hud != null) _hud.Flash(flash, 0.8f);
+            if (_hud != null) _hud.Flash(flash, 0.42f);
         }
 
         private void DoTeleport(Transform dest)
         {
             _pendingTeleport = null;
             if (dest == null || _hero == null) return;
-            var p = dest.position;
+            DoTeleportToPoint(dest.position, dest.eulerAngles.y);
+        }
+
+        private void DoTeleportToPoint(Vector3 p, float yaw)
+        {
+            _pendingTeleport = null;
+            _pendingFallSafePos = null;
+            if (_hero == null) return;
             float g = SampleGround(p + Vector3.up * 3f) ?? p.y;
             _hero.position = new Vector3(p.x, g + _heroFoot, p.z);
-            _hero.rotation = Quaternion.Euler(0, dest.eulerAngles.y, 0);
-            _prevHeroPos = _hero.position; _lastSafe = _hero.position; _vy = 0f;
+            _hero.rotation = Quaternion.Euler(0, yaw, 0);
+            _prevHeroPos = _hero.position; _lastSafe = _hero.position; _vy = 0f; _voidFallTimer = 0f; _grounded = true;
             foreach (var tp in World.Teleporters) if (tp != null) tp.StartCooldown(); // não re-dispara na chegada
             if (_partner != null)
             {
-                var pp = _hero.position - _hero.forward * 0.4f + _hero.right * 2.0f;
-                float pg = SampleGround(pp + Vector3.up * 3f) ?? g;
-                _partner.position = new Vector3(pp.x, pg + _partnerFoot, pp.z); _partner.rotation = _hero.rotation;
+                Vector3 safeFeet = ResolvePartnerSafeSpawnFeet(new Vector3(p.x, g, p.z));
+                _partner.position = safeFeet + Vector3.up * _partnerFoot;
+                _partner.rotation = _hero.rotation;
+                _partnerVy = 0f;
+                _partnerGrounded = true;
+                _partnerStuckTimer = 0f;
+                _partnerLastSafe = safeFeet;
             }
             _pet?.NotifyHeroTeleported();
-            _camYaw = dest.eulerAngles.y;
+            _camYaw = yaw;
             SnapCamera();
         }
 
@@ -750,6 +919,8 @@ namespace PlanetDiscover.Presentation.Dream
                     if (_talkingTp != null) { _talkingTp.StartCooldown(); RequestTeleport(_talkingTp.Destination, new Color(0.92f, 0.82f, 1f)); }
                     _talkingTp = null;
                 }
+                _focusedDreamInteractable = null;
+                _focusedDreamTeleporter = null;
                 _hud?.SetPrompt(null);
                 return;
             }
@@ -767,19 +938,17 @@ namespace PlanetDiscover.Presentation.Dream
                 float d = Vector3.Distance(heroPos, tp.transform.position);
                 if (tp.InInteractRange(heroPos) && d < bd) { bd = d; bestT = tp; bestI = null; }
             }
+            _focusedDreamInteractable = bestI;
+            _focusedDreamTeleporter = bestT;
+
             string key = "[F] ";
             if (bestT != null) _hud?.SetPrompt(key + (_pt ? bestT.PromptPt : bestT.PromptEn));
             else if (bestI != null) _hud?.SetPrompt(key + (_pt ? bestI.PromptPt : bestI.PromptEn));
             else _hud?.SetPrompt(null);
 
+            if (IsDreamMenuOpen || UIInputBlocker.AreConfirmKeysBlocked) return;
             if (!GameInputBindings.WasPressed(GameInputAction.Interact)) return;
-            if (bestT != null)
-            {
-                var lines = DreamLines.VaseLines;
-                _hud?.ShowLine(L(lines[Random.Range(0, lines.Length)]), DreamWorldRules.VaseLineSeconds + 0.2f);
-                _talkT = 0f; _talkingTp = bestT;
-            }
-            else if (bestI != null) UseInteractable(bestI);
+            TryTriggerFocusedDreamInteractable();
         }
 
         private void UseInteractable(DreamInteractable it)
@@ -796,6 +965,7 @@ namespace PlanetDiscover.Presentation.Dream
                     if (_session.Inventory != null) { _session.Inventory.Gold += rw.Gold; if (!string.IsNullOrEmpty(rw.ItemId)) _session.Inventory.AddItem(rw.ItemId, rw.ItemCount); }
                     _session.CrystalDust += rw.CrystalDust;
                 }
+                PushDreamChestToLootFeed(rw);
                 string name = L(rare ? DreamLines.ChestRare : DreamLines.ChestOpened);
                 string item = string.IsNullOrEmpty(rw.ItemId) ? "" : $" · {rw.ItemCount}× {rw.ItemId}";
                 _hud?.Toast($"{name}: +{rw.Gold} {(_pt ? "Soberanos" : "Sovereigns")} · +{rw.CrystalDust} {(_pt ? "Pó de Cristal" : "Crystal Dust")}{item}", 4f);
@@ -867,19 +1037,71 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void TickRegionName()
         {
-            if (_hud == null) return;
             Vector3[] centers = { DreamWorldBuilder.Hearth, DreamWorldBuilder.Hourglass, DreamWorldBuilder.Library, DreamWorldBuilder.Doors, DreamWorldBuilder.Sea, DreamWorldBuilder.Cocoon };
             int best = -1; float bd = 45f * 45f;
             for (int i = 0; i < centers.Length; i++) { var d = _hero.position - centers[i]; d.y *= 0.3f; if (d.sqrMagnitude < bd) { bd = d.sqrMagnitude; best = i; } }
-            if (best >= 0) _hud.SetRegion(L(DreamLines.RegionNames[best]));
+            if (best >= 0)
+            {
+                string rn = L(DreamLines.RegionNames[best]);
+                _activeDreamRegionTitle = rn;
+                _hud?.SetRegion(rn);
+            }
         }
 
         // ------------------------------------------------------------------ Pesadelo
         private void TickNightmare(float dt)
         {
             if (_nightmare == null) return;
-            bool attack = GameInputBindings.WasPressed(GameInputAction.Attack) || (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame);
-            float dmg = _nightmare.Tick(dt, _hero.position - Vector3.up * _heroFoot, _heroHp > 0f, p => SampleGround(p), out bool swung, attack, _hero.forward);
+            bool allowAttack = !IsDreamMenuOpen && !UIInputBlocker.AreGameplayKeysBlocked;
+            Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+            bool attack = false;
+
+            if (allowAttack && _cam != null && Mouse.current != null && !UIInputBlocker.IsWorldPointerBlocked)
+            {
+                bool leftClick = Mouse.current.leftButton.wasPressedThisFrame;
+                bool rightClick = CameraOrbitInput.WorldRightClickThisFrame();
+                if (leftClick || rightClick)
+                {
+                    Ray ray = _cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+                    var hitEcho = _nightmare.FindEchoNearRay(ray, 1.55f);
+                    if (hitEcho != null)
+                    {
+                        _dreamTargetEcho = hitEcho;
+                        if (rightClick) _dreamAutoHuntChain = true;
+                        attack = true;
+                    }
+                    else if (leftClick)
+                    {
+                        _dreamTargetEcho = null;
+                        _dreamAutoHuntChain = false;
+                    }
+                }
+            }
+
+            if (allowAttack && _dreamTargetEcho != null)
+            {
+                if (_nightmare.IsEchoAlive(_dreamTargetEcho))
+                {
+                    Vector3 to = _dreamTargetEcho.position - heroFeet;
+                    to.y = 0f;
+                    if (to.magnitude <= DreamNightmare.HeroAttackRange)
+                    {
+                        if (to.sqrMagnitude > 0.001f)
+                            _hero.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
+                        attack = true;
+                    }
+                }
+                else
+                {
+                    _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, 18.0f) : null;
+                    if (_dreamTargetEcho == null) _dreamAutoHuntChain = false;
+                }
+            }
+
+            if (allowAttack && GameInputBindings.WasPressed(GameInputAction.Attack))
+                attack = true;
+
+            float dmg = _nightmare.Tick(dt, heroFeet, _heroHp > 0f, p => SampleGround(p), out bool swung, attack, _hero.forward);
             if (swung) _heroAnim?.PlaySkillChoreography("skill_basic_strike", _hero.position + _hero.forward * 2f, 0.6f);
             if (dmg > 0f && _heroHp > 0f)
             {
@@ -888,39 +1110,269 @@ namespace PlanetDiscover.Presentation.Dream
                 _hud?.Flash(new Color(0.7f, 0f, 0.1f), 0.35f);
                 if (_heroHp <= 0f && DreamWorldRules.DeathWakesWithoutPenalty(Tier)) { _heroHp = 0f; _deathT = 0f; _heroAnim?.TriggerDeath(); }
             }
-            _hud?.SetHp(_heroHp / HeroMaxHp);
+            float denom = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null && _session.PlayerSquad[0].MaxHp > 0)
+                ? _session.PlayerSquad[0].MaxHp
+                : HeroMaxHp;
+            _hud?.SetHp(_heroHp / denom);
         }
 
-        // ------------------------------------------------------------------ companheiros
+        // ------------------------------------------------------------------ companheiros (física real 3D)
         private void TickCompanions(float dt)
         {
             if (_partner != null)
+                TickPartnerPhysics(dt);
+
+            if (_pet != null && _session != null)
             {
-                var target = _hero.position - _hero.forward * 0.6f + _hero.right * 2.0f;
-                var pfeet = _partner.position - Vector3.up * _partnerFoot;
-                var to = target - _partner.position; to.y = 0f;
-                float d = to.magnitude;
-                if (d > 25f) // longe demais (teleporte/queda): reaparece ao lado
+                if (_pet.WalkableConstraint == null)
+                    _pet.WalkableConstraint = IsDreamPointWalkableForPet;
+                _pet.UpdateLiveForActor(_session, _hero, SampleDreamPetGroundY, dt, true, Tier == DreamTier.Pesadelo);
+            }
+        }
+
+        private void TickPartnerPhysics(float dt)
+        {
+            var heroFeet = _hero.position - Vector3.up * _heroFoot;
+            var pfeet = _partner.position - Vector3.up * _partnerFoot;
+            Vector3 targetFeet = ResolvePartnerFollowTarget(heroFeet, pfeet);
+
+            var to = targetFeet - pfeet;
+            to.y = 0f;
+            float dist = to.magnitude;
+            float heroFlatDist = Vector2.Distance(new Vector2(heroFeet.x, heroFeet.z), new Vector2(pfeet.x, pfeet.z));
+
+            // Teleporte / queda no vazio / preso longe: reposiciona sobre piso sólido validado ao lado do herói
+            bool fellIntoVoid = pfeet.y < World.KillY || (!SampleWalkableFloor(pfeet + Vector3.up * 1.2f, out _, 18f) && pfeet.y < heroFeet.y - 16f);
+            if (heroFlatDist > 26f || fellIntoVoid || (_partnerStuckTimer > 3.5f && heroFlatDist > 7f))
+            {
+                Vector3 safeFeet = ResolvePartnerSafeSpawnFeet(heroFeet);
+                _partner.position = safeFeet + Vector3.up * _partnerFoot;
+                _partnerVy = 0f;
+                _partnerGrounded = true;
+                _partnerStuckTimer = 0f;
+                _partnerLastSafe = safeFeet;
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, Vector3.zero, safeFeet.y, dt, false);
+                return;
+            }
+
+            // 1) Verifica zonas de gravidade (colunas de levitação e campos de queda lenta — idêntico ao herói)
+            bool inLift = false, slowFall = false;
+            float liftTop = 0f;
+            foreach (var z in World.GravityZones)
+            {
+                var d = pfeet - z.Center;
+                float h = new Vector2(d.x, d.z).magnitude;
+                if (h > z.Radius) continue;
+                if (z.Lift && d.y > -1.5f && d.y < z.Height + 2f) { inLift = true; liftTop = z.Center.y + z.Height; }
+                if (!z.Lift && pfeet.y >= DreamWorldBuilder.Sea.y - 1.5f && d.y > -40f && d.y < z.Height) slowFall = true;
+            }
+
+            // 2) Passo horizontal com colisão física em paredes/colunas (SphereCast), limite de degrau e proteção de abismo
+            Vector3 desiredVel = Vector3.zero;
+            if (dist > 0.42f)
+            {
+                float speed = Mathf.Clamp(dist * 2.5f, 1.6f, EffectiveSprintSpeed);
+                desiredVel = (to / dist) * speed;
+            }
+
+            // Separação física suave para o parceiro nunca fundir o corpo com o herói
+            Vector3 fromHero = pfeet - heroFeet;
+            fromHero.y = 0f;
+            float hd = fromHero.magnitude;
+            if (hd > 1e-4f && hd < CompanionHeroClearance)
+                desiredVel += (fromHero / hd) * ((CompanionHeroClearance - hd) * 5.5f);
+
+            Vector3 prevFeet = pfeet;
+            Vector3 step = desiredVel * dt;
+            if (step.sqrMagnitude > 1e-6f)
+            {
+                Vector3 dir = step.normalized;
+                float stepDist = step.magnitude;
+                if (Physics.SphereCast(pfeet + Vector3.up * 0.95f, CompanionRadius, dir, out var wallHit, stepDist + 0.28f, GroundMask, QueryTriggerInteraction.Ignore)
+                    && wallHit.normal.y < 0.55f)
                 {
-                    float g = SampleGround(target + Vector3.up * 3f) ?? (_hero.position.y - _heroFoot);
-                    _partner.position = new Vector3(target.x, g + _partnerFoot, target.z);
-                    pfeet = _partner.position - Vector3.up * _partnerFoot;
+                    var n = wallHit.normal; n.y = 0f;
+                    if (n.sqrMagnitude > 1e-5f)
+                    {
+                        n.Normalize();
+                        step -= n * Vector3.Dot(step, n); // desliza ao longo da parede/pilar sem atravessar
+                    }
+                }
+
+                Vector3 cand = pfeet + step;
+                bool hasNextFloor = SampleWalkableFloor(new Vector3(cand.x, pfeet.y + CompanionMaxStepUp + 0.15f, cand.z), out float nextFloorY, 16f);
+                bool stepTooHigh = hasNextFloor && (nextFloorY - pfeet.y > CompanionMaxStepUp);
+                bool cliffAhead = _partnerGrounded && !inLift && _grounded
+                                  && (!hasNextFloor || (pfeet.y - nextFloorY > CompanionMaxSafeDrop));
+                float candBaseY = hasNextFloor ? Mathf.Max(pfeet.y, nextFloorY) : pfeet.y;
+                bool blockedByCapsule = Physics.CheckCapsule(
+                    new Vector3(cand.x, candBaseY + 0.55f, cand.z),
+                    new Vector3(cand.x, candBaseY + 1.55f, cand.z),
+                    CompanionRadius * 0.85f,
+                    GroundMask,
+                    QueryTriggerInteraction.Ignore);
+
+                if (!stepTooHigh && !cliffAhead && !blockedByCapsule)
+                {
+                    pfeet.x = cand.x;
+                    pfeet.z = cand.z;
                 }
                 else
                 {
-                    float speed = Mathf.Clamp(d * 2.2f, 0f, SprintSpeed);
-                    var v = d > 0.35f ? to / d * speed : Vector3.zero;
-                    pfeet += v * dt;
-                    float? g = SampleGround(pfeet + Vector3.up * 1.2f);
-                    float heroFeetY = _hero.position.y - _heroFoot;
-                    pfeet.y = g.HasValue && Mathf.Abs(g.Value - heroFeetY) < 6f ? Mathf.Lerp(pfeet.y, g.Value, 0.5f) : Mathf.Lerp(pfeet.y, heroFeetY, 0.2f);
-                    _partner.position = pfeet + Vector3.up * _partnerFoot;
-                    if (v.sqrMagnitude > 0.1f) _partner.rotation = Quaternion.Slerp(_partner.rotation, Quaternion.LookRotation(v), 8f * dt);
-                    HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, v, pfeet.y, dt, speed > 7f);
+                    // Tenta deslizar eixo por eixo (X ou Z) respeitando parede e borda de plataforma
+                    Vector3[] axes = { new Vector3(step.x, 0f, 0f), new Vector3(0f, 0f, step.z) };
+                    bool moved = false;
+                    for (int a = 0; a < axes.Length; a++)
+                    {
+                        if (axes[a].sqrMagnitude < 1e-6f) continue;
+                        Vector3 ac = pfeet + axes[a];
+                        bool ah = SampleWalkableFloor(new Vector3(ac.x, pfeet.y + CompanionMaxStepUp + 0.15f, ac.z), out float afy, 16f);
+                        bool aHigh = ah && (afy - pfeet.y > CompanionMaxStepUp);
+                        bool aCliff = _partnerGrounded && !inLift && _grounded && (!ah || pfeet.y - afy > CompanionMaxSafeDrop);
+                        float aBaseY = ah ? Mathf.Max(pfeet.y, afy) : pfeet.y;
+                        bool aCap = Physics.CheckCapsule(
+                            new Vector3(ac.x, aBaseY + 0.55f, ac.z),
+                            new Vector3(ac.x, aBaseY + 1.55f, ac.z),
+                            CompanionRadius * 0.85f,
+                            GroundMask,
+                            QueryTriggerInteraction.Ignore);
+                        if (!aHigh && !aCliff && !aCap)
+                        {
+                            pfeet.x = ac.x;
+                            pfeet.z = ac.z;
+                            moved = true;
+                            break;
+                        }
+                    }
+                    if (!moved && dist > 1.8f)
+                        _partnerStuckTimer += dt;
                 }
             }
-            if (_pet != null && _session != null)
-                _pet.UpdateLiveForActor(_session, _hero, p => SampleGround(p + Vector3.up * 2f) ?? (_hero.position.y - _heroFoot), dt, true, Tier == DreamTier.Pesadelo);
+
+            Vector3 actualHoriz = new Vector3(pfeet.x - prevFeet.x, 0f, pfeet.z - prevFeet.z);
+            Vector3 actualVel = dt > 1e-5f ? actualHoriz / dt : Vector3.zero;
+            if (actualHoriz.magnitude > 0.01f)
+                _partnerStuckTimer = Mathf.Max(0f, _partnerStuckTimer - dt * 2f);
+
+            // 3) Gravidade real e assentamento sólido no piso (ZERO flutuação no ar!)
+            bool hasGround = SampleWalkableFloor(pfeet + Vector3.up * (CompanionMaxStepUp + 0.15f), out float groundY, 120f);
+            if (hasGround && groundY > pfeet.y + CompanionMaxStepUp + 0.05f)
+                hasGround = false;
+
+            if (inLift)
+            {
+                float targetVy = pfeet.y < liftTop ? 7f : 0.6f * Mathf.Sin(Time.time * 2f);
+                _partnerVy = Mathf.MoveTowards(_partnerVy, targetVy, 18f * dt);
+                _partnerGrounded = false;
+                pfeet.y += _partnerVy * dt;
+            }
+            else if (hasGround && _partnerGrounded && groundY >= pfeet.y - 0.42f && groundY <= pfeet.y + CompanionMaxStepUp + 0.05f)
+            {
+                // Subida/descida suave em degraus e rampas sem atravessar piso
+                pfeet.y = Mathf.MoveTowards(pfeet.y, groundY, 10f * dt);
+                _partnerVy = 0f;
+                _partnerGrounded = true;
+                _partnerLastSafe = pfeet;
+            }
+            else
+            {
+                _partnerVy -= Gravity * dt;
+                if (slowFall) _partnerVy = Mathf.Max(_partnerVy, -2.2f);
+                pfeet.y += _partnerVy * dt;
+                if (hasGround && pfeet.y <= groundY + 0.04f && _partnerVy <= 0.5f)
+                {
+                    pfeet.y = groundY;
+                    _partnerVy = 0f;
+                    _partnerGrounded = true;
+                    _partnerLastSafe = pfeet;
+                }
+                else
+                {
+                    _partnerGrounded = false;
+                }
+            }
+
+            _partner.position = pfeet + Vector3.up * _partnerFoot;
+
+            Vector3 face = actualVel.sqrMagnitude > 0.12f ? actualVel : (_hero.forward);
+            face.y = 0f;
+            if (face.sqrMagnitude > 0.001f)
+                _partner.rotation = Quaternion.Slerp(_partner.rotation, Quaternion.LookRotation(face.normalized), 10f * dt);
+
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(
+                _partnerAnim,
+                _partnerGrounded ? actualVel : actualVel * 0.45f,
+                pfeet.y,
+                dt,
+                actualVel.magnitude > EffectiveWalkSpeed * 1.15f,
+                EffectiveWalkSpeed);
+        }
+
+        private Vector3 ResolvePartnerFollowTarget(Vector3 heroFeet, Vector3 currentPartnerFeet)
+        {
+            Vector3 fwd = _hero.forward; fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+
+            // Histerese de lado para evitar ziguezague desnecessário atrás do herói
+            float curSide = Vector3.Dot(currentPartnerFeet - heroFeet, right);
+            if (Mathf.Abs(curSide) > 0.65f) _partnerSideSign = Mathf.Sign(curSide);
+
+            Vector3[] slots =
+            {
+                heroFeet - fwd * 0.85f + right * (1.85f * _partnerSideSign),
+                heroFeet - fwd * 0.85f - right * (1.85f * _partnerSideSign),
+                heroFeet - fwd * 1.75f,
+                heroFeet - fwd * 1.15f
+            };
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var c = slots[i];
+                if (SampleWalkableFloor(new Vector3(c.x, heroFeet.y + 1.8f, c.z), out float gy, 5.5f)
+                    && Mathf.Abs(gy - heroFeet.y) <= 2.6f
+                    && !Physics.CheckCapsule(new Vector3(c.x, gy + 0.55f, c.z), new Vector3(c.x, gy + 1.55f, c.z), CompanionRadius * 0.85f, GroundMask, QueryTriggerInteraction.Ignore))
+                {
+                    return new Vector3(c.x, gy, c.z);
+                }
+            }
+            return heroFeet;
+        }
+
+        private Vector3 ResolvePartnerSafeSpawnFeet(Vector3 heroFeet)
+        {
+            Vector3 cand = ResolvePartnerFollowTarget(heroFeet, heroFeet);
+            if (SampleWalkableFloor(new Vector3(cand.x, heroFeet.y + 2.5f, cand.z), out float gy, 10f))
+                return new Vector3(cand.x, gy, cand.z);
+            if (SampleWalkableFloor(new Vector3(heroFeet.x, heroFeet.y + 2.5f, heroFeet.z), out float hgy, 12f))
+                return new Vector3(heroFeet.x, hgy, heroFeet.z);
+            return _partnerLastSafe != Vector3.zero ? _partnerLastSafe : heroFeet;
+        }
+
+        private bool IsDreamPointWalkableForPet(Vector3 flatPos)
+        {
+            if (_hero == null) return false;
+            float refY = _hero.position.y - _heroFoot;
+            if (!SampleWalkableFloor(new Vector3(flatPos.x, refY + 2.0f, flatPos.z), out float gy, 7.0f))
+                return false;
+            if (Mathf.Abs(gy - refY) > CompanionMaxSafeDrop)
+                return false;
+            return !Physics.CheckCapsule(
+                new Vector3(flatPos.x, gy + 0.42f, flatPos.z),
+                new Vector3(flatPos.x, gy + 0.96f, flatPos.z),
+                0.26f,
+                GroundMask,
+                QueryTriggerInteraction.Ignore);
+        }
+
+        private float SampleDreamPetGroundY(Vector3 worldPos)
+        {
+            float refY = _hero != null ? (_hero.position.y - _heroFoot) : worldPos.y;
+            if (SampleWalkableFloor(new Vector3(worldPos.x, refY + 2.2f, worldPos.z), out float gy, 24f))
+                return gy;
+            if (SampleGround(new Vector3(worldPos.x, refY + 2.2f, worldPos.z), 40f) is float anyY)
+                return anyY;
+            return refY;
         }
 
         // ------------------------------------------------------------------ sono / acordar
@@ -942,6 +1394,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             if (_waking) return;
             _waking = true;
+            ClearDreamInputGates();
             _nightmare?.Clear();
             if (!DreamWorldDirector.Wake(reason))
                 Debug.Log("[Dream] Acordar sem sonho ativo (cena aberta direto) — permanecendo.");
@@ -952,18 +1405,28 @@ namespace PlanetDiscover.Presentation.Dream
         {
             if (_cam == null || _hero == null) return;
             var mouse = Mouse.current;
-            Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
-            if (orbit.sqrMagnitude > 0f)
+            if (!IsDreamMenuOpen && !UIInputBlocker.IsModalOpen)
             {
-                _camYaw = CameraOrbitRules.ApplyYaw(_camYaw, orbit.x);
-                _camPitch = CameraOrbitRules.ApplyPitch(_camPitch, orbit.y, -15f, 70f);
+                Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+                if (orbit.sqrMagnitude > 0f)
+                {
+                    _camYaw = CameraOrbitRules.ApplyYaw(_camYaw, orbit.x);
+                    _camPitch = CameraOrbitRules.ApplyPitch(_camPitch, orbit.y, -15f, 70f);
+                }
+                if (!UIInputBlocker.AreGameplayKeysBlocked)
+                {
+                    if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camYaw -= 90f * dt;
+                    if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camYaw += 90f * dt;
+                }
+                if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked)
+                {
+                    float s = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(s) > 0.01f) _camDist = Mathf.Clamp(_camDist - Mathf.Sign(s) * 0.8f, 3.5f, 13f);
+                }
             }
-            if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camYaw -= 90f * dt;
-            if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camYaw += 90f * dt;
-            if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked && !UIInputBlocker.IsModalOpen)
+            else
             {
-                float s = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(s) > 0.01f) _camDist = Mathf.Clamp(_camDist - Mathf.Sign(s) * 0.8f, 3.5f, 13f);
+                CameraOrbitInput.Poll();
             }
             PlaceCamera(Mathf.Clamp01(dt * 10f));
         }

@@ -124,9 +124,9 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Interact, "Interagir", "Mundo", Key.F, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Enter (Confirmar) também interage no mundo.", "Interage com o que está perto — baú, NPC, pilar ou portal."),
             new GameInputActionInfo(GameInputAction.Confirm, "Confirmar", "Geral", Key.Enter, GameInputContext.Always, "", "Confirma a escolha ou avança o diálogo."),
             new GameInputActionInfo(GameInputAction.Cancel, "Menu / Cancelar", "Geral", Key.Escape, GameInputContext.Always, "", "Abre as configurações, ou fecha o painel que estiver aberto."),
-            new GameInputActionInfo(GameInputAction.Attack, "Atacar", "Combate", Key.Space, GameInputContext.WorldCombat, "Clique esquerdo também ataca. No mapa da superfície esta tecla é o pulo; na arena, pausa.", "Ataque básico. Na superfície esta tecla é o pulo; na arena, pausa."),
-            new GameInputActionInfo(GameInputAction.Skill1, "Habilidade 1", "Combate", Key.Digit1, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 1 da barra da classe."),
-            new GameInputActionInfo(GameInputAction.Skill2, "Habilidade 2", "Combate", Key.Digit2, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "Botão direito do mouse também usa a habilidade 2 no mundo.", "Usa a habilidade do slot 2 da barra da classe. No mundo, o botão direito do mouse também vale."),
+            new GameInputActionInfo(GameInputAction.Attack, "Atacar", "Combate", Key.None, GameInputContext.WorldCombat, "Clique esquerdo no monstro ataca; clique direito ativa auto-ataque contínuo nos próximos; [1–8] miram no mais próximo.", "Clique em um monstro para atacar, use o botão direito para auto-caça contínua ou aperte [1–8] para mirar automaticamente no inimigo mais próximo."),
+            new GameInputActionInfo(GameInputAction.Skill1, "Habilidade 1", "Combate", Key.Digit1, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 1 da barra da classe (mira automaticamente no inimigo mais próximo)."),
+            new GameInputActionInfo(GameInputAction.Skill2, "Habilidade 2", "Combate", Key.Digit2, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "Clique direito em cima do monstro ativa auto-caça contínua.", "Usa a habilidade do slot 2 da barra da classe (mira automaticamente no inimigo mais próximo)."),
             new GameInputActionInfo(GameInputAction.Skill3, "Habilidade 3", "Combate", Key.Digit3, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 3 da barra da classe."),
             new GameInputActionInfo(GameInputAction.Skill4, "Habilidade 4", "Combate", Key.Digit4, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 4 da barra da classe."),
             new GameInputActionInfo(GameInputAction.Skill5, "Habilidade 5", "Combate", Key.Digit5, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 5 da barra da classe."),
@@ -137,7 +137,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.TacticalPause, "Pausa Tática", "Combate", Key.Z, GameInputContext.WorldCombat, "Só em combate.", "Congela o combate do mapa: clique num alvo ou no ponto fraco esmeralda (pinça em regeneração) para focar e enfileire habilidades [1–8] ou a relíquia [X]. Aperte de novo para retomar."),
             new GameInputActionInfo(GameInputAction.Potion, "Poção de Vida", "Combate", Key.R, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de vida da mochila ou inventário."),
             new GameInputActionInfo(GameInputAction.ManaPotion, "Poção de Mana", "Combate", Key.T, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de mana da mochila ou inventário."),
-            new GameInputActionInfo(GameInputAction.Jump, "Pular", "Superfície", Key.Space, GameInputContext.PlanetSurface, "Mesma tecla padrão do ataque; só vale na exploração de superfície, não em Khar-Dûn.", "Pula na exploração da superfície (fora de Khar-Dûn)."),
+            new GameInputActionInfo(GameInputAction.Jump, "Pular", "Movimento", Key.Space, GameInputContext.Movement | GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Espaço pula em todos os mapas (Khar-Dûn, Vael-Mora, Mundo dos Sonhos, Nave-Mãe e superfície).", "Pula no mundo com a tecla Espaço."),
             new GameInputActionInfo(GameInputAction.SurfaceDodge, "Esquiva (superfície)", "Superfície", Key.V, GameInputContext.PlanetSurface, "", "Esquiva ou avanço rápido na superfície."),
             new GameInputActionInfo(GameInputAction.Crouch, "Agachar", "Superfície", Key.X, GameInputContext.PlanetSurface, "", "Agacha o herói na exploração da superfície."),
             new GameInputActionInfo(GameInputAction.WeaponCombo, "Combo da arma", "Superfície", Key.G, GameInputContext.PlanetSurface, "", "Desfere um golpe em sequência com a arma na superfície."),
@@ -209,6 +209,11 @@ namespace PlanetDiscover.Presentation.Input
 
         public bool TryFindConflict(GameInputAction action, Key key, out GameInputAction conflict)
         {
+            if (key == Key.None)
+            {
+                conflict = action;
+                return false;
+            }
             foreach (var kv in _keys)
             {
                 if (kv.Key == action) continue;
@@ -253,6 +258,7 @@ namespace PlanetDiscover.Presentation.Input
         {
             switch (key)
             {
+                case Key.None: return "Clique";
                 case Key.LeftShift:
                 case Key.RightShift: return "Shift";
                 case Key.LeftCtrl:
@@ -337,13 +343,16 @@ namespace PlanetDiscover.Presentation.Input
         }
 
         /// <summary>
-        /// Contas salvas antes da separação Correr (Ctrl) / Esquivar (Shift) guardavam Walk no LeftCtrl.
-        /// Migra Walk para LeftAlt quando Sprint também está em LeftCtrl para evitar conflito.
+        /// Migra contas salvas antes das novas teclas padrão:
+        /// - Walk no LeftCtrl quando Sprint também está em LeftCtrl → LeftAlt.
+        /// - Attack no Space quando Jump também está em Space → Key.None (Espaço = Pular global; ataque por clique/skills).
         /// </summary>
         void MigrateLegacyDefaults()
         {
             if (GetKey(GameInputAction.Walk) == Key.LeftCtrl && GetKey(GameInputAction.Sprint) == Key.LeftCtrl)
                 _keys[GameInputAction.Walk] = Key.LeftAlt;
+            if (GetKey(GameInputAction.Attack) == Key.Space && GetKey(GameInputAction.Jump) == Key.Space)
+                _keys[GameInputAction.Attack] = Key.None;
         }
 
         private static string Escape(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");

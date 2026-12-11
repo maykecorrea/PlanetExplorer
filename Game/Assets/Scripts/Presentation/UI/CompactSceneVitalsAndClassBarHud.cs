@@ -7,6 +7,7 @@ using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UI;
@@ -59,6 +60,20 @@ namespace PlanetDiscover.Presentation.UI
         private Text _cardTooltipText;
         private CosmicNeonGraphic _cardTooltipAura;
 
+        // Relógio do Sol Central Cósmico ao lado do nome do herói + barras de Fome & Sede no cartão de identidade
+        private RectTransform _cosmicClockBadgeRt;
+        private Text _cosmicClockText;
+        private RectTransform _survivalRowRt;
+        private Image _hungerFill;
+        private Text _hungerText;
+        private Image _thirstFill;
+        private Text _thirstText;
+        private string _lastCosmicClockTooltip = "";
+
+        public Text CosmicClockText => _cosmicClockText;
+        public Image HungerFillImage => _hungerFill;
+        public Image ThirstFillImage => _thirstFill;
+
         /// <summary>Chip de recurso do cartão do herói: ícone real + valor; o nome aparece no tooltip.</summary>
         public sealed class ResourceChipView
         {
@@ -79,8 +94,9 @@ namespace PlanetDiscover.Presentation.UI
         private HeroStatusEffectsTray _statusTray;
         public VitalCrystalHintOverlay CrystalHints => _crystalHints;
         private VitalCrystalHintOverlay _crystalHints;
-        public const float ResChipHeight = 34f;
-        public const float ResIconSize = 26f;
+        public const float ResChipHeight = 28f;
+        public const float ResIconSize = 22f;
+        public const float SurvivalRowHeight = 16f;
         private LiquidVitalBarView _hpView;
         private LiquidVitalBarView _mpView;
         private readonly DelayedVitalBarModel _hpBar = new DelayedVitalBarModel(1f);
@@ -91,8 +107,8 @@ namespace PlanetDiscover.Presentation.UI
         private string _lastTopPortraitKey = "";
         private float _leaderSwitchPulseTimer;
 
-        private Image _expFill;
-        private Text _expText;
+        private CosmicExpBarView _expBarView;
+        public CosmicExpBarView ExpBarView => _expBarView;
         private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
         private float _frameDt;
 
@@ -153,6 +169,11 @@ namespace PlanetDiscover.Presentation.UI
             Canvas.ForceUpdateCanvases();
             _hpView?.RefreshInsets();
             _mpView?.RefreshInsets();
+            if (_expBarView != null)
+            {
+                var crt = _canvas != null ? _canvas.transform as RectTransform : null;
+                _expBarView.RefreshLayout(crt != null && crt.rect.width > 100f ? crt.rect.width : 1920f);
+            }
             M("layout");
             LastInitTimings = tl.ToString().Trim();
         }
@@ -186,6 +207,7 @@ namespace PlanetDiscover.Presentation.UI
             _mpFx.Step(_mpBar, dt, cheap);
             _hpView?.Apply(_hpBar, _hpFx, null, cheap);
             _mpView?.Apply(_mpBar, _mpFx, null, cheap);
+            _expBarView?.Step(dt, cheap);
         }
 
         public void Refresh(GameSession session)
@@ -220,10 +242,10 @@ namespace PlanetDiscover.Presentation.UI
                 float hpPct = hero.MaxHp > 0 ? Mathf.Clamp01((float)hero.CurrentHp / hero.MaxHp) : 0f;
                 float mpPct = hero.MaxMp > 0 ? Mathf.Clamp01((float)hero.CurrentMp / hero.MaxMp) : 0f;
                 int expReq = Math.Max(1, ExperienceSystem.XpForNextLevel(hero.Level));
-                float expPct = Mathf.Clamp01((float)hero.Experience / expReq);
 
                 // Troca de herói (ou 1ª leitura): sem animação nas barras + pulso luminoso de posse no cartão!
-                if (!ReferenceEquals(_barsHeroRef, hero))
+                bool heroChanged = !ReferenceEquals(_barsHeroRef, hero);
+                if (heroChanged)
                 {
                     bool wasSwap = _barsHeroRef != null;
                     _barsHeroRef = hero;
@@ -248,8 +270,50 @@ namespace PlanetDiscover.Presentation.UI
                 string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
                 if (_hpView != null && _hpView.ValueText != null) _hpView.ValueText.text = hpLabel;
                 if (_mpView != null && _mpView.ValueText != null) _mpView.ValueText.text = mpLabel;
-                if (_expFill != null) _expFill.fillAmount = expPct;
-                if (_expText != null) _expText.text = $"EXP {hero.Experience:N0} / {expReq:N0} ({Mathf.RoundToInt(expPct * 100f)}%)";
+                _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged);
+
+                // Atualiza barras de Fome & Sede do herói (pulsa vermelho quando crítico <= 25%)
+                SurvivalNeedsSystem.EnsureInitialized(hero);
+                float hunger01 = hero.Hunger01;
+                float thirst01 = hero.Thirst01;
+                float pulseCrit = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
+                if (_hungerFill != null)
+                {
+                    _hungerFill.fillAmount = hunger01;
+                    Color baseH = new Color(0.96f, 0.62f, 0.14f, 1f);
+                    Color critH = new Color(0.98f, 0.22f, 0.20f, 1f);
+                    _hungerFill.color = hero.IsHungryWarning ? Color.Lerp(baseH, critH, 0.45f + 0.55f * pulseCrit) : baseH;
+                }
+                if (_hungerText != null)
+                {
+                    string ht = $"FOME {Mathf.RoundToInt(hero.Hunger)}%";
+                    if (!string.Equals(_hungerText.text, ht, StringComparison.Ordinal))
+                        _hungerText.text = ht;
+                    _hungerText.color = hero.IsHungryWarning ? new Color(1f, 0.72f, 0.68f) : new Color(1f, 0.94f, 0.80f);
+                }
+                if (_thirstFill != null)
+                {
+                    _thirstFill.fillAmount = thirst01;
+                    Color baseT = new Color(0.18f, 0.82f, 0.98f, 1f);
+                    Color critT = new Color(0.98f, 0.22f, 0.24f, 1f);
+                    _thirstFill.color = hero.IsThirstyWarning ? Color.Lerp(baseT, critT, 0.45f + 0.55f * pulseCrit) : baseT;
+                }
+                if (_thirstText != null)
+                {
+                    string tt = $"SEDE {Mathf.RoundToInt(hero.Thirst)}%";
+                    if (!string.Equals(_thirstText.text, tt, StringComparison.Ordinal))
+                        _thirstText.text = tt;
+                    _thirstText.color = hero.IsThirstyWarning ? new Color(1f, 0.72f, 0.72f) : new Color(0.84f, 0.97f, 1f);
+                }
+            }
+
+            // Relógio do Sol Central Cósmico ao lado do nome do herói
+            if (_cosmicClockText != null && session.Clock != null)
+            {
+                string clockTxt = session.Clock.FormatCosmicDateAndTimeCompact();
+                if (!string.Equals(_cosmicClockText.text, clockTxt, StringComparison.Ordinal))
+                    _cosmicClockText.text = clockTxt;
+                _lastCosmicClockTooltip = $"{session.Clock.FormatCosmicFullSummary()} · Rotação do Anão em {session.Clock.HoursUntilNext24hRotation}h";
             }
 
             if (_resChips.Count >= 4 && session.Inventory != null)
@@ -642,7 +706,20 @@ namespace PlanetDiscover.Presentation.UI
                 new Color(1f, 0.93f, 0.70f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _levelBadgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold, CosmicTheme.Gold);
+            // Relógio do Sol Central Cósmico posicionado logo ao lado do nome e nível do herói
+            var clk = new GameObject("CosmicClockBadge", typeof(RectTransform));
+            clk.transform.SetParent(card.transform, false);
+            _cosmicClockBadgeRt = (RectTransform)clk.transform;
+            _cosmicClockBadgeRt.anchorMin = _cosmicClockBadgeRt.anchorMax = new Vector2(0f, 1f);
+            _cosmicClockBadgeRt.pivot = new Vector2(0f, 1f);
+            var clkAura = CosmicTheme.AddNeonBehind(clk.transform, CosmicNeonStyle.Keycap, "ClockAura");
+            if (clkAura != null) clkAura.Radius = 5f;
+            _cosmicClockText = CreateLabel(clk.transform, "ClockLabel", "☀ Sol Central · A1·D01 · 06:00", 10, FontStyle.Bold,
+                new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _cosmicClockText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddGlow(_cosmicClockText, CosmicTheme.Gold, 0.42f);
+
+            _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 11, FontStyle.Bold, CosmicTheme.Gold);
             AddGlow(_classBadgeText, CosmicTheme.GoldDeep, 0.40f);
 
             var divG = CosmicNeonGraphic.Create(card.transform, "CardDivider", CosmicNeonStyle.TitleUnderline);
@@ -657,11 +734,68 @@ namespace PlanetDiscover.Presentation.UI
             _resChips.Add(CreateResourceChip(card.transform, "minerals", "Minerais", CosmicTheme.IconMinerals, CosmicTheme.Cyan));
             _resChips.Add(CreateResourceChip(card.transform, "organic", "Matéria Orgânica", CosmicTheme.IconOrganic, CosmicTheme.Hex(0x4ADE80)));
 
+            // Linha de sobrevivência: Fome (âmbar) e Sede (ciano) do personagem principal
+            BuildHeroSurvivalBars(card.transform);
+
             _cardInteraction = card.AddComponent<HeroIdentityCardInteraction>();
             _cardInteraction.Aura = _cardAura;
 
             BuildCardTooltip(card.transform);
             FitIdentityCard();
+        }
+
+        private void BuildHeroSurvivalBars(Transform card)
+        {
+            var row = new GameObject("SurvivalNeedsRow", typeof(RectTransform));
+            row.transform.SetParent(card, false);
+            _survivalRowRt = (RectTransform)row.transform;
+            _survivalRowRt.anchorMin = _survivalRowRt.anchorMax = new Vector2(0f, 1f);
+            _survivalRowRt.pivot = new Vector2(0f, 1f);
+            _survivalRowRt.sizeDelta = new Vector2(220f, SurvivalRowHeight);
+
+            CreateMiniSurvivalBar(row.transform, "HungerBar", 0f, 0.485f, new Color(0.96f, 0.62f, 0.14f, 1f), "FOME 100%", out _hungerFill, out _hungerText);
+            CreateMiniSurvivalBar(row.transform, "ThirstBar", 0.515f, 1f, new Color(0.18f, 0.82f, 0.98f, 1f), "SEDE 100%", out _thirstFill, out _thirstText);
+        }
+
+        private void CreateMiniSurvivalBar(Transform parent, string name, float anchorLeft, float anchorRight, Color fillColor, string initialText, out Image fillImg, out Text labelTxt)
+        {
+            var box = new GameObject(name, typeof(RectTransform), typeof(Image));
+            box.transform.SetParent(parent, false);
+            var brt = (RectTransform)box.transform;
+            brt.anchorMin = new Vector2(anchorLeft, 0f);
+            brt.anchorMax = new Vector2(anchorRight, 1f);
+            brt.offsetMin = Vector2.zero;
+            brt.offsetMax = Vector2.zero;
+            var bg = box.GetComponent<Image>();
+            bg.color = new Color(0.04f, 0.06f, 0.11f, 0.90f);
+            bg.raycastTarget = false;
+
+            var border = box.AddComponent<Outline>();
+            border.effectColor = new Color(fillColor.r, fillColor.g, fillColor.b, 0.42f);
+            border.effectDistance = new Vector2(1f, -1f);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(box.transform, false);
+            var frt = (RectTransform)fillGo.transform;
+            frt.anchorMin = Vector2.zero;
+            frt.anchorMax = Vector2.one;
+            frt.offsetMin = new Vector2(1f, 1f);
+            frt.offsetMax = new Vector2(-1f, -1f);
+            fillImg = fillGo.GetComponent<Image>();
+            fillImg.sprite = HudUiKit.WhiteSprite;
+            fillImg.type = Image.Type.Filled;
+            fillImg.fillMethod = Image.FillMethod.Horizontal;
+            fillImg.fillOrigin = 0;
+            fillImg.fillAmount = 1f;
+            fillImg.color = fillColor;
+            fillImg.raycastTarget = false;
+
+            labelTxt = CreateLabel(box.transform, "Txt", initialText, 9, FontStyle.Bold, Color.white,
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            labelTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var lo = labelTxt.gameObject.AddComponent<Outline>();
+            lo.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            lo.effectDistance = new Vector2(1f, -1f);
         }
 
         private ResourceChipView CreateResourceChip(Transform card, string id, string displayName, string iconPath, Color accent)
@@ -735,7 +869,7 @@ namespace PlanetDiscover.Presentation.UI
             return "Abrir ficha do herói  [" + key + "]";
         }
 
-        /// <summary>Mostra o tooltip: índice do chip (0..2) ou -2 para a dica do cartão; -1 esconde.</summary>
+        /// <summary>Mostra o tooltip: índice do chip (0..3), -3 relógio cósmico, -4 fome/sede, -2 cartão; -1 esconde.</summary>
         public void ShowCardTooltip(int index)
         {
             if (_cardTooltipRt == null) return;
@@ -749,6 +883,18 @@ namespace PlanetDiscover.Presentation.UI
                 text = chip.DisplayName;
                 accent = chip.Accent;
                 x = chip.Root.anchoredPosition.x;
+            }
+            else if (index == -3)
+            {
+                text = string.IsNullOrEmpty(_lastCosmicClockTooltip) ? "Sol Central Cósmico · Ciclo 24h (Dormir = 12h)" : _lastCosmicClockTooltip;
+                accent = CosmicTheme.Gold;
+                x = _cosmicClockBadgeRt != null ? _cosmicClockBadgeRt.anchoredPosition.x : HudTopLeftLayout.TextLeft;
+            }
+            else if (index == -4)
+            {
+                text = "Fome & Sede — Coma e beba para sobreviver (0% em ambos = Game Over → último Checkpoint)";
+                accent = new Color(0.96f, 0.62f, 0.14f, 1f);
+                x = HudTopLeftLayout.TextLeft;
             }
             else
             {
@@ -773,21 +919,29 @@ namespace PlanetDiscover.Presentation.UI
             Vector2 mp = mouse.position.ReadValue();
             Camera cam = (_canvas == null || _canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : _canvas.worldCamera;
             int idx = -1;
-            for (int i = 0; i < _resChips.Count; i++)
-                if (RectTransformUtility.RectangleContainsScreenPoint(_resChips[i].Root, mp, cam)) { idx = i; break; }
+            if (_cosmicClockBadgeRt != null && RectTransformUtility.RectangleContainsScreenPoint(_cosmicClockBadgeRt, mp, cam))
+                idx = -3;
+            else if (_survivalRowRt != null && RectTransformUtility.RectangleContainsScreenPoint(_survivalRowRt, mp, cam))
+                idx = -4;
+            else
+            {
+                for (int i = 0; i < _resChips.Count; i++)
+                    if (RectTransformUtility.RectangleContainsScreenPoint(_resChips[i].Root, mp, cam)) { idx = i; break; }
+            }
             if (idx < 0 && RectTransformUtility.RectangleContainsScreenPoint(_identityCardRt, mp, cam)) idx = -2;
             ShowCardTooltip(idx);
         }
 
         /// <summary>
-        /// Largura = conteúdo + padding (escala 8/12/16). Linha 1: nome + selo "Nv. N"; linha 2: classe;
-        /// filete neon; linha 3: chips com os ícones reais de Soberanos / Metais / Minerais.
+        /// Largura = conteúdo + padding (escala 8/12/16). Linha 1: nome + selo "Nv. N" + Sol Central Cósmico;
+        /// linha 2: classe; filete neon; linha 3: chips de recursos; linha 4: barras de Fome &amp; Sede.
         /// </summary>
         private void FitIdentityCard()
         {
             if (_identityCardRt == null) return;
             float nameW = HudTopLeftLayout.Preferred(_headerText);
             float lvW = HudTopLeftLayout.Preferred(_levelBadgeText) + 2f * CosmicTheme.Space8;
+            float clkW = _cosmicClockText != null ? HudTopLeftLayout.Preferred(_cosmicClockText) + 2f * CosmicTheme.Space8 : 0f;
             float classW = HudTopLeftLayout.Preferred(_classBadgeText);
             float chipsW = 0f;
             for (int i = 0; i < _resChips.Count; i++)
@@ -797,35 +951,48 @@ namespace PlanetDiscover.Presentation.UI
                 c.Root.sizeDelta = new Vector2(w, ResChipHeight);
                 chipsW += w + (i > 0 ? CosmicTheme.Space8 : 0f);
             }
-            float line1 = nameW + HudTopLeftLayout.NameLevelGap + lvW;
-            float textW = Mathf.Max(line1, classW, chipsW);
+            float line1 = nameW + HudTopLeftLayout.NameLevelGap + lvW + (clkW > 0f ? HudTopLeftLayout.Space8 + clkW : 0f);
+            float textW = Mathf.Max(line1, classW, chipsW, 220f);
             float width = HudTopLeftLayout.WidthForTextColumn(textW + CosmicTheme.Space4);
             _identityCardRt.sizeDelta = new Vector2(width, HudTopLeftLayout.CardHeight);
             HudTopLeftLayout.SetCurrentCardWidth(width);
 
             float x = HudTopLeftLayout.TextLeft;
             float y = -HudTopLeftLayout.Pad;
-            PlaceLeft(_headerText, x, y, nameW + 2f, HudTopLeftLayout.NameLineH);
+            PlaceLeft(_headerText, x, y, nameW + 2f, 20f);
+            float lvX = x + nameW + HudTopLeftLayout.NameLevelGap;
             if (_levelBadgeRt != null)
             {
-                _levelBadgeRt.anchoredPosition = new Vector2(x + nameW + HudTopLeftLayout.NameLevelGap, y - 1f);
-                _levelBadgeRt.sizeDelta = new Vector2(lvW, 20f);
+                _levelBadgeRt.anchoredPosition = new Vector2(lvX, y - 1f);
+                _levelBadgeRt.sizeDelta = new Vector2(lvW, 19f);
             }
-            y -= HudTopLeftLayout.NameLineH + HudTopLeftLayout.LineGap;
-            PlaceLeft(_classBadgeText, x, y, classW + 2f, HudTopLeftLayout.ClassLineH);
-            y -= HudTopLeftLayout.ClassLineH;
+            if (_cosmicClockBadgeRt != null)
+            {
+                _cosmicClockBadgeRt.anchoredPosition = new Vector2(lvX + lvW + HudTopLeftLayout.Space8, y - 1f);
+                _cosmicClockBadgeRt.sizeDelta = new Vector2(clkW, 19f);
+            }
+            y -= 21f;
+            PlaceLeft(_classBadgeText, x, y, classW + 2f, 16f);
+            y -= 16f;
             if (_cardDividerRt != null)
             {
                 _cardDividerRt.anchoredPosition = new Vector2(x, y - 1f);
-                _cardDividerRt.sizeDelta = new Vector2(Mathf.Max(40f, textW), 8f);
+                _cardDividerRt.sizeDelta = new Vector2(Mathf.Max(40f, width - x - HudTopLeftLayout.Pad), 5f);
             }
-            float chipTop = -(HudTopLeftLayout.CardHeight - HudTopLeftLayout.Space12 - ResChipHeight);
+            float chipTop = -(HudTopLeftLayout.Pad + 44f);
             float cx = x;
             for (int i = 0; i < _resChips.Count; i++)
             {
                 var c = _resChips[i];
                 c.Root.anchoredPosition = new Vector2(cx, chipTop);
                 cx += c.Root.sizeDelta.x + CosmicTheme.Space8;
+            }
+            if (_survivalRowRt != null)
+            {
+                float survTop = chipTop - ResChipHeight - 5f;
+                float survW = Mathf.Max(180f, width - x - HudTopLeftLayout.Pad);
+                _survivalRowRt.anchoredPosition = new Vector2(x, survTop);
+                _survivalRowRt.sizeDelta = new Vector2(survW, SurvivalRowHeight);
             }
             PositionStatusEffectsTray();
         }
@@ -883,19 +1050,17 @@ namespace PlanetDiscover.Presentation.UI
             wingRt.offsetMin = new Vector2(-80f, -10f);
             wingRt.offsetMax = new Vector2(80f, 24f);
 
-            // Plinto central sob barras/slots
+            // Plinto central ajustado aos 8 slots de skills (sem a faixa antiga de EXP espremida no meio)
             var plinth = HudUiKit.CreateFramedRect(dock.transform, "DockPlinth",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 4f), new Vector2(_showSkillSlots ? 520f : 420f, _showSkillSlots ? 102f : 44f),
+                new Vector2(0f, 4f), new Vector2(_showSkillSlots ? 520f : 420f, _showSkillSlots ? 84f : 44f),
                 HudUiKit.TexPanelMain);
 
-            // Barras líquidas oficiais de HP (esq.) e MP (dir.) — tubo de vidro com líquido, no topo do card,
-            // entre as asas; EXP logo abaixo e os 8 slots no plinto.
-            float baseY = _showSkillSlots ? 70f : 12f;
+            // Barras líquidas oficiais de HP (esq.) e MP (dir.) — tubo de vidro com líquido acima dos 8 slots
             const float barGap = LiquidVitalBarView.BarGapPx;
             float barW = (dockW - 20f - barGap) * 0.5f;
             Vector2 barSize = LiquidVitalBarView.SizeForWidth(barW);
-            float barY = baseY + 36f;
+            float barY = _showSkillSlots ? 88f : 16f;
             _hpView = LiquidVitalBarView.Build(dock.transform, "HpBar",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f),
                 new Vector2(-barGap * 0.5f, barY), barSize, LiquidVitalKind.Health, _font, 11);
@@ -903,14 +1068,8 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f),
                 new Vector2(barGap * 0.5f, barY), barSize, LiquidVitalKind.Mana, _font, 11);
 
-            // Trilha de EXP com a moldura de HP de monstro (trilho estreito ornamentado)
-            var expGo = HudUiKit.CreateFramedRect(dock.transform, "ExpTrack",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, baseY), new Vector2(420f, 34f), HudUiKit.TexSlimRow);
-            var expHost = HudUiKit.CreateInsetHost(expGo.transform, "ExpInner", HudUiKit.InsetSlimRow);
-            _expFill = CreateFill(expHost, new Color(0.54f, 0.36f, 0.96f, 0.96f));
-            _expText = CreateLabel(expHost, "ExpTxt", "EXP 0 / 90 (0%)", 9, FontStyle.Bold,
-                new Color(0.94f, 0.92f, 1f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            // Nova Barra Lateral Cósmica AAA de EXP no canto inferior esquerdo (fora do dock central!)
+            _expBarView = CosmicExpBarView.Build(root, _font);
 
             if (!_showSkillSlots)
             {
