@@ -33,8 +33,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static bool Resolve()
         {
             string[] args = null; string env = null;
-            try { args = Environment.GetCommandLineArgs(); } catch { }
-            try { env = Environment.GetEnvironmentVariable(VaelMoraFeatureRules.EnvVar); } catch { }
+            try { args = System.Environment.GetCommandLineArgs(); } catch { }
+            try { env = System.Environment.GetEnvironmentVariable(VaelMoraFeatureRules.EnvVar); } catch { }
             return VaelMoraFeatureRules.Resolve(Application.isEditor, args, env);
         }
 
@@ -55,7 +55,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static void BootFlagLaunch()
         {
             string[] args = null;
-            try { args = Environment.GetCommandLineArgs(); } catch { }
+            try { args = System.Environment.GetCommandLineArgs(); } catch { }
             if (VaelMoraFeatureRules.HasFlag(args)) TryLaunch();
         }
     }

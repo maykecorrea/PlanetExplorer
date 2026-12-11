@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;

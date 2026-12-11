@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation.UI
         public KitchenCookOutcome LastResultOutcome => _resultModalOutcome;
         public KitchenLocation CurrentLocation => _location;
         public VisualElement RootBackdrop => _backdrop;
-        public int CurrentSortingOrder => _standalonePanelSettings != null ? _standalonePanelSettings.sortingOrder : ModalSortingOrder;
+        public int CurrentSortingOrder => _standalonePanelSettings != null ? Mathf.RoundToInt(_standalonePanelSettings.sortingOrder) : ModalSortingOrder;
 
         public void Initialize(UIThemeAndPanelManager uiTheme, Action onClose, Action<string> onStatusToast = null)
         {

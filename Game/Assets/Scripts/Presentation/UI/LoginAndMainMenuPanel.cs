@@ -205,7 +205,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             bool forceLocal = !string.IsNullOrEmpty(customAccountDbBaseDirectory)
                               || !Application.isPlaying
-                              || Environment.GetEnvironmentVariable("PLANET_DISCOVER_OFFLINE") == "1"
+                              || System.Environment.GetEnvironmentVariable("PLANET_DISCOVER_OFFLINE") == "1"
                               || TestAutoLogin.TryGetCredentials(out _, out _, out _);
             if (forceLocal) return local;
             var api = new VpsAccountApiClient(BackendEndpointConfig.ResolveApiBaseUrl(), new UnityWebRequestVpsTransport());
@@ -1940,8 +1940,6 @@ namespace PlanetDiscover.Presentation.UI
             // Referências de compatibilidade com os testes/verificadores existentes (Prince/Princess + smile overlay 0↔1)
             _princeCard = container.Q<VisualElement>("cc_toggle_male") ?? new VisualElement { name = "prince_card_compat" };
             _princessCard = container.Q<VisualElement>("cc_toggle_female") ?? new VisualElement { name = "princess_card_compat" };
-            _princePortraitFrame = null;
-            _princessPortraitFrame = null;
 
             _princessSmileOverlay = new VisualElement
             {

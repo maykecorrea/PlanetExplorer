@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Quests;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -2287,12 +2288,12 @@ namespace PlanetDiscover.Presentation.UI
             _professionRadarCanvas = radarCanvas;
 
             // 6 badges de telemetria perfeitamente enquadrados ao redor do hexágono (rótulo + pontuação real 0–100)
-            AddRadarVertexBadge(radarBox, "Ataque",      prof.RadarAttack,     radarCol, 0);
-            AddRadarVertexBadge(radarBox, "Defesa",      prof.RadarDefense,    radarCol, 1);
-            AddRadarVertexBadge(radarBox, "Mobilidade",  prof.RadarMobility,   radarCol, 2);
-            AddRadarVertexBadge(radarBox, "Controle",    prof.RadarControl,    radarCol, 3);
-            AddRadarVertexBadge(radarBox, "Energia",     prof.RadarEnergy,     radarCol, 4);
-            AddRadarVertexBadge(radarBox, "Dificuldade", prof.RadarDifficulty, radarCol, 5);
+            AddRadarVertexBadge(radarBox, "Ataque",      Mathf.RoundToInt(prof.RadarAttack),     radarCol, 0);
+            AddRadarVertexBadge(radarBox, "Defesa",      Mathf.RoundToInt(prof.RadarDefense),    radarCol, 1);
+            AddRadarVertexBadge(radarBox, "Mobilidade",  Mathf.RoundToInt(prof.RadarMobility),   radarCol, 2);
+            AddRadarVertexBadge(radarBox, "Controle",    Mathf.RoundToInt(prof.RadarControl),    radarCol, 3);
+            AddRadarVertexBadge(radarBox, "Energia",     Mathf.RoundToInt(prof.RadarEnergy),     radarCol, 4);
+            AddRadarVertexBadge(radarBox, "Dificuldade", Mathf.RoundToInt(prof.RadarDifficulty), radarCol, 5);
 
             col.Add(radarBox);
 

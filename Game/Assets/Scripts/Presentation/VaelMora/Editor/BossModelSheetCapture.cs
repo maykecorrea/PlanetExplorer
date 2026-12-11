@@ -13,7 +13,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
         public static void Run()
         {
             int code = 0;
-            try { Capture(Environment.GetEnvironmentVariable("VG_CAP_DIR") ?? "/var/tmp/phase3_assets/caps/models"); }
+            try { Capture(System.Environment.GetEnvironmentVariable("VG_CAP_DIR") ?? "/var/tmp/phase3_assets/caps/models"); }
             catch (Exception e) { Debug.LogError("[ModelSheet] FALHA: " + e); code = 1; }
             EditorApplication.Exit(code);
         }

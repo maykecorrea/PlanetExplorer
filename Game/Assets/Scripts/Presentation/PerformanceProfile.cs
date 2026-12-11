@@ -116,8 +116,8 @@ namespace PlanetDiscover.Presentation
             string env = null;
             string[] args = null;
             string gpu = null;
-            try { env = Environment.GetEnvironmentVariable(EnvLowSpec); } catch { }
-            try { args = Environment.GetCommandLineArgs(); } catch { }
+            try { env = System.Environment.GetEnvironmentVariable(EnvLowSpec); } catch { }
+            try { args = System.Environment.GetCommandLineArgs(); } catch { }
             try { gpu = SystemInfo.graphicsDeviceName; } catch { }
             _lowSpec = Detect(env, args, gpu, out _reason);
             if (_lowSpec)

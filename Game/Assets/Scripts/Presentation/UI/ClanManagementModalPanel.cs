@@ -578,8 +578,8 @@ namespace PlanetDiscover.Presentation.UI
             previewCard.AddToClassList("pd-clan-card");
             previewCard.style.alignItems = Align.Center;
             Color accent = ParseHex(_createAccentHex, GlobalCosmicChatTheme.HeroAccentCyan);
-            previewCard.style.borderColor = accent;
-            previewCard.style.borderWidth = 2;
+            SetBorderColor(previewCard, accent);
+            SetBorderWidth(previewCard, 2f);
 
             var prevHeader = new Label(pt ? "PRÉVIA DO ESTANDARTE" : "BANNER PREVIEW");
             prevHeader.AddToClassList("pd-clan-card-title");
@@ -716,11 +716,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var banner = new VisualElement();
             banner.AddToClassList("pd-clan-hero-banner");
-            banner.style.borderColor = accent;
+            SetBorderColor(banner, accent);
 
             var crestBox = new VisualElement();
             crestBox.AddToClassList("pd-clan-crest-box");
-            crestBox.style.borderColor = accent;
+            SetBorderColor(crestBox, accent);
             var crestImg = new VisualElement();
             crestImg.AddToClassList("pd-clan-crest-img");
             crestImg.style.backgroundImage = new StyleBackground(LoadEmblemTexture(c.EmblemId));
@@ -1081,7 +1081,7 @@ namespace PlanetDiscover.Presentation.UI
             // Zona de Perigo: Sair / Dissolver Clã (confirmação em 2 cliques)
             var dangerCard = new VisualElement();
             dangerCard.AddToClassList("pd-clan-card");
-            dangerCard.style.borderColor = new Color(1f, 0.36f, 0.42f, 0.45f);
+            SetBorderColor(dangerCard, new Color(1f, 0.36f, 0.42f, 0.45f));
             var dangerRow = new VisualElement();
             dangerRow.style.flexDirection = FlexDirection.Row;
             dangerRow.style.alignItems = Align.Center;
@@ -1128,6 +1128,24 @@ namespace PlanetDiscover.Presentation.UI
             btn.AddToClassList("pd-clan-nav-btn");
             if (active) btn.AddToClassList("pd-clan-nav-btn--active");
             _navBar.Add(btn);
+        }
+
+        private static void SetBorderColor(VisualElement el, Color color)
+        {
+            if (el == null) return;
+            el.style.borderTopColor = color;
+            el.style.borderRightColor = color;
+            el.style.borderBottomColor = color;
+            el.style.borderLeftColor = color;
+        }
+
+        private static void SetBorderWidth(VisualElement el, float width)
+        {
+            if (el == null) return;
+            el.style.borderTopWidth = width;
+            el.style.borderRightWidth = width;
+            el.style.borderBottomWidth = width;
+            el.style.borderLeftWidth = width;
         }
     }
 }

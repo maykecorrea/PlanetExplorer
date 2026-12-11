@@ -712,7 +712,7 @@ namespace PlanetDiscover.Presentation
                     : PlanetDiscover.Presentation.Input.UIInputBlocker.WorldLeftPressedThisFrame();
                 bool mouseHeld = IsJetMouseFlightLocked
                     ? (mouse != null && mouse.leftButton.isPressed && keysAllowed)
-                    : (mouse != null && mouse.leftButton.isPressed && keysAllowed && !PlanetDiscover.Presentation.Input.UIInputBlocker.IsPointerOverUI);
+                    : (mouse != null && mouse.leftButton.isPressed && keysAllowed && !PlanetDiscover.Presentation.Input.UIInputBlocker.IsPointerOverUi());
                 bool keyPressed = kb != null && kb.gKey.wasPressedThisFrame && keysAllowed;
                 bool keyHeld = kb != null && (kb.gKey.isPressed || kb.digit1Key.isPressed) && keysAllowed;
 
@@ -1210,7 +1210,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Abrasão de plasma em cometas ou asteroides (faíscas + onda ciano na rocha!)
-            if (hit.HitTag is SpaceCometBodyState || hit.HitTag is AsteroidPhysicsState)
+            if (hit.HitTag is SpaceCometPhysicsBody || hit.HitTag is AsteroidPhysicsBody)
             {
                 SpawnSpaceShockwaveRing(hit.Point, Quaternion.LookRotation(hit.Normal.sqrMagnitude > 0.01f ? hit.Normal : Vector3.up),
                     new Color(0.28f, 0.96f, 1.00f), 0.35f, 3.2f, 0.22f);

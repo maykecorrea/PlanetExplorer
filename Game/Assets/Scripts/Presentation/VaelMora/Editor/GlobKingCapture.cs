@@ -14,7 +14,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
         public static void Run()
         {
             int code = 0;
-            try { Capture(Environment.GetEnvironmentVariable("VG_CAP_DIR") ?? "/var/tmp/phase3_assets/caps/glob"); }
+            try { Capture(System.Environment.GetEnvironmentVariable("VG_CAP_DIR") ?? "/var/tmp/phase3_assets/caps/glob"); }
             catch (Exception e) { Debug.LogError("[GlobCap] FALHA: " + e); code = 1; }
             EditorApplication.Exit(code);
         }

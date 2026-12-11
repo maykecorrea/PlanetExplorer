@@ -168,10 +168,10 @@ namespace PlanetDiscover.Presentation
                     if (RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null)
                     {
                         const string waterCacheKey = "Ground_Water_Unified";
-                        if (CachedMaterials.TryGetValue(waterCacheKey, out var cachedWaterMat) && cachedWaterMat != null)
+                        if (MaterialCache.TryGetValue(waterCacheKey, out var cachedWaterMat) && cachedWaterMat != null)
                             return cachedWaterMat;
                         var unifiedWater = RealisticWaterSurfaceLibrary.CreateWaterMaterial(RealisticWaterPreset.RiverCrystalBlue, waterCacheKey);
-                        CachedMaterials[waterCacheKey] = unifiedWater;
+                        MaterialCache[waterCacheKey] = unifiedWater;
                         return unifiedWater;
                     }
                     stem = LoadPbrTexture("ground_pbr_06_liquid_aether_shallows") != null

@@ -14,7 +14,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
         public static void Run()
         {
             int code = 0;
-            try { Capture(Environment.GetEnvironmentVariable("VG_CAP_DIR") ?? "/var/tmp/phase3_assets/caps/tree"); }
+            try { Capture(System.Environment.GetEnvironmentVariable("VG_CAP_DIR") ?? "/var/tmp/phase3_assets/caps/tree"); }
             catch (Exception e) { Debug.LogError("[TreeCap] FALHA: " + e); code = 1; }
             EditorApplication.Exit(code);
         }

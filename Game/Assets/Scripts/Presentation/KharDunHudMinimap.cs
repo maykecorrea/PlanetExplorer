@@ -602,7 +602,8 @@ namespace PlanetDiscover.Presentation
             var em = ps.emission;
             em.rateOverTime = 160f;
             var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Cylinder;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 0f;
             shape.radius = 0.55f;
             shape.length = 2.0f;
             shape.rotation = new Vector3(-90f, 0f, 0f);
@@ -1231,8 +1232,8 @@ namespace PlanetDiscover.Presentation
                 float scanPhase = Mathf.Repeat(tNow * 0.65f, 1f);
                 if (_beamScanBar != null)
                 {
-                    float halfH = (HudRightRailStyle.BeamButtonSize - 8f) * 0.5f;
-                    _beamScanBar.anchoredPosition = new Vector2(0f, Mathf.Lerp(-halfH, halfH, scanPhase));
+                    float beamHalfH = (HudRightRailStyle.BeamButtonSize - 8f) * 0.5f;
+                    _beamScanBar.anchoredPosition = new Vector2(0f, Mathf.Lerp(-beamHalfH, beamHalfH, scanPhase));
                 }
                 if (_beamGlow != null)
                 {

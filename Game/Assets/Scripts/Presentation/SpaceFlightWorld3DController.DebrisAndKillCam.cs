@@ -31,7 +31,7 @@ namespace PlanetDiscover.Presentation
 
         public SpaceDebrisRandomizer(int? seed = null)
         {
-            _rng = seed.HasValue ? new System.Random(seed.Value) : new System.Random(Environment.TickCount ^ 0x5A3C91E7);
+            _rng = seed.HasValue ? new System.Random(seed.Value) : new System.Random(System.Environment.TickCount ^ 0x5A3C91E7);
         }
 
         public int NextRangeInt(int minInclusive, int maxInclusive)

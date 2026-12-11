@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation.Audio
         private readonly Dictionary<string, int> _lastVolume = new Dictionary<string, int>();
 
         public SfxVariationPicker(int seed) { _rng = new System.Random(seed); }
-        public SfxVariationPicker() : this(Environment.TickCount) { }
+        public SfxVariationPicker() : this(System.Environment.TickCount) { }
 
         public static float StepToFactor(int step) => 1f - Range + (2f * Range) * step / (Steps - 1);
 
