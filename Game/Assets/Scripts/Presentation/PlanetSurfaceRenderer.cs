@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -1497,6 +1498,7 @@ namespace PlanetDiscover.Presentation
                 {
                     case CharacterMotionEventKind.AutoAttack:
                         uAnim.TriggerWeaponComboAttack(targetPos);
+                        TrySpawnArenaRangedAutoAttackProjectile(session, ce.UnitId, uAnim, targetPos);
                         break;
                     case CharacterMotionEventKind.WeaponSkill:
                         uAnim.PlaySkillChoreography(!string.IsNullOrEmpty(ce.SkillOrActionId) ? ce.SkillOrActionId : "skill_basic_strike", targetPos);
@@ -1849,6 +1851,38 @@ namespace PlanetDiscover.Presentation
             }
             popups.Clear();
             return spawned;
+        }
+
+        private void TrySpawnArenaRangedAutoAttackProjectile(GameSession session, string unitId, HeroAnimationController uAnim, Vector3 targetPos)
+        {
+            if (session == null || uAnim == null || string.IsNullOrEmpty(unitId) || !Application.isPlaying) return;
+            CombatUnitState unit = null;
+            if (session.PlayerSquad != null)
+            {
+                for (int i = 0; i < session.PlayerSquad.Count; i++)
+                {
+                    if (session.PlayerSquad[i] != null && session.PlayerSquad[i].UnitId == unitId)
+                    {
+                        unit = session.PlayerSquad[i];
+                        break;
+                    }
+                }
+            }
+
+            var wpnCtrl = uAnim.GetComponent<CharacterWeaponAttachmentController>() ?? uAnim.GetComponentInChildren<CharacterWeaponAttachmentController>();
+            var profile = WeaponBasicAttackDynamics.ResolveForUnit(unit, wpnCtrl?.ActiveRightModelPath);
+            if (profile == null || !profile.IsRanged) return;
+
+            var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+            if (runner == null) return;
+
+            Vector3 aimPoint = targetPos + Vector3.up * 1.15f;
+            runner.LaunchWeaponBurst(
+                profile,
+                useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(uAnim.transform, wpnCtrl, uAnim, profile, aimPoint, useOffHand),
+                aimPoint,
+                null,
+                null);
         }
 
         private void LateUpdate()

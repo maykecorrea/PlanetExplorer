@@ -291,7 +291,8 @@ namespace PlanetDiscover.EditorTools
             {
                 var g = PlanetDiscover.Core.Story.KharDunCenarioCGridData.Build();
                 nav = new PlanetDiscover.Core.Navigation.WalkGridNavGraph(PlanetDiscover.Core.Story.KharDunCenarioCGridData.Width, PlanetDiscover.Core.Story.KharDunCenarioCGridData.Height,
-                    PlanetDiscover.Core.Story.KharDunCenarioCGridData.TileSizeMeters, PlanetDiscover.Core.Story.KharDunCenarioCGridData.HeightStepMeters, (x, y) => g.Walkable[x, y], (x, y) => g.ElevationSteps[x, y]);
+                    PlanetDiscover.Core.Story.KharDunCenarioCGridData.TileSizeMeters, PlanetDiscover.Core.Story.KharDunCenarioCGridData.HeightStepMeters, (x, y) => g.Walkable[x, y], (x, y) => g.ElevationSteps[x, y],
+                    PlanetDiscover.Core.Story.KharDunCenarioCGridData.WorldOriginX, PlanetDiscover.Core.Story.KharDunCenarioCGridData.WorldOriginZ);
                 spawnName = "Socket_PlayerSpawn_CenarioC";
             }
             WalkGridPropOccupancy.Refresh(nav);

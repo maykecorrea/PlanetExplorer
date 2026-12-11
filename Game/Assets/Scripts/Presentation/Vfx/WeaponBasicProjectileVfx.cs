@@ -1,0 +1,1099 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation.Vfx
+{
+    /// <summary>
+    /// Sistema 3D unificado de projéteis de ataque básico (Normal Hit) por tipo de arma:
+    /// - Arco (<see cref="WeaponBasicProjectileKind.Arrow"/>): flecha 3D esculpida com ponta metálica, penas luminosas, rastro de vento e arco parabólico real.
+    /// - Rifle / Pistolas Duplas (<see cref="WeaponBasicProjectileKind.PlasmaBolt"/>): feixe de luz de plasma incandescente ciano-branco, flash no cano, rastro energético e faíscas elétricas.
+    /// - Cajados / Grimórios / Orbes (<see cref="WeaponBasicProjectileKind.ArcanePlasmaOrb"/>): bola de plasma energética arcano-cósmica (núcleo violeta-magenta + 2 anéis orbitais contra-rotativos + motes + onda helicoidal + nova arcana no impacto), 100% distinta da arma e do tiro balístico.
+    /// - Chakram / Leques (<see cref="WeaponBasicProjectileKind.SpinningDisc"/>): disco/lâmina giratória em curva.
+    /// - Tridente / Lança Orbital (<see cref="WeaponBasicProjectileKind.EnergySpear"/>): lança de energia arremessada.
+    /// - Chicote (<see cref="WeaponBasicProjectileKind.PlasmaLash"/>): estalo de plasma de alcance médio.
+    ///
+    /// Reutilizado em Khar-Dûn, Vael-Mora (Mobs & Bosses), Mundo dos Sonhos e Arena 360°.
+    /// </summary>
+    public sealed class WeaponBasicProjectileRunner : MonoBehaviour
+    {
+        private sealed class ActiveProjectile
+        {
+            public WeaponBasicAttackProfile Profile;
+            public Vector3 Origin;
+            public Vector3 LastTargetPos;
+            public Func<Vector3?> LiveTargetGetter;
+            public Action<Vector3> OnImpact;
+            public float LateralSign;
+            public float Elapsed;
+            public float Duration;
+            public Vector3 PrevPos;
+            public GameObject Root;
+            public Transform SpinBody;
+            public Transform RingA;
+            public Transform RingB;
+            public Transform MotesGroup;
+            public Light DynamicLight;
+        }
+
+        private sealed class QueuedShot
+        {
+            public float Delay;
+            public Action Fire;
+        }
+
+        private sealed class TransientBurst
+        {
+            public GameObject Root;
+            public Transform RingA;
+            public Transform RingB;
+            public Transform Core;
+            public Light FlashLight;
+            public float Elapsed;
+            public float Duration;
+            public float MaxScale;
+            public float StartLightIntensity;
+            public float SpinSpeedDeg;
+        }
+
+        private readonly List<ActiveProjectile> _projectiles = new List<ActiveProjectile>(16);
+        private readonly List<QueuedShot> _queuedShots = new List<QueuedShot>(8);
+        private readonly List<TransientBurst> _bursts = new List<TransientBurst>(16);
+
+        // Recursos compartilhados em cache (zero alocação repetida de mesh/shader)
+        private static Mesh _arrowHeadMesh;
+        private static Mesh _ringMesh;
+        private static Mesh _quadMesh;
+        private static Texture2D _fallbackSoftTex;
+        private static Texture2D _texMuzzleFlare;
+        private static Texture2D _texPlasmaOrb;
+        private static Texture2D _texPierceStreak;
+        private static Texture2D _texSparkCyan;
+        private static Texture2D _texImpactStar;
+        private static Texture2D _texShockRing;
+        private static Texture2D _texAnuCircle;
+        private static Texture2D _texVortexSwirl;
+        private static bool _texturesResolved;
+
+        public int ActiveProjectileCount => _projectiles.Count;
+        public int QueuedShotCount => _queuedShots.Count;
+
+        /// <summary>Obtém ou anexa um runner no controlador de cena informado.</summary>
+        public static WeaponBasicProjectileRunner EnsureFor(Component host)
+        {
+            if (host == null) return null;
+            var r = host.GetComponent<WeaponBasicProjectileRunner>();
+            if (r == null) r = host.gameObject.AddComponent<WeaponBasicProjectileRunner>();
+            return r;
+        }
+
+        /// <summary>
+        /// Resolve o ponto mundial exato de saída do projétil na ponta da arma 3D equipada
+        /// (ou na mão/peito do personagem como fallback seguro).
+        /// </summary>
+        public static Vector3 ResolveWeaponLaunchOrigin(
+            Transform actorRoot,
+            CharacterWeaponAttachmentController weaponCtrl,
+            HeroAnimationController anim,
+            WeaponBasicAttackProfile profile,
+            Vector3 aimTargetPos,
+            bool useOffHand = false)
+        {
+            Vector3 forward = actorRoot != null ? actorRoot.forward : Vector3.forward;
+            if (actorRoot != null)
+            {
+                Vector3 toAim = aimTargetPos - actorRoot.position;
+                toAim.y = 0f;
+                if (toAim.sqrMagnitude > 0.01f) forward = toAim.normalized;
+            }
+
+            Vector3 basePos;
+            bool gotWeaponPos = false;
+
+            if (weaponCtrl != null)
+            {
+                GameObject wObj = (useOffHand && weaponCtrl.LeftHandWeaponOrShield != null)
+                    ? weaponCtrl.LeftHandWeaponOrShield
+                    : (weaponCtrl.RightHandWeapon != null ? weaponCtrl.RightHandWeapon : weaponCtrl.LeftHandWeaponOrShield);
+
+                if (wObj != null)
+                {
+                    var rend = wObj.GetComponentInChildren<Renderer>();
+                    if (rend != null)
+                    {
+                        Bounds b = rend.bounds;
+                        // Aproxima da ponta frontal da arma na direção do alvo
+                        float extent = Mathf.Clamp(b.extents.magnitude * 0.55f, 0.12f, 0.75f);
+                        basePos = b.center + forward * extent;
+                        gotWeaponPos = true;
+                    }
+                    else
+                    {
+                        basePos = wObj.transform.position + forward * 0.25f;
+                        gotWeaponPos = true;
+                    }
+                }
+                else
+                {
+                    basePos = Vector3.zero;
+                }
+            }
+            else
+            {
+                basePos = Vector3.zero;
+            }
+
+            if (!gotWeaponPos && anim != null)
+            {
+                basePos = anim.GetSkillMuzzleWorldPosition();
+                gotWeaponPos = true;
+            }
+
+            if (!gotWeaponPos)
+            {
+                Vector3 rootPos = actorRoot != null ? actorRoot.position : Vector3.zero;
+                Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+                float sideOffset = useOffHand ? -0.30f : 0.28f;
+                basePos = rootPos + Vector3.up * 1.28f + forward * 0.62f + right * sideOffset;
+            }
+
+            // Para Bola de Plasma de Cajado/Grimório/Orbe: nasce nitidamente destacada à frente da ponta do cajado
+            if (profile != null && profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb)
+                basePos += forward * 0.34f + Vector3.up * 0.14f;
+            else if (profile != null && profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt)
+                basePos += forward * 0.24f;
+            else if (profile != null && profile.ProjectileKind == WeaponBasicProjectileKind.Arrow)
+                basePos += forward * 0.20f + Vector3.up * 0.06f;
+
+            return basePos;
+        }
+
+        /// <summary>
+        /// Dispara um único projétil de ataque básico com visual 3D específico da arma e callback no impacto.
+        /// </summary>
+        public void Launch(
+            WeaponBasicAttackProfile profile,
+            Vector3 origin,
+            Vector3 fallbackTargetPos,
+            Func<Vector3?> liveTargetGetter,
+            Action<Vector3> onImpact,
+            float lateralSign = 1f)
+        {
+            if (profile == null || !profile.IsRanged)
+            {
+                onImpact?.Invoke(fallbackTargetPos);
+                return;
+            }
+
+            EnsureSharedAssets();
+            Vector3 targetNow = liveTargetGetter != null ? (liveTargetGetter() ?? fallbackTargetPos) : fallbackTargetPos;
+            float dist = Vector3.Distance(origin, targetNow);
+            float duration = WeaponBasicAttackDynamics.ComputeFlightDuration(dist, profile);
+
+            GameObject root = BuildProjectileVisual(profile, origin, targetNow, out Transform spinBody, out Transform ringA, out Transform ringB, out Transform motes, out Light dynLight);
+            SpawnMuzzleEffect(profile, origin, targetNow);
+
+            _projectiles.Add(new ActiveProjectile
+            {
+                Profile = profile,
+                Origin = origin,
+                LastTargetPos = targetNow,
+                LiveTargetGetter = liveTargetGetter,
+                OnImpact = onImpact,
+                LateralSign = lateralSign >= 0f ? 1f : -1f,
+                Elapsed = 0f,
+                Duration = duration,
+                PrevPos = origin,
+                Root = root,
+                SpinBody = spinBody,
+                RingA = ringA,
+                RingB = ringB,
+                MotesGroup = motes,
+                DynamicLight = dynLight
+            });
+        }
+
+        /// <summary>
+        /// Dispara a rajada completa do perfil (1 tiro para Arco/Rifle/Cajado; 2 tiros rápidos alternados para Pistolas Duplas).
+        /// </summary>
+        public void LaunchWeaponBurst(
+            WeaponBasicAttackProfile profile,
+            Func<bool, Vector3> originResolver,
+            Vector3 fallbackTargetPos,
+            Func<Vector3?> liveTargetGetter,
+            Action<int, int, Vector3> onShotImpact,
+            int comboStep = 0)
+        {
+            if (profile == null || !profile.IsRanged)
+            {
+                onShotImpact?.Invoke(0, 1, fallbackTargetPos);
+                return;
+            }
+
+            int count = Mathf.Max(1, profile.BurstCount);
+            float interval = Mathf.Max(0f, profile.BurstIntervalSeconds);
+
+            for (int shotIdx = 0; shotIdx < count; shotIdx++)
+            {
+                int capturedIdx = shotIdx;
+                bool useOffHand = (capturedIdx % 2) == 1;
+                float sideSign = ((comboStep + capturedIdx) % 2 == 0) ? 1f : -1f;
+                float delay = capturedIdx * interval;
+
+                Action fireAction = () =>
+                {
+                    Vector3 curTarget = liveTargetGetter != null ? (liveTargetGetter() ?? fallbackTargetPos) : fallbackTargetPos;
+                    Vector3 launchOrigin = originResolver != null ? originResolver(useOffHand) : curTarget;
+                    Launch(profile, launchOrigin, curTarget, liveTargetGetter, impactPos => onShotImpact?.Invoke(capturedIdx, count, impactPos), sideSign);
+                };
+
+                if (delay <= 0.0001f)
+                    fireAction();
+                else
+                    _queuedShots.Add(new QueuedShot { Delay = delay, Fire = fireAction });
+            }
+        }
+
+        /// <summary>Limpa imediatamente todos os projéteis e explosões ativas (ex.: troca de cena ou morte).</summary>
+        public void ClearAll()
+        {
+            _queuedShots.Clear();
+            for (int i = _projectiles.Count - 1; i >= 0; i--)
+                SafeDestroy(_projectiles[i].Root);
+            _projectiles.Clear();
+
+            for (int i = _bursts.Count - 1; i >= 0; i--)
+                SafeDestroy(_bursts[i].Root);
+            _bursts.Clear();
+        }
+
+        private void Update()
+        {
+            Step(Time.deltaTime);
+        }
+
+        private void OnDestroy()
+        {
+            ClearAll();
+        }
+
+        /// <summary>
+        /// Avança todos os projéteis e VFX em <paramref name="dt"/> segundos.
+        /// Público para permitir simulação determinística em testes EditMode sem PlayMode.
+        /// </summary>
+        public void Step(float dt)
+        {
+            if (dt <= 0f) return;
+
+            // 1. Dispara tiros agendados de rajada (ex.: 2ª pistola dupla)
+            for (int i = _queuedShots.Count - 1; i >= 0; i--)
+            {
+                var q = _queuedShots[i];
+                q.Delay -= dt;
+                if (q.Delay > 0f) continue;
+                _queuedShots.RemoveAt(i);
+                q.Fire?.Invoke();
+            }
+
+            // 2. Atualiza voo de cada projétil 3D
+            for (int i = _projectiles.Count - 1; i >= 0; i--)
+            {
+                var p = _projectiles[i];
+                p.Elapsed += dt;
+
+                Vector3 targetPos = p.LiveTargetGetter != null ? (p.LiveTargetGetter() ?? p.LastTargetPos) : p.LastTargetPos;
+                p.LastTargetPos = targetPos;
+
+                float u = p.Duration > 0.0001f ? Mathf.Clamp01(p.Elapsed / p.Duration) : 1f;
+                WeaponBasicAttackDynamics.EvaluateTrajectoryPoint(
+                    p.Origin.x, p.Origin.y, p.Origin.z,
+                    targetPos.x, targetPos.y, targetPos.z,
+                    u,
+                    p.Profile,
+                    p.LateralSign,
+                    out float nx, out float ny, out float nz);
+
+                Vector3 nextPos = new Vector3(nx, ny, nz);
+                Vector3 tangent = nextPos - p.PrevPos;
+
+                if (p.Root != null)
+                {
+                    p.Root.transform.position = nextPos;
+                    if (p.Profile.ProjectileKind != WeaponBasicProjectileKind.ArcanePlasmaOrb && tangent.sqrMagnitude > 0.00001f)
+                        p.Root.transform.rotation = Quaternion.LookRotation(tangent.normalized, Vector3.up);
+
+                    AnimateProjectileVisual(p, dt, u);
+                }
+
+                p.PrevPos = nextPos;
+
+                if (u >= 1f)
+                {
+                    Vector3 impactAt = targetPos;
+                    Vector3 incomingDir = tangent.sqrMagnitude > 0.0001f ? tangent.normalized : (targetPos - p.Origin).normalized;
+                    var profile = p.Profile;
+                    var onImpact = p.OnImpact;
+
+                    SafeDestroy(p.Root);
+                    _projectiles.RemoveAt(i);
+
+                    SpawnImpactEffect(profile, impactAt, incomingDir);
+                    onImpact?.Invoke(impactAt);
+                }
+            }
+
+            // 3. Atualiza flashes de boca e explosões de impacto
+            for (int i = _bursts.Count - 1; i >= 0; i--)
+            {
+                var b = _bursts[i];
+                b.Elapsed += dt;
+                float u = b.Duration > 0.0001f ? Mathf.Clamp01(b.Elapsed / b.Duration) : 1f;
+                if (b.Root == null || u >= 1f)
+                {
+                    SafeDestroy(b.Root);
+                    _bursts.RemoveAt(i);
+                    continue;
+                }
+
+                float easeOut = 1f - (1f - u) * (1f - u);
+                float alpha = 1f - u;
+                if (b.RingA != null)
+                {
+                    float s = Mathf.Lerp(0.18f, b.MaxScale, easeOut);
+                    b.RingA.localScale = Vector3.one * s;
+                    b.RingA.Rotate(Vector3.forward, b.SpinSpeedDeg * dt, Space.Self);
+                }
+                if (b.RingB != null)
+                {
+                    float s2 = Mathf.Lerp(0.12f, b.MaxScale * 1.28f, easeOut);
+                    b.RingB.localScale = Vector3.one * s2;
+                    b.RingB.Rotate(Vector3.up, -b.SpinSpeedDeg * 1.3f * dt, Space.Self);
+                }
+                if (b.Core != null)
+                {
+                    float cs = Mathf.Lerp(b.MaxScale * 0.55f, 0.02f, u);
+                    b.Core.localScale = Vector3.one * cs;
+                }
+                if (b.FlashLight != null)
+                {
+                    b.FlashLight.intensity = b.StartLightIntensity * alpha * alpha;
+                }
+            }
+        }
+
+        private static void AnimateProjectileVisual(ActiveProjectile p, float dt, float u)
+        {
+            switch (p.Profile.ProjectileKind)
+            {
+                case WeaponBasicProjectileKind.Arrow:
+                    // Rotação sutil aerodinâmica do fuste da flecha em voo
+                    if (p.SpinBody != null)
+                        p.SpinBody.Rotate(Vector3.forward, 420f * dt, Space.Self);
+                    break;
+
+                case WeaponBasicProjectileKind.PlasmaBolt:
+                    // Pulsação incandescente de alta frequência do raio de plasma
+                    if (p.SpinBody != null)
+                    {
+                        float pulse = 1f + Mathf.Sin(p.Elapsed * 65f) * 0.14f;
+                        p.SpinBody.localScale = new Vector3(pulse, pulse, 1f + Mathf.Sin(p.Elapsed * 42f) * 0.08f);
+                    }
+                    if (p.DynamicLight != null)
+                        p.DynamicLight.intensity = 3.2f + Mathf.Sin(p.Elapsed * 55f) * 0.7f;
+                    break;
+
+                case WeaponBasicProjectileKind.ArcanePlasmaOrb:
+                    // Bola de plasma do cajado: núcleo pulsa vivo, casca gira em 3D e 2 anéis orbitais contra-rotacionam!
+                    if (p.SpinBody != null)
+                    {
+                        p.SpinBody.Rotate(new Vector3(135f, 240f, 180f) * dt, Space.Self);
+                        float breathe = 1f + Mathf.Sin(p.Elapsed * 22f) * 0.12f;
+                        p.SpinBody.localScale = Vector3.one * breathe;
+                    }
+                    if (p.RingA != null)
+                        p.RingA.Rotate(new Vector3(40f, 360f, 110f) * dt, Space.Self);
+                    if (p.RingB != null)
+                        p.RingB.Rotate(new Vector3(-160f, -290f, 95f) * dt, Space.Self);
+                    if (p.MotesGroup != null)
+                        p.MotesGroup.Rotate(new Vector3(90f, 440f, -130f) * dt, Space.Self);
+                    if (p.DynamicLight != null)
+                        p.DynamicLight.intensity = 3.6f + Mathf.Sin(p.Elapsed * 26f) * 0.85f;
+                    break;
+
+                case WeaponBasicProjectileKind.SpinningDisc:
+                    if (p.SpinBody != null)
+                        p.SpinBody.Rotate(Vector3.up, 1180f * dt, Space.Self);
+                    break;
+
+                case WeaponBasicProjectileKind.EnergySpear:
+                    if (p.SpinBody != null)
+                        p.SpinBody.Rotate(Vector3.forward, 540f * dt, Space.Self);
+                    break;
+
+                case WeaponBasicProjectileKind.PlasmaLash:
+                    if (p.SpinBody != null)
+                    {
+                        float w = 1f + Mathf.Sin(p.Elapsed * 50f) * 0.18f;
+                        p.SpinBody.localScale = new Vector3(w, w, 1.15f);
+                    }
+                    break;
+            }
+        }
+
+        // =====================================================================
+        // CONSTRUTORES VISUAIS 3D POR ARMA (ZERO MATERIAL ROSA / URP HDR)
+        // =====================================================================
+
+        private GameObject BuildProjectileVisual(
+            WeaponBasicAttackProfile profile,
+            Vector3 origin,
+            Vector3 targetPos,
+            out Transform spinBody,
+            out Transform ringA,
+            out Transform ringB,
+            out Transform motes,
+            out Light dynLight)
+        {
+            spinBody = null;
+            ringA = null;
+            ringB = null;
+            motes = null;
+            dynLight = null;
+
+            var root = new GameObject($"PD_WeaponProj_{profile.ProjectileKind}");
+            root.transform.position = origin;
+            Vector3 dir = targetPos - origin;
+            if (dir.sqrMagnitude > 0.0001f)
+                root.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            root.transform.localScale = Vector3.one * Mathf.Max(0.55f, profile.VisualScale);
+
+            Color coreCol = new Color(profile.CoreR, profile.CoreG, profile.CoreB, 1f);
+            Color primaryCol = new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB, 1f);
+            Color secondaryCol = new Color(profile.SecondaryR, profile.SecondaryG, profile.SecondaryB, 1f);
+
+            switch (profile.ProjectileKind)
+            {
+                case WeaponBasicProjectileKind.Arrow:
+                    BuildArrowVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody);
+                    break;
+
+                case WeaponBasicProjectileKind.PlasmaBolt:
+                    BuildPlasmaBoltVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    break;
+
+                case WeaponBasicProjectileKind.ArcanePlasmaOrb:
+                    BuildArcanePlasmaOrbVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out ringA, out ringB, out motes, out dynLight);
+                    break;
+
+                case WeaponBasicProjectileKind.SpinningDisc:
+                    BuildSpinningDiscVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    break;
+
+                case WeaponBasicProjectileKind.EnergySpear:
+                    BuildEnergySpearVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    break;
+
+                case WeaponBasicProjectileKind.PlasmaLash:
+                    BuildPlasmaLashVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    break;
+            }
+
+            return root;
+        }
+
+        private static void BuildArrowVisual(
+            Transform root,
+            Color coreCol,
+            Color primaryCol,
+            Color secondaryCol,
+            out Transform spinBody)
+        {
+            var body = new GameObject("ArrowBody").transform;
+            body.SetParent(root, false);
+            spinBody = body;
+
+            // 1. Fuste esculpido da flecha alinhado em +Z
+            var shaft = CreateCleanPrimitive(PrimitiveType.Cylinder, "ArrowShaft", body);
+            shaft.transform.localPosition = new Vector3(0f, 0f, -0.05f);
+            shaft.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shaft.transform.localScale = new Vector3(0.032f, 0.52f, 0.032f);
+            shaft.GetComponent<Renderer>().sharedMaterial = CreateLitMetallicMaterial(new Color(0.55f, 0.36f, 0.16f), primaryCol * 0.45f, 0.55f, 0.65f);
+
+            // 2. Ponta metálica de flecha (broadhead 4 faces) em +Z
+            var headGo = new GameObject("ArrowHead");
+            headGo.transform.SetParent(body, false);
+            headGo.transform.localPosition = new Vector3(0f, 0f, 0.47f);
+            headGo.transform.localScale = new Vector3(0.095f, 0.095f, 0.28f);
+            headGo.AddComponent<MeshFilter>().sharedMesh = _arrowHeadMesh;
+            headGo.AddComponent<MeshRenderer>().sharedMaterial = CreateLitMetallicMaterial(new Color(0.86f, 0.90f, 0.96f), coreCol * 1.4f, 0.92f, 0.85f);
+
+            // 3. Halo cortante ao redor da ponta (brilho cinético de flecha cósmica)
+            var tipGlow = CreateCleanPrimitive(PrimitiveType.Sphere, "ArrowTipGlow", body);
+            tipGlow.transform.localPosition = new Vector3(0f, 0f, 0.55f);
+            tipGlow.transform.localScale = new Vector3(0.09f, 0.09f, 0.24f);
+            tipGlow.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 2.8f, _texPlasmaOrb ?? _fallbackSoftTex);
+
+            // 4. 3 penas de estabilização luminosas em 0° / 120° / 240° na traseira (-Z)
+            var fletchMat = CreateAdditiveHdrMaterial(Color.Lerp(primaryCol, secondaryCol, 0.35f), 2.4f, _texPierceStreak ?? _fallbackSoftTex);
+            for (int f = 0; f < 3; f++)
+            {
+                var fin = new GameObject($"Fletching_{f}");
+                fin.transform.SetParent(body, false);
+                fin.transform.localPosition = new Vector3(0f, 0f, -0.44f);
+                fin.transform.localRotation = Quaternion.Euler(0f, 0f, f * 120f);
+                var finPlane = CreateCleanQuad("FinMesh", fin.transform, fletchMat);
+                finPlane.transform.localPosition = new Vector3(0f, 0.068f, 0f);
+                finPlane.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                finPlane.transform.localScale = new Vector3(0.26f, 0.11f, 1f);
+            }
+
+            // 5. Rastro fino aerodinâmico de vento + brilho dourado
+            AddTrail(root.gameObject, 0.18f, 0.075f, 0.006f, coreCol, primaryCol, 2.2f);
+        }
+
+        private static void BuildPlasmaBoltVisual(
+            Transform root,
+            Color coreCol,
+            Color primaryCol,
+            Color secondaryCol,
+            out Transform spinBody,
+            out Light dynLight)
+        {
+            var body = new GameObject("PlasmaBoltBody").transform;
+            body.SetParent(root, false);
+            spinBody = body;
+
+            // 1. Núcleo incandescente branco-ciano alongado (luz de plasma concentrada)
+            var core = CreateCleanPrimitive(PrimitiveType.Capsule, "PlasmaCore", body);
+            core.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            core.transform.localScale = new Vector3(0.085f, 0.62f, 0.085f);
+            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.6f, _fallbackSoftTex);
+
+            // 2. Planos cruzados em '+' com textura de feixe energético (visível em 360°)
+            var sheathMat = CreateAdditiveHdrMaterial(primaryCol, 3.6f, _texPierceStreak ?? _fallbackSoftTex);
+            for (int k = 0; k < 2; k++)
+            {
+                var plane = CreateCleanQuad($"PlasmaSheath_{k}", body, sheathMat);
+                plane.transform.localPosition = new Vector3(0f, 0f, -0.05f);
+                plane.transform.localRotation = Quaternion.Euler(0f, 90f, k * 90f);
+                plane.transform.localScale = new Vector3(1.55f, 0.34f, 1f);
+            }
+
+            // 3. Foco luminoso frontal na cabeça do tiro de plasma
+            var nose = CreateCleanPrimitive(PrimitiveType.Sphere, "PlasmaNoseFlare", body);
+            nose.transform.localPosition = new Vector3(0f, 0f, 0.50f);
+            nose.transform.localScale = new Vector3(0.20f, 0.20f, 0.32f);
+            nose.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.2f, _texPlasmaOrb ?? _fallbackSoftTex);
+
+            // 4. Rastro veloz de luz de plasma
+            AddTrail(root.gameObject, 0.14f, 0.16f, 0.01f, coreCol, secondaryCol, 3.4f);
+
+            // 5. PointLight dinâmica ciano-branca iluminando o trajeto
+            dynLight = AddProjectileLight(root.transform, primaryCol, 3.2f, 5.0f);
+        }
+
+        private static void BuildArcanePlasmaOrbVisual(
+            Transform root,
+            Color coreCol,
+            Color primaryCol,
+            Color secondaryCol,
+            out Transform spinBody,
+            out Transform ringA,
+            out Transform ringB,
+            out Transform motes,
+            out Light dynLight)
+        {
+            // Bola de Plasma Energética Arcano-Cósmica para Cajados/Grimórios/Orbes:
+            // Silhueta esférica multi-camada com anéis orbitais + motes (ZERO semelhança com tiro reto de rifle ou mesh da arma!)
+            var body = new GameObject("ArcaneOrbCoreGroup").transform;
+            body.SetParent(root, false);
+            spinBody = body;
+
+            // 1. Núcleo de plasma starlight-magenta pulsante
+            var core = CreateCleanPrimitive(PrimitiveType.Sphere, "ArcaneCore", body);
+            core.transform.localScale = Vector3.one * 0.30f;
+            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.4f, _texPlasmaOrb ?? _fallbackSoftTex);
+
+            // 2. Casca turbulenta externa de plasma violeta-cósmico
+            var shell = CreateCleanPrimitive(PrimitiveType.Sphere, "ArcanePlasmaShell", body);
+            shell.transform.localScale = Vector3.one * 0.48f;
+            shell.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 2.8f, _texVortexSwirl ?? _fallbackSoftTex);
+
+            // 3. Anel Orbital A (ouro astral inclinado — gira em sentido horário)
+            var ringAGo = new GameObject("ArcaneOrbitalRing_A");
+            ringAGo.transform.SetParent(root, false);
+            ringAGo.transform.localRotation = Quaternion.Euler(34f, 0f, 22f);
+            ringAGo.transform.localScale = Vector3.one * 0.62f;
+            ringAGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+            ringAGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, 3.4f, _texAnuCircle ?? _texShockRing ?? _fallbackSoftTex);
+            ringA = ringAGo.transform;
+
+            // 4. Anel Orbital B (violeta energético contra-rotativo perpendicular)
+            var ringBGo = new GameObject("ArcaneOrbitalRing_B");
+            ringBGo.transform.SetParent(root, false);
+            ringBGo.transform.localRotation = Quaternion.Euler(-48f, 35f, -26f);
+            ringBGo.transform.localScale = Vector3.one * 0.76f;
+            ringBGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+            ringBGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 2.9f, _texShockRing ?? _fallbackSoftTex);
+            ringB = ringBGo.transform;
+
+            // 5. 3 partículas/motes orbitais dançando em torno da bola de plasma
+            var motesRoot = new GameObject("ArcaneOrbitMotes").transform;
+            motesRoot.SetParent(root, false);
+            motes = motesRoot;
+            var moteMat = CreateAdditiveHdrMaterial(secondaryCol, 4.0f, _fallbackSoftTex);
+            for (int m = 0; m < 3; m++)
+            {
+                float rad = m * Mathf.PI * 2f / 3f;
+                var mote = CreateCleanPrimitive(PrimitiveType.Sphere, $"Mote_{m}", motesRoot);
+                mote.transform.localPosition = new Vector3(Mathf.Cos(rad) * 0.42f, Mathf.Sin(rad * 2f) * 0.14f, Mathf.Sin(rad) * 0.42f);
+                mote.transform.localScale = Vector3.one * 0.085f;
+                mote.GetComponent<Renderer>().sharedMaterial = moteMat;
+            }
+
+            // 6. Rastro orgânico de energia arcana (violeta -> ouro cósmico)
+            AddTrail(root.gameObject, 0.30f, 0.28f, 0.02f, primaryCol, secondaryCol, 2.8f);
+
+            // 7. Luz dinâmica arcana
+            dynLight = AddProjectileLight(root.transform, Color.Lerp(primaryCol, secondaryCol, 0.35f), 3.6f, 5.8f);
+        }
+
+        private static void BuildSpinningDiscVisual(
+            Transform root,
+            Color coreCol,
+            Color primaryCol,
+            Color secondaryCol,
+            out Transform spinBody,
+            out Light dynLight)
+        {
+            var body = new GameObject("SpinningDiscBody").transform;
+            body.SetParent(root, false);
+            spinBody = body;
+
+            var disc = new GameObject("EnergyBladeRing");
+            disc.transform.SetParent(body, false);
+            disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            disc.transform.localScale = Vector3.one * 0.78f;
+            disc.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+            disc.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 3.6f, _texShockRing ?? _fallbackSoftTex);
+
+            var hub = CreateCleanPrimitive(PrimitiveType.Sphere, "DiscHub", body);
+            hub.transform.localScale = new Vector3(0.24f, 0.07f, 0.24f);
+            hub.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 3.8f, _fallbackSoftTex);
+
+            AddTrail(root.gameObject, 0.22f, 0.22f, 0.015f, primaryCol, secondaryCol, 2.8f);
+            dynLight = AddProjectileLight(root.transform, primaryCol, 2.4f, 4.2f);
+        }
+
+        private static void BuildEnergySpearVisual(
+            Transform root,
+            Color coreCol,
+            Color primaryCol,
+            Color secondaryCol,
+            out Transform spinBody,
+            out Light dynLight)
+        {
+            var body = new GameObject("EnergySpearBody").transform;
+            body.SetParent(root, false);
+            spinBody = body;
+
+            var shaft = CreateCleanPrimitive(PrimitiveType.Cylinder, "SpearShaft", body);
+            shaft.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shaft.transform.localScale = new Vector3(0.055f, 0.68f, 0.055f);
+            shaft.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 3.6f, _fallbackSoftTex);
+
+            var tip = new GameObject("SpearHead");
+            tip.transform.SetParent(body, false);
+            tip.transform.localPosition = new Vector3(0f, 0f, 0.62f);
+            tip.transform.localScale = new Vector3(0.16f, 0.16f, 0.42f);
+            tip.AddComponent<MeshFilter>().sharedMesh = _arrowHeadMesh;
+            tip.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.4f, _fallbackSoftTex);
+
+            var ring = new GameObject("StabilizerRing");
+            ring.transform.SetParent(body, false);
+            ring.transform.localPosition = new Vector3(0f, 0f, 0.24f);
+            ring.transform.localScale = Vector3.one * 0.34f;
+            ring.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+            ring.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, 3.2f, _texShockRing ?? _fallbackSoftTex);
+
+            AddTrail(root.gameObject, 0.20f, 0.14f, 0.01f, coreCol, primaryCol, 3.0f);
+            dynLight = AddProjectileLight(root.transform, primaryCol, 2.8f, 4.6f);
+        }
+
+        private static void BuildPlasmaLashVisual(
+            Transform root,
+            Color coreCol,
+            Color primaryCol,
+            Color secondaryCol,
+            out Transform spinBody,
+            out Light dynLight)
+        {
+            var body = new GameObject("PlasmaLashBody").transform;
+            body.SetParent(root, false);
+            spinBody = body;
+
+            var core = CreateCleanPrimitive(PrimitiveType.Capsule, "LashCore", body);
+            core.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            core.transform.localScale = new Vector3(0.075f, 0.48f, 0.075f);
+            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.0f, _fallbackSoftTex);
+
+            AddTrail(root.gameObject, 0.18f, 0.18f, 0.01f, primaryCol, secondaryCol, 3.2f);
+            dynLight = AddProjectileLight(root.transform, primaryCol, 2.5f, 4.0f);
+        }
+
+        // =====================================================================
+        // FLASH DE BOCA / CONJURAÇÃO & EXPLOSÃO DE IMPACTO POR ARMA
+        // =====================================================================
+
+        private void SpawnMuzzleEffect(WeaponBasicAttackProfile profile, Vector3 origin, Vector3 targetPos)
+        {
+            if (profile == null) return;
+            Color primaryCol = new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB, 1f);
+            Color secondaryCol = new Color(profile.SecondaryR, profile.SecondaryG, profile.SecondaryB, 1f);
+            Color coreCol = new Color(profile.CoreR, profile.CoreG, profile.CoreB, 1f);
+
+            var root = new GameObject($"PD_WeaponMuzzle_{profile.ProjectileKind}");
+            root.transform.position = origin;
+            Vector3 dir = targetPos - origin;
+            if (dir.sqrMagnitude > 0.0001f)
+                root.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+
+            Texture2D ringTex = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb
+                ? (_texAnuCircle ?? _texShockRing ?? _fallbackSoftTex)
+                : (_texMuzzleFlare ?? _texImpactStar ?? _fallbackSoftTex);
+
+            float maxScale = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.95f
+                : profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt ? 0.82f
+                : 0.56f;
+
+            var ringA = CreateCleanQuad("MuzzleFlare", root.transform, CreateAdditiveHdrMaterial(primaryCol, 3.6f, ringTex)).transform;
+            ringA.localScale = Vector3.one * 0.2f;
+
+            var core = CreateCleanPrimitive(PrimitiveType.Sphere, "MuzzleCore", root.transform).transform;
+            core.localScale = Vector3.one * 0.16f;
+            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.2f, _fallbackSoftTex);
+
+            var light = AddProjectileLight(root.transform, Color.Lerp(primaryCol, secondaryCol, 0.3f), 4.0f, 4.5f);
+
+            _bursts.Add(new TransientBurst
+            {
+                Root = root,
+                RingA = ringA,
+                Core = core,
+                FlashLight = light,
+                Elapsed = 0f,
+                Duration = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.26f : 0.16f,
+                MaxScale = maxScale,
+                StartLightIntensity = 4.0f,
+                SpinSpeedDeg = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 260f : 140f
+            });
+        }
+
+        private void SpawnImpactEffect(WeaponBasicAttackProfile profile, Vector3 impactPos, Vector3 incomingDir)
+        {
+            if (profile == null) return;
+            Color primaryCol = new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB, 1f);
+            Color secondaryCol = new Color(profile.SecondaryR, profile.SecondaryG, profile.SecondaryB, 1f);
+            Color coreCol = new Color(profile.CoreR, profile.CoreG, profile.CoreB, 1f);
+
+            var root = new GameObject($"PD_WeaponImpact_{profile.ProjectileKind}");
+            root.transform.position = impactPos;
+            if (incomingDir.sqrMagnitude > 0.0001f)
+                root.transform.rotation = Quaternion.LookRotation(-incomingDir.normalized, Vector3.up);
+
+            bool isArcane = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb;
+            bool isPlasma = profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt;
+
+            Texture2D mainImpactTex = isPlasma
+                ? (_texSparkCyan ?? _texImpactStar ?? _fallbackSoftTex)
+                : isArcane
+                    ? (_texAnuCircle ?? _texShockRing ?? _fallbackSoftTex)
+                    : (_texImpactStar ?? _fallbackSoftTex);
+
+            var ringA = CreateCleanQuad("ImpactStar", root.transform, CreateAdditiveHdrMaterial(primaryCol, 4.0f, mainImpactTex)).transform;
+            ringA.localScale = Vector3.one * 0.25f;
+
+            var ringBGo = new GameObject("ImpactShockRing");
+            ringBGo.transform.SetParent(root.transform, false);
+            ringBGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ringBGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+            ringBGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, 3.2f, _texShockRing ?? _fallbackSoftTex);
+
+            var core = CreateCleanPrimitive(PrimitiveType.Sphere, "ImpactCore", root.transform).transform;
+            core.localScale = Vector3.one * (isArcane ? 0.42f : 0.28f);
+            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.6f, _fallbackSoftTex);
+
+            float lightPower = isArcane ? 5.2f : (isPlasma ? 4.8f : 3.2f);
+            var light = AddProjectileLight(root.transform, primaryCol, lightPower, isArcane ? 6.5f : 5.0f);
+
+            _bursts.Add(new TransientBurst
+            {
+                Root = root,
+                RingA = ringA,
+                RingB = ringBGo.transform,
+                Core = core,
+                FlashLight = light,
+                Elapsed = 0f,
+                Duration = isArcane ? 0.34f : 0.22f,
+                MaxScale = isArcane ? 1.75f : (isPlasma ? 1.35f : 1.05f),
+                StartLightIntensity = lightPower,
+                SpinSpeedDeg = isArcane ? 340f : 190f
+            });
+        }
+
+        // =====================================================================
+        // UTILITÁRIOS PROCEDURAIS & MATERIAIS URP-SAFE
+        // =====================================================================
+
+        private static void EnsureSharedAssets()
+        {
+            if (!_texturesResolved)
+            {
+                _texturesResolved = true;
+                _texMuzzleFlare = Resources.Load<Texture2D>("Textures/VFX/Laser/vfx_laser_muzzle_flare");
+                _texPlasmaOrb = Resources.Load<Texture2D>("Textures/VFX/Laser/vfx_laser_muzzle_plasma_orb");
+                _texSparkCyan = Resources.Load<Texture2D>("Textures/VFX/Laser/vfx_laser_spark_cyan_burst");
+                _texPierceStreak = Resources.Load<Texture2D>("Textures/VFX/vfx_01b_pierce_streak");
+                _texImpactStar = Resources.Load<Texture2D>("Textures/VFX/vfx_07_impact_star");
+                _texShockRing = Resources.Load<Texture2D>("Textures/VFX/vfx_07b_shockwave_ring");
+                _texAnuCircle = Resources.Load<Texture2D>("Textures/VFX/vfx_05_anu_circle");
+                _texVortexSwirl = Resources.Load<Texture2D>("Textures/VFX/vfx_vortex_swirl");
+            }
+
+            if (_fallbackSoftTex == null)
+            {
+                _fallbackSoftTex = new Texture2D(64, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < 64; y++)
+                {
+                    for (int x = 0; x < 64; x++)
+                    {
+                        float dx = (x / 63f - 0.5f) * 2f;
+                        float dy = (y / 63f - 0.5f) * 2f;
+                        float r = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                        float a = Mathf.Pow(r, 2.2f);
+                        _fallbackSoftTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    }
+                }
+                _fallbackSoftTex.Apply();
+            }
+
+            if (_arrowHeadMesh == null) _arrowHeadMesh = BuildArrowHeadMesh();
+            if (_ringMesh == null) _ringMesh = BuildFlatRingMesh(24, 0.36f, 0.50f);
+            if (_quadMesh == null) _quadMesh = BuildDoubleSidedQuadMesh();
+        }
+
+        private static GameObject CreateCleanPrimitive(PrimitiveType type, string name, Transform parent)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            var col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (Application.isPlaying) Destroy(col);
+                else DestroyImmediate(col);
+            }
+            var r = go.GetComponent<Renderer>();
+            if (r != null)
+            {
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            return go;
+        }
+
+        private static GameObject CreateCleanQuad(string name, Transform parent, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = _quadMesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return go;
+        }
+
+        private static void AddTrail(GameObject host, float time, float startWidth, float endWidth, Color startCol, Color endCol, float hdrIntensity)
+        {
+            var tr = host.AddComponent<TrailRenderer>();
+            tr.time = time;
+            tr.minVertexDistance = 0.08f;
+            tr.autodestruct = false;
+            tr.shadowCastingMode = ShadowCastingMode.Off;
+            tr.receiveShadows = false;
+            tr.alignment = LineAlignment.View;
+            tr.widthCurve = new AnimationCurve(
+                new Keyframe(0f, startWidth),
+                new Keyframe(0.35f, startWidth * 0.65f),
+                new Keyframe(1f, endWidth));
+
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(startCol, 0f), new GradientColorKey(endCol, 0.55f), new GradientColorKey(endCol * 0.4f, 1f) },
+                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.55f, 0.55f), new GradientAlphaKey(0f, 1f) });
+            tr.colorGradient = grad;
+            tr.sharedMaterial = CreateAdditiveHdrMaterial(Color.white, hdrIntensity, _fallbackSoftTex);
+        }
+
+        private static Light AddProjectileLight(Transform parent, Color color, float intensity, float range)
+        {
+            var go = new GameObject("ProjectileHdrLight");
+            go.transform.SetParent(parent, false);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = color;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
+            return l;
+        }
+
+        private static Material CreateAdditiveHdrMaterial(Color color, float hdrGain, Texture2D tex)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                        ?? Shader.Find("Universal Render Pipeline/Unlit")
+                        ?? Shader.Find("Particles/Standard Unlit")
+                        ?? Shader.Find("Sprites/Default");
+            var m = new Material(sh);
+            Color hdr = new Color(color.r * hdrGain, color.g * hdrGain, color.b * hdrGain, 1f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", hdr);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", hdr);
+            if (tex != null)
+            {
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            }
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f); // Transparent
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 2f);     // Additive
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)BlendMode.One);
+            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
+            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);       // Double-sided
+            m.renderQueue = (int)RenderQueue.Transparent + 10;
+            return m;
+        }
+
+        private static Material CreateLitMetallicMaterial(Color baseColor, Color emission, float metallic, float smoothness)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit")
+                        ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                        ?? Shader.Find("Standard");
+            var m = new Material(sh);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseColor);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", baseColor);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+            if (m.HasProperty("_EmissionColor"))
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", emission);
+            }
+            return m;
+        }
+
+        private static Mesh BuildArrowHeadMesh()
+        {
+            // Ponta de flecha piramidal de 4 faces alinhada com a ponta em +Z
+            var mesh = new Mesh { name = "PD_ArrowHead" };
+            Vector3 tip = new Vector3(0f, 0f, 1.0f);
+            Vector3 tail = new Vector3(0f, 0f, -0.35f);
+            Vector3 top = new Vector3(0f, 0.5f, 0f);
+            Vector3 bot = new Vector3(0f, -0.5f, 0f);
+            Vector3 right = new Vector3(0.5f, 0f, 0f);
+            Vector3 left = new Vector3(-0.5f, 0f, 0f);
+
+            mesh.vertices = new[] { tip, top, right, bot, left, tail };
+            mesh.triangles = new[]
+            {
+                0, 2, 1,
+                0, 3, 2,
+                0, 4, 3,
+                0, 1, 4,
+                5, 1, 2,
+                5, 2, 3,
+                5, 3, 4,
+                5, 4, 1
+            };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildFlatRingMesh(int segments, float innerR, float outerR)
+        {
+            var mesh = new Mesh { name = "PD_OrbitalRing" };
+            int count = (segments + 1) * 2;
+            var verts = new Vector3[count];
+            var uvs = new Vector2[count];
+            var tris = new int[segments * 12]; // frente e verso
+
+            for (int i = 0; i <= segments; i++)
+            {
+                float t = i / (float)segments;
+                float a = t * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+                int vi = i * 2;
+                verts[vi] = new Vector3(c * innerR, s * innerR, 0f);
+                verts[vi + 1] = new Vector3(c * outerR, s * outerR, 0f);
+                uvs[vi] = new Vector2(0.5f + c * 0.36f, 0.5f + s * 0.36f);
+                uvs[vi + 1] = new Vector2(0.5f + c * 0.50f, 0.5f + s * 0.50f);
+            }
+
+            int ti = 0;
+            for (int i = 0; i < segments; i++)
+            {
+                int v0 = i * 2;
+                int v1 = v0 + 1;
+                int v2 = v0 + 2;
+                int v3 = v0 + 3;
+                // Frente
+                tris[ti++] = v0; tris[ti++] = v1; tris[ti++] = v2;
+                tris[ti++] = v2; tris[ti++] = v1; tris[ti++] = v3;
+                // Verso
+                tris[ti++] = v0; tris[ti++] = v2; tris[ti++] = v1;
+                tris[ti++] = v2; tris[ti++] = v3; tris[ti++] = v1;
+            }
+
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildDoubleSidedQuadMesh()
+        {
+            var mesh = new Mesh { name = "PD_DoubleQuad" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3( 0.5f, -0.5f, 0f),
+                new Vector3( 0.5f,  0.5f, 0f),
+                new Vector3(-0.5f,  0.5f, 0f)
+            };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f)
+            };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static void SafeDestroy(GameObject go)
+        {
+            if (go == null) return;
+            if (Application.isPlaying) Destroy(go);
+            else DestroyImmediate(go);
+        }
+    }
+}

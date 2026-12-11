@@ -10,6 +10,33 @@ namespace PlanetDiscover.Core
         // =====================================================================
         private static readonly Dictionary<string, string> ExactAr = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // شاشة إنشاء الأفاتار (14 جسماً)
+            ["DESPERTAR DO ÉTER — CRIAÇÃO DE AVATAR"] = "صحوة الأثير — إنشاء الأفاتار",
+            ["Lute ao lado do herdeiro real de ANU em Khar-Dûn"] = "قاتل إلى جانب الوريث الملكي لآنو في خار-دون",
+            ["IDENTIDADE FÍSICA (14 CORPOS)"] = "الهوية الجسدية (14 جسماً)",
+            ["MASCULINO (1,82 m)"] = "ذكر (1.82 م)",
+            ["FEMININO (1,72 m)"] = "أنثى (1.72 م)",
+            ["ALIADO CANÔNICO · SLOT PT 2"] = "الحليف الرئيسي · خانة الفريق 2",
+            ["Portador da Espada do Destino (0/7)"] = "حامل سيف القدر (0/7)",
+            ["CLASSE ARCANA INICIAL (G1)"] = "فئة الأركانا الأولى (G1)",
+            ["VER EVOLUÇÕES: 22 CLASSES G1→G5"] = "عرض التطورات: 22 فئة G1→G5",
+            ["VIDA / RESISTÊNCIA"] = "الحياة / التحمل",
+            ["PODER FÍSICO"] = "القوة الجسدية",
+            ["SINERGIA DE ÉTER"] = "تناغم الأثير",
+            ["MOBILIDADE"] = "السرعة والحركة",
+            ["SIMULADOR DE ARMADURA 3D"] = "محاكي الدروع ثلاثي الأبعاد",
+            ["TRAJE BASE (#1A1D24)"] = "الزي الأساسي (#1A1D24)",
+            ["ARMADURA INICIAL G1"] = "درع البداية G1",
+            ["PREVIEW MESTRE G5"] = "معاينة الأستاذ G5",
+            ["DIGITE O NOME DO AVATAR (3–16)"] = "أدخل اسم الأفاتار (3–16)",
+            ["GERAR NOME CÓSMICO"] = "توليد اسم كوني",
+            ["INICIAR JORNADA"] = "بدء الرحلة",
+            ["CONFIRMAR PACTO DO ÉTER"] = "تأكيد ميثاق الأثير",
+            ["CONFIRMAR PACTO"] = "تأكيد الميثاق",
+            ["REVISAR"] = "مراجعة",
+            ["CORPO INTEIRO"] = "الجسم الكامل",
+            ["ZOOM ROSTO"] = "تقريب الوجه",
+            ["ÁRVORE DAS 22 CLASSES ARCANAS (G1→G5)"] = "شجرة 22 فئة أركانا (G1→G5)",
             // تسجيل الدخول، الحساب، القائمة الرئيسية وإنشاء البطل
             ["✦ CRÔNICAS DO ÉTER PARTIDO ✦"] = "✦ سجلات الأثير المكسور ✦",
             ["Acesso à Conta · Progresso salvo no BD exclusivo do seu Login"] = "الدخول إلى الحساب · يتم حفظ التقدم في قاعدة بيانات حسابك الخاصة",

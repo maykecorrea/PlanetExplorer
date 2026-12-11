@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.VaelMora
 {
@@ -100,7 +101,9 @@ namespace PlanetDiscover.Core.VaelMora
         public static Slime2DBrain Create(VaelMoraMobKind k, float x, float y, float patrolHalf = 6f)
         {
             var def = VaelMoraMobCatalog.Get(k);
-            var b = new Slime2DBrain { Kind = k, X = x, Y = y, AX = x - patrolHalf, AY = y, BX = x + patrolHalf, BY = y, MaxHp = def != null ? def.MaxHp : 100 };
+            int baseHp = def != null ? def.MaxHp : 100;
+            int scaledHp = Math.Max(1, (int)Math.Round(baseHp * CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier));
+            var b = new Slime2DBrain { Kind = k, X = x, Y = y, AX = x - patrolHalf, AY = y, BX = x + patrolHalf, BY = y, MaxHp = scaledHp };
             b.Hp = b.MaxHp;
             return b;
         }

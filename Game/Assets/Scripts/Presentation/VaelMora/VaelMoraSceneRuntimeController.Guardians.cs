@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.VaelMora
@@ -14,8 +15,8 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// <summary>Guardiões (Gigante Árvore, Serpente + Tribunal), Portão de Luz e combate de superfície (Padrão Global).</summary>
     public sealed partial class VaelMoraSceneRuntimeController
     {
-        // ================================================================ combate global (espelha os tempos da Fase 1 / Khar-Dûn)
-        public const float LightCooldown = 0.55f, LightImpact = 0.20f, HeavyCooldown = 1.4f, HeavyImpact = 0.35f, EnemyTelegraph = 0.45f;
+        // ================================================================ combate global (espelha os tempos da Fase 1 / Khar-Dûn — −75% attack speed)
+        public const float LightCooldown = 2.20f, LightImpact = 0.34f, HeavyCooldown = 5.60f, HeavyImpact = 0.48f, EnemyTelegraph = 0.45f;
         private float _atkCd, _atkImpactT = -1f;
         private bool _atkHeavy;
         private float _rootSnareT;
@@ -521,7 +522,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                 }
 
-                if (partnerTarget != null && partnerTarget.Alive && settings.Mode != PartnerAiMode.Passive && settings.Mode != PartnerAiMode.Follow)
+                var aurUnitForAi = AureliaUnit;
+                var aurAi = (Session != null && aurUnitForAi != null) ? Session.GetPartnerAiSettings(aurUnitForAi.UnitId) : settings;
+                if (partnerTarget != null && partnerTarget.Alive && aurAi.Mode != PartnerAiMode.Passive && aurAi.Mode != PartnerAiMode.Follow)
                 {
                     Vector3 toAur = _aurelia.position - partnerTarget.T.position;
                     toAur.y = 0f;
@@ -555,7 +558,25 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ResolveHeroStrikeSurface(Vector3 feet, bool heavy)
         {
             var fwd = _hero.forward; fwd.y = 0f; fwd.Normalize();
-            float reach = CurrentReach(heavy ? 3.3f : 2.9f);
+            var weaponProfile = ResolveHeroBasicWeaponProfile();
+            bool isRangedWeapon = weaponProfile != null && weaponProfile.IsRanged;
+            float baseReach = isRangedWeapon ? weaponProfile.ReachMeters : (heavy ? 3.3f : 2.9f);
+            float reach = CurrentReach(baseReach);
+            ElementType strikeElem = isRangedWeapon ? weaponProfile.ImpactElement : ElementType.Physical;
+
+            if (isRangedWeapon && Application.isPlaying)
+            {
+                Vector3 freeAim = ResolveAttackAimPoint(reach);
+                var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+                runner?.LaunchWeaponBurst(
+                    weaponProfile,
+                    useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(_hero, _heroWeapon, _heroAnim, weaponProfile, freeAim, useOffHand),
+                    freeAim,
+                    null,
+                    null,
+                    _comboStep);
+            }
+
             bool hitAny = false;
             foreach (var m in SurfaceMobs)
             {
@@ -563,13 +584,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var to = Flat(m.T.position - feet);
                 if (to.magnitude > reach + (m.Kind == VaelMoraMobKind.SentinelaEliteDeAnu ? 1f : 0f)) continue;
                 if (to.sqrMagnitude > 0.01f && Vector3.Angle(fwd, to) > _curHalfAngle) continue;
-                ApplySurfaceHeroStrikeOnMob(m, _curPower, heavy, heavy, ElementType.Physical, LastCastSkillId, StatusEffectType.None);
+                ApplySurfaceHeroStrikeOnMob(m, _curPower, heavy, heavy, strikeElem, LastCastSkillId, StatusEffectType.None);
                 hitAny = true;
+                if (isRangedWeapon) break; // ataque básico à distância acerta o primeiro inimigo na linha de tiro
             }
             // Gigante Árvore (o corpo é o alvo) — alcance generoso cobrindo o tronco + qualquer golpe quebra a trégua
             if (World.GiantTree != null && !Tree.IsResolved && Vector3.Distance(Flat(feet), Flat(World.GiantTree.position)) <= reach + AncestralTreeBodyRadius + 1.8f)
             {
-                if (ApplyHeroDamageToBoss(VmBossTargetKind.AncestralTree, 0, _curPower, heavy, heavy, ElementType.Physical, isRanged: reach >= 6f, reachMeters: reach) > 0)
+                if (ApplyHeroDamageToBoss(VmBossTargetKind.AncestralTree, 0, _curPower, heavy, heavy, strikeElem, isRanged: reach >= 6f, reachMeters: reach) > 0)
                     hitAny = true;
             }
             if (StrikeTreeBoss(feet, reach)) hitAny = true;
@@ -582,7 +604,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (rig.Heads[i] != null && Vector3.Distance(rig.Heads[i].position, feet + Vector3.up) <= reach + 5.5f) near = true;
                 if (near && SerpentFight.Phase == GuardianPhase.Adormecido) { SerpentFight.BeginFight(false); _hud.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f); }
                 if (SerpentFight.Phase == GuardianPhase.Combate && SerpentCombat == null) BeginSerpentCombat(feet);
-                if (StrikeSerpentCombat(feet, reach, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef))) hitAny = true;
+                if (StrikeSerpentCombat(feet, reach, HeroHitOnElement(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef, strikeElem, RelativeArc.Front, 1f, _curPower))) hitAny = true;
             }
             ResolveArenaStrike(feet, heavy, reach, ref hitAny);
             if (hitAny) _audio?.Play(_audio.Impact, heavy ? 0.9f : 0.6f, heavy ? 0.8f : 1f);
@@ -606,6 +628,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_hero == null || (Mode != VmMode.Surface && Mode != VmMode.Arena)) return;
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            var weaponProfile = ResolveHeroBasicWeaponProfile();
+            float autoFaceRadius = weaponProfile != null && weaponProfile.IsRanged
+                ? Mathf.Max(11f, weaponProfile.ReachMeters + 2.5f)
+                : 7.5f;
+
             if (_lockedBossKind != VmBossTargetKind.None && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bPos, out _, out _, out _, out _))
             {
                 var bDir = Flat(bPos - _hero.position);
@@ -617,12 +644,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             SurfaceMob aim = (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
                 ? _lockedTarget
                 : null;
-            if (aim != null && Vector3.Distance(Flat(_hero.position), Flat(aim.T.position)) > 11f)
+            if (aim != null && Vector3.Distance(Flat(_hero.position), Flat(aim.T.position)) > Mathf.Max(11f, autoFaceRadius))
                 aim = null;
 
             if (aim == null)
             {
-                float bestD = 7.5f;
+                float bestD = autoFaceRadius;
                 foreach (var m in SurfaceMobs)
                 {
                     if (!m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
@@ -640,7 +667,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return;
             }
 
-            if (FindAutoBossTarget(feet, 22f, out var bossKind, out int bossIdx, out _)
+            if (FindAutoBossTarget(feet, Mathf.Max(22f, autoFaceRadius + 6f), out var bossKind, out int bossIdx, out _)
                 && TryGetBossTargetInfo(bossKind, bossIdx, feet, out Vector3 autoBossPos, out _, out _, out _, out _))
             {
                 var dir = Flat(autoBossPos - _hero.position);

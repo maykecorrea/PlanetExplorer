@@ -4,10 +4,13 @@ using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PlanetDiscover.Presentation.VaelMora
 {
@@ -38,7 +41,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Key TimeShiftKey = Key.U; // Z é da Pausa Tática no jogo todo (DS-16); Alternância Temporal / Anel = U
         public Key TacticalPauseKey = Key.Z; // mesma tecla da Pausa Tática do mapa (GameInputAction.TacticalPause)
 
-        public const float WalkSpeed = 6.2f, SprintSpeed = 9f;
+        public const float WalkSpeed = 3.1f, SprintSpeed = 4.5f;
         public const float HeroRadius = 0.38f;
 
         public GameSession Session;
@@ -277,22 +280,149 @@ namespace PlanetDiscover.Presentation.VaelMora
             TryAutoEquipAmulet(itemId);
         }
 
+        private Volume _globalPostVolume;
+        private Bloom _globalBloom;
+        private ColorAdjustments _globalColorAdj;
+        private SplitToning _globalSplitToning;
+        private Vignette _globalVignette;
+        private float _cavernAtmoBlend = -1f;
+
+        public Volume GlobalPostVolume => _globalPostVolume;
+        public float CavernAtmosphereBlend01 => Mathf.Clamp01(_cavernAtmoBlend);
+
         // ================================================================ setup
         private void SetupLightingAndAtmosphere()
         {
             var sunGo = new GameObject("VaelMora_Sun");
             sunGo.transform.SetParent(World.Root, false);
             var sun = sunGo.AddComponent<Light>();
-            sun.type = LightType.Directional; sun.intensity = 1.25f; sun.color = new Color(0.92f, 1f, 0.86f);
+            sun.type = LightType.Directional; sun.intensity = 1.32f; sun.color = new Color(0.95f, 1.00f, 0.88f);
             sun.shadows = LightShadows.Soft;
-            sunGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+            sunGo.transform.rotation = Quaternion.Euler(46f, -35f, 0f);
             RenderSettings.sun = sun; _sunLight = sun;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.55f, 0.72f, 0.66f);
             RenderSettings.ambientEquatorColor = new Color(0.36f, 0.48f, 0.40f);
-            RenderSettings.ambientGroundColor = new Color(0.16f, 0.2f, 0.16f);
+            RenderSettings.ambientGroundColor = new Color(0.16f, 0.20f, 0.16f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f;
+            RenderSettings.fogColor = new Color(0.54f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 68f; RenderSettings.fogEndDistance = 440f;
+
+            // Volume Global URP AAA (prioridade 1 — abaixo do Abyss local priority 10): ACES Filmic, Bloom HDR, SplitToning 3-tons e Vinheta
+            var postGo = new GameObject("VaelMora_GlobalPostVolume");
+            postGo.transform.SetParent(World.Root, false);
+            _globalPostVolume = postGo.AddComponent<Volume>();
+            _globalPostVolume.isGlobal = true;
+            _globalPostVolume.priority = 1f;
+            var postProf = ScriptableObject.CreateInstance<VolumeProfile>();
+            var tm = postProf.Add<Tonemapping>(true);
+            tm.mode.Override(TonemappingMode.ACES);
+            _globalBloom = postProf.Add<Bloom>(true);
+            _globalBloom.threshold.Override(0.92f);
+            _globalBloom.intensity.Override(0.42f * GameSettingsManager.BloomIntensityScale);
+            _globalBloom.scatter.Override(0.66f);
+            _globalColorAdj = postProf.Add<ColorAdjustments>(true);
+            _globalColorAdj.postExposure.Override(0.04f);
+            _globalColorAdj.contrast.Override(12f);
+            _globalColorAdj.saturation.Override(10f);
+            _globalSplitToning = postProf.Add<SplitToning>(true);
+            _globalSplitToning.shadows.Override(new Color(0.18f, 0.28f, 0.34f, 1f));
+            _globalSplitToning.highlights.Override(new Color(1.00f, 0.94f, 0.78f, 1f));
+            _globalSplitToning.balance.Override(-4f);
+            _globalVignette = postProf.Add<Vignette>(true);
+            _globalVignette.color.Override(new Color(0.05f, 0.04f, 0.09f, 1f));
+            _globalVignette.intensity.Override(0.16f);
+            _globalVignette.smoothness.Override(0.45f);
+            _globalPostVolume.sharedProfile = postProf;
+
+            _cavernAtmoBlend = -1f;
+            ApplyDynamicSurfaceCavernAtmosphere(0f);
+
+            PlanetDiscover.Presentation.Environment.DynamicCloudAndRainController.EnsureFor(
+                this,
+                PlanetDiscover.Core.World.ScenarioWeatherPreset.VaelMoraSurface,
+                anchorGetter: () => _hero != null ? (_hero.position - Vector3.up * _heroFoot) : (_camPivot != null ? _camPivot.position : Vector3.zero),
+                sunLightGetter: () => _sunLight,
+                outdoorSkyActiveGetter: () =>
+                {
+                    if (Mode != VmMode.Surface) return false;
+                    if (_hero != null)
+                    {
+                        Vector3 f = _hero.position - Vector3.up * _heroFoot;
+                        if (VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(f.x, f.z), 0f)) return false;
+                    }
+                    return true;
+                },
+                standingInWaterGetter: () =>
+                {
+                    if (Mode == VmMode.Abyss || Mode == VmMode.DiveTransition) return true;
+                    if (_hero == null) return false;
+                    Vector3 f = _hero.position - Vector3.up * _heroFoot;
+                    return IsHeroInAcid(f) || VaelMoraWorldBuilder.IsPointInSerpentCavernWater(f, out _);
+                },
+                cloudAltitudeAboveGround: 46f);
+        }
+
+        private void UpdateDynamicSurfaceCavernAtmosphere(float dt)
+        {
+            if (_arenaAtmo || Mode == VmMode.Abyss || Mode == VmMode.DiveTransition || Mode == VmMode.Arena) return;
+            if (_hero == null) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            float target = VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(feet.x, feet.z), 0f) ? 1f : 0f;
+            float next = _cavernAtmoBlend < 0f
+                ? target
+                : Mathf.MoveTowards(_cavernAtmoBlend, target, dt * 1.25f);
+            if (Mathf.Abs(next - _cavernAtmoBlend) > 0.0005f)
+                ApplyDynamicSurfaceCavernAtmosphere(next);
+        }
+
+        private void ApplyDynamicSurfaceCavernAtmosphere(float blend01)
+        {
+            _cavernAtmoBlend = Mathf.Clamp01(blend01);
+            float s = _cavernAtmoBlend * _cavernAtmoBlend * (3f - 2f * _cavernAtmoBlend); // smoothstep
+
+            if (_sunLight != null)
+            {
+                _sunLight.intensity = Mathf.Lerp(1.32f, 0.36f, s);
+                _sunLight.color = Color.Lerp(new Color(0.95f, 1.00f, 0.88f), new Color(0.68f, 0.80f, 0.96f), s);
+            }
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.55f, 0.72f, 0.66f), new Color(0.24f, 0.20f, 0.42f), s);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.36f, 0.48f, 0.40f), new Color(0.15f, 0.22f, 0.30f), s);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.16f, 0.20f, 0.16f), new Color(0.09f, 0.07f, 0.15f), s);
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            Color fogCol = Color.Lerp(new Color(0.54f, 0.70f, 0.60f), new Color(0.11f, 0.12f, 0.22f), s);
+            RenderSettings.fogColor = fogCol;
+            RenderSettings.fogStartDistance = Mathf.Lerp(68f, 22f, s);
+            RenderSettings.fogEndDistance = Mathf.Lerp(440f, 165f, s);
+
+            if (_cam != null && s > 0.05f)
+                _cam.backgroundColor = fogCol;
+
+            if (_globalBloom != null)
+            {
+                _globalBloom.threshold.Override(Mathf.Lerp(0.92f, 0.80f, s));
+                _globalBloom.intensity.Override(Mathf.Lerp(0.42f, 0.72f, s) * GameSettingsManager.BloomIntensityScale);
+                _globalBloom.scatter.Override(Mathf.Lerp(0.64f, 0.72f, s));
+            }
+            if (_globalColorAdj != null)
+            {
+                _globalColorAdj.postExposure.Override(Mathf.Lerp(0.04f, -0.06f, s));
+                _globalColorAdj.contrast.Override(Mathf.Lerp(12f, 18f, s));
+                _globalColorAdj.saturation.Override(Mathf.Lerp(10f, 15f, s));
+            }
+            if (_globalSplitToning != null)
+            {
+                _globalSplitToning.shadows.Override(Color.Lerp(new Color(0.18f, 0.28f, 0.34f, 1f), new Color(0.24f, 0.15f, 0.44f, 1f), s));
+                _globalSplitToning.highlights.Override(Color.Lerp(new Color(1.00f, 0.94f, 0.78f, 1f), new Color(0.86f, 1.00f, 0.80f, 1f), s));
+                _globalSplitToning.balance.Override(Mathf.Lerp(-4f, -10f, s));
+            }
+            if (_globalVignette != null)
+            {
+                _globalVignette.intensity.Override(Mathf.Lerp(0.16f, 0.30f, s));
+            }
         }
 
         private void SetupCameras()
@@ -797,6 +927,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             _heroVel = Vector3.zero; _vy = 0f; _clickMoveGoal = null;
             _petController?.NotifyHeroTeleported();
             UpdatePetCompanion(0f, visible: Mode != VmMode.Abyss && Mode != VmMode.DiveTransition);
+            _cavernAtmoBlend = -1f;
+            UpdateDynamicSurfaceCavernAtmosphere(0f);
             SnapSurfaceCameraToHero();
         }
         public void DebugDive() => TryDive();
@@ -806,7 +938,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (!Initialized) return;
             float rawDt = Mathf.Min(Time.deltaTime, 0.05f);
-            if (_arenaAtmo && (Mode == VmMode.Surface || Mode == VmMode.Abyss)) SetArenaAtmosphere(false); // saiu da arena
+            if (_arenaAtmo && (Mode == VmMode.Surface || Mode == VmMode.Abyss))
+            {
+                SetArenaAtmosphere(false); // saiu da arena
+                _cavernAtmoBlend = -1f;
+            }
 
             PollUnifiedShortcutsAndMenuGate();
             TickHeroUnitSkillCooldowns(rawDt);
@@ -827,6 +963,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmMode.Dead: HideAllVaelMoraBossHuds(); TickDead(rawDt); UpdatePetCompanion(0f, visible: true); break;
                 case VmMode.Arena: HideOtherBossHuds("vael"); TickSurface(dt); break;
             }
+            UpdateDynamicSurfaceCavernAtmosphere(rawDt);
             ApplyAmuletEffects();
             TickVaelMoraCosmicTimeAndSurvival(dt);
             TickBanter(dt);
@@ -1016,7 +1153,9 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private VaelMoraZone _bannerZone; private bool _heroMovingForBanter, _acidImmuneContact;
         private readonly WaterSurfaceRippleTracker _riverRipples = new WaterSurfaceRippleTracker();
+        private readonly WaterSurfaceRippleTracker _cavernWaterRipples = new WaterSurfaceRippleTracker();
         private Renderer _acidRiverRenderer;
+        private Material _serpentCavernWaterMat;
 
         private void TickVaelMoraWaterRipples(float dt, Vector3 heroFeetPos)
         {
@@ -1025,9 +1164,23 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var surf = VaelMoraMapDresser.FindDeep(World.SurfaceRoot, "Acid_River_Surface");
                 if (surf != null) _acidRiverRenderer = surf.GetComponent<Renderer>();
             }
-            if (_acidRiverRenderer == null || _acidRiverRenderer.sharedMaterial == null) return;
-            bool inRiver = IsHeroInAcid(heroFeetPos);
-            _riverRipples.TickAndPush(dt, _acidRiverRenderer.sharedMaterial, heroFeetPos, inRiver, VaelMoraWorldBuilder.AcidSurfaceY);
+            if (_acidRiverRenderer != null && _acidRiverRenderer.sharedMaterial != null)
+            {
+                bool inRiver = IsHeroInAcid(heroFeetPos);
+                _riverRipples.TickAndPush(dt, _acidRiverRenderer.sharedMaterial, heroFeetPos, inRiver, VaelMoraWorldBuilder.AcidSurfaceY);
+            }
+
+            if (_serpentCavernWaterMat == null && World != null && World.SurfaceRoot != null)
+            {
+                var pool0 = VaelMoraMapDresser.FindDeep(World.SurfaceRoot, "CavernWaterPool_0");
+                var mr = pool0 != null ? pool0.GetComponent<MeshRenderer>() : null;
+                if (mr != null) _serpentCavernWaterMat = mr.sharedMaterial;
+            }
+            if (_serpentCavernWaterMat != null)
+            {
+                bool inCavernWater = VaelMoraWorldBuilder.IsPointInSerpentCavernWater(heroFeetPos, out float cavernSurfY);
+                _cavernWaterRipples.TickAndPush(dt, _serpentCavernWaterMat, heroFeetPos, inCavernWater, cavernSurfY);
+            }
         }
 
         /// <summary>Ácido físico: pé abaixo da superfície do rio sobre água ácida do layout, ou no fosso do Templo no Presente.</summary>
@@ -1151,7 +1304,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Vector3 desiredMove = Vector3.zero;
                 if (dist > 0.6f)
                 {
-                    float sp = Mathf.Clamp(dist * 2.2f, 2.2f, SprintSpeed);
+                    float sp = Mathf.Clamp(dist * 2.2f, 1.1f, SprintSpeed);
                     desiredMove = (to / dist) * Mathf.Min(dist, sp * dt);
                 }
 

@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.VaelMora
@@ -715,6 +716,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 var popKind = FloatingDamageNumberSystem.ResolveKindFromElement(element);
                 FloatingDamageNumberSystem.Spawn(impactPos, dealt, popKind, isCrit);
+                if (_lastWetElementalMod.IsModified && !string.IsNullOrEmpty(_lastWetElementalMod.ShortTagPt))
+                    FloatingDamageNumberSystem.Spawn(impactPos + Vector3.up * 0.65f, 0,
+                        _lastWetElementalMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
+                        false, false, _lastWetElementalMod.ShortTagPt);
             }
             if (Application.isPlaying)
             {
@@ -739,29 +744,35 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void StartSurfaceBasicStrikeOnBoss(VmBossTargetKind kind, int index)
         {
             _atkCd = LightCooldown;
-            _comboStep = _sinceLastBasic <= 1.25f ? (_comboStep + 1) % 3 : 0;
+            _comboStep = _sinceLastBasic <= LightCooldown + 0.70f ? (_comboStep + 1) % 3 : 0;
             _sinceLastBasic = 0f;
-            _comboWindowT = 1.45f;
+            _comboWindowT = LightCooldown + 0.90f;
             bool finisher = _comboStep == 2;
             string tag = "basic_" + (_comboStep + 1);
             LastCastSkillId = tag;
 
+            var profile = ResolveHeroBasicWeaponProfile();
+            bool isRanged = profile != null && profile.IsRanged;
+            float strikeReach = Mathf.Max(3.8f, profile != null ? profile.ReachMeters : 3.8f);
+            ElementType elem = isRanged ? profile.ImpactElement : ElementType.Physical;
+
             Vector3 feetNow = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
             Vector3 aim = TryGetBossTargetInfo(kind, index, feetNow, out _, out Vector3 bossAim, out _, out _, out _)
                 ? bossAim
-                : ResolveAttackAimPoint(2.6f);
+                : ResolveAttackAimPoint(strikeReach);
 
-            float impact = finisher ? 0.26f : LightImpact;
+            float impact = isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.44f : LightImpact);
             if (_heroAnim != null)
             {
-                string clip = KharDunWorldCombatController.ResolveComboClip(_heroAnim, _comboStep);
-                var st = _comboStep == 0 ? HeroMotionState.StrikeObject : _comboStep == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
-                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
+                string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
+                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, HeroAnimationController.StrikeBlendSeconds, 0.55f, 2.2f, isRanged ? 0.85f : 1.05f);
                 if (info.Valid) impact = info.ImpactSeconds;
             }
-            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, null, finisher ? 1.18f : 1.0f);
+            Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
+            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.18f : 1.0f);
 
             float power = finisher ? 1.25f : 1.0f;
+            int capturedStep = _comboStep;
             _vmPendingHits.Add(new VmPendingHit
             {
                 Timer = impact,
@@ -769,9 +780,47 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (Mode == VmMode.Dead || _hero == null) return;
                     Vector3 curFeet = _hero.position - Vector3.up * _heroFoot;
-                    if (IsBossTargetValid(kind, index) && IsBossInStrikeReach(kind, index, curFeet, 3.8f, wasInReach: true))
+
+                    if (isRanged)
                     {
-                        ApplyHeroDamageToBoss(kind, index, power, isSkill: false, heavy: finisher, ElementType.Physical, isRanged: false, reachMeters: 3.8f);
+                        if (IsBossTargetValid(kind, index) && IsBossInStrikeReach(kind, index, curFeet, strikeReach + 4.5f, wasInReach: true))
+                        {
+                            Vector3 curAim = TryGetBossTargetInfo(kind, index, curFeet, out _, out Vector3 liveAim, out _, out _, out _) ? liveAim : aim;
+                            var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+                            if (runner == null)
+                            {
+                                ApplyHeroDamageToBoss(kind, index, power, isSkill: false, heavy: finisher, elem, isRanged: true, reachMeters: strikeReach);
+                                return;
+                            }
+
+                            runner.LaunchWeaponBurst(
+                                profile,
+                                useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(_hero, _heroWeapon, _heroAnim, profile, curAim, useOffHand),
+                                curAim,
+                                () =>
+                                {
+                                    if (!IsBossTargetValid(kind, index) || _hero == null) return null;
+                                    Vector3 f = _hero.position - Vector3.up * _heroFoot;
+                                    return TryGetBossTargetInfo(kind, index, f, out _, out Vector3 live, out _, out _, out _) ? live : (Vector3?)null;
+                                },
+                                (shotIdx, totalShots, _) =>
+                                {
+                                    if (Mode == VmMode.Dead || _hero == null || !IsBossTargetValid(kind, index)) return;
+                                    float shotPower = totalShots > 1 ? power * (1.12f / totalShots) : power;
+                                    ApplyHeroDamageToBoss(kind, index, shotPower, isSkill: false, heavy: finisher && shotIdx == totalShots - 1, elem, isRanged: true, reachMeters: strikeReach + 6.0f);
+                                },
+                                capturedStep);
+                        }
+                        else
+                        {
+                            ResolveHeroStrikeSurface(curFeet, finisher);
+                        }
+                        return;
+                    }
+
+                    if (IsBossTargetValid(kind, index) && IsBossInStrikeReach(kind, index, curFeet, strikeReach, wasInReach: true))
+                    {
+                        ApplyHeroDamageToBoss(kind, index, power, isSkill: false, heavy: finisher, elem, isRanged: false, reachMeters: strikeReach);
                     }
                     else
                     {
@@ -801,7 +850,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, aimPoint, this);
 
             bool isHeavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
-            float skillReach = Mathf.Max(3.5f, SlotRangeMeters(s));
+            float skillReach = Mathf.Max(3.5f, ResolveHeroSlotRangeMeters(s));
             bool isRanged = skillReach >= 6f;
 
             if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(s.SkillId) && Application.isPlaying)

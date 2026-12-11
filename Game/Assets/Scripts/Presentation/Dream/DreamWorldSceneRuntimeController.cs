@@ -2,11 +2,13 @@ using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Dream;
 using PlanetDiscover.Core.Loading;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Loading;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -25,7 +27,7 @@ namespace PlanetDiscover.Presentation.Dream
         public int DebugCrystals = 1;
 
         public const string ValeriusModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr";
-        public const float WalkSpeed = 6.5f, SprintSpeed = 13.3f, Gravity = 24f, HeroMaxHp = 200f;
+        public const float WalkSpeed = 3.25f, SprintSpeed = 6.65f, Gravity = 24f, HeroMaxHp = 200f;
         public float EffectiveWalkSpeed => WalkSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
         public float EffectiveSprintSpeed => SprintSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
         private const int IgnoreRaycastLayer = 2;
@@ -317,6 +319,23 @@ namespace PlanetDiscover.Presentation.Dream
                 l.intensity *= p.RegionIntensityK;
             }
             DynamicGI.UpdateEnvironment();
+
+            PlanetDiscover.Presentation.Environment.DynamicCloudAndRainController.EnsureFor(
+                this,
+                PlanetDiscover.Core.World.ScenarioWeatherPreset.DreamWorld,
+                anchorGetter: () => _hero != null ? (_hero.position - Vector3.up * _heroFoot) : Vector3.zero,
+                sunLightGetter: () => World != null ? World.Moon : RenderSettings.sun,
+                outdoorSkyActiveGetter: () => true,
+                standingInWaterGetter: () =>
+                {
+                    if (World == null || _hero == null || World.MirrorLakeRadius <= 0.1f) return false;
+                    Vector3 f = _hero.position - Vector3.up * _heroFoot;
+                    float dx = f.x - World.MirrorLakeCenter.x;
+                    float dz = f.z - World.MirrorLakeCenter.z;
+                    return (dx * dx + dz * dz) <= (World.MirrorLakeRadius * World.MirrorLakeRadius)
+                           && Mathf.Abs(f.y - World.MirrorLakeCenter.y) <= 1.35f;
+                },
+                cloudAltitudeAboveGround: 44f);
         }
 
         private Cubemap _envCube;
@@ -723,20 +742,33 @@ namespace PlanetDiscover.Presentation.Dream
         private Transform _dreamTargetEcho;
         private bool _dreamAutoHuntChain;
 
+        private WeaponBasicAttackProfile ResolveDreamHeroBasicWeaponProfile()
+        {
+            var leader = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0] : null;
+            var wpnCtrl = _hero != null ? (_hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>()) : null;
+            return WeaponBasicAttackDynamics.ResolveForUnit(leader, wpnCtrl?.ActiveRightModelPath);
+        }
+
         private Vector3 ResolveDreamNightmareAutoMove()
         {
             if (_nightmare == null || _hero == null) return Vector3.zero;
             Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+            var weaponProfile = ResolveDreamHeroBasicWeaponProfile();
+            float stopReach = weaponProfile != null && weaponProfile.IsRanged
+                ? Mathf.Max(DreamNightmare.HeroAttackRange - 0.35f, weaponProfile.ReachMeters - 0.65f)
+                : DreamNightmare.HeroAttackRange - 0.35f;
+            float chainSearch = Mathf.Max(18.0f, stopReach + 6.0f);
+
             if (_dreamTargetEcho != null && !_nightmare.IsEchoAlive(_dreamTargetEcho))
             {
-                _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, 18.0f) : null;
+                _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, chainSearch) : null;
                 if (_dreamTargetEcho == null) _dreamAutoHuntChain = false;
             }
             if (_dreamTargetEcho == null) return Vector3.zero;
             Vector3 to = _dreamTargetEcho.position - heroFeet;
             to.y = 0f;
             float dist = to.magnitude;
-            if (dist <= DreamNightmare.HeroAttackRange - 0.35f)
+            if (dist <= stopReach)
             {
                 if (dist > 0.01f) _hero.rotation = Quaternion.LookRotation(to / dist, Vector3.up);
                 return Vector3.zero;
@@ -1078,13 +1110,19 @@ namespace PlanetDiscover.Presentation.Dream
                 }
             }
 
+            var weaponProfile = ResolveDreamHeroBasicWeaponProfile();
+            bool isRangedWeapon = weaponProfile != null && weaponProfile.IsRanged;
+            float heroAttackReach = isRangedWeapon
+                ? Mathf.Max(DreamNightmare.HeroAttackRange, weaponProfile.ReachMeters)
+                : DreamNightmare.HeroAttackRange;
+
             if (allowAttack && _dreamTargetEcho != null)
             {
                 if (_nightmare.IsEchoAlive(_dreamTargetEcho))
                 {
                     Vector3 to = _dreamTargetEcho.position - heroFeet;
                     to.y = 0f;
-                    if (to.magnitude <= DreamNightmare.HeroAttackRange)
+                    if (to.magnitude <= heroAttackReach)
                     {
                         if (to.sqrMagnitude > 0.001f)
                             _hero.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
@@ -1093,7 +1131,7 @@ namespace PlanetDiscover.Presentation.Dream
                 }
                 else
                 {
-                    _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, 18.0f) : null;
+                    _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, Mathf.Max(18.0f, heroAttackReach + 6.0f)) : null;
                     if (_dreamTargetEcho == null) _dreamAutoHuntChain = false;
                 }
             }
@@ -1101,8 +1139,72 @@ namespace PlanetDiscover.Presentation.Dream
             if (allowAttack && GameInputBindings.WasPressed(GameInputAction.Attack))
                 attack = true;
 
-            float dmg = _nightmare.Tick(dt, heroFeet, _heroHp > 0f, p => SampleGround(p), out bool swung, attack, _hero.forward);
-            if (swung) _heroAnim?.PlaySkillChoreography("skill_basic_strike", _hero.position + _hero.forward * 2f, 0.6f);
+            bool rangedFiredNow = false;
+            bool meleeAttackTrigger = attack;
+            if (isRangedWeapon && attack && _heroHp > 0f && _nightmare.TryConsumeHeroAttackCooldown(heroAlive: true))
+            {
+                rangedFiredNow = true;
+                meleeAttackTrigger = false;
+
+                Transform aimedEcho = (_dreamTargetEcho != null && _nightmare.IsEchoAlive(_dreamTargetEcho))
+                    ? _dreamTargetEcho
+                    : _nightmare.FindBestAliveEchoInCone(heroFeet, _hero.forward, heroAttackReach, 65f);
+
+                Vector3 aimPos = aimedEcho != null
+                    ? aimedEcho.position + Vector3.up * 1.35f
+                    : heroFeet + _hero.forward * heroAttackReach + Vector3.up * 1.25f;
+
+                if (aimedEcho != null)
+                {
+                    Vector3 face = aimedEcho.position - heroFeet;
+                    face.y = 0f;
+                    if (face.sqrMagnitude > 0.001f) _hero.rotation = Quaternion.LookRotation(face.normalized, Vector3.up);
+                }
+
+                if (_heroAnim != null)
+                {
+                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, 0, weaponProfile, out var st);
+                    _heroAnim.PlayTimedAction(clip, st, 0.18f, "dream_ranged_basic", aimPos, HeroAnimationController.StrikeBlendSeconds, 0.7f, 2.2f, 0.85f);
+                }
+
+                var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
+                wpnCtrl?.TriggerWeaponSwingTrail(0.32f, new Color(weaponProfile.PrimaryR, weaponProfile.PrimaryG, weaponProfile.PrimaryB), 1.05f);
+
+                var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+                Transform capturedEcho = aimedEcho;
+                Vector3 capturedFeet = heroFeet;
+                if (runner != null)
+                {
+                    runner.LaunchWeaponBurst(
+                        weaponProfile,
+                        useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(_hero, wpnCtrl, _heroAnim, weaponProfile, aimPos, useOffHand),
+                        aimPos,
+                        () => capturedEcho != null && _nightmare.IsEchoAlive(capturedEcho) ? capturedEcho.position + Vector3.up * 1.35f : (Vector3?)null,
+                        (shotIdx, totalShots, hitPos) =>
+                        {
+                            float shotDmg = totalShots > 1 ? DreamNightmare.HeroAttackDamage * (1.12f / totalShots) : DreamNightmare.HeroAttackDamage;
+                            var wetMod = PlanetDiscover.Core.World.WetEnvironmentElementalRules.EvaluateCurrent(weaponProfile.ImpactElement, "dream_ranged_basic");
+                            if (wetMod.IsModified) shotDmg = Mathf.Max(1f, shotDmg * wetMod.DamageMultiplier);
+                            if (capturedEcho != null && _nightmare.IsEchoAlive(capturedEcho))
+                            {
+                                _nightmare.ApplyRangedHeroHit(capturedEcho, capturedFeet, shotDmg);
+                                FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 0.45f, Mathf.RoundToInt(shotDmg),
+                                    FloatingDamageNumberSystem.ResolveKindFromElement(weaponProfile.ImpactElement));
+                                if (wetMod.IsModified && !string.IsNullOrEmpty(wetMod.ShortTagPt))
+                                    FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 1.05f, 0,
+                                        wetMod.Affinity == PlanetDiscover.Core.World.WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
+                                        false, false, wetMod.ShortTagPt);
+                            }
+                        });
+                }
+                else if (capturedEcho != null)
+                {
+                    _nightmare.ApplyRangedHeroHit(capturedEcho, capturedFeet, DreamNightmare.HeroAttackDamage);
+                }
+            }
+
+            float dmg = _nightmare.Tick(dt, heroFeet, _heroHp > 0f, p => SampleGround(p), out bool swung, meleeAttackTrigger, _hero.forward);
+            if (swung && !rangedFiredNow) _heroAnim?.PlaySkillChoreography("skill_basic_strike", _hero.position + _hero.forward * 2f, 0.6f);
             if (dmg > 0f && _heroHp > 0f)
             {
                 _heroHp -= dmg;
@@ -1171,7 +1273,7 @@ namespace PlanetDiscover.Presentation.Dream
             Vector3 desiredVel = Vector3.zero;
             if (dist > 0.42f)
             {
-                float speed = Mathf.Clamp(dist * 2.5f, 1.6f, EffectiveSprintSpeed);
+                float speed = Mathf.Clamp(dist * 2.5f, 1.0f, EffectiveSprintSpeed);
                 desiredVel = (to / dist) * speed;
             }
 

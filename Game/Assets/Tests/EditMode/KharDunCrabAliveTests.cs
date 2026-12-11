@@ -106,7 +106,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(KharDunCrabRules.ShouldKeepBossVisual(true, false, false, cx, cz, cx, cz), "sem socket de arena não existe");
 
             // Cidade do Koor e os encontros comuns estão fora da arena
-            float kx = KharDunCenarioCGridData.GridToWorldX(37), kz = KharDunCenarioCGridData.GridToWorldZ(32);
+            float kx = KharDunCenarioCGridData.GridToWorldX(KharDunCenarioCGridData.LegacyOffsetX + 37),
+                  kz = KharDunCenarioCGridData.GridToWorldZ(KharDunCenarioCGridData.LegacyOffsetY + 32);
             Assert.IsFalse(KharDunCrabRules.ShouldKeepBossVisual(true, false, true, kx, kz, cx, cz));
             foreach (var s in grid.Sockets)
             {

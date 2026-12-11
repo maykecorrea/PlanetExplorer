@@ -713,7 +713,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var (swRow, swSlider, swLbl) = PDDesignSystem.CreateSliderRow(
                 "Velocidade das Animações de Golpe Normal",
-                0.80f, 1.65f,
+                0.25f, 1.65f,
                 cfg.HeroSwingSpeedMultiplier,
                 v => $"{v:0.00}×",
                 v => { CombatLogicSettings.Active.HeroSwingSpeedMultiplier = v; GameSettingsManager.SaveCombatLogicSettings(); });

@@ -43,18 +43,26 @@ Shader "PlanetDiscover/VaelMora/GodRay"
             half4 frag(V i) : SV_Target
             {
                 float3 v = GetWorldSpaceNormalizeViewDir(i.posWS);
-                float edge = pow(saturate(abs(dot(normalize(i.nWS), v))), 1.6);          // centro do cone mais denso
-                float along = smoothstep(0.0, 0.25, i.uv.y) * (1 - smoothstep(0.65, 1.0, i.uv.y) * 0.6);
+                float edge = pow(saturate(abs(dot(normalize(i.nWS), v))), 1.55);          // centro do cone mais denso
+                float along = smoothstep(0.0, 0.24, i.uv.y) * (1 - smoothstep(0.66, 1.0, i.uv.y) * 0.58);
                 float t = _Time.y;
-                float dust = lerp(1, vnoise(float2(i.uv.x * 9, i.uv.y * 3 - t * 0.15)) * 0.7 + vnoise(float2(i.uv.x * 23 + 3, i.uv.y * 7 - t * 0.35)) * 0.6, _Dust);
-                float2 suv = i.screen.xy / i.screen.w;
-                float sceneZ = LinearEyeDepth(SampleSceneDepth(suv), _ZBufferParams);
-                float z = LinearEyeDepth(i.positionCS.z, _ZBufferParams);
-                float soft = saturate((sceneZ - z) / _Soft);
+                float streak = 0.65 + 0.35 * pow(0.5 + 0.5 * sin(i.uv.x * 18.8495 + t * 0.12), 1.5);
+                float dust = lerp(1, vnoise(float2(i.uv.x * 9, i.uv.y * 3 - t * 0.16)) * 0.65 + vnoise(float2(i.uv.x * 23 + 3, i.uv.y * 7 - t * 0.34)) * 0.62, _Dust);
+                float shimmer = 0.90 + 0.10 * sin(t * 0.8 + i.posWS.x * 0.13);
+                float2 suv = i.screen.xy / max(i.screen.w, 1e-4);
+                float rawDepth = SampleSceneDepth(suv);
+                float soft = 1.0;
+                if (rawDepth > 0.0001 && rawDepth < 0.9999)
+                {
+                    float sceneZ = LinearEyeDepth(rawDepth, _ZBufferParams);
+                    float z = LinearEyeDepth(i.positionCS.z, _ZBufferParams);
+                    soft = saturate((sceneZ - z) / max(0.2, _Soft));
+                }
                 float dist = length(i.posWS - _WorldSpaceCameraPos);
-                float fade = saturate((dist - 1.0) / _NearFade) * (1 - saturate(dist / _FarFade));
-                float a = edge * along * dust * soft * fade * _Intensity;
-                return half4(_Color.rgb * a, 0);
+                float fade = saturate((dist - 1.0) / max(0.5, _NearFade)) * (1 - saturate(dist / max(10.0, _FarFade)));
+                float a = edge * along * streak * dust * shimmer * soft * fade * _Intensity;
+                half3 tint = lerp(_Color.rgb, half3(1.0, 0.97, 0.84), saturate(edge * streak * 0.32));
+                return half4(tint * a, 0);
             }
             ENDHLSL
         }

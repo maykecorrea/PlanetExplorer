@@ -111,3 +111,86 @@ CREATE TABLE IF NOT EXISTS security_audit_log (
     details                     TEXT NOT NULL,
     recorded_at_utc             TIMESTAMP NOT NULL
 );
+
+-- =============================================================================
+-- SISTEMA SOCIAL ONLINE: CHAT GLOBAL (CHAT · TRADE · CLAN) & CLÃS
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS clans (
+    id                          TEXT PRIMARY KEY,
+    name                        TEXT NOT NULL,
+    name_norm                   TEXT NOT NULL UNIQUE,
+    tag                         TEXT NOT NULL,
+    tag_norm                    TEXT NOT NULL UNIQUE,
+    emblem_id                   TEXT NOT NULL DEFAULT 'crest_clan_solar_crown',
+    accent_hex                  TEXT NOT NULL DEFAULT '#38E8FF',
+    description                 TEXT NOT NULL DEFAULT '',
+    motd                        TEXT NOT NULL DEFAULT '',
+    recruitment_mode            TEXT NOT NULL DEFAULT 'open', -- open | approval | invite_only
+    level                       INTEGER NOT NULL DEFAULT 1,
+    xp                          INTEGER NOT NULL DEFAULT 0,
+    treasury_sovereigns         INTEGER NOT NULL DEFAULT 0,
+    max_members                 INTEGER NOT NULL DEFAULT 30,
+    leader_account_id           TEXT NOT NULL REFERENCES accounts(id),
+    created_at                  TEXT NOT NULL,
+    updated_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS clan_members (
+    clan_id                     TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    account_id                  TEXT NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
+    hero_name                   TEXT NOT NULL,
+    role                        TEXT NOT NULL DEFAULT 'member', -- leader | officer | veteran | member
+    hero_level                  INTEGER NOT NULL DEFAULT 1,
+    power_score                 INTEGER NOT NULL DEFAULT 100,
+    contribution_xp             INTEGER NOT NULL DEFAULT 0,
+    donated_sovereigns          INTEGER NOT NULL DEFAULT 0,
+    joined_at                   TEXT NOT NULL,
+    last_seen_at                TEXT NOT NULL,
+    PRIMARY KEY (clan_id, account_id)
+);
+
+CREATE TABLE IF NOT EXISTS clan_join_requests (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    clan_id                     TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    hero_name                   TEXT NOT NULL,
+    hero_level                  INTEGER NOT NULL DEFAULT 1,
+    note                        TEXT NOT NULL DEFAULT '',
+    status                      TEXT NOT NULL DEFAULT 'pending', -- pending | approved | rejected
+    created_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS clan_invites (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    clan_id                     TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    target_account_id           TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    invited_by_account_id       TEXT NOT NULL,
+    invited_by_name             TEXT NOT NULL DEFAULT '',
+    status                      TEXT NOT NULL DEFAULT 'pending', -- pending | accepted | declined
+    created_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel                     TEXT NOT NULL, -- chat | trade | clan
+    clan_id                     TEXT,
+    sender_account_id           TEXT NOT NULL,
+    sender_name                 TEXT NOT NULL,
+    sender_clan_tag             TEXT NOT NULL DEFAULT '',
+    sender_clan_role            TEXT NOT NULL DEFAULT '',
+    sender_level                INTEGER NOT NULL DEFAULT 1,
+    message                     TEXT NOT NULL,
+    trade_item_id               TEXT NOT NULL DEFAULT '',
+    trade_item_name             TEXT NOT NULL DEFAULT '',
+    trade_price                 INTEGER NOT NULL DEFAULT 0,
+    is_system                   INTEGER NOT NULL DEFAULT 0,
+    created_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS online_presence (
+    account_id                  TEXT PRIMARY KEY,
+    hero_name                   TEXT NOT NULL,
+    location_label              TEXT NOT NULL DEFAULT '',
+    last_ping_at                TEXT NOT NULL
+);
+

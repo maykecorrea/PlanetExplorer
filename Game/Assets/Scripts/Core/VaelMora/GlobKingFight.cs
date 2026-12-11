@@ -72,7 +72,7 @@ namespace PlanetDiscover.Core.VaelMora
 
         private readonly Random _rng; private int _cycle, _nextId; private float _coreT, _mouthCd, _crashX, _inflateHitCd; private bool _struck, _hit, _specialQueued;
 
-        public GlobKingFight(int baseHp = 9000, int seed = 7) { BaseHp = baseHp; MaxHp = Hp = baseHp; _rng = new Random(seed); }
+        public GlobKingFight(int baseHp = 22500, int seed = 7) { BaseHp = baseHp; MaxHp = Hp = baseHp; _rng = new Random(seed); }
 
         public float DamageMultiplier => CoreExposed ? CoreMultiplier : ArmorMultiplier;
         public int Damage(int raw)

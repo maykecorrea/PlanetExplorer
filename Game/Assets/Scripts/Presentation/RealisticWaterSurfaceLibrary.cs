@@ -22,7 +22,8 @@ namespace PlanetDiscover.Presentation
         CrystallineAetherCyan = 4,
         DreamAstralBlue = 5,
         DreamLucidCyan = 6,
-        DreamNightmareCrimson = 7
+        DreamNightmareCrimson = 7,
+        CavernDampEmerald = 8
     }
 
     public readonly struct RealisticWaterColorPalette
@@ -54,9 +55,9 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Biblioteca central de água realista física padronizada para todo o jogo (URP 17 / Unity 6 / WebGL2 / PC):
     /// - Ondas Trochoidais de Gerstner (4 ondas, GPU Gems Ch.1 / BoatAttack MIT) em GPU + amostrador CPU idêntico;
-    /// - Malhas procedurais subdivididas (retangular, disco radial e malha filtrada de rio) para deformação 3D real;
-    /// - Paletas puramente cromáticas por planeta/dimensão (Vael-Mora verde esmeralda, Terra Nova/Planetas azul cristalino,
-    ///   Mundo dos Sonhos astral/lúcido/pesadelo);
+    /// - Malhas procedurais subdivididas (retangular, disco radial, poça elíptica leve de caverna e malha filtrada de rio);
+    /// - Paletas puramente cromáticas por planeta/caverna/dimensão (Vael-Mora ácido esmeralda realista, Cavernas úmidas
+    ///   estilo dark-fantasy AAA, Terra Nova/Planetas azul cristalino, Mundo dos Sonhos astral/lúcido/pesadelo);
     /// - Habilitação automática de DepthTexture + OpaqueTexture na câmera URP e rastreador leve de ripples dinâmicos.
     /// </summary>
     public static class RealisticWaterSurfaceLibrary
@@ -122,6 +123,8 @@ namespace PlanetDiscover.Presentation
         private static Shader _cachedShader;
         private static Texture2D _cachedNormalMap;
         private static Texture2D _cachedCausticsTex;
+        private static Texture2D _cachedWetStoneTex;
+        private static Texture2D _cachedDripStreakTex;
 
         public static Shader LoadUnifiedShader()
         {
@@ -136,15 +139,26 @@ namespace PlanetDiscover.Presentation
             switch (preset)
             {
                 case RealisticWaterPreset.VaelMoraEmeraldGreen:
-                    // Água verde esmeralda realista e viva (Vael-Mora): rasa translúcida esmeralda-jade, fundo esmeralda rico,
-                    // espuma branco-menta nas margens, cáusticas dourado-esmeralda e SSS luminoso nas cristas das ondas.
+                    // Água ácida esmeralda fotorealista (Vael-Mora): rasos translúcidos deixando ver rochas molhadas por refração,
+                    // fundo esmeralda abissal rico, brilhos prateado-esmeralda nas micro-ondas, cáusticas vivas e espuma delicada.
                     return new RealisticWaterColorPalette(
-                        shallowColor: new Color(0.14f, 0.78f, 0.46f, 0.58f),
-                        deepColor: new Color(0.02f, 0.24f, 0.14f, 0.86f),
-                        foamColor: new Color(0.76f, 0.98f, 0.84f, 0.92f),
-                        fresnelColor: new Color(0.34f, 0.90f, 0.58f, 1.00f),
-                        causticColor: new Color(0.48f, 1.25f, 0.72f, 1.00f),
-                        scatterColor: new Color(0.18f, 0.92f, 0.48f, 1.00f));
+                        shallowColor: new Color(0.11f, 0.54f, 0.34f, 0.48f),
+                        deepColor: new Color(0.015f, 0.16f, 0.10f, 0.90f),
+                        foamColor: new Color(0.62f, 0.88f, 0.72f, 0.76f),
+                        fresnelColor: new Color(0.46f, 0.84f, 0.68f, 1.00f),
+                        causticColor: new Color(0.36f, 1.18f, 0.64f, 1.00f),
+                        scatterColor: new Color(0.16f, 0.88f, 0.44f, 1.00f));
+
+                case RealisticWaterPreset.CavernDampEmerald:
+                    // Água subterrânea de caverna estilo AAA dark-fantasy: bordas ultra-translúcidas sobre rocha úmida/musgosa,
+                    // profundidade esmeralda-ardósia sombria, reflexos prateados de claraboia e anéis sutis de gotejamento.
+                    return new RealisticWaterColorPalette(
+                        shallowColor: new Color(0.10f, 0.25f, 0.21f, 0.44f),
+                        deepColor: new Color(0.024f, 0.085f, 0.074f, 0.86f),
+                        foamColor: new Color(0.58f, 0.74f, 0.68f, 0.62f),
+                        fresnelColor: new Color(0.60f, 0.76f, 0.72f, 1.00f),
+                        causticColor: new Color(0.34f, 0.70f, 0.58f, 1.00f),
+                        scatterColor: new Color(0.14f, 0.44f, 0.35f, 1.00f));
 
                 case RealisticWaterPreset.OceanCrystalBlue:
                     return new RealisticWaterColorPalette(
@@ -576,6 +590,288 @@ namespace PlanetDiscover.Presentation
             bnd.Expand(new Vector3(1.0f, 1.5f, 1.0f));
             mesh.bounds = bnd;
             return mesh;
+        }
+
+        // ------------------------------------------------------------------ Kit Ultra-Leve de Água em Cavernas
+        /// <summary>
+        /// Cria uma malha elíptica leve subdividida (padrão: 6 anéis × 24 setores = 145 vértices, 264 triângulos)
+        /// com UVs centradas em (0.5, 0.5) para o contorno orgânico domain-warped de poças em cavernas — sem pesar!
+        /// </summary>
+        public static Mesh CreateCavernPuddleMesh(string meshName, float radiusX, float radiusZ, int rings = 6, int sectors = 24)
+        {
+            rings = Mathf.Clamp(rings, 3, 16);
+            sectors = Mathf.Clamp(sectors, 12, 48);
+            radiusX = Mathf.Max(0.5f, radiusX);
+            radiusZ = Mathf.Max(0.5f, radiusZ);
+
+            int vertCount = 1 + rings * sectors;
+            var verts = new Vector3[vertCount];
+            var normals = new Vector3[vertCount];
+            var uvs = new Vector2[vertCount];
+            var tris = new int[sectors * 3 + (rings - 1) * sectors * 6];
+
+            verts[0] = Vector3.zero;
+            normals[0] = Vector3.up;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+
+            for (int r = 1; r <= rings; r++)
+            {
+                float frac = r / (float)rings;
+                int ringStart = 1 + (r - 1) * sectors;
+                for (int s = 0; s < sectors; s++)
+                {
+                    float ang = s / (float)sectors * TwoPi;
+                    float cs = Mathf.Cos(ang);
+                    float sn = Mathf.Sin(ang);
+                    int idx = ringStart + s;
+                    verts[idx] = new Vector3(cs * radiusX * frac, 0f, sn * radiusZ * frac);
+                    normals[idx] = Vector3.up;
+                    uvs[idx] = new Vector2(0.5f + cs * 0.5f * frac, 0.5f + sn * 0.5f * frac);
+                }
+            }
+
+            int ti = 0;
+            for (int s = 0; s < sectors; s++)
+            {
+                int next = (s + 1) % sectors;
+                tris[ti++] = 0;
+                tris[ti++] = 1 + next;
+                tris[ti++] = 1 + s;
+            }
+            for (int r = 1; r < rings; r++)
+            {
+                int innerStart = 1 + (r - 1) * sectors;
+                int outerStart = 1 + r * sectors;
+                for (int s = 0; s < sectors; s++)
+                {
+                    int next = (s + 1) % sectors;
+                    int i0 = innerStart + s;
+                    int i1 = innerStart + next;
+                    int o0 = outerStart + s;
+                    int o1 = outerStart + next;
+                    tris[ti++] = i0; tris[ti++] = i1; tris[ti++] = o1;
+                    tris[ti++] = i0; tris[ti++] = o1; tris[ti++] = o0;
+                }
+            }
+
+            var mesh = new Mesh
+            {
+                name = string.IsNullOrEmpty(meshName) ? "PD_CavernPuddleMesh" : meshName,
+                indexFormat = IndexFormat.UInt16
+            };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            var bnd = mesh.bounds;
+            bnd.Expand(new Vector3(0.4f, 0.6f, 0.4f));
+            mesh.bounds = bnd;
+            return mesh;
+        }
+
+        private static Texture2D GetOrCreateWetStoneMaskTexture()
+        {
+            if (_cachedWetStoneTex != null) return _cachedWetStoneTex;
+            const int n = 64;
+            _cachedWetStoneTex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                name = "PD_CavernWetStoneMask",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+            {
+                float dy = (y + 0.5f) / n * 2f - 1f;
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float ang = Mathf.Atan2(dy, dx);
+                    float org = 0.08f * Mathf.Sin(ang * 3f + 0.6f) + 0.05f * Mathf.Cos(ang * 5f - 1.1f);
+                    float a = Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((d + org - 0.12f) / 0.80f));
+                    px[y * n + x] = new Color(1f, 1f, 1f, a * a);
+                }
+            }
+            _cachedWetStoneTex.SetPixels(px);
+            _cachedWetStoneTex.Apply(false, false);
+            return _cachedWetStoneTex;
+        }
+
+        private static Texture2D GetOrCreateDripStreakTexture()
+        {
+            if (_cachedDripStreakTex != null) return _cachedDripStreakTex;
+            const int w = 16, h = 64;
+            _cachedDripStreakTex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                name = "PD_CavernDripStreakTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ty = (y + 0.5f) / h; // 0 = base (gota), 1 = rastro superior
+                float vFade = Mathf.Pow(1f - ty, 1.45f) * Mathf.SmoothStep(0f, 0.16f, ty);
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = Mathf.Abs((x + 0.5f) / w * 2f - 1f);
+                    float hFade = Mathf.Clamp01(1f - dx);
+                    px[y * w + x] = new Color(1f, 1f, 1f, hFade * hFade * vFade);
+                }
+            }
+            _cachedDripStreakTex.SetPixels(px);
+            _cachedDripStreakTex.Apply(false, false);
+            return _cachedDripStreakTex;
+        }
+
+        /// <summary>Material leve de escurecimento de pedra molhada sob poças rasas de caverna (renderQueue 2985, sem collider).</summary>
+        public static Material CreateCavernWetStoneUnderlayMaterial(string name = "PD_CavernWetStoneUnderlay")
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Unlit")
+                  ?? Shader.Find("Sprites/Default")
+                  ?? Shader.Find("Unlit/Transparent");
+            var mat = new Material(sh) { name = name };
+            var tex = GetOrCreateWetStoneMaskTexture();
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            var tint = new Color(0.035f, 0.068f, 0.060f, 0.62f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            mat.renderQueue = 2985;
+            return mat;
+        }
+
+        /// <summary>
+        /// Instancia uma poça de água realista ultra-leve de caverna (145 vértices, sem collider, sem sombra,
+        /// material compartilhado com <c>useUvEdgeFallback = true</c> + contorno orgânico + borda de pedra úmida).
+        /// </summary>
+        public static GameObject SpawnCavernWaterPool(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            float yawDeg,
+            float radiusX,
+            float radiusZ,
+            Material sharedWaterMat,
+            Material sharedWetUnderlayMat = null)
+        {
+            var poolGo = new GameObject(name);
+            poolGo.transform.SetParent(parent, false);
+            poolGo.transform.localPosition = localPos;
+            poolGo.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            poolGo.layer = 4; // Water
+
+            var mf = poolGo.AddComponent<MeshFilter>();
+            mf.sharedMesh = CreateCavernPuddleMesh(name + "_Mesh", radiusX, radiusZ, 6, 24);
+            var mr = poolGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = sharedWaterMat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            if (sharedWetUnderlayMat != null)
+            {
+                var wet = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                wet.name = name + "_WetRockRim";
+                wet.transform.SetParent(poolGo.transform, false);
+                wet.transform.localPosition = new Vector3(0f, -0.022f, 0f);
+                wet.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                wet.transform.localScale = new Vector3(radiusX * 2.28f, radiusZ * 2.28f, 1f);
+                var col = wet.GetComponent<Collider>();
+                if (col != null)
+                {
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(col);
+                    else UnityEngine.Object.DestroyImmediate(col);
+                }
+                var wmr = wet.GetComponent<MeshRenderer>();
+                wmr.sharedMaterial = sharedWetUnderlayMat;
+                wmr.shadowCastingMode = ShadowCastingMode.Off;
+                wmr.receiveShadows = false;
+            }
+
+            return poolGo;
+        }
+
+        /// <summary>
+        /// Cria um sistema de partículas ultra-leve (máx. 10–14 gotas verticais simultâneas, &lt;0,01 ms)
+        /// simulando gotejamento lento do teto da caverna caindo sobre as poças de água (fiel à estética AAA).
+        /// </summary>
+        public static ParticleSystem CreateCavernWaterDripFX(
+            Transform parent,
+            string name,
+            Vector3 localCenter,
+            Vector3 boxSize,
+            Color dropColor,
+            int maxParticles = 12)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localCenter;
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = Mathf.Clamp(maxParticles, 4, 20);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.35f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(10.5f, 15.0f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.11f);
+            main.startColor = dropColor;
+            main.gravityModifier = 0.65f;
+
+            var emit = ps.emission;
+            emit.enabled = true;
+            emit.rateOverTime = Mathf.Clamp(maxParticles * 0.42f, 2.5f, 7.0f);
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(Mathf.Max(2f, boxSize.x), 0.5f, Mathf.Max(2f, boxSize.z));
+            shape.rotation = new Vector3(90f, 0f, 0f); // Emite verticalmente para baixo (-Y)
+
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            rend.renderMode = ParticleSystemRenderMode.Stretch;
+            rend.velocityScale = 0.085f;
+            rend.lengthScale = 3.2f;
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                  ?? Shader.Find("Universal Render Pipeline/Unlit")
+                  ?? Shader.Find("Sprites/Default");
+            var mat = new Material(sh) { name = name + "_Mat" };
+            var tex = GetOrCreateDripStreakTexture();
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", dropColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", dropColor);
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            mat.renderQueue = 3035;
+            rend.sharedMaterial = mat;
+
+            return ps;
         }
 
         private static void SetFloatIfPresent(Material mat, int propId, float value)

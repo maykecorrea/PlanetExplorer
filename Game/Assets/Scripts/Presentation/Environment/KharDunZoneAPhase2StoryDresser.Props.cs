@@ -215,6 +215,12 @@ namespace PlanetDiscover.Presentation
                     {
                         entry = DesertLateralPool[0];
                     }
+                    // Nunca espalha cristais (laranja ou ciano) ao redor da Nave Acidentada
+                    if (entry.AssetKey.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        Vector2.Distance(posXZ, plan.ShipXZ) <= ShipCrystalExclusionRadiusMeters)
+                    {
+                        entry = DesertLateralPool[m % 2]; // prop_basalt_boulder / prop_rock_cluster
+                    }
 
                     float scale = isAnchor
                         ? (1.50f + (float)rng.NextDouble() * 1.00f)
@@ -427,6 +433,20 @@ namespace PlanetDiscover.Presentation
             bool isCyanCrystal = assetKey.IndexOf("crystal_cluster", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isTree = assetKey.IndexOf("tree", StringComparison.OrdinalIgnoreCase) >= 0;
 
+            Texture2D emissionMap = null;
+            if (isOrangeCrystal)
+            {
+                // Os prop_orange_crystal_01..06 tinham albedo quase branco de 6 KB sem normal map:
+                // aplica o set PBR cristalino facetado com veios internos, normal e emissivo HDR âmbar.
+                albedo = Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_albedo") ?? albedo;
+                normal = Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_normal") ?? normal;
+                emissionMap = Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_emissive");
+            }
+            else if (isCyanCrystal)
+            {
+                emissionMap = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_cluster_emissive") ?? albedo;
+            }
+
             var mat = new Material(litShader)
             {
                 name = $"Mat_ZoneA_Instanced_{assetKey}",
@@ -434,9 +454,9 @@ namespace PlanetDiscover.Presentation
             };
 
             Color baseTint = isOrangeCrystal
-                ? new Color(1.00f, 0.72f, 0.36f, 1f)
+                ? new Color(1.00f, 0.66f, 0.24f, 1f)
                 : isCyanCrystal
-                    ? new Color(0.55f, 0.92f, 1.00f, 1f)
+                    ? new Color(0.84f, 0.96f, 1.00f, 1f)
                     : isTree
                         ? new Color(0.76f, 0.66f, 0.56f, 1f)
                         : albedo != null
@@ -451,18 +471,21 @@ namespace PlanetDiscover.Presentation
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.9f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", (isOrangeCrystal || isCyanCrystal) ? 1.25f : 0.9f);
                 mat.EnableKeyword("_NORMALMAP");
             }
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseTint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseTint);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", (isOrangeCrystal || isCyanCrystal) ? 0.15f : 0.04f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", (isOrangeCrystal || isCyanCrystal) ? 0.62f : 0.20f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", (isOrangeCrystal || isCyanCrystal) ? 0.16f : 0.04f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", (isOrangeCrystal || isCyanCrystal) ? 0.88f : 0.20f);
 
             if (isOrangeCrystal || isCyanCrystal)
             {
-                Color em = isOrangeCrystal ? new Color(0.75f, 0.30f, 0.06f) : new Color(0.10f, 0.48f, 0.62f);
+                Color em = isOrangeCrystal ? new Color(1.85f, 0.78f, 0.16f) : new Color(0.32f, 1.48f, 1.98f);
+                if (emissionMap != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", emissionMap);
                 if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", em);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 mat.EnableKeyword("_EMISSION");
             }
 

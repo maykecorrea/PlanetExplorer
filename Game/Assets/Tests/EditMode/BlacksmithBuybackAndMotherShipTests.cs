@@ -513,16 +513,31 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("Socket_L2_Elevator", ctrl.ActiveNearestInteractableId);
                 Assert.IsTrue(ctrl.IsElevatorModalOpen, "Interagir com o Elevador da Nave deve abrir o modal Cyberpunk Neon.");
 
-                // Verifica estrutura completa do novo modal Cyberpunk Neon na raiz compartilhada
-                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("MotherShipElevatorBackdrop"));
+                // Verifica estrutura completa do modal Teletransporte Quântico na raiz compartilhada + artes reais dos 3 conveses
+                var backdrop = ui.Root.Q<UnityEngine.UIElements.VisualElement>("MotherShipElevatorBackdrop");
+                Assert.IsNotNull(backdrop);
                 Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("MotherShipElevatorWindow"));
                 Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("MotherShipElevatorCloseBtn"));
+                var titleLbl = backdrop.Q<UnityEngine.UIElements.Label>(className: "elev-title");
+                Assert.IsNotNull(titleLbl);
+                Assert.IsTrue(titleLbl.text.Contains("TELETRANSPORTE") || titleLbl.text.Contains("QUANTUM TELEPORT"),
+                    $"Título do modal deve ser Teletransporte Quântico (atual: '{titleLbl.text}').");
+                foreach (string resPath in new[]
+                {
+                    "Textures/UI/MotherShip/deck_01_bridge",
+                    "Textures/UI/MotherShip/deck_02_engineering",
+                    "Textures/UI/MotherShip/deck_03_habitation"
+                })
+                {
+                    var tex = Resources.Load<Texture2D>(resPath);
+                    Assert.IsNotNull(tex, $"Arte real do convés ausente em Resources: {resPath}");
+                }
                 for (int deck = 1; deck <= 3; deck++)
                 {
                     Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>($"ElevatorDeckCard_{deck}"),
-                        $"Cartão do Deck {deck} deve estar montado no modal do elevador.");
+                        $"Cartão do Deck {deck} deve estar montado no modal do Teletransporte Quântico.");
                     Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>($"ElevatorRailNode_{deck}"),
-                        $"Nó do poço holográfico do Deck {deck} deve estar montado no modal do elevador.");
+                        $"Nó da coluna holográfica do Deck {deck} deve estar montado no modal do Teletransporte Quântico.");
                 }
 
                 // Selecionar outro andar via controller fecha automaticamente o modal
@@ -784,6 +799,15 @@ namespace PlanetDiscover.Tests.EditMode
                 var kitchenView = ctrlGo.GetComponent<KitchenCookingModalView>();
                 Assert.IsNotNull(kitchenView);
                 Assert.AreEqual(KitchenLocation.MotherShipGalley, kitchenView.CurrentLocation);
+                Assert.AreEqual(KitchenCookingModalView.ModalSortingOrder, kitchenView.CurrentSortingOrder,
+                    "Modal da Cozinha deve renderizar no UIDocument dedicado Full Screen acima de todos os HUDs/rádio (sortingOrder 9955).");
+                Assert.NotNull(kitchenView.RootBackdrop);
+                Assert.AreEqual(UnityEngine.UIElements.Length.Percent(100), kitchenView.RootBackdrop.style.width.value,
+                    "Backdrop da Cozinha deve ocupar 100% da largura da tela.");
+                Assert.AreEqual(UnityEngine.UIElements.Length.Percent(100), kitchenView.RootBackdrop.style.height.value,
+                    "Backdrop da Cozinha deve ocupar 100% da altura da tela.");
+                Assert.NotNull(kitchenView.RootBackdrop.Q<UnityEngine.UIElements.VisualElement>("KitchenDishArtFrame"),
+                    "Vitrine ampliada do prato (KitchenDishArtFrame) deve existir no modal da Cozinha.");
                 Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(KitchenCookingModalView.StyleSheetResourcePath),
                     "Stylesheet KitchenCookingModal.uss deve existir em Resources/UI/.");
                 Assert.IsNotNull(Resources.Load<Texture2D>(KitchenCookingModalView.BgGalleyArtPath),
@@ -949,6 +973,75 @@ namespace PlanetDiscover.Tests.EditMode
             finally
             {
                 UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void MotherShipRuntime_Deck3CrewCabins_RestDirectlyWith100PercentHpMp_AndZeroDialogueModal()
+        {
+            var camGo = new GameObject("TestShipDirectCabinCam");
+            var cam = camGo.AddComponent<Camera>();
+            var ctrlGo = new GameObject("TestShipDirectCabinCtrl");
+            var ctrl = ctrlGo.AddComponent<MotherShipInteriorRuntimeController>();
+            ctrl.ShipCamera = cam;
+
+            try
+            {
+                var session = new GameSession(9401);
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                Assert.Greater(session.PlayerSquad.Count, 0);
+                for (int i = 0; i < session.PlayerSquad.Count; i++)
+                {
+                    session.PlayerSquad[i].CurrentHp = 1;
+                    session.PlayerSquad[i].CurrentMp = 0;
+                }
+
+                Assert.DoesNotThrow(() => ctrl.InitializeMotherShipRuntime(session, createHud: true));
+
+                // 1. Garante que o modal legado de Comunicação Interna / Canal da Tripulação não existe mais
+                Assert.IsNull(GameObject.Find("CrewDialogueOverlay"),
+                    "O modal legado CrewDialogueOverlay (Comunicação Interna) deve ter sido completamente removido.");
+                Assert.IsNull(typeof(MotherShipQuantumAndCommsModal).GetMethod("OpenDialogue"),
+                    "O modo OpenDialogue (Comunicação Interna · Canal da Tripulação) deve ter sido removido.");
+
+                // 2. Posiciona o herói diante das Cabines da Tripulação (Deck 3) e interage com [F]
+                var cabinsSocket = MotherShipInteriorGridData.GetAllSockets().Find(s => s.SocketId == "Socket_L3_KorrAndLegendariesCabins");
+                Assert.IsNotNull(cabinsSocket, "Socket_L3_KorrAndLegendariesCabins deve existir no Deck 3.");
+                Assert.IsNotNull(ctrl.HeroTransform);
+                ctrl.HeroTransform.position = new Vector3(cabinsSocket.X + 0.85f, ctrl.CurrentHeroGroundY, cabinsSocket.Z);
+
+                bool interacted = false;
+                Assert.DoesNotThrow(() => interacted = ctrl.TryInteractNearestForTest(),
+                    "Interagir [F] nas Cabines não pode lançar erro após a remoção do sistema de conversa.");
+                Assert.IsTrue(interacted, "Pressionar [F] nas Cabines deve executar o descanso direto.");
+                Assert.AreEqual("Socket_L3_KorrAndLegendariesCabins", ctrl.ActiveNearestInteractableId);
+
+                // 3. Restaura 100% HP/MP de todo o grupo, NÃO abre nenhuma tela de conversa e exibe aviso discreto
+                for (int i = 0; i < session.PlayerSquad.Count; i++)
+                {
+                    Assert.AreEqual(session.PlayerSquad[i].MaxHp, session.PlayerSquad[i].CurrentHp,
+                        $"Descanso direto nas Cabines deve restaurar 100% HP do membro {i}.");
+                    Assert.AreEqual(session.PlayerSquad[i].MaxMp, session.PlayerSquad[i].CurrentMp,
+                        $"Descanso direto nas Cabines deve restaurar 100% MP do membro {i}.");
+                }
+                Assert.IsTrue(ctrl.LastCabinRestCompletedDirect);
+                Assert.IsFalse(ctrl.IsShipInfoModalOpen, "Cabines NUNCA devem abrir tela de conversa/diálogo.");
+                Assert.IsFalse(ctrl.IsElevatorModalOpen);
+                Assert.IsFalse(ctrl.IsKitchenModalOpen);
+                Assert.AreEqual("HP/MP 100% restaurados", ctrl.LastToastMessage,
+                    "Aviso discreto de restauração direta deve ser exibido após descansar nas Cabines.");
+
+                // 4. Integridade: Teletransporte Quântico continua funcionando sem nenhuma referência quebrada
+                var elevSocket = MotherShipInteriorGridData.GetAllSockets().Find(s => s.SocketId == "Socket_L3_Elevator");
+                Assert.IsNotNull(elevSocket);
+                ctrl.HeroTransform.position = new Vector3(elevSocket.X, ctrl.CurrentHeroGroundY, elevSocket.Z);
+                Assert.DoesNotThrow(() => ctrl.TryInteractNearestForTest(),
+                    "Teletransporte Quântico deve continuar operando normalmente sem referências quebradas.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(ctrlGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
             }
         }
     }

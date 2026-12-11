@@ -54,6 +54,13 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.LessOrEqual(distToCave, KharDunZoneAPhase2StoryDresser.CaveStalagmiteMaxRadiusMeters,
                         $"prop_stalagmite_a posicionada longe da caverna ({distToCave:F1} m)");
                 }
+
+                if (prop.AssetKey.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    float distToShip = Vector2.Distance(new Vector2(prop.Position.x, prop.Position.z), plan.ShipXZ);
+                    Assert.Greater(distToShip, KharDunZoneAPhase2StoryDresser.ShipCrystalExclusionRadiusMeters,
+                        $"Cristal '{prop.AssetKey}' não deve aparecer perto da Nave Acidentada ({distToShip:F1} m).");
+                }
             }
 
             Assert.Greater(stalagmiteCount, 0, "Deve existir ao menos 1 prop_stalagmite_a perto da caverna");

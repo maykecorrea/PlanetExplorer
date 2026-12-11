@@ -33,14 +33,14 @@ namespace PlanetDiscover.Presentation
     ///     * Deck 1: Mapa Estelar Holográfico / Console -> Modal de Viagem Planetária (limpa BuyBack e carrega `PlanetDiscover`); Elevador.
     ///     * Deck 2: Oficina do Anão -> `DwarfMerchantAndBlacksmithModal` real (condicional a `!KorrCityAbandoned`);
     ///               Checkpoint -> `SaveSlotsModalPanel` + `CheckpointBannerUI` (sem cura; descanso nas cabines cura); Núcleo Quântico; Elevador.
-    ///     * Deck 3: Cozinha / Mesa de Banters / Cabines -> cura real 100% HP/MP da equipe + cenas/banters de `CrewDialogueAndBanterCatalog`.
+    ///     * Deck 3: Cozinha unificada + Quarto do Capitão & Cabines -> descanso direto com fade rápido (0.5s) e restauração 100% HP/MP da equipe.
     /// </summary>
     public sealed class MotherShipInteriorRuntimeController : MonoBehaviour
     {
         [Header("Câmera Principal & Estado Inicial")]
         public Camera ShipCamera;
         public MotherShipDeckLevel ActiveDeck = MotherShipDeckLevel.Level2_EngineRoom;
-        public float HeroMoveSpeed = 5.4f;
+        public float HeroMoveSpeed = 2.7f;
 
         /// <summary>Velocidade base × Speed do herói (Fluxo de Movimento, +1%/pt, teto +30%).</summary>
         public float EffectiveHeroMoveSpeed => HeroMoveSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
@@ -178,13 +178,16 @@ namespace PlanetDiscover.Presentation
         private GameObject _starMapOverlay;
         private Transform _starMapListRoot;
         private Texture2D _spaceFlightBannerTex;
-        private GameObject _dialogueOverlay;
-        private GlobalCosmicChatTheme.UguiPortraitChrome _dialoguePortraitChrome;
-        private RawImage _dialoguePortrait;
-        private Text _dialogueTitleText;
-        private Text _dialogueBodyText;
         private MotherShipElevatorModalView _elevatorModal;
         private KitchenCookingModalView _kitchenModal;
+
+        // Descanso direto nas Cabines (Deck 3): fade rápido (0.5s) + pulso VFX curto sem abrir modal de conversa
+        private const float CabinRestFadeTotalDuration = 0.50f;
+        private UnityEngine.UIElements.VisualElement _cabinRestFadeVeil;
+        private float _cabinRestFadeElapsed = -1f;
+        private GameObject _cabinRestVfxRing;
+        private Material _cabinRestVfxMat;
+        private float _cabinRestVfxTimer;
 
         public Transform HeroTransform => _heroActor;
         public GameObject Deck1RoomRoot => _deck1RoomRoot;
@@ -202,9 +205,11 @@ namespace PlanetDiscover.Presentation
         public bool IsDwarfWorkshopModalOpen => _dwarfModal != null && _dwarfModal.IsOpen;
         public bool IsElevatorModalOpen => _elevatorModal != null && _elevatorModal.IsOpen;
         public bool IsKitchenModalOpen => _kitchenModal != null && _kitchenModal.IsOpen;
-        public bool IsShipInfoModalOpen => (_shipInfoModal != null && _shipInfoModal.IsOpen) || (_dialogueOverlay != null && _dialogueOverlay.activeSelf);
+        public bool IsShipInfoModalOpen => _shipInfoModal != null && _shipInfoModal.IsOpen;
         public DreamReturnTicket LastCaptainCabinDreamTicket { get; private set; }
         public bool LastSleepEnteredDreamWorld { get; private set; }
+        public bool LastCabinRestCompletedDirect { get; private set; }
+        public string LastToastMessage { get; private set; }
         private bool _dreamPreloadRegistered;
 
         private bool IsAnyModalOpen =>
@@ -263,39 +268,26 @@ namespace PlanetDiscover.Presentation
 
         private const string ShipCursorOwner = "mothership-modal";
 
-        // ===== Nave Viva: [F] Conversar com a tripulação estacionada (ShipAlive.MotherShipCrewDirector) =====
-        private readonly List<(string id, MotherShipDeckLevel deck, Vector3 pos, string label, string title, string body)> _crewTalkSpots
-            = new List<(string, MotherShipDeckLevel, Vector3, string, string, string)>();
-
-        /// <summary>Registra (ou substitui) um ponto de conversa curta com um tripulante; entra na lista de interações do deck.</summary>
-        public void RegisterCrewTalkSpot(string id, MotherShipDeckLevel deck, Vector3 worldPos, string label, string title, string body)
-        {
-            _crewTalkSpots.RemoveAll(c => c.id == id);
-            _crewTalkSpots.Add((id, deck, worldPos, label, title, body));
-            _interactables.RemoveAll(i => i.Id == id);
-            AppendCrewTalkSpot(_crewTalkSpots[_crewTalkSpots.Count - 1]);
-        }
-
-        public int CrewTalkSpotCount => _crewTalkSpots.Count;
-
-        private void AppendCrewTalkSpot((string id, MotherShipDeckLevel deck, Vector3 pos, string label, string title, string body) c)
-        {
-            _interactables.Add(new InteractableSpot
-            {
-                Id = c.id,
-                Deck = c.deck,
-                WorldPos = c.pos,
-                PromptWorldPos = c.pos + Vector3.up * 2.05f,
-                CustomInteractionRadius = 1.6f,
-                ClickPickRadius = 0.85f,
-                Label = c.label,
-                OnInteract = () => ShowDialogueCard(c.title, c.body)
-            });
-        }
-
         private void OnDestroy()
         {
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            if (_cabinRestFadeVeil != null)
+            {
+                _cabinRestFadeVeil.RemoveFromHierarchy();
+                _cabinRestFadeVeil = null;
+            }
+            if (_cabinRestVfxRing != null)
+            {
+                if (Application.isPlaying) Destroy(_cabinRestVfxRing);
+                else DestroyImmediate(_cabinRestVfxRing);
+                _cabinRestVfxRing = null;
+            }
+            if (_cabinRestVfxMat != null)
+            {
+                if (Application.isPlaying) Destroy(_cabinRestVfxMat);
+                else DestroyImmediate(_cabinRestVfxMat);
+                _cabinRestVfxMat = null;
+            }
             if (_clickTargetRing != null)
             {
                 if (Application.isPlaying) Destroy(_clickTargetRing);
@@ -627,7 +619,7 @@ namespace PlanetDiscover.Presentation
             UpdatePetCompanion(0f);
             UpdateSmartShipCamera(0f, instant: true);
             CheckNearestInteraction(allowInputTrigger: false);
-            ShowToast($"Teletransporte: {deckLabel}");
+            ShowToast($"Teletransporte Quântico: {deckLabel}");
         }
 
         private void EnsurePetController()
@@ -696,6 +688,8 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            UpdateFastCabinRestFx(Time.unscaledDeltaTime);
+
             // Sincroniza o bloqueio global de ponteiro/teclas enquanto qualquer modal da Nave estiver aberto
             bool anyModal = IsAnyModalOpen;
             UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
@@ -746,7 +740,7 @@ namespace PlanetDiscover.Presentation
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed() || DesktopInputRouter.WasInteractOrConfirmPressed())
                 {
-                    CloseDialogueCard();
+                    CloseShipInfoModal();
                     UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
                 }
                 return;
@@ -809,9 +803,9 @@ namespace PlanetDiscover.Presentation
                         _starMapOverlay.SetActive(false);
                         return true;
                     }
-                    if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
+                    if (IsShipInfoModalOpen)
                     {
-                        CloseDialogueCard();
+                        CloseShipInfoModal();
                         return true;
                     }
                     if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
@@ -1459,7 +1453,7 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
-                            Label = "Teletransporte da Nave (Escolher Andar: 1 · 2 · 3)",
+                            Label = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3)",
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -1515,7 +1509,7 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
-                            Label = "Teletransporte da Nave (Escolher Andar: 1 · 2 · 3)",
+                            Label = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3)",
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -1559,8 +1553,8 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.50f,
-                            Label = "Cabines de Korr & Heróis Lendários (Conversas & Descanso)",
-                            OnInteract = () => RestAndTriggerCrewInteraction("Cabines da Tripulação", playSceneFirst: true)
+                            Label = "Cabines da Tripulação (Descansar · 100% HP/MP)",
+                            OnInteract = () => RestDirectlyInCrewCabins("Cabines da Tripulação")
                         });
                         break;
 
@@ -1574,14 +1568,12 @@ namespace PlanetDiscover.Presentation
                             CustomInteractionRadius = 3.85f,
                             ClickPickRadius = 2.25f,
                             ExtraClickAnchors = new[] { pos + new Vector3(0f, 0.90f, -0.45f) },
-                            Label = "Teletransporte da Nave (Escolher Andar: 1 · 2 · 3)",
+                            Label = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3)",
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
                 }
             }
-            for (int i = 0; i < _crewTalkSpots.Count; i++)
-                AppendCrewTalkSpot(_crewTalkSpots[i]);
         }
 
         private void OpenElevatorDeckSelectorModal()
@@ -1743,12 +1735,8 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            ShowDialogueCard(
-                "NÚCLEO QUÂNTICO DA NAVE-MÃE",
-                $"Status do Reator: ESTÁVEL (Cristais Ciano em Ressonância)\n" +
-                $"Combustível de Dobra: {ship.Fuel}/{ship.MaxFuel}\n" +
-                $"Motor Warp: Tier {warpTier}   ·   Escudo Planetário: Tier {shieldTier}\n" +
-                $"Órbita Atual: {planetName}   ·   Soberanos: {_session.Inventory.Gold:N0}");
+            ShowToast(
+                $"Núcleo Quântico ESTÁVEL · Combustível {ship.Fuel}/{ship.MaxFuel} · Warp Tier {warpTier} · Escudo Tier {shieldTier} · {planetName}");
         }
 
         private void TickMotherShipCosmicTimeAndSurvival(float dt)
@@ -1774,7 +1762,7 @@ namespace PlanetDiscover.Presentation
             _survivalRewindPending = true;
             ClearClickMoveTarget();
             CloseElevatorModal();
-            CloseDialogueCard();
+            CloseShipInfoModal();
 
             string lore = string.IsNullOrWhiteSpace(reason)
                 ? "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint..."
@@ -1796,15 +1784,15 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Quarto do Capitão (Deck 3): pressionar [F] faz o herói dormir (consome 12h do Sol Central Cósmico),
-        /// restaura 100% HP/MP + checkpoint e leva diretamente ao Mundo dos Sonhos (Scene_DreamWorld).
+        /// Quarto do Capitão (Deck 3): pressionar [F] executa descanso direto (sem abrir tela de conversa),
+        /// restaura 100% HP/MP + checkpoint e leva ao Mundo dos Sonhos quando disponível, ou executa fade rápido (0.5s) + aviso discreto.
         /// </summary>
         private void SleepInCaptainCabinAndEnterDreamWorld()
         {
             if (_session == null) return;
             ClearClickMoveTarget();
             CloseElevatorModal();
-            CloseDialogueCard();
+            CloseShipInfoModal();
 
             _session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
             var rest = _session.RestAtCampOrShip("Quarto do Capitão", "Socket_L3_CaptainCabin");
@@ -1827,9 +1815,9 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            ShowToast(!string.IsNullOrWhiteSpace(rest.Message)
-                ? rest.Message
-                : "Quarto do Capitão: dormiu 12h e restaurou HP/MP em 100%!");
+            LastCabinRestCompletedDirect = true;
+            PlayFastCabinRestFadeAndFx();
+            ShowToast("HP/MP 100% restaurados");
         }
 
         public DreamReturnTicket BuildCaptainCabinDreamTicket()
@@ -1969,78 +1957,142 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
-        /// <summary>Só o Quarto do Capitão e as Cabines dormem/curam (consomem 12h do Sol Central + 100% HP/MP); Cozinha e Refeitório não curam.</summary>
-        private void RestAndTriggerCrewInteraction(string areaLabel, bool playSceneFirst, bool heals = true)
+        /// <summary>
+        /// Descanso direto nas Cabines (Deck 3): não abre nenhuma tela de conversa; executa fade rápido (0.5s),
+        /// restaura 100% HP/MP de todo o grupo, dispara efeito visual/sonoro curto e exibe aviso discreto.
+        /// </summary>
+        private void RestDirectlyInCrewCabins(string areaLabel)
         {
             if (_session == null) return;
-            int healedCount = 0;
-            if (heals)
-            {
-                var rest = _session.RestAtCampOrShip(areaLabel);
-                if (!rest.Ok)
-                {
-                    HandleMotherShipSurvivalGameOver(rest.Message);
-                    return;
-                }
-                healedCount = HealEntireSquadFull();
-                PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest(areaLabel); // SFX
-            }
-            string clkTag = _session.Clock != null ? _session.Clock.FormatCosmicDateAndTimeCompact() : "";
-            string restoredTxt = heals
-                ? $"dormiu 12h ({clkTag}) · HP/MP 100% restaurados"
-                : "sem cura aqui — descanse no Quarto do Capitão ou nas Cabines";
+            ClearClickMoveTarget();
+            CloseElevatorModal();
+            CloseShipInfoModal();
 
-            if (playSceneFirst && _session.MainStory != null)
+            var rest = _session.RestAtCampOrShip(areaLabel);
+            if (!rest.Ok)
             {
-                var available = CrewDialogueAndBanterCatalog.GetAvailableScenes(_session.MainStory);
-                CrewDialogueScene chosen = null;
-                for (int i = 0; i < available.Count; i++)
+                HandleMotherShipSurvivalGameOver(rest.Message);
+                return;
+            }
+
+            HealEntireSquadFull();
+            PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest(areaLabel);
+            _worldPrompt.Hide(1f);
+            LastCabinRestCompletedDirect = true;
+
+            PlayFastCabinRestFadeAndFx();
+            ShowToast("HP/MP 100% restaurados");
+        }
+
+        private void PlayFastCabinRestFadeAndFx()
+        {
+            if (!Application.isPlaying) return;
+
+            // 1. Fade rápido não-bloqueante de 0.5s (devolve controle imediatamente)
+            EnsureUiHostAndModals();
+            if (_uiTheme != null && _uiTheme.Root != null)
+            {
+                if (_cabinRestFadeVeil == null)
                 {
-                    if (!_session.MainStory.WatchedCrewSceneIds.Contains(available[i].SceneId))
+                    _cabinRestFadeVeil = new UnityEngine.UIElements.VisualElement { name = "MotherShipCabinFastRestFade" };
+                    _cabinRestFadeVeil.pickingMode = UnityEngine.UIElements.PickingMode.Ignore;
+                    _cabinRestFadeVeil.AddToClassList(CosmicThemeApplier.SkipClass);
+                    _cabinRestFadeVeil.style.position = UnityEngine.UIElements.Position.Absolute;
+                    _cabinRestFadeVeil.style.left = 0;
+                    _cabinRestFadeVeil.style.right = 0;
+                    _cabinRestFadeVeil.style.top = 0;
+                    _cabinRestFadeVeil.style.bottom = 0;
+                    _cabinRestFadeVeil.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 1f);
+                    _cabinRestFadeVeil.style.opacity = 0f;
+                    _uiTheme.Root.Add(_cabinRestFadeVeil);
+                }
+                _cabinRestFadeVeil.style.display = UnityEngine.UIElements.DisplayStyle.Flex;
+                _cabinRestFadeVeil.BringToFront();
+                _cabinRestFadeElapsed = 0f;
+            }
+
+            // 2. Pulso visual curto de restauração (anel ciano-dourado ao redor do herói)
+            if (_heroActor != null)
+            {
+                if (_cabinRestVfxRing == null)
+                {
+                    _cabinRestVfxRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    _cabinRestVfxRing.name = "MotherShipCabinRestPulseVfx";
+                    var col = _cabinRestVfxRing.GetComponent<Collider>();
+                    if (col != null) Destroy(col);
+                    var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                          ?? Shader.Find("Sprites/Default")
+                          ?? Shader.Find("Universal Render Pipeline/Unlit");
+                    _cabinRestVfxMat = new Material(sh);
+                    if (_cabinRestVfxMat.HasProperty("_Surface")) _cabinRestVfxMat.SetFloat("_Surface", 1f);
+                    if (_cabinRestVfxMat.HasProperty("_Blend")) _cabinRestVfxMat.SetFloat("_Blend", 2f);
+                    _cabinRestVfxMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    _cabinRestVfxMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                    _cabinRestVfxMat.SetInt("_ZWrite", 0);
+                    _cabinRestVfxMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 12;
+                    if (_cabinRestVfxMat.HasProperty("_BaseColor")) _cabinRestVfxMat.SetColor("_BaseColor", new Color(0.32f, 0.96f, 0.88f, 0.65f));
+                    _cabinRestVfxMat.color = new Color(0.32f, 0.96f, 0.88f, 0.65f);
+                    var mr = _cabinRestVfxRing.GetComponent<MeshRenderer>();
+                    if (mr != null)
                     {
-                        chosen = available[i];
-                        break;
+                        mr.sharedMaterial = _cabinRestVfxMat;
+                        mr.shadowCastingMode = ShadowCastingMode.Off;
+                        mr.receiveShadows = false;
                     }
                 }
-                if (chosen == null && available.Count > 0)
-                    chosen = available[UnityEngine.Random.Range(0, available.Count)];
-
-                if (chosen != null)
-                {
-                    var res = _session.PlayCrewDialogueScene(chosen.SceneId);
-                    string bearer = _session.MainStory.GetBearerShortName();
-                    var sb = new System.Text.StringBuilder();
-                    sb.AppendLine($"[{areaLabel} · {(heals ? healedCount + " aliado(s) com " : "")}{restoredTxt}]\n");
-                    int maxTurns = Mathf.Min(6, chosen.Turns.Count);
-                    for (int i = 0; i < maxTurns; i++)
-                    {
-                        var turn = chosen.Turns[i];
-                        string spk = turn.Speaker.Replace("[Portador]", bearer);
-                        string txt = turn.Text.Replace("[Portador]", bearer);
-                        sb.AppendLine($"{spk} ({turn.Mood}): \"{txt}\"");
-                    }
-                    ShowDialogueCard(chosen.Title.ToUpperInvariant(), sb.ToString().TrimEnd());
-                    ShowToast(res.Message);
-                    return;
-                }
+                _cabinRestVfxRing.transform.position = new Vector3(_heroActor.position.x, _currentFloorY + 0.08f, _heroActor.position.z);
+                _cabinRestVfxRing.transform.localScale = new Vector3(0.95f, 0.03f, 0.95f);
+                _cabinRestVfxRing.SetActive(true);
+                _cabinRestVfxTimer = CabinRestFadeTotalDuration;
             }
+        }
 
-            // Live crew banter + cura completa
-            var banter = CrewDialogueAndBanterCatalog.PickBanter(LiveBanterTrigger.ExplorationIdle, _session.MainStory, _session.Rng);
-            _session.EmitLiveCrewBanter(LiveBanterTrigger.ExplorationIdle);
-            if (banter != null && banter.Lines != null && banter.Lines.Count > 0)
+        private void UpdateFastCabinRestFx(float dt)
+        {
+            if (_cabinRestFadeElapsed >= 0f && _cabinRestFadeVeil != null)
             {
-                string bearer = _session.MainStory != null ? _session.MainStory.GetBearerShortName() : "Portador";
-                var sb = new System.Text.StringBuilder();
-                sb.AppendLine($"[{areaLabel} · {(heals ? "HP e MP 100% restaurados para " + healedCount + " membro(s)" : restoredTxt)}]\n");
-                for (int i = 0; i < banter.Lines.Count; i++)
+                _cabinRestFadeElapsed += Mathf.Max(0f, dt);
+                const float fadeInTime = 0.20f;
+                const float fadeOutTime = 0.30f;
+                if (_cabinRestFadeElapsed >= CabinRestFadeTotalDuration)
                 {
-                    var line = banter.Lines[i];
-                    sb.AppendLine($"{line.Speaker.Replace("[Portador]", bearer)} ({line.Mood}): \"{line.Text.Replace("[Portador]", bearer)}\"");
+                    _cabinRestFadeElapsed = -1f;
+                    _cabinRestFadeVeil.style.opacity = 0f;
+                    _cabinRestFadeVeil.style.display = UnityEngine.UIElements.DisplayStyle.None;
                 }
-                ShowDialogueCard($"TRIPULAÇÃO · {banter.TopicTag.ToUpperInvariant()}", sb.ToString().TrimEnd());
+                else if (_cabinRestFadeElapsed <= fadeInTime)
+                {
+                    float t = Mathf.Clamp01(_cabinRestFadeElapsed / fadeInTime);
+                    _cabinRestFadeVeil.style.opacity = Mathf.SmoothStep(0f, 0.78f, t);
+                }
+                else
+                {
+                    float t = Mathf.Clamp01((_cabinRestFadeElapsed - fadeInTime) / fadeOutTime);
+                    _cabinRestFadeVeil.style.opacity = Mathf.SmoothStep(0.78f, 0f, t);
+                }
             }
-            ShowToast(heals ? $"{areaLabel}: HP e MP de todo o esquadrão restaurados em 100%!" : $"{areaLabel}: conversa da tripulação (sem cura).");
+
+            if (_cabinRestVfxTimer > 0f && _cabinRestVfxRing != null)
+            {
+                _cabinRestVfxTimer -= Mathf.Max(0f, dt);
+                float p = 1f - Mathf.Clamp01(_cabinRestVfxTimer / CabinRestFadeTotalDuration);
+                float radius = Mathf.Lerp(0.95f, 2.65f, p);
+                float height = Mathf.Lerp(0.03f, 1.35f, p * 0.55f);
+                _cabinRestVfxRing.transform.localScale = new Vector3(radius, height, radius);
+                if (_heroActor != null)
+                    _cabinRestVfxRing.transform.position = new Vector3(_heroActor.position.x, _currentFloorY + height * 0.5f, _heroActor.position.z);
+
+                if (_cabinRestVfxMat != null)
+                {
+                    float alpha = (1f - p) * 0.52f;
+                    Color c = Color.Lerp(new Color(0.28f, 0.96f, 0.88f, alpha), new Color(1.00f, 0.86f, 0.36f, alpha), p);
+                    if (_cabinRestVfxMat.HasProperty("_BaseColor")) _cabinRestVfxMat.SetColor("_BaseColor", c);
+                    _cabinRestVfxMat.color = c;
+                }
+
+                if (_cabinRestVfxTimer <= 0f)
+                    _cabinRestVfxRing.SetActive(false);
+            }
         }
 
         private int HealEntireSquadFull()
@@ -2220,42 +2272,10 @@ namespace PlanetDiscover.Presentation
             _starMapOverlay.SetActive(true);
         }
 
-        private void ShowDialogueCard(string title, string body)
-        {
-            Texture2D tex = CharacterPortraitView.LoadForDialogueSpeaker(null, title, fallbackToHero: true);
-            EnsureUiHostAndModals();
-            if (_shipInfoModal != null && _uiTheme != null && _uiTheme.Root != null)
-            {
-                _shipInfoModal.OpenDialogue(title, body, tex, title);
-                _worldPrompt.Hide(1f);
-                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
-            }
-            else if (_dialogueOverlay != null)
-            {
-                if (_dialogueTitleText != null) _dialogueTitleText.text = title;
-                if (_dialogueBodyText != null) _dialogueBodyText.text = body;
-                if (_dialoguePortrait != null)
-                {
-                    if (_dialoguePortraitChrome != null) _dialoguePortraitChrome.SetVisible(tex != null);
-                    else _dialoguePortrait.enabled = tex != null;
-                    if (tex != null) CharacterPortraitView.ApplyUnstretched(_dialoguePortrait, tex);
-                }
-                _dialogueOverlay.SetActive(true);
-            }
-
-            if (Application.isPlaying)
-            {
-                bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
-                string charId = VoiceLineService.ResolveCharacterId(title, null, heroIsFemale);
-                VoiceLineService.EnsureGlobal()?.PlayLine(charId, body);
-            }
-        }
-
-        private void CloseDialogueCard()
+        private void CloseShipInfoModal()
         {
             VoiceLineService.Instance?.Stop();
             if (_shipInfoModal != null && _shipInfoModal.IsOpen) _shipInfoModal.Close();
-            if (_dialogueOverlay != null) _dialogueOverlay.SetActive(false);
         }
 
         // =========================================================================
@@ -3118,34 +3138,6 @@ namespace PlanetDiscover.Presentation
             _starMapListRoot = listGo.transform;
             _starMapOverlay.SetActive(false);
 
-            // Modal Diálogos da Tripulação / Status do Reator (Deck 2/3 — fallback UGUI com Tema Global de Chat)
-            _dialogueOverlay = BuildModalFrame(cGo.transform, "CrewDialogueOverlay", "COMUNICAÇÃO INTERNA DA NAVE-MÃE",
-                font, new Vector2(880f, 440f), CloseDialogueCard, out Transform dlgPanel);
-            GlobalCosmicChatTheme.ApplyToUguiBox(
-                (RectTransform)dlgPanel,
-                existingBgImage: dlgPanel.GetComponent<Image>(),
-                accent: GlobalCosmicChatTheme.HeroAccentCyan,
-                frameInset: -12f,
-                framePpuMultiplier: 2.8f,
-                compact: false,
-                insertBehindChildren: true);
-            _dialogueTitleText = dlgPanel.Find("Title")?.GetComponent<Text>();
-            if (_dialogueTitleText != null) GlobalCosmicChatTheme.StyleUguiText(_dialogueTitleText, isSpeaker: true);
-            _dialoguePortraitChrome = GlobalCosmicChatTheme.ApplyToUguiPortrait(
-                dlgPanel,
-                "SpeakerPortrait",
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-328f, -15f), new Vector2(148f, 148f),
-                accent: GlobalCosmicChatTheme.HeroAccentCyan,
-                photoInset: 12f);
-            _dialoguePortrait = _dialoguePortraitChrome.Photo;
-            _dialoguePortraitChrome.SetVisible(false);
-            _dialogueBodyText = CreateText(dlgPanel, "BodyText", "", font, 17, GlobalCosmicChatTheme.BodyWhiteText,
-                new Vector2(85f, -15f), new Vector2(620f, 300f));
-            _dialogueBodyText.alignment = TextAnchor.UpperLeft;
-            GlobalCosmicChatTheme.StyleUguiText(_dialogueBodyText, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
-            _dialogueOverlay.SetActive(false);
-
             // Modal Cyberpunk Futurístico Neon do Elevador Quântico (montado na raiz compartilhada do UIThemeAndPanelManager)
             try
             {
@@ -3197,6 +3189,7 @@ namespace PlanetDiscover.Presentation
 
         private void ShowToast(string msg)
         {
+            LastToastMessage = msg;
             if (_toastText != null)
             {
                 _toastText.text = msg;

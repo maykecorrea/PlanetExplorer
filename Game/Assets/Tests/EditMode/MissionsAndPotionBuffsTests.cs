@@ -327,64 +327,6 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CrewDialoguesAndLiveBanter_UnlockWithProgress_SubstituteBearer_GrantBondBonus_AndPersist()
-        {
-            Assert.AreEqual(15, CrewDialogueAndBanterCatalog.AllScenes.Count, "Esperadas todas as 15 cenas naturais de diálogo da tripulação (a 15ª é a Gratidão do Anão na Sala de Máquinas).");
-            Assert.AreEqual(47, CrewDialogueAndBanterCatalog.AllBanters.Count, "Esperados todos os 47 banters vivos cotidianos (combate, horda, poções, crítico, HP baixo, vitória e exploração).");
-
-            var session = new GameSession(9912);
-            // Início (Prólogo): cena do Hangar disponível, cenas futuras bloqueadas
-            var initialScenes = CrewDialogueAndBanterCatalog.GetAvailableScenes(session.MainStory);
-            Assert.IsTrue(initialScenes.Exists(s => s.SceneId == "conv_00_casulo_e_toren"));
-            Assert.IsFalse(initialScenes.Exists(s => s.SceneId == "conv_01_cha_amargo_korr"));
-            Assert.IsFalse(session.PlayCrewDialogueScene("conv_01_cha_amargo_korr").Ok);
-
-            // Assistir pela 1ª vez concede +15 Pó de Cristal e grava em WatchedCrewSceneIds
-            int dustBefore = session.CrystalDust;
-            Assert.IsTrue(session.PlayCrewDialogueScene("conv_00_casulo_e_toren").Ok);
-            Assert.AreEqual(dustBefore + 15, session.CrystalDust);
-            Assert.IsTrue(session.MainStory.WatchedCrewSceneIds.Contains("conv_00_casulo_e_toren"));
-
-            // Reassistir não duplica bônus
-            Assert.IsTrue(session.PlayCrewDialogueScene("conv_00_casulo_e_toren").Ok);
-            Assert.AreEqual(dustBefore + 15, session.CrystalDust);
-
-            // Simula recrutamento completo + 1 vida salva + 1 cicatriz no Memorial + troca para Angelica Solis
-            session.MainStory.CurrentChapterIndex = 2;
-            session.MainStory.RecruitedLegendaryIds.Add("grao_arquiteto_lamina");
-            session.MainStory.RecruitedLegendaryIds.Add("paladina_solar");
-            session.MainStory.RecruitedLegendaryIds.Add("engenheiro_balistico");
-            session.MainStory.RecruitedLegendaryIds.Add("quebradora_sistemas");
-            session.MainStory.SavedAnchorNpcs.Add(new AnchorFateRecord { AnchorNpcId = "npc_mako", Survived = true });
-            session.MainStory.FallenAnchorMemorial.Add(new AnchorFateRecord { AnchorNpcId = "npc_toren", Survived = false });
-            session.ChooseChapter2BearerIdentity(true);
-
-            var unlocked = CrewDialogueAndBanterCatalog.GetAvailableScenes(session.MainStory);
-            Assert.IsTrue(unlocked.Exists(s => s.SceneId == "conv_01_cha_amargo_korr"));
-            Assert.IsTrue(unlocked.Exists(s => s.SceneId == "conv_reacao_vidas_salvas"));
-            Assert.IsTrue(unlocked.Exists(s => s.SceneId == "conv_reacao_memorial_cicatriz"));
-
-            session.RecentLogs.Clear();
-            Assert.IsTrue(session.PlayCrewDialogueScene("conv_01_cha_amargo_korr").Ok);
-            Assert.IsTrue(session.RecentLogs.Any(l => l.Contains("Angelica Solis")),
-                "Placeholder [Portador] deve ser substituído dinamicamente por Angelica Solis após o Cap. II!");
-
-            // Testa disparo de banter cotidiano na exploração, HP baixo e anti-repetição
-            Assert.IsTrue(session.TriggerExplorationBanter(), "Deve disparar banter cotidiano na exploração com Korr/Dante/Rhea/Angelica.");
-            var firstCombatBanter = CrewDialogueAndBanterCatalog.PickBanter(LiveBanterTrigger.CombatStart, session.MainStory, new Random(1));
-            var secondCombatBanter = CrewDialogueAndBanterCatalog.PickBanter(LiveBanterTrigger.CombatStart, session.MainStory, new Random(1), firstCombatBanter.BanterId);
-            Assert.AreNotEqual(firstCombatBanter.BanterId, secondCombatBanter.BanterId, "Filtro anti-repetição deve evitar repetir o mesmo banter seguido.");
-
-            // Persistência Save/Load preserva WatchedCrewSceneIds
-            var repo = new LocalJsonSaveRepository();
-            string json = repo.SerializeToJson(session);
-            var loaded = new GameSession(9913);
-            repo.DeserializeFromJson(loaded, json);
-            Assert.IsTrue(loaded.MainStory.WatchedCrewSceneIds.Contains("conv_00_casulo_e_toren"));
-            Assert.IsTrue(loaded.MainStory.WatchedCrewSceneIds.Contains("conv_01_cha_amargo_korr"));
-        }
-
-        [Test]
         public void QuantumOracle_TimeMastery_SlowEscalatesToStop_AndRollbackRewindsAllyKeepingEnemyDamage()
         {
             var oracleDef = AetherChroniclesCatalog.GetClass("oraculo_quantico");

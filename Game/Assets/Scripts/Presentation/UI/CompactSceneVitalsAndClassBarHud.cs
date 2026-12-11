@@ -174,6 +174,8 @@ namespace PlanetDiscover.Presentation.UI
                 var crt = _canvas != null ? _canvas.transform as RectTransform : null;
                 _expBarView.RefreshLayout(crt != null && crt.rect.width > 100f ? crt.rect.width : 1920f);
             }
+            if (Application.isPlaying)
+                GlobalOnlineChatOverlay.EnsureActive(_session);
             M("layout");
             LastInitTimings = tl.ToString().Trim();
         }
@@ -181,6 +183,8 @@ namespace PlanetDiscover.Presentation.UI
         public void BindSession(GameSession session)
         {
             _session = session ?? _session;
+            if (Application.isPlaying && _session != null)
+                GlobalOnlineChatOverlay.EnsureActive(_session);
             Refresh(_session);
         }
 

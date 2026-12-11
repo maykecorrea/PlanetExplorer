@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -14,19 +15,22 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Modal Cyberpunk Futurístico Neon AAA (Full Screen) do Sistema Unificado de Cozinha (UI Toolkit + KitchenCookingModal.uss).
+    /// Modal Cyberpunk Futurístico Neon AAA (Full Screen 100% × 100%) do Sistema Unificado de Cozinha (UI Toolkit + KitchenCookingModal.uss).
     /// Compartilhado de forma 100% idêntica entre:
     /// - Nave-Mãe (Deck 3 · Cozinha da Tripulação) via <see cref="KitchenLocation.MotherShipGalley"/>
     /// - Base Planetária (Terra Nova · Cozinha da Base) via <see cref="KitchenLocation.PlanetaryBase"/>
     ///
     /// Recursos AAA:
-    /// - Tela cheia real (100% × 100%) com arte espacial culinária dedicada e vitrines ampliadas (220px hero, 118px cards, 80px ingredientes, 112px despensa).
-    /// - Chips estruturados (Buff · Cura/Duração · Fome &amp; Sede) e painel transparente de probabilidades (Sucesso / Grande Sucesso ★ / Falha).
-    /// - Efeitos Painter2D animados nas ações (aura térmica no botão Cozinhar, explosão/pop na vitrine ao cozinhar e servir).
-    /// - Modais personalizados com artes dedicadas para Sucesso, GRANDE SUCESSO (alimento Nível Superior ★) e Falha (prato queimado).
+    /// - UIDocument dedicado em tela cheia real (sortingOrder 9955, acima de todo HUD/rádio, sincronizado dinamicamente com o viewport).
+    /// - Vitrines gastronômicas ampliadas (264px hero com selo de grau, 142px cardápio, 104px ingredientes, 152px despensa, 180px modal de resultado).
+    /// - Tipografia hierárquica limpa, pluralização natural, chips estruturados (Buff · Cura/Duração · Fome &amp; Sede) e esquadrão sem sobreposição.
+    /// - Efeitos Painter2D animados nas ações e modais personalizados para Sucesso, GRANDE SUCESSO (alimento Nível Superior ★) e Falha.
     /// </summary>
     public sealed class KitchenCookingModalView : MonoBehaviour
     {
+        public const int ModalSortingOrder = 9955;
+        private const string ModalOwnerKey = "KitchenCookingModalView";
+
         public const string StyleSheetResourcePath = "UI/KitchenCookingModal";
         public const string BgGalleyArtPath = "Textures/UI/Kitchen/kitchen_bg_cosmic_galley";
         public const string ResultSuccessArtPath = "Textures/UI/Kitchen/kitchen_modal_success";
@@ -48,6 +52,7 @@ namespace PlanetDiscover.Presentation.UI
         private GameObject _standaloneDocGo;
         private UIDocument _standaloneDocument;
         private PanelSettings _standalonePanelSettings;
+        private VisualElement _standaloneRoot;
         private StyleSheet _sheet;
 
         private GameSession _session;
@@ -78,8 +83,11 @@ namespace PlanetDiscover.Presentation.UI
         private Label _leftColCountLbl;
         private ScrollView _recipeScroll;
 
+        private const string KitchenDish3DOwnerKey = "KitchenDishShowcase";
         private VisualElement _dishArtFrame;
         private Image _dishArtImg;
+        private VisualElement _dish3DHost;
+        private Label _dishArtTierRibbonLbl;
         private VisualElement _dishArtVfxLayer;
         private Label _dishRolePillLbl;
         private Label _dishBagPillLbl;
@@ -150,6 +158,7 @@ namespace PlanetDiscover.Presentation.UI
         public KitchenCookOutcome LastResultOutcome => _resultModalOutcome;
         public KitchenLocation CurrentLocation => _location;
         public VisualElement RootBackdrop => _backdrop;
+        public int CurrentSortingOrder => _standalonePanelSettings != null ? _standalonePanelSettings.sortingOrder : ModalSortingOrder;
 
         public void Initialize(UIThemeAndPanelManager uiTheme, Action onClose, Action<string> onStatusToast = null)
         {
@@ -181,9 +190,11 @@ namespace PlanetDiscover.Presentation.UI
             _feedbackIsError = false;
 
             RefreshAll();
+            SyncViewportSizeNow();
             _backdrop.style.display = DisplayStyle.Flex;
             _backdrop.BringToFront();
             UIInputBlocker.RegisterPickArea(_backdrop);
+            UIInputBlocker.SetModalOpen(ModalOwnerKey, true);
             SfxBus.RaisePanel("kitchen", true);
             StartVfxLoop();
 
@@ -192,7 +203,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (Application.isPlaying)
                 {
                     _shell.AddToClassList("kitchen-shell--entering");
-                    _shell.schedule.Execute(() => _shell?.RemoveFromClassList("kitchen-shell--entering")).ExecuteLater(16);
+                    _shell.schedule.Execute(() =>
+                    {
+                        SyncViewportSizeNow();
+                        _shell?.RemoveFromClassList("kitchen-shell--entering");
+                    }).ExecuteLater(16);
                 }
                 else
                 {
@@ -205,6 +220,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             CloseResultModal();
             StopVfxLoop();
+            Item3DInspectionStage.ReleaseOwnerIfExists(KitchenDish3DOwnerKey);
+            UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
             if (_backdrop != null)
             {
                 bool wasOpen = _backdrop.style.display == DisplayStyle.Flex;
@@ -216,6 +233,11 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RequestClose()
         {
+            if (Item3DFullInspectorModal.IsAnyOpen)
+            {
+                Item3DFullInspectorModal.Instance.Close();
+                return;
+            }
             if (IsResultModalOpen)
             {
                 CloseResultModal();
@@ -237,18 +259,27 @@ namespace PlanetDiscover.Presentation.UI
             _resultCardVfx = null;
         }
 
+        private void LateUpdate()
+        {
+            if (IsOpen)
+                SyncViewportSizeNow();
+        }
+
         private void OnDestroy()
         {
             StopVfxLoop();
             CloseResultModal();
+            Item3DInspectionStage.ReleaseOwnerIfExists(KitchenDish3DOwnerKey);
+            UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
             if (_backdrop != null)
             {
                 UIInputBlocker.UnregisterPickArea(_backdrop);
                 _backdrop.RemoveFromHierarchy();
                 _backdrop = null;
             }
-            if (_standaloneDocument != null && _standaloneDocument.rootVisualElement != null)
-                UIInputBlocker.UnregisterPanelRoot(_standaloneDocument.rootVisualElement);
+            if (_standaloneRoot != null)
+                UIInputBlocker.UnregisterPanelRoot(_standaloneRoot);
+            _standaloneRoot = null;
             if (_standaloneDocGo != null)
             {
                 if (Application.isPlaying) Destroy(_standaloneDocGo);
@@ -346,18 +377,45 @@ namespace PlanetDiscover.Presentation.UI
             _dishArtVfxLayer?.MarkDirtyRepaint();
         }
 
+        private void SyncViewportSizeNow()
+        {
+            var vt = _standaloneRoot?.panel?.visualTree ?? _backdrop?.panel?.visualTree;
+            if (vt == null) return;
+            float w = vt.layout.width;
+            float h = vt.layout.height;
+            if (w <= 10f || h <= 10f) return;
+
+            if (_standaloneRoot != null &&
+                (Mathf.Abs(_standaloneRoot.layout.width - w) > 1f || Mathf.Abs(_standaloneRoot.layout.height - h) > 1f))
+            {
+                _standaloneRoot.style.minWidth = w;
+                _standaloneRoot.style.minHeight = h;
+                _standaloneRoot.style.width = w;
+                _standaloneRoot.style.height = h;
+            }
+        }
+
+        private static void ApplyTitleFont(VisualElement el)
+        {
+            if (el == null) return;
+            var f = CosmicNameStyle.DisplayFont;
+            if (f != null)
+                el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
+        }
+
+        private static void ApplyBodyFont(VisualElement el)
+        {
+            if (el == null) return;
+            var f = PartyUiKit.BodyFont;
+            if (f != null)
+                el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
+        }
+
         private VisualElement ResolveHostRoot()
         {
-            if (_uiTheme == null)
-                _uiTheme = GetComponent<UIThemeAndPanelManager>() ?? FindFirstObjectByType<UIThemeAndPanelManager>();
-
-            if (_uiTheme != null)
-            {
-                _uiTheme.EnsureInitialized();
-                if (_uiTheme.Root != null)
-                    return _uiTheme.Root;
-            }
-
+            // Usa sempre um UIDocument dedicado em tela cheia (sortingOrder = 9955), idêntico ao KoorDwarfShopPanel
+            // e SaveSlotsModalPanel: garante 100% × 100% sobre todos os HUDs/rádio/balões sem jamais ser reduzido por
+            // regras globais ou ficar atrás de barras de vida/mana.
             if (_standaloneDocGo == null)
             {
                 _standaloneDocGo = new GameObject("KitchenCookingModal_UIDoc");
@@ -379,22 +437,43 @@ namespace PlanetDiscover.Presentation.UI
                 _standalonePanelSettings.referenceResolution = new Vector2Int(1920, 1080);
                 _standalonePanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
                 _standalonePanelSettings.match = 0.5f;
-                _standalonePanelSettings.sortingOrder = 265;
+                _standalonePanelSettings.sortingOrder = ModalSortingOrder;
                 _standaloneDocument.panelSettings = _standalonePanelSettings;
                 _standaloneDocGo.SetActive(true);
             }
 
-            var standaloneRoot = _standaloneDocument != null ? _standaloneDocument.rootVisualElement : null;
-            if (standaloneRoot != null)
+            _standaloneRoot = _standaloneDocument != null ? _standaloneDocument.rootVisualElement : null;
+            if (_standaloneRoot != null)
             {
-                standaloneRoot.pickingMode = PickingMode.Ignore;
-                standaloneRoot.style.position = Position.Relative;
-                standaloneRoot.style.flexGrow = 1;
-                standaloneRoot.style.width = Length.Percent(100);
-                standaloneRoot.style.height = Length.Percent(100);
-                UIInputBlocker.RegisterPanelRoot(standaloneRoot);
+                _standaloneRoot.pickingMode = PickingMode.Ignore;
+                _standaloneRoot.style.position = Position.Relative;
+                _standaloneRoot.style.flexGrow = 1;
+                _standaloneRoot.style.flexShrink = 0;
+                _standaloneRoot.style.width = Length.Percent(100);
+                _standaloneRoot.style.height = Length.Percent(100);
+                _standaloneRoot.RegisterCallback<AttachToPanelEvent>(evt =>
+                {
+                    if (evt.destinationPanel?.visualTree != null)
+                    {
+                        var vt = evt.destinationPanel.visualTree;
+                        vt.RegisterCallback<GeometryChangedEvent>(_ => SyncViewportSizeNow());
+                        SyncViewportSizeNow();
+                    }
+                });
+                UIInputBlocker.RegisterPanelRoot(_standaloneRoot);
+                return _standaloneRoot;
             }
-            return standaloneRoot;
+
+            if (_uiTheme == null)
+                _uiTheme = GetComponent<UIThemeAndPanelManager>() ?? FindFirstObjectByType<UIThemeAndPanelManager>();
+            if (_uiTheme != null)
+            {
+                _uiTheme.EnsureInitialized();
+                if (_uiTheme.Root != null)
+                    return _uiTheme.Root;
+            }
+
+            return null;
         }
 
         private void EnsureBuilt()
@@ -431,6 +510,7 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.style.height = Length.Percent(100);
             _backdrop.style.display = DisplayStyle.None;
             if (_sheet != null) _backdrop.styleSheets.Add(_sheet);
+            ApplyBodyFont(_backdrop);
 
             _backdrop.RegisterCallback<PointerDownEvent>(evt =>
             {
@@ -442,10 +522,14 @@ namespace PlanetDiscover.Presentation.UI
             _shell.AddToClassList("kitchen-shell");
             _shell.style.width = Length.Percent(100);
             _shell.style.height = Length.Percent(100);
+            _shell.style.maxWidth = StyleKeyword.None;
+            _shell.style.maxHeight = StyleKeyword.None;
             _shell.pickingMode = PickingMode.Position;
 
             _window = new VisualElement { name = "KitchenWindow" };
             _window.AddToClassList("kitchen-window");
+            _window.style.width = Length.Percent(100);
+            _window.style.height = Length.Percent(100);
             _window.pickingMode = PickingMode.Position;
 
             // Arte AAA de fundo espacial culinário + véu escuro de contraste
@@ -491,6 +575,7 @@ namespace PlanetDiscover.Presentation.UI
             _shell.Add(_window);
             _backdrop.Add(_shell);
             hostRoot.Add(_backdrop);
+            SyncViewportSizeNow();
             _built = true;
         }
 
@@ -522,6 +607,7 @@ namespace PlanetDiscover.Presentation.UI
             titleStack.AddToClassList("kitchen-title-stack");
             _kickerLbl = new Label(); _kickerLbl.AddToClassList("kitchen-kicker");
             _titleLbl = new Label(); _titleLbl.AddToClassList("kitchen-title");
+            ApplyTitleFont(_titleLbl);
             _subtitleLbl = new Label(); _subtitleLbl.AddToClassList("kitchen-subtitle");
             titleStack.Add(_kickerLbl);
             titleStack.Add(_titleLbl);
@@ -643,6 +729,17 @@ namespace PlanetDiscover.Presentation.UI
             _dishArtImg.AddToClassList("kitchen-dish-art");
             _dishArtFrame.Add(_dishArtImg);
 
+            _dish3DHost = new VisualElement { name = "KitchenDish3DHost", pickingMode = PickingMode.Position };
+            _dish3DHost.style.position = Position.Absolute;
+            _dish3DHost.style.left = 0; _dish3DHost.style.right = 0;
+            _dish3DHost.style.top = 0; _dish3DHost.style.bottom = 0;
+            _dish3DHost.style.display = DisplayStyle.None;
+            _dishArtFrame.Add(_dish3DHost);
+
+            _dishArtTierRibbonLbl = new Label { pickingMode = PickingMode.Ignore };
+            _dishArtTierRibbonLbl.AddToClassList("kitchen-dish-tier-ribbon");
+            _dishArtFrame.Add(_dishArtTierRibbonLbl);
+
             _dishArtVfxLayer = new VisualElement { pickingMode = PickingMode.Ignore };
             _dishArtVfxLayer.AddToClassList("kitchen-art-vfx-layer");
             _dishArtVfxLayer.generateVisualContent += ctx =>
@@ -667,6 +764,7 @@ namespace PlanetDiscover.Presentation.UI
             tagRow.Add(_dishSuperiorBagPillLbl);
 
             _dishTitleLbl = new Label(); _dishTitleLbl.AddToClassList("kitchen-dish-title");
+            ApplyTitleFont(_dishTitleLbl);
             _dishDescLbl = new Label(); _dishDescLbl.AddToClassList("kitchen-dish-desc");
 
             var chipsRow = new VisualElement();
@@ -939,6 +1037,7 @@ namespace PlanetDiscover.Presentation.UI
                 "AAA COSMIC CULINARY · MOTHERSHIP & PLANETARY BASE · SUPERIOR ★ MASTERPIECES");
 
             RefreshFeedbackBanner();
+            RuntimeEnglishTextTranslator.ApplyToVisualTree(_backdrop, GameSettingsManager.CurrentLanguage);
         }
 
         private void RebuildRecipeList(InventorySystem inv, int armoryLevel)
@@ -951,7 +1050,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var filtered = KitchenCookingSystem.GetFilteredRecipes(cat, inv, armoryLevel, _location, _onlyCookable);
             _leftColTitleLbl.text = LocalizationCatalog.T("CARDÁPIO GASTRONÔMICO", "CULINARY MENU");
-            _leftColCountLbl.text = LocalizationCatalog.T($"{filtered.Count} receitas", $"{filtered.Count} recipes");
+            _leftColCountLbl.text = filtered.Count == 1
+                ? LocalizationCatalog.T("1 receita", "1 recipe")
+                : LocalizationCatalog.T($"{filtered.Count} receitas", $"{filtered.Count} recipes");
 
             if (filtered.Count == 0)
             {
@@ -959,11 +1060,11 @@ namespace PlanetDiscover.Presentation.UI
                     "Nenhuma receita pronta com os ingredientes atuais. Reabasteça na aba DESPENSA ou desative o filtro.",
                     "No cookable recipes with current ingredients. Restock in the PANTRY tab or disable the filter."));
                 empty.style.color = new Color(0.68f, 0.80f, 0.92f, 1f);
-                empty.style.fontSize = 14;
+                empty.style.fontSize = 15;
                 empty.style.whiteSpace = WhiteSpace.Normal;
-                empty.style.marginTop = 20;
-                empty.style.marginLeft = 10;
-                empty.style.marginRight = 10;
+                empty.style.marginTop = 24;
+                empty.style.marginLeft = 14;
+                empty.style.marginRight = 14;
                 _recipeScroll.Add(empty);
                 return;
             }
@@ -1039,7 +1140,7 @@ namespace PlanetDiscover.Presentation.UI
                 statusBadge.AddToClassList(maxCook > 0 ? "kitchen-badge-ready" : "kitchen-badge-missing");
                 statusBadge.pickingMode = PickingMode.Ignore;
 
-                var ownedLbl = new Label(LocalizationCatalog.T($"Bolsa: {ownedNormal}", $"Bag: {ownedNormal}"));
+                var ownedLbl = new Label(LocalizationCatalog.T($"Na bolsa: {ownedNormal}", $"In bag: {ownedNormal}"));
                 ownedLbl.AddToClassList("kitchen-owned-lbl");
                 ownedLbl.pickingMode = PickingMode.Ignore;
 
@@ -1075,7 +1176,41 @@ namespace PlanetDiscover.Presentation.UI
                 : Mathf.Max(1, _selectedBatchQty);
             KitchenCookingSystem.GetOwnedCountsForRecipe(info.Recipe.RecipeId, inv, out int ownedNormal, out int ownedSuperior);
 
-            _dishArtImg.image = LoadIcon(info.ResultDef.GetThumbnailResourcePath());
+            bool isSpecial = info.Category == KitchenRecipeCategory.SpecialBanquet;
+            _dish3DHost?.Clear();
+            VisualElement dish3D = null;
+            if (info.ResultDef != null)
+            {
+                Color accent = isSpecial
+                    ? new Color(1.00f, 0.78f, 0.28f, 1f)
+                    : new Color(0.32f, 0.90f, 1.00f, 1f);
+                var dishOpts = Item3DViewportOptions.CreateDefault(KitchenDish3DOwnerKey, accent);
+                dishOpts.LightingPreset = isSpecial ? Item3DLightingPreset.ForgeWarm : Item3DLightingPreset.StudioNeutral;
+                dishOpts.Interactive = true;
+                dishOpts.ShowCompactToolbar = true;
+                dish3D = Item3DViewportFactory.TryCreateInteractive3DViewport(info.ResultDef, dishOpts);
+            }
+
+            if (dish3D != null && _dish3DHost != null)
+            {
+                _dish3DHost.Add(dish3D);
+                _dish3DHost.style.display = DisplayStyle.Flex;
+                _dishArtImg.style.display = DisplayStyle.None;
+            }
+            else
+            {
+                Item3DInspectionStage.ReleaseOwnerIfExists(KitchenDish3DOwnerKey);
+                if (_dish3DHost != null) _dish3DHost.style.display = DisplayStyle.None;
+                _dishArtImg.style.display = DisplayStyle.Flex;
+                _dishArtImg.image = LoadIcon(info.ResultDef.GetThumbnailResourcePath());
+            }
+            if (_dishArtTierRibbonLbl != null)
+            {
+                _dishArtTierRibbonLbl.text = isSpecial
+                    ? LocalizationCatalog.T("★ BANQUETE ÉPICO", "★ EPIC BANQUET")
+                    : LocalizationCatalog.T("✦ PRATO DE COMBATE", "✦ COMBAT DISH");
+                _dishArtTierRibbonLbl.EnableInClassList("kitchen-dish-tier-ribbon--special", isSpecial);
+            }
             _dishRolePillLbl.text = LocalizationCatalog.T(info.RoleTagPt, info.RoleTagEn);
             _dishBagPillLbl.text = LocalizationCatalog.T($"Padrão na bolsa: {ownedNormal}x", $"Standard in bag: {ownedNormal}x");
 
@@ -1118,7 +1253,7 @@ namespace PlanetDiscover.Presentation.UI
             int okPct = Mathf.Max(1, 100 - failPct - greatPct);
 
             _oddSuccessLbl.text = LocalizationCatalog.T($"● Sucesso Padrão: {okPct}%", $"● Standard Success: {okPct}%");
-            _oddGreatLbl.text = LocalizationCatalog.T($"★ Grande Sucesso (Nível Superior): {greatPct}%", $"★ Great Success (Superior Tier): {greatPct}%");
+            _oddGreatLbl.text = LocalizationCatalog.T($"★ Grande Sucesso (Superior): {greatPct}%", $"★ Great Success (Superior): {greatPct}%");
             _oddFailLbl.text = LocalizationCatalog.T($"▲ Risco Térmico (Falha): {failPct}%", $"▲ Thermal Risk (Fail): {failPct}%");
 
             if (info.SuperiorResultDef != null)
@@ -1150,6 +1285,7 @@ namespace PlanetDiscover.Presentation.UI
                     var ing = info.Recipe.Ingredients[i];
                     if (ing == null) continue;
                     var itemDef = ItemCatalog.Get(ing.ItemId);
+                    var offer = KitchenCookingSystem.GetPantryOffer(ing.ItemId);
                     int need = ing.Quantity * effectiveBatch;
                     int have = inv != null ? inv.GetCount(ing.ItemId) : 0;
                     bool enough = have >= need;
@@ -1167,10 +1303,22 @@ namespace PlanetDiscover.Presentation.UI
                     var icon = new Image { image = LoadIcon(KitchenCookingSystem.GetIngredientThumbnailPath(ing.ItemId)), scaleMode = ScaleMode.ScaleAndCrop };
                     icon.AddToClassList("kitchen-ing-icon");
                     iconWrap.Add(icon);
+
+                    var ingMeta = new VisualElement();
+                    ingMeta.AddToClassList("kitchen-ing-meta");
                     var nm = new Label(LocalizationCatalog.TranslateText(itemDef?.Name ?? ing.ItemId));
                     nm.AddToClassList("kitchen-ing-name");
+                    ingMeta.Add(nm);
+
+                    if (offer != null)
+                    {
+                        var hint = new Label(LocalizationCatalog.T(offer.SourceHintPt, offer.SourceHintEn));
+                        hint.AddToClassList("kitchen-ing-hint");
+                        ingMeta.Add(hint);
+                    }
+
                     left.Add(iconWrap);
-                    left.Add(nm);
+                    left.Add(ingMeta);
 
                     var right = new VisualElement();
                     right.AddToClassList("kitchen-ing-right");
@@ -1178,7 +1326,6 @@ namespace PlanetDiscover.Presentation.UI
                     qtyLbl.AddToClassList(enough ? "kitchen-ing-qty-ok" : "kitchen-ing-qty-short");
                     right.Add(qtyLbl);
 
-                    var offer = KitchenCookingSystem.GetPantryOffer(ing.ItemId);
                     if (!enough && offer != null)
                     {
                         int missing = Mathf.Max(1, need - have);
@@ -1211,7 +1358,7 @@ namespace PlanetDiscover.Presentation.UI
             // CTA Cozinhar (com aura térmica animada quando pronto)
             bool canCookBatch = allIngredientsReady && maxCook >= effectiveBatch && _session != null;
             _canCookCurrentBatch = canCookBatch;
-            _isCurrentRecipeSpecial = info.Category == KitchenRecipeCategory.SpecialBanquet;
+            _isCurrentRecipeSpecial = isSpecial;
             _cookCtaBtn.text = canCookBatch
                 ? LocalizationCatalog.T($"✦ COZINHAR ×{effectiveBatch}", $"✦ COOK ×{effectiveBatch}")
                 : LocalizationCatalog.T("INGREDIENTES INSUFICIENTES", "MISSING INGREDIENTS");
@@ -1281,9 +1428,11 @@ namespace PlanetDiscover.Presentation.UI
                 int buffCount = u.ActiveFoodBuffs != null ? u.ActiveFoodBuffs.Count : 0;
                 int hPct = Mathf.RoundToInt(u.Hunger);
                 int tPct = Mathf.RoundToInt(u.Thirst);
+                string hungerLbl = LocalizationCatalog.T("Fome", "Hunger");
+                string thirstLbl = LocalizationCatalog.T("Sede", "Thirst");
                 string label = buffCount > 0
-                    ? $"{u.Name} · HP {u.CurrentHp}/{u.MaxHp} · F {hPct}% · S {tPct}% · ★{buffCount}"
-                    : $"{u.Name} · HP {u.CurrentHp}/{u.MaxHp} · F {hPct}% · S {tPct}%";
+                    ? $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}  ·  {hungerLbl} {hPct}%  ·  {thirstLbl} {tPct}%  ·  ★{buffCount}"
+                    : $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}  ·  {hungerLbl} {hPct}%  ·  {thirstLbl} {tPct}%";
 
                 var pill = new Button(() =>
                 {
@@ -1524,8 +1673,8 @@ namespace PlanetDiscover.Presentation.UI
             _resultBackdropVfx.generateVisualContent += ctx =>
             {
                 float el = Application.isPlaying ? Mathf.Max(0f, Time.unscaledTime - _resultModalStartTime) : 0.45f;
-                float cw = isGreat ? 780f : 740f;
-                float ch = isGreat ? 585f : 540f;
+                float cw = isGreat ? 920f : 880f;
+                float ch = isGreat ? 640f : 600f;
                 NextGenUpgradeCssVfx.PaintKitchenResultModalBackdropVfx(ctx.painter2D, _resultBackdropVfx.contentRect, cw, ch, el, outcomeCode);
             };
             _resultOverlay.Add(_resultBackdropVfx);
@@ -1567,6 +1716,7 @@ namespace PlanetDiscover.Presentation.UI
                     : LocalizationCatalog.T("PRATO CRIADO COM SUCESSO!", "DISH CRAFTED SUCCESSFULLY!")));
             title.AddToClassList("kitchen-result-title");
             title.AddToClassList("kitchen-result-title--" + modSuffix);
+            ApplyTitleFont(title);
             content.Add(title);
 
             // Showcase do prato resultante (Superior ★ no Grande Sucesso!)
@@ -1594,6 +1744,7 @@ namespace PlanetDiscover.Presentation.UI
                 : LocalizationCatalog.TranslateText(featuredDef.Name));
             dishName.AddToClassList("kitchen-result-dish-name");
             if (isGreat) dishName.AddToClassList("kitchen-result-dish-name--great");
+            ApplyTitleFont(dishName);
             meta.Add(dishName);
 
             string rarityLine;
@@ -1710,6 +1861,7 @@ namespace PlanetDiscover.Presentation.UI
             _resultOverlay.Add(_resultCard);
             _backdrop.Add(_resultOverlay);
             _resultOverlay.BringToFront();
+            RuntimeEnglishTextTranslator.ApplyToVisualTree(_resultOverlay, GameSettingsManager.CurrentLanguage);
         }
 
         private void OnQuickBuyIngredient(string itemId, int quantity)

@@ -63,9 +63,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(p55.EnemyAtkMultiplier, p25.EnemyAtkMultiplier);
             Assert.Greater(p25.EnemyAtkMultiplier, p10.EnemyAtkMultiplier);
 
-            // Faixa 1 (Lv.10 Fácil): até um jogador casual sem poção vence
-            var easyCasual = ProgressionBalanceCurve.SimulateBandEncounter(10, preparedBuild: true, useTacticalSkillsAndPotions: false);
-            Assert.IsTrue(easyCasual.HeroWon, "Faixa 1 (Lv.10 Fácil) deve ser vencível com tranquilidade.");
+            // Faixa 1 (Lv.10 Fácil): jogador preparado com tática vence mesmo com monstros +150% HP / +50% DEF
+            var easyPrepared = ProgressionBalanceCurve.SimulateBandEncounter(10, preparedBuild: true, useTacticalSkillsAndPotions: true);
+            Assert.IsTrue(easyPrepared.HeroWon, "Faixa 1 (Lv.10) deve ser vencível por jogador preparado com tática e poção.");
 
             // Faixa 2 (Lv.25 Difícil): preparado + tática vence com justiça
             var hardPrepared = ProgressionBalanceCurve.SimulateBandEncounter(25, preparedBuild: true, useTacticalSkillsAndPotions: true);

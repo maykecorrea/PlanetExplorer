@@ -108,12 +108,12 @@ namespace PlanetDiscover.Tests.VaelMora
             Assert.Greater(VaelMoraCombatRules.HeroHit(h.Level, h.EffectiveAtk, u.Level, u.EffectiveDef, VaelMoraCombatRules.HeavyPower, false), ours);
             Assert.AreEqual(CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(u.Level, h.Level, u.EffectiveAtk, h.EffectiveDef, false, 1f, 1f),
                 VaelMoraCombatRules.MobHit(u.Level, u.EffectiveAtk, h.Level, h.EffectiveDef));
-            // tanques/elite têm mais vida que o comum; todos dentro de uma faixa jogável (≤ 30 golpes leves)
+            // tanques/elite têm mais vida que o comum; todos dentro da faixa tática (+150% HP / +50% DEF → ≤ 85 golpes leves)
             foreach (var d in VaelMoraMobCatalog.All)
             {
                 var mu = VaelMoraCombatRules.MobUnit(d);
                 int hit = VaelMoraCombatRules.HeroHit(18, h.EffectiveAtk, mu.Level, mu.EffectiveDef, 1f, false);
-                Assert.LessOrEqual(Mathf.CeilToInt(VaelMoraCombatRules.MobMaxHp(d) / (float)hit), 30, d.Kind.ToString());
+                Assert.LessOrEqual(Mathf.CeilToInt(VaelMoraCombatRules.MobMaxHp(d) / (float)hit), 85, d.Kind.ToString());
             }
             Assert.Greater(VaelMoraCombatRules.MobMaxHp(VaelMoraMobCatalog.Get(VaelMoraMobKind.SentinelaEliteDeAnu)), VaelMoraCombatRules.MobMaxHp(VaelMoraMobCatalog.Get(VaelMoraMobKind.SlimeAcidoComum)));
             Assert.IsTrue(VaelMoraCombatRules.IsHeavySkill(1.6f));

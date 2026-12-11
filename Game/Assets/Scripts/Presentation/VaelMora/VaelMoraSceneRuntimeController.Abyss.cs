@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -38,7 +39,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void SetupAbyssPresentation()
         {
-            // Volume local do labirinto (Pass 2): filtro #C4F7EA, contraste +8, vinheta #031A14 0,32, DoF ~16 m, bloom limiar 1 / 0,45
+            // Volume local do labirinto (Pass 2 + ACES/SplitToning AAA): filtro #C4F7EA, contraste +12, vinheta #031A14 0,32, DoF ~16 m, bloom HDR
             var vgo = new GameObject("Abyss_LocalVolume");
             vgo.transform.SetParent(World.LabyrinthRoot, false);
             float w = VaelMoraAbyssLabyrinth.Width * VaelMoraAbyssLabyrinth.CellSize, h = VaelMoraAbyssLabyrinth.Height * VaelMoraAbyssLabyrinth.CellSize;
@@ -47,13 +48,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             _abyssVolume = vgo.AddComponent<Volume>();
             _abyssVolume.isGlobal = false; _abyssVolume.blendDistance = 4f; _abyssVolume.priority = 10f;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>();
-            var ca = prof.Add<ColorAdjustments>(true); ca.colorFilter.value = Hex("C4F7EA"); ca.contrast.value = 8f;
+            var tm = prof.Add<Tonemapping>(true); tm.mode.value = TonemappingMode.ACES;
+            var ca = prof.Add<ColorAdjustments>(true); ca.colorFilter.value = Hex("C4F7EA"); ca.contrast.value = 12f; ca.saturation.value = 10f;
+            var st = prof.Add<SplitToning>(true); st.shadows.value = Hex("142442"); st.highlights.value = Hex("88FFE2"); st.balance.value = -8f;
             var vg = prof.Add<Vignette>(true); vg.color.value = Hex("031A14"); vg.intensity.value = 0.32f;
             var dof = prof.Add<DepthOfField>(true); dof.mode.value = DepthOfFieldMode.Bokeh; dof.focusDistance.value = 16f;
-            var bl = prof.Add<Bloom>(true); bl.threshold.value = 1f; bl.intensity.value = 0.45f;
+            var bl = prof.Add<Bloom>(true); bl.threshold.value = 0.92f; bl.intensity.value = 0.52f; bl.scatter.value = 0.68f;
             _abyssVolume.sharedProfile = prof;
             var camData = _cam.GetUniversalAdditionalCameraData();
             if (camData != null) camData.renderPostProcessing = true;
+
+            // Feixes subaquáticos diagonais, mantos de névoa bioluminescente e esporos profundos
+            CavernAtmosphereVfxController.BuildForVaelMoraAbyss(World.LabyrinthRoot, w, h);
 
             // Confinador da câmera lateral
             var conf = new GameObject("Abyss_CameraConfiner"); conf.transform.SetParent(World.LabyrinthRoot, false);
@@ -258,6 +264,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _audio.SetUnderwater(false); _hud.SetUnderwater(0f); _camParticles.SetActive(false);
             SetSwimPoseWeight(0f);
             SetAbyssLighting(false);
+            _cavernAtmoBlend = -1f;
             var d = VaelMoraLayout.AbyssDivePoint;
             var p = new Vector3(d.X - 6f, 0.5f, d.Z - 3f);
             _hero.rotation = Quaternion.Euler(0f, 225f, 0f);

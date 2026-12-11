@@ -65,6 +65,13 @@ namespace PlanetDiscover.Core.Combat
     /// </summary>
     public static class CombatEarlyGameBalanceSystem
     {
+        /// <summary>Balanceamento Global Oficial: monstros/bosses com +150% Vida (2,5×) e +50% Defesa (1,5×); herói com −50% movimento (0,5×) e −75% attack speed (0,25× → intervalo 4×).</summary>
+        public const float GlobalMonsterHpMultiplier = 2.50f;
+        public const float GlobalMonsterDefMultiplier = 1.50f;
+        public const float GlobalHeroMoveSpeedMultiplier = 0.50f;
+        public const float GlobalHeroAttackSpeedMultiplier = 0.25f;
+        public const float GlobalHeroAttackIntervalMultiplier = 4.00f;
+
         public static readonly HealingPotionTierSpec[] HealingPotionTiers =
         {
             new HealingPotionTierSpec { ItemId = "pot_heal",    DisplayName = "Poção de Vida Inicial (T1)",      Tier = 1, HealPercentPerSecond = 0.035f, DurationSeconds = 10f, ManaPercentPerSecond = 0f, ManaDurationSeconds = 0f, BasePrice = 35 },
@@ -260,7 +267,7 @@ namespace PlanetDiscover.Core.Combat
             int hp, atk, mag, def;
             if (lv <= 10)
             {
-                // Preserva números pequenos e legíveis da abertura (Lv.1=10 HP, Lv.2=19 HP, Lv.3=46 HP...)
+                // Base da abertura escalada pelo Balanceamento Global (+150% HP = 2,5×; +50% DEF = 1,5×)
                 hp = lv == 1 ? 10 : (lv == 2 ? 19 : 8 + lv * 6 + (lv - 1) * (lv - 1) * 5);
                 atk = 11 + (lv - 1) * 6;
                 mag = atk;
@@ -271,6 +278,8 @@ namespace PlanetDiscover.Core.Combat
                     atk = (int)Math.Round(atk * 1.15f);
                     mag = atk;
                 }
+                hp = Math.Max(1, (int)Math.Round(hp * GlobalMonsterHpMultiplier));
+                def = Math.Max(1, (int)Math.Round(def * GlobalMonsterDefMultiplier));
             }
             else
             {

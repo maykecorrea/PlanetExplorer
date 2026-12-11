@@ -7,6 +7,7 @@ using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -86,9 +87,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static int ResolveHeroOffenseStat(CombatUnitState hero, ElementType element)
         {
             if (hero == null) return 116;
-            int stat = element != ElementType.Physical
-                ? Mathf.Max(hero.EffectiveAtk, hero.EffectiveMag)
-                : hero.EffectiveAtk;
+            int stat = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, element, forceMagicStat: false);
             float mult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
             return Mathf.Max(1, Mathf.RoundToInt(stat * mult));
         }
@@ -105,6 +104,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (s == null || s.RangeMax <= 2) return 2.4f;
             return s.RangeMax * SkillDeliveryRules.TileMeters;
         }
+
+        private WeaponBasicAttackProfile ResolveHeroBasicWeaponProfile()
+            => WeaponBasicAttackDynamics.ResolveForUnit(_heroUnit, _heroWeapon?.ActiveRightModelPath);
+
+        private float ResolveHeroSlotRangeMeters(ClassSkillBarSlotData s)
+            => WeaponBasicAttackDynamics.ResolveBasicOrSlotRangeMeters(s, _heroUnit, _heroWeapon?.ActiveRightModelPath);
 
         private static bool IsSupportSlot(ClassSkillBarSlotData s)
             => s != null && (s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description)));
@@ -280,6 +285,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 SkillWorldVfx.EndProjectile(_vmProjectiles[i].Vfx);
             }
             _vmProjectiles.Clear();
+            GetComponent<WeaponBasicProjectileRunner>()?.ClearAll();
         }
 
         // ================================================================ Escalamento de monstros (curva oficial)
@@ -329,6 +335,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private bool RollCrit(RelativeArc arc = RelativeArc.Front) => UnityEngine.Random.value < ResolveHeroCritChance(_heroUnit, arc);
 
+        private WetElementalModifierResult _lastWetElementalMod;
+
         public int HeroHitOn(int targetLevel, int targetDef, float flank = 1f)
             => HeroHitOnElement(targetLevel, targetDef, ElementType.Physical, RelativeArc.Front, flank, _curPower);
 
@@ -336,7 +344,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             int offense = ResolveHeroOffenseStat(_heroUnit, element);
             _lastHitWasCrit = RollCrit(arc);
-            LastHitDamage = VaelMoraCombatRules.HeroHit(HeroLevel, offense, targetLevel, targetDef, power, _lastHitWasCrit, envMult);
+            int baseHit = VaelMoraCombatRules.HeroHit(HeroLevel, offense, targetLevel, targetDef, power, _lastHitWasCrit, envMult);
+            LastHitDamage = WetEnvironmentElementalRules.ApplyToDamage(baseHit, element, LastCastSkillId, WorldWeatherCombatContext.EffectiveWetness01, out _lastWetElementalMod);
             return LastHitDamage;
         }
 
@@ -618,7 +627,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 if (!movingWithKeys && KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLiveTarget))
                 {
-                    float searchR = attackKeyHeld ? 12.5f : 8.5f;
+                    float weaponReach = ResolveHeroBasicWeaponProfile().ReachMeters;
+                    float searchR = Mathf.Max(attackKeyHeld ? 12.5f : 8.5f, weaponReach + 2.5f);
                     var acquiredMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
                     bool foundBoss = FindAutoBossTarget(feet, searchR + 6f, out var acquiredBoss, out int acquiredBossIdx, out float bossScore);
                     float mobScore = acquiredMob != null
@@ -660,7 +670,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 var bSlots = _queuedSkillSlot >= 0 ? GetLiveSkillSlots() : null;
                 ClassSkillBarSlotData bQueuedSlot = bSlots != null && _queuedSkillSlot < bSlots.Count ? bSlots[_queuedSkillSlot] : null;
-                float bReach = SlotRangeMeters(bQueuedSlot);
+                float bReach = ResolveHeroSlotRangeMeters(bQueuedSlot);
 
                 bool bInReach = IsBossInStrikeReach(_lockedBossKind, _lockedBossIndex, feet, bReach, _autoInReach);
                 _autoInReach = bInReach;
@@ -699,7 +709,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     int bSlotIdx = _queuedSkillSlot;
                     _queuedSkillSlot = -1;
                     if (CanPayAndCastSlot(bQueuedSlot))
-                        ExecuteTypedSurfaceSkillOnBoss(bSlotIdx, bQueuedSlot, _lockedBossKind, _lockedBossIndex);
+                    {
+                        if (bQueuedSlot.IsBasicFreeSkill)
+                            StartSurfaceBasicStrikeOnBoss(_lockedBossKind, _lockedBossIndex);
+                        else
+                            ExecuteTypedSurfaceSkillOnBoss(bSlotIdx, bQueuedSlot, _lockedBossKind, _lockedBossIndex);
+                    }
                     if (movingWithKeys) ClearLockedBossTarget();
                     return Vector3.zero;
                 }
@@ -724,7 +739,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             var slots = _queuedSkillSlot >= 0 ? GetLiveSkillSlots() : null;
             ClassSkillBarSlotData queuedSlot = slots != null && _queuedSkillSlot < slots.Count ? slots[_queuedSkillSlot] : null;
-            float reachSurface = SlotRangeMeters(queuedSlot);
+            float reachSurface = ResolveHeroSlotRangeMeters(queuedSlot);
             float bodyRadius = Mathf.Max(0.55f, _lockedTarget.Body);
             Vector3 tp = _lockedTarget.T.position;
 
@@ -765,7 +780,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 int slotIdx = _queuedSkillSlot;
                 _queuedSkillSlot = -1;
                 if (CanPayAndCastSlot(queuedSlot))
-                    ExecuteTypedSurfaceSkill(slotIdx, queuedSlot, _lockedTarget);
+                {
+                    if (queuedSlot.IsBasicFreeSkill)
+                        StartSurfaceBasicStrike(_lockedTarget);
+                    else
+                        ExecuteTypedSurfaceSkill(slotIdx, queuedSlot, _lockedTarget);
+                }
                 if (movingWithKeys) _lockedTarget = null;
                 return Vector3.zero;
             }
@@ -775,7 +795,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var tgt = _lockedTarget;
                 bool chained = KharDunWorldCombatController.ShouldChainContinuousBasicAttack(
                     _bufferedAttack,
-                    _sinceLastBasic <= 1.25f,
+                    _sinceLastBasic <= LightCooldown + 0.70f,
                     attackHeld,
                     tgt.Aggro);
                 _bufferedAttack = false;
@@ -887,7 +907,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return true;
             }
 
-            float searchR = Mathf.Max(AutoHuntChainRadiusMeters, SlotRangeMeters(s) + 6f);
+            float searchR = Mathf.Max(AutoHuntChainRadiusMeters, ResolveHeroSlotRangeMeters(s) + 6f);
             var autoMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
             bool foundBoss = FindAutoBossTarget(feet, searchR + 8f, out var autoBoss, out int autoBossIdx, out float bossScore);
             float mobScore = autoMob != null
@@ -1185,25 +1205,31 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void StartSurfaceBasicStrike(SurfaceMob target)
         {
             _atkCd = LightCooldown;
-            _comboStep = _sinceLastBasic <= 1.25f ? (_comboStep + 1) % 3 : 0;
+            _comboStep = _sinceLastBasic <= LightCooldown + 0.70f ? (_comboStep + 1) % 3 : 0;
             _sinceLastBasic = 0f;
-            _comboWindowT = 1.45f;
+            _comboWindowT = LightCooldown + 0.90f;
             bool finisher = _comboStep == 2;
             string tag = "basic_" + (_comboStep + 1);
             LastCastSkillId = tag;
 
-            Vector3 tp = target != null && target.T != null ? target.T.position : ResolveAttackAimPoint(2.6f);
-            float impact = finisher ? 0.26f : LightImpact;
+            var profile = ResolveHeroBasicWeaponProfile();
+            bool isRanged = profile != null && profile.IsRanged;
+            float strikeReach = isRanged ? profile.ReachMeters : 3.6f;
+            ElementType elem = isRanged ? profile.ImpactElement : ElementType.Physical;
+
+            Vector3 tp = target != null && target.T != null ? target.T.position : ResolveAttackAimPoint(strikeReach);
+            float impact = isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.44f : LightImpact);
             if (_heroAnim != null)
             {
-                string clip = KharDunWorldCombatController.ResolveComboClip(_heroAnim, _comboStep);
-                var st = _comboStep == 0 ? HeroMotionState.StrikeObject : _comboStep == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
-                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
+                string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
+                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, tp, HeroAnimationController.StrikeBlendSeconds, 0.55f, 2.2f, isRanged ? 0.85f : 1.05f);
                 if (info.Valid) impact = info.ImpactSeconds;
             }
-            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, null, finisher ? 1.18f : 1.0f);
+            Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
+            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.18f : 1.0f);
 
             float power = finisher ? 1.25f : 1.0f;
+            int capturedStep = _comboStep;
             _vmPendingHits.Add(new VmPendingHit
             {
                 Timer = impact,
@@ -1211,11 +1237,47 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (Mode == VmMode.Dead || _hero == null) return;
                     Vector3 curFeet = _hero.position - Vector3.up * _heroFoot;
+
+                    if (isRanged)
+                    {
+                        if (target != null && target.Alive && target.T != null)
+                        {
+                            float dist = Vector3.Distance(Flat(curFeet), Flat(target.T.position));
+                            if (dist > strikeReach + target.Body + 4.5f) return;
+
+                            Vector3 aimPos = target.T.position + Vector3.up * (MobHeight(target.Kind) * 0.55f);
+                            var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+                            if (runner == null)
+                            {
+                                ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, elem, tag, StatusEffectType.None);
+                                return;
+                            }
+
+                            runner.LaunchWeaponBurst(
+                                profile,
+                                useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(_hero, _heroWeapon, _heroAnim, profile, aimPos, useOffHand),
+                                aimPos,
+                                () => target.Alive && target.T != null ? target.T.position + Vector3.up * (MobHeight(target.Kind) * 0.55f) : (Vector3?)null,
+                                (shotIdx, totalShots, _) =>
+                                {
+                                    if (Mode == VmMode.Dead || _hero == null || !target.Alive) return;
+                                    float shotPower = totalShots > 1 ? power * (1.12f / totalShots) : power;
+                                    ApplySurfaceHeroStrikeOnMob(target, shotPower, false, finisher && shotIdx == totalShots - 1, elem, tag, StatusEffectType.None);
+                                },
+                                capturedStep);
+                        }
+                        else
+                        {
+                            ResolveHeroStrikeSurface(curFeet, false);
+                        }
+                        return;
+                    }
+
                     if (target != null && target.Alive && target.T != null)
                     {
                         float dist = Vector3.Distance(Flat(curFeet), Flat(target.T.position));
-                        if (dist <= 3.6f + target.Body)
-                            ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, ElementType.Physical, tag, StatusEffectType.None);
+                        if (dist <= strikeReach + target.Body)
+                            ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, elem, tag, StatusEffectType.None);
                     }
                     else
                     {
@@ -1465,6 +1527,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             string arcTag = TacticalTerrainRules.ArcLabel(arc);
             if (!string.IsNullOrEmpty(arcTag))
                 FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 0.65f), 0, DamagePopupKind.Status, false, false, arcTag);
+            if (_lastWetElementalMod.IsModified && !string.IsNullOrEmpty(_lastWetElementalMod.ShortTagPt))
+                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 1.10f), 0,
+                    _lastWetElementalMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
+                    false, false, _lastWetElementalMod.ShortTagPt);
 
             DamageMobDetailed(m, dmg, heavy, isSkill, element, hp, _lastHitWasCrit, fromPartner: false);
             _audio?.Play(_audio.Impact, heavy ? 0.9f : 0.65f, _lastHitWasCrit ? 1.15f : (heavy ? 0.85f : 1.0f));
@@ -1499,12 +1565,14 @@ namespace PlanetDiscover.Presentation.VaelMora
         private bool BeginBasic(bool heavy)
         {
             FaceNearestCombatTargetForAttack();
+            var profile = ResolveHeroBasicWeaponProfile();
+            bool isRanged = profile != null && profile.IsRanged;
             _atkHeavy = heavy;
             _curPower = heavy ? VaelMoraCombatRules.HeavyPower : 1f;
-            _curReachBonus = 0f; _curHalfAngle = 75f;
+            _curReachBonus = 0f; _curHalfAngle = isRanged ? 45f : 75f;
             _atkCd = heavy ? HeavyCooldown : LightCooldown;
-            _atkImpactT = heavy ? HeavyImpact : LightImpact;
-            Vector3 tp = ResolveAttackAimPoint(2.6f);
+            _atkImpactT = heavy ? HeavyImpact : (isRanged ? 0.18f : LightImpact);
+            Vector3 tp = ResolveAttackAimPoint(isRanged ? profile.ReachMeters : 2.6f);
             if (heavy) { _comboStep = 0; _heroAnim?.TriggerWeaponComboAttack(tp, 0.85f); }
             else
             {
@@ -1512,14 +1580,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 bool finisher = _comboStep == 2;
                 if (_heroAnim != null)
                 {
-                    string clip = KharDunWorldCombatController.ResolveComboClip(_heroAnim, _comboStep);
-                    var st = _comboStep == 0 ? HeroMotionState.StrikeObject : _comboStep == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
-                    var info = _heroAnim.PlayTimedAction(clip, st, finisher ? 0.26f : 0.20f, "basic_" + (_comboStep + 1), tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
+                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
+                    var info = _heroAnim.PlayTimedAction(clip, st, isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.26f : 0.20f), "basic_" + (_comboStep + 1), tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
                     if (info.Valid) _atkImpactT = info.ImpactSeconds;
                 }
                 if (finisher) _curPower = 1.25f;
             }
-            _heroWeapon?.TriggerWeaponSwingTrail(_atkImpactT + (heavy ? 0.22f : 0.14f), null, heavy ? 1.25f : 1.0f);
+            Color? tint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
+            _heroWeapon?.TriggerWeaponSwingTrail(_atkImpactT + (heavy ? 0.22f : 0.14f), tint, heavy ? 1.25f : 1.0f);
             LastCastSkillId = heavy ? "heavy" : "basic_" + (_comboStep + 1);
             return true;
         }
@@ -1556,7 +1624,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 case SkillDeliveryType.AreaAroundSelf: _curHalfAngle = 180f; _curReachBonus = Mathf.Clamp(spec.RadiusMeters - 2.9f, 0f, 8f); break;
                 case SkillDeliveryType.Cone: _curHalfAngle = Mathf.Acos(Mathf.Clamp(spec.ConeCosHalfAngle, -1f, 1f)) * Mathf.Rad2Deg; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 10f); break;
-                case SkillDeliveryType.Single: _curHalfAngle = 75f; _curReachBonus = Mathf.Clamp(SlotRangeMeters(s) - 2.9f, 0.8f, 18f); break;
+                case SkillDeliveryType.Single: _curHalfAngle = 75f; _curReachBonus = Mathf.Clamp(ResolveHeroSlotRangeMeters(s) - 2.9f, 0.8f, 18f); break;
                 default: _curHalfAngle = 40f; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 18f); break;
             }
             _atkCd = HeavyCooldown * 0.6f;

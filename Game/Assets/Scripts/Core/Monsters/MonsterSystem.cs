@@ -332,11 +332,11 @@ namespace PlanetDiscover.Core.Monsters
                 ActiveJob = def.Behavior == MonsterBehaviorType.Artillery ? JobType.BioMage :
                             def.Behavior == MonsterBehaviorType.Flanker ? JobType.StarRanger : JobType.Vanguard,
                 Level = level,
-                BaseMaxHp = def.BaseHp + scale * 15,
+                BaseMaxHp = Math.Max(1, (int)Math.Round((def.BaseHp + scale * 15) * CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier)),
                 BaseMaxMp = 60,
                 BaseAtk = def.BaseAtk + scale * 3,
                 BaseMag = def.BaseMag + scale * 3,
-                BaseDef = def.BaseDef + scale * 2,
+                BaseDef = Math.Max(1, (int)Math.Round((def.BaseDef + scale * 2) * CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier)),
                 BaseSpeed = def.BaseSpeed + scale / 2,
                 Position = spawnPos,
                 UnlockedSkillIds = new List<string> { "skill_basic_strike", def.SignatureSkillId, def.UniqueSpeciesSkillId }

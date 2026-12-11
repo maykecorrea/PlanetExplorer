@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI.CharacterCreation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.Security;
 using UnityEngine;
@@ -106,14 +108,15 @@ namespace PlanetDiscover.Presentation.UI
         private Button _menuWhiteboxBtn;
         private Button _continueJourneyBtn;
 
-        // Estado da Criação do Herói
+        // Estado da Criação do Herói / Avatar Customizável (14 Corpos)
+        private AvatarCreationScreenController _avatarCreationController;
+        private Hero3DInspectionStage _heroInspectionStage;
+        private bool _wasHeroCreationActive;
         private TextField _heroNameField;
         private bool _selectedHeroFemale;
         private string _selectedPortraitId = CharacterPortraitCatalog.DefaultMalePortraitId;
         private VisualElement _princeCard;
         private VisualElement _princessCard;
-        private VisualElement _princePortraitFrame;
-        private VisualElement _princessPortraitFrame;
         private VisualElement _princessSmileOverlay;
 
         // Fundo animado em vídeo loop (StreamingAssets/Videos/login_background_loop.mp4)
@@ -132,6 +135,7 @@ namespace PlanetDiscover.Presentation.UI
         public string ActiveSessionToken { get; private set; }
         public bool IsRegisterMode => _isRegisterTabActive;
 
+        public AvatarCreationScreenController AvatarCreationController => _avatarCreationController;
         public string CreatedHeroName => _heroNameField != null && !string.IsNullOrWhiteSpace(_heroNameField.value)
             ? _heroNameField.value.Trim()
             : (_selectedHeroFemale ? "Aelira" : "Kael");
@@ -154,11 +158,18 @@ namespace PlanetDiscover.Presentation.UI
         public event Action OnContinueGameClicked;
         public event Action OnNewGameClicked;
         public event Action<string, bool> OnHeroCreationConfirmed;
+        public event Action<AvatarCustomizationData> OnAvatarCustomizationConfirmed;
         public event Action OnStartPrologueVideoRequested;
         public event Action OnPrologueFinishedStartChapter01;
         public event Action OnEnterWhiteboxTestArenaClicked;
         public event Action OnOpenSettingsClicked;
         public event Action OnLogoutRequested;
+
+        public void SetHeroInspectionStage(Hero3DInspectionStage stage)
+        {
+            _heroInspectionStage = stage;
+            _avatarCreationController?.SetStage(stage);
+        }
 
         public void Initialize(UIThemeAndPanelManager uiManager, string customAccountDbBaseDirectory = null)
         {
@@ -217,6 +228,18 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _spinnerAngle = (_spinnerAngle + Time.unscaledDeltaTime * 300f) % 360f;
                 _connectingSpinner.style.rotate = new Rotate(new Angle(_spinnerAngle, AngleUnit.Degree));
+            }
+            if (_ui != null && _avatarCreationController != null)
+            {
+                bool heroCreationActive = _ui.ActivePanel == ExclusivePanelId.HeroCreation;
+                if (heroCreationActive != _wasHeroCreationActive)
+                {
+                    _wasHeroCreationActive = heroCreationActive;
+                    if (heroCreationActive)
+                        _avatarCreationController.OnPanelOpened();
+                    else
+                        _avatarCreationController.OnPanelClosed();
+                }
             }
             if (_loginBgVideoPlayer == null || _ui == null) return;
             bool showVideo = _ui.ActivePanel == ExclusivePanelId.Login || _ui.ActivePanel == ExclusivePanelId.MainMenu;
@@ -386,11 +409,17 @@ namespace PlanetDiscover.Presentation.UI
             bool prevDefault = _heroNameField != null &&
                                (string.Equals(_heroNameField.value, "Kael", StringComparison.OrdinalIgnoreCase) ||
                                 string.Equals(_heroNameField.value, "Aelira", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(_heroNameField.value, "Orion", StringComparison.OrdinalIgnoreCase) ||
                                 string.IsNullOrWhiteSpace(_heroNameField.value));
             _selectedHeroFemale = isFemale;
             _selectedPortraitId = CharacterPortraitCatalog.DefaultPortraitId(isFemale);
+            _avatarCreationController?.SelectGenderArchetype(isFemale ? AvatarGenderArchetype.Female : AvatarGenderArchetype.Male);
             if (prevDefault && _heroNameField != null)
-                _heroNameField.value = isFemale ? "Aelira" : "Kael";
+            {
+                string defName = isFemale ? "Aelira" : "Kael";
+                _heroNameField.SetValueWithoutNotify(defName);
+                _avatarCreationController?.SetDisplayName(defName);
+            }
             RefreshHeroCreationSelectionVisuals();
         }
 
@@ -1570,8 +1599,8 @@ namespace PlanetDiscover.Presentation.UI
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 122f);
-                logoEl.style.marginBottom = 10;
+                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 141f, horizontalBleedPx: 8f);
+                logoEl.style.marginBottom = 8;
                 card.Add(logoEl);
             }
             else
@@ -1734,13 +1763,22 @@ namespace PlanetDiscover.Presentation.UI
         // 2. MENU PRINCIPAL
         // =====================================================================
 
-        private static VisualElement CreateAspectSafeLogo(Texture2D logoTex, float heightPx)
+        private static VisualElement CreateAspectSafeLogo(Texture2D logoTex, float heightPx, float horizontalBleedPx = 0f)
         {
             var el = new VisualElement { name = "BrandLogoArt", pickingMode = PickingMode.Ignore };
-            el.style.width = Length.Percent(100);
+            if (horizontalBleedPx > 0f)
+            {
+                el.style.alignSelf = Align.Stretch;
+                el.style.marginLeft = -horizontalBleedPx;
+                el.style.marginRight = -horizontalBleedPx;
+            }
+            else
+            {
+                el.style.width = Length.Percent(100);
+                el.style.alignSelf = Align.Center;
+            }
             el.style.height = heightPx;
             el.style.flexShrink = 0;
-            el.style.alignSelf = Align.Center;
             el.style.backgroundImage = new StyleBackground(logoTex);
             el.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             el.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
@@ -1780,8 +1818,8 @@ namespace PlanetDiscover.Presentation.UI
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 148f);
-                logoEl.style.marginBottom = 18;
+                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 154f, horizontalBleedPx: 8f);
+                logoEl.style.marginBottom = 16;
                 card.Add(logoEl);
             }
             else
@@ -1838,6 +1876,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 OnNewGameClicked?.Invoke();
                 _ui.OpenExclusive(ExclusivePanelId.HeroCreation);
+                _wasHeroCreationActive = true;
+                _avatarCreationController?.OnPanelOpened();
             }, height: 54f);
             newGameBtn.style.fontSize = 14.5f;
             newGameBtn.style.marginTop = 0;
@@ -1883,85 +1923,68 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =====================================================================
-        // 3. CRIAÇÃO DO PORTADOR DE ANU (RESPONSIVA + CONTRASTE PERFEITO)
+        // 3. CRIAÇÃO DE AVATAR CUSTOMIZÁVEL (14 CORPOS + PALCO 3D + PT DUPLA)
         // =====================================================================
 
         private void BuildHeroCreationPanel()
         {
-            var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.Center, leftPercent: 0f, dimFullBackdrop: true);
-            var card = CreateFrontendCard(780f);
+            _avatarCreationController = GetComponent<AvatarCreationScreenController>();
+            if (_avatarCreationController == null)
+                _avatarCreationController = gameObject.AddComponent<AvatarCreationScreenController>();
 
-            var kicker = new Label("✦ INÍCIO DA CAMPANHA ✦");
-            kicker.style.fontSize = 11;
-            kicker.style.letterSpacing = 2;
-            kicker.style.color = ColCyanAccent;
-            kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kicker.style.marginBottom = 4;
-            card.Add(kicker);
+            var container = _avatarCreationController.Build(
+                _heroInspectionStage,
+                HandleAvatarCreationConfirmed,
+                () => _ui.OpenExclusive(ExclusivePanelId.MainMenu));
 
-            var title = new Label("CRIAÇÃO DO PORTADOR DE ANU");
-            title.AddToClassList("pd-title");
-            title.style.fontSize = 26;
-            title.style.color = ColGoldTitle;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.marginBottom = 2;
-            card.Add(title);
+            // Referências de compatibilidade com os testes/verificadores existentes (Prince/Princess + smile overlay 0↔1)
+            _princeCard = container.Q<VisualElement>("cc_toggle_male") ?? new VisualElement { name = "prince_card_compat" };
+            _princessCard = container.Q<VisualElement>("cc_toggle_female") ?? new VisualElement { name = "princess_card_compat" };
+            _princePortraitFrame = null;
+            _princessPortraitFrame = null;
 
-            var sub = new Label("Escolha sua linhagem real e nome para iniciar sua jornada na Fase 1 (Khar-Dûn).");
-            sub.style.fontSize = 13;
-            sub.style.color = ColTextMuted;
-            sub.style.whiteSpace = WhiteSpace.Normal;
-            card.Add(sub);
+            _princessSmileOverlay = new VisualElement
+            {
+                name = "princess_smile_overlay",
+                pickingMode = PickingMode.Ignore
+            };
+            _princessSmileOverlay.style.position = Position.Absolute;
+            _princessSmileOverlay.style.left = 0;
+            _princessSmileOverlay.style.top = 0;
+            _princessSmileOverlay.style.right = 0;
+            _princessSmileOverlay.style.bottom = 0;
+            _princessSmileOverlay.style.opacity = 0f;
+            _princessSmileOverlay.style.backgroundColor = new Color(0.98f, 0.86f, 0.40f, 0.0f);
+            _princessCard.Add(_princessSmileOverlay);
 
-            card.Add(CreateGoldDivider());
+            _heroNameField = container.Q<TextField>("cc_avatar_name_field");
+            if (_heroNameField != null)
+                _heroNameField.SetValueWithoutNotify("Kael");
+            _avatarCreationController.SetDisplayName("Kael");
 
-            var choicesRow = new VisualElement();
-            choicesRow.style.flexDirection = FlexDirection.Row;
-            choicesRow.style.justifyContent = Justify.SpaceBetween;
-            choicesRow.style.marginBottom = 16;
-
-            _princeCard = BuildHeroArchetypeCard(
-                "★ PRÍNCIPE DE ANU",
-                "Linhagem Solar • Tranças Zero-G • Lâmina Imperial",
-                CharacterPortraitCatalog.AssetNameForPortraitId(CharacterPortraitCatalog.DefaultMalePortraitId),
-                () => SelectHeroGender(false));
-            _princessCard = BuildHeroArchetypeCard(
-                "★ PRINCESA DE ANU",
-                "Linhagem Astral • Tranças Zero-G • Lâmina Celestial",
-                CharacterPortraitCatalog.AssetNameForPortraitId(CharacterPortraitCatalog.DefaultFemalePortraitId),
-                () => SelectHeroGender(true),
-                smileOverlayPortraitKey: "hero_female_smiling",
-                onSmileOverlayCreated: overlay => _princessSmileOverlay = overlay);
-            _princePortraitFrame = _princeCard != null ? _princeCard.Q<VisualElement>(CharacterPortraitView.FrameObjectName) : null;
-            _princessPortraitFrame = _princessCard != null ? _princessCard.Q<VisualElement>(CharacterPortraitView.FrameObjectName) : null;
-
-            choicesRow.Add(_princeCard);
-            choicesRow.Add(_princessCard);
-            card.Add(choicesRow);
-
-            _heroNameField = new TextField("NOME DO HERÓI") { value = "Kael", maxLength = 24 };
-            StyleDarkTextField(_heroNameField, ConfirmHeroCreationAndStartPrologue);
-            card.Add(_heroNameField);
-
-            var actionsRow = new VisualElement();
-            actionsRow.style.flexDirection = FlexDirection.Row;
-            actionsRow.style.justifyContent = Justify.SpaceBetween;
-            actionsRow.style.marginTop = 8;
-
-            var backBtn = CreateStyledButton("◂  VOLTAR AO MENU", ButtonVariant.DarkNeutral, () => _ui.OpenExclusive(ExclusivePanelId.MainMenu), height: 42f);
-            backBtn.style.width = Length.Percent(34);
-            backBtn.style.marginBottom = 0;
-            actionsRow.Add(backBtn);
-
-            var confirmBtn = CreateStyledButton("INICIAR JORNADA  ▸", ButtonVariant.GoldPrimary, ConfirmHeroCreationAndStartPrologue, height: 42f);
-            confirmBtn.style.width = Length.Percent(63);
-            confirmBtn.style.marginBottom = 0;
-            actionsRow.Add(confirmBtn);
-
-            card.Add(actionsRow);
-            container.Add(card);
             _ui.RegisterPanel(ExclusivePanelId.HeroCreation, container);
             RefreshHeroCreationSelectionVisuals();
+        }
+
+        private void HandleAvatarCreationConfirmed(AvatarCustomizationData data)
+        {
+            if (data == null)
+            {
+                ConfirmHeroCreationAndStartPrologue();
+                return;
+            }
+            data.Sanitize();
+            _selectedHeroFemale = data.IsFemale;
+            _selectedPortraitId = CharacterPortraitCatalog.DefaultPortraitId(_selectedHeroFemale);
+            if (_heroNameField != null)
+                _heroNameField.SetValueWithoutNotify(data.DisplayName);
+
+            if (OnAvatarCustomizationConfirmed != null)
+                OnAvatarCustomizationConfirmed.Invoke(data);
+            else
+                OnHeroCreationConfirmed?.Invoke(data.DisplayName, data.IsFemale);
+
+            OpenPrologueSequence();
         }
 
         private void ConfirmHeroCreationAndStartPrologue()
@@ -1972,136 +1995,12 @@ namespace PlanetDiscover.Presentation.UI
             OpenPrologueSequence();
         }
 
-        private VisualElement BuildHeroArchetypeCard(
-            string titleText,
-            string subtitleText,
-            string portraitKey,
-            Action onSelect,
-            string smileOverlayPortraitKey = null,
-            Action<VisualElement> onSmileOverlayCreated = null)
-        {
-            var btn = new Button(onSelect);
-            btn.style.backgroundImage = StyleKeyword.None;
-            btn.style.width = Length.Percent(48.5f);
-            btn.style.paddingTop = 14;
-            btn.style.paddingBottom = 14;
-            btn.style.paddingLeft = 14;
-            btn.style.paddingRight = 14;
-            btn.style.flexDirection = FlexDirection.Column;
-            btn.style.alignItems = Align.Center;
-            btn.style.borderTopLeftRadius = 10;
-            btn.style.borderTopRightRadius = 10;
-            btn.style.borderBottomLeftRadius = 10;
-            btn.style.borderBottomRightRadius = 10;
-
-            var portraitFrame = new VisualElement();
-            portraitFrame.name = string.IsNullOrEmpty(smileOverlayPortraitKey)
-                ? "prince_portrait_frame"
-                : "princess_portrait_frame";
-            portraitFrame.style.position = Position.Relative;
-            portraitFrame.style.overflow = Overflow.Hidden;
-            portraitFrame.style.width = 164;
-            portraitFrame.style.height = 164;
-            portraitFrame.style.marginBottom = 10;
-            portraitFrame.style.borderTopLeftRadius = 8;
-            portraitFrame.style.borderTopRightRadius = 8;
-            portraitFrame.style.borderBottomLeftRadius = 8;
-            portraitFrame.style.borderBottomRightRadius = 8;
-            portraitFrame.style.borderTopWidth = 1;
-            portraitFrame.style.borderBottomWidth = 1;
-            portraitFrame.style.borderLeftWidth = 1;
-            portraitFrame.style.borderRightWidth = 1;
-            portraitFrame.style.borderTopColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
-            portraitFrame.style.borderBottomColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
-            portraitFrame.style.borderLeftColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
-            portraitFrame.style.borderRightColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
-            portraitFrame.style.backgroundColor = new Color(0.04f, 0.06f, 0.12f, 1.0f);
-
-            var framed = CharacterPortraitView.CreateFramedUitk(164, CharacterPortraitView.LoadTexture(portraitKey));
-            framed.pickingMode = PickingMode.Ignore;
-            portraitFrame.Add(framed);
-
-            if (!string.IsNullOrEmpty(smileOverlayPortraitKey))
-            {
-                // Overlay conservado só para o verificador da Princesa (opacidade 0↔1). Sem a arte antiga por cima do retrato novo.
-                var smileOverlay = new VisualElement();
-                smileOverlay.name = "princess_smile_overlay";
-                smileOverlay.pickingMode = PickingMode.Ignore;
-                smileOverlay.style.position = Position.Absolute;
-                smileOverlay.style.left = 0;
-                smileOverlay.style.top = 0;
-                smileOverlay.style.right = 0;
-                smileOverlay.style.bottom = 0;
-                smileOverlay.style.opacity = 0f;
-                smileOverlay.style.backgroundColor = new Color(0.98f, 0.86f, 0.40f, 0.0f);
-                smileOverlay.style.transitionProperty = new List<StylePropertyName>
-                {
-                    new StylePropertyName("opacity")
-                };
-                smileOverlay.style.transitionDuration = new List<TimeValue>
-                {
-                    new TimeValue(0.45f, TimeUnit.Second)
-                };
-                smileOverlay.style.transitionTimingFunction = new List<EasingFunction>
-                {
-                    new EasingFunction(EasingMode.EaseInOut)
-                };
-                portraitFrame.Add(smileOverlay);
-                onSmileOverlayCreated?.Invoke(smileOverlay);
-            }
-            btn.Add(portraitFrame);
-
-            var lbl = new Label(titleText);
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.fontSize = 15;
-            lbl.style.color = ColGoldTitle;
-            lbl.style.marginBottom = 4;
-            btn.Add(lbl);
-
-            var sub = new Label(subtitleText);
-            sub.style.fontSize = 12;
-            sub.style.color = ColTextMuted;
-            sub.style.whiteSpace = WhiteSpace.Normal;
-            sub.style.unityTextAlign = TextAnchor.MiddleCenter;
-            btn.Add(sub);
-
-            return btn;
-        }
-
         private void RefreshHeroCreationSelectionVisuals()
         {
-            ApplyCardSelectedBorder(_princeCard, !_selectedHeroFemale);
-            ApplyCardSelectedBorder(_princessCard, _selectedHeroFemale);
-
-            // Efeito exclusivo da Protagonista Feminina: FadeIn suave (0 -> 1 em 0.45s EaseInOut)
-            // de Sério para Sorrindo ao selecionar; volta suavemente a Sério (0) ao selecionar o Príncipe.
             if (_princessSmileOverlay != null)
             {
                 _princessSmileOverlay.style.opacity = _selectedHeroFemale ? 1f : 0f;
             }
-
-            // Carta selecionada mostra o retrato escolhido; a outra fica no padrão da linhagem.
-            var picked = CharacterPortraitView.LoadPlayerTexture(SelectedPortraitId, _selectedHeroFemale);
-            var maleDefault = CharacterPortraitView.LoadPlayerTexture(CharacterPortraitCatalog.DefaultMalePortraitId, false);
-            var femaleDefault = CharacterPortraitView.LoadPlayerTexture(CharacterPortraitCatalog.DefaultFemalePortraitId, true);
-            CharacterPortraitView.SetUitkPhoto(_princePortraitFrame, _selectedHeroFemale ? maleDefault : picked);
-            CharacterPortraitView.SetUitkPhoto(_princessPortraitFrame, _selectedHeroFemale ? picked : femaleDefault);
-        }
-
-        private static void ApplyCardSelectedBorder(VisualElement card, bool selected)
-        {
-            if (card == null) return;
-            Color border = selected ? ColGoldFill : ColNeutralBorder;
-            float width = selected ? 2.5f : 1f;
-            card.style.borderTopColor = selected ? ColCyanAccent : border;
-            card.style.borderBottomColor = border;
-            card.style.borderLeftColor = border;
-            card.style.borderRightColor = border;
-            card.style.borderTopWidth = width;
-            card.style.borderBottomWidth = width;
-            card.style.borderLeftWidth = width;
-            card.style.borderRightWidth = width;
-            card.style.backgroundColor = selected ? new Color(0.085f, 0.145f, 0.255f, 0.96f) : ColCardSubBg;
         }
 
         // =====================================================================

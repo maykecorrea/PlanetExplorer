@@ -19,7 +19,8 @@ namespace PlanetDiscover.Presentation.UI
     ///
     /// Slots Plug-and-Play para artes personalizadas do Google Flow:
     /// - Ícone da aba:        Resources/Textures/UI/Tabs/tab_professions_icon.png
-    /// - Cards verticais 3D:  Resources/Textures/UI/Professions/Cards/card_{classId}.png  (fallback: Portraits/{classId})
+    /// - Cards revelados:     Resources/Textures/UI/Professions/Cards/card_{classId}.png  (exibidos quando DESBLOQUEADA)
+    /// - Silhuetas bloqueadas: Resources/Textures/UI/Professions/Silhouettes/silhouette_{classId}.png (exibidas enquanto BLOQUEADA; 3D só libera após desbloqueio!)
     /// - Fundo câmara 3D:     Resources/Textures/UI/Professions/bg_profession_chamber.png (fallback: bg_classes_sanctuary)
     /// - Pedestal central:    Resources/Textures/UI/Professions/pedestal_profession_holo.png (fallback: bg_hero_pedestal_sidebar)
     /// - Molduras de pilar:   Resources/Textures/UI/Professions/frame_card_{ordem|equilibrio|caos}.png
@@ -28,7 +29,8 @@ namespace PlanetDiscover.Presentation.UI
     public sealed partial class SplitCharacterModalPanel
     {
         private const string ProfArtRoot = "Textures/UI/Professions/";
-        private const string ProfCardsArtRoot = "Textures/UI/Professions/Cards/";
+        public const string ProfCardsArtRoot = "Textures/UI/Professions/Cards/";
+        public const string ProfSilhouettesArtRoot = "Textures/UI/Professions/Silhouettes/";
         private static readonly Color EmeraldGlow = CosmicTheme.Hex(0x4EE69E);
 
         private string _selectedMuralClassId = "vanguarda";
@@ -59,6 +61,19 @@ namespace PlanetDiscover.Presentation.UI
         public string UnlockPopupProfessionClassId => _unlockPopupClassId;
         public bool IsProfessionUnlockPopupOpen => !string.IsNullOrEmpty(_unlockPopupClassId) && _professionUnlockPopupOverlay != null;
         public bool IsProfessionActivatedModalOpen => _professionActivatedOverlay != null && _professionActivatedOverlay.parent != null;
+
+        private bool IsInspectingUnlockedProfession3D()
+        {
+            if (_activeTab != CharacterModalTab.Professions || string.IsNullOrEmpty(_inspectingProfessionClassId))
+                return false;
+            var eval = ArcanaProfessionCatalog.EvaluateUnlock(
+                _inspectingProfessionClassId,
+                GetActiveSideQuestsState(),
+                _unit,
+                GetCurrentStoryChapterIndex(),
+                DevModeController.IsDevModeEnabled);
+            return eval != null && eval.IsUnlocked;
+        }
 
         public void CloseProfessionActivatedModal()
         {
@@ -333,10 +348,23 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        public static Texture2D LoadProfessionSilhouetteTexture(string classId)
+        {
+            if (string.IsNullOrEmpty(classId)) return null;
+            var sil = Resources.Load<Texture2D>(ProfSilhouettesArtRoot + "silhouette_" + classId);
+            if (sil != null) return sil;
+            return LoadProfessionCardTexture(classId);
+        }
+
+        public static Texture2D LoadProfessionCardTexture(string classId, bool isUnlocked)
+        {
+            return isUnlocked ? LoadProfessionCardTexture(classId) : LoadProfessionSilhouetteTexture(classId);
+        }
+
         private static Texture2D LoadProfessionCardTexture(string classId)
         {
             if (string.IsNullOrEmpty(classId)) return null;
-            // 1) Arte vertical personalizada gerada no Google Flow baseada no 3D
+            // 1) Arte vertical revelada (exibida quando a profissão está DESBLOQUEADA)
             var custom = Resources.Load<Texture2D>(ProfCardsArtRoot + "card_" + classId);
             if (custom != null) return custom;
             // 2) Fallback automático para o retrato oficial já existente em Resources/Textures/UI/Portraits/
@@ -780,9 +808,9 @@ namespace PlanetDiscover.Presentation.UI
             });
 
             var modal = CreateProfessionPanelCard(CosmicTheme.Hex(0xFFB35C), "profession_unlock_popup_card", withLoreFrame: true);
-            modal.style.width = 620;
-            modal.style.maxWidth = Length.Percent(88);
-            modal.style.maxHeight = Length.Percent(88);
+            modal.style.width = 780;
+            modal.style.maxWidth = Length.Percent(92);
+            modal.style.maxHeight = Length.Percent(90);
             modal.style.flexDirection = FlexDirection.Column;
             CosmicUi.SetPadding(modal, 22, 26);
 
@@ -791,7 +819,7 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.flexDirection = FlexDirection.Row;
             topRow.style.justifyContent = Justify.SpaceBetween;
             topRow.style.alignItems = Align.Center;
-            topRow.style.marginBottom = 8;
+            topRow.style.marginBottom = 10;
 
             var titleStack = new VisualElement();
             titleStack.style.flexDirection = FlexDirection.Column;
@@ -823,6 +851,61 @@ namespace PlanetDiscover.Presentation.UI
             topRow.Add(closeBtn);
             modal.Add(topRow);
 
+            // Corpo em 2 colunas: [Esquerda: Silhueta Oficial da Classe (3D bloqueado)] | [Direita: Lore & Requisitos]
+            var contentRow = new VisualElement();
+            contentRow.style.flexDirection = FlexDirection.Row;
+            contentRow.style.alignItems = Align.Stretch;
+            contentRow.style.marginBottom = 12;
+
+            var silCol = new VisualElement { name = "profession_unlock_popup_silhouette_panel" };
+            silCol.style.width = 216;
+            silCol.style.minHeight = 290;
+            silCol.style.flexShrink = 0;
+            silCol.style.marginRight = 18;
+            silCol.style.position = Position.Relative;
+            silCol.style.overflow = Overflow.Hidden;
+            silCol.style.backgroundColor = new Color(0.015f, 0.020f, 0.036f, 0.98f);
+            SetBorderRadius(silCol.style, 8f);
+            SetBorderWidth(silCol.style, 1.5f);
+            SetBorderColor(silCol.style, new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.62f));
+
+            var silTex = LoadProfessionSilhouetteTexture(classId);
+            if (silTex != null)
+            {
+                var silImg = new Image
+                {
+                    name = "profession_unlock_popup_silhouette",
+                    image = silTex,
+                    scaleMode = ScaleMode.ScaleAndCrop,
+                    pickingMode = PickingMode.Ignore
+                };
+                silImg.style.position = Position.Absolute;
+                silImg.style.left = 0; silImg.style.top = 0; silImg.style.right = 0; silImg.style.bottom = 0;
+                silCol.Add(silImg);
+            }
+
+            var silBadge = new Label("MODELO 3D BLOQUEADO") { pickingMode = PickingMode.Ignore };
+            silBadge.style.position = Position.Absolute;
+            silBadge.style.left = 8; silBadge.style.right = 8; silBadge.style.bottom = 8;
+            silBadge.style.fontSize = 9.5f;
+            silBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+            silBadge.style.letterSpacing = 0.9f;
+            silBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
+            silBadge.style.color = CosmicTheme.Hex(0xFFE7A4);
+            silBadge.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.88f);
+            silBadge.style.paddingTop = 4; silBadge.style.paddingBottom = 4;
+            silBadge.style.paddingLeft = 6; silBadge.style.paddingRight = 6;
+            SetBorderRadius(silBadge.style, 4f);
+            SetBorderWidth(silBadge.style, 1f);
+            SetBorderColor(silBadge.style, new Color(1f, 0.72f, 0.36f, 0.55f));
+            silCol.Add(silBadge);
+            contentRow.Add(silCol);
+
+            var rightInfoCol = new VisualElement();
+            rightInfoCol.style.flexDirection = FlexDirection.Column;
+            rightInfoCol.style.flexGrow = 1;
+            rightInfoCol.style.flexShrink = 1;
+
             // Breve resumo & equipamentos compatíveis
             var roleLbl = new Label($"{prof.RoleTitlePt} — {def.CosmicOrigin}");
             roleLbl.style.fontSize = 12.5f;
@@ -830,7 +913,7 @@ namespace PlanetDiscover.Presentation.UI
             roleLbl.style.whiteSpace = WhiteSpace.Normal;
             roleLbl.style.marginBottom = 10;
             ApplyReadableTextShadow(roleLbl);
-            modal.Add(roleLbl);
+            rightInfoCol.Add(roleLbl);
 
             // Bloco Principal: COMO DESBLOQUEAR ESTA PROFISSÃO
             var reqBox = new VisualElement { name = "profession_unlock_popup_requirements" };
@@ -839,7 +922,7 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(reqBox.style, new Color(1f, 0.70f, 0.36f, 0.45f));
             SetBorderRadius(reqBox.style, 8f);
             CosmicUi.SetPadding(reqBox, 14, 16);
-            reqBox.style.marginBottom = 14;
+            reqBox.style.flexGrow = 1;
 
             var lockTitle = new Label("COMO DESBLOQUEAR ESTA PROFISSÃO");
             lockTitle.style.fontSize = 13.5f;
@@ -903,9 +986,11 @@ namespace PlanetDiscover.Presentation.UI
                 rRow.Add(txt);
                 reqBox.Add(rRow);
             }
-            modal.Add(reqBox);
+            rightInfoCol.Add(reqBox);
+            contentRow.Add(rightInfoCol);
+            modal.Add(contentRow);
 
-            // Rodapé de ações: Aceitar Provação (se disponível) + Ver Prévia 3D
+            // Rodapé de ações: Aceitar Provação (se disponível) + Ver Detalhes & Habilidades (sem 3D enquanto bloqueada!)
             var footerBtns = new VisualElement();
             footerBtns.style.flexDirection = FlexDirection.Row;
             footerBtns.style.justifyContent = Justify.FlexEnd;
@@ -948,22 +1033,22 @@ namespace PlanetDiscover.Presentation.UI
                 footerBtns.Add(acceptBtn);
             }
 
-            var preview3DBtn = new Button(() => OpenProfessionDetail(classId))
+            var inspectDetailsBtn = new Button(() => OpenProfessionDetail(classId))
             {
-                name = "profession_popup_preview_3d_btn",
-                text = "VER PRÉVIA 3D"
+                name = "profession_popup_inspect_btn",
+                text = "VER ATRIBUTOS E HABILIDADES"
             };
-            preview3DBtn.style.height = 40;
-            preview3DBtn.style.paddingLeft = 18;
-            preview3DBtn.style.paddingRight = 18;
-            preview3DBtn.style.fontSize = 12.5f;
-            preview3DBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            preview3DBtn.style.color = CosmicTheme.Hex(0xDDF4FF);
-            preview3DBtn.style.backgroundColor = new Color(0.06f, 0.16f, 0.28f, 0.94f);
-            SetBorderWidth(preview3DBtn.style, 1.4f);
-            SetBorderColor(preview3DBtn.style, CosmicTheme.Cyan);
-            SetBorderRadius(preview3DBtn.style, 6f);
-            footerBtns.Add(preview3DBtn);
+            inspectDetailsBtn.style.height = 40;
+            inspectDetailsBtn.style.paddingLeft = 18;
+            inspectDetailsBtn.style.paddingRight = 18;
+            inspectDetailsBtn.style.fontSize = 12.5f;
+            inspectDetailsBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            inspectDetailsBtn.style.color = CosmicTheme.Hex(0xDDF4FF);
+            inspectDetailsBtn.style.backgroundColor = new Color(0.06f, 0.16f, 0.28f, 0.94f);
+            SetBorderWidth(inspectDetailsBtn.style, 1.4f);
+            SetBorderColor(inspectDetailsBtn.style, CosmicTheme.Cyan);
+            SetBorderRadius(inspectDetailsBtn.style, 6f);
+            footerBtns.Add(inspectDetailsBtn);
 
             modal.Add(footerBtns);
             backdrop.Add(modal);
@@ -1002,13 +1087,17 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(card.style, hasCustomFrame ? 0f : (isActive || isSelected ? 2.2f : 1.2f));
             SetBorderColor(card.style, baseBorder);
             card.pickingMode = PickingMode.Position;
-            card.tooltip = $"{displayName} (Arcano {ArcanaProfessionCatalog.ToRomanArcana(def != null ? def.ArcanaNumber : 0)}) — {(eval.IsUnlocked ? "Desbloqueada · Clique para inspecionar e equipar" : "Bloqueada · Clique para ver requisitos de desbloqueio")}";
+            card.tooltip = $"{displayName} (Arcano {ArcanaProfessionCatalog.ToRomanArcana(def != null ? def.ArcanaNumber : 0)}) — {(eval.IsUnlocked ? "Desbloqueada · Clique para inspecionar o 3D e equipar" : "Bloqueada · Clique para ver requisitos de desbloqueio (3D liberado após desbloquear)")}";
 
-            // Arte vertical silhueta dourada cósmica (512x1024) ou retrato oficial fallback
-            var tex = LoadProfessionCardTexture(prof.ClassId);
+            // Arte vertical: revelada colorida se DESBLOQUEADA, ou Silhueta dourada oficial enquanto BLOQUEADA
+            var tex = LoadProfessionCardTexture(prof.ClassId, eval.IsUnlocked);
             if (tex != null)
             {
-                var art = new VisualElement { pickingMode = PickingMode.Ignore };
+                var art = new VisualElement
+                {
+                    name = eval.IsUnlocked ? "profession_card_art_revealed" : "profession_card_art_silhouette",
+                    pickingMode = PickingMode.Ignore
+                };
                 art.style.position = Position.Absolute;
                 float inset = hasCustomFrame ? 3f : 0f;
                 art.style.left = inset; art.style.top = inset; art.style.right = inset; art.style.bottom = inset;
@@ -1016,7 +1105,7 @@ namespace PlanetDiscover.Presentation.UI
                 art.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
                 art.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
                 art.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                art.style.opacity = eval.IsUnlocked ? 1.00f : 0.78f;
+                art.style.opacity = eval.IsUnlocked ? 1.00f : 0.94f;
                 card.Add(art);
             }
 
@@ -1209,8 +1298,18 @@ namespace PlanetDiscover.Presentation.UI
             bool isCurrentActive = _unit != null && string.Equals(_unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase);
             Color pillarCol = GetProfessionGroupColor(prof.Group);
 
-            // Carrega o modelo 3D REAL desta classe no palco dedicado
-            PreviewClassOnHeroStage(classId);
+            // Regra: o modelo 3D REAL só é carregado e exibido quando a classe já estiver DESBLOQUEADA!
+            // Enquanto estiver bloqueada, oculta o palco 3D e exibe a silhueta oficial da classe no centro.
+            if (eval.IsUnlocked)
+            {
+                PreviewClassOnHeroStage(classId);
+            }
+            else
+            {
+                RestoreHeroStageToActiveUnitIfNeeded();
+                _heroStage?.SetStageVisible(false);
+                _professionDetail3DImage = null;
+            }
 
             var root = new VisualElement { name = "profession_detail_root" };
             root.style.flexDirection = FlexDirection.Column;
@@ -1257,7 +1356,7 @@ namespace PlanetDiscover.Presentation.UI
 
             root.Add(BuildProfessionsStandardHeader(backBtn, statusChip));
 
-            // Corpo Principal em 3 Colunas: [Esquerda: Lore & Desbloqueio/Ativar] | [Centro: 3D em Pé + 5 Habilidades] | [Direita: Roda Radar Hexagonal]
+            // Corpo Principal em 3 Colunas: [Esquerda: Lore & Desbloqueio/Ativar] | [Centro: 3D (se liberada) ou Silhueta + 5 Habilidades] | [Direita: Roda Radar Hexagonal]
             var body = new VisualElement { name = "profession_detail_body" };
             body.style.flexDirection = FlexDirection.Row;
             body.style.alignItems = Align.Stretch;
@@ -1268,7 +1367,7 @@ namespace PlanetDiscover.Presentation.UI
             _professionSkillHoverModal = BuildProfessionSkillHoverModalHost(pillarCol);
 
             body.Add(BuildProfessionLeftColumn(prof, def, eval, pillarCol, isCurrentActive));
-            body.Add(BuildProfessionCenter3DColumn(prof, def, pillarCol));
+            body.Add(BuildProfessionCenter3DColumn(prof, def, pillarCol, eval.IsUnlocked));
             body.Add(BuildProfessionRightRadarColumn(prof, def, pillarCol));
 
             root.Add(body);
@@ -1576,7 +1675,8 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement BuildProfessionCenter3DColumn(
             ArcanaProfessionProfile prof,
             ArcanaClassDefinition def,
-            Color pillarCol)
+            Color pillarCol,
+            bool isUnlocked)
         {
             var col = new VisualElement { name = "profession_detail_center_3d_col" };
             col.style.flexDirection = FlexDirection.Column;
@@ -1589,7 +1689,7 @@ namespace PlanetDiscover.Presentation.UI
             col.style.minHeight = 0;
             col.style.marginRight = 12;
 
-            // Palco 3D central (personagem em pé no centro sobre pedestal holográfico!)
+            // Palco central: 3D ao vivo se DESBLOQUEADA, ou Silhueta Oficial em alta resolução se BLOQUEADA
             var stageHost = new VisualElement { name = "profession_3d_stage_host" };
             stageHost.style.flexGrow = 1;
             stageHost.style.flexShrink = 1;
@@ -1599,7 +1699,9 @@ namespace PlanetDiscover.Presentation.UI
             stageHost.style.alignItems = Align.Center;
             stageHost.style.justifyContent = Justify.Center;
             stageHost.style.overflow = Overflow.Hidden;
-            stageHost.tooltip = "Arraste para girar o modelo 3D da profissão";
+            stageHost.tooltip = isUnlocked
+                ? "Arraste para girar o modelo 3D da profissão"
+                : "Modelo 3D bloqueado — desbloqueie esta profissão para revelar o 3D";
 
             // Caixa do palco com a MESMA proporção do RenderTexture 3D (1024x1280): anel, pedestal e herói ficam todos
             // em coordenadas proporcionais a ela, então os pés (FeetViewportFromTop) sempre caem no centro do disco do
@@ -1620,86 +1722,164 @@ namespace PlanetDiscover.Presentation.UI
                 ringEl.style.height = Length.Percent(ProfessionStageRingHeightPct);
                 ringEl.style.backgroundImage = new StyleBackground(ringTex);
                 ringEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                ringEl.style.opacity = 0.48f;
+                ringEl.style.opacity = isUnlocked ? 0.48f : 0.34f;
                 stageBox.Add(ringEl);
             }
 
-            // 2) Pedestal holográfico: o centro do disco superior da arte fica exatamente sob os pés do modelo 3D
-            //    e o disco é bem mais largo que a base do herói.
-            var pedestalBackdrop = new VisualElement { name = "profession_3d_pedestal_bg", pickingMode = PickingMode.Ignore };
-            pedestalBackdrop.style.position = Position.Absolute;
-            pedestalBackdrop.style.left = Length.Percent(ProfessionStagePedestalLeftPct);
-            pedestalBackdrop.style.width = Length.Percent(ProfessionStagePedestalWidthPct);
-            pedestalBackdrop.style.top = Length.Percent(ProfessionStagePedestalTopPct);
-            pedestalBackdrop.style.height = Length.Percent(ProfessionStagePedestalHeightPct);
-            var pedTex = Resources.Load<Texture2D>(ProfArtRoot + "pedestal_profession_holo")
-                         ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
-            if (pedTex != null)
+            // 2) Pedestal holográfico (quando desbloqueada, sob os pés do 3D)
+            if (isUnlocked)
             {
-                pedestalBackdrop.style.backgroundImage = new StyleBackground(pedTex);
-                pedestalBackdrop.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-            }
-            stageBox.Add(pedestalBackdrop);
+                var pedestalBackdrop = new VisualElement { name = "profession_3d_pedestal_bg", pickingMode = PickingMode.Ignore };
+                pedestalBackdrop.style.position = Position.Absolute;
+                pedestalBackdrop.style.left = Length.Percent(ProfessionStagePedestalLeftPct);
+                pedestalBackdrop.style.width = Length.Percent(ProfessionStagePedestalWidthPct);
+                pedestalBackdrop.style.top = Length.Percent(ProfessionStagePedestalTopPct);
+                pedestalBackdrop.style.height = Length.Percent(ProfessionStagePedestalHeightPct);
+                var pedTex = Resources.Load<Texture2D>(ProfArtRoot + "pedestal_profession_holo")
+                             ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
+                if (pedTex != null)
+                {
+                    pedestalBackdrop.style.backgroundImage = new StyleBackground(pedTex);
+                    pedestalBackdrop.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                }
+                stageBox.Add(pedestalBackdrop);
 
-            // 3) RenderTexture 3D ao vivo do modelo da classe na frente do anel e sobre o pedestal
-            _professionDetail3DImage = new Image { name = "profession_detail_3d_rt" };
-            _professionDetail3DImage.scaleMode = ScaleMode.ScaleToFit; // preserva proporção exata do RT 1024x1280 sem espremer
-            _professionDetail3DImage.pickingMode = PickingMode.Ignore;
-            _professionDetail3DImage.style.position = Position.Absolute;
-            _professionDetail3DImage.style.left = 0; _professionDetail3DImage.style.right = 0;
-            _professionDetail3DImage.style.top = 0; _professionDetail3DImage.style.bottom = 0;
-            if (_heroStage != null && _heroStage.StageTexture != null)
-                _professionDetail3DImage.image = _heroStage.StageTexture;
-            stageBox.Add(_professionDetail3DImage);
+                // 3) RenderTexture 3D ao vivo do modelo da classe na frente do anel e sobre o pedestal
+                _professionDetail3DImage = new Image { name = "profession_detail_3d_rt" };
+                _professionDetail3DImage.scaleMode = ScaleMode.ScaleToFit; // preserva proporção exata do RT 1024x1280 sem espremer
+                _professionDetail3DImage.pickingMode = PickingMode.Ignore;
+                _professionDetail3DImage.style.position = Position.Absolute;
+                _professionDetail3DImage.style.left = 0; _professionDetail3DImage.style.right = 0;
+                _professionDetail3DImage.style.top = 0; _professionDetail3DImage.style.bottom = 0;
+                if (_heroStage != null && _heroStage.StageTexture != null)
+                    _professionDetail3DImage.image = _heroStage.StageTexture;
+                stageBox.Add(_professionDetail3DImage);
+
+                // Arrastar com botão esquerdo ou direito para mover a câmera/personagem 3D em qualquer direção
+                stageHost.RegisterCallback<PointerDownEvent>(evt =>
+                {
+                    if (evt.button != 0 && evt.button != 1) return;
+                    _isDraggingProfessionStage = true;
+                    _lastProfessionDragX = evt.position.x;
+                    _lastProfessionDragY = evt.position.y;
+                    stageHost.CapturePointer(evt.pointerId);
+                });
+                stageHost.RegisterCallback<PointerMoveEvent>(evt =>
+                {
+                    if (!_isDraggingProfessionStage || _heroStage == null) return;
+                    float dx = evt.position.x - _lastProfessionDragX;
+                    float dy = evt.position.y - _lastProfessionDragY;
+                    _lastProfessionDragX = evt.position.x;
+                    _lastProfessionDragY = evt.position.y;
+                    if (Mathf.Abs(dx) > 0.05f || Mathf.Abs(dy) > 0.05f)
+                        _heroStage.OrbitCamera(-dx * 0.55f, dy * 0.25f);
+                });
+                stageHost.RegisterCallback<PointerUpEvent>(evt =>
+                {
+                    if (!_isDraggingProfessionStage) return;
+                    _isDraggingProfessionStage = false;
+                    if (stageHost.HasPointerCapture(evt.pointerId))
+                        stageHost.ReleasePointer(evt.pointerId);
+                });
+                // Rolar o scroll do mouse sobre o palco aproxima/afasta o zoom da câmera 3D
+                stageHost.RegisterCallback<WheelEvent>(evt =>
+                {
+                    if (_heroStage == null || Mathf.Approximately(evt.delta.y, 0f)) return;
+                    _heroStage.ZoomCamera(evt.delta.y);
+                    _professionDetail3DImage?.MarkDirtyRepaint();
+                    evt.StopPropagation();
+                }, TrickleDown.TrickleDown);
+
+                // Botões discretos de rotação na base do palco 3D
+                var rotBar = new VisualElement();
+                rotBar.style.position = Position.Absolute;
+                rotBar.style.bottom = 6;
+                rotBar.style.flexDirection = FlexDirection.Row;
+                rotBar.style.alignItems = Align.Center;
+                rotBar.style.justifyContent = Justify.Center;
+                rotBar.Add(MakeCompactRotateButton("◂ Girar", () => _heroStage?.RotateCharacter(-22f)));
+                rotBar.Add(MakeCompactRotateButton("↺ Frente", () => _heroStage?.ResetCameraOrbit()));
+                rotBar.Add(MakeCompactRotateButton("Girar ▸", () => _heroStage?.RotateCharacter(22f)));
+                stageHost.Add(rotBar);
+            }
+            else
+            {
+                // CLASSE BLOQUEADA: 3D rigorosamente oculto — exibe a Silhueta Oficial em moldura cósmica dourada!
+                _professionDetail3DImage = null;
+
+                var silFrame = new VisualElement { name = "profession_detail_silhouette_frame", pickingMode = PickingMode.Ignore };
+                silFrame.style.position = Position.Absolute;
+                silFrame.style.left = Length.Percent(6);
+                silFrame.style.right = Length.Percent(6);
+                silFrame.style.top = Length.Percent(3);
+                silFrame.style.bottom = Length.Percent(4);
+                silFrame.style.overflow = Overflow.Hidden;
+                silFrame.style.backgroundColor = new Color(0.014f, 0.018f, 0.032f, 0.96f);
+                SetBorderRadius(silFrame.style, 10f);
+                SetBorderWidth(silFrame.style, 1.8f);
+                SetBorderColor(silFrame.style, new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.68f));
+
+                var silTex = LoadProfessionSilhouetteTexture(prof.ClassId);
+                var silImg = new Image
+                {
+                    name = "profession_detail_locked_silhouette",
+                    image = silTex,
+                    scaleMode = ScaleMode.ScaleAndCrop,
+                    pickingMode = PickingMode.Ignore
+                };
+                silImg.style.position = Position.Absolute;
+                silImg.style.left = 0; silImg.style.top = 0; silImg.style.right = 0; silImg.style.bottom = 0;
+                silFrame.Add(silImg);
+
+                // Cadeado discreto no canto superior direito da silhueta
+                var lockCorner = new VisualElement { pickingMode = PickingMode.Ignore };
+                lockCorner.style.position = Position.Absolute;
+                lockCorner.style.top = 12;
+                lockCorner.style.right = 12;
+                lockCorner.style.width = 28;
+                lockCorner.style.height = 28;
+                lockCorner.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.86f);
+                lockCorner.style.alignItems = Align.Center;
+                lockCorner.style.justifyContent = Justify.Center;
+                SetBorderRadius(lockCorner.style, 6f);
+                SetBorderWidth(lockCorner.style, 1.2f);
+                SetBorderColor(lockCorner.style, new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.72f));
+                var lockGlyph = new VisualElement { pickingMode = PickingMode.Ignore };
+                lockGlyph.style.width = 18;
+                lockGlyph.style.height = 18;
+                lockGlyph.generateVisualContent += ctx => PaintMiniPadlock(ctx.painter2D, lockGlyph.contentRect);
+                lockCorner.Add(lockGlyph);
+                silFrame.Add(lockCorner);
+
+                stageBox.Add(silFrame);
+
+                // Faixa informativa elegante na base do palco (substituindo os controles 3D)
+                var lockedBanner = new VisualElement { name = "profession_detail_3d_locked_banner", pickingMode = PickingMode.Ignore };
+                lockedBanner.style.position = Position.Absolute;
+                lockedBanner.style.bottom = 6;
+                lockedBanner.style.flexDirection = FlexDirection.Row;
+                lockedBanner.style.alignItems = Align.Center;
+                lockedBanner.style.justifyContent = Justify.Center;
+                lockedBanner.style.paddingLeft = 14;
+                lockedBanner.style.paddingRight = 14;
+                lockedBanner.style.paddingTop = 5;
+                lockedBanner.style.paddingBottom = 5;
+                lockedBanner.style.backgroundColor = new Color(0.03f, 0.04f, 0.09f, 0.92f);
+                SetBorderRadius(lockedBanner.style, 6f);
+                SetBorderWidth(lockedBanner.style, 1.2f);
+                SetBorderColor(lockedBanner.style, new Color(1f, 0.72f, 0.36f, 0.62f));
+
+                var lockTxt = new Label("MODELO 3D BLOQUEADO  ·  DESBLOQUEIE ESTA CLASSE PARA REVELAR O 3D");
+                lockTxt.style.fontSize = 10.5f;
+                lockTxt.style.unityFontStyleAndWeight = FontStyle.Bold;
+                lockTxt.style.letterSpacing = 0.9f;
+                lockTxt.style.color = CosmicTheme.Hex(0xFFE7A4);
+                ApplyReadableTextShadow(lockTxt);
+                lockedBanner.Add(lockTxt);
+                stageHost.Add(lockedBanner);
+            }
 
             stageHost.RegisterCallback<GeometryChangedEvent>(_ => LayoutProfessionStageBox(stageHost, stageBox));
-
-            // Arrastar com botão esquerdo ou direito para mover a câmera/personagem 3D em qualquer direção
-            stageHost.RegisterCallback<PointerDownEvent>(evt =>
-            {
-                if (evt.button != 0 && evt.button != 1) return;
-                _isDraggingProfessionStage = true;
-                _lastProfessionDragX = evt.position.x;
-                _lastProfessionDragY = evt.position.y;
-                stageHost.CapturePointer(evt.pointerId);
-            });
-            stageHost.RegisterCallback<PointerMoveEvent>(evt =>
-            {
-                if (!_isDraggingProfessionStage || _heroStage == null) return;
-                float dx = evt.position.x - _lastProfessionDragX;
-                float dy = evt.position.y - _lastProfessionDragY;
-                _lastProfessionDragX = evt.position.x;
-                _lastProfessionDragY = evt.position.y;
-                if (Mathf.Abs(dx) > 0.05f || Mathf.Abs(dy) > 0.05f)
-                    _heroStage.OrbitCamera(-dx * 0.55f, dy * 0.25f);
-            });
-            stageHost.RegisterCallback<PointerUpEvent>(evt =>
-            {
-                if (!_isDraggingProfessionStage) return;
-                _isDraggingProfessionStage = false;
-                if (stageHost.HasPointerCapture(evt.pointerId))
-                    stageHost.ReleasePointer(evt.pointerId);
-            });
-            // Rolar o scroll do mouse sobre o palco aproxima/afasta o zoom da câmera 3D
-            stageHost.RegisterCallback<WheelEvent>(evt =>
-            {
-                if (_heroStage == null || Mathf.Approximately(evt.delta.y, 0f)) return;
-                _heroStage.ZoomCamera(evt.delta.y);
-                _professionDetail3DImage?.MarkDirtyRepaint();
-                evt.StopPropagation();
-            }, TrickleDown.TrickleDown);
-
-            // Botões discretos de rotação na base do palco 3D
-            var rotBar = new VisualElement();
-            rotBar.style.position = Position.Absolute;
-            rotBar.style.bottom = 6;
-            rotBar.style.flexDirection = FlexDirection.Row;
-            rotBar.style.alignItems = Align.Center;
-            rotBar.style.justifyContent = Justify.Center;
-            rotBar.Add(MakeCompactRotateButton("◂ Girar", () => _heroStage?.RotateCharacter(-22f)));
-            rotBar.Add(MakeCompactRotateButton("↺ Frente", () => _heroStage?.ResetCameraOrbit()));
-            rotBar.Add(MakeCompactRotateButton("Girar ▸", () => _heroStage?.RotateCharacter(22f)));
-            stageHost.Add(rotBar);
 
             col.Add(stageHost);
 

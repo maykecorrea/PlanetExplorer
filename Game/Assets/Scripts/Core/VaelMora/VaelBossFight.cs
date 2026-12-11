@@ -104,7 +104,7 @@ namespace PlanetDiscover.Core.VaelMora
     public sealed class VaelBossFight
     {
         // ---- números de design
-        public const int BaseMaxHp = 14000;
+        public const int BaseMaxHp = 35000;
         public const float EchoDelay = 2.5f, EchoTrailLinger = 0.6f, EcoWindup = 1.0f;
         public const float SentenceCircleSeconds = 1.8f, SentenceEarlyDashFraction = 0.7f, SentenceRadius = 3.5f; public const int SentenceCircles = 3;
         public const float PendulumPlant = 1.2f, RingStep = 0.6f, RingFuse = 0.9f, ClockHandDegPerSec = 40f, ClockHandHalfWidthDeg = 5f;

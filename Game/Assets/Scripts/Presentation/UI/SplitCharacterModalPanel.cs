@@ -18,7 +18,8 @@ namespace PlanetDiscover.Presentation.UI
         Consumables = 2,
         SkillTree = 3,
         Attributes = 4,
-        Professions = 5
+        Professions = 5,
+        Party = 6
     }
 
     /// <summary>
@@ -82,6 +83,13 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _hoverCompareTooltip;
         private Vector2 _hoverLastPointerPos;
         private Color _hoverTooltipAccent = CosmicTheme.Cyan;
+        private ItemDefinition _hoverTooltipItemDef;
+        private VisualElement _hoverTooltip3DViewport;
+        private bool _hoverTooltipHas3D;
+        private bool _hoverTooltipPinned;
+        private bool _hoverTooltipPointerInside;
+        private const string HoverTooltip3DOwnerKey = "InventoryHoverTooltip";
+        private const string ContextMenu3DOwnerKey = "InventoryContextMenu3D";
         private VisualElement _itemContextBackdrop;
         private VisualElement _itemContextMenu;
         private Vector2 _itemContextLastPointerPos;
@@ -126,6 +134,8 @@ namespace PlanetDiscover.Presentation.UI
         public VisualElement HeaderCrystalsChipElement => _headerCrystalsChip;
         public VisualElement ItemContextMenuElement => _itemContextMenu;
         public VisualElement HoverCompareTooltipElement => _hoverCompareTooltip;
+        public bool HoverTooltipHas3D => _hoverTooltipHas3D;
+        public bool HoverTooltipPinned => _hoverTooltipPinned;
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
         public Vector2 CurrentInventoryCellSize => _inventoryCellSize;
 
@@ -176,7 +186,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsOpen)
             {
                 RefreshPartyRosterSwitcherBar();
-                if (_activeTab == CharacterModalTab.Professions)
+                if (_activeTab == CharacterModalTab.Professions || _activeTab == CharacterModalTab.Party)
                     RefreshActiveTabContent();
             }
         }
@@ -217,8 +227,10 @@ namespace PlanetDiscover.Presentation.UI
             if (_unit != null && _unit.HasPendingAttributeDraft)
                 RevertPendingAttributeDraft(silent: false);
             CancelActiveBagDrag();
-            HideHoverComparisonTooltip();
+            HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
+            Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
+            Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
             CloseQuickUseSlotPicker();
             CloseSkillLevelUpModal();
             CloseSkillHotbarPicker();
@@ -232,6 +244,7 @@ namespace PlanetDiscover.Presentation.UI
             _inspectingProfessionClassId = "";
             RestoreHeroStageToActiveUnitIfNeeded();
             _heroStage?.SetStageVisible(false);
+            SetPartyFormationStageVisible(false);
             BgmMusicPlayerOverlay.Instance?.SetDiscreetModalMode(false);
             HudSafeArea.SetRightInset(0f);
             _ui.CloseAll();
@@ -254,6 +267,7 @@ namespace PlanetDiscover.Presentation.UI
             UpdateProfessionActivatedCosmicVfx();
             UpdateProfessionRadarSciFiVfx();
             UpdateSkillUpgradeNextGenVfx();
+            if (Item3DFullInspectorModal.IsOpenOrClosedThisFrame) return;
 
             // Suporte Completo a Teclado ([Q]/[E] alternam abas, [ESC] fecha) + Controle (Gamepad LB/RB/B):
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -328,6 +342,8 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
             bool textFocused = PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
+            if (!textFocused)
+                HandleHoverTooltip3DInteraction(kb);
             if (DesktopInputRouter.WasTabPrevPressed() || (!textFocused && kb != null && kb.qKey.wasPressedThisFrame))
             {
                 SelectPreviousTab();
@@ -339,7 +355,14 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
             Vector2 rStick = DesktopInputRouter.GetRightStickVector();
-            if (_heroStage != null)
+            if (_activeTab == CharacterModalTab.Party && _partyFormationStage != null)
+            {
+                if (Mathf.Abs(rStick.x) > 0.05f)
+                    _partyFormationStage.OrbitHorizontal(rStick.x * 110f * Time.unscaledDeltaTime);
+                if (Mathf.Abs(rStick.y) > 0.12f)
+                    _partyFormationStage.ZoomCamera(-rStick.y * 10f * Time.unscaledDeltaTime);
+            }
+            else if (_heroStage != null && (_activeTab == CharacterModalTab.Equipment || IsInspectingUnlockedProfession3D()))
             {
                 if (Mathf.Abs(rStick.x) > 0.05f)
                     _heroStage.RotateCharacter(rStick.x * 130f * Time.unscaledDeltaTime);
@@ -351,6 +374,57 @@ namespace PlanetDiscover.Presentation.UI
             // Garante redesenho contínuo do RenderTexture 3D no UI Toolkit mesmo com o mouse parado.
             _hero3DImage?.MarkDirtyRepaint();
             _professionDetail3DImage?.MarkDirtyRepaint();
+            UpdatePartyFormationTabVisuals();
+        }
+
+        private static bool IsAltModifierHeld()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            return kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed);
+        }
+
+        private void HandleHoverTooltip3DInteraction(UnityEngine.InputSystem.Keyboard kb)
+        {
+            if (!_hoverTooltipHas3D || _hoverCompareTooltip == null || _hoverCompareTooltip.style.display != DisplayStyle.Flex)
+                return;
+
+            bool altHeld = IsAltModifierHeld();
+            if (altHeld && !_hoverTooltipPinned)
+            {
+                _hoverTooltipPinned = true;
+                _hoverCompareTooltip.pickingMode = PickingMode.Position;
+                Item3DViewportFactory.SetViewportInteractive(_hoverTooltip3DViewport, true);
+            }
+            else if (!altHeld && _hoverTooltipPinned && !_hoverTooltipPointerInside)
+            {
+                _hoverTooltipPinned = false;
+                _hoverCompareTooltip.pickingMode = PickingMode.Ignore;
+                Item3DViewportFactory.SetViewportInteractive(_hoverTooltip3DViewport, false);
+            }
+
+            if (kb == null) return;
+            var stage = Item3DInspectionStage.Instance;
+            if (stage == null) return;
+
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            float ox = 0f, oy = 0f;
+            if (kb.leftArrowKey.isPressed) ox -= 220f * dt;
+            if (kb.rightArrowKey.isPressed) ox += 220f * dt;
+            if (kb.upArrowKey.isPressed) oy += 195f * dt;
+            if (kb.downArrowKey.isPressed) oy -= 195f * dt;
+            if (Mathf.Abs(ox) > 0.01f || Mathf.Abs(oy) > 0.01f)
+                stage.AddOrbitDelta(ox, oy);
+
+            if (kb.vKey.wasPressedThisFrame) stage.ToggleUndersideView();
+            if (kb.rKey.wasPressedThisFrame) stage.ResetOrbit();
+            if (kb.lKey.wasPressedThisFrame) stage.CycleLightingPreset();
+            if (kb.fKey.wasPressedThisFrame && _hoverTooltipItemDef != null)
+            {
+                var captured = _hoverTooltipItemDef;
+                Color accent = _hoverTooltipAccent;
+                HideHoverComparisonTooltip(force: true);
+                Item3DFullInspectorModal.OpenItem(captured, accent);
+            }
         }
 
         /// <summary>
@@ -361,6 +435,8 @@ namespace PlanetDiscover.Presentation.UI
         public bool TryConsumeCancelForSubModal()
         {
             if (_subModalClosedFrame == Time.frameCount) return true;
+            if (Item3DFullInspectorModal.IsAnyOpen) { Item3DFullInspectorModal.Instance.Close(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (_hoverTooltipPinned) { HideHoverComparisonTooltip(force: true); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsProfessionActivatedModalOpen) { CloseProfessionActivatedModal(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsAutoLevelUpModalOpen) { CloseAutoLevelUpDestinyModal(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsSkillHotbarPickerOpen) { CloseSkillHotbarPicker(); _subModalClosedFrame = Time.frameCount; return true; }
@@ -374,15 +450,17 @@ namespace PlanetDiscover.Presentation.UI
             return false;
         }
 
+        public const int TotalCharacterModalTabs = 7;
+
         public void SelectPreviousTab()
         {
-            int prev = ((int)_activeTab - 1 + 6) % 6;
+            int prev = ((int)_activeTab - 1 + TotalCharacterModalTabs) % TotalCharacterModalTabs;
             SelectTab((CharacterModalTab)prev);
         }
 
         public void SelectNextTab()
         {
-            int next = ((int)_activeTab + 1) % 6;
+            int next = ((int)_activeTab + 1) % TotalCharacterModalTabs;
             SelectTab((CharacterModalTab)next);
         }
 
@@ -519,6 +597,7 @@ namespace PlanetDiscover.Presentation.UI
             CreateTabButton(tabsBar, CharacterModalTab.SkillTree, "MAGIAS", "Árvore astral", "Textures/UI/Tabs/tab_skilltree_icon");
             CreateTabButton(tabsBar, CharacterModalTab.Attributes, "NÍVEL", "Atributos", "Textures/UI/Tabs/tab_attributes_icon");
             CreateTabButton(tabsBar, CharacterModalTab.Professions, "PROFISSÕES", "22 Arcanos", "Textures/UI/Tabs/tab_professions_icon");
+            CreateTabButton(tabsBar, CharacterModalTab.Party, "GRUPO", "Formação & IA", PartyTabIconResource);
 
             var eHintBtn = CreateTabKeycapButton("E", "Próxima aba (E)", SelectNextTab);
             eHintBtn.name = "character_tab_shortcut_e";
@@ -738,8 +817,8 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.minHeight = 68;
             btn.style.paddingTop = 7;
             btn.style.paddingBottom = 7;
-            btn.style.paddingLeft = 14;
-            btn.style.paddingRight = 14;
+            btn.style.paddingLeft = 10;
+            btn.style.paddingRight = 10;
             btn.style.overflow = Overflow.Hidden;
 
             // Realce limpo e uniforme atrás do botão da aba (sem círculos concêntricos)
@@ -762,7 +841,7 @@ namespace PlanetDiscover.Presentation.UI
             var iconWrap = new VisualElement { name = "character_tab_icon_wrap" };
             iconWrap.style.width = TabIconSize;
             iconWrap.style.height = TabIconSize;
-            iconWrap.style.marginRight = 14;
+            iconWrap.style.marginRight = 10;
             iconWrap.style.marginBottom = 0;
             iconWrap.style.flexShrink = 0;
             iconWrap.style.overflow = Overflow.Visible;
@@ -949,7 +1028,11 @@ namespace PlanetDiscover.Presentation.UI
                 _leftContentContainer.style.marginRight = showRightHeroCol ? 14f : 0f;
             }
 
-            bool inspectingProfession3D = _activeTab == CharacterModalTab.Professions && !string.IsNullOrEmpty(_inspectingProfessionClassId);
+            bool inspectingProfession3D = IsInspectingUnlockedProfession3D();
+            if (_partyRosterBar != null)
+                _partyRosterBar.style.display = _activeTab == CharacterModalTab.Party ? DisplayStyle.None : DisplayStyle.Flex;
+            SetPartyFormationStageVisible(_activeTab == CharacterModalTab.Party && IsOpen);
+
             if (showRightHeroCol)
             {
                 RestoreHeroStageToActiveUnitIfNeeded();
@@ -972,6 +1055,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsSpeedStatModalOpen) RebuildSpeedStatModal(); // +1/-1/salvar dentro do modal SPEED
             _leftContentContainer.Clear();
             _professionDetail3DImage = null;
+            _partyFormation3DImage = null;
             RefreshHeroInfo();
             RefreshHeaderResourceIndicators();
             RefreshPartyRosterSwitcherBar();
@@ -1001,6 +1085,9 @@ namespace PlanetDiscover.Presentation.UI
                     break;
                 case CharacterModalTab.Professions:
                     BuildProfessionsView(_leftContentContainer);
+                    break;
+                case CharacterModalTab.Party:
+                    BuildPartyManagementView(_leftContentContainer);
                     break;
                 case CharacterModalTab.Attributes:
                 default:
@@ -3815,24 +3902,49 @@ namespace PlanetDiscover.Presentation.UI
             hdr.style.marginBottom = 12;
             hdr.style.flexShrink = 0;
 
-            var imgBox = new VisualElement { name = "ctx_item_image_box", pickingMode = PickingMode.Ignore };
-            imgBox.style.width = 112;
-            imgBox.style.height = 112;
+            var ctxOpts = Item3DViewportOptions.CreateDefault(ContextMenu3DOwnerKey, tierCol);
+            ctxOpts.Interactive = true;
+            ctxOpts.ShowCompactToolbar = true;
+            ctxOpts.ImageElementName = "ctx_item_image_large";
+            var ctx3DViewport = def != null ? Item3DViewportFactory.TryCreateInteractive3DViewport(def, ctxOpts) : null;
+            bool ctxHas3D = ctx3DViewport != null;
+            float imgBoxSize = ctxHas3D ? 156f : 112f;
+
+            var imgBox = new VisualElement
+            {
+                name = "ctx_item_image_box",
+                pickingMode = ctxHas3D ? PickingMode.Position : PickingMode.Ignore
+            };
+            imgBox.style.width = imgBoxSize;
+            imgBox.style.height = imgBoxSize;
             imgBox.style.marginRight = 16;
             imgBox.style.flexShrink = 0;
+            imgBox.style.overflow = Overflow.Hidden;
             imgBox.style.justifyContent = Justify.Center;
             imgBox.style.alignItems = Align.Center;
             Color capturedHalo = tierCol;
             imgBox.generateVisualContent += ctx => PaintAaaShowcaseSocket(ctx.painter2D, imgBox.contentRect, capturedHalo);
 
-            Texture2D tex = ResolveItemIconTexture(placement.ItemId);
-            if (tex != null)
+            if (ctxHas3D)
             {
-                var ico = new Image { name = "ctx_item_image_large", image = tex, scaleMode = ScaleMode.ScaleToFit };
-                ico.style.width = 104;   // arte ocupa ~93% da caixa (4% de folga), sem disco atrás
-                ico.style.height = 104;
-                ico.pickingMode = PickingMode.Ignore;
-                imgBox.Add(ico);
+                imgBox.style.paddingTop = 3;
+                imgBox.style.paddingBottom = 3;
+                imgBox.style.paddingLeft = 3;
+                imgBox.style.paddingRight = 3;
+                imgBox.Add(ctx3DViewport);
+            }
+            else
+            {
+                Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
+                Texture2D tex = ResolveItemIconTexture(placement.ItemId);
+                if (tex != null)
+                {
+                    var ico = new Image { name = "ctx_item_image_large", image = tex, scaleMode = ScaleMode.ScaleToFit };
+                    ico.style.width = 104;   // arte ocupa ~93% da caixa (4% de folga), sem disco atrás
+                    ico.style.height = 104;
+                    ico.pickingMode = PickingMode.Ignore;
+                    imgBox.Add(ico);
+                }
             }
             hdr.Add(imgBox);
 
@@ -4118,6 +4230,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_itemContextBackdrop != null) _itemContextBackdrop.style.display = DisplayStyle.None;
             if (_itemContextMenu != null) _itemContextMenu.style.display = DisplayStyle.None;
+            Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
         }
 
         private void EnsureItemContextMenuOverlay()
@@ -5205,10 +5318,26 @@ namespace PlanetDiscover.Presentation.UI
                     if (_hoverCompareTooltip != null && _hoverCompareTooltip.style.display == DisplayStyle.Flex)
                         PositionHoverTooltip(_hoverLastPointerPos);
                 });
+                _hoverCompareTooltip.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    _hoverTooltipPointerInside = true;
+                });
+                _hoverCompareTooltip.RegisterCallback<PointerLeaveEvent>(_ =>
+                {
+                    _hoverTooltipPointerInside = false;
+                    if (_hoverTooltipPinned && !IsAltModifierHeld())
+                        HideHoverComparisonTooltip(force: true);
+                });
                 _overlay.Add(_hoverCompareTooltip);
             }
 
             _hoverCompareTooltip.Clear();
+            _hoverCompareTooltip.pickingMode = PickingMode.Ignore;
+            _hoverTooltipPinned = false;
+            _hoverTooltipPointerInside = false;
+            _hoverTooltipItemDef = def;
+            _hoverTooltip3DViewport = null;
+            _hoverTooltipHas3D = false;
             _hoverLastPointerPos = pointerPos;
 
             bool isEquip = report.IsEquippable;
@@ -5467,7 +5596,10 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _hoverCompareTooltip.Add(body);
-            _hoverCompareTooltip.Add(BuildItemTooltipArtColumn(def, titleCol, artW));
+            _hoverCompareTooltip.Add(BuildItemTooltipArtColumn(def, titleCol, artW, out _hoverTooltip3DViewport));
+            _hoverTooltipHas3D = _hoverTooltip3DViewport != null;
+            if (!_hoverTooltipHas3D)
+                Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
 
             _hoverCompareTooltip.style.display = DisplayStyle.Flex;
             _hoverCompareTooltip.BringToFront();
@@ -5493,9 +5625,13 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Coluna da direita do tooltip: arte do item GRANDE, proporção real (ScaleToFit, nunca esticada), fundo sólido e moldura na cor do tier.</summary>
-        private static VisualElement BuildItemTooltipArtColumn(ItemDefinition def, Color tierCol, float artWidth)
+        /// <summary>
+        /// Coluna da direita do tooltip: exibe o modelo 3D ao vivo (com rotação 360° e visão por baixo)
+        /// sempre que o item possuir modelo 3D; caso ainda não possua 3D, mantém a arte 2D grande (ScaleToFit).
+        /// </summary>
+        private VisualElement BuildItemTooltipArtColumn(ItemDefinition def, Color tierCol, float artWidth, out VisualElement created3DViewport)
         {
+            created3DViewport = null;
             var artCol = new VisualElement { name = "hover_tooltip_art_col", pickingMode = PickingMode.Ignore };
             artCol.style.width = artWidth;
             artCol.style.minWidth = artWidth;
@@ -5515,25 +5651,49 @@ namespace PlanetDiscover.Presentation.UI
             frame.style.justifyContent = Justify.Center;
             frame.style.alignItems = Align.Stretch;
 
-            Texture2D tex = ResolveItemIconTexture(def != null ? def.Id : null);
-            if (tex != null)
+            if (def != null)
             {
-                var img = new Image { name = "hover_tooltip_art", image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                img.style.flexGrow = 1;
-                img.style.flexShrink = 1;
-                img.style.minHeight = 0;
-                frame.Add(img);
+                var opts = Item3DViewportOptions.CreateDefault(HoverTooltip3DOwnerKey, tierCol);
+                opts.Interactive = false;
+                opts.ShowCompactToolbar = true;
+                opts.ImageElementName = "hover_tooltip_art";
+                opts.PassiveHintText = "[ALT] Girar 3D · [V] Base · [F] Tela Cheia";
+                ItemDefinition capturedDef = def;
+                Color capturedCol = tierCol;
+                opts.OnExpandRequested = () =>
+                {
+                    HideHoverComparisonTooltip(force: true);
+                    Item3DFullInspectorModal.OpenItem(capturedDef, capturedCol);
+                };
+                created3DViewport = Item3DViewportFactory.TryCreateInteractive3DViewport(def, opts);
+            }
+
+            if (created3DViewport != null)
+            {
+                frame.Add(created3DViewport);
             }
             else
             {
-                string nm = def != null && !string.IsNullOrEmpty(def.Name) ? def.Name : "?";
-                var fb = new Label(nm.Substring(0, Mathf.Min(2, nm.Length)).ToUpperInvariant()) { name = "hover_tooltip_art_fallback", pickingMode = PickingMode.Ignore };
-                fb.style.flexGrow = 1;
-                fb.style.unityTextAlign = TextAnchor.MiddleCenter;
-                fb.style.fontSize = artWidth * 0.30f;
-                fb.style.unityFontStyleAndWeight = FontStyle.Bold;
-                fb.style.color = tierCol;
-                frame.Add(fb);
+                Texture2D tex = ResolveItemIconTexture(def != null ? def.Id : null);
+                if (tex != null)
+                {
+                    var img = new Image { name = "hover_tooltip_art", image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    img.style.flexGrow = 1;
+                    img.style.flexShrink = 1;
+                    img.style.minHeight = 0;
+                    frame.Add(img);
+                }
+                else
+                {
+                    string nm = def != null && !string.IsNullOrEmpty(def.Name) ? def.Name : "?";
+                    var fb = new Label(nm.Substring(0, Mathf.Min(2, nm.Length)).ToUpperInvariant()) { name = "hover_tooltip_art_fallback", pickingMode = PickingMode.Ignore };
+                    fb.style.flexGrow = 1;
+                    fb.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    fb.style.fontSize = artWidth * 0.30f;
+                    fb.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    fb.style.color = tierCol;
+                    frame.Add(fb);
+                }
             }
             artCol.Add(frame);
 
@@ -5926,6 +6086,7 @@ namespace PlanetDiscover.Presentation.UI
         private void PositionHoverTooltip(Vector2 worldPointerPos)
         {
             if (_hoverCompareTooltip == null || _overlay == null) return;
+            if (_hoverTooltipPinned) return;
             _hoverLastPointerPos = worldPointerPos;
             Vector2 local = _overlay.WorldToLocal(worldPointerPos);
             float overlayW = _overlay.layout.width > 100f ? _overlay.layout.width : 1920f;
@@ -5947,10 +6108,23 @@ namespace PlanetDiscover.Presentation.UI
             _hoverCompareTooltip.style.top = y;
         }
 
-        private void HideHoverComparisonTooltip()
+        private void HideHoverComparisonTooltip(bool force = false)
         {
+            if (!force && _hoverTooltipPinned && (_hoverTooltipPointerInside || IsAltModifierHeld()))
+                return;
+
+            _hoverTooltipPinned = false;
+            _hoverTooltipPointerInside = false;
+            _hoverTooltipHas3D = false;
+            _hoverTooltip3DViewport = null;
+            _hoverTooltipItemDef = null;
+
             if (_hoverCompareTooltip != null)
+            {
+                _hoverCompareTooltip.pickingMode = PickingMode.Ignore;
                 _hoverCompareTooltip.style.display = DisplayStyle.None;
+            }
+            Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
         }
 
         private void PlayOverloadVoiceLine()

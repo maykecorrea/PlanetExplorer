@@ -8,12 +8,12 @@ Shader "PlanetDiscover/VaelMora/AcidRiver"
         _NormalMap ("Water Normal Map", 2D) = "bump" {}
         _CausticsTex ("Caustics & Ripples Texture", 2D) = "white" {}
 
-        _ShallowColor ("Raso", Color) = (0.14, 0.78, 0.46, 0.58)
-        _DeepColor ("Fundo", Color) = (0.02, 0.24, 0.14, 0.86)
-        _FoamColor ("Espuma", Color) = (0.76, 0.98, 0.84, 0.92)
-        _FresnelColor ("Reflexo Fresnel", Color) = (0.34, 0.90, 0.58, 1.00)
-        [HDR] _CausticColor ("Cáustica (HDR)", Color) = (0.48, 1.25, 0.72, 1.00)
-        [HDR] _ScatterColor ("Subsurface Scattering (Crista)", Color) = (0.18, 0.92, 0.48, 1.00)
+        _ShallowColor ("Raso", Color) = (0.11, 0.54, 0.34, 0.48)
+        _DeepColor ("Fundo", Color) = (0.015, 0.16, 0.10, 0.90)
+        _FoamColor ("Espuma", Color) = (0.62, 0.88, 0.72, 0.76)
+        _FresnelColor ("Reflexo Fresnel", Color) = (0.46, 0.84, 0.68, 1.00)
+        [HDR] _CausticColor ("Cáustica (HDR)", Color) = (0.36, 1.18, 0.64, 1.00)
+        [HDR] _ScatterColor ("Subsurface Scattering (Crista)", Color) = (0.16, 0.88, 0.44, 1.00)
 
         _DepthAbsorption ("Absorção por metro", Range(0.05, 3.0)) = 0.72
         _RefractionStrength ("Refração", Range(0.0, 0.12)) = 0.042
@@ -113,7 +113,10 @@ Shader "PlanetDiscover/VaelMora/AcidRiver"
                 float3 displacedWS;
                 float3 gerstnerN;
                 float waveCrest;
-                PD_EvaluateGerstnerSurface(basePosWS, _Time.y, _WaveAmp, _Wave0, _Wave1, _Wave2, _Wave3, displacedWS, gerstnerN, waveCrest);
+                float edgeAtten = _UseEdgeMask > 0.5
+                    ? saturate((0.92 - length((i.uv - 0.5) * 2.0)) * 1.8) * 0.28
+                    : 1.0;
+                PD_EvaluateGerstnerSurface(basePosWS, _Time.y, _WaveAmp * edgeAtten, _Wave0, _Wave1, _Wave2, _Wave3, displacedWS, gerstnerN, waveCrest);
                 o.posWS = displacedWS;
                 o.positionHCS = TransformWorldToHClip(displacedWS);
                 o.normalWS = gerstnerN;

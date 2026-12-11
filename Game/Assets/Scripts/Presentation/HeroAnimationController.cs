@@ -254,6 +254,11 @@ namespace PlanetDiscover.Presentation
         private bool _hasPrevYaw;
         private float _smoothedTurnBankDeg;
         private Transform _spineBankBone;
+        private HumanoidAnatomicalHandAndArmPose _anatomicalHandPose;
+        private CharacterWeaponAttachmentController _cachedWeaponController;
+
+        /// <summary>Camada AAA de ergonomia de punhos/antebraços e empunhadura real dos 10 dedos.</summary>
+        public bool EnableAnatomicalHandAndArmPose { get; set; } = true;
 
         private static readonly Dictionary<string, AnimationClip> _sharedClipCache =
             new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
@@ -1289,10 +1294,27 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate()
         {
-            // Mantém 100% a pose limpa do Animator Humanoid Mixamo (via Hero_TPose_Avatar compartilhado),
-            // sem clamps manuais de Euler em tornozelos, antebraços ou coluna que entortavam/quebravam ossos!
-            // Única exceção: a guarda/parada gravadas com o corpo virado giram inteiras no Hips (StanceYaw.cs).
+            // Mantém a pose limpa do Animator Humanoid Mixamo, girando o corpo inteiro no Hips quando necessário (StanceYaw.cs)
+            // e aplicando a camada AAA de ergonomia de punho/antebraço + curvatura/empunhadura real dos 10 dedos.
             ApplyStanceBodyYawCorrection();
+
+            if (EnableAnatomicalHandAndArmPose && !IsDead && _animator != null)
+            {
+                if (_anatomicalHandPose == null || _anatomicalHandPose.BoundAnimator != _animator)
+                {
+                    _anatomicalHandPose = new HumanoidAnatomicalHandAndArmPose(_animator, GetComponent<CharacterWeaponAttachmentController>());
+                    _anatomicalHandPose.EnsureInitialized();
+                }
+                else if (_cachedWeaponController == null)
+                {
+                    _cachedWeaponController = GetComponent<CharacterWeaponAttachmentController>();
+                    if (_cachedWeaponController != null)
+                        _anatomicalHandPose.SetWeaponController(_cachedWeaponController);
+                }
+                bool isFreeSwingAction = _actionOverrideTimer > 0f;
+                float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+                _anatomicalHandPose.ApplyLateUpdate(isFreeSwingAction, IsDead, dt);
+            }
         }
 
         private void ResolveArmBindRotationsIfNeeded()
@@ -1424,6 +1446,12 @@ namespace PlanetDiscover.Presentation
             {
                 _animator.applyRootMotion = false;
                 _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                if (_anatomicalHandPose == null || _anatomicalHandPose.BoundAnimator != _animator)
+                {
+                    _cachedWeaponController = GetComponent<CharacterWeaponAttachmentController>();
+                    _anatomicalHandPose = new HumanoidAnatomicalHandAndArmPose(_animator, _cachedWeaponController);
+                    _anatomicalHandPose.EnsureInitialized();
+                }
             }
             _legacyAnim = GetComponentInChildren<Animation>();
 

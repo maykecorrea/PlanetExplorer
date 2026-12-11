@@ -1,14 +1,15 @@
 using System;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Presentation.Characters;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Palco 3D Real com câmera dedicada e RenderTexture transparente para exibir o Personagem 3D em Idle
-    /// (com sua Arma Única / Escudo / Arma Dupla acoplados nos ossos reais Mixamo via CharacterWeaponAttachmentController)
-    /// exatamente em cima do pedestal holográfico vazio (bg_equipment_silhouette.png).
+    /// (com armadura modular via ModularAvatarEquipmentAssembler e vitrine sempre desarmada por padrão).
     /// </summary>
     public sealed class Hero3DInspectionStage : MonoBehaviour
     {
@@ -18,6 +19,7 @@ namespace PlanetDiscover.Presentation.UI
         private Camera _stageCam;
         private GameObject _heroInstance;
         private CharacterWeaponAttachmentController _weaponController;
+        private ModularAvatarEquipmentAssembler _modularAssembler;
         private RenderTexture _renderTex;
         /// <summary>
         /// A câmera do palco fica em +Z olhando para -Z; o modelo (Mixamo/FBX) olha para +Z com yaw 0.
@@ -70,9 +72,12 @@ namespace PlanetDiscover.Presentation.UI
 
         public RenderTexture StageTexture => _renderTex;
         public CharacterWeaponAttachmentController WeaponController => _weaponController;
+        public ModularAvatarEquipmentAssembler ModularAssembler => _modularAssembler;
         public GameObject HeroInstance => _heroInstance;
         public bool IsStageVisible => _stageVisible;
         public bool IsEquipPulseActive => _equipPulseRemaining > 0.001f;
+        public float CurrentYawDegrees => _yawDegrees;
+        public bool IsZoomedToFace => _targetZoomFactor < 0.65f;
 
         /// <summary>
         /// Reação tátil ao equipar arma/armadura/acessório: dispara um pulso luminoso na rim light do pedestal
@@ -446,6 +451,12 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 BindHeroRenderersToStudioProbe(_heroInstance);
             }
+            if (_modularAssembler != null && unit != null)
+            {
+                var g = ResolveGenderForUnit(unit, _activeProfileId);
+                _modularAssembler.ApplyLoadout(unit, g);
+                BindHeroRenderersToStudioProbe(_heroInstance);
+            }
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
@@ -488,13 +499,15 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Atualiza ao vivo a Arma / Escudo 3D acoplados nas mãos do herói no pedestal giratório
-        /// imediatamente após equipar ou desequipar no Inventário / Aba de Equipamentos.
+        /// Atualiza ao vivo a armadura modular 3D no pedestal giratório imediatamente após equipar ou desequipar
+        /// no Inventário / Aba de Equipamentos (mantendo a vitrine desarmada quando ShowWeaponsOnStage == false).
         /// </summary>
         public void RefreshEquippedLoadout(CombatUnitState unit)
         {
             if (_heroInstance == null || unit == null) return;
-            string sig = BuildLoadoutSignature(unit, _activeProfileId);
+            string sig = BuildLoadoutSignature(unit, _activeProfileId)
+                         + "|" + unit.EquippedHeadpieceId + "|" + unit.EquippedArmorId + "|"
+                         + unit.EquippedGlovesId + "|" + unit.EquippedLegShinKneeId + "|" + unit.EquippedFeetId;
             bool sameLoadout = string.Equals(_lastAppliedLoadoutSignature, sig, StringComparison.Ordinal);
 
             if (!sameLoadout)
@@ -504,11 +517,18 @@ namespace PlanetDiscover.Presentation.UI
                     _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
                                         ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
                 }
+                if (_modularAssembler == null)
+                {
+                    _modularAssembler = _heroInstance.GetComponent<ModularAvatarEquipmentAssembler>()
+                                        ?? _heroInstance.AddComponent<ModularAvatarEquipmentAssembler>();
+                }
 
                 if (ShowWeaponsOnStage)
                     _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
                 else
                     _weaponController.ClearWeapons();
+
+                _modularAssembler.ApplyLoadout(unit, ResolveGenderForUnit(unit, _activeProfileId));
                 BindHeroRenderersToStudioProbe(_heroInstance);
                 _lastAppliedLoadoutSignature = sig;
             }
@@ -641,11 +661,113 @@ namespace PlanetDiscover.Presentation.UI
 
             _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
                                 ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
+            _modularAssembler = _heroInstance.GetComponent<ModularAvatarEquipmentAssembler>()
+                                ?? _heroInstance.AddComponent<ModularAvatarEquipmentAssembler>();
+            _modularAssembler.IndexSkeletonIfNeeded(force: true);
             var anim = _heroInstance.GetComponent<HeroAnimationController>();
             if (anim == null && _heroInstance.GetComponentInChildren<Animator>() != null)
                 anim = _heroInstance.AddComponent<HeroAnimationController>();
             if (anim != null)
                 anim.UseUnscaledTime = true;
+        }
+
+        private static AvatarGenderArchetype ResolveGenderForUnit(CombatUnitState unit, string profileId)
+        {
+            if (unit != null && !string.IsNullOrEmpty(unit.BodyPresetId))
+                return unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase)
+                    ? AvatarGenderArchetype.Female
+                    : AvatarGenderArchetype.Male;
+            if (!string.IsNullOrEmpty(profileId))
+            {
+                string low = profileId.ToLowerInvariant();
+                if (low.Contains("female") || low.Contains("princess") || low.Contains("aelira") || low.StartsWith("f0"))
+                    return AvatarGenderArchetype.Female;
+            }
+            return AvatarGenderArchetype.Male;
+        }
+
+        /// <summary>
+        /// Exibe o Avatar Customizado (14 corpos M01..F07) na Tela de Criação com a Classe G1 selecionada,
+        /// simulando ao vivo Traje Base (#1A1D24), Armadura G1 ou Preview G5, sempre DESARMADO (ShowWeaponsOnStage=false + ClearWeapons).
+        /// </summary>
+        public void SpawnCustomAvatarPreview(AvatarCustomizationData data, AvatarPreviewAttireMode attireMode)
+        {
+            if (data == null) return;
+            EnsureBuilt();
+
+            string classId = AvatarCustomizationData.NormalizeStarterClassId(data.ArcanaClassId);
+            var classSpec = AvatarPresetCatalog.GetStarterClass(classId);
+
+            // Resolve modelo do corpo base (Avatar_M01..F07) com fallback limpo para o modelo existente da classe/herói
+            string modelPath = data.BodyModelResourcePath;
+            if (Resources.Load<GameObject>(modelPath) == null)
+            {
+                if (attireMode == AvatarPreviewAttireMode.MasterG5Preview && !string.IsNullOrEmpty(classSpec.PreviewG5ClassModelId))
+                    modelPath = ResolveClassShowcaseResourcePath(classSpec.PreviewG5ClassModelId, data.IsFemale);
+                else if (attireMode == AvatarPreviewAttireMode.StarterG1Armor)
+                    modelPath = ResolveClassShowcaseResourcePath(classId, data.IsFemale);
+                else
+                    modelPath = data.IsFemale ? "Models/Characters/Hero_Princess_ANU" : "Models/Characters/Hero_Male_Base";
+            }
+
+            _activeProfileId = classId;
+            SpawnHeroInstanceInternal(modelPath);
+
+            // Regra inviolável de vitrine: sempre desarmada (ShowWeaponsOnStage = false + ClearWeapons)
+            ShowWeaponsOnStage = false;
+            _weaponController?.ClearWeapons();
+
+            _modularAssembler?.ApplyPreviewAttire(classId, data.GenderArchetype, attireMode);
+            BindHeroRenderersToStudioProbe(_heroInstance);
+
+            var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
+            if (anim != null)
+            {
+                anim.UseUnscaledTime = true;
+                anim.BypassStanceYawCorrection = true;
+                anim.ApplyProfile(classId, combatStance: false);
+                anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
+                PlayShowcaseIdle(anim, 0.25f);
+            }
+
+            EvaluateHeroPoseForShowcase();
+            FrameCameraOnHero();
+            _reframePending = Application.isPlaying;
+            RenderSingleFrame();
+        }
+
+        private static string ResolveClassShowcaseResourcePath(string classId, bool isFemale)
+        {
+            if (string.Equals(classId, "sucateiro", StringComparison.OrdinalIgnoreCase))
+                return "Models/Characters/Classes/Class_00_Sucateiro";
+            if (string.Equals(classId, "bio_alquimista", StringComparison.OrdinalIgnoreCase))
+                return "Models/Characters/Classes/Class_01_BioAlquimista";
+            if (string.Equals(classId, "vanguarda", StringComparison.OrdinalIgnoreCase))
+                return "Models/Characters/Classes/Class_04_Vanguarda";
+            if (string.Equals(classId, "nucleo_primordial", StringComparison.OrdinalIgnoreCase))
+                return "Models/Characters/Classes/Class_21_NucleoPrimordial";
+            return isFemale ? "Models/Characters/Hero_Princess_ANU" : "Models/Characters/Hero_Male_Base";
+        }
+
+        public void SetYawAbsolute(float yawDegrees)
+        {
+            _yawDegrees = Mathf.Repeat(yawDegrees + 180f, 360f) - 180f;
+            if (_heroInstance != null)
+                _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
+        }
+
+        /// <summary>Alterna suavemente entre enquadramento Corpo Inteiro (1.0) e Close no Rosto (0.42).</summary>
+        public void SetFocusBodyOrFace(bool focusFace)
+        {
+            _targetZoomFactor = focusFace ? 0.42f : DefaultZoomFactor;
+            if (!Application.isPlaying)
+            {
+                _zoomFactor = _targetZoomFactor;
+                ApplyStageCameraOrbit();
+                RenderSingleFrame();
+            }
         }
 
         public void AttachWeaponToRightHand(string weaponResourcePath, string offHandResourcePath = null, bool isOffhandShield = false)
@@ -916,7 +1038,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 foreach (var smr in skinned)
                 {
-                    if (!IsBodyRenderer(smr) || smr.sharedMesh == null) continue;
+                    if (!IsBodyRenderer(smr) || smr.sharedMesh == null || !smr.sharedMesh.isReadable) continue;
                     baked.Clear();
                     smr.BakeMesh(baked, true);
                     var verts = baked.vertices;

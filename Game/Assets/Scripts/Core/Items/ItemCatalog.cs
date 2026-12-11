@@ -257,16 +257,16 @@ namespace PlanetDiscover.Core.Items
 
         private static void RegisterSeedsAndCrops()
         {
-            Add(new ItemDefinition { Id = "seed_turnip", Name = "Semente de Nabo", Category = ItemCategory.Seed, BasePrice = 15, PlantsCropId = "turnip", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_turnip" });
+            Add(new ItemDefinition { Id = "seed_turnip", Name = "Semente de Nabo", Category = ItemCategory.Seed, BasePrice = 15, PlantsCropId = "turnip", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/seed_turnip" });
             Add(new ItemDefinition { Id = "crop_turnip", Name = "Nabo Estelar", Category = ItemCategory.Crop, BasePrice = 42, OriginBiome = PlanetBiome.Temperate, Weight = 0.20f });
 
-            Add(new ItemDefinition { Id = "seed_moonwheat", Name = "Semente de Trigo Lunar", Category = ItemCategory.Seed, BasePrice = 28, PlantsCropId = "moonwheat", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_moonwheat" });
+            Add(new ItemDefinition { Id = "seed_moonwheat", Name = "Semente de Trigo Lunar", Category = ItemCategory.Seed, BasePrice = 28, PlantsCropId = "moonwheat", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/seed_moonwheat" });
             Add(new ItemDefinition { Id = "crop_moonwheat", Name = "Trigo Lunar", Category = ItemCategory.Crop, BasePrice = 85, OriginBiome = PlanetBiome.Oceanic, Weight = 0.20f });
 
-            Add(new ItemDefinition { Id = "seed_solarpepper", Name = "Semente de Pimenta Solar", Category = ItemCategory.Seed, BasePrice = 45, PlantsCropId = "solarpepper", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_solarpepper" });
+            Add(new ItemDefinition { Id = "seed_solarpepper", Name = "Semente de Pimenta Solar", Category = ItemCategory.Seed, BasePrice = 45, PlantsCropId = "solarpepper", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/seed_solarpepper" });
             Add(new ItemDefinition { Id = "crop_solarpepper", Name = "Pimenta Solar", Category = ItemCategory.Crop, BasePrice = 140, OriginBiome = PlanetBiome.Volcanic, Weight = 0.20f });
 
-            Add(new ItemDefinition { Id = "seed_crystalberry", Name = "Semente de Fruta-Cristal", Category = ItemCategory.Seed, BasePrice = 70, PlantsCropId = "crystalberry", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_crystalberry" });
+            Add(new ItemDefinition { Id = "seed_crystalberry", Name = "Semente de Fruta-Cristal", Category = ItemCategory.Seed, BasePrice = 70, PlantsCropId = "crystalberry", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/seed_crystalberry" });
             Add(new ItemDefinition { Id = "crop_crystalberry", Name = "Fruta-Cristal", Category = ItemCategory.Crop, BasePrice = 220, OriginBiome = PlanetBiome.Crystalline, Weight = 0.20f });
         }
 
@@ -281,9 +281,9 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition { Id = "ore_meteor", Name = "Fragmento Meteórico", Category = ItemCategory.Ore, BasePrice = 180, OriginBiome = PlanetBiome.Volcanic, Weight = 0.45f });
 
             // Os 3 Tipos Principais de Recursos do Sistema de Mineração Planetária
-            Add(new ItemDefinition { Id = "res_metals", Name = "Metais", Category = ItemCategory.Ore, BasePrice = 50, OriginBiome = PlanetBiome.Volcanic, Weight = 0.20f });
-            Add(new ItemDefinition { Id = "res_organic", Name = "Matéria Orgânica", Category = ItemCategory.Ore, BasePrice = 45, OriginBiome = PlanetBiome.Temperate, Weight = 0.20f });
-            Add(new ItemDefinition { Id = "res_minerals", Name = "Minerais", Category = ItemCategory.Ore, BasePrice = 60, OriginBiome = PlanetBiome.Crystalline, Weight = 0.20f });
+            Add(new ItemDefinition { Id = "res_metals", Name = "Metais", Category = ItemCategory.Ore, BasePrice = 50, OriginBiome = PlanetBiome.Volcanic, Weight = 0.20f, ThumbnailResourcePath = "Textures/UI/Items/res_metals" });
+            Add(new ItemDefinition { Id = "res_organic", Name = "Matéria Orgânica", Category = ItemCategory.Ore, BasePrice = 45, OriginBiome = PlanetBiome.Temperate, Weight = 0.20f, ThumbnailResourcePath = "Textures/UI/Items/res_organic" });
+            Add(new ItemDefinition { Id = "res_minerals", Name = "Minerais", Category = ItemCategory.Ore, BasePrice = 60, OriginBiome = PlanetBiome.Crystalline, Weight = 0.20f, ThumbnailResourcePath = "Textures/UI/Items/res_minerals" });
 
             Add(new ItemDefinition { Id = "drop_slime", Name = "Gel Biológico", Category = ItemCategory.MonsterDrop, BasePrice = 30, Weight = 0.30f });
             Add(new ItemDefinition { Id = "drop_magma", Name = "Núcleo Ígneo", Category = ItemCategory.MonsterDrop, BasePrice = 90, Weight = 0.30f });
@@ -1434,7 +1434,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 1,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipWeapon,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_weapon_plasma",
+                ThumbnailResourcePath = "Textures/UI/Items/ship_wpn_twin_laser",
                 BonusAtk = 14,
                 BonusSpeed = 2,
                 ShipMaxEnergyBonus = 15f
@@ -1454,7 +1454,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 2,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipWeapon,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_weapon_torpedo",
+                ThumbnailResourcePath = "Textures/UI/Items/ship_wpn_heavy_torpedo",
                 BonusAtk = 24,
                 BonusCritChance = 0.05f,
                 ShipMaxEnergyBonus = 20f
@@ -1474,7 +1474,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 3,
                 GemSlots = 3,
                 EquipSlot = EquipmentSlot.ShipWeapon,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_missile_salvo",
+                ThumbnailResourcePath = "Textures/UI/Items/ship_wpn_rail_missiles",
                 BonusAtk = 20,
                 BonusHitChance = 0.12f,
                 BonusCritChance = 0.10f,
@@ -1518,7 +1518,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 1,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipArmor,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_shield_aegis",
+                ThumbnailResourcePath = "Textures/UI/Items/ship_arm_titanium_plate",
                 BonusMaxHp = 110,
                 BonusDef = 10,
                 ShipShieldBonus = 65f
@@ -1538,7 +1538,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 3,
                 GemSlots = 3,
                 EquipSlot = EquipmentSlot.ShipArmor,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_force_field",
+                ThumbnailResourcePath = "Textures/UI/Items/ship_arm_deflector_hull",
                 BonusMaxHp = 180,
                 BonusDef = 16,
                 ShipShieldBonus = 130f
@@ -1580,7 +1580,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 1,
                 GemSlots = 1,
                 EquipSlot = EquipmentSlot.ShipModule,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_warp_drive",
+                ThumbnailResourcePath = "Textures/UI/Items/ship_mod_ion_thruster",
                 BonusSpeed = 5,
                 BonusHitChance = 0.08f,
                 ShipWarpSpeedBonus = 22f
@@ -1600,7 +1600,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 3,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipModule,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_warp_surge",
+                ThumbnailResourcePath = "Textures/UI/Items/ship_mod_marshal_radar",
                 BonusAtk = 10,
                 BonusSpeed = 6,
                 BonusCritChance = 0.12f,

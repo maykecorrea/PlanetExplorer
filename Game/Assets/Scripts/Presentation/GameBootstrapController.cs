@@ -534,6 +534,7 @@ namespace PlanetDiscover.Presentation
             // mantém Base Terra Nova, HUD de gameplay e Rádio 100% ocultos e bloqueia cliques no mundo 3D!
             bool inFrontend = ShouldSuppressPlanetaryWorldAndHud();
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(inFrontend);
+            GlobalOnlineChatOverlay.Instance?.SetExternallySuppressed(inFrontend);
             if (inFrontend)
             {
                 _hud?.SetGameplayHudVisible(false);
@@ -549,6 +550,8 @@ namespace PlanetDiscover.Presentation
                 }
                 return;
             }
+            if (Application.isPlaying && GlobalOnlineChatOverlay.Instance == null)
+                GlobalOnlineChatOverlay.EnsureActive(Session);
             bool wantsPlanetarySurface = Session.CurrentMode != GameModeState.OrbitalCombat &&
                                          Session.CurrentMode != GameModeState.SpaceFlight3D;
             if (Application.isPlaying && wantsPlanetarySurface && _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible)
@@ -613,6 +616,14 @@ namespace PlanetDiscover.Presentation
                 heroLightFocus = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy);
             }
 
+            bool isOutdoorPlanetSurfaceMode =
+                Session.CurrentMode == GameModeState.FarmAndExplore
+                || Session.CurrentMode == GameModeState.TacticalCombat
+                || Session.CurrentMode == GameModeState.PvPArena
+                || Session.CurrentMode == GameModeState.FreeRoamArenaCombat;
+            var activeWaterCtrl = _surfaceRenderer != null ? _surfaceRenderer.GetComponent<RealisticWaterInteractionController>() : null;
+            bool heroInPlanetWater = activeWaterCtrl != null && activeWaterCtrl.IsHeroInWater;
+
             _env.UpdateAtmosphere(
                 Session.Clock.NormalizedTimeOfDay,
                 Session.ActivePlanet.Biome,
@@ -621,7 +632,16 @@ namespace PlanetDiscover.Presentation
                 Session.IsWhiteboxSandboxArena,
                 isDarkCavern: inDarkCavern,
                 planetId: Session.ActivePlanet?.PlanetId,
-                heroFocusWorldPos: heroLightFocus);
+                heroFocusWorldPos: heroLightFocus,
+                allowDynamicWeather: isOutdoorPlanetSurfaceMode,
+                standingInWater: heroInPlanetWater);
+
+            if (Session.ArenaCombat != null && isOutdoorPlanetSurfaceMode)
+            {
+                Session.ArenaCombat.CurrentWeather = PlanetDiscover.Core.World.WorldWeatherCombatContext.IsRaining
+                    ? PlanetDiscover.Core.Combat.FFXI.ArenaWeatherKind.Rain
+                    : PlanetDiscover.Core.Combat.FFXI.ArenaWeatherKind.Clear;
+            }
 
             // Crossfade automático de BGM conforme a zona/estado (Menu, Base, Caverna/Escuridão Eterna, Combate, Chefe, Mapa Estelar)
             if (AudioManager != null)
@@ -1140,10 +1160,10 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            const float walkSpeed = 1.5f;
-            const float crouchSpeed = 1.15f;
-            const float runSpeed = 3.5f;
-            const float sprintSpeed = 5.5f;
+            const float walkSpeed = 0.75f;
+            const float crouchSpeed = 0.575f;
+            const float runSpeed = 1.75f;
+            const float sprintSpeed = 2.75f;
             bool isWalking = GameInputBindings.IsHeld(GameInputAction.Walk)
                 || (kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed));
             bool isSprinting = !_isHeroCrouching && !isWalking && DesktopInputRouter.IsSprintHeld();
@@ -2144,6 +2164,12 @@ namespace PlanetDiscover.Presentation
                 saved ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.CriticalDamage,
                 2.8f);
             _hud?.RefreshAll();
+            SaveLoadAlertModal.ShowSaveResult(
+                saved,
+                TryParseSlotNumber(Session.ActiveCheckpointSlot),
+                msg,
+                FindManualSlotSummary(TryParseSlotNumber(Session.ActiveCheckpointSlot)),
+                Session.CurrentSaveLocationLabel);
         }
 
         public void LoadGame()
@@ -2153,12 +2179,14 @@ namespace PlanetDiscover.Presentation
                 ? Session.ActiveCheckpointSlot
                 : "save_slot_1";
             bool ok = false;
+            string errMsg = null;
             try
             {
                 ok = SaveRepo.Load(Session, slotToLoad);
             }
             catch (Exception ex)
             {
+                errMsg = ex.Message;
                 Session.Log(ex.Message);
             }
 
@@ -2166,9 +2194,11 @@ namespace PlanetDiscover.Presentation
                 ? (LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage)
                     ? "Jogo carregado do último checkpoint!"
                     : "Game loaded from last checkpoint!")
-                : (LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage)
-                    ? "Nenhum save válido encontrado ainda."
-                    : "No valid save found yet.");
+                : (!string.IsNullOrWhiteSpace(errMsg)
+                    ? errMsg
+                    : (LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage)
+                        ? "Nenhum save válido encontrado ainda."
+                        : "No valid save found yet."));
             Session.Log(feedback);
             ExclusiveUI?.Feedback?.ShowToast(
                 feedback,
@@ -2181,6 +2211,34 @@ namespace PlanetDiscover.Presentation
                 RefreshVisualsNow();
             }
             _hud?.RefreshAll();
+            int slotNum = TryParseSlotNumber(slotToLoad);
+            SaveLoadAlertModal.ShowLoadResult(
+                ok,
+                slotNum,
+                feedback,
+                ok ? FindManualSlotSummary(slotNum) : null,
+                Session.CurrentSaveLocationLabel);
+        }
+
+        private static int TryParseSlotNumber(string slotId)
+        {
+            if (string.IsNullOrWhiteSpace(slotId)) return 1;
+            for (int i = slotId.Length - 1; i >= 0; i--)
+            {
+                if (char.IsDigit(slotId[i]))
+                    return Mathf.Clamp(slotId[i] - '0', 1, 4);
+            }
+            return 1;
+        }
+
+        private SaveSlotSummary FindManualSlotSummary(int slotIdx)
+        {
+            if (Session == null) return null;
+            var list = Session.ListManualSaveSlots();
+            if (list == null) return null;
+            for (int i = 0; i < list.Length; i++)
+                if (list[i] != null && list[i].SlotIndex == slotIdx) return list[i];
+            return null;
         }
 
         // --- Modo História & Modo PvP ---
@@ -2249,13 +2307,6 @@ namespace PlanetDiscover.Presentation
             var res = Session.ClaimCurrentMainStoryChapter(cosmeticOrChoiceArg);
             if (!res.Ok) Session.Log(res.Message);
             _dirtyVisual = true;
-            _hud.RefreshAll();
-        }
-
-        public void PlayCrewDialogueScene(string sceneId)
-        {
-            var res = Session.PlayCrewDialogueScene(sceneId);
-            if (!res.Ok) Session.Log(res.Message);
             _hud.RefreshAll();
         }
 
@@ -2346,6 +2397,24 @@ namespace PlanetDiscover.Presentation
             RequestHudRefresh();
         }
 
+        /// <summary>
+        /// Etapa 2 da Jornada Limpa (Sistema de Avatar Customizável 14 Corpos + PT Dupla):
+        /// aplica o Avatar escolhido no Slot PT 1 e posiciona Kael/Aelira como aliado canônico fixo no Slot PT 2.
+        /// </summary>
+        public void ConfirmNewGameAvatarCreation(PlanetDiscover.Core.Characters.AvatarCustomizationData avatarData)
+        {
+            if (avatarData == null)
+            {
+                ConfirmNewGameHeroCreation("Kael", false, null);
+                return;
+            }
+            avatarData.Sanitize();
+            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
+            GameSettingsManager.SetHeroGender(avatarData.IsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
+            Session.ConfigureNewGameAvatar(avatarData);
+            RequestHudRefresh();
+        }
+
         public void RequestHudRefresh()
         {
             _dirtyVisual = true;
@@ -2363,6 +2432,10 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer?.SetWorldVisible(false);
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
 
+            int initialSlot = Session?.Avatar != null && Session.Avatar.PreferredSaveSlot >= 1 && Session.Avatar.PreferredSaveSlot <= 4
+                ? Session.Avatar.PreferredSaveSlot
+                : 1;
+
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(KharDunSceneRuntimeController.SceneNameA))
             {
                 MapTransitionLoadingController.TransitionToScene(
@@ -2374,7 +2447,7 @@ namespace PlanetDiscover.Presentation
                         var res = Session.CompletePrologueAndLaunchChapter01();
                         if (!res.Ok) Session.Log(res.Message);
                         if (SaveRepo != null)
-                            SaveRepo.SaveToSlot(Session, 1, "Fase 1 — Khar-Dûn (Cratera da Nave)");
+                            SaveRepo.SaveToSlot(Session, initialSlot, "Fase 1 — Khar-Dûn (Cratera da Nave)");
                         KharDunSceneRuntimeController.SharedPhase1Session = Session;
                     });
                 return;
@@ -2422,6 +2495,9 @@ namespace PlanetDiscover.Presentation
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
 
             bool loaded = false;
+            int loadedSlotIndex = 1;
+            SaveSlotSummary loadedSummary = null;
+            string loadMessage = null;
             var slots = Session.ListManualSaveSlots();
             if (slots != null)
             {
@@ -2434,19 +2510,32 @@ namespace PlanetDiscover.Presentation
                     {
                         bestIso = slots[i].SavedAtIso ?? "";
                         bestSlot = slots[i].SlotIndex;
+                        loadedSummary = slots[i];
                     }
                 }
                 if (bestSlot > 0)
-                    loaded = Session.LoadFromManualSlot(bestSlot).Ok;
+                {
+                    loadedSlotIndex = bestSlot;
+                    var loadRes = Session.LoadFromManualSlot(bestSlot);
+                    loaded = loadRes != null && loadRes.Ok;
+                    loadMessage = loadRes?.Message;
+                }
             }
             if (!loaded && SaveRepo != null && SaveRepo.Exists("save_slot_1"))
+            {
+                loadedSlotIndex = 1;
                 loaded = SaveRepo.Load(Session, "save_slot_1");
+            }
 
             if (!loaded)
             {
                 _isTransitioningOutOfFrontend = false;
-                ExclusiveUI?.Feedback?.ShowToast("Nenhum save encontrado neste login — crie seu Herói para iniciar a Fase 1!", CombatFeedbackStyle.AchievementToast, 2.8f);
+                string failMsg = !string.IsNullOrWhiteSpace(loadMessage)
+                    ? loadMessage
+                    : "Nenhum save encontrado neste login — crie seu Herói para iniciar a Fase 1!";
+                ExclusiveUI?.Feedback?.ShowToast(failMsg, CombatFeedbackStyle.CriticalDamage, 2.8f);
                 ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.HeroCreation);
+                SaveLoadAlertModal.ShowLoadResult(false, loadedSlotIndex, failMsg, null, null);
                 return;
             }
 
@@ -2455,6 +2544,26 @@ namespace PlanetDiscover.Presentation
             if (Session.Journey != null)
                 GameSettingsManager.SetHeroGender(Session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
 
+            if (Application.isPlaying)
+            {
+                string okMsg = !string.IsNullOrWhiteSpace(loadMessage)
+                    ? loadMessage
+                    : $"Slot {loadedSlotIndex} carregado com sucesso.";
+                SaveLoadAlertModal.ShowLoadResult(
+                    true,
+                    loadedSlotIndex,
+                    okMsg,
+                    loadedSummary ?? FindManualSlotSummary(loadedSlotIndex),
+                    Session.CurrentSaveLocationLabel,
+                    onDismissed: RouteAfterContinueLoaded);
+                return;
+            }
+
+            RouteAfterContinueLoaded();
+        }
+
+        private void RouteAfterContinueLoaded()
+        {
             // Roteamento exato conforme a linha do tempo salva no BD da conta!
             bool savedInPhase1 = (Session.Journey != null && Session.Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun)
                                  || Session.IsInChapter01KharDun;

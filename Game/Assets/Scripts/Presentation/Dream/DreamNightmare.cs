@@ -11,8 +11,8 @@ namespace PlanetDiscover.Presentation.Dream
     public sealed class DreamNightmare
     {
         public const int MaxAlive = 5;
-        public const float EchoHp = 70f, EchoSpeed = 4.3f, EchoAttackRange = 1.9f, EchoDamage = 14f, EchoWindup = 0.55f, EchoCooldown = 1.5f;
-        public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 0.5f;
+        public const float EchoHp = 175f, EchoSpeed = 4.3f, EchoAttackRange = 1.9f, EchoDamage = 14f, EchoWindup = 0.55f, EchoCooldown = 1.5f;
+        public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 2.0f;
         public const float WaveInterval = 22f;
 
         private sealed class Echo
@@ -168,6 +168,59 @@ namespace PlanetDiscover.Presentation.Dream
                 if (e != null && e.T != null && e.DeathT < 0f)
                     into.Add(e.T.position);
             }
+        }
+
+        /// <summary>Consome o cooldown de ataque básico para disparos à distância no Mundo dos Sonhos.</summary>
+        public bool TryConsumeHeroAttackCooldown(bool heroAlive)
+        {
+            if (!heroAlive || _heroCd > 0f) return false;
+            _heroCd = HeroAttackCooldown;
+            return true;
+        }
+
+        /// <summary>Aplica impacto de projétil de arma à distância (Flecha, Plasma, Bola Arcana) sobre um Eco específico.</summary>
+        public bool ApplyRangedHeroHit(Transform targetEcho, Vector3 fromPos, float damage = HeroAttackDamage)
+        {
+            if (targetEcho == null) return false;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e == null || e.T != targetEcho || e.DeathT >= 0f) continue;
+                Vector3 to = e.T.position - fromPos;
+                to.y = 0f;
+                e.Hp -= Mathf.Max(1f, damage);
+                e.HitFlash = 0.20f;
+                e.Knock = (to.sqrMagnitude > 0.01f ? to.normalized : Vector3.forward) * 5.5f;
+                e.Windup = -1f;
+                if (e.Hp <= 0f) e.DeathT = 0f;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Localiza o Eco vivo mais próximo dentro do cone frontal até o alcance real da arma de longo alcance.</summary>
+        public Transform FindBestAliveEchoInCone(Vector3 fromPos, Vector3 forward, float maxRange, float maxAngleDeg = 55f)
+        {
+            Transform best = null;
+            float bestDist = maxRange;
+            Vector3 fwd = forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+            fwd.Normalize();
+
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e == null || e.T == null || e.DeathT >= 0f) continue;
+                Vector3 to = e.T.position - fromPos;
+                to.y = 0f;
+                float d = to.magnitude;
+                if (d > bestDist) continue;
+                if (d > 0.05f && Vector3.Angle(fwd, to / d) > maxAngleDeg) continue;
+                bestDist = d;
+                best = e.T;
+            }
+            return best;
         }
 
         /// <summary>Aplica dano de habilidades da barra 1-8 aos ecos de Pesadelo dentro do alcance.</summary>

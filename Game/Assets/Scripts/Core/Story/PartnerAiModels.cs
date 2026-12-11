@@ -556,4 +556,113 @@ namespace PlanetDiscover.Core.Story
             z = heroZ + dz / d * minSep;
         }
     }
+
+    /// <summary>Formações táticas 3D selecionáveis na aba GRUPO (até 5 membros ativos).</summary>
+    public enum PartyFormationKind
+    {
+        VanguardWedge = 0, // Cunha de Vanguarda (líder na ponta, flancos e retaguarda em V)
+        CrescentArc = 1,   // Arco Astral (semicírculo equilibrado)
+        PhalanxLine = 2,   // Linha de Falange (frente unida de combate)
+        StarDiamond = 3    // Losango Estelar (ponta + 2 flancos abertos + 2 suportes recuados)
+    }
+
+    public struct PartyFormationSlotPose
+    {
+        public float X;
+        public float Z;
+        public float YawDeg;
+        public string SlotLabelPt;
+        public string SlotLabelEn;
+    }
+
+    /// <summary>
+    /// Geometria pura das 4 formações 3D do grupo (palco da aba GRUPO — até 5 espaços ativos).
+    /// A câmera do palco fica em +Z olhando para -Z; Yaw 0° olha direto para a câmera (+Z).
+    /// </summary>
+    public static class PartyFormationLayoutRules
+    {
+        public const int MaxFormationSlots = 5;
+
+        public static string FormationTitle(PartyFormationKind kind, bool english = false)
+        {
+            switch (kind)
+            {
+                case PartyFormationKind.CrescentArc:   return english ? "Astral Crescent" : "Arco Astral";
+                case PartyFormationKind.PhalanxLine:   return english ? "Phalanx Line" : "Falange";
+                case PartyFormationKind.StarDiamond:   return english ? "Star Diamond" : "Losango Estelar";
+                default:                               return english ? "Vanguard Wedge" : "Cunha de Vanguarda";
+            }
+        }
+
+        public static string FormationSubtitle(PartyFormationKind kind, bool english = false)
+        {
+            switch (kind)
+            {
+                case PartyFormationKind.CrescentArc:
+                    return english
+                        ? "Balanced semicircle — wide line of sight and safe spacing for casters."
+                        : "Semicírculo equilibrado — visão ampla e espaço seguro para suporte.";
+                case PartyFormationKind.PhalanxLine:
+                    return english
+                        ? "United frontline — maximum close-quarters pressure across all allies."
+                        : "Frente unida — pressão máxima em combate cerrado com todos os aliados.";
+                case PartyFormationKind.StarDiamond:
+                    return english
+                        ? "Spearhead leader, wide wings and double protected backline."
+                        : "Ponta de lança com flancos abertos e dupla retaguarda protegida.";
+                default:
+                    return english
+                        ? "Leader at the apex flanked by two wingmen and two rear guards."
+                        : "Líder na ponta da cunha com flancos táticos e retaguarda coordenada.";
+            }
+        }
+
+        /// <summary>
+        /// Posição local (X, Z) e ângulo Yaw (graus) para cada espaço ativo (0 = Líder, 1..4 = Aliados)
+        /// no palco 3D de formação, sem sobreposição de corpos.
+        /// </summary>
+        public static PartyFormationSlotPose GetSlotPose(PartyFormationKind kind, int slotIndex)
+        {
+            int idx = Math.Max(0, Math.Min(MaxFormationSlots - 1, slotIndex));
+            switch (kind)
+            {
+                case PartyFormationKind.CrescentArc:
+                    switch (idx)
+                    {
+                        case 0:  return new PartyFormationSlotPose { X =  0.00f, Z =  0.35f, YawDeg =   0f, SlotLabelPt = "Líder · Centro",     SlotLabelEn = "Leader · Center" };
+                        case 1:  return new PartyFormationSlotPose { X = -1.35f, Z =  0.65f, YawDeg =  16f, SlotLabelPt = "Arco Esq.",          SlotLabelEn = "Left Arc" };
+                        case 2:  return new PartyFormationSlotPose { X =  1.35f, Z =  0.65f, YawDeg = -16f, SlotLabelPt = "Arco Dir.",          SlotLabelEn = "Right Arc" };
+                        case 3:  return new PartyFormationSlotPose { X = -2.35f, Z =  1.25f, YawDeg =  26f, SlotLabelPt = "Ponta Esq.",         SlotLabelEn = "Left Wing" };
+                        default: return new PartyFormationSlotPose { X =  2.35f, Z =  1.25f, YawDeg = -26f, SlotLabelPt = "Ponta Dir.",         SlotLabelEn = "Right Wing" };
+                    }
+                case PartyFormationKind.PhalanxLine:
+                    switch (idx)
+                    {
+                        case 0:  return new PartyFormationSlotPose { X =  0.00f, Z =  0.75f, YawDeg =   0f, SlotLabelPt = "Líder · Vanguarda",  SlotLabelEn = "Leader · Vanguard" };
+                        case 1:  return new PartyFormationSlotPose { X = -1.25f, Z =  0.70f, YawDeg =   8f, SlotLabelPt = "Linha Esq.",         SlotLabelEn = "Left Line" };
+                        case 2:  return new PartyFormationSlotPose { X =  1.25f, Z =  0.70f, YawDeg =  -8f, SlotLabelPt = "Linha Dir.",         SlotLabelEn = "Right Line" };
+                        case 3:  return new PartyFormationSlotPose { X = -2.45f, Z =  0.55f, YawDeg =  14f, SlotLabelPt = "Escudo Esq.",        SlotLabelEn = "Left Shield" };
+                        default: return new PartyFormationSlotPose { X =  2.45f, Z =  0.55f, YawDeg = -14f, SlotLabelPt = "Escudo Dir.",        SlotLabelEn = "Right Shield" };
+                    }
+                case PartyFormationKind.StarDiamond:
+                    switch (idx)
+                    {
+                        case 0:  return new PartyFormationSlotPose { X =  0.00f, Z =  1.20f, YawDeg =   0f, SlotLabelPt = "Líder · Ponta",      SlotLabelEn = "Leader · Spear" };
+                        case 1:  return new PartyFormationSlotPose { X = -1.75f, Z =  0.20f, YawDeg =  18f, SlotLabelPt = "Flanco Esq.",        SlotLabelEn = "Left Flank" };
+                        case 2:  return new PartyFormationSlotPose { X =  1.75f, Z =  0.20f, YawDeg = -18f, SlotLabelPt = "Flanco Dir.",        SlotLabelEn = "Right Flank" };
+                        case 3:  return new PartyFormationSlotPose { X = -0.95f, Z = -1.05f, YawDeg =   8f, SlotLabelPt = "Suporte Esq.",       SlotLabelEn = "Left Support" };
+                        default: return new PartyFormationSlotPose { X =  0.95f, Z = -1.05f, YawDeg =  -8f, SlotLabelPt = "Suporte Dir.",       SlotLabelEn = "Right Support" };
+                    }
+                default: // VanguardWedge
+                    switch (idx)
+                    {
+                        case 0:  return new PartyFormationSlotPose { X =  0.00f, Z =  1.05f, YawDeg =   0f, SlotLabelPt = "Líder · Vértice",    SlotLabelEn = "Leader · Apex" };
+                        case 1:  return new PartyFormationSlotPose { X = -1.30f, Z =  0.15f, YawDeg =  14f, SlotLabelPt = "Flanco Esq.",        SlotLabelEn = "Left Wing" };
+                        case 2:  return new PartyFormationSlotPose { X =  1.30f, Z =  0.15f, YawDeg = -14f, SlotLabelPt = "Flanco Dir.",        SlotLabelEn = "Right Wing" };
+                        case 3:  return new PartyFormationSlotPose { X = -2.25f, Z = -0.85f, YawDeg =  22f, SlotLabelPt = "Retaguarda Esq.",    SlotLabelEn = "Left Rear" };
+                        default: return new PartyFormationSlotPose { X =  2.25f, Z = -0.85f, YawDeg = -22f, SlotLabelPt = "Retaguarda Dir.",    SlotLabelEn = "Right Rear" };
+                    }
+            }
+        }
+    }
 }

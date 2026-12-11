@@ -356,12 +356,12 @@ namespace PlanetDiscover.Core.Items
             if (location == KitchenLocation.PlanetaryBase)
             {
                 return english
-                    ? "Planetary Base precision kitchen — craft combat buff dishes, special banquets, and Superior ★ masterpieces."
-                    : "Cozinha de precisão da Base — prepare pratos de buff, banquetes especiais e obras-primas de Nível Superior ★.";
+                    ? "Planetary Base Kitchen · Craft combat buff dishes, special banquets, and Superior ★ masterpieces."
+                    : "Cozinha da Base · Prepare pratos de buff, banquetes especiais e obras-primas ★ Superior.";
             }
             return english
-                ? "Deck 3 orbital culinary station — craft combat buff dishes, special banquets, and Superior ★ masterpieces."
-                : "Estação culinária orbital do Deck 3 — prepare pratos de buff, banquetes especiais e obras-primas de Nível Superior ★.";
+                ? "Deck 3 Orbital Galley · Craft combat buff dishes, special banquets, and Superior ★ masterpieces."
+                : "Cozinha Orbital · Prepare pratos de buff, banquetes especiais e obras-primas ★ Superior.";
         }
 
         /// <summary>

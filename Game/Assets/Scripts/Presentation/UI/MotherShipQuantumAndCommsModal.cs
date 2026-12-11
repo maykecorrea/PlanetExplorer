@@ -5,10 +5,10 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Modal AAA da Nave-Mãe em UI Toolkit + USS/CSS (<c>Resources/UI/MotherShipModals.uss</c>):
-    /// - Modo Núcleo Quântico: telemetria visual completa com status pulsante, barra de Combustível de Dobra,
-    ///   cards estilizados (Motor Warp, Escudo Planetário, Órbita Atual, Soberanos) e retrato emoldurado.
-    /// - Modo Comunicação Interna / Tripulação: retrato 2D com placa de identificação e balões de diálogo legíveis.
+    /// Modal AAA do Núcleo Quântico da Nave-Mãe em UI Toolkit + USS/CSS (<c>Resources/UI/MotherShipModals.uss</c>):
+    /// telemetria visual completa com status pulsante, barra de Combustível de Dobra,
+    /// cards estilizados (Motor Warp, Escudo Planetário, Órbita Atual, Soberanos) e retrato emoldurado.
+    /// (O antigo modo Comunicação Interna / Canal da Tripulação foi removido do projeto.)
     /// </summary>
     public sealed class MotherShipQuantumAndCommsModal
     {
@@ -113,71 +113,6 @@ namespace PlanetDiscover.Presentation.UI
             grid.Add(BuildTelemetryCard("SOBERANOS", $"{sovereigns:N0}", "★", Resources.Load<Texture2D>(SovereignCoinsIconPath), "pd-telemetry-card--gold", isGoldValue: true));
 
             contentCol.Add(grid);
-        }
-
-        public void OpenDialogue(string title, string body, Texture2D portraitTex, string speakerName = null)
-        {
-            string resolvedSpeaker = !string.IsNullOrWhiteSpace(speakerName)
-                ? speakerName
-                : (string.IsNullOrWhiteSpace(title) ? "TRIPULAÇÃO" : title);
-
-            var contentCol = BuildBaseModal(
-                title: string.IsNullOrWhiteSpace(title) ? "COMUNICAÇÃO INTERNA DA NAVE-MÃE" : title,
-                subtitle: "COMUNICAÇÃO INTERNA · CANAL DA TRIPULAÇÃO",
-                emblemGlyph: "❖",
-                portraitTex: portraitTex,
-                speakerName: resolvedSpeaker,
-                speakerRole: "TRIPULAÇÃO DA NAVE-MÃE",
-                footerTag: "ANU-OS · TRANSMISSÃO INTERNA DA NAVE",
-                confirmLabel: "CONTINUAR [ESC]");
-            if (contentCol == null) return;
-
-            var scroll = new ScrollView(ScrollViewMode.Vertical);
-            scroll.AddToClassList("pd-comms-scroll");
-
-            string raw = body ?? string.Empty;
-            string[] lines = raw.Replace("\r\n", "\n").Split('\n');
-            for (int i = 0; i < lines.Length; i++)
-            {
-                string line = lines[i].Trim();
-                if (string.IsNullOrEmpty(line)) continue;
-
-                // Linha de contexto entre colchetes [Cabines · HP/MP 100% restaurados]
-                if (line.StartsWith("[", StringComparison.Ordinal) && line.EndsWith("]", StringComparison.Ordinal))
-                {
-                    var pill = new Label("✦ " + line.Substring(1, line.Length - 2).Trim());
-                    pill.AddToClassList("pd-comms-context-pill");
-                    scroll.Add(pill);
-                    continue;
-                }
-
-                // Formata falas no padrão "Nome (Humor): texto" como cartão do Tema Global de Chat
-                int colon = line.IndexOf(':');
-                var card = new VisualElement();
-                card.AddToClassList("pd-comms-line-card");
-                card.AddToClassList("pd-cosmic-chat-line-card");
-                if (colon > 1 && colon < 48)
-                {
-                    var spkLbl = new Label(line.Substring(0, colon).Trim());
-                    spkLbl.AddToClassList("pd-comms-line-speaker");
-                    spkLbl.AddToClassList("pd-cosmic-chat-line-speaker");
-                    var txtLbl = new Label(line.Substring(colon + 1).Trim());
-                    txtLbl.AddToClassList("pd-comms-line-text");
-                    txtLbl.AddToClassList("pd-cosmic-chat-line-text");
-                    card.Add(spkLbl);
-                    card.Add(txtLbl);
-                }
-                else
-                {
-                    var txtLbl = new Label(line);
-                    txtLbl.AddToClassList("pd-comms-line-text");
-                    txtLbl.AddToClassList("pd-cosmic-chat-line-text");
-                    card.Add(txtLbl);
-                }
-                scroll.Add(card);
-            }
-
-            contentCol.Add(scroll);
         }
 
         private VisualElement BuildBaseModal(

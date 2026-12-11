@@ -1,0 +1,238 @@
+/* ============================================================================
+ * PLANET DISCOVER — SPACE WORMHOLE / SPACETIME DISTORTION OVERLAY (AAA CSS/USS)
+ * Camada cinematográfica full-screen de Buraco de Minhoca (Interstellar × Hyperspace)
+ * compatível 100% com Unity 6 UI Toolkit (picking-mode: ignore, zero bloqueio de HUD).
+ * ============================================================================ */
+
+.wormhole-fx-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.28s;
+    transition-timing-function: ease-out;
+}
+
+.wormhole-fx-root--active {
+    opacity: 1;
+}
+
+/* Camada 1: Feixes radiais de hipervelocidade (dupla camada contra-rotativa) */
+.wormhole-streaks-layer {
+    position: absolute;
+    left: -12%;
+    right: -12%;
+    top: -12%;
+    bottom: -12%;
+    opacity: 0;
+    scale: 0.72 0.72;
+    -unity-background-scale-mode: scale-and-crop;
+    transition-property: opacity, scale;
+    transition-duration: 0.36s;
+    transition-timing-function: ease-out;
+}
+
+.wormhole-streaks-layer--active {
+    opacity: 0.92;
+    scale: 1.06 1.06;
+}
+
+.wormhole-streaks-layer-secondary {
+    position: absolute;
+    left: -16%;
+    right: -16%;
+    top: -16%;
+    bottom: -16%;
+    opacity: 0;
+    scale: 0.85 0.85;
+    -unity-background-scale-mode: scale-and-crop;
+    -unity-background-image-tint-color: rgba(168, 120, 255, 0.88);
+    transition-property: opacity, scale;
+    transition-duration: 0.44s;
+    transition-timing-function: ease-out;
+}
+
+.wormhole-streaks-layer-secondary--active {
+    opacity: 0.68;
+    scale: 1.18 1.18;
+}
+
+/* Camada 2: Aberração cromática prismática nas bordas (cisalhamento espaço-tempo) */
+.wormhole-chromatic-frame {
+    position: absolute;
+    left: -10px;
+    right: -10px;
+    top: -10px;
+    bottom: -10px;
+    border-width: 14px;
+    border-radius: 36px;
+    border-color: rgba(34, 224, 255, 0.34);
+    opacity: 0;
+    transition-property: opacity, border-color, scale;
+    transition-duration: 0.32s;
+    transition-timing-function: ease-out;
+}
+
+.wormhole-chromatic-frame--active {
+    opacity: 1;
+}
+
+.wormhole-chromatic-frame-violet {
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: -2px;
+    bottom: -2px;
+    border-width: 10px;
+    border-radius: 28px;
+    border-color: rgba(180, 74, 255, 0.36);
+    opacity: 0;
+    transition-property: opacity, border-color, scale;
+    transition-duration: 0.38s;
+    transition-timing-function: ease-out;
+}
+
+.wormhole-chromatic-frame-violet--active {
+    opacity: 1;
+}
+
+/* Camada 3: Anel de horizonte de eventos central que expande no momento do salto */
+.wormhole-portal-pulse {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 920px;
+    height: 920px;
+    margin-left: -460px;
+    margin-top: -460px;
+    opacity: 0;
+    scale: 0.22 0.22;
+    -unity-background-scale-mode: scale-to-fit;
+    transition-property: opacity, scale;
+    transition-duration: 0.30s;
+    transition-timing-function: ease-out;
+}
+
+/* Camada 4: "O mundo vira luz" — clarão branco-ciano-dourado de travessia do horizonte */
+.wormhole-light-flash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(232, 248, 255, 0.96);
+    opacity: 0;
+}
+
+/* Camada 5: Banner Sci-Fi AAA de Telemetria da Dobra / Buraco de Minhoca */
+.wormhole-banner-wrap {
+    position: absolute;
+    top: 66px;
+    left: 0;
+    right: 0;
+    align-items: center;
+    opacity: 0;
+    translate: 0 -16px;
+    transition-property: opacity, translate;
+    transition-duration: 0.30s;
+    transition-timing-function: ease-out;
+}
+
+.wormhole-banner-wrap--active {
+    opacity: 1;
+    translate: 0 0;
+}
+
+.wormhole-banner-card {
+    flex-direction: column;
+    align-items: center;
+    padding-left: 24px;
+    padding-right: 24px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    background-color: rgba(4, 10, 26, 0.86);
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-top-color: rgba(74, 236, 255, 0.92);
+    border-bottom-color: rgba(180, 96, 255, 0.85);
+    border-left-color: rgba(116, 178, 255, 0.72);
+    border-right-color: rgba(116, 178, 255, 0.72);
+    border-radius: 12px;
+}
+
+.wormhole-banner-card--base-return {
+    border-top-color: rgba(255, 206, 86, 0.96);
+    border-bottom-color: rgba(76, 232, 255, 0.88);
+}
+
+.wormhole-banner-card--low-fuel {
+    background-color: rgba(34, 6, 14, 0.92);
+    border-top-color: rgba(255, 72, 58, 0.98);
+    border-bottom-color: rgba(255, 168, 42, 0.96);
+    border-left-color: rgba(255, 86, 68, 0.90);
+    border-right-color: rgba(255, 86, 68, 0.90);
+}
+
+.wormhole-banner-kicker {
+    font-size: 10px;
+    letter-spacing: 3px;
+    -unity-font-style: bold;
+    color: rgba(124, 236, 255, 0.95);
+    text-shadow: 0 0 8px rgba(34, 214, 255, 0.85);
+}
+
+.wormhole-banner-title {
+    margin-top: 2px;
+    font-size: 15px;
+    letter-spacing: 2px;
+    -unity-font-style: bold;
+    color: rgba(245, 252, 255, 1.0);
+    text-shadow: 0 2px 10px rgba(72, 224, 255, 0.85);
+}
+
+.wormhole-banner-meta-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-top: 4px;
+}
+
+.wormhole-banner-metric {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgba(255, 216, 106, 0.96);
+    margin-right: 12px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+.wormhole-banner-hint {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgba(196, 226, 252, 0.88);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+/* Barra viva de Combustível de Dobra dentro do banner */
+.wormhole-curvature-track {
+    width: 348px;
+    height: 6px;
+    margin-top: 6px;
+    border-radius: 3px;
+    background-color: rgba(14, 28, 56, 0.92);
+    border-width: 1px;
+    border-color: rgba(84, 188, 255, 0.45);
+    overflow: hidden;
+}
+
+.wormhole-curvature-fill {
+    height: 6px;
+    width: 100%;
+    border-radius: 3px;
+    background-color: rgba(74, 240, 255, 0.98);
+}

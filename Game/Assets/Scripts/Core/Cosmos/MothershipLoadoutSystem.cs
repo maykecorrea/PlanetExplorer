@@ -26,7 +26,8 @@ namespace PlanetDiscover.Core.Cosmos
         ForceFieldOvercharge = 2, // [3] Sobrecarga Campo de Força (Escudo + -50% dano · consome Energia)
         WarpSurge = 3,          // [4] Impulso Motor de Dobra (velocidade + recarga boost · consome Energia)
         RegenAiPulse = 4,       // [5] Pulso IA Regenerativa (cura Casco + regenera Energia + 2.2x regen passiva)
-        QuantumWarp = 5         // [6] Dobra Estelar [TAB] (salto para planeta selecionado)
+        QuantumWarp = 5,        // [6] Dobra Estelar [TAB] (salto direcional ou retorno ao Planeta Base)
+        CosmicMine = 6          // [7] Mina Cósmica Flutuante (proximidade ou detonação remota [H])
     }
 
     [Serializable]
@@ -93,6 +94,8 @@ namespace PlanetDiscover.Core.Cosmos
         public float CruiseSpeed;
         public float BoostSpeed;
         public float WarpSpeed;
+        public float MaxWarpFuel;
+        public float BonusWarpFuel;
         public float BonusSpeedMetersPerSec;
 
         public float HullRegenPerSec;
@@ -131,8 +134,29 @@ namespace PlanetDiscover.Core.Cosmos
     }
 
     /// <summary>
+    /// Snapshot puro (Core) de progresso contínuo e harmônico de recarga (0% → 100%)
+    /// da habilidade espacial em foco, integrado à barra de Areia Cósmica Fluídica.
+    /// </summary>
+    public struct MothershipSkillRechargeSnapshot
+    {
+        public MothershipSkillId SkillId;
+        public int PhaseIndex;
+        public bool IsVisible;
+        public bool IsRecharging;
+        public bool IsReady;
+        public float CooldownTotal;
+        public float CooldownRemaining;
+        public float RechargeProgress01;
+        public float HarmonicProgress01;
+        public float ActiveBuffRemaining01;
+        public float ReadyHoldRemaining;
+        public float BannerOpacity01;
+        public int CastSequence;
+    }
+
+    /// <summary>
     /// Estado de combate em tempo real da Nave-Mãe no Espaço 3D (C# puro · testável em EditMode):
-    /// Casco (Vida), Campo de Força (Escudo), Força/Energia de Ataque, cooldowns das 6 skills
+    /// Casco (Vida), Campo de Força (Escudo), Força/Energia de Ataque, cooldowns das 7 skills
     /// e regeneração passiva contínua controlada pela IA Regenerativa.
     /// </summary>
     public sealed class MothershipCombatState
@@ -140,6 +164,8 @@ namespace PlanetDiscover.Core.Cosmos
         public const float ForceFieldOverchargeDuration = 5.0f;
         public const float WarpSurgeDuration = 3.5f;
         public const float RegenPulseDuration = 6.0f;
+        public const float ReadyCompletionHoldSeconds = 1.25f;
+        public const float BannerFadeOutWindowSeconds = 0.45f;
 
         public float CurrentHullHp = 260f;
         public float CurrentShieldHp = 140f;
@@ -151,6 +177,10 @@ namespace PlanetDiscover.Core.Cosmos
 
         private readonly Dictionary<MothershipSkillId, float> _cooldowns =
             new Dictionary<MothershipSkillId, float>();
+        private readonly Dictionary<MothershipSkillId, float> _cooldownTotals =
+            new Dictionary<MothershipSkillId, float>();
+        private readonly Dictionary<MothershipSkillId, float> _readyHoldTimers =
+            new Dictionary<MothershipSkillId, float>();
 
         // Rastreamento em tempo real das 8 fases (índice 0..7) de cada habilidade para sincronizar VFX 3D + UI/UX
         private readonly Dictionary<MothershipSkillId, int> _activePhaseIndex =
@@ -160,6 +190,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public MothershipSkillId LastFeaturedSkill { get; private set; } = MothershipSkillId.LaserTwin;
         public float FeaturedSkillBannerTimer { get; private set; }
+        public int LastSkillCastSequence { get; private set; }
 
         public int GetCurrentPhaseIndex(MothershipSkillId id)
         {
@@ -204,6 +235,87 @@ namespace PlanetDiscover.Core.Cosmos
             return Math.Max(0f, Math.Min(1f, rem / def.CooldownSeconds));
         }
 
+        /// <summary>
+        /// Progresso contínuo de recarga (0.0 no disparo → 1.0 quando pronta) com curva harmônica suave
+        /// para alimentar a barra estilizada de % de Areia Cósmica Fluídica.
+        /// </summary>
+        public MothershipSkillRechargeSnapshot GetFeaturedSkillRechargeSnapshot()
+        {
+            var id = LastFeaturedSkill;
+            var def = MothershipLoadoutSystem.GetSkill(id);
+            float total = _cooldownTotals.TryGetValue(id, out float savedTotal) && savedTotal > 0.001f
+                ? savedTotal
+                : (def != null ? def.CooldownSeconds : 0f);
+            float rem = GetCooldownRemaining(id);
+            float readyHold = _readyHoldTimers.TryGetValue(id, out float rh) ? Math.Max(0f, rh) : 0f;
+            int pIdx = GetCurrentPhaseIndex(id);
+            float buffRem01 = GetActiveBuffProgress01(id);
+
+            bool isRecharging = total > 0.001f && rem > 0.001f;
+            bool hasActiveBanner = FeaturedSkillBannerTimer > 0.01f && (pIdx >= 0 || readyHold > 0.01f);
+            bool isVisible = isRecharging || hasActiveBanner;
+
+            float rawProgress01;
+            if (isRecharging)
+            {
+                rawProgress01 = Math.Max(0f, Math.Min(1f, 1f - (rem / total)));
+            }
+            else if (readyHold > 0.001f || pIdx >= 7 || total <= 0.001f)
+            {
+                rawProgress01 = 1f;
+            }
+            else if (pIdx >= 0)
+            {
+                rawProgress01 = Math.Max(0f, Math.Min(1f, (pIdx + 1) / (float)MothershipLoadoutSystem.PhasesPerSkill));
+            }
+            else
+            {
+                rawProgress01 = 1f;
+            }
+
+            // Curva harmônica estritamente crescente (dh/dr >= 0.72 > 0): partida sedosa e chegada suave em 100%!
+            float smoothStep = rawProgress01 * rawProgress01 * (3f - 2f * rawProgress01);
+            float harmonic01 = rawProgress01 * 0.72f + smoothStep * 0.28f;
+
+            int resolvedPhase = pIdx;
+            if (isRecharging)
+            {
+                int rechargePhase = Math.Min(6, (int)(rawProgress01 * 7f));
+                if (resolvedPhase < 0)
+                    resolvedPhase = rechargePhase;
+                else if (resolvedPhase >= 7)
+                    resolvedPhase = 6;
+            }
+            else if (isVisible && resolvedPhase < 0)
+            {
+                resolvedPhase = 7;
+            }
+
+            bool isReady = isVisible && !isRecharging && rawProgress01 >= 0.999f;
+            float opacity01 = !isVisible
+                ? 0f
+                : (isRecharging || FeaturedSkillBannerTimer >= BannerFadeOutWindowSeconds
+                    ? 1f
+                    : Math.Max(0f, Math.Min(1f, FeaturedSkillBannerTimer / BannerFadeOutWindowSeconds)));
+
+            return new MothershipSkillRechargeSnapshot
+            {
+                SkillId = id,
+                PhaseIndex = resolvedPhase,
+                IsVisible = isVisible,
+                IsRecharging = isRecharging,
+                IsReady = isReady,
+                CooldownTotal = total,
+                CooldownRemaining = rem,
+                RechargeProgress01 = rawProgress01,
+                HarmonicProgress01 = harmonic01,
+                ActiveBuffRemaining01 = buffRem01,
+                ReadyHoldRemaining = readyHold,
+                BannerOpacity01 = opacity01,
+                CastSequence = LastSkillCastSequence
+            };
+        }
+
         public float GetActiveBuffProgress01(MothershipSkillId id)
         {
             switch (id)
@@ -235,16 +347,30 @@ namespace PlanetDiscover.Core.Cosmos
                 if (next <= 0f)
                 {
                     _cooldowns.Remove(k);
-                    // Fase 8 (índice 7): Recarga/Pronto confirmada na UI-UX
-                    if (_activePhaseIndex.ContainsKey(k))
-                    {
-                        _activePhaseIndex[k] = 7;
-                        _phaseElapsed[k] = 99f;
-                    }
+                    _readyHoldTimers[k] = ReadyCompletionHoldSeconds;
+                    // Fase 8 (índice 7): Recarga/Pronto confirmada harmonicamente na barra de Areia Cósmica!
+                    _activePhaseIndex[k] = 7;
+                    _phaseElapsed[k] = 99f;
+                    if (k == LastFeaturedSkill && FeaturedSkillBannerTimer < ReadyCompletionHoldSeconds)
+                        FeaturedSkillBannerTimer = ReadyCompletionHoldSeconds;
                 }
                 else
                 {
                     _cooldowns[k] = next;
+                }
+            }
+
+            if (_readyHoldTimers.Count > 0)
+            {
+                var holdKeys = new List<MothershipSkillId>(_readyHoldTimers.Keys);
+                for (int i = 0; i < holdKeys.Count; i++)
+                {
+                    var hk = holdKeys[i];
+                    float remHold = _readyHoldTimers[hk] - dt;
+                    if (remHold <= 0f)
+                        _readyHoldTimers.Remove(hk);
+                    else
+                        _readyHoldTimers[hk] = remHold;
                 }
             }
 
@@ -344,6 +470,12 @@ namespace PlanetDiscover.Core.Cosmos
                     if (t >= 0.06f && currentPhase < 2) return 1;
                     return currentPhase;
 
+                case MothershipSkillId.CosmicMine:
+                    if (t >= 2.90f && currentPhase < 3) return 7;
+                    if (t >= 0.55f && currentPhase < 3) return 2;
+                    if (t >= 0.20f && currentPhase < 2) return 1;
+                    return currentPhase;
+
                 default:
                     return currentPhase;
             }
@@ -388,12 +520,18 @@ namespace PlanetDiscover.Core.Cosmos
             if (def.EnergyCost > 0f)
                 CurrentAttackEnergy = Math.Max(0f, CurrentAttackEnergy - def.EnergyCost);
             if (def.CooldownSeconds > 0f)
+            {
                 _cooldowns[id] = def.CooldownSeconds;
+                _cooldownTotals[id] = def.CooldownSeconds;
+            }
+            _readyHoldTimers.Remove(id);
 
             _activePhaseIndex[id] = 0;
             _phaseElapsed[id] = 0f;
             LastFeaturedSkill = id;
-            FeaturedSkillBannerTimer = Math.Max(FeaturedSkillBannerTimer, id == MothershipSkillId.LaserTwin ? 1.4f : 3.8f);
+            LastSkillCastSequence++;
+            float fullCycleBanner = def.CooldownSeconds + ReadyCompletionHoldSeconds;
+            FeaturedSkillBannerTimer = Math.Max(fullCycleBanner, id == MothershipSkillId.LaserTwin ? 1.55f : 3.8f);
 
             switch (id)
             {
@@ -436,6 +574,12 @@ namespace PlanetDiscover.Core.Cosmos
                         $"Twin Laser Cannon (-{def.EnergyCost:0} EN)");
                     break;
 
+                case MothershipSkillId.CosmicMine:
+                    message = LocalizationCatalog.T(
+                        $"Mina Cósmica armada no espaço! (-{def.EnergyCost:0} EN · Explode por proximidade ou [H] Detonar)",
+                        $"Cosmic Mine armed in space! (-{def.EnergyCost:0} EN · Proximity trigger or [H] Detonate)");
+                    break;
+
                 default:
                     message = LocalizationCatalog.T(def.NamePt, def.NameEn);
                     break;
@@ -474,6 +618,57 @@ namespace PlanetDiscover.Core.Cosmos
             }
             return false;
         }
+
+        public const float CometImpactPercentOfMax = 0.25f;
+
+        /// <summary>
+        /// Aplica dano exato de colisão com Cometa Cósmico (ignora mitigação de armadura):
+        /// - Se o Escudo (Campo de Força) estiver ativo: causa exatamente 25% do Escudo Máximo Total
+        ///   (se o escudo quebrar durante o impacto, apenas a fração não absorvida atinge o Casco).
+        /// - Se estiver sem Escudo: causa exatamente 25% da Vida Máxima Total do Casco (MaxHullHp).
+        /// </summary>
+        public bool ApplyCometPercentDamage(
+            MothershipComputedStats stats,
+            out float damageDealt,
+            out bool hitShield,
+            out bool shieldBroken)
+        {
+            hitShield = CurrentShieldHp > 0.01f && stats.MaxShieldHp > 0.01f;
+            shieldBroken = false;
+
+            if (hitShield)
+            {
+                float targetShieldDmg = Math.Max(1f, stats.MaxShieldHp * CometImpactPercentOfMax);
+                if (CurrentShieldHp >= targetShieldDmg)
+                {
+                    CurrentShieldHp -= targetShieldDmg;
+                    damageDealt = targetShieldDmg;
+                    return false;
+                }
+
+                float absorbed = CurrentShieldHp;
+                CurrentShieldHp = 0f;
+                shieldBroken = true;
+                float unabsorbedRatio = Math.Max(0f, Math.Min(1f, 1f - absorbed / targetShieldDmg));
+                float spillHullDmg = stats.MaxHullHp * CometImpactPercentOfMax * unabsorbedRatio;
+                CurrentHullHp = Math.Max(0f, CurrentHullHp - spillHullDmg);
+                damageDealt = absorbed + spillHullDmg;
+            }
+            else
+            {
+                float targetHullDmg = Math.Max(1f, stats.MaxHullHp * CometImpactPercentOfMax);
+                CurrentHullHp = Math.Max(0f, CurrentHullHp - targetHullDmg);
+                damageDealt = targetHullDmg;
+            }
+
+            if (CurrentHullHp <= 0.1f)
+            {
+                CurrentHullHp = stats.MaxHullHp * 0.45f;
+                CurrentShieldHp = stats.MaxShieldHp * 0.65f;
+                return true;
+            }
+            return false;
+        }
     }
 
     /// <summary>
@@ -488,7 +683,8 @@ namespace PlanetDiscover.Core.Cosmos
         public const float BaseMaxAttackEnergy = 100f;
         public const float BaseCruiseSpeed = 85f;
         public const float BaseBoostSpeed = 175f;
-        public const float BaseWarpSpeed = 420f;
+        public const float BaseWarpSpeed = 1850f;
+        public const float BaseMaxWarpFuel = 100f;
         public const float BaseHullRegenPerSec = 2.5f;
         public const float BaseShieldRegenPerSec = 5.0f;
         public const float BaseEnergyRegenPerSec = 11.0f;
@@ -578,6 +774,17 @@ namespace PlanetDiscover.Core.Cosmos
                     "6. Telemetria de Aproximação",
                     "7. Colapso do Portal & Freio",
                     "8. Inserção Orbital Estável"
+                },
+                [MothershipSkillId.CosmicMine] = new[]
+                {
+                    "1. Ejeção Orbital da Mina",
+                    "2. Estabilização Giroscópica",
+                    "3. Radar de Proximidade Armado",
+                    "4. Ignição Carmesim [Vermelho]",
+                    "5. Transmutação Plasma [Verde]",
+                    "6. Vórtice Cósmico [Roxo]",
+                    "7. Colapso Singular [Roxo Escuro → Preto]",
+                    "8. Dissipação & Baia Pronta"
                 }
             };
 
@@ -649,6 +856,17 @@ namespace PlanetDiscover.Core.Cosmos
                     "6. Approach Telemetry",
                     "7. Rift Collapse & Brake",
                     "8. Stable Orbital Entry"
+                },
+                [MothershipSkillId.CosmicMine] = new[]
+                {
+                    "1. Orbital Mine Ejection",
+                    "2. Gyroscopic Stabilization",
+                    "3. Proximity Radar Armed",
+                    "4. Crimson Ignition [Red]",
+                    "5. Plasma Transmutation [Green]",
+                    "6. Cosmic Vortex [Purple]",
+                    "7. Singularity Collapse [Dark Purple → Black]",
+                    "8. Dissipation & Bay Ready"
                 }
             };
 
@@ -734,15 +952,29 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 Id = MothershipSkillId.QuantumWarp,
                 HotkeyLabel = "TAB",
-                NamePt = "Dobra Estelar",
-                NameEn = "Quantum Warp",
+                NamePt = "Dobra de Buraco de Minhoca",
+                NameEn = "Wormhole Warp",
                 ShortTagPt = "DOBRA",
                 ShortTagEn = "WARP",
-                DescriptionPt = "Salto hiperespacial em 8 fases com fenda quântica e inserção orbital no planeta selecionado.",
-                DescriptionEn = "8-phase hyperspace jump with quantum rift portal and orbital insertion to target planet.",
+                DescriptionPt = "Acelera em velocidade crescente ao infinito (sem teto!) enquanto houver Combustível de Dobra. WASD + TAB abre dobra direcional livre; TAB parado retorna ao Planeta Base.",
+                DescriptionEn = "Accelerates toward infinite speed (no speed cap!) while Warp Fuel lasts. Hold WASD + TAB for free directional wormhole; idle TAB returns to Base Planet.",
                 IconResourcePath = "Textures/UI/SpaceCombat/skill_space_quantum_warp",
                 EnergyCost = 0f,
                 CooldownSeconds = 0.5f
+            },
+            new MothershipSkillDefinition
+            {
+                Id = MothershipSkillId.CosmicMine,
+                HotkeyLabel = "7",
+                NamePt = "Mina Cósmica",
+                NameEn = "Cosmic Mine",
+                ShortTagPt = "MINA",
+                ShortTagEn = "MINE",
+                DescriptionPt = "Solta uma mina espacial flutuante (até 3 ativas) que explode por aproximação inimiga ou detonação remota [H] em singularidade cromática (Vermelho → Verde → Roxo → Roxo Escuro → Preto).",
+                DescriptionEn = "Drops a floating space mine (up to 3 active) that detonates on enemy proximity or remotely [H] in a chromatic singularity (Red → Green → Purple → Dark Purple → Black).",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_cosmic_mine",
+                EnergyCost = 20f,
+                CooldownSeconds = 3.0f
             }
         };
 
@@ -815,7 +1047,7 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 case MothershipSlotType.Weapon:     return english ? "Increases Attack & Crit" : "Aumenta Ataque & Crítico";
                 case MothershipSlotType.ForceField: return english ? "Increases Defense & Shield" : "Aumenta Defesa & Escudo";
-                case MothershipSlotType.WarpDrive:  return english ? "Increases Cruise & Warp Speed" : "Aumenta Velocidade & Dobra";
+                case MothershipSlotType.WarpDrive:  return english ? "Increases Speed, Infinite Warp Accel & Warp Fuel" : "Aumenta Velocidade, Aceleração Infinita & Combustível de Dobra";
                 case MothershipSlotType.RegenAi:    return english ? "Passive Hull HP/s & Attack Energy/s" : "Regeneração Passiva Vida/s & Energia/s";
                 default: return "";
             }
@@ -859,6 +1091,7 @@ namespace PlanetDiscover.Core.Cosmos
             float totalDef = BaseDefense + bonusDef;
             float totalSpeedDelta = bonusWarpSpeed + bonusSpeedStat * 3.5f;
             float totalShieldBonus = bonusShield + bonusDef * 4.0f;
+            float bonusWarpFuel = bonusWarpSpeed * 0.65f + bonusSpeedStat * 2.5f;
 
             return new MothershipComputedStats
             {
@@ -875,6 +1108,8 @@ namespace PlanetDiscover.Core.Cosmos
                 CruiseSpeed = BaseCruiseSpeed + totalSpeedDelta,
                 BoostSpeed = BaseBoostSpeed + totalSpeedDelta * 1.45f,
                 WarpSpeed = BaseWarpSpeed + totalSpeedDelta * 3.2f,
+                MaxWarpFuel = BaseMaxWarpFuel + bonusWarpFuel,
+                BonusWarpFuel = bonusWarpFuel,
                 BonusSpeedMetersPerSec = totalSpeedDelta,
                 HullRegenPerSec = BaseHullRegenPerSec + bonusHullRegen,
                 BonusHullRegenPerSec = bonusHullRegen,

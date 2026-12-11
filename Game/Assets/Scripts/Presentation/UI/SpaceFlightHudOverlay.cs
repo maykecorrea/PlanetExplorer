@@ -14,7 +14,7 @@ namespace PlanetDiscover.Presentation.UI
     /// Cockpit HUD Aeroespacial Cósmico Neon para o Mapa Espacial 3D (<see cref="GameModeState.SpaceFlight3D"/>):
     /// - Arquitetura segura Unity 6 UI Toolkit (montado na raiz de UIThemeAndPanelManager, zero UIDocument aninhado).
     /// - Barra inferior estilo mundo aberto com Casco (Vida), Campo de Força (Escudo), Energia de Ataque (IA Regenerativa)
-    ///   e 6 botões clicáveis de Skills da Nave ([1] Laser · [2] Mísseis · [3] Escudo · [4] Impulso · [5] IA Regen · [6/TAB] Dobra).
+    ///   e 7 botões clicáveis de Skills da Nave ([1] Laser · [2] Mísseis · [3] Escudo · [4] Impulso · [5] IA Regen · [6/TAB] Dobra · [7] Mina Cósmica).
     /// - Barra superior de atalhos rápidos igual ao mundo aberto ([C] Nave · [M] Radar · [⚙] Config · [ESC] Interior).
     /// - Radar Estelar com scroll contido (zero vazamento visual fora do card) e contagem dinâmica de planetas.
     /// - Telemetria física 6-DOF compacta no canto inferior esquerdo + Prompt de órbita/pouso ([F]).
@@ -44,15 +44,55 @@ namespace PlanetDiscover.Presentation.UI
         private PanelSettings _standalonePs;
         private VisualElement _container;
 
+        // Full-Screen AAA CSS/USS Wormhole Spacetime Distortion Overlay (pickingMode = Ignore)
+        private StyleSheet _wormholeStyleSheet;
+        private VisualElement _wormholeFxRoot;
+        private VisualElement _wormholeStreaksPrimary;
+        private VisualElement _wormholeStreaksSecondary;
+        private VisualElement _wormholeChromaticCyan;
+        private VisualElement _wormholeChromaticViolet;
+        private VisualElement _wormholePortalPulseEl;
+        private VisualElement _wormholeLightFlashEl;
+        private VisualElement _wormholeBannerWrap;
+        private VisualElement _wormholeBannerCard;
+        private Label _wormholeBannerKicker;
+        private Label _wormholeBannerTitle;
+        private Label _wormholeBannerMetric;
+        private Label _wormholeBannerHint;
+        private VisualElement _wormholeCurvatureFill;
+
+        // Full-Screen AAA CSS/USS Solar Radiance & Thermal Corona Overlay (pickingMode = Ignore)
+        private StyleSheet _solarStyleSheet;
+        private VisualElement _solarCssRoot;
+        private VisualElement _solarLensFlareEl;
+        private VisualElement _solarHeatRimOuter;
+        private VisualElement _solarHeatRimInner;
+
+        // Full-Screen AAA CSS/USS Cosmic Mine Chromatic Explosion Overlay & Remote Detonation [H] Dock
+        private StyleSheet _mineStyleSheet;
+        private VisualElement _mineBlastFxRoot;
+        private VisualElement _mineBlastVignette;
+        private VisualElement _mineBlastRingOuter;
+        private VisualElement _mineBlastRingInner;
+        private VisualElement _mineBlastBanner;
+        private Label _mineBlastBannerPill;
+        private VisualElement _mineRemoteDock;
+        private readonly VisualElement[] _mineStatusPips = new VisualElement[SpaceFlightWorld3DController.MaxActiveCosmicMines];
+        private Label _mineRemoteStatusLbl;
+        private Button _mineRemoteDetonateBtn;
+        private bool _wasMineRemoteDockVisible;
+
         // Top-Left Controls
         private VisualElement _controlsCard;
 
-        // Top-Center Orbital Dreadnought Boss Bar
+        // Top-Center Orbital Dreadnought Boss Bar + Hardcore Kill+XP Modal + Grouped Kill Popups
+        private VisualElement _bossTopWrap;
         private VisualElement _bossBarCard;
         private Label _bossNameLbl;
         private Label _bossMetaLbl;
         private VisualElement _bossShieldFill;
         private VisualElement _bossHpFill;
+        private SpaceHardcoreKillHudView _hardcoreKillHud;
 
         // Center Tactical Overlay (Crosshair, Hit-Marker, 3D Lock-On Reticle, Lead Pip & Floating Damage Popups)
         private VisualElement _tacticalLayer;
@@ -94,6 +134,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _orbitalSpeedLabel;
         private Label _killsBadgeLabel;
         private VisualElement _boostFill;
+        private Label _warpFuelLabel;
+        private VisualElement _warpFuelFill;
         private Button _flightAssistBtn;
         private Button _orbitMatchBtn;
         private VisualElement _aiAimSideCard;
@@ -101,17 +143,26 @@ namespace PlanetDiscover.Presentation.UI
         private Label _aiAimAssistLbl;
         private VisualElement _aiAimLedDot;
 
-        // Bottom-Center Dock: Alert + Orbit Prompt + Live 8-Phase Skill Ribbon + Hover Tooltip + Vitals + 6 AAA Art Skills
+        // Bottom-Center Dock: Alert + Orbit Prompt + Live 8-Phase Skill Ribbon + Hover Tooltip + Remote Mine Dock + Vitals + 7 AAA Art Skills
         private Label _warningPill;
         private VisualElement _dockCard;
         private Label _dockTitle;
         private Label _dockSub;
         private Button _dockLandBtn;
 
+        public const string CosmicSandBarUssResource = "UI/SpaceCosmicSandBar";
+        public const string CosmicSandBarFrameTextureResource = "Textures/UI/SpaceCombat/hud_frame_cosmic_sand_bar";
+
+        private StyleSheet _cosmicSandStyleSheet;
         private VisualElement _phaseRibbonCard;
         private Label _phaseRibbonTitle;
         private Label _phaseRibbonStepLbl;
+        private Label _phaseRibbonPctPill;
+        private CosmicSandProgressBarElement _cosmicSandBar;
+        private Label _cosmicSandCenterLbl;
+        private VisualElement _cosmicSandFrameOverlay;
         private VisualElement[] _phaseRibbonSegments;
+        private int _lastCosmicSandCastSeq = -1;
 
         private VisualElement _skillTooltipCard;
         private Image _tooltipIconImg;
@@ -129,7 +180,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _energyFill;
         private Label _energyLbl;
         private Label _statsStripLbl;
-        private readonly List<SkillSlotWidgets> _skillWidgets = new List<SkillSlotWidgets>(6);
+        private readonly List<SkillSlotWidgets> _skillWidgets = new List<SkillSlotWidgets>(7);
 
         private GameSession _session;
         private SpaceFlightWorld3DController _flightCtrl;
@@ -142,6 +193,17 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsBuilt => _isBuilt;
         public bool IsVisible => _isVisible;
+        public bool HasWormholeOverlayBuilt => _wormholeFxRoot != null && _wormholeStyleSheet != null;
+        public bool HasSolarCssOverlayBuilt => _solarCssRoot != null && _solarStyleSheet != null;
+        public bool HasMineExplosionOverlayBuilt => _mineBlastFxRoot != null && _mineStyleSheet != null && _mineRemoteDock != null;
+        public bool HasCosmicSandBarBuilt => _cosmicSandBar != null && _cosmicSandStyleSheet != null && _phaseRibbonPctPill != null;
+        public bool HasHardcoreKillHudBuilt => _hardcoreKillHud != null && _hardcoreKillHud.LoadedStyleSheet != null && _hardcoreKillHud.LoadedFrameTexture != null;
+        public bool IsHardcoreKillModalVisible => _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
+        public int HardcoreKillActivePopupCount => _hardcoreKillHud != null ? _hardcoreKillHud.ActivePopupCount : 0;
+        public SpaceHardcoreKillHudView HardcoreKillHud => _hardcoreKillHud;
+        public float CosmicSandDisplayedPercent => _cosmicSandBar != null ? _cosmicSandBar.DisplayedProgress01 * 100f : 0f;
+        public float CosmicSandTargetPercent => _cosmicSandBar != null ? _cosmicSandBar.TargetProgress01 * 100f : 0f;
+        public bool HasWarpFuelHudBar => _warpFuelFill != null && _warpFuelLabel != null;
         public int ClickableSkillButtonCount => _skillWidgets.Count;
         public int PhaseRibbonSegmentCount => _phaseRibbonSegments != null ? _phaseRibbonSegments.Length : 0;
         public int DamagePopupPoolCount => _damagePopupPool.Count;
@@ -167,6 +229,9 @@ namespace PlanetDiscover.Presentation.UI
             Action onOpenSettings = null,
             UIThemeAndPanelManager uiTheme = null)
         {
+            if (_flightCtrl != null)
+                _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
+
             _session = session;
             _flightCtrl = flightCtrl;
             _onReturnToMotherShip = onReturnToMotherShip;
@@ -174,8 +239,22 @@ namespace PlanetDiscover.Presentation.UI
             _onOpenSettings = onOpenSettings;
             _uiTheme = uiTheme;
             EnsureBuilt();
+            if (_flightCtrl != null)
+                _flightCtrl.OnHardcoreKillEvent += HandleHardcoreKillEvent;
             RebuildRadarList();
             SetVisible(false);
+            if (Application.isPlaying && _session != null)
+                GlobalOnlineChatOverlay.EnsureActive(_session);
+        }
+
+        private void HandleHardcoreKillEvent(SpaceHardcoreKillEvent evt)
+        {
+            if (!_isBuilt || _hardcoreKillHud == null) return;
+            Vector2? projected = null;
+            Camera cam = _flightCtrl?.FlightCamera;
+            if (cam != null && TryProjectWorldToPanel(cam, evt.ExplosionWorldPos, out Vector2 px))
+                projected = px;
+            _hardcoreKillHud.ShowHardcoreKill(evt, projected);
         }
 
         public void SetCallbacks(Action onOpenShipMenu, Action onOpenSettings)
@@ -191,6 +270,8 @@ namespace PlanetDiscover.Presentation.UI
             EnsureBuilt();
             if (_container != null)
                 _container.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!visible)
+                _hardcoreKillHud?.HideImmediate();
             SyncPickAreas(visible);
             if (visible)
             {
@@ -218,14 +299,21 @@ namespace PlanetDiscover.Presentation.UI
             var combat = _flightCtrl.CombatState;
 
             // --- Telemetria Física & Estágio AAA da Turbina ---
-            _speedLabel.text = $"{tel.SpeedMetersPerSec:0.0} m/s";
+            _speedLabel.text = tel.WarpActive
+                ? $"{FormatSpaceSpeed(tel.SpeedMetersPerSec)} ∞"
+                : FormatSpaceSpeed(tel.SpeedMetersPerSec);
             if (_propulsionStageBadge != null)
             {
                 string stage;
                 Color stageCol;
-                if (tel.WarpActive)
+                if (tel.IsDirectionalWarp)
                 {
-                    stage = LocalizationCatalog.T("HIPERESPAÇO · 3 TURBINAS", "HYPERSPACE · TRI-DRIVE");
+                    stage = LocalizationCatalog.T("BURACO DE MINHOCA · VELOCIDADE ∞", "WORMHOLE · INFINITE SPEED");
+                    stageCol = new Color(0.42f, 0.96f, 1.00f);
+                }
+                else if (tel.WarpActive)
+                {
+                    stage = LocalizationCatalog.T("BURACO DE MINHOCA · DOBRA ∞", "WORMHOLE · INFINITE WARP");
                     stageCol = new Color(0.86f, 0.56f, 1.00f);
                 }
                 else if (combat.IsWarpSurgeActive)
@@ -250,8 +338,8 @@ namespace PlanetDiscover.Presentation.UI
             _gForceLabel.text = $"G: {tel.GForce:0.00}";
             _gravityLabel.text = $"GRAV: {tel.GravityPullMetersPerSec2:0.0} m/s²";
             _dominantBodyLabel.text = LocalizationCatalog.T(
-                $"ÓRBITA: {tel.DominantBodyName} ({tel.DistanceToDominantBody:0} m)",
-                $"ORBIT: {tel.DominantBodyName} ({tel.DistanceToDominantBody:0} m)");
+                $"ÓRBITA: {tel.DominantBodyName} ({FormatSpaceDistance(tel.DistanceToDominantBody)})",
+                $"ORBIT: {tel.DominantBodyName} ({FormatSpaceDistance(tel.DistanceToDominantBody)})");
             _orbitalSpeedLabel.text = $"V.ORB {tel.CircularOrbitalVelocity:0}  |  ESC {tel.EscapeVelocity:0} m/s";
             if (_killsBadgeLabel != null)
             {
@@ -264,6 +352,32 @@ namespace PlanetDiscover.Presentation.UI
             _boostFill.style.backgroundColor = tel.WarpActive || combat.IsWarpSurgeActive
                 ? new Color(1.00f, 0.80f, 0.24f)
                 : new Color(0.18f, 0.90f, 1.00f);
+
+            if (_warpFuelFill != null && _warpFuelLabel != null)
+            {
+                float fuelPct = Mathf.Clamp01(tel.WarpFuel01);
+                _warpFuelFill.style.width = Length.Percent(fuelPct * 100f);
+                Color fuelCol = tel.IsWarpFuelDepleted
+                    ? new Color(1.00f, 0.24f, 0.22f)
+                    : (tel.IsWarpFuelLow
+                        ? new Color(1.00f, 0.62f, 0.16f)
+                        : (tel.WarpActive
+                            ? new Color(0.76f, 0.42f, 1.00f)
+                            : new Color(0.54f, 0.34f, 1.00f)));
+                _warpFuelFill.style.backgroundColor = fuelCol;
+
+                string rateStr = tel.WarpActive
+                    ? $" (-{tel.WarpFuelBurnPerSec:0.#}/s)"
+                    : (tel.WarpFuelRegenPerSec > 0.05f ? $" (+{tel.WarpFuelRegenPerSec:0.#}/s)" : "");
+                _warpFuelLabel.text = LocalizationCatalog.T(
+                    $"COMB. DOBRA: {tel.WarpFuel:0}/{tel.MaxWarpFuel:0}{rateStr}",
+                    $"WARP FUEL: {tel.WarpFuel:0}/{tel.MaxWarpFuel:0}{rateStr}");
+                _warpFuelLabel.style.color = tel.IsWarpFuelDepleted
+                    ? new Color(1.00f, 0.38f, 0.36f)
+                    : (tel.IsWarpFuelLow
+                        ? new Color(1.00f, 0.78f, 0.32f)
+                        : new Color(0.84f, 0.72f, 1.00f));
+            }
 
             _flightAssistBtn.text = tel.FlightAssistOn
                 ? LocalizationCatalog.T("[Z] RCS ASSIST", "[Z] RCS ASSIST")
@@ -340,7 +454,7 @@ namespace PlanetDiscover.Presentation.UI
                 $"ATQ {stats.Attack:0}  ·  DEF {stats.Defense:0}  ·  VEL {stats.CruiseSpeed:0} m/s  ·  PODER {stats.CombatPower:N0}",
                 $"ATK {stats.Attack:0}  ·  DEF {stats.Defense:0}  ·  SPD {stats.CruiseSpeed:0} m/s  ·  PWR {stats.CombatPower:N0}");
 
-            // --- 6 Slots AAA com Arte 512x512, Cortina de Cooldown, Buff Ativo & 8 Pips de Fase ---
+            // --- 7 Slots AAA com Arte 512x512, Cortina de Cooldown, Buff Ativo & 8 Pips de Fase ---
             for (int i = 0; i < _skillWidgets.Count; i++)
             {
                 var sw = _skillWidgets[i];
@@ -349,39 +463,53 @@ namespace PlanetDiscover.Presentation.UI
 
                 float cd = combat.GetCooldownRemaining(sw.Id);
                 float cdFrac = combat.GetCooldownProgress01(sw.Id);
+                int activeMines = _flightCtrl.ActiveCosmicMineCount;
+                bool minesAlert = _flightCtrl.AnyCosmicMineInProximityAlert;
                 float buffFrac = sw.Id == MothershipSkillId.QuantumWarp
-                    ? (tel.WarpActive ? 1f : 0f)
-                    : combat.GetActiveBuffProgress01(sw.Id);
+                    ? Mathf.Clamp01(tel.WarpFuel01)
+                    : (sw.Id == MothershipSkillId.CosmicMine
+                        ? Mathf.Clamp01(activeMines / (float)SpaceFlightWorld3DController.MaxActiveCosmicMines)
+                        : combat.GetActiveBuffProgress01(sw.Id));
                 int phaseIdx = combat.GetCurrentPhaseIndex(sw.Id);
-                bool enoughEnergy = def.EnergyCost <= 0f || combat.CurrentAttackEnergy + 0.01f >= def.EnergyCost;
-                bool activeNow = buffFrac > 0.01f;
+                bool warpBlockedNoFuel = sw.Id == MothershipSkillId.QuantumWarp && !tel.WarpActive && tel.IsWarpFuelDepleted;
+                bool enoughEnergy = !warpBlockedNoFuel && (def.EnergyCost <= 0f || combat.CurrentAttackEnergy + 0.01f >= def.EnergyCost);
+                bool activeNow = sw.Id == MothershipSkillId.QuantumWarp ? tel.WarpActive : (buffFrac > 0.01f);
 
                 sw.NameLbl.text = LocalizationCatalog.T(def.ShortTagPt, def.ShortTagEn);
 
                 if (sw.CdCurtain != null)
                 {
-                    sw.CdCurtain.style.display = cd > 0.04f ? DisplayStyle.Flex : DisplayStyle.None;
+                    bool showCd = cd > 0.04f && !(sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines);
+                    sw.CdCurtain.style.display = showCd ? DisplayStyle.Flex : DisplayStyle.None;
                     sw.CdCurtain.style.height = Length.Percent(cdFrac * 100f);
                 }
                 if (sw.CdBigLbl != null)
                 {
-                    sw.CdBigLbl.style.display = cd > 0.04f ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (cd > 0.04f) sw.CdBigLbl.text = $"{cd:0.0}s";
+                    bool showCd = cd > 0.04f && !(sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines);
+                    sw.CdBigLbl.style.display = showCd ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (showCd) sw.CdBigLbl.text = $"{cd:0.0}s";
                 }
                 if (sw.BuffBarFill != null)
                 {
                     sw.BuffBarFill.style.width = Length.Percent(buffFrac * 100f);
                     sw.BuffBarFill.style.backgroundColor = sw.Id == MothershipSkillId.RegenAiPulse
                         ? new Color(0.24f, 1.00f, 0.68f)
-                        : (sw.Id == MothershipSkillId.WarpSurge || sw.Id == MothershipSkillId.QuantumWarp
-                            ? new Color(1.00f, 0.80f, 0.26f)
-                            : new Color(0.22f, 0.92f, 1.00f));
+                        : (sw.Id == MothershipSkillId.CosmicMine
+                            ? (minesAlert ? new Color(1.00f, 0.24f, 0.20f) : new Color(0.76f, 0.28f, 1.00f))
+                            : (sw.Id == MothershipSkillId.QuantumWarp
+                                ? (tel.IsWarpFuelDepleted
+                                    ? new Color(1.00f, 0.24f, 0.22f)
+                                    : (tel.IsWarpFuelLow ? new Color(1.00f, 0.64f, 0.16f) : new Color(0.76f, 0.44f, 1.00f)))
+                                : (sw.Id == MothershipSkillId.WarpSurge
+                                    ? new Color(1.00f, 0.80f, 0.26f)
+                                    : new Color(0.22f, 0.92f, 1.00f))));
                 }
                 if (sw.IconImg != null)
                 {
-                    sw.IconImg.tintColor = cd > 0.04f
+                    bool mineReadyRemote = sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
+                    sw.IconImg.tintColor = (!mineReadyRemote && cd > 0.04f)
                         ? new Color(0.45f, 0.50f, 0.60f, 0.92f)
-                        : (!enoughEnergy ? new Color(0.65f, 0.42f, 0.46f, 0.92f) : Color.white);
+                        : ((!mineReadyRemote && !enoughEnergy) ? new Color(0.65f, 0.42f, 0.46f, 0.92f) : Color.white);
                 }
 
                 // 8 pips de fase no topo do slot acendem em sequência enquanto a skill executa!
@@ -395,23 +523,47 @@ namespace PlanetDiscover.Presentation.UI
                     for (int p = 0; p < sw.PhasePips.Length; p++)
                     {
                         bool lit = phaseIdx >= 0 && p <= phaseIdx;
+                        Color c = pipLit;
+                        if (sw.Id == MothershipSkillId.CosmicMine && lit)
+                        {
+                            // Fases 4..7 refletem a progressão cromática Vermelho -> Verde -> Roxo -> Roxo Escuro
+                            c = p <= 2 ? new Color(0.22f, 0.94f, 1.00f)
+                              : (p == 3 ? new Color(1.00f, 0.22f, 0.16f)
+                              : (p == 4 ? new Color(0.22f, 0.98f, 0.46f)
+                              : (p == 5 ? new Color(0.74f, 0.24f, 1.00f)
+                              : new Color(0.36f, 0.10f, 0.58f))));
+                        }
                         sw.PhasePips[p].style.backgroundColor = lit
-                            ? pipLit
+                            ? c
                             : new Color(0.18f, 0.28f, 0.42f, 0.45f);
                     }
                 }
 
-                if (cd > 0.04f)
+                if (sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
+                {
+                    sw.CostOrCdLbl.text = LocalizationCatalog.T("[H] DETONAR", "[H] DETONATE");
+                    sw.CostOrCdLbl.style.color = new Color(1.00f, 0.36f, 0.32f);
+                }
+                else if (cd > 0.04f)
                 {
                     sw.CostOrCdLbl.text = $"{cd:0.0}s";
                     sw.CostOrCdLbl.style.color = new Color(1.00f, 0.58f, 0.64f);
                 }
+                else if (sw.Id == MothershipSkillId.CosmicMine && activeMines > 0)
+                {
+                    sw.CostOrCdLbl.text = $"{activeMines}/{SpaceFlightWorld3DController.MaxActiveCosmicMines} · {def.EnergyCost:0} EN";
+                    sw.CostOrCdLbl.style.color = minesAlert ? new Color(1.00f, 0.38f, 0.28f) : new Color(0.78f, 0.52f, 1.00f);
+                }
                 else if (sw.Id == MothershipSkillId.QuantumWarp)
                 {
                     sw.CostOrCdLbl.text = tel.WarpActive
-                        ? LocalizationCatalog.T("ATIVO", "ACTIVE")
-                        : LocalizationCatalog.T("SALTO", "WARP");
-                    sw.CostOrCdLbl.style.color = new Color(1.00f, 0.86f, 0.36f);
+                        ? $"∞ · {tel.WarpFuel01 * 100f:0}%"
+                        : (tel.IsWarpFuelDepleted
+                            ? LocalizationCatalog.T("SEM COMB.", "NO FUEL")
+                            : $"{tel.WarpFuel01 * 100f:0}% COMB");
+                    sw.CostOrCdLbl.style.color = tel.IsWarpFuelDepleted
+                        ? new Color(1.00f, 0.36f, 0.34f)
+                        : (tel.IsWarpFuelLow ? new Color(1.00f, 0.72f, 0.24f) : new Color(1.00f, 0.86f, 0.36f));
                 }
                 else if (def.EnergyCost <= 0f)
                 {
@@ -426,15 +578,21 @@ namespace PlanetDiscover.Presentation.UI
                         : new Color(1.00f, 0.44f, 0.52f);
                 }
 
-                Color rim = activeNow
-                    ? new Color(0.28f, 1.00f, 0.74f, 1.00f)
-                    : (phaseIdx >= 0 && phaseIdx < 7)
-                        ? new Color(1.00f, 0.86f, 0.34f, 0.98f)
-                        : (cd > 0.04f || !enoughEnergy)
-                            ? new Color(0.32f, 0.42f, 0.56f, 0.55f)
-                            : (sw.Id == MothershipSkillId.MissileSalvo || sw.Id == MothershipSkillId.QuantumWarp
-                                ? new Color(0.98f, 0.76f, 0.24f, 0.95f)
-                                : new Color(0.22f, 0.88f, 1.00f, 0.92f));
+                Color rim = (sw.Id == MothershipSkillId.CosmicMine && minesAlert)
+                    ? new Color(1.00f, 0.26f, 0.22f, 1.00f)
+                    : (sw.Id == MothershipSkillId.CosmicMine && activeMines > 0)
+                        ? new Color(0.76f, 0.32f, 1.00f, 0.98f)
+                        : activeNow
+                            ? new Color(0.28f, 1.00f, 0.74f, 1.00f)
+                            : (phaseIdx >= 0 && phaseIdx < 7)
+                                ? new Color(1.00f, 0.86f, 0.34f, 0.98f)
+                                : (cd > 0.04f || !enoughEnergy)
+                                    ? new Color(0.32f, 0.42f, 0.56f, 0.55f)
+                                    : (sw.Id == MothershipSkillId.MissileSalvo || sw.Id == MothershipSkillId.QuantumWarp
+                                        ? new Color(0.98f, 0.76f, 0.24f, 0.95f)
+                                        : (sw.Id == MothershipSkillId.CosmicMine
+                                            ? new Color(0.74f, 0.34f, 1.00f, 0.94f)
+                                            : new Color(0.22f, 0.88f, 1.00f, 0.92f)));
 
                 sw.Btn.style.borderTopColor = rim;
                 sw.Btn.style.borderBottomColor = rim;
@@ -446,17 +604,51 @@ namespace PlanetDiscover.Presentation.UI
             RefreshLivePhaseRibbon(combat);
             RefreshSkillTooltip(stats);
             RefreshTacticalCombatOverlay();
+            RefreshWormholeOverlay(tel);
+            RefreshSolarCssOverlay(tel);
+            RefreshCosmicMineAndExplosionUi();
 
             // --- Botão Dobra no Radar ---
-            _warpBtn.text = tel.WarpActive
-                ? LocalizationCatalog.T($"[TAB] CANCELAR DOBRA ({tel.DistanceToTargetPlanet:0} m)", $"[TAB] CANCEL WARP ({tel.DistanceToTargetPlanet:0} m)")
-                : LocalizationCatalog.T($"[TAB] DOBRA -> {tel.TargetPlanetName.ToUpperInvariant()}", $"[TAB] WARP -> {tel.TargetPlanetName.ToUpperInvariant()}");
+            _warpBtn.text = tel.IsDirectionalWarp
+                ? LocalizationCatalog.T($"[TAB] SAIR DA DOBRA ({tel.WarpFuel01 * 100f:0}% COMB)", $"[TAB] EXIT WARP ({tel.WarpFuel01 * 100f:0}% FUEL)")
+                : (tel.WarpActive
+                    ? LocalizationCatalog.T($"[TAB] CANCELAR DOBRA ({FormatSpaceDistance(tel.DistanceToTargetPlanet)})", $"[TAB] CANCEL WARP ({FormatSpaceDistance(tel.DistanceToTargetPlanet)})")
+                    : LocalizationCatalog.T($"[TAB] DOBRA -> {tel.TargetPlanetName.ToUpperInvariant()} ({tel.WarpFuel01 * 100f:0}%)", $"[TAB] WARP -> {tel.TargetPlanetName.ToUpperInvariant()} ({tel.WarpFuel01 * 100f:0}%)"));
             _warpBtn.style.backgroundColor = tel.WarpActive
                 ? new Color(0.62f, 0.22f, 0.22f, 0.96f)
-                : new Color(0.74f, 0.52f, 0.10f, 0.96f);
+                : (tel.IsWarpFuelDepleted
+                    ? new Color(0.32f, 0.14f, 0.18f, 0.92f)
+                    : new Color(0.74f, 0.52f, 0.10f, 0.96f));
 
-            // --- Alerta térmico / atmosférico ---
-            if (tel.IsInSolarHeatZone)
+            // --- Alerta de cometa (impacto / rota de colisão) / combustível de dobra / térmico / atmosférico ---
+            if (_flightCtrl.CometImpactFlashTimer > 0.05f)
+            {
+                _warningPill.style.display = DisplayStyle.Flex;
+                _warningPill.text = LocalizationCatalog.T(
+                    "IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)",
+                    "COMET IMPACT DETECTED! (-25% SHIELD / HULL)");
+                _warningPill.style.color = new Color(1.00f, 0.28f, 0.22f);
+            }
+            else if (tel.IsCometProximityDanger)
+            {
+                _warningPill.style.display = DisplayStyle.Flex;
+                string cometLabel = string.IsNullOrEmpty(tel.NearestCometName)
+                    ? LocalizationCatalog.T("COMETA", "COMET")
+                    : tel.NearestCometName.ToUpperInvariant();
+                _warningPill.text = LocalizationCatalog.T(
+                    $"PERIGO: COMETA EM ROTA DE COLISÃO ({cometLabel} · {tel.NearestCometDistance:0} m)!",
+                    $"DANGER: COMET ON COLLISION COURSE ({cometLabel} · {tel.NearestCometDistance:0} m)!");
+                _warningPill.style.color = new Color(1.00f, 0.56f, 0.18f);
+            }
+            else if (tel.WarpActive && tel.WarpFuel01 <= 0.22f)
+            {
+                _warningPill.style.display = DisplayStyle.Flex;
+                _warningPill.text = LocalizationCatalog.T(
+                    $"ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO ({tel.WarpFuel01 * 100f:0}%) — COLAPSO IMINENTE!",
+                    $"ALERT: CRITICAL WARP FUEL ({tel.WarpFuel01 * 100f:0}%) — COLLAPSE IMMINENT!");
+                _warningPill.style.color = new Color(1.00f, 0.34f, 0.28f);
+            }
+            else if (tel.IsInSolarHeatZone)
             {
                 _warningPill.style.display = DisplayStyle.Flex;
                 _warningPill.text = LocalizationCatalog.T("ALERTA TÉRMICO: CORONA SOLAR — CAMPO DE FORÇA ATIVO!", "THERMAL ALERT: SOLAR CORONA — FORCE FIELD ACTIVE!");
@@ -501,36 +693,110 @@ namespace PlanetDiscover.Presentation.UI
         private void RefreshLivePhaseRibbon(MothershipCombatState combat)
         {
             if (_phaseRibbonCard == null) return;
-            var feat = combat.LastFeaturedSkill;
-            int pIdx = combat.GetCurrentPhaseIndex(feat);
-            bool show = pIdx >= 0 && combat.FeaturedSkillBannerTimer > 0.01f;
+
+            var snap = combat.GetFeaturedSkillRechargeSnapshot();
+            bool show = snap.IsVisible;
             _phaseRibbonCard.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) return;
 
+            var feat = snap.SkillId;
+            int pIdx = Mathf.Clamp(snap.PhaseIndex, 0, MothershipLoadoutSystem.PhasesPerSkill - 1);
             var def = MothershipLoadoutSystem.GetSkill(feat);
             bool isEn = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
             var phases = MothershipLoadoutSystem.GetSkillPhaseNames(feat, isEn);
             string phaseTxt = (phases != null && pIdx < phases.Count) ? phases[pIdx] : $"Fase {pIdx + 1}/8";
-            _phaseRibbonTitle.text = def != null
-                ? $"[{def.HotkeyLabel}] {(isEn ? def.NameEn : def.NamePt).ToUpperInvariant()}  ·  {LocalizationCatalog.T($"FASE {pIdx + 1}/8", $"PHASE {pIdx + 1}/8")}"
-                : $"FASE {pIdx + 1}/8";
-            _phaseRibbonStepLbl.text = phaseTxt;
+
+            _phaseRibbonCard.style.opacity = Mathf.Clamp01(snap.BannerOpacity01);
+            _phaseRibbonCard.EnableInClassList("cosmic-sand-ribbon--recharging", snap.IsRecharging);
+            _phaseRibbonCard.EnableInClassList("cosmic-sand-ribbon--ready", snap.IsReady);
+
+            if (_phaseRibbonTitle != null)
+            {
+                _phaseRibbonTitle.text = def != null
+                    ? $"[{def.HotkeyLabel}] {(isEn ? def.NameEn : def.NamePt).ToUpperInvariant()}  ·  {LocalizationCatalog.T($"FASE {pIdx + 1}/8", $"PHASE {pIdx + 1}/8")}"
+                    : $"FASE {pIdx + 1}/8";
+            }
+
+            int pctInt = Mathf.Clamp(Mathf.RoundToInt(snap.RechargeProgress01 * 100f), 0, 100);
+            if (_phaseRibbonStepLbl != null)
+            {
+                _phaseRibbonStepLbl.text = snap.IsReady
+                    ? LocalizationCatalog.T("✦ RECARGA HARMONIZADA", "✦ HARMONIZED & READY")
+                    : (snap.IsRecharging
+                        ? $"{phaseTxt}  ·  {snap.CooldownRemaining:0.0}s"
+                        : phaseTxt);
+            }
+
+            if (_phaseRibbonPctPill != null)
+            {
+                _phaseRibbonPctPill.text = $"{pctInt}%";
+                _phaseRibbonPctPill.EnableInClassList("cosmic-sand-pct-pill--ready", snap.IsReady);
+            }
+
+            if (_cosmicSandCenterLbl != null)
+            {
+                if (snap.IsReady)
+                {
+                    _cosmicSandCenterLbl.text = LocalizationCatalog.T("✦  100%  ·  PRONTO!", "✦  100%  ·  READY!");
+                }
+                else if (snap.IsRecharging)
+                {
+                    _cosmicSandCenterLbl.text = LocalizationCatalog.T(
+                        $"{pctInt}%  ·  RECARREGANDO ({snap.CooldownRemaining:0.0}s)",
+                        $"{pctInt}%  ·  RECHARGING ({snap.CooldownRemaining:0.0}s)");
+                }
+                else
+                {
+                    _cosmicSandCenterLbl.text = $"{pctInt}%  ·  {phaseTxt}";
+                }
+            }
+
+            CosmicSandPalette palette = ResolveCosmicSandPalette(feat, pIdx);
+            if (_cosmicSandBar != null)
+            {
+                bool forceReset = snap.CastSequence != _lastCosmicSandCastSeq;
+                _lastCosmicSandCastSeq = snap.CastSequence;
+                float dt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.016f;
+                _cosmicSandBar.SetRechargeState(
+                    snap.HarmonicProgress01,
+                    snap.IsRecharging,
+                    snap.IsReady,
+                    palette,
+                    dt,
+                    forceReset);
+            }
 
             if (_phaseRibbonSegments != null)
             {
-                Color activeCol = feat == MothershipSkillId.RegenAiPulse
-                    ? new Color(0.24f, 1.00f, 0.68f)
-                    : (feat == MothershipSkillId.MissileSalvo || feat == MothershipSkillId.WarpSurge
-                        ? new Color(1.00f, 0.80f, 0.24f)
-                        : (feat == MothershipSkillId.QuantumWarp
-                            ? new Color(0.84f, 0.52f, 1.00f)
-                            : new Color(0.22f, 0.94f, 1.00f)));
+                Color activeCol = snap.IsReady ? palette.ReadyBloom : palette.BrightSand;
                 for (int i = 0; i < _phaseRibbonSegments.Length; i++)
                 {
-                    _phaseRibbonSegments[i].style.backgroundColor = i <= pIdx
-                        ? activeCol
-                        : new Color(0.14f, 0.22f, 0.36f, 0.65f);
+                    float pipThreshold = (i + 1) / (float)_phaseRibbonSegments.Length;
+                    bool lit = snap.IsReady || i <= pIdx || snap.RechargeProgress01 >= pipThreshold - 0.02f;
+                    _phaseRibbonSegments[i].style.backgroundColor = lit
+                        ? new Color(activeCol.r, activeCol.g, activeCol.b, snap.IsReady ? 0.96f : 0.78f)
+                        : new Color(0.42f, 0.64f, 0.86f, 0.20f);
                 }
+            }
+        }
+
+        private static CosmicSandPalette ResolveCosmicSandPalette(MothershipSkillId skillId, int phaseIndex)
+        {
+            switch (skillId)
+            {
+                case MothershipSkillId.RegenAiPulse:
+                    return CosmicSandPalette.BioEmerald;
+                case MothershipSkillId.MissileSalvo:
+                case MothershipSkillId.WarpSurge:
+                    return CosmicSandPalette.SolarGold;
+                case MothershipSkillId.QuantumWarp:
+                    return CosmicSandPalette.NebulaAmethyst;
+                case MothershipSkillId.CosmicMine:
+                    return CosmicSandPalette.FromChromaticAccent(
+                        SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(
+                            Mathf.Clamp01(Mathf.Max(0f, phaseIndex - 2) / 5f)));
+                default:
+                    return CosmicSandPalette.CelestialCyan;
             }
         }
 
@@ -578,6 +844,22 @@ namespace PlanetDiscover.Presentation.UI
             Camera cam = _flightCtrl.FlightCamera;
             var lockInfo = _flightCtrl.CurrentTargetLock;
 
+            // 0. Retícula Central reativa ao Feixe Sabre de Luz HDR (expande e brilha durante disparo/carga!)
+            if (_crosshairImg != null)
+            {
+                bool laserActive = _flightCtrl.IsDualLaserBeamActive;
+                bool laserCrit = laserActive && _flightCtrl.DualLaserVfx != null && _flightCtrl.DualLaserVfx.IsCritSurge;
+                float pulseScale = laserActive
+                    ? (1.06f + Mathf.Clamp01(_flightCtrl.DualLaserVfx.CurrentWidthMultiplier) * 0.08f)
+                    : 1.0f;
+                _crosshairImg.style.scale = new Scale(new Vector3(pulseScale, pulseScale, 1f));
+                _crosshairImg.tintColor = laserCrit
+                    ? new Color(1.00f, 0.88f, 0.36f, 0.98f)
+                    : (laserActive
+                        ? new Color(0.76f, 0.99f, 1.00f, 0.98f)
+                        : new Color(0.56f, 0.96f, 1.00f, 0.88f));
+            }
+
             // 1. Hit-Marker reativo no centro da mira
             if (_hitMarkerRoot != null)
             {
@@ -595,7 +877,12 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // 2. Barra de Boss Orbital (Dreadnought Capitânia) no topo-centro
+            // 2. Barra de Boss Orbital (Dreadnought Capitânia) no topo-centro (desloca abaixo se Modal Hardcore de Abate estiver ativo!)
+            if (_bossTopWrap != null)
+            {
+                bool killActive = _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
+                _bossTopWrap.style.top = killActive ? 296 : 14;
+            }
             if (_bossBarCard != null)
             {
                 bool showBoss = lockInfo.HasTarget && lockInfo.IsBoss;
@@ -609,6 +896,20 @@ namespace PlanetDiscover.Presentation.UI
                     _bossShieldFill.style.width = Length.Percent(lockInfo.MaxShield > 0.1f ? Mathf.Clamp01(lockInfo.Shield / lockInfo.MaxShield) * 100f : 0f);
                     _bossHpFill.style.width = Length.Percent(lockInfo.MaxHp > 0.1f ? Mathf.Clamp01(lockInfo.Hp / lockInfo.MaxHp) * 100f : 0f);
                 }
+            }
+
+            // 2B. Atualiza Modal Hardcore Superior de Abate + Barra de XP em Plasma + Popups Flutuantes Agrupados
+            if (_hardcoreKillHud != null)
+            {
+                float panelW = _container != null ? _container.resolvedStyle.width : 1920f;
+                if (float.IsNaN(panelW) || panelW <= 10f) panelW = 1920f;
+                float unscaledDt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.016f;
+                _hardcoreKillHud.Tick(unscaledDt, panelW, worldPos =>
+                {
+                    if (cam != null && TryProjectWorldToPanel(cam, worldPos, out Vector2 pt))
+                        return (true, pt);
+                    return (false, Vector2.zero);
+                });
             }
 
             // 3. Retícula 3D de Lock-On + Lead Pip preditivo sobre a nave inimiga travada
@@ -713,6 +1014,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            if (_flightCtrl != null)
+                _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
+            _hardcoreKillHud?.HideImmediate();
+            _hardcoreKillHud = null;
+
             SyncPickAreas(false);
             if (_container != null)
             {
@@ -739,7 +1045,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncPickAreas(bool register)
         {
-            VisualElement[] panels = { _shortcutsBar, _aiAimSideCard, _radarCard, _telCard, _combatDock, _dockCard };
+            VisualElement[] panels = { _shortcutsBar, _aiAimSideCard, _radarCard, _telCard, _mineRemoteDock, _combatDock, _dockCard };
             for (int i = 0; i < panels.Length; i++)
             {
                 if (panels[i] == null) continue;
@@ -851,7 +1157,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (!_radarRows.TryGetValue(b.BodyId, out var entry)) continue;
 
                 float d = CosmicVec3.Distance(pw.Ship.Position, b.Position);
-                entry.DistLbl.text = $"{d:0} m";
+                entry.DistLbl.text = FormatSpaceDistance(d);
 
                 bool selected = string.Equals(b.BodyId, selId, StringComparison.OrdinalIgnoreCase);
                 Color borderCol = selected ? new Color(1.00f, 0.82f, 0.26f, 0.96f) : new Color(0.24f, 0.56f, 0.80f, 0.35f);
@@ -940,7 +1246,24 @@ namespace PlanetDiscover.Presentation.UI
             _container.style.top = 0;
             _container.style.bottom = 0;
             _container.style.display = DisplayStyle.None;
+            _wormholeStyleSheet = Resources.Load<StyleSheet>(SpaceFlightWorld3DController.WormholeOverlayUssResource);
+            if (_wormholeStyleSheet != null)
+                _container.styleSheets.Add(_wormholeStyleSheet);
+            _solarStyleSheet = Resources.Load<StyleSheet>(SpaceFlightWorld3DController.SolarCssUssResource);
+            if (_solarStyleSheet != null)
+                _container.styleSheets.Add(_solarStyleSheet);
+            _mineStyleSheet = Resources.Load<StyleSheet>(SpaceFlightWorld3DController.MineOverlayUssResource);
+            if (_mineStyleSheet != null)
+                _container.styleSheets.Add(_mineStyleSheet);
+            _cosmicSandStyleSheet = Resources.Load<StyleSheet>(CosmicSandBarUssResource);
+            if (_cosmicSandStyleSheet != null)
+                _container.styleSheets.Add(_cosmicSandStyleSheet);
             hostRoot.Add(_container);
+
+            // ==================== CAMADA CSS/USS DE BURACO DE MINHOCA, COROA SOLAR & EXPLOSÃO CROMÁTICA DAS MINAS ====================
+            BuildWormholeCssOverlay();
+            BuildSolarCssOverlay();
+            BuildMineBlastCssOverlay();
 
             // ==================== CAMADA TÁTICA 3D->2D (MIRA, HIT-MARKER, LOCK-ON, LEAD PIP, POPUPS DE DANO) ====================
             _tacticalLayer = new VisualElement { name = "SpaceTacticalOverlayLayer" };
@@ -1141,15 +1464,18 @@ namespace PlanetDiscover.Presentation.UI
                 _damagePopupPool.Add(pop);
             }
 
+            // ==================== MODAL HARDCORE DE ABATE + BARRA DE XP EM PLASMA + POPUPS AGRUPADOS ====================
+            _hardcoreKillHud = new SpaceHardcoreKillHudView(_container);
+
             // ==================== TOP-CENTER: BARRA DE BOSS ORBITAL (DREADNOUGHT CAPITÂNIA) ====================
-            var bossTopWrap = new VisualElement();
-            bossTopWrap.pickingMode = PickingMode.Ignore;
-            bossTopWrap.style.position = Position.Absolute;
-            bossTopWrap.style.top = 14;
-            bossTopWrap.style.left = 0;
-            bossTopWrap.style.right = 0;
-            bossTopWrap.style.alignItems = Align.Center;
-            _container.Add(bossTopWrap);
+            _bossTopWrap = new VisualElement();
+            _bossTopWrap.pickingMode = PickingMode.Ignore;
+            _bossTopWrap.style.position = Position.Absolute;
+            _bossTopWrap.style.top = 14;
+            _bossTopWrap.style.left = 0;
+            _bossTopWrap.style.right = 0;
+            _bossTopWrap.style.alignItems = Align.Center;
+            _container.Add(_bossTopWrap);
 
             _bossBarCard = CreateGlassPanel();
             _bossBarCard.name = "SpaceOrbitalBossBar";
@@ -1161,7 +1487,7 @@ namespace PlanetDiscover.Presentation.UI
             _bossBarCard.style.borderTopColor = bossRim; _bossBarCard.style.borderBottomColor = bossRim;
             _bossBarCard.style.borderLeftColor = bossRim; _bossBarCard.style.borderRightColor = bossRim;
             _bossBarCard.style.display = DisplayStyle.None;
-            bossTopWrap.Add(_bossBarCard);
+            _bossTopWrap.Add(_bossBarCard);
 
             var bossHdrRow = new VisualElement();
             bossHdrRow.pickingMode = PickingMode.Ignore;
@@ -1239,9 +1565,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var ctrlText = new Label(LocalizationCatalog.T(
                 "WASD: Voar  ·  Espaço/Ctrl: Subir/Descer  ·  Q/E: Roll  ·  Mouse: Pilotar Jato  ·  ALT: Cursor HUD\n" +
-                "1–6: Skills (8 Fases)  ·  R: Travar Alvo  ·  V: Mira IA  ·  C: Nave  ·  TAB: Dobra  ·  F: Pousar",
+                "1–7: Skills  ·  7: Mina · H: Detonar  ·  WASD+TAB: Dobra Livre  ·  TAB parado: Base  ·  R: Alvo  ·  V: Mira IA  ·  F: Pousar",
                 "WASD: Fly  ·  Space/Ctrl: Up/Down  ·  Q/E: Roll  ·  Mouse: Jet Steer  ·  ALT: HUD Cursor\n" +
-                "1–6: Skills (8 Phases)  ·  R: Lock Target  ·  V: AI Aim  ·  C: Ship  ·  TAB: Warp  ·  F: Land"));
+                "1–7: Skills  ·  7: Mine · H: Detonate  ·  WASD+TAB: Free Warp  ·  Idle TAB: Base  ·  R: Lock  ·  V: AI Aim  ·  F: Land"));
             ctrlText.pickingMode = PickingMode.Ignore;
             ctrlText.style.fontSize = 10;
             ctrlText.style.marginTop = 3;
@@ -1463,6 +1789,37 @@ namespace PlanetDiscover.Presentation.UI
             _boostFill.style.borderBottomLeftRadius = 3; _boostFill.style.borderBottomRightRadius = 3;
             boostBg.Add(_boostFill);
 
+            _warpFuelLabel = new Label("COMB. DOBRA: 100/100");
+            _warpFuelLabel.name = "SpaceWarpFuelLabel";
+            _warpFuelLabel.pickingMode = PickingMode.Ignore;
+            _warpFuelLabel.style.fontSize = 10;
+            _warpFuelLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _warpFuelLabel.style.marginTop = 6;
+            _warpFuelLabel.style.color = new Color(0.84f, 0.72f, 1.00f);
+            _telCard.Add(_warpFuelLabel);
+
+            var warpFuelBg = new VisualElement { name = "SpaceWarpFuelBarBg" };
+            warpFuelBg.pickingMode = PickingMode.Ignore;
+            warpFuelBg.style.height = 7;
+            warpFuelBg.style.marginTop = 3;
+            warpFuelBg.style.backgroundColor = new Color(0.10f, 0.06f, 0.22f, 0.96f);
+            warpFuelBg.style.borderTopWidth = 1f; warpFuelBg.style.borderBottomWidth = 1f;
+            warpFuelBg.style.borderLeftWidth = 1f; warpFuelBg.style.borderRightWidth = 1f;
+            Color wfRim = new Color(0.62f, 0.36f, 1.00f, 0.65f);
+            warpFuelBg.style.borderTopColor = wfRim; warpFuelBg.style.borderBottomColor = wfRim;
+            warpFuelBg.style.borderLeftColor = wfRim; warpFuelBg.style.borderRightColor = wfRim;
+            warpFuelBg.style.borderTopLeftRadius = 4; warpFuelBg.style.borderTopRightRadius = 4;
+            warpFuelBg.style.borderBottomLeftRadius = 4; warpFuelBg.style.borderBottomRightRadius = 4;
+            warpFuelBg.style.overflow = Overflow.Hidden;
+            _telCard.Add(warpFuelBg);
+
+            _warpFuelFill = new VisualElement { name = "SpaceWarpFuelBarFill" };
+            _warpFuelFill.pickingMode = PickingMode.Ignore;
+            _warpFuelFill.style.height = 7;
+            _warpFuelFill.style.width = Length.Percent(100);
+            _warpFuelFill.style.backgroundColor = new Color(0.62f, 0.36f, 1.00f);
+            warpFuelBg.Add(_warpFuelFill);
+
             _dominantBodyLabel = new Label("ÓRBITA: —");
             _dominantBodyLabel.pickingMode = PickingMode.Ignore;
             _dominantBodyLabel.style.fontSize = 11;
@@ -1626,64 +1983,133 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipPhasesLbl.style.borderTopColor = new Color(0.24f, 0.66f, 0.88f, 0.38f);
             tooltipBody.Add(_tooltipPhasesLbl);
 
-            // Faixa de Telemetria ao Vivo das 8 Fases da Skill em Execução
-            _phaseRibbonCard = CreateGlassPanel();
-            _phaseRibbonCard.name = "SpaceLive8PhaseRibbon";
+            // Faixa AAA de Recarga Suave & Harmoniosa + Telemetria 8 Fases com Areia Cósmica Fluídica (%)
+            _phaseRibbonCard = new VisualElement { name = "SpaceLive8PhaseRibbon" };
             _phaseRibbonCard.pickingMode = PickingMode.Ignore;
-            _phaseRibbonCard.style.width = 560;
-            _phaseRibbonCard.style.paddingLeft = 12; _phaseRibbonCard.style.paddingRight = 12;
-            _phaseRibbonCard.style.paddingTop = 6; _phaseRibbonCard.style.paddingBottom = 7;
-            _phaseRibbonCard.style.marginBottom = 6;
+            _phaseRibbonCard.AddToClassList("cosmic-sand-ribbon");
             _phaseRibbonCard.style.display = DisplayStyle.None;
             centerWrap.Add(_phaseRibbonCard);
 
-            var phaseHdrRow = new VisualElement();
+            var phaseHdrRow = new VisualElement { name = "SpaceCosmicSandHeader" };
             phaseHdrRow.pickingMode = PickingMode.Ignore;
-            phaseHdrRow.style.flexDirection = FlexDirection.Row;
-            phaseHdrRow.style.justifyContent = Justify.SpaceBetween;
-            phaseHdrRow.style.alignItems = Align.Center;
-            phaseHdrRow.style.marginBottom = 4;
+            phaseHdrRow.AddToClassList("cosmic-sand-header");
             _phaseRibbonCard.Add(phaseHdrRow);
 
-            _phaseRibbonTitle = new Label("FASE 1/8");
+            _phaseRibbonTitle = new Label("FASE 1/8") { name = "SpaceCosmicSandTitle" };
             _phaseRibbonTitle.pickingMode = PickingMode.Ignore;
-            _phaseRibbonTitle.style.fontSize = 10;
-            _phaseRibbonTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _phaseRibbonTitle.style.color = new Color(1.00f, 0.86f, 0.36f);
+            _phaseRibbonTitle.AddToClassList("cosmic-sand-title");
             phaseHdrRow.Add(_phaseRibbonTitle);
 
-            _phaseRibbonStepLbl = new Label();
-            _phaseRibbonStepLbl.pickingMode = PickingMode.Ignore;
-            _phaseRibbonStepLbl.style.fontSize = 10;
-            _phaseRibbonStepLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _phaseRibbonStepLbl.style.color = Color.white;
-            phaseHdrRow.Add(_phaseRibbonStepLbl);
+            var phaseHdrRight = new VisualElement();
+            phaseHdrRight.pickingMode = PickingMode.Ignore;
+            phaseHdrRight.AddToClassList("cosmic-sand-header-right");
+            phaseHdrRow.Add(phaseHdrRight);
 
-            var phaseBarRow = new VisualElement();
-            phaseBarRow.pickingMode = PickingMode.Ignore;
-            phaseBarRow.style.flexDirection = FlexDirection.Row;
-            phaseBarRow.style.height = 5;
-            _phaseRibbonCard.Add(phaseBarRow);
+            _phaseRibbonStepLbl = new Label { name = "SpaceCosmicSandStep" };
+            _phaseRibbonStepLbl.pickingMode = PickingMode.Ignore;
+            _phaseRibbonStepLbl.AddToClassList("cosmic-sand-step");
+            phaseHdrRight.Add(_phaseRibbonStepLbl);
+
+            _phaseRibbonPctPill = new Label("0%") { name = "SpaceCosmicSandPctPill" };
+            _phaseRibbonPctPill.pickingMode = PickingMode.Ignore;
+            _phaseRibbonPctPill.AddToClassList("cosmic-sand-pct-pill");
+            phaseHdrRight.Add(_phaseRibbonPctPill);
+
+            // Canaleta AAA: Moldura Metálica 9-Slice + Câmara de Vidro com Areia Cósmica Fluídica (Painter2D)
+            var sandBarShell = new VisualElement { name = "SpaceCosmicSandBarShell" };
+            sandBarShell.pickingMode = PickingMode.Ignore;
+            sandBarShell.AddToClassList("cosmic-sand-bar-shell");
+            _phaseRibbonCard.Add(sandBarShell);
+
+            var sandChamber = new VisualElement { name = "SpaceCosmicSandChamber" };
+            sandChamber.pickingMode = PickingMode.Ignore;
+            sandChamber.AddToClassList("cosmic-sand-chamber");
+            sandBarShell.Add(sandChamber);
+
+            _cosmicSandBar = new CosmicSandProgressBarElement();
+            sandChamber.Add(_cosmicSandBar);
+
+            // 8 micro-nós harmônicos discretos das fases ao longo da base interna da câmara
+            var phaseRail = new VisualElement { name = "SpaceCosmicSandPhaseRail" };
+            phaseRail.pickingMode = PickingMode.Ignore;
+            phaseRail.AddToClassList("cosmic-sand-phase-rail");
+            sandChamber.Add(phaseRail);
 
             _phaseRibbonSegments = new VisualElement[MothershipLoadoutSystem.PhasesPerSkill];
             for (int seg = 0; seg < _phaseRibbonSegments.Length; seg++)
             {
-                var el = new VisualElement();
+                var el = new VisualElement { name = $"SpaceCosmicSandPhasePip_{seg}" };
                 el.pickingMode = PickingMode.Ignore;
-                el.style.flexGrow = 1;
-                el.style.height = 5;
-                el.style.marginRight = seg < _phaseRibbonSegments.Length - 1 ? 3 : 0;
-                el.style.borderTopLeftRadius = 2; el.style.borderTopRightRadius = 2;
-                el.style.borderBottomLeftRadius = 2; el.style.borderBottomRightRadius = 2;
-                el.style.backgroundColor = new Color(0.14f, 0.22f, 0.36f, 0.65f);
-                phaseBarRow.Add(el);
+                el.AddToClassList("cosmic-sand-phase-pip");
+                if (seg == _phaseRibbonSegments.Length - 1)
+                    el.AddToClassList("cosmic-sand-phase-pip--last");
+                phaseRail.Add(el);
                 _phaseRibbonSegments[seg] = el;
             }
 
-            // --- Dock Principal Inferior da Nave (Vitais + 6 Botões AAA com Arte 512x512 + 8 Pips + Cortina CD) ---
+            _cosmicSandCenterLbl = new Label("0%") { name = "SpaceCosmicSandCenterReadout" };
+            _cosmicSandCenterLbl.pickingMode = PickingMode.Ignore;
+            _cosmicSandCenterLbl.AddToClassList("cosmic-sand-center-label");
+            sandChamber.Add(_cosmicSandCenterLbl);
+
+            _cosmicSandFrameOverlay = new VisualElement { name = "SpaceCosmicSandFrameBezel" };
+            _cosmicSandFrameOverlay.pickingMode = PickingMode.Ignore;
+            _cosmicSandFrameOverlay.AddToClassList("cosmic-sand-frame-overlay");
+            var sandFrameTex = LoadSpaceArt(CosmicSandBarFrameTextureResource);
+            if (sandFrameTex != null)
+            {
+                _cosmicSandFrameOverlay.style.backgroundImage = new StyleBackground(sandFrameTex);
+                _cosmicSandFrameOverlay.style.unitySliceLeft = 250;
+                _cosmicSandFrameOverlay.style.unitySliceRight = 250;
+                _cosmicSandFrameOverlay.style.unitySliceTop = 38;
+                _cosmicSandFrameOverlay.style.unitySliceBottom = 38;
+                _cosmicSandFrameOverlay.style.unitySliceScale = 0.244f;
+            }
+            sandBarShell.Add(_cosmicSandFrameOverlay);
+
+            // --- Controle Flutuante Contextual de Detonação Remota [H] para Minas Cósmicas Flutuantes ---
+            _mineRemoteDock = new VisualElement { name = "SpaceMineRemoteDock" };
+            _mineRemoteDock.AddToClassList("mine-remote-dock");
+            _mineRemoteDock.style.display = DisplayStyle.None;
+            centerWrap.Add(_mineRemoteDock);
+
+            var minePipsRow = new VisualElement { name = "SpaceMinePipsRow" };
+            minePipsRow.pickingMode = PickingMode.Ignore;
+            minePipsRow.AddToClassList("mine-pips-row");
+            _mineRemoteDock.Add(minePipsRow);
+
+            for (int mp = 0; mp < _mineStatusPips.Length; mp++)
+            {
+                var pip = new VisualElement { name = $"SpaceMinePip_{mp}" };
+                pip.pickingMode = PickingMode.Ignore;
+                pip.AddToClassList("mine-pip");
+                minePipsRow.Add(pip);
+                _mineStatusPips[mp] = pip;
+            }
+
+            _mineRemoteStatusLbl = new Label(LocalizationCatalog.T("MINAS FLUTUANTES: 0/3", "FLOATING MINES: 0/3"));
+            _mineRemoteStatusLbl.pickingMode = PickingMode.Ignore;
+            _mineRemoteStatusLbl.AddToClassList("mine-remote-status");
+            _mineRemoteDock.Add(_mineRemoteStatusLbl);
+
+            _mineRemoteDetonateBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _flightCtrl?.DetonateAllActiveMinesRemotely();
+                RefreshNow();
+            })
+            {
+                name = "SpaceBtnDetonateMinesRemote",
+                text = LocalizationCatalog.T("[H] DETONAR (0)", "[H] DETONATE (0)")
+            };
+            _mineRemoteDetonateBtn.AddToClassList("mine-remote-btn");
+            _mineRemoteDock.Add(_mineRemoteDetonateBtn);
+            _wasMineRemoteDockVisible = false;
+
+            // --- Dock Principal Inferior da Nave (Vitais + 7 Botões AAA com Arte 512x512 + 8 Pips + Cortina CD) ---
             _combatDock = CreateGlassPanel();
             _combatDock.name = "SpaceShipSkillsAndVitalsDock";
-            _combatDock.style.width = 720;
+            _combatDock.style.width = 780;
             _combatDock.style.paddingLeft = 14; _combatDock.style.paddingRight = 14;
             _combatDock.style.paddingTop = 10; _combatDock.style.paddingBottom = 10;
             _combatDock.style.flexDirection = FlexDirection.Column;
@@ -1723,7 +2149,7 @@ namespace PlanetDiscover.Presentation.UI
             quickGearBtn.clicked += () => _onOpenShipMenu?.Invoke();
             infoRow.Add(quickGearBtn);
 
-            // Barra de 6 Botões AAA Clicáveis de Skills da Nave (Arte 512x512 + 8 Pips de Fase + Cortina CD + Buff Bar)
+            // Barra de 7 Botões AAA Clicáveis de Skills da Nave (Arte 512x512 + 8 Pips de Fase + Cortina CD + Buff Bar)
             var skillsRow = new VisualElement { name = "SpaceShipSkillBar" };
             skillsRow.style.flexDirection = FlexDirection.Row;
             skillsRow.style.justifyContent = Justify.SpaceBetween;
@@ -1996,6 +2422,560 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.borderLeftColor = bCol;
             btn.style.borderRightColor = bCol;
             return btn;
+        }
+
+        private void BuildWormholeCssOverlay()
+        {
+            var streaksTex = LoadSpaceArt(SpaceFlightWorld3DController.WormholeStreaksTexResource);
+            var horizonTex = LoadSpaceArt(SpaceFlightWorld3DController.WormholeHorizonTexResource);
+
+            _wormholeFxRoot = new VisualElement { name = "SpaceWormholeFxLayer" };
+            _wormholeFxRoot.pickingMode = PickingMode.Ignore;
+            _wormholeFxRoot.AddToClassList("wormhole-fx-root");
+            _container.Add(_wormholeFxRoot);
+
+            _wormholeStreaksPrimary = new VisualElement { name = "WormholeStreaksPrimary" };
+            _wormholeStreaksPrimary.pickingMode = PickingMode.Ignore;
+            _wormholeStreaksPrimary.AddToClassList("wormhole-streaks-layer");
+            if (streaksTex != null)
+                _wormholeStreaksPrimary.style.backgroundImage = new StyleBackground(streaksTex);
+            _wormholeFxRoot.Add(_wormholeStreaksPrimary);
+
+            _wormholeStreaksSecondary = new VisualElement { name = "WormholeStreaksSecondary" };
+            _wormholeStreaksSecondary.pickingMode = PickingMode.Ignore;
+            _wormholeStreaksSecondary.AddToClassList("wormhole-streaks-layer-secondary");
+            if (streaksTex != null)
+                _wormholeStreaksSecondary.style.backgroundImage = new StyleBackground(streaksTex);
+            _wormholeFxRoot.Add(_wormholeStreaksSecondary);
+
+            _wormholeChromaticCyan = new VisualElement { name = "WormholeChromaticCyan" };
+            _wormholeChromaticCyan.pickingMode = PickingMode.Ignore;
+            _wormholeChromaticCyan.AddToClassList("wormhole-chromatic-frame");
+            _wormholeFxRoot.Add(_wormholeChromaticCyan);
+
+            _wormholeChromaticViolet = new VisualElement { name = "WormholeChromaticViolet" };
+            _wormholeChromaticViolet.pickingMode = PickingMode.Ignore;
+            _wormholeChromaticViolet.AddToClassList("wormhole-chromatic-frame-violet");
+            _wormholeFxRoot.Add(_wormholeChromaticViolet);
+
+            _wormholePortalPulseEl = new VisualElement { name = "WormholePortalPulse" };
+            _wormholePortalPulseEl.pickingMode = PickingMode.Ignore;
+            _wormholePortalPulseEl.AddToClassList("wormhole-portal-pulse");
+            if (horizonTex != null)
+                _wormholePortalPulseEl.style.backgroundImage = new StyleBackground(horizonTex);
+            _wormholeFxRoot.Add(_wormholePortalPulseEl);
+
+            _wormholeLightFlashEl = new VisualElement { name = "WormholeLightFlash" };
+            _wormholeLightFlashEl.pickingMode = PickingMode.Ignore;
+            _wormholeLightFlashEl.AddToClassList("wormhole-light-flash");
+            _wormholeFxRoot.Add(_wormholeLightFlashEl);
+
+            _wormholeBannerWrap = new VisualElement { name = "WormholeTelemetryBannerWrap" };
+            _wormholeBannerWrap.pickingMode = PickingMode.Ignore;
+            _wormholeBannerWrap.AddToClassList("wormhole-banner-wrap");
+            _wormholeFxRoot.Add(_wormholeBannerWrap);
+
+            _wormholeBannerCard = new VisualElement { name = "WormholeTelemetryBannerCard" };
+            _wormholeBannerCard.pickingMode = PickingMode.Ignore;
+            _wormholeBannerCard.AddToClassList("wormhole-banner-card");
+            _wormholeBannerWrap.Add(_wormholeBannerCard);
+
+            _wormholeBannerKicker = new Label("BURACO DE MINHOCA · DISTORÇÃO ESPAÇO-TEMPO");
+            _wormholeBannerKicker.pickingMode = PickingMode.Ignore;
+            _wormholeBannerKicker.AddToClassList("wormhole-banner-kicker");
+            _wormholeBannerCard.Add(_wormholeBannerKicker);
+
+            _wormholeBannerTitle = new Label("DOBRA DIRECIONAL LIVRE");
+            _wormholeBannerTitle.pickingMode = PickingMode.Ignore;
+            _wormholeBannerTitle.AddToClassList("wormhole-banner-title");
+            _wormholeBannerCard.Add(_wormholeBannerTitle);
+
+            var metaRow = new VisualElement();
+            metaRow.pickingMode = PickingMode.Ignore;
+            metaRow.AddToClassList("wormhole-banner-meta-row");
+            _wormholeBannerCard.Add(metaRow);
+
+            _wormholeBannerMetric = new Label("4.8c · CURVATURA 99.2%");
+            _wormholeBannerMetric.pickingMode = PickingMode.Ignore;
+            _wormholeBannerMetric.AddToClassList("wormhole-banner-metric");
+            metaRow.Add(_wormholeBannerMetric);
+
+            _wormholeBannerHint = new Label("[TAB] ou [X] SAIR");
+            _wormholeBannerHint.pickingMode = PickingMode.Ignore;
+            _wormholeBannerHint.AddToClassList("wormhole-banner-hint");
+            metaRow.Add(_wormholeBannerHint);
+
+            var track = new VisualElement();
+            track.pickingMode = PickingMode.Ignore;
+            track.AddToClassList("wormhole-curvature-track");
+            _wormholeBannerCard.Add(track);
+
+            _wormholeCurvatureFill = new VisualElement { name = "WormholeCurvatureFill" };
+            _wormholeCurvatureFill.pickingMode = PickingMode.Ignore;
+            _wormholeCurvatureFill.AddToClassList("wormhole-curvature-fill");
+            track.Add(_wormholeCurvatureFill);
+        }
+
+        private void RefreshWormholeOverlay(SpaceFlightTelemetry tel)
+        {
+            if (_wormholeFxRoot == null || _flightCtrl == null) return;
+
+            float intensity = _flightCtrl.WormholeVisualIntensity01;
+            float flash = _flightCtrl.WormholeLightFlash01;
+            float portalPulse = _flightCtrl.WormholePortalPulse01;
+            bool active = tel.WarpActive || intensity > 0.01f || flash > 0.01f;
+
+            _wormholeFxRoot.EnableInClassList("wormhole-fx-root--active", active);
+            _wormholeStreaksPrimary?.EnableInClassList("wormhole-streaks-layer--active", tel.WarpActive || intensity > 0.12f);
+            _wormholeStreaksSecondary?.EnableInClassList("wormhole-streaks-layer-secondary--active", tel.WarpActive || intensity > 0.18f);
+            _wormholeChromaticCyan?.EnableInClassList("wormhole-chromatic-frame--active", tel.WarpActive || intensity > 0.10f);
+            _wormholeChromaticViolet?.EnableInClassList("wormhole-chromatic-frame-violet--active", tel.WarpActive || intensity > 0.10f);
+            _wormholeBannerWrap?.EnableInClassList("wormhole-banner-wrap--active", tel.WarpActive);
+
+            if (!active)
+            {
+                if (_wormholeLightFlashEl != null) _wormholeLightFlashEl.style.opacity = 0f;
+                if (_wormholePortalPulseEl != null) _wormholePortalPulseEl.style.opacity = 0f;
+                return;
+            }
+
+            float t = Time.unscaledTime;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(t * 14f);
+
+            // Feixes radiais de hipervelocidade girando e pulsando em paralaxe contra-rotativa
+            if (_wormholeStreaksPrimary != null)
+            {
+                float s1 = Mathf.Lerp(0.84f, 1.14f, intensity) + Mathf.Sin(t * 11f) * 0.045f * intensity + flash * 0.22f;
+                _wormholeStreaksPrimary.style.scale = new Scale(new Vector3(s1, s1, 1f));
+                _wormholeStreaksPrimary.style.rotate = new Rotate(Angle.Degrees((t * 18f) % 360f));
+                _wormholeStreaksPrimary.style.opacity = Mathf.Clamp01(intensity * 0.88f + flash * 0.28f);
+            }
+            if (_wormholeStreaksSecondary != null)
+            {
+                float s2 = Mathf.Lerp(0.95f, 1.24f, intensity) + Mathf.Cos(t * 9f) * 0.055f * intensity;
+                _wormholeStreaksSecondary.style.scale = new Scale(new Vector3(s2, s2, 1f));
+                _wormholeStreaksSecondary.style.rotate = new Rotate(Angle.Degrees((-t * 26f) % 360f));
+                _wormholeStreaksSecondary.style.opacity = Mathf.Clamp01(intensity * 0.64f);
+            }
+
+            // Cisalhamento cromático dinâmico nas bordas da tela
+            if (_wormholeChromaticCyan != null)
+            {
+                float shearX = Mathf.Sin(t * 21f) * 4.5f * intensity;
+                float shearY = Mathf.Cos(t * 17f) * 3.5f * intensity;
+                _wormholeChromaticCyan.style.translate = new Translate(shearX, shearY, 0f);
+                _wormholeChromaticCyan.style.opacity = Mathf.Clamp01(intensity * (0.48f + pulse * 0.35f) + flash * 0.45f);
+            }
+            if (_wormholeChromaticViolet != null)
+            {
+                float shearX = -Mathf.Sin(t * 23f) * 5.0f * intensity;
+                float shearY = -Mathf.Cos(t * 19f) * 4.0f * intensity;
+                _wormholeChromaticViolet.style.translate = new Translate(shearX, shearY, 0f);
+                _wormholeChromaticViolet.style.opacity = Mathf.Clamp01(intensity * (0.42f + (1f - pulse) * 0.35f) + flash * 0.35f);
+            }
+
+            // Anel central de horizonte de eventos expandindo na entrada/saída
+            if (_wormholePortalPulseEl != null)
+            {
+                float pScale = Mathf.Lerp(2.35f, 0.38f, Mathf.Clamp01(portalPulse));
+                _wormholePortalPulseEl.style.scale = new Scale(new Vector3(pScale, pScale, 1f));
+                _wormholePortalPulseEl.style.rotate = new Rotate(Angle.Degrees((t * 115f) % 360f));
+                _wormholePortalPulseEl.style.opacity = Mathf.Clamp01(portalPulse * 0.78f);
+            }
+
+            // "O mundo vira luz": clarão branco-ciano-dourado na travessia do horizonte de eventos
+            if (_wormholeLightFlashEl != null)
+            {
+                float flashOpacity = Mathf.Pow(Mathf.Clamp01(flash), 1.45f) * 0.86f;
+                _wormholeLightFlashEl.style.opacity = flashOpacity;
+                Color flashCol = Color.Lerp(
+                    new Color(0.66f, 0.94f, 1.00f, 1f),
+                    new Color(1.00f, 0.98f, 0.92f, 1f),
+                    Mathf.Clamp01(flash * 1.25f));
+                _wormholeLightFlashEl.style.backgroundColor = flashCol;
+            }
+
+            // Banner de telemetria relativística (velocidade crescente ao infinito + Combustível de Dobra finito)
+            if (tel.WarpActive && _wormholeBannerCard != null)
+            {
+                bool isDir = tel.IsDirectionalWarp;
+                bool isBase = !isDir && _flightCtrl.IsWormholeBaseReturn;
+                _wormholeBannerCard.EnableInClassList("wormhole-banner-card--base-return", isBase && !tel.IsWarpFuelLow);
+                _wormholeBannerCard.EnableInClassList("wormhole-banner-card--low-fuel", tel.IsWarpFuelLow);
+
+                if (_wormholeBannerKicker != null)
+                {
+                    _wormholeBannerKicker.text = tel.IsWarpFuelLow
+                        ? LocalizationCatalog.T(
+                            "ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE",
+                            "WARNING: LOW WARP FUEL · WORMHOLE COLLAPSE IMMINENT")
+                        : LocalizationCatalog.T(
+                            "BURACO DE MINHOCA ATIVO · ACELERAÇÃO INFINITA (∞)",
+                            "WORMHOLE ENGAGED · INFINITE ACCELERATION (∞)");
+                }
+                if (_wormholeBannerTitle != null)
+                {
+                    if (isDir)
+                        _wormholeBannerTitle.text = LocalizationCatalog.T("DOBRA DIRECIONAL LIVRE · RUMO DO PILOTO", "FREE VECTOR WORMHOLE · PILOT HEADING");
+                    else if (isBase)
+                        _wormholeBannerTitle.text = LocalizationCatalog.T($"RETORNO QUÂNTICO · PLANETA BASE ({tel.TargetPlanetName.ToUpperInvariant()})", $"QUANTUM RETURN · BASE PLANET ({tel.TargetPlanetName.ToUpperInvariant()})");
+                    else
+                        _wormholeBannerTitle.text = LocalizationCatalog.T($"SALTO QUÂNTICO · {tel.TargetPlanetName.ToUpperInvariant()}", $"QUANTUM JUMP · {tel.TargetPlanetName.ToUpperInvariant()}");
+                }
+                if (_wormholeBannerMetric != null)
+                {
+                    float factorC = _flightCtrl.WormholeRelativisticFactorC;
+                    string spd = FormatSpaceSpeed(tel.SpeedMetersPerSec);
+                    float fuelPct = Mathf.Clamp01(tel.WarpFuel01) * 100f;
+                    _wormholeBannerMetric.text = isDir
+                        ? $"{spd} ({factorC:0.0}c · ∞)  ·  {LocalizationCatalog.T("COMB.", "FUEL")} {fuelPct:0}%"
+                        : $"{spd} ({factorC:0.0}c · ∞)  ·  {FormatSpaceDistance(tel.DistanceToTargetPlanet)}  ·  {LocalizationCatalog.T("COMB.", "FUEL")} {fuelPct:0}%";
+                }
+                if (_wormholeBannerHint != null)
+                {
+                    _wormholeBannerHint.text = isDir
+                        ? LocalizationCatalog.T("MOUSE/AD: Curvar  ·  [TAB / X] Sair", "MOUSE/AD: Bend  ·  [TAB / X] Exit")
+                        : LocalizationCatalog.T("[TAB / X] Interromper Dobra", "[TAB / X] Abort Warp");
+                }
+                if (_wormholeCurvatureFill != null)
+                {
+                    float fuelPct = Mathf.Clamp01(tel.WarpFuel01) * 100f;
+                    _wormholeCurvatureFill.style.width = Length.Percent(fuelPct);
+                    _wormholeCurvatureFill.style.backgroundColor = tel.IsWarpFuelLow
+                        ? Color.Lerp(new Color(1.00f, 0.24f, 0.20f, 0.98f), new Color(1.00f, 0.68f, 0.18f, 0.98f), pulse)
+                        : Color.Lerp(
+                            new Color(0.24f, 0.92f, 1.00f, 0.98f),
+                            isBase ? new Color(1.00f, 0.82f, 0.28f, 0.98f) : new Color(0.76f, 0.44f, 1.00f, 0.98f),
+                            pulse);
+                }
+            }
+        }
+
+        private void BuildSolarCssOverlay()
+        {
+            var flareTex = LoadSpaceArt(SpaceFlightWorld3DController.SunCoronaFlareTexResource);
+
+            _solarCssRoot = new VisualElement { name = "SpaceSolarCssLayer" };
+            _solarCssRoot.pickingMode = PickingMode.Ignore;
+            _solarCssRoot.AddToClassList("solar-css-root");
+            _container.Add(_solarCssRoot);
+
+            _solarLensFlareEl = new VisualElement { name = "SolarLensFlareBloom" };
+            _solarLensFlareEl.pickingMode = PickingMode.Ignore;
+            _solarLensFlareEl.AddToClassList("solar-lens-flare-bloom");
+            if (flareTex != null)
+                _solarLensFlareEl.style.backgroundImage = new StyleBackground(flareTex);
+            _solarCssRoot.Add(_solarLensFlareEl);
+
+            _solarHeatRimOuter = new VisualElement { name = "SolarHeatRimOuter" };
+            _solarHeatRimOuter.pickingMode = PickingMode.Ignore;
+            _solarHeatRimOuter.AddToClassList("solar-heat-rim-outer");
+            _solarCssRoot.Add(_solarHeatRimOuter);
+
+            _solarHeatRimInner = new VisualElement { name = "SolarHeatRimInner" };
+            _solarHeatRimInner.pickingMode = PickingMode.Ignore;
+            _solarHeatRimInner.AddToClassList("solar-heat-rim-inner");
+            _solarCssRoot.Add(_solarHeatRimInner);
+        }
+
+        private void RefreshSolarCssOverlay(SpaceFlightTelemetry tel)
+        {
+            if (_solarCssRoot == null || _flightCtrl == null || _flightCtrl.PhysicsWorld == null) return;
+
+            // Durante o Buraco de Minhoca suprime o brilho solar para não competir com o túnel espaço-tempo
+            float wormholeSuppress = 1f - Mathf.Clamp01(_flightCtrl.WormholeVisualIntensity01 * 1.4f);
+            if (wormholeSuppress <= 0.02f)
+            {
+                _solarCssRoot.EnableInClassList("solar-css-root--active", false);
+                return;
+            }
+
+            var pw = _flightCtrl.PhysicsWorld;
+            var sun = pw.Bodies.Count > 0 ? pw.Bodies[0] : null;
+            float distSun = sun != null ? CosmicVec3.Distance(pw.Ship.Position, sun.Position) : 9999f;
+
+            // 1. Proximidade térmica do Sol gigante (acende aura âmbar/dourada abaixo de 320 m, intensifica na corona)
+            float heatProx = Mathf.Clamp01(1f - (distSun - 95f) / 225f);
+            if (tel.IsInSolarHeatZone) heatProx = Mathf.Max(heatProx, 0.85f);
+
+            // 2. Projeção do Sol na tela para brilho anamórfico suave quando olhando na direção da estrela
+            float lookGlow = 0f;
+            Camera cam = _flightCtrl.FlightCamera;
+            if (cam != null && _solarLensFlareEl != null)
+            {
+                Vector3 vp = cam.WorldToViewportPoint(_flightCtrl.CentralSunWorldPosition);
+                if (vp.z > 1f)
+                {
+                    float dx = vp.x - 0.5f;
+                    float dy = vp.y - 0.5f;
+                    float edgeDist = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (edgeDist < 0.82f)
+                    {
+                        float centerWeight = Mathf.Clamp01(1f - edgeDist / 0.82f);
+                        float distWeight = Mathf.Lerp(0.22f, 0.92f, Mathf.Clamp01(1f - (distSun - 140f) / 2800f));
+                        lookGlow = centerWeight * distWeight * wormholeSuppress;
+
+                        float panelW = _container.resolvedStyle.width > 10f ? _container.resolvedStyle.width : 1920f;
+                        float panelH = _container.resolvedStyle.height > 10f ? _container.resolvedStyle.height : 1080f;
+                        _solarLensFlareEl.style.left = vp.x * panelW;
+                        _solarLensFlareEl.style.top = (1f - vp.y) * panelH;
+                        float flareScale = Mathf.Lerp(0.68f, 1.55f, Mathf.Clamp01(1f - (distSun - 120f) / 2200f));
+                        _solarLensFlareEl.style.scale = new Scale(new Vector3(flareScale, flareScale, 1f));
+                        _solarLensFlareEl.style.rotate = new Rotate(Angle.Degrees((Time.unscaledTime * 6.5f) % 360f));
+                    }
+                }
+            }
+
+            bool showAny = (heatProx * wormholeSuppress > 0.02f) || (lookGlow > 0.02f);
+            _solarCssRoot.EnableInClassList("solar-css-root--active", showAny);
+
+            float t = Time.unscaledTime;
+            float shimmer = 0.86f + 0.14f * Mathf.Sin(t * 4.2f);
+
+            if (_solarLensFlareEl != null)
+                _solarLensFlareEl.style.opacity = Mathf.Clamp01(lookGlow * 0.36f * shimmer);
+
+            if (_solarHeatRimOuter != null)
+            {
+                _solarHeatRimOuter.EnableInClassList("solar-heat-rim-outer--hot", tel.IsInSolarHeatZone);
+                _solarHeatRimOuter.style.opacity = Mathf.Clamp01((heatProx * 0.72f + lookGlow * 0.18f) * wormholeSuppress * shimmer);
+            }
+
+            if (_solarHeatRimInner != null)
+                _solarHeatRimInner.style.opacity = Mathf.Clamp01((heatProx * 0.58f + lookGlow * 0.14f) * wormholeSuppress * (1.0f - (shimmer - 0.86f)));
+        }
+
+        private void BuildMineBlastCssOverlay()
+        {
+            _mineBlastFxRoot = new VisualElement { name = "SpaceMineBlastFxLayer" };
+            _mineBlastFxRoot.pickingMode = PickingMode.Ignore;
+            _mineBlastFxRoot.AddToClassList("mine-blast-fx-root");
+            _container.Add(_mineBlastFxRoot);
+
+            _mineBlastVignette = new VisualElement { name = "SpaceMineBlastVignette" };
+            _mineBlastVignette.pickingMode = PickingMode.Ignore;
+            _mineBlastVignette.AddToClassList("mine-blast-vignette");
+            _mineBlastFxRoot.Add(_mineBlastVignette);
+
+            _mineBlastRingOuter = new VisualElement { name = "SpaceMineBlastRingOuter" };
+            _mineBlastRingOuter.pickingMode = PickingMode.Ignore;
+            _mineBlastRingOuter.AddToClassList("mine-blast-ring-outer");
+            _mineBlastFxRoot.Add(_mineBlastRingOuter);
+
+            _mineBlastRingInner = new VisualElement { name = "SpaceMineBlastRingInner" };
+            _mineBlastRingInner.pickingMode = PickingMode.Ignore;
+            _mineBlastRingInner.AddToClassList("mine-blast-ring-inner");
+            _mineBlastFxRoot.Add(_mineBlastRingInner);
+
+            _mineBlastBanner = new VisualElement { name = "SpaceMineBlastBanner" };
+            _mineBlastBanner.pickingMode = PickingMode.Ignore;
+            _mineBlastBanner.AddToClassList("mine-blast-banner");
+            _mineBlastFxRoot.Add(_mineBlastBanner);
+
+            _mineBlastBannerPill = new Label("DETONAÇÃO DE MINA CÓSMICA");
+            _mineBlastBannerPill.pickingMode = PickingMode.Ignore;
+            _mineBlastBannerPill.AddToClassList("mine-blast-banner-pill");
+            _mineBlastBanner.Add(_mineBlastBannerPill);
+        }
+
+        private void RefreshCosmicMineAndExplosionUi()
+        {
+            if (_flightCtrl == null) return;
+
+            // 1. Controle contextual de Detonação Remota [H] acima da barra de skills
+            int activeCount = _flightCtrl.ActiveCosmicMineCount;
+            bool anyAlert = _flightCtrl.AnyCosmicMineInProximityAlert;
+            bool showRemote = activeCount > 0;
+            if (_mineRemoteDock != null)
+            {
+                _mineRemoteDock.style.display = showRemote ? DisplayStyle.Flex : DisplayStyle.None;
+                _mineRemoteDock.EnableInClassList("mine-remote-dock--alert", anyAlert);
+
+                if (showRemote != _wasMineRemoteDockVisible)
+                {
+                    _wasMineRemoteDockVisible = showRemote;
+                    SyncPickAreas(_isVisible);
+                }
+
+                if (showRemote)
+                {
+                    for (int i = 0; i < _mineStatusPips.Length; i++)
+                    {
+                        var pip = _mineStatusPips[i];
+                        if (pip == null) continue;
+                        bool armed = i < activeCount;
+                        pip.EnableInClassList("mine-pip--armed", armed && !anyAlert);
+                        pip.EnableInClassList("mine-pip--alert", armed && anyAlert);
+                    }
+
+                    if (_mineRemoteStatusLbl != null)
+                    {
+                        _mineRemoteStatusLbl.text = anyAlert
+                            ? LocalizationCatalog.T($"ALERTA DE PROXIMIDADE · {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines} MINAS",
+                                                    $"PROXIMITY ALERT · {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines} MINES")
+                            : LocalizationCatalog.T($"MINAS FLUTUANTES: {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines}",
+                                                    $"FLOATING MINES: {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines}");
+                        _mineRemoteStatusLbl.style.color = anyAlert
+                            ? new Color(1.00f, 0.52f, 0.42f, 1f)
+                            : new Color(0.58f, 0.92f, 1.00f, 0.96f);
+                    }
+
+                    if (_mineRemoteDetonateBtn != null)
+                    {
+                        _mineRemoteDetonateBtn.text = LocalizationCatalog.T(
+                            $"[H] DETONAR ({activeCount})",
+                            $"[H] DETONATE ({activeCount})");
+                    }
+                }
+            }
+
+            // 2. Camada CSS/USS orgânica da Explosão Cromática (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some)
+            if (_mineBlastFxRoot == null) return;
+            bool hasExplosion = _flightCtrl.HasActiveMineExplosion;
+            bool showBanner = _flightCtrl.LastMineExplosionBannerTimer > 0.01f && !string.IsNullOrEmpty(_flightCtrl.LastMineExplosionBannerText);
+            bool anyFx = hasExplosion || showBanner;
+            _mineBlastFxRoot.EnableInClassList("mine-blast-fx-root--active", anyFx);
+
+            if (_mineBlastBanner != null)
+            {
+                _mineBlastBanner.EnableInClassList("mine-blast-banner--active", showBanner);
+                if (showBanner && _mineBlastBannerPill != null)
+                {
+                    _mineBlastBannerPill.text = _flightCtrl.LastMineExplosionBannerText;
+                    Color bannerCol = hasExplosion
+                        ? SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(_flightCtrl.LatestMineExplosionProgress01)
+                        : new Color(0.74f, 0.25f, 1.00f, 1f);
+                    Color pillRim = Color.Lerp(bannerCol, new Color(0.78f, 0.34f, 1.00f, 1f), 0.35f);
+                    pillRim.a = 0.95f;
+                    _mineBlastBannerPill.style.borderTopColor = pillRim;
+                    _mineBlastBannerPill.style.borderBottomColor = pillRim;
+                    _mineBlastBannerPill.style.borderLeftColor = pillRim;
+                    _mineBlastBannerPill.style.borderRightColor = pillRim;
+                }
+            }
+
+            if (!hasExplosion)
+            {
+                if (_mineBlastVignette != null) _mineBlastVignette.style.opacity = 0f;
+                if (_mineBlastRingOuter != null) _mineBlastRingOuter.style.opacity = 0f;
+                if (_mineBlastRingInner != null) _mineBlastRingInner.style.opacity = 0f;
+                return;
+            }
+
+            float p = Mathf.Clamp01(_flightCtrl.LatestMineExplosionProgress01);
+            float t = Time.unscaledTime;
+            Color colNow = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(p);
+            Color colLead = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(Mathf.Clamp01(p + 0.14f));
+
+            // Projeta o ponto da explosão 3D na tela (fallback seguro para o centro do cockpit)
+            float panelW = _container.resolvedStyle.width > 10f ? _container.resolvedStyle.width : 1920f;
+            float panelH = _container.resolvedStyle.height > 10f ? _container.resolvedStyle.height : 1080f;
+            Vector2 blastCenter = new Vector2(panelW * 0.5f, panelH * 0.46f);
+            Camera cam = _flightCtrl.FlightCamera;
+            if (cam != null && TryProjectWorldToPanel(cam, _flightCtrl.LatestMineExplosionWorldPos, out Vector2 projected))
+                blastCenter = projected;
+
+            // Oscilação orgânica suave (evita sensação mecânica/robótica!)
+            float organicWave = 1f + Mathf.Sin(t * 21f + p * 14f) * 0.045f + Mathf.Cos(t * 13f) * 0.03f;
+
+            // Vinheta periférica cromática (pulsa forte em Vermelho/Verde/Roxo e dissolve suavemente no Roxo Escuro -> Preto)
+            if (_mineBlastVignette != null)
+            {
+                float vigAlpha = p < 0.72f
+                    ? Mathf.Sin(Mathf.Clamp01(p / 0.72f) * Mathf.PI) * 0.56f
+                    : Mathf.Lerp(0.18f, 0f, (p - 0.72f) / 0.28f);
+                Color vigCol = new Color(colNow.r, colNow.g, colNow.b, Mathf.Clamp01(vigAlpha * 1.15f));
+                _mineBlastVignette.style.borderTopColor = vigCol;
+                _mineBlastVignette.style.borderBottomColor = vigCol;
+                _mineBlastVignette.style.borderLeftColor = vigCol;
+                _mineBlastVignette.style.borderRightColor = vigCol;
+                _mineBlastVignette.style.opacity = Mathf.Clamp01(vigAlpha * organicWave);
+            }
+
+            // Onda externa expansiva: Vermelho -> Verde -> Roxo -> dissipa no Roxo Escuro
+            if (_mineBlastRingOuter != null)
+            {
+                float outerExpand = Mathf.Lerp(0.20f, 1.92f, 1f - Mathf.Pow(1f - p, 2.3f)) * organicWave;
+                float outerOpacity = p < 0.78f
+                    ? Mathf.Clamp01(Mathf.Sin(Mathf.Clamp01(p / 0.78f) * Mathf.PI) * 0.74f)
+                    : 0f;
+                Color outerRim = new Color(colNow.r, colNow.g, colNow.b, 0.90f);
+                _mineBlastRingOuter.style.left = blastCenter.x;
+                _mineBlastRingOuter.style.top = blastCenter.y;
+                _mineBlastRingOuter.style.scale = new Scale(new Vector3(outerExpand, outerExpand * (0.94f + 0.06f * Mathf.Sin(t * 16f)), 1f));
+                _mineBlastRingOuter.style.rotate = new Rotate(Angle.Degrees((p * 110f + t * 28f) % 360f));
+                _mineBlastRingOuter.style.borderTopColor = outerRim;
+                _mineBlastRingOuter.style.borderBottomColor = outerRim;
+                _mineBlastRingOuter.style.borderLeftColor = outerRim;
+                _mineBlastRingOuter.style.borderRightColor = outerRim;
+                _mineBlastRingOuter.style.opacity = outerOpacity;
+            }
+
+            // Núcleo interno orgânico: expande (Vermelho -> Verde -> Roxo), contrai (Roxo Escuro) em bolinha PRETA pequena e some!
+            if (_mineBlastRingInner != null)
+            {
+                float innerScale;
+                if (p < 0.44f)
+                {
+                    float u = p / 0.44f;
+                    innerScale = Mathf.Lerp(0.16f, 1.18f, Mathf.Sin(u * Mathf.PI * 0.5f));
+                }
+                else if (p < 0.84f)
+                {
+                    float u = (p - 0.44f) / 0.40f;
+                    innerScale = Mathf.Lerp(1.18f, 0.14f, u * u);
+                }
+                else
+                {
+                    float u = (p - 0.84f) / 0.16f;
+                    innerScale = Mathf.Lerp(0.14f, 0.03f, u);
+                }
+
+                float innerOpacity = p < 0.88f
+                    ? Mathf.Clamp01(Mathf.SmoothStep(0f, 0.10f, p) * 0.84f)
+                    : Mathf.Lerp(0.84f, 0f, (p - 0.88f) / 0.12f);
+
+                // No colapso (Roxo Escuro -> Preto Pequeno), o miolo enche de preto profundo antes de evaporar
+                float blackFillA = p < 0.60f
+                    ? 0.06f
+                    : (p < 0.90f
+                        ? Mathf.Lerp(0.18f, 0.94f, (p - 0.60f) / 0.30f)
+                        : Mathf.Lerp(0.94f, 0f, (p - 0.90f) / 0.10f));
+                Color innerFill = Color.Lerp(
+                    new Color(colLead.r * 0.25f, colLead.g * 0.25f, colLead.b * 0.25f, blackFillA),
+                    new Color(0.015f, 0.005f, 0.025f, blackFillA),
+                    Mathf.SmoothStep(0.55f, 0.85f, p));
+
+                Color innerRim = new Color(colLead.r, colLead.g, colLead.b, Mathf.Lerp(0.92f, 0.45f, Mathf.SmoothStep(0.75f, 1.0f, p)));
+                _mineBlastRingInner.style.left = blastCenter.x;
+                _mineBlastRingInner.style.top = blastCenter.y;
+                _mineBlastRingInner.style.scale = new Scale(new Vector3(innerScale * organicWave, innerScale / organicWave, 1f));
+                _mineBlastRingInner.style.rotate = new Rotate(Angle.Degrees((-p * 140f - t * 36f) % 360f));
+                _mineBlastRingInner.style.backgroundColor = innerFill;
+                _mineBlastRingInner.style.borderTopColor = innerRim;
+                _mineBlastRingInner.style.borderBottomColor = innerRim;
+                _mineBlastRingInner.style.borderLeftColor = innerRim;
+                _mineBlastRingInner.style.borderRightColor = innerRim;
+                _mineBlastRingInner.style.opacity = innerOpacity;
+            }
+        }
+
+        private static string FormatSpaceDistance(float meters)
+        {
+            if (meters >= 1_000_000f)
+                return $"{meters / 1_000_000f:0.00} Mm";
+            if (meters >= 1000f)
+                return $"{meters / 1000f:0.00} km";
+            return $"{meters:0} m";
+        }
+
+        private static string FormatSpaceSpeed(float metersPerSec)
+        {
+            if (metersPerSec >= 1_000_000f)
+                return $"{metersPerSec / 1_000_000f:0.00} Mm/s";
+            if (metersPerSec >= 1000f)
+                return $"{metersPerSec / 1000f:0.00} km/s";
+            return $"{metersPerSec:0.0} m/s";
         }
     }
 }

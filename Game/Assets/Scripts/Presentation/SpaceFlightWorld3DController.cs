@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -23,6 +24,8 @@ namespace PlanetDiscover.Presentation
         public MothershipComputedStats CurrentStats { get; private set; }
         public bool IsActive { get; private set; }
         public GameObject PlayerShipObject => _shipRoot;
+        public MotherShipDualLaserVfxController DualLaserVfx => _dualLaserVfx;
+        public bool IsDualLaserBeamActive => _dualLaserVfx != null && _dualLaserVfx.IsFiringOrActive;
         public int SpawnedPlanetCount => _planetRoots.Count;
         public int SpawnedAsteroidCount => _asteroidTransforms.Count;
 
@@ -38,14 +41,29 @@ namespace PlanetDiscover.Presentation
         private Transform _worldRoot;
         private GameObject _shipRoot;
         private Transform _shipVisualPivot;
+        private Transform _leftLaserMuzzle;
+        private Transform _rightLaserMuzzle;
+        private MotherShipDualLaserVfxController _dualLaserVfx;
         private GameObject _shipForceFieldDome;
         private Material _shipForceFieldMat;
         private float _shieldImpactFlashTimer;
+        // Posições exatas (em espaço local de _shipVisualPivot após NormalizeImportedShipOrientation + FitAndCenterVisualModel(3.25f))
+        // dos 4 bocais traseiros circulares reais de ship_cosmic_base.fbx (central superior, central inferior e naceles traseiras)
+        // e dos 2 canhões frontais gêmeos (LeftMuzzle / RightMuzzle) para os feixes sabre de luz HDR!
+        public static readonly Vector3 CenterMainNozzleOffset = new Vector3(0f, 0.50f, -3.14f);
+        public static readonly Vector3 CenterLowerNozzleOffset = new Vector3(0f, -0.19f, -3.11f);
+        public static readonly Vector3 PortRearNozzleOffset = new Vector3(-1.18f, -0.03f, -2.62f);
+        public static readonly Vector3 StarboardRearNozzleOffset = new Vector3(1.18f, -0.03f, -2.62f);
+        public static readonly Vector3 LeftLaserMuzzleOffset = new Vector3(-1.42f, -0.12f, 2.18f);
+        public static readonly Vector3 RightLaserMuzzleOffset = new Vector3(1.42f, -0.12f, 2.18f);
+
         private TrailRenderer _shipTrail;
+        private TrailRenderer _shipTrailLower;
         private TrailRenderer _shipTrailPort;
         private TrailRenderer _shipTrailStarboard;
         private Light _shipEngineLight;
         private ShipThrusterVfxRig _shipThruster;
+        private ShipThrusterVfxRig _shipThrusterLower;
         private ShipThrusterVfxRig _shipThrusterPort;
         private ShipThrusterVfxRig _shipThrusterStarboard;
         private ParticleSystem _spaceDustVfx;
@@ -86,8 +104,8 @@ namespace PlanetDiscover.Presentation
         private float _visualBankAngle;
         private bool _built;
 
-        // Isola o Mapa Espacial 3D longe do terreno planetário (Y = 0) para zero conflito visual
-        private static readonly Vector3 SpaceOriginOffset = new Vector3(0f, 1800f, 0f);
+        // Isola o Mapa Espacial 3D gigante (+1500% = 16×) muito acima do terreno planetário (Y = 0) para zero conflito visual
+        private static readonly Vector3 SpaceOriginOffset = new Vector3(0f, 8000f, 0f);
 
         public void Initialize(GameSession session, PixelArtGenerator art)
         {
@@ -124,8 +142,10 @@ namespace PlanetDiscover.Presentation
                 _shieldImpactFlashTimer = 0.55f;
                 OnToastMessage?.Invoke($"Escudo Repulsor ativado! Impacto físico: {impulse:0.0} m/s");
             };
+            PhysicsWorld.OnCometCollision += HandleCometCollision;
             PhysicsWorld.OnWarpArrived += body =>
             {
+                TriggerWormholeExitBurst();
                 CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 6, 2.8f);
                 if (_shipRoot != null)
                 {
@@ -137,7 +157,17 @@ namespace PlanetDiscover.Presentation
                 _cameraShakeTimer = 0.30f;
                 _cameraShakePower = 0.34f;
                 CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 2.4f);
-                OnToastMessage?.Invoke($"Saída de Dobra Quântica concluída — Órbita estável em {body.Name}!");
+                OnToastMessage?.Invoke($"Saída do Buraco de Minhoca concluída — Órbita estável em {body.Name}!");
+            };
+            PhysicsWorld.OnWarpFuelDepleted += () =>
+            {
+                TriggerWormholeExitBurst();
+                CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 2.4f);
+                _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.42f);
+                _cameraShakePower = Mathf.Max(_cameraShakePower, 0.38f);
+                OnToastMessage?.Invoke(TLocal(
+                    "COMBUSTÍVEL DE DOBRA ESGOTADO! Buraco de Minhoca colapsou — coletores quânticos recarregando...",
+                    "WARP FUEL DEPLETED! Wormhole collapsed — quantum collectors recharging..."));
             };
         }
 
@@ -191,7 +221,10 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
+                ForceEndKillCamAndRestoreTimeScale();
+                _dualLaserVfx?.ForceStopImmediate();
                 ApplyJetFlightCursorLock(wantLocked: false);
+                ClearCosmicMinesAndExplosions();
                 if (_savedRenderEnv)
                 {
                     RenderSettings.skybox = _prevSkybox;
@@ -216,12 +249,18 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable()
         {
+            ForceEndKillCamAndRestoreTimeScale();
+            _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
         }
 
         private void OnDestroy()
         {
+            ForceEndKillCamAndRestoreTimeScale();
+            _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
+            ClearCosmicCometsVisuals();
+            ClearSpaceDebrisPool();
         }
 
         private void ApplyJetFlightCursorLock(bool wantLocked)
@@ -270,6 +309,12 @@ namespace PlanetDiscover.Presentation
                 PhysicsWorld.Ship.MaxNormalSpeed = CurrentStats.CruiseSpeed * surgeMult;
                 PhysicsWorld.Ship.MaxBoostSpeed = CurrentStats.BoostSpeed * surgeMult;
                 PhysicsWorld.Ship.MaxWarpSpeed = CurrentStats.WarpSpeed;
+                PhysicsWorld.Ship.MaxWarpFuel = Mathf.Max(40f, CurrentStats.MaxWarpFuel > 1f ? CurrentStats.MaxWarpFuel : MothershipLoadoutSystem.BaseMaxWarpFuel);
+                PhysicsWorld.Ship.WarpFuelPassiveRegenPerSec = 4.2f * (CombatState.IsRegenPulseActive ? 2.2f : 1.0f);
+                if (refillVitals)
+                    PhysicsWorld.RefillWarpFuel();
+                else if (PhysicsWorld.Ship.WarpFuel > PhysicsWorld.Ship.MaxWarpFuel)
+                    PhysicsWorld.Ship.WarpFuel = PhysicsWorld.Ship.MaxWarpFuel;
             }
 
             CombatState.SyncCaps(CurrentStats, refillVitals);
@@ -300,6 +345,8 @@ namespace PlanetDiscover.Presentation
             BuildAllPlanets();
             BuildEnemyPlanetGuards();
             BuildAsteroidBelt();
+            BuildCosmicComets();
+            BuildSpaceDebrisPool();
             BuildPlayerMothership();
 
             _built = true;
@@ -312,11 +359,17 @@ namespace PlanetDiscover.Presentation
         {
             if (IsInsideMockPlanet)
             {
+                ForceEndKillCamAndRestoreTimeScale();
+                _dualLaserVfx?.ForceStopImmediate();
                 ApplyJetFlightCursorLock(false);
                 TickMockPlanetInterior(deltaTime);
                 return;
             }
             if (!IsActive || PhysicsWorld == null) return;
+
+            float unscaledDt = Application.isPlaying && Time.unscaledDeltaTime > 0.0001f
+                ? Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.08f)
+                : Mathf.Clamp(deltaTime, 0.001f, 0.08f);
 
             var kbNow = Keyboard.current;
             bool altFreeCursor = kbNow != null && (kbNow.leftAltKey.isPressed || kbNow.rightAltKey.isPressed);
@@ -335,7 +388,14 @@ namespace PlanetDiscover.Presentation
             PhysicsWorld.Step(input, deltaTime);
             SyncAllVisuals(deltaTime);
             TickEnemyPlanetGuardsAndCombat(deltaTime, readLiveInput);
-            UpdateChaseCamera(deltaTime);
+            if (_dualLaserVfx != null)
+            {
+                _dualLaserVfx.SetCombatCamera(FlightCamera);
+                _dualLaserVfx.SetLockedTarget(_lockedEnemy != null && _lockedEnemy.IsAlive ? _lockedEnemy.Root : null);
+                _dualLaserVfx.StepSimulation(deltaTime);
+            }
+            TickSpaceDebrisPool(deltaTime, unscaledDt);
+            UpdateChaseCamera(deltaTime, unscaledDt);
         }
 
         private SpaceFlightControlInput ReadPilotControls()
@@ -343,6 +403,8 @@ namespace PlanetDiscover.Presentation
             var input = new SpaceFlightControlInput();
             var kb = Keyboard.current;
             var gp = Gamepad.current;
+
+            bool warpKeyPressed = false;
 
             if (kb != null)
             {
@@ -363,13 +425,15 @@ namespace PlanetDiscover.Presentation
                 input.Afterburner = kb.leftShiftKey.isPressed || CombatState.IsWarpSurgeActive;
                 input.Brake = kb.xKey.isPressed;
 
-                // Atalhos de skills da Nave-Mãe (1..6) igual ao combate aberto
+                // Atalhos de skills da Nave-Mãe (1..7) + Detonação Remota de Minas [H]
                 if (kb.digit1Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.LaserTwin);
                 if (kb.digit2Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.MissileSalvo);
                 if (kb.digit3Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge);
                 if (kb.digit4Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.WarpSurge);
                 if (kb.digit5Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.RegenAiPulse);
-                if (kb.digit6Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.QuantumWarp);
+                if (kb.digit6Key.wasPressedThisFrame) warpKeyPressed = true;
+                if (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.CosmicMine);
+                if (kb.hKey.wasPressedThisFrame) DetonateAllActiveMinesRemotely();
 
                 if (kb.zKey.wasPressedThisFrame)
                 {
@@ -389,7 +453,7 @@ namespace PlanetDiscover.Presentation
                 }
                 if (kb.tabKey.wasPressedThisFrame)
                 {
-                    TriggerShipSkill(MothershipSkillId.QuantumWarp);
+                    warpKeyPressed = true;
                 }
                 if (kb.rKey.wasPressedThisFrame)
                 {
@@ -399,6 +463,32 @@ namespace PlanetDiscover.Presentation
                 {
                     TryRequestDockOrConquer();
                 }
+            }
+
+            if (gp != null)
+            {
+                Vector2 ls = gp.leftStick.ReadValue();
+                Vector2 rs = gp.rightStick.ReadValue();
+                if (ls.sqrMagnitude > 0.04f)
+                {
+                    input.ThrottleForward = Mathf.Clamp(input.ThrottleForward + ls.y, -1f, 1f);
+                    input.StrafeRight = Mathf.Clamp(input.StrafeRight + ls.x, -1f, 1f);
+                }
+                if (rs.sqrMagnitude > 0.04f)
+                {
+                    input.Yaw = Mathf.Clamp(input.Yaw + rs.x, -1f, 1f);
+                    input.Pitch = Mathf.Clamp(input.Pitch - rs.y, -1f, 1f);
+                }
+                if (gp.rightTrigger.ReadValue() > 0.3f) input.Afterburner = true;
+                if (gp.leftTrigger.ReadValue() > 0.3f) input.Brake = true;
+            }
+
+            // Despacha [TAB] / [6] ANTES do delta do mouse para que micro-movimento do cursor não dispare dobra direcional por acidente:
+            // - Segurando W/A/S/D/Espaço/Ctrl/Setas/Analógico -> dobra livre na direção pressionada!
+            // - Sem direcionar -> dobra direto para o Planeta Base!
+            if (warpKeyPressed)
+            {
+                TriggerQuantumWarpFromPilotInput(input);
             }
 
             // Controle de Jato direto pelo mouse (cursor escondido e travado: só mexer o mouse já gira o nariz da nave!)
@@ -443,24 +533,6 @@ namespace PlanetDiscover.Presentation
                     input.Yaw = Mathf.Clamp(input.Yaw + spaceOrbit.x * 0.09f, -1f, 1f);
                     input.Pitch = Mathf.Clamp(input.Pitch - spaceOrbit.y * 0.09f, -1f, 1f);
                 }
-            }
-
-            if (gp != null)
-            {
-                Vector2 ls = gp.leftStick.ReadValue();
-                Vector2 rs = gp.rightStick.ReadValue();
-                if (ls.sqrMagnitude > 0.04f)
-                {
-                    input.ThrottleForward = Mathf.Clamp(input.ThrottleForward + ls.y, -1f, 1f);
-                    input.StrafeRight = Mathf.Clamp(input.StrafeRight + ls.x, -1f, 1f);
-                }
-                if (rs.sqrMagnitude > 0.04f)
-                {
-                    input.Yaw = Mathf.Clamp(input.Yaw + rs.x, -1f, 1f);
-                    input.Pitch = Mathf.Clamp(input.Pitch - rs.y, -1f, 1f);
-                }
-                if (gp.rightTrigger.ReadValue() > 0.3f) input.Afterburner = true;
-                if (gp.leftTrigger.ReadValue() > 0.3f) input.Brake = true;
             }
 
             return input;
@@ -511,62 +583,7 @@ namespace PlanetDiscover.Presentation
 
         private void BuildCentralSun()
         {
-            var sunBody = PhysicsWorld.Bodies.Count > 0 ? PhysicsWorld.Bodies[0] : null;
-            float r = sunBody != null ? sunBody.SurfaceRadius : 18f;
-
-            var sunGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            sunGo.name = "CentralSolarStar";
-            SafeDestroy(sunGo.GetComponent<Collider>());
-            sunGo.transform.SetParent(_worldRoot, false);
-            sunGo.transform.localPosition = Vector3.zero;
-            sunGo.transform.localScale = Vector3.one * (r * 2f);
-
-            var sunMat = new Material(_litTemplate);
-            sunMat.SetColor("_BaseColor", new Color(1.00f, 0.86f, 0.42f));
-            sunMat.EnableKeyword("_EMISSION");
-            sunMat.SetColor("_EmissionColor", new Color(2.20f, 1.48f, 0.48f));
-            sunGo.GetComponent<MeshRenderer>().sharedMaterial = sunMat;
-
-            var coronaGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            coronaGo.name = "SunPlasmaCorona";
-            SafeDestroy(coronaGo.GetComponent<Collider>());
-            coronaGo.transform.SetParent(sunGo.transform, false);
-            coronaGo.transform.localScale = Vector3.one * 1.24f;
-            var holoShader = Resources.Load<Shader>("Shaders/ShipAlive/ShipAliveHologram")
-                          ?? Shader.Find("PlanetDiscover/ShipAlive/Hologram");
-            Material corMat;
-            if (holoShader != null)
-            {
-                corMat = new Material(holoShader);
-                corMat.SetColor("_Color", new Color(1.00f, 0.72f, 0.22f, 0.85f));
-                corMat.SetFloat("_Mode", 0f);
-                corMat.SetFloat("_Intensity", 1.15f);
-                corMat.SetFloat("_FresnelPow", 2.6f);
-                corMat.SetFloat("_ScanDensity", 0f);
-                corMat.SetFloat("_ScanSpeed", 0f);
-                corMat.SetFloat("_PulseSpeed", 1.2f);
-                corMat.SetFloat("_PulseAmp", 0.14f);
-            }
-            else
-            {
-                corMat = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
-                if (corMat.HasProperty("_BaseColor")) corMat.SetColor("_BaseColor", new Color(1.00f, 0.62f, 0.16f, 0.35f));
-                if (corMat.HasProperty("_Color")) corMat.SetColor("_Color", new Color(1.00f, 0.62f, 0.16f, 0.35f));
-            }
-            var corMr = coronaGo.GetComponent<MeshRenderer>();
-            corMr.sharedMaterial = corMat;
-            corMr.shadowCastingMode = ShadowCastingMode.Off;
-            corMr.receiveShadows = false;
-            _sunCorona = coronaGo.transform;
-
-            var lightGo = new GameObject("SolarPointLight");
-            lightGo.transform.SetParent(sunGo.transform, false);
-            var pt = lightGo.AddComponent<Light>();
-            pt.type = LightType.Point;
-            pt.color = new Color(1.00f, 0.94f, 0.82f);
-            pt.intensity = 4.2f;
-            pt.range = 820f;
-            pt.shadows = LightShadows.None;
+            BuildRealisticCentralSun();
         }
 
         private void BuildAllPlanets()
@@ -691,7 +708,7 @@ namespace PlanetDiscover.Presentation
             var lr = lineGo.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
-            lr.widthMultiplier = 0.22f;
+            lr.widthMultiplier = Mathf.Lerp(0.55f, 2.40f, Mathf.Clamp01(body.SemiMajorAxis / 11500f));
             lr.material = _lineMat;
 
             bool isFirstBase = string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
@@ -701,7 +718,7 @@ namespace PlanetDiscover.Presentation
             lr.startColor = c;
             lr.endColor = c;
 
-            const int segs = 96;
+            const int segs = 144;
             lr.positionCount = segs;
             var probe = new CelestialBodyPhysicsState
             {
@@ -757,7 +774,7 @@ namespace PlanetDiscover.Presentation
             SafeDestroy(dome.GetComponent<Collider>());
             dome.transform.SetParent(_worldRoot, false);
             dome.transform.localPosition = Vector3.zero;
-            dome.transform.localScale = Vector3.one * 3200f;
+            dome.transform.localScale = Vector3.one * 28000f;
 
             var skyShader = Resources.Load<Shader>("Shaders/Environment/PD_DeepSpaceSkyDome")
                          ?? Shader.Find("PlanetDiscover/Environment/DeepSpaceSkyDome");
@@ -833,12 +850,13 @@ namespace PlanetDiscover.Presentation
             };
 
             var rng = new System.Random(42069);
-            for (int i = 0; i < 420; i++)
+            for (int i = 0; i < 640; i++)
             {
                 double u = rng.NextDouble() * 2.0 - 1.0;
                 double theta = rng.NextDouble() * Math.PI * 2.0;
                 double s = Math.Sqrt(Math.Max(0.0, 1.0 - u * u));
-                float radius = 620f + (float)rng.NextDouble() * 480f;
+                // Posiciona o campo de estrelas 3D bem além da órbita mais externa (> 11,2 km) no mapa gigante 16×
+                float radius = 13500f + (float)rng.NextDouble() * 7500f;
                 Vector3 pos = new Vector3((float)(s * Math.Cos(theta)), (float)u, (float)(s * Math.Sin(theta))) * radius;
 
                 // Sphere nunca some por backface culling (diferente de Quad com LookAt!)
@@ -846,7 +864,7 @@ namespace PlanetDiscover.Presentation
                 SafeDestroy(star.GetComponent<Collider>());
                 star.transform.SetParent(starsRoot, false);
                 star.transform.localPosition = pos;
-                float sz = 0.9f + (float)rng.NextDouble() * 2.2f;
+                float sz = 14f + (float)rng.NextDouble() * 20f;
                 star.transform.localScale = Vector3.one * sz;
                 var mr = star.GetComponent<MeshRenderer>();
                 mr.sharedMaterial = starMats[i % starMats.Length];
@@ -886,6 +904,32 @@ namespace PlanetDiscover.Presentation
                 model.transform.localScale = new Vector3(1.5f, 2.4f, 1.5f);
                 ApplyShipPbrTextures(model, "ship_cosmic_base");
             }
+
+            // Sockets gêmeos dos canhões frontais (LeftLaserMuzzle / RightLaserMuzzle) calibrados na fuselagem real de ship_cosmic_base.fbx
+            // e controlador 3D AAA de Laser Estilo Sabre de Luz HDR + Raios Elétricos 28 nós + 15 elementos gráficos!
+            var leftMuzzleGo = new GameObject("LeftLaserMuzzle");
+            leftMuzzleGo.transform.SetParent(_shipVisualPivot, false);
+            leftMuzzleGo.transform.localPosition = LeftLaserMuzzleOffset;
+            leftMuzzleGo.transform.localRotation = Quaternion.identity;
+            _leftLaserMuzzle = leftMuzzleGo.transform;
+
+            var rightMuzzleGo = new GameObject("RightLaserMuzzle");
+            rightMuzzleGo.transform.SetParent(_shipVisualPivot, false);
+            rightMuzzleGo.transform.localPosition = RightLaserMuzzleOffset;
+            rightMuzzleGo.transform.localRotation = Quaternion.identity;
+            _rightLaserMuzzle = rightMuzzleGo.transform;
+
+            _dualLaserVfx = _shipRoot.AddComponent<MotherShipDualLaserVfxController>();
+            _dualLaserVfx.ExternalStepDriven = true;
+            _dualLaserVfx.ConfigureRuntimeSockets(
+                _leftLaserMuzzle,
+                _rightLaserMuzzle,
+                FlightCamera,
+                ResolveAnalyticalSpaceLaserHit,
+                ResolveSpaceLaserConvergeAimPoint,
+                TryConsumeContinuousLaserEnergy);
+            _dualLaserVfx.OnStageChanged += HandleDualLaserStageChanged;
+            _dualLaserVfx.OnBeamDamagePulse += HandleDualLaserBeamDamagePulse;
 
             // Domo 3D Hexagonal de Campo de Força AAA (VFX_SpaceHexShield + vfx_hex_shield_alpha + Impact Ripple Flash!)
             _shipForceFieldDome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -930,16 +974,18 @@ namespace PlanetDiscover.Presentation
             shipFill.range = 18f;
             shipFill.shadows = LightShadows.None;
 
-            // 3 Rastros de plasma iônico aditivos alinhados aos 3 bocais reais do FBX (central + 2 asas)
+            // 4 Rastros de plasma iônico aditivos alinhados aos 4 bocais traseiros circulares reais de ship_cosmic_base.fbx
+            // (central superior, central inferior e naceles traseiras bombordo/boreste — zero fogo nas asas!)
             if (_additiveTrailMat == null) _additiveTrailMat = CreateAdditiveTrailMaterial();
-            _shipTrail = CreateShipPlasmaTrail("IonPlasmaTrail_Center", _shipVisualPivot, new Vector3(0f, 0.16f, -3.22f), 0.72f, 0.95f);
-            _shipTrailPort = CreateShipPlasmaTrail("IonPlasmaTrail_Port", _shipVisualPivot, new Vector3(-1.98f, 0.02f, -3.26f), 0.42f, 0.78f);
-            _shipTrailStarboard = CreateShipPlasmaTrail("IonPlasmaTrail_Starboard", _shipVisualPivot, new Vector3(1.98f, 0.02f, -3.26f), 0.42f, 0.78f);
+            _shipTrail = CreateShipPlasmaTrail("IonPlasmaTrail_CenterUpper", _shipVisualPivot, CenterMainNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.58f, 0.92f);
+            _shipTrailLower = CreateShipPlasmaTrail("IonPlasmaTrail_CenterLower", _shipVisualPivot, CenterLowerNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.34f, 0.78f);
+            _shipTrailPort = CreateShipPlasmaTrail("IonPlasmaTrail_PortRear", _shipVisualPivot, PortRearNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.50f, 0.85f);
+            _shipTrailStarboard = CreateShipPlasmaTrail("IonPlasmaTrail_StarboardRear", _shipVisualPivot, StarboardRearNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.50f, 0.85f);
 
-            // Luz traseira do conjunto propulsor
+            // Luz traseira centralizada no conjunto dos 4 bocais propulsores
             var engLightGo = new GameObject("IonEngineLight");
             engLightGo.transform.SetParent(_shipVisualPivot, false);
-            engLightGo.transform.localPosition = new Vector3(0f, 0.10f, -3.65f);
+            engLightGo.transform.localPosition = new Vector3(0f, 0.14f, -3.45f);
             _shipEngineLight = engLightGo.AddComponent<Light>();
             _shipEngineLight.type = LightType.Point;
             _shipEngineLight.color = new Color(0.22f, 0.86f, 1.00f);
@@ -947,30 +993,43 @@ namespace PlanetDiscover.Presentation
             _shipEngineLight.range = 18f;
             _shipEngineLight.shadows = LightShadows.None;
 
-            // 3 Turbinas Volumétricas AAA calibradas nos bocais exatos de ship_cosmic_base.fbx!
+            // 4 Turbinas Volumétricas AAA calibradas nos 4 bocais traseiros exatos de ship_cosmic_base.fbx!
             Color mainCyan = new Color(0.08f, 0.90f, 1.00f);
             Color warpGold = new Color(1.00f, 0.72f, 0.18f);
             _shipThruster = ShipThrusterVfxRig.AttachToWithColor(
                 _shipVisualPivot, mainCyan, warpGold,
-                localNozzleOffset: new Vector3(0f, 0.18f, -3.18f),
+                localNozzleOffset: CenterMainNozzleOffset,
                 localExhaustDirection: Vector3.back,
-                scale: 1.48f,
+                scale: 1.12f,
                 enableGroundWash: false);
+            _shipThruster.name = "ShipThruster_CenterUpper";
+            _shipThrusterLower = ShipThrusterVfxRig.AttachToWithColor(
+                _shipVisualPivot, mainCyan, warpGold,
+                localNozzleOffset: CenterLowerNozzleOffset,
+                localExhaustDirection: Vector3.back,
+                scale: 0.68f,
+                enableGroundWash: false);
+            _shipThrusterLower.name = "ShipThruster_CenterLower";
             _shipThrusterPort = ShipThrusterVfxRig.AttachToWithColor(
                 _shipVisualPivot, mainCyan, warpGold,
-                localNozzleOffset: new Vector3(-1.98f, 0.02f, -3.22f),
+                localNozzleOffset: PortRearNozzleOffset,
                 localExhaustDirection: Vector3.back,
-                scale: 0.92f,
+                scale: 1.06f,
                 enableGroundWash: false);
+            _shipThrusterPort.name = "ShipThruster_PortRear";
             _shipThrusterStarboard = ShipThrusterVfxRig.AttachToWithColor(
                 _shipVisualPivot, mainCyan, warpGold,
-                localNozzleOffset: new Vector3(1.98f, 0.02f, -3.22f),
+                localNozzleOffset: StarboardRearNozzleOffset,
                 localExhaustDirection: Vector3.back,
-                scale: 0.92f,
+                scale: 1.06f,
                 enableGroundWash: false);
+            _shipThrusterStarboard.name = "ShipThruster_StarboardRear";
 
             // Túnel de Linhas Estelares de Pós-Combustão / Dobra Quântica (Stretched Billboard)
             _warpStreakVfx = CreateWarpStarStreakSystem(_shipRoot.transform);
+
+            // Simulação 3D AAA de Buraco de Minhoca (Túnel curvo 2 camadas + Lente Gravitacional + 6 Anéis Relativísticos + Luzes)
+            BuildWormholeSpacetimeRig();
 
             // Enxame de Nanorrobôs Esmeralda da IA Regenerativa ([5] Regen AI Pulse)
             _regenNaniteVfx = CreateRegenNaniteSwarmSystem(_shipVisualPivot);
@@ -1053,7 +1112,7 @@ namespace PlanetDiscover.Presentation
         {
             var go = new GameObject("WarpStarStreakTunnel");
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = new Vector3(0f, 0f, 22f);
+            go.transform.localPosition = new Vector3(0f, 0f, 52f);
             go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // dispara para trás passando pela nave!
 
             var ps = go.AddComponent<ParticleSystem>();
@@ -1063,11 +1122,11 @@ namespace PlanetDiscover.Presentation
             m.simulationSpace = ParticleSystemSimulationSpace.Local;
             m.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.62f);
             m.startSpeed = new ParticleSystem.MinMaxCurve(55f, 95f);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f);
-            m.maxParticles = 240;
+            m.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.28f);
+            m.maxParticles = 680;
             m.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.42f, 0.94f, 1.00f, 0.85f),
-                new Color(1.00f, 0.86f, 0.45f, 0.85f));
+                new Color(0.56f, 0.96f, 1.00f, 0.92f),
+                new Color(1.00f, 0.88f, 0.56f, 0.92f));
 
             var em = ps.emission;
             em.rateOverTime = 0f;
@@ -1075,8 +1134,8 @@ namespace PlanetDiscover.Presentation
             var sh = ps.shape;
             sh.enabled = true;
             sh.shapeType = ParticleSystemShapeType.Donut;
-            sh.radius = 12f;
-            sh.donutRadius = 6f;
+            sh.radius = 15f;
+            sh.donutRadius = 7.5f;
 
             var pr = go.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
@@ -1191,8 +1250,7 @@ namespace PlanetDiscover.Presentation
         {
             if (PhysicsWorld == null) return;
 
-            if (_sunCorona != null)
-                _sunCorona.Rotate(Vector3.up, 7f * dt, Space.Self);
+            SyncRealisticCentralSunVisuals(dt);
 
             for (int i = 0; i < PhysicsWorld.Bodies.Count; i++)
             {
@@ -1211,6 +1269,8 @@ namespace PlanetDiscover.Presentation
                 tr.localPosition = ToV3(PhysicsWorld.Asteroids[i].Position);
                 tr.Rotate(new Vector3(0.4f, 0.7f, 0.3f), 14f * dt, Space.Self);
             }
+
+            SyncCosmicCometVisuals(dt);
 
             if (_shipRoot != null)
             {
@@ -1273,13 +1333,8 @@ namespace PlanetDiscover.Presentation
                     if (regenOn && !_regenNaniteVfx.isPlaying) _regenNaniteVfx.Play();
                 }
 
-                // Túnel de Linhas Estelares em Pós-Combustão / [4] Turbo / [6] Dobra Quântica
-                if (_warpStreakVfx != null)
-                {
-                    var wem = _warpStreakVfx.emission;
-                    float streakRate = ship.WarpActive ? 165f : (CombatState.IsWarpSurgeActive ? 115f : (throttle > 1.05f ? 52f : 0f));
-                    wem.rateOverTime = streakRate;
-                }
+                // Simulação 3D de Buraco de Minhoca + Túnel de Linhas Estelares em Pós-Combustão / Dobra Quântica
+                SyncWormholeSpacetimeVisuals(dt);
 
                 Color liveTrailStart = Color.Lerp(new Color(0.16f, 0.90f, 1.00f, 0.82f), new Color(1.00f, 0.78f, 0.24f, 0.95f), _thrusterBoostBlend);
                 Color liveTrailEnd = Color.Lerp(new Color(0.08f, 0.42f, 0.96f, 0.0f), new Color(0.86f, 0.34f, 0.96f, 0.0f), _thrusterBoostBlend);
@@ -1288,16 +1343,18 @@ namespace PlanetDiscover.Presentation
                     _shipEngineLight.intensity = 2.8f + throttle * 3.8f + _thrusterBoostBlend * 2.6f;
                     _shipEngineLight.color = Color.Lerp(new Color(0.18f, 0.88f, 1.00f), new Color(1.00f, 0.76f, 0.24f), _thrusterBoostBlend);
                 }
-                SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.68f, 1.08f, _thrusterBoostBlend));
-                SyncTrailColor(_shipTrailPort, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.64f, _thrusterBoostBlend));
-                SyncTrailColor(_shipTrailStarboard, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.64f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.54f, 0.90f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailLower, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.32f, 0.56f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailPort, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.46f, 0.78f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailStarboard, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.46f, 0.78f, _thrusterBoostBlend));
 
                 float effectiveThrottle = Mathf.Clamp(0.42f + throttle + (ship.WarpActive ? 0.55f : 0f) + (CombatState.IsWarpSurgeActive ? 0.42f : 0f), 0.25f, 1.85f);
                 Vector3 shipWorldPos = _shipRoot.transform.position;
                 float now = Time.time;
                 _shipThruster?.ApplyState(effectiveThrottle, 0f, shipWorldPos, now, _thrusterBoostBlend);
-                _shipThrusterPort?.ApplyState(effectiveThrottle * 0.92f, 0f, shipWorldPos, now, _thrusterBoostBlend);
-                _shipThrusterStarboard?.ApplyState(effectiveThrottle * 0.92f, 0f, shipWorldPos, now, _thrusterBoostBlend);
+                _shipThrusterLower?.ApplyState(effectiveThrottle * 0.90f, 0f, shipWorldPos, now, _thrusterBoostBlend);
+                _shipThrusterPort?.ApplyState(effectiveThrottle * 0.96f, 0f, shipWorldPos, now, _thrusterBoostBlend);
+                _shipThrusterStarboard?.ApplyState(effectiveThrottle * 0.96f, 0f, shipWorldPos, now, _thrusterBoostBlend);
 
                 if (_progradeMarker != null)
                 {
@@ -1323,7 +1380,7 @@ namespace PlanetDiscover.Presentation
             if (_flightCamera == null) return;
             _flightCamera.clearFlags = CameraClearFlags.SolidColor;
             _flightCamera.backgroundColor = new Color(0.004f, 0.007f, 0.018f, 1f);
-            _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, 4000f);
+            _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, 36000f);
             if (RenderSettings.skybox != null) RenderSettings.skybox = null;
             if (RenderSettings.fog) RenderSettings.fog = false;
         }
@@ -1339,15 +1396,19 @@ namespace PlanetDiscover.Presentation
             _cameraVel = Vector3.zero;
         }
 
-        private void UpdateChaseCamera(float dt)
+        private void UpdateChaseCamera(float dt, float unscaledDt)
         {
             if (_flightCamera == null) _flightCamera = Camera.main;
             if (_flightCamera == null || _shipRoot == null || PhysicsWorld == null) return;
             EnforceSpaceCameraSettings();
 
+            if (TryUpdateKillCam(unscaledDt))
+                return;
+
             Transform st = _shipRoot.transform;
             float speedRatio = Mathf.Clamp01(PhysicsWorld.Telemetry.SpeedMetersPerSec / PhysicsWorld.Ship.MaxBoostSpeed);
-            float followDist = Mathf.Lerp(11.8f, 16.0f, speedRatio) + (PhysicsWorld.Ship.WarpActive ? 3.2f : 0f);
+            ComputeWormholeCameraParams(speedRatio, out float warpExtraDist, out float targetFov, out float warpRumble);
+            float followDist = Mathf.Lerp(11.8f, 16.0f, speedRatio) + warpExtraDist;
             Vector3 desiredPos = st.position - st.forward * followDist + st.up * 3.8f;
 
             if (_cameraShakeTimer > 0f)
@@ -1356,6 +1417,10 @@ namespace PlanetDiscover.Presentation
                 if (GameSettingsManager.ScreenShakeEnabled)
                     desiredPos += UnityEngine.Random.insideUnitSphere * (_cameraShakePower * Mathf.Clamp01(_cameraShakeTimer * 3.5f));
             }
+            if (warpRumble > 0.002f && GameSettingsManager.ScreenShakeEnabled)
+            {
+                desiredPos += UnityEngine.Random.insideUnitSphere * warpRumble;
+            }
 
             _flightCamera.transform.position = Vector3.SmoothDamp(_flightCamera.transform.position, desiredPos, ref _cameraVel, 0.08f, float.PositiveInfinity, dt);
 
@@ -1363,8 +1428,8 @@ namespace PlanetDiscover.Presentation
             Quaternion desiredRot = Quaternion.LookRotation((lookTarget - _flightCamera.transform.position).normalized, st.up);
             _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, desiredRot, Mathf.Clamp01(dt * 8.5f));
 
-            float targetFov = PhysicsWorld.Ship.WarpActive ? 78f : Mathf.Lerp(60f, 72f, speedRatio);
-            _flightCamera.fieldOfView = Mathf.Lerp(_flightCamera.fieldOfView, targetFov, Mathf.Clamp01(dt * 5.0f));
+            float fovLerpSpeed = PhysicsWorld.Ship.WarpActive ? 8.5f : 5.5f;
+            _flightCamera.fieldOfView = Mathf.Lerp(_flightCamera.fieldOfView, targetFov, Mathf.Clamp01(dt * fovLerpSpeed));
 
             if (_spaceSkyDome != null)
                 _spaceSkyDome.position = _flightCamera.transform.position;

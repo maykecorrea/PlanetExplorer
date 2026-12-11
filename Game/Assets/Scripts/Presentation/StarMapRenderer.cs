@@ -1176,26 +1176,65 @@ namespace PlanetDiscover.Presentation
             bool addLight,
             out Transform coronaTransform)
         {
-            var sunGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            sunGo.name = sunName;
-            SafeDestroy(sunGo.GetComponent<Collider>());
+            Mesh smoothMesh = SpaceFlightWorld3DController.BuildSmoothStarSphereMesh(sunName + "_SmoothMesh", 44, 32);
+
+            var sunGo = new GameObject(sunName);
             sunGo.transform.SetParent(parent, false);
             sunGo.transform.localScale = Vector3.one * (radius * 2f);
+            sunGo.AddComponent<MeshFilter>().sharedMesh = smoothMesh;
+            var sunMr = sunGo.AddComponent<MeshRenderer>();
+            sunMr.shadowCastingMode = ShadowCastingMode.Off;
+            sunMr.receiveShadows = false;
 
-            var coreMat = new Material(_litTemplate);
-            coreMat.SetColor("_BaseColor", coreCol);
-            coreMat.EnableKeyword("_EMISSION");
-            coreMat.SetColor("_EmissionColor", coreCol * emissionBoost);
-            sunGo.GetComponent<MeshRenderer>().sharedMaterial = coreMat;
+            var surfaceShader = Resources.Load<Shader>(SpaceFlightWorld3DController.SunSurfaceShaderResource)
+                             ?? Shader.Find("PlanetDiscover/Environment/RealisticSunSurface");
+            var coronaShader = Resources.Load<Shader>(SpaceFlightWorld3DController.SunCoronaShaderResource)
+                            ?? Shader.Find("PlanetDiscover/Environment/RealisticSunCorona");
+            var photoTex = Resources.Load<Texture2D>(SpaceFlightWorld3DController.SunPhotosphereTexResource);
+            var turbTex = Resources.Load<Texture2D>(SpaceFlightWorld3DController.SunTurbulenceTexResource) ?? photoTex;
 
-            // Coroa solar translúcida giratória
-            var corona = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            corona.name = sunName + "_Corona";
-            SafeDestroy(corona.GetComponent<Collider>());
+            if (surfaceShader != null)
+            {
+                var coreMat = new Material(surfaceShader) { name = sunName + "_PhotosphereMat" };
+                if (photoTex != null && coreMat.HasProperty("_PhotosphereMap")) coreMat.SetTexture("_PhotosphereMap", photoTex);
+                if (turbTex != null && coreMat.HasProperty("_TurbulenceMap")) coreMat.SetTexture("_TurbulenceMap", turbTex);
+                if (coreMat.HasProperty("_PlasmaMidColor")) coreMat.SetColor("_PlasmaMidColor", new Color(coreCol.r * 1.85f, coreCol.g * 0.72f, coreCol.b * 0.18f, 1f));
+                if (coreMat.HasProperty("_FlareHotColor")) coreMat.SetColor("_FlareHotColor", new Color(coreCol.r * 2.95f, coreCol.g * 2.35f, coreCol.b * 1.15f, 1f));
+                if (coreMat.HasProperty("_EmissionIntensity")) coreMat.SetFloat("_EmissionIntensity", Mathf.Clamp(emissionBoost * 0.48f, 0.9f, 1.6f));
+                sunMr.sharedMaterial = coreMat;
+            }
+            else
+            {
+                var coreMat = new Material(_litTemplate);
+                coreMat.SetColor("_BaseColor", coreCol);
+                coreMat.EnableKeyword("_EMISSION");
+                coreMat.SetColor("_EmissionColor", coreCol * emissionBoost);
+                sunMr.sharedMaterial = coreMat;
+            }
+
+            // Coroa solar volumétrica aditiva suave (sem borda dura!)
+            var corona = new GameObject(sunName + "_Corona");
             corona.transform.SetParent(sunGo.transform, false);
-            corona.transform.localScale = Vector3.one * 1.24f;
-            var cMat = CreateTransparentGlowMaterial(coronaCol, coronaCol * (emissionBoost * 0.75f));
-            corona.GetComponent<MeshRenderer>().sharedMaterial = cMat;
+            corona.transform.localScale = Vector3.one * 1.28f;
+            corona.AddComponent<MeshFilter>().sharedMesh = smoothMesh;
+            var corMr = corona.AddComponent<MeshRenderer>();
+            corMr.shadowCastingMode = ShadowCastingMode.Off;
+            corMr.receiveShadows = false;
+            if (coronaShader != null)
+            {
+                var cMat = new Material(coronaShader) { name = sunName + "_CoronaMat" };
+                if (turbTex != null && cMat.HasProperty("_NoiseTex")) cMat.SetTexture("_NoiseTex", turbTex);
+                if (cMat.HasProperty("_InnerColor")) cMat.SetColor("_InnerColor", new Color(coronaCol.r * 2.6f, coronaCol.g * 1.6f, coronaCol.b * 0.45f, 1f));
+                if (cMat.HasProperty("_OuterColor")) cMat.SetColor("_OuterColor", new Color(coronaCol.r * 1.8f, coronaCol.g * 0.55f, coronaCol.b * 0.12f, 1f));
+                if (cMat.HasProperty("_EdgeFalloff")) cMat.SetFloat("_EdgeFalloff", 3.8f);
+                if (cMat.HasProperty("_Intensity")) cMat.SetFloat("_Intensity", 1.05f);
+                if (cMat.HasProperty("_Alpha")) cMat.SetFloat("_Alpha", 0.72f);
+                corMr.sharedMaterial = cMat;
+            }
+            else
+            {
+                corMr.sharedMaterial = CreateTransparentGlowMaterial(coronaCol, coronaCol * (emissionBoost * 0.75f));
+            }
             coronaTransform = corona.transform;
 
             if (addLight)

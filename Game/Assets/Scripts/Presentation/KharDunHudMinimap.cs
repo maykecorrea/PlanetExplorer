@@ -808,20 +808,53 @@ namespace PlanetDiscover.Presentation
         {
             int cw = nav.Width + 2 * pad, ch = nav.Height + 2 * pad;
             int w = cw * ppc, h = ch * ppc;
+            int pyStart = Mathf.Max(0, y0);
+            int pyEnd = Mathf.Min(h, y1);
+            if (pyStart >= pyEnd) return;
+
             Color voidA = cave ? new Color(0.010f, 0.016f, 0.032f, 1f) : new Color(0.016f, 0.022f, 0.042f, 1f);
             Color voidB = cave ? new Color(0.022f, 0.030f, 0.060f, 1f) : new Color(0.030f, 0.036f, 0.066f, 1f);
-            Color floorLo = cave ? new Color(0.060f, 0.135f, 0.180f, 1f) : new Color(0.150f, 0.150f, 0.150f, 1f);
-            Color floorHi = cave ? new Color(0.130f, 0.255f, 0.300f, 1f) : new Color(0.300f, 0.262f, 0.200f, 1f);
-            if (!cave)
-            {
-                floorLo = new Color(0.120f, 0.140f, 0.150f, 1f);
-                floorHi = new Color(0.285f, 0.270f, 0.215f, 1f);
-            }
+            Color floorLo = cave ? new Color(0.060f, 0.135f, 0.180f, 1f) : new Color(0.120f, 0.140f, 0.150f, 1f);
+            Color floorHi = cave ? new Color(0.130f, 0.255f, 0.300f, 1f) : new Color(0.285f, 0.270f, 0.215f, 1f);
             Color edge = new Color(0.40f, 0.92f, 1.00f, 1f);
-            Color contour = new Color(0.62f, 0.86f, 0.98f, 1f);
             Color gridC = new Color(0.30f, 0.55f, 0.85f, 1f);
+            int maxStepDelta = Mathf.Max(1, nav.MaxStepDelta);
 
-            for (int py = Mathf.Max(0, y0); py < Mathf.Min(h, y1); py++)
+            // Cache local apenas para as linhas de grid cobertas por [pyStart, pyEnd) + 1 linha de margem:
+            // suaviza degraus de 1 passo (rampa contínua de terreno 3D) eliminando os "quadrados fantasma" no chão aberto,
+            // mantendo resultado 100% bit-a-bit idêntico entre BakeBase inteiro e BakeRows fatiado.
+            int gyA = (nav.Height - 1) - (pyStart / ppc - pad);
+            int gyB = (nav.Height - 1) - ((pyEnd - 1) / ppc - pad);
+            int gyMin = Mathf.Max(0, Mathf.Min(gyA, gyB) - 1);
+            int gyMax = Mathf.Min(nav.Height - 1, Mathf.Max(gyA, gyB) + 1);
+            int stripRows = Mathf.Max(0, gyMax - gyMin + 1);
+            float[] smoothElev = stripRows > 0 ? new float[nav.Width * stripRows] : null;
+            if (smoothElev != null)
+            {
+                for (int sy = gyMin; sy <= gyMax; sy++)
+                {
+                    int rowOff = (sy - gyMin) * nav.Width;
+                    for (int sx = 0; sx < nav.Width; sx++)
+                        smoothElev[rowOff + sx] = ComputeSmoothWalkableElevation(nav, sx, sy, maxStepDelta);
+                }
+            }
+
+            float ReadSmooth(int cx, int cy, float fallback)
+            {
+                if (smoothElev == null || cx < 0 || cx >= nav.Width || cy < gyMin || cy > gyMax) return fallback;
+                if (!nav.IsTerrainWalkable(cx, cy)) return fallback;
+                return smoothElev[(cy - gyMin) * nav.Width + cx];
+            }
+
+            bool IsImpassableBoundary(int gx, int gy, int myElev, int nx, int ny)
+            {
+                if (!nav.IsTerrainWalkable(nx, ny)) return true;
+                // Degrau real de penhasco/muralha que bloqueia passagem no 3D (> MaxStepDelta) mantém borda neon;
+                // rampas suaves andáveis (<= MaxStepDelta) NÃO desenham quadrados falsos onde não há estrutura 3D.
+                return Mathf.Abs(nav.Elevation(nx, ny) - myElev) > maxStepDelta;
+            }
+
+            for (int py = pyStart; py < pyEnd; py++)
             {
                 int cyTex = py / ppc;                       // célula na textura (0 = sul)
                 int gy = (nav.Height - 1) - (cyTex - pad);  // célula no grafo (0 = norte)
@@ -842,27 +875,30 @@ namespace PlanetDiscover.Presentation
                     else
                     {
                         int e = nav.Elevation(gx, gy);
-                        float t = Mathf.Clamp01(e / 3.5f);
+                        // Interpolação bilinear do relevo suavizado (sem manchas quadradas nos corredores)
+                        float offX = fx - 0.5f;
+                        float offY = (1f - fy) - 0.5f;
+                        int nxCell = gx + (offX >= 0f ? 1 : -1);
+                        int nyCell = gy + (offY >= 0f ? 1 : -1);
+                        float ax = Mathf.Abs(offX);
+                        float ay = Mathf.Abs(offY);
+                        float e00 = ReadSmooth(gx, gy, e);
+                        float e10 = IsImpassableBoundary(gx, gy, e, nxCell, gy) ? e00 : ReadSmooth(nxCell, gy, e00);
+                        float e01 = IsImpassableBoundary(gx, gy, e, gx, nyCell) ? e00 : ReadSmooth(gx, nyCell, e00);
+                        float e11 = IsImpassableBoundary(gx, gy, e, nxCell, nyCell) ? 0.5f * (e10 + e01) : ReadSmooth(nxCell, nyCell, 0.5f * (e10 + e01));
+                        float se = (e00 * (1f - ax) + e10 * ax) * (1f - ay) + (e01 * (1f - ax) + e11 * ax) * ay;
+                        float t = Mathf.Clamp01(se / 4.5f) * (cave ? 0.80f : 0.55f);
                         c = Color.Lerp(floorLo, floorHi, t);
                         float n = Hash(pxi >> 1, py >> 1);
-                        c = Color.Lerp(c, c * 1.12f, n * 0.5f);
-                        // borda: lado da célula vizinho não-andável → linha neon de ~1,5 px
+                        c = Color.Lerp(c, c * 1.10f, n * 0.45f);
+                        // borda: parede real não-andável ou queda de penhasco (> MaxStepDelta) → linha neon de ~1,6 px
                         float edgeW = 1.6f / ppc;
                         float ed = 0f;
-                        if (fx < edgeW && !nav.IsTerrainWalkable(gx - 1, gy)) ed = 1f;
-                        if (fx > 1f - edgeW && !nav.IsTerrainWalkable(gx + 1, gy)) ed = 1f;
-                        if (fy > 1f - edgeW && !nav.IsTerrainWalkable(gx, gy - 1)) ed = 1f; // norte = cima
-                        if (fy < edgeW && !nav.IsTerrainWalkable(gx, gy + 1)) ed = 1f;
+                        if (fx < edgeW && IsImpassableBoundary(gx, gy, e, gx - 1, gy)) ed = 1f;
+                        if (fx > 1f - edgeW && IsImpassableBoundary(gx, gy, e, gx + 1, gy)) ed = 1f;
+                        if (fy > 1f - edgeW && IsImpassableBoundary(gx, gy, e, gx, gy - 1)) ed = 1f; // norte = cima
+                        if (fy < edgeW && IsImpassableBoundary(gx, gy, e, gx, gy + 1)) ed = 1f;
                         if (ed > 0f) c = Color.Lerp(c, edge, 0.85f);
-                        else
-                        {
-                            // degrau de altura → contorno fino
-                            float cw2 = 1.0f / ppc;
-                            bool step =
-                                (fx < cw2 && nav.IsTerrainWalkable(gx - 1, gy) && nav.Elevation(gx - 1, gy) != e) ||
-                                (fy > 1f - cw2 && nav.IsTerrainWalkable(gx, gy - 1) && nav.Elevation(gx, gy - 1) != e);
-                            if (step) c = Color.Lerp(c, contour, 0.30f);
-                        }
                     }
                     // grade holográfica a cada 4 células
                     int cellX = pxi / ppc, cellY = py / ppc;
@@ -871,6 +907,27 @@ namespace PlanetDiscover.Presentation
                     px[py * w + pxi] = c;
                 }
             }
+        }
+
+        private static float ComputeSmoothWalkableElevation(WalkGridNavGraph nav, int gx, int gy, int maxStepDelta)
+        {
+            if (!nav.IsTerrainWalkable(gx, gy)) return 0f;
+            int centerElev = nav.Elevation(gx, gy);
+            float num = 0f, den = 0f;
+            for (int dy = -2; dy <= 2; dy++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int nx = gx + dx, ny = gy + dy;
+                    if (!nav.IsTerrainWalkable(nx, ny)) continue;
+                    int ne = nav.Elevation(nx, ny);
+                    if (Mathf.Abs(ne - centerElev) > maxStepDelta * 2) continue;
+                    float w = Mathf.Exp(-(dx * dx + dy * dy) / 3.2f);
+                    num += ne * w;
+                    den += w;
+                }
+            }
+            return den > 1e-4f ? num / den : centerElev;
         }
 
         private static float Hash(int x, int y)

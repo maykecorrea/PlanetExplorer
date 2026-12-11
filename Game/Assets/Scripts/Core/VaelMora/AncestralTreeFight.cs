@@ -203,7 +203,7 @@ namespace PlanetDiscover.Core.VaelMora
                         double a = Math.Atan2(hz, hx) + (i - (n - 1) * 0.5) * 0.9; float r = 7f;
                         var so = new TreeSoldier { Id = ++_soldierId, Archer = i % 2 == 1, X = (float)Math.Cos(a) * r, Z = (float)Math.Sin(a) * r };
                         if (Rematch) { so.Shielded = true; so.Scale = 1.5f; }
-                        so.MaxHp = so.Hp = (so.Archer ? 260 : 360) * (Rematch ? 2 : 1);
+                        so.MaxHp = so.Hp = (so.Archer ? 650 : 900) * (Rematch ? 2 : 1);
                         Soldiers.Add(so);
                         ev.Add(new TreeEvent { Kind = TreeEventKind.SoldierSpawn, Skill = s, X = so.X, Z = so.Z, Index = so.Id, Value = so.Scale });
                     }

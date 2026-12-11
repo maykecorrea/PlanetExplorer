@@ -577,10 +577,33 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("profession_card_vanguarda"));
                 Assert.IsNotNull(panel.Q("profession_card_cavaleiro_vazio"));
 
-                // Classe bloqueada abre tela de Inspeção com 3D no centro, radar à direita e card de requisitos
+                // Regra: todas as 22 silhuetas e cards revelados existem; bloqueada mostra SILHUETA e desbloqueada mostra arte revelada
+                for (int i = 0; i < all.Count; i++)
+                {
+                    Assert.IsNotNull(
+                        Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfSilhouettesArtRoot + "silhouette_" + all[i].ClassId),
+                        $"Silhueta ausente para {all[i].ClassId}");
+                    Assert.IsNotNull(
+                        Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfCardsArtRoot + "card_" + all[i].ClassId),
+                        $"Card revelado ausente para {all[i].ClassId}");
+                }
+                Assert.IsNotNull(panel.Q("profession_card_cavaleiro_vazio").Q("profession_card_art_silhouette"),
+                    "Classe bloqueada deve exibir a silhueta oficial no mural.");
+                Assert.IsNotNull(panel.Q("profession_card_bio_alquimista").Q("profession_card_art_revealed"),
+                    "Classe desbloqueada deve exibir o card revelado no mural.");
+
+                // Modal de requisitos de classe bloqueada exibe a silhueta e não oferece botão de prévia 3D
+                modal.ShowProfessionUnlockModal("cavaleiro_vazio");
+                Assert.IsNotNull(panel.Q("profession_unlock_popup_silhouette"), "Popup de bloqueio deve exibir a silhueta oficial.");
+                Assert.IsNull(panel.Q("profession_popup_preview_3d_btn"), "Classe bloqueada não deve exibir botão de prévia 3D.");
+
+                // Classe bloqueada na tela de Detalhes: SEM 3D, exibe a SILHUETA oficial no centro + radar + requisitos
                 modal.OpenProfessionDetail("cavaleiro_vazio");
                 Assert.IsNotNull(panel.Q("profession_detail_root"));
                 Assert.IsNotNull(panel.Q("profession_detail_center_3d_col"));
+                Assert.IsNull(panel.Q("profession_detail_3d_rt"), "Modelo 3D NÃO pode aparecer enquanto a classe estiver bloqueada.");
+                Assert.IsNotNull(panel.Q("profession_detail_locked_silhouette"), "Enquanto bloqueada, o centro deve exibir a silhueta oficial.");
+                Assert.IsNotNull(panel.Q("profession_detail_3d_locked_banner"), "Faixa informativa de 3D bloqueado deve aparecer.");
                 Assert.IsNotNull(panel.Q("profession_detail_right_radar_col"));
                 Assert.IsNotNull(panel.Q("profession_radar_scifi_chassis"), "Radar deve renderizar o chassi Dark Sci-Fi animado.");
                 Assert.IsNotNull(panel.Q("profession_hex_radar_wheel"));
@@ -590,8 +613,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("profession_unlock_requirements_card"), "Classe bloqueada deve explicar o que fazer para desbloquear.");
                 Assert.IsFalse(modal.ActivateProfessionForHero("cavaleiro_vazio"), "Classe bloqueada não pode ser equipada.");
 
-                // Classe inicial desbloqueada (bio_alquimista) abre sem card de bloqueio e pode ser ativada
+                // Classe inicial desbloqueada (bio_alquimista) libera o modelo 3D, sem silhueta de bloqueio, e pode ser ativada
                 modal.OpenProfessionDetail("bio_alquimista");
+                Assert.IsNotNull(panel.Q("profession_detail_3d_rt"), "Classe desbloqueada deve liberar a visualização 3D.");
+                Assert.IsNull(panel.Q("profession_detail_locked_silhouette"), "Classe desbloqueada não deve ficar presa na silhueta.");
                 Assert.IsNotNull(panel.Q("profession_unlocked_card"));
                 Assert.IsTrue(modal.ActivateProfessionForHero("bio_alquimista"));
                 Assert.AreEqual("bio_alquimista", unit.ArcanaClassId);

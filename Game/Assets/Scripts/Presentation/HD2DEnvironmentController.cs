@@ -508,6 +508,56 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private PlanetDiscover.Presentation.Environment.DynamicCloudAndRainController _cloudAndRain;
+        private Vector3 _cloudAnchorWorldPos;
+        private bool _cloudOutdoorAllowed;
+        private bool _cloudStandingInWater;
+
+        private static ScenarioWeatherPreset ResolvePlanetWeatherPreset(PlanetBiome biome)
+        {
+            switch (biome)
+            {
+                case PlanetBiome.Oceanic:
+                case PlanetBiome.Temperate:
+                    return ScenarioWeatherPreset.PlanetSurfaceLush;
+                case PlanetBiome.Crystalline:
+                    return ScenarioWeatherPreset.PlanetSurfaceFrozen;
+                case PlanetBiome.Volcanic:
+                    return ScenarioWeatherPreset.PlanetSurfaceVolcanic;
+                case PlanetBiome.Arid:
+                    return ScenarioWeatherPreset.PlanetSurfaceArid;
+                default:
+                    return ScenarioWeatherPreset.PlanetSurfaceLush;
+            }
+        }
+
+        private void SyncDynamicCloudAndRain(PlanetBiome biome, bool allowOutdoorWeather, Vector3 anchorPos, bool standingInWater)
+        {
+            _cloudAnchorWorldPos = anchorPos;
+            _cloudOutdoorAllowed = allowOutdoorWeather;
+            _cloudStandingInWater = standingInWater;
+
+            if (!allowOutdoorWeather && _cloudAndRain == null)
+                return;
+
+            var preset = allowOutdoorWeather ? ResolvePlanetWeatherPreset(biome) : ScenarioWeatherPreset.IndoorOrSpace;
+            if (_cloudAndRain == null)
+            {
+                _cloudAndRain = PlanetDiscover.Presentation.Environment.DynamicCloudAndRainController.EnsureFor(
+                    this,
+                    preset,
+                    anchorGetter: () => _cloudAnchorWorldPos,
+                    sunLightGetter: () => SunLight,
+                    outdoorSkyActiveGetter: () => _cloudOutdoorAllowed,
+                    standingInWaterGetter: () => _cloudStandingInWater,
+                    cloudAltitudeAboveGround: 40f);
+            }
+            else if (allowOutdoorWeather)
+            {
+                _cloudAndRain.SetPreset(preset);
+            }
+        }
+
         public void UpdateAtmosphere(
             float normalizedDayTime,
             PlanetBiome biome,
@@ -516,12 +566,16 @@ namespace PlanetDiscover.Presentation
             bool isWhiteboxSandbox = false,
             bool isDarkCavern = false,
             string planetId = null,
-            Vector3? heroFocusWorldPos = null)
+            Vector3? heroFocusWorldPos = null,
+            bool allowDynamicWeather = true,
+            bool standingInWater = false)
         {
             if (SunLight == null) return;
+            Vector3 weatherAnchor = heroFocusWorldPos ?? (Camera.main != null ? Camera.main.transform.position : Vector3.zero);
 
             if (isWhiteboxSandbox)
             {
+                SyncDynamicCloudAndRain(biome, allowOutdoorWeather: false, weatherAnchor, standingInWater);
                 SetDarkAbyssRigActive(false, null, false);
                 SunLight.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
                 SunLight.color = new Color(1.0f, 0.99f, 0.97f);
@@ -551,6 +605,7 @@ namespace PlanetDiscover.Presentation
 
             if (isStarMap)
             {
+                SyncDynamicCloudAndRain(biome, allowOutdoorWeather: false, weatherAnchor, standingInWater: false);
                 SetDarkAbyssRigActive(false, null, false);
                 SunLight.transform.rotation = Quaternion.Euler(35f, 120f, 0f);
                 SunLight.color = new Color(0.82f, 0.90f, 1.0f);
@@ -577,6 +632,7 @@ namespace PlanetDiscover.Presentation
             bool eternalDarkPlanet = IsEternalDarknessPlanet(planetId);
             if (isDarkCavern || eternalDarkPlanet)
             {
+                SyncDynamicCloudAndRain(biome, allowOutdoorWeather: allowDynamicWeather && !isDarkCavern, weatherAnchor, standingInWater);
                 SunLight.transform.rotation = Quaternion.Euler(isDarkCavern ? 58f : 44f, isDarkCavern ? -40f : 135f, 0f);
                 SunLight.color = isDarkCavern
                     ? new Color(0.32f, 0.38f, 0.48f)
@@ -640,6 +696,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Planetas normais: grading equilibrado, natural e descansado (zero saturação/brilho estourado!)
+            SyncDynamicCloudAndRain(biome, allowOutdoorWeather: allowDynamicWeather, weatherAnchor, standingInWater);
             SetDarkAbyssRigActive(false, null, false);
             SunLight.shadowStrength = 0.72f;
             RenderSettings.reflectionIntensity = 0.72f;

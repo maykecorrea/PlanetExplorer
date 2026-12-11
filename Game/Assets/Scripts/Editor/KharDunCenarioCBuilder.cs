@@ -74,10 +74,12 @@ namespace PlanetDiscover.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.04f, 0.03f, 0.06f, 1f);
             cam.fieldOfView = 42f;
+            int spawnGx = KharDunCenarioCGridData.LegacyOffsetX + 52;
+            int spawnGy = KharDunCenarioCGridData.LegacyOffsetY + 17;
             Vector3 spawnW = new Vector3(
-                KharDunCenarioCGridData.GridToWorldX(52),
-                grid.GetWorldYAt(52, 17),
-                KharDunCenarioCGridData.GridToWorldZ(17));
+                KharDunCenarioCGridData.GridToWorldX(spawnGx),
+                grid.GetWorldYAt(spawnGx, spawnGy),
+                KharDunCenarioCGridData.GridToWorldZ(spawnGy));
             camGo.transform.position = spawnW + new Vector3(12f, 15f, -12f);
             camGo.transform.LookAt(spawnW);
 

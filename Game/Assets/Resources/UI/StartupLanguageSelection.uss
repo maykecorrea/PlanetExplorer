@@ -1,0 +1,508 @@
+/* ============================================================================
+ * Planet Discover — Startup Language Selection Screen (Next-Gen Cosmic AAA)
+ * Visual DNA: Deep Cosmic Obsidian + Brushed Celestial Gold + Cyan Aether
+ * ============================================================================ */
+
+.pd-lang-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: center;
+    align-items: center;
+    background-color: #03060f;
+    overflow: hidden;
+}
+
+.pd-lang-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(3, 6, 15, 0.42);
+}
+
+.pd-lang-vignette-top {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    height: 18%;
+    background-color: rgba(2, 4, 12, 0.48);
+}
+
+.pd-lang-vignette-bottom {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    right: 0;
+    height: 16%;
+    background-color: rgba(2, 4, 12, 0.52);
+}
+
+.pd-lang-star-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+.pd-lang-star-mote {
+    position: absolute;
+    border-radius: 999px;
+}
+
+/* ----- Main Cosmic Sanctuary Modal ----- */
+.pd-lang-modal {
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    padding: 36px 52px 30px 52px;
+    overflow: visible;
+}
+
+.pd-lang-modal-frame-art {
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    right: -14px;
+    bottom: -14px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-lang-modal-inner-glow {
+    position: absolute;
+    left: 22px;
+    top: 20px;
+    right: 22px;
+    bottom: 20px;
+    border-radius: 26px;
+    border-width: 1px;
+    border-color: rgba(114, 212, 248, 0.16);
+    background-color: rgba(6, 11, 24, 0.48);
+}
+
+.pd-lang-logo-halo {
+    position: absolute;
+    width: 440px;
+    height: 130px;
+    align-self: center;
+    top: 16px;
+    border-radius: 999px;
+    background-color: rgba(66, 190, 245, 0.08);
+    border-width: 1px;
+    border-color: rgba(236, 198, 108, 0.14);
+}
+
+/* ----- Ornamental Header & Crystal Divider ----- */
+.pd-lang-heading-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+}
+
+.pd-lang-heading-text {
+    font-size: 16px;
+    -unity-font-style: bold;
+    letter-spacing: 3.2px;
+    color: #e9f2ff;
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 12px rgba(96, 206, 255, 0.38);
+}
+
+.pd-lang-heading-diamond {
+    width: 8px;
+    height: 8px;
+    margin-left: 14px;
+    margin-right: 14px;
+    rotate: 45deg;
+    background-color: #6ce3ff;
+    border-width: 1px;
+    border-color: #f4d684;
+}
+
+.pd-lang-divider-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-left: 64px;
+    margin-right: 64px;
+    margin-bottom: 20px;
+}
+
+.pd-lang-divider-wing {
+    flex-grow: 1;
+    height: 1.5px;
+    background-color: rgba(226, 188, 102, 0.34);
+}
+
+.pd-lang-divider-accent {
+    width: 72px;
+    height: 2px;
+    background-color: rgba(96, 216, 255, 0.65);
+    margin-left: 8px;
+    margin-right: 8px;
+}
+
+.pd-lang-divider-gem {
+    width: 10px;
+    height: 10px;
+    rotate: 45deg;
+    background-color: #f0ca72;
+    border-width: 1.5px;
+    border-color: #8eeeff;
+}
+
+/* ----- Next-Gen Language Cards ----- */
+.pd-lang-card {
+    width: 266px;
+    min-height: 170px;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-left: 8px;
+    margin-right: 8px;
+    padding: 16px 16px 14px 16px;
+    background-color: rgba(7, 13, 27, 0.86);
+    border-width: 1px;
+    border-color: rgba(114, 165, 212, 0.16);
+    border-radius: 12px;
+    overflow: visible;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.18s, 0.18s, 0.18s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-lang-card:hover {
+    background-color: rgba(13, 24, 46, 0.94);
+    border-color: rgba(102, 218, 255, 0.56);
+    translate: 0 -4px;
+    scale: 1.022 1.022;
+}
+
+.pd-lang-card:active {
+    translate: 0 -1px;
+    scale: 0.985 0.985;
+}
+
+.pd-lang-card--active,
+.pd-lang-card--active:hover {
+    background-color: rgba(24, 20, 13, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(244, 202, 102, 0.68);
+    translate: 0 -4px;
+    scale: 1.032 1.032;
+}
+
+.pd-lang-card-frame {
+    position: absolute;
+    left: -5px;
+    top: -5px;
+    right: -5px;
+    bottom: -5px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    transition-property: opacity;
+    transition-duration: 0.18s;
+}
+
+.pd-lang-card-glow {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    right: 6px;
+    bottom: 6px;
+    border-radius: 8px;
+    background-color: rgba(244, 202, 102, 0.0);
+    transition-property: background-color;
+    transition-duration: 0.22s;
+}
+
+.pd-lang-card--active .pd-lang-card-glow {
+    background-color: rgba(244, 198, 92, 0.085);
+}
+
+.pd-lang-card-sheen-mask {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    right: 4px;
+    bottom: 4px;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.pd-lang-card-sheen {
+    position: absolute;
+    top: -30px;
+    bottom: -30px;
+    width: 68px;
+    rotate: 22deg;
+    background-color: rgba(255, 244, 204, 0.12);
+    opacity: 0;
+}
+
+.pd-lang-card-burst {
+    position: absolute;
+    left: -2px;
+    top: -2px;
+    right: -2px;
+    bottom: -2px;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: rgba(114, 226, 255, 0.85);
+    opacity: 0;
+    scale: 0.92 0.92;
+}
+
+/* ----- High-Contrast Cosmic Code Tag (NO muddy pale pill!) ----- */
+.pd-lang-badge {
+    background-color: rgba(5, 11, 24, 0.92);
+    border-width: 1px;
+    border-color: rgba(112, 194, 238, 0.38);
+    border-radius: 6px;
+    padding: 3px 12px;
+    margin-bottom: 10px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.16s, 0.16s, 0.16s;
+}
+
+.pd-lang-badge--active {
+    background-color: #ecc66a;
+    border-color: #fff0bd;
+    scale: 1.05 1.05;
+}
+
+.pd-lang-badge-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    margin-right: 6px;
+    background-color: #5cd8ff;
+}
+
+.pd-lang-badge--active .pd-lang-badge-dot {
+    background-color: #091322;
+}
+
+.pd-lang-badge-text {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    color: #9ed3ee;
+    -unity-text-align: middle-center;
+}
+
+.pd-lang-badge--active .pd-lang-badge-text {
+    color: #0b0e18;
+}
+
+/* ----- Beveled Flag Medallion ----- */
+.pd-lang-flag-wrap {
+    padding: 3px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    background-color: rgba(4, 8, 18, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(128, 174, 214, 0.34);
+    overflow: hidden;
+    flex-shrink: 0;
+    transition-property: border-color, scale;
+    transition-duration: 0.18s, 0.18s;
+}
+
+.pd-lang-card:hover .pd-lang-flag-wrap {
+    border-color: rgba(114, 224, 255, 0.65);
+    scale: 1.04 1.04;
+}
+
+.pd-lang-card--active .pd-lang-flag-wrap {
+    border-color: #f2cb6e;
+    scale: 1.05 1.05;
+}
+
+.pd-lang-flag-gloss {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    height: 46%;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* ----- Card Typography & Active Bar ----- */
+.pd-lang-title {
+    font-size: 16.5px;
+    -unity-font-style: bold;
+    color: #e4eefc;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 2px;
+}
+
+.pd-lang-card--active .pd-lang-title {
+    color: #fce297;
+    text-shadow: 0 0 10px rgba(246, 200, 92, 0.45);
+}
+
+.pd-lang-subtitle {
+    font-size: 10px;
+    letter-spacing: 1.8px;
+    color: rgba(146, 176, 210, 0.72);
+    -unity-text-align: middle-center;
+}
+
+.pd-lang-card--active .pd-lang-subtitle {
+    color: rgba(132, 228, 255, 0.92);
+}
+
+.pd-lang-active-bar {
+    position: absolute;
+    bottom: 6px;
+    width: 58px;
+    height: 2.5px;
+    border-radius: 999px;
+    background-color: rgba(98, 218, 255, 0.0);
+    transition-property: background-color, width;
+    transition-duration: 0.2s, 0.2s;
+}
+
+.pd-lang-card--active .pd-lang-active-bar {
+    width: 112px;
+    background-color: #6ce4ff;
+}
+
+/* ----- Holographic Telemetry Status Strip ----- */
+.pd-lang-status {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin-left: 36px;
+    margin-right: 36px;
+    margin-bottom: 14px;
+    padding: 9px 22px;
+    background-color: rgba(6, 13, 28, 0.84);
+    border-width: 1px;
+    border-color: rgba(96, 208, 246, 0.30);
+    border-radius: 10px;
+}
+
+.pd-lang-status-gem {
+    width: 9px;
+    height: 9px;
+    rotate: 45deg;
+    margin-right: 12px;
+    flex-shrink: 0;
+    background-color: #6ce4ff;
+    border-width: 1px;
+    border-color: #f4d682;
+}
+
+.pd-lang-status-label {
+    font-size: 13.5px;
+    color: #c8def5;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* ----- Sculpted Cosmic Command Button ----- */
+.pd-lang-confirm-wrap {
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+}
+
+.pd-lang-confirm-btn {
+    width: 472px;
+    height: 108px;
+    align-self: center;
+    justify-content: center;
+    align-items: center;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    padding: 0 72px;
+    overflow: visible;
+    transition-property: scale, translate;
+    transition-duration: 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-lang-confirm-btn:hover {
+    scale: 1.032 1.032;
+    translate: 0 -2px;
+}
+
+.pd-lang-confirm-btn:active {
+    scale: 0.98 0.98;
+    translate: 0 1px;
+}
+
+.pd-lang-confirm-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-lang-confirm-sheen-clip {
+    position: absolute;
+    left: 88px;
+    right: 88px;
+    top: 22px;
+    bottom: 22px;
+    overflow: hidden;
+    border-radius: 6px;
+}
+
+.pd-lang-confirm-sheen {
+    position: absolute;
+    top: -24px;
+    bottom: -24px;
+    width: 72px;
+    rotate: 22deg;
+    background-color: rgba(255, 252, 232, 0.28);
+}
+
+.pd-lang-confirm-label {
+    font-size: 18px;
+    -unity-font-style: bold;
+    letter-spacing: 3.0px;
+    color: #140f04;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 0 rgba(255, 240, 192, 0.55);
+}
+
+/* ----- Subtle Keyboard Navigation Footer ----- */
+.pd-lang-footer-hint {
+    font-size: 10.5px;
+    letter-spacing: 1.8px;
+    color: rgba(154, 184, 218, 0.56);
+    -unity-text-align: middle-center;
+    margin-top: 2px;
+}
+
+/* Low-spec mode: zero animations */
+.pd-root.pd-lowspec .pd-lang-card,
+.pd-root.pd-lowspec .pd-lang-badge,
+.pd-root.pd-lowspec .pd-lang-flag-wrap,
+.pd-root.pd-lowspec .pd-lang-confirm-btn {
+    transition-duration: 0s;
+}

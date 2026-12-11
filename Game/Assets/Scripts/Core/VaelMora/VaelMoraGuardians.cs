@@ -66,7 +66,7 @@ namespace PlanetDiscover.Core.VaelMora
         public int PocketsPurified { get; private set; }
         public bool AllPocketsPurified => PocketsPurified >= PocketCount;
 
-        public GiantTreeEncounter(int maxHp = 5200) { MaxHp = maxHp; Hp = maxHp; }
+        public GiantTreeEncounter(int maxHp = 13000) { MaxHp = maxHp; Hp = maxHp; }
 
         /// <summary>Jogador entra na arena. Retorna true se a negociação abriu (tem o Cristal da Gênese).</summary>
         public bool Approach(bool carriesGenesisCrystal)
@@ -114,7 +114,7 @@ namespace PlanetDiscover.Core.VaelMora
         private float _t;
         public int StableCount { get; private set; }
 
-        public CosmicSlimeEncounter(int maxHp = 6400) { MaxHp = maxHp; Hp = maxHp; Phase = GuardianPhase.MissaoDePaz; }
+        public CosmicSlimeEncounter(int maxHp = 16000) { MaxHp = maxHp; Hp = maxHp; Phase = GuardianPhase.MissaoDePaz; }
 
         public void Tick(float dt) { if (dt > 0f) _t = (_t + dt) % PulsePeriod; }
         public bool InStableWindow => _t < StableWindow;
@@ -171,7 +171,7 @@ namespace PlanetDiscover.Core.VaelMora
         public IReadOnlyList<SerpentAttackEvent> Events => _events;
         public void ClearEvents() => _events.Clear();
 
-        public SerpentBossFight(int hpPerHead = 3600)
+        public SerpentBossFight(int hpPerHead = 9000)
         {
             MaxHp = hpPerHead * 3; Hp = MaxHp;
             for (int i = 0; i < 3; i++)

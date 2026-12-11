@@ -1,0 +1,990 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Presentation.Input;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    public struct Item3DViewportOptions
+    {
+        public string OwnerKey;
+        public Color AccentColor;
+        public Item3DLightingPreset LightingPreset;
+        public bool Interactive;
+        public bool ShowCompactToolbar;
+        public bool CircularClip;
+        public string ImageElementName;
+        public string PassiveHintText;
+        public Action OnExpandRequested;
+
+        public static Item3DViewportOptions CreateDefault(string ownerKey, Color accentColor)
+        {
+            return new Item3DViewportOptions
+            {
+                OwnerKey = string.IsNullOrEmpty(ownerKey) ? "Item3DViewport" : ownerKey,
+                AccentColor = accentColor,
+                LightingPreset = Item3DLightingPreset.StudioNeutral,
+                Interactive = true,
+                ShowCompactToolbar = true,
+                CircularClip = false,
+                ImageElementName = "item_3d_viewport_image",
+                PassiveHintText = "[ALT] Girar 3D · [V] Ver Base · [F] Tela Cheia",
+                OnExpandRequested = null
+            };
+        }
+    }
+
+    /// <summary>
+    /// Fábrica universal de viewport 3D interativo para UI Toolkit (substitui automaticamente imagens 2D
+    /// quando o item possui modelo 3D no projeto, preservando a imagem 2D caso ainda não exista modelo).
+    ///
+    /// Suporta:
+    /// - Arraste direto 360° (Yaw) e inclinação vertical completa de -88° (ver por baixo) até +88° (por cima);
+    /// - Zoom suave com scroll do mouse;
+    /// - Barra compacta de estúdio (⬇ BASE · ↻ · ☀ · ⌖ · ⛶ Tela Cheia) + duplo-clique para abrir o estúdio completo;
+    /// - Modo "Hover Passivo → Fixado com ALT" para tooltips de inventário/equipamento.
+    /// </summary>
+    public static class Item3DViewportFactory
+    {
+        private sealed class ViewportControllerState
+        {
+            public ItemDefinition ItemDef;
+            public string OwnerKey;
+            public int ClaimToken;
+            public Color AccentColor;
+            public bool Interactive;
+            public bool IsDragging;
+            public int ActivePointerId = -1;
+            public Vector2 LastPointerPos;
+            public float LastClickRealtime;
+            public VisualElement Root;
+            public Image RenderImage;
+            public VisualElement ToolbarRow;
+            public VisualElement PassiveHintBar;
+            public Button UndersideBtn;
+            public Button SpinBtn;
+            public Button LightBtn;
+            public Action OnExpand;
+        }
+
+        private static readonly Dictionary<string, int> LatestOwnerTokens =
+            new Dictionary<string, int>(StringComparer.Ordinal);
+
+        private static int _globalTokenCounter;
+
+        public static VisualElement TryCreateInteractive3DViewport(string itemId, Item3DViewportOptions options)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            var def = ItemCatalog.Get(itemId);
+            if (def != null) return TryCreateInteractive3DViewport(def, options);
+
+            var stage = Item3DInspectionStage.Instance;
+            string ownerKey = string.IsNullOrEmpty(options.OwnerKey) ? "Item3DViewport" : options.OwnerKey;
+            if (!stage.TryShowItem(itemId, ownerKey)) return null;
+            stage.ApplyLightingPreset(options.LightingPreset);
+            return BuildViewportElement(null, itemId, options, ownerKey);
+        }
+
+        public static VisualElement TryCreateInteractive3DViewport(ItemDefinition def, Item3DViewportOptions options)
+        {
+            if (def == null) return null;
+            var stage = Item3DInspectionStage.Instance;
+            string ownerKey = string.IsNullOrEmpty(options.OwnerKey) ? "Item3DViewport" : options.OwnerKey;
+            if (!stage.TryShowItem(def, ownerKey)) return null;
+            stage.ApplyLightingPreset(options.LightingPreset);
+            return BuildViewportElement(def, def.Id, options, ownerKey);
+        }
+
+        /// <summary>
+        /// Alterna um viewport criado em modo passivo (ex.: Hover Tooltip) para modo interativo fixado (ALT),
+        /// desbloqueando arraste 360°/por baixo com o mouse e exibindo os botões compactos de estúdio.
+        /// </summary>
+        public static void SetViewportInteractive(VisualElement viewport, bool interactive)
+        {
+            if (viewport == null || !(viewport.userData is ViewportControllerState st)) return;
+            if (st.Interactive == interactive) return;
+
+            st.Interactive = interactive;
+            viewport.pickingMode = interactive ? PickingMode.Position : PickingMode.Ignore;
+            if (st.RenderImage != null)
+                st.RenderImage.pickingMode = interactive ? PickingMode.Position : PickingMode.Ignore;
+            if (st.ToolbarRow != null)
+                st.ToolbarRow.style.display = interactive ? DisplayStyle.Flex : DisplayStyle.None;
+            if (st.PassiveHintBar != null)
+                st.PassiveHintBar.style.display = interactive ? DisplayStyle.None : DisplayStyle.Flex;
+
+            if (!interactive && st.IsDragging && st.ActivePointerId >= 0)
+            {
+                if (viewport.HasPointerCapture(st.ActivePointerId))
+                    viewport.ReleasePointer(st.ActivePointerId);
+                st.IsDragging = false;
+                st.ActivePointerId = -1;
+            }
+            SyncToolbarVisuals(st);
+        }
+
+        private static VisualElement BuildViewportElement(
+            ItemDefinition def,
+            string fallbackId,
+            Item3DViewportOptions options,
+            string ownerKey)
+        {
+            var stage = Item3DInspectionStage.Instance;
+            int claimToken = ++_globalTokenCounter;
+            LatestOwnerTokens[ownerKey] = claimToken;
+
+            Color accent = options.AccentColor.a > 0.01f
+                ? options.AccentColor
+                : new Color(0.26f, 0.90f, 1.00f, 1f);
+
+            var root = new VisualElement
+            {
+                name = "item_3d_viewport_root",
+                pickingMode = options.Interactive ? PickingMode.Position : PickingMode.Ignore
+            };
+            root.style.flexGrow = 1;
+            root.style.flexShrink = 1;
+            root.style.minWidth = 0;
+            root.style.minHeight = 0;
+            root.style.width = Length.Percent(100);
+            root.style.height = Length.Percent(100);
+            root.style.position = Position.Relative;
+            root.style.overflow = Overflow.Hidden;
+            root.style.justifyContent = Justify.Center;
+            root.style.alignItems = Align.Stretch;
+
+            // Fundo de estúdio escuro carvão/obsidiana com vinheta sutil e retículas de calibragem
+            Color capturedAccent = accent;
+            bool capturedCircular = options.CircularClip;
+            root.generateVisualContent += ctx => PaintStudioBackdrop(ctx.painter2D, root.contentRect, capturedAccent, capturedCircular);
+
+            // RenderTexture 3D ao vivo (mantém ScaleToFit e flexGrow=1 sem forçar caixa quadrada fixa)
+            string imgName = string.IsNullOrEmpty(options.ImageElementName) ? "item_3d_viewport_image" : options.ImageElementName;
+            var rtImg = new Image
+            {
+                name = imgName,
+                image = stage.StageTexture,
+                scaleMode = ScaleMode.ScaleToFit,
+                pickingMode = options.Interactive ? PickingMode.Position : PickingMode.Ignore
+            };
+            rtImg.style.flexGrow = 1;
+            rtImg.style.flexShrink = 1;
+            rtImg.style.minHeight = 0;
+            rtImg.style.marginTop = options.CircularClip ? 6 : 4;
+            rtImg.style.marginBottom = options.CircularClip ? 18 : 22;
+            root.Add(rtImg);
+
+            // Badge discreto "3D" no topo esquerdo
+            var badge3d = new VisualElement { name = "item_3d_badge", pickingMode = PickingMode.Ignore };
+            badge3d.style.position = Position.Absolute;
+            badge3d.style.top = options.CircularClip ? 16 : 6;
+            badge3d.style.left = options.CircularClip ? 46 : 6;
+            badge3d.style.flexDirection = FlexDirection.Row;
+            badge3d.style.alignItems = Align.Center;
+            badge3d.style.paddingLeft = 6;
+            badge3d.style.paddingRight = 7;
+            badge3d.style.paddingTop = 2;
+            badge3d.style.paddingBottom = 2;
+            badge3d.style.backgroundColor = new Color(0.05f, 0.08f, 0.12f, 0.84f);
+            SetBorder(badge3d, 1f, new Color(accent.r, accent.g, accent.b, 0.72f), 4f);
+
+            var badgeDot = new VisualElement { pickingMode = PickingMode.Ignore };
+            badgeDot.style.width = 5;
+            badgeDot.style.height = 5;
+            badgeDot.style.marginRight = 4;
+            badgeDot.style.backgroundColor = new Color(0.28f, 0.96f, 1.00f, 1f);
+            SetRadius(badgeDot, 3f);
+            badge3d.Add(badgeDot);
+
+            var badgeLbl = new Label("3D") { pickingMode = PickingMode.Ignore };
+            badgeLbl.style.fontSize = 9.5f;
+            badgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            badgeLbl.style.color = new Color(0.90f, 0.97f, 1.00f, 0.98f);
+            badge3d.Add(badgeLbl);
+            root.Add(badge3d);
+
+            // Barra de ferramentas compacta de estúdio (visível em modo interativo)
+            var toolbar = new VisualElement
+            {
+                name = "item_3d_studio_toolbar",
+                pickingMode = PickingMode.Position
+            };
+            toolbar.style.position = Position.Absolute;
+            toolbar.style.left = options.CircularClip ? 26 : 5;
+            toolbar.style.right = options.CircularClip ? 26 : 5;
+            toolbar.style.bottom = options.CircularClip ? 14 : 5;
+            toolbar.style.flexDirection = FlexDirection.Row;
+            toolbar.style.alignItems = Align.Center;
+            toolbar.style.justifyContent = Justify.Center;
+            toolbar.style.display = (options.Interactive && options.ShowCompactToolbar)
+                ? DisplayStyle.Flex
+                : DisplayStyle.None;
+
+            Action expandAction = options.OnExpandRequested ?? (() =>
+            {
+                if (def != null) Item3DFullInspectorModal.OpenItem(def, accent);
+                else Item3DFullInspectorModal.OpenItem(fallbackId, accent);
+            });
+
+            var state = new ViewportControllerState
+            {
+                ItemDef = def,
+                OwnerKey = ownerKey,
+                ClaimToken = claimToken,
+                AccentColor = accent,
+                Interactive = options.Interactive,
+                Root = root,
+                RenderImage = rtImg,
+                ToolbarRow = toolbar,
+                OnExpand = expandAction
+            };
+
+            state.UndersideBtn = MakeStudioChipButton("⬇ BASE", "Ver por baixo do item (-68°)", () =>
+            {
+                stage.ToggleUndersideView();
+                SyncToolbarVisuals(state);
+            });
+            state.SpinBtn = MakeStudioChipButton("↻", "Ligar/pausar rotação automática", () =>
+            {
+                stage.ToggleAutoSpin();
+                SyncToolbarVisuals(state);
+            });
+            state.LightBtn = MakeStudioChipButton("☀", "Alternar iluminação de estúdio (Estúdio / Cósmica / Forja)", () =>
+            {
+                stage.CycleLightingPreset();
+                SyncToolbarVisuals(state);
+            });
+            var resetBtn = MakeStudioChipButton("⌖", "Resetar ângulo e zoom", () =>
+            {
+                stage.ResetOrbit();
+                SyncToolbarVisuals(state);
+            });
+            var expandBtn = MakeStudioChipButton("⛶", "Abrir Visualizador 3D em Tela Cheia", () =>
+            {
+                state.OnExpand?.Invoke();
+            });
+
+            toolbar.Add(state.UndersideBtn);
+            toolbar.Add(state.SpinBtn);
+            toolbar.Add(state.LightBtn);
+            toolbar.Add(resetBtn);
+            toolbar.Add(expandBtn);
+            root.Add(toolbar);
+
+            // Faixa passiva de atalhos quando está no hover tooltip sem ALT fixado
+            var passiveBar = new VisualElement { name = "item_3d_passive_hint_bar", pickingMode = PickingMode.Ignore };
+            passiveBar.style.position = Position.Absolute;
+            passiveBar.style.left = 4;
+            passiveBar.style.right = 4;
+            passiveBar.style.bottom = 4;
+            passiveBar.style.paddingLeft = 5;
+            passiveBar.style.paddingRight = 5;
+            passiveBar.style.paddingTop = 3;
+            passiveBar.style.paddingBottom = 3;
+            passiveBar.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 0.86f);
+            SetBorder(passiveBar, 1f, new Color(accent.r, accent.g, accent.b, 0.34f), 4f);
+            passiveBar.style.display = !options.Interactive ? DisplayStyle.Flex : DisplayStyle.None;
+
+            string hintTxt = string.IsNullOrEmpty(options.PassiveHintText)
+                ? "[ALT] Girar 3D · [V] Base · [F] Ampliar"
+                : options.PassiveHintText;
+            var hintLbl = new Label(hintTxt) { pickingMode = PickingMode.Ignore };
+            hintLbl.style.fontSize = 9.5f;
+            hintLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            hintLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            hintLbl.style.color = new Color(0.76f, 0.92f, 1.00f, 0.96f);
+            hintLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            passiveBar.Add(hintLbl);
+            root.Add(passiveBar);
+            state.PassiveHintBar = passiveBar;
+
+            root.userData = state;
+            SyncToolbarVisuals(state);
+
+            // Eventos de órbita 360° + inclinação por baixo (-88°..+88°) + zoom + duplo clique
+            root.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (!state.Interactive) return;
+                if (evt.button != 0 && evt.button != 1) return;
+                // Evita capturar clique quando o jogador clicou num botão da barra inferior
+                if (evt.target is Button) return;
+
+                evt.StopPropagation();
+                if (evt.button == 0)
+                {
+                    float now = Time.realtimeSinceStartup;
+                    if (now - state.LastClickRealtime < 0.32f)
+                    {
+                        state.LastClickRealtime = 0f;
+                        state.OnExpand?.Invoke();
+                        return;
+                    }
+                    state.LastClickRealtime = now;
+                }
+
+                state.IsDragging = true;
+                state.ActivePointerId = evt.pointerId;
+                state.LastPointerPos = evt.position;
+                root.CapturePointer(evt.pointerId);
+            });
+
+            root.RegisterCallback<PointerMoveEvent>(evt =>
+            {
+                if (!state.Interactive || !state.IsDragging || evt.pointerId != state.ActivePointerId) return;
+                evt.StopPropagation();
+                Vector2 delta = (Vector2)evt.position - state.LastPointerPos;
+                state.LastPointerPos = evt.position;
+                stage.AddOrbitDelta(delta.x, delta.y);
+                SyncToolbarVisuals(state);
+            });
+
+            root.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                if (!state.IsDragging || evt.pointerId != state.ActivePointerId) return;
+                evt.StopPropagation();
+                state.IsDragging = false;
+                state.ActivePointerId = -1;
+                if (root.HasPointerCapture(evt.pointerId))
+                    root.ReleasePointer(evt.pointerId);
+            });
+
+            root.RegisterCallback<PointerCaptureOutEvent>(_ =>
+            {
+                state.IsDragging = false;
+                state.ActivePointerId = -1;
+            });
+
+            root.RegisterCallback<WheelEvent>(evt =>
+            {
+                if (!state.Interactive) return;
+                evt.StopPropagation();
+                stage.AddZoomDelta(evt.delta.y);
+            });
+
+            // Repaint contínuo do RenderTexture no UI Toolkit (60 FPS mesmo com mouse parado)
+            if (Application.isPlaying)
+            {
+                rtImg.schedule.Execute(() =>
+                {
+                    if (rtImg.panel != null && stage != null && stage.IsStageVisible)
+                    {
+                        if (rtImg.image != stage.StageTexture)
+                            rtImg.image = stage.StageTexture;
+                        rtImg.MarkDirtyRepaint();
+                    }
+                }).Every(16);
+            }
+
+            // Liberação segura caso o painel pai seja fechado/removido
+            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                if (LatestOwnerTokens.TryGetValue(state.OwnerKey, out int current) && current == state.ClaimToken)
+                    Item3DInspectionStage.ReleaseOwnerIfExists(state.OwnerKey);
+            });
+
+            return root;
+        }
+
+        private static void SyncToolbarVisuals(ViewportControllerState st)
+        {
+            var stage = Item3DInspectionStage.Instance;
+            if (st == null || stage == null) return;
+
+            bool under = stage.PitchDegrees < -35f;
+            if (st.UndersideBtn != null)
+            {
+                st.UndersideBtn.style.backgroundColor = under
+                    ? new Color(0.10f, 0.34f, 0.44f, 0.94f)
+                    : new Color(0.06f, 0.09f, 0.14f, 0.86f);
+                SetBorder(st.UndersideBtn, 1f, under
+                    ? new Color(0.32f, 0.96f, 1.00f, 0.96f)
+                    : new Color(0.45f, 0.56f, 0.68f, 0.46f), 4f);
+            }
+            if (st.SpinBtn != null)
+            {
+                st.SpinBtn.style.color = stage.AutoSpinEnabled
+                    ? new Color(0.36f, 0.96f, 1.00f, 1f)
+                    : new Color(0.68f, 0.74f, 0.82f, 0.90f);
+            }
+        }
+
+        private static Button MakeStudioChipButton(string label, string tooltipText, Action onClick)
+        {
+            var btn = new Button(onClick)
+            {
+                text = label,
+                tooltip = tooltipText,
+                pickingMode = PickingMode.Position
+            };
+            btn.style.height = 20;
+            btn.style.minWidth = 22;
+            btn.style.paddingLeft = 5;
+            btn.style.paddingRight = 5;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.marginLeft = 2;
+            btn.style.marginRight = 2;
+            btn.style.fontSize = 9.5f;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.color = new Color(0.90f, 0.95f, 1.00f, 0.96f);
+            btn.style.backgroundColor = new Color(0.06f, 0.09f, 0.14f, 0.86f);
+            SetBorder(btn, 1f, new Color(0.45f, 0.56f, 0.68f, 0.46f), 4f);
+            btn.RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
+            return btn;
+        }
+
+        /// <summary>
+        /// Pinta o fundo de estúdio escuro grafite-obsidiana inspirado em visualizadores PBR profissionais
+        /// (sem círculos/discos decorativos — gradiente vertical em camadas + linha de horizonte + cantoneiras técnicas).
+        /// </summary>
+        internal static void PaintStudioBackdrop(Painter2D p, Rect r, Color accent, bool circularClip)
+        {
+            if (r.width < 12f || r.height < 12f) return;
+            float w = r.width;
+            float h = r.height;
+
+            // 1. Base grafite-obsidiana de estúdio (idêntica a estúdios PBR 3D)
+            p.fillColor = new Color(0.082f, 0.092f, 0.114f, 1f);
+            FillRect(p, 0f, 0f, w, h);
+
+            // 2. Iluminação central suave em faixas horizontais (simula ciclorama de estúdio sem disco circular)
+            const int bands = 8;
+            float bandH = h / bands;
+            for (int i = 0; i < bands; i++)
+            {
+                float t = (i + 0.5f) / bands; // 0 topo -> 1 base
+                float distCenter = Mathf.Abs(t - 0.46f) * 2f;
+                float lift = Mathf.Clamp01(1f - distCenter * distCenter) * 0.075f;
+                p.fillColor = new Color(0.085f + lift, 0.098f + lift * 1.05f, 0.122f + lift * 1.15f, 1f);
+                FillRect(p, 0f, i * bandH, w, bandH + 1f);
+            }
+
+            // 3. Vinheta sutil superior e inferior
+            p.fillColor = new Color(0.02f, 0.03f, 0.05f, 0.34f);
+            FillRect(p, 0f, 0f, w, h * 0.14f);
+            FillRect(p, 0f, h * 0.84f, w, h * 0.16f);
+
+            // 4. Linha fina de horizonte de estúdio + reflexo discreto na cor de acento
+            float horizonY = h * 0.78f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.16f);
+            p.lineWidth = 1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w * 0.12f, horizonY));
+            p.LineTo(new Vector2(w * 0.88f, horizonY));
+            p.Stroke();
+
+            if (!circularClip)
+            {
+                // 5. Cantoneiras técnicas discretas de câmera de estúdio nos 4 cantos
+                float m = 8f;
+                float leg = Mathf.Min(14f, Mathf.Min(w, h) * 0.08f);
+                p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.38f);
+                p.lineWidth = 1.25f;
+                p.BeginPath();
+                // Top-left
+                p.MoveTo(new Vector2(m, m + leg)); p.LineTo(new Vector2(m, m)); p.LineTo(new Vector2(m + leg, m));
+                // Top-right
+                p.MoveTo(new Vector2(w - m - leg, m)); p.LineTo(new Vector2(w - m, m)); p.LineTo(new Vector2(w - m, m + leg));
+                // Bottom-left
+                p.MoveTo(new Vector2(m, h - m - leg)); p.LineTo(new Vector2(m, h - m)); p.LineTo(new Vector2(m + leg, h - m));
+                // Bottom-right
+                p.MoveTo(new Vector2(w - m - leg, h - m)); p.LineTo(new Vector2(w - m, h - m)); p.LineTo(new Vector2(w - m, h - m - leg));
+                p.Stroke();
+            }
+        }
+
+        private static void FillRect(Painter2D p, float x, float y, float w, float h)
+        {
+            p.BeginPath();
+            p.MoveTo(new Vector2(x, y));
+            p.LineTo(new Vector2(x + w, y));
+            p.LineTo(new Vector2(x + w, y + h));
+            p.LineTo(new Vector2(x, y + h));
+            p.ClosePath();
+            p.Fill();
+        }
+
+        internal static void SetBorder(VisualElement el, float width, Color color, float radius)
+        {
+            var s = el.style;
+            s.borderTopWidth = width; s.borderBottomWidth = width;
+            s.borderLeftWidth = width; s.borderRightWidth = width;
+            s.borderTopColor = color; s.borderBottomColor = color;
+            s.borderLeftColor = color; s.borderRightColor = color;
+            SetRadius(el, radius);
+        }
+
+        internal static void SetRadius(VisualElement el, float radius)
+        {
+            var s = el.style;
+            s.borderTopLeftRadius = radius; s.borderTopRightRadius = radius;
+            s.borderBottomLeftRadius = radius; s.borderBottomRightRadius = radius;
+        }
+    }
+
+    /// <summary>
+    /// Modal de Estúdio 3D em Tela Ampla (estilo turntable profissional) para inspecionar qualquer item 3D
+    /// em alta definição: girar 360°, olhar completamente por baixo (-88°) ou por cima (+88°), dar zoom e
+    /// alternar iluminação de estúdio (Estúdio / Cósmica / Forja).
+    /// </summary>
+    public sealed class Item3DFullInspectorModal : MonoBehaviour
+    {
+        public const int ModalSortingOrder = 9965;
+        private const string InputBlockerOwner = "Item3DFullInspectorModal";
+        private const string StageOwnerKey = "Item3DFullInspectorModal";
+
+        private static Item3DFullInspectorModal _instance;
+        public static Item3DFullInspectorModal Instance => _instance;
+        public static bool IsAnyOpen => _instance != null && _instance._isOpen;
+        public static bool IsOpenOrClosedThisFrame =>
+            IsAnyOpen || (_instance != null && _instance._closedFrame == Time.frameCount);
+
+        private GameObject _docGo;
+        private UIDocument _document;
+        private PanelSettings _panelSettings;
+        private VisualElement _scrim;
+        private VisualElement _window;
+        private VisualElement _stageHost;
+        private Image _stageImage;
+        private Label _titleLbl;
+        private Label _metaLbl;
+        private Label _telemetryLbl;
+        private Label _descLbl;
+        private Button _underBtn;
+        private Button _spinBtn;
+        private Button _lightBtn;
+
+        private ItemDefinition _currentDef;
+        private Color _currentAccent = new Color(0.28f, 0.90f, 1.00f, 1f);
+        private bool _built;
+        private bool _isOpen;
+        private int _openedFrame = -1;
+        private int _closedFrame = -1;
+        private bool _isDragging;
+        private int _dragPointerId = -1;
+        private Vector2 _lastPointerPos;
+
+        public static Item3DFullInspectorModal EnsureInstance()
+        {
+            if (_instance != null) return _instance;
+            var host = new GameObject("Item3DFullInspectorModal_Host");
+            if (Application.isPlaying) DontDestroyOnLoad(host);
+            _instance = host.AddComponent<Item3DFullInspectorModal>();
+            return _instance;
+        }
+
+        public static bool OpenItem(string itemId, Color? accentOverride = null)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            var def = ItemCatalog.Get(itemId);
+            if (def != null) return OpenItem(def, accentOverride);
+            if (!Item3DModelResolver.Has3DModel(itemId)) return false;
+            return EnsureInstance().OpenInternal(null, itemId, accentOverride);
+        }
+
+        public static bool OpenItem(ItemDefinition def, Color? accentOverride = null)
+        {
+            if (def == null || !Item3DModelResolver.Has3DModel(def)) return false;
+            return EnsureInstance().OpenInternal(def, def.Id, accentOverride);
+        }
+
+        private bool OpenInternal(ItemDefinition def, string fallbackId, Color? accentOverride)
+        {
+            var stage = Item3DInspectionStage.Instance;
+            bool shown = def != null
+                ? stage.TryShowItem(def, StageOwnerKey, resetPoseIfChanged: false)
+                : stage.TryShowItem(fallbackId, StageOwnerKey, resetPoseIfChanged: false);
+            if (!shown) return false;
+
+            EnsureUi();
+            _currentDef = def;
+            _currentAccent = accentOverride ?? ResolveRarityAccent(def);
+            _isOpen = true;
+            _openedFrame = Time.frameCount;
+
+            _titleLbl.text = def != null ? def.Name : fallbackId;
+            _titleLbl.style.color = _currentAccent;
+            _metaLbl.text = BuildMetaLine(def);
+            _descLbl.text = BuildFooterSummary(def);
+            _stageImage.image = stage.StageTexture;
+            _stageHost.MarkDirtyRepaint();
+
+            _scrim.style.display = DisplayStyle.Flex;
+            UIInputBlocker.SetModalOpen(InputBlockerOwner, true);
+            SyncButtonsAndTelemetry();
+            return true;
+        }
+
+        public void Close()
+        {
+            if (!_isOpen) return;
+            _isOpen = false;
+            _closedFrame = Time.frameCount;
+            _isDragging = false;
+            _dragPointerId = -1;
+            if (_scrim != null) _scrim.style.display = DisplayStyle.None;
+            UIInputBlocker.SetModalOpen(InputBlockerOwner, false);
+            Item3DInspectionStage.ReleaseOwnerIfExists(StageOwnerKey);
+        }
+
+        private void OnDestroy()
+        {
+            UIInputBlocker.SetModalOpen(InputBlockerOwner, false);
+            Item3DInspectionStage.ReleaseOwnerIfExists(StageOwnerKey);
+            if (_document != null && _document.rootVisualElement != null)
+                UIInputBlocker.UnregisterPanelRoot(_document.rootVisualElement);
+            if (_docGo != null)
+            {
+                if (Application.isPlaying) Destroy(_docGo);
+                else DestroyImmediate(_docGo);
+            }
+            if (_panelSettings != null)
+            {
+                if (Application.isPlaying) Destroy(_panelSettings);
+                else DestroyImmediate(_panelSettings);
+            }
+            if (_instance == this) _instance = null;
+        }
+
+        private void Update()
+        {
+            if (!_isOpen) return;
+            var stage = Item3DInspectionStage.Instance;
+            if (_stageImage != null && stage != null)
+            {
+                if (_stageImage.image != stage.StageTexture) _stageImage.image = stage.StageTexture;
+                _stageImage.MarkDirtyRepaint();
+            }
+
+            if (Time.frameCount <= _openedFrame) return;
+
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.escapeKey.wasPressedThisFrame)
+                {
+                    Close();
+                    return;
+                }
+
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                float ox = 0f, oy = 0f;
+                if (kb.leftArrowKey.isPressed || kb.aKey.isPressed) ox -= 240f * dt;
+                if (kb.rightArrowKey.isPressed || kb.dKey.isPressed) ox += 240f * dt;
+                if (kb.upArrowKey.isPressed || kb.wKey.isPressed) oy += 210f * dt;
+                if (kb.downArrowKey.isPressed || kb.sKey.isPressed) oy -= 210f * dt;
+                if (Mathf.Abs(ox) > 0.01f || Mathf.Abs(oy) > 0.01f)
+                    stage?.AddOrbitDelta(ox, oy);
+
+                if (kb.vKey.wasPressedThisFrame) stage?.ToggleUndersideView();
+                if (kb.tKey.wasPressedThisFrame) stage?.SnapToTopView();
+                if (kb.rKey.wasPressedThisFrame) stage?.ResetOrbit();
+                if (kb.lKey.wasPressedThisFrame) stage?.CycleLightingPreset();
+                if (kb.spaceKey.wasPressedThisFrame) stage?.ToggleAutoSpin();
+            }
+
+            SyncButtonsAndTelemetry();
+        }
+
+        private void EnsureUi()
+        {
+            if (_built && _scrim != null && _docGo != null) return;
+
+            UguiEventSystemBootstrap.Ensure();
+            _docGo = new GameObject("Item3DFullInspectorModal_UIDoc");
+            if (Application.isPlaying) DontDestroyOnLoad(_docGo);
+            else if (gameObject.scene.IsValid()) SceneManager.MoveGameObjectToScene(_docGo, gameObject.scene);
+
+            _docGo.SetActive(false);
+            _document = _docGo.AddComponent<UIDocument>();
+
+            var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
+            _panelSettings = sharedPs != null ? Instantiate(sharedPs) : ScriptableObject.CreateInstance<PanelSettings>();
+            if (_panelSettings.themeStyleSheet == null)
+            {
+                var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defTheme != null) _panelSettings.themeStyleSheet = defTheme;
+            }
+            _panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
+            _panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            _panelSettings.match = 0.5f;
+            _panelSettings.sortingOrder = ModalSortingOrder;
+            _document.panelSettings = _panelSettings;
+            _docGo.SetActive(true);
+
+            var root = _document.rootVisualElement;
+            root.Clear();
+            root.pickingMode = PickingMode.Ignore;
+            UIInputBlocker.RegisterPanelRoot(root);
+
+            _scrim = new VisualElement { name = "item_3d_full_modal_scrim", pickingMode = PickingMode.Position };
+            _scrim.style.position = Position.Absolute;
+            _scrim.style.left = 0; _scrim.style.right = 0; _scrim.style.top = 0; _scrim.style.bottom = 0;
+            _scrim.style.backgroundColor = new Color(0.015f, 0.020f, 0.035f, 0.88f);
+            _scrim.style.alignItems = Align.Center;
+            _scrim.style.justifyContent = Justify.Center;
+            _scrim.style.display = DisplayStyle.None;
+            _scrim.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target == _scrim) Close();
+            });
+
+            _window = new VisualElement { name = "item_3d_full_modal_window", pickingMode = PickingMode.Position };
+            _window.style.width = 980;
+            _window.style.height = 820;
+            _window.style.flexDirection = FlexDirection.Column;
+            _window.style.backgroundColor = new Color(0.055f, 0.065f, 0.088f, 0.99f);
+            _window.style.paddingLeft = 22; _window.style.paddingRight = 22;
+            _window.style.paddingTop = 18; _window.style.paddingBottom = 18;
+            Item3DViewportFactory.SetBorder(_window, 1.8f, new Color(0.28f, 0.84f, 0.98f, 0.62f), 14f);
+
+            // Header
+            var header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.alignItems = Align.Center;
+            header.style.justifyContent = Justify.SpaceBetween;
+            header.style.marginBottom = 12;
+
+            var titleStack = new VisualElement();
+            titleStack.style.flexDirection = FlexDirection.Column;
+            titleStack.style.flexGrow = 1;
+
+            var kicker = new Label("✦ VISUALIZADOR 3D DE ESTÚDIO · INSPEÇÃO 360° & BASE");
+            kicker.style.fontSize = 11f;
+            kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+            kicker.style.color = new Color(0.42f, 0.90f, 1.00f, 0.90f);
+            titleStack.Add(kicker);
+
+            _titleLbl = new Label("ITEM 3D");
+            _titleLbl.style.fontSize = 24f;
+            _titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _titleLbl.style.marginTop = 2;
+            titleStack.Add(_titleLbl);
+
+            _metaLbl = new Label("");
+            _metaLbl.style.fontSize = 12.5f;
+            _metaLbl.style.color = new Color(0.72f, 0.80f, 0.90f, 0.95f);
+            _metaLbl.style.marginTop = 2;
+            titleStack.Add(_metaLbl);
+
+            var closeBtn = new Button(Close) { text = "FECHAR (ESC)" };
+            closeBtn.style.height = 36;
+            closeBtn.style.paddingLeft = 16; closeBtn.style.paddingRight = 16;
+            closeBtn.style.fontSize = 12.5f;
+            closeBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            closeBtn.style.color = new Color(0.95f, 0.97f, 1.00f);
+            closeBtn.style.backgroundColor = new Color(0.14f, 0.17f, 0.24f, 0.95f);
+            Item3DViewportFactory.SetBorder(closeBtn, 1.2f, new Color(0.46f, 0.72f, 0.88f, 0.65f), 7f);
+
+            header.Add(titleStack);
+            header.Add(closeBtn);
+            _window.Add(header);
+
+            // Palco 3D Principal (estilo estúdio escuro grafite com interação direta 360° e visão por baixo)
+            _stageHost = new VisualElement { name = "item_3d_full_stage_host", pickingMode = PickingMode.Position };
+            _stageHost.style.flexGrow = 1;
+            _stageHost.style.minHeight = 520;
+            _stageHost.style.position = Position.Relative;
+            _stageHost.style.overflow = Overflow.Hidden;
+            _stageHost.style.marginBottom = 14;
+            Item3DViewportFactory.SetBorder(_stageHost, 1.4f, new Color(0.32f, 0.78f, 0.96f, 0.42f), 10f);
+            _stageHost.generateVisualContent += ctx =>
+                Item3DViewportFactory.PaintStudioBackdrop(ctx.painter2D, _stageHost.contentRect, _currentAccent, false);
+
+            _stageImage = new Image
+            {
+                name = "item_3d_full_stage_image",
+                scaleMode = ScaleMode.ScaleToFit,
+                pickingMode = PickingMode.Position
+            };
+            _stageImage.style.flexGrow = 1;
+            _stageImage.style.flexShrink = 1;
+            _stageImage.style.minHeight = 0;
+            _stageHost.Add(_stageImage);
+
+            _telemetryLbl = new Label("YAW 0° · PITCH +12° · ZOOM 1.0×") { pickingMode = PickingMode.Ignore };
+            _telemetryLbl.style.position = Position.Absolute;
+            _telemetryLbl.style.top = 12;
+            _telemetryLbl.style.right = 14;
+            _telemetryLbl.style.paddingLeft = 10; _telemetryLbl.style.paddingRight = 10;
+            _telemetryLbl.style.paddingTop = 4; _telemetryLbl.style.paddingBottom = 4;
+            _telemetryLbl.style.fontSize = 11f;
+            _telemetryLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _telemetryLbl.style.color = new Color(0.76f, 0.92f, 1.00f, 0.95f);
+            _telemetryLbl.style.backgroundColor = new Color(0.04f, 0.06f, 0.10f, 0.78f);
+            Item3DViewportFactory.SetBorder(_telemetryLbl, 1f, new Color(0.30f, 0.80f, 0.96f, 0.36f), 5f);
+            _stageHost.Add(_telemetryLbl);
+
+            _stageHost.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0 && evt.button != 1) return;
+                evt.StopPropagation();
+                _isDragging = true;
+                _dragPointerId = evt.pointerId;
+                _lastPointerPos = evt.position;
+                _stageHost.CapturePointer(evt.pointerId);
+            });
+            _stageHost.RegisterCallback<PointerMoveEvent>(evt =>
+            {
+                if (!_isDragging || evt.pointerId != _dragPointerId) return;
+                evt.StopPropagation();
+                Vector2 delta = (Vector2)evt.position - _lastPointerPos;
+                _lastPointerPos = evt.position;
+                Item3DInspectionStage.Instance?.AddOrbitDelta(delta.x * 1.1f, delta.y * 1.1f);
+            });
+            _stageHost.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                if (!_isDragging || evt.pointerId != _dragPointerId) return;
+                evt.StopPropagation();
+                _isDragging = false;
+                _dragPointerId = -1;
+                if (_stageHost.HasPointerCapture(evt.pointerId))
+                    _stageHost.ReleasePointer(evt.pointerId);
+            });
+            _stageHost.RegisterCallback<PointerCaptureOutEvent>(_ =>
+            {
+                _isDragging = false;
+                _dragPointerId = -1;
+            });
+            _stageHost.RegisterCallback<WheelEvent>(evt =>
+            {
+                evt.StopPropagation();
+                Item3DInspectionStage.Instance?.AddZoomDelta(evt.delta.y);
+            });
+
+            _window.Add(_stageHost);
+
+            // Barra de presets de câmera e iluminação de estúdio
+            var controlsBar = new VisualElement { name = "item_3d_full_controls_bar" };
+            controlsBar.style.flexDirection = FlexDirection.Row;
+            controlsBar.style.alignItems = Align.Center;
+            controlsBar.style.justifyContent = Justify.Center;
+            controlsBar.style.marginBottom = 12;
+
+            controlsBar.Add(MakeStudioActionButton("◈ FRENTE", () => Item3DInspectionStage.Instance?.ResetOrbit()));
+            _underBtn = MakeStudioActionButton("⬇ POR BAIXO [V]", () => Item3DInspectionStage.Instance?.ToggleUndersideView());
+            controlsBar.Add(_underBtn);
+            controlsBar.Add(MakeStudioActionButton("⬆ POR CIMA [T]", () => Item3DInspectionStage.Instance?.SnapToTopView()));
+            _spinBtn = MakeStudioActionButton("↻ AUTO-GIRAR", () => Item3DInspectionStage.Instance?.ToggleAutoSpin());
+            controlsBar.Add(_spinBtn);
+            _lightBtn = MakeStudioActionButton("☀ LUZ: ESTÚDIO", () => Item3DInspectionStage.Instance?.CycleLightingPreset());
+            controlsBar.Add(_lightBtn);
+            controlsBar.Add(MakeStudioActionButton("⌖ RESETAR [R]", () => Item3DInspectionStage.Instance?.ResetOrbit()));
+            _window.Add(controlsBar);
+
+            // Rodapé informativo + legenda de controle
+            var footer = new VisualElement();
+            footer.style.paddingTop = 10;
+            footer.style.borderTopWidth = 1f;
+            footer.style.borderTopColor = new Color(0.32f, 0.78f, 0.96f, 0.22f);
+            footer.style.flexDirection = FlexDirection.Column;
+
+            _descLbl = new Label("");
+            _descLbl.style.fontSize = 12.5f;
+            _descLbl.style.color = new Color(0.84f, 0.89f, 0.95f, 0.95f);
+            _descLbl.style.whiteSpace = WhiteSpace.Normal;
+            _descLbl.style.marginBottom = 6;
+            footer.Add(_descLbl);
+
+            var controlsLegend = new Label("Arraste Esq./Dir.: Girar 360° e Ver Por Baixo  ·  Scroll: Zoom  ·  Setas/WASD: Órbita  ·  [V] Por Baixo  ·  [T] Topo  ·  [L] Luz  ·  [ESC] Fechar");
+            controlsLegend.style.fontSize = 11f;
+            controlsLegend.style.unityFontStyleAndWeight = FontStyle.Bold;
+            controlsLegend.style.color = new Color(0.50f, 0.84f, 0.96f, 0.90f);
+            footer.Add(controlsLegend);
+
+            _window.Add(footer);
+            _scrim.Add(_window);
+            root.Add(_scrim);
+            _built = true;
+        }
+
+        private void SyncButtonsAndTelemetry()
+        {
+            var stage = Item3DInspectionStage.Instance;
+            if (stage == null) return;
+
+            int yaw = Mathf.RoundToInt(Mathf.Repeat(stage.YawDegrees, 360f));
+            int pitch = Mathf.RoundToInt(stage.PitchDegrees);
+            float zoomFactor = Item3DInspectionStage.DefaultCamDistance / Mathf.Max(0.25f, stage.CameraDistance);
+            string angleTag = pitch <= -35 ? " (POR BAIXO)" : (pitch >= 40 ? " (TOPO)" : "");
+            if (_telemetryLbl != null)
+                _telemetryLbl.text = $"YAW {yaw}°  ·  PITCH {pitch:+#;-#;0}°{angleTag}  ·  ZOOM {zoomFactor:F1}×";
+
+            if (_underBtn != null)
+            {
+                bool under = stage.PitchDegrees < -35f;
+                _underBtn.style.backgroundColor = under
+                    ? new Color(0.10f, 0.36f, 0.48f, 0.96f)
+                    : new Color(0.10f, 0.13f, 0.19f, 0.95f);
+                Item3DViewportFactory.SetBorder(_underBtn, 1.2f, under
+                    ? new Color(0.32f, 0.96f, 1.00f, 0.96f)
+                    : new Color(0.38f, 0.50f, 0.64f, 0.56f), 6f);
+            }
+            if (_spinBtn != null)
+            {
+                _spinBtn.text = stage.AutoSpinEnabled ? "↻ GIRANDO: ON" : "↻ GIRANDO: OFF";
+            }
+            if (_lightBtn != null)
+            {
+                string lightName = stage.LightingPreset switch
+                {
+                    Item3DLightingPreset.CosmicCyan => "CÓSMICA",
+                    Item3DLightingPreset.ForgeWarm => "FORJA",
+                    _ => "ESTÚDIO"
+                };
+                _lightBtn.text = "☀ LUZ: " + lightName;
+            }
+        }
+
+        private static Button MakeStudioActionButton(string text, Action onClick)
+        {
+            var btn = new Button(onClick) { text = text };
+            btn.style.height = 34;
+            btn.style.paddingLeft = 12; btn.style.paddingRight = 12;
+            btn.style.marginLeft = 4; btn.style.marginRight = 4;
+            btn.style.fontSize = 11.5f;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.color = new Color(0.92f, 0.96f, 1.00f, 0.98f);
+            btn.style.backgroundColor = new Color(0.10f, 0.13f, 0.19f, 0.95f);
+            Item3DViewportFactory.SetBorder(btn, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.56f), 6f);
+            return btn;
+        }
+
+        private static Color ResolveRarityAccent(ItemDefinition def)
+        {
+            if (def == null) return new Color(0.34f, 0.90f, 1.00f, 1f);
+            return def.RarityTier switch
+            {
+                EquipmentRarityTier.UltraLegendary => new Color(1.00f, 0.72f, 0.24f, 1f),
+                EquipmentRarityTier.Legendary => new Color(1.00f, 0.80f, 0.34f, 1f),
+                EquipmentRarityTier.Epic => new Color(0.76f, 0.48f, 1.00f, 1f),
+                EquipmentRarityTier.Rare => new Color(0.32f, 0.76f, 1.00f, 1f),
+                _ => new Color(0.84f, 0.92f, 0.98f, 1f)
+            };
+        }
+
+        private static string BuildMetaLine(ItemDefinition def)
+        {
+            if (def == null) return "Modelo 3D";
+            var parts = new List<string>(4) { def.RarityTier.ToString(), $"{def.Weight:F1} kg" };
+            if (def.BonusAtk > 0) parts.Add($"ATQ +{def.BonusAtk}");
+            if (def.BonusMag > 0) parts.Add($"MAG +{def.BonusMag}");
+            if (def.BonusDef > 0) parts.Add($"DEF +{def.BonusDef}");
+            if (def.BonusMDef > 0) parts.Add($"DEF.M +{def.BonusMDef}");
+            return string.Join("  ·  ", parts);
+        }
+
+        private static string BuildFooterSummary(ItemDefinition def)
+        {
+            if (def == null) return "Inspecione cada detalhe em 360° e por baixo no estúdio 3D.";
+            return string.IsNullOrWhiteSpace(def.Description)
+                ? $"Modelo 3D ativo ({def.Id}). Arraste para girar 360° ou incline para inspecionar a parte inferior."
+                : def.Description;
+        }
+    }
+}

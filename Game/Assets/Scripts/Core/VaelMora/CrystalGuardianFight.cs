@@ -23,7 +23,7 @@ namespace PlanetDiscover.Core.VaelMora
     /// </summary>
     public sealed class CrystalGuardianFight
     {
-        public const int BaseMaxHp = 5200, ShieldMaxValue = 900, HeavyHitsToBreakShield = 3;
+        public const int BaseMaxHp = 13000, ShieldMaxValue = 900, HeavyHitsToBreakShield = 3;
         public const float VulnerableSeconds = 8f, LightShieldFactor = 0.25f, HeavyShieldFactor = 0.7f;
         public const float AttackIntervalStage1 = 4.6f, AttackIntervalStage2 = 3.2f, TelegraphSeconds = 1.3f;
         public const float HealPulseInterval = 10f, HealPulseFraction = 0.06f;

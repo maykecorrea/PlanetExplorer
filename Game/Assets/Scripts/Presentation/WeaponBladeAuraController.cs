@@ -379,14 +379,20 @@ namespace PlanetDiscover.Presentation
         {
             if (string.IsNullOrEmpty(resourcePath)) return new Color(0.32f, 0.86f, 1.00f, 0.86f);
             string low = resourcePath.ToLowerInvariant();
-            if (low.Contains("void") || low.Contains("abissal") || low.Contains("inquisidor"))
-                return new Color(0.76f, 0.24f, 1.00f, 0.90f);
-            if (low.Contains("paladina") || low.Contains("solar") || low.Contains("grao_arquiteto"))
-                return new Color(1.00f, 0.82f, 0.30f, 0.88f);
-            if (low.Contains("mercenario") || low.Contains("corsario") || low.Contains("lanca"))
-                return new Color(1.00f, 0.36f, 0.22f, 0.88f);
-            if (low.Contains("hibrida") || low.Contains("ampulheta"))
-                return new Color(0.30f, 0.96f, 0.68f, 0.88f);
+            if (low.Contains("void") || low.Contains("abissal") || low.Contains("inquisidor") ||
+                low.Contains("katana_prisma") || low.Contains("grimorio_singular") || low.Contains("arco_nebula"))
+                return new Color(0.76f, 0.28f, 1.00f, 0.90f);
+            if (low.Contains("paladina") || low.Contains("solar") || low.Contains("grao_arquiteto") || low.Contains("pistola_pulso"))
+                return new Color(1.00f, 0.78f, 0.28f, 0.88f);
+            if (low.Contains("mercenario") || low.Contains("corsario") || low.Contains("lanca") || low.Contains("machado_orbital"))
+                return new Color(1.00f, 0.38f, 0.18f, 0.88f);
+            if (low.Contains("hibrida") || low.Contains("ampulheta") || low.Contains("lamina_titanio") ||
+                low.Contains("arco_composto") || low.Contains("cajado_eter") || low.Contains("machado_plasma"))
+                return new Color(0.22f, 0.95f, 0.76f, 0.88f);
+            if (low.Contains("sabre_foton") || low.Contains("orbe_safira"))
+                return new Color(0.24f, 0.62f, 1.00f, 0.90f);
+            if (low.Contains("pistolas_quanticas") || low.Contains("rifle_pulso"))
+                return new Color(0.26f, 0.94f, 1.00f, 0.90f);
             return new Color(0.30f, 0.86f, 1.00f, 0.88f);
         }
 

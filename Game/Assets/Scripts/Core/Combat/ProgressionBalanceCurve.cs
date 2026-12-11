@@ -284,11 +284,11 @@ namespace PlanetDiscover.Core.Combat
             var rank = isBoss ? MonsterCombatRank.UniqueBoss : (isElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
             var rankProfile = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
 
-            double rawHp = (64.0 + lv * 22.0 + Math.Pow(lv, 1.50) * 1.95) * tierScale * diff.EnemyHpMultiplier;
+            double rawHp = (64.0 + lv * 22.0 + Math.Pow(lv, 1.50) * 1.95) * tierScale * diff.EnemyHpMultiplier * CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier;
             double rawAtk = (13.0 + lv * 2.55) * tierScale * diff.EnemyAtkMultiplier;
             double rawMag = (11.5 + lv * 2.40) * tierScale * diff.EnemyAtkMultiplier;
-            double rawDef = (8.0 + lv * 1.85) * tierScale * diff.EnemyDefMultiplier;
-            double rawMDef = (7.5 + lv * 1.75) * tierScale * diff.EnemyDefMultiplier;
+            double rawDef = (8.0 + lv * 1.85) * tierScale * diff.EnemyDefMultiplier * CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier;
+            double rawMDef = (7.5 + lv * 1.75) * tierScale * diff.EnemyDefMultiplier * CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier;
 
             int xpBase = ComputeNormalEnemyKillXp(lv);
             int xpReward = (int)Math.Round(xpBase * rankProfile.XpMultiplier);
@@ -393,7 +393,7 @@ namespace PlanetDiscover.Core.Combat
             int enemyHp = enemy.MaxHp;
             int potionTier = Math.Clamp(enemy.RecommendedGearTier, 1, 6);
             var potSpec = CombatEarlyGameBalanceSystem.HealingPotionTiers[potionTier - 1];
-            int potionsLeft = useTacticalSkillsAndPotions ? (lv >= 76 ? 3 : (lv >= 36 ? 2 : 1)) : 0;
+            int potionsLeft = useTacticalSkillsAndPotions ? (lv >= 76 ? 6 : (lv >= 36 ? 3 : 2)) : 0;
 
             int heroTotalDmg = 0;
             int enemyTotalDmg = 0;

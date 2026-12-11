@@ -1058,7 +1058,7 @@ namespace PlanetDiscover.Presentation.UI
                 "Códice Bestiário [B]", "Consulta os 45 monstros, conceitos 3D e loots.");
             SetSlot(_miniSlots[6], "action_high_jump", "MISSÃO", heroClassId,
                 () => _hud?.ToggleTab(HudTab.StoryCampaign),
-                "Missões & Crônicas", "Acompanha História Principal, Diárias e Conversas.");
+                "Missões & Crônicas", "Acompanha História Principal, Secundárias e Diárias.");
             bool baseUnlocked = session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled);
             SetSlot(_miniSlots[7], "action_monk_toggle", isFreeArena ? "LÓGICA" : (baseUnlocked ? "BASE" : "NAVE"), heroClassId,
                 () =>

@@ -1,0 +1,444 @@
+/* ============================================================================
+   Planet Discover — Modal Alert AAA de Salvar / Carregar Jogo (Sucesso & Erro)
+   Obsidiana Cósmica · Ouro Envelhecido · Plasma Esmeralda/Ciano · Alerta Carmesim
+   ============================================================================ */
+
+.pd-sl-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-sl-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: center;
+    align-items: center;
+    background-color: rgba(2, 5, 14, 0.80);
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-out;
+}
+
+.pd-sl-scrim--entering {
+    opacity: 0;
+}
+
+.pd-sl-scrim--closing {
+    opacity: 0;
+}
+
+/* Camada full-screen de VFX Painter2D (explosão cósmica / raios / anéis atrás do modal) */
+.pd-sl-vfx-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* Janela central do alerta AAA */
+.pd-sl-window {
+    position: relative;
+    width: 724px;
+    min-height: 438px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 46px 56px 40px 56px;
+    overflow: visible;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.24s, 0.18s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.pd-sl-window--entering {
+    scale: 0.84 0.84;
+    opacity: 0;
+}
+
+.pd-sl-window--closing {
+    scale: 0.92 0.92;
+    opacity: 0;
+    transition-duration: 0.15s, 0.14s;
+    transition-timing-function: ease-in, ease-in;
+}
+
+/* Fundo interno de vidro obsidiana escuro */
+.pd-sl-bg {
+    position: absolute;
+    left: 20px;
+    top: 22px;
+    right: 20px;
+    bottom: 22px;
+    border-radius: 18px;
+    background-color: rgba(6, 11, 24, 0.97);
+    border-width: 1.5px;
+    border-color: rgba(92, 232, 212, 0.36);
+}
+
+.pd-sl-window--save-ok .pd-sl-bg {
+    background-color: rgba(5, 14, 22, 0.97);
+    border-color: rgba(74, 242, 192, 0.44);
+}
+
+.pd-sl-window--load-ok .pd-sl-bg {
+    background-color: rgba(5, 12, 26, 0.97);
+    border-color: rgba(84, 218, 255, 0.46);
+}
+
+.pd-sl-window--error .pd-sl-bg {
+    background-color: rgba(20, 7, 12, 0.98);
+    border-color: rgba(255, 102, 86, 0.50);
+}
+
+/* Faixa luminosa interna suave no topo do cartão */
+.pd-sl-inner-glow {
+    position: absolute;
+    left: 28px;
+    top: 28px;
+    right: 28px;
+    height: 112px;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    background-color: rgba(42, 198, 178, 0.08);
+}
+
+.pd-sl-window--load-ok .pd-sl-inner-glow {
+    background-color: rgba(56, 190, 255, 0.09);
+}
+
+.pd-sl-window--error .pd-sl-inner-glow {
+    background-color: rgba(255, 76, 56, 0.11);
+}
+
+/* Moldura metálica AAA esculpida (sobreposta sem bloquear cliques) */
+.pd-sl-frame-art {
+    position: absolute;
+    left: -14px;
+    top: -16px;
+    right: -14px;
+    bottom: -16px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* Conteúdo central acima do fundo e abaixo das pontas da moldura */
+.pd-sl-content {
+    position: relative;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+/* Cabeçalho: Kicker + Brasão Flutuante */
+.pd-sl-kicker {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    color: #6df6d0;
+    text-shadow: 0 0 12px rgba(64, 244, 196, 0.65);
+    -unity-text-align: middle-center;
+    margin-bottom: 10px;
+}
+
+.pd-sl-window--load-ok .pd-sl-kicker {
+    color: #7ee8ff;
+    text-shadow: 0 0 12px rgba(84, 224, 255, 0.65);
+}
+
+.pd-sl-window--error .pd-sl-kicker {
+    color: #ff9c6e;
+    text-shadow: 0 0 12px rgba(255, 96, 62, 0.72);
+}
+
+.pd-sl-crest-wrap {
+    position: relative;
+    width: 108px;
+    height: 108px;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.pd-sl-crest-aura {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    right: 4px;
+    bottom: 4px;
+    border-radius: 999px;
+    background-color: rgba(52, 236, 198, 0.18);
+    border-width: 1.5px;
+    border-color: rgba(110, 250, 220, 0.50);
+}
+
+.pd-sl-window--load-ok .pd-sl-crest-aura {
+    background-color: rgba(68, 212, 255, 0.20);
+    border-color: rgba(126, 234, 255, 0.56);
+}
+
+.pd-sl-window--error .pd-sl-crest-aura {
+    background-color: rgba(255, 72, 52, 0.22);
+    border-color: rgba(255, 134, 96, 0.60);
+}
+
+.pd-sl-crest-icon {
+    width: 104px;
+    height: 104px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* Título principal personalizado */
+.pd-sl-title {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 27px;
+    letter-spacing: 2px;
+    color: #f4fffa;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1.1px;
+    -unity-text-outline-color: #040a10;
+    text-shadow: 0 0 18px rgba(72, 245, 200, 0.62);
+    margin-bottom: 8px;
+    white-space: normal;
+}
+
+.pd-sl-window--load-ok .pd-sl-title {
+    color: #effaff;
+    text-shadow: 0 0 18px rgba(84, 224, 255, 0.68);
+}
+
+.pd-sl-window--error .pd-sl-title {
+    color: #ffe8df;
+    -unity-text-outline-color: #1c0406;
+    text-shadow: 0 0 18px rgba(255, 84, 60, 0.78);
+}
+
+/* Divisor ornamental cósmico */
+.pd-sl-divider {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    width: 78%;
+    height: 12px;
+    margin-bottom: 12px;
+}
+
+.pd-sl-divider-wing {
+    flex-grow: 1;
+    height: 1.5px;
+    background-color: rgba(242, 202, 106, 0.42);
+}
+
+.pd-sl-divider-beam {
+    width: 72px;
+    height: 2px;
+    background-color: rgba(84, 242, 204, 0.85);
+}
+
+.pd-sl-window--load-ok .pd-sl-divider-beam {
+    background-color: rgba(94, 224, 255, 0.88);
+}
+
+.pd-sl-window--error .pd-sl-divider-wing {
+    background-color: rgba(255, 132, 92, 0.36);
+}
+
+.pd-sl-window--error .pd-sl-divider-beam {
+    background-color: rgba(255, 92, 68, 0.88);
+}
+
+.pd-sl-divider-gem {
+    width: 8px;
+    height: 8px;
+    margin-left: 10px;
+    margin-right: 10px;
+    rotate: 45deg;
+    background-color: #ffe28c;
+    border-width: 1px;
+    border-color: #ffffff;
+}
+
+.pd-sl-window--error .pd-sl-divider-gem {
+    background-color: #ff8e62;
+    border-color: #ffd8b8;
+}
+
+/* Mensagem principal */
+.pd-sl-message {
+    font-size: 14px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    color: #dceefb;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 14px;
+    max-width: 560px;
+}
+
+.pd-sl-window--error .pd-sl-message {
+    color: #ffd8cf;
+}
+
+/* Cartão de Telemetria do Slot (Local · Herói · Data/Hora ou Diagnóstico) */
+.pd-sl-telemetry {
+    width: 100%;
+    max-width: 568px;
+    padding: 12px 18px;
+    margin-bottom: 18px;
+    border-radius: 10px;
+    background-color: rgba(10, 20, 38, 0.90);
+    border-width: 1px;
+    border-color: rgba(92, 234, 204, 0.34);
+    flex-direction: column;
+    align-items: center;
+}
+
+.pd-sl-window--load-ok .pd-sl-telemetry {
+    border-color: rgba(92, 212, 255, 0.38);
+}
+
+.pd-sl-window--error .pd-sl-telemetry {
+    background-color: rgba(34, 12, 16, 0.92);
+    border-color: rgba(255, 112, 86, 0.42);
+}
+
+.pd-sl-telemetry-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.pd-sl-slot-pill {
+    padding: 2px 11px;
+    margin-right: 8px;
+    border-radius: 999px;
+    background-color: rgba(18, 44, 54, 0.96);
+    border-width: 1px;
+    border-color: rgba(244, 204, 102, 0.72);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #ffe8a6;
+}
+
+.pd-sl-window--error .pd-sl-slot-pill {
+    background-color: rgba(68, 20, 24, 0.96);
+    border-color: rgba(255, 128, 98, 0.72);
+    color: #ffc6b8;
+}
+
+.pd-sl-hero-pill {
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #fff2cc;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.pd-sl-detail-line {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    color: #a6dcf5;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.pd-sl-window--error .pd-sl-detail-line {
+    color: #ffb8a8;
+}
+
+/* Rodapé do Alerta: Botão CTA Esculpido + Atalho */
+.pd-sl-actions {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.pd-sl-btn {
+    min-width: 248px;
+    height: 48px;
+    padding-left: 28px;
+    padding-right: 28px;
+    border-radius: 10px;
+    border-width: 1.8px;
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95);
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    margin-bottom: 10px;
+}
+
+.pd-sl-btn--save-ok {
+    background-color: rgba(14, 82, 66, 0.96);
+    border-color: #64f7c8;
+    color: #eefff9;
+}
+
+.pd-sl-btn--save-ok:hover {
+    background-color: rgba(22, 118, 94, 0.99);
+    border-color: #ffe698;
+    color: #ffffff;
+    scale: 1.05 1.05;
+}
+
+.pd-sl-btn--load-ok {
+    background-color: rgba(16, 56, 108, 0.96);
+    border-color: #7ce4ff;
+    color: #effaff;
+}
+
+.pd-sl-btn--load-ok:hover {
+    background-color: rgba(26, 84, 154, 0.99);
+    border-color: #ffe698;
+    color: #ffffff;
+    scale: 1.05 1.05;
+}
+
+.pd-sl-btn--error {
+    background-color: rgba(108, 22, 28, 0.96);
+    border-color: #ff8e72;
+    color: #fff2ef;
+}
+
+.pd-sl-btn--error:hover {
+    background-color: rgba(148, 32, 38, 0.99);
+    border-color: #ffd298;
+    color: #ffffff;
+    scale: 1.05 1.05;
+}
+
+.pd-sl-btn:active {
+    scale: 0.96 0.96;
+}
+
+.pd-sl-keyhint {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: rgba(190, 218, 240, 0.72);
+    -unity-text-align: middle-center;
+}
+
+.pd-sl-window--error .pd-sl-keyhint {
+    color: rgba(244, 188, 178, 0.74);
+}

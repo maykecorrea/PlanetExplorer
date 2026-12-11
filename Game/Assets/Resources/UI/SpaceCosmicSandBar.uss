@@ -1,0 +1,176 @@
+/* ============================================================================
+ * PLANET DISCOVER — COSMIC FLUIDIC SAND RECHARGE BAR (AAA USS / CSS)
+ * - Barra estilizada de % com areia cósmica fluídica (Painter2D + moldura 9-slice)
+ * - Integrada à lógica de recarga suave e harmoniosa das 7 habilidades da Nave-Mãe
+ * - 100% compatível com Unity 6 UI Toolkit (zero propriedades não suportadas).
+ * ============================================================================ */
+
+.cosmic-sand-ribbon {
+    width: 596px;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 7px;
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+    background-color: rgba(4, 9, 24, 0.88);
+    border-width: 1.5px;
+    border-color: rgba(68, 212, 255, 0.52);
+    border-radius: 14px;
+    transition-property: opacity, scale, border-color, background-color;
+    transition-duration: 0.24s, 0.22s, 0.28s, 0.28s;
+    transition-timing-function: ease-out;
+}
+
+.cosmic-sand-ribbon--recharging {
+    border-color: rgba(242, 194, 92, 0.68);
+    background-color: rgba(6, 10, 26, 0.90);
+    scale: 1.0 1.0;
+}
+
+.cosmic-sand-ribbon--ready {
+    border-color: rgba(96, 255, 224, 0.94);
+    background-color: rgba(6, 18, 34, 0.93);
+    scale: 1.014 1.014;
+}
+
+.cosmic-sand-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.cosmic-sand-title {
+    font-size: 11px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    color: rgba(255, 226, 128, 1.0);
+    text-shadow: 0 1px 5px rgba(255, 178, 52, 0.55);
+}
+
+.cosmic-sand-header-right {
+    flex-direction: row;
+    align-items: center;
+}
+
+.cosmic-sand-step {
+    font-size: 10px;
+    letter-spacing: 0.4px;
+    -unity-font-style: bold;
+    color: rgba(226, 244, 255, 0.96);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.90);
+    margin-right: 8px;
+}
+
+.cosmic-sand-pct-pill {
+    min-width: 52px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 1px;
+    padding-bottom: 2px;
+    background-color: rgba(12, 20, 44, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(255, 212, 112, 0.78);
+    border-radius: 9px;
+    font-size: 11px;
+    letter-spacing: 0.8px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: rgba(255, 242, 186, 1.0);
+    text-shadow: 0 0 6px rgba(255, 204, 88, 0.78);
+    transition-property: border-color, color, background-color, scale;
+    transition-duration: 0.22s;
+}
+
+.cosmic-sand-pct-pill--ready {
+    background-color: rgba(10, 42, 48, 0.96);
+    border-color: rgba(102, 255, 224, 0.96);
+    color: rgba(188, 255, 242, 1.0);
+    text-shadow: 0 0 8px rgba(84, 255, 224, 0.90);
+    scale: 1.06 1.06;
+}
+
+/* Canaleta externa que abriga a moldura 9-slice metálica/cristal + câmara interna de areia fluídica */
+.cosmic-sand-bar-shell {
+    position: relative;
+    width: 100%;
+    height: 40px;
+    justify-content: center;
+    align-items: center;
+}
+
+/* Câmara de vidro interior perfeitamente encaixada na abertura da moldura 9-slice */
+.cosmic-sand-chamber {
+    position: absolute;
+    left: 22px;
+    right: 22px;
+    top: 8px;
+    bottom: 8px;
+    border-radius: 12px;
+    overflow: hidden;
+    background-color: rgba(3, 6, 18, 0.96);
+    border-width: 1px;
+    border-color: rgba(110, 214, 255, 0.22);
+    justify-content: center;
+    align-items: center;
+}
+
+.cosmic-sand-canvas {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+/* Leitura central cristalina de % e estado de recarga flutuando sobre a areia cósmica */
+.cosmic-sand-center-label {
+    font-size: 10.5px;
+    letter-spacing: 1.1px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: rgba(255, 252, 244, 0.98);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+}
+
+/* 8 micro-nós harmônicos discretos das fases na borda inferior interna da câmara */
+.cosmic-sand-phase-rail {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 2px;
+    height: 3px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.cosmic-sand-phase-pip {
+    flex-grow: 1;
+    height: 2.5px;
+    margin-right: 3px;
+    border-radius: 1.5px;
+    background-color: rgba(120, 178, 224, 0.20);
+    transition-property: background-color, opacity;
+    transition-duration: 0.18s;
+}
+
+.cosmic-sand-phase-pip--last {
+    margin-right: 0;
+}
+
+/* Moldura metálica AAA 9-slice (obsidiana + ouro escovado + cristais ciano/ametista) */
+.cosmic-sand-frame-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-slice-left: 250;
+    -unity-slice-right: 250;
+    -unity-slice-top: 38;
+    -unity-slice-bottom: 38;
+    -unity-slice-scale: 0.244;
+    -unity-background-scale-mode: stretch-to-fill;
+}

@@ -1832,6 +1832,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (row == null)
             {
+                Item3DInspectionStage.ReleaseOwnerIfExists(ShopInspector3DOwnerKey);
                 var hintWrap = new VisualElement();
                 hintWrap.style.flexGrow = 1;
                 hintWrap.style.alignItems = Align.Center;
@@ -1854,7 +1855,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (layout.UseShowcaseLayout)
             {
-                // 1A. MODO VITRINE RESPONSIVO: arte ampla ocupando o espaço disponível com destaque
+                // 1A. MODO VITRINE RESPONSIVO: arte ampla ocupando o espaço disponível com destaque (3D ao vivo se existir, 2D caso contrário)
                 var showcaseFrame = BuildInspectorArtShowcase(row.ItemId, row.Rarity, layout.ArtSize);
                 showcaseFrame.style.marginBottom = layout.SectionGap;
                 topSection.Add(showcaseFrame);
@@ -1880,15 +1881,25 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                // 1B. MODO COMPACTO (muito texto/atributos ou altura reduzida): ícone à esquerda + título à direita
+                // 1B. MODO COMPACTO (muito texto/atributos ou altura reduzida): vitrine 3D interativa ou ícone 2D à esquerda + título à direita
                 var headRow = new VisualElement();
                 headRow.style.flexDirection = FlexDirection.Row;
                 headRow.style.alignItems = Align.Center;
                 headRow.style.marginBottom = layout.SectionGap;
 
-                var icon = BuildShopItemIconElement(row.ItemId, row.Rarity, layout.ArtSize, hasBuiltInSlotFrame: false, highlightCyan: false);
-                icon.style.marginRight = 12;
-                headRow.Add(icon);
+                VisualElement artEl;
+                if (Item3DModelResolver.Has3DModel(row.ItemId))
+                {
+                    float compact3DSize = Mathf.Max(layout.ArtSize, 140f);
+                    artEl = BuildInspectorArtShowcase(row.ItemId, row.Rarity, compact3DSize, compact3DSize);
+                }
+                else
+                {
+                    Item3DInspectionStage.ReleaseOwnerIfExists(ShopInspector3DOwnerKey);
+                    artEl = BuildShopItemIconElement(row.ItemId, row.Rarity, layout.ArtSize, hasBuiltInSlotFrame: false, highlightCyan: false);
+                }
+                artEl.style.marginRight = 12;
+                headRow.Add(artEl);
 
                 var titleCol = new VisualElement();
                 titleCol.style.flexGrow = 1;
@@ -2013,31 +2024,52 @@ namespace PlanetDiscover.Presentation.UI
                 _inspectorContent.Add(bottomStrip);
         }
 
-        private VisualElement BuildInspectorArtShowcase(string itemId, EquipmentRarityTier rarity, float height)
+        private const string ShopInspector3DOwnerKey = "UniversalShopInspector";
+
+        private VisualElement BuildInspectorArtShowcase(string itemId, EquipmentRarityTier rarity, float height, float fixedWidth = -1f)
         {
             Color rb = GetRarityBorderColor(rarity);
-            var box = new VisualElement { name = "ShopInspectorArtShowcase", pickingMode = PickingMode.Ignore };
-            box.style.width = Length.Percent(100);
+            var opts = Item3DViewportOptions.CreateDefault(ShopInspector3DOwnerKey, rb);
+            opts.Interactive = true;
+            opts.ShowCompactToolbar = true;
+            opts.LightingPreset = Item3DLightingPreset.StudioNeutral;
+            var viewport3D = Item3DViewportFactory.TryCreateInteractive3DViewport(itemId, opts);
+            bool has3D = viewport3D != null;
+
+            var box = new VisualElement
+            {
+                name = "ShopInspectorArtShowcase",
+                pickingMode = has3D ? PickingMode.Position : PickingMode.Ignore
+            };
+            box.style.width = fixedWidth > 0f ? new StyleLength(fixedWidth) : new StyleLength(Length.Percent(100));
             box.style.height = height;
             box.style.flexShrink = 0;
             box.style.alignItems = Align.Center;
             box.style.justifyContent = Justify.Center;
             box.style.backgroundColor = new Color(rb.r * 0.14f + 0.015f, rb.g * 0.14f + 0.015f, rb.b * 0.14f + 0.025f, 0.98f);
             box.style.overflow = Overflow.Hidden;
-            box.style.paddingLeft = 10;
-            box.style.paddingRight = 10;
-            box.style.paddingTop = 8;
-            box.style.paddingBottom = 8;
+            box.style.paddingLeft = has3D ? 3 : 10;
+            box.style.paddingRight = has3D ? 3 : 10;
+            box.style.paddingTop = has3D ? 3 : 8;
+            box.style.paddingBottom = has3D ? 3 : 8;
             SetRadius(box, 10f);
             SetBorder(box, 1.8f, new Color(rb.r, rb.g, rb.b, 0.78f));
 
-            var tex = ResolveShopItemTexture(itemId);
-            if (tex != null)
+            if (has3D)
             {
-                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                img.style.width = Length.Percent(100);
-                img.style.height = Length.Percent(100);
-                box.Add(img);
+                box.Add(viewport3D);
+            }
+            else
+            {
+                Item3DInspectionStage.ReleaseOwnerIfExists(ShopInspector3DOwnerKey);
+                var tex = ResolveShopItemTexture(itemId);
+                if (tex != null)
+                {
+                    var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    img.style.width = Length.Percent(100);
+                    img.style.height = Length.Percent(100);
+                    box.Add(img);
+                }
             }
             return box;
         }

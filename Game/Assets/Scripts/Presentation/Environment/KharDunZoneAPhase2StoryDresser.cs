@@ -89,6 +89,7 @@ namespace PlanetDiscover.Presentation
     {
         public const string RootObjectName = "ZoneA_Phase2_StoryAndDecals";
         public const float CaveStalagmiteMaxRadiusMeters = 36f;
+        public const float ShipCrystalExclusionRadiusMeters = 28f;
         public const float TrailAxisClearHalfWidthMeters = 3.6f;
 
         private const int Seed = 20261208;

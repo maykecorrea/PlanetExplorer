@@ -820,7 +820,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (prof == null) return null;
 
             float lvScale = 1f + Math.Max(0, level - 15) * 0.03f;
-            int maxHp = (int)Math.Round(prof.BaseMaxHp * lvScale);
+            int maxHp = Math.Max(1, (int)Math.Round(prof.BaseMaxHp * lvScale * CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier));
 
             var c = new FFXICombatant
             {
@@ -838,7 +838,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Vit = (int)Math.Round(92 * lvScale),
                 Int = prof.IsRanged ? (int)Math.Round(115 * lvScale) : 88,
                 Attack = (int)Math.Round(prof.BaseAttack * lvScale),
-                Defense = (int)Math.Round(prof.BaseDefense * lvScale),
+                Defense = Math.Max(1, (int)Math.Round(prof.BaseDefense * lvScale * CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier)),
                 WeaponDamage = (int)Math.Round(prof.BaseWeaponDamage * lvScale),
                 WeaponDelay = prof.BaseWeaponDelay,
                 PositionX = posX,

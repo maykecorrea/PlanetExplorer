@@ -11,6 +11,33 @@ namespace PlanetDiscover.Core
         // =====================================================================
         private static readonly Dictionary<string, string> ExactPt = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // Ecrã de Criação de Avatar (14 Corpos + PT Dupla)
+            ["DESPERTAR DO ÉTER — CRIAÇÃO DE AVATAR"] = "DESPERTAR DO ÉTER — CRIAÇÃO DE AVATAR",
+            ["Lute ao lado do herdeiro real de ANU em Khar-Dûn"] = "Combate ao lado do herdeiro real de ANU em Khar-Dûn",
+            ["IDENTIDADE FÍSICA (14 CORPOS)"] = "IDENTIDADE FÍSICA (14 CORPOS)",
+            ["MASCULINO (1,82 m)"] = "MASCULINO (1,82 m)",
+            ["FEMININO (1,72 m)"] = "FEMININO (1,72 m)",
+            ["ALIADO CANÔNICO · SLOT PT 2"] = "ALIADO CANÓNICO · ESPAÇO PT 2",
+            ["Portador da Espada do Destino (0/7)"] = "Portador da Espada do Destino (0/7)",
+            ["CLASSE ARCANA INICIAL (G1)"] = "CLASSE ARCANA INICIAL (G1)",
+            ["VER EVOLUÇÕES: 22 CLASSES G1→G5"] = "VER EVOLUÇÕES: 22 CLASSES G1→G5",
+            ["VIDA / RESISTÊNCIA"] = "VIDA / RESISTÊNCIA",
+            ["PODER FÍSICO"] = "PODER FÍSICO",
+            ["SINERGIA DE ÉTER"] = "SINERGIA DE ÉTER",
+            ["MOBILIDADE"] = "MOBILIDADE",
+            ["SIMULADOR DE ARMADURA 3D"] = "SIMULADOR DE ARMADURA 3D",
+            ["TRAJE BASE (#1A1D24)"] = "TRAJE BASE (#1A1D24)",
+            ["ARMADURA INICIAL G1"] = "ARMADURA INICIAL G1",
+            ["PREVIEW MESTRE G5"] = "PRÉ-VISUALIZAÇÃO MESTRE G5",
+            ["DIGITE O NOME DO AVATAR (3–16)"] = "INTRODUZ O NOME DO AVATAR (3–16)",
+            ["GERAR NOME CÓSMICO"] = "GERAR NOME CÓSMICO",
+            ["INICIAR JORNADA"] = "INICIAR JORNADA",
+            ["CONFIRMAR PACTO DO ÉTER"] = "CONFIRMAR PACTO DO ÉTER",
+            ["CONFIRMAR PACTO"] = "CONFIRMAR PACTO",
+            ["REVISAR"] = "REVER",
+            ["CORPO INTEIRO"] = "CORPO INTEIRO",
+            ["ZOOM ROSTO"] = "ZOOM ROSTO",
+            ["ÁRVORE DAS 22 CLASSES ARCANAS (G1→G5)"] = "ÁRVORE DAS 22 CLASSES ARCANAS (G1→G5)",
             // Login, Conta & Menu Principal
             ["EM BREVE"] = "EM BREVE",
             ["Em breve"] = "Em breve",

@@ -139,6 +139,26 @@ namespace PlanetDiscover.Core.Combat.FFXI
             AttrResistPoisonBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Poison);
             AttrResistLightningBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Lightning);
             AttrResistCosmicBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Cosmic);
+
+            // Sincroniza dinâmica e alcance real da arma equipada (Arco, Rifle, Pistolas Duplas, Cajado, Orbe, Grimório, etc.)
+            var weaponProfile = WeaponBasicAttackDynamics.ResolveForUnit(src);
+            if (weaponProfile != null)
+            {
+                if (weaponProfile.IsRanged)
+                {
+                    IsRangedArchetype = true;
+                    AttackRange = Math.Max(AttackRange, weaponProfile.ReachMeters);
+                    PreferredCombatRange = Math.Max(PreferredCombatRange, weaponProfile.ReachMeters * 0.72f);
+                }
+                else
+                {
+                    AttackRange = Math.Max(AttackRange, weaponProfile.ReachMeters);
+                }
+                if (weaponProfile.UsesMagicStat && src.EffectiveMag > src.EffectiveAtk)
+                {
+                    Attack = Math.Max(Attack, 920 + src.EffectiveMag * 10);
+                }
+            }
         }
 
         /// <summary>Preserva a fração atual de HP/MP ao reescalar o máximo (não enche automaticamente).</summary>
@@ -777,7 +797,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         c.FacingYawDeg = ComputeYawTowards(c.PositionX, c.PositionZ, target.PositionX, target.PositionZ, c.FacingYawDeg);
                         float timeRate = c.HasStatus(StatusEffectType.Slow) ? 0.50f : (c.HasStatus(StatusEffectType.Haste) ? 1.25f : 1.0f);
                         float gearAtkSpeedMult = 1.0f + EvaluateCombatantGear(c).BonusAttackSpeedPercent;
-                        c.AutoAttackTimer -= dt * timeRate * gearAtkSpeedMult;
+                        float globalPlayerAtkScale = c.Role == TrustAiRole.PlayerControlled
+                            ? CombatEarlyGameBalanceSystem.GlobalHeroAttackSpeedMultiplier
+                            : 1.0f;
+                        c.AutoAttackTimer -= dt * timeRate * gearAtkSpeedMult * globalPlayerAtkScale;
                         if (c.AutoAttackTimer <= 0f)
                         {
                             ExecuteAutoAttack(c, target);
@@ -2246,6 +2269,14 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     if (hitArc == RelativeArc.Front)
                         dtMult *= (1f - targetProf.FrontDamageMitigation);
                 }
+            }
+
+            float arenaWetness = Math.Max(
+                PlanetDiscover.Core.World.WorldWeatherCombatContext.EffectiveWetness01,
+                (CurrentWeather == ArenaWeatherKind.Rain || CurrentWeather == ArenaWeatherKind.DoubleRain) ? 0.85f : 0f);
+            if (arenaWetness >= 0.20f)
+            {
+                dmg = PlanetDiscover.Core.World.WetEnvironmentElementalRules.ApplyToDamage(dmg, element, skillId, arenaWetness, out _);
             }
 
             int mitigated = Math.Max(1, (int)Math.Round(dmg * dtMult));

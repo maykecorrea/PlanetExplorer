@@ -42,8 +42,8 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Alcance lógico melee padrão (1.55 * TileScale 1.60 = ~2.48m visuais reais — zero golpes no ar!).</summary>
         public float MeleeAttackRangeLogical = 1.55f;
 
-        /// <summary>Velocidade de corrida do herói na Arena 360° (m/s lógicos).</summary>
-        public float HeroCombatMoveSpeed = 5.4f;
+        /// <summary>Velocidade de corrida do herói na Arena 360° (m/s lógicos — −50% do original 5,4 m/s).</summary>
+        public float HeroCombatMoveSpeed = 2.7f;
 
         /// <summary>Reserva máxima de MovePoints em combate livre (alta para nunca travar o personagem no meio da arena).</summary>
         public float CombatMaxMovePoints = 60.0f;
@@ -54,8 +54,8 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Empurrão em golpes críticos normais (suave 0.45m para não quebrar o ritmo; Empurrão tático explícito continua 3.5m+).</summary>
         public float CritNormalHitKnockbackMeters = 0.45f;
 
-        /// <summary>Multiplicador de velocidade das animações de normal hit do herói (ágil e responsivo, sem câmera lenta).</summary>
-        public float HeroSwingSpeedMultiplier = 1.15f;
+        /// <summary>Multiplicador de velocidade das animações de normal hit do herói (ritmo tático cadenciado).</summary>
+        public float HeroSwingSpeedMultiplier = 0.65f;
 
         // ==================== 3. CRIATURAS & VISIBILIDADE 3D ====================
         /// <summary>Desativa teleporte instantâneo invisível (substitui por dash/deslocamento visível e rastreável na arena).</summary>
@@ -97,11 +97,11 @@ namespace PlanetDiscover.Core.Combat
             WasdCancelsAutoApproach = other.WasdCancelsAutoApproach;
             AutoChaseAfterKnockback = other.AutoChaseAfterKnockback;
             MeleeAttackRangeLogical = Clamp(other.MeleeAttackRangeLogical, 1.15f, 3.20f);
-            HeroCombatMoveSpeed = Clamp(other.HeroCombatMoveSpeed, 3.2f, 9.0f);
+            HeroCombatMoveSpeed = Clamp(other.HeroCombatMoveSpeed, 1.5f, 9.0f);
             CombatMaxMovePoints = Clamp(other.CombatMaxMovePoints, 15f, 200f);
             CombatMovePointsRegen = Clamp(other.CombatMovePointsRegen, 4f, 60f);
             CritNormalHitKnockbackMeters = Clamp(other.CritNormalHitKnockbackMeters, 0f, 3.5f);
-            HeroSwingSpeedMultiplier = Clamp(other.HeroSwingSpeedMultiplier, 0.75f, 1.85f);
+            HeroSwingSpeedMultiplier = Clamp(other.HeroSwingSpeedMultiplier, 0.25f, 1.85f);
             AllowMonsterInstantTeleport = other.AllowMonsterInstantTeleport;
             ForceMonstersAlwaysVisible = other.ForceMonstersAlwaysVisible;
             DeathAnimationHoldSeconds = Clamp(other.DeathAnimationHoldSeconds, 0.4f, 3.5f);

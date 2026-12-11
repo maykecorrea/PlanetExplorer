@@ -10,6 +10,7 @@ using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -87,8 +88,8 @@ namespace PlanetDiscover.Presentation
 
         // ===== Tempo dos golpes (Diablo IV: antecipação curta → impacto → recuperação cancelável) =====
         // O dano sai NO IMPACTO medido do clip (ClipMotionTable), não no clique.
-        private const float BasicImpactSeconds = 0.20f;     // golpes 1 e 2 do combo
-        private const float FinisherImpactSeconds = 0.26f;  // golpe 3 (mais peso)
+        private const float BasicImpactSeconds = 0.34f;     // golpes 1 e 2 do combo (cadência tática −75% attack speed)
+        private const float FinisherImpactSeconds = 0.44f;  // golpe 3 (mais peso)
         private const float SkillImpactSeconds = 0.34f;     // habilidades (próximo do ImpactDelay 0,35 do catálogo)
         private const float EnemyImpactSeconds = 0.45f;     // telegrafado: dá para sair do alcance
         private const float ComboResetSeconds = 0.60f;      // pausa maior que isso recomeça no golpe 1
@@ -107,8 +108,8 @@ namespace PlanetDiscover.Presentation
         /// <summary>Hook de VFX: skill de passo teleportou o herói (tag, de, para).</summary>
         public event Action<string, Vector3, Vector3> HeroBlink;
 
-        // Golpe básico 0,55 s; aliado a cada 2,2 s. Monstro: MonsterAttackRules (0,95 s comum / 1,1 s General, início a início).
-        private const float BasicAttackInterval = 0.55f;
+        // Golpe básico 2,20 s (−75% attack speed → 25% da velocidade original de 0,55 s); aliado a cada 2,2 s. Monstro: MonsterAttackRules (0,95 s comum / 1,1 s General, início a início).
+        public const float BasicAttackInterval = 2.20f;
         private const float PartnerAttackInterval = 2.2f;
         private const float HeroFlinchMinGapSeconds = 1.0f;
         private float _heroFlinchAt = -99f, _partnerFlinchAt = -99f;
@@ -240,12 +241,9 @@ namespace PlanetDiscover.Presentation
             u.CurrentMp = Mathf.Clamp(u.CurrentMp, 0, u.MaxMp);
         }
 
-        private static int ResolveHeroOffenseStat(CombatUnitState hero, ElementType element)
+        private static int ResolveHeroOffenseStat(CombatUnitState hero, ElementType element, bool forceMagicStat = false)
         {
-            if (hero == null) return 10;
-            return element != ElementType.Physical
-                ? Mathf.Max(hero.EffectiveAtk, hero.EffectiveMag)
-                : hero.EffectiveAtk;
+            return WeaponBasicAttackDynamics.ResolveOffenseStat(hero, element, forceMagicStat);
         }
 
         private static float ResolveHeroCritChance(CombatUnitState hero, RelativeArc arc)
@@ -293,9 +291,10 @@ namespace PlanetDiscover.Presentation
                 if (!isEncounter && !isMini) continue;
                 // Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada (EnemyRespawnRules.AlwaysSpawnOnMapLoad).
 
-                bool isScarabSocket = string.Equals(n, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase);
+                bool isScarabSocket = string.Equals(n, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
+                                      || n.IndexOf("Scarab", StringComparison.OrdinalIgnoreCase) >= 0;
                 Transform visual = isScarabSocket
-                    ? FindMatchingScarabVisual(candidates, used)
+                    ? FindMatchingScarabVisual(socket.position, candidates, used)
                     : FindNearestEnemyVisual(socket.position, candidates, used);
                 if (visual == null) continue;
                 used.Add(visual);
@@ -384,8 +383,8 @@ namespace PlanetDiscover.Presentation
 
             var gridC = _scene.GridC;
             var def = gridC?.FindSocket(KharDunCrabRules.ScarabGeneralSocketName);
-            int gx = def != null ? def.GridX : 26;
-            int gy = def != null ? def.GridY : 9;
+            int gx = def != null ? def.GridX : (KharDunCenarioCGridData.LegacyOffsetX + 26);
+            int gy = def != null ? def.GridY : (KharDunCenarioCGridData.LegacyOffsetY + 9);
             float yaw = def != null ? def.YawDegrees : 135f;
             Vector3 worldPos = new Vector3(
                 KharDunCenarioCGridData.GridToWorldX(gx),
@@ -402,8 +401,9 @@ namespace PlanetDiscover.Presentation
                 scarabSocket = sockGo.transform;
             }
 
-            // Só instancia o FBX se ainda não houver visual do Escaravelho próximo ao socket
+            // Só instancia o FBX se ainda não houver visual do Escaravelho próximo a ESTE socket
             bool hasVisual = false;
+            Vector2 sock2 = new Vector2(scarabSocket.position.x, scarabSocket.position.z);
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (r == null) continue;
@@ -411,8 +411,12 @@ namespace PlanetDiscover.Presentation
                 {
                     if (KharDunCrabRules.IsScarabGeneralName(t.name))
                     {
-                        hasVisual = true;
-                        break;
+                        float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), sock2);
+                        if (d < 8.5f)
+                        {
+                            hasVisual = true;
+                            break;
+                        }
                     }
                 }
                 if (hasVisual) break;
@@ -503,8 +507,14 @@ namespace PlanetDiscover.Presentation
             return best;
         }
 
-        private Transform FindMatchingScarabVisual(Transform[] candidates, HashSet<Transform> used)
+        private Transform FindMatchingScarabVisual(Vector3 socketPos, Transform[] candidates, HashSet<Transform> used)
         {
+            Transform bestNear = null;
+            float bestNearDist = 8.5f;
+            Transform bestFallback = null;
+            float bestFallbackDist = float.MaxValue;
+            Vector2 s2 = new Vector2(socketPos.x, socketPos.z);
+
             for (int i = 0; i < candidates.Length; i++)
             {
                 Transform t = candidates[i];
@@ -512,9 +522,20 @@ namespace PlanetDiscover.Presentation
                 if (_scene.IsHeroOrPartner(t)) continue;
                 if (!KharDunCrabRules.IsScarabGeneralName(t.name)) continue;
                 if (used.Contains(t)) continue;
-                return t;
+
+                float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), s2);
+                if (d < bestNearDist)
+                {
+                    bestNearDist = d;
+                    bestNear = t;
+                }
+                if (d < bestFallbackDist)
+                {
+                    bestFallbackDist = d;
+                    bestFallback = t;
+                }
             }
-            return null;
+            return bestNear != null ? bestNear : bestFallback;
         }
 
         // ===== Boss Caranguejo no mapa (Cenário C) =====
@@ -802,7 +823,10 @@ namespace PlanetDiscover.Presentation
             bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
             bool attackKeyPressed = DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame);
             if (!movingWithKeys && ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, _target != null && IsAlive(_target)))
-                _target = FindAutoTarget(HeroPos, attackKeyHeld ? 7.5f : 4f, false);
+            {
+                float acquireRadius = Mathf.Max(attackKeyHeld ? 7.5f : 4f, HeroBasicReachMeters() + 2.0f);
+                _target = FindAutoTarget(HeroPos, acquireRadius, false);
+            }
 
             if (DesktopInputRouter.WasUsePotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
             {
@@ -917,11 +941,14 @@ namespace PlanetDiscover.Presentation
             if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, amount, DamagePopupKind.Heal);
         }
 
-        private static float SlotRangeMeters(ClassSkillBarSlotData s)
-        {
-            if (s == null || s.RangeMax <= 2) return 2.4f;
-            return s.RangeMax * SkillDeliveryRules.TileMeters;
-        }
+        private WeaponBasicAttackProfile ResolveHeroBasicWeaponProfile()
+            => WeaponBasicAttackDynamics.ResolveForUnit(Hero, _scene?.HeroWeapon?.ActiveRightModelPath);
+
+        private float HeroBasicReachMeters()
+            => ResolveHeroBasicWeaponProfile().ReachMeters;
+
+        private float SlotRangeMeters(ClassSkillBarSlotData s)
+            => WeaponBasicAttackDynamics.ResolveBasicOrSlotRangeMeters(s, Hero, _scene?.HeroWeapon?.ActiveRightModelPath);
 
         // ===== Herói: andar até o alvo e atacar =====
         private void TickHeroEngage(float dt)
@@ -1028,6 +1055,47 @@ namespace PlanetDiscover.Presentation
             return clip;
         }
 
+        /// <summary>
+        /// Escolhe o clip de ataque básico adequado à arma equipada:
+        /// - Arco / Rifle / Pistolas: postura de tiro ("Shooting Arrow");
+        /// - Cajado / Grimório / Orbe: conjuração arcana ("magic cast 1" / "MAGIADEDEBUFF" / "MAGONEGRO");
+        /// - Chakram / Leques / Chicote: golpes acrobáticos giratórios;
+        /// - Corpo-a-corpo: preserva integralmente <see cref="ResolveComboClip"/>.
+        /// </summary>
+        public static string ResolveWeaponAwareComboClip(
+            HeroAnimationController anim,
+            int step,
+            WeaponBasicAttackProfile profile,
+            out HeroMotionState motionState)
+        {
+            if (profile != null && profile.IsRanged)
+            {
+                switch (profile.ProjectileKind)
+                {
+                    case WeaponBasicProjectileKind.Arrow:
+                    case WeaponBasicProjectileKind.PlasmaBolt:
+                        motionState = HeroMotionState.MagicCast1;
+                        return "Shooting Arrow";
+
+                    case WeaponBasicProjectileKind.ArcanePlasmaOrb:
+                        motionState = HeroMotionState.MagicCast1;
+                        return step == 0 ? "magic cast 1" : (step == 1 ? "MAGIADEDEBUFF" : "MAGONEGRO");
+
+                    case WeaponBasicProjectileKind.SpinningDisc:
+                    case WeaponBasicProjectileKind.PlasmaLash:
+                        motionState = HeroMotionState.StrikeObject;
+                        return step == 0 ? "Capoeira_Pack_meia lua de compasso" : (step == 1 ? "Capoeira_Pack_armada" : "Capoeira_Pack_meia lua de compasso back");
+
+                    case WeaponBasicProjectileKind.EnergySpear:
+                        motionState = HeroMotionState.StrikeObject;
+                        return "Pro_Melee_Axe_Pack_standing melee attack backhand";
+                }
+            }
+
+            motionState = step == 0 ? HeroMotionState.StrikeObject : step == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
+            return anim != null ? ResolveComboClip(anim, step) : "Standing Melee Attack Downward";
+        }
+
         public static bool IsUsableStrikeClip(string clip)
         {
             if (string.IsNullOrEmpty(clip)) return false;
@@ -1038,7 +1106,7 @@ namespace PlanetDiscover.Presentation
             return d.ImpactT * len >= 0.12f;
         }
 
-        /// <summary>Começa o golpe: anima com tempo medido e agenda o dano para o impacto.</summary>
+        /// <summary>Começa o golpe: anima com tempo medido e agenda o dano (ou lançamento de projétil 3D para armas de longo alcance).</summary>
         private void StartHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, string skillId, float range)
         {
             var anim = _scene.HeroAnimator;
@@ -1052,13 +1120,20 @@ namespace PlanetDiscover.Presentation
             bool finisher = step == 2;
             string tag = isSkill ? (skillId ?? "skill") : "basic_" + (step + 1);
 
+            WeaponBasicAttackProfile basicProfile = !isSkill ? ResolveHeroBasicWeaponProfile() : null;
+            bool isRangedBasic = !isSkill && basicProfile != null && basicProfile.IsRanged;
+            ElementType effectiveElement = isRangedBasic && element == ElementType.Physical
+                ? basicProfile.ImpactElement
+                : element;
+            bool forceMagicStat = isRangedBasic && basicProfile.UsesMagicStat;
+
             float impactDelay = 0f;
             if (anim != null)
             {
                 string clip; HeroMotionState st; float desired; float maxTotal;
                 if (isSkill)
                 {
-                    SkillVfxLayers.NoteSkillElement(skillId, element); // a carga/resíduo da skill seguem o elemento
+                    SkillVfxLayers.NoteSkillElement(skillId, effectiveElement); // a carga/resíduo da skill seguem o elemento
                     var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
                     clip = spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip;
                     if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
@@ -1066,15 +1141,21 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    clip = ResolveComboClip(anim, step);
-                    st = step == 0 ? HeroMotionState.StrikeObject : step == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
-                    desired = finisher ? FinisherImpactSeconds : BasicImpactSeconds; maxTotal = 0.70f;
+                    clip = ResolveWeaponAwareComboClip(anim, step, basicProfile, out st);
+                    desired = isRangedBasic
+                        ? (finisher ? 0.24f : 0.18f)
+                        : (finisher ? FinisherImpactSeconds : BasicImpactSeconds);
+                    maxTotal = isRangedBasic ? 0.85f : 1.05f;
                 }
-                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, maxTotal);
+                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, HeroAnimationController.StrikeBlendSeconds, isSkill ? 0.8f : 0.55f, 2.2f, maxTotal);
                 if (info.Valid) impactDelay = info.ImpactSeconds;
             }
+
+            Color? swingTint = isSkill
+                ? new Color(0.35f, 0.92f, 1.0f)
+                : (isRangedBasic ? new Color(basicProfile.PrimaryR, basicProfile.PrimaryG, basicProfile.PrimaryB) : (Color?)null);
             _scene.HeroWeapon?.TriggerWeaponSwingTrail(impactDelay + (isSkill ? 0.22f : 0.14f),
-                isSkill ? new Color(0.35f, 0.92f, 1.0f) : (Color?)null, isSkill ? 1.35f : (finisher ? 1.15f : 1.0f));
+                swingTint, isSkill ? 1.35f : (finisher ? 1.15f : 1.0f));
 
             // Passo Dimensional / Salto de Sombra: "teleporta para as costas do alvo" — some no fim da preparação
             // e reaparece atrás do inimigo antes do impacto (só em chão andável no mesmo nível; senão golpeia de onde está).
@@ -1091,7 +1172,48 @@ namespace PlanetDiscover.Presentation
                 });
             }
 
-            float reach = range + (e.IsBoss ? 2.2f : 0f) + WhiffExtraMeters;
+            float reach = Mathf.Max(range, isRangedBasic ? (basicProfile.ReachMeters + TargetBodyRadius(e)) : range)
+                        + (e.IsBoss ? 2.2f : 0f) + WhiffExtraMeters;
+
+            if (isRangedBasic)
+            {
+                // Armas de longo alcance disparam projétil 3D real no instante da soltura e aplicam o dano no impacto!
+                float launchAllowance = reach + 4.5f;
+                int capturedStep = Mathf.Max(0, step);
+                _pendingHits.Add(new PendingHit
+                {
+                    Timer = impactDelay,
+                    Apply = () =>
+                    {
+                        if (!IsAlive(e) || _heroDeathTimer > 0f) return;
+                        if (FlatDist(HeroPos, EnemyPos(e)) > launchAllowance) return;
+
+                        Vector3 targetAimNow = EnemyPos(e) + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f);
+                        var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+                        if (runner == null)
+                        {
+                            PerformHeroStrike(e, power, false, effectiveElement, finisher, tag, forceMagicStat);
+                            return;
+                        }
+
+                        runner.LaunchWeaponBurst(
+                            basicProfile,
+                            useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(
+                                _scene.HeroTransform, _scene.HeroWeapon, _scene.HeroAnimator, basicProfile, targetAimNow, useOffHand),
+                            targetAimNow,
+                            () => IsAlive(e) ? EnemyPos(e) + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f) : (Vector3?)null,
+                            (shotIdx, totalShots, _) =>
+                            {
+                                if (!IsAlive(e) || _heroDeathTimer > 0f) return;
+                                float shotPower = totalShots > 1 ? power * (1.12f / totalShots) : power;
+                                PerformHeroStrike(e, shotPower, false, effectiveElement, finisher && shotIdx == totalShots - 1, tag, forceMagicStat);
+                            },
+                            capturedStep);
+                    }
+                });
+                return;
+            }
+
             _pendingHits.Add(new PendingHit
             {
                 Timer = impactDelay,
@@ -1099,7 +1221,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (!IsAlive(e) || _heroDeathTimer > 0f) return;
                     if (FlatDist(HeroPos, EnemyPos(e)) > reach) return; // saiu do alcance: golpe no ar
-                    PerformHeroStrike(e, power, isSkill, element, finisher, tag);
+                    PerformHeroStrike(e, power, isSkill, effectiveElement, finisher, tag, forceMagicStat);
                 }
             });
         }
@@ -1152,8 +1274,8 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Impacto do golpe do herói (chamado no tempo do impacto do clip): dano, reação, empurrão, hit-stop.</summary>
-        private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null)
+        /// <summary>Impacto do golpe do herói (chamado no tempo do impacto do clip ou na chegada do projétil 3D): dano, reação, empurrão, hit-stop.</summary>
+        private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null, bool forceMagicStat = false)
         {
             if (IsEmerging(e)) return; // ainda saindo da terra: invulnerável
             var hero = Hero;
@@ -1167,21 +1289,23 @@ namespace PlanetDiscover.Presentation
             var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, e.T != null ? e.T.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
             bool crit = UnityEngine.Random.value < ResolveHeroCritChance(hero, arc);
-            int offense = ResolveHeroOffenseStat(hero, element);
+            int offense = ResolveHeroOffenseStat(hero, element, forceMagicStat);
 
             int dealt;
+            WetElementalModifierResult wetMod = WetElementalModifierResult.Neutral;
             if (e.IsBoss)
             {
                 var brain = e.Boss.Brain;
                 if (brain.IsVanishedInSpecial) { _scene.Toast("O Colosso sumiu para lançar o Bolão de Luz! CORRA PARA FORA DO CÍRCULO!"); return; }
                 var bu = EnemyStatus(e, false);
-                bool isMag = element != ElementType.Physical;
+                bool isMag = forceMagicStat || element != ElementType.Physical;
                 float defMult = bu != null
                     ? (isMag ? MapStatusRules.MagicDefenseMultiplierForRank(bu.Statuses, StatusTargetRank.Boss)
                              : MapStatusRules.DefenseMultiplierForRank(bu.Statuses, StatusTargetRank.Boss))
                     : 1f;
                 int effDef = Math.Max(0, (int)Math.Round(brain.DefensePower * defMult));
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, effDef, crit, arcMult, power);
+                raw = WetEnvironmentElementalRules.ApplyToDamage(raw, element, tag, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
                 dealt = brain.TakeDamage(raw, heroY, eY, ResolveHeroBossZone()); // altura aplicada dentro do Brain; pinça/corpo (Gênese)
                 e.Hp = brain.CurrentHp;
                 _bossEngaged = true;
@@ -1189,6 +1313,7 @@ namespace PlanetDiscover.Presentation
             else
             {
                 dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
+                dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, element, tag, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
                 if (TryArmedDefend(e, hp, ref dealt)) return;
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
                 if (e.Hp > 0)
@@ -1215,6 +1340,10 @@ namespace PlanetDiscover.Presentation
             string arcTag = TacticalTerrainRules.ArcLabel(arc);
             if (!string.IsNullOrEmpty(arcTag))
                 FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
+            if (wetMod.IsModified && !string.IsNullOrEmpty(wetMod.ShortTagPt))
+                FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 1.05f, 0,
+                    wetMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
+                    false, false, wetMod.ShortTagPt);
             VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f));
             if (e.T != null) TargetHitFlash.Flash(e.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, crit || finisher ? 0.12f : 0.09f);
             HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
@@ -1226,7 +1355,7 @@ namespace PlanetDiscover.Presentation
         private static DamagePopupKind ElementToPopup(ElementType el)
             => FloatingDamageNumberSystem.ResolveKindFromElement(el);
 
-        // ===== Parceiro (Valerius Korr): golpe a cada 2,2 s como na Arena, comandado pelo Controle da IA =====
+        // ===== Parceiro (Valerius / Aliados da Party): golpe a cada 2,2 s como na Arena, respeitando armas de longo alcance =====
         private void TickPartner(float dt)
         {
             var p = PartnerUnit;
@@ -1240,47 +1369,108 @@ namespace PlanetDiscover.Presentation
             if (_partnerAttackTimer < PartnerAttackInterval) return;
             // modo/alvo do painel (Seguir = nunca ataca; Passivo = só revida; Defensivo = só quem ameaça o grupo)
             var e = SelectPartnerTarget(pt.position);
-            if (e == null || FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f)) return;
+            if (e == null) return;
+
+            var partnerProfile = WeaponBasicAttackDynamics.ResolveForUnit(p, _scene?.PartnerWeapon?.ActiveRightModelPath);
+            bool partnerRanged = partnerProfile != null && partnerProfile.IsRanged;
+            float partnerReach = partnerRanged
+                ? (partnerProfile.ReachMeters + TargetBodyRadius(e))
+                : (e.IsBoss ? 5.5f : 3.5f);
+            if (FlatDist(pt.position, EnemyPos(e)) > partnerReach) return;
+
             _partnerAttackTimer = 0f;
             bool special = TryConsumePartnerSkill(p, e);
 
-            // Golpe do parceiro com tempo medido: o dano sai no impacto (~0,28 s), como o do herói
+            // Golpe do parceiro com tempo medido: o dano (ou disparo de projétil 3D) sai no impacto (~0,24–0,28 s)
             float impact = 0f;
             var pa = _scene.PartnerAnimator;
             if (pa != null)
             {
-                var c = pa.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
-                var info = c != null ? pa.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
-                    0.28f, special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f) : default;
+                string clipName;
+                HeroMotionState st;
+                if (partnerRanged)
+                {
+                    clipName = ResolveWeaponAwareComboClip(pa, 0, partnerProfile, out st);
+                }
+                else
+                {
+                    var c = pa.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
+                    clipName = c != null ? HeroAnimationController.GetResourceNameOfClip(c) : null;
+                    st = HeroMotionState.MeleeDownwardAttack;
+                }
+                var info = !string.IsNullOrEmpty(clipName)
+                    ? pa.PlayTimedAction(clipName, st, partnerRanged ? 0.20f : 0.28f, special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f)
+                    : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
-            _scene.PartnerWeapon?.TriggerWeaponSwingTrail(impact + (special ? 0.22f : 0.16f), LavaBladeLook.LavaHot, special ? 1.55f : 1.30f);
+            Color partnerTrailColor = partnerRanged
+                ? new Color(partnerProfile.PrimaryR, partnerProfile.PrimaryG, partnerProfile.PrimaryB)
+                : LavaBladeLook.LavaHot;
+            _scene.PartnerWeapon?.TriggerWeaponSwingTrail(impact + (special ? 0.22f : 0.16f), partnerTrailColor, special ? 1.55f : 1.30f);
+
             var target = e;
-            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target, special) });
+            if (partnerRanged)
+            {
+                _pendingHits.Add(new PendingHit
+                {
+                    Timer = impact,
+                    Apply = () =>
+                    {
+                        var curP = PartnerUnit;
+                        var curPt = _scene.PartnerTransform;
+                        if (curP == null || curPt == null || curP.IsDowned || curP.CurrentHp <= 0 || !IsAlive(target)) return;
+                        Vector3 aimPos = EnemyPos(target) + Vector3.up * Mathf.Clamp(target.Height * 0.55f, 0.85f, 2.4f);
+                        var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+                        if (runner == null)
+                        {
+                            ApplyPartnerHit(target, special, partnerProfile);
+                            return;
+                        }
+                        runner.LaunchWeaponBurst(
+                            partnerProfile,
+                            useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(curPt, _scene.PartnerWeapon, _scene.PartnerAnimator, partnerProfile, aimPos, useOffHand),
+                            aimPos,
+                            () => IsAlive(target) ? EnemyPos(target) + Vector3.up * Mathf.Clamp(target.Height * 0.55f, 0.85f, 2.4f) : (Vector3?)null,
+                            (shotIdx, totalShots, _) => ApplyPartnerHit(target, special && shotIdx == totalShots - 1, partnerProfile, totalShots > 1 ? 1.12f / totalShots : 1f));
+                    }
+                });
+            }
+            else
+            {
+                _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target, special, partnerProfile) });
+            }
         }
 
-        private void ApplyPartnerHit(WorldEnemy e, bool special = false)
+        private void ApplyPartnerHit(WorldEnemy e, bool special = false, WeaponBasicAttackProfile partnerProfile = null, float shotScale = 1f)
         {
             var p = PartnerUnit;
             var pt = _scene.PartnerTransform;
             if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0 || !IsAlive(e)) return;
-            if (FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f) + WhiffExtraMeters) return;
+            bool partnerRanged = partnerProfile != null && partnerProfile.IsRanged;
+            if (!partnerRanged && FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f) + WhiffExtraMeters) return;
+
+            ElementType el = special ? ElementType.Lightning : (partnerRanged ? partnerProfile.ImpactElement : ElementType.Physical);
+            int offense = WeaponBasicAttackDynamics.ResolveOffenseStat(p, el, partnerProfile != null && partnerProfile.UsesMagicStat);
             float pY = pt.position.y;
             float eY = e.IsBoss ? _bossGroundY : e.GroundY;
             int dmg;
             if (e.IsBoss)
             {
                 if (e.Boss.Brain.IsVanishedInSpecial) return;
-                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, p.EffectiveAtk, e.Boss.Brain.DefensePower);
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, offense, e.Boss.Brain.DefensePower);
                 if (special) raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * PartnerSkillDamageMult));
+                if (shotScale < 0.99f) raw = Mathf.Max(1, Mathf.RoundToInt(raw * shotScale));
+                raw = WetEnvironmentElementalRules.ApplyToDamage(raw, el, special ? PartnerSkillId : null, WorldWeatherCombatContext.EffectiveWetness01, out _);
                 dmg = e.Boss.Brain.TakeDamage(raw, pY, eY, ResolvePartnerBossZone());
                 e.Hp = e.Boss.Brain.CurrentHp;
             }
             else
             {
                 float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(pY, eY);
-                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, p.EffectiveAtk, e.Def, false, h);
+                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, offense, e.Def, false, h);
                 if (special) dmg = Mathf.Max(dmg + 1, Mathf.RoundToInt(dmg * PartnerSkillDamageMult));
+                if (shotScale < 0.99f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * shotScale));
+                dmg = WetEnvironmentElementalRules.ApplyToDamage(dmg, el, special ? PartnerSkillId : null, WorldWeatherCombatContext.EffectiveWetness01, out _);
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
             if (!e.IsBoss && e.Hp > 0)
@@ -1291,7 +1481,7 @@ namespace PlanetDiscover.Presentation
             }
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, pt.position, dmg);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
-                special ? DamagePopupKind.Lightning : DamagePopupKind.Physical);
+                ElementToPopup(el));
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
 
@@ -1776,6 +1966,7 @@ namespace PlanetDiscover.Presentation
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
             _lastPartyHitLanded = true;
             dmg = ModifyIncomingPartyDamage(unit, dmg);  // Protect -33% (CODEX §4.3)
+            dmg = WetEnvironmentElementalRules.ApplyToDamage(dmg, element, null, WorldWeatherCombatContext.EffectiveWetness01, out var partyWetMod);
             unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
             TryReraise(unit, isPartner); // Reraise: revive uma vez com 25% do HP
             Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
@@ -1784,6 +1975,10 @@ namespace PlanetDiscover.Presentation
                 var popupKind = ElementToPopup(element);
                 bool merge = FloatingDamageNumberSystem.ShouldMergeTinyTick(dmg, false, false, null);
                 FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, popupKind, mergeTicks: merge);
+                if (partyWetMod.IsModified && !string.IsNullOrEmpty(partyWetMod.ShortTagPt))
+                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 2.15f, 0,
+                        partyWetMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
+                        false, false, partyWetMod.ShortTagPt);
                 VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, element, false, spawnBlood: element == ElementType.Physical, intensity: 0.8f, allowHitStop: hitStop);
                 TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
             }
@@ -2175,6 +2370,7 @@ namespace PlanetDiscover.Presentation
             _bufferedAttack = false;
             _queuedSupport = null;
             ResetSkillRuntimeOnHeroDeath();
+            GetComponent<WeaponBasicProjectileRunner>()?.ClearAll();
             var ha = _scene.HeroAnimator;
             if (ha != null)
             {

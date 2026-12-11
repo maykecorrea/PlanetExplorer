@@ -414,7 +414,7 @@ namespace PlanetDiscover.Core.World
                     Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                     Category = "Trigger",
                     X = Deck3OffsetX - 3.80f, Y = 0.250f, Z = 3.00f, YawDegrees = 90f,
-                    Notes = "Quarto do Capitão (Descanso 100% + Cenas de Vínculo)"
+                    Notes = "Quarto do Capitão (Descanso 100% · Mundo dos Sonhos)"
                 },
                 new MotherShipSocketDefinition
                 {
@@ -422,7 +422,7 @@ namespace PlanetDiscover.Core.World
                     Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                     Category = "Trigger",
                     X = Deck3OffsetX - 3.80f, Y = 0.250f, Z = -1.50f, YawDegrees = 90f,
-                    Notes = "Cabines de Valerius Korr e Heróis Lendários (Descanso + Diálogos)"
+                    Notes = "Cabines da Tripulação (Descanso Direto · 100% HP/MP)"
                 }
             };
         }

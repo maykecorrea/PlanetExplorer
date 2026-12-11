@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,7 +10,7 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Transição suave em degradê das 5 novas texturas de solo da Zona A (sem cortes retos)
     /// + aplicação dos 6 flipbooks VFX 4×4 (fumaça, brasas, faíscas elétricas, poeira do deserto, cristais e godray)
-    /// usando shader dedicado que recorta o fundo preto dos JPGs sem quadrados escuros e com baixo overdraw.
+    /// + feixes solares volumétricos diagonais, névoa da boca da caverna, braseiros e grading cinematográfico AAA.
     /// </summary>
     public sealed partial class KharDunZoneAPhase2StoryDresser
     {
@@ -67,6 +68,17 @@ namespace PlanetDiscover.Presentation
         {
             if (plan == null) return;
 
+            var hf = new KharDunZoneAHeightField(grid);
+            Vector2 ship = plan.ShipXZ;
+            Vector2 hearth = FindSocketXZ(grid, "Socket_Camp_Hearth", plan.CampXZ);
+            Vector2 cave = plan.CaveXZ;
+
+            // Feixes solares volumétricos diagonais, névoa da boca da caverna, braseiros antigos e partículas douradas (AAA)
+            var caveWorld = new Vector3(cave.x, hf.HeightAt(cave.x, cave.y), cave.y);
+            var campWorld = new Vector3(hearth.x, hf.HeightAt(hearth.x, hearth.y), hearth.y);
+            CavernAtmosphereVfxController.BuildForKharDunZoneACavernMouth(transform, caveWorld, campWorld);
+            EnhanceZoneACinematicGrading();
+
             var vfxShader = Resources.Load<Shader>("Shaders/Environment/PD_ZoneAFlipbookVfx")
                          ?? Shader.Find("PlanetDiscover/Environment/ZoneAFlipbookVfx");
             if (vfxShader == null) return;
@@ -75,32 +87,21 @@ namespace PlanetDiscover.Presentation
             vfxRoot.transform.SetParent(transform, false);
 
             bool lowSpec = PerformanceProfile.IsLowSpec;
-            var hf = new KharDunZoneAHeightField(grid);
-            Vector2 ship = plan.ShipXZ;
-            Vector2 hearth = FindSocketXZ(grid, "Socket_Camp_Hearth", plan.CampXZ);
-            Vector2 cave = plan.CaveXZ;
 
-            // 1) Nave caída: fumaça escura (sem quadrados pretos!) + brasas + faíscas elétricas
+            // 1) Nave caída: fumaça escura (sem quadrados pretos!) + faíscas elétricas sutis no casco (sem fogueiras embaixo!)
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipDarkSmoke",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_dark_smoke",
-                new Vector3(ship.x, hf.HeightAt(ship.x, ship.y) + 1.6f, ship.y),
-                size: 3.4f, lifetime: 3.4f, rate: lowSpec ? 0.7f : 1.1f, speedUp: 1.6f,
-                additive: false, tint: new Color(0.42f, 0.40f, 0.44f, 0.62f),
+                new Vector3(ship.x, hf.HeightAt(ship.x, ship.y) + 1.8f, ship.y),
+                size: 3.2f, lifetime: 3.4f, rate: lowSpec ? 0.7f : 1.1f, speedUp: 1.6f,
+                additive: false, tint: new Color(0.42f, 0.40f, 0.44f, 0.58f),
                 blackCut: 0.045f, whiteCut: 0.26f, intensity: 0.75f, maxParticles: lowSpec ? 6 : 10);
-
-            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipFireEmbers",
-                "Textures/Environment/ZoneA/VFX/vfx_flipbook_fire_embers",
-                new Vector3(ship.x + 2.2f, hf.HeightAt(ship.x + 2.2f, ship.y - 1.5f) + 0.9f, ship.y - 1.5f),
-                size: 2.2f, lifetime: 1.8f, rate: lowSpec ? 0.9f : 1.5f, speedUp: 1.5f,
-                additive: true, tint: new Color(1.0f, 0.80f, 0.48f, 0.90f),
-                blackCut: 0.04f, whiteCut: 0.22f, intensity: 1.25f, maxParticles: lowSpec ? 6 : 10);
 
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipElectricSparks",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_electric_sparks",
                 new Vector3(ship.x - 2.6f, hf.HeightAt(ship.x - 2.6f, ship.y + 1.8f) + 1.3f, ship.y + 1.8f),
-                size: 1.9f, lifetime: 1.1f, rate: lowSpec ? 0.6f : 1.0f, speedUp: 0.35f,
-                additive: true, tint: new Color(0.68f, 0.92f, 1.0f, 0.90f),
-                blackCut: 0.04f, whiteCut: 0.22f, intensity: 1.20f, maxParticles: lowSpec ? 5 : 8);
+                size: 1.8f, lifetime: 1.1f, rate: lowSpec ? 0.5f : 0.85f, speedUp: 0.35f,
+                additive: true, tint: new Color(0.68f, 0.92f, 1.0f, 0.86f),
+                blackCut: 0.04f, whiteCut: 0.22f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
 
             // 2) Acampamento: brilho sutil dos cristais
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CampCrystalSparkles",
@@ -133,6 +134,30 @@ namespace PlanetDiscover.Presentation
                 size: 2.0f, lifetime: 2.4f, rate: lowSpec ? 0.6f : 1.0f, speedUp: 0.75f,
                 additive: true, tint: new Color(0.45f, 0.92f, 1.0f, 0.85f),
                 blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
+        }
+
+        private static void EnhanceZoneACinematicGrading()
+        {
+            var zoneAtmo = FindFirstObjectByType<KharDunZoneAtmosphere>();
+            if (zoneAtmo == null || zoneAtmo.Keys == null || zoneAtmo.Keys.Length == 0) return;
+            for (int i = 0; i < zoneAtmo.Keys.Length; i++)
+            {
+                var k = zoneAtmo.Keys[i];
+                k.Contrast = Mathf.Max(k.Contrast, 10f);
+                k.Saturation = Mathf.Max(k.Saturation, 8f);
+                if (!k.GradeEnabled)
+                {
+                    k.GradeEnabled = true;
+                    k.SplitShadows = new Color(0.32f, 0.34f, 0.48f, 1f);
+                    k.SplitHighlights = new Color(0.98f, 0.86f, 0.66f, 1f);
+                    k.SplitBalance = 6f;
+                    k.Lift = KharDunAtmosphereKey.NeutralLgg(-0.02f);
+                    k.Gamma = KharDunAtmosphereKey.NeutralLgg(0.01f);
+                    k.Gain = KharDunAtmosphereKey.NeutralLgg(0.03f);
+                }
+                zoneAtmo.Keys[i] = k;
+            }
+            zoneAtmo.SnapToFocus();
         }
 
         private void SpawnFlipbookEmitter(

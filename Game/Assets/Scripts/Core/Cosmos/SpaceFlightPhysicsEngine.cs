@@ -209,6 +209,47 @@ namespace PlanetDiscover.Core.Cosmos
         public CosmicVec3 Velocity;
     }
 
+    public enum SpaceCometArchetype
+    {
+        SolarFire = 0,
+        CryoIon = 1,
+        VoidAstral = 2
+    }
+
+    [Serializable]
+    public sealed class SpaceCometPhysicsBody
+    {
+        public int CometId;
+        public string Name;
+        public SpaceCometArchetype Archetype;
+        public float Radius;
+        public float Mass;
+        public float Speed;
+        public bool IsLocalSectorRoamer;
+        public CosmicVec3 Position;
+        public CosmicVec3 PreviousPosition;
+        public CosmicVec3 Velocity;
+        public CosmicVec3 SpinAxis;
+        public float SpinSpeedDegPerSec;
+        public float OrbitSemiMajor;
+        public float OrbitSemiMinor;
+        public float OrbitEccentricity;
+        public float OrbitInclinationRad;
+        public float OrbitYawRad;
+        public float OrbitPhaseRad;
+        public float OrbitAngularSpeed;
+        public float ImpactCooldown;
+        public bool JustRespawned;
+    }
+
+    public struct SpaceCometCollisionEvent
+    {
+        public SpaceCometPhysicsBody Comet;
+        public CosmicVec3 ContactWorldPos;
+        public CosmicVec3 ImpactNormal;
+        public float RelativeImpactSpeed;
+    }
+
     [Serializable]
     public sealed class SpaceShipPhysicsState
     {
@@ -235,7 +276,7 @@ namespace PlanetDiscover.Core.Cosmos
         // Limites de segurança relativística do motor iônico
         public float MaxNormalSpeed = 85f;
         public float MaxBoostSpeed = 175f;
-        public float MaxWarpSpeed = 420f;
+        public float MaxWarpSpeed = 1850f;
 
         // Modos de voo
         public bool FlightAssistEnabled = true;   // true = amortecimento RCS suave; false = Newtoniano Puro (zero atrito no vácuo!)
@@ -248,9 +289,26 @@ namespace PlanetDiscover.Core.Cosmos
         public float BoostDrainPerSec = 0.24f;
         public float BoostRegenPerSec = 0.16f;
 
-        // Piloto de Dobra Quântica & Sincronia Orbital
+        // Combustível de Dobra (FINITO — limita a duração da aceleração infinita do Buraco de Minhoca!)
+        public float WarpFuel = 100f;
+        public float MaxWarpFuel = 100f;
+        public float WarpFuelBurnBasePerSec = 5.5f;
+        public float WarpFuelBurnSpeedScale = 1.65f;
+        public float WarpFuelPassiveRegenPerSec = 4.2f;
+        public float WarpFuelMinToEngage = 4.0f;
+        public float CurrentWarpFuelBurnPerSec;
+        public float CurrentWarpFuelRegenPerSec;
+        public float WarpSpeedPeakReached;
+
+        // Piloto de Dobra Quântica (Planeta Base / Alvo ou Dobra Direcional Livre) & Sincronia Orbital
         public bool WarpActive;
+        public SpaceWarpMode WarpMode = SpaceWarpMode.None;
         public string WarpTargetBodyId = "";
+        public CosmicVec3 WarpHeadingWorld = new CosmicVec3(0f, 0f, 1f);
+        public float WarpElapsedSeconds;
+        public float WarpEngageGraceTimer;
+        public float WarpTurnBendX;
+        public float WarpTurnBendY;
         public bool OrbitMatchActive;
         public string OrbitMatchBodyId = "";
 
@@ -260,6 +318,13 @@ namespace PlanetDiscover.Core.Cosmos
         public float LastCollisionImpulse;
         public float CurrentThrottleNormalized;
         public float TotalDistanceFlown;
+    }
+
+    public enum SpaceWarpMode
+    {
+        None = 0,
+        ToPlanet = 1,
+        Directional = 2
     }
 
     [Serializable]
@@ -279,20 +344,34 @@ namespace PlanetDiscover.Core.Cosmos
         public bool IsInSolarHeatZone;
         public bool FlightAssistOn;
         public bool WarpActive;
+        public SpaceWarpMode WarpMode;
+        public float WarpElapsedSeconds;
+        public bool IsDirectionalWarp;
         public bool OrbitMatchActive;
         public float BoostEnergy01;
+        public float WarpFuel;
+        public float MaxWarpFuel;
+        public float WarpFuel01;
+        public float WarpFuelBurnPerSec;
+        public float WarpFuelRegenPerSec;
+        public bool IsWarpFuelLow;
+        public bool IsWarpFuelDepleted;
         public string TargetPlanetId;
         public string TargetPlanetName;
         public float DistanceToTargetPlanet;
+        public float NearestCometDistance;
+        public string NearestCometName;
+        public bool IsCometProximityDanger;
     }
 
     /// <summary>
     /// Simulação física 3D completa do Mapa Espacial de Planet Discover (100% pura em Core):
     /// - 1ª e 2ª Leis de Newton (inércia real 6-DOF, F = m·a, modo Assistido vs. Newtoniano Puro sem atrito)
-    /// - Lei da Gravitação Universal (F = G·M/r²) do Sol Central e de todos os 11 planetas em órbitas Keplerianas (3ª Lei)
+    /// - Lei da Gravitação Universal (F = G·M/r²) do Sol Central e de todos os 26 planetas em órbitas Keplerianas (3ª Lei)
+    /// - Escala cósmica gigantesca (+1500% = 16× distância entre planetas, > 22 km de diâmetro estelar!)
     /// - Velocidade Orbital Circular, Velocidade de Escape, Força G e Sincronia Orbital (Match-Orbit)
-    /// - Escudo Repulsor Atmosférico/Solar + Cinturão de Asteroides com colisão elástica 3D
-    /// - Salto de Dobra Quântica com alinhamento automático e desaceleração na órbita do planeta destino.
+    /// - Escudo Repulsor Atmosférico/Solar + Cinturão de Asteroides + Cometas Cósmicos de Pedra Preta com detecção contínua de impacto (-25% Escudo/Casco)
+    /// - Salto de Buraco de Minhoca com velocidade crescente ao infinito (sem teto) limitada pelo Combustível de Dobra finito.
     /// </summary>
     public sealed class SpaceFlightPhysicsWorld
     {
@@ -300,19 +379,26 @@ namespace PlanetDiscover.Core.Cosmos
         public const float EarthGravityG = 9.81f;
         public const float SunGravitationalParam = 14000f;
         public const float MaxPhysicsSubStep = 0.02f;
+        /// <summary>Aumento de +1500% (16×) no espaçamento orbital para um mapa cósmico verdadeiramente gigantesco.</summary>
+        public const float CosmicDistanceScaleMultiplier = 16.0f;
+        public const float CosmicSystemPerimeterRadius = 22000f;
 
         public SpaceShipPhysicsState Ship { get; } = new SpaceShipPhysicsState();
         public List<CelestialBodyPhysicsState> Bodies { get; } = new List<CelestialBodyPhysicsState>();
         public List<AsteroidPhysicsBody> Asteroids { get; } = new List<AsteroidPhysicsBody>();
+        public List<SpaceCometPhysicsBody> Comets { get; } = new List<SpaceCometPhysicsBody>();
         public SpaceFlightTelemetry Telemetry { get; private set; }
         public string SelectedTargetBodyId { get; private set; } = PlanetConquestManager.RecommendedFirstBasePlanetId;
         public float SimulationClockSeconds { get; private set; }
 
         public event Action<CelestialBodyPhysicsState> OnEnteredDockingOrbit;
         public event Action<float> OnCollisionImpact;
+        public event Action<SpaceCometCollisionEvent> OnCometCollision;
         public event Action<CelestialBodyPhysicsState> OnWarpArrived;
+        public event Action OnWarpFuelDepleted;
 
         private string _lastDockedBodyId = "";
+        private Random _cometSectorRng;
 
         public SpaceFlightPhysicsWorld(StarGalaxySystem galaxy = null, int asteroidSeed = 7742)
         {
@@ -325,18 +411,19 @@ namespace PlanetDiscover.Core.Cosmos
         {
             Bodies.Clear();
             Asteroids.Clear();
+            Comets.Clear();
 
-            // 1. Sol Central (Centro de Massa do Sistema)
+            // 1. Sol Central Gigante (Centro de Massa do Sistema Estelar 16×)
             Bodies.Add(new CelestialBodyPhysicsState
             {
                 BodyId = CentralSunId,
                 Name = "Sol Hélios-ANU",
                 IsStar = true,
                 VisualPlanetIndex = 0,
-                SurfaceRadius = 18f,
-                AtmosphereRadius = 26f,
+                SurfaceRadius = 64f,
+                AtmosphereRadius = 86f,
                 DockingOrbitRadius = 0f,
-                GravityWellRadius = 460f,
+                GravityWellRadius = 16000f,
                 GravitationalParameter = SunGravitationalParam,
                 SemiMajorAxis = 0f,
                 Eccentricity = 0f,
@@ -347,14 +434,14 @@ namespace PlanetDiscover.Core.Cosmos
                 Velocity = CosmicVec3.Zero
             });
 
-            // 2. Planetas da Campanha + Novos Planetas Espalhados por Todo o Cosmos (26 mundos 3D)
+            // 2. Planetas da Campanha (distâncias ampliadas em +1500% = 16×: 928m até 5.088m!)
             int count = galaxy?.Planets != null ? galaxy.Planets.Count : 0;
             for (int i = 0; i < count; i++)
             {
                 var p = galaxy.Planets[i];
                 if (p == null) continue;
 
-                float semiMajor = 58f + i * 26f;
+                float semiMajor = (58f + i * 26f) * CosmicDistanceScaleMultiplier;
                 float ecc = 0.02f + (i % 4) * 0.025f;
                 float incDeg = ((i % 2 == 0) ? 1f : -1f) * (2.5f + (i % 5) * 2.4f);
                 float initialAngle = (i * 1.18f) + 0.35f;
@@ -387,7 +474,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Bodies.Add(body);
             }
 
-            // 2b. Planetas Extras do Cosmos (modelos 12..25 + Júpiter espalhados em 3D pelo sistema inteiro)
+            // 2b. Planetas Extras do Cosmos (15 mundos espalhados em +1500% = 16×: 1,5 km até > 11,2 km do Sol!)
             var extraPlanets = new (string Id, string Name, int VisualIdx, float Radius)[]
             {
                 ("cosmos_planet_12", "Vespera Prime",      12, 7.6f),
@@ -410,8 +497,8 @@ namespace PlanetDiscover.Core.Cosmos
             for (int j = 0; j < extraPlanets.Length; j++)
             {
                 var ep = extraPlanets[j];
-                // Espalha em todas as direções do cosmos (órbitas intermediárias e exteriores, +Y e -Y 3D)
-                float semiMajor = 95f + j * 42f + (float)(cosmosRng.NextDouble() * 18.0);
+                // Espalha em todas as direções do cosmos gigante (órbitas intermediárias e exteriores, +Y e -Y 3D)
+                float semiMajor = (95f + j * 42f + (float)(cosmosRng.NextDouble() * 18.0)) * CosmicDistanceScaleMultiplier;
                 float ecc = 0.03f + (j % 4) * 0.02f;
                 float incDeg = ((j % 2 == 0) ? 1f : -1f) * (5f + (j % 6) * 3.0f);
                 float initialAngle = (float)(cosmosRng.NextDouble() * Math.PI * 2.0);
@@ -439,15 +526,15 @@ namespace PlanetDiscover.Core.Cosmos
                 Bodies.Add(body);
             }
 
-            // 3. Cinturão de Asteroides Físicos (entre o 3º e 5º planeta)
+            // 3. Cinturão de Asteroides Físicos (escalado junto com o sistema 16×: 2,1 km .. 2,65 km do Sol)
             var rng = new Random(seed ^ 0x5A3F1);
             const int asteroidCount = 84;
             for (int i = 0; i < asteroidCount; i++)
             {
-                float r = 132f + (float)rng.NextDouble() * 34f;
+                float r = (132f + (float)rng.NextDouble() * 34f) * CosmicDistanceScaleMultiplier;
                 float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
-                float yOff = (float)((rng.NextDouble() * 2.0 - 1.0) * 14.0);
-                float rad = 1.2f + (float)rng.NextDouble() * 2.8f;
+                float yOff = (float)((rng.NextDouble() * 2.0 - 1.0) * 96.0);
+                float rad = 1.6f + (float)rng.NextDouble() * 3.4f;
                 float omega = (float)(Math.Sqrt(SunGravitationalParam / (r * r * r)) * 0.14f);
                 var ast = new AsteroidPhysicsBody
                 {
@@ -462,6 +549,9 @@ namespace PlanetDiscover.Core.Cosmos
                 UpdateAsteroidKinematics(ast);
                 Asteroids.Add(ast);
             }
+
+            // 4. Cometas Cósmicos de Pedra Preta Vulcânica (24 cometas voando pelo universo 16×)
+            BuildCosmicCometsPhysics(seed);
         }
 
         public CelestialBodyPhysicsState GetBody(string bodyId)
@@ -504,8 +594,15 @@ namespace PlanetDiscover.Core.Cosmos
             CosmicVec3 lookAt = (body.Position - Ship.Position).Normalized;
             Ship.Orientation = CosmicQuat.LookRotation(lookAt, new CosmicVec3(0f, 1f, 0f));
             Ship.WarpActive = false;
+            Ship.WarpMode = SpaceWarpMode.None;
+            Ship.WarpTargetBodyId = "";
+            Ship.WarpElapsedSeconds = 0f;
+            Ship.WarpEngageGraceTimer = 0f;
+            Ship.WarpTurnBendX = 0f;
+            Ship.WarpTurnBendY = 0f;
             Ship.OrbitMatchActive = false;
             SelectedTargetBodyId = body.BodyId;
+            EnsureCometSpawnSafety(Ship.Position);
         }
 
         public void ToggleFlightAssist()
@@ -513,8 +610,32 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.FlightAssistEnabled = !Ship.FlightAssistEnabled;
         }
 
+        public void RefillWarpFuel(float amount = float.MaxValue)
+        {
+            float cap = Math.Max(1f, Ship.MaxWarpFuel);
+            if (amount >= cap)
+                Ship.WarpFuel = cap;
+            else
+                Ship.WarpFuel = Math.Max(0f, Math.Min(cap, Ship.WarpFuel + Math.Max(0f, amount)));
+        }
+
+        public bool HasEnoughWarpFuelToEngage => Ship.WarpFuel >= Ship.WarpFuelMinToEngage;
+
+        public float ComputeCurrentWarpFuelBurnRate()
+        {
+            if (!Ship.WarpActive) return 0f;
+            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
+            float speedRatio = Math.Max(0f, Ship.Velocity.Magnitude / baseScale);
+            return Math.Max(0.5f, Ship.WarpFuelBurnBasePerSec + (float)Math.Log(1.0 + speedRatio * 2.5) * Ship.WarpFuelBurnSpeedScale * 2.4f);
+        }
+
         public bool TryEngageWarpToTarget(out string message)
         {
+            if (!HasEnoughWarpFuelToEngage)
+            {
+                message = $"Combustível de Dobra insuficiente ({Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0} · mínimo {Ship.WarpFuelMinToEngage:0}). Aguarde recarga dos coletores quânticos!";
+                return false;
+            }
             var target = GetBody(SelectedTargetBodyId);
             if (target == null || target.IsStar)
             {
@@ -527,17 +648,103 @@ namespace PlanetDiscover.Core.Cosmos
                 message = $"Você já está na órbita de {target.Name}!";
                 return false;
             }
+            CosmicVec3 heading = (target.Position - Ship.Position).Normalized;
             Ship.WarpActive = true;
+            Ship.WarpMode = SpaceWarpMode.ToPlanet;
             Ship.WarpTargetBodyId = target.BodyId;
+            Ship.WarpHeadingWorld = heading.SqrMagnitude > 0.001f ? heading : Ship.Orientation.Forward;
+            Ship.WarpElapsedSeconds = 0f;
+            Ship.WarpEngageGraceTimer = 0.38f;
+            Ship.WarpTurnBendX = 0f;
+            Ship.WarpTurnBendY = 0f;
+            Ship.WarpSpeedPeakReached = Ship.Velocity.Magnitude;
             Ship.OrbitMatchActive = false;
-            message = $"Dobra Quântica engajada rumo a {target.Name} ({dist:0} m)!";
+            Ship.OrbitMatchBodyId = "";
+            message = $"Buraco de Minhoca aberto rumo a {target.Name} ({dist:0} m · Comb. {Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0})!";
+            return true;
+        }
+
+        /// <summary>
+        /// Engaja a Dobra Quântica diretamente de volta ao Planeta Base (acionado ao pressionar [TAB] sem direcionar a nave).
+        /// </summary>
+        public bool TryEngageWarpToBasePlanet(out string message, string basePlanetId = null)
+        {
+            string resolvedId = !string.IsNullOrEmpty(basePlanetId) && GetBody(basePlanetId) != null
+                ? basePlanetId
+                : PlanetConquestManager.RecommendedFirstBasePlanetId;
+
+            var baseBody = GetBody(resolvedId);
+            if (baseBody == null || baseBody.IsStar)
+            {
+                message = "Planeta Base indisponível para Dobra Quântica.";
+                return false;
+            }
+
+            SelectedTargetBodyId = baseBody.BodyId;
+            if (!TryEngageWarpToTarget(out message))
+                return false;
+
+            float dist = CosmicVec3.Distance(Ship.Position, baseBody.Position);
+            message = $"Buraco de Minhoca aberto rumo ao Planeta Base ({baseBody.Name} · {dist:0} m · Comb. {Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0})!";
+            return true;
+        }
+
+        /// <summary>
+        /// Engaja a Dobra Direcional de Buraco de Minhoca na direção exata pressionada pelo jogador
+        /// (ex.: segurando W / A / S / D / Espaço / Ctrl + TAB), acelerando sem teto até o piloto sair ou acabar o Combustível de Dobra.
+        /// </summary>
+        public bool TryEngageDirectionalWarp(CosmicVec3 worldDirection, out string message)
+        {
+            if (!HasEnoughWarpFuelToEngage)
+            {
+                message = $"Combustível de Dobra insuficiente ({Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0} · mínimo {Ship.WarpFuelMinToEngage:0}). Aguarde recarga dos coletores quânticos!";
+                return false;
+            }
+
+            CosmicVec3 dir = worldDirection.SqrMagnitude > 0.0001f
+                ? worldDirection.Normalized
+                : Ship.Orientation.Forward;
+            if (dir.SqrMagnitude < 0.0001f)
+                dir = new CosmicVec3(0f, 0f, 1f);
+
+            Ship.WarpActive = true;
+            Ship.WarpMode = SpaceWarpMode.Directional;
+            Ship.WarpTargetBodyId = "";
+            Ship.WarpHeadingWorld = dir;
+            Ship.WarpElapsedSeconds = 0f;
+            Ship.WarpEngageGraceTimer = 0.38f;
+            Ship.WarpTurnBendX = 0f;
+            Ship.WarpTurnBendY = 0f;
+            Ship.OrbitMatchActive = false;
+            Ship.OrbitMatchBodyId = "";
+            Ship.LocalAngularVelocity = CosmicVec3.Zero;
+
+            // Impulso imediato de entrada no horizonte de eventos (cresce ao infinito sem teto enquanto houver combustível!)
+            float launchSpeed = Math.Max(Ship.Velocity.Magnitude, 180f);
+            Ship.Velocity = dir * launchSpeed;
+            Ship.WarpSpeedPeakReached = launchSpeed;
+
+            message = $"Buraco de Minhoca engajado (velocidade ∞ · Comb. {Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0} · [TAB] ou [X] sair)";
             return true;
         }
 
         public void DisengageWarp()
         {
+            bool wasDirectional = Ship.WarpMode == SpaceWarpMode.Directional;
             Ship.WarpActive = false;
+            Ship.WarpMode = SpaceWarpMode.None;
             Ship.WarpTargetBodyId = "";
+            Ship.WarpElapsedSeconds = 0f;
+            Ship.WarpEngageGraceTimer = 0f;
+            Ship.WarpTurnBendX = 0f;
+            Ship.WarpTurnBendY = 0f;
+            Ship.CurrentWarpFuelBurnPerSec = 0f;
+            if (wasDirectional)
+            {
+                float exitCap = Math.Max(Ship.MaxNormalSpeed, 85f) * 1.05f;
+                if (Ship.Velocity.Magnitude > exitCap)
+                    Ship.Velocity = Ship.Velocity.Normalized * exitCap;
+            }
         }
 
         public bool ToggleOrbitMatch(out string message)
@@ -557,7 +764,7 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
-            Ship.WarpActive = false;
+            DisengageWarp();
             Ship.OrbitMatchActive = true;
             Ship.OrbitMatchBodyId = dom.BodyId;
             message = $"Sincronia Orbital ativada ao redor de {dom.Name}!";
@@ -601,13 +808,75 @@ namespace PlanetDiscover.Core.Cosmos
                 UpdateAsteroidKinematics(ast);
             }
 
-            // Se o jogador der comando manual de aceleração/freio, cancela Warp ou Match-Orbit
+            UpdateCosmicComets(dt);
+
+            if (Ship.WarpActive)
+            {
+                Ship.WarpElapsedSeconds += dt;
+                if (Ship.WarpEngageGraceTimer > 0f)
+                    Ship.WarpEngageGraceTimer = Math.Max(0f, Ship.WarpEngageGraceTimer - dt);
+
+                // Combustível de Dobra finito: consumo cresce de forma suave conforme a velocidade dispara rumo ao infinito
+                float burnRate = ComputeCurrentWarpFuelBurnRate();
+                Ship.CurrentWarpFuelBurnPerSec = burnRate;
+                Ship.CurrentWarpFuelRegenPerSec = 0f;
+                Ship.WarpFuel = Math.Max(0f, Ship.WarpFuel - burnRate * dt);
+                if (Ship.WarpFuel <= 0.0001f)
+                {
+                    Ship.WarpFuel = 0f;
+                    DisengageWarp();
+                    OnWarpFuelDepleted?.Invoke();
+                }
+            }
+            else
+            {
+                Ship.CurrentWarpFuelBurnPerSec = 0f;
+                float fuelCap = Math.Max(1f, Ship.MaxWarpFuel);
+                if (Ship.WarpFuel < fuelCap)
+                {
+                    float regenMult = 1.0f;
+                    if (Bodies.Count > 0 && Bodies[0].IsStar && CosmicVec3.Distance(Ship.Position, Bodies[0].Position) <= Bodies[0].AtmosphereRadius + 160f)
+                    {
+                        regenMult = 3.0f;
+                    }
+                    else
+                    {
+                        var nearPlanet = FindDominantPlanet(Ship.Position, out float distP);
+                        if (nearPlanet != null && distP <= nearPlanet.DockingOrbitRadius * 1.35f)
+                            regenMult = 2.0f;
+                    }
+                    float regenRate = Math.Max(0f, Ship.WarpFuelPassiveRegenPerSec) * regenMult;
+                    Ship.CurrentWarpFuelRegenPerSec = regenRate;
+                    Ship.WarpFuel = Math.Min(fuelCap, Ship.WarpFuel + regenRate * dt);
+                }
+                else
+                {
+                    Ship.CurrentWarpFuelRegenPerSec = 0f;
+                }
+            }
+
+            // Controle de cancelamento da Dobra:
+            // - Em Dobra Direcional, segurar W/A/D/Espaço/Ctrl MANTÉM e direciona o túnel de dobra! Apenas [X] ou [S] prolongado (ou [TAB]) sai.
+            // - Em Dobra guiada para Planeta, respeita a janela de graça inicial; depois, comando manual intencional cancela.
             bool manualLinearInput = Math.Abs(input.ThrottleForward) > 0.08f
                                   || Math.Abs(input.StrafeRight) > 0.08f
                                   || Math.Abs(input.StrafeUp) > 0.08f
                                   || input.Brake;
-            if (manualLinearInput && Ship.WarpActive)
-                DisengageWarp();
+            if (Ship.WarpActive)
+            {
+                if (Ship.WarpMode == SpaceWarpMode.Directional)
+                {
+                    bool reverseBrake = Ship.WarpElapsedSeconds > 0.50f
+                                     && input.ThrottleForward < -0.55f
+                                     && CosmicQuat.Dot(Ship.WarpHeadingWorld, Ship.Orientation.Forward) > 0.35f;
+                    if ((input.Brake && Ship.WarpEngageGraceTimer <= 0f) || reverseBrake)
+                        DisengageWarp();
+                }
+                else if (manualLinearInput && Ship.WarpEngageGraceTimer <= 0f)
+                {
+                    DisengageWarp();
+                }
+            }
             if (manualLinearInput && Ship.OrbitMatchActive)
                 Ship.OrbitMatchActive = false;
 
@@ -619,9 +888,9 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (Ship.WarpActive)
             {
-                thrustAccel = StepWarpGuidance(dt);
+                thrustAccel = StepWarpGuidance(input, dt);
                 // Durante Dobra Quântica, o campo de dobra compensa a gravidade ambiente
-                gravityAccel = gravityAccel * 0.1f;
+                gravityAccel = gravityAccel * 0.08f;
             }
             else
             {
@@ -692,21 +961,29 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.LastTotalAcceleration = totalAccel;
             Ship.Velocity = Ship.Velocity + totalAccel * dt;
 
-            // Teto relativístico do motor
-            float speedLimit = Ship.WarpActive
-                ? Ship.MaxWarpSpeed
-                : (input.Afterburner && Ship.BoostEnergy > 0.02f ? Ship.MaxBoostSpeed : Ship.MaxNormalSpeed);
+            // Motor convencional tem teto iônico; em Dobra de Buraco de Minhoca NÃO EXISTE teto de velocidade (cresce ao infinito)!
             float curSpeed = Ship.Velocity.Magnitude;
-            if (curSpeed > speedLimit)
-                Ship.Velocity = Ship.Velocity.Normalized * speedLimit;
+            if (Ship.WarpActive)
+            {
+                if (curSpeed > Ship.WarpSpeedPeakReached)
+                    Ship.WarpSpeedPeakReached = curSpeed;
+            }
+            else
+            {
+                float speedLimit = input.Afterburner && Ship.BoostEnergy > 0.02f ? Ship.MaxBoostSpeed : Ship.MaxNormalSpeed;
+                if (curSpeed > speedLimit)
+                    Ship.Velocity = Ship.Velocity.Normalized * speedLimit;
+            }
 
+            CosmicVec3 prevShipPos = Ship.Position;
             CosmicVec3 deltaPos = Ship.Velocity * dt;
             Ship.Position = Ship.Position + deltaPos;
             Ship.TotalDistanceFlown += deltaPos.Magnitude;
 
-            // 6. Colisões físicas: Escudo Repulsor Planetário/Solar + Cinturão de Asteroides
+            // 6. Colisões físicas: Escudo Repulsor Planetário/Solar + Cinturão de Asteroides + Cometas Cósmicos (-25%)
             ResolveCelestialRepulsorCollisions();
             ResolveAsteroidCollisions();
+            ResolveCometCollisions(prevShipPos);
 
             // 7. Telemetria & Gatilhos de Entrada em Órbita
             UpdateTelemetry(dt);
@@ -746,8 +1023,11 @@ namespace PlanetDiscover.Core.Cosmos
             return next;
         }
 
-        private CosmicVec3 StepWarpGuidance(float dt)
+        private CosmicVec3 StepWarpGuidance(SpaceFlightControlInput input, float dt)
         {
+            if (Ship.WarpMode == SpaceWarpMode.Directional)
+                return StepDirectionalWormholeGuidance(input, dt);
+
             var target = GetBody(Ship.WarpTargetBodyId);
             if (target == null)
             {
@@ -771,14 +1051,132 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             CosmicVec3 dir = toTarget.Normalized;
+            Ship.WarpHeadingWorld = dir;
+
+            // Curvatura orgânica do túnel do buraco de minhoca enquanto alinha para o planeta
+            float bendRight = CosmicQuat.Dot(dir, Ship.Orientation.Right);
+            float bendUp = CosmicQuat.Dot(dir, Ship.Orientation.Up);
+            float bendLerp = Math.Min(1f, dt * 6.5f);
+            Ship.WarpTurnBendX += (Math.Max(-1f, Math.Min(1f, bendRight * 1.6f)) - Ship.WarpTurnBendX) * bendLerp;
+            Ship.WarpTurnBendY += (Math.Max(-1f, Math.Min(1f, bendUp * 1.6f)) - Ship.WarpTurnBendY) * bendLerp;
+
             CosmicQuat desiredRot = CosmicQuat.LookRotation(dir, new CosmicVec3(0f, 1f, 0f));
             Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, Math.Min(1f, dt * 7.5f));
-            Ship.LocalAngularVelocity = CosmicVec3.Zero;
+            Ship.LocalAngularVelocity = new CosmicVec3(0f, bendRight * 1.15f, 0f);
 
-            float desiredSpeed = Math.Min(Ship.MaxWarpSpeed, Math.Max(36f, (dist - arriveRadius) * 2.4f));
+            // Aceleração crescente ao infinito (zero limite de velocidade!) + detecção contínua de chegada orbital
+            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
+            float t = Ship.WarpElapsedSeconds;
+            float warpAccelRate = (baseScale * 0.42f) * (1.0f + t * 0.85f + t * t * 0.22f);
+            float curSpeed = Ship.Velocity.Magnitude;
+            float unboundedSpeed = Math.Max(curSpeed, 180f) + warpAccelRate * dt;
+            if (float.IsInfinity(unboundedSpeed) || float.IsNaN(unboundedSpeed))
+                unboundedSpeed = curSpeed;
+
+            float remainingDist = dist - arriveRadius;
+            if (remainingDist <= 0f || unboundedSpeed * dt >= remainingDist)
+            {
+                Ship.Position = target.Position - dir * arriveRadius;
+                Ship.Velocity = target.Velocity;
+                Ship.LocalAngularVelocity = CosmicVec3.Zero;
+                DisengageWarp();
+                Ship.OrbitMatchActive = true;
+                Ship.OrbitMatchBodyId = target.BodyId;
+                OnWarpArrived?.Invoke(target);
+                return CosmicVec3.Zero;
+            }
+
+            // Desacelera apenas nos instantes finais antes do planeta para acoplar com segurança; durante o voo cresce ao infinito
+            float desiredSpeed = remainingDist < curSpeed * 0.40f
+                ? Math.Max(42f, remainingDist * 3.0f)
+                : unboundedSpeed;
             CosmicVec3 desiredVel = dir * desiredSpeed + target.Velocity;
-            Ship.CurrentThrottleNormalized = 1.4f;
-            return (desiredVel - Ship.Velocity) * 6.0f;
+            Ship.CurrentThrottleNormalized = 1.45f;
+            return (desiredVel - Ship.Velocity) * (1f / Math.Max(0.0001f, dt));
+        }
+
+        private CosmicVec3 StepDirectionalWormholeGuidance(SpaceFlightControlInput input, float dt)
+        {
+            CosmicVec3 heading = Ship.WarpHeadingWorld.SqrMagnitude > 0.0001f
+                ? Ship.WarpHeadingWorld.Normalized
+                : Ship.Orientation.Forward;
+
+            // Permite curvar suavemente a trajetória do Buraco de Minhoca com mouse / A / D / Espaço / Ctrl / Setas!
+            float yawCmd = Math.Max(-1f, Math.Min(1f, input.Yaw * 1.10f + input.StrafeRight * 0.72f));
+            float pitchCmd = Math.Max(-1f, Math.Min(1f, input.Pitch * 1.10f - input.StrafeUp * 0.72f));
+
+            if (Math.Abs(yawCmd) > 0.01f || Math.Abs(pitchCmd) > 0.01f)
+            {
+                CosmicVec3 shipUp = Ship.Orientation.Up;
+                CosmicVec3 shipRight = Ship.Orientation.Right;
+                var qYaw = CosmicQuat.FromAxisAngle(shipUp, yawCmd * 0.92f * dt);
+                var qPitch = CosmicQuat.FromAxisAngle(shipRight, pitchCmd * 0.92f * dt);
+                heading = CosmicQuat.Multiply(qYaw, qPitch).Rotate(heading).Normalized;
+            }
+
+            // Desvio tangencial suave da coroa do Sol Central durante a dobra
+            if (Bodies.Count > 0 && Bodies[0].IsStar)
+            {
+                var sun = Bodies[0];
+                CosmicVec3 fromSun = Ship.Position - sun.Position;
+                float distSun = fromSun.Magnitude;
+                float safeSunR = sun.AtmosphereRadius + 30f;
+                if (distSun < safeSunR && distSun > 0.01f)
+                {
+                    CosmicVec3 outNormal = fromSun.Normalized;
+                    float towardSun = CosmicQuat.Dot(heading, outNormal);
+                    if (towardSun < 0.25f)
+                        heading = (heading + outNormal * ((0.35f - towardSun) * 2.2f * dt * 8f)).Normalized;
+                }
+            }
+
+            // Acoplagem automática segura se o túnel cruzar diretamente a órbita de algum planeta à frente
+            if (Ship.WarpElapsedSeconds > 0.55f)
+            {
+                for (int i = 0; i < Bodies.Count; i++)
+                {
+                    var b = Bodies[i];
+                    if (b == null || b.IsStar) continue;
+                    CosmicVec3 toBody = b.Position - Ship.Position;
+                    float dist = toBody.Magnitude;
+                    if (dist <= b.DockingOrbitRadius * 1.02f && dist > 0.01f && CosmicQuat.Dot(toBody.Normalized, heading) > 0.15f)
+                    {
+                        Ship.Velocity = b.Velocity;
+                        Ship.LocalAngularVelocity = CosmicVec3.Zero;
+                        SelectedTargetBodyId = b.BodyId;
+                        DisengageWarp();
+                        Ship.OrbitMatchActive = true;
+                        Ship.OrbitMatchBodyId = b.BodyId;
+                        OnWarpArrived?.Invoke(b);
+                        return CosmicVec3.Zero;
+                    }
+                }
+            }
+
+            Ship.WarpHeadingWorld = heading;
+
+            // Suaviza o fator de dobra visual do túnel 3D conforme o piloto curva dentro do buraco de minhoca
+            float bendLerp = Math.Min(1f, dt * 6.5f);
+            Ship.WarpTurnBendX += (yawCmd - Ship.WarpTurnBendX) * bendLerp;
+            Ship.WarpTurnBendY += (-pitchCmd - Ship.WarpTurnBendY) * bendLerp;
+
+            CosmicQuat desiredRot = CosmicQuat.LookRotation(heading, Ship.Orientation.Up);
+            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, Math.Min(1f, dt * 9.5f));
+            Ship.LocalAngularVelocity = new CosmicVec3(pitchCmd * 0.9f, yawCmd * 1.35f, input.Roll * 1.1f);
+
+            // Velocidade da Dobra CRESCENTE AO INFINITO (zero teto de velocidade; limitada apenas pelo Combustível de Dobra!)
+            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
+            float t = Ship.WarpElapsedSeconds;
+            float forwardSurge = input.ThrottleForward > 0.08f ? 1.25f : 1.0f;
+            float warpAccelRate = (baseScale * 0.42f) * (1.0f + t * 0.85f + t * t * 0.22f) * forwardSurge;
+            float curSpeed = Ship.Velocity.Magnitude;
+            float nextSpeed = Math.Max(curSpeed, 180f) + warpAccelRate * dt;
+            if (float.IsInfinity(nextSpeed) || float.IsNaN(nextSpeed))
+                nextSpeed = curSpeed;
+
+            CosmicVec3 desiredVel = heading * nextSpeed;
+            Ship.CurrentThrottleNormalized = 1.45f;
+            return (desiredVel - Ship.Velocity) * (1f / Math.Max(0.0001f, dt));
         }
 
         private CosmicVec3 StepOrbitMatchGuidance(CosmicVec3 gravityAccel, float dt)
@@ -903,6 +1301,73 @@ namespace PlanetDiscover.Core.Cosmos
             }
         }
 
+        private void ResolveCometCollisions(CosmicVec3 prevShipPos)
+        {
+            // Durante a Dobra de Buraco de Minhoca, a bolha de dobra curva o espaço-tempo ao redor de detritos
+            if (Ship.WarpActive) return;
+
+            const float shipCometCollisionRadius = 3.2f;
+            CosmicVec3 shipDelta = Ship.Position - prevShipPos;
+
+            for (int i = 0; i < Comets.Count; i++)
+            {
+                var comet = Comets[i];
+                if (comet == null || comet.ImpactCooldown > 0f) continue;
+
+                float hitRadius = shipCometCollisionRadius + Math.Max(1.0f, comet.Radius);
+
+                // Detecção contínua por segmento relativo (impede tunelamento mesmo para cometas a 140+ m/s!)
+                CosmicVec3 cometDelta = comet.Position - comet.PreviousPosition;
+                CosmicVec3 relStart = prevShipPos - comet.PreviousPosition;
+                CosmicVec3 relMove = shipDelta - cometDelta;
+                float moveLenSq = relMove.SqrMagnitude;
+                float t = 1f;
+                if (moveLenSq > 0.00001f)
+                {
+                    t = -CosmicQuat.Dot(relStart, relMove) / moveLenSq;
+                    if (t < 0f) t = 0f;
+                    else if (t > 1f) t = 1f;
+                }
+
+                CosmicVec3 closestRel = relStart + relMove * t;
+                float distSq = closestRel.SqrMagnitude;
+                if (distSq > hitRadius * hitRadius) continue;
+
+                float dist = (float)Math.Sqrt(distSq);
+                CosmicVec3 cometAtImpact = comet.PreviousPosition + cometDelta * t;
+                CosmicVec3 normal = dist > 0.001f
+                    ? closestRel * (1f / dist)
+                    : (relMove.SqrMagnitude > 0.001f ? (relMove * -1f).Normalized : new CosmicVec3(0f, 1f, 0f));
+
+                // Separa fisicamente a nave do núcleo rochoso do cometa e aplica cooldown anti-instakill
+                comet.ImpactCooldown = 1.65f;
+                Ship.Position = comet.Position + normal * (hitRadius + 1.25f);
+
+                // Impulso elástico dramático ponderado por massa (cometa pesado empurra a nave com impacto real)
+                CosmicVec3 relVel = Ship.Velocity - comet.Velocity;
+                float vn = CosmicQuat.Dot(relVel, normal);
+                float relImpactSpeed = Math.Max(18f, Math.Max(-vn, relVel.Magnitude));
+                float restitution = 0.72f;
+                float invMassSum = (1f / Math.Max(1f, Ship.Mass)) + (1f / Math.Max(10f, comet.Mass));
+                float effectiveApproach = vn < -4f ? vn : -18f;
+                float j = -(1f + restitution) * effectiveApproach / invMassSum;
+                float deltaV = Math.Min(95f, Math.Max(22f, j / Math.Max(1f, Ship.Mass)));
+                Ship.Velocity = Ship.Velocity + normal * deltaV;
+
+                if (deltaV > Ship.LastCollisionImpulse)
+                    Ship.LastCollisionImpulse = deltaV;
+
+                CosmicVec3 contactPos = cometAtImpact + normal * Math.Max(1.0f, comet.Radius);
+                OnCometCollision?.Invoke(new SpaceCometCollisionEvent
+                {
+                    Comet = comet,
+                    ContactWorldPos = contactPos,
+                    ImpactNormal = normal,
+                    RelativeImpactSpeed = relImpactSpeed
+                });
+            }
+        }
+
         private CelestialBodyPhysicsState FindDominantPlanet(CosmicVec3 pos, out float closestDist)
         {
             CelestialBodyPhysicsState best = null;
@@ -960,6 +1425,36 @@ namespace PlanetDiscover.Core.Cosmos
 
             var target = GetBody(SelectedTargetBodyId);
             float targetDist = target != null ? CosmicVec3.Distance(Ship.Position, target.Position) : 0f;
+            float maxWarpFuel = Math.Max(1f, Ship.MaxWarpFuel);
+            float warpFuel01 = Math.Max(0f, Math.Min(1f, Ship.WarpFuel / maxWarpFuel));
+
+            // Radar de proximidade de Cometas Cósmicos (alerta rota de colisão quando <= 145m e aproximando > 10 m/s)
+            float nearestCometDist = float.MaxValue;
+            string nearestCometName = "";
+            bool cometProximityDanger = false;
+            if (!Ship.WarpActive)
+            {
+                for (int i = 0; i < Comets.Count; i++)
+                {
+                    var cm = Comets[i];
+                    if (cm == null) continue;
+                    CosmicVec3 toShip = Ship.Position - cm.Position;
+                    float d = toShip.Magnitude;
+                    float surfaceDist = Math.Max(0f, d - cm.Radius);
+                    if (surfaceDist < nearestCometDist)
+                    {
+                        nearestCometDist = surfaceDist;
+                        nearestCometName = cm.Name ?? "Cometa";
+                    }
+                    if (surfaceDist <= 145f && d > 0.01f)
+                    {
+                        CosmicVec3 dirToShip = toShip * (1f / d);
+                        float closingSpeed = CosmicQuat.Dot(cm.Velocity - Ship.Velocity, dirToShip);
+                        if (closingSpeed > 10f)
+                            cometProximityDanger = true;
+                    }
+                }
+            }
 
             Telemetry = new SpaceFlightTelemetry
             {
@@ -977,12 +1472,267 @@ namespace PlanetDiscover.Core.Cosmos
                 IsInSolarHeatZone = inSolarHeat,
                 FlightAssistOn = Ship.FlightAssistEnabled,
                 WarpActive = Ship.WarpActive,
+                WarpMode = Ship.WarpMode,
+                WarpElapsedSeconds = Ship.WarpElapsedSeconds,
+                IsDirectionalWarp = Ship.WarpActive && Ship.WarpMode == SpaceWarpMode.Directional,
                 OrbitMatchActive = Ship.OrbitMatchActive,
                 BoostEnergy01 = Ship.BoostEnergy,
+                WarpFuel = Ship.WarpFuel,
+                MaxWarpFuel = maxWarpFuel,
+                WarpFuel01 = warpFuel01,
+                WarpFuelBurnPerSec = Ship.CurrentWarpFuelBurnPerSec,
+                WarpFuelRegenPerSec = Ship.CurrentWarpFuelRegenPerSec,
+                IsWarpFuelLow = warpFuel01 <= 0.25f,
+                IsWarpFuelDepleted = Ship.WarpFuel < Ship.WarpFuelMinToEngage,
                 TargetPlanetId = target != null ? target.BodyId : "",
                 TargetPlanetName = target != null ? target.Name : "Nenhum",
-                DistanceToTargetPlanet = targetDist
+                DistanceToTargetPlanet = targetDist,
+                NearestCometDistance = nearestCometDist < float.MaxValue * 0.5f ? nearestCometDist : 99999f,
+                NearestCometName = nearestCometName,
+                IsCometProximityDanger = cometProximityDanger
             };
+        }
+
+        private void BuildCosmicCometsPhysics(int seed)
+        {
+            _cometSectorRng = new Random(seed ^ 0x6C9D2);
+            string[] cometNames =
+            {
+                "Halley-Obsidiana", "Cinder-IX", "Krakatoa Astral", "Vespera Ígnea",
+                "Cryo-Borealis", "Nyx-07", "Pyros-Delta", "Sombra de Ônix",
+                "Aether-Gelo", "Draconis-4", "Ignis-Vortex", "Ébano-Prime",
+                "Rastro de Cobalto", "Fenda-Vazio", "Escória Solar", "Caldera-3",
+                "Orbe-Ártico", "Bólido de Basalto", "Eclipse-Zero", "Vórtice-Magma",
+                "Crio-Cometa VII", "Lança de Obsidiana", "Nébula-Ruptura", "Chama-Abissal"
+            };
+
+            CosmicVec3 initialAnchor = Bodies.Count > 1 ? Bodies[1].Position : new CosmicVec3(928f, 0f, 0f);
+
+            // 10 Grandes Cometas Elípticos cruzando todo o Sistema Estelar 16×
+            for (int i = 0; i < 10; i++)
+            {
+                var arch = (SpaceCometArchetype)(i % 3);
+                float semiMajor = 1450f + i * 740f + (float)(_cometSectorRng.NextDouble() * 340.0);
+                float ecc = 0.36f + (float)(_cometSectorRng.NextDouble() * 0.28);
+                float semiMinor = semiMajor * (float)Math.Sqrt(Math.Max(0.12f, 1f - ecc * ecc));
+                float incRad = (float)((((i % 2 == 0) ? 1.0 : -1.0) * (7.0 + _cometSectorRng.NextDouble() * 19.0)) * Math.PI / 180.0);
+                float yawRad = (float)(_cometSectorRng.NextDouble() * Math.PI * 2.0);
+                float phaseRad = (float)(_cometSectorRng.NextDouble() * Math.PI * 2.0);
+                float radius = 4.6f + (float)(_cometSectorRng.NextDouble() * 3.6);
+                float targetSpeed = 76f + (float)(_cometSectorRng.NextDouble() * 68.0);
+                float omega = targetSpeed / Math.Max(400f, semiMajor);
+
+                var comet = new SpaceCometPhysicsBody
+                {
+                    CometId = i + 1,
+                    Name = cometNames[i],
+                    Archetype = arch,
+                    Radius = radius,
+                    Mass = radius * radius * radius * 4.5f,
+                    Speed = targetSpeed,
+                    IsLocalSectorRoamer = false,
+                    OrbitSemiMajor = semiMajor,
+                    OrbitSemiMinor = semiMinor,
+                    OrbitEccentricity = ecc,
+                    OrbitInclinationRad = incRad,
+                    OrbitYawRad = yawRad,
+                    OrbitPhaseRad = phaseRad,
+                    OrbitAngularSpeed = omega,
+                    SpinAxis = RandomUnitVec3(_cometSectorRng),
+                    SpinSpeedDegPerSec = 24f + (float)(_cometSectorRng.NextDouble() * 48.0),
+                    ImpactCooldown = 0f,
+                    JustRespawned = false
+                };
+                EvaluateCometEllipticalKinematics(comet);
+                // Garante distância segura inicial de Terra Nova no frame 0
+                if (CosmicVec3.Distance(comet.Position, initialAnchor) < 340f)
+                {
+                    comet.OrbitPhaseRad += 0.85f;
+                    EvaluateCometEllipticalKinematics(comet);
+                }
+                comet.PreviousPosition = comet.Position;
+                Comets.Add(comet);
+            }
+
+            // 14 Cometas Errantes de Setor Local (4 em rotas panorâmicas seguras perto de Terra Nova + 10 distribuídos no setor, reciclando > 3200m)
+            for (int j = 0; j < 14; j++)
+            {
+                int idx = 10 + j;
+                var arch = (SpaceCometArchetype)(idx % 3);
+                float radius = 3.4f + (float)(_cometSectorRng.NextDouble() * 3.4);
+                float speed = 68f + (float)(_cometSectorRng.NextDouble() * 70.0);
+
+                var comet = new SpaceCometPhysicsBody
+                {
+                    CometId = idx + 1,
+                    Name = cometNames[idx % cometNames.Length],
+                    Archetype = arch,
+                    Radius = radius,
+                    Mass = radius * radius * radius * 4.2f,
+                    Speed = speed,
+                    IsLocalSectorRoamer = true,
+                    SpinAxis = RandomUnitVec3(_cometSectorRng),
+                    SpinSpeedDegPerSec = 28f + (float)(_cometSectorRng.NextDouble() * 54.0),
+                    ImpactCooldown = 0f,
+                    JustRespawned = false
+                };
+
+                bool nearScenic = j < 4;
+                RespawnLocalSectorComet(
+                    comet,
+                    initialAnchor,
+                    minSpawnDist: nearScenic ? 540f : 1120f,
+                    maxSpawnDist: nearScenic ? 1020f : 2480f,
+                    minMissDist: nearScenic ? 240f : 180f,
+                    maxMissDist: nearScenic ? 520f : 780f);
+                comet.JustRespawned = false;
+                Comets.Add(comet);
+            }
+        }
+
+        private void EnsureCometSpawnSafety(CosmicVec3 shipPos)
+        {
+            if (_cometSectorRng == null)
+                _cometSectorRng = new Random(7742 ^ 0x6C9D2);
+
+            for (int i = 0; i < Comets.Count; i++)
+            {
+                var comet = Comets[i];
+                if (comet == null) continue;
+                float dist = CosmicVec3.Distance(comet.Position, shipPos);
+                if (dist < 220f)
+                {
+                    if (comet.IsLocalSectorRoamer)
+                    {
+                        RespawnLocalSectorComet(comet, shipPos, minSpawnDist: 620f, maxSpawnDist: 1650f, minMissDist: 220f, maxMissDist: 640f);
+                    }
+                    else
+                    {
+                        comet.OrbitPhaseRad += 0.65f;
+                        EvaluateCometEllipticalKinematics(comet);
+                        comet.PreviousPosition = comet.Position;
+                        comet.JustRespawned = true;
+                    }
+                }
+            }
+        }
+
+        private void RespawnLocalSectorComet(
+            SpaceCometPhysicsBody comet,
+            CosmicVec3 anchorPos,
+            float minSpawnDist,
+            float maxSpawnDist,
+            float minMissDist,
+            float maxMissDist)
+        {
+            if (_cometSectorRng == null)
+                _cometSectorRng = new Random(7742 ^ 0x6C9D2);
+
+            float safeMinSpawn = Math.Max(480f, minSpawnDist);
+            float safeMaxSpawn = Math.Max(safeMinSpawn + 120f, maxSpawnDist);
+            CosmicVec3 spawnDir = RandomUnitVec3(_cometSectorRng);
+            float spawnDist = safeMinSpawn + (float)_cometSectorRng.NextDouble() * (safeMaxSpawn - safeMinSpawn);
+            CosmicVec3 spawnPos = anchorPos + spawnDir * spawnDist;
+
+            // Constrói um vetor perpendicular à linha de chegada para que o cometa cruze o céu a uma distância cênica/perigosa
+            CosmicVec3 upRef = Math.Abs(spawnDir.Y) < 0.85f ? new CosmicVec3(0f, 1f, 0f) : new CosmicVec3(1f, 0f, 0f);
+            CosmicVec3 orthoA = CosmicQuat.Cross(spawnDir, upRef).Normalized;
+            CosmicVec3 orthoB = CosmicQuat.Cross(spawnDir, orthoA).Normalized;
+            float ringAngle = (float)(_cometSectorRng.NextDouble() * Math.PI * 2.0);
+            CosmicVec3 perp = (orthoA * (float)Math.Cos(ringAngle) + orthoB * (float)Math.Sin(ringAngle)).Normalized;
+            float missDist = minMissDist + (float)_cometSectorRng.NextDouble() * Math.Max(20f, maxMissDist - minMissDist);
+
+            CosmicVec3 aimPoint = anchorPos + perp * missDist;
+            CosmicVec3 travelDir = (aimPoint - spawnPos).Normalized;
+            if (travelDir.SqrMagnitude < 0.001f)
+                travelDir = (spawnDir * -1f).Normalized;
+
+            comet.Position = spawnPos;
+            comet.PreviousPosition = spawnPos;
+            comet.Velocity = travelDir * Math.Max(45f, comet.Speed);
+            comet.JustRespawned = true;
+        }
+
+        private void UpdateCosmicComets(float dt)
+        {
+            for (int i = 0; i < Comets.Count; i++)
+            {
+                var comet = Comets[i];
+                if (comet == null) continue;
+
+                comet.PreviousPosition = comet.Position;
+                if (comet.ImpactCooldown > 0f)
+                    comet.ImpactCooldown = Math.Max(0f, comet.ImpactCooldown - dt);
+
+                if (comet.IsLocalSectorRoamer)
+                {
+                    comet.Position = comet.Position + comet.Velocity * dt;
+
+                    // Recicla suavemente o cometa no setor do jogador quando ele se afasta > 3200m (nunca nasce < 480m)
+                    float distFromShip = CosmicVec3.Distance(comet.Position, Ship.Position);
+                    if (distFromShip > 3200f)
+                    {
+                        RespawnLocalSectorComet(comet, Ship.Position, minSpawnDist: 1100f, maxSpawnDist: 2200f, minMissDist: 140f, maxMissDist: 750f);
+                    }
+                }
+                else
+                {
+                    comet.OrbitPhaseRad += comet.OrbitAngularSpeed * dt;
+                    EvaluateCometEllipticalKinematics(comet);
+                }
+            }
+        }
+
+        private static void EvaluateCometEllipticalKinematics(SpaceCometPhysicsBody comet)
+        {
+            if (comet == null) return;
+            float a = Math.Max(200f, comet.OrbitSemiMajor);
+            float b = Math.Max(120f, comet.OrbitSemiMinor);
+            float focusOffset = a * comet.OrbitEccentricity * 0.65f;
+
+            float cosP = (float)Math.Cos(comet.OrbitPhaseRad);
+            float sinP = (float)Math.Sin(comet.OrbitPhaseRad);
+            float cosInc = (float)Math.Cos(comet.OrbitInclinationRad);
+            float sinInc = (float)Math.Sin(comet.OrbitInclinationRad);
+            float cosYaw = (float)Math.Cos(comet.OrbitYawRad);
+            float sinYaw = (float)Math.Sin(comet.OrbitYawRad);
+
+            // Plano orbital local -> inclinação -> rotação orbital Y
+            float lx = cosP * a - focusOffset;
+            float lz = sinP * b;
+            float ix = lx;
+            float iy = lz * sinInc;
+            float iz = lz * cosInc;
+
+            comet.Position = new CosmicVec3(
+                ix * cosYaw - iz * sinYaw,
+                iy,
+                ix * sinYaw + iz * cosYaw);
+
+            // Derivada exata dP/dt = dP/dtheta * omega
+            float w = comet.OrbitAngularSpeed;
+            float dlx = -sinP * a * w;
+            float dlz = cosP * b * w;
+            float dix = dlx;
+            float diy = dlz * sinInc;
+            float diz = dlz * cosInc;
+
+            comet.Velocity = new CosmicVec3(
+                dix * cosYaw - diz * sinYaw,
+                diy,
+                dix * sinYaw + diz * cosYaw);
+            comet.Speed = comet.Velocity.Magnitude;
+        }
+
+        private static CosmicVec3 RandomUnitVec3(Random rng)
+        {
+            double u = rng.NextDouble() * 2.0 - 1.0;
+            double theta = rng.NextDouble() * Math.PI * 2.0;
+            double s = Math.Sqrt(Math.Max(0.0, 1.0 - u * u));
+            return new CosmicVec3(
+                (float)(s * Math.Cos(theta)),
+                (float)u,
+                (float)(s * Math.Sin(theta)));
         }
 
         public static void EvaluateKeplerPositionAndVelocity(CelestialBodyPhysicsState body)

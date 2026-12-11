@@ -35,9 +35,9 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Open(CharacterModalTab.Equipment);
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
 
-                // 5 abas preservadas + indicadores [Q] e [E]
+                // 7 abas preservadas (Inventário, Equip., Itens, Magias, Nível, Profissões, Grupo) + indicadores [Q] e [E]
                 var tabs = panel.Q("character_sidebar_tabs");
-                Assert.AreEqual(6, tabs.childCount);
+                Assert.AreEqual(7, tabs.childCount);
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_q"));
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_e"));
 

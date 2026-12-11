@@ -1,0 +1,1007 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Míssil 3D Real (<c>space_cosmic_missile.fbx</c>) com Cauda de Cometa GPU de 4 Camadas AAA
+    /// + Minas Cósmicas Flutuantes (<c>space_proximity_mine_a/b.fbx</c>) com detonação por
+    /// aproximação ou detonação remota [H] e explosão orgânica cromática
+    /// (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Sumiço).
+    /// </summary>
+    public sealed partial class SpaceFlightWorld3DController
+    {
+        public const string CosmicMissileModelResource = "Models/SpaceCombat/space_cosmic_missile";
+        public const string CosmicMineAModelResource = "Models/SpaceCombat/space_proximity_mine_a";
+        public const string CosmicMineBModelResource = "Models/SpaceCombat/space_proximity_mine_b";
+        public const string MissilePlumeShaderResource = "Shaders/VFX/VFX_MissileCometPlume";
+        public const string MissileFlameTexResource = "Textures/VFX/vfx_missile_comet_flame";
+        public const string MineExplosionShaderResource = "Shaders/VFX/VFX_CosmicMineExplosion";
+        public const string MineSkillIconResource = "Textures/UI/SpaceCombat/skill_space_cosmic_mine";
+        public const string MineOverlayUssResource = "UI/SpaceMineExplosionOverlay";
+
+        public const int MaxActiveCosmicMines = 3;
+        public const float CosmicMineArmDelay = 0.55f;
+        public const float CosmicMineWarningRadius = 32f;
+        public const float CosmicMineTriggerRadius = 22f;
+        public const float CosmicMineBlastRadius = 46f;
+        public const float CosmicMineLifetime = 48f;
+
+        private sealed class ActiveCosmicMine
+        {
+            public GameObject Go;
+            public Transform VisualRoot;
+            public LineRenderer RadarRing;
+            public Light BeaconLight;
+            public Vector3 Velocity;
+            public float Age;
+            public float LifeRemaining;
+            public float Damage;
+            public float SpinSeed;
+            public bool IsArmed;
+            public bool InProximityAlert;
+            public bool PendingRemoteDetonate;
+            public float RemoteDetonateDelay;
+        }
+
+        private sealed class ActiveMineExplosion
+        {
+            public GameObject Root;
+            public Transform CoreSphere;
+            public Transform OuterShell;
+            public Material CoreMat;
+            public Material OuterMat;
+            public Light BlastLight;
+            public Vector3 WorldPos;
+            public float Age;
+            public float Duration;
+            public float MaxRadius;
+            public bool SpawnedGreenWave;
+            public bool SpawnedPurpleWave;
+        }
+
+        private readonly List<ActiveCosmicMine> _activeCosmicMines = new List<ActiveCosmicMine>(4);
+        private readonly List<ActiveMineExplosion> _activeMineExplosions = new List<ActiveMineExplosion>(6);
+        private int _cosmicMineVariantCounter;
+
+        private GameObject _cachedMissilePrefab;
+        private GameObject _cachedMineAPrefab;
+        private GameObject _cachedMineBPrefab;
+        private bool _loadedSpaceOrdnancePrefabs;
+        private Mesh _missileCrossedPlumeMesh;
+        private Material _missileCrossedPlumeMat;
+        private Material _cometDarkSmokeMat;
+        private Mesh _mineExplosionSphereMesh;
+
+        public int ActiveCosmicMineCount => _activeCosmicMines.Count;
+        public bool AnyCosmicMineInProximityAlert { get; private set; }
+        public bool HasActiveMineExplosion => _activeMineExplosions.Count > 0;
+        public float LatestMineExplosionProgress01 { get; private set; }
+        public Vector3 LatestMineExplosionWorldPos { get; private set; }
+        public string LastMineExplosionBannerText { get; private set; } = "";
+        public float LastMineExplosionBannerTimer { get; private set; }
+
+        public bool TryGetAnyAliveEnemyWorldPosition(out Vector3 worldPos)
+        {
+            for (int i = 0; i < _enemyGuards.Count; i++)
+            {
+                var g = _enemyGuards[i];
+                if (g != null && g.IsAlive && g.Root != null)
+                {
+                    worldPos = g.Root.position;
+                    return true;
+                }
+            }
+            worldPos = Vector3.zero;
+            return false;
+        }
+
+        private void EnsureSpaceOrdnanceAssets()
+        {
+            if (!_loadedSpaceOrdnancePrefabs)
+            {
+                _loadedSpaceOrdnancePrefabs = true;
+                _cachedMissilePrefab = Resources.Load<GameObject>(CosmicMissileModelResource);
+                _cachedMineAPrefab = Resources.Load<GameObject>(CosmicMineAModelResource);
+                _cachedMineBPrefab = Resources.Load<GameObject>(CosmicMineBModelResource);
+            }
+
+            if (_missileCrossedPlumeMesh == null)
+                _missileCrossedPlumeMesh = BuildCrossedPlumePlanesMesh("MissileCrossedPlumeMesh", length: 5.2f, width: 1.55f);
+
+            if (_missileCrossedPlumeMat == null)
+            {
+                var plumeSh = Resources.Load<Shader>(MissilePlumeShaderResource)
+                           ?? Shader.Find("PlanetDiscover/VFX/MissileCometPlume")
+                           ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                           ?? Shader.Find("Sprites/Default");
+                var flameTex = Resources.Load<Texture2D>(MissileFlameTexResource) ?? CreateSoftSpaceDustTexture();
+                var noiseTex = Resources.Load<Texture2D>("Textures/VFX/vfx_03b_fluid_wisps") ?? flameTex;
+                _missileCrossedPlumeMat = new Material(plumeSh) { name = "Mat_MissileCometCrossedPlume" };
+                if (_missileCrossedPlumeMat.HasProperty("_MainTex")) _missileCrossedPlumeMat.SetTexture("_MainTex", flameTex);
+                if (_missileCrossedPlumeMat.HasProperty("_BaseMap")) _missileCrossedPlumeMat.SetTexture("_BaseMap", flameTex);
+                if (_missileCrossedPlumeMat.HasProperty("_NoiseTex")) _missileCrossedPlumeMat.SetTexture("_NoiseTex", noiseTex);
+                if (_missileCrossedPlumeMat.HasProperty("_Intensity")) _missileCrossedPlumeMat.SetFloat("_Intensity", 1.75f);
+                if (_missileCrossedPlumeMat.HasProperty("_ScrollSpeed")) _missileCrossedPlumeMat.SetFloat("_ScrollSpeed", 4.1f);
+                if (_missileCrossedPlumeMat.HasProperty("_FlickerAmp")) _missileCrossedPlumeMat.SetFloat("_FlickerAmp", 0.14f);
+            }
+
+            if (_cometDarkSmokeMat == null)
+            {
+                // Segredo AAA de contraste: trilha sutil de fumaça escura-azulada (alpha ~0.14) atrás do fogo
+                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                      ?? Shader.Find("Particles/Standard Unlit")
+                      ?? Shader.Find("Sprites/Default");
+                _cometDarkSmokeMat = new Material(sh) { name = "Mat_MissileCometContrastSmoke" };
+                var softTex = CreateSoftSpaceDustTexture();
+                _cometDarkSmokeMat.mainTexture = softTex;
+                if (_cometDarkSmokeMat.HasProperty("_BaseMap")) _cometDarkSmokeMat.SetTexture("_BaseMap", softTex);
+                if (_cometDarkSmokeMat.HasProperty("_BaseColor")) _cometDarkSmokeMat.SetColor("_BaseColor", Color.white);
+                if (_cometDarkSmokeMat.HasProperty("_Surface")) _cometDarkSmokeMat.SetFloat("_Surface", 1f);
+                if (_cometDarkSmokeMat.HasProperty("_Blend")) _cometDarkSmokeMat.SetFloat("_Blend", 0f); // Alpha blend
+                _cometDarkSmokeMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                _cometDarkSmokeMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                _cometDarkSmokeMat.SetInt("_ZWrite", 0);
+                _cometDarkSmokeMat.renderQueue = (int)RenderQueue.Transparent + 14;
+            }
+
+            if (_mineExplosionSphereMesh == null)
+                _mineExplosionSphereMesh = BuildSmoothStarSphereMesh("CosmicMineExplosionSphereMesh", lonSegs: 40, latSegs: 28);
+        }
+
+        /// <summary>
+        /// Constrói 2 planos cruzados em '+' ao longo do eixo -Z (u=0 no bocal, u=1 na ponta da cauda)
+        /// para o jato rígido do bocal visível em 360°.
+        /// </summary>
+        private static Mesh BuildCrossedPlumePlanesMesh(string name, float length, float width)
+        {
+            float hh = width * 0.5f;
+            var verts = new[]
+            {
+                // Plano vertical (Y-Z)
+                new Vector3(0f, -hh, 0f),
+                new Vector3(0f,  hh, 0f),
+                new Vector3(0f,  hh, -length),
+                new Vector3(0f, -hh, -length),
+                // Plano horizontal (X-Z)
+                new Vector3(-hh, 0f, 0f),
+                new Vector3( hh, 0f, 0f),
+                new Vector3( hh, 0f, -length),
+                new Vector3(-hh, 0f, -length)
+            };
+            var uvs = new[]
+            {
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f)
+            };
+            var colors = new[]
+            {
+                Color.white, Color.white, Color.white, Color.white,
+                Color.white, Color.white, Color.white, Color.white
+            };
+            var tris = new[]
+            {
+                0, 1, 2, 0, 2, 3,
+                4, 5, 6, 4, 6, 7
+            };
+            var m = new Mesh { name = name, vertices = verts, uv = uvs, colors = colors, triangles = tris };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static void EnhanceCosmicOrdnanceMaterials(GameObject root, bool isMine)
+        {
+            if (root == null) return;
+            var litSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                var ren = renderers[r];
+                if (ren == null) continue;
+                var srcMats = ren.sharedMaterials;
+                if (srcMats == null || srcMats.Length == 0) continue;
+                var upgraded = new Material[srcMats.Length];
+                for (int i = 0; i < srcMats.Length; i++)
+                {
+                    string mName = srcMats[i] != null ? srcMats[i].name : "";
+                    var m = litSh != null ? new Material(litSh) : new Material(srcMats[i]);
+                    m.name = "PD_Ordnance_" + mName;
+
+                    if (mName.IndexOf("Glacial", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        m.SetColor("_BaseColor", new Color(0.18f, 0.88f, 1.00f, 1f));
+                        m.SetFloat("_Metallic", 0.15f);
+                        m.SetFloat("_Smoothness", 0.78f);
+                        m.EnableKeyword("_EMISSION");
+                        m.SetColor("_EmissionColor", new Color(0.24f, 1.95f, 2.45f) * (isMine ? 1.35f : 1.15f));
+                    }
+                    else if (mName.IndexOf("Amethyst", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        m.SetColor("_BaseColor", new Color(0.56f, 0.24f, 0.96f, 1f));
+                        m.SetFloat("_Metallic", 0.20f);
+                        m.SetFloat("_Smoothness", 0.75f);
+                        m.EnableKeyword("_EMISSION");
+                        m.SetColor("_EmissionColor", new Color(1.35f, 0.34f, 2.25f) * (isMine ? 1.25f : 1.05f));
+                    }
+                    else if (mName.IndexOf("bronze", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        m.SetColor("_BaseColor", new Color(0.46f, 0.31f, 0.18f, 1f));
+                        m.SetFloat("_Metallic", 0.86f);
+                        m.SetFloat("_Smoothness", 0.66f);
+                    }
+                    else
+                    {
+                        m.SetColor("_BaseColor", new Color(0.14f, 0.17f, 0.22f, 1f));
+                        m.SetFloat("_Metallic", 0.90f);
+                        m.SetFloat("_Smoothness", 0.68f);
+                    }
+                    upgraded[i] = m;
+                }
+                ren.sharedMaterials = upgraded;
+                ren.shadowCastingMode = ShadowCastingMode.Off;
+                ren.receiveShadows = false;
+            }
+        }
+
+        /// <summary>
+        /// Monta o Míssil 3D real (<c>space_cosmic_missile.fbx</c>) com o sistema híbrido AAA de 4 camadas na GPU:
+        /// 1. Jato rígido no bocal em planos cruzados '+' (<c>VFX_MissileCometPlume.shader</c> + <c>vfx_missile_comet_flame.png</c>)
+        /// 2. Cauda de cometa curva (<c>TrailRenderer</c> branco-ciano -> âmbar -> laranja escuro -> transparente)
+        /// 3. Partículas GPU de faíscas + trilha sutil de fumaça escura/azulada de contraste (alpha 0.14)
+        /// 4. PointLight oscilante (intensidade 1.8..2.6) refletindo nos cascos próximos.
+        /// </summary>
+        private bool TryBuildReal3DMissileWith4LayerCometTail(
+            Transform boltRoot,
+            out Transform spinVisualRoot,
+            out Transform cometTailRoot,
+            out Light nozzleLight)
+        {
+            EnsureSculptedMissileAssets();
+            EnsureSpaceOrdnanceAssets();
+
+            spinVisualRoot = null;
+            cometTailRoot = null;
+            nozzleLight = null;
+            if (_cachedMissilePrefab == null) return false;
+
+            var visualGo = new GameObject("CosmicMissile3DVisual");
+            visualGo.transform.SetParent(boltRoot, false);
+            spinVisualRoot = visualGo.transform;
+
+            var inst = Instantiate(_cachedMissilePrefab, visualGo.transform);
+            inst.name = "space_cosmic_missile_mesh";
+            NormalizeImportedShipOrientation(inst);
+            inst.transform.localScale = Vector3.one * 3.45f; // Comprimento total ~3.45m (bocal em Z = -1.72, ponta em +1.72)
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
+            EnhanceCosmicOrdnanceMaterials(inst, isMine: false);
+
+            // CAMADA 1: Jato rígido no bocal (Planos Cruzados '+' com textura 4:1 e shader scroll + Mach diamonds)
+            var jetGo = new GameObject("MissileCrossedPlumeJet");
+            jetGo.transform.SetParent(boltRoot, false);
+            jetGo.transform.localPosition = new Vector3(0f, 0f, -1.66f);
+            jetGo.transform.localRotation = Quaternion.identity;
+            jetGo.AddComponent<MeshFilter>().sharedMesh = _missileCrossedPlumeMesh;
+            var jetMr = jetGo.AddComponent<MeshRenderer>();
+            jetMr.sharedMaterial = _missileCrossedPlumeMat;
+            jetMr.shadowCastingMode = ShadowCastingMode.Off;
+            jetMr.receiveShadows = false;
+
+            // CAMADA 4: PointLight oscilante (1.8..2.6) atrás do propulsor para reflexo metálico em tempo real
+            var lightGo = new GameObject("MissileOscillatingNozzleLight");
+            lightGo.transform.SetParent(boltRoot, false);
+            lightGo.transform.localPosition = new Vector3(0f, 0f, -2.05f);
+            nozzleLight = lightGo.AddComponent<Light>();
+            nozzleLight.type = LightType.Point;
+            nozzleLight.color = new Color(1.00f, 0.64f, 0.24f);
+            nozzleLight.range = 12.5f;
+            nozzleLight.intensity = 2.2f;
+            nozzleLight.shadows = LightShadows.None;
+
+            // Raiz destacável da cauda de cometa (continua flutuando e evaporando suavemente após impacto!)
+            var tailGo = new GameObject("MissileCometTailRoot");
+            tailGo.transform.SetParent(boltRoot, false);
+            tailGo.transform.localPosition = new Vector3(0f, 0f, -1.72f);
+            cometTailRoot = tailGo.transform;
+
+            // CAMADA 2: Cauda de Cometa Curva (Branco-Ciano 0% -> Âmbar Quente 30% -> Laranja Escuro 70% -> Transparente 100%)
+            var coreTrail = tailGo.AddComponent<TrailRenderer>();
+            coreTrail.time = 1.65f;
+            coreTrail.minVertexDistance = 0.14f;
+            coreTrail.numCornerVertices = 4;
+            coreTrail.numCapVertices = 4;
+            coreTrail.material = _cometTrailCoreMat ?? _additiveTrailMat ?? _lineMat;
+            coreTrail.shadowCastingMode = ShadowCastingMode.Off;
+            coreTrail.receiveShadows = false;
+            coreTrail.widthCurve = new AnimationCurve(
+                new Keyframe(0.00f, 0.56f),
+                new Keyframe(0.22f, 0.42f),
+                new Keyframe(0.62f, 0.16f),
+                new Keyframe(1.00f, 0.00f));
+            var coreGrad = new Gradient();
+            coreGrad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.76f, 0.98f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.72f, 0.18f), 0.30f),
+                    new GradientColorKey(new Color(0.82f, 0.24f, 0.04f), 0.70f),
+                    new GradientColorKey(new Color(0.32f, 0.05f, 0.01f), 1.00f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.95f, 0.00f),
+                    new GradientAlphaKey(0.80f, 0.28f),
+                    new GradientAlphaKey(0.34f, 0.68f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            coreTrail.colorGradient = coreGrad;
+
+            // CAMADA 3A (Segredo AAA de Contraste): Trilha sutil de fumaça escura/azulada (alpha 0.14) atrás do fogo!
+            var smokeGo = new GameObject("CometContrastSmokeRibbon");
+            smokeGo.transform.SetParent(tailGo.transform, false);
+            smokeGo.transform.localPosition = new Vector3(0f, 0f, -0.35f);
+            var smokeTrail = smokeGo.AddComponent<TrailRenderer>();
+            smokeTrail.time = 2.40f;
+            smokeTrail.minVertexDistance = 0.20f;
+            smokeTrail.numCornerVertices = 3;
+            smokeTrail.material = _cometDarkSmokeMat;
+            smokeTrail.shadowCastingMode = ShadowCastingMode.Off;
+            smokeTrail.receiveShadows = false;
+            smokeTrail.widthCurve = new AnimationCurve(
+                new Keyframe(0.00f, 0.62f),
+                new Keyframe(0.35f, 1.25f),
+                new Keyframe(0.80f, 1.55f),
+                new Keyframe(1.00f, 0.10f));
+            var smokeGrad = new Gradient();
+            smokeGrad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.07f, 0.11f, 0.20f), 0.00f),
+                    new GradientColorKey(new Color(0.04f, 0.07f, 0.14f), 0.55f),
+                    new GradientColorKey(new Color(0.02f, 0.03f, 0.07f), 1.00f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.14f, 0.00f),
+                    new GradientAlphaKey(0.11f, 0.45f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            smokeTrail.colorGradient = smokeGrad;
+
+            // CAMADA 3B: Partículas GPU de Faíscas em World Space com turbulência espiral (45-60/s)
+            var sparksGo = new GameObject("CometFireEmbers");
+            sparksGo.transform.SetParent(tailGo.transform, false);
+            sparksGo.transform.localPosition = Vector3.zero;
+            var ps = sparksGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.65f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 5.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.34f);
+            main.maxParticles = 140;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.68f, 0.96f, 1.00f, 0.95f),
+                new Color(1.00f, 0.62f, 0.14f, 0.92f));
+
+            var em = ps.emission;
+            em.rateOverTime = 54f;
+
+            var sh = ps.shape;
+            sh.enabled = true;
+            sh.shapeType = ParticleSystemShapeType.Cone;
+            sh.angle = 18f;
+            sh.radius = 0.24f;
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 1.65f;
+            noise.frequency = 1.8f;
+            noise.scrollSpeed = 1.4f;
+            noise.quality = ParticleSystemNoiseQuality.Medium;
+
+            var colOver = ps.colorOverLifetime;
+            colOver.enabled = true;
+            var spGrad = new Gradient();
+            spGrad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.75f, 0.98f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.72f, 0.18f), 0.30f),
+                    new GradientColorKey(new Color(0.92f, 0.26f, 0.04f), 0.72f),
+                    new GradientColorKey(new Color(0.28f, 0.04f, 0.01f), 1.00f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.92f, 0.00f),
+                    new GradientAlphaKey(0.65f, 0.45f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            colOver.color = spGrad;
+
+            var sizeOver = ps.sizeOverLifetime;
+            sizeOver.enabled = true;
+            sizeOver.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 1.0f), new Keyframe(0.55f, 0.62f), new Keyframe(1f, 0.04f)));
+
+            var pr = sparksGo.GetComponent<ParticleSystemRenderer>();
+            if (pr != null)
+            {
+                pr.sharedMaterial = _cometSparkMat ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.renderMode = ParticleSystemRenderMode.Stretch;
+                pr.velocityScale = 0.06f;
+                pr.lengthScale = 2.1f;
+                pr.shadowCastingMode = ShadowCastingMode.Off;
+                pr.receiveShadows = false;
+            }
+
+            return true;
+        }
+
+        // =====================================================================
+        // MINAS CÓSMICAS FLUTUANTES (PROXIMIDADE + DETONAÇÃO REMOTA [H])
+        // =====================================================================
+        private void DeployCosmicMine()
+        {
+            if (_shipRoot == null || _worldRoot == null) return;
+            EnsureSpaceOrdnanceAssets();
+
+            Transform st = _shipRoot.transform;
+            int idx = _cosmicMineVariantCounter++;
+            bool useVariantB = (idx % 2) == 1;
+            GameObject prefab = useVariantB
+                ? (_cachedMineBPrefab ?? _cachedMineAPrefab)
+                : (_cachedMineAPrefab ?? _cachedMineBPrefab);
+
+            // Ejeção suave atrás/lateral da nave (alterna bombordo/boreste/popa)
+            float sideSign = (idx % 3 == 0) ? 0f : (idx % 3 == 1 ? -1f : 1f);
+            Vector3 spawnPos = st.position - st.forward * 5.2f + st.right * (sideSign * 2.4f) - st.up * 0.4f;
+            Vector3 ejectVel = (-st.forward * 7.5f + st.right * (sideSign * 3.8f));
+
+            var mineGo = new GameObject($"CosmicProximityMine_{idx + 1}");
+            mineGo.transform.SetParent(_worldRoot, false);
+            mineGo.transform.position = spawnPos;
+
+            var visualPivot = new GameObject("MineVisual3D");
+            visualPivot.transform.SetParent(mineGo.transform, false);
+            if (prefab != null)
+            {
+                var inst = Instantiate(prefab, visualPivot.transform);
+                NormalizeImportedShipOrientation(inst);
+                inst.transform.localScale = Vector3.one * 2.85f;
+                foreach (var c in inst.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
+                EnhanceCosmicOrdnanceMaterials(inst, isMine: true);
+            }
+            else
+            {
+                var fallback = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                SafeDestroy(fallback.GetComponent<Collider>());
+                fallback.transform.SetParent(visualPivot.transform, false);
+                fallback.transform.localScale = Vector3.one * 1.9f;
+            }
+
+            // Anel holo-radar de proximidade flutuando ao redor da mina
+            var ringGo = BuildRingLine(mineGo.transform, "MineProximityRadarRing", CosmicMineTriggerRadius * 0.42f,
+                new Color(0.18f, 0.90f, 1.00f, 0.55f), 0.18f);
+            var ringLr = ringGo.GetComponent<LineRenderer>();
+
+            // Farol pulsante no núcleo da mina
+            var lightGo = new GameObject("MineCoreBeaconLight");
+            lightGo.transform.SetParent(mineGo.transform, false);
+            var beacon = lightGo.AddComponent<Light>();
+            beacon.type = LightType.Point;
+            beacon.color = new Color(0.20f, 0.92f, 1.00f);
+            beacon.intensity = 2.6f;
+            beacon.range = 14f;
+            beacon.shadows = LightShadows.None;
+
+            // Flash e anel de ejeção
+            SpawnStarFlash(spawnPos, new Color(0.32f, 0.94f, 1.00f), 2.8f, 0.22f, lightIntensity: 3.5f);
+            SpawnSpaceShockwaveRing(spawnPos, st.rotation, new Color(0.68f, 0.34f, 1.00f), 0.6f, 5.2f, 0.32f);
+
+            float mineDmg = Mathf.Max(65f, CurrentStats.Attack * 2.85f);
+            _activeCosmicMines.Add(new ActiveCosmicMine
+            {
+                Go = mineGo,
+                VisualRoot = visualPivot.transform,
+                RadarRing = ringLr,
+                BeaconLight = beacon,
+                Velocity = ejectVel,
+                Age = 0f,
+                LifeRemaining = CosmicMineLifetime,
+                Damage = mineDmg,
+                SpinSeed = idx * 1.7f,
+                IsArmed = false,
+                InProximityAlert = false
+            });
+
+            CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 0, 4.2f);
+            SchedulePhaseFx(0.25f, () => CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 1, 3.6f));
+            SchedulePhaseFx(CosmicMineArmDelay, () => CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 2, 3.2f));
+        }
+
+        /// <summary>
+        /// Detona remotamente todas as minas flutuantes ativas em cascata cinematográfica ([H] ou botão DETONAR).
+        /// </summary>
+        public bool DetonateAllActiveMinesRemotely()
+        {
+            if (!IsActive || _activeCosmicMines.Count == 0)
+            {
+                if (IsActive)
+                {
+                    OnToastMessage?.Invoke(TLocal(
+                        "Nenhuma Mina Cósmica ativa no espaço. Pressione [7] para soltar uma mina!",
+                        "No active Cosmic Mines deployed. Press [7] to drop a mine!"));
+                }
+                return false;
+            }
+
+            int queued = 0;
+            for (int i = 0; i < _activeCosmicMines.Count; i++)
+            {
+                var m = _activeCosmicMines[i];
+                if (m.PendingRemoteDetonate) continue;
+                m.PendingRemoteDetonate = true;
+                m.RemoteDetonateDelay = queued * 0.10f; // 1ª detona imediatamente, demais em cascata rápida!
+                queued++;
+            }
+
+            // Detona a primeira imediatamente para resposta instantânea (inclusive em testes)
+            for (int i = _activeCosmicMines.Count - 1; i >= 0; i--)
+            {
+                if (_activeCosmicMines[i].PendingRemoteDetonate && _activeCosmicMines[i].RemoteDetonateDelay <= 0.001f)
+                {
+                    DetonateCosmicMineAtIndex(i, triggeredByRemote: true);
+                }
+            }
+            return queued > 0;
+        }
+
+        private void DetonateCosmicMineAtIndex(int index, bool triggeredByRemote)
+        {
+            if (index < 0 || index >= _activeCosmicMines.Count) return;
+            var mine = _activeCosmicMines[index];
+            _activeCosmicMines.RemoveAt(index);
+
+            Vector3 blastPos = mine.Go != null ? mine.Go.transform.position : (_shipRoot != null ? _shipRoot.transform.position : Vector3.zero);
+            if (mine.Go != null) SafeDestroy(mine.Go);
+
+            // Aplica dano em área (AoE) em todos os inimigos dentro do raio da singularidade cromática
+            int enemiesHit = 0;
+            int enemiesKilled = 0;
+            float sqrBlast = CosmicMineBlastRadius * CosmicMineBlastRadius;
+            for (int e = _enemyGuards.Count - 1; e >= 0; e--)
+            {
+                var g = _enemyGuards[e];
+                if (g == null || !g.IsAlive || g.Root == null) continue;
+                Vector3 toEnemy = g.Root.position - blastPos;
+                float distSqr = toEnemy.sqrMagnitude;
+                if (distSqr > sqrBlast) continue;
+
+                float dist = Mathf.Sqrt(distSqr);
+                float falloff = Mathf.Lerp(1.0f, 0.45f, Mathf.Clamp01(dist / CosmicMineBlastRadius));
+                float dmg = mine.Damage * falloff;
+                bool crit = dist <= CosmicMineBlastRadius * 0.48f;
+                bool aliveBefore = g.IsAlive;
+                var syntheticBolt = new SpaceLaserBolt
+                {
+                    Damage = dmg,
+                    IsCrit = crit,
+                    IsHomingMissile = false,
+                    FromPlayer = true
+                };
+                ApplyDamageToEnemyGuard(g, syntheticBolt, g.Root.position);
+                enemiesHit++;
+                if (aliveBefore && !g.IsAlive) enemiesKilled++;
+            }
+
+            // Explosão 3D Orgânica: Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some!
+            SpawnCosmicMineChromaticExplosion(blastPos, maxRadius: 24.5f);
+
+            // Atualiza fases 4..7 da barra de skill e banner tático
+            CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 3, 3.4f);
+            SchedulePhaseFx(0.35f, () => CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 4, 3.0f));
+            SchedulePhaseFx(0.85f, () => CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 5, 2.5f));
+            SchedulePhaseFx(1.50f, () => CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 6, 2.0f));
+
+            string modeTag = triggeredByRemote
+                ? TLocal("DETONAÇÃO REMOTA", "REMOTE DETONATION")
+                : TLocal("DETONAÇÃO POR PROXIMIDADE", "PROXIMITY DETONATION");
+            LastMineExplosionBannerText = enemiesHit > 0
+                ? TLocal($"{modeTag} · {enemiesHit} ALVO(S) ATINGIDO(S) ({enemiesKilled} ABATES)",
+                         $"{modeTag} · {enemiesHit} TARGET(S) HIT ({enemiesKilled} KILLS)")
+                : TLocal($"{modeTag} · SINGULARIDADE CROMÁTICA", $"{modeTag} · CHROMATIC SINGULARITY");
+            LastMineExplosionBannerTimer = 2.35f;
+
+            _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.44f);
+            _cameraShakePower = Mathf.Max(_cameraShakePower, 0.42f);
+            OnToastMessage?.Invoke(LastMineExplosionBannerText);
+        }
+
+        /// <summary>
+        /// Cria a explosão 3D AAA não-robótica pedida:
+        /// começa VERMELHA -> transmuta organicamente para VERDE -> evolui para ROXO -> ROXO ESCURO
+        /// -> contrai em um núcleo PRETO PEQUENO -> desaparece suavemente!
+        /// </summary>
+        public void SpawnCosmicMineChromaticExplosion(Vector3 worldPos, float maxRadius = 24.5f)
+        {
+            if (_worldRoot == null) return;
+            EnsureSpaceOrdnanceAssets();
+
+            var rootGo = new GameObject("CosmicMineChromaticExplosion3D");
+            rootGo.transform.SetParent(_worldRoot, false);
+            rootGo.transform.position = worldPos;
+
+            var expShader = Resources.Load<Shader>(MineExplosionShaderResource)
+                         ?? Shader.Find("PlanetDiscover/VFX/CosmicMineExplosion")
+                         ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            var noiseTex = Resources.Load<Texture2D>("Textures/VFX/vfx_03b_fluid_wisps")
+                        ?? Resources.Load<Texture2D>("Textures/VFX/vfx_02_voronoi_energy")
+                        ?? CreateSoftSpaceDustTexture();
+
+            // 1. Bola de Fogo Orgânica Principal (shader VFX_CosmicMineExplosion com turbulência triplanar)
+            var coreGo = new GameObject("ExplosionOrganicFireballCore");
+            coreGo.transform.SetParent(rootGo.transform, false);
+            coreGo.AddComponent<MeshFilter>().sharedMesh = _mineExplosionSphereMesh;
+            var coreMr = coreGo.AddComponent<MeshRenderer>();
+            coreMr.shadowCastingMode = ShadowCastingMode.Off;
+            coreMr.receiveShadows = false;
+            var coreMat = new Material(expShader) { name = "Mat_MineExplosionCore" };
+            if (coreMat.HasProperty("_NoiseTex")) coreMat.SetTexture("_NoiseTex", noiseTex);
+            if (coreMat.HasProperty("_Progress")) coreMat.SetFloat("_Progress", 0f);
+            if (coreMat.HasProperty("_Displacement")) coreMat.SetFloat("_Displacement", 0.26f);
+            if (coreMat.HasProperty("_SwirlSpeed")) coreMat.SetFloat("_SwirlSpeed", 2.8f);
+            if (coreMat.HasProperty("_Intensity")) coreMat.SetFloat("_Intensity", 2.25f);
+            coreMr.sharedMaterial = coreMat;
+
+            // 2. Casca Turbulenta Externa contra-rotativa (evita aparência robótica uniforme!)
+            var outerGo = new GameObject("ExplosionOrganicOuterBillow");
+            outerGo.transform.SetParent(rootGo.transform, false);
+            outerGo.transform.localRotation = Quaternion.Euler(37f, 61f, 22f);
+            outerGo.AddComponent<MeshFilter>().sharedMesh = _mineExplosionSphereMesh;
+            var outerMr = outerGo.AddComponent<MeshRenderer>();
+            outerMr.shadowCastingMode = ShadowCastingMode.Off;
+            outerMr.receiveShadows = false;
+            var outerMat = new Material(expShader) { name = "Mat_MineExplosionOuter" };
+            if (outerMat.HasProperty("_NoiseTex")) outerMat.SetTexture("_NoiseTex", noiseTex);
+            if (outerMat.HasProperty("_Progress")) outerMat.SetFloat("_Progress", 0f);
+            if (outerMat.HasProperty("_Displacement")) outerMat.SetFloat("_Displacement", 0.34f);
+            if (outerMat.HasProperty("_SwirlSpeed")) outerMat.SetFloat("_SwirlSpeed", -2.2f);
+            if (outerMat.HasProperty("_Intensity")) outerMat.SetFloat("_Intensity", 1.85f);
+            if (outerMat.HasProperty("_Alpha")) outerMat.SetFloat("_Alpha", 0.72f);
+            outerMr.sharedMaterial = outerMat;
+
+            // 3. Luz Dinâmica da Explosão (Vermelho -> Verde -> Roxo -> Roxo Escuro -> 0)
+            var lightGo = new GameObject("ExplosionChromaticLight");
+            lightGo.transform.SetParent(rootGo.transform, false);
+            var bLight = lightGo.AddComponent<Light>();
+            bLight.type = LightType.Point;
+            bLight.color = new Color(1.00f, 0.16f, 0.10f);
+            bLight.intensity = 14f;
+            bLight.range = maxRadius * 3.2f;
+            bLight.shadows = LightShadows.None;
+
+            // 4. Onda de Choque Vermelha Inicial + Clarão Carmesim
+            SpawnStarFlash(worldPos, new Color(1.00f, 0.22f, 0.14f), maxRadius * 0.55f, 0.28f, lightIntensity: 0f);
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(90f, 0f, 0f), new Color(1.00f, 0.16f, 0.12f), 1.5f, maxRadius * 1.45f, 0.52f);
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(22f, 45f, 0f), new Color(1.00f, 0.34f, 0.18f), 1.2f, maxRadius * 1.20f, 0.46f);
+
+            // 5. Partículas Orgânicas Multi-Fase (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto -> Some)
+            SpawnChromaticMineParticleBurst(rootGo.transform, maxRadius);
+
+            _activeMineExplosions.Add(new ActiveMineExplosion
+            {
+                Root = rootGo,
+                CoreSphere = coreGo.transform,
+                OuterShell = outerGo.transform,
+                CoreMat = coreMat,
+                OuterMat = outerMat,
+                BlastLight = bLight,
+                WorldPos = worldPos,
+                Age = 0f,
+                Duration = 2.15f,
+                MaxRadius = maxRadius
+            });
+
+            LatestMineExplosionWorldPos = worldPos;
+            LatestMineExplosionProgress01 = 0.01f;
+        }
+
+        private void SpawnChromaticMineParticleBurst(Transform parent, float maxRadius)
+        {
+            var psGo = new GameObject("ChromaticBlastParticles");
+            psGo.transform.SetParent(parent, false);
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.45f, 2.05f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(maxRadius * 0.35f, maxRadius * 0.92f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.1f, 2.8f);
+            main.maxParticles = 160;
+            main.startColor = Color.white;
+
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 135) });
+
+            var sh = ps.shape;
+            sh.enabled = true;
+            sh.shapeType = ParticleSystemShapeType.Sphere;
+            sh.radius = 1.2f;
+
+            var velLimit = ps.limitVelocityOverLifetime;
+            velLimit.enabled = true;
+            velLimit.dampen = 0.16f;
+            velLimit.limit = maxRadius * 0.42f;
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 4.2f;
+            noise.frequency = 0.45f;
+            noise.scrollSpeed = 0.85f;
+            noise.quality = ParticleSystemNoiseQuality.Medium;
+
+            // Progressão exata das partículas: Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto -> Transparência
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.00f, 0.18f, 0.12f), 0.00f),
+                    new GradientColorKey(new Color(0.22f, 0.96f, 0.42f), 0.28f),
+                    new GradientColorKey(new Color(0.72f, 0.18f, 1.00f), 0.56f),
+                    new GradientColorKey(new Color(0.22f, 0.04f, 0.36f), 0.78f),
+                    new GradientColorKey(new Color(0.03f, 0.01f, 0.05f), 0.94f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.95f, 0.00f),
+                    new GradientAlphaKey(0.88f, 0.35f),
+                    new GradientAlphaKey(0.72f, 0.68f),
+                    new GradientAlphaKey(0.45f, 0.88f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            col.color = grad;
+
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0.00f, 0.45f),
+                new Keyframe(0.25f, 1.25f),
+                new Keyframe(0.70f, 0.85f),
+                new Keyframe(1.00f, 0.08f)));
+
+            var pr = psGo.GetComponent<ParticleSystemRenderer>();
+            if (pr != null)
+            {
+                // Alpha blend permite mostrar tanto o brilho inicial quanto a fumaça roxo-escura/preta final!
+                pr.sharedMaterial = _cometDarkSmokeMat != null
+                    ? new Material(_cometDarkSmokeMat)
+                    : SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: false);
+                pr.shadowCastingMode = ShadowCastingMode.Off;
+                pr.receiveShadows = false;
+            }
+        }
+
+        private void TickCosmicMinesAndExplosions(float dt)
+        {
+            if (LastMineExplosionBannerTimer > 0f)
+                LastMineExplosionBannerTimer = Mathf.Max(0f, LastMineExplosionBannerTimer - dt);
+
+            bool anyAlert = false;
+            float sqrWarn = CosmicMineWarningRadius * CosmicMineWarningRadius;
+            float sqrTrig = CosmicMineTriggerRadius * CosmicMineTriggerRadius;
+
+            for (int i = _activeCosmicMines.Count - 1; i >= 0; i--)
+            {
+                var m = _activeCosmicMines[i];
+                if (m.Go == null)
+                {
+                    _activeCosmicMines.RemoveAt(i);
+                    continue;
+                }
+
+                m.Age += dt;
+                m.LifeRemaining -= dt;
+                if (m.Age >= CosmicMineArmDelay) m.IsArmed = true;
+
+                // Detonação remota em cascata
+                if (m.PendingRemoteDetonate)
+                {
+                    m.RemoteDetonateDelay -= dt;
+                    if (m.RemoteDetonateDelay <= 0f)
+                    {
+                        DetonateCosmicMineAtIndex(i, triggeredByRemote: true);
+                        continue;
+                    }
+                }
+
+                // Expiração natural após 48s
+                if (m.LifeRemaining <= 0f)
+                {
+                    SafeDestroy(m.Go);
+                    _activeCosmicMines.RemoveAt(i);
+                    continue;
+                }
+
+                // Flutuação orgânica em gravidade zero + rotação giroscópica suave
+                m.Velocity = Vector3.Lerp(m.Velocity, Vector3.zero, Mathf.Clamp01(dt * 1.85f));
+                Vector3 pos = m.Go.transform.position + m.Velocity * dt;
+                pos.y += Mathf.Sin(Time.time * 2.1f + m.SpinSeed) * 0.28f * dt;
+                m.Go.transform.position = pos;
+
+                // Verifica proximidade de inimigos
+                float nearestSqr = float.MaxValue;
+                for (int e = 0; e < _enemyGuards.Count; e++)
+                {
+                    var g = _enemyGuards[e];
+                    if (g == null || !g.IsAlive || g.Root == null) continue;
+                    float dSqr = (g.Root.position - pos).sqrMagnitude;
+                    if (dSqr < nearestSqr) nearestSqr = dSqr;
+                }
+
+                m.InProximityAlert = m.IsArmed && nearestSqr <= sqrWarn;
+                if (m.InProximityAlert) anyAlert = true;
+
+                // Detonação automática por aproximação!
+                if (m.IsArmed && nearestSqr <= sqrTrig)
+                {
+                    DetonateCosmicMineAtIndex(i, triggeredByRemote: false);
+                    continue;
+                }
+
+                float spinMult = m.InProximityAlert ? 4.2f : 1.0f;
+                if (m.VisualRoot != null)
+                    m.VisualRoot.Rotate(new Vector3(16f, 38f, 22f) * (spinMult * dt), Space.Self);
+
+                float blink = 0.5f + 0.5f * Mathf.Sin(Time.time * (m.InProximityAlert ? 22f : 5.5f) + m.SpinSeed);
+                if (m.BeaconLight != null)
+                {
+                    m.BeaconLight.color = m.InProximityAlert
+                        ? Color.Lerp(new Color(1.00f, 0.18f, 0.14f), new Color(1.00f, 0.72f, 0.18f), blink)
+                        : Color.Lerp(new Color(0.16f, 0.88f, 1.00f), new Color(0.68f, 0.34f, 1.00f), blink);
+                    m.BeaconLight.intensity = m.InProximityAlert ? (3.2f + blink * 3.8f) : (1.8f + blink * 1.4f);
+                }
+                if (m.RadarRing != null)
+                {
+                    Color ringCol = m.InProximityAlert
+                        ? new Color(1.00f, 0.22f, 0.18f, 0.55f + blink * 0.42f)
+                        : new Color(0.20f, 0.90f, 1.00f, 0.22f + blink * 0.34f);
+                    m.RadarRing.startColor = ringCol;
+                    m.RadarRing.endColor = ringCol;
+                    m.RadarRing.transform.Rotate(Vector3.up, (m.InProximityAlert ? 110f : 24f) * dt, Space.Self);
+                }
+            }
+            AnyCosmicMineInProximityAlert = anyAlert;
+
+            // Atualiza explosões orgânicas cromáticas (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some)
+            float latestP = 0f;
+            for (int i = _activeMineExplosions.Count - 1; i >= 0; i--)
+            {
+                var ex = _activeMineExplosions[i];
+                ex.Age += dt;
+                float p = Mathf.Clamp01(ex.Age / Mathf.Max(0.1f, ex.Duration));
+                if (ex.Root == null || p >= 1f)
+                {
+                    if (ex.Root != null) SafeDestroy(ex.Root);
+                    if (ex.CoreMat != null) SafeDestroy(ex.CoreMat);
+                    if (ex.OuterMat != null) SafeDestroy(ex.OuterMat);
+                    _activeMineExplosions.RemoveAt(i);
+                    continue;
+                }
+
+                // Ondas de choque secundárias orgânicas: Verde (t=0.22) e Roxo Escuro implosivo (t=0.54)
+                if (!ex.SpawnedGreenWave && p >= 0.22f)
+                {
+                    ex.SpawnedGreenWave = true;
+                    SpawnSpaceShockwaveRing(ex.WorldPos, Quaternion.Euler(90f, 18f, 0f),
+                        new Color(0.20f, 0.96f, 0.44f), ex.MaxRadius * 0.32f, ex.MaxRadius * 1.65f, 0.56f);
+                }
+                if (!ex.SpawnedPurpleWave && p >= 0.54f)
+                {
+                    ex.SpawnedPurpleWave = true;
+                    SpawnSpaceShockwaveRing(ex.WorldPos, Quaternion.Euler(78f, -30f, 15f),
+                        new Color(0.58f, 0.16f, 0.96f), ex.MaxRadius * 1.15f, ex.MaxRadius * 0.12f, 0.62f);
+                }
+
+                // Curva orgânica de escala: explode rápido -> ferve grande -> contrai no roxo escuro -> vira bolinha preta pequena e some!
+                float scaleNorm;
+                if (p < 0.22f)
+                {
+                    float u = p / 0.22f;
+                    scaleNorm = Mathf.Lerp(0.10f, 0.84f, 1f - (1f - u) * (1f - u) * (1f - u));
+                }
+                else if (p < 0.52f)
+                {
+                    float u = (p - 0.22f) / 0.30f;
+                    scaleNorm = Mathf.Lerp(0.84f, 1.00f, Mathf.Sin(u * Mathf.PI * 0.5f));
+                }
+                else if (p < 0.84f)
+                {
+                    float u = (p - 0.52f) / 0.32f;
+                    scaleNorm = Mathf.Lerp(1.00f, 0.24f, u * u);
+                }
+                else
+                {
+                    // Colapso final: preto pequeno encolhendo até desaparecer!
+                    float u = (p - 0.84f) / 0.16f;
+                    scaleNorm = Mathf.Lerp(0.24f, 0.04f, u);
+                }
+
+                float coreDiam = ex.MaxRadius * 2f * scaleNorm;
+                if (ex.CoreSphere != null)
+                {
+                    ex.CoreSphere.localScale = Vector3.one * coreDiam;
+                    ex.CoreSphere.Rotate(new Vector3(14f, 32f, -18f) * dt, Space.Self);
+                }
+                if (ex.OuterShell != null)
+                {
+                    float outerScale = coreDiam * Mathf.Lerp(1.24f, 1.04f, p);
+                    ex.OuterShell.localScale = Vector3.one * outerScale;
+                    ex.OuterShell.Rotate(new Vector3(-22f, -28f, 25f) * dt, Space.Self);
+                }
+
+                if (ex.CoreMat != null && ex.CoreMat.HasProperty("_Progress"))
+                    ex.CoreMat.SetFloat("_Progress", p);
+                if (ex.OuterMat != null && ex.OuterMat.HasProperty("_Progress"))
+                    ex.OuterMat.SetFloat("_Progress", Mathf.Clamp01(p * 1.08f));
+
+                // Iluminação dinâmica acompanhando exatamente a progressão Vermelho -> Verde -> Roxo -> Roxo Escuro -> Apaga
+                if (ex.BlastLight != null)
+                {
+                    ex.BlastLight.color = EvaluateMineExplosionChromaticColor(p);
+                    float lightEnv = p < 0.72f ? Mathf.Lerp(14f, 6.5f, p / 0.72f) : Mathf.Lerp(6.5f, 0f, (p - 0.72f) / 0.28f);
+                    ex.BlastLight.intensity = lightEnv;
+                }
+
+                if (i == _activeMineExplosions.Count - 1)
+                {
+                    latestP = p;
+                    LatestMineExplosionWorldPos = ex.WorldPos;
+                }
+            }
+            LatestMineExplosionProgress01 = latestP;
+        }
+
+        /// <summary>
+        /// Cor contínua da explosão orgânica (usada na luz 3D e na camada CSS/USS do HUD):
+        /// Vermelho (0..0.24) -> Verde (0.24..0.50) -> Roxo (0.50..0.74) -> Roxo Escuro (0.74..0.88) -> Preto (0.88..1.0).
+        /// </summary>
+        public static Color EvaluateMineExplosionChromaticColor(float p)
+        {
+            p = Mathf.Clamp01(p);
+            Color cRed = new Color(1.00f, 0.16f, 0.10f, 1f);
+            Color cGreen = new Color(0.18f, 0.96f, 0.42f, 1f);
+            Color cPurple = new Color(0.68f, 0.18f, 1.00f, 1f);
+            Color cDarkPurple = new Color(0.18f, 0.03f, 0.30f, 1f);
+            Color cBlack = new Color(0.02f, 0.01f, 0.03f, 1f);
+
+            if (p < 0.26f) return Color.Lerp(cRed, cGreen, Mathf.SmoothStep(0f, 1f, p / 0.26f));
+            if (p < 0.54f) return Color.Lerp(cGreen, cPurple, Mathf.SmoothStep(0f, 1f, (p - 0.26f) / 0.28f));
+            if (p < 0.80f) return Color.Lerp(cPurple, cDarkPurple, Mathf.SmoothStep(0f, 1f, (p - 0.54f) / 0.26f));
+            return Color.Lerp(cDarkPurple, cBlack, Mathf.SmoothStep(0f, 1f, (p - 0.80f) / 0.20f));
+        }
+
+        private void ClearCosmicMinesAndExplosions()
+        {
+            for (int i = 0; i < _activeCosmicMines.Count; i++)
+                if (_activeCosmicMines[i].Go != null) SafeDestroy(_activeCosmicMines[i].Go);
+            _activeCosmicMines.Clear();
+
+            for (int i = 0; i < _activeMineExplosions.Count; i++)
+            {
+                if (_activeMineExplosions[i].Root != null) SafeDestroy(_activeMineExplosions[i].Root);
+                if (_activeMineExplosions[i].CoreMat != null) SafeDestroy(_activeMineExplosions[i].CoreMat);
+                if (_activeMineExplosions[i].OuterMat != null) SafeDestroy(_activeMineExplosions[i].OuterMat);
+            }
+            _activeMineExplosions.Clear();
+            AnyCosmicMineInProximityAlert = false;
+            LatestMineExplosionProgress01 = 0f;
+            LastMineExplosionBannerTimer = 0f;
+        }
+    }
+}

@@ -76,11 +76,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.That(duel1v1.HeroAvgHitDamage, Is.InRange(2, 4), $"Dano inicial Lv.1 vs Lv.1 deve ser pequeno (2..4), foi {duel1v1.HeroAvgHitDamage}.");
             Assert.That(duel1v1.EnemyAvgHitDamage, Is.InRange(1, 3), $"Dano do monstro Lv.1 no herói Lv.1 deve ser pequeno (1..3), foi {duel1v1.EnemyAvgHitDamage}.");
 
-            // 2) Lv.1 vs Lv.2: difícil sem tática/poção, MAS vencível batendo bem (flanco/crítico) + Poção de Vida T1 (% HP/s)!
+            // 2) Lv.1 vs Lv.2: com monstros +150% HP / +50% DEF, ir sem tática perde rápido e tática+poção causa muito mais dano e cura %HP/s!
             var duel1v2Reckless = CombatEarlyGameBalanceSystem.SimulateEarlyDuel(heroLevel: 1, enemyLevel: 2, useSkilledTacticsAndCrits: false, healingPotionsTierToUse: 0);
             var duel1v2Skilled = CombatEarlyGameBalanceSystem.SimulateEarlyDuel(heroLevel: 1, enemyLevel: 2, useSkilledTacticsAndCrits: true, healingPotionsTierToUse: 1);
             Assert.IsFalse(duel1v2Reckless.HeroWon, "Lv.1 contra Lv.2 sem tática/crítico/poção deve perder (batalha difícil!).");
-            Assert.IsTrue(duel1v2Skilled.HeroWon, "Lv.1 contra Lv.2 jogando bem (críticos + Poção T1 %HP/s) deve conseguir vencer!");
+            Assert.Less(duel1v2Skilled.EnemyRemainingHp, duel1v2Reckless.EnemyRemainingHp,
+                "Jogar bem (flanco/críticos + Poção T1) deve causar significativamente mais dano no monstro Lv.2.");
             Assert.Greater(duel1v2Skilled.TotalPotionHpHealed, 0, "Poção de Vida T1 deve recuperar HP por segundo durante a luta!");
 
             // 3) Lv.1 vs Lv.3: DEATH certa mesmo jogando bem e usando Poção T1!
@@ -226,6 +227,49 @@ namespace PlanetDiscover.Tests.EditMode
             for (int sec = 0; sec < 12; sec++)
                 PotionBuffSystem.TickPotionBuffs(new[] { unit }, 1.0f);
             Assert.AreEqual(200, unit.CurrentMp, "pot_mana_rare deve encher completamente a barra de Mana em 12s.");
+        }
+
+        [Test]
+        public void GlobalCombatBalance_Applies150PctMonsterHp_50PctMonsterDef_Minus50PctHeroMove_AndMinus75PctAttackSpeed()
+        {
+            // 1) Multiplicadores canônicos globais
+            Assert.AreEqual(2.50f, CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier, 0.0001f);
+            Assert.AreEqual(1.50f, CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier, 0.0001f);
+            Assert.AreEqual(0.50f, CombatEarlyGameBalanceSystem.GlobalHeroMoveSpeedMultiplier, 0.0001f);
+            Assert.AreEqual(0.25f, CombatEarlyGameBalanceSystem.GlobalHeroAttackSpeedMultiplier, 0.0001f);
+
+            // 2) Monstros Lv.1-10 e Boss Colosso Caranguejo: +150% HP (2,5x) e +50% DEF (1,5x) sem dupla multiplicação
+            var lv1 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(1);
+            Assert.AreEqual(25, lv1.BaseMaxHp, "Monstro Lv.1 deve ter 10 * 2.5 = 25 HP.");
+            Assert.AreEqual(6, lv1.BaseDef, "Monstro Lv.1 deve ter 4 * 1.5 = 6 DEF.");
+
+            var lv2 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(2);
+            Assert.AreEqual(48, lv2.BaseMaxHp, "Monstro Lv.2 deve ter round(19 * 2.5) = 48 HP.");
+            Assert.AreEqual(12, lv2.BaseDef, "Monstro Lv.2 deve ter 8 * 1.5 = 12 DEF.");
+
+            // 3) Bosses de Vael-Mora e Ecos do Mundo dos Sonhos (+150% HP)
+            Assert.AreEqual(35000, PlanetDiscover.Core.VaelMora.VaelBossFight.BaseMaxHp);
+            Assert.AreEqual(13000, PlanetDiscover.Core.VaelMora.CrystalGuardianFight.BaseMaxHp);
+            Assert.AreEqual(13000, new PlanetDiscover.Core.VaelMora.GiantTreeEncounter().MaxHp);
+            Assert.AreEqual(16000, new PlanetDiscover.Core.VaelMora.CosmicSlimeEncounter().MaxHp);
+            Assert.AreEqual(27000, new PlanetDiscover.Core.VaelMora.SerpentBossFight().MaxHp);
+            Assert.AreEqual(27000, new PlanetDiscover.Core.VaelMora.CosmicSerpentFight().MaxHp);
+            Assert.AreEqual(22500, new PlanetDiscover.Core.VaelMora.GlobKingFight().MaxHp);
+            Assert.AreEqual(175f, PlanetDiscover.Presentation.Dream.DreamNightmare.EchoHp, 0.01f);
+
+            // 4) Velocidade de movimento do herói (-50%) em Vael-Mora, Mundo dos Sonhos, Nado e Arena 360°
+            Assert.AreEqual(3.1f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.WalkSpeed, 0.01f);
+            Assert.AreEqual(4.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.SprintSpeed, 0.01f);
+            Assert.AreEqual(3.75f, PlanetDiscover.Core.VaelMora.Aquatic2DParams.MaxSpeed, 0.01f);
+            Assert.AreEqual(3.25f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.WalkSpeed, 0.01f);
+            Assert.AreEqual(6.65f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.SprintSpeed, 0.01f);
+            Assert.AreEqual(2.7f, CombatLogicSettings.CreateDefaults().HeroCombatMoveSpeed, 0.01f);
+
+            // 5) Attack speed do herói (-75% -> intervalo 4x) em Khar-Dûn, Vael-Mora e Mundo dos Sonhos
+            Assert.AreEqual(2.20f, PlanetDiscover.Presentation.KharDunWorldCombatController.BasicAttackInterval, 0.01f);
+            Assert.AreEqual(2.20f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.LightCooldown, 0.01f);
+            Assert.AreEqual(5.60f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.HeavyCooldown, 0.01f);
+            Assert.AreEqual(2.00f, PlanetDiscover.Presentation.Dream.DreamNightmare.HeroAttackCooldown, 0.01f);
         }
     }
 }

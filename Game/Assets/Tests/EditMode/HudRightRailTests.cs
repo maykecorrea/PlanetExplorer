@@ -177,6 +177,47 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Minimap_Bake_GentleWalkableElevation_DoesNotDrawPhantomSquareOutline()
+        {
+            // Corredor andável com variação suave de 1 degrau (<= MaxStepDelta) no meio + queda real de penhasco (delta = 4) à direita
+            var nav = new WalkGridNavGraph(24, 16, 3.2f, 0.45f,
+                (x, y) => x >= 2 && x <= 21 && y >= 2 && y <= 13,
+                (x, y) =>
+                {
+                    if (x >= 16 && x <= 19 && y >= 5 && y <= 9) return 5; // penhasco/platô real (delta > MaxStepDelta)
+                    if (x >= 7 && x <= 11 && y >= 5 && y <= 9) return 2;  // rampa suave no chão (sem parede/objeto 3D)
+                    return 1;
+                });
+            int pad = 2, ppc = 8;
+            var px = KharDunHudMinimap.BakeBase(nav, cave: false, pad, ppc);
+            int w = (nav.Width + 2 * pad) * ppc;
+            Color32 Pick(int gx, int gy, float fx, float fy)
+            {
+                int cyTex = (nav.Height - 1 - gy) + pad;
+                int x = (gx + pad) * ppc + Mathf.Clamp(Mathf.FloorToInt(fx * ppc), 0, ppc - 1);
+                int y = cyTex * ppc + Mathf.Clamp(Mathf.FloorToInt(fy * ppc), 0, ppc - 1);
+                return px[y * w + x];
+            }
+
+            // Na borda do "retângulo suave" (gx=7 vs gx=6, elev 2 vs 1): NÃO deve haver linha clara de contorno fantasma!
+            Color32 gentleBorder = Pick(7, 7, 0.05f, 0.5f);
+            Color32 gentleInside = Pick(7, 7, 0.50f, 0.5f);
+            Assert.Less(Mathf.Abs(gentleBorder.b - gentleInside.b), 28,
+                "Desnível suave de terreno sem elemento 3D não deve desenhar contorno quadrado fantasma no minimapa.");
+
+            // Na borda do penhasco real (gx=16 vs gx=15, elev 5 vs 1, > MaxStepDelta): DEVE manter borda neon ciano!
+            Color32 cliffBorder = Pick(16, 7, 0.05f, 0.5f);
+            Assert.Greater(cliffBorder.b, 180, "Penhasco/muralha real (> MaxStepDelta) continua delimitado em neon ciano.");
+
+            // E o bake fatiado por linhas continua idêntico ao bake completo
+            int h = (nav.Height + 2 * pad) * ppc;
+            var sliced = new Color32[px.Length];
+            for (int y = 0; y < h; y += 5) KharDunHudMinimap.BakeRows(sliced, nav, false, pad, ppc, y, y + 5);
+            for (int i = 0; i < px.Length; i++)
+                if (!px[i].Equals(sliced[i])) Assert.Fail($"pixel {i} divergiu entre BakeBase e BakeRows fatiado");
+        }
+
+        [Test]
         public void Minimap_RevealAround_IsRadial()
         {
             int texW = 30, texH = 20, pad = 2, navH = 16;

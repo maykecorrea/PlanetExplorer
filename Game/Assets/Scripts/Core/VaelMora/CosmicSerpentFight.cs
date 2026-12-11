@@ -71,7 +71,7 @@ namespace PlanetDiscover.Core.VaelMora
         private float _stageT;
         private static readonly CosmicSerpentSkill[] Rotation = { CosmicSerpentSkill.BoteSeco, CosmicSerpentSkill.GotejoCorrosivo, CosmicSerpentSkill.MarteloDePedra, CosmicSerpentSkill.SoproDeOzonio, CosmicSerpentSkill.BoteSeco, CosmicSerpentSkill.CercoTresLinguas, CosmicSerpentSkill.MarteloDePedra };
 
-        public CosmicSerpentFight(bool rematch = false, int baseHp = 10800, int seed = 11)
+        public CosmicSerpentFight(bool rematch = false, int baseHp = 27000, int seed = 11)
         {
             Rematch = rematch; MaxHp = Hp = (int)(baseHp * (rematch ? RematchHpMultiplier : 1f)); _rng = new Random(seed);
         }

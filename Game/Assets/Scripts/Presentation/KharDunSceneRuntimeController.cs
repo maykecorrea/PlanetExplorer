@@ -605,7 +605,7 @@ namespace PlanetDiscover.Presentation
         public float MaxCameraDistance = CameraOrbitRules.MaxFreeZoomDistance;
         // 7,0 m/s: a corrida de espada e escudo do Príncipe/Princesa casa com o chão a ~1,5x (medido no Blender);
         // a 9,5 m/s o pé patinava ~40% (precisaria 2,1x). Sprint (×1,38 = 9,7 m/s) usa o clip "Running" a ~1,3x.
-        public float HeroMoveSpeed = 7.0f;
+        public float HeroMoveSpeed = 3.5f;
         /// <summary>Multiplicador de status sobre a velocidade do herói (1 = normal). Definido a cada frame pelo controlador de combate.</summary>
         public float HeroStatusMoveMultiplier = 1f;
 
@@ -896,6 +896,7 @@ namespace PlanetDiscover.Presentation
             BuildNavGraph();
             if (_gridC != null)
             {
+                KharDunCenarioCExpansionBuilder.EnsureInScene(this, _gridC);
                 _arenaBarrier = CenarioCBossArenaBarrierView.Ensure(transform, _nav);
                 bool inside = false;
                 if (HeroTransform != null && KharDunCenarioCGridData.TryWorldToCell(HeroTransform.position.x, HeroTransform.position.z, out int hx, out int hy))
@@ -915,10 +916,9 @@ namespace PlanetDiscover.Presentation
                 _knightIntro.ApplyProgressPose(Session?.Chapter01Trilogy);
                 // Fase 2 (Cenário e História): Decals URP, 350–500 props em clusters (stalagmite_a só na caverna) e 4 vinhetas + VFX
                 KharDunZoneAPhase2StoryDresser.EnsureInScene(transform, _gridA);
-                // Garante que a Nave ANU acidentada em cena sempre esteja com suas texturas PBR 2K (albedo + normal + metallic/smoothness)
-                var shipGo = GameObject.Find("crashed_ship_anu") ?? GameObject.Find("CrashedShip_ANU");
-                if (shipGo != null)
-                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(shipGo, "Models/KharDun/crashed_ship_anu");
+                // Garante que a Nave ANU acidentada em cena fique alinhada/assentada no solo, com texturas PBR 2K,
+                // e remove fogueiras (ZA_Fogo_Nave_*) e cristais deslocados próximos à nave.
+                AlignCrashedShipAndClearNearbyFiresAndCrystals();
             }
 
             // Cristais decorativos: aplica textura PBR real (albedo + normal) e encosta os cristais dos pilares nos cantos da caverna.
@@ -936,6 +936,30 @@ namespace PlanetDiscover.Presentation
             { InitStep("volumes"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureDarkCavernRuntimeAtmosphere();
             KharDunCavernEnclosureController.EnsureInScene(this);
+            {
+                var zoneAtmoWeather = FindFirstObjectByType<KharDunZoneAtmosphere>();
+                RealisticWaterInteractionController waterCtrl = null;
+                var weatherPreset = IsDarkCavernScene
+                    ? PlanetDiscover.Core.World.ScenarioWeatherPreset.KharDunCavern
+                    : PlanetDiscover.Core.World.ScenarioWeatherPreset.KharDunSurface;
+                PlanetDiscover.Presentation.Environment.DynamicCloudAndRainController.EnsureFor(
+                    this,
+                    weatherPreset,
+                    anchorGetter: () => _heroActor != null ? _heroActor.position : CameraFocusPoint,
+                    sunLightGetter: () =>
+                    {
+                        if (zoneAtmoWeather != null && zoneAtmoWeather.Sun != null) return zoneAtmoWeather.Sun;
+                        if (_cachedEnvController != null && _cachedEnvController.SunLight != null) return _cachedEnvController.SunLight;
+                        return RenderSettings.sun;
+                    },
+                    outdoorSkyActiveGetter: () => !IsDarkCavernScene,
+                    standingInWaterGetter: () =>
+                    {
+                        if (waterCtrl == null) waterCtrl = FindFirstObjectByType<RealisticWaterInteractionController>();
+                        return waterCtrl != null && waterCtrl.IsHeroInWater;
+                    },
+                    cloudAltitudeAboveGround: 40f);
+            }
             { InitStep("atmosphere"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureCaveEntranceNeonGlow();
             // Cristais e fogos iluminam de verdade (monstros e herói em volta), pisos do KharDunLightingProfile.
@@ -1124,7 +1148,8 @@ namespace PlanetDiscover.Presentation
             else if (_gridC != null)
                 _nav = new WalkGridNavGraph(KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height,
                     KharDunCenarioCGridData.TileSizeMeters, KharDunCenarioCGridData.HeightStepMeters,
-                    (x, y) => _gridC.Walkable[x, y], (x, y) => _gridC.ElevationSteps[x, y]);
+                    (x, y) => _gridC.Walkable[x, y], (x, y) => _gridC.ElevationSteps[x, y],
+                    KharDunCenarioCGridData.WorldOriginX, KharDunCenarioCGridData.WorldOriginZ);
         }
 
         /// <summary>
@@ -1310,6 +1335,14 @@ namespace PlanetDiscover.Presentation
         private static Material _cachedCrystalClusterCyanMat;
         private static Material _cachedCrystalClusterVioletMat;
         private static Material _cachedCrystalClusterAmberMat;
+        private static Material _cachedCrystalGemCyanMat;
+        private static Material _cachedCrystalGemVioletMat;
+        private static Material _cachedCrystalGemAmberMat;
+        private static Material _cachedCrystalLanternCyanMat;
+        private static Material _cachedCrystalLanternAmberMat;
+        private static Material _cachedCrystalLanternVioletMat;
+        private static Material _cachedDestinyCrystalMat;
+        private static Material _cachedCrystalPedestalBaseMat;
 
         /// <summary>Yaw que aponta a frente do baú para o corredor de chegada na grade andável desta cena.</summary>
         private bool TryComputeChestApproachYaw(Vector3 worldPos, out float yaw)
@@ -1327,9 +1360,7 @@ namespace PlanetDiscover.Presentation
             }
             if (_gridC != null)
             {
-                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioCGridData.TileSizeMeters);
-                int gy = (KharDunCenarioCGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioCGridData.TileSizeMeters);
-                if (gx < 0 || gy < 0 || gx >= KharDunCenarioCGridData.Width || gy >= KharDunCenarioCGridData.Height)
+                if (!KharDunCenarioCGridData.TryWorldToCell(worldPos.x, worldPos.z, out int gx, out int gy))
                     return false;
                 yaw = TreasureChestApproachFacing.ComputeYawDegrees(
                     _gridC.Walkable, KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height, gx, gy);
@@ -1389,6 +1420,7 @@ namespace PlanetDiscover.Presentation
 
             var albedo = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_cluster_albedo");
             var normal = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_cluster_normal");
+            var emissiveMask = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_cluster_emissive") ?? albedo;
 
             var mat = new Material(shader)
             {
@@ -1404,28 +1436,28 @@ namespace PlanetDiscover.Presentation
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.18f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.28f);
                 mat.EnableKeyword("_NORMALMAP");
             }
 
             Color baseTint = isViolet
-                ? new Color(0.92f, 0.86f, 1.0f, 1f)
-                : (isAmber ? new Color(1.0f, 0.92f, 0.80f, 1f) : new Color(0.84f, 0.96f, 1.0f, 1f));
+                ? new Color(0.95f, 0.86f, 1.0f, 1f)
+                : (isAmber ? new Color(1.0f, 0.88f, 0.70f, 1f) : new Color(0.84f, 0.97f, 1.0f, 1f));
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseTint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseTint);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.14f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.68f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.16f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.88f);
 
             if (mat.HasProperty("_EmissionColor"))
             {
                 mat.EnableKeyword("_EMISSION");
-                // Emissão mascarada pelo albedo: a rocha vulcânica escura da base permanece rocha detalhada,
-                // enquanto as pontas cristalinas claras ganham brilho mineral suave sem chapar o modelo!
-                if (albedo != null && mat.HasProperty("_EmissionMap"))
-                    mat.SetTexture("_EmissionMap", albedo);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                // Máscara emissiva UV-matched: mantém a base vulcânica escura e acende as pontas cristalinas em HDR!
+                if (emissiveMask != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", emissiveMask);
                 Color emCol = isViolet
-                    ? new Color(0.36f, 0.16f, 0.58f)
-                    : (isAmber ? new Color(0.42f, 0.24f, 0.08f) : new Color(0.16f, 0.48f, 0.62f));
+                    ? new Color(1.48f, 0.56f, 2.25f)
+                    : (isAmber ? new Color(2.05f, 0.96f, 0.24f) : new Color(0.32f, 1.65f, 2.25f));
                 mat.SetColor("_EmissionColor", emCol);
             }
 
@@ -1436,9 +1468,210 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Garante que TODOS os `prop_crystal_cluster` da cena usem sua textura PBR dedicada (`prop_crystal_cluster_albedo`
-        /// + `_normal`) em vez do shader ciano liso sem textura, e no Cenário B move os 4 cristais colados aos Pilares
-        /// para os cantinhos junto às paredes da caverna.
+        /// Material PBR cristalino facetado (`khardun_crystal_gem_albedo` + `_normal` + `_emissive`) com brilho HDR
+        /// para pedestais, cristais de trilha (Zona A), difusores da ponte de cristal (Cenário B) e cristais sem textura.
+        /// </summary>
+        public static Material ResolveFacetedCrystalGemPbrMaterial(string variant)
+        {
+            bool isViolet = string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase);
+            bool isAmber = string.Equals(variant, "amber", StringComparison.OrdinalIgnoreCase);
+
+            if (isViolet && _cachedCrystalGemVioletMat != null) return _cachedCrystalGemVioletMat;
+            if (isAmber && _cachedCrystalGemAmberMat != null) return _cachedCrystalGemAmberMat;
+            if (!isViolet && !isAmber && _cachedCrystalGemCyanMat != null) return _cachedCrystalGemCyanMat;
+
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (shader == null) return null;
+
+            var albedo = Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_albedo");
+            var normal = Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_normal");
+            var emissive = Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_emissive") ?? albedo;
+
+            var mat = new Material(shader)
+            {
+                name = isViolet ? "PD_CrystalGem_PBR_Violet" : (isAmber ? "PD_CrystalGem_PBR_Amber" : "PD_CrystalGem_PBR_Cyan"),
+                enableInstancing = true
+            };
+
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.32f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+
+            Color baseTint = isViolet
+                ? new Color(0.86f, 0.56f, 1.00f, 1f)
+                : (isAmber ? new Color(1.00f, 0.72f, 0.28f, 1f) : new Color(0.48f, 0.94f, 1.00f, 1f));
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseTint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseTint);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.18f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.91f);
+
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                if (emissive != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", emissive);
+                Color emCol = isViolet
+                    ? new Color(1.42f, 0.52f, 2.28f)
+                    : (isAmber ? new Color(2.15f, 0.92f, 0.18f) : new Color(0.28f, 1.58f, 2.25f));
+                mat.SetColor("_EmissionColor", emCol);
+            }
+
+            if (isViolet) _cachedCrystalGemVioletMat = mat;
+            else if (isAmber) _cachedCrystalGemAmberMat = mat;
+            else _cachedCrystalGemCyanMat = mat;
+            return mat;
+        }
+
+        private static Material ResolveCrystalLanternPbrMaterial(string variant)
+        {
+            bool isViolet = string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase);
+            bool isAmber = string.Equals(variant, "amber", StringComparison.OrdinalIgnoreCase);
+
+            if (isViolet && _cachedCrystalLanternVioletMat != null) return _cachedCrystalLanternVioletMat;
+            if (isAmber && _cachedCrystalLanternAmberMat != null) return _cachedCrystalLanternAmberMat;
+            if (!isViolet && !isAmber && _cachedCrystalLanternCyanMat != null) return _cachedCrystalLanternCyanMat;
+
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (shader == null) return null;
+
+            var albedo = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_lantern_albedo");
+            var normal = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_lantern_normal");
+            var emissive = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_lantern_emissive");
+
+            var mat = new Material(shader)
+            {
+                name = isViolet ? "PD_CrystalLantern_PBR_Violet" : (isAmber ? "PD_CrystalLantern_PBR_Amber" : "PD_CrystalLantern_PBR_Cyan"),
+                enableInstancing = true
+            };
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.15f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.32f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.68f);
+
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                if (emissive != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", emissive);
+                Color emCol = isViolet
+                    ? new Color(1.65f, 0.72f, 2.35f)
+                    : (isAmber ? new Color(2.35f, 1.18f, 0.32f) : new Color(0.45f, 1.85f, 2.40f));
+                mat.SetColor("_EmissionColor", emCol);
+            }
+
+            if (isViolet) _cachedCrystalLanternVioletMat = mat;
+            else if (isAmber) _cachedCrystalLanternAmberMat = mat;
+            else _cachedCrystalLanternCyanMat = mat;
+            return mat;
+        }
+
+        private static Material ResolveDestinyCrystalPbrMaterial()
+        {
+            if (_cachedDestinyCrystalMat != null) return _cachedDestinyCrystalMat;
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (shader == null) return null;
+
+            var albedo = Resources.Load<Texture2D>("Textures/KharDun/cristal_destino_01_albedo")
+                      ?? Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_albedo");
+            var normal = Resources.Load<Texture2D>("Textures/KharDun/cristal_destino_01_normal")
+                      ?? Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_normal");
+            var emissive = Resources.Load<Texture2D>("Textures/KharDun/cristal_destino_01_emissive")
+                        ?? Resources.Load<Texture2D>("Textures/KharDun/khardun_crystal_gem_emissive");
+
+            var mat = new Material(shader) { name = "PD_DestinyCrystal_PBR", enableInstancing = true };
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.25f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.92f, 0.98f, 1.0f, 1f));
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.22f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.92f);
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                if (emissive != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", emissive);
+                mat.SetColor("_EmissionColor", new Color(0.55f, 1.75f, 2.35f));
+            }
+            _cachedDestinyCrystalMat = mat;
+            return mat;
+        }
+
+        private static Material ResolveCrystalPedestalBasePbrMaterial()
+        {
+            if (_cachedCrystalPedestalBaseMat != null) return _cachedCrystalPedestalBaseMat;
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (shader == null) return null;
+
+            var albedo = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_pedestal_albedo")
+                      ?? Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_albedo");
+            var normal = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_pedestal_normal")
+                      ?? Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_normal");
+
+            var mat = new Material(shader) { name = "PD_CrystalPedestalBase_PBR", enableInstancing = true };
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.15f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.92f, 0.94f, 0.98f, 1f));
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.14f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.36f);
+            _cachedCrystalPedestalBaseMat = mat;
+            return mat;
+        }
+
+        private static bool IsCrystalPropName(string lowerName)
+        {
+            if (string.IsNullOrEmpty(lowerName)) return false;
+            if (lowerName.StartsWith("light_", StringComparison.Ordinal)
+                || lowerName.StartsWith("socket_", StringComparison.Ordinal)
+                || lowerName.StartsWith("vfx_", StringComparison.Ordinal)
+                || lowerName.StartsWith("03_", StringComparison.Ordinal)
+                || lowerName.StartsWith("04_", StringComparison.Ordinal))
+                return false;
+            return lowerName.Contains("crystal") || lowerName.Contains("cristal");
+        }
+
+        /// <summary>
+        /// Garante que TODOS os cristais de Khar-Dûn (Cenário A, Cenário B e Cenário C — clusters, pedestais,
+        /// lanternas, ponte de cristal, cristais de trilha e cristais do destino) tenham textura PBR real,
+        /// normal map e brilho emissivo HDR mineral (acabando com cristais foscos/sem textura).
+        /// Também no Cenário B encosta os 4 cristais colados aos Pilares nos cantinhos das paredes.
         /// </summary>
         private void NormalizeCrystalClusterPropsOnScene()
         {
@@ -1458,24 +1691,32 @@ namespace PlanetDiscover.Presentation
 
             var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             var claimedPillars = new HashSet<string>(StringComparer.Ordinal);
+            var upgradedRenderers = new HashSet<int>();
+
             for (int i = 0; i < allTransforms.Length; i++)
             {
                 var tr = allTransforms[i];
                 if (tr == null) continue;
                 string low = tr.name.ToLowerInvariant();
-                if (!low.StartsWith("prop_crystal_cluster", StringComparison.Ordinal) &&
-                    !low.StartsWith("za_prop_crystal_cluster", StringComparison.Ordinal))
-                    continue;
-                if (tr.parent != null)
-                {
-                    string pLow = tr.parent.name.ToLowerInvariant();
-                    if (pLow.StartsWith("prop_crystal_cluster", StringComparison.Ordinal) ||
-                        pLow.StartsWith("za_prop_crystal_cluster", StringComparison.Ordinal))
-                        continue;
-                }
+                if (!IsCrystalPropName(low)) continue;
 
-                // 1. No Cenário B, tira os cristais que estavam grudados na base dos 4 Pilares e encosta no cantinho da parede!
-                if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && pillarSockets.Count > 0)
+                bool isCluster = low.StartsWith("prop_crystal_cluster", StringComparison.Ordinal)
+                                 || low.StartsWith("za_prop_crystal_cluster", StringComparison.Ordinal)
+                                 || low.StartsWith("cavc_exp_crystal", StringComparison.Ordinal);
+                bool isPedestal = low.StartsWith("prop_crystal_pedestal", StringComparison.Ordinal);
+                bool isLantern = low.StartsWith("prop_crystal_lantern", StringComparison.Ordinal);
+                bool isDestiny01 = low.StartsWith("cristal_destino_01", StringComparison.Ordinal);
+                bool isDestiny02 = low.StartsWith("cristal_destino_02", StringComparison.Ordinal);
+                bool isBridge = low.StartsWith("cavern_crystal_bridge", StringComparison.Ordinal);
+                bool isZoneATrail = low.StartsWith("za_cristal", StringComparison.Ordinal)
+                                    || low.StartsWith("prop_orange_crystal", StringComparison.Ordinal);
+
+                // Pula filhos diretos de uma raiz de cristal já tratada (evita reprocessar sub-nós)
+                if (tr.parent != null && IsCrystalPropName(tr.parent.name.ToLowerInvariant()))
+                    continue;
+
+                // 1. No Cenário B, tira os clusters que estavam grudados na base dos 4 Pilares e encosta no cantinho da parede!
+                if (isCluster && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && pillarSockets.Count > 0)
                 {
                     Transform nearestPillar = null;
                     float nearestDist = 4.2f;
@@ -1496,7 +1737,6 @@ namespace PlanetDiscover.Presentation
                     {
                         claimedPillars.Add(nearestPillar.name);
 
-                        // Se por acaso a malha foi static-batched em build, instancia um prefab limpo no cantinho e oculta o antigo
                         var mfCheck = tr.GetComponentInChildren<MeshFilter>();
                         if (mfCheck != null && mfCheck.sharedMesh != null && mfCheck.sharedMesh.name.StartsWith("Combined Mesh", StringComparison.Ordinal))
                         {
@@ -1512,7 +1752,6 @@ namespace PlanetDiscover.Presentation
                         }
 
                         tr.rotation = Quaternion.Euler(0f, cornerYaw, 0f);
-                        // Compacta discretamente no cantinho (~1,22 m de altura) para não invadir o anel andável
                         Physics.SyncTransforms();
                         var preRends = tr.GetComponentsInChildren<Renderer>(true);
                         if (preRends.Length > 0)
@@ -1536,29 +1775,175 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                // 2. Aplica a textura PBR real (`prop_crystal_cluster_albedo` + `_normal`) em todos os renderers!
+                // 2. Define variante cromática harmonizada por cenário / proximidade de portal
                 bool nearPortal = portalSocket != null &&
-                    Vector2.Distance(new Vector2(tr.position.x, tr.position.z), new Vector2(portalSocket.position.x, portalSocket.position.z)) < 8.5f;
-                string variant = nearPortal ? "violet" : (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave ? "amber" : "cyan");
+                    Vector2.Distance(new Vector2(tr.position.x, tr.position.z), new Vector2(portalSocket.position.x, portalSocket.position.z)) < 10.5f;
+                bool isBossZoneC = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso && tr.position.x < -110f;
+                string variant = nearPortal
+                    ? "violet"
+                    : (isBossZoneC
+                        ? "violet"
+                        : (low.StartsWith("prop_orange_crystal", StringComparison.Ordinal)
+                            ? "amber"
+                            : (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && !low.StartsWith("za_cristal", StringComparison.Ordinal)
+                                ? "amber"
+                                : "cyan")));
 
                 var renderers = tr.GetComponentsInChildren<MeshRenderer>(true);
                 for (int r = 0; r < renderers.Length; r++)
                 {
                     var mr = renderers[r];
-                    if (mr == null) continue;
-                    // Preserva variantes quentes (âmbar/laranja) caso o material original da superfície já seja quente com textura
-                    var curMat = mr.sharedMaterial;
-                    bool hasRealTexture = curMat != null
-                        && curMat.HasProperty("_BaseMap")
-                        && curMat.GetTexture("_BaseMap") != null
-                        && !curMat.name.StartsWith("Mat_LS_Crystal_", StringComparison.Ordinal);
-                    if (hasRealTexture && !nearPortal && SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
-                        continue;
+                    if (mr == null || !upgradedRenderers.Add(mr.GetInstanceID())) continue;
 
-                    var pbrMat = ResolveCrystalClusterPbrMaterial(variant);
-                    if (pbrMat != null)
-                        mr.sharedMaterial = pbrMat;
+                    if (isCluster)
+                    {
+                        var pbrMat = ResolveCrystalClusterPbrMaterial(variant);
+                        if (pbrMat != null) mr.sharedMaterial = pbrMat;
+                        continue;
+                    }
+
+                    if (isLantern)
+                    {
+                        var lanternMat = ResolveCrystalLanternPbrMaterial(variant);
+                        if (lanternMat != null) mr.sharedMaterial = lanternMat;
+                        continue;
+                    }
+
+                    if (isDestiny01)
+                    {
+                        var destMat = ResolveDestinyCrystalPbrMaterial();
+                        if (destMat != null) mr.sharedMaterial = destMat;
+                        continue;
+                    }
+
+                    if (isZoneATrail)
+                    {
+                        var gemMat = ResolveFacetedCrystalGemPbrMaterial(variant);
+                        if (gemMat != null) mr.sharedMaterial = gemMat;
+                        continue;
+                    }
+
+                    if (isPedestal || isDestiny02 || isBridge)
+                    {
+                        var mats = mr.sharedMaterials;
+                        if (mats == null || mats.Length == 0) continue;
+                        bool changed = false;
+                        for (int m = 0; m < mats.Length; m++)
+                        {
+                            var sm = mats[m];
+                            string mn = sm != null ? sm.name.ToLowerInvariant() : string.Empty;
+                            bool isCrystalSlot = mn.Contains("chalcedony")
+                                                 || mn.Contains("crystal")
+                                                 || mn.Contains("glacier")
+                                                 || mn.Contains("facet")
+                                                 || mn.Contains("cristal")
+                                                 || sm == null;
+
+                            if (isPedestal && mn.Contains("basalt"))
+                            {
+                                var baseMat = ResolveCrystalPedestalBasePbrMaterial();
+                                if (baseMat != null) { mats[m] = baseMat; changed = true; }
+                            }
+                            else if (isCrystalSlot)
+                            {
+                                var gemMat = ResolveFacetedCrystalGemPbrMaterial(isBridge ? "cyan" : variant);
+                                if (gemMat != null) { mats[m] = gemMat; changed = true; }
+                            }
+                        }
+                        if (changed) mr.sharedMaterials = mats;
+                        continue;
+                    }
+
+                    // Fallback para qualquer outro cristal sem textura ou sem emissão HDR
+                    var curMat = mr.sharedMaterial;
+                    bool missingTex = curMat == null
+                                      || (curMat.HasProperty("_BaseMap") && curMat.GetTexture("_BaseMap") == null)
+                                      || curMat.name.StartsWith("Mat_ZoneA_Crystal", StringComparison.OrdinalIgnoreCase);
+                    bool missingGlow = curMat != null && !curMat.IsKeywordEnabled("_EMISSION")
+                                       && (curMat.shader == null || !curMat.shader.name.Contains("CrystalFaceted"));
+                    if (missingTex || missingGlow)
+                    {
+                        var gemMat = ResolveFacetedCrystalGemPbrMaterial(variant);
+                        if (gemMat != null) mr.sharedMaterial = gemMat;
+                    }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Alinha a Nave ANU acidentada na Cratera da Nave (nivelada com o solo, sem inclinação torta/flutuando),
+        /// garante suas texturas PBR 2K e remove fogueiras (<c>ZA_Fogo_Nave_*</c>) e cristais deslocados próximos à nave.
+        /// Mantém intacta a fogueira legítima do Acampamento sul (<c>ZA_Fogueira_Acampamento</c>).
+        /// </summary>
+        private void AlignCrashedShipAndClearNearbyFiresAndCrystals()
+        {
+            const float ShipCrystalClearRadius = 24.0f;
+
+            var shipGo = GameObject.Find("crashed_ship_anu") ?? GameObject.Find("CrashedShip_ANU");
+            Transform shipSock = FindSocket("Socket_CrashedShip");
+            Vector3 shipAnchor = shipGo != null
+                ? shipGo.transform.position
+                : (shipSock != null ? shipSock.position : new Vector3(20.8f, 0f, 88.0f));
+
+            if (shipGo != null)
+            {
+                KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(shipGo, "Models/KharDun/crashed_ship_anu");
+
+                // Alinha a nave na horizontal (pitch 0°, roll 0°, mantendo o yaw canônico ~118° da cratera)
+                float yaw = shipSock != null ? 118f : shipGo.transform.eulerAngles.y;
+                shipGo.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                Physics.SyncTransforms();
+
+                // Assenta firmemente a base do casco no terreno real da cratera (sem vão flutuando embaixo)
+                var rends = shipGo.GetComponentsInChildren<Renderer>(true);
+                if (rends != null && rends.Length > 0)
+                {
+                    Bounds b = rends[0].bounds;
+                    for (int i = 1; i < rends.Length; i++)
+                        if (rends[i] != null) b.Encapsulate(rends[i].bounds);
+
+                    float fallbackY = shipSock != null ? shipSock.position.y : 0f;
+                    float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                        new Vector3(b.center.x, fallbackY, b.center.z),
+                        fallbackY,
+                        shipGo.transform);
+                    float targetY = groundY - 0.18f;
+                    shipGo.transform.position += Vector3.up * (targetY - b.min.y);
+                    Physics.SyncTransforms();
+                }
+
+                shipAnchor = shipGo.transform.position;
+            }
+
+            // Remove todas as fogueiras/anéis de pedra (ZA_Fogo_Nave_*) ao redor da nave e cristais próximos
+            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                var tr = allTransforms[i];
+                if (tr == null) continue;
+                string n = tr.name;
+                if (n.StartsWith("ZA_Fogo_Nave_", StringComparison.OrdinalIgnoreCase))
+                {
+                    tr.gameObject.SetActive(false);
+                    continue;
+                }
+
+                string low = n.ToLowerInvariant();
+                bool isCrystal = low.Contains("prop_crystal_cluster")
+                              || low.Contains("prop_crystal_pedestal")
+                              || low.Contains("prop_orange_crystal")
+                              || low.Contains("prop_crystal_lantern");
+                if (!isCrystal) continue;
+                if (tr.GetComponentInParent<CheckpointMonolithVisual>() != null) continue;
+                if (n.StartsWith("Socket_", StringComparison.Ordinal)) continue;
+                if (tr.parent != null && tr.parent.name.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
+                float distXZ = Vector2.Distance(
+                    new Vector2(tr.position.x, tr.position.z),
+                    new Vector2(shipAnchor.x, shipAnchor.z));
+                if (distXZ <= ShipCrystalClearRadius)
+                    tr.gameObject.SetActive(false);
             }
         }
 
@@ -1694,7 +2079,11 @@ namespace PlanetDiscover.Presentation
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && _gridB != null)
                 return new Vector3(KharDunCenarioBGridData.GridToWorldX(40), _gridB.GetWorldYAt(40, 15), KharDunCenarioBGridData.GridToWorldZ(15));
             if (_gridC != null)
-                return new Vector3(KharDunCenarioCGridData.GridToWorldX(52), _gridC.GetWorldYAt(52, 17), KharDunCenarioCGridData.GridToWorldZ(17));
+            {
+                int sx = KharDunCenarioCGridData.LegacyOffsetX + 52;
+                int sy = KharDunCenarioCGridData.LegacyOffsetY + 17;
+                return new Vector3(KharDunCenarioCGridData.GridToWorldX(sx), _gridC.GetWorldYAt(sx, sy), KharDunCenarioCGridData.GridToWorldZ(sy));
+            }
             return CameraFocusPoint;
         }
 
@@ -2726,9 +3115,7 @@ namespace PlanetDiscover.Presentation
             }
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso && _gridC != null)
             {
-                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioCGridData.TileSizeMeters);
-                int gy = (KharDunCenarioCGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioCGridData.TileSizeMeters);
-                if (gx < 0 || gx >= KharDunCenarioCGridData.Width || gy < 0 || gy >= KharDunCenarioCGridData.Height) return false;
+                if (!KharDunCenarioCGridData.TryWorldToCell(worldPos.x, worldPos.z, out int gx, out int gy)) return false;
                 if (!_gridC.Walkable[gx, gy]) return false;
                 groundY = _gridC.GetWorldYAt(gx, gy);
                 return true;

@@ -296,6 +296,8 @@ namespace PlanetDiscover.Core.Combat
     {
         public string UnitId;
         public string Name;
+        public string BodyPresetId = "";
+        public bool IsCanonicalAlly;
         public bool IsPlayerTeam;
         public string MonsterSpeciesId;
         public TroopOriginKind OriginKind = TroopOriginKind.BiologicalClone;

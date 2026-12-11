@@ -1,0 +1,566 @@
+/* ============================================================================
+ * Planet Discover — ABA GRUPO (Formação 3D & Gestão de Esquadrão / IA AAA)
+ * Visual DNA: Obsidiana Profunda + Ouro Celestial Escovado + Ciano Aether
+ * ============================================================================ */
+
+.pd-party-root {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    padding: 4px;
+}
+
+/* ----- Coluna Esquerda (62%): Palco 3D de Formação + Barra de Reserva ----- */
+.pd-party-stage-col {
+    flex-grow: 1.62;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    margin-right: 12px;
+}
+
+.pd-party-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    padding: 8px 14px;
+    margin-bottom: 8px;
+    background-color: rgba(6, 12, 26, 0.90);
+    border-width: 1px;
+    border-color: rgba(96, 206, 248, 0.30);
+    border-radius: 10px;
+}
+
+.pd-party-topbar-left {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pd-party-title-gem {
+    width: 9px;
+    height: 9px;
+    rotate: 45deg;
+    margin-right: 10px;
+    background-color: #f0ca70;
+    border-width: 1px;
+    border-color: #7ee8ff;
+}
+
+.pd-party-topbar-title {
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: #f8e4a8;
+    margin-right: 14px;
+}
+
+.pd-party-power-pill {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background-color: rgba(14, 24, 48, 0.92);
+    border-width: 1px;
+    border-color: rgba(242, 202, 102, 0.50);
+}
+
+.pd-party-power-text {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #9be8ff;
+}
+
+.pd-party-formation-bar {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pd-party-formation-btn {
+    height: 28px;
+    padding: 0 11px;
+    margin-left: 6px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(112, 178, 224, 0.34);
+    background-color: rgba(8, 15, 32, 0.88);
+    color: #c2daf2;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+.pd-party-formation-btn:hover {
+    background-color: rgba(16, 30, 60, 0.96);
+    border-color: rgba(110, 222, 255, 0.72);
+    color: #ffffff;
+    scale: 1.03 1.03;
+}
+
+.pd-party-formation-btn--active {
+    background-color: rgba(44, 34, 14, 0.96);
+    border-color: #f0ca70;
+    color: #ffe8a6;
+}
+
+/* ----- Viewport 3D de Formação ----- */
+.pd-party-stage-viewport {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 260px;
+    border-radius: 14px;
+    border-width: 1.5px;
+    border-color: rgba(114, 212, 248, 0.38);
+    background-color: #040814;
+    overflow: hidden;
+}
+
+.pd-party-stage-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-party-stage-vignette {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(3, 6, 16, 0.18);
+}
+
+.pd-party-stage-rt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-party-nameplates-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+/* Placa flutuante ancorada sobre cada personagem 3D */
+.pd-party-float-plate {
+    position: absolute;
+    width: 168px;
+    padding: 5px 8px 6px 8px;
+    border-radius: 8px;
+    background-color: rgba(5, 11, 24, 0.88);
+    border-width: 1.2px;
+    border-color: rgba(102, 206, 246, 0.48);
+    flex-direction: column;
+    align-items: stretch;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.15s, 0.15s, 0.15s;
+}
+
+.pd-party-float-plate:hover {
+    background-color: rgba(12, 22, 44, 0.96);
+    border-color: rgba(128, 232, 255, 0.92);
+    scale: 1.04 1.04;
+}
+
+.pd-party-float-plate--selected {
+    background-color: rgba(24, 19, 10, 0.94);
+    border-width: 1.8px;
+    border-color: #f4cd6c;
+    scale: 1.05 1.05;
+}
+
+.pd-party-float-plate--empty {
+    width: 126px;
+    background-color: rgba(5, 10, 22, 0.62);
+    border-color: rgba(100, 168, 212, 0.28);
+    align-items: center;
+    padding: 4px 6px;
+}
+
+.pd-party-plate-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 3px;
+}
+
+.pd-party-plate-name {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #eef5ff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+}
+
+.pd-party-float-plate--selected .pd-party-plate-name {
+    color: #ffe8a6;
+}
+
+.pd-party-plate-badge {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background-color: rgba(20, 48, 76, 0.95);
+    color: #8ee6ff;
+    margin-left: 4px;
+    flex-shrink: 0;
+}
+
+.pd-party-plate-badge--leader {
+    background-color: #ecc668;
+    color: #0d0a03;
+}
+
+.pd-party-plate-sub {
+    font-size: 9.5px;
+    color: #8ab4d8;
+    margin-bottom: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pd-party-mini-bar {
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    margin-bottom: 2px;
+}
+
+.pd-party-mini-hp-fill {
+    height: 100%;
+    background-color: #46e08a;
+}
+
+.pd-party-mini-mp-fill {
+    height: 100%;
+    background-color: #44b8ff;
+}
+
+.pd-party-stage-hint-bar {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.pd-party-stage-hint {
+    font-size: 10.5px;
+    letter-spacing: 1px;
+    color: rgba(204, 228, 250, 0.84);
+    padding: 4px 10px;
+    border-radius: 6px;
+    background-color: rgba(4, 10, 22, 0.72);
+    border-width: 1px;
+    border-color: rgba(102, 198, 240, 0.24);
+}
+
+.pd-party-cam-reset-btn {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background-color: rgba(8, 16, 34, 0.86);
+    border-width: 1px;
+    border-color: rgba(110, 206, 246, 0.42);
+    color: #bfe6ff;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+}
+
+.pd-party-cam-reset-btn:hover {
+    border-color: #f2cb6e;
+    color: #fff2c8;
+}
+
+/* ----- Faixa Inferior da Esquerda: Reserva (OFF) & Vagas ----- */
+.pd-party-reserve-dock {
+    flex-shrink: 0;
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: rgba(6, 11, 24, 0.90);
+    border-width: 1px;
+    border-color: rgba(122, 166, 212, 0.26);
+    flex-direction: column;
+}
+
+.pd-party-reserve-hdr {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.pd-party-reserve-title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: #9ec8ea;
+}
+
+.pd-party-reserve-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-party-reserve-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 8px;
+    margin-right: 8px;
+    border-radius: 8px;
+    background-color: rgba(10, 17, 36, 0.92);
+    border-width: 1px;
+    border-color: rgba(132, 118, 192, 0.44);
+    flex-shrink: 0;
+    transition-property: border-color, background-color;
+    transition-duration: 0.14s, 0.14s;
+}
+
+.pd-party-reserve-card:hover {
+    border-color: #7ee4ff;
+    background-color: rgba(16, 28, 54, 0.96);
+}
+
+.pd-party-reserve-card--selected {
+    border-color: #f4cd6c;
+    background-color: rgba(34, 26, 14, 0.94);
+}
+
+/* ----- Coluna Direita (38%): Inspetor do Personagem Selecionado & Console IA ----- */
+.pd-party-inspector-col {
+    position: relative;
+    flex-grow: 1.0;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 390px;
+    max-width: 540px;
+    min-height: 0;
+    border-radius: 14px;
+    background-color: rgba(5, 10, 22, 0.94);
+    overflow: hidden;
+    padding: 18px 18px 14px 18px;
+    flex-direction: column;
+}
+
+.pd-party-inspector-frame {
+    position: absolute;
+    left: -2px;
+    top: -2px;
+    right: -2px;
+    bottom: -2px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-party-inspector-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.pd-party-hero-hdr {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background-color: rgba(10, 18, 36, 0.90);
+    border-width: 1px;
+    border-color: rgba(240, 202, 106, 0.42);
+}
+
+.pd-party-portrait-box {
+    width: 68px;
+    height: 68px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: #f0ca70;
+    background-color: #060b18;
+    margin-right: 12px;
+    flex-shrink: 0;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+}
+
+.pd-party-hero-meta {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.pd-party-hero-name {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: #ffe9aa;
+    margin-bottom: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pd-party-hero-role {
+    font-size: 11px;
+    color: #8fd9ff;
+    margin-bottom: 6px;
+}
+
+.pd-party-vitals-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-party-vital-chip {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    padding: 2px 7px;
+    margin-right: 6px;
+    border-radius: 5px;
+    background-color: rgba(4, 10, 22, 0.92);
+    border-width: 1px;
+}
+
+.pd-party-section {
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background-color: rgba(8, 15, 32, 0.86);
+    border-width: 1px;
+    border-color: rgba(104, 188, 236, 0.24);
+    flex-direction: column;
+}
+
+.pd-party-section-title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: #f0ca70;
+    margin-bottom: 7px;
+}
+
+.pd-party-quick-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+.pd-party-action-btn {
+    height: 30px;
+    padding: 0 10px;
+    margin-right: 6px;
+    margin-bottom: 6px;
+    border-radius: 7px;
+    background-color: rgba(12, 24, 48, 0.94);
+    border-width: 1px;
+    border-color: rgba(102, 206, 248, 0.45);
+    color: #e4f3ff;
+    font-size: 11px;
+    -unity-font-style: bold;
+}
+
+.pd-party-action-btn:hover {
+    background-color: rgba(20, 38, 72, 0.98);
+    border-color: #7ee8ff;
+    color: #ffffff;
+}
+
+.pd-party-action-btn--gold {
+    background-color: rgba(48, 36, 14, 0.96);
+    border-color: #f2cb6e;
+    color: #fff0c0;
+}
+
+.pd-party-ai-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.pd-party-ai-chip {
+    flex-grow: 1;
+    min-width: 96px;
+    height: 32px;
+    margin-right: 5px;
+    margin-bottom: 5px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background-color: rgba(7, 13, 28, 0.92);
+    border-width: 1px;
+    border-color: rgba(108, 168, 214, 0.30);
+    color: #bed6ee;
+    font-size: 11px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+.pd-party-ai-chip:hover {
+    background-color: rgba(15, 28, 56, 0.96);
+    border-color: rgba(114, 224, 255, 0.72);
+    color: #ffffff;
+}
+
+.pd-party-ai-chip--active {
+    background-color: rgba(46, 35, 14, 0.98);
+    border-width: 1.5px;
+    border-color: #f2cb6e;
+    color: #ffecaf;
+}
+
+.pd-party-ai-desc {
+    font-size: 11px;
+    color: #9ec8ea;
+    white-space: normal;
+    margin-bottom: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background-color: rgba(4, 10, 22, 0.72);
+}
+
+.pd-party-ai-sublabel {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: #82b4da;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.pd-root.pd-lowspec .pd-party-formation-btn,
+.pd-root.pd-lowspec .pd-party-float-plate,
+.pd-root.pd-lowspec .pd-party-ai-chip {
+    transition-duration: 0s;
+}

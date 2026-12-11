@@ -129,10 +129,16 @@ Shader "PlanetDiscover/Environment/RealisticWater"
                 float3 gerstnerN;
                 float waveCrest;
 
+                // Em poças/piscinas rasas de caverna (_UseEdgeMask > 0.5), amortece a amplitude vertical na margem
+                // para que a lâmina d'água permaneça 100% rente à pedra úmida sem recortar o piso!
+                float edgeAtten = _UseEdgeMask > 0.5
+                    ? saturate((0.92 - length((IN.uv - 0.5) * 2.0)) * 1.8) * 0.28
+                    : 1.0;
+
                 PD_EvaluateGerstnerSurface(
                     basePosWS,
                     _Time.y,
-                    _WaveAmp,
+                    _WaveAmp * edgeAtten,
                     _Wave0, _Wave1, _Wave2, _Wave3,
                     displacedWS,
                     gerstnerN,

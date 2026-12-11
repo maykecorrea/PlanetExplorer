@@ -66,7 +66,8 @@ namespace PlanetDiscover.Tests.EditMode
             var c = KharDunCenarioCGridData.Build();
             var g = new WalkGridNavGraph(KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height,
                 KharDunCenarioCGridData.TileSizeMeters, KharDunCenarioCGridData.HeightStepMeters,
-                (x, y) => c.Walkable[x, y], (x, y) => c.ElevationSteps[x, y]);
+                (x, y) => c.Walkable[x, y], (x, y) => c.ElevationSteps[x, y],
+                KharDunCenarioCGridData.WorldOriginX, KharDunCenarioCGridData.WorldOriginZ);
             var spawn = c.Sockets.Find(s => s.Name == "Socket_PlayerSpawn_CenarioC");
             var boss = c.Sockets.Find(s => s.Name == "Socket_Boss_ColossoSubterraneo");
             Assert.IsNotNull(spawn);

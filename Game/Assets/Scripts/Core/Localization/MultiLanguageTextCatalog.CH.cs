@@ -10,6 +10,33 @@ namespace PlanetDiscover.Core
         // =====================================================================
         private static readonly Dictionary<string, string> ExactCh = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // 角色化身创建界面 (14体型)
+            ["DESPERTAR DO ÉTER — CRIAÇÃO DE AVATAR"] = "以太觉醒 — 角色化身创建",
+            ["Lute ao lado do herdeiro real de ANU em Khar-Dûn"] = "在卡杜恩与阿努王室继承人并肩作战",
+            ["IDENTIDADE FÍSICA (14 CORPOS)"] = "外貌体型（14款基础模型）",
+            ["MASCULINO (1,82 m)"] = "男性（1.82 米）",
+            ["FEMININO (1,72 m)"] = "女性（1.72 米）",
+            ["ALIADO CANÔNICO · SLOT PT 2"] = "正史盟友 · 队伍2号位",
+            ["Portador da Espada do Destino (0/7)"] = "命运之剑持有者 (0/7)",
+            ["CLASSE ARCANA INICIAL (G1)"] = "初始奥术职业 (G1)",
+            ["VER EVOLUÇÕES: 22 CLASSES G1→G5"] = "查看进阶：22种职业 G1→G5",
+            ["VIDA / RESISTÊNCIA"] = "生命 / 韧性",
+            ["PODER FÍSICO"] = "物理力量",
+            ["SINERGIA DE ÉTER"] = "以太共鸣",
+            ["MOBILIDADE"] = "机动速度",
+            ["SIMULADOR DE ARMADURA 3D"] = "3D 护甲试穿模拟",
+            ["TRAJE BASE (#1A1D24)"] = "基础战术服 (#1A1D24)",
+            ["ARMADURA INICIAL G1"] = "初始 G1 护甲",
+            ["PREVIEW MESTRE G5"] = "大师 G5 预览",
+            ["DIGITE O NOME DO AVATAR (3–16)"] = "输入化身名称（3–16字符）",
+            ["GERAR NOME CÓSMICO"] = "生成星际名称",
+            ["INICIAR JORNADA"] = "开启星际征程",
+            ["CONFIRMAR PACTO DO ÉTER"] = "确认以太契约",
+            ["CONFIRMAR PACTO"] = "确认契约",
+            ["REVISAR"] = "返回修改",
+            ["CORPO INTEIRO"] = "全身视角",
+            ["ZOOM ROSTO"] = "面部特写",
+            ["ÁRVORE DAS 22 CLASSES ARCANAS (G1→G5)"] = "22种奥术职业进阶树 (G1→G5)",
             // 登录、账号、主菜单与角色创建
             ["✦ CRÔNICAS DO ÉTER PARTIDO ✦"] = "✦ 破碎以太编年史 ✦",
             ["Acesso à Conta · Progresso salvo no BD exclusivo do seu Login"] = "账号登录 · 进度保存至您的专属账号数据库",

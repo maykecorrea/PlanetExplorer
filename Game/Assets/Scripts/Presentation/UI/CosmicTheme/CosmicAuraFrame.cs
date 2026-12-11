@@ -44,6 +44,9 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Fundo obsidiana bem escuro (quase preto) sem a faixa cinza clara de reflexo no topo.</summary>
         public bool DeepObsidianFill { get => _deepObsidianFill; set { _deepObsidianFill = value; Dirty(); } }
         private bool _deepObsidianFill;
+        /// <summary>Quando true, preserva o vínculo CosmicSkin mas delega 100% do visual a molduras/artes 2D personalizadas.</summary>
+        public bool SuppressDraw { get => _suppressDraw; set { _suppressDraw = value; Dirty(); } }
+        private bool _suppressDraw;
         public VisualElement Owner => _owner;
 
         public CosmicSkin(CosmicSurface surface, Color accent, float seed = 0f)
@@ -115,7 +118,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Desenha a superfície limpa em <paramref name="r"/> (vidro escuro sutil, borda fina e sombra suave).</summary>
         public void Paint(Painter2D p2, Rect r)
         {
-            if (r.width < 2f || r.height < 2f) return;
+            if (_suppressDraw || r.width < 2f || r.height < 2f) return;
             float cham = CosmicTheme.ClampChamfer(_chamfer, r.width, r.height);
             p2.lineJoin = LineJoin.Miter;
             p2.lineCap = LineCap.Butt;

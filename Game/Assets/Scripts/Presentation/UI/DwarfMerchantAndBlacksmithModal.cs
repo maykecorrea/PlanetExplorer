@@ -261,9 +261,13 @@ namespace PlanetDiscover.Presentation.UI
                 OnMissionProgressChanged?.Invoke();
         }
 
+        private const string ForgeFocal3DOwnerKey = "BlacksmithForgeFocal";
+
         public void Close()
         {
             StopForgeEnchantVideo();
+            Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
+            Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
             _showEnchantGlowGuidePopup = false;
             _dismantleResultPopup = null;
             _enchantResultModal = null;
@@ -309,6 +313,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
+            Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
             ReleaseForgeEnchantVideoResources();
         }
 
@@ -320,6 +326,7 @@ namespace PlanetDiscover.Presentation.UI
             UpdateDismantleModalVfx(dt);
             UpdateEnchantResultModalVfx(dt);
             UpdateForgeNextGenVfx(dt);
+            if (Item3DFullInspectorModal.IsOpenOrClosedThisFrame) return;
 
             if (DesktopInputRouter.WasCloseModalPressed())
             {
@@ -2521,7 +2528,19 @@ namespace PlanetDiscover.Presentation.UI
             _forgeAmbientOverlay = ambientOverlay;
 
             // Vitrine central ampliada (260x260) centralizada exatamente no centro geométrico do Anel Dourado (50% X, 42.5% Y)!
-            var weaponFocalBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            VisualElement forge3DViewport = null;
+            if (!string.IsNullOrEmpty(_selectedForgeWeaponId))
+            {
+                var forgeOpts = Item3DViewportOptions.CreateDefault(ForgeFocal3DOwnerKey, stageAuraColor);
+                forgeOpts.LightingPreset = Item3DLightingPreset.ForgeWarm;
+                forgeOpts.Interactive = true;
+                forgeOpts.ShowCompactToolbar = true;
+                forgeOpts.CircularClip = true;
+                forge3DViewport = Item3DViewportFactory.TryCreateInteractive3DViewport(_selectedForgeWeaponId, forgeOpts);
+            }
+            bool forgeHas3D = forge3DViewport != null;
+
+            var weaponFocalBox = new VisualElement { pickingMode = forgeHas3D ? PickingMode.Position : PickingMode.Ignore };
             weaponFocalBox.name = "BlacksmithWeaponFocalCircle";
             weaponFocalBox.AddToClassList("pd-upgrade-focal-ring");
             weaponFocalBox.style.position = Position.Absolute;
@@ -2531,19 +2550,28 @@ namespace PlanetDiscover.Presentation.UI
             weaponFocalBox.style.marginTop = -focalDiameter * 0.5f;
             weaponFocalBox.style.width = focalDiameter;
             weaponFocalBox.style.height = focalDiameter;
+            weaponFocalBox.style.overflow = Overflow.Hidden;
             weaponFocalBox.style.backgroundColor = new Color(0.012f, 0.018f, 0.034f, 0.62f);
             weaponFocalBox.style.alignItems = Align.Center;
             weaponFocalBox.style.justifyContent = Justify.Center;
-            weaponFocalBox.style.paddingLeft = 14; weaponFocalBox.style.paddingRight = 14;
-            weaponFocalBox.style.paddingTop = 14; weaponFocalBox.style.paddingBottom = 14;
+            weaponFocalBox.style.paddingLeft = forgeHas3D ? 4 : 14; weaponFocalBox.style.paddingRight = forgeHas3D ? 4 : 14;
+            weaponFocalBox.style.paddingTop = forgeHas3D ? 4 : 14; weaponFocalBox.style.paddingBottom = forgeHas3D ? 4 : 14;
             SetForgeBorder(weaponFocalBox, 2.4f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.90f), focalDiameter * 0.5f);
 
-            if (wpnPreviewTex != null)
+            if (forgeHas3D)
             {
-                var wImg = new Image { image = wpnPreviewTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                wImg.style.width = Length.Percent(100);
-                wImg.style.height = Length.Percent(100);
-                weaponFocalBox.Add(wImg);
+                weaponFocalBox.Add(forge3DViewport);
+            }
+            else
+            {
+                Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
+                if (wpnPreviewTex != null)
+                {
+                    var wImg = new Image { image = wpnPreviewTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    wImg.style.width = Length.Percent(100);
+                    wImg.style.height = Length.Percent(100);
+                    weaponFocalBox.Add(wImg);
+                }
             }
             altarStage.Add(weaponFocalBox);
             _forgeWeaponFocalBox = weaponFocalBox;

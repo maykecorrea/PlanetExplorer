@@ -10,6 +10,33 @@ namespace PlanetDiscover.Core
         // =====================================================================
         private static readonly Dictionary<string, string> ExactAl = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // Avatar-Erstellung (14 Körper)
+            ["DESPERTAR DO ÉTER — CRIAÇÃO DE AVATAR"] = "ÄTHER-ERWACHEN — AVATAR-ERSTELLUNG",
+            ["Lute ao lado do herdeiro real de ANU em Khar-Dûn"] = "Kämpfe an der Seite des königlichen Erben von ANU auf Khar-Dûn",
+            ["IDENTIDADE FÍSICA (14 CORPOS)"] = "PHYSISCHE IDENTITÄT (14 KÖRPER)",
+            ["MASCULINO (1,82 m)"] = "MÄNNLICH (1,82 m)",
+            ["FEMININO (1,72 m)"] = "WEIBLICH (1,72 m)",
+            ["ALIADO CANÔNICO · SLOT PT 2"] = "KANONISCHER VERBÜNDETER · PLATZ 2",
+            ["Portador da Espada do Destino (0/7)"] = "Träger des Schicksalsschwerts (0/7)",
+            ["CLASSE ARCANA INICIAL (G1)"] = "ARKANE STARTKLASSE (G1)",
+            ["VER EVOLUÇÕES: 22 CLASSES G1→G5"] = "ENTWICKLUNGEN: 22 KLASSEN G1→G5",
+            ["VIDA / RESISTÊNCIA"] = "LEBEN / WIDERSTAND",
+            ["PODER FÍSICO"] = "PHYSISCHE KRAFT",
+            ["SINERGIA DE ÉTER"] = "ÄTHER-SYNERGIE",
+            ["MOBILIDADE"] = "MOBILITÄT",
+            ["SIMULADOR DE ARMADURA 3D"] = "3D-RÜSTUNGSSIMULATOR",
+            ["TRAJE BASE (#1A1D24)"] = "BASISANZUG (#1A1D24)",
+            ["ARMADURA INICIAL G1"] = "START-RÜSTUNG G1",
+            ["PREVIEW MESTRE G5"] = "MEISTER-VORSCHAU G5",
+            ["DIGITE O NOME DO AVATAR (3–16)"] = "AVATAR-NAMEN EINGEBEN (3–16)",
+            ["GERAR NOME CÓSMICO"] = "KOSMISCHEN NAMEN ERZEUGEN",
+            ["INICIAR JORNADA"] = "REISE BEGINNEN",
+            ["CONFIRMAR PACTO DO ÉTER"] = "ÄTHER-PAKT BESTÄTIGEN",
+            ["CONFIRMAR PACTO"] = "PAKT BESTÄTIGEN",
+            ["REVISAR"] = "ÜBERPRÜFEN",
+            ["CORPO INTEIRO"] = "GANZKÖRPER",
+            ["ZOOM ROSTO"] = "GESICHTS-ZOOM",
+            ["ÁRVORE DAS 22 CLASSES ARCANAS (G1→G5)"] = "BAUM DER 22 ARKANEN KLASSEN (G1→G5)",
             // Login, Konto, Hauptmenü & Heldenerstellung
             ["✦ CRÔNICAS DO ÉTER PARTIDO ✦"] = "✦ CHRONIKEN DES ZERBROCHENEN ÄTHERS ✦",
             ["Acesso à Conta · Progresso salvo no BD exclusivo do seu Login"] = "Kontozugang · Fortschritt exklusiv auf deinem Konto gespeichert",

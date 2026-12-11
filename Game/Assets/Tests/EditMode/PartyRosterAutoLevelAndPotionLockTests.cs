@@ -193,5 +193,108 @@ namespace PlanetDiscover.Tests.EditMode
                 PlanetDiscover.Presentation.GameCursorTheme.ResetUiPointerForTests();
             }
         }
+
+        [Test]
+        public void PartyTab_LoadsCosmicArt_Renders3DFormation_Picks3DCharacter_AndManagesIndividualAi()
+        {
+            // 1) Todas as artes AAA e USS dedicadas da aba GRUPO existem em Resources
+            Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PartyTabIconResource), "Ícone da aba GRUPO ausente.");
+            Assert.IsNotNull(Resources.Load<StyleSheet>(SplitCharacterModalPanel.PartyStylesheetResource), "PartyFormationTab.uss ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PartyStageBackdropResource), "Fundo do santuário 3D ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PartyInspectorFrameResource), "Moldura cósmica do inspetor ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(PartyFormation3DStage.GoldPedestalResource), "Pedestal dourado ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(PartyFormation3DStage.CyanPedestalResource), "Pedestal ciano ausente.");
+
+            // 2) Geometria das 4 formações 3D mantém os 5 espaços separados sem sobreposição
+            foreach (PlanetDiscover.Core.Story.PartyFormationKind form in System.Enum.GetValues(typeof(PlanetDiscover.Core.Story.PartyFormationKind)))
+            {
+                for (int a = 0; a < PlanetDiscover.Core.Story.PartyFormationLayoutRules.MaxFormationSlots; a++)
+                {
+                    var pa = PlanetDiscover.Core.Story.PartyFormationLayoutRules.GetSlotPose(form, a);
+                    for (int b = a + 1; b < PlanetDiscover.Core.Story.PartyFormationLayoutRules.MaxFormationSlots; b++)
+                    {
+                        var pb = PlanetDiscover.Core.Story.PartyFormationLayoutRules.GetSlotPose(form, b);
+                        float dx = pa.X - pb.X, dz = pa.Z - pb.Z;
+                        Assert.Greater(Mathf.Sqrt(dx * dx + dz * dz), 0.9f, $"Sobreposição em {form} slots {a}/{b}");
+                    }
+                }
+            }
+
+            var holder = new GameObject("PartyTab3DFormationTestHost");
+            try
+            {
+                var session = new GameSession(9201);
+                var valerius = new CombatUnitState { UnitId = "party_valerius", Name = "Valerius Korr", Level = 8, IsPlayerTeam = true, BaseMaxHp = 240, CurrentHp = 240, BaseMaxMp = 80, CurrentMp = 80 };
+                var aurelia = new CombatUnitState { UnitId = "party_aurelia", Name = "Aurelia Solis", Level = 9, IsPlayerTeam = true, BaseMaxHp = 220, CurrentHp = 220, BaseMaxMp = 110, CurrentMp = 110 };
+                Assert.IsTrue(session.AddRecruitToRoster(valerius).Ok);
+                Assert.IsTrue(session.AddRecruitToRoster(aurelia).Ok);
+
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr, starterUnit: session.PlayerSquad[0], inventory: session.Inventory);
+                modal.SetSession(session);
+
+                // Abre diretamente a 7ª aba: GRUPO
+                modal.Open(CharacterModalTab.Party);
+                Assert.AreEqual(CharacterModalTab.Party, modal.ActiveTab);
+                var panel = uiMgr.Root.Q("character_sidebar_panel");
+                Assert.AreEqual(7, panel.Q("character_sidebar_tabs").childCount, "Menu deve exibir todas as 7 abas incluindo GRUPO.");
+                Assert.IsNotNull(panel.Q("party_management_root"));
+                Assert.IsNotNull(panel.Q("party_formation_3d_viewport"));
+                Assert.IsNotNull(panel.Q("party_formation_3d_rt"));
+                Assert.IsNotNull(panel.Q("party_character_inspector_panel"));
+                Assert.IsNotNull(panel.Q("party_inspector_frame_art"));
+
+                // Palco 3D real com os 3 personagens ativos em formação + picking 3D direto
+                var stage = modal.PartyFormationStage;
+                Assert.IsNotNull(stage, "PartyFormation3DStage deve ser criado ao abrir a aba GRUPO.");
+                Assert.AreEqual(3, stage.OccupiedSlotCount, "Os 3 membros ativos devem estar posicionados no palco 3D.");
+                Assert.IsTrue(stage.TryGetSlotScreenAnchors(1, out Vector2 valHeadUv, out Vector2 valFeetUv));
+                int pickedSlot = stage.PickSlotAtNormalizedViewport(valHeadUv.x, (valHeadUv.y + valFeetUv.y) * 0.5f, out string pickedId);
+                Assert.AreEqual(1, pickedSlot, "Clique no personagem 3D do espaço 1 deve detectar Valerius.");
+                Assert.AreEqual("party_valerius", pickedId);
+
+                // Selecionar o personagem 3D abre o painel lateral dele e permite gerenciar sua IA individual
+                Assert.IsTrue(modal.SelectPartyFormationMember(pickedSlot, pickedId));
+                Assert.AreSame(valerius, modal.CurrentUnit);
+                StringAssert.Contains("Valerius", panel.Q<Label>("party_inspector_hero_name").text);
+                Assert.IsNotNull(panel.Q("party_ai_console_section"));
+                Assert.IsNotNull(panel.Q<Button>("btn_party_ai_mode_Defensive"));
+
+                // IA individual: Valerius sincroniza com PartnerAi; Aurelia mantém perfil independente
+                var valAi = session.GetPartnerAiSettings(valerius.UnitId);
+                var aurAi = session.GetPartnerAiSettings(aurelia.UnitId);
+                valAi.Mode = PlanetDiscover.Core.Story.PartnerAiMode.Defensive;
+                aurAi.Mode = PlanetDiscover.Core.Story.PartnerAiMode.Follow;
+                Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Defensive, session.Chapter01Trilogy.PartnerAi.Mode);
+                Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Follow, session.GetPartnerAiSettings(aurelia.UnitId).Mode);
+
+                // Troca de formação e reordenação de espaços ativos
+                session.SetPartyFormation(PlanetDiscover.Core.Story.PartyFormationKind.StarDiamond);
+                Assert.AreEqual(PlanetDiscover.Core.Story.PartyFormationKind.StarDiamond, session.ActivePartyFormation);
+                Assert.IsTrue(session.MoveActivePartySlot(valerius.UnitId, +1));
+                Assert.AreSame(aurelia, session.PlayerSquad[1]);
+                Assert.AreSame(valerius, session.PlayerSquad[2]);
+
+                // Ordem global do líder aplica o modo a todos os aliados
+                session.ApplyPartyWideAiMode(PlanetDiscover.Core.Story.PartnerAiMode.Passive);
+                Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Passive, session.GetPartnerAiSettings(valerius.UnitId).Mode);
+                Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Passive, session.GetPartnerAiSettings(aurelia.UnitId).Mode);
+
+                modal.Close();
+                Assert.IsFalse(stage.IsStageVisible, "Fechar a ficha deve ocultar a câmera 3D da formação.");
+            }
+            finally
+            {
+                var pStage = GameObject.Find("PartyFormation3DStageRoot");
+                if (pStage != null) UnityEngine.Object.DestroyImmediate(pStage);
+                var stageRoot = GameObject.Find("Hero3DInspectionStageRoot");
+                if (stageRoot != null) UnityEngine.Object.DestroyImmediate(stageRoot);
+                UnityEngine.Object.DestroyImmediate(holder);
+                PlanetDiscover.Presentation.HudSafeArea.ResetForTests();
+                PlanetDiscover.Presentation.GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
     }
 }

@@ -25,7 +25,8 @@ namespace PlanetDiscover.Tests.EditMode
         static WalkGridNavGraph Nav(KharDunCenarioCGridData g) =>
             new WalkGridNavGraph(KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height,
                 KharDunCenarioCGridData.TileSizeMeters, KharDunCenarioCGridData.HeightStepMeters,
-                (x, y) => g.Walkable[x, y], (x, y) => g.ElevationSteps[x, y]);
+                (x, y) => g.Walkable[x, y], (x, y) => g.ElevationSteps[x, y],
+                KharDunCenarioCGridData.WorldOriginX, KharDunCenarioCGridData.WorldOriginZ);
 
         static bool Reachable(KharDunCenarioCGridData g, int sx, int sy, int tx, int ty, bool blockGates)
         {
@@ -219,10 +220,12 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var g = Grid();
             OpenC();
+            KharDunCenarioCExpansionBuilder.EnsureInScene(null, g);
             Physics.SyncTransforms();
             var holes = new List<string>(); var blocked = new List<string>();
-            for (int x = 1; x <= 15; x++)
-            for (int y = 3; y <= 40; y++)
+            g.GetBossArenaCellBounds(out int minGx, out int minGy, out int maxGx, out int maxGy);
+            for (int x = minGx; x <= maxGx; x++)
+            for (int y = minGy; y <= maxGy; y++)
             {
                 if (!g.Walkable[x, y] || !g.IsBossFightCell(x, y)) continue;
                 var p = W(g, x, y);
@@ -243,6 +246,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var g = Grid();
             var scene = OpenC();
+            KharDunCenarioCExpansionBuilder.EnsureInScene(null, g);
             foreach (var s in g.Sockets)
             {
                 var t = FindDeep(scene, s.Name);
@@ -251,7 +255,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Less(Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(w.x, w.z)), 0.05f, $"{s.Name} fora do tile do grid");
             }
             var lights = FindDeep(scene, "BossArena_FightLights");
-            Assert.NotNull(lights, "luzes de luta assadas na cena");
+            Assert.NotNull(lights, "luzes de luta na Cidadela Final");
             g.GetBossArenaWorldAabb(out float minX, out float minZ, out float maxX, out float maxZ);
             var ls = lights.GetComponentsInChildren<Light>(true);
             Assert.GreaterOrEqual(ls.Length, 8);
@@ -261,8 +265,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.That(l.transform.position.x, Is.InRange(minX, maxX)); Assert.That(l.transform.position.z, Is.InRange(minZ, maxZ));
             }
             // cobertura: todo tile de luta tem uma luz de luta a <= 14 m
-            for (int x = 1; x <= 15; x++)
-            for (int y = 3; y <= 40; y++)
+            g.GetBossArenaCellBounds(out int minGx, out int minGy, out int maxGx, out int maxGy);
+            for (int x = minGx; x <= maxGx; x++)
+            for (int y = minGy; y <= maxGy; y++)
             {
                 if (!g.Walkable[x, y] || !g.IsBossFightCell(x, y)) continue;
                 var w = W(g, x, y);
@@ -280,6 +285,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var g = Grid();
             var scene = OpenC();
+            KharDunCenarioCExpansionBuilder.EnsureInScene(null, g);
             foreach (var r in scene.GetRootGameObjects())
                 foreach (var t in r.GetComponentsInChildren<Transform>(true))
                 {

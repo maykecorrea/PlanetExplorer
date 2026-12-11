@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
@@ -12,7 +13,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
     /// Round 2 do mapa (só shader/luz, sem arte nova): terreno em camadas, rio ácido animado com refração/profundidade/cáusticas/espuma,
-    /// vapor nas margens, feixes de luz entre as copas (Bosque/Clareira) e borda do mapa escondida (encosta + silhuetas + névoa).
+    /// vapor e névoa volumétrica esmeralda nas margens, vaga-lumes na floresta, feixes de luz entre as copas (Bosque/Clareira) e borda do mapa escondida.
     /// </summary>
     public sealed partial class VaelMoraMapDresser
     {
@@ -146,6 +147,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 rend.sharedMaterial = m;
             }
             _steam.Play();
+
+            // Mantos de névoa esmeralda volumétrica ao longo das margens do rio ácido + vaga-lumes dourados no Bosque e Clareira
+            var giantTree = new Vector3(VaelMoraLayout.GiantTreeArena.X, GroundY(VaelMoraLayout.GiantTreeArena), VaelMoraLayout.GiantTreeArena.Z);
+            var forestChunk = VaelMoraMapPlan.GetChunk("bosque");
+            var forestCenter = forestChunk != null
+                ? new Vector3(forestChunk.Center.X, GroundY(forestChunk.Center), forestChunk.Center.Z)
+                : new Vector3(VaelMoraLayout.GiantTreeArena.X - 45f, 0f, VaelMoraLayout.GiantTreeArena.Z - 45f);
+            CavernAtmosphereVfxController.BuildForVaelMoraSurface(_root, _banks, giantTree, forestCenter);
         }
 
         private static Texture2D _dot;

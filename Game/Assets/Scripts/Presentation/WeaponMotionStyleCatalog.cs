@@ -99,26 +99,29 @@ namespace PlanetDiscover.Presentation
             if (p.Contains("luva"))
                 return WeaponMotionStyle.UnarmedOrFist;
 
-            if (p.Contains("rifle") || p.Contains("engenheiro"))
+            if (p.Contains("rifle") || p.Contains("engenheiro") || p.Contains("arco") || p.Contains("bow") || p.Contains("pistol") || p.Contains("canhao"))
                 return WeaponMotionStyle.RangedRifleOrBow;
 
-            if (p.Contains("leques") || p.Contains("meialua") || p.Contains("hibrida"))
+            if (p.Contains("leques") || p.Contains("meialua") || p.Contains("hibrida") || p.Contains("chakram") || p.Contains("chicot") || p.Contains("whip"))
                 return WeaponMotionStyle.DualFansOrChakram;
 
-            if (p.Contains("cajado") || p.Contains("gemeos"))
+            if (p.Contains("cajado") || p.Contains("staff") || p.Contains("gemeos") || p.Contains("orbe") || p.Contains("orb") ||
+                p.Contains("grimorio") || p.Contains("grimo") || p.Contains("spellbook") || p.Contains("livro") || p.Contains("varinha") || p.Contains("wand"))
                 return WeaponMotionStyle.ArcaneStaffOrOrb;
 
-            if (p.Contains("corsario") || p.Contains("lanca"))
+            if (p.Contains("corsario") || p.Contains("lanca") || p.Contains("trident"))
                 return WeaponMotionStyle.TridentOrPolearm;
 
             if (p.Contains("foice") || p.Contains("espada_2m") || p.Contains("void_greatsword") ||
-                p.Contains("grao_arquiteto") || p.Contains("quebradora") || p.Contains("mercenario"))
+                p.Contains("grao_arquiteto") || p.Contains("quebradora") || p.Contains("mercenario") ||
+                p.Contains("machado") || p.Contains("axe") || p.Contains("w2m_"))
                 return WeaponMotionStyle.TwoHandHeavy;
 
-            if (hasOffhandShield || p.Contains("escudo"))
+            if (hasOffhandShield || p.Contains("escudo") || p.Contains("esc_") ||
+                p.Contains("broquel") || p.Contains("egide") || p.Contains("baluarte"))
                 return WeaponMotionStyle.SwordAndShield;
 
-            // Espada 1M, Excalibur Solar (paladina_solar), Rapieira Neural (inquisidor), Espada-Lira
+            // Espada 1M, Excalibur Solar (paladina_solar), Rapieira Neural (inquisidor), Espada-Lira, Lâmina Cinética, Sabre de Fótons, Katana de Prisma
             return WeaponMotionStyle.OneHandBlade;
         }
 

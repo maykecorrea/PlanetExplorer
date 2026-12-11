@@ -4,17 +4,19 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Controlador Oficial de Acoplamento de Armas 3D & Escudos nas Mãos dos Personagens Mixamo (23 Modelos 3D):
-    /// - Localiza os ossos reais mixamorig:RightHand / mixamorig:LeftHand (ou fallbacks).
+    /// Controlador Oficial de Acoplamento de Armas 3D & Escudos nas Mãos dos Personagens Mixamo (40 Modelos 3D = 23 Originais + 17 Alienígenas/Cósmicos):
+    /// - Localiza os ossos reais mixamorig:RightHand / mixamorig:LeftHand / mixamorig:LeftForeArm (ou fallbacks).
     /// - Compensa automaticamente o lossyScale (0.01 vs 1.0) da Armature Mixamo para que TODA arma
     ///   tenha seu tamanho exato em metros na mão de qualquer um dos 31 personagens (Heróis, Lendários e Classes).
     /// - Acompanha 100% as animações de Idle, Corrida, Ataque/Golpe e Skill por ser filho direto do osso da mão!
-    /// - Suporta Arma Principal (Mão Direita), Arma Dupla/Leques/Luvas (Ambas as Mãos) e Escudo (Mão Esquerda).
+    /// - Suporta Arma Principal (Mão Direita), Arcos com Corda de Energia VFX (Mão Esquerda),
+    ///   Armas Duplas (Pistolas Quânticas / Leques / Luvas), Relíquias Flutuantes (Orbe / Grimório) e Escudos (Antebraço Esquerdo).
     /// </summary>
     public sealed class CharacterWeaponAttachmentController : MonoBehaviour
     {
@@ -25,6 +27,8 @@ namespace PlanetDiscover.Presentation
         private WeaponSwingTrailController _fallbackHandTrail;
         private WeaponBladeAuraController _rightBladeAura;
         private WeaponBladeAuraController _leftBladeAura;
+        private WeaponEnergyBowstringVfx _rightBowstring;
+        private WeaponEnergyBowstringVfx _leftBowstring;
         private string _activeRightModelPath;
         private string _activeLeftModelPath;
         private bool _activeLeftIsShield;
@@ -36,17 +40,29 @@ namespace PlanetDiscover.Presentation
         public WeaponSwingTrailController LeftHandTrail => _leftTrail;
         public WeaponBladeAuraController RightBladeAura => _rightBladeAura;
         public WeaponBladeAuraController LeftBladeAura => _leftBladeAura;
+        public WeaponEnergyBowstringVfx RightBowstringVfx => _rightBowstring;
+        public WeaponEnergyBowstringVfx LeftBowstringVfx => _leftBowstring;
         public string ActiveRightModelPath => _activeRightModelPath;
         public string ActiveLeftModelPath => _activeLeftModelPath;
         public string ActiveProfileId => _activeProfileId;
 
         /// <summary>
-        /// Dispara o efeito realista de rastro/eco da lâmina na arma equipada (ou punho se desarmado)
-        /// e inflama a aura viva da espada durante golpes normais e habilidades de combate!
+        /// Dispara o efeito realista de rastro/eco da lâmina na arma equipada (ou punho se desarmado),
+        /// aciona o disparo da corda de energia em arcos e inflama a aura viva da espada durante golpes e skills!
         /// </summary>
         public void TriggerWeaponSwingTrail(float durationSeconds = 0.36f, Color? tint = null, float intensity = 1.0f, float trailPersistence = 0.21f)
         {
             bool triggeredAny = false;
+            if (_rightBowstring != null)
+            {
+                _rightBowstring.TriggerDrawAndRelease(intensity);
+                triggeredAny = true;
+            }
+            if (_leftBowstring != null)
+            {
+                _leftBowstring.TriggerDrawAndRelease(intensity);
+                triggeredAny = true;
+            }
             if (_rightTrail != null)
             {
                 _rightTrail.BeginSwing(durationSeconds, tint, intensity, trailPersistence);
@@ -76,7 +92,7 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Lista oficial de todos os 23 modelos 3D calibrados em Resources/Models/Weapons/.
+        /// Lista oficial dos 23 modelos 3D originais calibrados em Resources/Models/Weapons/ (loadouts padrão das 33 classes/heróis).
         /// </summary>
         public static readonly string[] All23CalibratedWeaponResourcePaths =
         {
@@ -108,6 +124,49 @@ namespace PlanetDiscover.Presentation
             // 1 Espada Cósmica Nova do Cavaleiro do Vazio (Black/Void Knight · normalizada no eixo canônico)
             "Models/Weapons/void_greatsword"
         };
+
+        /// <summary>
+        /// Lista oficial dos 17 novos modelos 3D alienígenas/cósmicos exclusivos do catálogo SixTierEquipmentCatalog.
+        /// </summary>
+        public static readonly string[] All17AlienEquipmentWeaponResourcePaths =
+        {
+            // Bloco 1 — Corpo a Corpo 1 Mão
+            "Models/Weapons/w1m_t1_lamina_titanio",
+            "Models/Weapons/w1m_t2_sabre_foton",
+            "Models/Weapons/w1m_t3_katana_prisma",
+            // Bloco 2 — À Distância / Mágicas 1 Mão
+            "Models/Weapons/w1r_t1_pistola_pulso",
+            "Models/Weapons/w1r_t2_orbe_safira",
+            "Models/Weapons/w1r_t3_pistolas_quanticas",
+            "Models/Weapons/w1r_t4_grimorio_singular",
+            // Bloco 3 — Corpo a Corpo 2 Mãos
+            "Models/Weapons/w2m_t1_machado_orbital",
+            "Models/Weapons/w2m_t3_machado_plasma",
+            // Bloco 4 — À Distância / Mágicas 2 Mãos
+            "Models/Weapons/w2r_t1_arco_composto",
+            "Models/Weapons/w2r_t2_cajado_eter",
+            "Models/Weapons/w2r_t3_rifle_pulso_pesado",
+            "Models/Weapons/w2r_t5_arco_nebula_eterna",
+            // Bloco 5 — Escudos
+            "Models/Weapons/esc_t1_broquel_titanio",
+            "Models/Weapons/esc_t2_escudo_safira",
+            "Models/Weapons/esc_t3_egide_obsidiana",
+            "Models/Weapons/esc_t6_baluarte_eterno"
+        };
+
+        /// <summary>
+        /// Catálogo completo unificado dos 40 modelos 3D calibrados em Resources/Models/Weapons/.
+        /// </summary>
+        public static readonly string[] All40CalibratedWeaponResourcePaths = CombineWeaponLists(
+            All23CalibratedWeaponResourcePaths, All17AlienEquipmentWeaponResourcePaths);
+
+        private static string[] CombineWeaponLists(string[] a, string[] b)
+        {
+            var merged = new string[a.Length + b.Length];
+            Array.Copy(a, 0, merged, 0, a.Length);
+            Array.Copy(b, 0, merged, a.Length, b.Length);
+            return merged;
+        }
 
         // Mapeamento oficial de TODAS as 23 Armas & Escudos 3D (Resources/Models/Weapons/*.fbx)
         // para Heróis Lendários, Protagonistas e todas as 22 Classes Arcanas (ZERO arma sem uso!)
@@ -448,6 +507,22 @@ namespace PlanetDiscover.Presentation
             while (it.MoveNext()) { }
         }
 
+        private float _gloveOuterRadiusOffset;
+        public float GloveOuterRadiusOffset => _gloveOuterRadiusOffset;
+
+        /// <summary>
+        /// Soma a espessura radial externa da manopla modular (medida via Mesh.bounds.extents)
+        /// ao afastamento lateral do escudo no antebraço esquerdo, mantendo a inversão 180° Y.
+        /// </summary>
+        public void SetGloveOuterRadiusOffset(float offsetMeters)
+        {
+            float clamped = Mathf.Clamp(offsetMeters, 0f, 0.08f);
+            if (Mathf.Approximately(_gloveOuterRadiusOffset, clamped)) return;
+            _gloveOuterRadiusOffset = clamped;
+            if (_activeLeftIsShield && !string.IsNullOrEmpty(_activeLeftModelPath))
+                AttachWeapons(_activeRightModelPath, _activeLeftModelPath, isOffhandShield: true);
+        }
+
         /// <summary>Remove completamente qualquer arma ou escudo acoplado nas mãos/antebraços do personagem.</summary>
         public void ClearWeapons()
         {
@@ -493,6 +568,7 @@ namespace PlanetDiscover.Presentation
                 _rightHandWeapon = null;
                 _rightTrail = null;
                 _rightBladeAura = null;
+                _rightBowstring = null;
                 _activeRightModelPath = normRight;
                 if (!string.IsNullOrEmpty(normRight))
                 {
@@ -511,6 +587,11 @@ namespace PlanetDiscover.Presentation
                     aw.Restart();
                     if (_rightHandWeapon != null)
                     {
+                        if (WeaponEnergyBowstringVfx.IsBowWeaponPath(normRight))
+                        {
+                            _rightBowstring = _rightHandWeapon.AddComponent<WeaponEnergyBowstringVfx>();
+                            _rightBowstring.ConfigureForBow(_rightHandWeapon.transform, normRight);
+                        }
                         if (sliced && !WeaponSwingTrailController.SharedReady)
                         {
                             WeaponSwingTrailController.PrewarmShared(); AM("r.trailwarm");
@@ -538,6 +619,7 @@ namespace PlanetDiscover.Presentation
                 _leftHandWeaponOrShield = null;
                 _leftTrail = null;
                 _leftBladeAura = null;
+                _leftBowstring = null;
                 _activeLeftModelPath = normLeft;
                 _activeLeftIsShield = isOffhandShield;
                 if (!string.IsNullOrEmpty(normLeft))
@@ -548,6 +630,11 @@ namespace PlanetDiscover.Presentation
                     if (sliced) yield return null;
                     if (_leftHandWeaponOrShield != null && !isOffhandShield)
                     {
+                        if (WeaponEnergyBowstringVfx.IsBowWeaponPath(normLeft))
+                        {
+                            _leftBowstring = _leftHandWeaponOrShield.AddComponent<WeaponEnergyBowstringVfx>();
+                            _leftBowstring.ConfigureForBow(_leftHandWeaponOrShield.transform, normLeft);
+                        }
                         _leftTrail = _leftHandWeaponOrShield.AddComponent<WeaponSwingTrailController>();
                         _leftTrail.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft);
                         if (sliced) yield return null;
@@ -595,15 +682,20 @@ namespace PlanetDiscover.Presentation
             IM("load");
             if (prefab == null) return null;
 
-            // Escudos são afivelados no antebraço esquerdo (mixamorig:LeftForeArm) para não girarem com o pulso durante golpes Slash!
+            bool isBow = !isShield && WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
+
+            // - Escudos são afivelados no antebraço esquerdo (mixamorig:LeftForeArm) para não girarem com o pulso durante golpes Slash!
+            // - Arcos são empunhados na mão esquerda (mixamorig:LeftHand) combinando com o pack Longbow/Shooting Arrow enquanto a direita puxa a corda de energia!
             Transform bone = isShield
                 ? (FindForearmBone(isLeftHand: true) ?? FindHandBone(isLeftHand: true))
-                : FindHandBone(isLeftHand);
+                : (isBow ? (FindHandBone(isLeftHand: true) ?? FindHandBone(isLeftHand: false)) : FindHandBone(isLeftHand));
             if (bone == null) bone = transform;
 
             IM("bone");
             var inst = Instantiate(prefab, bone, false);
-            inst.name = isLeftHand ? (isShield ? "EquippedShield_L" : "EquippedWeapon_L") : "EquippedWeapon_R";
+            inst.name = isBow
+                ? "EquippedBow_L"
+                : (isLeftHand ? (isShield ? "EquippedShield_L" : "EquippedWeapon_L") : "EquippedWeapon_R");
             IM("inst");
 
             // Remove colliders que possam interferir no raycast/física
@@ -621,14 +713,18 @@ namespace PlanetDiscover.Presentation
             Vector3 targetScale = new Vector3(invX * rootScale, invY * rootScale, invZ * rootScale);
 
             // Offset & rotação calibrados sobre os eixos reais Mixamo em Unity (v2 Heroes + Rig Humanoid):
-            // - Todos os 23 FBXs têm pivô (0,0,0) na empunhadura e +Y local = direção do cabo até a ponta da lâmina / topo do escudo.
+            // - Todos os 40 FBXs têm pivô (0,0,0) na empunhadura e +Y local = direção do cabo até a ponta da lâmina / topo do escudo / boca do cano.
             // - Em mixamorig:RightHand (Unity LH): +Y = ao longo dos dedos, +Z = para dentro da palma, -X = polegar/frente natural!
             //   (Em mixamorig:LeftHand: +X = polegar/frente natural.)
-            //   Euler(0, 0, +62°) na mão direita (e -62° na esquerda) projeta +Y da lâmina saindo pelo lado do polegar,
-            //   apontando naturalmente para frente e ~22° para baixo (zero espada atravessada lateralmente para fora!).
+            //   Euler(0, 0, +78°) na mão direita (e -78° na esquerda) projeta +Y da lâmina saindo pelo lado do polegar,
+            //   apontando naturalmente para frente (zero espada atravessada lateralmente para fora!).
             // - Em mixamorig:LeftForeArm: +Y = ao longo do antebraço, -Z = face externa do antebraço, +X = frente.
             bool isFemaleFrame = IsFemaleProtagonistFrame();
             bool isGlove = resourcePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isPistol = !isShield && resourcePath.IndexOf("pistola", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isFloatingOrb = !isShield && resourcePath.IndexOf("orbe_safira", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isFloatingGrimoire = !isShield && resourcePath.IndexOf("grimorio_singular", StringComparison.OrdinalIgnoreCase) >= 0;
+
             if (isShield)
             {
                 float shieldScale = isFemaleFrame ? 0.68f : 0.80f;
@@ -643,12 +739,12 @@ namespace PlanetDiscover.Presentation
                         shieldHalfDepth = Mathf.Max(shieldHalfDepth, shieldMfs[i].sharedMesh.bounds.extents.z);
                 }
 
-                // Clearance externo real do antebraço esquerdo (-Z local em metros) medido nos rigs Mixamo:
+                // Clearance externo real do antebraço esquerdo (-Z local em metros) medido nos rigs Mixamo + delta da manopla modular:
                 // evita que escudos entrem na manopla grossa de armaduras pesadas (ex: Vanguarda -0.159m) ou flutuem em braços finos.
                 ResolveLeftForearmOuterSurface(_activeProfileId, isFemaleFrame, out float armCenterX, out float armOuterNegZ);
-                float totalOutZ = -(armOuterNegZ + shieldHalfDepth * shieldScale + 0.018f);
+                float totalOutZ = -(armOuterNegZ + _gloveOuterRadiusOffset + shieldHalfDepth * shieldScale + 0.018f);
 
-                // eq_t4_escudo_lendario tem a face ornamentada voltada para +Z (oposta a eq_ultra_escudo_nacar que já é -Z)
+                // eq_t4_escudo_lendario tem a face ornamentada voltada para +Z (oposta a eq_ultra_escudo_nacar e aos 4 novos escudos esc_t1..t6 que já são -Z)
                 // e formato kite (+Y = topo alado): gira 180° em Y para mostrar a face frontal para fora (-Z do antebraço)
                 // e alinha o eixo vertical do escudo na diagonal anatômica das alças (+X/-Y do antebraço).
                 bool isKiteFrontPlusZ = resourcePath.IndexOf("eq_t4_escudo", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -660,6 +756,34 @@ namespace PlanetDiscover.Presentation
                     ? Quaternion.Euler(0f, 180f, -125f)
                     : Quaternion.Euler(0f, -10f, 0f);
             }
+            else if (isBow)
+            {
+                // Empunhadura vertical de arquearia na mão esquerda:
+                // +Y do arco (haste superior) aponta para cima ao longo do polegar (+X de LeftHand),
+                // curva frontal (-X Unity do arco) aponta para frente ao longo dos dedos (+Y) e corda de energia fica voltada para o arqueiro!
+                float bowScale = isFemaleFrame ? 0.84f : 0.92f;
+                inst.transform.localScale = targetScale * bowScale;
+                inst.transform.localPosition = new Vector3(
+                    0.010f * invX * rootScale,
+                    0.048f * invY * rootScale,
+                    0.026f * invZ * rootScale);
+                inst.transform.localRotation = Quaternion.Euler(0f, 0f, -82f);
+            }
+            else if (isFloatingOrb || isFloatingGrimoire)
+            {
+                // Relíquias arcanas 1M (Orbe Flutuante Safira & Grimório da Singularidade):
+                // flutuam suavemente logo acima da palma aberta com levitação e pulso arcano!
+                float relicScale = isFemaleFrame ? 0.86f : 0.94f;
+                inst.transform.localScale = targetScale * relicScale;
+                Vector3 baseLocalPos = new Vector3(
+                    (isLeftHand ? 0.035f : -0.035f) * invX * rootScale,
+                    0.155f * invY * rootScale,
+                    0.075f * invZ * rootScale);
+                inst.transform.localPosition = baseLocalPos;
+                inst.transform.localRotation = Quaternion.Euler(14f, isFloatingGrimoire ? (isLeftHand ? -24f : 24f) : 0f, isLeftHand ? -16f : 16f);
+                var hover = inst.AddComponent<WeaponRelicHoverAnimator>();
+                hover.Configure(baseLocalPos, bobAmplitude: 0.028f * invY * rootScale, spinDegPerSec: isFloatingOrb ? 38f : 12f, spinAroundY: isFloatingOrb);
+            }
             else if (isGlove)
             {
                 inst.transform.localScale = isLeftHand
@@ -667,6 +791,20 @@ namespace PlanetDiscover.Presentation
                     : targetScale;
                 inst.transform.localPosition = new Vector3(0f, 0.04f * invY * rootScale, 0f);
                 inst.transform.localRotation = Quaternion.Euler(0f, isLeftHand ? 180f : 0f, 0f);
+            }
+            else if (isPistol)
+            {
+                // Pistolas alienígenas (1M ou Gêmeas): cano (+Y) sai pelo lado do polegar apontando para frente,
+                // crista superior sempre para cima e coronha encaixada na palma (espelhando X na mão esquerda em dual wield!).
+                float pistolScale = isFemaleFrame ? 0.88f : 0.96f;
+                Vector3 s = targetScale * pistolScale;
+                if (isLeftHand) s.x = -Mathf.Abs(s.x);
+                inst.transform.localScale = s;
+                inst.transform.localPosition = new Vector3(
+                    (isLeftHand ? 0.010f : -0.010f) * invX * rootScale,
+                    0.046f * invY * rootScale,
+                    0.032f * invZ * rootScale);
+                inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeftHand ? -78f : 78f);
             }
             else
             {
@@ -714,7 +852,7 @@ namespace PlanetDiscover.Presentation
                 case "terraformador": centerX = -0.005f; outerNegZ = 0.105f; return;
                 case "lancador_orbital": centerX = 0.063f; outerNegZ = 0.106f; return;
                 case "paladina_solar": case "angelica_solis": case "party_angelica": centerX = -0.045f; outerNegZ = 0.095f; return;
-                case "hero_princess_anu": case "hero_female": case "aelira": centerX = 0.068f; outerNegZ = 0.070f; return;
+                case "hero_princess_anu": case "hero_female": case "aelira": centerX = 0.008f; outerNegZ = 0.052f; return;
                 case "nucleo_primordial": centerX = 0.002f; outerNegZ = 0.060f; return;
                 case "hero_prince_anu": case "hero_male": case "kael": centerX = -0.015f; outerNegZ = 0.040f; return;
             }

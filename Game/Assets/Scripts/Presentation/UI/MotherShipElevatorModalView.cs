@@ -76,10 +76,10 @@ namespace PlanetDiscover.Presentation.UI
                 "ENG", "ENG",
                 "DECK 02 // ENGENHARIA", "DECK 02 // ENGINEERING",
                 "SALA DE MÁQUINAS & OFICINA DO ANÃO", "ENGINE ROOM & DWARF WORKSHOP",
-                "Oficina do Anão Ferreiro, forja de armas (+11), fusão de gemas, Reator Quântico e Save.",
-                "Dwarf Blacksmith workshop, weapon forging (+11), gem fusion, Quantum Reactor and Save.",
-                new[] { "Loja & Ferreiro", "Forja +11 & Gemas", "Terminal Save" },
-                new[] { "Shop & Blacksmith", "Forge +11 & Gems", "Save Terminal" },
+                "Oficina do Anão Ferreiro, forja de armas (+17), fusão de gemas, Reator Quântico e Save.",
+                "Dwarf Blacksmith workshop, weapon forging (+17), gem fusion, Quantum Reactor and Save.",
+                new[] { "Loja & Ferreiro", "Forja +17 & Gemas", "Terminal Save" },
+                new[] { "Shop & Blacksmith", "Forge +17 & Gems", "Save Terminal" },
                 "Textures/UI/MotherShip/deck_02_engineering",
                 "violet"),
             new DeckCardMeta(
@@ -87,8 +87,8 @@ namespace PlanetDiscover.Presentation.UI
                 "HAB", "HAB",
                 "DECK 03 // HABITAÇÃO", "DECK 03 // QUARTERS",
                 "COZINHA & QUARTOS DA TRIPULAÇÃO", "GALLEY & CREW QUARTERS",
-                "Cozinha para cozinhar alimentos e pratos de buff (mesmo sistema da Base) e Quarto do Capitão para dormir (100% HP/MP + Mundo dos Sonhos).",
-                "Galley kitchen to cook buff dishes (same system as your Base) and Captain's Cabin to sleep (100% HP/MP + Dream World).",
+                "Cozinha Cósmica para preparar pratos de buff e banquetes especiais, e Quarto do Capitão para dormir (100% HP/MP + Mundo dos Sonhos).",
+                "Cosmic Galley to cook combat buff dishes and banquets, plus the Captain's Cabin to rest (100% HP/MP + Dream World).",
                 new[] { "Cozinha & Receitas", "Dormir · Mundo dos Sonhos", "Descanso 100%" },
                 new[] { "Kitchen & Recipes", "Sleep · Dream World", "100% Rest" },
                 "Textures/UI/MotherShip/deck_03_habitation",
@@ -506,6 +506,9 @@ namespace PlanetDiscover.Presentation.UI
                 "TELETRANSPORTE QUÂNTICO",
                 "QUANTUM TELEPORT",
                 lang);
+            var dispFont = CosmicNameStyle.DisplayFont;
+            if (dispFont != null)
+                _titleLbl.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(dispFont));
             _subtitleLbl.text = LocalizationCatalog.T(
                 "Selecione o convés da Nave-Mãe para teletransporte instantâneo",
                 "Select a MotherShip deck for instant teleportation",
@@ -516,17 +519,17 @@ namespace PlanetDiscover.Presentation.UI
                 lang);
             _railHeaderLbl.text = LocalizationCatalog.T("CONVESES", "DECKS", lang);
             _railSyncLbl.text = LocalizationCatalog.T("SYNC 100%", "SYNC 100%", lang);
-            _footerSelectHintLbl.text = LocalizationCatalog.T("Selecionar Andar", "Select Deck", lang);
+            _footerSelectHintLbl.text = LocalizationCatalog.T("Selecionar Convés", "Select Deck", lang);
             _footerCloseHintLbl.text = LocalizationCatalog.T("Fechar", "Close", lang);
             _footerSigLbl.text = LocalizationCatalog.T(
-                "NAVE-MÃE // ACESSO DIRETO",
-                "MOTHERSHIP // DIRECT ACCESS",
+                "NAVE-MÃE // TELETRANSPORTE QUÂNTICO",
+                "MOTHERSHIP // QUANTUM TELEPORT",
                 lang);
 
             if (_closeBtn != null)
                 _closeBtn.tooltip = LocalizationCatalog.T("Fechar [ESC]", "Close [ESC]", lang);
 
-            // 1. Esquemático vertical do poço do elevador
+            // 1. Esquemático vertical dos conveses do Teletransporte Quântico
             _railNodesHost.Clear();
             for (int i = 0; i < Decks.Length; i++)
             {
@@ -565,7 +568,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // 2. Cartões Cyberpunk dos 3 andares
+            // 2. Cartões Cyberpunk dos 3 conveses com prévia real 3D
             _decksStack.Clear();
             for (int i = 0; i < Decks.Length; i++)
             {
@@ -657,8 +660,8 @@ namespace PlanetDiscover.Presentation.UI
                     ctaPill.AddToClassList($"elev-cta-pill--{variant}");
 
                 string ctaText = isCurrent
-                    ? LocalizationCatalog.T("✦ ANDAR ATUAL", "✦ CURRENT DECK", lang)
-                    : LocalizationCatalog.T("TELEPORTAR ▸", "TRANSIT ▸", lang);
+                    ? LocalizationCatalog.T("✦ CONVÉS ATUAL", "✦ CURRENT DECK", lang)
+                    : LocalizationCatalog.T("TELEPORTAR ▸", "TELEPORT ▸", lang);
                 var ctaLbl = new Label(ctaText) { pickingMode = PickingMode.Ignore };
                 ctaLbl.AddToClassList("elev-cta-text");
                 if (!string.IsNullOrEmpty(variant))
@@ -677,6 +680,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 _decksStack.Add(card);
             }
+
+            RuntimeEnglishTextTranslator.ApplyToVisualTree(_backdrop, lang);
         }
     }
 }

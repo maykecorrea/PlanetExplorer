@@ -16,6 +16,10 @@ namespace PlanetDiscover.Presentation.ShipAlive
     {
         public const string CheckpointModelName = "Socket_L2_ShipCheckpoint_Model3D";
         public const float CheckpointUprightHeight = 1.85f;
+        /// <summary>Centro vertical exato da esfera Aether em base_checkpoint_anu.fbx (z=2,6519 / H=3,2000).</summary>
+        public const float CheckpointOrbHeightFraction = 0.8287f;
+        /// <summary>Diâmetro da casca de energia (cobre concentricamente a esfera Aether de 0,2924×H sem cortar durante o pulso).</summary>
+        public const float CheckpointOrbAuraDiamFraction = 0.33f;
 
         private Transform _checkpointEnergyOrbitA;
         private Transform _checkpointEnergyOrbitB;
@@ -273,6 +277,70 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
         private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
+        /// <summary>
+        /// Resolve a posição central em espaço de mundo e o diâmetro da casca de energia da esfera Aether
+        /// do Checkpoint (<c>base_checkpoint_anu.fbx</c>). Quando o Mesh é legível, mede diretamente o submesh
+        /// do material <c>Aether</c>; caso contrário usa a fração exata medida do FBX (<see cref="CheckpointOrbHeightFraction"/>).
+        /// </summary>
+        public static Vector3 ResolveCheckpointOrbWorldPosition(GameObject cp, Vector3 baseCenter, float monumentHeight, out float auraDiam)
+        {
+            float h = monumentHeight > 0.05f ? monumentHeight : CheckpointUprightHeight;
+            auraDiam = Mathf.Max(0.46f, h * CheckpointOrbAuraDiamFraction);
+            Vector3 fallbackPos = new Vector3(baseCenter.x, baseCenter.y + h * CheckpointOrbHeightFraction, baseCenter.z);
+            if (cp == null) return fallbackPos;
+
+            bool hasOrb = false;
+            Bounds orbBounds = default;
+            var mfs = cp.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null) continue;
+                var mats = mr.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+
+                var mesh = mf.sharedMesh;
+                int subCount = Mathf.Min(mesh.subMeshCount, mats.Length);
+                Vector3[] verts = null;
+                Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+
+                for (int s = 0; s < subCount; s++)
+                {
+                    var mat = mats[s];
+                    if (mat == null || mat.name.IndexOf("aether", System.StringComparison.OrdinalIgnoreCase) < 0)
+                        continue;
+
+                    if (verts == null) verts = mesh.vertices;
+                    if (verts == null || verts.Length == 0) break;
+
+                    var tris = mesh.GetTriangles(s);
+                    for (int t = 0; t < tris.Length; t++)
+                    {
+                        int idx = tris[t];
+                        if ((uint)idx >= (uint)verts.Length) continue;
+                        Vector3 wp = l2w.MultiplyPoint3x4(verts[idx]);
+                        if (!hasOrb) { orbBounds = new Bounds(wp, Vector3.zero); hasOrb = true; }
+                        else orbBounds.Encapsulate(wp);
+                    }
+                }
+            }
+
+            if (hasOrb
+                && orbBounds.size.y > 0.05f
+                && orbBounds.size.y < h * 0.65f
+                && orbBounds.center.y > baseCenter.y + h * 0.55f
+                && Vector2.Distance(new Vector2(orbBounds.center.x, orbBounds.center.z), new Vector2(baseCenter.x, baseCenter.z)) <= 1.0f)
+            {
+                float measuredDiam = Mathf.Max(orbBounds.size.x, Mathf.Max(orbBounds.size.y, orbBounds.size.z));
+                auraDiam = Mathf.Max(0.46f, measuredDiam * 1.13f);
+                return orbBounds.center;
+            }
+
+            return fallbackPos;
+        }
+
         private void AddCheckpointBaseGlow(GameObject cp, Transform parent)
         {
             if (parent == null) return;
@@ -296,7 +364,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             Vector3 baseCenter = validBounds ? new Vector3(b.center.x, b.min.y, b.center.z) : socketPos;
             float monumentHeight = validBounds ? b.size.y : CheckpointUprightHeight;
             float baseSize = validBounds ? Mathf.Max(b.size.x, b.size.z) : 1.35f;
-            Vector3 orbPos = new Vector3(baseCenter.x, baseCenter.y + monumentHeight * 0.72f, baseCenter.z);
+            Vector3 orbPos = ResolveCheckpointOrbWorldPosition(cp, baseCenter, monumentHeight, out float orbDiam);
 
             // 1) Anéis de energia holográfica no piso (maior e mais vivo)
             var mat = ShipAliveKit.Energy("Checkpoint_BaseRings", new Color(0.20f, 1.35f, 2.20f, 1f), new Color(2.60f, 1.85f, 0.65f, 1f), 2f, speed: 0.42f, sharp: 2.3f, baseLevel: 0.55f, alpha: 0.95f);
@@ -306,13 +374,12 @@ namespace PlanetDiscover.Presentation.ShipAlive
             float floorSize = Mathf.Max(1.65f, baseSize * 2.15f);
             ShipAliveKit.MeshObject("Checkpoint_BaseRings", fxGroup, ShipAliveKit.FlatQuad(floorSize, floorSize, "CheckpointRings"), mat, new Vector3(baseCenter.x, baseCenter.y + 0.015f, baseCenter.z));
 
-            // 2) Casca de energia ciano pulsante envolvendo o orbe central (usa ShipAliveEnergy garantido em Resources)
+            // 2) Casca de energia ciano pulsante envolvendo concentricamente o orbe central (usa ShipAliveEnergy garantido em Resources)
             var auraGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             auraGo.name = "Checkpoint_OrbEnergyAura";
             if (auraGo.TryGetComponent<Collider>(out var auraCol)) DestroyImmediate(auraCol);
             auraGo.transform.SetParent(fxGroup, false);
             auraGo.transform.position = orbPos;
-            float orbDiam = Mathf.Max(0.46f, monumentHeight * 0.30f);
             _checkpointOrbBaseDiam = orbDiam;
             auraGo.transform.localScale = Vector3.one * orbDiam;
             var auraMat = ShipAliveKit.Energy("Mat_CheckpointOrbAura", new Color(0.18f, 1.05f, 1.45f, 1f), new Color(0.95f, 2.10f, 2.60f, 1f), 3f, speed: 0.55f, freq: 2.8f, sharp: 4.5f, alpha: 0.48f, endFade: 0.02f, noise: 0.35f);
@@ -466,7 +533,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 _checkpointEnergyOrbitB.localRotation = Quaternion.Euler(-34f, -t * 62f, -24f + Mathf.Cos(t * 1.1f) * 12f);
             if (_checkpointOrbAura != null)
             {
-                float pulse = 1f + Mathf.Sin(t * 3.2f) * 0.09f;
+                float pulse = 1f + Mathf.Sin(t * 3.2f) * 0.055f;
                 _checkpointOrbAura.localScale = Vector3.one * (_checkpointOrbBaseDiam * pulse);
             }
             if (_checkpointEnergyLight != null)

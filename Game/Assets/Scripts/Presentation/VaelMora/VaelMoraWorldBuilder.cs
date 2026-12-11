@@ -1097,6 +1097,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 2) Grande Caverna Subterrânea Colossal envolvendo TODO o Santuário (198 m de extensão, 138 m de altura, paredes rochosas de 30–48 m!):
             BuildSerpentGreatCavern(arch, bronzeTrim, floorTileDark, floorTileLight);
 
+            // 2b) Poças de Água Subterrânea Realistas e Ultra-Leves dentro da Grande Caverna (estilo AAA dark-fantasy + gotas do teto!)
+            BuildSerpentCavernWaterPools(arch);
+
             // 3) Altar de Julgamento em 3 níveis — degraus exatos de AltarStep (0,45 m) e raios {9, 6,5, 4} com acabamento em bronze e runas!
             for (int t = 0; t < 3; t++)
             {
@@ -1266,17 +1269,24 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 8) Raios de Luz Volumétricos descendo da Claraboia Natural direto sobre a Serpente e o Altar (como Video_Serpent_Intro.mp4!)
             BuildCavernSkylightGodRays(cavernRoot);
 
-            // 9) Iluminação cinematográfica da Grande Caverna (feixe solar principal pela claraboia + rebatimento frio das rochas)
+            // 8b) Sistema AAA unificado de Feixes Diagonais Multi-Raios sobre todas as 8 poças, Névoas Esmeralda & Violeta,
+            //     12 Braseiros / Tochas quentes com halos no piso e campos de Vaga-lumes/Esporos cobrindo toda a Grande Caverna!
+            var poolLocals = new Vector3[SerpentCavernPoolSpecs.Length];
+            for (int i = 0; i < SerpentCavernPoolSpecs.Length; i++)
+                poolLocals[i] = new Vector3(SerpentCavernPoolSpecs[i].lx, SerpentCavernWaterY, SerpentCavernPoolSpecs[i].lz);
+            PlanetDiscover.Presentation.Environment.CavernAtmosphereVfxController.BuildForVaelMoraSerpentCavern(cavernRoot, poolLocals);
+
+            // 9) Iluminação cinematográfica 3-tons da Grande Caverna (feixe solar principal pela claraboia + rebatimento violeta-índigo/esmeralda nas abóbadas)
             var skySpot = new GameObject("Cavern_SkylightSpotLight").AddComponent<Light>();
             skySpot.transform.SetParent(cavernRoot, false);
             skySpot.transform.localPosition = new Vector3(-12f, 134f, 34f);
             skySpot.transform.localRotation = Quaternion.LookRotation(new Vector3(12f, -92f, 18f).normalized, Vector3.up);
             skySpot.type = LightType.Spot;
-            skySpot.spotAngle = 66f;
+            skySpot.spotAngle = 68f;
             skySpot.innerSpotAngle = 38f;
-            skySpot.range = 195f;
-            skySpot.intensity = 22f;
-            skySpot.color = new Color(0.95f, 0.96f, 0.86f);
+            skySpot.range = 205f;
+            skySpot.intensity = 26f;
+            skySpot.color = new Color(0.96f, 0.98f, 0.84f);
 
             var fillPositions = new[]
             {
@@ -1290,9 +1300,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 fl.transform.SetParent(cavernRoot, false);
                 fl.transform.localPosition = fillPositions[i];
                 fl.type = LightType.Point;
-                fl.range = 76f;
-                fl.intensity = 2.6f;
-                fl.color = new Color(0.38f, 0.62f, 0.66f);
+                fl.range = 82f;
+                fl.intensity = 3.1f;
+                // Alterna rebatimento místico violeta-índigo nas rochas com brilho esmeralda das poças
+                fl.color = (i % 2 == 0)
+                    ? new Color(0.46f, 0.34f, 0.84f)
+                    : new Color(0.24f, 0.74f, 0.60f);
             }
 
             // 10) Contenção física silenciosa ao redor de toda a Grande Caverna (paredes L/O, sul fora do portal e fundo da abside)
@@ -1304,6 +1317,76 @@ namespace PlanetDiscover.Presentation.VaelMora
             Hidden(Prim(PrimitiveType.Cube, "Cavern_HallWallW_North_Collider", cavernRoot, new Vector3(-59f, 22f,  33f), new Vector3(5f, 44f, 16f), null, true));
             Hidden(Prim(PrimitiveType.Cube, "Cavern_SouthFacadeL_Collider", cavernRoot, new Vector3(-37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
             Hidden(Prim(PrimitiveType.Cube, "Cavern_SouthFacadeR_Collider", cavernRoot, new Vector3( 37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
+        }
+
+        public const float SerpentCavernWaterY = 0.044f;
+
+        /// <summary>
+        /// 8 poças rasas de água subterrânea distribuídas em depressões úmidas da Grande Caverna da Serpente
+        /// (lx, lz, radiusX, radiusZ, yawDeg) — 100% fora do Altar central, com 1 material compartilhado ultra-leve.
+        /// </summary>
+        private static readonly (float lx, float lz, float rx, float rz, float yaw)[] SerpentCavernPoolSpecs =
+        {
+            (-25f, -58f, 11.5f,  8.5f,  18f), // Entrada Oeste logo após o Portal Sul
+            ( 26f, -55f, 10.5f,  8.0f, -22f), // Entrada Leste
+            (-42f, -32f, 10.0f, 13.5f,  12f), // Nave Oeste sob as estalactites
+            ( 42f, -26f, 10.5f, 13.0f, -14f), // Nave Leste
+            (-26f, -14f,  9.0f,  8.0f,  28f), // Bacia úmida sudoeste
+            (-40f,  15f,  9.5f,  7.5f,  -8f), // Infiltração do Túnel Oeste
+            ( 38f,  18f, 10.0f,  8.5f,  24f), // Transepto Leste
+            ( 25f,  31f,  9.5f,  7.0f, -19f), // Flanco Leste rumo ao Trono da Serpente
+        };
+
+        /// <summary>Retorna true quando <paramref name="worldPos"/> está sobre alguma poça rasa de água dentro da Grande Caverna da Serpente (para wakes nos pés).</summary>
+        public static bool IsPointInSerpentCavernWater(Vector3 worldPos, out float surfaceY)
+        {
+            surfaceY = SerpentCavernWaterY;
+            if (worldPos.y > 1.25f) return false;
+            var loc = VaelMoraLayout.WorldToSerpentLocal(new VmVec2(worldPos.x, worldPos.z));
+            for (int i = 0; i < SerpentCavernPoolSpecs.Length; i++)
+            {
+                var p = SerpentCavernPoolSpecs[i];
+                float dx = (loc.X - p.lx) / Mathf.Max(1f, p.rx);
+                float dz = (loc.Z - p.lz) / Mathf.Max(1f, p.rz);
+                if (dx * dx + dz * dz <= 0.92f)
+                    return true;
+            }
+            return false;
+        }
+
+        private static void BuildSerpentCavernWaterPools(Transform arch)
+        {
+            var poolsRoot = new GameObject("SerpentCavern_WaterPools").transform;
+            poolsRoot.SetParent(arch, false);
+
+            var waterMat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                RealisticWaterPreset.CavernDampEmerald,
+                "VM_SerpentCavern_ShallowWater",
+                useUvEdgeFallback: true);
+            var wetUnderlayMat = RealisticWaterSurfaceLibrary.CreateCavernWetStoneUnderlayMaterial("VM_SerpentCavern_WetRockRim");
+
+            for (int i = 0; i < SerpentCavernPoolSpecs.Length; i++)
+            {
+                var sp = SerpentCavernPoolSpecs[i];
+                RealisticWaterSurfaceLibrary.SpawnCavernWaterPool(
+                    poolsRoot,
+                    "CavernWaterPool_" + i,
+                    new Vector3(sp.lx, SerpentCavernWaterY, sp.lz),
+                    sp.yaw,
+                    sp.rx,
+                    sp.rz,
+                    waterMat,
+                    wetUnderlayMat);
+            }
+
+            // Gotas finas caindo lentamente das estalactites sobre as poças (máx. 14 partículas — <0,01 ms!)
+            RealisticWaterSurfaceLibrary.CreateCavernWaterDripFX(
+                poolsRoot,
+                "Cavern_WaterDrips_FX",
+                new Vector3(0f, 28f, -18f),
+                new Vector3(88f, 0.5f, 92f),
+                new Color(0.68f, 0.88f, 0.82f, 0.42f),
+                maxParticles: 14);
         }
 
         private static void BuildCavernPortalArchway(
@@ -1471,6 +1554,25 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static Material GetOrCreateCavernGodRayMaterial()
         {
             if (_serpentGodRayMat != null) return _serpentGodRayMat;
+
+            // Prefere o novo shader procedural volumétrico multi-raios com Fresnel + depth-soft!
+            var volSh = Resources.Load<Shader>(PlanetDiscover.Presentation.Environment.CavernAtmosphereVfxController.GodRayShaderResource)
+                     ?? Shader.Find(PlanetDiscover.Presentation.Environment.CavernAtmosphereVfxController.GodRayShaderName);
+            if (volSh != null)
+            {
+                var vm = new Material(volSh) { name = "VM_SerpentCavern_GodRay_Volumetric", renderQueue = 3045 };
+                vm.SetColor("_Color", new Color(0.76f, 1.00f, 0.80f, 1f));
+                vm.SetColor("_SecondaryColor", new Color(1.00f, 0.96f, 0.78f, 1f));
+                vm.SetFloat("_Intensity", 0.78f);
+                vm.SetFloat("_StreakCount", 3.6f);
+                vm.SetFloat("_StreakContrast", 0.62f);
+                vm.SetFloat("_EdgePower", 1.75f);
+                vm.SetFloat("_DustAmount", 0.68f);
+                vm.SetFloat("_SoftDepth", 4.5f);
+                _serpentGodRayMat = vm;
+                return _serpentGodRayMat;
+            }
+
             if (_serpentGodRayTex == null)
             {
                 const int N = 128;
@@ -1529,15 +1631,16 @@ namespace PlanetDiscover.Presentation.VaelMora
                 m.SetTexture("_BaseMap", albedo);
                 m.SetTexture("_MainTex", albedo);
             }
-            m.SetColor("_BaseColor", new Color(1.35f, 1.38f, 1.42f, 1f));
+            // Contraste mineral ardósia-violeta nas paredes da caverna para ressaltar a névoa esmeralda e o fogo âmbar
+            m.SetColor("_BaseColor", new Color(1.28f, 1.20f, 1.46f, 1f));
             if (normal != null)
             {
                 m.SetTexture("_BumpMap", normal);
-                m.SetFloat("_BumpScale", 1.25f);
+                m.SetFloat("_BumpScale", 1.65f);
                 m.EnableKeyword("_NORMALMAP");
             }
-            m.SetFloat("_Smoothness", 0.18f);
-            m.SetFloat("_Metallic", 0.06f);
+            m.SetFloat("_Smoothness", 0.26f);
+            m.SetFloat("_Metallic", 0.10f);
             if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 0f);
             _serpentCavernRockMat = m;
             return m;

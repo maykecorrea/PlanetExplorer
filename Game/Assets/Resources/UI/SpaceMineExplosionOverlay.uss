@@ -1,0 +1,169 @@
+/* ============================================================================
+ * PLANET DISCOVER — COSMIC PROXIMITY MINE & CHROMATIC EXPLOSION UI-UX (AAA USS)
+ * - Efeito screen-space da explosão (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some)
+ * - Controle flutuante de Detonação Remota [H] acima do slot [7] com indicadores de minas armadas
+ * - 100% compatível com Unity 6 UI Toolkit.
+ * ============================================================================ */
+
+.mine-blast-fx-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+    opacity: 0;
+}
+
+.mine-blast-fx-root--active {
+    opacity: 1;
+}
+
+/* Onda de choque cromática periférica na tela sincronizada com a fase orgânica da explosão */
+.mine-blast-vignette {
+    position: absolute;
+    left: -14px;
+    right: -14px;
+    top: -14px;
+    bottom: -14px;
+    border-width: 20px;
+    border-radius: 36px;
+    border-color: rgba(255, 42, 32, 0.55);
+    opacity: 0;
+}
+
+.mine-blast-ring-outer {
+    position: absolute;
+    width: 640px;
+    height: 640px;
+    margin-left: -320px;
+    margin-top: -320px;
+    border-width: 10px;
+    border-radius: 320px;
+    border-color: rgba(255, 64, 48, 0.85);
+    opacity: 0;
+}
+
+.mine-blast-ring-inner {
+    position: absolute;
+    width: 420px;
+    height: 420px;
+    margin-left: -210px;
+    margin-top: -210px;
+    border-width: 6px;
+    border-radius: 210px;
+    border-color: rgba(74, 255, 128, 0.88);
+    background-color: rgba(22, 4, 34, 0.0);
+    opacity: 0;
+}
+
+/* Banner tático de confirmação de detonação de mina */
+.mine-blast-banner {
+    position: absolute;
+    top: 124px;
+    left: 0;
+    right: 0;
+    align-items: center;
+    opacity: 0;
+    translate: 0 -10px;
+    transition-property: opacity, translate;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out;
+}
+
+.mine-blast-banner--active {
+    opacity: 1;
+    translate: 0 0;
+}
+
+.mine-blast-banner-pill {
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    background-color: rgba(10, 6, 22, 0.90);
+    border-width: 2px;
+    border-color: rgba(188, 64, 255, 0.92);
+    border-radius: 10px;
+    font-size: 12px;
+    letter-spacing: 1.5px;
+    -unity-font-style: bold;
+    color: rgba(246, 236, 255, 1.0);
+    text-shadow: 0 1px 6px rgba(170, 42, 255, 0.85);
+}
+
+/* Controle flutuante de Detonação Remota [H] acoplado acima do Combat Dock */
+.mine-remote-dock {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 5px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    background-color: rgba(8, 12, 28, 0.92);
+    border-width: 1.6px;
+    border-color: rgba(58, 222, 255, 0.78);
+    border-radius: 10px;
+}
+
+.mine-remote-dock--alert {
+    border-color: rgba(255, 58, 58, 0.96);
+    background-color: rgba(34, 8, 14, 0.94);
+}
+
+.mine-pips-row {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 10px;
+}
+
+.mine-pip {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    margin-right: 5px;
+    background-color: rgba(24, 42, 68, 0.85);
+    border-width: 1.2px;
+    border-color: rgba(76, 142, 186, 0.65);
+}
+
+.mine-pip--armed {
+    background-color: rgba(52, 236, 255, 0.96);
+    border-color: rgba(220, 252, 255, 1.0);
+}
+
+.mine-pip--alert {
+    background-color: rgba(255, 62, 48, 0.98);
+    border-color: rgba(255, 220, 180, 1.0);
+}
+
+.mine-remote-btn {
+    height: 26px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin: 0;
+    border-radius: 6px;
+    border-width: 1.5px;
+    border-color: rgba(255, 92, 72, 0.95);
+    background-color: rgba(146, 22, 34, 0.94);
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgba(255, 248, 244, 1.0);
+    transition-property: scale, background-color, border-color;
+    transition-duration: 0.14s;
+}
+
+.mine-remote-btn:hover {
+    scale: 1.05 1.05;
+    background-color: rgba(196, 30, 44, 0.98);
+    border-color: rgba(96, 255, 152, 0.98);
+}
+
+.mine-remote-status {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgba(146, 232, 255, 0.94);
+    margin-right: 10px;
+}

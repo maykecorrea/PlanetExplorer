@@ -69,6 +69,7 @@ namespace PlanetDiscover.Presentation.UI
             StartupLanguage.Initialize(ThemeManager);
 
             LoginAndMenu = gameObject.AddComponent<LoginAndMainMenuPanel>();
+            LoginAndMenu.SetHeroInspectionStage(HeroStage3D);
             LoginAndMenu.Initialize(ThemeManager);
 
             PreBattle = gameObject.AddComponent<RpgPreBattlePanels>();
@@ -555,6 +556,8 @@ namespace PlanetDiscover.Presentation.UI
                     _bootstrap.Session.ActiveAccountId = PlanetDiscover.Presentation.Input.InputBindingMap.DefaultAccountId;
             };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
+            LoginAndMenu.OnAvatarCustomizationConfirmed += data =>
+                _bootstrap?.ConfirmNewGameAvatarCreation(data);
             LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) =>
                 _bootstrap?.ConfirmNewGameHeroCreation(heroName, isFemale, LoginAndMenu.SelectedPortraitId);
             LoginAndMenu.OnStartPrologueVideoRequested += () => _bootstrap?.PlayPrologueVideoAndStartChapter01();

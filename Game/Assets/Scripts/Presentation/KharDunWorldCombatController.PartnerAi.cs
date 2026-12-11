@@ -75,7 +75,7 @@ namespace PlanetDiscover.Presentation
                         fwd.y = 0f;
                         if (fwd.sqrMagnitude > 0.001f)
                         {
-                            heroVel = fwd.normalized * Mathf.Max(3.5f, _scene.EffectiveHeroMoveSpeed);
+                            heroVel = fwd.normalized * Mathf.Max(1.8f, _scene.EffectiveHeroMoveSpeed);
                             heroSpeed = heroVel.magnitude;
                         }
                     }
@@ -392,7 +392,10 @@ namespace PlanetDiscover.Presentation
             toHero = toHero.sqrMagnitude > 0.0001f ? toHero.normalized : Vector3.back;
             Vector3 side = new Vector3(toHero.z, 0f, -toHero.x);
             float sign = Vector3.Dot(partnerPos - ep, side) >= 0f ? 1f : -1f;
-            float ring = (_partnerTarget.IsBoss ? PartnerAiRules.BossMeleeRangeMeters : PartnerAiRules.MeleeRangeMeters) - 1.0f;
+            var partnerWeaponProfile = WeaponBasicAttackDynamics.ResolveForUnit(p, _scene?.PartnerWeapon?.ActiveRightModelPath);
+            float ring = partnerWeaponProfile != null && partnerWeaponProfile.IsRanged
+                ? Mathf.Clamp(partnerWeaponProfile.ReachMeters * 0.68f, 5.0f, 10.5f)
+                : (_partnerTarget.IsBoss ? PartnerAiRules.BossMeleeRangeMeters : PartnerAiRules.MeleeRangeMeters) - 1.0f;
             Vector3 flank = (Quaternion.AngleAxis(75f * sign, Vector3.up) * toHero).normalized;
             goal = new Vector3(ep.x + flank.x * ring, ep.y, ep.z + flank.z * ring);
 

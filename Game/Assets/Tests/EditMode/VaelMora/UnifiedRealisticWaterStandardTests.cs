@@ -159,5 +159,75 @@ namespace PlanetDiscover.Tests.VaelMora
                 Physics.SyncTransforms();
             }
         }
+
+        [Test]
+        public void CavernWaterPools_LightweightMeshes_SerpentCavern_AndKharDunCaverns()
+        {
+            // 1) Malha de poça de caverna deve ser ultra-leve (145 vértices, sem pesar!)
+            var puddle = RealisticWaterSurfaceLibrary.CreateCavernPuddleMesh("TestCavernPuddle", 8f, 6f);
+            try
+            {
+                Assert.AreEqual(145, puddle.vertexCount, "Poça de caverna deve usar malha leve de 6×24 = 145 vértices.");
+                Assert.LessOrEqual(puddle.triangles.Length / 3, 280, "Orçamento leve de triângulos por poça de caverna.");
+                Assert.AreEqual(Vector3.up, puddle.normals[0]);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(puddle);
+            }
+
+            // 2) Grande Caverna da Serpente (Vael-Mora): 8 poças rasas + gotejamento + Altar central seco
+            var vmRoot = new GameObject("CavernWaterAudit_VaelMora");
+            try
+            {
+                var vm = VaelMoraWorldBuilder.Build(vmRoot.transform);
+                var pools = VaelMoraMapDresser.FindDeep(vm.SurfaceRoot, "SerpentCavern_WaterPools");
+                Assert.IsNotNull(pools, "SerpentCavern_WaterPools deve existir na Grande Caverna da Serpente.");
+                var pool0 = pools.Find("CavernWaterPool_0");
+                var pool7 = pools.Find("CavernWaterPool_7");
+                Assert.IsNotNull(pool0, "CavernWaterPool_0 deve existir.");
+                Assert.IsNotNull(pool7, "Todas as 8 poças da Grande Caverna devem existir.");
+                Assert.IsNotNull(pools.Find("Cavern_WaterDrips_FX"), "Efeito leve de gotas do teto deve existir.");
+                Assert.AreEqual(RealisticWaterSurfaceLibrary.UnifiedWaterShaderName, pool0.GetComponent<MeshRenderer>().sharedMaterial.shader.name);
+                Assert.AreEqual(1f, pool0.GetComponent<MeshRenderer>().sharedMaterial.GetFloat("_UseEdgeMask"), 1e-4f);
+                Assert.IsNull(pool0.GetComponent<Collider>(), "Poça rasa de caverna não deve bloquear caminhada.");
+
+                // Centro da 1ª poça (-25, -58 local) deve ativar wakes; Altar central (0,0) deve permanecer seco
+                var p0World = PlanetDiscover.Core.VaelMora.VaelMoraLayout.SerpentLocalToWorld(-25f, -58f);
+                var altarWorld = PlanetDiscover.Core.VaelMora.VaelMoraLayout.SerpentAltar;
+                Assert.IsTrue(VaelMoraWorldBuilder.IsPointInSerpentCavernWater(new Vector3(p0World.X, 0.05f, p0World.Z), out _));
+                Assert.IsFalse(VaelMoraWorldBuilder.IsPointInSerpentCavernWater(new Vector3(altarWorld.X, 0.05f, altarWorld.Z), out _));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(vmRoot);
+            }
+
+            // 3) Cavernas de Khar-Dûn (Cenário B + Cenário C)
+            foreach (var kind in new[] { KharDunSceneKind.CenarioB_CavernaDos4Pilares, KharDunSceneKind.CenarioC_CidadeDoKoorEColosso })
+            {
+                var host = new GameObject("CavernWaterAudit_" + kind);
+                var enclGo = new GameObject("Enclosure_" + kind);
+                try
+                {
+                    var rt = host.AddComponent<KharDunSceneRuntimeController>();
+                    rt.SceneKind = kind;
+                    var encl = enclGo.AddComponent<KharDunCavernEnclosureController>();
+                    encl.BuildForScene(rt);
+
+                    int minPools = kind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? 5 : 6;
+                    Assert.GreaterOrEqual(encl.SpawnedCavernWaterPoolCount, minPools, $"Caverna {kind} deve gerar poças de água realistas.");
+                    var p0 = encl.transform.Find("KharDunCavern_WaterPools/CavernWaterPool_0");
+                    Assert.IsNotNull(p0, $"{kind}: CavernWaterPool_0 ausente.");
+                    Assert.AreEqual(RealisticWaterSurfaceLibrary.UnifiedWaterShaderName, p0.GetComponent<MeshRenderer>().sharedMaterial.shader.name);
+                    Assert.IsNotNull(encl.transform.Find("KharDunCavern_WaterPools/Cavern_WaterDrips_FX"), $"{kind}: Cavern_WaterDrips_FX ausente.");
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(enclGo);
+                    UnityEngine.Object.DestroyImmediate(host);
+                }
+            }
+        }
     }
 }

@@ -520,6 +520,29 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Sincroniza equipamentos 3D modulares, 5 BlendShapes (Shrink_*), MaterialPropertyBlock e offsets de bota/manopla
+        /// diretamente no herói vivo em cena (Khar-Dûn, Nave-Mãe, Vael-Mora).
+        /// </summary>
+        public static void SyncModularAvatarEquipment(
+            GameObject heroGo,
+            PlanetDiscover.Core.Combat.CombatUnitState unit,
+            PlanetDiscover.Core.Characters.AvatarCustomizationData avatar = null,
+            Transform visualRoot = null)
+        {
+            if (heroGo == null || unit == null) return;
+            var assembler = heroGo.GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>()
+                            ?? heroGo.AddComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
+            if (visualRoot != null)
+                assembler.SetVisualRoot(visualRoot);
+            var gender = avatar != null
+                ? avatar.GenderArchetype
+                : (!string.IsNullOrEmpty(unit.BodyPresetId) && unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase)
+                    ? PlanetDiscover.Core.Characters.AvatarGenderArchetype.Female
+                    : PlanetDiscover.Core.Characters.AvatarGenderArchetype.Male);
+            assembler.ApplyLoadout(unit, gender);
+        }
+
+        /// <summary>
         /// Ajusta uniformemente a escala local para atingir a altura desejada em metros.
         /// </summary>
         public static void ScaleUprightToTargetHeight(Transform root, float targetHeightMeters)

@@ -140,5 +140,84 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(p.TryConfirm(out int slot));
             Assert.AreEqual(4, slot);
         }
+
+        [Test]
+        public void Formatter_HumanizesInternalCheckpointTokens_AndIsoTimestamps()
+        {
+            string loc = SaveSlotTextFormatter.FormatLocation("CenarioA_CrateraDaNave · Socket_Checkpoint_B");
+            Assert.IsTrue(loc.Contains("Cratera da Nave"), "Cenário A deve virar título legível: " + loc);
+            Assert.IsTrue(loc.Contains("Checkpoint Sul"), "Socket_Checkpoint_B deve virar Checkpoint Sul: " + loc);
+            Assert.IsFalse(loc.Contains("Socket_"), "Não pode vazar prefixo técnico Socket_: " + loc);
+            Assert.IsFalse(loc.Contains("CenarioA_"), "Não pode vazar prefixo técnico CenarioA_: " + loc);
+
+            string tsUtc = SaveSlotTextFormatter.FormatTimestamp("2026-12-11T11:42:20Z", convertToLocalTime: false);
+            Assert.AreEqual("11/12/2026  ·  11:42", tsUtc, "Timestamp ISO deve virar data/hora limpa.");
+
+            Assert.AreEqual("I", SaveSlotTextFormatter.ToRoman(1));
+            Assert.AreEqual("IV", SaveSlotTextFormatter.ToRoman(4));
+            Assert.AreEqual("SLOT 03", SaveSlotTextFormatter.FormatSlotCode(3));
+
+            string status = SaveSlotTextFormatter.FormatStatusMessage("Slot 1 carregado (CenarioA_CrateraDaNave · Socket_Checkpoint_B).");
+            Assert.IsFalse(status.Contains("Socket_Checkpoint_B"), "Status também deve sanitizar tokens técnicos: " + status);
+        }
+
+        [Test]
+        public void SaveSlotsModal_AaaAssetsAndSortingOrder_AreValid()
+        {
+            Assert.Less(SaveSlotsModalPanel.ModalSortingOrder, CheckpointBannerUI.OverlaySortingOrder,
+                "Modal de saves deve ficar abaixo do CheckpointBannerUI.");
+            Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(SaveSlotsModalPanel.StyleSheetResource),
+                "SaveSlotsModal.uss deve existir em Resources/UI/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveSlotsModalPanel.BackdropArtResource), "Fundo do cofre ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveSlotsModalPanel.ModalFrameArtResource), "Moldura do modal ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveSlotsModalPanel.ConfirmFrameArtResource), "Moldura de confirmação ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveSlotsModalPanel.CardSelectedFrameArtResource), "Moldura do cartão selecionado ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveSlotsModalPanel.CardIdleFrameArtResource), "Moldura do cartão idle ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveSlotsModalPanel.PortraitMedallionArtResource), "Medalhão de retrato ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveSlotsModalPanel.ChronicleEmblemArtResource), "Emblema astrolábio ausente.");
+        }
+
+        [Test]
+        public void SaveLoadAlertModal_AaaAssets_SortingOrder_AndPayloads_AreValid()
+        {
+            Assert.Greater(SaveLoadAlertModal.ModalSortingOrder, CheckpointBannerUI.OverlaySortingOrder,
+                "Modal Alert AAA de Save/Load deve ficar acima do CheckpointBannerUI e do SaveSlotsModalPanel.");
+            Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(SaveLoadAlertModal.StyleSheetResource),
+                "SaveLoadAlertModal.uss deve existir em Resources/UI/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.SuccessFrameArtResource), "Moldura AAA de sucesso ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ErrorFrameArtResource), "Moldura AAA de erro ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.SuccessCrestArtResource), "Brasão AAA de sucesso ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ErrorCrestArtResource), "Brasão AAA de erro ausente.");
+
+            var summary = new PlanetDiscover.Backend.SaveSlotSummary
+            {
+                SlotIndex = 2,
+                Exists = true,
+                HeroName = "Aelira",
+                HeroLevel = 6,
+                LocationLabel = "CenarioA_CrateraDaNave · Socket_Checkpoint_B",
+                SavedAtIso = "2026-12-11T11:42:20Z"
+            };
+
+            var saveOk = SaveLoadAlertModal.BuildPayload(SaveLoadOperation.Save, true, 2, "Slot 2 salvo (CenarioA_CrateraDaNave · Socket_Checkpoint_B).", summary, null, portugueseOverride: true);
+            Assert.IsTrue(saveOk.Success);
+            Assert.AreEqual("JOGO SALVO COM SUCESSO!", saveOk.Title);
+            Assert.IsTrue(saveOk.HeroLine.Contains("Aelira") && saveOk.HeroLine.Contains("6"));
+            Assert.IsFalse(saveOk.DetailLine.Contains("Socket_Checkpoint_B"), "Detalhes devem sanitizar tokens técnicos.");
+            Assert.IsFalse(saveOk.Message.Contains("CenarioA_"), "Mensagem deve sanitizar tokens técnicos.");
+
+            var loadOk = SaveLoadAlertModal.BuildPayload(SaveLoadOperation.Load, true, 2, "Slot 2 carregado (Nave-Mãe (Sala de Máquinas)).", summary, null, portugueseOverride: true);
+            Assert.IsTrue(loadOk.Success);
+            Assert.AreEqual("JOGO CARREGADO COM SUCESSO!", loadOk.Title);
+
+            var saveErr = SaveLoadAlertModal.BuildPayload(SaveLoadOperation.Save, false, 3, "Disco cheio.", null, null, portugueseOverride: true);
+            Assert.IsFalse(saveErr.Success);
+            Assert.AreEqual("NÃO FOI POSSÍVEL SALVAR", saveErr.Title);
+            Assert.IsTrue(saveErr.Message.Contains("Disco cheio"));
+
+            var loadErr = SaveLoadAlertModal.BuildPayload(SaveLoadOperation.Load, false, 4, "Slot 4 vazio.", null, null, portugueseOverride: false);
+            Assert.IsFalse(loadErr.Success);
+            Assert.AreEqual("FAILED TO LOAD GAME", loadErr.Title);
+        }
     }
 }

@@ -6,16 +6,16 @@ namespace PlanetDiscover.Core.Story
 {
     public enum KharDunCenarioCTileKind
     {
-        CavernRock = 0,         // Parede/rocha profunda da caverna (não-andável, altura 4..7)
+        CavernRock = 0,         // Parede/rocha profunda da caverna (não-andável, altura 5..7)
         EntryPortal = 1,        // Entrada Leste (chegada pelo Portal Oculto do Cenário B)
         CidadeDoKoor = 2,       // Zona segura "Cidade do Koor" (Abrigo das Crias/Feridos + O Anão Comerciante)
-        Corridor = 3,           // Corredores subterrâneos do loop superior, inferior e atalho sul
-        EncounterArena = 4,     // Arenas táticas dos 5 encontros comuns (triângulos E1..E5)
-        ChestPocket = 5,        // Bolsos dos 2 baús (Norte e Sul)
-        MiniBossArena = 6,      // Arena da Estrela (Portão Oeste antes da câmara do BOSS)
-        BossArena = 7,          // Grande Câmara Vertical do BOSS a Oeste (Colosso Subterrâneo)
-        MagmaRift = 8,          // Fenda de Magma na borda oeste/sudoeste (para onde rola o fragmento de cristal!)
-        CollapsingGallery = 9   // Galeria lateral que começa a desabar durante o tremor (ameaça a Cidade do Koor)
+        Corridor = 3,           // Corredores subterrâneos e grandes galerias da caverna 5×
+        EncounterArena = 4,     // Arenas táticas dos encontros comuns (E1..E15)
+        ChestPocket = 5,        // Bolsos dos baús do tesouro (Norte/Sul originais + 4 profundos)
+        MiniBossArena = 6,      // Vestíbulo / Portões de Generais e entrada da Cidadela Final do Boss
+        BossArena = 7,          // Grande Cidadela Final do BOSS no extremo Oeste da caverna 5× (Colosso Subterrâneo)
+        MagmaRift = 8,          // Fenda de Magma na borda oeste extrema da Cidadela Final (fragmento de cristal)
+        CollapsingGallery = 9   // Galeria lateral que desaba durante o tremor (saída sul da Cidadela Final)
     }
 
     public enum KharDunCenarioCSocketCategory
@@ -47,46 +47,54 @@ namespace PlanetDiscover.Core.Story
     }
 
     /// <summary>
-    /// Planta mestre determinística 60×44 do Cenário C de Khar-Dûn ("Cidade do Koor & Covil do Colosso Subterrâneo"):
-    /// - 1 tile = 1,6 m | 1 degrau = 0,45 m | Mapa total = 96,0 m × 70,4 m.
-    /// - Eixo X = oeste -> leste (0..59). Eixo Y = norte -> sul (0..43).
-    /// - Segue fielmente o esboço do Mayke e o texto narrativo do 3º e último mapa da 1ª fase:
-    ///   * Leste (direita): Portal de entrada vindo do Cenário B -> bifurcação para Cidade do Koor (sul) e cavernas (noroeste).
-    ///   * Sudeste (área vermelha): "Cidade do Koor" — zona segura com o Abrigo das Crias e Feridos da Tribo de Korr
-    ///     e "O Anão" (1º NPC comerciante: compra/vende itens, 5× Poção de Vida e 5× Poção de Mana por +50% do preço!).
-    ///   * Centro: Loop Superior e Loop Inferior contornando o grande pilar rochoso central, com 5 encontros (triângulos E1..E5)
-    ///     e 2 baús (quadrados Norte e Sul), além do atalho diagonal conectando a Cidade do Koor ao cruzamento sul (E5).
-    ///   * Oeste (portão): Mini-Chefe (estrela) guardando a entrada da câmara final.
-    ///   * Extremo Oeste (vertical): Grande arena "BOSS" do Colosso Subterrâneo (Lv. 6), com a Fenda de Magma
-    ///     (fragmento de cristal do núcleo da nave) e a Galeria Lateral Desabando rumo ao abrigo de Korr!
+    /// Planta mestre determinística 180×74 (5,05× maior que a 60×44 original) do Cenário C de Khar-Dûn
+    /// ("Cidade do Koor, Galerias Subterrâneas 5× &amp; Cidadela Final do Colosso Subterrâneo"):
+    /// - 1 tile = 1,6 m | 1 degrau = 0,45 m | Mapa total = 288,0 m × 118,4 m (~34.099 m² = 5,05× os 6.758 m² originais).
+    /// - Preserva o setor assado original 60×44 (Cidade do Koor, Entrada, Loops E1..E5) nas EXATAS coordenadas
+    ///   de mundo (X ∈ [0..96 m], Z ∈ [0..70,4 m]) via <see cref="WorldOriginX"/> / <see cref="WorldOriginZ"/>;
+    /// - REMOVE o Boss do ponto antigo (antiga câmara vira "Salão dos Ecos" abrindo passagem ampla para Oeste);
+    /// - Expande 3 grandes alas subterrâneas alagadas/cristalinas para Oeste, Norte e Sul com encontros E6..E15,
+    ///   2 novos Generais das Profundezas, 4 novos Baús e poças realistas de água subterrânea;
+    /// - Reposiciona a Cidadela Final do BOSS (Colosso Caranguejo Cósmico das Espadas), o Auto-Checkpoint de entrada,
+    ///   a Barreira Hexagonal de 2 portões e a Fenda de Magma lá no EXTREMO FINAL Oeste da fase!
     /// </summary>
     public sealed class KharDunCenarioCGridData
     {
-        public const int Width = 60;
-        public const int Height = 44;
+        public const int LegacyWidth = 60;
+        public const int LegacyHeight = 44;
+
+        public const int Width = 180;
+        public const int Height = 74;
         public const float TileSizeMeters = 1.6f;
         public const float HeightStepMeters = 0.45f;
+
+        /// <summary>Deslocamento em células da planta antiga 60×44 dentro da planta 5× 180×74 (preserva 100% do mundo assado).</summary>
+        public const int LegacyOffsetX = 120;
+        public const int LegacyOffsetY = 15;
+
+        /// <summary>Origem em mundo do canto sudoeste (gx=0, gy=Height-1) para manter o setor assado em X∈[0..96], Z∈[0..70,4].</summary>
+        public const float WorldOriginX = -LegacyOffsetX * TileSizeMeters; // -192.0 m
+        public const float WorldOriginZ = -((Height - LegacyHeight) - LegacyOffsetY) * TileSizeMeters; // -24.0 m
 
         /// <summary>Contagem de tiles BossArena na planta original (x 4..10, y 9..36 + ligação). Usada nos testes de expansão.</summary>
         public const int LegacyBossArenaTileCount = 201;
 
-        // Portão de 1 tile entre o vestíbulo e a câmara (barreira fecha aqui).
-        public const int GateMinX = 16;
-        public const int GateMaxX = 16;
-        public const int GateMinY = 16;
-        public const int GateMaxY = 19;
+        // Portão principal de 1 tile entre o vestíbulo final e a Cidadela do Boss no extremo Oeste (barreira fecha aqui).
+        public const int GateMinX = 20;
+        public const int GateMaxX = 20;
+        public const int GateMinY = 33;
+        public const int GateMaxY = 38;
 
-        // Segundo acesso à câmara: a boca da Galeria Lateral (x=16, y=34..37). Sem fechá-la, a barreira do
-        // portão principal seria contornável pelo corredor da galeria (e a luta teria duas portas abertas).
-        public const int GateBMinX = 16;
-        public const int GateBMaxX = 16;
-        public const int GateBMinY = 34;
-        public const int GateBMaxY = 37;
+        // Segundo acesso à Cidadela Final: a boca da Galeria Lateral (x=20, y=50..53).
+        public const int GateBMinX = 20;
+        public const int GateBMaxX = 20;
+        public const int GateBMinY = 50;
+        public const int GateBMaxY = 53;
 
         /// <summary>Quantidade de acessos à câmara que a barreira de luta sela.</summary>
         public const int BossArenaGateCount = 2;
 
-        /// <summary>Retângulo (em tiles) do acesso <paramref name="index"/> (0 = portão do vestíbulo, 1 = boca da galeria).</summary>
+        /// <summary>Retângulo (em tiles) do acesso <paramref name="index"/> (0 = portão principal, 1 = boca da galeria).</summary>
         public static void GetBossArenaGate(int index, out int minX, out int minY, out int maxX, out int maxY)
         {
             if (index == 0) { minX = GateMinX; minY = GateMinY; maxX = GateMaxX; maxY = GateMaxY; }
@@ -112,8 +120,8 @@ namespace PlanetDiscover.Core.Story
         public readonly bool[,] Walkable = new bool[Width, Height];
         public readonly List<KharDunCenarioCSocketDef> Sockets = new List<KharDunCenarioCSocketDef>();
 
-        public static float GridToWorldX(float gx) => (gx + 0.5f) * TileSizeMeters;
-        public static float GridToWorldZ(float gy) => ((Height - 1) - gy + 0.5f) * TileSizeMeters;
+        public static float GridToWorldX(float gx) => WorldOriginX + (gx + 0.5f) * TileSizeMeters;
+        public static float GridToWorldZ(float gy) => WorldOriginZ + ((Height - 1) - gy + 0.5f) * TileSizeMeters;
         public static float StepToWorldY(int step) => step * HeightStepMeters;
 
         public float GetWorldYAt(int gx, int gy)
@@ -143,74 +151,152 @@ namespace PlanetDiscover.Core.Story
                 Walkable[x, y] = false;
             }
 
-            // 1. Entrada Leste (Portal vindo do Cenário B): x 49..56, y 15..20
-            CarveRect(49, 15, 56, 20, KharDunCenarioCTileKind.EntryPortal, 1);
+            // =========================================================================
+            // SETOR 1 (LESTE — gx 120..179, gy 15..58): SETOR ASSADO PRESERVADO 1:1
+            // (Entrada, Cidade do Koor, Loops E1..E5, Baús Norte/Sul — SEM BOSS AQUI!)
+            // =========================================================================
+            const int ox = LegacyOffsetX;
+            const int oy = LegacyOffsetY;
 
-            // 2. Bifurcação logo após a entrada: x 43..49, y 14..21
-            CarveRect(43, 14, 49, 21, KharDunCenarioCTileKind.Corridor, 1);
+            // 1. Entrada Leste (Portal vindo do Cenário B): lx 49..56, ly 15..20
+            CarveRect(ox + 49, oy + 15, ox + 56, oy + 20, KharDunCenarioCTileKind.EntryPortal, 1);
 
-            // 2a. Acesso Sul da bifurcação para a "Cidade do Koor" (curva sudeste do esboço)
-            CarvePath(45, 20, 43, 27, 2, KharDunCenarioCTileKind.Corridor, 1);
+            // 2. Bifurcação logo após a entrada: lx 43..49, ly 14..21
+            CarveRect(ox + 43, oy + 14, ox + 49, oy + 21, KharDunCenarioCTileKind.Corridor, 1);
+            CarvePath(ox + 45, oy + 20, ox + 43, oy + 27, 2, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 3. "Cidade do Koor" (área segura vermelha no sudeste: x 27..47, y 26..39)
-            CarveRect(27, 27, 46, 38, KharDunCenarioCTileKind.CidadeDoKoor, 1);
-            CarveRect(33, 25, 44, 27, KharDunCenarioCTileKind.CidadeDoKoor, 1); // curva superior da área vermelha
-            // Plataforma levemente elevada da barraca do Anão & abrigo das crias
-            CarveRect(34, 30, 41, 35, KharDunCenarioCTileKind.CidadeDoKoor, 2);
+            // 3. "Cidade do Koor" (zona segura no sudeste)
+            CarveRect(ox + 27, oy + 27, ox + 46, oy + 38, KharDunCenarioCTileKind.CidadeDoKoor, 1);
+            CarveRect(ox + 33, oy + 25, ox + 44, oy + 27, KharDunCenarioCTileKind.CidadeDoKoor, 1);
+            CarveRect(ox + 34, oy + 30, ox + 41, oy + 35, KharDunCenarioCTileKind.CidadeDoKoor, 2);
 
             // 4. Corredor Nordeste saindo da bifurcação para Oeste (E1 e E2)
-            CarvePath(44, 16, 39, 14, 2, KharDunCenarioCTileKind.Corridor, 1);
-            CarveArena(36, 11, 42, 17, 1, 2); // Encontro E1 (triângulo leste)
+            CarvePath(ox + 44, oy + 16, ox + 39, oy + 14, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(ox + 36, oy + 11, ox + 42, oy + 17, 1, 2);
+            CarvePath(ox + 36, oy + 14, ox + 33, oy + 13, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(ox + 30, oy + 10, ox + 36, oy + 16, 1, 2);
 
-            CarvePath(36, 14, 33, 13, 2, KharDunCenarioCTileKind.Corridor, 1);
-            CarveArena(30, 10, 36, 16, 1, 2); // Encontro E2 (triângulo bifurcação do loop)
+            // 5. Loop Superior + Baú Norte
+            CarvePath(ox + 31, oy + 11, ox + 26, oy + 9, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(ox + 23, oy + 6, ox + 29, oy + 12, 1, 2);
+            CarvePath(ox + 23, oy + 9, ox + 20, oy + 14, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(ox + 19, oy + 3, ox + 23, oy + 7, KharDunCenarioCTileKind.ChestPocket, 2);
+            CarveRect(ox + 20, oy + 7, ox + 22, oy + 9, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 5. Loop Superior (Norte do pilar rochoso central)
-            CarvePath(31, 11, 26, 9, 2, KharDunCenarioCTileKind.Corridor, 1);
-            CarveArena(23, 6, 29, 12, 1, 2); // Encontro E3 (triângulo topo)
-            CarvePath(23, 9, 20, 14, 2, KharDunCenarioCTileKind.Corridor, 1);
+            // 6. Loop Inferior + Baú Sul + atalho para Cidade do Koor
+            CarvePath(ox + 32, oy + 15, ox + 29, oy + 22, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(ox + 25, oy + 19, ox + 31, oy + 25, 1, 2);
+            CarvePath(ox + 26, oy + 23, ox + 22, oy + 24, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(ox + 18, oy + 21, ox + 25, oy + 28, 1, 2);
+            CarvePath(ox + 23, oy + 26, ox + 29, oy + 31, 2, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(ox + 18, oy + 28, ox + 21, oy + 37, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(ox + 19, oy + 33, ox + 23, oy + 36, KharDunCenarioCTileKind.ChestPocket, 2);
+            CarvePath(ox + 19, oy + 22, ox + 20, oy + 20, 2, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 5a. Baú Norte (quadrado acima do loop superior: x 19..23, y 3..7)
-            CarveRect(19, 3, 23, 7, KharDunCenarioCTileKind.ChestPocket, 2);
-            CarveRect(20, 7, 22, 9, KharDunCenarioCTileKind.Corridor, 1);
+            // 7. Antigo vestíbulo do Mini-Chefe (General do Portão Leste)
+            CarveRect(ox + 16, oy + 13, ox + 22, oy + 20, KharDunCenarioCTileKind.MiniBossArena, 1);
+            CarveRect(ox + 18, oy + 15, ox + 21, oy + 18, KharDunCenarioCTileKind.MiniBossArena, 2);
 
-            // 6. Loop Inferior (Sul do pilar rochoso central)
-            CarvePath(32, 15, 29, 22, 2, KharDunCenarioCTileKind.Corridor, 1);
-            CarveArena(25, 19, 31, 25, 1, 2); // Encontro E4 (triângulo curva inferior direita)
-            CarvePath(26, 23, 22, 24, 2, KharDunCenarioCTileKind.Corridor, 1);
-            CarveArena(18, 21, 25, 28, 1, 2); // Encontro E5 (triângulo cruzamento sul)
+            // 8. ANTIGA CÂMARA DO BOSS -> agora "Salão dos Ecos" (Corridor/EncounterArena, SEM BOSS!)
+            // Aberta para Oeste rumo às novas Galerias Profundas 5×!
+            CarveRect(ox + 1, oy + 1, ox + 15, oy + 42, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(ox + 4, oy + 15, ox + 13, oy + 27, KharDunCenarioCTileKind.EncounterArena, 2);
+            CarveRect(ox + 3, oy + 5, ox + 9, oy + 12, KharDunCenarioCTileKind.Corridor, 0);
+            CarveRect(ox + 3, oy + 30, ox + 9, oy + 38, KharDunCenarioCTileKind.Corridor, 0);
+            CarvePath(ox + 16, oy + 35, ox + 26, oy + 35, 1, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(ox + 16, oy + 34, ox + 21, oy + 37, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 6a. Passagem diagonal ligando Cruzamento Sul (E5) à Cidade do Koor (igual ao esboço!)
-            CarvePath(23, 26, 29, 31, 2, KharDunCenarioCTileKind.Corridor, 1);
+            // =========================================================================
+            // SETOR 2 (CENTRO-LESTE — gx 72..121, gy 4..69): GALERIAS DAS ÁGUAS SUBTERRÂNEAS
+            // =========================================================================
+            // Grande portal de saída do Salão dos Ecos para Oeste (3 passagens amplas!)
+            CarveRect(110, 32, 122, 40, KharDunCenarioCTileKind.Corridor, 1); // passagem central (14m larga)
+            CarveRect(112, 17, 122, 24, KharDunCenarioCTileKind.Corridor, 1); // passagem norte
+            CarveRect(112, 49, 122, 55, KharDunCenarioCTileKind.Corridor, 1); // passagem sul
 
-            // 6b. Corredor Sul sem saída para o Baú Sul (quadrado inferior: x 18..22, y 28..37)
-            CarveRect(18, 28, 21, 37, KharDunCenarioCTileKind.Corridor, 1);
-            CarveRect(19, 33, 23, 36, KharDunCenarioCTileKind.ChestPocket, 2);
+            // 2A. Salão Central das Águas Subterrâneas (amplo com bacias rasas e ilha elevada)
+            CarveRect(88, 27, 113, 45, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(95, 32, 106, 40, KharDunCenarioCTileKind.EncounterArena, 2); // ilha tática E9
+            CarveRect(90, 28, 96, 32, KharDunCenarioCTileKind.Corridor, 0);        // bacia úmida NO
+            CarveRect(104, 40, 111, 44, KharDunCenarioCTileKind.Corridor, 0);      // bacia úmida SE
 
-            // 6c. Subida do Cruzamento Sul (E5) para o vestíbulo do Mini-Chefe (leste da arena ampliada)
-            CarvePath(19, 22, 20, 20, 2, KharDunCenarioCTileKind.Corridor, 1);
+            // 2B. Ala Norte Alagada (E7, E8 + Baú Profundo Norte)
+            CarvePath(114, 20, 104, 15, 3, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(78, 8, 114, 23, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(99, 12, 107, 19, 1, 2);                                     // Encontro E7
+            CarveArena(81, 10, 89, 17, 1, 2);                                      // Encontro E8
+            CarveRect(90, 11, 97, 19, KharDunCenarioCTileKind.Corridor, 0);        // lago raso central norte
+            CarvePath(100, 22, 100, 29, 2, KharDunCenarioCTileKind.Corridor, 1);   // ligação norte ↔ centro
+            CarveRect(93, 3, 99, 8, KharDunCenarioCTileKind.ChestPocket, 2);       // Baú Profundo Norte
+            CarveRect(95, 7, 97, 10, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 7. Vestíbulo do Mini-Chefe (estrela), FORA da câmara do Boss, a leste da entrada.
-            CarveRect(17, 13, 22, 20, KharDunCenarioCTileKind.MiniBossArena, 1);
-            CarveRect(18, 15, 21, 18, KharDunCenarioCTileKind.MiniBossArena, 2);
+            // 2C. Ala Sul Submersa (E10, E11, General Golem Profundo + Baú Profundo Sul)
+            CarvePath(114, 52, 104, 57, 3, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(76, 49, 114, 65, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(98, 53, 106, 61, 1, 2);                                     // Encontro E10
+            CarveArena(80, 52, 90, 62, 1, 2);                                      // Encontro E11 + General DeepGolem
+            CarveRect(91, 53, 97, 62, KharDunCenarioCTileKind.Corridor, 0);        // espelho d'água sul
+            CarvePath(98, 44, 98, 51, 2, KharDunCenarioCTileKind.Corridor, 1);     // ligação centro ↔ sul
+            CarveRect(93, 65, 99, 70, KharDunCenarioCTileKind.ChestPocket, 2);     // Baú Profundo Sul
+            CarveRect(95, 63, 97, 66, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 8. Grande Câmara do BOSS ampliada ao máximo do setor oeste (x 1..15, y 1..42).
-            CarveRect(1, 1, 15, 42, KharDunCenarioCTileKind.BossArena, 1);
-            CarveRect(4, 15, 13, 27, KharDunCenarioCTileKind.BossArena, 2); // plataforma central ampliada
-            CarveRect(3, 5, 9, 12, KharDunCenarioCTileKind.BossArena, 0);   // degraus tático norte
-            CarveRect(3, 30, 9, 38, KharDunCenarioCTileKind.BossArena, 0);  // degraus tático sul
+            // =========================================================================
+            // SETOR 3 (CENTRO-OESTE — gx 27..80, gy 4..69): ABISMO DOS CRISTAIS
+            // =========================================================================
+            // 3A. Ponte & Desfiladeiro Central (liga Salão das Águas -> Câmara dos Cristais -> Vestíbulo Final)
+            CarveRect(66, 32, 90, 40, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(46, 28, 68, 44, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(53, 32, 62, 40, 1, 2);                                      // Encontro E14
+            CarveRect(48, 29, 54, 33, KharDunCenarioCTileKind.Corridor, 0);        // poça cristalina NO
+            CarveRect(60, 39, 66, 43, KharDunCenarioCTileKind.Corridor, 0);        // poça cristalina SE
+            CarveRect(27, 32, 48, 40, KharDunCenarioCTileKind.Corridor, 1);        // Avenida do Colosso
+            CarveRect(35, 33, 43, 39, KharDunCenarioCTileKind.MiniBossArena, 2);   // Guarda da Avenida (General Escaravelho do Abismo)
 
-            // Portão de 1 tile (x=16, y=16..19) entre vestíbulo e câmara — aqui fecha a barreira.
+            // 3B. Galeria Cristalina Norte (E12, E13 + Baú do Abismo Norte)
+            CarveRect(64, 11, 80, 19, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(32, 8, 66, 24, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(56, 12, 63, 20, 1, 2);                                      // Encontro E12
+            CarveArena(37, 13, 45, 21, 1, 2);                                      // Encontro E13
+            CarveRect(46, 12, 54, 21, KharDunCenarioCTileKind.Corridor, 0);        // espelho cristalino norte
+            CarvePath(56, 22, 56, 30, 2, KharDunCenarioCTileKind.Corridor, 1);     // ligação norte ↔ centro
+            CarvePath(36, 22, 36, 34, 2, KharDunCenarioCTileKind.Corridor, 1);     // descida para Avenida do Colosso
+            CarveRect(42, 3, 48, 8, KharDunCenarioCTileKind.ChestPocket, 2);       // Baú do Abismo Norte
+            CarveRect(44, 7, 46, 10, KharDunCenarioCTileKind.Corridor, 1);
+
+            // 3C. Lago Subterrâneo Sul (E15 + Baú do Abismo Sul + acesso à Galeria Lateral)
+            CarveRect(64, 53, 78, 61, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(32, 48, 66, 65, KharDunCenarioCTileKind.Corridor, 1);
+            CarveArena(50, 52, 59, 60, 1, 2);                                      // Encontro E15
+            CarveRect(36, 51, 47, 61, KharDunCenarioCTileKind.Corridor, 0);        // lago raso sul
+            CarvePath(56, 42, 56, 51, 2, KharDunCenarioCTileKind.Corridor, 1);     // ligação centro ↔ sul
+            CarvePath(36, 38, 36, 50, 2, KharDunCenarioCTileKind.Corridor, 1);     // subida para Avenida do Colosso
+            CarveRect(42, 65, 48, 70, KharDunCenarioCTileKind.ChestPocket, 2);     // Baú do Abismo Sul
+            CarveRect(44, 63, 46, 66, KharDunCenarioCTileKind.Corridor, 1);
+
+            // =========================================================================
+            // SETOR 4 (EXTREMO OESTE — gx 3..27, gy 16..56): CIDADELA FINAL DO COLOSSO!
+            // =========================================================================
+            // 4A. Vestíbulo Final ANTES do Portão (Checkpoint de entrada fica aqui, fora da luta!)
+            CarveRect(21, 30, 27, 41, KharDunCenarioCTileKind.MiniBossArena, 1);
+            CarveRect(22, 33, 26, 38, KharDunCenarioCTileKind.MiniBossArena, 2);
+
+            // 4B. Grande Cidadela Final do BOSS no extremo Oeste (x 3..19, y 16..56 -> ~675 tiles = 3,36× a arena antiga)
+            CarveRect(3, 16, 19, 56, KharDunCenarioCTileKind.BossArena, 1);
+            CarveRect(6, 29, 16, 43, KharDunCenarioCTileKind.BossArena, 2);        // plataforma central colossal do Boss
+            CarveRect(5, 19, 13, 25, KharDunCenarioCTileKind.BossArena, 0);        // bacia tática norte (com água!)
+            CarveRect(5, 47, 13, 53, KharDunCenarioCTileKind.BossArena, 0);        // bacia tática sul (com água!)
+
+            // Portão 0 (acesso principal): coluna x=20, y=33..38 — barreira fecha aqui
             CarveRect(GateMinX, GateMinY, GateMaxX, GateMaxY, KharDunCenarioCTileKind.MiniBossArena, 1);
 
-            // 9. Fenda de Magma na borda oeste extrema (pit estreito x=1, liberando mais área útil de combate)
-            CarveRect(1, 32, 1, 38, KharDunCenarioCTileKind.MagmaRift, -3, walkable: false);
+            // Fenda de Magma na borda oeste extrema da Cidadela Final (22 tiles, não-andável)
+            CarveRect(3, 44, 4, 54, KharDunCenarioCTileKind.MagmaRift, -3, walkable: false);
 
-            // 10. Galeria Lateral Desabando (leste/sudeste da arena, rumo ao abrigo de Korr — fora da luta)
-            CarvePath(16, 35, 26, 35, 1, KharDunCenarioCTileKind.CollapsingGallery, 1);
-            CarveRect(16, 34, 21, 37, KharDunCenarioCTileKind.CollapsingGallery, 1);
-            // O raio do CarvePath vazava 1 tile da galeria para dentro da câmara (x=15): devolve à arena,
-            // para que a boca da galeria seja exatamente a coluna x=16 (GateB) e a barreira a sele de ponta a ponta.
+            // Galeria Lateral Desabando (fora da luta, a leste da coluna x=20, conectada ao Lago Sul)
+            CarveRect(21, 50, 33, 53, KharDunCenarioCTileKind.CollapsingGallery, 1);
+            // Portão 1 (boca da galeria): coluna x=20, y=50..53 — barreira fecha aqui também
+            CarveRect(GateBMinX, GateBMinY, GateBMaxX, GateBMaxY, KharDunCenarioCTileKind.CollapsingGallery, 1);
+            // Garante que x=19 (lado interno da boca da galeria) é BossArena de elevação 1 (transição suave para elev 1 do portão)
             CarveRect(GateBMinX - 1, GateBMinY, GateBMinX - 1, GateBMaxY, KharDunCenarioCTileKind.BossArena, 1);
         }
 
@@ -253,55 +339,79 @@ namespace PlanetDiscover.Core.Story
 
         private void RegisterAllSockets()
         {
-            // Entrada Leste (vindo do Portal Oculto do Cenário B)
-            AddSocket("Socket_EntryPortal_FromCenarioB", KharDunCenarioCSocketCategory.EntryPortal, 55, 17, -90f, 0,
+            const int ox = LegacyOffsetX;
+            const int oy = LegacyOffsetY;
+
+            // Entrada Leste (vindo do Portal Oculto do Cenário B — posições idênticas à cena assada!)
+            AddSocket("Socket_EntryPortal_FromCenarioB", KharDunCenarioCSocketCategory.EntryPortal, ox + 55, oy + 17, -90f, 0,
                 "cave_entrance_arch_khardun", "Chegada do Portal Oculto do Cenário B.");
-            AddSocket("Socket_PlayerSpawn_CenarioC", KharDunCenarioCSocketCategory.PlayerSpawn, 52, 17, -90f, 0,
+            AddSocket("Socket_PlayerSpawn_CenarioC", KharDunCenarioCSocketCategory.PlayerSpawn, ox + 52, oy + 17, -90f, 0,
                 "Hero_Spawn", "Ponto inicial do herói no Cenário C.");
-            AddSocket("Socket_PartnerSpawn_CenarioC", KharDunCenarioCSocketCategory.PartnerSpawn, 51, 19, -90f, 0,
+            AddSocket("Socket_PartnerSpawn_CenarioC", KharDunCenarioCSocketCategory.PartnerSpawn, ox + 51, oy + 19, -90f, 0,
                 "Partner_01_Spawn", "1º parceiro já integrado ao grupo na Cidade do Koor.");
 
             // Cidade do Koor (Zona Segura — O Anão Comerciante + Abrigo + Checkpoint)
-            AddSocket("Socket_NPC_DwarfMerchant", KharDunCenarioCSocketCategory.DwarfMerchantNpc, 37, 32, 0f, 0,
-                "npc_koor_dwarf_merchant", "O Anão: 1º NPC que compra e vende itens. Estoque limitado: 5× Poção de Vida + 5× Poção de Mana (+50% mais caro!).");
-            AddSocket("Socket_Checkpoint_CidadeKoor", KharDunCenarioCSocketCategory.Checkpoint, 42, 30, 0f, 0,
-                "checkpoint_crystal_cube", "Checkpoint da Cidade do Koor — salva progresso e restaura HP/MP.");
-            AddSocket("Socket_KorrShelter_CriasEFeridos", KharDunCenarioCSocketCategory.KorrShelter, 32, 35, -90f, 0,
-                "camp_shelter_cube", "Abrigo das crias e feridos da tribo de Korr — ameaçado pelo desabamento quando o Colosso desperta.");
+            AddSocket("Socket_NPC_DwarfMerchant", KharDunCenarioCSocketCategory.DwarfMerchantNpc, ox + 37, oy + 32, 0f, 0,
+                "npc_koor_dwarf_merchant", "O Anão: 1º NPC que compra e vende itens.");
+            AddSocket("Socket_Checkpoint_CidadeKoor", KharDunCenarioCSocketCategory.Checkpoint, ox + 42, oy + 30, 0f, 0,
+                "checkpoint_crystal_cube", "Checkpoint da Cidade do Koor.");
+            AddSocket("Socket_KorrShelter_CriasEFeridos", KharDunCenarioCSocketCategory.KorrShelter, ox + 32, oy + 35, -90f, 0,
+                "camp_shelter_cube", "Abrigo das crias e feridos da tribo de Korr.");
 
-            // 5 Encontros Comuns (Triângulos E1..E5 — Lv. 4..5)
-            AddEncounterGroup("E1", 39, 14, 4);
-            AddEncounterGroup("E2", 33, 13, 4);
-            AddEncounterGroup("E3", 26, 9, 5);
-            AddEncounterGroup("E4", 28, 22, 4);
-            AddEncounterGroup("E5", 21, 24, 5);
+            // 5 Encontros Comuns originais do Setor Leste (E1..E5 — Lv. 4..5)
+            AddEncounterGroup("E1", ox + 39, oy + 14, 4);
+            AddEncounterGroup("E2", ox + 33, oy + 13, 4);
+            AddEncounterGroup("E3", ox + 26, oy + 9, 5);
+            AddEncounterGroup("E4", ox + 28, oy + 22, 4);
+            AddEncounterGroup("E5", ox + 21, oy + 24, 5);
 
-            // 2 Baús do Tesouro (Quadrados Norte e Sul).
-            // Yaw automático: a frente (fechadura/abertura) olha para o lado andável voltado à câmera (sem ficar invertido).
-            AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, 21, 5, ChestYaw(21, 5), 0,
-                "chest_cube", "Baú Norte no bolso acima do loop superior (abre 1 vez). Frente para o sul.");
-            AddSocket("Socket_Chest_C_South", KharDunCenarioCSocketCategory.TreasureChest, 21, 34, ChestYaw(21, 34), 0,
-                "chest_cube", "Baú Sul abaixo do cruzamento E5 (abre 1 vez). Frente para o sul/câmera.");
+            // 10 Novos Encontros Comuns ao longo da Caverna Expandida 5× (E6..E15 — Lv. 4..5)
+            AddEncounterGroup("E6",  ox + 8, oy + 21, 5); // Antiga câmara (agora Salão dos Ecos — Boss removido!)
+            AddEncounterGroup("E7",  103, 15, 5);         // Ala Norte Alagada (Leste)
+            AddEncounterGroup("E8",   85, 13, 5);         // Ala Norte Alagada (Oeste)
+            AddEncounterGroup("E9",  100, 36, 5);         // Salão Central das Águas Subterrâneas
+            AddEncounterGroup("E10", 102, 57, 5);         // Ala Sul Submersa (Leste)
+            AddEncounterGroup("E11",  85, 57, 5);         // Ala Sul Submersa (Oeste)
+            AddEncounterGroup("E12",  59, 16, 5);         // Galeria Cristalina Norte (Leste)
+            AddEncounterGroup("E13",  41, 17, 5);         // Galeria Cristalina Norte (Oeste)
+            AddEncounterGroup("E14",  57, 36, 5);         // Câmara dos Cristais Gigantes
+            AddEncounterGroup("E15",  54, 56, 5);         // Lago Subterrâneo Sul
 
-            // GENERAL (Estrela no Portão Oeste — Lv. 5): Colosso de Pedra da Crosta (luta bem mais hard + drops superiores!)
-            AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, 20, 17, 90f, 5,
-                "monster_colosso_pedra_general", "GENERAL (Patente General · Lv. 5): Colosso de Pedra da Crosta guardando o acesso oeste para a Câmara do BOSS (drops melhores, não renasce).");
+            // 2 Baús originais + 4 Novos Baús nas Galerias Profundas 5×
+            AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, ox + 21, oy + 5, ChestYaw(ox + 21, oy + 5), 0,
+                "chest_cube", "Baú Norte no setor leste.");
+            AddSocket("Socket_Chest_C_South", KharDunCenarioCSocketCategory.TreasureChest, ox + 21, oy + 34, ChestYaw(ox + 21, oy + 34), 0,
+                "chest_cube", "Baú Sul no setor leste.");
+            AddSocket("Socket_Chest_C_DeepNorth", KharDunCenarioCSocketCategory.TreasureChest, 96, 5, ChestYaw(96, 5), 0,
+                "chest_cube", "Baú Profundo Norte nas Galerias das Águas Subterrâneas.");
+            AddSocket("Socket_Chest_C_DeepSouth", KharDunCenarioCSocketCategory.TreasureChest, 96, 67, ChestYaw(96, 67), 0,
+                "chest_cube", "Baú Profundo Sul nas Galerias das Águas Subterrâneas.");
+            AddSocket("Socket_Chest_C_AbyssNorth", KharDunCenarioCSocketCategory.TreasureChest, 45, 5, ChestYaw(45, 5), 0,
+                "chest_cube", "Baú do Abismo Norte na Galeria Cristalina.");
+            AddSocket("Socket_Chest_C_AbyssSouth", KharDunCenarioCSocketCategory.TreasureChest, 45, 67, ChestYaw(45, 67), 0,
+                "chest_cube", "Baú do Abismo Sul no Lago Subterrâneo.");
 
-            // GENERAL DA CAVERNA (Loop Superior — Lv. 5): Escaravelho Ósseo da Crosta (mob da caverna mais forte que os comuns, patente General!)
-            AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, 26, 9, 135f, 5,
-                "monster_escaravelho_general", "GENERAL (Patente General · Lv. 5): Escaravelho Ósseo da Crosta guardando o loop superior das galerias da caverna (mais forte que os monstros tradicionais + drops de General).");
+            // Generais da Caverna (2 originais + 2 novos nas profundezas)
+            AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, ox + 20, oy + 17, 90f, 5,
+                "monster_colosso_pedra_general", "GENERAL (Lv. 5): Colosso de Pedra guardando a passagem para o Salão dos Ecos.");
+            AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, ox + 26, oy + 9, 135f, 5,
+                "monster_escaravelho_general", "GENERAL (Lv. 5): Escaravelho Ósseo do Loop Superior.");
+            AddSocket("Socket_MiniBoss_C_DeepGolem", KharDunCenarioCSocketCategory.MiniBoss, 82, 57, 90f, 5,
+                "monster_colosso_pedra_general", "GENERAL DAS PROFUNDEZAS (Lv. 5): Colosso de Pedra da Ala Sul Submersa.");
+            AddSocket("Socket_MiniBoss_C_AbyssScarab", KharDunCenarioCSocketCategory.MiniBoss, 39, 36, 90f, 5,
+                "monster_escaravelho_general", "GENERAL DO ABISMO (Lv. 5): Escaravelho Ósseo guardando a Avenida do Colosso.");
 
-            // Portão / Entrada do BOSS — Auto-Checkpoint obrigatório ao entrar no Boss (não sobrescreve os 4 slots manuais!)
-            AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 18, 16, -90f, 0,
-                "checkpoint_boss_entry_auto", "Auto-Checkpoint FORA da câmara do BOSS (vestíbulo da entrada). Se morrer no Boss ou estourar os 7s da decisão, renasce aqui — nunca dentro da luta.");
+            // Auto-Checkpoint de entrada da Cidadela Final — FORA da câmara do BOSS (vestíbulo final x=23, y=35)
+            AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 23, 35, -90f, 0,
+                "checkpoint_boss_entry_auto", "Auto-Checkpoint no Vestíbulo Final antes da Cidadela do BOSS (no extremo Oeste da caverna 5×).");
 
-            // Câmara Vertical do BOSS ÚNICO (Extremo Oeste) — centro da arena ampliada
-            AddSocket("Socket_Boss_ColossoSubterraneo", KharDunCenarioCSocketCategory.FinalBoss, 8, 21, 90f, BossEnemyLevel,
-                "boss_colosso_caranguejo_cosmico", "BOSS ÚNICO DA 1ª FASE (Lv. 6): Colosso Caranguejo Cósmico das Espadas (meio biológico, meio cristal).");
-            AddSocket("Socket_MagmaRift_CrystalDrop", KharDunCenarioCSocketCategory.MagmaRiftCrystal, 2, 32, 90f, 0,
-                "cristal_destino_02", "Fenda de Magma: para onde rola o fragmento de cristal indispensável para o núcleo da nave.");
-            AddSocket("Socket_CollapsingGallery_Korr", KharDunCenarioCSocketCategory.CollapsingGalleryTrigger, 18, 35, 90f, 0,
-                "collapsing_gallery_trigger", "Galeria lateral que começa a desabar durante o tremor — ligada ao abrigo das crias e feridos da tribo de Korr!");
+            // CIDADELA FINAL DO BOSS ÚNICO (EXATAMENTE NO FINAL EXTREMO OESTE DA FASE 5×!)
+            AddSocket("Socket_Boss_ColossoSubterraneo", KharDunCenarioCSocketCategory.FinalBoss, 11, 36, 90f, BossEnemyLevel,
+                "boss_colosso_caranguejo_cosmico", "BOSS ÚNICO DA 1ª FASE (Lv. 6): Colosso Caranguejo Cósmico das Espadas na Cidadela Final.");
+            AddSocket("Socket_MagmaRift_CrystalDrop", KharDunCenarioCSocketCategory.MagmaRiftCrystal, 4, 48, 90f, 0,
+                "cristal_destino_02", "Fenda de Magma na borda oeste da Cidadela Final.");
+            AddSocket("Socket_CollapsingGallery_Korr", KharDunCenarioCSocketCategory.CollapsingGalleryTrigger, 23, 51, 90f, 0,
+                "collapsing_gallery_trigger", "Galeria lateral de fuga ligada à Cidadela Final.");
         }
 
         private void AddEncounterGroup(string tag, int cx, int cy, int baseLevel)
@@ -317,7 +427,7 @@ namespace PlanetDiscover.Core.Story
         private float ChestYaw(int gx, int gy)
             => TreasureChestApproachFacing.ComputeYawDegrees(Walkable, Width, Height, gx, gy);
 
-                private void AddSocket(string name, KharDunCenarioCSocketCategory cat, int gx, int gy, float yaw, int enemyLv, string assetId, string notes)
+        private void AddSocket(string name, KharDunCenarioCSocketCategory cat, int gx, int gy, float yaw, int enemyLv, string assetId, string notes)
         {
             Sockets.Add(new KharDunCenarioCSocketDef
             {
@@ -377,13 +487,13 @@ namespace PlanetDiscover.Core.Story
 
         public bool IsBossArenaGateTile(int gx, int gy) => IsAnyBossArenaGateTile(gx, gy);
 
-        /// <summary>Célula da luta (chão da câmara ou a fenda de magma do bolso oeste). O portão e o vestíbulo ficam de fora.</summary>
+        /// <summary>Célula da luta (chão da Cidadela Final ou a Fenda de Magma no extremo oeste). Portões e vestíbulo ficam de fora.</summary>
         public bool IsBossFightCell(int gx, int gy)
         {
             if (!InBounds(gx, gy)) return false;
             var k = Kinds[gx, gy];
             if (k == KharDunCenarioCTileKind.BossArena) return true;
-            return k == KharDunCenarioCTileKind.MagmaRift && gx <= 15;
+            return k == KharDunCenarioCTileKind.MagmaRift && gx < GateMinX;
         }
 
         public int CountTiles(KharDunCenarioCTileKind kind)
@@ -424,21 +534,30 @@ namespace PlanetDiscover.Core.Story
 
         public static bool TryWorldToCell(float wx, float wz, out int gx, out int gy)
         {
-            gx = (int)Math.Floor(wx / TileSizeMeters);
-            gy = (Height - 1) - (int)Math.Floor(wz / TileSizeMeters);
+            gx = (int)Math.Floor((wx - WorldOriginX) / TileSizeMeters);
+            gy = (Height - 1) - (int)Math.Floor((wz - WorldOriginZ) / TileSizeMeters);
             return gx >= 0 && gy >= 0 && gx < Width && gy < Height;
         }
 
-        /// <summary>Tile que, na planta antiga, já era chão (não precisa de piso gerado em runtime).</summary>
+        /// <summary>True quando a célula já possui piso assado na cena legacy (60×44 leste, excluindo a brecha oeste recém-aberta).</summary>
+        public static bool IsInsideLegacyBakedFloor(int gx, int gy)
+        {
+            int lx = gx - LegacyOffsetX;
+            int ly = gy - LegacyOffsetY;
+            if (lx < 2 || lx >= LegacyWidth || ly < 0 || ly >= LegacyHeight) return false;
+            // A antiga fenda de magma (lx=1) e a borda oeste (lx=0..1) foram abertas e recebem piso contínuo em runtime.
+            return true;
+        }
+
+        /// <summary>Tile que, na planta antiga, já era chão (compatibilidade com utilitários legados).</summary>
         public static bool WasLegacyWestWalkable(int x, int y)
         {
-            // Câmara antiga x 4..10, y 9..36 + ligação 9..11, 12..16
-            if (x >= 4 && x <= 10 && y >= 9 && y <= 36) return true;
-            if (x >= 9 && x <= 11 && y >= 12 && y <= 16) return true;
-            // Mini-chefe antigo x 10..16, y 10..17
-            if (x >= 10 && x <= 16 && y >= 10 && y <= 17) return true;
-            // Galeria antiga
-            if (x >= 10 && x <= 16 && y >= 33 && y <= 37) return true;
+            int lx = x - LegacyOffsetX;
+            int ly = y - LegacyOffsetY;
+            if (lx >= 4 && lx <= 10 && ly >= 9 && ly <= 36) return true;
+            if (lx >= 9 && lx <= 11 && ly >= 12 && ly <= 16) return true;
+            if (lx >= 10 && lx <= 16 && ly >= 10 && ly <= 17) return true;
+            if (lx >= 10 && lx <= 16 && ly >= 33 && ly <= 37) return true;
             return false;
         }
     }

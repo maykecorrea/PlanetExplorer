@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Cosmos;
@@ -116,6 +117,7 @@ namespace PlanetDiscover.Backend
         public bool IsInsideMotherShip { get; private set; }
         public MotherShipDeckLevel ActiveMotherShipDeck { get; private set; } = MotherShipDeckLevel.Level2_EngineRoom;
         public PlayerJourneyProgressState Journey { get; private set; } = new PlayerJourneyProgressState();
+        public AvatarCustomizationData Avatar { get; private set; } = new AvatarCustomizationData();
         public PlanetConquestManager PlanetConquest { get; private set; } = new PlanetConquestManager();
         public event Action<ColonyFoundingReward> OnPlanetConquestCompleted;
         public event Action<string, PlanetConquestStage> OnPlanetConquestStageChanged;
@@ -185,7 +187,6 @@ namespace PlanetDiscover.Backend
 
         private bool _isStoryBossEncounter;
         private ChapterConsequenceStance _activeStoryEncounterStance = ChapterConsequenceStance.None;
-        private string _lastBanterId = "";
 
         public WorldGrid3D ActiveGrid => GetOrCreateGrid(Galaxy.GetCurrentPlanet());
         public WorldGrid3D ActiveCombatOrSurfaceGrid =>
@@ -584,6 +585,58 @@ namespace PlanetDiscover.Backend
             Log(msgOff);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msgOff);
+        }
+
+        public PartyFormationKind ActivePartyFormation
+        {
+            get
+            {
+                Chapter01Trilogy?.EnsurePartyData();
+                return Chapter01Trilogy != null ? Chapter01Trilogy.PartyFormation : PartyFormationKind.VanguardWedge;
+            }
+        }
+
+        public PartnerAiSettings GetPartnerAiSettings(string unitOrMemberId)
+        {
+            if (Chapter01Trilogy == null) return new PartnerAiSettings();
+            return Chapter01Trilogy.GetOrCreateMemberAi(unitOrMemberId);
+        }
+
+        public void SetPartyFormation(PartyFormationKind formation)
+        {
+            if (Chapter01Trilogy == null) return;
+            Chapter01Trilogy.EnsurePartyData();
+            Chapter01Trilogy.PartyFormation = formation;
+            OnStateChanged?.Invoke();
+        }
+
+        public void ApplyPartyWideAiMode(PartnerAiMode mode)
+        {
+            if (Chapter01Trilogy == null) return;
+            Chapter01Trilogy.ApplyModeToAllMembers(mode);
+            OnStateChanged?.Invoke();
+        }
+
+        public void NotifyPartyAiChanged()
+        {
+            Chapter01Trilogy?.EnsurePartyData();
+            OnStateChanged?.Invoke();
+        }
+
+        /// <summary>Reordena um aliado entre os espaços ativos de formação (índices 1..N-1; o Líder permanece no espaço 0).</summary>
+        public bool MoveActivePartySlot(string unitId, int delta)
+        {
+            if (string.IsNullOrEmpty(unitId) || delta == 0 || PlayerSquad == null || PlayerSquad.Count <= 2)
+                return false;
+            int idx = PlayerSquad.FindIndex(u => u != null && string.Equals(u.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
+            if (idx <= 0) return false; // Líder (0) ou não está no grupo ativo
+            int target = Math.Clamp(idx + delta, 1, PlayerSquad.Count - 1);
+            if (target == idx) return false;
+            var tmp = PlayerSquad[idx];
+            PlayerSquad[idx] = PlayerSquad[target];
+            PlayerSquad[target] = tmp;
+            OnStateChanged?.Invoke();
+            return true;
         }
 
         public void RestoreReserveSquad(List<CombatUnitState> reserve)
@@ -1154,19 +1207,11 @@ namespace PlanetDiscover.Backend
             {
                 var reports = Combat.ExecuteSkill(aiUnit, decision.SkillId, decision.TargetCoord, out string msg);
                 Log(msg);
-                bool anyPlayerLowHp = false;
                 foreach (var r in reports)
                 {
                     if (r.Hit)
-                    {
                         Log($"  → {r.TargetId}: {r.FinalAmount} ({r.Arc}, ΔAlt {r.HeightDelta})");
-                        var hitAlly = PlayerSquad.Find(p => p.UnitId == r.TargetId && p.IsAlive);
-                        if (hitAlly != null && hitAlly.MaxHp > 0 && ((float)hitAlly.CurrentHp / hitAlly.MaxHp) <= 0.35f)
-                            anyPlayerLowHp = true;
-                    }
                 }
-                if (anyPlayerLowHp)
-                    EmitLiveCrewBanter(LiveBanterTrigger.LowHpWarning);
             }
             else
             {
@@ -1276,8 +1321,7 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Etapa 2 da Jornada Limpa (Criação do Herói): define Príncipe/Princesa + Nome do Portador,
-        /// mantém a Base Planetária bloqueada até a conquista do 1º planeta e avança para o Prólogo.
+        /// Etapa 2 da Jornada Limpa (Criação do Herói — legado): mantido 100% compatível com testes e saves antigos.
         /// </summary>
         public ActionResult ConfigureNewGameHero(string heroName, bool isFemale, string portraitId = null)
         {
@@ -1307,8 +1351,19 @@ namespace PlanetDiscover.Backend
             IsInsideMotherShip = false;
 
             if (PlayerSquad != null && PlayerSquad.Count > 0)
+            {
                 PlayerSquad[0].Name = cleanName;
+                PlayerSquad[0].BodyPresetId = isFemale
+                    ? AvatarCustomizationData.DefaultBodyPresetFemale
+                    : AvatarCustomizationData.DefaultBodyPresetMale;
+                PlayerSquad[0].IsCanonicalAlly = false;
+            }
             RemoveLegacyStarterMockAllyFromSquad();
+            Avatar = AvatarCustomizationData.CreateLegacyMigrated(
+                cleanName,
+                isFemale,
+                PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0].ArcanaClassId : AvatarCustomizationData.StarterClassSucateiro);
+
             if (MainStory != null)
             {
                 MainStory.ProtagonistCustomName = cleanName;
@@ -1320,6 +1375,227 @@ namespace PlanetDiscover.Backend
             Log($"✦ Novo Portador criado: {cleanName} ({(isFemale ? "Princesa de ANU" : "Príncipe de ANU")}). Prólogo iniciado!");
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Herói {cleanName} criado! Avançando para o Prólogo.");
+        }
+
+        /// <summary>
+        /// Criação de Avatar Customizável (14 Corpos M01..M07 / F01..F07 + Separação PT1 Avatar / PT2 Kael ou Aelira):
+        /// - Slot PT 1 (Líder controlado): Avatar do Jogador na Classe G1 escolhida (Sucateiro ou Bio-Alquimista).
+        /// - Slot PT 2 (Aliado Canônico Fixo): Kael ou Aelira portando a Espada do Destino (0/7) e o Anel Dimensional,
+        ///   preservando 100% do Codex, cutscenes e diálogos "luminoso" de Valerius.
+        /// </summary>
+        public ActionResult ConfigureNewGameAvatar(AvatarCustomizationData customization)
+        {
+            if (customization == null)
+                return ActionResult.Fail("Dados de customização do Avatar ausentes.");
+
+            if (!AvatarCustomizationData.ValidateDisplayName(customization.DisplayName, out string cleanName, out string errKey))
+                return ActionResult.Fail($"Nome de Avatar inválido ({errKey}). Use de 3 a 16 caracteres.");
+
+            var avatar = customization.Clone();
+            avatar.DisplayName = cleanName;
+            avatar.ArcanaClassId = AvatarCustomizationData.NormalizeStarterClassId(avatar.ArcanaClassId);
+            avatar.Sanitize();
+            avatar.IsConfigured = true;
+            Avatar = avatar;
+
+            var presetSpec = AvatarPresetCatalog.Get(avatar.BodyPresetId);
+            string portraitId = presetSpec != null
+                ? presetSpec.FallbackPortraitId
+                : CharacterPortraitCatalog.SanitizePortraitId(null, avatar.IsFemale);
+
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.HeroCreated = true;
+            Journey.HeroName = avatar.DisplayName;
+            Journey.HeroIsFemale = avatar.IsFemale;
+            Journey.HeroPortraitId = CharacterPortraitCatalog.SanitizePortraitId(portraitId, avatar.IsFemale);
+            CharacterPortraitCatalog.BindActiveHero(Journey.HeroPortraitId, avatar.IsFemale);
+            Journey.PrologueCompleted = false;
+            Journey.Chapter01Completed = false;
+            Journey.Chapter02Completed = false;
+            Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
+            WeaponEnchants = new WeaponEnchantProgressState();
+            SyncSquadWeaponMasteryBonuses();
+            VaelMoraProgressSerialized = "";
+            Journey.MotherShipUnlocked = false;
+            Journey.FirstPlanetConquered = false;
+            Journey.ConqueredPlanetIds = new List<string>();
+            PlanetConquest.ResetForNewCampaign(Galaxy);
+            GameplayTutorialFlow.ResetForNewGame(Journey);
+            Journey.CurrentStage = PlayerJourneyStage.Prologue;
+            IsInsideMotherShip = false;
+
+            RemoveLegacyStarterMockAllyFromSquad();
+
+            // Slot PT 1: Avatar Customizado do Jogador (Líder controlado em todas as cenas)
+            if (PlayerSquad.Count == 0)
+            {
+                PlayerSquad.Add(new CombatUnitState
+                {
+                    UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
+                    IsPlayerTeam = true,
+                    Level = 1
+                });
+            }
+            var leader = PlayerSquad[0];
+            leader.UnitId = AvatarCustomizationData.AvatarLeaderUnitId;
+            leader.Name = avatar.DisplayName;
+            leader.BodyPresetId = avatar.BodyPresetId;
+            leader.IsCanonicalAlly = false;
+            leader.ArcanaClassId = avatar.ArcanaClassId;
+            ApplyStarterClassDefaultsToAvatarUnit(leader, avatar.ArcanaClassId);
+
+            // Slot PT 2: Protagonista Canônico (Kael ou Aelira) portando Espada do Destino (0/7) + Anel Dimensional
+            EnsureCanonicalAllyInSlot2();
+
+            // Preserva 100% do Codex, cutscenes e falas "luminoso" de Valerius vinculadas ao Herdeiro de ANU
+            if (MainStory != null)
+            {
+                MainStory.ProtagonistCustomName = avatar.CanonicalAllyId;
+                MainStory.ProtagonistIsFemale = avatar.CanonicalAllyIsFemale;
+                MainStory.ActiveBearerName = $"{avatar.CanonicalAllyId} ({ClassSkillBarAndCooldownSystem.BearerHonorific(avatar.CanonicalAllyIsFemale)})";
+            }
+
+            CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
+            Log($"✦ Avatar {avatar.DisplayName} ({avatar.BodyPresetId} · {avatar.ArcanaClassId}) unido a {avatar.CanonicalAllyId} (Portador da Espada do Destino 0/7). Prólogo iniciado!");
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Avatar {avatar.DisplayName} criado ao lado de {avatar.CanonicalAllyId}!");
+        }
+
+        private static void ApplyStarterClassDefaultsToAvatarUnit(CombatUnitState unit, string starterClassId)
+        {
+            if (unit == null) return;
+            var prof = ArcanaProfessionCatalog.GetProfile(starterClassId);
+            if (prof != null)
+            {
+                unit.BaseMaxHp = prof.DefaultMaxHp;
+                unit.BaseMaxMp = prof.DefaultMaxMp;
+                unit.BaseAtk = prof.DefaultAtk;
+                unit.BaseMag = prof.DefaultMag;
+                unit.BaseDef = prof.DefaultDef;
+                unit.BaseSpeed = prof.DefaultSpeed;
+                unit.CurrentHp = unit.MaxHp;
+                unit.CurrentMp = unit.MaxMp;
+            }
+            // Equipamento inicial G1 do Avatar (a Espada do Destino pertence ao Slot PT 2 Kael/Aelira!)
+            bool isBio = string.Equals(starterClassId, AvatarCustomizationData.StarterClassBioAlquimista, StringComparison.OrdinalIgnoreCase);
+            unit.EquippedWeaponId = isBio ? "w2r_t2_cajado_eter" : "w1m_t1_lamina_titanio";
+            unit.EquippedShieldOrOffhandId = isBio ? "" : "esc_t1_broquel_titanio";
+            unit.EquippedPetId = StarterPetItemId;
+        }
+
+        /// <summary>
+        /// Garante o Protagonista Canônico (Kael ou Aelira) fixo no Slot PT 2 portando a Espada do Destino (0/7)
+        /// e o Anel Dimensional quando a campanha usa o sistema de Avatar Customizado.
+        /// </summary>
+        public CombatUnitState EnsureCanonicalAllyInSlot2()
+        {
+            if (Avatar == null || !Avatar.IsConfigured) return null;
+            string allyUnitId = Avatar.CanonicalAllyUnitId;
+            bool allyFemale = Avatar.CanonicalAllyIsFemale;
+            string allyName = Avatar.CanonicalAllyId;
+
+            // Remove qualquer instância do aliado oposto (ex.: trocou Kael <-> Aelira antes de iniciar)
+            string oppositeId = allyFemale
+                ? AvatarCustomizationData.CanonicalAllyUnitIdKael
+                : AvatarCustomizationData.CanonicalAllyUnitIdAelira;
+            PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase));
+
+            CombatUnitState ally = null;
+            int existingIdx = -1;
+            for (int i = 0; i < PlayerSquad.Count; i++)
+            {
+                if (PlayerSquad[i] != null && string.Equals(PlayerSquad[i].UnitId, allyUnitId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ally = PlayerSquad[i];
+                    existingIdx = i;
+                    break;
+                }
+            }
+
+            if (ally == null)
+            {
+                ally = new CombatUnitState
+                {
+                    UnitId = allyUnitId,
+                    Name = allyName,
+                    BodyPresetId = allyFemale ? AvatarCustomizationData.DefaultBodyPresetFemale : AvatarCustomizationData.DefaultBodyPresetMale,
+                    IsCanonicalAlly = true,
+                    IsPlayerTeam = true,
+                    Level = PlayerSquad.Count > 0 && PlayerSquad[0] != null ? Math.Max(1, PlayerSquad[0].Level) : 1,
+                    BaseMaxHp = 135,
+                    BaseMaxMp = 55,
+                    BaseAtk = 22,
+                    BaseMag = 18,
+                    BaseDef = 13,
+                    BaseSpeed = 12,
+                    ArcanaClassId = AvatarCustomizationData.StarterClassSucateiro,
+                    EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId,
+                    EquippedShieldOrOffhandId = StarterShieldItemId,
+                    EquippedRingId = "key_anel_dimensional"
+                };
+                ally.CurrentHp = ally.MaxHp;
+                ally.CurrentMp = ally.MaxMp;
+                if (PlayerSquad.Count >= 1)
+                    PlayerSquad.Insert(1, ally);
+                else
+                    PlayerSquad.Add(ally);
+            }
+            else
+            {
+                ally.Name = allyName;
+                ally.IsCanonicalAlly = true;
+                if (string.IsNullOrEmpty(ally.EquippedWeaponId))
+                    ally.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
+                if (string.IsNullOrEmpty(ally.EquippedRingId))
+                    ally.EquippedRingId = "key_anel_dimensional";
+                if (existingIdx > 1 && PlayerSquad.Count > 1)
+                {
+                    PlayerSquad.RemoveAt(existingIdx);
+                    PlayerSquad.Insert(1, ally);
+                }
+            }
+
+            if (PlayerSquad.Count > MaxActivePartySize)
+            {
+                var overflow = PlayerSquad[PlayerSquad.Count - 1];
+                PlayerSquad.RemoveAt(PlayerSquad.Count - 1);
+                if (overflow != null && !ReserveSquad.Contains(overflow))
+                    ReserveSquad.Add(overflow);
+            }
+
+            return ally;
+        }
+
+        /// <summary>
+        /// Restaura os dados de Avatar a partir do save local ou VPS, migrando automaticamente saves antigos (Version &lt; 5).
+        /// </summary>
+        public void RestoreAvatarCustomization(AvatarCustomizationData savedAvatar)
+        {
+            if (savedAvatar != null && savedAvatar.IsConfigured)
+            {
+                Avatar = savedAvatar.Clone();
+                Avatar.Sanitize();
+                Avatar.IsConfigured = true;
+                if (PlayerSquad.Count > 0 && PlayerSquad[0] != null)
+                {
+                    PlayerSquad[0].BodyPresetId = Avatar.BodyPresetId;
+                    PlayerSquad[0].IsCanonicalAlly = false;
+                }
+                EnsureCanonicalAllyInSlot2();
+            }
+            else
+            {
+                string legacyName = Journey != null && !string.IsNullOrWhiteSpace(Journey.HeroName)
+                    ? Journey.HeroName
+                    : (PlayerSquad.Count > 0 && PlayerSquad[0] != null ? PlayerSquad[0].Name : "Kael");
+                bool legacyFemale = Journey != null && Journey.HeroIsFemale;
+                string legacyClass = PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                    ? PlayerSquad[0].ArcanaClassId
+                    : AvatarCustomizationData.StarterClassSucateiro;
+                Avatar = AvatarCustomizationData.CreateLegacyMigrated(legacyName, legacyFemale, legacyClass);
+                if (PlayerSquad.Count > 0 && PlayerSquad[0] != null && string.IsNullOrEmpty(PlayerSquad[0].BodyPresetId))
+                    PlayerSquad[0].BodyPresetId = Avatar.BodyPresetId;
+            }
         }
 
         public string HeroPortraitId =>
@@ -2401,7 +2677,6 @@ namespace PlanetDiscover.Backend
 
                 Combat.EndEncounter();
                 CleanupCombatSurvivorsAndPermadeath();
-                EmitLiveCrewBanter(LiveBanterTrigger.AfterBattleVictory);
                 CurrentMode = GameModeState.FarmAndExplore;
                 OnStateChanged?.Invoke();
             }
@@ -3047,19 +3322,13 @@ namespace PlanetDiscover.Backend
 
             Log(msg);
             FlushCombatEventLogs();
-            bool anyBigHit = false;
             foreach (var r in reports)
             {
                 if (r.Hit)
-                {
                     Log($"  → {r.TargetId}: {r.FinalAmount} ({r.Arc}, ΔAlt {r.HeightDelta}, +{r.XpEarned}XP/+{r.JpEarned}JP)");
-                    if (r.FinalAmount >= 40) anyBigHit = true;
-                }
                 else
                     Log($"  → {r.TargetId}: Errou!");
             }
-            if (anyBigHit && CurrentMode == GameModeState.TacticalCombat)
-                EmitLiveCrewBanter(LiveBanterTrigger.CriticalOrBigHit);
 
             if (CurrentMode == GameModeState.PvPArena && ActivePvPMatch?.Mode == PvPModeType.OnlineMatch)
             {
@@ -3725,7 +3994,6 @@ namespace PlanetDiscover.Backend
                 OnPotionBuffApplied?.Invoke(u.UnitId, potDef.VfxSkillId);
 
             Log(msg);
-            EmitLiveCrewBanter(LiveBanterTrigger.AllyHealedOrPotion);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
         }
@@ -4057,7 +4325,6 @@ namespace PlanetDiscover.Backend
                     ? $"[{ch.ActLabel} · TERCEIRA VIA 1.6×] {participants.Count - PlayerSquad.Count} guardiões de elite bloqueiam o plano do Enigma '{ch.PuzzleTitle}'!"
                     : $"[{ch.ActLabel} · CONFRONTO PADRÃO 1.0×] {spec.ChapterBossName} e sua guarda surgem em {ch.WorldName}!";
             Log(banner);
-            EmitLiveCrewBanter(isBrutalHorde ? LiveBanterTrigger.BrutalHordeStart : LiveBanterTrigger.CombatStart);
             OnStateChanged?.Invoke();
             return ActionResult.Success(banner);
         }
@@ -4266,67 +4533,6 @@ namespace PlanetDiscover.Backend
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
-        }
-
-        public ActionResult PlayCrewDialogueScene(string sceneId)
-        {
-            var scene = CrewDialogueAndBanterCatalog.GetScene(sceneId);
-            if (scene == null)
-                return ActionResult.Fail("Cena de conversa da tripulação não encontrada.");
-
-            var available = CrewDialogueAndBanterCatalog.GetAvailableScenes(MainStory);
-            if (!available.Exists(s => string.Equals(s.SceneId, scene.SceneId, StringComparison.OrdinalIgnoreCase)))
-                return ActionResult.Fail($"A conversa '{scene.Title}' ainda não foi desbloqueada nesta etapa da jornada.");
-
-            string bearer = MainStory.GetBearerShortName();
-            Log($"═══ CONVERSA NA NAVE: {scene.Title} ({scene.LocationLabel}) ═══");
-            foreach (var turn in scene.Turns)
-            {
-                string spk = turn.Speaker.Replace("[Portador]", bearer);
-                string txt = turn.Text.Replace("[Portador]", bearer);
-                Log($"  {spk} ({turn.Mood}): \"{txt}\"");
-            }
-
-            string bonusMsg = "";
-            if (!MainStory.WatchedCrewSceneIds.Contains(scene.SceneId))
-            {
-                MainStory.WatchedCrewSceneIds.Add(scene.SceneId);
-                CrystalDust += 15;
-                foreach (var u in PlayerSquad)
-                    ExperienceSystem.AwardExperience(u, 0, 40, null);
-                bonusMsg = " [VÍNCULO DA TRIPULAÇÃO: +15 Pó de Cristal · +40 JP!]";
-                Log($"Vínculo fortalecido após '{scene.Title}'! +15 Pó de Cristal · +40 JP para o esquadrão.");
-            }
-
-            OnStateChanged?.Invoke();
-            return ActionResult.Success($"Conversa '{scene.Title}' exibida.{bonusMsg}");
-        }
-
-        public void EmitLiveCrewBanter(LiveBanterTrigger trigger)
-        {
-            var banter = CrewDialogueAndBanterCatalog.PickBanter(trigger, MainStory, Rng, _lastBanterId);
-            if (banter == null || banter.Lines == null || banter.Lines.Count == 0) return;
-            _lastBanterId = banter.BanterId;
-
-            string bearer = MainStory.GetBearerShortName();
-            foreach (var line in banter.Lines)
-            {
-                string spk = line.Speaker.Replace("[Portador]", bearer);
-                string txt = line.Text.Replace("[Portador]", bearer);
-                Log($"[Tripulação · {spk} ({line.Mood})]: \"{txt}\"");
-            }
-        }
-
-        public bool TriggerExplorationBanter()
-        {
-            var before = RecentLogs.Count;
-            EmitLiveCrewBanter(LiveBanterTrigger.ExplorationIdle);
-            if (RecentLogs.Count > before)
-            {
-                OnStateChanged?.Invoke();
-                return true;
-            }
-            return false;
         }
 
         // =========================================================================
@@ -4737,7 +4943,6 @@ namespace PlanetDiscover.Backend
                 ? $"🧪 CENÁRIO BRANCO DE TESTES INICIADO! Colinas Cubo (+1.2m/+1.8m/+3.0m/+4.5m) · {Party.Count}/5 Membros na Party · 3 Monstros 3D Prontos!"
                 : $"ARENA LIVRE 360° (FFXI + FFT) INICIADA! Dia: {arena.CurrentDay} · Clima: {arena.CurrentWeather} · {Party.Count}/5 Party vs {count} inimigo(s)!";
             Log(banner);
-            EmitLiveCrewBanter(isBossEncounter ? LiveBanterTrigger.BrutalHordeStart : LiveBanterTrigger.CombatStart);
             OnStateChanged?.Invoke();
             return ActionResult.Success(banner);
         }
@@ -5094,7 +5299,6 @@ namespace PlanetDiscover.Backend
                 ConsumableAndFoodRules.AdvanceCombatBuffs(PlayerSquad);
 
                 Log($"★ VITÓRIA NA ARENA LIVRE 360°! +{gold:N0} Soberanos · +{dust} Pó de Cristal obtidos!");
-                EmitLiveCrewBanter(LiveBanterTrigger.AfterBattleVictory);
 
                 var summaryRewards = new BattleEndRewards
                 {
@@ -5473,6 +5677,23 @@ namespace PlanetDiscover.Backend
         {
             if (PlayerSquad == null || PlayerSquad.Count == 0 || PlayerSquad[0] == null) return;
             var leader = PlayerSquad[0];
+
+            // Quando o Avatar Customizável está ativo, Kael/Aelira (Slot PT 2) porta a Espada do Destino + Anel Dimensional
+            if (Avatar != null && Avatar.IsConfigured)
+            {
+                var ally = EnsureCanonicalAllyInSlot2();
+                if (ally != null)
+                {
+                    if (string.IsNullOrEmpty(ally.EquippedWeaponId)
+                        && (Inventory == null || Inventory.GetCount(DestinyCrystalGems.SwordOfDestinyItemId) == 0))
+                        ally.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
+                    if (string.IsNullOrEmpty(ally.EquippedRingId))
+                        ally.EquippedRingId = "key_anel_dimensional";
+                }
+                if (string.IsNullOrEmpty(leader.EquippedPetId) && !HasAnyPetOwnedInSession())
+                    leader.EquippedPetId = StarterPetItemId;
+                return;
+            }
 
             if (string.IsNullOrEmpty(leader.EquippedWeaponId)
                 && (Inventory == null || Inventory.GetCount("wpn_espada_do_destino") == 0))

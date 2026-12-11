@@ -761,9 +761,11 @@ namespace PlanetDiscover.Presentation
                     : 1f;
                 int effDef = Math.Max(0, (int)Math.Round(brain.DefensePower * defMult));
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, effDef, crit, arcMult, power);
+                raw = WetEnvironmentElementalRules.ApplyToDamage(raw, element, null, WorldWeatherCombatContext.EffectiveWetness01, out _);
                 return Math.Max(1, (int)Math.Round(raw * heightMult)); // mesma conta do Brain.TakeDamage
             }
-            return CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
+            int skillDmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
+            return WetEnvironmentElementalRules.ApplyToDamage(skillDmg, element, null, WorldWeatherCombatContext.EffectiveWetness01, out _);
         }
 
         private void ApplyLedgerPart(CastLedger L, WorldEnemy e, int k)

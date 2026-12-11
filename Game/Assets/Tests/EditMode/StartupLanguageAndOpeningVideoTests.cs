@@ -231,5 +231,59 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void StartupLanguageSelectionPanel_LoadsNextGenCosmicAssetsAndSwapsActiveCardFrames()
+        {
+            var uss = Resources.Load<StyleSheet>(StartupLanguageSelectionPanel.StylesheetResource);
+            var backdrop = Resources.Load<Texture2D>(StartupLanguageSelectionPanel.BackdropArtResource);
+            var modalFrame = Resources.Load<Texture2D>(StartupLanguageSelectionPanel.ModalFrameArtResource);
+            var cardIdleFrame = Resources.Load<Texture2D>(StartupLanguageSelectionPanel.CardIdleFrameArtResource);
+            var cardActiveFrame = Resources.Load<Texture2D>(StartupLanguageSelectionPanel.CardActiveFrameArtResource);
+            var continueBtnArt = Resources.Load<Texture2D>(StartupLanguageSelectionPanel.ContinueButtonArtResource);
+
+            Assert.IsNotNull(uss, "Stylesheet dedicada UI/StartupLanguageSelection.uss deve existir em Resources.");
+            Assert.IsNotNull(backdrop, "Fundo cósmico 16:9 bg_language_cosmic_nebula deve existir em Resources.");
+            Assert.IsNotNull(modalFrame, "Moldura octogonal frame_language_modal_cosmic deve existir em Resources.");
+            Assert.IsNotNull(cardIdleFrame, "Moldura idle frame_language_card_idle deve existir em Resources.");
+            Assert.IsNotNull(cardActiveFrame, "Moldura ativa frame_language_card_active deve existir em Resources.");
+            Assert.IsNotNull(continueBtnArt, "Botão alado btn_language_continue_cosmic deve existir em Resources.");
+
+            var go = new GameObject("StartupLanguageCosmicArtTestHost");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var panel = go.AddComponent<StartupLanguageSelectionPanel>();
+                panel.Initialize(ui);
+                panel.Open();
+
+                Assert.IsNotNull(panel.PanelRoot.Q("StartupStarfieldLayer"), "Camada de partículas estelares deve ser criada.");
+                Assert.IsNotNull(panel.ModalCard.Q("StartupModalFrameArt"), "Moldura octogonal AAA do modal deve estar montada.");
+                Assert.IsNotNull(panel.ConfirmButton.Q("ConfirmBtnCosmicArt"), "Arte alada celestial do botão confirmar deve estar montada.");
+                Assert.IsTrue(CosmicSkin.Get(panel.ConfirmButton).SuppressDraw,
+                    "CosmicSkin do botão confirmar deve suprimir borda retangular quando arte alada estiver ativa.");
+
+                panel.SelectLanguage(GameLanguage.EN);
+                var enFrame = panel.ModalCard.Q("LangCardFrame_" + GameLanguage.EN);
+                var brFrame = panel.ModalCard.Q("LangCardFrame_" + GameLanguage.BR);
+                Assert.IsNotNull(enFrame, "Moldura do cartão EN ausente.");
+                Assert.IsNotNull(brFrame, "Moldura do cartão BR ausente.");
+                Assert.AreSame(cardActiveFrame, enFrame.style.backgroundImage.value.texture,
+                    "Cartão EN selecionado deve usar a moldura ativa dourada com cristais.");
+                Assert.AreSame(cardIdleFrame, brFrame.style.backgroundImage.value.texture,
+                    "Cartão BR inativo deve usar a moldura metálica idle.");
+
+                panel.SelectLanguage(GameLanguage.BR);
+                Assert.AreSame(cardActiveFrame, brFrame.style.backgroundImage.value.texture,
+                    "Cartão BR reativado deve voltar à moldura ativa dourada.");
+                Assert.AreSame(cardIdleFrame, enFrame.style.backgroundImage.value.texture,
+                    "Cartão EN desmarcado deve retornar à moldura idle.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

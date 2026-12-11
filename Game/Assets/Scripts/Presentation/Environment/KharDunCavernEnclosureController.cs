@@ -1,39 +1,63 @@
+using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Enclausuramento subterrâneo AAA para as cavernas de Khar-Dûn (Cenário B — Caverna dos 4 Pilares
-    /// e Cenário C — Cidade do Koor &amp; Covil do Colosso):
-    /// 1) Ergue todas as paredes internas e perimetrais bem ACIMA da câmera tática (19–28 m),
-    ///    bloqueando a visão sobre corredores futuros, baús, monstros e a câmara do Boss;
+    /// e Cenário C — Cidade do Koor, Galerias 5× &amp; Cidadela Final do Colosso):
+    /// 1) Ergue paredões rochosos esculpidos em 3 estratos (19,5–28,5 m) com textura seamless tileable
+    ///    (<c>khardun_cavern_wall_strata_{albedo,normal,emissive}</c>) + tangentes reais (<c>RecalculateTangents</c>)
+    ///    e iluminação mineral legível — eliminando completamente paredes pretas chapadas sem detalhe;
     /// 2) Divide as paredes altas em chunks espaciais (~9,6 m) ligados ao <see cref="KharDunEdgeOccluderFader"/>
-    ///    na layer IgnoreRaycast (2), de modo que apenas o paredão que realmente ficar entre câmera e herói
-    ///    vire ShadowsOnly — o resto permanece sólido e alto como uma caverna fechada real;
+    ///    na layer IgnoreRaycast (2), de modo que apenas o paredão entre câmera e herói fique translúcido;
     /// 3) Posiciona formações rochosas de obsidiana com veios cristalinos (<c>cavern_obsidian_cliff_a</c>)
     ///    ao longo dos paredões e cantos estratégicos;
-    /// 4) Elimina o horizonte chapado/aberto com um anel perimetral contínuo de 46 m, fundo abissal escuro
-    ///    e neblina subterrânea calibrada.
+    /// 4) Gera poças realistas e visíveis de água subterrânea (<see cref="RealisticWaterSurfaceLibrary"/>)
+    ///    espalhadas pelo chão da caverna (7 no Cenário B, 18 ao longo da caverna 5× do Cenário C) com borda
+    ///    de pedra úmida, reflexos cintilantes, gotas caindo do teto e ondas reativas aos passos do herói;
+    /// 5) Integra o <see cref="CavernAtmosphereVfxController"/> (feixes diagonais multi-raios de luz volumétrica,
+    ///    névoas esmeralda/violeta/magma rasteiras, braseiros quentes com halo no piso e vaga-lumes dourados) +
+    ///    grading 3-tons (sombras índigo-violeta × névoa esmeralda × tochas âmbar) e Bloom HDR calibrado.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class KharDunCavernEnclosureController : MonoBehaviour
     {
         public const string RootName = "KharDun_CavernEnclosure_HighWalls";
         public const string ObsidianCliffResourcePath = "Models/KharDun/cavern_obsidian_cliff_a";
+        public const string WallStrataAlbedoResource = "Textures/KharDun/khardun_cavern_wall_strata_albedo";
+        public const string WallStrataNormalResource = "Textures/KharDun/khardun_cavern_wall_strata_normal";
+        public const string WallStrataEmissiveResource = "Textures/KharDun/khardun_cavern_wall_strata_emissive";
 
         public const float InteriorWallMinHeightMeters = 19.5f;
         public const float InteriorWallMaxHeightMeters = 24.5f;
         public const float PerimeterWallHeightMeters = 28.5f;
         public const float OuterHorizonRingHeightMeters = 46.0f;
-        public const int ChunkSizeCells = 6;
+        public const int ChunkSizeCells = 8;
 
         public int BuiltWallChunkCount { get; private set; }
         public int SpawnedObsidianCliffCount { get; private set; }
+        public int SpawnedCavernWaterPoolCount { get; private set; }
         public float MaxBuiltWallTopY { get; private set; }
         public bool HasOuterHorizonRing { get; private set; }
+        public CavernAtmosphereVfxController AtmosphereVfx { get; private set; }
+
+        private struct CavernWaterPoolBounds
+        {
+            public Vector3 Center;
+            public float RadiusX;
+            public float RadiusZ;
+        }
+
+        private KharDunSceneRuntimeController _runtime;
+        private Material _cavernWaterMat;
+        private readonly WaterSurfaceRippleTracker _cavernWaterRipples = new WaterSurfaceRippleTracker();
+        private readonly List<CavernWaterPoolBounds> _waterPools = new List<CavernWaterPoolBounds>(20);
 
         public static KharDunCavernEnclosureController EnsureInScene(KharDunSceneRuntimeController runtime)
         {
@@ -54,19 +78,24 @@ namespace PlanetDiscover.Presentation
         public void BuildForScene(KharDunSceneRuntimeController runtime)
         {
             if (runtime == null) return;
+            _runtime = runtime;
             bool isCenarioB = runtime.SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares;
 
             int width, height;
-            float tileSize;
+            float tileSize, originX, originZ;
             bool[,] isWall;
             bool[,] isWalkable;
+            KharDunCenarioBGridData gridB = null;
+            KharDunCenarioCGridData gridC = null;
 
             if (isCenarioB)
             {
-                var gridB = runtime.GridB ?? KharDunCenarioBGridData.Build();
+                gridB = runtime.GridB ?? KharDunCenarioBGridData.Build();
                 width = KharDunCenarioBGridData.Width;
                 height = KharDunCenarioBGridData.Height;
                 tileSize = KharDunCenarioBGridData.TileSizeMeters;
+                originX = 0f;
+                originZ = 0f;
                 isWall = new bool[width, height];
                 isWalkable = new bool[width, height];
                 for (int x = 0; x < width; x++)
@@ -78,10 +107,12 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                var gridC = runtime.GridC ?? KharDunCenarioCGridData.Build();
+                gridC = runtime.GridC ?? KharDunCenarioCGridData.Build();
                 width = KharDunCenarioCGridData.Width;
                 height = KharDunCenarioCGridData.Height;
                 tileSize = KharDunCenarioCGridData.TileSizeMeters;
+                originX = KharDunCenarioCGridData.WorldOriginX;
+                originZ = KharDunCenarioCGridData.WorldOriginZ;
                 isWall = new bool[width, height];
                 isWalkable = new bool[width, height];
                 for (int x = 0; x < width; x++)
@@ -94,28 +125,215 @@ namespace PlanetDiscover.Presentation
 
             Material wallMat = CreateCavernCliffMaterial(isCenarioB);
             Material darkVoidMat = CreateAbyssVoidMaterial(isCenarioB);
-            var faderRenderers = new List<Renderer>(128);
+            var faderRenderers = new List<Renderer>(192);
 
-            // 1. Paredões esculpidos de 19,5–28,5 m divididos em chunks 6×6 tiles (acima do nível da câmera!)
-            BuildChunkedCavernCliffs(width, height, tileSize, isWall, wallMat, faderRenderers);
+            // 1. Paredões esculpidos em 3 estratos (19,5–28,5 m) com textura seamless + normal + tangentes
+            BuildChunkedCavernCliffs(width, height, tileSize, originX, originZ, isWall, isWalkable, wallMat, faderRenderers);
 
-            // 2. Formações de obsidiana com veios cristalinos (pack1 -> cavern_obsidian_cliff_a) quebrando a silhueta reta
-            SpawnObsidianCliffAccents(width, height, tileSize, isWall, isWalkable, isCenarioB, faderRenderers);
+            // 2. Formações de obsidiana com veios cristalinos (cavern_obsidian_cliff_a) ao longo das paredes expostas
+            SpawnObsidianCliffAccents(width, height, tileSize, originX, originZ, isWall, isWalkable, isCenarioB, faderRenderers);
 
-            // 3. Anel perimetral monumental de 46 m + abismo escuro (elimina completamente horizontes abertos/chapados)
-            BuildOuterCavernHorizonEnclosure(width, height, tileSize, wallMat, darkVoidMat);
+            // 3. Anel perimetral monumental UV-tiled de 46 m + abismo escuro sob o mapa
+            BuildOuterCavernHorizonEnclosure(width, height, tileSize, originX, originZ, wallMat, darkVoidMat);
             DarkenLegacyHorizonSkirt(darkVoidMat);
             ApplyClosedCavernFogAndCamera(runtime, isCenarioB);
 
-            // 4. Registra chunks e rochas altas no KharDunEdgeOccluderFader (layer 2 IgnoreRaycast) para nunca tampar o herói
+            // 4. Poças de água subterrânea realistas e cintilantes no chão da caverna (+ gotas do teto + wakes)
+            BuildCavernWaterPools(runtime, isCenarioB, gridB, gridC);
+
+            // 5. Luzes volumétricas diagonais, mantos de névoa esmeralda/violeta/magma, braseiros quentes e vaga-lumes AAA
+            var poolCenters = new List<Vector3>(_waterPools.Count);
+            for (int i = 0; i < _waterPools.Count; i++)
+                poolCenters.Add(_waterPools[i].Center);
+            var boundsMin = new Vector3(originX, 0f, originZ);
+            var boundsMax = new Vector3(originX + width * tileSize, 0f, originZ + height * tileSize);
+            AtmosphereVfx = CavernAtmosphereVfxController.EnsureForKharDunCavern(
+                transform, isCenarioB, poolCenters, boundsMin, boundsMax);
+
+            // 6. Registra chunks e rochas altas no KharDunEdgeOccluderFader (layer 2 IgnoreRaycast) para nunca tampar o herói
             RegisterWithOccluderFader(faderRenderers);
+        }
+
+        private void BuildCavernWaterPools(
+            KharDunSceneRuntimeController runtime,
+            bool isCenarioB,
+            KharDunCenarioBGridData gridB,
+            KharDunCenarioCGridData gridC)
+        {
+            var cam = runtime != null ? (runtime.TacticalCamera ?? Camera.main) : Camera.main;
+            RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(cam);
+
+            var poolsRoot = new GameObject("KharDunCavern_WaterPools").transform;
+            poolsRoot.SetParent(transform, false);
+
+            _cavernWaterMat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                RealisticWaterPreset.CavernDampEmerald,
+                isCenarioB ? "KD_CenarioB_CavernWater" : "KD_CenarioC_CavernWater",
+                useUvEdgeFallback: true);
+            var wetUnderlayMat = RealisticWaterSurfaceLibrary.CreateCavernWetStoneUnderlayMaterial(
+                isCenarioB ? "KD_CenarioB_WetRockRim" : "KD_CenarioC_WetRockRim");
+
+            _waterPools.Clear();
+            SpawnedCavernWaterPoolCount = 0;
+
+            const int ox = KharDunCenarioCGridData.LegacyOffsetX;
+            const int oy = KharDunCenarioCGridData.LegacyOffsetY;
+
+            // (gx, gy, radiusX, radiusZ, yawDeg, addShimmerLight) em tiles 100% verificados sobre piso plano andável
+            var specs = isCenarioB
+                ? new (float gx, float gy, float rx, float rz, float yaw, bool shimmer)[]
+                {
+                    (20.5f,  4.5f, 5.4f, 3.2f,  12f, true),  // Anel Norte úmido
+                    (20.5f, 26.5f, 5.4f, 3.2f, -14f, true),  // Anel Sul úmido
+                    (33.5f, 10.5f, 3.6f, 3.2f,  22f, false), // Alcova Leste-Norte
+                    (33.5f, 21.0f, 3.6f, 3.2f, -18f, false), // Alcova Leste-Sul
+                    (24.0f, 15.5f, 4.4f, 3.8f,   8f, true),  // Margem leste da Ilha Central
+                    (11.5f, 10.5f, 3.4f, 2.8f, -10f, false), // Bacia Noroeste
+                    (11.5f, 21.0f, 3.4f, 2.8f,  15f, false), // Bacia Sudoeste
+                }
+                : new (float gx, float gy, float rx, float rz, float yaw, bool shimmer)[]
+                {
+                    // Setor 1 (Leste — Cidade de Koor, entrada e antigo Salão dos Ecos)
+                    (ox + 46.0f, oy + 17.5f, 4.0f, 4.4f,  18f, false), // Bifurcação úmida da entrada
+                    (ox + 30.0f, oy + 32.5f, 4.4f, 5.6f, -16f, true),  // Margem Oeste da Cidade de Koor
+                    (ox +  6.0f, oy +  8.5f, 4.8f, 5.2f,  10f, true),  // Bacia Norte do Salão dos Ecos
+                    (ox +  6.0f, oy + 34.0f, 4.8f, 5.4f, -12f, false), // Bacia Sul do Salão dos Ecos
+                    // Setor 2 (Galerias das Águas Subterrâneas — centro-leste 5×)
+                    ( 93.0f, 30.0f, 5.2f, 4.2f,  14f, true),           // Bacia NO do Salão Central das Águas
+                    (107.5f, 42.0f, 5.4f, 4.2f, -18f, true),           // Bacia SE do Salão Central das Águas
+                    ( 93.5f, 15.0f, 6.0f, 5.4f,   8f, true),           // Lago raso central da Ala Norte Alagada
+                    ( 83.0f, 20.0f, 4.2f, 3.4f, -22f, false),          // Poça oeste da Ala Norte
+                    ( 94.0f, 57.5f, 5.8f, 6.0f, -11f, true),           // Espelho d'água da Ala Sul Submersa
+                    (109.0f, 56.0f, 4.0f, 3.6f,  20f, false),          // Poça leste da Ala Sul
+                    // Setor 3 (Abismo dos Cristais — centro-oeste 5×)
+                    ( 51.0f, 31.0f, 4.8f, 3.8f,  16f, true),           // Poça cristalina NO da Câmara dos Cristais
+                    ( 63.0f, 41.0f, 4.8f, 3.8f, -15f, false),          // Poça cristalina SE da Câmara dos Cristais
+                    ( 50.0f, 16.5f, 6.2f, 5.6f,   6f, true),           // Espelho cristalino da Galeria Norte
+                    ( 41.5f, 56.0f, 7.2f, 6.2f, -10f, true),           // Grande Lago Subterrâneo Sul
+                    ( 62.0f, 56.5f, 4.2f, 3.8f,  24f, false),          // Poça de entrada do Lago Sul
+                    ( 31.0f, 36.0f, 4.2f, 3.4f,  -8f, false),          // Espelho úmido na Avenida do Colosso
+                    // Setor 4 (Cidadela Final do Boss no extremo Oeste!)
+                    (  9.0f, 22.0f, 5.8f, 4.6f,  10f, true),           // Bacia tática alagada Norte da Cidadela Final
+                    (  9.0f, 50.0f, 5.8f, 4.6f, -12f, true),           // Bacia tática alagada Sul da Cidadela Final
+                };
+
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var sp = specs[i];
+                int ix = Mathf.RoundToInt(sp.gx);
+                int iy = Mathf.RoundToInt(sp.gy);
+                if (isCenarioB)
+                {
+                    if (ix < 0 || iy < 0 || ix >= KharDunCenarioBGridData.Width || iy >= KharDunCenarioBGridData.Height) continue;
+                    if (gridB != null && !gridB.WalkableBase[ix, iy]) continue;
+                }
+                else
+                {
+                    if (ix < 0 || iy < 0 || ix >= KharDunCenarioCGridData.Width || iy >= KharDunCenarioCGridData.Height) continue;
+                    if (gridC != null && !gridC.Walkable[ix, iy]) continue;
+                }
+
+                float wx = isCenarioB ? KharDunCenarioBGridData.GridToWorldX(sp.gx) : KharDunCenarioCGridData.GridToWorldX(sp.gx);
+                float wz = isCenarioB ? KharDunCenarioBGridData.GridToWorldZ(sp.gy) : KharDunCenarioCGridData.GridToWorldZ(sp.gy);
+                float baseY = isCenarioB
+                    ? (gridB != null ? gridB.GetWorldYAt(ix, iy) : 0.45f)
+                    : (gridC != null ? gridC.GetWorldYAt(ix, iy) : 0.45f);
+
+                // Amostra a altura exata do piso 3D físico para colar a água ~4,2 cm acima sem z-fighting nem afundar
+                float surfY = baseY + 0.042f;
+                if (Physics.Raycast(new Vector3(wx, baseY + 3.0f, wz), Vector3.down, out var hit, 6.0f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    && hit.normal.y > 0.65f
+                    && Mathf.Abs(hit.point.y - baseY) < 1.2f)
+                {
+                    surfY = hit.point.y + 0.042f;
+                }
+
+                var pos = new Vector3(wx, surfY, wz);
+                var poolGo = RealisticWaterSurfaceLibrary.SpawnCavernWaterPool(
+                    poolsRoot,
+                    $"CavernWaterPool_{i}",
+                    pos,
+                    sp.yaw,
+                    sp.rx,
+                    sp.rz,
+                    _cavernWaterMat,
+                    wetUnderlayMat);
+
+                // Luz fria sutil de reflexo d'água nas poças principais para o espelho cintilar de verdade no piso
+                if (sp.shimmer && poolGo != null && !PerformanceProfile.IsLowSpec)
+                {
+                    var lg = new GameObject($"WaterShimmerLight_{i}");
+                    lg.transform.SetParent(poolGo.transform, false);
+                    lg.transform.localPosition = new Vector3(0f, 3.8f, 0f);
+                    var light = lg.AddComponent<Light>();
+                    light.type = LightType.Point;
+                    light.color = new Color(0.32f, 0.90f, 0.86f);
+                    light.intensity = 7.5f;
+                    light.range = Mathf.Max(sp.rx, sp.rz) * 2.8f + 5f;
+                    light.shadows = LightShadows.None;
+                    var env = lg.AddComponent<KharDunEnvLight>();
+                    env.LightMode = KharDunEnvLight.Mode.CrystalPulse;
+                    env.BaseIntensity = 7.5f;
+                    env.BaseRange = light.range;
+                    env.PulseAmount = 0.10f;
+                    env.Priority = 1.1f;
+                }
+
+                _waterPools.Add(new CavernWaterPoolBounds { Center = pos, RadiusX = sp.rx, RadiusZ = sp.rz });
+                SpawnedCavernWaterPoolCount++;
+            }
+
+            // Gotas sutis caindo do teto da caverna cobrindo toda a extensão do mapa
+            Vector3 dripCenter = isCenarioB
+                ? new Vector3(36f, 16f, 25f)
+                : new Vector3(KharDunCenarioCGridData.WorldOriginX + KharDunCenarioCGridData.Width * KharDunCenarioCGridData.TileSizeMeters * 0.5f,
+                              16f,
+                              KharDunCenarioCGridData.WorldOriginZ + KharDunCenarioCGridData.Height * KharDunCenarioCGridData.TileSizeMeters * 0.5f);
+            Vector3 dripBox = isCenarioB
+                ? new Vector3(46f, 0.5f, 38f)
+                : new Vector3(240f, 0.5f, 96f);
+            RealisticWaterSurfaceLibrary.CreateCavernWaterDripFX(
+                poolsRoot,
+                "Cavern_WaterDrips_FX",
+                dripCenter,
+                dripBox,
+                new Color(0.66f, 0.92f, 0.88f, 0.44f),
+                maxParticles: isCenarioB ? 12 : 22);
+        }
+
+        private void Update()
+        {
+            if (_cavernWaterMat == null || _waterPools.Count == 0 || _runtime == null) return;
+            var hero = _runtime.HeroTransform;
+            if (hero == null) return;
+
+            Vector3 hp = hero.position;
+            bool inPool = false;
+            float surfY = hp.y;
+            for (int i = 0; i < _waterPools.Count; i++)
+            {
+                var p = _waterPools[i];
+                if (Mathf.Abs(hp.y - p.Center.y) > 1.2f) continue;
+                float dx = (hp.x - p.Center.x) / Mathf.Max(0.8f, p.RadiusX);
+                float dz = (hp.z - p.Center.z) / Mathf.Max(0.8f, p.RadiusZ);
+                if (dx * dx + dz * dz <= 0.92f)
+                {
+                    inPool = true;
+                    surfY = p.Center.y;
+                    break;
+                }
+            }
+            _cavernWaterRipples.TickAndPush(Time.deltaTime, _cavernWaterMat, hp, inPool, surfY);
         }
 
         private void BuildChunkedCavernCliffs(
             int width,
             int height,
             float tileSize,
+            float originX,
+            float originZ,
             bool[,] isWall,
+            bool[,] isWalkable,
             Material wallMat,
             List<Renderer> faderRenderers)
         {
@@ -133,7 +351,7 @@ namespace PlanetDiscover.Presentation
                 int y0 = cy * ChunkSizeCells;
                 int y1 = Mathf.Min(height - 1, y0 + ChunkSizeCells - 1);
 
-                var mesh = BuildCliffChunkMesh(width, height, tileSize, isWall, x0, x1, y0, y1, out float maxTopY);
+                var mesh = BuildCliffChunkMesh(width, height, tileSize, originX, originZ, isWall, x0, x1, y0, y1, out float maxTopY);
                 if (mesh == null) continue;
 
                 if (maxTopY > MaxBuiltWallTopY) MaxBuiltWallTopY = maxTopY;
@@ -163,6 +381,8 @@ namespace PlanetDiscover.Presentation
             int width,
             int height,
             float tileSize,
+            float originX,
+            float originZ,
             bool[,] isWall,
             int x0,
             int x1,
@@ -176,29 +396,34 @@ namespace PlanetDiscover.Presentation
             var tris = new List<int>(2048);
 
             const float baseY = -4.2f;
-            const float uvScale = 0.14f;
+            const float uvScale = 0.22f;
 
             for (int x = x0; x <= x1; x++)
             for (int y = y0; y <= y1; y++)
             {
                 if (!isWall[x, y]) continue;
 
-                float wx0 = x * tileSize;
-                float wx1 = (x + 1) * tileSize;
-                // Grid Y cresce para o sul; mundo Z cresce para o norte: ((Height - 1) - y) * tileSize
-                float wz0 = (height - 1 - y) * tileSize;
-                float wz1 = (height - y) * tileSize;
+                float wx0 = originX + x * tileSize;
+                float wx1 = wx0 + tileSize;
+                // Grid Y cresce para o sul; mundo Z cresce para o norte
+                float wz0 = originZ + (height - 1 - y) * tileSize;
+                float wz1 = wz0 + tileSize;
 
                 float topY = ComputeCellCliffTopY(x, y, width, height);
                 if (topY > chunkMaxTopY) chunkMaxTopY = topY;
 
-                // Topo rochoso levemente irregular (picos determinísticos por vértice de grade, sem frestas!)
                 float h00 = VertexTopY(x, y, width, height, topY);
                 float h10 = VertexTopY(x + 1, y, width, height, topY);
                 float h11 = VertexTopY(x + 1, y + 1, width, height, topY);
                 float h01 = VertexTopY(x, y + 1, width, height, topY);
 
-                // Face superior (escura, lá em cima acima da câmera)
+                // Emite paredes verticais APENAS nas faces expostas (vizinho não-parede)
+                bool solidWest = x > 0 && isWall[x - 1, y];
+                bool solidEast = x < width - 1 && isWall[x + 1, y];
+                bool solidNorth = y > 0 && isWall[x, y - 1];
+                bool solidSouth = y < height - 1 && isWall[x, y + 1];
+
+                // Face superior (cobre o teto dos blocos de rocha — emite sempre para fechar silhueta acima da câmera)
                 AddQuad(verts, uvs, tris,
                     new Vector3(wx0, h01, wz0),
                     new Vector3(wx0, h00, wz1),
@@ -206,45 +431,48 @@ namespace PlanetDiscover.Presentation
                     new Vector3(wx1, h11, wz0),
                     uvScale, isHorizontal: true);
 
-                // Emite paredes verticais APENAS nas faces expostas (vizinho não-parede ou borda do mapa)
-                bool solidWest = x > 0 && isWall[x - 1, y];
-                bool solidEast = x < width - 1 && isWall[x + 1, y];
-                bool solidNorth = y > 0 && isWall[x, y - 1];   // y-1 = +Z (norte)
-                bool solidSouth = y < height - 1 && isWall[x, y + 1]; // y+1 = -Z (sul)
-
-                // Cada paredão exposto usa 2 lances verticais com leve ressalto rochoso (estratos naturais de caverna)
-                float midY = Mathf.Lerp(baseY, topY, 0.42f);
+                // Cada paredão exposto usa 3 estratos rochosos esculpidos com ressaltos naturais de caverna!
+                float lowY = Mathf.Lerp(baseY, topY, 0.30f);
+                float highY = Mathf.Lerp(baseY, topY, 0.66f);
 
                 if (!solidSouth) // Face virada para -Z (sul)
                 {
-                    float jut = FaceStrataJitter(x, y, 1) * 0.22f;
-                    AddCliffFaceTwoTier(verts, uvs, tris,
+                    float jut1 = FaceStrataJitter(x, y, 1) * 0.28f;
+                    float jut2 = FaceStrataJitter(x, y, 11) * 0.34f;
+                    AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx0, baseY, wz0), new Vector3(wx1, baseY, wz0),
-                        new Vector3(wx0, midY, wz0 - jut), new Vector3(wx1, midY, wz0 - jut),
+                        new Vector3(wx0, lowY, wz0 - jut1), new Vector3(wx1, lowY, wz0 - jut1),
+                        new Vector3(wx0, highY, wz0 - jut2), new Vector3(wx1, highY, wz0 - jut2),
                         new Vector3(wx0, h01, wz0), new Vector3(wx1, h11, wz0), uvScale);
                 }
                 if (!solidNorth) // Face virada para +Z (norte)
                 {
-                    float jut = FaceStrataJitter(x, y, 2) * 0.22f;
-                    AddCliffFaceTwoTier(verts, uvs, tris,
+                    float jut1 = FaceStrataJitter(x, y, 2) * 0.28f;
+                    float jut2 = FaceStrataJitter(x, y, 12) * 0.34f;
+                    AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx1, baseY, wz1), new Vector3(wx0, baseY, wz1),
-                        new Vector3(wx1, midY, wz1 + jut), new Vector3(wx0, midY, wz1 + jut),
+                        new Vector3(wx1, lowY, wz1 + jut1), new Vector3(wx0, lowY, wz1 + jut1),
+                        new Vector3(wx1, highY, wz1 + jut2), new Vector3(wx0, highY, wz1 + jut2),
                         new Vector3(wx1, h10, wz1), new Vector3(wx0, h00, wz1), uvScale);
                 }
                 if (!solidWest) // Face virada para -X (oeste)
                 {
-                    float jut = FaceStrataJitter(x, y, 3) * 0.22f;
-                    AddCliffFaceTwoTier(verts, uvs, tris,
+                    float jut1 = FaceStrataJitter(x, y, 3) * 0.28f;
+                    float jut2 = FaceStrataJitter(x, y, 13) * 0.34f;
+                    AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx0, baseY, wz1), new Vector3(wx0, baseY, wz0),
-                        new Vector3(wx0 - jut, midY, wz1), new Vector3(wx0 - jut, midY, wz0),
+                        new Vector3(wx0 - jut1, lowY, wz1), new Vector3(wx0 - jut1, lowY, wz0),
+                        new Vector3(wx0 - jut2, highY, wz1), new Vector3(wx0 - jut2, highY, wz0),
                         new Vector3(wx0, h00, wz1), new Vector3(wx0, h01, wz0), uvScale);
                 }
                 if (!solidEast) // Face virada para +X (leste)
                 {
-                    float jut = FaceStrataJitter(x, y, 4) * 0.22f;
-                    AddCliffFaceTwoTier(verts, uvs, tris,
+                    float jut1 = FaceStrataJitter(x, y, 4) * 0.28f;
+                    float jut2 = FaceStrataJitter(x, y, 14) * 0.34f;
+                    AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx1, baseY, wz0), new Vector3(wx1, baseY, wz1),
-                        new Vector3(wx1 + jut, midY, wz0), new Vector3(wx1 + jut, midY, wz1),
+                        new Vector3(wx1 + jut1, lowY, wz0), new Vector3(wx1 + jut1, lowY, wz1),
+                        new Vector3(wx1 + jut2, highY, wz0), new Vector3(wx1 + jut2, highY, wz1),
                         new Vector3(wx1, h11, wz0), new Vector3(wx1, h10, wz1), uvScale);
                 }
             }
@@ -260,6 +488,7 @@ namespace PlanetDiscover.Presentation
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
+            mesh.RecalculateTangents(); // ESSENCIAL para o normal map URP Lit desenhar relevo real nos paredões!
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -291,20 +520,19 @@ namespace PlanetDiscover.Presentation
             return (h & 0xFFFFu) / 65535f;
         }
 
-        private static void AddCliffFaceTwoTier(
+        private static void AddCliffFaceThreeTier(
             List<Vector3> verts,
             List<Vector2> uvs,
             List<int> tris,
-            Vector3 b0,
-            Vector3 b1,
-            Vector3 m0,
-            Vector3 m1,
-            Vector3 t0,
-            Vector3 t1,
+            Vector3 b0, Vector3 b1,
+            Vector3 l0, Vector3 l1,
+            Vector3 u0, Vector3 u1,
+            Vector3 t0, Vector3 t1,
             float uvScale)
         {
-            AddQuad(verts, uvs, tris, b0, m0, m1, b1, uvScale, isHorizontal: false);
-            AddQuad(verts, uvs, tris, m0, t0, t1, m1, uvScale, isHorizontal: false);
+            AddQuad(verts, uvs, tris, b0, l0, l1, b1, uvScale, isHorizontal: false);
+            AddQuad(verts, uvs, tris, l0, u0, u1, l1, uvScale, isHorizontal: false);
+            AddQuad(verts, uvs, tris, u0, t0, t1, u1, uvScale, isHorizontal: false);
         }
 
         private static void AddQuad(
@@ -349,6 +577,8 @@ namespace PlanetDiscover.Presentation
             int width,
             int height,
             float tileSize,
+            float originX,
+            float originZ,
             bool[,] isWall,
             bool[,] isWalkable,
             bool isCenarioB,
@@ -362,12 +592,12 @@ namespace PlanetDiscover.Presentation
 
             Material obsidianMat = CreateObsidianCrystalCliffMaterial(isCenarioB);
 
-            // Espaça as formações de obsidiana com veios ciano ao longo dos paredões internos e cantos
-            for (int x = 2; x < width - 2; x += 4)
-            for (int y = 2; y < height - 2; y += 4)
+            // Espaça formações de obsidiana com veios cristalinos ao longo dos paredões expostos (quebra silhueta reta!)
+            int step = width > 100 ? 5 : 4;
+            for (int x = 2; x < width - 2; x += step)
+            for (int y = 2; y < height - 2; y += step)
             {
                 if (!isWall[x, y]) continue;
-                // Apenas onde o paredão margeia corredores/arenas (onde o jogador realmente vê!)
                 bool nearWalkable = false;
                 for (int dx = -2; dx <= 2 && !nearWalkable; dx++)
                 for (int dy = -2; dy <= 2 && !nearWalkable; dy++)
@@ -377,15 +607,14 @@ namespace PlanetDiscover.Presentation
                         nearWalkable = true;
                 }
                 if (!nearWalkable) continue;
-                if (Hash01(x, y, 503) > 0.58f) continue;
+                if (Hash01(x, y, 503) > 0.66f) continue;
 
-                // Garante que a célula imediatamente vizinha também seja parede (para a rocha nunca invadir o piso andável!)
                 bool solidCore = isWall[x - 1, y] && isWall[x + 1, y] && isWall[x, y - 1] && isWall[x, y + 1];
                 if (!solidCore) continue;
 
-                float wx = (x + 0.5f) * tileSize;
-                float wz = ((height - 1) - y + 0.5f) * tileSize;
-                float hScale = Mathf.Lerp(5.5f, 10.5f, Hash01(x, y, 809)); // base 2m -> 11m..21m de altura!
+                float wx = originX + (x + 0.5f) * tileSize;
+                float wz = originZ + ((height - 1) - y + 0.5f) * tileSize;
+                float hScale = Mathf.Lerp(5.8f, 10.8f, Hash01(x, y, 809));
                 float xzScale = hScale * Mathf.Lerp(0.42f, 0.58f, Hash01(x, y, 911));
                 float yaw = Hash01(x, y, 613) * 360f;
 
@@ -429,6 +658,8 @@ namespace PlanetDiscover.Presentation
             int width,
             int height,
             float tileSize,
+            float originX,
+            float originZ,
             Material wallMat,
             Material darkVoidMat)
         {
@@ -437,56 +668,83 @@ namespace PlanetDiscover.Presentation
 
             float mapW = width * tileSize;
             float mapH = height * tileSize;
-            float cx = mapW * 0.5f;
-            float cz = mapH * 0.5f;
+            float cx = originX + mapW * 0.5f;
+            float cz = originZ + mapH * 0.5f;
             float pad = 4.0f;
             float thick = 14.0f;
             float wallH = OuterHorizonRingHeightMeters;
             float centerY = wallH * 0.5f - 6.0f;
 
-            // 4 paredões externos monumentais (46 m) fechando 360° o horizonte da caverna
-            CreateStaticWallSlab(ringRoot, "OuterCliff_North",
-                new Vector3(cx, centerY, mapH + pad + thick * 0.5f),
+            // 4 paredões externos monumentais (46 m) com UVs world-tiled e tangentes reais (sem cubos esticados!)
+            CreateTiledWallSlab(ringRoot, "OuterCliff_North",
+                new Vector3(cx, centerY, originZ + mapH + pad + thick * 0.5f),
                 new Vector3(mapW + pad * 2f + thick * 2f, wallH, thick), wallMat);
-            CreateStaticWallSlab(ringRoot, "OuterCliff_South",
-                new Vector3(cx, centerY, -pad - thick * 0.5f),
+            CreateTiledWallSlab(ringRoot, "OuterCliff_South",
+                new Vector3(cx, centerY, originZ - pad - thick * 0.5f),
                 new Vector3(mapW + pad * 2f + thick * 2f, wallH, thick), wallMat);
-            CreateStaticWallSlab(ringRoot, "OuterCliff_West",
-                new Vector3(-pad - thick * 0.5f, centerY, cz),
+            CreateTiledWallSlab(ringRoot, "OuterCliff_West",
+                new Vector3(originX - pad - thick * 0.5f, centerY, cz),
                 new Vector3(thick, wallH, mapH + pad * 2f), wallMat);
-            CreateStaticWallSlab(ringRoot, "OuterCliff_East",
-                new Vector3(mapW + pad + thick * 0.5f, centerY, cz),
+            CreateTiledWallSlab(ringRoot, "OuterCliff_East",
+                new Vector3(originX + mapW + pad + thick * 0.5f, centerY, cz),
                 new Vector3(thick, wallH, mapH + pad * 2f), wallMat);
 
-            // Chão abissal escuro profundo (substitui qualquer vazio ou horizonte azulado repetido)
-            CreateStaticWallSlab(ringRoot, "OuterAbyss_FloorMask",
+            // Chão abissal escuro sob o mapa
+            CreateTiledWallSlab(ringRoot, "OuterAbyss_FloorMask",
                 new Vector3(cx, -5.8f, cz),
-                new Vector3(mapW + 280f, 0.5f, mapH + 280f), darkVoidMat);
+                new Vector3(mapW + 320f, 0.5f, mapH + 320f), darkVoidMat);
 
             HasOuterHorizonRing = true;
         }
 
-        private static void CreateStaticWallSlab(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
+        private static void CreateTiledWallSlab(Transform parent, string name, Vector3 pos, Vector3 size, Material mat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
+            var go = new GameObject(name);
             go.layer = KharDunEdgeOccluderFader.OccluderLayer;
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
-            go.transform.localScale = scale;
-            var col = go.GetComponent<Collider>();
-            if (col != null)
-            {
-                if (Application.isPlaying) Destroy(col);
-                else DestroyImmediate(col);
-            }
-            var mr = go.GetComponent<MeshRenderer>();
-            if (mr != null)
-            {
-                mr.sharedMaterial = mat;
-                mr.shadowCastingMode = ShadowCastingMode.Off;
-                mr.receiveShadows = true;
-            }
+
+            float hx = size.x * 0.5f;
+            float hy = size.y * 0.5f;
+            float hz = size.z * 0.5f;
+            const float uvScale = 0.16f;
+
+            var verts = new List<Vector3>(24);
+            var uvs = new List<Vector2>(24);
+            var tris = new List<int>(36);
+
+            // Emite todas as 6 faces com UVs proporcionais ao tamanho em metros (nunca esticado 0..1!)
+            AddBoxFace(verts, uvs, tris, new Vector3(-hx, -hy, -hz), new Vector3(-hx, hy, -hz), new Vector3(hx, hy, -hz), new Vector3(hx, -hy, -hz), size.x * uvScale, size.y * uvScale);
+            AddBoxFace(verts, uvs, tris, new Vector3(hx, -hy, hz), new Vector3(hx, hy, hz), new Vector3(-hx, hy, hz), new Vector3(-hx, -hy, hz), size.x * uvScale, size.y * uvScale);
+            AddBoxFace(verts, uvs, tris, new Vector3(-hx, -hy, hz), new Vector3(-hx, hy, hz), new Vector3(-hx, hy, -hz), new Vector3(-hx, -hy, -hz), size.z * uvScale, size.y * uvScale);
+            AddBoxFace(verts, uvs, tris, new Vector3(hx, -hy, -hz), new Vector3(hx, hy, -hz), new Vector3(hx, hy, hz), new Vector3(hx, -hy, hz), size.z * uvScale, size.y * uvScale);
+            AddBoxFace(verts, uvs, tris, new Vector3(-hx, hy, -hz), new Vector3(-hx, hy, hz), new Vector3(hx, hy, hz), new Vector3(hx, hy, -hz), size.x * uvScale, size.z * uvScale);
+            AddBoxFace(verts, uvs, tris, new Vector3(-hx, -hy, hz), new Vector3(-hx, -hy, -hz), new Vector3(hx, -hy, -hz), new Vector3(hx, -hy, hz), size.x * uvScale, size.z * uvScale);
+
+            var mesh = new Mesh { name = name + "_Mesh" };
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+        }
+
+        private static void AddBoxFace(List<Vector3> verts, List<Vector2> uvs, List<int> tris,
+            Vector3 v0, Vector3 v1, Vector3 v2, Vector3 v3, float uMax, float vMax)
+        {
+            int i0 = verts.Count;
+            verts.Add(v0); verts.Add(v1); verts.Add(v2); verts.Add(v3);
+            uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(0f, vMax));
+            uvs.Add(new Vector2(uMax, vMax)); uvs.Add(new Vector2(uMax, 0f));
+            tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2);
+            tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3);
         }
 
         private static void DarkenLegacyHorizonSkirt(Material darkVoidMat)
@@ -504,21 +762,108 @@ namespace PlanetDiscover.Presentation
 
         private static void ApplyClosedCavernFogAndCamera(KharDunSceneRuntimeController runtime, bool isCenarioB)
         {
-            Color deepVoid = isCenarioB
-                ? new Color(0.014f, 0.020f, 0.038f, 1f)
-                : new Color(0.018f, 0.014f, 0.028f, 1f);
+            // Neblina atmosférica profunda com contraste 3-tons (rocha violeta-índigo × névoa esmeralda × tochas âmbar)
+            Color deepCavernFog = isCenarioB
+                ? new Color(0.056f, 0.068f, 0.140f, 1f)
+                : new Color(0.072f, 0.048f, 0.104f, 1f);
+            float targetFogDensity = isCenarioB ? 0.0038f : 0.0032f;
+
+            // Recalibra também o KharDunZoneAtmosphere (se existir na cena) para manter leitura cristalina
+            // e aplicar SplitToning 3-tons (sombras índigo-violeta + realces esmeralda-dourados)
+            var zoneAtmo = FindFirstObjectByType<KharDunZoneAtmosphere>();
+            if (zoneAtmo != null && zoneAtmo.Keys != null && zoneAtmo.Keys.Length > 0)
+            {
+                Color splitShadow = isCenarioB
+                    ? new Color(0.24f, 0.22f, 0.44f, 1f)
+                    : new Color(0.32f, 0.18f, 0.44f, 1f);
+                Color splitHighlight = isCenarioB
+                    ? new Color(0.88f, 0.98f, 0.84f, 1f)
+                    : new Color(1.00f, 0.88f, 0.72f, 1f);
+
+                for (int i = 0; i < zoneAtmo.Keys.Length; i++)
+                {
+                    var k = zoneAtmo.Keys[i];
+                    k.FogDensity = Mathf.Min(k.FogDensity, targetFogDensity + 0.0008f);
+                    k.FogColor = Color.Lerp(k.FogColor, deepCavernFog, 0.65f);
+                    k.SunIntensity = Mathf.Max(k.SunIntensity, isCenarioB ? 1.05f : 1.08f);
+                    k.SunShadowStrength = Mathf.Min(k.SunShadowStrength, 0.68f);
+                    k.AmbientSky = new Color(
+                        Mathf.Max(k.AmbientSky.r, isCenarioB ? 0.30f : 0.36f),
+                        Mathf.Max(k.AmbientSky.g, isCenarioB ? 0.34f : 0.28f),
+                        Mathf.Max(k.AmbientSky.b, isCenarioB ? 0.54f : 0.48f),
+                        1f);
+                    k.AmbientEquator = new Color(
+                        Mathf.Max(k.AmbientEquator.r, isCenarioB ? 0.23f : 0.27f),
+                        Mathf.Max(k.AmbientEquator.g, isCenarioB ? 0.26f : 0.21f),
+                        Mathf.Max(k.AmbientEquator.b, isCenarioB ? 0.40f : 0.36f),
+                        1f);
+                    k.AmbientGround = new Color(
+                        Mathf.Max(k.AmbientGround.r, isCenarioB ? 0.14f : 0.16f),
+                        Mathf.Max(k.AmbientGround.g, isCenarioB ? 0.15f : 0.12f),
+                        Mathf.Max(k.AmbientGround.b, isCenarioB ? 0.24f : 0.22f),
+                        1f);
+                    k.Contrast = Mathf.Max(k.Contrast, 13f);
+                    k.Saturation = Mathf.Max(k.Saturation, 10f);
+                    k.Vignette = Mathf.Max(k.Vignette, 0.24f);
+                    k.GradeEnabled = true;
+                    k.SplitShadows = splitShadow;
+                    k.SplitHighlights = splitHighlight;
+                    k.SplitBalance = -6f;
+                    // Na expansão 5× do Cenário C, move a chave de clima do Boss para a Cidadela Final (-174m)
+                    if (!isCenarioB && !string.IsNullOrEmpty(k.Name)
+                        && k.Name.IndexOf("BossMagma", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        k.AxisValue = -165f;
+                    }
+                    zoneAtmo.Keys[i] = k;
+                }
+                zoneAtmo.SnapToFocus();
+            }
+
+            // Calibra o Bloom HDR do KharDunLightingDirector para feixes de luz, tochas e cristais brilharem com suavidade AAA
+            var lightDir = FindFirstObjectByType<KharDunLightingDirector>();
+            if (lightDir != null && lightDir.Keys != null && lightDir.Keys.Length > 0)
+            {
+                for (int i = 0; i < lightDir.Keys.Length; i++)
+                {
+                    var pk = lightDir.Keys[i];
+                    pk.BloomThreshold = Mathf.Min(pk.BloomThreshold, 0.92f);
+                    pk.BloomIntensity = Mathf.Max(pk.BloomIntensity, 0.38f);
+                    pk.BloomScatter = Mathf.Max(pk.BloomScatter, 0.64f);
+                    lightDir.Keys[i] = pk;
+                }
+            }
 
             RenderSettings.skybox = null;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = deepVoid;
-            RenderSettings.fogDensity = 0.0115f;
+            RenderSettings.fogColor = deepCavernFog;
+            RenderSettings.fogDensity = targetFogDensity;
+
+            // Luz ambiente Trilight equilibrada com nuance violeta-índigo fria para destacar névoas esmeralda e tochas âmbar
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = isCenarioB
+                ? new Color(0.30f, 0.34f, 0.54f)
+                : new Color(0.36f, 0.28f, 0.48f);
+            RenderSettings.ambientEquatorColor = isCenarioB
+                ? new Color(0.23f, 0.26f, 0.40f)
+                : new Color(0.27f, 0.21f, 0.36f);
+            RenderSettings.ambientGroundColor = isCenarioB
+                ? new Color(0.14f, 0.15f, 0.24f)
+                : new Color(0.16f, 0.12f, 0.22f);
 
             Camera cam = runtime.TacticalCamera != null ? runtime.TacticalCamera : Camera.main;
             if (cam != null)
             {
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = deepVoid;
+                cam.backgroundColor = deepCavernFog;
+                var camData = cam.GetComponent<UniversalAdditionalCameraData>();
+                if (camData != null)
+                {
+                    camData.renderPostProcessing = true;
+                    camData.requiresDepthTexture = true;
+                    camData.requiresColorTexture = true;
+                }
             }
         }
 
@@ -558,10 +903,12 @@ namespace PlanetDiscover.Presentation
             var mat = new Material(sh) { name = isCenarioB ? "Mat_CavernHighCliff_B" : "Mat_CavernHighCliff_C" };
             mat.enableInstancing = true;
 
-            var albedo = Resources.Load<Texture2D>("Textures/KharDun/cave_wall_straight_01_albedo")
-                         ?? Resources.Load<Texture2D>("Textures/KharDun/cave_wall_corner_01_albedo");
-            var normal = Resources.Load<Texture2D>("Textures/KharDun/cave_wall_straight_01_normal")
-                         ?? Resources.Load<Texture2D>("Textures/KharDun/cave_wall_corner_01_normal");
+            // Usa a nova textura SEAMLESS tileable de estratos rochosos esculpidos + normal + veios minerais!
+            var albedo = Resources.Load<Texture2D>(WallStrataAlbedoResource)
+                         ?? Resources.Load<Texture2D>("Textures/KharDun/cave_wall_straight_01_albedo");
+            var normal = Resources.Load<Texture2D>(WallStrataNormalResource)
+                         ?? Resources.Load<Texture2D>("Textures/KharDun/cave_wall_straight_01_normal");
+            var emissive = Resources.Load<Texture2D>(WallStrataEmissiveResource);
 
             if (albedo != null)
             {
@@ -571,17 +918,30 @@ namespace PlanetDiscover.Presentation
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.35f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.85f);
                 mat.EnableKeyword("_NORMALMAP");
             }
 
+            // Tom rochoso mineral com matiz ardósia-violeta sutil para destacar as fendas, névoas esmeralda e tochas quentes
             Color tint = isCenarioB
-                ? new Color(0.24f, 0.30f, 0.44f, 1f)
-                : new Color(0.25f, 0.21f, 0.32f, 1f);
+                ? new Color(0.82f, 0.86f, 1.00f, 1f)
+                : new Color(0.88f, 0.80f, 0.96f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.16f);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.06f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.36f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.12f);
+
+            // Brilho sutil nos micro-veios cristalinos da rocha para leitura AAA na caverna
+            if (emissive != null && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", emissive);
+                Color emTint = isCenarioB
+                    ? new Color(0.36f, 0.64f, 0.86f, 1f)
+                    : new Color(0.56f, 0.36f, 0.78f, 1f);
+                mat.SetColor("_EmissionColor", emTint);
+            }
             return mat;
         }
 
@@ -604,31 +964,31 @@ namespace PlanetDiscover.Presentation
             if (nrm != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", nrm);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.2f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.35f);
                 mat.EnableKeyword("_NORMALMAP");
             }
             if (ms != null && mat.HasProperty("_MetallicGlossMap"))
             {
                 mat.SetTexture("_MetallicGlossMap", ms);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.78f);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.90f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.72f);
             }
             else
             {
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.15f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.34f);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.16f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.42f);
             }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.95f, 0.96f, 1.0f, 1f));
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(0.95f, 0.96f, 1.0f, 1f));
             if (emi != null && mat.HasProperty("_EmissionColor"))
             {
                 mat.EnableKeyword("_EMISSION");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", emi);
                 Color emTint = isCenarioB
-                    ? new Color(0.45f, 1.35f, 1.55f, 1f)
-                    : new Color(0.55f, 1.15f, 1.45f, 1f);
+                    ? new Color(0.62f, 1.75f, 2.05f, 1f)
+                    : new Color(0.85f, 1.45f, 1.95f, 1f);
                 mat.SetColor("_EmissionColor", emTint);
             }
             return mat;
@@ -641,8 +1001,8 @@ namespace PlanetDiscover.Presentation
                         ?? Shader.Find("Standard");
             var mat = new Material(sh) { name = "Mat_CavernAbyssVoid" };
             Color col = isCenarioB
-                ? new Color(0.012f, 0.017f, 0.032f, 1f)
-                : new Color(0.015f, 0.012f, 0.024f, 1f);
+                ? new Color(0.022f, 0.032f, 0.056f, 1f)
+                : new Color(0.028f, 0.022f, 0.042f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.02f);

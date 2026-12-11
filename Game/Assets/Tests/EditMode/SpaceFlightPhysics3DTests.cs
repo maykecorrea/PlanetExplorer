@@ -274,7 +274,7 @@ namespace PlanetDiscover.Tests.EditMode
                 hud.SetVisible(true);
 
                 Assert.IsTrue(hud.IsBuilt, "SpaceFlightHudOverlay deve construir sem crash de UIDocument aninhado.");
-                Assert.AreEqual(6, hud.ClickableSkillButtonCount, "HUD espacial deve expor 6 botões clicáveis de skills [1]..[6/TAB].");
+                Assert.AreEqual(7, hud.ClickableSkillButtonCount, "HUD espacial deve expor 7 botões clicáveis de skills [1]..[7].");
                 Assert.AreEqual(MothershipLoadoutSystem.PhasesPerSkill, hud.PhaseRibbonSegmentCount,
                     "Faixa ao vivo das fases da skill no HUD deve ter exatamente 8 segmentos.");
                 Assert.GreaterOrEqual(hud.DamagePopupPoolCount, 12,
@@ -312,9 +312,9 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void SpaceCombatAAA_All6SkillsHave8Phases_All17ArtAssetsLoad_AndTimelineProgressesCleanly()
         {
-            // 1. Todas as 6 skills da Nave-Mãe possuem exatamente 8 fases em PT e EN + arte AAA 512x512 dedicada
+            // 1. Todas as 7 skills da Nave-Mãe possuem exatamente 8 fases em PT e EN + arte AAA 512x512 dedicada
             var skills = MothershipLoadoutSystem.GetAllSkills();
-            Assert.AreEqual(6, skills.Count, "Nave-Mãe deve expor exatamente 6 skills táticas.");
+            Assert.AreEqual(7, skills.Count, "Nave-Mãe deve expor exatamente 7 skills táticas ([1]..[7]).");
             for (int i = 0; i < skills.Count; i++)
             {
                 var sk = skills[i];
@@ -382,7 +382,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(combat.TryConsumeSkill(MothershipSkillId.ForceFieldOvercharge, stats, out _));
             Assert.Greater(combat.GetActiveBuffProgress01(MothershipSkillId.ForceFieldOvercharge), 0.9f);
 
-            // 6. Disparo de todas as 6 skills no controlador 3D sem exceções
+            // 6. Disparo de todas as 7 skills no controlador 3D sem exceções
             var host = new GameObject("SpaceCombatAAA3DHost");
             try
             {
@@ -394,15 +394,939 @@ namespace PlanetDiscover.Tests.EditMode
                 hud.Initialize(session, ctrl, null);
                 hud.SetVisible(true);
                 Assert.IsTrue(hud.HasCrosshairArt, "HUD deve carregar textura AAA da mira central.");
-                Assert.AreEqual(6, hud.SkillSlotsWithArtCount, "Todos os 6 botões de skill devem carregar suas artes AAA 512x512.");
+                Assert.AreEqual(7, hud.SkillSlotsWithArtCount, "Todos os 7 botões de skill devem carregar suas artes AAA 512x512.");
 
                 ctrl.TriggerShipSkill(MothershipSkillId.LaserTwin);
                 ctrl.TriggerShipSkill(MothershipSkillId.MissileSalvo);
                 ctrl.TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge);
                 ctrl.TriggerShipSkill(MothershipSkillId.WarpSurge);
                 ctrl.TriggerShipSkill(MothershipSkillId.RegenAiPulse);
+                ctrl.TriggerShipSkill(MothershipSkillId.CosmicMine);
                 ctrl.StepAndSync(0.05f, readLiveInput: false);
                 hud.RefreshNow();
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_PlayerThrustersAndTrails_AlignWithRearEngineNozzlesNotWings()
+        {
+            // 1. Garante que as constantes calibradas dos 4 bocais ficam estritamente no bloco traseiro (nunca nas asas |X| >= 1.75m)
+            Assert.AreEqual(0f, SpaceFlightWorld3DController.CenterMainNozzleOffset.x, 0.001f);
+            Assert.AreEqual(0f, SpaceFlightWorld3DController.CenterLowerNozzleOffset.x, 0.001f);
+            Assert.Greater(SpaceFlightWorld3DController.CenterMainNozzleOffset.y, SpaceFlightWorld3DController.CenterLowerNozzleOffset.y,
+                "Bocal central superior deve ficar acima do bocal central inferior.");
+            Assert.AreEqual(-SpaceFlightWorld3DController.PortRearNozzleOffset.x, SpaceFlightWorld3DController.StarboardRearNozzleOffset.x, 0.001f,
+                "Naceles traseiras bombordo/boreste devem ser simétricas no eixo X.");
+            Assert.AreEqual(SpaceFlightWorld3DController.PortRearNozzleOffset.y, SpaceFlightWorld3DController.StarboardRearNozzleOffset.y, 0.001f);
+            Assert.AreEqual(SpaceFlightWorld3DController.PortRearNozzleOffset.z, SpaceFlightWorld3DController.StarboardRearNozzleOffset.z, 0.001f);
+            Assert.Less(Mathf.Abs(SpaceFlightWorld3DController.PortRearNozzleOffset.x), 1.35f,
+                "Bocal traseiro lateral não pode sair para fora nas pontas das asas (antigo bug X = ±1.98).");
+            Assert.Less(SpaceFlightWorld3DController.PortRearNozzleOffset.z, -2.40f,
+                "Bocais laterais devem ficar na traseira da nacele (-Z).");
+
+            // 2. Valida no controlador 3D instanciado que existem exatamente 4 turbinas + 4 rastros na traseira real
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightThrusterAlignmentTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                Assert.IsNotNull(ctrl.PlayerShipObject);
+                var thrusters = ctrl.PlayerShipObject.GetComponentsInChildren<ShipThrusterVfxRig>(true);
+                Assert.AreEqual(4, thrusters.Length,
+                    "A nave principal deve acoplar exatamente 4 turbinas volumétricas correspondentes aos 4 bocais traseiros reais.");
+
+                for (int i = 0; i < thrusters.Length; i++)
+                {
+                    Vector3 lp = thrusters[i].transform.localPosition;
+                    Assert.Less(Mathf.Abs(lp.x), 1.35f,
+                        $"Turbina {thrusters[i].name} saiu para a asa (X={lp.x:F2}).");
+                    Assert.Less(lp.z, -2.40f,
+                        $"Turbina {thrusters[i].name} deve estar acoplada na traseira da nave (Z={lp.z:F2}).");
+                }
+
+                var trails = ctrl.PlayerShipObject.GetComponentsInChildren<TrailRenderer>(true);
+                Assert.AreEqual(4, trails.Length,
+                    "A nave principal deve emitir exatamente 4 rastros de plasma alinhados aos 4 bocais traseiros.");
+                for (int i = 0; i < trails.Length; i++)
+                {
+                    Vector3 lp = trails[i].transform.localPosition;
+                    Assert.Less(Mathf.Abs(lp.x), 1.35f,
+                        $"Rastro {trails[i].name} saiu para a asa (X={lp.x:F2}).");
+                    Assert.Less(lp.z, -2.40f,
+                        $"Rastro {trails[i].name} deve começar na traseira da nave (Z={lp.z:F2}).");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_DirectionalWormholeWarp_IdleTabToBase_AndWormholeVfxAssetsLoadCleanly()
+        {
+            // 1. Valida existência de todos os shaders, texturas AAA e stylesheet CSS/USS do Buraco de Minhoca em Resources
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.WormholeTunnelShaderResource),
+                "Shader VFX_WormholeSpacetime precisa existir em Resources/Shaders/VFX/.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.WormholePortalShaderResource),
+                "Shader VFX_WormholePortalLens precisa existir em Resources/Shaders/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.WormholeNebulaTexResource),
+                "Textura vfx_wormhole_spacetime_nebula precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.WormholeHorizonTexResource),
+                "Textura vfx_wormhole_event_horizon precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.WormholeStreaksTexResource),
+                "Textura vfx_wormhole_light_streaks_overlay precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<StyleSheet>(SpaceFlightWorld3DController.WormholeOverlayUssResource),
+                "Stylesheet SpaceWormholeOverlay.uss precisa existir em Resources/UI/.");
+
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightWormholeTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_oceania"); // Começa longe do Planeta Base (Terra Nova)
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.IsTrue(ctrl.HasWormholeRigBuilt, "Rig 3D do Buraco de Minhoca deve ser montado com a Nave-Mãe.");
+                Assert.IsTrue(hud.HasWormholeOverlayBuilt, "Overlay CSS/USS do Buraco de Minhoca deve ser montado no HUD.");
+
+                // 2. Segurando pra frente (W) + TAB -> Dobra Direcional Livre na direção da nave (NÃO puxa para o Planeta Base!)
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(0f, 340f, 0f);
+                ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+                ctrl.PhysicsWorld.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
+
+                var holdForward = new SpaceFlightControlInput { ThrottleForward = 1f };
+                Assert.IsTrue(ctrl.TriggerQuantumWarpFromPilotInput(holdForward));
+                Assert.IsTrue(ctrl.PhysicsWorld.Ship.WarpActive, "W + TAB deve ativar a dobra imediatamente.");
+                Assert.AreEqual(SpaceWarpMode.Directional, ctrl.PhysicsWorld.Ship.WarpMode,
+                    "W + TAB deve entrar em modo Directional (sem retornar para o Planeta Base).");
+                Assert.IsTrue(ctrl.PhysicsWorld.Telemetry.IsDirectionalWarp || ctrl.PhysicsWorld.Ship.WarpMode == SpaceWarpMode.Directional);
+
+                // Continuar segurando W durante a dobra NÃO pode cancelar o Buraco de Minhoca e deve avançar em +Z!
+                float startZ = ctrl.PhysicsWorld.Ship.Position.Z;
+                for (int i = 0; i < 20; i++)
+                {
+                    ctrl.PhysicsWorld.Step(holdForward, 0.05f);
+                    ctrl.StepAndSync(0.02f, readLiveInput: false);
+                }
+                hud.RefreshNow();
+                Assert.IsTrue(ctrl.PhysicsWorld.Ship.WarpActive,
+                    "Segurar W durante a Dobra Direcional NÃO pode cancelar o Buraco de Minhoca.");
+                Assert.Greater(ctrl.PhysicsWorld.Ship.Position.Z - startZ, 180f,
+                    "Dobra Direcional segurando W deve impulsionar a nave em hipervelocidade na direção +Z pressionada.");
+                Assert.Greater(ctrl.WormholeVisualIntensity01, 0.5f,
+                    "Intensidade visual 3D do Buraco de Minhoca deve subir durante a dobra.");
+
+                // Pressionar TAB novamente sai do Buraco de Minhoca e aciona clarão de saída
+                ctrl.TriggerQuantumWarpFromPilotInput(default);
+                Assert.IsFalse(ctrl.PhysicsWorld.Ship.WarpActive, "Pressionar TAB novamente deve sair do Buraco de Minhoca.");
+                Assert.Greater(ctrl.WormholeLightFlash01, 0.4f, "Saída do Buraco de Minhoca deve disparar flash luminoso.");
+
+                // 3. Pressionar TAB SEM direcionar -> Dobra direta para o Planeta Base (Terra Nova)
+                ctrl.PhysicsWorld.SelectTargetBody("planet_oceania"); // Mesmo com outro planeta no radar, TAB parado volta à Base!
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(0f, 340f, 520f);
+                ctrl.TriggerQuantumWarpFromPilotInput(default);
+                Assert.IsTrue(ctrl.PhysicsWorld.Ship.WarpActive, "TAB sem direcionar deve ativar a dobra para o Planeta Base.");
+                Assert.AreEqual(SpaceWarpMode.ToPlanet, ctrl.PhysicsWorld.Ship.WarpMode);
+                Assert.AreEqual(ctrl.ResolveBasePlanetId(), ctrl.PhysicsWorld.Ship.WarpTargetBodyId,
+                    "TAB sem direcionar deve apontar diretamente para o Planeta Base.");
+                Assert.IsTrue(ctrl.IsWormholeBaseReturn);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_RealisticCentralSun_UsesLivingShadersHighResMeshParticlesAndCssOverlay()
+        {
+            // 1. Valida todos os shaders URP, texturas solares AAA e CSS/USS da coroa solar em Resources
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.SunSurfaceShaderResource),
+                "Shader PD_RealisticSunSurface precisa existir em Resources/Shaders/Environment/.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.SunCoronaShaderResource),
+                "Shader PD_RealisticSunCorona precisa existir em Resources/Shaders/Environment/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.SunPhotosphereTexResource),
+                "Textura vfx_solar_photosphere_albedo precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.SunTurbulenceTexResource),
+                "Textura vfx_solar_turbulence_flow precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.SunCoronaFlareTexResource),
+                "Textura vfx_solar_corona_flare precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<StyleSheet>(SpaceFlightWorld3DController.SolarCssUssResource),
+                "Stylesheet SpaceSolarAtmosphere.uss precisa existir em Resources/UI/.");
+
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightRealisticSunTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.IsTrue(ctrl.HasRealisticSunBuilt,
+                    "Sol Central Realista (fotosfera + coroa dupla + billboard + partículas) deve ser construído.");
+                Assert.IsTrue(hud.HasSolarCssOverlayBuilt,
+                    "Overlay CSS/USS de radiância e calor solar deve ser montado no HUD.");
+
+                var sunObj = GameObject.Find("CentralSolarStar");
+                Assert.IsNotNull(sunObj, "CentralSolarStar precisa existir no mundo 3D.");
+
+                var mf = sunObj.GetComponent<MeshFilter>();
+                Assert.IsNotNull(mf?.sharedMesh);
+                Assert.Greater(mf.sharedMesh.vertexCount, 2000,
+                    "Sol Central deve usar malha esférica lisa de alta resolução (não esfera primitiva facetada).");
+
+                var particles = sunObj.GetComponentsInChildren<ParticleSystem>(true);
+                Assert.GreaterOrEqual(particles.Length, 2,
+                    "Sol Central deve emitir partículas 3D de proeminências solares e vento solar.");
+
+                var coronaObj = sunObj.transform.Find("SunPlasmaCorona");
+                Assert.IsNotNull(coronaObj);
+                var corMr = coronaObj.GetComponent<MeshRenderer>();
+                Assert.IsNotNull(corMr?.sharedMaterial);
+                Assert.AreNotEqual("PlanetDiscover/ShipAlive/Hologram", corMr.sharedMaterial.shader.name,
+                    "Coroa solar não pode usar o shader holográfico com borda dura antiga.");
+
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+                hud.RefreshNow();
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_CosmicScaleExpanded1500Percent_KeepsGiantInterplanetaryDistancesAndSafeCameraRange()
+        {
+            Assert.AreEqual(16.0f, SpaceFlightPhysicsWorld.CosmicDistanceScaleMultiplier, 0.001f,
+                "Aumento de +1500% deve corresponder exatamente a 16× o espaçamento orbital original.");
+
+            var world = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
+            var terra = world.GetBody("planet_terra_verde");
+            var jupiter = world.GetBody("cosmos_planet_jupiter");
+            Assert.IsNotNull(terra);
+            Assert.IsNotNull(jupiter);
+
+            Assert.GreaterOrEqual(terra.SemiMajorAxis, 900f,
+                "Órbita inicial (Terra Nova) deve ficar a >= 900m do Sol no mapa cósmico 16×.");
+            Assert.GreaterOrEqual(jupiter.SemiMajorAxis, 10000f,
+                "Planeta mais distante (Júpiter Titã) deve ficar a >= 10 km do Sol no mapa cósmico 16×.");
+
+            // Espaçamento mínimo entre órbitas de campanha consecutivas = 26 * 16 = 416m
+            float firstCampaignGap = world.Bodies[2].SemiMajorAxis - world.Bodies[1].SemiMajorAxis;
+            Assert.GreaterOrEqual(firstCampaignGap, 400f,
+                "Distância entre órbitas vizinhas da campanha deve ter aumentado em 1500% (>= 400m).");
+
+            // Todos os planetas dentro do perímetro estelar jogável (22 km)
+            for (int i = 1; i < world.Bodies.Count; i++)
+                Assert.Less(world.Bodies[i].SemiMajorAxis, SpaceFlightPhysicsWorld.CosmicSystemPerimeterRadius);
+
+            // Dobra de Buraco de Minhoca deve atravessar > 10 km até Júpiter Titã sem travar
+            world.SelectTargetBody(jupiter.BodyId);
+            bool arrivedJupiter = false;
+            world.OnWarpArrived += b => { if (b.BodyId == jupiter.BodyId) arrivedJupiter = true; };
+            Assert.IsTrue(world.TryEngageWarpToTarget(out string msg), msg);
+            for (int step = 0; step < 300 && !arrivedJupiter; step++)
+                world.Step(default, 0.05f);
+            Assert.IsTrue(arrivedJupiter, "Buraco de Minhoca deve alcançar até o planeta mais distante (> 10 km) com fluidez.");
+        }
+
+        [Test]
+        public void SpaceFlight3D_Real3DMissile4LayerTail_CosmicMinesProximityRemote_AndChromaticExplosion()
+        {
+            // 1. Valida existência dos 3 FBXs reais, 2 shaders URP, 2 texturas AAA e stylesheet CSS/USS em Resources
+            Assert.IsNotNull(Resources.Load<GameObject>(SpaceFlightWorld3DController.CosmicMissileModelResource),
+                "Modelo 3D real space_cosmic_missile.fbx precisa existir em Resources/Models/SpaceCombat/.");
+            Assert.IsNotNull(Resources.Load<GameObject>(SpaceFlightWorld3DController.CosmicMineAModelResource),
+                "Modelo 3D real space_proximity_mine_a.fbx precisa existir em Resources/Models/SpaceCombat/.");
+            Assert.IsNotNull(Resources.Load<GameObject>(SpaceFlightWorld3DController.CosmicMineBModelResource),
+                "Modelo 3D real space_proximity_mine_b.fbx precisa existir em Resources/Models/SpaceCombat/.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.MissilePlumeShaderResource),
+                "Shader VFX_MissileCometPlume precisa existir em Resources/Shaders/VFX/.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.MineExplosionShaderResource),
+                "Shader VFX_CosmicMineExplosion precisa existir em Resources/Shaders/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.MissileFlameTexResource),
+                "Textura 4:1 vfx_missile_comet_flame precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.MineSkillIconResource),
+                "Ícone AAA skill_space_cosmic_mine precisa existir em Resources/Textures/UI/SpaceCombat/.");
+            Assert.IsNotNull(Resources.Load<StyleSheet>(SpaceFlightWorld3DController.MineOverlayUssResource),
+                "Stylesheet SpaceMineExplosionOverlay.uss precisa existir em Resources/UI/.");
+
+            // 2. Verifica a progressão cromática orgânica exata: Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto
+            Color cRed = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(0.00f);
+            Color cGreen = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(0.26f);
+            Color cPurple = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(0.54f);
+            Color cDarkPurple = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(0.80f);
+            Color cBlack = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(1.00f);
+
+            Assert.Greater(cRed.r, 0.85f, "Explosão deve iniciar vermelha intensa.");
+            Assert.Less(cRed.g, 0.30f);
+            Assert.Greater(cGreen.g, 0.85f, "Explosão deve transmutar para verde.");
+            Assert.Greater(cGreen.g, cGreen.r);
+            Assert.Greater(cPurple.b, 0.85f, "Explosão deve evoluir para roxo vibrante.");
+            Assert.Greater(cPurple.r, 0.50f);
+            Assert.Less(cPurple.g, 0.30f);
+            Assert.Less(cDarkPurple.b, 0.40f, "Explosão deve escurecer para roxo escuro.");
+            Assert.Greater(cDarkPurple.b, cDarkPurple.g);
+            Assert.Less(cBlack.r, 0.06f, "Explosão deve contrair em núcleo preto pequeno antes de sumir.");
+            Assert.Less(cBlack.g, 0.06f);
+            Assert.Less(cBlack.b, 0.08f);
+
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightMissileAndMinesTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.IsTrue(hud.HasMineExplosionOverlayBuilt,
+                    "Overlay CSS/USS da explosão cromática + dock remoto [H] devem ser montados no HUD espacial.");
+
+                // 3. Dispara Salva de Mísseis e valida o Míssil 3D real + 4 camadas da Cauda de Cometa GPU
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.MissileSalvo));
+                var missileGo = GameObject.Find("PlayerHomingMissile");
+                Assert.IsNotNull(missileGo, "Disparo de Salva de Mísseis deve criar PlayerHomingMissile 3D.");
+                Assert.IsNotNull(missileGo.transform.Find("CosmicMissile3DVisual/space_cosmic_missile_mesh"),
+                    "Míssil deve instanciar o modelo 3D real space_cosmic_missile.fbx.");
+                Assert.IsNotNull(missileGo.transform.Find("MissileCrossedPlumeJet"),
+                    "Camada 1 (Planos Cruzados '+' com textura 4:1 no bocal) precisa estar acoplada ao míssil.");
+                var tailRoot = missileGo.transform.Find("MissileCometTailRoot");
+                Assert.IsNotNull(tailRoot, "Camada 2 (TrailRenderer da cauda de cometa curva) precisa existir.");
+                Assert.IsNotNull(tailRoot.GetComponent<TrailRenderer>());
+                Assert.IsNotNull(tailRoot.Find("CometContrastSmokeRibbon")?.GetComponent<TrailRenderer>(),
+                    "Camada 3A (trilha sutil de fumaça escura de contraste) precisa existir atrás do fogo.");
+                Assert.IsNotNull(tailRoot.Find("CometFireEmbers")?.GetComponent<ParticleSystem>(),
+                    "Camada 3B (partículas GPU de faíscas com turbulência) precisa existir.");
+                var nozzleLight = missileGo.transform.Find("MissileOscillatingNozzleLight")?.GetComponent<Light>();
+                Assert.IsNotNull(nozzleLight, "Camada 4 (PointLight oscilante atrás do bocal) precisa existir.");
+                Assert.GreaterOrEqual(nozzleLight.intensity, 1.75f);
+                Assert.LessOrEqual(nozzleLight.intensity, 2.65f);
+
+                // 4. Solta Mina Cósmica flutuante [7] e testa Detonação Remota [H]
+                ctrl.CombatState.SyncCaps(ctrl.CurrentStats, refillAll: true);
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.CosmicMine), "Skill [7] deve soltar Mina Cósmica flutuante.");
+                Assert.AreEqual(1, ctrl.ActiveCosmicMineCount);
+                hud.RefreshNow();
+
+                Assert.IsTrue(ctrl.DetonateAllActiveMinesRemotely(), "Detonação remota [H] deve explodir a mina flutuante.");
+                Assert.AreEqual(0, ctrl.ActiveCosmicMineCount);
+                Assert.IsTrue(ctrl.HasActiveMineExplosion, "Detonação da mina deve gerar a explosão cromática 3D.");
+                ctrl.StepAndSync(0.15f, readLiveInput: false);
+                hud.RefreshNow();
+                Assert.Greater(ctrl.LatestMineExplosionProgress01, 0.01f);
+
+                // Avança até concluir a explosão e desaparecer completamente
+                for (int s = 0; s < 35; s++)
+                {
+                    ctrl.StepAndSync(0.08f, readLiveInput: false);
+                    hud.RefreshNow();
+                }
+                Assert.IsFalse(ctrl.HasActiveMineExplosion, "Explosão cromática deve concluir a contração preta e desaparecer.");
+
+                // 5. Testa Detonação Automática por Proximidade de inimigo real
+                if (ctrl.TryGetAnyAliveEnemyWorldPosition(out Vector3 enemyWorldPos))
+                {
+                    Vector3 shipLocalNearEnemy = enemyWorldPos - ctrl.transform.position - new Vector3(0f, 8000f, 0f) + new Vector3(0f, 0f, 5.2f);
+                    ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(shipLocalNearEnemy.x, shipLocalNearEnemy.y, shipLocalNearEnemy.z);
+                    ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+                    ctrl.PhysicsWorld.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
+                    ctrl.StepAndSync(0.02f, readLiveInput: false);
+                    ctrl.CombatState.SyncCaps(ctrl.CurrentStats, refillAll: true);
+                    // Limpa cooldown da skill de mina avançando o timer de combate
+                    for (int t = 0; t < 40; t++) ctrl.CombatState.Tick(0.1f, ctrl.CurrentStats);
+
+                    Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.CosmicMine));
+                    Assert.AreEqual(1, ctrl.ActiveCosmicMineCount);
+
+                    bool explodedByProximity = false;
+                    for (int s = 0; s < 20; s++)
+                    {
+                        ctrl.StepAndSync(0.06f, readLiveInput: false);
+                        if (ctrl.HasActiveMineExplosion)
+                        {
+                            explodedByProximity = true;
+                            break;
+                        }
+                    }
+                    Assert.IsTrue(explodedByProximity,
+                        "Mina Cósmica armada perto de um inimigo espacial deve detonar automaticamente por proximidade.");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_WarpVelocityGrowsUnboundedToInfinity_WhileWarpFuelIsFiniteAndDepletesCleanly()
+        {
+            // 1. Teste de física pura: velocidade da Dobra cresce continuamente sem teto (ultrapassa MaxWarpSpeed e 10x MaxWarpSpeed!)
+            var world = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
+            world.Ship.Position = new CosmicVec3(0f, 950f, 0f);
+            world.Ship.Velocity = CosmicVec3.Zero;
+            world.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
+            world.Ship.MaxWarpFuel = 5000f; // Tanque amplo para provar ausência total de teto de velocidade
+            world.RefillWarpFuel();
+
+            Assert.IsTrue(world.TryEngageDirectionalWarp(new CosmicVec3(0f, 0f, 1f), out string msg), msg);
+            float prevSpeed = 0f;
+            var holdForward = new SpaceFlightControlInput { ThrottleForward = 1f };
+            for (int step = 0; step < 180; step++) // 9 segundos de dobra contínua
+            {
+                world.Step(holdForward, 0.05f);
+                float curSpeed = world.Ship.Velocity.Magnitude;
+                Assert.Greater(curSpeed, prevSpeed,
+                    $"Velocidade da Dobra deve ser estritamente crescente a cada passo (step {step}: {curSpeed:0.0} vs {prevSpeed:0.0}).");
+                prevSpeed = curSpeed;
+            }
+            Assert.IsTrue(world.Ship.WarpActive, "Dobra com combustível disponível deve continuar ativa mesmo além de 22 km.");
+            Assert.Greater(world.Ship.Velocity.Magnitude, world.Ship.MaxWarpSpeed * 12f,
+                "Dobra NÃO pode ter limite de velocidade (deve ultrapassar facilmente 12× o antigo teto e continuar crescendo ao infinito).");
+
+            // 2. Combustível de Dobra FINITO: tanque padrão (100) se esgota na dobra, dispara OnWarpFuelDepleted,
+            // desliga o buraco de minhoca e bloqueia religar até recarregar!
+            var fuelWorld = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
+            fuelWorld.Ship.Position = new CosmicVec3(0f, 950f, 0f);
+            fuelWorld.Ship.Velocity = CosmicVec3.Zero;
+            fuelWorld.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
+            Assert.AreEqual(100f, fuelWorld.Ship.MaxWarpFuel, 0.01f);
+            Assert.AreEqual(100f, fuelWorld.Ship.WarpFuel, 0.01f);
+
+            bool depletedEventFired = false;
+            fuelWorld.OnWarpFuelDepleted += () => depletedEventFired = true;
+
+            Assert.IsTrue(fuelWorld.TryEngageDirectionalWarp(new CosmicVec3(0f, 0f, 1f), out _));
+            for (int step = 0; step < 260 && fuelWorld.Ship.WarpActive; step++)
+                fuelWorld.Step(holdForward, 0.05f);
+
+            Assert.IsTrue(depletedEventFired, "Ao zerar o Combustível de Dobra finito, o evento OnWarpFuelDepleted deve disparar.");
+            Assert.IsFalse(fuelWorld.Ship.WarpActive, "Sem Combustível de Dobra, o Buraco de Minhoca deve encerrar automaticamente.");
+            Assert.AreEqual(0f, fuelWorld.Ship.WarpFuel, 0.001f);
+            Assert.IsTrue(fuelWorld.Telemetry.IsWarpFuelDepleted);
+            Assert.IsFalse(fuelWorld.TryEngageDirectionalWarp(new CosmicVec3(0f, 0f, 1f), out string failMsg),
+                "Não deve permitir engajar Dobra com Combustível de Dobra zerado.");
+            Assert.IsFalse(string.IsNullOrEmpty(failMsg));
+
+            // 3. Fora da dobra, coletores quânticos recarregam o Combustível de Dobra até o limite finito (MaxWarpFuel)
+            for (int step = 0; step < 40; step++)
+                fuelWorld.Step(default, 0.05f);
+            Assert.Greater(fuelWorld.Ship.WarpFuel, fuelWorld.Ship.WarpFuelMinToEngage,
+                "Fora da dobra, coletores passivos devem recarregar o Combustível de Dobra.");
+            Assert.LessOrEqual(fuelWorld.Ship.WarpFuel, fuelWorld.Ship.MaxWarpFuel,
+                "Combustível de Dobra nunca pode ultrapassar MaxWarpFuel.");
+            Assert.IsTrue(fuelWorld.TryEngageDirectionalWarp(new CosmicVec3(0f, 0f, 1f), out _),
+                "Após recarregar acima do mínimo, deve voltar a permitir engajar Dobra.");
+
+            // 4. Controlador 3D + HUD: fator relativístico 'c' sem teto + barra de Combustível de Dobra no HUD
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightInfiniteWarpFuelHudHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.IsTrue(hud.HasWarpFuelHudBar, "HUD espacial deve exibir a barra dedicada de Combustível de Dobra.");
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(0f, 950f, 0f);
+                ctrl.PhysicsWorld.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
+                ctrl.TriggerQuantumWarpFromPilotInput(holdForward);
+                for (int i = 0; i < 40; i++)
+                {
+                    ctrl.PhysicsWorld.Step(holdForward, 0.05f);
+                    ctrl.StepAndSync(0.02f, readLiveInput: false);
+                }
+                hud.RefreshNow();
+                Assert.Greater(ctrl.WormholeRelativisticFactorC, 12.0f,
+                    "Fator relativístico 'c' deve crescer além do antigo limite de 9.8c conforme a velocidade sobe ao infinito.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_BlackRockComets_RenderWithAaaVfx_AndDealExact25PercentShieldOrHullDamageOnImpact()
+        {
+            // 1. Valida existência dos modelos 3D de pedra preta vulcânica, 3 mapas PBR e 2 shaders URP em Resources
+            Assert.IsNotNull(Resources.Load<GameObject>(SpaceFlightWorld3DController.CometRockModelResource),
+                "Modelo 3D space_comet_black_rock.fbx precisa existir em Resources/Models/SpaceCombat/.");
+            Assert.IsNotNull(Resources.Load<GameObject>(SpaceFlightWorld3DController.CometFallbackRockModelResource),
+                "Modelo 3D secundário prop_basalt_boulder.fbx precisa existir em Resources/Models/Stage01Props/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.CometRockAlbedoResource),
+                "Textura vfx_comet_black_rock_albedo precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.CometRockNormalResource),
+                "Normal map vfx_comet_black_rock_normal precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.CometRockFissuresResource),
+                "Mapa de fissuras incandescentes vfx_comet_black_rock_fissures precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.CometRockShaderResource),
+                "Shader PD_CosmicCometRock precisa existir em Resources/Shaders/VFX/.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.CometPlumeShaderResource),
+                "Shader VFX_CosmicCometPlume precisa existir em Resources/Shaders/VFX/.");
+
+            // 2. Valida matemática pura da regra exata de 25% do Escudo Máximo ou 25% da Vida Máxima do Casco
+            var stats = MothershipLoadoutSystem.ComputeStats(null);
+            var combat = new MothershipCombatState();
+            combat.SyncCaps(stats, refillAll: true);
+            float maxShield = stats.MaxShieldHp;
+            float maxHull = stats.MaxHullHp;
+
+            // 2a. Com escudo cheio: remove exatamente 25% de MaxShieldHp e deixa o Casco intacto
+            combat.ApplyCometPercentDamage(stats, out float dmgShield, out bool hitShield, out bool shieldBroken);
+            Assert.IsTrue(hitShield);
+            Assert.IsFalse(shieldBroken);
+            Assert.AreEqual(maxShield * 0.25f, dmgShield, 0.05f, "Impacto de cometa no escudo deve remover exatamente 25% de MaxShieldHp.");
+            Assert.AreEqual(maxShield * 0.75f, combat.CurrentShieldHp, 0.05f);
+            Assert.AreEqual(maxHull, combat.CurrentHullHp, 0.05f, "Casco não deve sofrer dano enquanto o escudo absorver os 25%.");
+
+            // 2b. Com escudo parcial (metade do impacto = 12.5% de MaxShieldHp): quebra escudo e transfere exatamente 12.5% para MaxHullHp
+            combat.CurrentShieldHp = maxShield * 0.125f;
+            combat.CurrentHullHp = maxHull;
+            combat.ApplyCometPercentDamage(stats, out _, out bool hitPartial, out bool brokePartial);
+            Assert.IsTrue(hitPartial);
+            Assert.IsTrue(brokePartial);
+            Assert.AreEqual(0f, combat.CurrentShieldHp, 0.01f);
+            Assert.AreEqual(maxHull * 0.875f, combat.CurrentHullHp, 0.05f,
+                "Fração não absorvida (50% do impacto = 12.5%) deve transbordar proporcionalmente para o Casco.");
+
+            // 2c. Sem escudo: remove exatamente 25% de MaxHullHp diretamente
+            combat.CurrentShieldHp = 0f;
+            combat.CurrentHullHp = maxHull;
+            combat.ApplyCometPercentDamage(stats, out float dmgHull, out bool hitShieldZero, out bool brokeZero);
+            Assert.IsFalse(hitShieldZero);
+            Assert.IsFalse(brokeZero);
+            Assert.AreEqual(maxHull * 0.25f, dmgHull, 0.05f, "Sem escudo, impacto de cometa deve remover exatamente 25% de MaxHullHp.");
+            Assert.AreEqual(maxHull * 0.75f, combat.CurrentHullHp, 0.05f);
+
+            // 3. Valida cena 3D (24 cometas com pedra preta + 5 camadas VFX) + colisão contínua ponta-a-ponta!
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightCosmicCometsTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.AreEqual(24, ctrl.PhysicsWorld.Comets.Count, "Universo espacial deve simular 24 cometas físicos.");
+                Assert.AreEqual(24, ctrl.SpawnedCometCount, "Controlador 3D deve instanciar os 24 cometas com pedra preta e VFX AAA.");
+
+                var firstCometGo = GameObject.Find("CosmicComet_01_SolarFire");
+                Assert.IsNotNull(firstCometGo, "Primeiro cometa 3D precisa existir na cena.");
+                Assert.IsNotNull(firstCometGo.transform.Find("CometBlackRockNucleus/CometBlackRockMesh"),
+                    "Cometa deve instanciar o modelo 3D real de pedra preta vulcânica.");
+                Assert.IsNotNull(firstCometGo.transform.Find("CometVelocityAlignedVfx/CometVolumetricBowShockPlume"),
+                    "Cometa deve possuir coma/arco de choque volumétrico 3D.");
+                Assert.IsNotNull(firstCometGo.transform.Find("CometVelocityAlignedVfx/CometIonPlasmaTail")?.GetComponent<TrailRenderer>(),
+                    "Cometa deve possuir TrailRenderer da cauda de plasma iônico.");
+                Assert.IsNotNull(firstCometGo.transform.Find("CometVelocityAlignedVfx/CometCosmicDustTail")?.GetComponent<TrailRenderer>(),
+                    "Cometa deve possuir TrailRenderer da cauda larga de poeira cósmica.");
+                Assert.IsNotNull(firstCometGo.transform.Find("CometVelocityAlignedVfx/CometDebrisAndSparksVfx")?.GetComponent<ParticleSystem>(),
+                    "Cometa deve possuir sistema de partículas GPU de faíscas e fragmentos.");
+
+                // Posiciona a nave em espaço aberto e lança um cometa errante direto contra o casco
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(0f, 1400f, 0f);
+                ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+                ctrl.PhysicsWorld.Ship.WarpActive = false;
+                ctrl.CombatState.SyncCaps(ctrl.CurrentStats, refillAll: true);
+                float fullShield = ctrl.CurrentStats.MaxShieldHp;
+                float fullHull = ctrl.CurrentStats.MaxHullHp;
+
+                var testComet = ctrl.PhysicsWorld.Comets[10]; // Cometa errante local
+                testComet.IsLocalSectorRoamer = true;
+                testComet.ImpactCooldown = 0f;
+                testComet.Radius = 5.0f;
+                testComet.Position = new CosmicVec3(0f, 1400f, 18f);
+                testComet.PreviousPosition = testComet.Position;
+                testComet.Velocity = new CosmicVec3(0f, 0f, -120f);
+
+                // Verifica primeiro o radar de proximidade de colisão (<= 145m e aproximando > 10 m/s)
+                ctrl.StepAndSync(0.02f, readLiveInput: false);
+                Assert.IsTrue(ctrl.PhysicsWorld.Telemetry.IsCometProximityDanger,
+                    "Telemetria deve sinalizar perigo de rota de colisão com cometa se aproximando.");
+                hud.RefreshNow();
+
+                // Avança até o impacto real com a nave (escudo cheio -> -25% do escudo máximo)
+                for (int s = 0; s < 12 && ctrl.TotalCometImpactsReceived == 0; s++)
+                    ctrl.StepAndSync(0.04f, readLiveInput: false);
+
+                Assert.AreEqual(1, ctrl.TotalCometImpactsReceived, "Colisão física do cometa com a nave deve disparar OnCometCollision exatamente uma vez.");
+                Assert.AreEqual(fullShield * 0.75f, ctrl.CombatState.CurrentShieldHp, fullShield * 0.02f,
+                    "Impacto do cometa com escudo ativo deve drenar exatamente 25% do Escudo Máximo.");
+                Assert.AreEqual(fullHull, ctrl.CombatState.CurrentHullHp, 0.5f,
+                    "Casco deve permanecer íntegro quando o escudo absorve o impacto do cometa.");
+                Assert.Greater(ctrl.CometImpactFlashTimer, 0.1f, "Flash/alerta HUD de impacto de cometa deve ativar após a batida.");
+                hud.RefreshNow();
+
+                // Cooldown anti-instakill deve impedir dano duplicado imediato no subpasso seguinte
+                ctrl.StepAndSync(0.02f, readLiveInput: false);
+                Assert.AreEqual(1, ctrl.TotalCometImpactsReceived, "Cooldown de impacto do cometa deve evitar dano múltiplo no mesmo choque.");
+
+                // Zera escudo, reseta cooldown e colide novamente -> Casco sofre exatamente -25% da Vida Máxima!
+                ctrl.CombatState.CurrentShieldHp = 0f;
+                ctrl.CombatState.CurrentHullHp = fullHull;
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(0f, 1400f, 0f);
+                ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+                testComet.ImpactCooldown = 0f;
+                testComet.Position = new CosmicVec3(0f, 1400f, 12f);
+                testComet.PreviousPosition = testComet.Position;
+                testComet.Velocity = new CosmicVec3(0f, 0f, -120f);
+
+                for (int s = 0; s < 10 && ctrl.TotalCometImpactsReceived < 2; s++)
+                    ctrl.StepAndSync(0.04f, readLiveInput: false);
+
+                Assert.AreEqual(2, ctrl.TotalCometImpactsReceived, "Segunda colisão após cooldown deve registrar impacto no casco.");
+                Assert.AreEqual(fullHull * 0.75f, ctrl.CombatState.CurrentHullHp, fullHull * 0.02f,
+                    "Sem escudo, impacto do cometa deve causar exatamente 25% de dano sobre a Vida Máxima Total da Nave.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_CosmicSandPercentBar_GlidesHarmoniouslyFromZeroToReadyWithAaaCssAndArt()
+        {
+            // 1. Valida USS e moldura 9-slice AAA da barra de Areia Cósmica Fluídica em Resources
+            Assert.IsNotNull(Resources.Load<StyleSheet>(SpaceFlightHudOverlay.CosmicSandBarUssResource),
+                "Stylesheet SpaceCosmicSandBar.uss precisa existir em Resources/UI/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightHudOverlay.CosmicSandBarFrameTextureResource),
+                "Moldura 9-slice hud_frame_cosmic_sand_bar.png precisa existir em Resources/Textures/UI/SpaceCombat/.");
+
+            // 2. Valida curva harmônica pura de recarga (0% -> 100% estritamente crescente + hold pronto + fade-out suave)
+            var stats = MothershipLoadoutSystem.ComputeStats(null);
+            var combat = new MothershipCombatState();
+            combat.SyncCaps(stats, refillAll: true);
+            Assert.IsTrue(combat.TryConsumeSkill(MothershipSkillId.MissileSalvo, stats, out _));
+
+            var snapStart = combat.GetFeaturedSkillRechargeSnapshot();
+            Assert.IsTrue(snapStart.IsVisible);
+            Assert.IsTrue(snapStart.IsRecharging);
+            Assert.IsFalse(snapStart.IsReady);
+            Assert.AreEqual(0f, snapStart.RechargeProgress01, 0.01f);
+            Assert.AreEqual(0f, snapStart.HarmonicProgress01, 0.01f);
+
+            float prevRaw = snapStart.RechargeProgress01;
+            float prevHarm = snapStart.HarmonicProgress01;
+            for (int i = 0; i < 31; i++) // 3.1s de 3.2s de recarga da Salva de Mísseis
+            {
+                combat.Tick(0.10f, stats);
+                var snap = combat.GetFeaturedSkillRechargeSnapshot();
+                Assert.IsTrue(snap.IsVisible, "Barra de areia cósmica deve permanecer visível durante toda a recarga.");
+                Assert.IsTrue(snap.IsRecharging);
+                Assert.Greater(snap.RechargeProgress01, prevRaw, "Progresso linear de % deve ser estritamente crescente.");
+                Assert.Greater(snap.HarmonicProgress01, prevHarm, "Curva harmônica de areia fluídica deve ser estritamente crescente.");
+                Assert.AreEqual(1f, snap.BannerOpacity01, 0.001f);
+                prevRaw = snap.RechargeProgress01;
+                prevHarm = snap.HarmonicProgress01;
+            }
+
+            // Conclui os últimos 0.15s -> atinge 100% PRONTO com janela de celebração harmônica!
+            combat.Tick(0.15f, stats);
+            var snapReady = combat.GetFeaturedSkillRechargeSnapshot();
+            Assert.IsTrue(snapReady.IsVisible);
+            Assert.IsFalse(snapReady.IsRecharging);
+            Assert.IsTrue(snapReady.IsReady, "Ao zerar recarga, snapshot deve sinalizar 100% PRONTO!");
+            Assert.AreEqual(1f, snapReady.RechargeProgress01, 0.001f);
+            Assert.AreEqual(1f, snapReady.HarmonicProgress01, 0.001f);
+            Assert.Greater(snapReady.ReadyHoldRemaining, 0.5f);
+
+            // Entra na janela final de fade-out suave (BannerOpacity01 entre 0 e 1) e depois oculta
+            combat.Tick(1.00f, stats);
+            var snapFading = combat.GetFeaturedSkillRechargeSnapshot();
+            Assert.IsTrue(snapFading.IsVisible);
+            Assert.Less(snapFading.BannerOpacity01, 0.99f);
+            Assert.Greater(snapFading.BannerOpacity01, 0.01f);
+
+            combat.Tick(0.50f, stats);
+            Assert.IsFalse(combat.GetFeaturedSkillRechargeSnapshot().IsVisible,
+                "Após o fade-out harmonioso de conclusão, a barra deve ocultar suavemente.");
+
+            // 3. Integração HUD + CosmicSandProgressBarElement
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightCosmicSandHudTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.IsTrue(hud.HasCosmicSandBarBuilt, "HUD espacial deve montar a barra de % de Areia Cósmica Fluídica + USS.");
+                Assert.AreEqual(MothershipLoadoutSystem.PhasesPerSkill, hud.PhaseRibbonSegmentCount,
+                    "Os 8 micro-nós harmônicos das fases devem permanecer integrados à canaleta da barra.");
+
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.MissileSalvo));
+                hud.RefreshNow();
+                Assert.Less(hud.CosmicSandTargetPercent, 10f, "No disparo, a barra deve iniciar próxima de 0%.");
+
+                for (int s = 0; s < 16; s++)
+                {
+                    ctrl.CombatState.Tick(0.10f, ctrl.CurrentStats);
+                    hud.RefreshNow();
+                }
+                Assert.Greater(hud.CosmicSandTargetPercent, 45f, "Na metade da recarga, a barra de areia deve estar em ~50%.");
+                Assert.Less(hud.CosmicSandTargetPercent, 60f);
+
+                for (int s = 0; s < 20; s++)
+                {
+                    ctrl.CombatState.Tick(0.10f, ctrl.CurrentStats);
+                    hud.RefreshNow();
+                }
+                Assert.AreEqual(100f, hud.CosmicSandTargetPercent, 0.5f, "Ao concluir a recarga, a barra deve atingir 100% PRONTO!");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_HardcoreKillHud_20DebrisPool_PlayerBreakup_AndAntiNauseaKillCam()
+        {
+            // 1. Valida existência dos 20 FBXs leves de destroços, 33 mapas PBR 512x512, moldura 21:9 e USS Hardcore
+            for (int i = 1; i <= SpaceFlightWorld3DController.DebrisVariantCount; i++)
+            {
+                string modelPath = $"{SpaceFlightWorld3DController.DebrisModelResourcePrefix}{i:00}";
+                Assert.IsNotNull(Resources.Load<GameObject>(modelPath),
+                    $"Modelo 3D de destroço '{modelPath}' precisa existir em Resources.");
+                if (i >= 10)
+                {
+                    string texBase = $"{SpaceFlightWorld3DController.DebrisTextureResourcePrefix}{i:00}";
+                    Assert.IsNotNull(Resources.Load<Texture2D>($"{texBase}_albedo"), $"Albedo 512x512 faltando para peça {i:00}.");
+                    Assert.IsNotNull(Resources.Load<Texture2D>($"{texBase}_normal"), $"Normal map 512x512 faltando para peça {i:00}.");
+                    Assert.IsNotNull(Resources.Load<Texture2D>($"{texBase}_metallic_smoothness"), $"Metallic/Smoothness faltando para peça {i:00}.");
+                }
+            }
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceHardcoreKillHudView.FrameTextureResourcePath),
+                "Moldura 21:9 kill_xp_modal_frame.png precisa existir em Resources/Textures/UI/SpaceCombat/.");
+            Assert.IsNotNull(Resources.Load<StyleSheet>(SpaceHardcoreKillHudView.StyleSheetResourcePath),
+                "Stylesheet SpaceHardcoreKillHud.uss precisa existir em Resources/UI/.");
+
+            // 2. Valida motor de randomização anti-padronização entre as 20 peças
+            var randomizer = new SpaceDebrisRandomizer(20261211);
+            var bufA = new int[20];
+            var bufB = new int[20];
+            var seenAcrossBursts = new System.Collections.Generic.HashSet<int>();
+            int countA = randomizer.SelectRandomizedPieceIndices(12, bufA);
+            int countB = randomizer.SelectRandomizedPieceIndices(12, bufB);
+            Assert.AreEqual(12, countA);
+            Assert.AreEqual(12, countB);
+
+            var setA = new System.Collections.Generic.HashSet<int>();
+            var setB = new System.Collections.Generic.HashSet<int>();
+            for (int i = 0; i < 12; i++)
+            {
+                Assert.IsTrue(setA.Add(bufA[i]), "Explosão A não pode repetir o mesmo índice de peça.");
+                Assert.IsTrue(setB.Add(bufB[i]), "Explosão B não pode repetir o mesmo índice de peça.");
+                seenAcrossBursts.Add(bufA[i]);
+                seenAcrossBursts.Add(bufB[i]);
+            }
+            Assert.IsFalse(setA.Contains(9) && setA.Contains(19), "Peças de silhueta semelhante 10 e 20 não devem sair juntas em explosão de 12 peças.");
+            Assert.IsFalse(setA.Contains(10) && setA.Contains(18), "Peças de silhueta semelhante 11 e 19 não devem sair juntas em explosão de 12 peças.");
+            Assert.IsFalse(setA.SetEquals(setB), "Duas explosões consecutivas nunca podem ser padronizadas/iguais.");
+
+            for (int b = 0; b < 4; b++)
+            {
+                int c = randomizer.SelectRandomizedPieceIndices(12, bufA);
+                for (int i = 0; i < c; i++) seenAcrossBursts.Add(bufA[i]);
+            }
+            Assert.AreEqual(20, seenAcrossBursts.Count, "Todas as 20 peças de destroços devem ser cobertas pela randomização.");
+
+            // 3. Valida Pool 3D pré-instanciado, explosão inimiga (10..14), explosão da Nave-Mãe (16..20),
+            //    Kill Cam anti-enjoo (cooldown 6s) e Modal Hardcore + Barra de XP em Plasma + Popup Agrupado!
+            var session = new GameSession(7742);
+            var camGo = new GameObject("SpaceHardcoreKillCamTestCamera");
+            var host = new GameObject("SpaceHardcoreKillAndDebrisHost");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                cam.tag = "MainCamera";
+
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.AreEqual(20, ctrl.LoadedDebrisVariantCount, "Pool deve pré-carregar todas as 20 variantes 3D de destroços.");
+                Assert.AreEqual(60, ctrl.PooledDebrisTotalCount, "Pool deve manter 60 peças 3D pré-instanciadas (zero GC durante explosões).");
+                Assert.IsTrue(hud.HasHardcoreKillHudBuilt, "HUD espacial deve montar o Modal Hardcore + USS + Moldura 21:9.");
+                Assert.AreEqual(8, hud.HardcoreKillHud.PopupPoolCount);
+
+                // 3a. Explosão de inimigo sorteia 10..14 peças e devolve tudo ao pool após 4.5s
+                Vector3 enemyBoom = ctrl.PlayerShipObject.transform.position + Vector3.forward * 28f;
+                int enemyShards = ctrl.SpawnRandomizedShipDebrisBurst(enemyBoom, Vector3.zero, 1.0f, isLargeOrPlayerShip: false);
+                Assert.GreaterOrEqual(enemyShards, 10);
+                Assert.LessOrEqual(enemyShards, 14);
+                Assert.AreEqual(enemyShards, ctrl.ActiveDebrisCount);
+
+                for (int s = 0; s < 50; s++)
+                    ctrl.StepAndSync(0.10f, readLiveInput: false);
+                Assert.AreEqual(0, ctrl.ActiveDebrisCount, "Todas as peças 3D devem encolher até 0 e voltar ao pool após ~4.2s.");
+
+                // 3b. Explosão da Nave-Mãe do JOGADOR estilhaça 16..20 peças, ativa Kill Cam + alerta Hardcore e reconstrói casco!
+                int playerShards = ctrl.TriggerPlayerShipExplosionDebris(triggerKillCam: true);
+                Assert.GreaterOrEqual(playerShards, 16);
+                Assert.LessOrEqual(playerShards, 20);
+                Assert.AreEqual(1, ctrl.TotalPlayerShipExplosions);
+                Assert.IsTrue(ctrl.IsPlayerShipTemporarilyShattered, "Casco da nave do jogador deve se estilhaçar durante o impacto.");
+                Assert.IsTrue(ctrl.IsKillCamActive, "Explosão da nave deve disparar Kill Cam Slow-Mo.");
+                Assert.IsTrue(hud.IsHardcoreKillModalVisible, "Modal Hardcore deve acionar feedback imediato na ruptura/abate.");
+                Assert.GreaterOrEqual(hud.HardcoreKillActivePopupCount, 1);
+
+                // Cooldown anti-enjoo de 6s impede encadear outra Kill Cam imediatamente
+                Assert.IsFalse(ctrl.TryStartKillCam(enemyBoom, isBoss: false, isElite: true, isLastInWave: false, isCrit: true),
+                    "Kill Cam não pode disparar novamente enquanto ativa ou dentro do cooldown anti-enjoo de 6s.");
+
+                // Avança ~1.8s: nave reconstrói pela IA Regenerativa e Kill Cam conclui suavemente!
+                for (int s = 0; s < 36; s++)
+                    ctrl.StepAndSync(0.05f, readLiveInput: false);
+                Assert.IsFalse(ctrl.IsPlayerShipTemporarilyShattered, "Nave-Mãe deve reconstruir visualmente pela IA Regenerativa.");
+                Assert.IsFalse(ctrl.IsKillCamActive, "Kill Cam deve encerrar suavemente após entrada + hold + saída.");
+                Assert.Greater(ctrl.KillCamCooldownRemaining, 1.0f, "Cooldown anti-enjoo de 6s deve permanecer ativo após o fim da Kill Cam.");
+
+                // 3c. Valida atualização de XP, Combo e Popup Agrupado no Modal Hardcore de Abate
+                hud.HardcoreKillHud.ShowHardcoreKill(new SpaceHardcoreKillEvent
+                {
+                    TargetName = "Sniper Estelar",
+                    Coins = 85,
+                    XpGain = 55,
+                    Streak = 25,
+                    IsCrit = true,
+                    IsBoss = false,
+                    IsPlayerShipBreakup = false,
+                    CurrentXp = 2336,
+                    MaxXp = 3162,
+                    HeroLevel = 8,
+                    ExplosionWorldPos = enemyBoom
+                }, new Vector2(960f, 540f));
+
+                Assert.IsTrue(hud.IsHardcoreKillModalVisible);
+                Assert.AreEqual(2336f / 3162f, hud.HardcoreKillHud.XpBarTargetFill01, 0.005f);
+                StringAssert.Contains("SNIPER ESTELAR", hud.HardcoreKillHud.CurrentTargetHeadline);
+                StringAssert.Contains("74%", hud.HardcoreKillHud.CurrentXpLabel);
+
+                ctrl.SetActive(false);
+                Assert.IsFalse(ctrl.IsKillCamActive);
+                Assert.AreEqual(1.0f, Time.timeScale, 0.001f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_DualLightsaberLaserBeam_4Stages_15ArtAssets_AndAnalyticalDamage()
+        {
+            // 1. Valida shader URP HDR, material pronto e todos os 15 elementos gráficos recortados em Resources
+            Assert.IsNotNull(Resources.Load<Shader>(PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController.BeamShaderResourcePath),
+                "Shader PD_CosmicLaserBeamHDR.shader precisa existir em Resources/Shaders/.");
+            Assert.IsNotNull(Resources.Load<Material>(PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController.BeamMaterialResourcePath),
+                "Material MAT_MotherShip_LaserHDR.mat precisa existir em Resources/Materials/VFX/.");
+            for (int i = 0; i < PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController.RequiredLaserTextureNames.Length; i++)
+            {
+                string texName = PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController.RequiredLaserTextureNames[i];
+                Assert.IsNotNull(
+                    Resources.Load<Texture2D>(PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController.LaserTextureFolder + texName),
+                    $"Textura VFX do novo laser '{texName}' precisa existir em Resources/Textures/VFX/Laser/.");
+            }
+
+            // 2. Valida montagem na Nave-Mãe (LeftLaserMuzzle / RightLaserMuzzle, 28 nós de arco, 15 artes carregadas)
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightDualLightsaberLaserTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var laser = ctrl.DualLaserVfx;
+                Assert.IsNotNull(laser, "Nave-Mãe deve montar MotherShipDualLaserVfxController automaticamente.");
+                Assert.IsTrue(laser.HasBothBarrelsBuilt, "Canhões esquerdo e direito devem ser construídos nos sockets frontais.");
+                Assert.AreEqual(15, laser.LoadedArtTextureCount, "Controlador do laser deve carregar todas as 15 texturas gráficas do pacote.");
+                Assert.AreEqual(28, laser.ArcSegmentCount, "Filamentos elétricos internos devem usar 28 segmentos.");
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.Inactive, laser.CurrentStage);
+
+                // 3. Dispara [1] LASER (10 EN) e valida os 4 estágios completos (Carga -> Ignição 1.45x -> Sustentação -> Colapso)
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.LaserTwin));
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.MagneticCharge, laser.CurrentStage,
+                    "Estágio 1 deve iniciar em Carga Magnética nos bocais.");
+
+                // Avança carga magnética (0.09s) -> entra no Estágio 2 (Estalo de Ignição com overshoot > 1.15x!)
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.MagneticCharge, laser.CurrentStage);
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.IgnitionSnap, laser.CurrentStage,
+                    "Após 0.09s de carga, deve entrar no Estágio 2 (Ignição Sabre de Luz).");
+                ctrl.StepAndSync(0.02f, readLiveInput: false);
+                Assert.Greater(laser.CurrentWidthMultiplier, 1.15f, "Estágio 2 deve aplicar overshoot de espessura (~1.45x -> 1.0x).");
+
+                // Avança resto da ignição -> entra no Estágio 3 (Sustentação de Plasma)
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.PlasmaSustain, laser.CurrentStage,
+                    "Após a ignição, deve entrar no Estágio 3 (Sustentação de Plasma).");
+
+                // Avança sustentação (0.42s) -> entra no Estágio 4 (Colapso Térmico)
+                for (int s = 0; s < 10; s++)
+                    ctrl.StepAndSync(0.05f, readLiveInput: false);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.ThermalCollapse, laser.CurrentStage,
+                    "Ao concluir a sustentação, deve entrar no Estágio 4 (Colapso Térmico).");
+
+                // Conclui colapso térmico (0.14s) -> desativa limpo!
+                for (int s = 0; s < 5; s++)
+                    ctrl.StepAndSync(0.04f, readLiveInput: false);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.Inactive, laser.CurrentStage,
+                    "Após o Colapso Térmico, os feixes devem desligar completamente.");
+
+                // 4. Valida modo contínuo (segurar botão mantém feixe sustentado e colapsa ao soltar!)
+                laser.SetContinuousFire(true, isCrit: true);
+                for (int s = 0; s < 15; s++)
+                    ctrl.StepAndSync(0.05f, readLiveInput: false);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.PlasmaSustain, laser.CurrentStage,
+                    "Segurar o botão deve manter o feixe em Sustentação Contínua enquanto houver energia.");
+                Assert.IsTrue(laser.IsCritSurge);
+
+                laser.SetContinuousFire(false);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.ThermalCollapse, laser.CurrentStage,
+                    "Soltar o botão no modo contínuo deve acionar imediatamente o Estágio 4 (Colapso Térmico).");
             }
             finally
             {

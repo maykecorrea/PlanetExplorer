@@ -1,0 +1,562 @@
+/* ============================================================================
+   PLANET DISCOVER — CHAT GLOBAL ONLINE (CHAT · TRADE · CLAN) & SISTEMA DE CLÃS
+   Estética AAA Dark Sci-Fi Cósmica integrada ao GlobalCosmicChatTheme
+   ============================================================================ */
+
+.pd-social-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    picking-mode: ignore;
+}
+
+/* ============================================================================
+   1. DOCK PERSISTENTE DO CHAT GLOBAL ONLINE (INFERIOR ESQUERDO)
+   ============================================================================ */
+.pd-chat-dock {
+    position: absolute;
+    left: 16px;
+    bottom: 88px;
+    width: 446px;
+    height: 276px;
+    background-color: rgba(6, 9, 18, 0.90);
+    border-top-width: 2px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(66, 245, 255, 0.80);
+    border-bottom-color: rgba(66, 245, 255, 0.34);
+    border-left-color: rgba(66, 245, 255, 0.32);
+    border-right-color: rgba(66, 245, 255, 0.32);
+    border-radius: 10px;
+    flex-direction: column;
+    overflow: hidden;
+    transition-property: height, width, opacity;
+    transition-duration: 0.16s;
+}
+
+.pd-chat-dock--collapsed {
+    height: 40px;
+    width: 344px;
+}
+
+.pd-chat-dock--trade {
+    border-top-color: rgba(255, 209, 102, 0.90);
+    border-left-color: rgba(255, 209, 102, 0.36);
+    border-right-color: rgba(255, 209, 102, 0.36);
+}
+
+.pd-chat-dock--clan {
+    border-top-color: rgba(185, 131, 255, 0.92);
+    border-left-color: rgba(185, 131, 255, 0.38);
+    border-right-color: rgba(185, 131, 255, 0.38);
+}
+
+.pd-chat-header {
+    height: 36px;
+    min-height: 36px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 6px;
+    padding-right: 6px;
+    background-color: rgba(11, 16, 30, 0.96);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(120, 175, 225, 0.22);
+}
+
+.pd-chat-tabs {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-chat-tab {
+    height: 26px;
+    margin-right: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(130, 170, 220, 0.22);
+    background-color: rgba(18, 26, 46, 0.72);
+    color: rgba(196, 214, 236, 0.84);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-chat-tab:hover {
+    background-color: rgba(34, 48, 82, 0.92);
+    color: rgb(255, 255, 255);
+}
+
+.pd-chat-tab--active-chat {
+    background-color: rgba(18, 82, 108, 0.92);
+    border-color: rgb(66, 245, 255);
+    color: rgb(224, 253, 255);
+}
+
+.pd-chat-tab--active-trade {
+    background-color: rgba(102, 74, 18, 0.92);
+    border-color: rgb(255, 209, 102);
+    color: rgb(255, 245, 206);
+}
+
+.pd-chat-tab--active-clan {
+    background-color: rgba(74, 38, 124, 0.94);
+    border-color: rgb(197, 139, 255);
+    color: rgb(244, 230, 255);
+}
+
+.pd-chat-header-right {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-online-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(92, 246, 168);
+    margin-right: 6px;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 4px;
+    background-color: rgba(16, 62, 44, 0.72);
+    border-width: 1px;
+    border-color: rgba(72, 238, 152, 0.40);
+}
+
+.pd-online-pill--local {
+    color: rgb(255, 206, 104);
+    background-color: rgba(68, 48, 14, 0.72);
+    border-color: rgba(255, 192, 78, 0.42);
+}
+
+.pd-clan-btn {
+    height: 24px;
+    padding-left: 9px;
+    padding-right: 9px;
+    margin-right: 4px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(255, 209, 102, 0.78);
+    background-color: rgba(76, 52, 16, 0.90);
+    color: rgb(255, 238, 184);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+}
+
+.pd-clan-btn:hover {
+    background-color: rgba(122, 82, 22, 0.96);
+    border-color: rgb(255, 230, 148);
+    color: rgb(255, 255, 255);
+}
+
+.pd-collapse-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(130, 175, 225, 0.32);
+    background-color: rgba(20, 30, 52, 0.85);
+    color: rgb(210, 230, 252);
+    font-size: 12px;
+    -unity-font-style: bold;
+    padding: 0;
+}
+
+.pd-collapse-btn:hover {
+    background-color: rgba(42, 62, 102, 0.95);
+}
+
+.pd-chat-feed {
+    flex-grow: 1;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.pd-chat-msg-row {
+    margin-bottom: 4px;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    border-radius: 5px;
+    background-color: rgba(12, 18, 32, 0.42);
+    flex-direction: column;
+}
+
+.pd-chat-msg-row--system {
+    background-color: rgba(34, 46, 72, 0.44);
+    border-left-width: 2px;
+    border-left-color: rgb(255, 209, 102);
+}
+
+.pd-chat-msg-line {
+    font-size: 12px;
+    color: rgb(246, 250, 255);
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.pd-chat-trade-chip {
+    margin-top: 3px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    border-radius: 4px;
+    background-color: rgba(88, 60, 14, 0.82);
+    border-width: 1px;
+    border-color: rgba(255, 209, 102, 0.72);
+    color: rgb(255, 236, 172);
+    font-size: 11px;
+    -unity-font-style: bold;
+    align-self: flex-start;
+}
+
+.pd-chat-trade-bar {
+    height: 30px;
+    min-height: 30px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 6px;
+    padding-right: 6px;
+    background-color: rgba(42, 30, 10, 0.88);
+    border-top-width: 1px;
+    border-top-color: rgba(255, 209, 102, 0.35);
+}
+
+.pd-chat-input-bar {
+    height: 38px;
+    min-height: 38px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 6px;
+    padding-right: 6px;
+    background-color: rgba(9, 14, 26, 0.98);
+    border-top-width: 1px;
+    border-top-color: rgba(110, 165, 225, 0.24);
+}
+
+.pd-chat-input {
+    flex-grow: 1;
+    height: 28px;
+    margin-right: 6px;
+}
+
+.pd-chat-input > .unity-base-text-field__input {
+    background-color: rgba(14, 22, 40, 0.96);
+    border-width: 1px;
+    border-color: rgba(92, 175, 230, 0.45);
+    border-radius: 5px;
+    color: rgb(255, 255, 255);
+    font-size: 12px;
+    padding-left: 8px;
+    padding-right: 8px;
+    -unity-text-align: middle-left;
+}
+
+.pd-chat-send-btn {
+    height: 28px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(66, 245, 255, 0.78);
+    background-color: rgba(14, 78, 104, 0.94);
+    color: rgb(235, 252, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+}
+
+.pd-chat-send-btn:hover {
+    background-color: rgba(24, 118, 152, 0.98);
+    color: rgb(255, 255, 255);
+}
+
+.pd-chat-empty-clan-cta {
+    margin-top: 18px;
+    padding: 14px;
+    border-radius: 8px;
+    background-color: rgba(34, 22, 64, 0.65);
+    border-width: 1px;
+    border-color: rgba(185, 131, 255, 0.45);
+    align-items: center;
+}
+
+/* ============================================================================
+   2. MODAL FULL SCREEN AAA — QUARTEL-GENERAL DE CLÃS
+   ============================================================================ */
+.pd-clan-scrim {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(2, 5, 12, 0.84);
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-clan-window {
+    width: 1120px;
+    max-width: 94%;
+    height: 730px;
+    max-height: 90%;
+    background-color: rgba(7, 11, 22, 0.98);
+    border-width: 2px;
+    border-color: rgba(66, 245, 255, 0.68);
+    border-radius: 14px;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.pd-clan-topbar {
+    height: 62px;
+    min-height: 62px;
+    padding-left: 22px;
+    padding-right: 18px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    background-color: rgba(11, 18, 36, 0.98);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(255, 209, 102, 0.42);
+}
+
+.pd-clan-topbar-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(255, 232, 166);
+    letter-spacing: 2px;
+}
+
+.pd-clan-topbar-sub {
+    font-size: 11px;
+    color: rgba(162, 214, 244, 0.88);
+    letter-spacing: 1px;
+}
+
+.pd-clan-nav {
+    height: 44px;
+    min-height: 44px;
+    padding-left: 20px;
+    padding-right: 20px;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(9, 14, 28, 0.96);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(92, 160, 220, 0.24);
+}
+
+.pd-clan-nav-btn {
+    height: 32px;
+    margin-right: 8px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(110, 165, 225, 0.24);
+    background-color: rgba(16, 24, 44, 0.85);
+    color: rgba(196, 218, 242, 0.86);
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+
+.pd-clan-nav-btn--active {
+    background-color: rgba(20, 74, 102, 0.96);
+    border-color: rgb(66, 245, 255);
+    color: rgb(240, 253, 255);
+}
+
+.pd-clan-body {
+    flex-grow: 1;
+    padding: 18px;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.pd-clan-hero-banner {
+    flex-direction: row;
+    align-items: center;
+    padding: 14px;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    background-color: rgba(14, 22, 42, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 209, 102, 0.45);
+}
+
+.pd-clan-crest-box {
+    width: 86px;
+    height: 86px;
+    min-width: 86px;
+    margin-right: 16px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: rgba(255, 209, 102, 0.72);
+    background-color: rgba(6, 10, 20, 0.96);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.pd-clan-crest-img {
+    width: 78px;
+    height: 78px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-clan-card {
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 9px;
+    background-color: rgba(13, 20, 38, 0.92);
+    border-width: 1px;
+    border-color: rgba(96, 158, 218, 0.28);
+}
+
+.pd-clan-card-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: rgb(118, 232, 255);
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+}
+
+.pd-clan-xp-track {
+    height: 12px;
+    width: 340px;
+    max-width: 100%;
+    border-radius: 6px;
+    background-color: rgba(6, 10, 20, 0.94);
+    border-width: 1px;
+    border-color: rgba(66, 245, 255, 0.45);
+    overflow: hidden;
+    margin-top: 5px;
+    margin-bottom: 4px;
+}
+
+.pd-clan-xp-fill {
+    height: 100%;
+    background-color: rgb(66, 245, 255);
+}
+
+.pd-clan-emblem-choice {
+    width: 74px;
+    height: 74px;
+    margin-right: 8px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: rgba(110, 155, 210, 0.30);
+    background-color: rgba(10, 15, 28, 0.95);
+    padding: 4px;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-clan-emblem-choice--selected {
+    border-color: rgb(255, 209, 102);
+    background-color: rgba(58, 44, 14, 0.90);
+}
+
+.pd-clan-color-swatch {
+    width: 28px;
+    height: 28px;
+    margin-right: 8px;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.pd-clan-color-swatch--selected {
+    border-width: 3px;
+    border-color: rgb(255, 255, 255);
+}
+
+.pd-btn-primary {
+    height: 34px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgb(255, 214, 112);
+    background-color: rgba(132, 86, 18, 0.95);
+    color: rgb(255, 246, 214);
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+}
+
+.pd-btn-primary:hover {
+    background-color: rgba(176, 118, 24, 0.98);
+    color: rgb(255, 255, 255);
+}
+
+.pd-btn-cyan {
+    height: 32px;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(66, 245, 255, 0.78);
+    background-color: rgba(16, 78, 106, 0.92);
+    color: rgb(228, 252, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+}
+
+.pd-btn-cyan:hover {
+    background-color: rgba(26, 116, 152, 0.98);
+}
+
+.pd-btn-danger {
+    height: 30px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(255, 96, 112, 0.78);
+    background-color: rgba(102, 20, 32, 0.92);
+    color: rgb(255, 218, 224);
+    font-size: 11px;
+    -unity-font-style: bold;
+}
+
+.pd-btn-danger:hover {
+    background-color: rgba(148, 28, 44, 0.98);
+}
+
+.pd-toast-bar {
+    height: 32px;
+    min-height: 32px;
+    padding-left: 18px;
+    padding-right: 18px;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(12, 54, 42, 0.94);
+    border-top-width: 1px;
+    border-top-color: rgba(74, 242, 166, 0.55);
+    color: rgb(216, 255, 236);
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+.pd-toast-bar--error {
+    background-color: rgba(72, 16, 26, 0.95);
+    border-top-color: rgba(255, 96, 112, 0.65);
+    color: rgb(255, 214, 220);
+}

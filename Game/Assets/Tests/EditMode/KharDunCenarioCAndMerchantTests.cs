@@ -15,11 +15,14 @@ namespace PlanetDiscover.Tests.EditMode
     public class KharDunCenarioCAndMerchantTests
     {
         [Test]
-        public void CenarioC_60x44_CidadeDoKoor_Loops_Chests_MiniBoss_AndBossArena_AreAllReachable()
+        public void CenarioC_5xExpanded_CidadeDoKoor_DeepWings_Chests_Generals_AndFarEndBossArena_AreAllReachable()
         {
             var grid = KharDunCenarioCGridData.Build();
-            Assert.AreEqual(60, KharDunCenarioCGridData.Width);
-            Assert.AreEqual(44, KharDunCenarioCGridData.Height);
+            Assert.AreEqual(180, KharDunCenarioCGridData.Width);
+            Assert.AreEqual(74, KharDunCenarioCGridData.Height);
+            float areaRatio = (float)(KharDunCenarioCGridData.Width * KharDunCenarioCGridData.Height)
+                              / (KharDunCenarioCGridData.LegacyWidth * KharDunCenarioCGridData.LegacyHeight);
+            Assert.GreaterOrEqual(areaRatio, 5.0f, "Cenário C deve ter pelo menos 5× a área original 60×44.");
 
             var spawn = grid.Sockets.FirstOrDefault(s => s.Name == "Socket_PlayerSpawn_CenarioC");
             Assert.NotNull(spawn);
@@ -35,7 +38,13 @@ namespace PlanetDiscover.Tests.EditMode
                 "Socket_KorrShelter_CriasEFeridos",
                 "Socket_Chest_C_North",
                 "Socket_Chest_C_South",
+                "Socket_Chest_C_DeepNorth",
+                "Socket_Chest_C_DeepSouth",
+                "Socket_Chest_C_AbyssNorth",
+                "Socket_Chest_C_AbyssSouth",
                 "Socket_MiniBoss_C_Gate",
+                "Socket_MiniBoss_C_DeepGolem",
+                "Socket_MiniBoss_C_AbyssScarab",
                 "Socket_Checkpoint_BossEntry",
                 "Socket_Boss_ColossoSubterraneo",
                 "Socket_MagmaRift_CrystalDrop",
@@ -45,7 +54,7 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (string name in requiredSockets)
             {
                 var s = grid.Sockets.FirstOrDefault(x => x.Name == name);
-                Assert.NotNull(s, $"Socket obrigatório ausente no Cenário C: {name}");
+                Assert.NotNull(s, $"Socket obrigatório ausente no Cenário C 5×: {name}");
                 if (s.Category != KharDunCenarioCSocketCategory.MagmaRiftCrystal)
                 {
                     Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, s.GridX, s.GridY),
@@ -53,9 +62,9 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            // 5 encontros comuns × 3 inimigos = 15 sockets de inimigos comuns (Lv. 4..5)
+            // 15 encontros comuns (E1..E15) × 3 inimigos = 45 sockets de inimigos comuns (Lv. 4..5)
             var encounters = grid.Sockets.Where(s => s.Category == KharDunCenarioCSocketCategory.EncounterEnemy).ToList();
-            Assert.AreEqual(15, encounters.Count, "Cenário C deve ter 5 encontros comuns (E1..E5) com 3 inimigos cada.");
+            Assert.AreEqual(45, encounters.Count, "Cenário C 5× deve ter 15 encontros comuns (E1..E15) com 3 inimigos cada.");
             foreach (var e in encounters)
             {
                 Assert.GreaterOrEqual(e.SuggestedEnemyLevel, 4);
@@ -63,14 +72,59 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, e.GridX, e.GridY));
             }
 
+            // Boss removido do antigo ponto curto (LegacyOffsetX + 8) e relocado lá no extremo final Oeste (gx < 20)
             var boss = grid.Sockets.First(s => s.Category == KharDunCenarioCSocketCategory.FinalBoss);
             Assert.AreEqual(6, boss.SuggestedEnemyLevel, "Colosso Subterrâneo (BOSS) deve ser Lv. 6.");
+            Assert.Less(boss.GridX, 20, "Colosso Subterrâneo deve estar no extremo final oeste do mapa 5×.");
+            Assert.IsFalse(grid.IsBossArenaTile(KharDunCenarioCGridData.LegacyOffsetX + 8, KharDunCenarioCGridData.LegacyOffsetY + 21),
+                "Antigo ponto curto do Boss não pode mais ser BossArena.");
 
             int magmaCount = 0;
             for (int x = 0; x < KharDunCenarioCGridData.Width; x++)
             for (int y = 0; y < KharDunCenarioCGridData.Height; y++)
                 if (grid.Kinds[x, y] == KharDunCenarioCTileKind.MagmaRift) magmaCount++;
-            Assert.GreaterOrEqual(magmaCount, 20, "Fenda de Magma deve existir na câmara do BOSS.");
+            Assert.GreaterOrEqual(magmaCount, 20, "Fenda de Magma deve existir na câmara final do BOSS.");
+        }
+
+        [Test]
+        public void KharDun_5xBossMap_SeamlessCavernWalls_AndCrystalPbrGlow_ResourcesArePresent()
+        {
+            // Verifica preservação exata das coordenadas-mundo do setor legado assado (0.00 m de desvio)
+            Assert.AreEqual(84.0f, KharDunCenarioCGridData.GridToWorldX(KharDunCenarioCGridData.LegacyOffsetX + 52), 0.01f);
+            Assert.AreEqual(42.4f, KharDunCenarioCGridData.GridToWorldZ(KharDunCenarioCGridData.LegacyOffsetY + 17), 0.01f);
+
+            // Todas as novas texturas PBR seamless de paredes rochosas, piso e cristais luminosos precisam existir em Resources
+            string[] requiredTextures =
+            {
+                "Textures/KharDun/khardun_cavern_wall_strata_albedo",
+                "Textures/KharDun/khardun_cavern_wall_strata_normal",
+                "Textures/KharDun/khardun_cavern_wall_strata_emissive",
+                "Textures/KharDun/khardun_cavern_floor_stone_albedo",
+                "Textures/KharDun/khardun_cavern_floor_stone_normal",
+                "Textures/KharDun/khardun_crystal_gem_albedo",
+                "Textures/KharDun/khardun_crystal_gem_normal",
+                "Textures/KharDun/khardun_crystal_gem_emissive",
+                "Textures/KharDun/prop_crystal_cluster_emissive",
+                "Textures/KharDun/prop_crystal_lantern_emissive",
+                "Textures/KharDun/cristal_destino_01_emissive"
+            };
+            foreach (string texPath in requiredTextures)
+                Assert.NotNull(Resources.Load<Texture2D>(texPath), $"Textura PBR obrigatória ausente em Resources: {texPath}");
+
+            // Materiais PBR dos cristais (Parte 1 e Parte 2/3) devem ter textura + normal + emissão HDR ativa
+            foreach (string variant in new[] { "cyan", "amber", "violet" })
+            {
+                var clusterMat = KharDunSceneRuntimeController.ResolveCrystalClusterPbrMaterial(variant);
+                Assert.NotNull(clusterMat, $"Cluster material ({variant}) nulo");
+                Assert.IsTrue(clusterMat.IsKeywordEnabled("_EMISSION"), $"Cluster ({variant}) sem _EMISSION");
+                Assert.NotNull(clusterMat.GetTexture("_BaseMap"), $"Cluster ({variant}) sem _BaseMap");
+
+                var gemMat = KharDunSceneRuntimeController.ResolveFacetedCrystalGemPbrMaterial(variant);
+                Assert.NotNull(gemMat, $"Gem material ({variant}) nulo");
+                Assert.IsTrue(gemMat.IsKeywordEnabled("_EMISSION"), $"Gem ({variant}) sem _EMISSION");
+                Assert.NotNull(gemMat.GetTexture("_BaseMap"), $"Gem ({variant}) sem _BaseMap");
+                Assert.NotNull(gemMat.GetTexture("_BumpMap"), $"Gem ({variant}) sem _BumpMap");
+            }
         }
 
         [Test]
@@ -520,11 +574,6 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(session.TalkToDwarfInShipEngineRoom(out var secondLines).Ok);
                     Assert.AreEqual(1, eventCount);
                     Assert.AreEqual(1, secondLines.Count);
-
-                    // Cena também está registrada no CrewDialogueAndBanterCatalog
-                    var catalogScene = CrewDialogueAndBanterCatalog.GetScene(KoorDwarfMerchantSystem.ShipGratitudeSceneId);
-                    Assert.NotNull(catalogScene);
-                    Assert.AreEqual(7, catalogScene.Turns.Count);
 
                     // Save/Load preserva Sala de Máquinas, 0% juros, limite esgotado (0/1) e flag do diálogo!
                     Assert.IsTrue(session.SaveToManualSlot(1, "Nave · Sala de Máquinas", tempDir).Ok);

@@ -300,6 +300,44 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void ShipCheckpoint_OrbEnergyFx_AlignsConcentricallyWithAetherSphereCenter()
+        {
+            // Verifica que o centro do efeito da orb (aura + anéis + luz) coincide com o centro geométrico da esfera Aether do FBX (~82,87% da altura), não mais deslocado abaixo em 72%.
+            Vector3 baseCenter = new Vector3(0f, 0.232f, 8.60f);
+            float h = MotherShipAliveFx.CheckpointUprightHeight;
+            Vector3 orbPos = MotherShipAliveFx.ResolveCheckpointOrbWorldPosition(null, baseCenter, h, out float auraDiam);
+            float expectedY = baseCenter.y + h * MotherShipAliveFx.CheckpointOrbHeightFraction;
+            Assert.AreEqual(expectedY, orbPos.y, 0.005f, "Orb FX deve alinhar no centro vertical real da esfera Aether do monólito.");
+            Assert.Greater(orbPos.y, baseCenter.y + h * 0.80f, "Orb FX não pode ficar deslocado abaixo da esfera do FBX (era 0.72×H).");
+            Assert.GreaterOrEqual(auraDiam, h * 0.31f, "Casca de energia deve envolver toda a esfera Aether (0.2924×H) sem cortar.");
+
+            // Verifica também a medição dinâmica direta quando há um submesh legível com material Aether
+            var mockRoot = new GameObject("MockCheckpointAether");
+            var mockOrb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Material aetherMat = null;
+            try
+            {
+                mockOrb.transform.SetParent(mockRoot.transform, false);
+                Vector3 customCenter = new Vector3(0f, baseCenter.y + 1.54f, 8.60f);
+                mockOrb.transform.position = customCenter;
+                mockOrb.transform.localScale = Vector3.one * 0.54f;
+                var mr = mockOrb.GetComponent<MeshRenderer>();
+                var shader = mr.sharedMaterial != null ? mr.sharedMaterial.shader : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Sprites/Default"));
+                aetherMat = new Material(shader) { name = "PD_ShipCP_MAT Aether | radiant teal" };
+                mr.sharedMaterial = aetherMat;
+
+                Vector3 dynamicPos = MotherShipAliveFx.ResolveCheckpointOrbWorldPosition(mockRoot, baseCenter, h, out float dynamicDiam);
+                Assert.AreEqual(customCenter.y, dynamicPos.y, 0.01f, "Resolução dinâmica deve centralizar exatamente no submesh Aether.");
+                Assert.Greater(dynamicDiam, 0.54f * 1.08f, "Casca dinâmica deve envolver a esfera medida com folga concêntrica.");
+            }
+            finally
+            {
+                if (aetherMat != null) Object.DestroyImmediate(aetherMat);
+                Object.DestroyImmediate(mockRoot);
+            }
+        }
+
+        [Test]
         public void ProceduralMeshes_HaveWhiteVertexColors_ForD3D11Safety()
         {
             var meshes = new[]

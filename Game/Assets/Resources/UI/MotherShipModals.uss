@@ -383,51 +383,6 @@
     color: rgb(242, 204, 92);
 }
 
-/* ---- Modo 2: Comunicação Interna / Diálogos da Tripulação ---- */
-.pd-comms-scroll {
-    flex-grow: 1;
-    max-height: 310px;
-    padding-right: 4px;
-}
-
-.pd-comms-context-pill {
-    padding: 8px 12px;
-    margin-bottom: 10px;
-    background-color: rgba(8, 28, 38, 0.90);
-    border-width: 1px;
-    border-color: rgba(56, 204, 180, 0.38);
-    border-radius: 7px;
-    font-size: 12px;
-    -unity-font-style: bold;
-    color: rgb(130, 236, 202);
-    white-space: normal;
-}
-
-.pd-comms-line-card {
-    padding: 10px 14px;
-    margin-bottom: 8px;
-    background-color: rgba(7, 13, 28, 0.95);
-    border-width: 1px;
-    border-left-width: 3px;
-    border-color: rgba(64, 102, 150, 0.26);
-    border-left-color: rgba(226, 186, 86, 0.68);
-    border-radius: 8px;
-    flex-direction: column;
-}
-
-.pd-comms-line-speaker {
-    font-size: 12px;
-    -unity-font-style: bold;
-    color: rgb(242, 208, 108);
-    margin-bottom: 3px;
-}
-
-.pd-comms-line-text {
-    font-size: 14px;
-    color: rgb(228, 238, 252);
-    white-space: normal;
-}
-
 /* ---- Rodapé ---- */
 .pd-ship-footer {
     flex-direction: row;

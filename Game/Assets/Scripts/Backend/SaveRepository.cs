@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Farming;
@@ -50,12 +51,18 @@ namespace PlanetDiscover.Backend
         public string SavedAtIso;
         public bool KorrLoyaltyEarned;
         public bool KorrCityAbandoned;
+        public string HeroUnitId;
+        public string HeroPortraitId;
+        public bool HeroIsFemale;
+        public int SquadCount;
+        public int Gold;
+        public int CosmicDay;
     }
 
     [Serializable]
     public class GameSaveSnapshot
     {
-        public int Version = 4;
+        public int Version = 5;
         public string SavedAtIso;
         public string LocationLabel;
         public int Stamina;
@@ -81,6 +88,7 @@ namespace PlanetDiscover.Backend
         public Chapter01TrilogyProgressState Chapter01Trilogy;
         public string VaelMoraProgressSerialized;
         public PlayerJourneyProgressState Journey;
+        public AvatarCustomizationData Avatar;
         public WeaponEnchantProgressState WeaponEnchants;
         public PlanetConquestManager PlanetConquest;
         public int CrystalDust;
@@ -242,7 +250,18 @@ namespace PlanetDiscover.Backend
                                 {
                                     summary.HeroName = snap.Squad[0].Name;
                                     summary.HeroLevel = snap.Squad[0].Level;
+                                    summary.HeroUnitId = snap.Squad[0].UnitId ?? "";
+                                    summary.SquadCount = snap.Squad.Count;
                                 }
+                                if (snap.Journey != null)
+                                {
+                                    summary.HeroPortraitId = snap.Journey.HeroPortraitId ?? "";
+                                    summary.HeroIsFemale = snap.Journey.HeroIsFemale;
+                                }
+                                if (snap.Inventory != null)
+                                    summary.Gold = snap.Inventory.Gold;
+                                if (snap.Clock != null)
+                                    summary.CosmicDay = snap.Clock.Day;
                                 if (snap.CenarioCBossDilemma != null)
                                 {
                                     summary.KorrLoyaltyEarned = snap.CenarioCBossDilemma.KorrLoyaltyEarned;
@@ -293,6 +312,7 @@ namespace PlanetDiscover.Backend
                 Chapter01Trilogy = session.Chapter01Trilogy,
                 VaelMoraProgressSerialized = session.VaelMoraProgressSerialized ?? "",
                 Journey = session.Journey,
+                Avatar = session.Avatar != null ? session.Avatar.Clone() : null,
                 WeaponEnchants = session.WeaponEnchants,
                 PlanetConquest = session.PlanetConquest,
                 CrystalDust = session.CrystalDust,
@@ -370,6 +390,7 @@ namespace PlanetDiscover.Backend
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
             session.RestoreVaelMoraProgress(snap.VaelMoraProgressSerialized);
             session.RestoreJourneyState(snap.Journey);
+            session.RestoreAvatarCustomization(snap.Avatar);
             session.RestoreWeaponEnchants(snap.WeaponEnchants);
             session.RestorePlanetConquestState(snap.PlanetConquest);
             session.RestoreReserveSquad(snap.ReserveSquad);

@@ -707,23 +707,7 @@ namespace PlanetDiscover.EditorTools
             if (ship != null) shipB = RendererBounds(ship, out _);
             float rad = Mathf.Max(3f, 0.5f * Mathf.Max(shipB.size.x, shipB.size.z));
 
-            // fogos no casco e em 2 destroços próximos
-            var firePts = new List<Vector3>
-            {
-                new Vector3(shipB.center.x - rad * 0.35f, 0f, shipB.center.z - rad * 0.25f),
-                new Vector3(shipB.center.x + rad * 0.45f, 0f, shipB.center.z + rad * 0.10f),
-            };
-            foreach (var name in new[] { "Socket_Wreckage_02", "Socket_Wreckage_03" })
-            {
-                var w = GameObject.Find(name);
-                if (w != null) firePts.Add(w.transform.position + new Vector3(0.6f, 0f, -0.4f));
-            }
-            for (int i = 0; i < firePts.Count; i++)
-            {
-                Vector3 p = firePts[i];
-                p.y = hf.HeightAt(p.x, p.z) + 0.05f;
-                CreateFire(root, $"ZA_Fogo_Nave_{i}", p, i < 2 ? 0.85f : 0.6f, fx, i == 0 || i == 2);
-            }
+            // Fogueiras de acampamento ao redor da nave foram removidas a pedido do diretor (mantendo apenas a fogueira do Acampamento sul).
             // Item 12: fuligem por vertex color na base do casco + decal macio de fuligem no chão sob o impacto
             ApplyShipSootAndDecal(ship, shipB, hf, root);
 

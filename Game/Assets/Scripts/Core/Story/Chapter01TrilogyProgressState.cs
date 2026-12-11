@@ -248,8 +248,71 @@ namespace PlanetDiscover.Core.Story
         public bool PartnerAiTutorialSeen;
         /// <summary>Membros da party além do herói (ids de PartyCompanionIds).</summary>
         public List<string> PartyMemberIds = new List<string>();
-        /// <summary>Configuração da IA do parceiro (painel Controle da IA).</summary>
+        /// <summary>Configuração da IA do parceiro primário (mantida sincronizada com PartyMemberAiList).</summary>
         public PartnerAiSettings PartnerAi = new PartnerAiSettings();
+        /// <summary>Formação tática 3D do grupo ativo (Cunha, Arco, Falange ou Losango).</summary>
+        public PartyFormationKind PartyFormation = PartyFormationKind.VanguardWedge;
+        /// <summary>Perfis individuais de IA por membro do grupo (persistidos no save).</summary>
+        public List<PartnerAiSettings> PartyMemberAiList = new List<PartnerAiSettings>();
+
+        public static string NormalizePartyAiMemberId(string memberId)
+        {
+            if (string.IsNullOrWhiteSpace(memberId)) return PartyCompanionIds.ValeriusKorr;
+            string trimmed = memberId.Trim();
+            if (string.Equals(trimmed, "party_valerius", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, PartyCompanionIds.ValeriusLegendaryId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "valerius", StringComparison.OrdinalIgnoreCase))
+            {
+                return PartyCompanionIds.ValeriusKorr;
+            }
+            return trimmed;
+        }
+
+        /// <summary>Retorna (ou cria) o perfil de IA persistido do membro informado. O parceiro primário usa a instância <see cref="PartnerAi"/>.</summary>
+        public PartnerAiSettings GetOrCreateMemberAi(string memberId)
+        {
+            EnsurePartyData();
+            string norm = NormalizePartyAiMemberId(memberId);
+            if (string.Equals(norm, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
+                return PartnerAi;
+
+            for (int i = 0; i < PartyMemberAiList.Count; i++)
+            {
+                var entry = PartyMemberAiList[i];
+                if (entry != null && string.Equals(NormalizePartyAiMemberId(entry.MemberId), norm, StringComparison.OrdinalIgnoreCase))
+                {
+                    entry.MemberId = norm;
+                    entry.Sanitize();
+                    return entry;
+                }
+            }
+
+            var created = new PartnerAiSettings
+            {
+                MemberId = norm,
+                Mode = PartnerAi != null ? PartnerAi.Mode : PartnerAiMode.Aggressive,
+                Target = PartnerAi != null ? PartnerAi.Target : PartnerTargetPolicy.AssistHero,
+                Skill = PartnerAi != null ? PartnerAi.Skill : PartnerSkillPolicy.Auto,
+                PotionThresholdPercent = PartnerAi != null ? PartnerAi.PotionThresholdPercent : 35,
+                KeepDistance = PartnerAi != null ? PartnerAi.KeepDistance : PartnerKeepDistance.Medium
+            };
+            created.Sanitize();
+            PartyMemberAiList.Add(created);
+            return created;
+        }
+
+        /// <summary>Aplica uma ordem tática global de modo de IA para todos os companheiros do grupo.</summary>
+        public void ApplyModeToAllMembers(PartnerAiMode mode)
+        {
+            EnsurePartyData();
+            PartnerAi.Mode = mode;
+            for (int i = 0; i < PartyMemberAiList.Count; i++)
+            {
+                if (PartyMemberAiList[i] != null)
+                    PartyMemberAiList[i].Mode = mode;
+            }
+        }
 
         public bool IsPartyMember(string memberId)
         {
@@ -279,6 +342,14 @@ namespace PlanetDiscover.Core.Story
             if (PartyMemberIds == null) PartyMemberIds = new List<string>();
             if (PartnerAi == null) PartnerAi = new PartnerAiSettings();
             PartnerAi.Sanitize();
+            if (!Enum.IsDefined(typeof(PartyFormationKind), PartyFormation))
+                PartyFormation = PartyFormationKind.VanguardWedge;
+            if (PartyMemberAiList == null) PartyMemberAiList = new List<PartnerAiSettings>();
+            for (int i = PartyMemberAiList.Count - 1; i >= 0; i--)
+            {
+                if (PartyMemberAiList[i] == null) { PartyMemberAiList.RemoveAt(i); continue; }
+                PartyMemberAiList[i].Sanitize();
+            }
             if (ValeriusKorrRecruited && !PartyMemberIds.Contains(PartyCompanionIds.ValeriusKorr))
                 PartyMemberIds.Add(PartyCompanionIds.ValeriusKorr);
             if ((ValeriusKorrRecruited || PartyMemberIds.Contains(PartyCompanionIds.ValeriusKorr)) && !CenarioBCaveUnlocked)

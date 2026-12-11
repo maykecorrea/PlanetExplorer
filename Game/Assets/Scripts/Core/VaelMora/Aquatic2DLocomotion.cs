@@ -6,7 +6,7 @@ namespace PlanetDiscover.Core.VaelMora
     public static class Aquatic2DParams
     {
         public const float Accel = 22f;
-        public const float MaxSpeed = 7.5f;
+        public const float MaxSpeed = 3.75f;
         public const float ExpDrag = 4.2f;          // ~0,25 s de deslize
         public const float SinkSpeed = -1.2f;       // afundar suave sem input vertical
         public const float SwimImpulse = 6.0f;      // pulo/cima = braçada

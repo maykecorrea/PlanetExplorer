@@ -72,8 +72,7 @@ namespace PlanetDiscover.Presentation
         private Text _stormJudgmentBtnText;
 
         private HudTab _openTab = HudTab.None;
-        private int _missionSubTab; // 0 = História Principal, 1 = Secundárias & Classes, 2 = Diárias, 3 = Conversas da Tripulação
-        private string _selectedCrewSceneId = "";
+        private int _missionSubTab; // 0 = História Principal, 1 = Secundárias & Classes, 2 = Diárias
         public CharacterSheetModal CharacterModal { get; private set; }
         public HudHeaderBar HeaderBar { get; private set; }
         public HudMinimapController Minimap { get; private set; }
@@ -969,10 +968,6 @@ namespace PlanetDiscover.Presentation
                     CreateButton(_drawerContent, $"{(_missionSubTab == 2 ? "▶ " : "")}3. Diárias · Pó de Cristal ({s.DailyMissions.ClaimedCountToday}/{s.DailyMissions.TodayMissions.Count})",
                         _missionSubTab == 2 ? new Color(0.36f, 0.22f, 0.54f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 2; RefreshAll(); });
-                    var crewScenesNow = CrewDialogueAndBanterCatalog.GetAvailableScenes(s.MainStory);
-                    CreateButton(_drawerContent, $"{(_missionSubTab == 3 ? "▶ " : "")}4. Conversas da Tripulação ({s.MainStory.WatchedCrewSceneIds.Count}/{crewScenesNow.Count})",
-                        _missionSubTab == 3 ? new Color(0.18f, 0.46f, 0.42f) : new Color(0.20f, 0.24f, 0.32f),
-                        () => { _missionSubTab = 3; RefreshAll(); });
 
                     if (_missionSubTab == 0)
                     {
@@ -1179,39 +1174,6 @@ namespace PlanetDiscover.Presentation
                         else
                         {
                             AddDrawerLabel($"Baú Cósmico Diário: resgate todas as 5 diárias ({s.DailyMissions.ClaimedCountToday}/{s.DailyMissions.TodayMissions.Count}).");
-                        }
-                    }
-                    else
-                    {
-                        AddDrawerLabel($"═══ Conversas no Convés & Vínculos ({s.MainStory.WatchedCrewSceneIds.Count}/{crewScenesNow.Count} vistas) ═══");
-                        AddDrawerLabel("Assistir a uma conversa pela 1ª vez fortalece o vínculo (+15 Pó de Cristal · +40 JP)!");
-
-                        string bearerShort = s.MainStory.GetBearerShortName();
-                        foreach (var sc in crewScenesNow)
-                        {
-                            string scId = sc.SceneId;
-                            bool watched = s.MainStory.WatchedCrewSceneIds.Contains(scId);
-                            bool selected = _selectedCrewSceneId == scId;
-                            string tag = watched ? "[VISTA]" : "[NOVA! +15 Pó]";
-                            CreateButton(_drawerContent,
-                                $"{(selected ? "▼ " : "▶ ")}{sc.Title} {tag} — {sc.LocationLabel}",
-                                selected ? new Color(0.20f, 0.48f, 0.40f) : (watched ? new Color(0.22f, 0.26f, 0.34f) : new Color(0.34f, 0.32f, 0.16f)),
-                                () =>
-                                {
-                                    _selectedCrewSceneId = scId;
-                                    _ctrl.PlayCrewDialogueScene(scId);
-                                });
-
-                            if (selected)
-                            {
-                                AddDrawerLabel($"  Local: {sc.LocationLabel} · Participantes: {string.Join(", ", sc.Participants).Replace("[Portador]", bearerShort)}");
-                                foreach (var turn in sc.Turns)
-                                {
-                                    string spk = turn.Speaker.Replace("[Portador]", bearerShort);
-                                    string txt = turn.Text.Replace("[Portador]", bearerShort);
-                                    AddDrawerLabel($"  {spk} ({turn.Mood}): \"{txt}\"");
-                                }
-                            }
                         }
                     }
                     break;

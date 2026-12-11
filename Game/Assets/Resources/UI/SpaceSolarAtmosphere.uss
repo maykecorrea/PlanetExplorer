@@ -1,0 +1,72 @@
+/* ============================================================================
+ * PLANET DISCOVER — SPACE SOLAR RADIANCE & THERMAL CORONA OVERLAY (AAA CSS/USS)
+ * Camada CSS/USS reativa à proximidade e visada do Sol Central (Sol Hélios-ANU):
+ * - Brilho anamórfico de coroa solar na direção do Sol na tela
+ * - Aura térmica dourada/carmesim pulsante nas bordas ao aproximar da coroa solar
+ * - 100% compatível com Unity 6 UI Toolkit (picking-mode: ignore).
+ * ============================================================================ */
+
+.solar-css-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.42s;
+    transition-timing-function: ease-out;
+}
+
+.solar-css-root--active {
+    opacity: 1;
+}
+
+/* Halo solar projetado suavemente na direção do Sol (lens bloom cinematográfico) */
+.solar-lens-flare-bloom {
+    position: absolute;
+    width: 680px;
+    height: 680px;
+    margin-left: -340px;
+    margin-top: -340px;
+    opacity: 0;
+    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-image-tint-color: rgba(255, 198, 96, 0.58);
+}
+
+/* Halo térmico externo de calor estelar nas bordas do visor */
+.solar-heat-rim-outer {
+    position: absolute;
+    left: -12px;
+    right: -12px;
+    top: -12px;
+    bottom: -12px;
+    border-width: 18px;
+    border-radius: 34px;
+    border-color: rgba(255, 138, 28, 0.34);
+    opacity: 0;
+    transition-property: opacity, border-color;
+    transition-duration: 0.38s;
+    transition-timing-function: ease-out;
+}
+
+.solar-heat-rim-outer--hot {
+    border-color: rgba(255, 92, 24, 0.58);
+}
+
+/* Filamento interno dourado incandescente */
+.solar-heat-rim-inner {
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: -2px;
+    bottom: -2px;
+    border-width: 6px;
+    border-radius: 24px;
+    border-color: rgba(255, 224, 128, 0.32);
+    opacity: 0;
+    transition-property: opacity, border-color;
+    transition-duration: 0.32s;
+    transition-timing-function: ease-out;
+}

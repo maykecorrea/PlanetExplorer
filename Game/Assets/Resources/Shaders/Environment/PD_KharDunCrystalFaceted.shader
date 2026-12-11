@@ -21,6 +21,9 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
         _Smoothness ("Lisura", Range(0, 1)) = 0.9
         _PulseAmount ("Pulso (0..1)", Range(0, 1)) = 0.22
         _PulseSpeed ("Velocidade do pulso", Float) = 1.1
+        _BaseMap ("Textura Cristal (Triplanar)", 2D) = "white" {}
+        _TexScale ("Escala da Textura", Float) = 0.65
+        _TexBlend ("Força da Textura", Range(0, 1)) = 0.78
     }
 
     SubShader
@@ -30,6 +33,8 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
             half4 _DeepColor;
@@ -45,6 +50,8 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
             half _Smoothness;
             half _PulseAmount;
             float _PulseSpeed;
+            float _TexScale;
+            half _TexBlend;
         CBUFFER_END
         ENDHLSL
 
@@ -113,6 +120,16 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
                 return frac((p.x + p.y) * p.z);
             }
 
+            half3 SampleCrystalTriplanar(float3 posWS, half3 nWS, float scale)
+            {
+                half3 w = pow(abs(nWS), 4.0h);
+                w /= max(0.001h, w.x + w.y + w.z);
+                half3 sx = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, posWS.zy * scale).rgb;
+                half3 sy = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, posWS.xz * scale).rgb;
+                half3 sz = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, posWS.xy * scale).rgb;
+                return sx * w.x + sy * w.y + sz * w.z;
+            }
+
             half4 CrystalFrag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -127,12 +144,21 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
 
                 // variação por faceta: hash da normal plana quantizada (estável no tempo)
                 half fv = (half)Hash13(round(ng * 5.0) + 7.0);
-                half facetK = lerp(1.0h, lerp(0.45h, 1.25h, fv), _FacetVariation);
+                half facetK = lerp(1.0h, lerp(0.55h, 1.32h, fv), _FacetVariation);
+
+                // textura triplanar de gema + veios cristalinos internos
+                float tScale = max(0.1, _TexScale);
+                half3 texCol = SampleCrystalTriplanar(P, N, tScale);
+                half texLum = dot(texCol, half3(0.299h, 0.587h, 0.114h));
+                // veios prismáticos sutis para reforçar clivagem mesmo quando _BaseMap está padrão
+                float veinWave = abs(sin((P.x * 5.2 + P.y * 7.8 - P.z * 4.6)) * cos((P.y * 6.4 + P.z * 5.7)));
+                half veinGlow = (half)smoothstep(0.62, 0.96, veinWave);
+                half detailFactor = lerp(1.0h, lerp(0.58h, 1.38h, texLum), _TexBlend);
 
                 // degradê de altura relativo ao pivô (pé fundo, pontas acesas)
                 float hRange = max(0.2, _HeightRange * max(0.2, input.pivot.w));
                 half h = (half)saturate((P.y - input.pivot.y) / hRange);
-                half tip = pow(h, 1.6h);
+                half tip = pow(h, 1.35h);
 
                 // pulso: mesma fórmula do KharDunEnvLight.CrystalPulse01
                 float phase = fmod(abs(input.pivot.x * 12.9898 + input.pivot.z * 78.233), 97.0);
@@ -143,16 +169,19 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
                 half fres = pow(1.0h - NdotV, _RimPower);
 
                 SurfaceData sd = (SurfaceData)0;
-                sd.albedo = lerp(_DeepColor.rgb, _BaseColor.rgb, h) * facetK;
-                sd.metallic = 0.0h;
+                half3 bodyGrad = lerp(_DeepColor.rgb, _BaseColor.rgb * 1.45h, h);
+                sd.albedo = lerp(bodyGrad, bodyGrad * texCol * 1.65h + texCol * 0.18h, _TexBlend) * facetK;
+                sd.metallic = 0.08h;
                 sd.specular = half3(0, 0, 0);
-                sd.smoothness = _Smoothness;
+                sd.smoothness = max(_Smoothness, 0.88h);
                 sd.normalTS = half3(0, 0, 1);
                 sd.occlusion = 1.0h;
-                half3 core = _CoreColor.rgb * (0.06h + tip * _TipBoost) * facetK;
+
+                half3 core = _CoreColor.rgb * (0.22h + tip * _TipBoost + veinGlow * 0.48h) * facetK * detailFactor;
                 // "luz por dentro": faces vistas de frente mostram o núcleo, as de lado mostram o rim
-                core *= lerp(0.55h, 1.0h, NdotV);
-                sd.emission = (core * _EmissionStrength + _RimColor.rgb * fres * _RimStrength * (0.2h + 0.8h * h)) * pulseK;
+                core *= lerp(0.62h, 1.0h, NdotV);
+                half3 rim = _RimColor.rgb * fres * _RimStrength * (0.35h + 0.85h * h) * (0.75h + 0.45h * texLum);
+                sd.emission = (core * max(_EmissionStrength, 1.05h) + rim) * pulseK;
                 sd.alpha = 1.0h;
 
                 InputData id = (InputData)0;

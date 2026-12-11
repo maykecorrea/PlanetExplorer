@@ -126,11 +126,6 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 placed.Actor = SpawnActor(s, xz, placed.YawDegrees, nav.DefaultFloorY, out float delta);
                 placed.GroundDelta = delta;
                 _placed.Add(placed);
-                if (placed.Actor != null && ctrl != null && !string.IsNullOrEmpty(s.TalkLine))
-                {
-                    ctrl.RegisterCrewTalkSpot("Crew_" + s.MemberId, s.Deck, new Vector3(xz.x, nav.DefaultFloorY, xz.y),
-                        $"Conversar com {s.DisplayName}", s.DisplayName, s.TalkLine);
-                }
                 log?.AppendLine($"CREW {s.MemberId} deck={s.Deck} posto='{s.StationName}' desejado={s.DesiredXZ} resolvido={xz} yaw={placed.YawDegrees:F0} idle='{s.IdleClip}' chao={delta:F3} ator={(placed.Actor != null ? placed.Actor.name : "null")}");
             }
             RegisterBlockers(log);

@@ -33,9 +33,12 @@ namespace PlanetDiscover.Backend
         private readonly Func<DateTime> _utcNow;
         private readonly VpsSaveSync _sync;
 
+        public static VpsAccountBackend ActiveBackend { get; private set; }
+
         private string _playToken;
         private string _remoteEmail;
         private string _activeLocalAccountId;
+        private string _activeRemoteAccountId;
         private bool _quitHooked;
 
         public VpsAccountBackend(LocalAccountAuthProvider local, ISessionStore store, VpsAccountApiClient api, Func<DateTime> utcNow = null)
@@ -45,12 +48,16 @@ namespace PlanetDiscover.Backend
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _utcNow = utcNow ?? (() => DateTime.UtcNow);
             _sync = new VpsSaveSync(_api, () => _playToken, HandleUnauthorized);
+            ActiveBackend = this;
         }
 
         public LocalAccountAuthProvider Local => _local;
         public VpsSaveSync SaveSync => _sync;
         /// <summary>True quando a sessão atual está validada pela VPS (saves sincronizam).</summary>
         public bool IsOnline => !string.IsNullOrEmpty(_playToken);
+        public string ActivePlayToken => _playToken;
+        public string ActiveRemoteAccountId => _activeRemoteAccountId;
+        public string ActiveApiBaseUrl => _api != null ? _api.BaseUrl : BackendEndpointConfig.DefaultProductionApiUrl;
         public string LastModeMessage { get; private set; } = "";
 
         /// <summary>Sessão validada pela VPS numa conta ainda sem e-mail.</summary>
@@ -275,7 +282,9 @@ namespace PlanetDiscover.Backend
             _playToken = body.token;
             _remoteEmail = email;
             _activeLocalAccountId = account.AccountId;
+            _activeRemoteAccountId = !string.IsNullOrEmpty(remoteId) ? remoteId : account.AccountId;
             LastModeMessage = "online";
+            ActiveBackend = this;
             HookQuit();
             return account;
         }
