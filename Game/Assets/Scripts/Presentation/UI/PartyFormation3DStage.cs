@@ -28,8 +28,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float MinZoomFactor = 0.62f;
         public const float MaxZoomFactor = 1.38f;
 
-        public const string GoldPedestalResource = "Textures/UI/Party/pedestal_party_slot_gold";
-        public const string CyanPedestalResource = "Textures/UI/Party/pedestal_party_slot_cyan";
+        public const string GoldPedestalResource = "Textures/UI/party/pedestal_party_slot_gold";
+        public const string CyanPedestalResource = "Textures/UI/party/pedestal_party_slot_cyan";
 
         private sealed class SlotRig
         {

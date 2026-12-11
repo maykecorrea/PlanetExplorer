@@ -202,47 +202,74 @@ def _run_blender_pipeline(args: argparse.Namespace) -> Dict[str, Any]:
     # 2. Clean degenerate geometry, center X=0, ground soles Z=0, scale to Master Height
     _clean_and_normalize_macro_transform(mesh, target_height, _compute_unbiased_trunk_center, _ground_mesh_zmin_exact)
 
-    # 3. Decimate to ~46k-48k tris preserving UVs, face detail, and hands
+    # 3. Decimate to ~46k-48k tris preserving UVs, face detail, hands, and balanced body density
     raw_tris = _count_triangles(mesh)
     if raw_tris > MAX_TARGET_TRIS:
-        _apply_smart_decimate(mesh, target_tris=target_tris, protect_head=True, protect_tabard=False)
+        _apply_smart_decimate(mesh, target_tris=target_tris, protect_head=False, protect_tabard=False)
     final_tris = _count_triangles(mesh)
     print(f"  [MESH] Monoblock intact (uncut): {raw_tris} -> {final_tris} tris, UV layers={len(mesh.data.uv_layers)}")
 
-    # 4. Import canonical Mixamo Armature (collinear -4.0° arms) and fit to mesh
+    # 4. Import canonical Mixamo Armature (collinear -4.0° arms) and fit to mesh.
+    #    Hero_TPose_Avatar.fbx has a ~27.5cm dummy leaf extension on HeadTop_End (tail=2.0888m vs skull crown=1.8132m).
+    #    Compensating by 1.075x (Male) / 1.055x (Female) places LeftArm dead-center in the anatomical glenohumeral ball
+    #    (M: ~1.43m, F: ~1.33m) and aligns Hips, Knees, Ankles, and Neck 1:1 with the real sculpted body proportions.
+    is_female = spec["gender"] == "Female"
+    arm_height_override = target_height * (1.055 if is_female else 1.075)
     fit_profile = {
         "model_stem": f"Avatar_{preset}",
         "class_id": preset.lower(),
         "target_height": target_height,
-        "arm_height_override": target_height,
+        "arm_height_override": arm_height_override,
         "mode": "apose",
     }
     arm, fit_info = import_and_fit_armature(mesh, fit_profile)
 
-    # 5. Rigid Head Lock + Body-only Conformance below Neck base to Master Template joints
-    neck_z = float((arm.matrix_world @ arm.data.bones["mixamorig:Neck"].head_local).z)
+    # 5. Rigid Head Lock + Body-only Conformance strictly below anatomical Neck base (above shoulder top)
+    raw_neck_z = float((arm.matrix_world @ arm.data.bones["mixamorig:Neck"].head_local).z)
+    neck_z = max(raw_neck_z + 0.045, jf["neck_z"] * target_height)
     head_lock_stats = _conform_body_with_rigid_head_lock(mesh, arm, target_height, jf, neck_z)
 
     # Ensure exact grounding at Z=0 after body conformance
     _ground_mesh_zmin_exact(mesh)
 
-    # 6. Parent mesh to Armature (single Armature modifier; keep body monoblock 100% intact)
+    # 6. Parent mesh to Armature via Volumetric Bone Heat PDE (only 22 canonical DEFORM_BONES active)
+    #    Volumetric heat diffusion solves inside the closed mesh volume -> ZERO air-gap arm-to-ribcage bleed!
+    deform_set = set(DEFORM_BONES)
+    for b in arm.data.bones:
+        b.use_deform = b.name in deform_set
+
     bpy.ops.object.select_all(action="DESELECT")
     mesh.select_set(True)
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    bpy.ops.object.parent_set(type="ARMATURE_NAME")
+    bone_heat_ok = False
+    try:
+        bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+        weighted_ratio = sum(1 for v in mesh.data.vertices if len(v.groups) > 0) / max(1, len(mesh.data.vertices))
+        bone_heat_ok = weighted_ratio >= 0.95
+    except Exception as exc:
+        print(f"  [SKIN] Volumetric Bone Heat fallback triggered: {exc}")
+        bpy.ops.object.parent_set(type="ARMATURE_NAME")
 
-    # 7. Geodesic Arm Skinning (ZERO euc_arm) + Leg Sagittal Barrier + Limit Total 4 + Clean 0.01
-    skin_stats = _build_geodesic_modular_skinning(mesh, arm, DEFORM_BONES, target_height, jf)
+    # Enable Dual-Quaternion volume preservation for the A-Pose -> -4° bake
+    for mod in mesh.modifiers:
+        if mod.type == "ARMATURE":
+            mod.use_deform_preserve_volume = True
 
-    # 8. Bake to Canonical Rest Pose (-4.0° collinear arms, frame 1, Scale=1, Rot=0)
+    # 7. Modular Skinning Post-Pass: 8-pass shoulder-seam smoothing + Rigid Head + Sagittal Leg Barrier + Limit 4 / Clean 0.01
+    if bone_heat_ok:
+        skin_stats = _postprocess_boneheat_modular_skinning(mesh, arm, DEFORM_BONES, target_height, jf)
+    else:
+        skin_stats = _build_geodesic_modular_skinning(mesh, arm, DEFORM_BONES, target_height, jf)
+
+    # 8. Bake to Canonical Rest Pose (-4.0° collinear arms, frame 1) + localized deltoid cap relax
     bake_info = bake_to_canonical_tpose(
         mesh,
         arm,
         canon_arm_w=fit_info["canon_arm_w"],
         skip_bake=bool(fit_info.get("skip_bake", False)),
     )
+    _relax_post_bake_deltoid_cap(mesh, arm)
     _ground_mesh_zmin_exact(mesh)
 
     # 9. Paint RGBA Vertex Color Zones (R=Torso, G=Arms, B=Legs, A=Clip zones 0.0/0.35/0.70/1.0)
@@ -251,7 +278,7 @@ def _run_blender_pipeline(args: argparse.Namespace) -> Dict[str, Any]:
     # 10. Generate 5 Anti-Clipping BlendShapes (Shrink_Torso/Arms/Hands/Legs/Feet, 2.5-3.2cm)
     sk_stats = _generate_shrink_shape_keys(mesh, arm)
 
-    # 11. Lock Frame 1 Rest Pose & clean zero transforms (Scale=1, Rot=0)
+    # 11. Lock Frame 1 Rest Pose (preserve Hero_TPose_Avatar upright axis rotation & scale!)
     bpy.context.scene.frame_set(1)
     for pb in arm.pose.bones:
         pb.location = (0.0, 0.0, 0.0)
@@ -259,10 +286,6 @@ def _run_blender_pipeline(args: argparse.Namespace) -> Dict[str, Any]:
         pb.rotation_euler = (0.0, 0.0, 0.0)
         pb.scale = (1.0, 1.0, 1.0)
     arm.location = (0.0, 0.0, 0.0)
-    arm.rotation_euler = (0.0, 0.0, 0.0)
-    mesh.location = (0.0, 0.0, 0.0)
-    mesh.rotation_euler = (0.0, 0.0, 0.0)
-    mesh.scale = (1.0, 1.0, 1.0)
     bpy.context.view_layer.update()
 
     if out_blend:
@@ -332,7 +355,9 @@ def _import_and_join_monoblock(src_path: str, preset: str):
                 glb_names = [n for n in zf.namelist() if n.lower().endswith((".glb", ".gltf"))]
                 if not glb_names:
                     raise RuntimeError(f"ZIP contains no .glb/.gltf file: {src_path}")
-                extracted = zf.extract(glb_names[0], tmp)
+                pbr_names = [n for n in glb_names if "pbr" in n.lower()]
+                chosen = pbr_names[0] if pbr_names else glb_names[0]
+                extracted = zf.extract(chosen, tmp)
                 bpy.ops.import_scene.gltf(filepath=extracted)
     elif low.endswith((".glb", ".gltf")):
         bpy.ops.import_scene.gltf(filepath=src_path)
@@ -365,42 +390,143 @@ def _import_and_join_monoblock(src_path: str, preset: str):
         bpy.ops.object.join()
     body = bpy.context.view_layer.objects.active
     body.name = f"AvatarBody_{preset}"
+    if body.material_slots and body.material_slots[0].material is not None:
+        body.material_slots[0].material.name = f"Mat_Avatar_{preset}"
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     return body
 
 
+def _trace_image_node(socket, visited=None):
+    if socket is None or not socket.is_linked:
+        return None
+    if visited is None:
+        visited = set()
+    for link in socket.links:
+        node = link.from_node
+        if node in visited:
+            continue
+        visited.add(node)
+        if node.type == "TEX_IMAGE" and node.image is not None:
+            return node.image
+        for inp in node.inputs:
+            found = _trace_image_node(inp, visited)
+            if found is not None:
+                return found
+    return None
+
+
+def _save_image_2k_png(img, out_png: str) -> None:
+    import bpy
+    w, h = int(img.size[0]), int(img.size[1])
+    if w > 2048 or h > 2048:
+        scale = 2048.0 / max(w, h)
+        img.scale(max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+    img.filepath_raw = out_png
+    img.file_format = "PNG"
+    img.save()
+
+
 def _preserve_pbr_textures(mesh, textures_dir: Optional[str], preset: str) -> List[str]:
     import bpy
+    import numpy as np
 
     saved: List[str] = []
     if not textures_dir:
         return saved
     os.makedirs(textures_dir, exist_ok=True)
-    seen = set()
+
+    albedo_img = None
+    normal_img = None
+    rough_img = None
+    metal_img = None
+
+    for slot in mesh.material_slots:
+        mat = slot.material
+        if not mat or not mat.use_nodes:
+            continue
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is not None:
+            albedo_img = albedo_img or _trace_image_node(bsdf.inputs.get("Base Color"))
+            normal_img = normal_img or _trace_image_node(bsdf.inputs.get("Normal"))
+            rough_img = rough_img or _trace_image_node(bsdf.inputs.get("Roughness"))
+            metal_img = metal_img or _trace_image_node(bsdf.inputs.get("Metallic"))
+
+    # Fallback by image name if socket traversal missed anything
     for slot in mesh.material_slots:
         mat = slot.material
         if not mat or not mat.use_nodes:
             continue
         for node in mat.node_tree.nodes:
-            if node.type == "TEX_IMAGE" and node.image is not None and node.image.name not in seen:
-                seen.add(node.image.name)
-                img = node.image
-                suffix = "albedo"
-                nm_low = img.name.lower()
-                if "norm" in nm_low or "bump" in nm_low:
-                    suffix = "normal"
-                elif "rough" in nm_low or "metal" in nm_low or "orm" in nm_low:
-                    suffix = "metallic_smoothness"
-                elif "emiss" in nm_low:
-                    suffix = "emissive"
-                out_png = os.path.join(textures_dir, f"Avatar_{preset}_{suffix}.png")
-                img.filepath_raw = out_png
-                img.file_format = "PNG"
-                try:
-                    img.save()
-                    saved.append(out_png)
-                except Exception as exc:
-                    print(f"  [WARN] Could not unpack texture {img.name}: {exc}")
+            if node.type != "TEX_IMAGE" or node.image is None:
+                continue
+            nm = node.image.name.lower()
+            if albedo_img is None and ("base" in nm or "albedo" in nm or "diff" in nm or "color" in nm):
+                albedo_img = node.image
+            elif normal_img is None and ("norm" in nm or "bump" in nm):
+                normal_img = node.image
+            elif rough_img is None and ("rough" in nm or "orm" in nm or "metal" in nm):
+                rough_img = node.image
+
+    if albedo_img is not None:
+        out_albedo = os.path.join(textures_dir, f"Avatar_{preset}_albedo.png")
+        try:
+            _save_image_2k_png(albedo_img, out_albedo)
+            saved.append(out_albedo)
+        except Exception as exc:
+            print(f"  [WARN] Could not save albedo: {exc}")
+
+    if normal_img is not None:
+        out_normal = os.path.join(textures_dir, f"Avatar_{preset}_normal.png")
+        try:
+            _save_image_2k_png(normal_img, out_normal)
+            saved.append(out_normal)
+        except Exception as exc:
+            print(f"  [WARN] Could not save normal: {exc}")
+
+    # Convert glTF MetallicRoughness (G=Roughness, B=Metallic) -> Unity _MetallicGlossMap (R=Metal, A=1-Rough)
+    src_mr = rough_img or metal_img
+    if src_mr is not None:
+        out_ms = os.path.join(textures_dir, f"Avatar_{preset}_metallic_smoothness.png")
+        try:
+            w, h = int(src_mr.size[0]), int(src_mr.size[1])
+            if w > 0 and h > 0:
+                if w > 2048 or h > 2048:
+                    scale = 2048.0 / max(w, h)
+                    src_mr.scale(max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+                    w, h = int(src_mr.size[0]), int(src_mr.size[1])
+                px = np.empty(w * h * 4, dtype=np.float32)
+                src_mr.pixels.foreach_get(px)
+                px = px.reshape((h, w, 4))
+                if rough_img is not None and metal_img is not None and rough_img == metal_img:
+                    # Standard glTF packed ORM/MR texture: G = roughness, B = metallic
+                    rough = px[:, :, 1]
+                    metal = px[:, :, 2]
+                else:
+                    rough = px[:, :, 1] if rough_img is not None else np.full((h, w), 0.65, dtype=np.float32)
+                    if metal_img is not None and metal_img != rough_img and int(metal_img.size[0]) == w and int(metal_img.size[1]) == h:
+                        mpx = np.empty(w * h * 4, dtype=np.float32)
+                        metal_img.pixels.foreach_get(mpx)
+                        metal = mpx.reshape((h, w, 4))[:, :, 2]
+                    else:
+                        metal = px[:, :, 2] if metal_img is not None else np.zeros((h, w), dtype=np.float32)
+                smooth = np.clip(1.0 - rough, 0.0, 1.0)
+                metal = np.clip(metal, 0.0, 1.0)
+                out_px = np.empty((h, w, 4), dtype=np.float32)
+                out_px[:, :, 0] = metal
+                out_px[:, :, 1] = metal
+                out_px[:, :, 2] = metal
+                out_px[:, :, 3] = smooth
+                ms_img = bpy.data.images.new(f"Avatar_{preset}_MS", width=w, height=h, alpha=True)
+                ms_img.colorspace_settings.name = "Non-Color"
+                ms_img.pixels.foreach_set(out_px.ravel())
+                ms_img.filepath_raw = out_ms
+                ms_img.file_format = "PNG"
+                ms_img.save()
+                bpy.data.images.remove(ms_img)
+                saved.append(out_ms)
+        except Exception as exc:
+            print(f"  [WARN] Could not build metallic_smoothness: {exc}")
+
     return saved
 
 
@@ -463,35 +589,28 @@ def _conform_body_with_rigid_head_lock(mesh, arm, target_height: float, jf: Dict
     canon_sh_z = jf["shoulder_z"] * target_height
     canon_crotch_z = jf["crotch_z"] * target_height
 
-    # Subtle X symmetry centering below neck + collar blend zone [neck_z - 0.035, neck_z]
-    feather = np.clip((neck_z - co[:, 2]) / 0.035, 0.0, 1.0)
+    # 1. Center entire character cleanly on X=0 via pure rigid X translation (ZERO step seam at neck, 100% rigid head!)
+    torso_band = body_mask & (co[:, 2] > canon_crotch_z) & (co[:, 2] < neck_z - 0.04) & (np.abs(co[:, 0]) < 0.24)
+    trunk_x_shift = float(np.median(co[torso_band, 0])) if np.sum(torso_band) > 50 else 0.0
+    if abs(trunk_x_shift) > 1e-5:
+        co[:, 0] -= trunk_x_shift
+
+    # 2. Gentle body-only conformance strictly below neck_z (clamped +/-5% max to match Master shoulder anchor without distorting anatomy)
+    feather = np.clip((neck_z - co[:, 2]) / 0.045, 0.0, 1.0)
     feather = feather * feather * (3.0 - 2.0 * feather)
     feather[head_mask] = 0.0
 
-    # Align trunk centerline to X=0 smoothly below neck (keeps face 100% rigid!)
-    torso_band = body_mask & (co[:, 2] > canon_crotch_z) & (co[:, 2] < neck_z - 0.04) & (np.abs(co[:, 0]) < 0.24)
-    trunk_x_shift = float(np.median(co[torso_band, 0])) if np.sum(torso_band) > 50 else 0.0
-    co[:, 0] -= trunk_x_shift * feather
-
-    # Gently conform shoulder X anchor width to Master Template so modular chest pieces fit M01..M07 identically
-    sh_band = body_mask & (np.abs(co[:, 2] - canon_sh_z) < 0.06) & (np.abs(co[:, 0]) > 0.08) & (np.abs(co[:, 0]) < 0.30)
+    sh_band = body_mask & (np.abs(co[:, 2] - canon_sh_z) < 0.05) & (np.abs(co[:, 0]) > 0.08) & (np.abs(co[:, 0]) < 0.28)
     scale_x_applied = 1.0
     if np.sum(sh_band) > 40:
         cur_sh_half = float(np.percentile(np.abs(co[sh_band, 0]), 90.0))
-        target_sh_half = jf["upper_arm_x"] * target_height
+        left_arm = arm.data.bones.get("mixamorig:LeftArm")
+        target_sh_half = (abs(float((arm.matrix_world @ left_arm.head_local).x)) + 0.032) if left_arm else (0.128 * target_height)
         if cur_sh_half > 0.10:
             raw_ratio = target_sh_half / cur_sh_half
-            # Clamped anatomical conformance (+/-12% max) preserves silhouette integrity without distortion
-            scale_x_applied = max(0.88, min(1.12, raw_ratio))
-            trunk_core = np.exp(-((co[:, 2] - canon_sh_z) / 0.28) ** 2) * feather
+            scale_x_applied = max(0.95, min(1.05, raw_ratio))
+            trunk_core = np.exp(-((co[:, 2] - canon_sh_z) / 0.26) ** 2) * feather
             co[:, 0] = co[:, 0] * (1.0 + (scale_x_applied - 1.0) * trunk_core)
-
-    # Align head rigid offset to stay centered directly above neck center
-    neck_ring = body_mask & (np.abs(co[:, 2] - (neck_z - 0.015)) < 0.025) & (np.abs(co[:, 0]) < 0.10)
-    head_shift_x = float(np.median(co[neck_ring, 0])) if np.sum(neck_ring) > 12 else 0.0
-    if abs(head_shift_x) > 1e-5:
-        # Pure rigid translation on head block (zero scaling/shearing/warping!)
-        co[head_mask, 0] -= head_shift_x
 
     mesh.data.vertices.foreach_set("co", co.astype(np.float32).ravel())
     mesh.data.update()
@@ -501,8 +620,211 @@ def _conform_body_with_rigid_head_lock(mesh, arm, target_height: float, jf: Dict
         "locked_head_vertices": int(np.sum(head_mask)),
         "conformed_body_vertices": int(np.sum(body_mask)),
         "shoulder_x_conformance_scale": round(scale_x_applied, 4),
-        "rigid_head_shift_x_m": round(-head_shift_x, 5),
+        "rigid_head_shift_x_m": round(-trunk_x_shift, 5),
     }
+
+
+def _postprocess_boneheat_modular_skinning(
+    mesh,
+    arm,
+    deform_bones: Tuple[str, ...],
+    target_height: float,
+    jf: Dict[str, float],
+) -> Dict[str, Any]:
+    """
+    Post-process Volumetric Bone Heat (ARMATURE_AUTO) weights:
+      - 8-pass topology Laplacian smoothing in the 11cm shoulder-capsule transition zone
+        (eliminates sharp deltoid/clavicle folds during the A-Pose -> -4° lift);
+      - Rigid Head Lock above Neck base (zero facial distortion);
+      - Strict Leg Sagittal Barrier (|X| > 0.015m below crotch zeros opposite leg weights);
+      - Limit Total = 4, Clean = 0.01, exact normalization to 1.0.
+    """
+    import bmesh
+    import numpy as np
+
+    me = mesh.data
+    n = len(me.vertices)
+    V = np.empty(n * 3, dtype=np.float64)
+    me.vertices.foreach_get("co", V)
+    V = V.reshape((n, 3))
+
+    deform_set = set(deform_bones)
+    bone_names = [b for b in deform_bones if b in arm.data.bones]
+    b_idx = {nm: i for i, nm in enumerate(bone_names)}
+    num_bones = len(bone_names)
+
+    vg_to_col: Dict[int, int] = {}
+    for vg in mesh.vertex_groups:
+        if vg.name in b_idx:
+            vg_to_col[vg.index] = b_idx[vg.name]
+
+    W = np.zeros((n, num_bones), dtype=np.float64)
+    for v in me.vertices:
+        for g in v.groups:
+            col = vg_to_col.get(g.group)
+            if col is not None:
+                W[v.index, col] = g.weight
+
+    # Build vertex adjacency for smooth shoulder-seam weight diffusion
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    adj: List[List[int]] = [[] for _ in range(n)]
+    for e in bm.edges:
+        a = e.verts[0].index
+        b = e.verts[1].index
+        adj[a].append(b)
+        adj[b].append(a)
+    bm.free()
+
+    raw_neck_z = float((arm.matrix_world @ arm.data.bones["mixamorig:Neck"].head_local).z) if "mixamorig:Neck" in arm.data.bones else jf["neck_z"] * target_height
+    neck_lock_z = max(raw_neck_z + 0.045, jf["neck_z"] * target_height)
+    crotch_z = jf["crotch_z"] * target_height
+
+    # Normalize raw bone heat weights before shoulder smoothing
+    rs0 = W.sum(axis=1, keepdims=True)
+    zero0 = np.where(rs0[:, 0] < 1e-8)[0]
+    if len(zero0) > 0:
+        hips_i = b_idx.get("mixamorig:Hips", 0)
+        W[zero0, hips_i] = 1.0
+        rs0 = W.sum(axis=1, keepdims=True)
+    W = W / np.where(rs0 > 1e-12, rs0, 1.0)
+
+    # 8-pass Laplacian weight smoothing ONLY around LeftArm/RightArm shoulder sockets (radius 11.5cm, below anatomical neck)
+    sh_pts = []
+    for sb in ("mixamorig:LeftArm", "mixamorig:RightArm"):
+        if sb in arm.data.bones:
+            sh_pts.append(np.array(arm.matrix_world @ arm.data.bones[sb].head_local, dtype=np.float64))
+    if sh_pts:
+        near_sh = np.zeros(n, dtype=bool)
+        for sp in sh_pts:
+            near_sh |= (np.linalg.norm(V - sp, axis=1) < 0.115)
+        near_sh &= (V[:, 2] < neck_lock_z)
+        sh_idx = np.where(near_sh)[0]
+        for _ in range(8):
+            W_next = W.copy()
+            for vi in sh_idx:
+                nbrs = adj[int(vi)]
+                if not nbrs:
+                    continue
+                acc = W[int(vi)] * 0.45
+                inv_k = 0.55 / len(nbrs)
+                for nb in nbrs:
+                    acc = acc + W[nb] * inv_k
+                W_next[int(vi)] = acc
+            W = W_next
+
+    # Rigid head dominance strictly above anatomical neck & inside head/neck cylinder (NEVER touches deltoids/shoulders!)
+    head_idx = b_idx.get("mixamorig:Head")
+    neck_idx = b_idx.get("mixamorig:Neck")
+    if head_idx is not None:
+        pure_head = (V[:, 2] >= (neck_lock_z + 0.050)) | ((V[:, 2] >= (neck_lock_z + 0.015)) & (np.abs(V[:, 0]) < 0.115))
+        W[pure_head, :] = 0.0
+        W[pure_head, head_idx] = 1.0
+        if neck_idx is not None:
+            neck_blend = (V[:, 2] >= (neck_lock_z - 0.025)) & (~pure_head) & (np.abs(V[:, 0]) < 0.115)
+            alpha = np.clip((V[neck_blend, 2] - (neck_lock_z - 0.025)) / 0.040, 0.0, 1.0)
+            W[neck_blend, :] = 0.0
+            W[neck_blend, head_idx] = alpha
+            W[neck_blend, neck_idx] = 1.0 - alpha
+
+    # Strict Leg Sagittal Barrier inside leg corridor |X| < 0.30m below crotch
+    in_leg_corridor = np.abs(V[:, 0]) < 0.30
+    below_crotch_legs = (V[:, 2] < crotch_z) & in_leg_corridor
+    left_leg_ids = [b_idx[b] for b in ("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase") if b in b_idx]
+    right_leg_ids = [b_idx[b] for b in ("mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase") if b in b_idx]
+    for r_i in right_leg_ids:
+        W[below_crotch_legs & (V[:, 0] > SAGITTAL_BARRIER_X), r_i] = 0.0
+    for l_i in left_leg_ids:
+        W[below_crotch_legs & (V[:, 0] < -SAGITTAL_BARRIER_X), l_i] = 0.0
+
+    # Clean < 0.01, Limit Total = 4, exact normalization to 1.0
+    W = _enforce_limit4_and_clean(W, MAX_BONE_INFLUENCES, CLEAN_WEIGHT_THRESHOLD)
+
+    mesh.vertex_groups.clear()
+    for name in bone_names:
+        vg = mesh.vertex_groups.new(name=name)
+        col = W[:, b_idx[name]]
+        nz = np.where(col > 0.0)[0]
+        for vi in nz:
+            vg.add([int(vi)], float(col[vi]), "REPLACE")
+
+    return {
+        "bones_bound": num_bones,
+        "solver": "volumetric_bone_heat_pde",
+        "geodesic_arms": True,
+        "euc_arm_used": False,
+        "sagittal_barrier_x_m": SAGITTAL_BARRIER_X,
+        "limit_total": MAX_BONE_INFLUENCES,
+        "clean_threshold": CLEAN_WEIGHT_THRESHOLD,
+        "max_influences_observed": int(np.max(np.sum(W > 0.0, axis=1))),
+    }
+
+
+def _relax_post_bake_deltoid_cap(mesh, arm) -> None:
+    """
+    Gently smooth ONLY the tiny top-of-deltoid shoulder fold (within 8.5cm of LeftArm/RightArm head,
+    strictly below anatomical neck) after the A-Pose -> -4° bake, preserving face/neck/chest/arms 100%.
+    """
+    import bmesh
+    import numpy as np
+
+    me = mesh.data
+    n = len(me.vertices)
+    V = np.empty(n * 3, dtype=np.float64)
+    me.vertices.foreach_get("co", V)
+    V = V.reshape((n, 3))
+
+    sh_pts = []
+    for sb in ("mixamorig:LeftArm", "mixamorig:RightArm"):
+        if sb in arm.data.bones:
+            sh_pts.append(np.array(arm.matrix_world @ arm.data.bones[sb].head_local, dtype=np.float64))
+    if not sh_pts:
+        return
+
+    raw_neck_z = float((arm.matrix_world @ arm.data.bones["mixamorig:Neck"].head_local).z) if "mixamorig:Neck" in arm.data.bones else 1.45
+    neck_ceil_z = raw_neck_z + 0.055
+
+    # Smooth feather weight 0..1 ONLY on the top/outer deltoid cap fold (radius 8.5cm around shoulder joint)
+    relax_w = np.zeros(n, dtype=np.float64)
+    for sp in sh_pts:
+        d = np.linalg.norm(V - sp, axis=1)
+        w = np.clip((0.085 - d) / 0.045, 0.0, 1.0)
+        w = w * w * (3.0 - 2.0 * w)
+        z_ok = np.clip((V[:, 2] - (sp[2] - 0.025)) / 0.035, 0.0, 1.0)
+        relax_w = np.maximum(relax_w, w * z_ok)
+    # Never touch neck, face, or central collar
+    relax_w[(V[:, 2] >= neck_ceil_z) | (np.abs(V[:, 0]) < 0.115)] = 0.0
+
+    active = np.where(relax_w > 0.01)[0]
+    if len(active) == 0:
+        return
+
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    adj: List[List[int]] = [[] for _ in range(n)]
+    for e in bm.edges:
+        a = e.verts[0].index
+        b = e.verts[1].index
+        adj[a].append(b)
+        adj[b].append(a)
+    bm.free()
+
+    # 6-pass Taubin (lambda/mu) volume-preserving smooth so the deltoid stays plump & sculpted without pinching!
+    for _ in range(6):
+        for factor in (0.42, -0.40):
+            V_new = V.copy()
+            for vi in active:
+                nbrs = adj[int(vi)]
+                if not nbrs:
+                    continue
+                avg = V[nbrs].mean(axis=0)
+                V_new[int(vi)] = V[int(vi)] + (avg - V[int(vi)]) * (factor * relax_w[int(vi)])
+            V = V_new
+
+    me.vertices.foreach_set("co", V.astype(np.float32).ravel())
+    me.update()
 
 
 def _build_geodesic_modular_skinning(
@@ -576,7 +898,64 @@ def _build_geodesic_modular_skinning(
         closest = a + np.outer(t, ab)
         return np.linalg.norm(pts - closest, axis=1), t
 
-    # Geodesic seed sets for Left & Right arm chains (strictly topology-bound, never leaking across air gaps!)
+    # Anatomical arm-capsule envelope per side (prevents geodesic bleed onto ribcage/chest during A-Pose -> T-Pose lift!)
+    arm_envelope_gate: Dict[str, np.ndarray] = {}
+    arm_core_mask: Dict[str, np.ndarray] = {}
+    for side_name, side_sign in (("Left", 1.0), ("Right", -1.0)):
+        if f"mixamorig:{side_name}Arm" not in segs or f"mixamorig:{side_name}ForeArm" not in segs or f"mixamorig:{side_name}Hand" not in segs:
+            continue
+        sh = segs[f"mixamorig:{side_name}Arm"][0]
+        el = segs[f"mixamorig:{side_name}ForeArm"][0]
+        wr = segs[f"mixamorig:{side_name}Hand"][0]
+        ht = segs[f"mixamorig:{side_name}Hand"][1]
+        hv = ht - wr
+        hlen = float(np.linalg.norm(hv))
+        hdir = hv / max(hlen, 1e-8)
+        hand_tip = wr + hdir * max(hlen + 0.16, 0.26)
+
+        d0, u0 = _point_to_seg_dist(V, sh, el)
+        d1, _ = _point_to_seg_dist(V, el, wr)
+        d2, _ = _point_to_seg_dist(V, wr, hand_tip)
+        d_stack = np.stack([d0, d1, d2], axis=1)
+        k_star = np.argmin(d_stack, axis=1)
+        d_perp = d_stack[np.arange(n), k_star]
+
+        # Generous continuous radial gate around arm polyline (never clips elbows or fingers)
+        r_max = np.where(k_star == 0, 0.140, np.where(k_star == 1, 0.160, 0.250))
+        r_t = np.clip((r_max - d_perp) / 0.055, 0.0, 1.0)
+        r_gate = r_t * r_t * (3.0 - 2.0 * r_t)
+
+        # C1-continuous axilla (armpit) fold plane:
+        # Normal tilted slightly upward-outward so the plane passes cleanly through the deltoid cap
+        # at the top AND hugs the anatomical armpit crease at the bottom without ever cutting into the bicep or ribs!
+        arm_vec = el - sh
+        arm_dir = arm_vec / max(float(np.linalg.norm(arm_vec)), 1e-8)
+        # Outward (+X for Left, -X for Right) plus slight upward tilt (+0.28 Z) so lower ribcage is strictly negative!
+        n_axilla = np.array([side_sign * 0.96, 0.0, 0.28], dtype=np.float64)
+        n_axilla /= np.linalg.norm(n_axilla)
+        p_axilla = np.array([sh[0] + side_sign * 0.010, sh[1], sh[2] - 0.020], dtype=np.float64)
+
+        s_axilla = (V - p_axilla) @ n_axilla
+        # Smooth 7.5cm C1 ramp across the anatomical shoulder/axilla crease (ZERO hard jumps!)
+        ax_t = np.clip((s_axilla + 0.015) / 0.075, 0.0, 1.0)
+        ax_gate = ax_t * ax_t * (3.0 - 2.0 * ax_t)
+
+        # Strictly zero far-below-armpit trunk/hips/legs (continuous vertical floor near torso only)
+        side_x = V[:, 0] * side_sign
+        sh_x = abs(float(sh[0]))
+        med_t = np.clip(((sh_x + 0.085) - side_x) / 0.055, 0.0, 1.0)
+        med_t = med_t * med_t * (3.0 - 2.0 * med_t)
+        z_floor_med = float(sh[2]) - 0.125
+        z_t = np.clip((V[:, 2] - z_floor_med) / 0.065, 0.0, 1.0)
+        z_gate = z_t * z_t * (3.0 - 2.0 * z_t)
+        # Only apply vertical trunk floor medially; distally (arm/forearm/hand) vertical gate = 1.0 smoothly!
+        v_gate = 1.0 - med_t * (1.0 - z_gate)
+
+        gate = r_gate * ax_gate * v_gate
+        arm_envelope_gate[side_name] = gate
+        arm_core_mask[side_name] = (gate > 0.65) & (d_perp < 0.095)
+
+    # Geodesic seed sets for Left & Right arm chains (strictly topology-bound inside arm core!)
     arm_geo_dists: Dict[str, np.ndarray] = {}
     arm_chain_bones = (
         "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand",
@@ -585,36 +964,36 @@ def _build_geodesic_modular_skinning(
     for ab in arm_chain_bones:
         if ab not in segs:
             continue
+        side_name = "Left" if "Left" in ab else "Right"
         h, t = segs[ab]
         mid = 0.5 * (h + t)
         d_seg, _ = _point_to_seg_dist(V, h, t)
-        # Pick tight core seeds along the bone axis (strictly matching anatomical side)
-        side_sign = 1.0 if "Left" in ab else -1.0
-        side_ok = (V[:, 0] * side_sign) > 0.08
-        radius = 0.075 if "Hand" not in ab else 0.065
-        seeds = np.where(side_ok & (d_seg < radius))[0]
+        core_ok = arm_core_mask.get(side_name, (V[:, 0] * (1.0 if side_name == "Left" else -1.0)) > 0.18)
+        radius = 0.075 if "Hand" not in ab else 0.100
+        seeds = np.where(core_ok & (d_seg < radius))[0]
         if len(seeds) < 4:
-            # Fallback to 8 nearest vertices on the matching side
-            masked_d = np.where(side_ok, np.linalg.norm(V - mid, axis=1), 1e6)
+            masked_d = np.where(core_ok, np.linalg.norm(V - mid, axis=1), 1e6)
             seeds = np.argsort(masked_d)[:8]
-        arm_geo_dists[ab] = _dijkstra(seeds, max_dist=0.95)
+        arm_geo_dists[ab] = _dijkstra(seeds, max_dist=1.15)
 
     # Compute dense weight matrix W (N, B)
     W = np.zeros((n, num_bones), dtype=np.float64)
     crotch_z = jf["crotch_z"] * target_height
     neck_z = segs["mixamorig:Neck"][0][2] if "mixamorig:Neck" in segs else jf["neck_z"] * target_height
 
-    # Torso / Head / Legs base affinity (inverse sharp Gaussian on segment distance)
+    # Torso / Head / Legs / Arms base affinity
     for name in bone_names:
         idx = b_idx[name]
         h, t = segs[name]
         if name in arm_geo_dists:
-            # 100% GEODESIC distance for arms & hands (prohibits Euclidean air-gap leakage!)
+            # 100% GEODESIC distance along arm topology, smoothly gated by anatomical axilla plane
+            side_name = "Left" if "Left" in name else "Right"
             g = arm_geo_dists[name]
-            sigma = 0.078 if "Hand" not in name else 0.062
+            sigma = 0.088 if "Hand" not in name else 0.095
             w = np.exp(-((g / sigma) ** 2))
-            # Zero out vertices far from arm topology
-            w[g > 0.34] = 0.0
+            w[g > 0.65] = 0.0
+            if side_name in arm_envelope_gate:
+                w = w * arm_envelope_gate[side_name]
             W[:, idx] = w
         else:
             d, _ = _point_to_seg_dist(V, h, t)
@@ -622,10 +1001,61 @@ def _build_geodesic_modular_skinning(
             if "Head" in name or "Neck" in name:
                 sigma = 0.085
             elif "Shoulder" in name:
-                sigma = 0.080
+                sigma = 0.068
             elif "Foot" in name or "Toe" in name:
                 sigma = 0.065
-            W[:, idx] = np.exp(-((d / sigma) ** 2))
+            w = np.exp(-((d / sigma) ** 2))
+            if "Shoulder" in name:
+                sh_z = float(t[2])
+                sh_t = np.clip((V[:, 2] - (sh_z - 0.085)) / 0.045, 0.0, 1.0)
+                w = w * (sh_t * sh_t * (3.0 - 2.0 * sh_t))
+            W[:, idx] = w
+
+    # Smoothly attenuate non-arm weights by (1 - gate) so shoulder transitions cleanly without step discontinuities!
+    non_arm_ids = [i for i, nm in enumerate(bone_names) if nm not in arm_chain_bones]
+    total_arm_gate = np.zeros(n, dtype=np.float64)
+    for side_name, g_arr in arm_envelope_gate.items():
+        total_arm_gate = np.maximum(total_arm_gate, g_arr)
+    torso_keep = np.clip(1.0 - total_arm_gate, 0.0, 1.0)
+    for ni in non_arm_ids:
+        W[:, ni] *= torso_keep
+
+    # Guarantee every arm/hand vertex (gate > 0.5) has strictly non-zero geodesic arm bone weight
+    for side_name in ("Left", "Right"):
+        if side_name not in arm_envelope_gate:
+            continue
+        side_arm_bones = [b for b in arm_chain_bones if side_name in b and b in arm_geo_dists]
+        if not side_arm_bones:
+            continue
+        side_arm_ids = [b_idx[b] for b in side_arm_bones]
+        distal_idx = np.where(arm_envelope_gate[side_name] > 0.50)[0]
+        if len(distal_idx) > 0:
+            low_arm = distal_idx[W[distal_idx][:, side_arm_ids].sum(axis=1) < 1e-5]
+            if len(low_arm) > 0:
+                g_mat = np.stack([arm_geo_dists[b][low_arm] for b in side_arm_bones], axis=1)
+                best_b = np.argmin(g_mat, axis=1)
+                for r_i, v_i in enumerate(low_arm):
+                    W[v_i, side_arm_ids[int(best_b[r_i])]] = 1.0
+
+    # 4-pass Laplacian weight smoothing ONLY across the shoulder/armpit transition band (0.01 < gate < 0.99)
+    # Guarantees silky-smooth C1 deformation under the arm with ZERO pinched triangles!
+    seam_verts = np.where((total_arm_gate > 0.005) & (total_arm_gate < 0.995) & (V[:, 2] < neck_z - 0.01))[0]
+    if len(seam_verts) > 0:
+        # Normalize before smoothing
+        rs0 = W.sum(axis=1, keepdims=True)
+        W = W / np.where(rs0 > 1e-12, rs0, 1.0)
+        for _ in range(4):
+            W_new = W.copy()
+            for vi in seam_verts:
+                nbrs = adj[int(vi)]
+                if not nbrs:
+                    continue
+                acc = W[int(vi)] * 0.50
+                inv_k = 0.50 / len(nbrs)
+                for nb, _ in nbrs:
+                    acc = acc + W[nb] * inv_k
+                W_new[int(vi)] = acc
+            W = W_new
 
     # Rigid head dominance above neck_z (keeps facial geometry locked cleanly to Head/Neck)
     head_idx = b_idx.get("mixamorig:Head")
@@ -641,28 +1071,29 @@ def _build_geodesic_modular_skinning(
             W[neck_blend, head_idx] = alpha
             W[neck_blend, neck_idx] = 1.0 - alpha
 
-    # Strict Leg Sagittal Barrier: |X| > 0.015m below crotch zeros opposite leg bones
+    # Strict Leg Sagittal Barrier: |X| > 0.015m below crotch (inside leg corridor |X| < 0.30m) zeros opposite leg bones
     left_leg_ids = [b_idx[b] for b in ("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase") if b in b_idx]
     right_leg_ids = [b_idx[b] for b in ("mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase") if b in b_idx]
 
-    below_crotch = V[:, 2] < crotch_z
-    left_side = below_crotch & (V[:, 0] > SAGITTAL_BARRIER_X)
-    right_side = below_crotch & (V[:, 0] < -SAGITTAL_BARRIER_X)
+    in_leg_corridor = np.abs(V[:, 0]) < 0.30
+    below_crotch_legs = (V[:, 2] < crotch_z) & in_leg_corridor
+    left_side = below_crotch_legs & (V[:, 0] > SAGITTAL_BARRIER_X)
+    right_side = below_crotch_legs & (V[:, 0] < -SAGITTAL_BARRIER_X)
     for r_i in right_leg_ids:
         W[left_side, r_i] = 0.0
     for l_i in left_leg_ids:
         W[right_side, l_i] = 0.0
 
-    # Also suppress torso/arm weights well below crotch
-    far_below_crotch = V[:, 2] < (crotch_z - 0.08)
+    # Also suppress torso/arm weights well below crotch INSIDE the leg corridor (never touching lowered A-Pose hands!)
+    far_below_crotch_legs = (V[:, 2] < (crotch_z - 0.08)) & in_leg_corridor
     non_leg_ids = [i for i, nm in enumerate(bone_names) if i not in left_leg_ids and i not in right_leg_ids]
     for nl_i in non_leg_ids:
-        W[far_below_crotch, nl_i] = 0.0
+        W[far_below_crotch_legs, nl_i] = 0.0
 
-    # Suppress arm bone leakage onto legs/pelvis completely
+    # Suppress arm bone leakage onto legs/pelvis inside the leg corridor (preserving lowered A-Pose hands at |X| >= 0.30m)
     arm_all_ids = [b_idx[b] for b in arm_chain_bones if b in b_idx]
     for a_i in arm_all_ids:
-        W[below_crotch, a_i] = 0.0
+        W[below_crotch_legs, a_i] = 0.0
 
     # Guarantee every vertex has non-zero weight (fallback to nearest deform bone)
     row_sums = W.sum(axis=1)

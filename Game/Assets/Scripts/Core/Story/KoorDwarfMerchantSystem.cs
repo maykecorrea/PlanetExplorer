@@ -4,6 +4,24 @@ using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Story
 {
+    /// <summary>
+    /// Turno simples de diálogo estruturado (ex.: diálogo do Anão Ferreiro na Sala de Máquinas).
+    /// </summary>
+    [Serializable]
+    public sealed class DialogueTurn
+    {
+        public string Speaker;
+        public string Mood;
+        public string Text;
+
+        public DialogueTurn(string speaker, string mood, string text)
+        {
+            Speaker = speaker;
+            Mood = mood;
+            Text = text;
+        }
+    }
+
     [Serializable]
     public sealed class MerchantStockEntry
     {

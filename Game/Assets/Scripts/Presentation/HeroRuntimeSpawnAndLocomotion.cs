@@ -130,6 +130,12 @@ namespace PlanetDiscover.Presentation
                 isFemale = session.Journey.HeroIsFemale;
             string modelPath = GameSettingsManager.GetHeroModelResourcePath();
             string profileId = GameSettingsManager.GetActiveHeroProfileId();
+            if (session != null && session.Avatar != null && session.Avatar.IsConfigured
+                && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+            {
+                isFemale = session.Avatar.IsFemale;
+                modelPath = session.Avatar.BodyModelResourcePath;
+            }
             string basePath = isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
             if (string.IsNullOrWhiteSpace(modelPath)) modelPath = basePath;
             if (string.IsNullOrWhiteSpace(profileId)) profileId = isFemale ? "hero_princess_anu" : "hero_prince_anu";
@@ -222,12 +228,19 @@ namespace PlanetDiscover.Presentation
 
             string modelPath = GameSettingsManager.GetHeroModelResourcePath();
             string profileId = GameSettingsManager.GetActiveHeroProfileId();
+            float targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
+            if (session != null && session.Avatar != null && session.Avatar.IsConfigured
+                && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+            {
+                isFemale = session.Avatar.IsFemale;
+                modelPath = session.Avatar.BodyModelResourcePath;
+                targetHeight = session.Avatar.TargetHeightMeters;
+            }
             if (string.IsNullOrWhiteSpace(modelPath))
                 modelPath = isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
             if (string.IsNullOrWhiteSpace(profileId))
                 profileId = isFemale ? "hero_princess_anu" : "hero_prince_anu";
 
-            float targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
             if (sliced)
             {
                 var pf = PrefetchAsync<GameObject>(new List<string> { modelPath }, keep, clk);
@@ -344,6 +357,12 @@ namespace PlanetDiscover.Presentation
                 }
                 else weaponCtrl.ApplyLoadoutForUnit(leaderUnit, profileId, session?.WeaponEnchants);
             }
+
+            CombatUnitState leaderForModular = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
+                ? session.PlayerSquad[0]
+                : null;
+            if (leaderForModular != null && session?.Avatar != null && session.Avatar.IsConfigured)
+                SyncModularAvatarEquipment(heroGo, leaderForModular, session.Avatar);
 
             Mark("weapon");
             if (equipWeapon) tl.Append("[").Append(CharacterWeaponAttachmentController.LastAttachTimings).Append("] ");

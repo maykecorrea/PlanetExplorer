@@ -323,6 +323,10 @@ namespace PlanetDiscover.Presentation
                 smr.receiveShadows = true;
                 smr.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
 
+                if (smr.sharedMaterial != null && smr.sharedMaterial.shader != null &&
+                    string.Equals(smr.sharedMaterial.shader.name, "PlanetDiscover/Characters/ModularBodyPBR", StringComparison.Ordinal))
+                    continue;
+
                 var existing = smr.sharedMaterials;
                 if (existing == null || existing.Length <= 1)
                 {

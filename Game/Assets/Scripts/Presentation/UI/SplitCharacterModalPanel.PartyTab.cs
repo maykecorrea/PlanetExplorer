@@ -22,8 +22,8 @@ namespace PlanetDiscover.Presentation.UI
     {
         public const string PartyTabIconResource = "Textures/UI/Tabs/tab_party_icon";
         public const string PartyStylesheetResource = "UI/PartyFormationTab";
-        public const string PartyStageBackdropResource = "Textures/UI/Party/bg_party_formation_sanctuary";
-        public const string PartyInspectorFrameResource = "Textures/UI/Party/frame_party_inspector_cosmic";
+        public const string PartyStageBackdropResource = "Textures/UI/party/bg_party_formation_sanctuary";
+        public const string PartyInspectorFrameResource = "Textures/UI/party/frame_party_inspector_cosmic";
 
         private PartyFormation3DStage _partyFormationStage;
         private Image _partyFormation3DImage;
