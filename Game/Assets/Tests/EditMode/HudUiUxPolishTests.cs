@@ -3,6 +3,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Tests.EditMode
 {

@@ -1,6 +1,7 @@
 using System;
 using NUnit.Framework;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;

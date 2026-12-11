@@ -178,7 +178,7 @@ namespace PlanetDiscover.Tests
         {
             var host = new GameObject("TestWeaponProjectileHost");
             _created.Add(host);
-            var runner = WeaponBasicProjectileRunner.EnsureFor(host);
+            var runner = WeaponBasicProjectileRunner.EnsureFor(host.transform);
 
             // Testa Arco (1 flecha), Pistolas Duplas (rajada de 2 tiros de plasma) e Cajado (1 bola arcana de plasma)
             var cases = new[]

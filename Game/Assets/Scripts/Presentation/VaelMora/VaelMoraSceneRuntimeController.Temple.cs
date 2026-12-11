@@ -35,7 +35,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud?.ShowSubtitle(_bossSubSpeaker, _bossSubText);
             if (Application.isPlaying)
             {
-                bool heroIsFemale = Session != null && Session.HeroGender == HeroGender.Female;
+                bool heroIsFemale = Session != null && Session.Journey != null && Session.Journey.HeroIsFemale;
                 string charId = VoiceLineService.ResolveCharacterId(_bossSubSpeaker, null, heroIsFemale);
                 VoiceLineService.EnsureGlobal()?.PlayLine(charId, _bossSubText, audioId);
             }
@@ -83,7 +83,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud.ShowDialogue(speaker, _dlgLine.Direction(Lang, HeroName), spoken, null, -1f);
             if (Application.isPlaying && !string.IsNullOrWhiteSpace(spoken))
             {
-                bool heroIsFemale = Session != null && Session.HeroGender == HeroGender.Female;
+                bool heroIsFemale = Session != null && Session.Journey != null && Session.Journey.HeroIsFemale;
                 string charId = VoiceLineService.ResolveCharacterId(speaker, null, heroIsFemale);
                 VoiceLineService.EnsureGlobal()?.PlayLine(charId, spoken, string.IsNullOrWhiteSpace(_dlgLine.AudioId) ? null : _dlgLine.AudioId);
             }

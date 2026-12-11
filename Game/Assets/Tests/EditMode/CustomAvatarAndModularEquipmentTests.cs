@@ -304,7 +304,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var stage = host.AddComponent<Hero3DInspectionStage>();
                 stage.EnsureBuilt();
-                Assert.IsFalse(stage.ShowWeaponsOnStage, "Trava inviolável: vitrine 3D deve permanecer sempre desarmada.");
+                Assert.IsFalse(Hero3DInspectionStage.ShowWeaponsOnStage, "Trava inviolável: vitrine 3D deve permanecer sempre desarmada.");
 
                 var login = host.AddComponent<LoginAndMainMenuPanel>();
                 login.SetHeroInspectionStage(stage);
@@ -337,7 +337,7 @@ namespace PlanetDiscover.Tests.EditMode
                 ctrl.CycleAttirePreview(+1);
                 Assert.AreEqual(AvatarPreviewAttireMode.MasterG5Preview, ctrl.CurrentAttireMode);
 
-                Assert.IsFalse(stage.ShowWeaponsOnStage, "Mesmo após pré-visualizar G5, vitrine 3D continua estritamente desarmada.");
+                Assert.IsFalse(Hero3DInspectionStage.ShowWeaponsOnStage, "Mesmo após pré-visualizar G5, vitrine 3D continua estritamente desarmada.");
 
                 AvatarCustomizationData confirmed = null;
                 login.OnAvatarCustomizationConfirmed += d => confirmed = d;

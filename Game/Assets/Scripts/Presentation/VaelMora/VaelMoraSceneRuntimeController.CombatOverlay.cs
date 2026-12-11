@@ -428,16 +428,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_vmHoverRing != null)
             {
                 bool showHoverMob = _hoveredMob != null && _hoveredMob.Alive && _hoveredMob != _lockedTarget && _hoveredMob.T != null;
+                Vector3 hbPos = Vector3.zero;
+                float hbRadius = 1f;
                 bool showHoverBoss = !showHoverMob && _hoveredBossKind != VmBossTargetKind.None
                     && !(_hoveredBossKind == _lockedBossKind && _hoveredBossIndex == _lockedBossIndex)
-                    && TryGetBossTargetInfo(_hoveredBossKind, _hoveredBossIndex, heroFeet, out Vector3 hbPos, out _, out float hbRadius, out _, out _);
+                    && TryGetBossTargetInfo(_hoveredBossKind, _hoveredBossIndex, heroFeet, out hbPos, out _, out hbRadius, out _, out _);
                 _vmHoverRing.gameObject.SetActive(showHoverMob || showHoverBoss);
                 if (showHoverMob) PlaceVmRing(_vmHoverRing, _hoveredMob.T.position, Mathf.Max(0.9f, _hoveredMob.Body * 1.15f));
                 else if (showHoverBoss) PlaceVmRing(_vmHoverRing, hbPos, Mathf.Max(1.1f, hbRadius * 1.05f));
 
                 bool showTargetMob = _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy;
+                Vector3 tbPos = Vector3.zero;
+                float tbRadius = 1f;
                 bool showTargetBoss = !showTargetMob && _lockedBossKind != VmBossTargetKind.None
-                    && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, heroFeet, out Vector3 tbPos, out _, out float tbRadius, out _, out _);
+                    && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, heroFeet, out tbPos, out _, out tbRadius, out _, out _);
                 _vmTargetRing.gameObject.SetActive(showTargetMob || showTargetBoss);
                 if (showTargetMob) PlaceVmRing(_vmTargetRing, _lockedTarget.T.position, Mathf.Max(1.0f, _lockedTarget.Body * 1.25f));
                 else if (showTargetBoss) PlaceVmRing(_vmTargetRing, tbPos, Mathf.Max(1.2f, tbRadius * 1.10f));

@@ -87,7 +87,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static int ResolveHeroOffenseStat(CombatUnitState hero, ElementType element)
         {
             if (hero == null) return 116;
-            int stat = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, element, forceMagicStat: false);
+            int stat = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, element, usesMagicStat: false);
             float mult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
             return Mathf.Max(1, Mathf.RoundToInt(stat * mult));
         }
