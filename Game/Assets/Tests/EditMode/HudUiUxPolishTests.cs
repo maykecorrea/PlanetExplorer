@@ -4,6 +4,7 @@ using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Cursor = UnityEngine.Cursor;
 
 namespace PlanetDiscover.Tests.EditMode
 {
