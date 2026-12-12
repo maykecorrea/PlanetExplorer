@@ -161,11 +161,11 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("(-1)", velLine.FormatDeltaText());
             Assert.AreEqual(8, elemDelta);
 
-            // Conjunto do Explorador Estelar (1/4 -> 2/4 destravando bônus de 2 peças)
+            // Conjunto do Explorador Estelar (1/5 -> 2/5 destravando bônus de 2 peças)
             unit.EquippedArmorId = "eq_t1_md_explorador";
             var set1 = SplitCharacterModalPanel.EvaluateEquippedSetProgress(unit);
             Assert.AreEqual(1, set1.EquippedPieces);
-            Assert.AreEqual(4, set1.TotalPieces);
+            Assert.AreEqual(5, set1.TotalPieces);
             Assert.IsFalse(set1.TwoPieceActive);
             StringAssert.Contains("Explorador Estelar", set1.SetName);
 

@@ -896,13 +896,17 @@ namespace PlanetDiscover.Core.Combat
             return total;
         }
 
+        public ArmorSetTotalBonuses ActiveArmorSetBonuses => ArmorSetEvaluator.ComputeTotalBonuses(this);
+
         public int MaxHp => Math.Max(1, BaseMaxHp + (Level - 1) * JobCatalog.Get(ActiveJob).HpGrowth + MasteredJobCount * 10
                                         + StaDelta * 8
                                         + SumEquipAndFood(e => e.BonusMaxHp, b => b.BuffMaxHp)
+                                        + ActiveArmorSetBonuses.BonusMaxHp
                                         + SumPotionInt(p => p.BonusMaxHp));
         public int MaxMp => Math.Max(0, BaseMaxMp + (Level - 1) * JobCatalog.Get(ActiveJob).MpGrowth + MasteredJobCount * 4
                                         + IntDelta * 4
                                         + SumEquipAndFood(e => e.BonusMaxMp, b => b.BuffMaxMp)
+                                        + ActiveArmorSetBonuses.BonusMaxMp
                                         + SumPotionInt(p => p.BonusMaxMp));
 
         public int MoveRange
@@ -944,7 +948,7 @@ namespace PlanetDiscover.Core.Combat
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk) + SumPotionInt(p => p.BonusAtkFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: false);
+                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk) + ActiveArmorSetBonuses.BonusAtk + SumPotionInt(p => p.BonusAtkFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: false);
                 int raw = BaseAtk + BonusFlatAtk + MasteredJobCount * 2 + StrDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).AtkMultiplier;
                 float passiveMult = EquippedPassiveId == "passive_atk_up"
@@ -959,7 +963,7 @@ namespace PlanetDiscover.Core.Combat
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag) + SumPotionInt(p => p.BonusMagFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: true);
+                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag) + ActiveArmorSetBonuses.BonusMag + SumPotionInt(p => p.BonusMagFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: true);
                 int raw = BaseMag + BonusFlatMag + MasteredJobCount * 2 + IntDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).MagMultiplier;
                 float passiveMult = EquippedPassiveId == "passive_mag_up"
@@ -970,10 +974,10 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
-        public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) + SumPotionInt(p => p.BonusDefFlat));
-        public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + SumPotionInt(p => p.BonusSpeedFlat));
-        public float BonusCritChance => (DexDelta / 2) * 0.01f + DharmaDelta * 0.005f + ActiveWeaponMasteryCritBonus + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + SumPotionFloat(p => p.BonusCritChance);
-        public float BonusHitChance => (DexDelta / 2) * 0.01f + ActiveWeaponMasteryHitBonus + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + SumPotionFloat(p => p.BonusHitChance);
+        public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) + ActiveArmorSetBonuses.BonusDef + SumPotionInt(p => p.BonusDefFlat));
+        public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + ActiveArmorSetBonuses.BonusSpeed + SumPotionInt(p => p.BonusSpeedFlat));
+        public float BonusCritChance => (DexDelta / 2) * 0.01f + DharmaDelta * 0.005f + ActiveWeaponMasteryCritBonus + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + ActiveArmorSetBonuses.BonusCritChance + SumPotionFloat(p => p.BonusCritChance);
+        public float BonusHitChance => (DexDelta / 2) * 0.01f + ActiveWeaponMasteryHitBonus + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + ActiveArmorSetBonuses.BonusHitChance + SumPotionFloat(p => p.BonusHitChance);
         public float PotionCritDamageBonus => SumPotionFloat(p => p.BonusCritDamage);
         public float PotionDamageReduction => Math.Min(0.55f, Math.Max(0f, SumPotionFloat(p => p.DamageReductionPct)));
         public float PotionHasteBonus => Math.Min(0.50f, Math.Max(0f, SumPotionFloat(p => p.BonusHastePct)));
@@ -986,19 +990,19 @@ namespace PlanetDiscover.Core.Combat
         public WeaponKind EquippedWeaponKind => ItemCatalog.Get(EquippedWeaponId)?.WeaponKind ?? WeaponKind.None;
 
         /// <summary>
-        /// Soma do bônus percentual de Attack Speed (Anéis de Atributo T1..T6 e equipamentos).
+        /// Soma do bônus percentual de Attack Speed (Anéis de Atributo T1..T6, equipamentos e Conjuntos de Armadura).
         /// </summary>
-        public float EquippedAttackSpeedBonusPercent => SumEquipAndFoodFloat(e => e.BonusAttackSpeedPercent, _ => 0f);
+        public float EquippedAttackSpeedBonusPercent => SumEquipAndFoodFloat(e => e.BonusAttackSpeedPercent, _ => 0f) + ActiveArmorSetBonuses.BonusAttackSpeedPercent;
 
         /// <summary>
-        /// Resistência total a Debuffs fornecida pelos Anéis de Proteção (T1..T6) e equipamentos.
+        /// Resistência total a Debuffs fornecida pelos Anéis de Proteção (T1..T6), equipamentos e Conjuntos de Armadura.
         /// </summary>
-        public float EquippedDebuffResistPercent => Math.Min(0.95f, SumEquipAndFoodFloat(e => e.BonusDebuffResistPercent, _ => 0f));
+        public float EquippedDebuffResistPercent => Math.Min(0.95f, SumEquipAndFoodFloat(e => e.BonusDebuffResistPercent, _ => 0f) + ActiveArmorSetBonuses.BonusDebuffResistPercent);
 
         /// <summary>
-        /// Resistência elemental global fornecida pelos Anéis de Proteção (T1..T6) e equipamentos.
+        /// Resistência elemental global fornecida pelos Anéis de Proteção (T1..T6), equipamentos e Conjuntos de Armadura.
         /// </summary>
-        public float EquippedAllElementalResistBonusPercent => Math.Min(0.85f, SumEquipAndFoodFloat(e => e.BonusElementalResistPercent, _ => 0f));
+        public float EquippedAllElementalResistBonusPercent => Math.Min(0.85f, SumEquipAndFoodFloat(e => e.BonusElementalResistPercent, _ => 0f) + ActiveArmorSetBonuses.BonusElementalResistPercent);
 
         /// <summary>
         /// Multiplicador de potência de habilidade fornecido pelo Colar de Habilidade equipado (T1 +8% .. T6 +70%).

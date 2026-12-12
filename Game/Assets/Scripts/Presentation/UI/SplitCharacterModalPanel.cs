@@ -4601,6 +4601,14 @@ namespace PlanetDiscover.Presentation.UI
                     lines.Add(($"★ Passiva Única: {def.UniqueArmorAbilityName}", goldCol, true));
                 else if (!string.IsNullOrEmpty(def.SpecialEffect))
                     lines.Add(($"★ Efeito Especial: {def.SpecialEffect}", goldCol, true));
+                var setPrev = ArmorSetEvaluator.BuildCandidatePreview(s_gemDetailsUnit, def);
+                if (setPrev != null)
+                {
+                    lines.Add(($"◆ {setPrev.SetName} · {setPrev.ArchetypeLabelPt} ({setPrev.CurrentPieces}/{setPrev.TotalPieces})", goldCol, true));
+                    lines.Add(($"(2 peças): {setPrev.TwoPiece.SummaryPt}", setPrev.CurrentPieces >= 2 ? healCol : neutral, setPrev.CurrentPieces >= 2));
+                    lines.Add(($"(3 peças): {setPrev.ThreePiece.SummaryPt}", setPrev.CurrentPieces >= 3 ? healCol : neutral, setPrev.CurrentPieces >= 3));
+                    lines.Add(($"(5 peças): {setPrev.FivePiece.SummaryPt}", setPrev.CurrentPieces >= 5 ? goldCol : neutral, setPrev.CurrentPieces >= 5));
+                }
                 AppendGemSocketDetailLines(lines, def, cosmicCol, neutral); // encaixes reais (GemSockets.cs)
             }
 
@@ -5556,6 +5564,12 @@ namespace PlanetDiscover.Presentation.UI
                     passiveBox.Add(noteLbl);
                     body.Add(passiveBox);
                 }
+
+                // Bloco AAA de Conjunto de Armadura (5 espaços + patamares 2p / 3p / 5p + alerta de quebra)
+                if (report.SetPreview != null)
+                {
+                    body.Add(BuildAaaHoverArmorSetBox(report.SetPreview));
+                }
             }
             else
             {
@@ -5610,6 +5624,136 @@ namespace PlanetDiscover.Presentation.UI
             _hoverCompareTooltip.style.display = DisplayStyle.Flex;
             _hoverCompareTooltip.BringToFront();
             PositionHoverTooltip(pointerPos);
+        }
+
+        private static VisualElement BuildAaaHoverArmorSetBox(ArmorSetCandidatePreview sp)
+        {
+            var box = new VisualElement { name = "hover_tooltip_set_box", pickingMode = PickingMode.Ignore };
+            box.style.flexDirection = FlexDirection.Column;
+            box.style.borderTopWidth = 1f;
+            box.style.borderTopColor = new Color(0.95f, 0.78f, 0.34f, 0.38f);
+            box.style.paddingTop = 8;
+            box.style.marginTop = 6;
+
+            bool advances = !sp.IsAlreadyEquipped && sp.ProjectedPieces > sp.CurrentPieces;
+            string countStr = advances
+                ? $"({sp.CurrentPieces}/{sp.TotalPieces} → {sp.ProjectedPieces}/{sp.TotalPieces})"
+                : $"({sp.CurrentPieces}/{sp.TotalPieces})";
+
+            var headLbl = new Label($"◆ {sp.SetName} · {sp.ArchetypeLabelPt} {countStr}")
+            {
+                name = "hover_tooltip_set_header",
+                pickingMode = PickingMode.Ignore
+            };
+            headLbl.style.fontSize = 12f;
+            headLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            headLbl.style.color = advances
+                ? new Color(0.28f, 0.96f, 0.62f, 1f)
+                : (sp.CurrentPieces >= 2 ? new Color(0.98f, 0.85f, 0.44f, 1f) : new Color(0.68f, 0.86f, 0.98f, 0.96f));
+            headLbl.style.whiteSpace = WhiteSpace.Normal;
+            headLbl.style.marginBottom = 4;
+            box.Add(headLbl);
+
+            // Faixa visual dos 5 espaços (Cabeça / Peitoral / Luvas / Pernas / Botas)
+            var slotRow = new VisualElement { name = "hover_tooltip_set_slots", pickingMode = PickingMode.Ignore };
+            slotRow.style.flexDirection = FlexDirection.Row;
+            slotRow.style.flexWrap = Wrap.Wrap;
+            slotRow.style.marginBottom = 5;
+            for (int i = 0; i < sp.Slots.Length; i++)
+            {
+                var sl = sp.Slots[i];
+                string prefix = sl.IsEquippedInSet ? "✓" : (sl.IsCandidateSlot ? "◆" : "○");
+                var chip = new Label($"{prefix} {sl.SlotShortNamePt}") { pickingMode = PickingMode.Ignore };
+                chip.style.fontSize = 10f;
+                chip.style.unityFontStyleAndWeight = (sl.IsEquippedInSet || sl.IsCandidateSlot) ? FontStyle.Bold : FontStyle.Normal;
+                chip.style.paddingLeft = 5;
+                chip.style.paddingRight = 5;
+                chip.style.paddingTop = 1;
+                chip.style.paddingBottom = 1;
+                chip.style.marginRight = 4;
+                chip.style.marginBottom = 2;
+                SetBorderRadius(chip.style, 4f);
+                SetBorderWidth(chip.style, 1f);
+
+                if (sl.IsCandidateSlot && !sl.IsEquippedInSet)
+                {
+                    chip.style.color = new Color(0.28f, 0.96f, 0.62f, 1f);
+                    chip.style.backgroundColor = new Color(0.05f, 0.22f, 0.14f, 0.92f);
+                    SetBorderColor(chip.style, new Color(0.28f, 0.96f, 0.62f, 0.72f));
+                }
+                else if (sl.IsEquippedInSet)
+                {
+                    chip.style.color = new Color(0.98f, 0.86f, 0.44f, 1f);
+                    chip.style.backgroundColor = new Color(0.18f, 0.14f, 0.04f, 0.90f);
+                    SetBorderColor(chip.style, new Color(0.96f, 0.78f, 0.34f, 0.62f));
+                }
+                else
+                {
+                    chip.style.color = new Color(0.56f, 0.66f, 0.78f, 0.80f);
+                    chip.style.backgroundColor = new Color(0.04f, 0.07f, 0.14f, 0.78f);
+                    SetBorderColor(chip.style, new Color(0.28f, 0.44f, 0.66f, 0.32f));
+                }
+                slotRow.Add(chip);
+            }
+            box.Add(slotRow);
+
+            // Patamares (2 peças), (3 peças), (5 peças)
+            AddHoverSetThresholdRow(box, sp.TwoPiece, sp.TwoPieceState);
+            AddHoverSetThresholdRow(box, sp.ThreePiece, sp.ThreePieceState);
+            AddHoverSetThresholdRow(box, sp.FivePiece, sp.FivePieceState);
+
+            // Alerta caso equipar esta peça quebre um bônus de outro conjunto atualmente ativo
+            for (int i = 0; i < sp.LostOtherSetNotes.Count; i++)
+            {
+                var warn = new Label(sp.LostOtherSetNotes[i]) { pickingMode = PickingMode.Ignore };
+                warn.style.fontSize = 10.5f;
+                warn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                warn.style.color = new Color(1.00f, 0.44f, 0.48f, 1f);
+                warn.style.whiteSpace = WhiteSpace.Normal;
+                warn.style.marginTop = 3;
+                box.Add(warn);
+            }
+
+            return box;
+        }
+
+        private static void AddHoverSetThresholdRow(VisualElement parent, ArmorSetThresholdBonus th, ArmorSetThresholdPreviewState state)
+        {
+            if (th == null) return;
+            string prefix;
+            Color col;
+            bool bold;
+            switch (state)
+            {
+                case ArmorSetThresholdPreviewState.WillActivate:
+                    prefix = $"▲ ATIVA ({th.RequiredPieces} peças): ";
+                    col = new Color(0.28f, 0.96f, 0.62f, 1f);
+                    bold = true;
+                    break;
+                case ArmorSetThresholdPreviewState.Active:
+                    prefix = $"✓ ({th.RequiredPieces} peças): ";
+                    col = new Color(0.98f, 0.86f, 0.44f, 1f);
+                    bold = true;
+                    break;
+                case ArmorSetThresholdPreviewState.WillDeactivate:
+                    prefix = $"▼ PERDE ({th.RequiredPieces} peças): ";
+                    col = new Color(1.00f, 0.44f, 0.48f, 1f);
+                    bold = true;
+                    break;
+                default:
+                    prefix = $"○ ({th.RequiredPieces} peças): ";
+                    col = new Color(0.60f, 0.70f, 0.82f, 0.84f);
+                    bold = false;
+                    break;
+            }
+
+            var lbl = new Label(prefix + th.SummaryPt) { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 11f;
+            lbl.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
+            lbl.style.color = col;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.marginBottom = 2;
+            parent.Add(lbl);
         }
 
         // ── Tooltip de item: métricas responsivas + painel de arte grande lateral ──

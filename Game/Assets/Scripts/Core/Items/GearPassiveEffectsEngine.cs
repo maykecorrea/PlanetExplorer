@@ -59,6 +59,8 @@ namespace PlanetDiscover.Core.Items
                 unit.EquippedDebuffResistPercent);
             // Cristais do Destino engastados na Espada do Destino (modificadores concretos de combate)
             DestinyCrystalGems.ApplyTo(s, DestinyCrystalGems.EvaluateActive(unit));
+            // Bônus de Conjuntos de Armadura ativos (2p / 3p / 5p)
+            ArmorSetEvaluator.ApplyToGearPassives(unit, s);
             return s;
         }
 

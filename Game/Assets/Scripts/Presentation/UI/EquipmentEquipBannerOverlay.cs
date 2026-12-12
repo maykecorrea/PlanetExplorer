@@ -108,6 +108,19 @@ namespace PlanetDiscover.Presentation.UI
                 s.DebuffResistPct += d.BonusDebuffResistPercent;
                 s.SkillPowerPct += d.BoostedSkillPowerBonusPercent;
             }
+
+            var setBonuses = ArmorSetEvaluator.ComputeTotalBonuses(unit);
+            s.Atk += setBonuses.BonusAtk;
+            s.Mag += setBonuses.BonusMag;
+            s.Def += setBonuses.BonusDef;
+            s.MaxHp += setBonuses.BonusMaxHp;
+            s.MaxMp += setBonuses.BonusMaxMp;
+            s.Speed += setBonuses.BonusSpeed;
+            s.CritChance += setBonuses.BonusCritChance;
+            s.AttackSpeedPct += setBonuses.BonusAttackSpeedPercent;
+            s.ElemResistPct += setBonuses.BonusElementalResistPercent;
+            s.DebuffResistPct += setBonuses.BonusDebuffResistPercent;
+
             return s;
         }
 

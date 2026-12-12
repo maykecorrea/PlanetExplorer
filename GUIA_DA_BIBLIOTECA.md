@@ -317,7 +317,8 @@ Pasta: `Game/Assets/Scripts/Core/Items/`
 | :--- | :--- |
 | `ItemCatalog.cs` / `SixTierEquipmentCatalog.cs` / `SixTierLootAndShopCatalog.cs` | Catálogo oficial de todos os itens, armas, armaduras, poções e materiais. |
 | `InventorySystem.cs` / `EquipmentAndConsumableSystem.cs` / `PotionBuffSystem.cs` | Bolsa 10×8, peso, equipar/desequipar e efeitos de poções. |
-| `ItemHoverComparisonEngine.cs` / `GearPassiveEffectsEngine.cs` | Motor de comparação de equipamentos no hover e passivas únicas. |
+| `ItemHoverComparisonEngine.cs` / `GearPassiveEffectsEngine.cs` | Motor de comparação de equipamentos no hover (com preview de Conjuntos 2p/3p/5p e alerta de quebra) e passivas únicas. |
+| `ArmorSetSystem.cs` | **Sistema Oficial de Conjuntos de Armadura (6 Tiers × 3 Arquétipos Pesada/Média/Leve · 5 peças: Cabeça/Peitoral/Luvas/Pernas/Botas · patamares reais 2p/3p/5p + Multi-Set):** aplica bônus reais em `CombatUnitState`, `GearPassiveEffectsEngine` e `FFXICombatant`, e alimenta a UI-UX AAA da aba `EQUIP.` (`SplitCharacterModalPanel.Equipment.cs`), Tooltip de Hover (`#hover_tooltip_set_box`), Banner de Equipar (`EquipmentEquipBannerOverlay.cs`) e Loja NPC (`UniversalNpcShopView.cs`). |
 | `UniversalShopLogic.cs` / `ShopLayoutMath.cs` / `ShopText.cs` | Lógica universal de compra, venda, recompra e preços. |
 | `BlacksmithEnchantAndDismantleSystem.cs` / `CraftingEngine.cs` / `KitchenCookingSystem.cs` | Evolução de armas (+0→+17) & Maestria por tipo, desmontagem, crafting e Sistema Unificado de Cozinha (Nave-Mãe & Base). |
 | `SurvivalNeedsSystem.cs` | Sistema de Sobrevivência (Fome & Sede para Herói e personagens secundários, consumo por hora cósmica, alimentos/bebidas e Game Over → último Checkpoint). |

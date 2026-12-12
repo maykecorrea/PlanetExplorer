@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core
 {
@@ -661,7 +662,33 @@ namespace PlanetDiscover.Core
                 return true;
             }
 
+            if (TryTranslateArmorSetSummary(line, out translated))
+                return true;
+
             return false;
+        }
+
+        private static Dictionary<string, string> _armorSetSummaryPtToEn;
+
+        private static bool TryTranslateArmorSetSummary(string fragment, out string translated)
+        {
+            if (_armorSetSummaryPtToEn == null)
+            {
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                ArmorWeightClass[] weights = { ArmorWeightClass.Heavy, ArmorWeightClass.Medium, ArmorWeightClass.Light };
+                for (int t = 1; t <= 6; t++)
+                {
+                    for (int wi = 0; wi < weights.Length; wi++)
+                    {
+                        ArmorSetCatalog.GetThresholds(t, weights[wi], out var p2, out var p3, out var p5);
+                        if (p2 != null && !string.IsNullOrEmpty(p2.SummaryPt)) map[p2.SummaryPt] = p2.SummaryEn;
+                        if (p3 != null && !string.IsNullOrEmpty(p3.SummaryPt)) map[p3.SummaryPt] = p3.SummaryEn;
+                        if (p5 != null && !string.IsNullOrEmpty(p5.SummaryPt)) map[p5.SummaryPt] = p5.SummaryEn;
+                    }
+                }
+                _armorSetSummaryPtToEn = map;
+            }
+            return _armorSetSummaryPtToEn.TryGetValue(fragment, out translated);
         }
 
         private static string TranslateKnownFragment(string fragment)
@@ -670,6 +697,7 @@ namespace PlanetDiscover.Core
             if (Exact.TryGetValue(fragment, out string exact)) return exact;
             if (ItemFlavorExact.TryGetValue(fragment, out string flavor)) return flavor;
             if (ItemExact.TryGetValue(fragment, out string item)) return item;
+            if (TryTranslateArmorSetSummary(fragment, out string setEn)) return setEn;
             return fragment;
         }
     }

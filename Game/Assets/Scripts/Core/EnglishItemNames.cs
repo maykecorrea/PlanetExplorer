@@ -599,6 +599,13 @@ namespace PlanetDiscover.Core
             ["Escudo Olho do Observador"] = "Beholder Eye Shield",
             ["Escudo-Torre do Sarcófago Real"] = "Royal Sarcophagus Tower Shield",
             ["Baluarte do Crânio Abissal"] = "Abyssal Horned Skull Bulwark",
+            // Conjuntos de Armadura Canônicos (T1..T6)
+            ["Conjunto do Explorador Orbital"] = "Orbital Explorer Set",
+            ["Conjunto da Liga Safira"] = "Sapphire Alloy Set",
+            ["Conjunto do Arconte Quântico"] = "Quantum Archon Set",
+            ["Conjunto Solar de ANU"] = "ANU Solar Set",
+            ["Conjunto do Horizonte de Eventos"] = "Event Horizon Set",
+            ["Conjunto Primordial de ANU"] = "ANU Primordial Set",
         };
 
         /// <summary>Traduz um nome de item/habilidade do catálogo, inclusive colares de skill.</summary>

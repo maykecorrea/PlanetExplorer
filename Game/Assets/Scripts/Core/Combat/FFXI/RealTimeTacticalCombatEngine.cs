@@ -52,6 +52,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
         // Equipamentos 6 Tiers espelhados do CombatUnitState para ativar GearPassiveEffectsEngine na Arena 360°!
         public string EquippedArmorId = "";
+        public string EquippedHeadpieceId = "";
+        public string EquippedGlovesId = "";
+        public string EquippedLegShinKneeId = "";
+        public string EquippedFeetId = "";
         public string EquippedNecklaceId = "";
         public string EquippedRingId = "";
         public string EquippedRing2Id = "";
@@ -125,6 +129,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
             Resistances = (src.Resistances ?? new ElementalResistanceProfile()).Clone();
 
             EquippedArmorId = src.EquippedArmorId ?? "";
+            EquippedHeadpieceId = src.EquippedHeadpieceId ?? "";
+            EquippedGlovesId = src.EquippedGlovesId ?? "";
+            EquippedLegShinKneeId = src.EquippedLegShinKneeId ?? "";
+            EquippedFeetId = src.EquippedFeetId ?? "";
             EquippedNecklaceId = src.EquippedNecklaceId ?? "";
             EquippedRingId = src.EquippedRingId ?? "";
             EquippedRing2Id = src.EquippedRing2Id ?? "";
@@ -496,6 +504,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 ringElemRes,
                 ringDebuffRes);
             PlanetDiscover.Core.Items.DestinyCrystalGems.ApplyTo(gear, c.DestinyModifiers); // Cristais do Destino
+            PlanetDiscover.Core.Items.ArmorSetEvaluator.ApplyToGearPassivesFromSlotIds(
+                c.EquippedHeadpieceId, c.EquippedArmorId, c.EquippedGlovesId, c.EquippedLegShinKneeId, c.EquippedFeetId, gear);
             return gear;
         }
 

@@ -30,22 +30,31 @@ namespace PlanetDiscover.Presentation.UI
 
     public sealed class EquipmentSetProgressInfo
     {
+        public string SetId;
         public string SetName;
+        public int Tier = 1;
+        public string ArchetypeLabel = "Média";
         public int EquippedPieces;
-        public int TotalPieces = 4;
+        public int TotalPieces = ArmorSetCatalog.FullSetPieceCount;
         public string TwoPieceBonus;
         public bool TwoPieceActive;
+        public string ThreePieceBonus;
+        public bool ThreePieceActive;
         public string FourPieceBonus;
         public bool FourPieceActive;
+        public string FivePieceBonus;
+        public bool FivePieceActive;
+        public ArmorSetSlotStatus[] Slots;
+        public List<ActiveArmorSetState> AllSets;
     }
 
     /// <summary>
     /// Aba AAA "EQUIP." — Lista Vertical de 11 Linhas Largas Luminosas (fiel à referência oficial, sem riscos laterais):
     /// - Cabeçalho "EQUIPAMENTOS DO HERÓI (11 ESPAÇOS)" + 6 pílulas coloridas (HP, MP, ATQ, MAG, DEF, VEL) com delta ao vivo.
     /// - 11 barras horizontais em lista limpa: ícone+texto à esquerda, silhueta holográfica ciano centralizada no meio,
-    ///   destaque iluminado do item equipado + mini-atributos à direita (com suporte plug-and-play para artes Flow).
+    ///   destaque iluminado do item equipado + badge de Conjunto + mini-atributos à direita.
     /// - Clique esquerdo numa linha abre a gaveta contextual da mochila para equipar/comparar; clique direito desequipa.
-    /// - Rodapé compacto com progresso do Conjunto (X/4) + Resistências Elementais.
+    /// - Rodapé AAA interativo com progresso do Conjunto (X/5 · 2p/3p/5p + 5 gemas de espaço + expansor de bônus) + Resistências Elementais.
     /// - Coluna da direita fica 100% dedicada ao Personagem 3D em cima da plataforma com a mandala atrás de tudo.
     /// </summary>
     public sealed partial class SplitCharacterModalPanel
@@ -56,12 +65,14 @@ namespace PlanetDiscover.Presentation.UI
         private bool _equipFilterBySlot;
         private bool _equipSlotDrawerOpen;
         private bool _equipShowGemsSubView;
+        private bool _equipSetPanelExpanded;
         private string _selectedEquipCandidateId = "";
         private string _hoveredEquipCandidateId = "";
 
         private VisualElement _orbitalLeftCol;
         private VisualElement _orbitalRightCol;
         private VisualElement _equipStatsBarHost;
+        private VisualElement _equipSetPanelHost;
         private VisualElement _equipResistancesHost;
         private VisualElement _equipSidePickerHost;
         private VisualElement _equipGemsDockHost;
@@ -146,19 +157,28 @@ namespace PlanetDiscover.Presentation.UI
                     candidateDef = null;
             }
 
-            int dAtk = (candidateDef?.BonusAtk ?? 0) - (currentDef?.BonusAtk ?? 0)
-                     + ((candidateDef?.BonusStr ?? 0) - (currentDef?.BonusStr ?? 0)) * 2;
-            int dMag = (candidateDef?.BonusMag ?? 0) - (currentDef?.BonusMag ?? 0)
-                     + ((candidateDef?.BonusInt ?? 0) - (currentDef?.BonusInt ?? 0)) * 2;
-            int dDef = (candidateDef?.BonusDef ?? 0) - (currentDef?.BonusDef ?? 0)
-                     + ((candidateDef?.BonusSta ?? 0) - (currentDef?.BonusSta ?? 0));
-            int dSpd = (candidateDef?.BonusSpeed ?? 0) - (currentDef?.BonusSpeed ?? 0);
-            int dHp  = (candidateDef?.BonusMaxHp ?? 0) - (currentDef?.BonusMaxHp ?? 0)
-                     + ((candidateDef?.BonusSta ?? 0) - (currentDef?.BonusSta ?? 0)) * 8;
-            int dMp  = (candidateDef?.BonusMaxMp ?? 0) - (currentDef?.BonusMaxMp ?? 0)
-                     + ((candidateDef?.BonusInt ?? 0) - (currentDef?.BonusInt ?? 0)) * 4;
+            var setDelta = ArmorSetEvaluator.ComputeProjectedBonusDelta(unit, candidateDef);
 
-            float dResPct = ((candidateDef?.BonusElementalResistPercent ?? 0f) - (currentDef?.BonusElementalResistPercent ?? 0f)) * 100f;
+            int dAtk = (candidateDef?.BonusAtk ?? 0) - (currentDef?.BonusAtk ?? 0)
+                     + ((candidateDef?.BonusStr ?? 0) - (currentDef?.BonusStr ?? 0)) * 2
+                     + setDelta.BonusAtk;
+            int dMag = (candidateDef?.BonusMag ?? 0) - (currentDef?.BonusMag ?? 0)
+                     + ((candidateDef?.BonusInt ?? 0) - (currentDef?.BonusInt ?? 0)) * 2
+                     + setDelta.BonusMag;
+            int dDef = (candidateDef?.BonusDef ?? 0) - (currentDef?.BonusDef ?? 0)
+                     + ((candidateDef?.BonusSta ?? 0) - (currentDef?.BonusSta ?? 0))
+                     + setDelta.BonusDef;
+            int dSpd = (candidateDef?.BonusSpeed ?? 0) - (currentDef?.BonusSpeed ?? 0)
+                     + setDelta.BonusSpeed;
+            int dHp  = (candidateDef?.BonusMaxHp ?? 0) - (currentDef?.BonusMaxHp ?? 0)
+                     + ((candidateDef?.BonusSta ?? 0) - (currentDef?.BonusSta ?? 0)) * 8
+                     + setDelta.BonusMaxHp;
+            int dMp  = (candidateDef?.BonusMaxMp ?? 0) - (currentDef?.BonusMaxMp ?? 0)
+                     + ((candidateDef?.BonusInt ?? 0) - (currentDef?.BonusInt ?? 0)) * 4
+                     + setDelta.BonusMaxMp;
+
+            float dResPct = ((candidateDef?.BonusElementalResistPercent ?? 0f) - (currentDef?.BonusElementalResistPercent ?? 0f)
+                           + setDelta.BonusElementalResistPercent) * 100f;
             projectedElemResistDelta = Mathf.RoundToInt(dResPct);
 
             list.Add(new EquipmentProjectedStatLine { Label = "HP",  CurrentValue = unit.MaxHp,          ProjectedValue = Mathf.Max(1, unit.MaxHp + dHp) });
@@ -172,92 +192,66 @@ namespace PlanetDiscover.Presentation.UI
 
         public static EquipmentSetProgressInfo EvaluateEquippedSetProgress(CombatUnitState unit)
         {
-            if (unit == null)
+            var allSets = ArmorSetEvaluator.EvaluateAllSets(unit);
+            if (allSets.Count == 0)
             {
+                ArmorSetCatalog.GetThresholds(1, ArmorWeightClass.Medium, out var def2, out var def3, out var def5);
+                var emptySlots = new ArmorSetSlotStatus[ArmorSetCatalog.FullSetPieceCount];
+                for (int i = 0; i < emptySlots.Length; i++)
+                {
+                    emptySlots[i] = new ArmorSetSlotStatus
+                    {
+                        Slot = ArmorSetCatalog.ArmorSetSlots[i],
+                        SlotShortNamePt = ArmorSetCatalog.GetSlotShortNamePt(ArmorSetCatalog.ArmorSetSlots[i])
+                    };
+                }
                 return new EquipmentSetProgressInfo
                 {
-                    SetName = "Conjunto do Explorador Estelar",
+                    SetId = "set_t1",
+                    SetName = ArmorSetCatalog.GetCanonicalTierSetName(1),
+                    Tier = 1,
+                    ArchetypeLabel = "Média",
                     EquippedPieces = 0,
-                    TotalPieces = 4,
-                    TwoPieceBonus = "+6% ATQ e +6% DEF em combate",
+                    TotalPieces = ArmorSetCatalog.FullSetPieceCount,
+                    TwoPieceBonus = def2.SummaryPt,
                     TwoPieceActive = false,
-                    FourPieceBonus = "+12% Resistência Elemental e +10% Ganho de TP",
-                    FourPieceActive = false
+                    ThreePieceBonus = def3.SummaryPt,
+                    ThreePieceActive = false,
+                    FourPieceBonus = def5.SummaryPt,
+                    FourPieceActive = false,
+                    FivePieceBonus = def5.SummaryPt,
+                    FivePieceActive = false,
+                    Slots = emptySlots,
+                    AllSets = allSets
                 };
             }
 
-            EquipmentSlot[] armorSetSlots =
-            {
-                EquipmentSlot.Headpiece,
-                EquipmentSlot.Armor,
-                EquipmentSlot.Gloves,
-                EquipmentSlot.LegShinKnee,
-                EquipmentSlot.Feet
-            };
-
-            ItemDefinition anchorArmor = !string.IsNullOrEmpty(unit.EquippedArmorId)
-                ? ItemCatalog.Get(unit.EquippedArmorId)
-                : null;
-
-            string setName = ResolveSetDisplayName(anchorArmor);
-            int targetTier = anchorArmor != null ? (int)anchorArmor.RarityTier : 1;
-            ArmorWeightClass targetWeight = anchorArmor != null ? anchorArmor.WeightClass : ArmorWeightClass.Medium;
-
-            int count = 0;
-            for (int i = 0; i < armorSetSlots.Length; i++)
-            {
-                string id = EquipmentManager.GetEquippedItemId(unit, armorSetSlots[i]);
-                if (string.IsNullOrEmpty(id)) continue;
-                var d = ItemCatalog.Get(id);
-                if (d == null) continue;
-                if (d == anchorArmor || (int)d.RarityTier == targetTier || (targetWeight != ArmorWeightClass.None && d.WeightClass == targetWeight))
-                    count++;
-            }
-            count = Mathf.Clamp(count, 0, 4);
-
-            string twoBonus;
-            string fourBonus;
-            switch (targetWeight)
-            {
-                case ArmorWeightClass.Heavy:
-                    twoBonus = "+8% DEF e +40 HP Máximo";
-                    fourBonus = "-10% dano físico recebido e firmeza contra empurrão";
-                    break;
-                case ArmorWeightClass.Light:
-                    twoBonus = "+8% MAG e +5% Crítico";
-                    fourBonus = "+14% dano elemental e -10% custo de MP";
-                    break;
-                default:
-                    twoBonus = "+6% ATQ e +6% DEF em combate";
-                    fourBonus = "+12% Resistência Elemental e +10% Ganho de TP";
-                    break;
-            }
-
+            var primary = allSets[0];
             return new EquipmentSetProgressInfo
             {
-                SetName = setName,
-                EquippedPieces = count,
-                TotalPieces = 4,
-                TwoPieceBonus = twoBonus,
-                TwoPieceActive = count >= 2,
-                FourPieceBonus = fourBonus,
-                FourPieceActive = count >= 4
+                SetId = primary.SetId,
+                SetName = primary.SetName,
+                Tier = primary.Tier,
+                ArchetypeLabel = primary.ArchetypeLabelPt,
+                EquippedPieces = primary.EquippedPieces,
+                TotalPieces = primary.TotalPieces,
+                TwoPieceBonus = primary.TwoPiece.SummaryPt,
+                TwoPieceActive = primary.TwoPieceActive,
+                ThreePieceBonus = primary.ThreePiece.SummaryPt,
+                ThreePieceActive = primary.ThreePieceActive,
+                FourPieceBonus = primary.FivePiece.SummaryPt,
+                FourPieceActive = primary.FivePieceActive,
+                FivePieceBonus = primary.FivePiece.SummaryPt,
+                FivePieceActive = primary.FivePieceActive,
+                Slots = primary.Slots,
+                AllSets = allSets
             };
         }
 
         private static string ResolveSetDisplayName(ItemDefinition armor)
         {
-            if (armor == null || string.IsNullOrEmpty(armor.Name))
-                return "Conjunto do Explorador Estelar";
-
-            string n = armor.Name;
-            int idxDe = n.IndexOf(" do ", StringComparison.OrdinalIgnoreCase);
-            if (idxDe > 0) return "Conjunto" + n.Substring(idxDe);
-            int idxDa = n.IndexOf(" da ", StringComparison.OrdinalIgnoreCase);
-            if (idxDa > 0) return "Conjunto" + n.Substring(idxDa);
-            int idxDe2 = n.IndexOf(" de ", StringComparison.OrdinalIgnoreCase);
-            if (idxDe2 > 0) return "Conjunto" + n.Substring(idxDe2);
-            return "Conjunto · " + n;
+            int tier = armor != null ? Math.Max(1, Math.Min(6, (int)armor.RarityTier)) : 1;
+            return ArmorSetCatalog.ResolveSetDisplayName(tier, armor);
         }
 
         // =========================================================================
@@ -582,8 +576,43 @@ namespace PlanetDiscover.Presentation.UI
             rightZone.style.flexShrink = 0;
             rightZone.style.minWidth = isEquipped ? 0 : 94;
 
-            // (equipado: sem segunda arte à direita — a arte única fica na esquerda)
-            if (!isEquipped && bagMatches > 0)
+            // (equipado: sem segunda arte à direita — exibe badge discreto do Conjunto quando peça de armadura)
+            if (isEquipped && ArmorSetCatalog.IsArmorSetSlot(slot) && _unit != null)
+            {
+                string rowSetId = ArmorSetCatalog.ResolveArmorSetId(def);
+                if (!string.IsNullOrEmpty(rowSetId))
+                {
+                    var allUnitSets = ArmorSetEvaluator.EvaluateAllSets(_unit);
+                    var matchingSet = allUnitSets.Find(s => string.Equals(s.SetId, rowSetId, StringComparison.OrdinalIgnoreCase));
+                    if (matchingSet != null)
+                    {
+                        bool active = matchingSet.TwoPieceActive;
+                        var badge = new VisualElement { name = $"equip_slot_set_badge_{slot}", pickingMode = PickingMode.Ignore };
+                        badge.style.flexDirection = FlexDirection.Row;
+                        badge.style.alignItems = Align.Center;
+                        badge.style.paddingLeft = 7;
+                        badge.style.paddingRight = 7;
+                        badge.style.paddingTop = 2;
+                        badge.style.paddingBottom = 2;
+                        badge.style.backgroundColor = active
+                            ? new Color(0.18f, 0.14f, 0.04f, 0.90f)
+                            : new Color(0.04f, 0.07f, 0.14f, 0.86f);
+                        SetBorderWidth(badge.style, 1f);
+                        SetBorderColor(badge.style, active
+                            ? new Color(0.98f, 0.80f, 0.34f, 0.78f)
+                            : new Color(0.32f, 0.62f, 0.86f, 0.42f));
+                        SetBorderRadius(badge.style, 5f);
+
+                        var badgeLbl = new Label($"◆ T{matchingSet.Tier} · {matchingSet.EquippedPieces}/{matchingSet.TotalPieces}") { pickingMode = PickingMode.Ignore };
+                        badgeLbl.style.fontSize = 9.5f;
+                        badgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                        badgeLbl.style.color = active ? CosmicTheme.Gold : new Color(0.64f, 0.82f, 0.96f, 0.90f);
+                        badge.Add(badgeLbl);
+                        rightZone.Add(badge);
+                    }
+                }
+            }
+            else if (!isEquipped && bagMatches > 0)
             {
                 var equipHint = new Label("EQUIPAR ▸") { pickingMode = PickingMode.Ignore };
                 equipHint.style.fontSize = 10.5f;
@@ -1060,38 +1089,349 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildCompactSetAndResistancesFooter()
         {
-            var setInfo = EvaluateEquippedSetProgress(_unit);
             var bar = new VisualElement { name = "equip_resistances_footer" };
-            bar.style.flexDirection = FlexDirection.Row;
-            bar.style.flexWrap = Wrap.Wrap;
-            bar.style.alignItems = Align.Center;
-            bar.style.justifyContent = Justify.SpaceBetween;
+            bar.style.flexDirection = FlexDirection.Column;
             bar.style.flexShrink = 0;
-            bar.style.marginTop = 4;
-            bar.style.paddingTop = 4;
-            bar.style.paddingBottom = 2;
-            bar.style.paddingLeft = 8;
-            bar.style.paddingRight = 8;
-            bar.style.backgroundColor = new Color(0.020f, 0.034f, 0.075f, 0.82f);
+            bar.style.marginTop = 5;
+            bar.style.paddingTop = 6;
+            bar.style.paddingBottom = 5;
+            bar.style.paddingLeft = 9;
+            bar.style.paddingRight = 9;
+            bar.style.backgroundColor = new Color(0.020f, 0.036f, 0.082f, 0.90f);
             SetBorderWidth(bar.style, 1f);
-            SetBorderColor(bar.style, new Color(0.24f, 0.44f, 0.68f, 0.30f));
-            SetBorderRadius(bar.style, 6f);
+            SetBorderColor(bar.style, new Color(0.28f, 0.56f, 0.86f, 0.38f));
+            SetBorderRadius(bar.style, 7f);
 
-            var setTag = new Label($"◆ {setInfo.SetName} ({setInfo.EquippedPieces}/{setInfo.TotalPieces})") { name = "equip_set_bonus_panel" };
-            setTag.style.fontSize = 10;
-            setTag.style.unityFontStyleAndWeight = FontStyle.Bold;
-            setTag.style.color = setInfo.TwoPieceActive ? CosmicTheme.Gold : CosmicTheme.TextMuted;
-            setTag.style.marginRight = 10;
-            setTag.tooltip = $"(2 peças): {setInfo.TwoPieceBonus}\n(4 peças): {setInfo.FourPieceBonus}";
-            bar.Add(setTag);
+            // 1. PAINEL AAA DE CONJUNTOS DE ARMADURA (5 gemas + pílulas 2p/3p/5p + expansor de detalhes + multi-set)
+            _equipSetPanelHost = new VisualElement { name = "equip_set_bonus_panel" };
+            _equipSetPanelHost.style.flexDirection = FlexDirection.Column;
+            _equipSetPanelHost.style.marginBottom = 5;
+            bar.Add(_equipSetPanelHost);
+
+            // 2. LINHA DE RESISTÊNCIAS ELEMENTAIS
+            var resRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            resRow.style.flexDirection = FlexDirection.Row;
+            resRow.style.flexWrap = Wrap.Wrap;
+            resRow.style.alignItems = Align.Center;
+            resRow.style.justifyContent = Justify.SpaceBetween;
+            resRow.style.borderTopWidth = 1f;
+            resRow.style.borderTopColor = new Color(0.26f, 0.52f, 0.80f, 0.22f);
+            resRow.style.paddingTop = 4;
+
+            var resTitle = new Label("RESISTÊNCIAS") { pickingMode = PickingMode.Ignore };
+            resTitle.style.fontSize = 9.5f;
+            resTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+            resTitle.style.color = new Color(0.56f, 0.76f, 0.94f, 0.88f);
+            resTitle.style.marginRight = 8;
+            resRow.Add(resTitle);
 
             _equipResistancesHost = new VisualElement { name = "equip_resistances_pills" };
             _equipResistancesHost.style.flexDirection = FlexDirection.Row;
             _equipResistancesHost.style.flexWrap = Wrap.Wrap;
             _equipResistancesHost.style.alignItems = Align.Center;
-            bar.Add(_equipResistancesHost);
+            resRow.Add(_equipResistancesHost);
 
+            bar.Add(resRow);
+            RebuildEquipmentSetPanel(_equipSetPanelHost, null);
             return bar;
+        }
+
+        private void RebuildEquipmentSetPanel(VisualElement host, ItemDefinition hoveredCandidate)
+        {
+            if (host == null) return;
+            host.Clear();
+
+            var setInfo = EvaluateEquippedSetProgress(_unit);
+            var candidatePreview = hoveredCandidate != null ? ArmorSetEvaluator.BuildCandidatePreview(_unit, hoveredCandidate) : null;
+
+            bool anyBonusActive = setInfo.TwoPieceActive || (setInfo.AllSets != null && setInfo.AllSets.Exists(s => s.TwoPieceActive));
+            bool previewImproves = candidatePreview != null && candidatePreview.ProjectedPieces > candidatePreview.CurrentPieces;
+
+            // --- Cabeçalho clicável do Conjunto ---
+            var headerBtn = new VisualElement { name = "equip_set_header_row" };
+            headerBtn.style.flexDirection = FlexDirection.Row;
+            headerBtn.style.flexWrap = Wrap.Wrap;
+            headerBtn.style.alignItems = Align.Center;
+            headerBtn.style.justifyContent = Justify.SpaceBetween;
+            headerBtn.style.paddingTop = 2;
+            headerBtn.style.paddingBottom = 2;
+            headerBtn.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0) return;
+                _equipSetPanelExpanded = !_equipSetPanelExpanded;
+                RebuildEquipmentSetPanel(host, hoveredCandidate);
+                evt.StopPropagation();
+            });
+
+            var titleWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            titleWrap.style.flexDirection = FlexDirection.Row;
+            titleWrap.style.alignItems = Align.Center;
+            titleWrap.style.flexShrink = 1;
+
+            string displayName = candidatePreview != null ? candidatePreview.SetName : setInfo.SetName;
+            string archetype = candidatePreview != null ? candidatePreview.ArchetypeLabelPt : setInfo.ArchetypeLabel;
+            int curP = candidatePreview != null ? candidatePreview.CurrentPieces : setInfo.EquippedPieces;
+            int projP = candidatePreview != null ? candidatePreview.ProjectedPieces : curP;
+            int totP = setInfo.TotalPieces;
+            string countText = (candidatePreview != null && projP != curP)
+                ? $"({curP}/{totP} → {projP}/{totP})"
+                : $"({curP}/{totP})";
+
+            var titleLbl = new Label($"◆ {displayName} · {archetype} {countText}") { name = "equip_set_title_label", pickingMode = PickingMode.Ignore };
+            titleLbl.style.fontSize = 10.5f;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.color = previewImproves
+                ? DeltaGainColor
+                : (anyBonusActive ? CosmicTheme.Gold : new Color(0.70f, 0.82f, 0.94f, 0.92f));
+            titleLbl.style.marginRight = 8;
+            titleWrap.Add(titleLbl);
+
+            // 5 gemas luminosas dos espaços (Cabeça / Peitoral / Luvas / Pernas / Botas)
+            var pipsRow = new VisualElement { name = "equip_set_slot_pips", pickingMode = PickingMode.Ignore };
+            pipsRow.style.flexDirection = FlexDirection.Row;
+            pipsRow.style.alignItems = Align.Center;
+            pipsRow.style.marginRight = 8;
+
+            var slotsToShow = candidatePreview != null ? candidatePreview.Slots : setInfo.Slots;
+            if (slotsToShow != null)
+            {
+                for (int i = 0; i < slotsToShow.Length; i++)
+                {
+                    var sl = slotsToShow[i];
+                    var pip = new VisualElement { name = $"equip_set_pip_{sl.Slot}", pickingMode = PickingMode.Ignore };
+                    pip.style.width = 9;
+                    pip.style.height = 9;
+                    pip.style.marginRight = 3;
+                    SetBorderRadius(pip.style, 2f);
+                    SetBorderWidth(pip.style, 1f);
+                    if (sl.IsCandidateSlot && !sl.IsEquippedInSet)
+                    {
+                        pip.style.backgroundColor = DeltaGainColor;
+                        SetBorderColor(pip.style, new Color(0.75f, 1.00f, 0.88f, 1f));
+                    }
+                    else if (sl.IsEquippedInSet)
+                    {
+                        pip.style.backgroundColor = anyBonusActive ? CosmicTheme.Gold : new Color(0.36f, 0.86f, 1.00f, 0.95f);
+                        SetBorderColor(pip.style, new Color(1.00f, 0.94f, 0.70f, 0.95f));
+                    }
+                    else
+                    {
+                        pip.style.backgroundColor = new Color(0.09f, 0.14f, 0.24f, 0.85f);
+                        SetBorderColor(pip.style, new Color(0.30f, 0.46f, 0.66f, 0.45f));
+                    }
+                    pipsRow.Add(pip);
+                }
+            }
+            titleWrap.Add(pipsRow);
+            headerBtn.Add(titleWrap);
+
+            // Pílulas de patamar (2p) (3p) (5p) + seta de expansão
+            var milestonesRow = new VisualElement { name = "equip_set_milestone_pills", pickingMode = PickingMode.Ignore };
+            milestonesRow.style.flexDirection = FlexDirection.Row;
+            milestonesRow.style.alignItems = Align.Center;
+
+            AddSetMilestonePill(milestonesRow, "2p",
+                candidatePreview != null ? candidatePreview.TwoPieceState : (setInfo.TwoPieceActive ? ArmorSetThresholdPreviewState.Active : ArmorSetThresholdPreviewState.Inactive));
+            AddSetMilestonePill(milestonesRow, "3p",
+                candidatePreview != null ? candidatePreview.ThreePieceState : (setInfo.ThreePieceActive ? ArmorSetThresholdPreviewState.Active : ArmorSetThresholdPreviewState.Inactive));
+            AddSetMilestonePill(milestonesRow, "5p",
+                candidatePreview != null ? candidatePreview.FivePieceState : (setInfo.FivePieceActive ? ArmorSetThresholdPreviewState.Active : ArmorSetThresholdPreviewState.Inactive));
+
+            var toggleLbl = new Label(_equipSetPanelExpanded ? "▾" : "▸") { name = "equip_set_expand_arrow", pickingMode = PickingMode.Ignore };
+            toggleLbl.style.fontSize = 11f;
+            toggleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            toggleLbl.style.color = new Color(0.62f, 0.84f, 1.00f, 0.92f);
+            toggleLbl.style.marginLeft = 5;
+            milestonesRow.Add(toggleLbl);
+
+            headerBtn.Add(milestonesRow);
+            headerBtn.tooltip = $"(2 peças): {setInfo.TwoPieceBonus}\n(3 peças): {setInfo.ThreePieceBonus}\n(5 peças): {setInfo.FivePieceBonus}";
+            host.Add(headerBtn);
+
+            // --- Resumo compacto do próximo / ativo patamar (sempre visível em 1 linha) ---
+            string activeLine;
+            Color activeCol;
+            if (candidatePreview != null)
+            {
+                if (candidatePreview.FivePieceState == ArmorSetThresholdPreviewState.WillActivate)
+                {
+                    activeLine = $"▲ ATIVA (5 peças): {candidatePreview.FivePiece.SummaryPt}";
+                    activeCol = DeltaGainColor;
+                }
+                else if (candidatePreview.ThreePieceState == ArmorSetThresholdPreviewState.WillActivate)
+                {
+                    activeLine = $"▲ ATIVA (3 peças): {candidatePreview.ThreePiece.SummaryPt}";
+                    activeCol = DeltaGainColor;
+                }
+                else if (candidatePreview.TwoPieceState == ArmorSetThresholdPreviewState.WillActivate)
+                {
+                    activeLine = $"▲ ATIVA (2 peças): {candidatePreview.TwoPiece.SummaryPt}";
+                    activeCol = DeltaGainColor;
+                }
+                else if (candidatePreview.LostOtherSetNotes.Count > 0)
+                {
+                    activeLine = candidatePreview.LostOtherSetNotes[0];
+                    activeCol = DeltaLossColor;
+                }
+                else
+                {
+                    activeLine = $"(2 peças): {candidatePreview.TwoPiece.SummaryPt}";
+                    activeCol = candidatePreview.CurrentPieces >= 2 ? CosmicTheme.Gold : new Color(0.62f, 0.74f, 0.86f, 0.88f);
+                }
+            }
+            else if (setInfo.FivePieceActive)
+            {
+                activeLine = $"★ COMPLETO (5 peças): {setInfo.FivePieceBonus}";
+                activeCol = CosmicTheme.Gold;
+            }
+            else if (setInfo.ThreePieceActive)
+            {
+                activeLine = $"✓ (3 peças): {setInfo.ThreePieceBonus}";
+                activeCol = CosmicTheme.Gold;
+            }
+            else if (setInfo.TwoPieceActive)
+            {
+                activeLine = $"✓ (2 peças): {setInfo.TwoPieceBonus}";
+                activeCol = CosmicTheme.Gold;
+            }
+            else
+            {
+                activeLine = $"○ (2 peças): {setInfo.TwoPieceBonus}";
+                activeCol = new Color(0.58f, 0.70f, 0.84f, 0.84f);
+            }
+
+            var summaryLbl = new Label(activeLine) { name = "equip_set_active_summary", pickingMode = PickingMode.Ignore };
+            summaryLbl.style.fontSize = 9.5f;
+            summaryLbl.style.color = activeCol;
+            summaryLbl.style.whiteSpace = WhiteSpace.Normal;
+            summaryLbl.style.marginTop = 2;
+            host.Add(summaryLbl);
+
+            // --- Inspetor expandido de Conjuntos (todas as 5 peças + 2p/3p/5p + multi-set) ---
+            if (_equipSetPanelExpanded)
+            {
+                var inspector = new VisualElement { name = "equip_set_inspector_body" };
+                inspector.style.flexDirection = FlexDirection.Column;
+                inspector.style.marginTop = 5;
+                inspector.style.paddingTop = 6;
+                inspector.style.paddingBottom = 5;
+                inspector.style.paddingLeft = 8;
+                inspector.style.paddingRight = 8;
+                inspector.style.backgroundColor = new Color(0.015f, 0.028f, 0.068f, 0.94f);
+                SetBorderWidth(inspector.style, 1f);
+                SetBorderColor(inspector.style, new Color(0.95f, 0.78f, 0.34f, 0.36f));
+                SetBorderRadius(inspector.style, 6f);
+
+                if (setInfo.AllSets != null && setInfo.AllSets.Count > 0)
+                {
+                    for (int s = 0; s < setInfo.AllSets.Count; s++)
+                    {
+                        var st = setInfo.AllSets[s];
+                        if (s > 0)
+                        {
+                            var sep = new VisualElement { pickingMode = PickingMode.Ignore };
+                            sep.style.height = 1;
+                            sep.style.marginTop = 5;
+                            sep.style.marginBottom = 5;
+                            sep.style.backgroundColor = new Color(0.32f, 0.60f, 0.88f, 0.25f);
+                            inspector.Add(sep);
+                        }
+
+                        var stHead = new Label($"◆ {st.SetName} · {st.ArchetypeLabelPt} ({st.EquippedPieces}/{st.TotalPieces})") { pickingMode = PickingMode.Ignore };
+                        stHead.style.fontSize = 10f;
+                        stHead.style.unityFontStyleAndWeight = FontStyle.Bold;
+                        stHead.style.color = st.TwoPieceActive ? CosmicTheme.Gold : new Color(0.74f, 0.86f, 0.98f, 0.95f);
+                        stHead.style.marginBottom = 3;
+                        inspector.Add(stHead);
+
+                        // Chips dos 5 espaços (Cabeça / Peitoral / Luvas / Pernas / Botas)
+                        var slotChips = new VisualElement { pickingMode = PickingMode.Ignore };
+                        slotChips.style.flexDirection = FlexDirection.Row;
+                        slotChips.style.flexWrap = Wrap.Wrap;
+                        slotChips.style.marginBottom = 4;
+                        for (int k = 0; k < st.Slots.Length; k++)
+                        {
+                            var sl = st.Slots[k];
+                            var chip = new Label(sl.IsEquippedInSet ? $"✓ {sl.SlotShortNamePt}" : $"○ {sl.SlotShortNamePt}") { pickingMode = PickingMode.Ignore };
+                            chip.style.fontSize = 9f;
+                            chip.style.unityFontStyleAndWeight = sl.IsEquippedInSet ? FontStyle.Bold : FontStyle.Normal;
+                            chip.style.color = sl.IsEquippedInSet ? new Color(0.46f, 0.96f, 0.76f, 0.98f) : new Color(0.50f, 0.60f, 0.74f, 0.78f);
+                            chip.style.marginRight = 6;
+                            chip.style.marginBottom = 2;
+                            slotChips.Add(chip);
+                        }
+                        inspector.Add(slotChips);
+
+                        AddExpandedThresholdLine(inspector, 2, st.TwoPiece.SummaryPt, st.TwoPieceActive);
+                        AddExpandedThresholdLine(inspector, 3, st.ThreePiece.SummaryPt, st.ThreePieceActive);
+                        AddExpandedThresholdLine(inspector, 5, st.FivePiece.SummaryPt, st.FivePieceActive);
+                    }
+                }
+                else
+                {
+                    AddExpandedThresholdLine(inspector, 2, setInfo.TwoPieceBonus, false);
+                    AddExpandedThresholdLine(inspector, 3, setInfo.ThreePieceBonus, false);
+                    AddExpandedThresholdLine(inspector, 5, setInfo.FivePieceBonus, false);
+                }
+
+                host.Add(inspector);
+            }
+        }
+
+        private static void AddSetMilestonePill(VisualElement parent, string tag, ArmorSetThresholdPreviewState state)
+        {
+            var pill = new VisualElement { pickingMode = PickingMode.Ignore };
+            pill.style.paddingLeft = 5;
+            pill.style.paddingRight = 5;
+            pill.style.paddingTop = 1;
+            pill.style.paddingBottom = 1;
+            pill.style.marginLeft = 3;
+            SetBorderRadius(pill.style, 4f);
+            SetBorderWidth(pill.style, 1f);
+
+            Color textCol;
+            if (state == ArmorSetThresholdPreviewState.WillActivate)
+            {
+                pill.style.backgroundColor = new Color(0.06f, 0.26f, 0.16f, 0.94f);
+                SetBorderColor(pill.style, DeltaGainColor);
+                textCol = DeltaGainColor;
+            }
+            else if (state == ArmorSetThresholdPreviewState.Active)
+            {
+                pill.style.backgroundColor = new Color(0.22f, 0.16f, 0.04f, 0.94f);
+                SetBorderColor(pill.style, CosmicTheme.Gold);
+                textCol = CosmicTheme.Gold;
+            }
+            else if (state == ArmorSetThresholdPreviewState.WillDeactivate)
+            {
+                pill.style.backgroundColor = new Color(0.26f, 0.06f, 0.08f, 0.94f);
+                SetBorderColor(pill.style, DeltaLossColor);
+                textCol = DeltaLossColor;
+            }
+            else
+            {
+                pill.style.backgroundColor = new Color(0.05f, 0.08f, 0.15f, 0.85f);
+                SetBorderColor(pill.style, new Color(0.28f, 0.42f, 0.62f, 0.38f));
+                textCol = new Color(0.50f, 0.62f, 0.76f, 0.78f);
+            }
+
+            var lbl = new Label(tag) { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 9f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = textCol;
+            pill.Add(lbl);
+            parent.Add(pill);
+        }
+
+        private static void AddExpandedThresholdLine(VisualElement parent, int requiredPieces, string summaryPt, bool active)
+        {
+            var lbl = new Label($"{(active ? "✓" : "○")} ({requiredPieces} peças): {summaryPt}") { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 9.5f;
+            lbl.style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
+            lbl.style.color = active ? new Color(0.98f, 0.86f, 0.42f, 1f) : new Color(0.56f, 0.66f, 0.78f, 0.82f);
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.marginBottom = 2;
+            parent.Add(lbl);
         }
 
         private int CountEquippableBagMatchesForSlot(EquipmentSlot slot)
@@ -1151,6 +1491,8 @@ namespace PlanetDiscover.Presentation.UI
             var statLines = ComputeEquipPreviewStatLines(_unit, candidateDef, out int elemResistDelta);
             if (_equipStatsBarHost != null)
                 RebuildEquipmentLiveStatsBar(_equipStatsBarHost, statLines);
+            if (_equipSetPanelHost != null)
+                RebuildEquipmentSetPanel(_equipSetPanelHost, candidateDef);
             if (_equipResistancesHost != null)
                 RebuildEquipmentResistancesFooter(_equipResistancesHost, elemResistDelta);
         }

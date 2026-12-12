@@ -53,6 +53,7 @@ namespace PlanetDiscover.Core.Items
         public string VerdictLabel;
 
         public readonly List<ItemStatDiffLine> StatLines = new List<ItemStatDiffLine>();
+        public ArmorSetCandidatePreview SetPreview;
     }
 
     /// <summary>
@@ -132,6 +133,23 @@ namespace PlanetDiscover.Core.Items
             AddPctStat(report, "Res.Elem",  candidate.BonusElementalResistPercent, equippedDef?.BonusElementalResistPercent ?? 0f, weight: 1.4f);
             AddPctStat(report, "Res.Efeitos",candidate.BonusDebuffResistPercent,    equippedDef?.BonusDebuffResistPercent ?? 0f,    weight: 1.2f);
             AddPctStat(report, "Habilidade+",    candidate.BoostedSkillPowerBonusPercent, equippedDef?.BoostedSkillPowerBonusPercent ?? 0f, weight: 1.6f);
+
+            // Preview do Conjunto de Armadura (2p / 3p / 5p) + impacto real no score líquido de comparação
+            report.SetPreview = ArmorSetEvaluator.BuildCandidatePreview(unit, candidate);
+            if (report.SetPreview != null && unit != null && !report.SetPreview.IsAlreadyEquipped)
+            {
+                var setDelta = ArmorSetEvaluator.ComputeProjectedBonusDelta(unit, candidate);
+                report.NetScoreDelta += setDelta.BonusAtk * 2.2f
+                    + setDelta.BonusMag * 2.2f
+                    + setDelta.BonusDef * 1.8f
+                    + setDelta.BonusMaxHp * 0.4f
+                    + setDelta.BonusMaxMp * 0.5f
+                    + setDelta.BonusSpeed * 2.5f
+                    + setDelta.BonusCritChance * 100f * 1.8f
+                    + setDelta.BonusAttackSpeedPercent * 100f * 1.8f
+                    + setDelta.BonusElementalResistPercent * 100f * 1.4f
+                    + setDelta.BonusDebuffResistPercent * 100f * 1.2f;
+            }
 
             if (!report.HasEquippedItem)
             {

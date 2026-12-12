@@ -2103,6 +2103,14 @@ namespace PlanetDiscover.Presentation.UI
             if (def.BonusMDef != 0) parts.Add(ShopText.StatMDef + " +" + def.BonusMDef);
             if (def.GemSlots > 0) parts.Add(ShopText.EffectGemSlots(def.GemSlots));
             if (!string.IsNullOrEmpty(def.SpecialEffect)) parts.Add(ShopText.Data(def.SpecialEffect));
+            var setPreview = ArmorSetEvaluator.BuildCandidatePreview(null, def);
+            if (setPreview != null)
+            {
+                parts.Add("◆ " + ShopText.Data(setPreview.SetName) + " (5)");
+                parts.Add(ShopText.Data($"(2 peças): {setPreview.TwoPiece.SummaryPt}"));
+                parts.Add(ShopText.Data($"(3 peças): {setPreview.ThreePiece.SummaryPt}"));
+                parts.Add(ShopText.Data($"(5 peças): {setPreview.FivePiece.SummaryPt}"));
+            }
             return parts;
         }
 

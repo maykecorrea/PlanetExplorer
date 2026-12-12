@@ -163,6 +163,7 @@ namespace PlanetDiscover.Core.Items
         public string SpecialEffect;      // Passiva / Efeito especial do equipamento
         public string UniqueArmorAbilityId;   // Habilidade única exclusiva de cada armadura Pesada/Média/Leve (T1..T6)
         public string UniqueArmorAbilityName; // Nome da habilidade única da armadura
+        public string ArmorSetId;             // ID canônico do Conjunto de Armadura (set_t1..set_t6) para bônus reais 2p/3p/5p
         public float BonusElementalResistPercent; // Anel de Proteção: resistência a todos elementos (0.05..0.42)
         public float BonusDebuffResistPercent;    // Anel de Proteção: resistência a debuffs (0.08..0.70)
         public float BonusAttackSpeedPercent;     // Anéis de Atributo: bônus de Attack Speed (0.04..0.35)
@@ -1800,6 +1801,9 @@ namespace PlanetDiscover.Core.Items
             // (eq_exoarmor & cia estavam com MaxStack 5-10 por engano). Saves antigos com pilha > 1 continuam válidos.
             if (def.Category == ItemCategory.Equipment || def.EquipSlot != EquipmentSlot.None)
                 def.MaxStack = 1;
+
+            if (string.IsNullOrEmpty(def.ArmorSetId) && ArmorSetCatalog.IsArmorSetSlot(def.EquipSlot))
+                def.ArmorSetId = ArmorSetCatalog.ResolveArmorSetId(def);
 
             // Regra oficial do Inventário 10x8 (estilo Champions of Norrath):
             // 1º Armas de 1 mão ocupam EXATAMENTE 1x1 (1 quadrado).
