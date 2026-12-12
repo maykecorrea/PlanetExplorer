@@ -1564,7 +1564,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 // Dispara 2 minas para garantir abate de pelo menos 1 nave inimiga próxima
                 Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.CosmicMine));
-                ctrl.TryRemoteDetonateCosmicMines();
+                ctrl.DetonateAllActiveMinesRemotely();
                 ctrl.StepAndSync(0.05f, readLiveInput: false);
 
                 if (ctrl.AliveEnemyShipCount < initialAlive)
@@ -1633,7 +1633,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(shieldRigGo.transform.Find("ShieldSpacetimeLensShell"));
 
                 // 4. Aciona [5] REGEN IA -> ativa Rig Sagrado de Cura simultaneamente em harmonia
-                ctrl.CombatState.CurrentEnergy = ctrl.CurrentStats.MaxEnergy;
+                ctrl.CombatState.CurrentAttackEnergy = ctrl.CurrentStats.MaxAttackEnergy;
                 Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.RegenAiPulse));
                 ctrl.StepAndSync(0.12f, readLiveInput: false);
                 hud.RefreshNow();

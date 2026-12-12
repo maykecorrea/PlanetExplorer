@@ -668,7 +668,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var modal = host.AddComponent<SplitCharacterModalPanel>();
                 modal.Initialize(mgr, stage, null, null, pt1Avatar, session.Inventory, session.MedicalBackpack);
                 modal.SetSession(session);
-                modal.Open(CharacterModalTab.Equipment);
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Equipment);
 
                 Assert.AreEqual("Models/Characters/Avatars/Avatar_M07", stage.ActiveModelResourcePath,
                     "Abrir Ficha/Equipamentos deve sincronizar automaticamente o palco 3D para o Avatar M07 do jogador.");
@@ -1051,7 +1051,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var modal = host.AddComponent<SplitCharacterModalPanel>();
                 modal.Initialize(uiMgr, heroStage, null, null, pt1, session.Inventory, session.MedicalBackpack);
                 modal.SetSession(session);
-                modal.Open(CharacterModalTab.Equipment);
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Equipment);
 
                 Assert.IsFalse(Hero3DInspectionStage.ShowWeaponsOnStage, "Vitrine UI deve permanecer desarmada.");
                 Assert.IsNotNull(heroStage.ModularAssembler);
