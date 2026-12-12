@@ -105,7 +105,8 @@ namespace PlanetDiscover.Presentation
             if (p.Contains("leques") || p.Contains("meialua") || p.Contains("hibrida") || p.Contains("chakram") || p.Contains("chicot") || p.Contains("whip"))
                 return WeaponMotionStyle.DualFansOrChakram;
 
-            if (p.Contains("cajado") || p.Contains("staff") || p.Contains("gemeos") || p.Contains("orbe") || p.Contains("orb") ||
+            if (p.Contains("cajado") || p.Contains("staff") || p.Contains("gemeos") || p.Contains("orbe") ||
+                (p.Contains("orb") && !p.Contains("orbital")) ||
                 p.Contains("grimorio") || p.Contains("grimo") || p.Contains("spellbook") || p.Contains("livro") || p.Contains("varinha") || p.Contains("wand"))
                 return WeaponMotionStyle.ArcaneStaffOrOrb;
 

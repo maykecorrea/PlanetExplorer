@@ -457,7 +457,10 @@ namespace PlanetDiscover.Core.Items
                 ["leg_orl_void_siphon"] = "leg_orl_all",
                 ["leg_rei_cryo_breath"] = "leg_rei_breath",
                 ["leg_rei_solar_breath"] = "leg_rei_breath",
-                ["leg_rei_volt_breath"] = "leg_rei_breath"
+                ["leg_rei_volt_breath"] = "leg_rei_breath",
+                // Cadeia de Entropia Harmônica (Mago Cósmico) ainda sem arte própria de amuleto:
+                // usa a arte de Presságio/Morte do Arcano até chegar neck_arc_18_espectro_fase_t6.png
+                ["arc_18_espectro_fase"] = "arc_death"
             };
 
         public static string ResolveSkillAmuletTexturePath(string skillId)

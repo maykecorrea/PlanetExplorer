@@ -160,6 +160,58 @@ namespace PlanetDiscover.Presentation
         public static readonly string[] All40CalibratedWeaponResourcePaths = CombineWeaponLists(
             All23CalibratedWeaponResourcePaths, All17AlienEquipmentWeaponResourcePaths);
 
+        /// <summary>
+        /// Lista oficial dos 39 novos modelos 3D calibrados do Arsenal Expandido (Tiers 1..5).
+        /// </summary>
+        public static readonly string[] All39ExpandedArsenalWeaponResourcePaths =
+        {
+            // Bloco A — Adagas & Espadas 1M
+            "Models/Weapons/w1m_t1_adaga_obsidiana",
+            "Models/Weapons/w1m_t2_adaga_veneno",
+            "Models/Weapons/w1m_t2_adaga_ametista",
+            "Models/Weapons/w1m_t2_espada_dente_marinho",
+            "Models/Weapons/w1m_t3_espada_magma_quebrada",
+            "Models/Weapons/w1m_t3_espada_coral_sangue",
+            "Models/Weapons/w1m_t4_espada_esqueleto",
+            // Bloco B — Maças & Machadinhas 1M
+            "Models/Weapons/w1m_t1_maca_fungo_lunar",
+            "Models/Weapons/w1m_t1_machadinha_mercurio",
+            "Models/Weapons/w1m_t2_machadinha_fossil",
+            "Models/Weapons/w1m_t3_maca_lagrimas_ouro",
+            "Models/Weapons/w1m_t3_maca_sino_vazio",
+            // Bloco C — Espadões, Machados & Marretas 2M
+            "Models/Weapons/w2m_t1_marreta_forja_solar",
+            "Models/Weapons/w2m_t2_marreta_gravidade",
+            "Models/Weapons/w2m_t2_machado_gelo_glacial",
+            "Models/Weapons/w2m_t3_espada_brasa_vulcanica",
+            "Models/Weapons/w2m_t3_machado_presa_predador",
+            "Models/Weapons/w2m_t4_machado_mariposa_eclipse",
+            "Models/Weapons/w2m_t4_martelo_tubarao_abissal",
+            "Models/Weapons/w2m_t4_totem_tres_senhores",
+            // Bloco D — Pistolas, Grimórios & Cetro 1M
+            "Models/Weapons/w1r_t1_pistola_caracol_acido",
+            "Models/Weapons/w1r_t2_pistola_polvo_tinta",
+            "Models/Weapons/w1r_t3_pistola_coracao_carmesim",
+            "Models/Weapons/w1r_t1_grimorio_mumia",
+            "Models/Weapons/w1r_t2_grimorio_colmeia_dourada",
+            "Models/Weapons/w1r_t3_grimorio_olho_abissal",
+            "Models/Weapons/w1r_t3_varinha_mao_luz",
+            // Bloco E — Arcos, Rifles & Cajado 2M
+            "Models/Weapons/w2r_t1_arco_ossos_primitivo",
+            "Models/Weapons/w2r_t2_arco_galhada_ancestral",
+            "Models/Weapons/w2r_t3_arco_escorpiao_veneno",
+            "Models/Weapons/w2r_t1_rifle_repeticao_laton",
+            "Models/Weapons/w2r_t2_rifle_sonoro_osso",
+            "Models/Weapons/w2r_t3_rifle_arraia_estelar",
+            "Models/Weapons/w2r_t3_cajado_mao_destruicao",
+            // Bloco F — Escudos 3D (T1..T5)
+            "Models/Weapons/esc_t1_escotilha_blindada",
+            "Models/Weapons/esc_t2_casco_tartaruga_viva",
+            "Models/Weapons/esc_t3_olho_observador",
+            "Models/Weapons/esc_t4_sarcofago_farao",
+            "Models/Weapons/esc_t5_baluarte_cranio_abissal"
+        };
+
         private static string[] CombineWeaponLists(string[] a, string[] b)
         {
             var merged = new string[a.Length + b.Length];
@@ -831,7 +883,7 @@ namespace PlanetDiscover.Presentation
             bool isGlove = resourcePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isPistol = !isShield && resourcePath.IndexOf("pistola", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isFloatingOrb = !isShield && resourcePath.IndexOf("orbe_safira", StringComparison.OrdinalIgnoreCase) >= 0;
-            bool isFloatingGrimoire = !isShield && resourcePath.IndexOf("grimorio_singular", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isFloatingGrimoire = !isShield && resourcePath.IndexOf("grimorio", StringComparison.OrdinalIgnoreCase) >= 0;
 
             if (isShield)
             {
