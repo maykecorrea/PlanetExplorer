@@ -208,7 +208,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_anchor == null || _card == null) return;
 
-            bool blockedByModal = UIInputBlocker.IsAnyModalOpen;
+            bool blockedByModal = UIInputBlocker.IsModalOpen;
             _wantVisible = visible && !blockedByModal && cam != null && !string.IsNullOrEmpty(text);
             if (_wantVisible)
             {
@@ -620,7 +620,7 @@ namespace PlanetDiscover.Presentation.UI
         private static void ApplyBodyFont(VisualElement el)
         {
             if (el == null) return;
-            var f = PartyUiKit.BodyFont;
+            var f = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             if (f != null)
                 el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
         }
