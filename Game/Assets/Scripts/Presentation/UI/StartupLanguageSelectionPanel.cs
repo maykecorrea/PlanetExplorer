@@ -9,9 +9,9 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Tela de seleção de idioma AAA de última geração exibida na abertura de Planet Discover.
-    /// Combina artes e molduras cósmicas dedicadas (observatório estelar, moldura octogonal titânio/ouro/cristal,
-    /// cartões de idioma com molduras idle/ativo, medalhão de bandeira biselado, barra holográfica de telemetria
-    /// e botão alado dourado celestial) com micro-animações leves a 30 Hz (poeira estelar, halo pulsante,
+    /// Combina artes e molduras cósmicas dedicadas (observatório estelar, logo oficial limpa acima da moldura,
+    /// moldura octogonal titânio/ouro/cristal, cartões de idioma com molduras idle/ativo, medalhão de bandeira biselado,
+    /// barra holográfica de telemetria e botão alado dourado celestial) com micro-animações leves a 30 Hz (poeira estelar,
     /// brilho varredor e anel de impacto na seleção) — preservando 100% dos contratos <see cref="CosmicSkin"/> e modo leve.
     /// </summary>
     public sealed class StartupLanguageSelectionPanel : MonoBehaviour
@@ -47,8 +47,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private UIThemeAndPanelManager _ui;
         private VisualElement _panelRoot;
+        private VisualElement _brandLogo;
         private VisualElement _card;
-        private VisualElement _logoHalo;
         private VisualElement _confirmSheen;
         private Label _statusLabel;
         private Label _footerHintLabel;
@@ -74,6 +74,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public GameLanguage SelectedLanguage { get; private set; } = GameLanguage.BR;
         public VisualElement PanelRoot => _panelRoot;
+        public VisualElement BrandLogo => _brandLogo;
         public VisualElement ModalCard => _card;
         public Button ConfirmButton => _confirmBtn;
         public string LinkedVideoStatusText => _statusLabel != null ? _statusLabel.text : string.Empty;
@@ -98,7 +99,8 @@ namespace PlanetDiscover.Presentation.UI
             SelectedLanguage = GameSettingsManager.CurrentLanguage;
             RefreshSelectionVisuals(triggerBurst: false);
             _ui.OpenExclusive(ExclusivePanelId.LanguageSelection);
-            if (_card != null) CosmicUi.EnterAnimation(_card, delayMs: 0f, fromY: -14f);
+            if (_brandLogo != null) CosmicUi.EnterAnimation(_brandLogo, delayMs: 0f, fromY: -10f);
+            if (_card != null) CosmicUi.EnterAnimation(_card, delayMs: 40f, fromY: -12f);
             StartAmbientMotion();
             _card?.Focus();
         }
@@ -163,7 +165,31 @@ namespace PlanetDiscover.Presentation.UI
             Texture2D modalFrameTex = Resources.Load<Texture2D>(ModalFrameArtResource);
             Texture2D continueBtnTex = Resources.Load<Texture2D>(ContinueButtonArtResource);
 
-            // 3) Santuário Central Octogonal (DeepObsidianFill preservado + Moldura AAA Titânio/Ouro/Cristal)
+            // 3) Logo oficial PLANETS DISCOVER FORA e ACIMA da moldura do modal (limpa, sem círculo/oval atrás)
+            var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
+            if (logoTex != null)
+            {
+                var logo = new VisualElement { name = "StartupBrandLogoArt", pickingMode = PickingMode.Ignore };
+                logo.AddToClassList("pd-lang-brand-logo");
+                logo.style.backgroundImage = new StyleBackground(logoTex);
+                logo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                logo.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                logo.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                logo.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+                _brandLogo = logo;
+                _panelRoot.Add(logo);
+            }
+            else
+            {
+                var brand = CosmicUi.Title("PLANETS DISCOVER", CosmicTheme.Gold, 38);
+                brand.name = "StartupBrandLogoArt";
+                brand.style.unityTextAlign = TextAnchor.MiddleCenter;
+                brand.style.marginBottom = 18;
+                _brandLogo = brand;
+                _panelRoot.Add(brand);
+            }
+
+            // 4) Santuário Central Octogonal (DeepObsidianFill preservado + Moldura AAA Titânio/Ouro/Cristal)
             _card = CosmicUi.Panel(new Color(0.88f, 0.72f, 0.36f, 0.38f), "StartupLanguageCard");
             _card.AddToClassList("pd-lang-modal");
             var cardSkin = CosmicSkin.Get(_card);
@@ -175,9 +201,9 @@ namespace PlanetDiscover.Presentation.UI
             }
             _card.focusable = true;
             _card.style.width = 1260;
-            _card.style.minHeight = 760;
+            _card.style.minHeight = 640;
             _card.style.maxWidth = Length.Percent(94);
-            _card.style.maxHeight = Length.Percent(93);
+            _card.style.maxHeight = Length.Percent(78);
 
             // Camada de vidro sutil interna + moldura octogonal esculpida sobreposta
             var innerGlass = new VisualElement { name = "StartupModalInnerGlow", pickingMode = PickingMode.Ignore };
@@ -190,38 +216,6 @@ namespace PlanetDiscover.Presentation.UI
                 frameArt.AddToClassList("pd-lang-modal-frame-art");
                 frameArt.style.backgroundImage = new StyleBackground(modalFrameTex);
                 _card.Add(frameArt);
-            }
-
-            // Halo estelar suave respirando atrás da logo oficial
-            _logoHalo = new VisualElement { name = "StartupLogoHalo", pickingMode = PickingMode.Ignore };
-            _logoHalo.AddToClassList("pd-lang-logo-halo");
-            _card.Add(_logoHalo);
-
-            // 4) Logo oficial PLANETS DISCOVER (proporção nativa preservada via Contain)
-            var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
-            if (logoTex != null)
-            {
-                var logo = new VisualElement { name = "StartupBrandLogoArt", pickingMode = PickingMode.Ignore };
-                logo.style.height = 126;
-                logo.style.width = Length.Percent(66);
-                logo.style.alignSelf = Align.Center;
-                logo.style.flexShrink = 0;
-                logo.style.marginTop = 2;
-                logo.style.marginBottom = 6;
-                logo.style.backgroundImage = new StyleBackground(logoTex);
-                logo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                logo.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                logo.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                logo.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
-                _card.Add(logo);
-            }
-            else
-            {
-                var brand = CosmicUi.Title("PLANETS DISCOVER", CosmicTheme.Gold, 34);
-                brand.style.unityTextAlign = TextAnchor.MiddleCenter;
-                brand.style.marginTop = 2;
-                brand.style.marginBottom = 8;
-                _card.Add(brand);
             }
 
             // Cabeçalho ornamental bilíngue com losango cristalino central
@@ -260,7 +254,7 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.flexDirection = FlexDirection.Row;
             topRow.style.justifyContent = Justify.Center;
             topRow.style.alignItems = Align.Stretch;
-            topRow.style.marginBottom = 16;
+            topRow.style.marginBottom = 14;
 
             for (int i = 0; i < 4; i++)
                 topRow.Add(BuildUniformLanguageCard(AllLanguages[i]));
@@ -270,7 +264,7 @@ namespace PlanetDiscover.Presentation.UI
             bottomRow.style.flexDirection = FlexDirection.Row;
             bottomRow.style.justifyContent = Justify.Center;
             bottomRow.style.alignItems = Align.Stretch;
-            bottomRow.style.marginBottom = 18;
+            bottomRow.style.marginBottom = 14;
 
             for (int i = 4; i < AllLanguages.Length; i++)
                 bottomRow.Add(BuildUniformLanguageCard(AllLanguages[i]));
@@ -300,7 +294,7 @@ namespace PlanetDiscover.Presentation.UI
                 OpeningVideoCatalog.GetConfirmButtonLabel(SelectedLanguage),
                 CosmicTheme.Gold,
                 ConfirmSelection,
-                height: 108f);
+                height: 96f);
             _confirmBtn.name = "BtnConfirmStartupLanguage";
             _confirmBtn.AddToClassList("pd-lang-confirm-btn");
             _confirmBtn.style.paddingLeft = _confirmBtn.style.paddingRight = 84f;
@@ -607,16 +601,7 @@ namespace PlanetDiscover.Presentation.UI
                 m.El.style.opacity = m.BaseAlpha * (0.55f + 0.45f * Mathf.Sin(ph * 1.45f));
             }
 
-            // 2) Halo celestial respirando atrás da logo
-            if (_logoHalo != null)
-            {
-                float pulse = 0.5f + 0.5f * Mathf.Sin(_animTime * 1.65f);
-                _logoHalo.style.opacity = 0.55f + 0.45f * pulse;
-                float sc = 0.98f + 0.045f * pulse;
-                _logoHalo.style.scale = new Scale(new Vector3(sc, 1f + 0.03f * pulse, 1f));
-            }
-
-            // 3) Brilho especular varredor no botão CONTINUAR
+            // 2) Brilho especular varredor no botão CONTINUAR
             if (_confirmSheen != null)
             {
                 float sweepCycle = (_animTime * 0.42f) % 1.0f;

@@ -1,0 +1,141 @@
+/* ============================================================================
+ * PLANET DISCOVER — BLACK HOLE SINGULARITY & MAGNETIC STORM OVERLAY (AAA USS)
+ * Camada full-screen (picking-mode: ignore) reativa a:
+ *  - Tempestades Magnéticas Planetárias e Solares (bordas elétricas ciano/ouro)
+ *  - Poço Gravitacional & Horizonte de Eventos de Buracos Negros (lenteamento
+ *    violeta/carmesim + alerta pulsante "FUGA APENAS POR DOBRA ESPACIAL [TAB]")
+ * 100% compatível com Unity 6 UI Toolkit.
+ * ============================================================================ */
+
+.bh-mag-overlay-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.28s;
+    transition-timing-function: ease-out;
+}
+
+.bh-mag-overlay-root--active {
+    opacity: 1;
+}
+
+/* Borda eletromagnética (planetas super-massivos & Sol Hélios-ANU) */
+.mag-storm-rim-outer {
+    position: absolute;
+    left: -10px;
+    right: -10px;
+    top: -10px;
+    bottom: -10px;
+    border-width: 14px;
+    border-radius: 30px;
+    border-color: rgba(56, 226, 255, 0.34);
+    opacity: 0;
+    transition-property: opacity, border-color;
+    transition-duration: 0.25s;
+}
+
+.mag-storm-rim-outer--solar {
+    border-color: rgba(255, 168, 42, 0.56);
+}
+
+.mag-storm-rim-inner {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-width: 4px;
+    border-radius: 22px;
+    border-color: rgba(114, 245, 255, 0.26);
+    opacity: 0;
+    transition-property: opacity, border-color;
+    transition-duration: 0.22s;
+}
+
+/* Vinheta de lente gravitacional e dilatação do espaço-tempo (Buraco Negro) */
+.bh-lens-vignette-outer {
+    position: absolute;
+    left: -16px;
+    right: -16px;
+    top: -16px;
+    bottom: -16px;
+    border-width: 34px;
+    border-radius: 44px;
+    border-color: rgba(116, 28, 224, 0.62);
+    opacity: 0;
+    transition-property: opacity, border-color;
+    transition-duration: 0.22s;
+}
+
+.bh-lens-vignette-outer--trapped {
+    border-color: rgba(236, 46, 86, 0.78);
+}
+
+.bh-lens-vignette-inner {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 2px;
+    bottom: 2px;
+    border-width: 9px;
+    border-radius: 26px;
+    border-color: rgba(255, 178, 72, 0.52);
+    opacity: 0;
+    transition-property: opacity, border-color;
+    transition-duration: 0.18s;
+}
+
+/* Card de Emergência de Singularidade no Topo-Centro (Fuga apenas com Dobra [TAB]) */
+.bh-escape-banner-wrap {
+    position: absolute;
+    top: 108px;
+    left: 0;
+    right: 0;
+    align-items: center;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.20s;
+}
+
+.bh-escape-banner-wrap--visible {
+    opacity: 1;
+}
+
+.bh-escape-banner-card {
+    background-color: rgba(14, 4, 24, 0.94);
+    border-width: 2px;
+    border-color: rgba(255, 76, 110, 0.96);
+    border-radius: 12px;
+    padding-left: 22px;
+    padding-right: 22px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    align-items: center;
+}
+
+.bh-escape-banner-kicker {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgba(255, 198, 92, 0.98);
+    letter-spacing: 2px;
+}
+
+.bh-escape-banner-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(255, 92, 118);
+    margin-top: 2px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96);
+}
+
+.bh-escape-banner-sub {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(146, 242, 255);
+    margin-top: 3px;
+}

@@ -160,6 +160,9 @@ namespace PlanetDiscover.Core.Items
         /// <summary>Levantado quando um item foi equipado com sucesso (o SFX de equipar assina; Core não conhece a Presentation).</summary>
         public static event Action ItemEquipped;
 
+        /// <summary>Levantado em qualquer troca de equipamento (equipar ou desequipar), permitindo sincronização 3D limpa entre Core e Presentation.</summary>
+        public static event Action<CombatUnitState, EquipmentSlot> EquipmentChanged;
+
         public static readonly EquipmentSlot[] CharacterArmorAndAccessorySlots =
         {
             EquipmentSlot.Weapon,
@@ -168,14 +171,25 @@ namespace PlanetDiscover.Core.Items
             EquipmentSlot.Shoulder,
             EquipmentSlot.Forearm,
             EquipmentSlot.Arm,
+            EquipmentSlot.Gloves,
             EquipmentSlot.LegShinKnee,
             EquipmentSlot.Feet,
             EquipmentSlot.Headpiece,
             EquipmentSlot.Necklace,
             EquipmentSlot.Ring,
+            EquipmentSlot.Ring2,
             EquipmentSlot.HiddenWeapon,
             EquipmentSlot.Pet
         };
+
+        /// <summary>Retorna verdadeiro se o item ocupa ambas as mãos (impedindo Escudo / mão secundária simultâneo).</summary>
+        public static bool IsTwoHandedItem(ItemDefinition def)
+        {
+            if (def == null) return false;
+            return def.IsTwoHanded
+                || def.WeaponCategory == WeaponCombatCategory.TwoHandMelee
+                || def.WeaponCategory == WeaponCombatCategory.TwoHandRanged;
+        }
 
         public static string GetSlotDisplayName(EquipmentSlot slot)
         {
@@ -294,11 +308,11 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            // Regra 2 Mãos: se equipar arma IsTwoHanded, guarda o Escudo; se equipar Escudo com arma 2M, guarda a arma 2M
+            // Regra 2 Mãos: se equipar arma de 2 mãos, guarda o Escudo; se equipar Escudo com arma 2M, guarda a arma 2M
             string extraUnequippedMsg = "";
             string removedShieldId = null;
             string removedTwoHandId = null;
-            if (targetSlot == EquipmentSlot.Weapon && def.IsTwoHanded && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+            if (targetSlot == EquipmentSlot.Weapon && IsTwoHandedItem(def) && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
             {
                 removedShieldId = unit.EquippedShieldOrOffhandId;
                 if (!inv.AddItem(removedShieldId, 1))
@@ -313,7 +327,7 @@ namespace PlanetDiscover.Core.Items
             else if (targetSlot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
             {
                 var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
-                if (mainDef != null && mainDef.IsTwoHanded)
+                if (IsTwoHandedItem(mainDef))
                 {
                     removedTwoHandId = mainDef.Id;
                     if (!inv.AddItem(removedTwoHandId, 1))
@@ -376,6 +390,7 @@ namespace PlanetDiscover.Core.Items
             string gemReturnMsg = returnedGemCount > 0 ? $" (+{returnedGemCount} gema(s) devolvida(s) à bolsa)" : "";
             reason = $"{unit.DisplayNameWithStars} equipou {def.Name} em [{GetSlotDisplayName(targetSlot)}]{extraUnequippedMsg}{gemReturnMsg}!";
             ItemEquipped?.Invoke();
+            EquipmentChanged?.Invoke(unit, targetSlot);
             return true;
         }
 
@@ -416,6 +431,7 @@ namespace PlanetDiscover.Core.Items
             var def = ItemCatalog.Get(oldItemId);
             string gemSuffix = returnedGems > 0 ? $" (+{returnedGems} gema(s) devolvida(s) à bolsa)" : "";
             reason = $"{unit.DisplayNameWithStars} desequipou {def?.Name ?? oldItemId}{gemSuffix}.";
+            EquipmentChanged?.Invoke(unit, slot);
             return true;
         }
     }
@@ -1193,6 +1209,28 @@ namespace PlanetDiscover.Core.Items
                         VisualAssetId = visId
                     });
                     break;
+                case EquipmentSlot.Gloves:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Glove_R_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.RightHand,
+                        ItemId = def.Id,
+                        VisualAssetId = visId
+                    });
+                    if (def.AttachToBothSides)
+                    {
+                        list.Add(new EquipmentVisualBinding
+                        {
+                            BindingKey = $"Glove_L_{def.Id}",
+                            Slot = slot,
+                            Anchor = CharacterBoneAnchor.LeftHand,
+                            ItemId = def.Id,
+                            VisualAssetId = visId,
+                            IsMirroredLeftSide = true
+                        });
+                    }
+                    break;
                 case EquipmentSlot.Ring:
                 case EquipmentSlot.Accessory:
                     list.Add(new EquipmentVisualBinding
@@ -1202,6 +1240,17 @@ namespace PlanetDiscover.Core.Items
                         Anchor = CharacterBoneAnchor.RightHand,
                         ItemId = def.Id,
                         VisualAssetId = visId
+                    });
+                    break;
+                case EquipmentSlot.Ring2:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Ring2_{def.Id}",
+                        Slot = EquipmentSlot.Ring2,
+                        Anchor = CharacterBoneAnchor.LeftHand,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        IsMirroredLeftSide = true
                     });
                     break;
                 case EquipmentSlot.HiddenWeapon:

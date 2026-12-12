@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Presentation.Characters;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -48,6 +50,8 @@ namespace PlanetDiscover.Presentation.UI
         private float _orbitPitchDegrees;
         private float _zoomFactor = DefaultZoomFactor;
         private float _targetZoomFactor = DefaultZoomFactor;
+        private float _feetViewportOverride = FeetViewportFromTop;
+        private float _headViewportOverride = HeadViewportFromTop;
         private Vector3 _framedPivotLocal = new Vector3(0f, 1.0f, 0f);
         private float _framedDistance = 4.8f;
         private float _framedHeroMinY;
@@ -56,16 +60,27 @@ namespace PlanetDiscover.Presentation.UI
         private Light _keyLight;
         private Light _rimLight;
         private Light _fillLight;
+        private Light _faceBeautyLight;
+        private Light _pedestalBounceLight;
+        private GameObject _contactShadowDisc;
+        private Material _contactShadowMat;
+        private Texture2D _contactShadowTex;
+        private readonly List<Light> _suppressedSceneLights = new List<Light>(8);
+        private bool _stageLightsActive;
+        private bool _savedFogEnabled;
         private ReflectionProbe _studioProbe;
         private Cubemap _studioCubemap;
         private float _equipPulseRemaining;
         private const float EquipPulseDuration = 0.62f;
-        private const float BaseKeyIntensity = 1.72f;
-        private const float BaseRimIntensity = 1.30f;
-        private const float BaseFillIntensity = 0.68f;
-        private static readonly Color BaseRimColor = new Color(0.34f, 0.88f, 1.0f);
+        private const float BaseKeyIntensity = 2.35f;
+        private const float BaseRimIntensity = 1.65f;
+        private const float BaseFillIntensity = 1.15f;
+        private const float BaseFaceBeautyIntensity = 3.20f;
+        private const float BasePedestalBounceIntensity = 2.15f;
+        private static readonly Color BaseRimColor = new Color(0.36f, 0.92f, 1.0f);
         private static readonly Color PulseRimColor = new Color(1.0f, 0.86f, 0.42f);
         private string _activeProfileId = "hero_prince_anu";
+        private string _activeModelResourcePath = string.Empty;
         private string _lastAppliedLoadoutSignature;
         private bool _stageVisible;
         private bool _reframePending;
@@ -78,6 +93,54 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsEquipPulseActive => _equipPulseRemaining > 0.001f;
         public float CurrentYawDegrees => _yawDegrees;
         public bool IsZoomedToFace => _targetZoomFactor < 0.65f;
+        public float ActiveHeadViewportFromTop => _headViewportOverride;
+        public float ActiveFeetViewportFromTop => _feetViewportOverride;
+        public string ActiveModelResourcePath => _activeModelResourcePath;
+        public Light StudioKeyLight => _keyLight;
+        public Light StudioFillLight => _fillLight;
+        public Light StudioRimLight => _rimLight;
+        public Light StudioFaceBeautyLight => _faceBeautyLight;
+        public Light StudioPedestalBounceLight => _pedestalBounceLight;
+        public GameObject ContactShadowDisc => _contactShadowDisc;
+
+        /// <summary>
+        /// Verifica se o palco 3D já está exibindo exatamente o modelo e perfil/idle solicitados
+        /// (evita manter o modelo antigo quando o Avatar Customizado ou o Aliado Canônico muda).
+        /// </summary>
+        public bool MatchesUnitModel(string modelResourcePath, string profileOrIdleId)
+        {
+            if (_heroInstance == null) return false;
+            if (!string.IsNullOrEmpty(modelResourcePath)
+                && !string.Equals(_activeModelResourcePath, modelResourcePath, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.IsNullOrEmpty(profileOrIdleId)
+                && !string.Equals(_activeProfileId, profileOrIdleId, StringComparison.OrdinalIgnoreCase))
+                return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Personaliza o enquadramento vertical (fração do topo do RenderTexture para cabeça e pés)
+        /// sem alterar as constantes padrão usadas nos painéis de Inventário e Profissões.
+        /// </summary>
+        public void SetViewportFraming(float headViewportFromTop, float feetViewportFromTop)
+        {
+            float clampedHead = Mathf.Clamp(headViewportFromTop, 0.02f, 0.45f);
+            float clampedFeet = Mathf.Clamp(feetViewportFromTop, clampedHead + 0.25f, 0.96f);
+            if (Mathf.Approximately(_headViewportOverride, clampedHead) && Mathf.Approximately(_feetViewportOverride, clampedFeet))
+                return;
+            _headViewportOverride = clampedHead;
+            _feetViewportOverride = clampedFeet;
+            FrameCameraOnHero();
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
+        }
+
+        /// <summary>Restaura o enquadramento vertical padrão (<see cref="HeadViewportFromTop"/> / <see cref="FeetViewportFromTop"/>).</summary>
+        public void ResetDefaultViewportFraming()
+        {
+            SetViewportFraming(HeadViewportFromTop, FeetViewportFromTop);
+        }
 
         /// <summary>
         /// Reação tátil ao equipar arma/armadura/acessório: dispara um pulso luminoso na rim light do pedestal
@@ -214,6 +277,9 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.allowHDR = true;
             _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             _stageCam.targetTexture = _renderTex;
+            // Desativa sombras de cascata da cena principal para nunca escurecer o estúdio em StageOrigin (500,-500,500).
+            var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderShadows = false;
             // Só renderiza automaticamente quando o menu estiver visível (economiza GPU e evita renders duplicados fora de ordem).
             _stageCam.enabled = _stageVisible;
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -221,22 +287,22 @@ namespace PlanetDiscover.Presentation.UI
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
-            // Rig de Estúdio Cinematográfico de 3 Pontos (Key quente + Rim ciano + Contra-Fill violeta/dourado)
+            // Rig de Estúdio Cinematográfico de 5 Pontos (Key frontal 3/4 + Fill suave + Rim ciano + Beauty Dish rosto + Rebote do pedestal)
             // TODAS as luzes ficam desligadas fora do render do palco para nunca afetar a cena do mundo!
             var keyLightGo = new GameObject("StageKeyLight");
             keyLightGo.transform.SetParent(_stageRoot.transform, false);
-            keyLightGo.transform.localRotation = Quaternion.Euler(34f, -148f, 0f);
+            keyLightGo.transform.localRotation = Quaternion.Euler(18f, -158f, 0f);
             var kl = keyLightGo.AddComponent<Light>();
             kl.type = LightType.Directional;
             kl.intensity = BaseKeyIntensity;
-            kl.color = new Color(1.00f, 0.96f, 0.90f);
+            kl.color = new Color(1.00f, 0.97f, 0.93f);
             kl.shadows = LightShadows.None;
             kl.enabled = false;
             _keyLight = kl;
 
             var rimLightGo = new GameObject("StageRimLight");
             rimLightGo.transform.SetParent(_stageRoot.transform, false);
-            rimLightGo.transform.localRotation = Quaternion.Euler(16f, 34f, 0f);
+            rimLightGo.transform.localRotation = Quaternion.Euler(14f, 28f, 0f);
             var rl = rimLightGo.AddComponent<Light>();
             rl.type = LightType.Directional;
             rl.intensity = BaseRimIntensity;
@@ -247,14 +313,42 @@ namespace PlanetDiscover.Presentation.UI
 
             var fillLightGo = new GameObject("StageFillLight");
             fillLightGo.transform.SetParent(_stageRoot.transform, false);
-            fillLightGo.transform.localRotation = Quaternion.Euler(-16f, 136f, 0f);
+            fillLightGo.transform.localRotation = Quaternion.Euler(8f, 144f, 0f);
             var fl = fillLightGo.AddComponent<Light>();
             fl.type = LightType.Directional;
             fl.intensity = BaseFillIntensity;
-            fl.color = new Color(0.76f, 0.66f, 0.98f);
+            fl.color = new Color(0.86f, 0.91f, 1.00f);
             fl.shadows = LightShadows.None;
             fl.enabled = false;
             _fillLight = fl;
+
+            // Beauty Dish frontal de retrato: garante iluminação limpa no rosto, olhos, clavícula e tronco em Forward e Forward+
+            var faceLightGo = new GameObject("StageFaceBeautyLight");
+            faceLightGo.transform.SetParent(_stageRoot.transform, false);
+            faceLightGo.transform.localPosition = new Vector3(0.35f, 1.50f, 1.85f);
+            var fbl = faceLightGo.AddComponent<Light>();
+            fbl.type = LightType.Point;
+            fbl.range = 8.0f;
+            fbl.intensity = BaseFaceBeautyIntensity;
+            fbl.color = new Color(1.00f, 0.95f, 0.90f);
+            fbl.shadows = LightShadows.None;
+            fbl.enabled = false;
+            _faceBeautyLight = fbl;
+
+            // Rebote ciano vindo do disco luminoso do pedestal sagrado para pés, tornozelos e pernas
+            var bounceLightGo = new GameObject("StagePedestalBounceLight");
+            bounceLightGo.transform.SetParent(_stageRoot.transform, false);
+            bounceLightGo.transform.localPosition = new Vector3(0f, 0.24f, 0.58f);
+            var pbl = bounceLightGo.AddComponent<Light>();
+            pbl.type = LightType.Point;
+            pbl.range = 5.5f;
+            pbl.intensity = BasePedestalBounceIntensity;
+            pbl.color = new Color(0.30f, 0.92f, 1.00f);
+            pbl.shadows = LightShadows.None;
+            pbl.enabled = false;
+            _pedestalBounceLight = pbl;
+
+            BuildContactShadowDisc();
 
             // Cubemap HDR procedural de estúdio cósmico (softbox superior + painel dourado + faixa ciano)
             // para reflexos metálicos realistas nas armaduras PBR 2K sem custo de render em tempo real!
@@ -262,6 +356,74 @@ namespace PlanetDiscover.Presentation.UI
             EnsureStudioReflectionProbe();
 
             SpawnOrRefreshHeroModelForProfile("Models/Characters/Hero_Male_Base", "hero_prince_anu");
+        }
+
+        private void BuildContactShadowDisc()
+        {
+            if (_stageRoot == null || _contactShadowDisc != null) return;
+            _contactShadowDisc = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            _contactShadowDisc.name = "StageContactShadowDisc";
+            _contactShadowDisc.transform.SetParent(_stageRoot.transform, false);
+            _contactShadowDisc.transform.localPosition = new Vector3(0f, 0.002f, 0f);
+            _contactShadowDisc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            _contactShadowDisc.transform.localScale = new Vector3(0.96f, 0.96f, 1f);
+            var col = _contactShadowDisc.GetComponent<Collider>();
+            if (col != null) SafeDestroy(col);
+
+            var mr = _contactShadowDisc.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+
+                var shader = Shader.Find("Sprites/Default")
+                             ?? Shader.Find("Universal Render Pipeline/Unlit")
+                             ?? Shader.Find("Unlit/Transparent");
+                if (shader != null)
+                {
+                    _contactShadowTex = BuildContactShadowTexture(64);
+                    _contactShadowMat = new Material(shader) { name = "StageContactShadowMat" };
+                    _contactShadowMat.mainTexture = _contactShadowTex;
+                    if (_contactShadowMat.HasProperty("_BaseMap"))
+                        _contactShadowMat.SetTexture("_BaseMap", _contactShadowTex);
+                    if (_contactShadowMat.HasProperty("_Color"))
+                        _contactShadowMat.SetColor("_Color", Color.white);
+                    if (_contactShadowMat.HasProperty("_BaseColor"))
+                        _contactShadowMat.SetColor("_BaseColor", Color.white);
+                    mr.sharedMaterial = _contactShadowMat;
+                }
+            }
+        }
+
+        private static Texture2D BuildContactShadowTexture(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "StageContactShadowTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float ny = ((y + 0.5f) / size) * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = ((x + 0.5f) / size) * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    // Sombra suave de contato sob as solas + aura ciano quase imperceptível na borda
+                    float coreShadow = Mathf.Exp(-r * r * 5.2f) * 0.52f;
+                    float edgeFade = Mathf.Clamp01(1f - Mathf.SmoothStep(0.62f, 0.98f, r));
+                    float rimHalo = Mathf.Exp(-Mathf.Pow((r - 0.58f) / 0.14f, 2f)) * 0.14f * edgeFade;
+                    float a = Mathf.Clamp01(coreShadow * edgeFade + rimHalo);
+                    Color c = Color.Lerp(new Color(0.01f, 0.03f, 0.06f, 1f), new Color(0.26f, 0.88f, 1.0f, 1f), rimHalo / Mathf.Max(0.001f, a));
+                    c.a = a;
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            return tex;
         }
 
         [NonSerialized] private bool _slicedBuild, _slicedSpawnPending, _deferRender, _renderPending;
@@ -317,7 +479,7 @@ namespace PlanetDiscover.Presentation.UI
                 _studioProbe.mode = UnityEngine.Rendering.ReflectionProbeMode.Custom;
                 _studioProbe.customBakedTexture = _studioCubemap;
                 _studioProbe.size = new Vector3(14f, 14f, 14f);
-                _studioProbe.intensity = 1.35f;
+                _studioProbe.intensity = 1.55f;
                 _studioProbe.boxProjection = false;
                 _studioProbe.importance = 100;
             }
@@ -332,9 +494,9 @@ namespace PlanetDiscover.Presentation.UI
                 filterMode = FilterMode.Trilinear
             };
 
-            Vector3 keyDir = new Vector3(0.55f, 0.68f, 0.48f).normalized;
-            Vector3 rimDir = new Vector3(-0.68f, 0.42f, -0.60f).normalized;
-            Vector3 fillDir = new Vector3(-0.55f, -0.18f, 0.81f).normalized;
+            Vector3 keyDir = new Vector3(0.45f, 0.58f, 0.68f).normalized;
+            Vector3 rimDir = new Vector3(-0.62f, 0.36f, -0.69f).normalized;
+            Vector3 fillDir = new Vector3(-0.58f, 0.14f, 0.80f).normalized;
             Vector3 topDir = Vector3.up;
 
             var faces = new[]
@@ -356,28 +518,28 @@ namespace PlanetDiscover.Presentation.UI
                         float u = ((x + 0.5f) / size) * 2f - 1f;
                         Vector3 dir = CubemapFaceDirection(face, u, v);
 
-                        // Gradiente base de estúdio cósmico escuro (topo azul-safira suave -> piso obsidiana)
+                        // Gradiente luminoso de estúdio cinematográfico (piso ciano-ardósia -> domo neutro-safira claro)
                         float up = Mathf.Clamp01(dir.y * 0.5f + 0.5f);
                         Color baseCol = Color.Lerp(
-                            new Color(0.06f, 0.08f, 0.14f, 1f),
-                            new Color(0.18f, 0.24f, 0.36f, 1f),
+                            new Color(0.14f, 0.22f, 0.30f, 1f),
+                            new Color(0.34f, 0.40f, 0.50f, 1f),
                             up);
 
-                        // Softbox de teto (realce amplo em ombros, capacetes e lâminas)
-                        float topSoft = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, topDir)), 5f);
-                        baseCol += new Color(0.75f, 0.82f, 0.94f, 0f) * (topSoft * 0.85f);
+                        // Softbox de teto (realce amplo em cabelo, ombros, capacetes e lâminas)
+                        float topSoft = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, topDir)), 4f);
+                        baseCol += new Color(0.82f, 0.86f, 0.94f, 0f) * (topSoft * 0.78f);
 
-                        // Painel Key quente (brilho dourado-pérola em metais)
-                        float keySpot = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, keyDir)), 10f);
-                        baseCol += new Color(1.00f, 0.92f, 0.76f, 0f) * (keySpot * 1.15f);
+                        // Painel Key quente frontal (brilho natural na pele e metais)
+                        float keySpot = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, keyDir)), 7f);
+                        baseCol += new Color(1.00f, 0.94f, 0.84f, 0f) * (keySpot * 1.05f);
 
-                        // Faixa Rim ciano-celestial (recorte de silhueta em bordas metálicas)
-                        float rimStrip = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, rimDir)), 8f);
-                        baseCol += new Color(0.28f, 0.88f, 1.00f, 0f) * (rimStrip * 1.05f);
+                        // Faixa Rim ciano-celestial (recorte de silhueta em bordas)
+                        float rimStrip = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, rimDir)), 7f);
+                        baseCol += new Color(0.32f, 0.90f, 1.00f, 0f) * (rimStrip * 1.00f);
 
-                        // Rebote violeta-âmbar sutil
-                        float fillBounce = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, fillDir)), 6f);
-                        baseCol += new Color(0.46f, 0.36f, 0.70f, 0f) * (fillBounce * 0.48f);
+                        // Softbox Fill frontal suave
+                        float fillBounce = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, fillDir)), 5f);
+                        baseCol += new Color(0.62f, 0.68f, 0.84f, 0f) * (fillBounce * 0.55f);
 
                         baseCol.r = Mathf.Clamp01(baseCol.r);
                         baseCol.g = Mathf.Clamp01(baseCol.g);
@@ -421,11 +583,22 @@ namespace PlanetDiscover.Presentation.UI
         private System.Collections.IEnumerator SpawnOrRefreshCore(string characterResourcePath, string profileOrClassId, CombatUnitState unit, bool sliced)
         {
             EnsureBuilt();
-            bool profileChanged = !string.IsNullOrEmpty(profileOrClassId)
-                && !string.Equals(_activeProfileId, profileOrClassId, StringComparison.OrdinalIgnoreCase);
-            if (!string.IsNullOrEmpty(profileOrClassId))
-                _activeProfileId = profileOrClassId;
-            if (profileChanged)
+            string resolvedIdleProfile = profileOrClassId;
+            if (!ShowWeaponsOnStage && unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId)
+                && !string.IsNullOrEmpty(characterResourcePath)
+                && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string avatarIdle = CharacterIdlePersonalityCatalog.ResolveId(unit.BodyPresetId);
+                if (!string.IsNullOrEmpty(avatarIdle))
+                    resolvedIdleProfile = avatarIdle;
+            }
+            bool profileChanged = !string.IsNullOrEmpty(resolvedIdleProfile)
+                && !string.Equals(_activeProfileId, resolvedIdleProfile, StringComparison.OrdinalIgnoreCase);
+            bool modelChanged = !string.IsNullOrEmpty(characterResourcePath)
+                && !string.Equals(_activeModelResourcePath, characterResourcePath, StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(resolvedIdleProfile))
+                _activeProfileId = resolvedIdleProfile;
+            if (profileChanged || modelChanged)
             {
                 _yawDegrees = DefaultYawDegrees;
                 _orbitPitchDegrees = 0f;
@@ -436,6 +609,12 @@ namespace PlanetDiscover.Presentation.UI
             SpawnHeroInstanceInternal(characterResourcePath);
             if (sliced) yield return null; // t563u: modelo · arma+animação em frames separados
 
+            if (_modularAssembler != null && unit != null)
+            {
+                var g = ResolveGenderForUnit(unit, _activeProfileId);
+                _modularAssembler.ApplyLoadout(unit, g);
+                BindHeroRenderersToStudioProbe(_heroInstance);
+            }
             if (_weaponController != null)
             {
                 if (ShowWeaponsOnStage)
@@ -451,18 +630,13 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 BindHeroRenderersToStudioProbe(_heroInstance);
             }
-            if (_modularAssembler != null && unit != null)
-            {
-                var g = ResolveGenderForUnit(unit, _activeProfileId);
-                _modularAssembler.ApplyLoadout(unit, g);
-                BindHeroRenderersToStudioProbe(_heroInstance);
-            }
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
-                anim.ApplyProfile(_activeProfileId, combatStance: false);
+                anim.SetFootPlantingEnabled(false);
+                anim.ApplyProfile(!string.IsNullOrEmpty(profileOrClassId) ? profileOrClassId : _activeProfileId, combatStance: false);
                 if (_weaponController != null)
                 {
                     bool hasShield = ShowWeaponsOnStage && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
@@ -481,21 +655,57 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Avalia o Animator e a camada de pose/IK autorada (<see cref="CharacterIdlePersonalityDriver"/>) ANTES do
-        /// enquadramento da câmera, garantindo pés, ombros, cabeça e empunhadura da arma na pose oficial de estúdio.
+        /// Avalia imediatamente o PlayableGraph + Animator + camada de pose/IK autorada (<see cref="CharacterIdlePersonalityDriver"/>)
+        /// ANTES do enquadramento da câmera (em PlayMode e EditMode), garantindo pés, ombros e cabeça já na pose oficial de estúdio.
         /// </summary>
         private void EvaluateHeroPoseForShowcase()
         {
             if (_heroInstance == null) return;
             var anim = _heroInstance.GetComponent<HeroAnimationController>();
             var animator = _heroInstance.GetComponentInChildren<Animator>(true);
-            if (animator != null)
-                animator.Update(0.02f);
             if (anim != null)
-                anim.EvaluateGraphStepForBatch(0.02f);
+            {
+                anim.SetFootPlantingEnabled(false);
+                anim.EvaluateImmediateForShowcase(0.02f);
+            }
+            else if (animator != null)
+            {
+                animator.Update(0.02f);
+            }
             var idleDriver = _heroInstance != null ? _heroInstance.GetComponent<CharacterIdlePersonalityDriver>() : null;
             if (idleDriver != null && idleDriver.enabled)
                 idleDriver.ApplyNow(0f);
+            GroundHeroSolesToStageFloor(idleDriver);
+        }
+
+        /// <summary>
+        /// Planta as solas reais do personagem exatamente sobre o plano Y=0 do palco (onde repousa a sombra de contato),
+        /// evitando que avatares ou clips com pelve deslocada flutuem acima do disco do pedestal.
+        /// </summary>
+        private void GroundHeroSolesToStageFloor(CharacterIdlePersonalityDriver idleDriver)
+        {
+            if (_heroInstance == null || _stageRoot == null) return;
+            if (idleDriver != null && idleDriver.Personality != null && idleDriver.Personality.LevitateMeters > 0.001f)
+                return;
+
+            Vector3 lp = _heroInstance.transform.localPosition;
+            if (float.IsNaN(lp.y) || float.IsInfinity(lp.y) || Mathf.Abs(lp.y) > 1.5f)
+            {
+                lp.y = 0f;
+                _heroInstance.transform.localPosition = lp;
+            }
+
+            if (!TryGetHumanoidSkeletonVerticalBounds(_heroInstance, _stageRoot.transform, out float skelMinY, out _, out _, out _))
+                return;
+
+            float targetFloorY = _modularAssembler != null ? _modularAssembler.ActiveSoleThickness : 0f;
+            float deltaY = Mathf.Clamp(targetFloorY - skelMinY, -1.0f, 1.0f);
+            if (Mathf.Abs(deltaY) > 0.002f)
+            {
+                lp = _heroInstance.transform.localPosition;
+                lp.y += deltaY;
+                _heroInstance.transform.localPosition = lp;
+            }
         }
 
         /// <summary>
@@ -507,6 +717,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_heroInstance == null || unit == null) return;
             string sig = BuildLoadoutSignature(unit, _activeProfileId)
                          + "|" + unit.EquippedHeadpieceId + "|" + unit.EquippedArmorId + "|"
+                         + unit.EquippedShoulderId + "|" + unit.EquippedArmId + "|" + unit.EquippedForearmId + "|"
                          + unit.EquippedGlovesId + "|" + unit.EquippedLegShinKneeId + "|" + unit.EquippedFeetId;
             bool sameLoadout = string.Equals(_lastAppliedLoadoutSignature, sig, StringComparison.Ordinal);
 
@@ -523,12 +734,14 @@ namespace PlanetDiscover.Presentation.UI
                                         ?? _heroInstance.AddComponent<ModularAvatarEquipmentAssembler>();
                 }
 
+                // Aplica armadura modular primeiro para já propagar gloveOuterRadiusOffset ao escudo se ShowWeaponsOnStage estiver ativo
+                _modularAssembler.ApplyLoadout(unit, ResolveGenderForUnit(unit, _activeProfileId));
+
                 if (ShowWeaponsOnStage)
                     _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
                 else
                     _weaponController.ClearWeapons();
 
-                _modularAssembler.ApplyLoadout(unit, ResolveGenderForUnit(unit, _activeProfileId));
                 BindHeroRenderersToStudioProbe(_heroInstance);
                 _lastAppliedLoadoutSignature = sig;
             }
@@ -640,12 +853,18 @@ namespace PlanetDiscover.Presentation.UI
                          ?? Resources.Load<GameObject>("Models/" + characterResourcePath)
                          ?? Resources.Load<GameObject>("Models/Characters/Hero_Male_Base");
 
+            _activeModelResourcePath = characterResourcePath ?? string.Empty;
+
             if (prefab != null)
             {
                 _heroInstance = Instantiate(prefab, _stageRoot.transform);
                 _heroInstance.name = "StageHero3D";
                 _heroInstance.transform.localPosition = Vector3.zero;
                 _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
+                foreach (var col in _heroInstance.GetComponentsInChildren<Collider>(true))
+                    SafeDestroy(col);
+                foreach (var rb in _heroInstance.GetComponentsInChildren<Rigidbody>(true))
+                    SafeDestroy(rb);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_heroInstance, characterResourcePath);
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(_heroInstance);
                 BindHeroRenderersToStudioProbe(_heroInstance);
@@ -655,6 +874,8 @@ namespace PlanetDiscover.Presentation.UI
                 // Fallback seguro caso executado em teste sem FBX carregado
                 _heroInstance = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 _heroInstance.name = "StageHeroFallback";
+                var col = _heroInstance.GetComponent<Collider>();
+                if (col != null) SafeDestroy(col);
                 _heroInstance.transform.SetParent(_stageRoot.transform, false);
                 _heroInstance.transform.localPosition = new Vector3(0f, 0.9f, 0f);
             }
@@ -668,7 +889,10 @@ namespace PlanetDiscover.Presentation.UI
             if (anim == null && _heroInstance.GetComponentInChildren<Animator>() != null)
                 anim = _heroInstance.AddComponent<HeroAnimationController>();
             if (anim != null)
+            {
                 anim.UseUnscaledTime = true;
+                anim.SetFootPlantingEnabled(false);
+            }
         }
 
         private static AvatarGenderArchetype ResolveGenderForUnit(CombatUnitState unit, string profileId)
@@ -688,7 +912,8 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>
         /// Exibe o Avatar Customizado (14 corpos M01..F07) na Tela de Criação com a Classe G1 selecionada,
-        /// simulando ao vivo Traje Base (#1A1D24), Armadura G1 ou Preview G5, sempre DESARMADO (ShowWeaponsOnStage=false + ClearWeapons).
+        /// simulando ao vivo Traje Base (#1A1D24), Armadura G1 ou Preview G5, sempre DESARMADO (ShowWeaponsOnStage=false + ClearWeapons),
+        /// aplicando o idle natural exclusivo de cada um dos 14 personagens (<c>avatar_m01..avatar_f07</c>).
         /// </summary>
         public void SpawnCustomAvatarPreview(AvatarCustomizationData data, AvatarPreviewAttireMode attireMode)
         {
@@ -700,17 +925,20 @@ namespace PlanetDiscover.Presentation.UI
 
             // Resolve modelo do corpo base (Avatar_M01..F07) com fallback limpo para o modelo existente da classe/herói
             string modelPath = data.BodyModelResourcePath;
-            if (Resources.Load<GameObject>(modelPath) == null)
+            bool usingCustomAvatarBody = Resources.Load<GameObject>(modelPath) != null;
+            if (!usingCustomAvatarBody)
             {
                 if (attireMode == AvatarPreviewAttireMode.MasterG5Preview && !string.IsNullOrEmpty(classSpec.PreviewG5ClassModelId))
                     modelPath = ResolveClassShowcaseResourcePath(classSpec.PreviewG5ClassModelId, data.IsFemale);
                 else if (attireMode == AvatarPreviewAttireMode.StarterG1Armor)
                     modelPath = ResolveClassShowcaseResourcePath(classId, data.IsFemale);
                 else
-                    modelPath = data.IsFemale ? "Models/Characters/Hero_Princess_ANU" : "Models/Characters/Hero_Male_Base";
+                    modelPath = data.IsFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
             }
 
-            _activeProfileId = classId;
+            // Cada um dos 14 corpos (M01..M07, F01..F07) usa seu próprio idle natural e relaxado no pedestal
+            string avatarIdleId = CharacterIdlePersonalityCatalog.ResolveId(data.BodyPresetId);
+            _activeProfileId = !string.IsNullOrEmpty(avatarIdleId) ? avatarIdleId : classId;
             SpawnHeroInstanceInternal(modelPath);
 
             // Regra inviolável de vitrine: sempre desarmada (ShowWeaponsOnStage = false + ClearWeapons)
@@ -725,6 +953,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
+                anim.SetFootPlantingEnabled(false);
                 anim.ApplyProfile(classId, combatStance: false);
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
                 PlayShowcaseIdle(anim, 0.25f);
@@ -746,7 +975,7 @@ namespace PlanetDiscover.Presentation.UI
                 return "Models/Characters/Classes/Class_04_Vanguarda";
             if (string.Equals(classId, "nucleo_primordial", StringComparison.OrdinalIgnoreCase))
                 return "Models/Characters/Classes/Class_21_NucleoPrimordial";
-            return isFemale ? "Models/Characters/Hero_Princess_ANU" : "Models/Characters/Hero_Male_Base";
+            return isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
         }
 
         public void SetYawAbsolute(float yawDegrees)
@@ -846,6 +1075,62 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private bool IsOwnStageLight(Light l)
+        {
+            return l == _keyLight || l == _rimLight || l == _fillLight || l == _faceBeautyLight || l == _pedestalBounceLight;
+        }
+
+        /// <summary>
+        /// Isola a iluminação da câmera do palco: desliga temporariamente luzes direcionais externas da cena
+        /// (ex.: sol em contraluz de PlanetDiscover.unity) e liga o rig de estúdio de 5 pontos para que
+        /// StageKeyLight seja sempre a MainLight frontal da URP.
+        /// </summary>
+        private bool BeginStageLights()
+        {
+            if (_stageLightsActive) return false;
+            _stageLightsActive = true;
+            _savedFogEnabled = RenderSettings.fog;
+            RenderSettings.fog = false;
+            _suppressedSceneLights.Clear();
+
+            var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < sceneLights.Length; i++)
+            {
+                var l = sceneLights[i];
+                if (l == null || !l.enabled || l.type != LightType.Directional || IsOwnStageLight(l))
+                    continue;
+                l.enabled = false;
+                _suppressedSceneLights.Add(l);
+            }
+
+            if (_keyLight != null) _keyLight.enabled = true;
+            if (_rimLight != null) _rimLight.enabled = true;
+            if (_fillLight != null) _fillLight.enabled = true;
+            if (_faceBeautyLight != null) _faceBeautyLight.enabled = true;
+            if (_pedestalBounceLight != null) _pedestalBounceLight.enabled = true;
+            return true;
+        }
+
+        private void EndStageLights()
+        {
+            if (!_stageLightsActive) return;
+            _stageLightsActive = false;
+            RenderSettings.fog = _savedFogEnabled;
+
+            if (_keyLight != null) _keyLight.enabled = false;
+            if (_rimLight != null) _rimLight.enabled = false;
+            if (_fillLight != null) _fillLight.enabled = false;
+            if (_faceBeautyLight != null) _faceBeautyLight.enabled = false;
+            if (_pedestalBounceLight != null) _pedestalBounceLight.enabled = false;
+
+            for (int i = 0; i < _suppressedSceneLights.Count; i++)
+            {
+                var l = _suppressedSceneLights[i];
+                if (l != null) l.enabled = true;
+            }
+            _suppressedSceneLights.Clear();
+        }
+
         public void RenderSingleFrame()
         {
             if (_deferRender) { _renderPending = true; return; }
@@ -854,21 +1139,14 @@ namespace PlanetDiscover.Presentation.UI
             if (DeferRenderUnderLoading && Application.isPlaying && MapTransitionLoadingController.OverlayVisible) { _renderPending = true; return; }
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
-            bool keyWas = _keyLight != null && _keyLight.enabled;
-            bool rimWas = _rimLight != null && _rimLight.enabled;
-            bool fillWas = _fillLight != null && _fillLight.enabled;
-            if (_keyLight != null) _keyLight.enabled = true;
-            if (_rimLight != null) _rimLight.enabled = true;
-            if (_fillLight != null) _fillLight.enabled = true;
+            bool ownedLights = BeginStageLights();
             // Render manual (edit mode/batch ou logo após trocar de herói): garante a camada do idle único aplicada (idempotente).
             var idleDriver = _heroInstance != null ? _heroInstance.GetComponent<CharacterIdlePersonalityDriver>() : null;
             if (idleDriver != null && idleDriver.enabled) idleDriver.ApplyNow(0f);
             try { _stageCam.Render(); }
             finally
             {
-                if (_keyLight != null) _keyLight.enabled = keyWas;
-                if (_rimLight != null) _rimLight.enabled = rimWas;
-                if (_fillLight != null) _fillLight.enabled = fillWas;
+                if (ownedLights) EndStageLights();
             }
         }
 
@@ -876,21 +1154,13 @@ namespace PlanetDiscover.Presentation.UI
         private void OnBeginCameraRendering(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
         {
             if (cam == _stageCam)
-            {
-                if (_keyLight != null) _keyLight.enabled = true;
-                if (_rimLight != null) _rimLight.enabled = true;
-                if (_fillLight != null) _fillLight.enabled = true;
-            }
+                BeginStageLights();
         }
 
         private void OnEndCameraRendering(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
         {
             if (cam == _stageCam)
-            {
-                if (_keyLight != null) _keyLight.enabled = false;
-                if (_rimLight != null) _rimLight.enabled = false;
-                if (_fillLight != null) _fillLight.enabled = false;
-            }
+                EndStageLights();
         }
 
         public float YawDegrees => _yawDegrees;
@@ -900,32 +1170,46 @@ namespace PlanetDiscover.Presentation.UI
         public string ActiveProfileId => _activeProfileId;
         public Camera StageCamera => _stageCam;
 
+        private static bool IsFinite(Vector3 v) =>
+            !float.IsNaN(v.x) && !float.IsInfinity(v.x) &&
+            !float.IsNaN(v.y) && !float.IsInfinity(v.y) &&
+            !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+
         /// <summary>
         /// Enquadra a câmera no herói pelos bounds reais do corpo (SkinnedMeshRenderer): pés no centro do
-        /// disco do pedestal (<see cref="FeetViewportFromTop"/>) e cabeça perto do topo, centrado em X,
-        /// garantindo folga horizontal para ombreiras/capas largas (ex.: Valerius Korr).
-        /// Vale para Kael, Aelira, Valerius Korr e qualquer perfil/classe, sem número mágico por modelo.
+        /// disco do pedestal (<see cref="ActiveFeetViewportFromTop"/>) e cabeça perto do topo, centrado em X,
+        /// garantindo folga horizontal para ombreiras/capas largas (ex.: Valerius Korr) e travas anti-clipping
+        /// para que a câmera NUNCA entre dentro da malha ou derive para o infinito.
         /// </summary>
         public void FrameCameraOnHero()
         {
             if (_stageCam == null || _heroInstance == null || _stageRoot == null) return;
-            if (!TryGetBodyBounds(_heroInstance, _stageRoot.transform, out Vector3 min, out Vector3 max)) return;
-            float height = Mathf.Max(0.5f, max.y - min.y);
+            if (!TryGetBodyBounds(_heroInstance, _stageRoot.transform, out Vector3 min, out Vector3 max)
+                || !IsFinite(min) || !IsFinite(max))
+            {
+                min = new Vector3(-0.38f, 0f, -0.25f);
+                max = new Vector3(0.38f, 1.80f, 0.25f);
+            }
+
+            float height = Mathf.Clamp(max.y - min.y, 0.85f, 2.75f);
             float t = Mathf.Tan(0.5f * StageFieldOfView * Mathf.Deg2Rad);
-            float span = Mathf.Clamp01(FeetViewportFromTop - HeadViewportFromTop);
+            float feetV = _feetViewportOverride;
+            float headV = _headViewportOverride;
+            float span = Mathf.Clamp01(feetV - headV);
             // Câmera reta (sem pitch): v = 0.5 - (y - camY) / (2 d t)
-            float dVert = height / (2f * t * Mathf.Max(0.1f, span));
+            float dVert = height / (2f * t * Mathf.Max(0.15f, span));
             float aspect = (float)StageTextureWidth / StageTextureHeight;
-            float bodyWidth = Mathf.Max(0.35f, max.x - min.x);
+            float bodyWidth = Mathf.Clamp(max.x - min.x, 0.35f, 1.55f);
             float dHoriz = bodyWidth / (2f * t * aspect * 0.86f);
-            float d = Mathf.Max(dVert, dHoriz);
-            float camY = min.y + (FeetViewportFromTop - 0.5f) * 2f * d * t;
-            float camX = 0.5f * (min.x + max.x);
-            float frontZ = Mathf.Max(0f, max.z);
+            float d = Mathf.Clamp(Mathf.Max(dVert, dHoriz), 1.90f, 7.20f);
+            float safeMinY = Mathf.Clamp(min.y, -0.50f, 0.50f);
+            float camY = safeMinY + (feetV - 0.5f) * 2f * d * t;
+            float camX = Mathf.Clamp(0.5f * (min.x + max.x), -0.60f, 0.60f);
+            float frontZ = Mathf.Clamp(max.z, 0f, 0.55f);
             _framedPivotLocal = new Vector3(camX, camY, frontZ * 0.5f);
             _framedDistance = d;
-            _framedHeroMinY = min.y;
-            _framedHeroMaxY = max.y;
+            _framedHeroMinY = safeMinY;
+            _framedHeroMaxY = safeMinY + height;
             _framedCamYOffset = 0f;
             ApplyStageCameraOrbit();
         }
@@ -974,12 +1258,13 @@ namespace PlanetDiscover.Presentation.UI
             string n = r.name ?? string.Empty;
             if (n.IndexOf("WeaponBladeAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 n.IndexOf("WeaponCombatHiltAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                n.IndexOf("SwingTrail", StringComparison.OrdinalIgnoreCase) >= 0)
+                n.IndexOf("SwingTrail", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("StageContactShadowDisc", StringComparison.OrdinalIgnoreCase) >= 0)
                 return false;
             return true;
         }
 
-        private static bool TryGetHumanoidSkeletonVerticalBounds(GameObject hero, Transform space, out float minY, out float maxY, out float centerX, out float maxZ)
+        internal static bool TryGetHumanoidSkeletonVerticalBounds(GameObject hero, Transform space, out float minY, out float maxY, out float centerX, out float maxZ)
         {
             minY = 0f; maxY = 0f; centerX = 0f; maxZ = 0f;
             var animator = hero != null ? hero.GetComponentInChildren<Animator>(true) : null;
@@ -1002,10 +1287,10 @@ namespace PlanetDiscover.Presentation.UI
                 float y = space.InverseTransformPoint(t.position).y - soleMargin;
                 if (y < low) low = y;
             }
-            SampleFoot(lToes, 0.03f);
-            SampleFoot(rToes, 0.03f);
-            SampleFoot(lFoot, 0.09f);
-            SampleFoot(rFoot, 0.09f);
+            SampleFoot(lToes, 0.025f);
+            SampleFoot(rToes, 0.025f);
+            SampleFoot(lFoot, 0.085f);
+            SampleFoot(rFoot, 0.085f);
 
             Vector3 headLocal = space.InverseTransformPoint(head.position);
             Vector3 hipsLocal = hips != null ? space.InverseTransformPoint(hips.position) : headLocal;
@@ -1053,8 +1338,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (Application.isPlaying) Destroy(baked); else DestroyImmediate(baked);
             }
 
-            // Guarda de sanidade: se BakeMesh falhar ou divergir absurdamente do esqueleto Humanoid real,
-            // usa os bounds de mundo dos SkinnedMeshRenderers (e, em último caso, o próprio esqueleto).
+            // Guarda de sanidade: se BakeMesh falhar (ou for pulado por isReadable:0 nos 14 avatares) ou divergir do
+            // esqueleto Humanoid real, ancora o piso diretamente na sola anatômica (skelMinY) para que bounds folgados
+            // ou caixas anti-culling 3x3x3 de armaduras modulares NUNCA façam os pés flutuarem acima do pedestal.
             bool hasSkel = TryGetHumanoidSkeletonVerticalBounds(hero, space, out float skelMinY, out float skelMaxY, out float skelCenterX, out float skelMaxZ);
             float bakedH = any ? (hi.y - lo.y) : 0f;
             float skelH = hasSkel ? (skelMaxY - skelMinY) : 0f;
@@ -1073,11 +1359,24 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 float fallbackH = any ? (hi.y - lo.y) : 0f;
-                if (hasSkel && (!any || fallbackH < skelH * 0.45f || fallbackH > skelH * 2.6f))
+                if (hasSkel)
                 {
-                    lo = new Vector3(skelCenterX - 0.36f, skelMinY, -0.25f);
-                    hi = new Vector3(skelCenterX + 0.36f, skelMaxY, skelMaxZ);
-                    any = true;
+                    if (!any || fallbackH < skelH * 0.45f || fallbackH > skelH * 1.45f)
+                    {
+                        lo = new Vector3(skelCenterX - 0.36f, skelMinY, -0.25f);
+                        hi = new Vector3(skelCenterX + 0.36f, skelMaxY, skelMaxZ);
+                        any = true;
+                    }
+                    else
+                    {
+                        // Mesmo quando r.bounds tem altura plausível, fixa a sola no pé real (skelMinY) e limita
+                        // largura/topo inflados de SkinnedMeshRenderer com isReadable:0.
+                        lo.y = skelMinY;
+                        hi.y = Mathf.Clamp(hi.y, skelMaxY, skelMaxY + 0.24f);
+                        float halfW = Mathf.Clamp(0.5f * (hi.x - lo.x), 0.34f, 0.68f);
+                        lo.x = skelCenterX - halfW;
+                        hi.x = skelCenterX + halfW;
+                    }
                 }
             }
 
@@ -1087,9 +1386,20 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            EndStageLights();
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             if (_stageRoot != null) SafeDestroy(_stageRoot);
+            if (_contactShadowMat != null)
+            {
+                SafeDestroy(_contactShadowMat);
+                _contactShadowMat = null;
+            }
+            if (_contactShadowTex != null)
+            {
+                SafeDestroy(_contactShadowTex);
+                _contactShadowTex = null;
+            }
             if (_studioCubemap != null)
             {
                 SafeDestroy(_studioCubemap);

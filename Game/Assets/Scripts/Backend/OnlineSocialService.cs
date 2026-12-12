@@ -65,12 +65,18 @@ namespace PlanetDiscover.Backend
         };
 
         private readonly List<ClanSummary> _browsedClans = new List<ClanSummary>(32);
+        private readonly List<ClanSummary> _clanLeaderboard = new List<ClanSummary>(32);
+        private readonly List<ClanWarInfo> _clanWars = new List<ClanWarInfo>(16);
+        private readonly List<ClanActivityEntry> _clanActivity = new List<ClanActivityEntry>(40);
+        private FactionConflictOverview _factionOverview = FactionConflictRules.CreateDefaultLocalOverview();
         private ClanDetailState _clanState = new ClanDetailState();
         private OnlineChatChannel _activeChannel = OnlineChatChannel.Chat;
         private GameSession _session;
         private bool _pollInFlight;
         private bool _localSeeded;
         private long _localNextMsgId = 100;
+        private long _localNextWarId = 1;
+        private long _localNextActivityId = 1;
 
         [Serializable]
         private sealed class LocalSocialSnapshot
@@ -80,7 +86,12 @@ namespace PlanetDiscover.Backend
             public List<OnlineChatMessage> ChatMessages = new List<OnlineChatMessage>();
             public List<OnlineChatMessage> TradeMessages = new List<OnlineChatMessage>();
             public List<OnlineChatMessage> ClanMessages = new List<OnlineChatMessage>();
+            public FactionConflictOverview FactionOverview;
+            public List<ClanWarInfo> ClanWars = new List<ClanWarInfo>();
+            public List<ClanActivityEntry> ClanActivity = new List<ClanActivityEntry>();
             public long NextMsgId = 100;
+            public long NextWarId = 1;
+            public long NextActivityId = 1;
         }
 
         public OnlineSocialService(
@@ -100,11 +111,19 @@ namespace PlanetDiscover.Backend
         public OnlineChatChannel ActiveChannel => _activeChannel;
         public ClanDetailState CurrentClanState => _clanState;
         public IReadOnlyList<ClanSummary> BrowsedClans => _browsedClans;
+        public IReadOnlyList<ClanSummary> ClanLeaderboard => _clanLeaderboard;
+        public IReadOnlyList<ClanWarInfo> ClanWars => _clanWars;
+        public IReadOnlyList<ClanActivityEntry> ClanActivityLog => _clanActivity;
+        public FactionConflictOverview CurrentFactionOverview => _factionOverview;
         public string CurrentAccountId => string.IsNullOrEmpty(_accountIdProvider()) ? "local_player" : _accountIdProvider();
 
         public event Action<OnlineChatChannel> OnChatMessagesUpdated;
         public event Action<ClanDetailState> OnClanStateUpdated;
         public event Action<IReadOnlyList<ClanSummary>> OnClanDirectoryUpdated;
+        public event Action<FactionConflictOverview> OnFactionConflictUpdated;
+        public event Action<IReadOnlyList<ClanWarInfo>> OnClanWarsUpdated;
+        public event Action<IReadOnlyList<ClanSummary>> OnClanLeaderboardUpdated;
+        public event Action<IReadOnlyList<ClanActivityEntry>> OnClanActivityUpdated;
         public event Action<string, bool> OnStatusToast;
 
         public void BindSession(GameSession session)
@@ -160,6 +179,24 @@ namespace PlanetDiscover.Backend
 
         private bool HasLiveOnlineToken => !string.IsNullOrEmpty(ResolveToken());
 
+        /// <summary>
+        /// Determina se a resposta HTTP deve acionar fallback local seguro:
+        /// - Status 0 (offline/timeout) ou 5xx (servidor indisponível);
+        /// - Status 404 genérico sem código de domínio (ex.: VPS ainda sem as rotas sociais/facções publicadas
+        ///   respondendo "Rota não encontrada" ou 404 HTML do nginx).
+        /// Erros reais de domínio (ex.: <c>clan_not_found</c>, <c>sector_not_found</c>) continuam exibindo feedback real.
+        /// </summary>
+        private static bool ShouldFallbackSocialRoute(int status, string code)
+        {
+            if (status == 0 || status >= 500) return true;
+            if (status == 404 && (string.IsNullOrEmpty(code) || string.Equals(code, "not_found", StringComparison.OrdinalIgnoreCase)))
+                return true;
+            return false;
+        }
+
+        private static bool IsLocalPlaceholderClanId(string clanId) =>
+            !string.IsNullOrEmpty(clanId) && clanId.StartsWith("local_clan_", StringComparison.OrdinalIgnoreCase);
+
         // =========================================================================
         // POLLING & SINCRONIZAÇÃO DE CHAT
         // =========================================================================
@@ -207,7 +244,7 @@ namespace PlanetDiscover.Backend
                     return;
                 }
 
-                if (res.ShouldFallbackOffline)
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
                 {
                     EnsureLocalFallbackInitialized();
                     IsOnlineConnected = false;
@@ -266,7 +303,7 @@ namespace PlanetDiscover.Backend
                         return;
                     }
 
-                    if (res.ShouldFallbackOffline)
+                    if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
                     {
                         IsOnlineConnected = false;
                         SendChatLocalFallback(channel, clean, tradeItemId, tradeItemName, tradePrice, done);
@@ -280,7 +317,7 @@ namespace PlanetDiscover.Backend
         }
 
         // =========================================================================
-        // SISTEMA DE CLÃS (ONLINE + FALLBACK LOCAL)
+        // SISTEMA DE CLÃS (ONLINE + FALLBACK LOCAL RESILIENTE A 404/OFFLINE)
         // =========================================================================
         public void RefreshMyClan(Action<ClanDetailState> done = null)
         {
@@ -305,7 +342,7 @@ namespace PlanetDiscover.Backend
                     done?.Invoke(_clanState);
                     return;
                 }
-                if (res.ShouldFallbackOffline)
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
                 {
                     EnsureLocalFallbackInitialized();
                     IsOnlineConnected = false;
@@ -315,13 +352,13 @@ namespace PlanetDiscover.Backend
             });
         }
 
-        public void SearchClans(string query = "", Action<IReadOnlyList<ClanSummary>> done = null)
+        public void SearchClans(string query = "", Action<IReadOnlyList<ClanSummary>> done = null, string factionId = "")
         {
             string token = ResolveToken();
             if (string.IsNullOrEmpty(token))
             {
                 EnsureLocalFallbackInitialized();
-                var filtered = FilterLocalDirectory(query);
+                var filtered = FilterLocalDirectory(query, factionId);
                 OnClanDirectoryUpdated?.Invoke(filtered);
                 done?.Invoke(filtered);
                 return;
@@ -341,17 +378,17 @@ namespace PlanetDiscover.Backend
                     done?.Invoke(_browsedClans);
                     return;
                 }
-                if (res.ShouldFallbackOffline)
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
                 {
                     EnsureLocalFallbackInitialized();
                     IsOnlineConnected = false;
-                    var filtered = FilterLocalDirectory(query);
+                    var filtered = FilterLocalDirectory(query, factionId);
                     OnClanDirectoryUpdated?.Invoke(filtered);
                     done?.Invoke(filtered);
                     return;
                 }
                 done?.Invoke(_browsedClans);
-            });
+            }, factionId);
         }
 
         public void CreateClan(
@@ -361,7 +398,8 @@ namespace PlanetDiscover.Backend
             string accentHex,
             string description,
             ClanRecruitmentMode recruitmentMode,
-            Action<bool, string> done = null)
+            Action<bool, string> done = null,
+            string factionId = FactionConflictRules.DefaultFactionId)
         {
             string nameErr = OnlineChatAndClanRules.ValidateClanName(name);
             if (nameErr != null) { OnStatusToast?.Invoke(nameErr, true); done?.Invoke(false, nameErr); return; }
@@ -379,11 +417,12 @@ namespace PlanetDiscover.Backend
             string cleanName = OnlineChatAndClanRules.SanitizeText(name, OnlineChatAndClanRules.MaxClanNameLength);
             string cleanTag = OnlineChatAndClanRules.SanitizeText(tag, OnlineChatAndClanRules.MaxClanTagLength).ToUpperInvariant();
             string cleanDesc = OnlineChatAndClanRules.SanitizeText(description, OnlineChatAndClanRules.MaxDescriptionLength);
+            string normFaction = FactionConflictRules.NormalizeFactionId(factionId);
 
             string token = ResolveToken();
             if (string.IsNullOrEmpty(token))
             {
-                CreateClanLocalFallback(cleanName, cleanTag, emblemId, accentHex, cleanDesc, recruitmentMode, done);
+                CreateClanLocalFallback(cleanName, cleanTag, emblemId, accentHex, cleanDesc, recruitmentMode, normFaction, done);
                 return;
             }
 
@@ -393,6 +432,7 @@ namespace PlanetDiscover.Backend
                 {
                     if (res.Ok && res.Body != null && res.Body.ok)
                     {
+                        IsOnlineConnected = true;
                         if (_session?.Inventory != null)
                             _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - OnlineChatAndClanRules.ClanCreationCostSovereigns);
                         _clanState = res.Body.ToModel();
@@ -404,23 +444,33 @@ namespace PlanetDiscover.Backend
                         done?.Invoke(true, "");
                         return;
                     }
-                    if (res.ShouldFallbackOffline)
+                    if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
                     {
-                        CreateClanLocalFallback(cleanName, cleanTag, emblemId, accentHex, cleanDesc, recruitmentMode, done);
+                        IsOnlineConnected = false;
+                        CreateClanLocalFallback(cleanName, cleanTag, emblemId, accentHex, cleanDesc, recruitmentMode, normFaction, done);
                         return;
                     }
                     string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível criar o Clã.";
                     OnStatusToast?.Invoke(err, true);
                     done?.Invoke(false, err);
-                });
+                }, normFaction);
         }
 
         public void JoinClan(string clanId, string note = "", Action<bool, string> done = null)
         {
             string token = ResolveToken();
-            if (string.IsNullOrEmpty(token))
+            if (string.IsNullOrEmpty(token) || (IsLocalPlaceholderClanId(clanId) && !IsOnlineConnected))
             {
                 JoinClanLocalFallback(clanId, done);
+                return;
+            }
+
+            if (IsLocalPlaceholderClanId(clanId) && IsOnlineConnected)
+            {
+                SearchClans("");
+                const string refreshMsg = "Lista de Clãs online atualizada. Selecione um Clã da rede para entrar.";
+                OnStatusToast?.Invoke(refreshMsg, false);
+                done?.Invoke(false, refreshMsg);
                 return;
             }
 
@@ -428,6 +478,7 @@ namespace PlanetDiscover.Backend
             {
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
+                    IsOnlineConnected = true;
                     if (string.Equals(res.Body.status, "requested", StringComparison.OrdinalIgnoreCase))
                     {
                         string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : "Solicitação enviada ao Clã!";
@@ -444,7 +495,12 @@ namespace PlanetDiscover.Backend
                     done?.Invoke(true, "");
                     return;
                 }
-                if (res.ShouldFallbackOffline) { JoinClanLocalFallback(clanId, done); return; }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    JoinClanLocalFallback(clanId, done);
+                    return;
+                }
                 string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível entrar no Clã.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
@@ -454,7 +510,7 @@ namespace PlanetDiscover.Backend
         public void LeaveClan(Action<bool, string> done = null)
         {
             string token = ResolveToken();
-            if (string.IsNullOrEmpty(token))
+            if (string.IsNullOrEmpty(token) || (_clanState.Clan != null && IsLocalPlaceholderClanId(_clanState.Clan.ClanId) && !IsOnlineConnected))
             {
                 LeaveOrDisbandLocalFallback(disband: false, done);
                 return;
@@ -464,6 +520,7 @@ namespace PlanetDiscover.Backend
             {
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
+                    IsOnlineConnected = true;
                     _clanState = new ClanDetailState { InClan = false, GlobalOnlineCount = OnlinePlayerCount };
                     _messages[OnlineChatChannel.Clan].Clear();
                     _lastIds[OnlineChatChannel.Clan] = 0L;
@@ -473,7 +530,12 @@ namespace PlanetDiscover.Backend
                     done?.Invoke(true, "");
                     return;
                 }
-                if (res.ShouldFallbackOffline) { LeaveOrDisbandLocalFallback(disband: false, done); return; }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    LeaveOrDisbandLocalFallback(disband: false, done);
+                    return;
+                }
                 string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Erro ao sair do Clã.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
@@ -483,7 +545,7 @@ namespace PlanetDiscover.Backend
         public void DisbandClan(Action<bool, string> done = null)
         {
             string token = ResolveToken();
-            if (string.IsNullOrEmpty(token))
+            if (string.IsNullOrEmpty(token) || (_clanState.Clan != null && IsLocalPlaceholderClanId(_clanState.Clan.ClanId) && !IsOnlineConnected))
             {
                 LeaveOrDisbandLocalFallback(disband: true, done);
                 return;
@@ -493,6 +555,7 @@ namespace PlanetDiscover.Backend
             {
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
+                    IsOnlineConnected = true;
                     _clanState = new ClanDetailState { InClan = false, GlobalOnlineCount = OnlinePlayerCount };
                     _messages[OnlineChatChannel.Clan].Clear();
                     _lastIds[OnlineChatChannel.Clan] = 0L;
@@ -502,7 +565,12 @@ namespace PlanetDiscover.Backend
                     done?.Invoke(true, "");
                     return;
                 }
-                if (res.ShouldFallbackOffline) { LeaveOrDisbandLocalFallback(disband: true, done); return; }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    LeaveOrDisbandLocalFallback(disband: true, done);
+                    return;
+                }
                 string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Erro ao dissolver o Clã.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
@@ -528,6 +596,14 @@ namespace PlanetDiscover.Backend
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
                     string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : $"Convite enviado para {clean}!";
+                    OnStatusToast?.Invoke(msg, false);
+                    done?.Invoke(true, msg);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    string msg = $"Convite local registrado para {clean} (modo local ativo).";
                     OnStatusToast?.Invoke(msg, false);
                     done?.Invoke(true, msg);
                     return;
@@ -593,21 +669,7 @@ namespace PlanetDiscover.Backend
             string token = ResolveToken();
             if (string.IsNullOrEmpty(token))
             {
-                EnsureLocalFallbackInitialized();
-                if (_clanState.InClan)
-                {
-                    var m = _clanState.Members.Find(x => x.AccountId == targetAccountId);
-                    if (m != null)
-                    {
-                        m.Role = role;
-                        SaveLocalFallback();
-                        OnClanStateUpdated?.Invoke(_clanState);
-                        OnStatusToast?.Invoke($"Patente de {m.HeroName} atualizada para {OnlineChatAndClanRules.GetRoleLabel(role, true)}.", false);
-                        done?.Invoke(true, "");
-                        return;
-                    }
-                }
-                done?.Invoke(false, "Membro não encontrado.");
+                SetMemberRoleLocalFallback(targetAccountId, role, done);
                 return;
             }
 
@@ -621,6 +683,12 @@ namespace PlanetDiscover.Backend
                     done?.Invoke(true, "");
                     return;
                 }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    SetMemberRoleLocalFallback(targetAccountId, role, done);
+                    return;
+                }
                 string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível alterar o cargo.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
@@ -632,21 +700,7 @@ namespace PlanetDiscover.Backend
             string token = ResolveToken();
             if (string.IsNullOrEmpty(token))
             {
-                EnsureLocalFallbackInitialized();
-                if (_clanState.InClan)
-                {
-                    int removed = _clanState.Members.RemoveAll(x => x.AccountId == targetAccountId && x.AccountId != CurrentAccountId);
-                    if (removed > 0)
-                    {
-                        if (_clanState.Clan != null) _clanState.Clan.MemberCount = _clanState.Members.Count;
-                        SaveLocalFallback();
-                        OnClanStateUpdated?.Invoke(_clanState);
-                        OnStatusToast?.Invoke("Membro removido do Clã.", false);
-                        done?.Invoke(true, "");
-                        return;
-                    }
-                }
-                done?.Invoke(false, "Não foi possível remover.");
+                KickMemberLocalFallback(targetAccountId, done);
                 return;
             }
 
@@ -658,6 +712,12 @@ namespace PlanetDiscover.Backend
                     OnClanStateUpdated?.Invoke(_clanState);
                     OnStatusToast?.Invoke("Membro removido do Clã.", false);
                     done?.Invoke(true, "");
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    KickMemberLocalFallback(targetAccountId, done);
                     return;
                 }
                 string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Sem permissão para expulsar.";
@@ -674,21 +734,7 @@ namespace PlanetDiscover.Backend
             string token = ResolveToken();
             if (string.IsNullOrEmpty(token))
             {
-                EnsureLocalFallbackInitialized();
-                if (_clanState.InClan && _clanState.Clan != null)
-                {
-                    _clanState.Clan.Description = cleanDesc;
-                    _clanState.Clan.Motd = cleanMotd;
-                    _clanState.Clan.RecruitmentMode = mode;
-                    if (!string.IsNullOrEmpty(emblemId)) _clanState.Clan.EmblemId = emblemId;
-                    if (!string.IsNullOrEmpty(accentHex)) _clanState.Clan.AccentHex = accentHex;
-                    SaveLocalFallback();
-                    OnClanStateUpdated?.Invoke(_clanState);
-                    OnStatusToast?.Invoke("Configurações do Clã salvas!", false);
-                    done?.Invoke(true, "");
-                    return;
-                }
-                done?.Invoke(false, "Você não está em um Clã.");
+                UpdateSettingsLocalFallback(cleanDesc, cleanMotd, mode, emblemId, accentHex, done);
                 return;
             }
 
@@ -700,6 +746,12 @@ namespace PlanetDiscover.Backend
                     OnClanStateUpdated?.Invoke(_clanState);
                     OnStatusToast?.Invoke("Configurações do Clã atualizadas!", false);
                     done?.Invoke(true, "");
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    UpdateSettingsLocalFallback(cleanDesc, cleanMotd, mode, emblemId, accentHex, done);
                     return;
                 }
                 string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Erro ao salvar configurações.";
@@ -736,6 +788,7 @@ namespace PlanetDiscover.Backend
             {
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
+                    IsOnlineConnected = true;
                     if (_session?.Inventory != null)
                         _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - amount);
                     _clanState = res.Body.ToModel();
@@ -748,8 +801,440 @@ namespace PlanetDiscover.Backend
                     done?.Invoke(true, msg);
                     return;
                 }
-                if (res.ShouldFallbackOffline) { DonateLocalFallback(amount, done); return; }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    DonateLocalFallback(amount, done);
+                    return;
+                }
                 string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível concluir a doação.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+            });
+        }
+
+        // =========================================================================
+        // CONFLITO DE FACÇÕES, ALINHAMENTO DE CLÃ, GUERRAS & RANKINGS
+        // =========================================================================
+        public void SetClanFaction(string factionId, Action<bool, string> done = null)
+        {
+            string norm = FactionConflictRules.NormalizeFactionId(factionId, "");
+            if (string.IsNullOrEmpty(norm))
+            {
+                const string err = "Facção inválida.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                SetClanFactionLocalFallback(norm, done);
+                return;
+            }
+
+            _api.SetClanFaction(token, norm, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    if (_clanState.Clan != null) _clanState.Clan.FactionId = norm;
+                    if (_factionOverview?.PlayerProfile != null)
+                    {
+                        _factionOverview.PlayerProfile.ClanFactionId = norm;
+                        _factionOverview.PlayerProfile.HasClanSynergy = _factionOverview.PlayerProfile.HasPledged && _factionOverview.PlayerProfile.FactionId == norm;
+                    }
+                    OnClanStateUpdated?.Invoke(_clanState);
+                    OnFactionConflictUpdated?.Invoke(_factionOverview);
+                    string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : $"Facção do Clã atualizada para {FactionConflictRules.GetFactionDisplayName(norm)}!";
+                    OnStatusToast?.Invoke(msg, false);
+                    done?.Invoke(true, msg);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    SetClanFactionLocalFallback(norm, done);
+                    return;
+                }
+                string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível alterar a Facção do Clã.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+            });
+        }
+
+        public void RefreshFactionConflict(Action<FactionConflictOverview> done = null)
+        {
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                EnsureLocalFallbackInitialized();
+                OnFactionConflictUpdated?.Invoke(_factionOverview);
+                done?.Invoke(_factionOverview);
+                return;
+            }
+
+            _api.GetFactionOverview(token, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    _factionOverview = res.Body.ToModel();
+                    OnFactionConflictUpdated?.Invoke(_factionOverview);
+                    done?.Invoke(_factionOverview);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    EnsureLocalFallbackInitialized();
+                    IsOnlineConnected = false;
+                }
+                OnFactionConflictUpdated?.Invoke(_factionOverview);
+                done?.Invoke(_factionOverview);
+            });
+        }
+
+        public void PledgeFaction(string factionId, Action<bool, string> done = null)
+        {
+            string norm = FactionConflictRules.NormalizeFactionId(factionId, "");
+            if (string.IsNullOrEmpty(norm))
+            {
+                const string err = "Escolha uma das 5 Facções Galácticas.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                PledgeFactionLocalFallback(norm, done);
+                return;
+            }
+
+            _api.PledgeFaction(token, norm, ResolveHeroName(), _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    _factionOverview = res.Body.ToModel();
+                    OnFactionConflictUpdated?.Invoke(_factionOverview);
+                    string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : $"Lealdade jurada à {FactionConflictRules.GetFactionDisplayName(norm)}!";
+                    OnStatusToast?.Invoke(msg, false);
+                    done?.Invoke(true, msg);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    PledgeFactionLocalFallback(norm, done);
+                    return;
+                }
+                string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível jurar lealdade à Facção.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+            });
+        }
+
+        public void ContributeToSector(string sectorId, FactionContributionActionType actionType, int sovereignsAmount = 0, Action<bool, string> done = null)
+        {
+            if (actionType == FactionContributionActionType.SupplyDrop)
+            {
+                if (sovereignsAmount < FactionConflictRules.MinSupplySovereigns || sovereignsAmount > FactionConflictRules.MaxSupplySovereigns)
+                {
+                    string err = $"Envio de suprimentos deve ser entre {FactionConflictRules.MinSupplySovereigns} e {FactionConflictRules.MaxSupplySovereigns} Soberanos.";
+                    OnStatusToast?.Invoke(err, true);
+                    done?.Invoke(false, err);
+                    return;
+                }
+                if (_session?.Inventory != null && _session.Inventory.Gold < sovereignsAmount)
+                {
+                    string err = $"Soberanos insuficientes (você tem {_session.Inventory.Gold}).";
+                    OnStatusToast?.Invoke(err, true);
+                    done?.Invoke(false, err);
+                    return;
+                }
+            }
+
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                ContributeToSectorLocalFallback(sectorId, actionType, sovereignsAmount, done);
+                return;
+            }
+
+            string fallbackFac = _factionOverview?.PlayerProfile?.HasPledged == true
+                ? _factionOverview.PlayerProfile.FactionId
+                : (_clanState.InClan && _clanState.Clan != null ? _clanState.Clan.FactionId : "");
+
+            _api.ContributeToSector(token, sectorId, actionType, sovereignsAmount, ResolveHeroName(), fallbackFac, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    if (actionType == FactionContributionActionType.SupplyDrop && _session?.Inventory != null)
+                        _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - sovereignsAmount);
+                    _factionOverview = res.Body.ToModel();
+                    OnFactionConflictUpdated?.Invoke(_factionOverview);
+                    string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : "Contribuição de guerra registrada!";
+                    OnStatusToast?.Invoke(msg, false);
+                    done?.Invoke(true, msg);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    ContributeToSectorLocalFallback(sectorId, actionType, sovereignsAmount, done);
+                    return;
+                }
+                string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível registrar contribuição no setor.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+            });
+        }
+
+        /// <summary>
+        /// Integração direta com o gameplay: ao derrotar um chefe planetário, limpar uma frota orbital ou vencer PvP,
+        /// reporta contribuição automática para o setor do planeta atual se o jogador já jurou facção ou pertence a um Clã.
+        /// </summary>
+        public void ReportGameplayWarContribution(FactionContributionActionType actionType, string planetId = "")
+        {
+            if (_factionOverview == null) EnsureLocalFallbackInitialized();
+            bool hasFaction = (_factionOverview?.PlayerProfile?.HasPledged == true) || (_clanState.InClan && _clanState.Clan != null);
+            if (!hasFaction) return;
+
+            string targetSectorId = "sector_aether_citadel";
+            if (!string.IsNullOrWhiteSpace(planetId) && _factionOverview?.Sectors != null)
+            {
+                for (int i = 0; i < _factionOverview.Sectors.Count; i++)
+                {
+                    if (string.Equals(_factionOverview.Sectors[i].PlanetId, planetId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        targetSectorId = _factionOverview.Sectors[i].SectorId;
+                        break;
+                    }
+                }
+            }
+            ContributeToSector(targetSectorId, actionType, 0, null);
+        }
+
+        public void RefreshClanLeaderboard(string factionId = "", Action<IReadOnlyList<ClanSummary>> done = null)
+        {
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                EnsureLocalFallbackInitialized();
+                RebuildLocalLeaderboard(factionId);
+                OnClanLeaderboardUpdated?.Invoke(_clanLeaderboard);
+                done?.Invoke(_clanLeaderboard);
+                return;
+            }
+
+            _api.GetClanLeaderboard(token, factionId, 30, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    _clanLeaderboard.Clear();
+                    if (res.Body.clans != null)
+                        for (int i = 0; i < res.Body.clans.Count; i++)
+                            if (res.Body.clans[i] != null) _clanLeaderboard.Add(res.Body.clans[i].ToModel());
+                    OnClanLeaderboardUpdated?.Invoke(_clanLeaderboard);
+                    done?.Invoke(_clanLeaderboard);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    EnsureLocalFallbackInitialized();
+                    IsOnlineConnected = false;
+                    RebuildLocalLeaderboard(factionId);
+                    OnClanLeaderboardUpdated?.Invoke(_clanLeaderboard);
+                    done?.Invoke(_clanLeaderboard);
+                    return;
+                }
+                done?.Invoke(_clanLeaderboard);
+            });
+        }
+
+        public void RefreshClanActivity(Action<IReadOnlyList<ClanActivityEntry>> done = null)
+        {
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                EnsureLocalFallbackInitialized();
+                OnClanActivityUpdated?.Invoke(_clanActivity);
+                done?.Invoke(_clanActivity);
+                return;
+            }
+
+            _api.GetClanActivity(token, 40, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    _clanActivity.Clear();
+                    if (res.Body.activities != null)
+                        for (int i = 0; i < res.Body.activities.Count; i++)
+                            if (res.Body.activities[i] != null) _clanActivity.Add(res.Body.activities[i].ToModel());
+                    OnClanActivityUpdated?.Invoke(_clanActivity);
+                    done?.Invoke(_clanActivity);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    EnsureLocalFallbackInitialized();
+                    IsOnlineConnected = false;
+                }
+                OnClanActivityUpdated?.Invoke(_clanActivity);
+                done?.Invoke(_clanActivity);
+            });
+        }
+
+        public void RefreshClanWars(string scope = "mine", Action<IReadOnlyList<ClanWarInfo>> done = null)
+        {
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                EnsureLocalFallbackInitialized();
+                OnClanWarsUpdated?.Invoke(_clanWars);
+                done?.Invoke(_clanWars);
+                return;
+            }
+
+            _api.GetClanWars(token, scope, 30, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    _clanWars.Clear();
+                    if (res.Body.wars != null)
+                        for (int i = 0; i < res.Body.wars.Count; i++)
+                            if (res.Body.wars[i] != null) _clanWars.Add(res.Body.wars[i].ToModel());
+                    OnClanWarsUpdated?.Invoke(_clanWars);
+                    done?.Invoke(_clanWars);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    EnsureLocalFallbackInitialized();
+                    IsOnlineConnected = false;
+                }
+                OnClanWarsUpdated?.Invoke(_clanWars);
+                done?.Invoke(_clanWars);
+            });
+        }
+
+        public void DeclareClanWar(string defenderClanId, int wagerSovereigns = 0, int targetScore = 500, int durationHours = 24, Action<bool, string> done = null)
+        {
+            if (!_clanState.InClan || _clanState.Clan == null)
+            {
+                const string err = "Você precisa pertencer a um Clã para declarar guerra.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+            if (!FactionConflictRules.CanDeclareOrRespondWar(_clanState.MyRole))
+            {
+                const string err = "Apenas Líderes e Oficiais podem declarar Guerra de Clã.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token) || (IsLocalPlaceholderClanId(defenderClanId) && !IsOnlineConnected))
+            {
+                DeclareClanWarLocalFallback(defenderClanId, wagerSovereigns, targetScore, durationHours, done);
+                return;
+            }
+
+            _api.DeclareClanWar(token, defenderClanId, wagerSovereigns, targetScore, durationHours, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    if (res.Body.war != null) _clanWars.Insert(0, res.Body.war.ToModel());
+                    OnClanWarsUpdated?.Invoke(_clanWars);
+                    string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : "Desafio de Guerra enviado!";
+                    OnStatusToast?.Invoke(msg, false);
+                    done?.Invoke(true, msg);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    DeclareClanWarLocalFallback(defenderClanId, wagerSovereigns, targetScore, durationHours, done);
+                    return;
+                }
+                string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Não foi possível declarar guerra.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+            });
+        }
+
+        public void RespondClanWar(long warId, bool accept, Action<bool, string> done = null)
+        {
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                RespondClanWarLocalFallback(warId, accept, done);
+                return;
+            }
+
+            _api.RespondClanWar(token, warId, accept, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    RefreshClanWars();
+                    RefreshMyClan();
+                    string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : (accept ? "Guerra iniciada!" : "Desafio recusado.");
+                    OnStatusToast?.Invoke(msg, false);
+                    done?.Invoke(true, msg);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    RespondClanWarLocalFallback(warId, accept, done);
+                    return;
+                }
+                string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Erro ao responder desafio de guerra.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+            });
+        }
+
+        public void SubmitClanWarScore(long warId, FactionContributionActionType actionType, Action<bool, string> done = null)
+        {
+            string token = ResolveToken();
+            if (string.IsNullOrEmpty(token))
+            {
+                SubmitClanWarScoreLocalFallback(warId, actionType, done);
+                return;
+            }
+
+            _api.SubmitClanWarScore(token, warId, actionType, _blockingForTests, res =>
+            {
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineConnected = true;
+                    if (res.Body.war != null) UpsertLocalWar(res.Body.war.ToModel());
+                    OnClanWarsUpdated?.Invoke(_clanWars);
+                    if (res.Body.warFinished) RefreshMyClan();
+                    string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : $"+{res.Body.pointsAdded} pts registrados na Guerra!";
+                    OnStatusToast?.Invoke(msg, false);
+                    done?.Invoke(true, msg);
+                    return;
+                }
+                if (ShouldFallbackSocialRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineConnected = false;
+                    SubmitClanWarScoreLocalFallback(warId, actionType, done);
+                    return;
+                }
+                string err = !string.IsNullOrEmpty(res.Body?.error) ? res.Body.error : "Erro ao registrar pontos na guerra.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
             });
@@ -777,8 +1262,27 @@ namespace PlanetDiscover.Backend
                         if (snap.ChatMessages != null) _messages[OnlineChatChannel.Chat] = snap.ChatMessages;
                         if (snap.TradeMessages != null) _messages[OnlineChatChannel.Trade] = snap.TradeMessages;
                         if (snap.ClanMessages != null) _messages[OnlineChatChannel.Clan] = snap.ClanMessages;
+                        if (snap.FactionOverview != null && snap.FactionOverview.Sectors != null && snap.FactionOverview.Sectors.Count > 0)
+                            _factionOverview = snap.FactionOverview;
+                        if (snap.ClanWars != null)
+                        {
+                            _clanWars.Clear();
+                            _clanWars.AddRange(snap.ClanWars);
+                        }
+                        if (snap.ClanActivity != null)
+                        {
+                            _clanActivity.Clear();
+                            _clanActivity.AddRange(snap.ClanActivity);
+                        }
                         _localNextMsgId = Math.Max(100, snap.NextMsgId);
-                        if (_browsedClans.Count > 0) return;
+                        _localNextWarId = Math.Max(1, snap.NextWarId);
+                        _localNextActivityId = Math.Max(1, snap.NextActivityId);
+                        if (_browsedClans.Count > 0)
+                        {
+                            SyncLocalProfileClanSynergy();
+                            RebuildLocalLeaderboard("");
+                            return;
+                        }
                     }
                 }
                 catch { /* re-seed below */ }
@@ -793,13 +1297,17 @@ namespace PlanetDiscover.Backend
                     Tag = "ANU",
                     EmblemId = "crest_clan_solar_crown",
                     AccentHex = "#FFD166",
-                    Description = "Guardiões antigos explorando Khar-Dûn e Vael-Mora.",
-                    Motd = "Bem-vindos! Raids na Caverna da Serpente toda noite.",
+                    FactionId = "terran_union",
+                    Description = "Guardiões antigos explorando Khar-Dûn e defendendo Terra Nova.",
+                    Motd = "Bem-vindos! Raids na Caverna da Serpente e defesa do Setor Terra Nova!",
                     RecruitmentMode = ClanRecruitmentMode.Open,
                     Level = 4,
                     Xp = 15200,
                     NextLevelXp = OnlineChatAndClanRules.XpRequiredForNextLevel(4),
                     TreasurySovereigns = 18500,
+                    WarPoints = 940,
+                    WarWins = 3,
+                    TerritoriesHeld = 1,
                     MaxMembers = OnlineChatAndClanRules.MaxMembersForLevel(4),
                     MemberCount = 12,
                     OnlineCount = 4
@@ -811,13 +1319,17 @@ namespace PlanetDiscover.Backend
                     Tag = "VOID",
                     EmblemId = "crest_clan_void_wolf",
                     AccentHex = "#B983FF",
-                    Description = "Caçadores de chefes cósmicos e comércio estelar.",
-                    Motd = "Foco em equipamentos Tier 4+ e fusão de gemas.",
+                    FactionId = "crystal_conclave",
+                    Description = "Caçadores de chefes cósmicos e defensores do Prisma de Aetherion.",
+                    Motd = "Foco em equipamentos Tier 4+, fusão de gemas e domínio cristalino.",
                     RecruitmentMode = ClanRecruitmentMode.Open,
                     Level = 3,
                     Xp = 6400,
                     NextLevelXp = OnlineChatAndClanRules.XpRequiredForNextLevel(3),
                     TreasurySovereigns = 9200,
+                    WarPoints = 720,
+                    WarWins = 2,
+                    TerritoriesHeld = 1,
                     MaxMembers = OnlineChatAndClanRules.MaxMembersForLevel(3),
                     MemberCount = 9,
                     OnlineCount = 3
@@ -829,18 +1341,72 @@ namespace PlanetDiscover.Backend
                     Tag = "NOVA",
                     EmblemId = "crest_clan_nebula_phoenix",
                     AccentHex = "#38E8FF",
-                    Description = "Esquadrão de combate espacial 6-DOF e conquista planetária.",
+                    FactionId = "aqua_guild",
+                    Description = "Esquadrão de combate espacial 6-DOF e patrulha de Vael-Mora.",
                     Motd = "Nave-Mãe pronta para dobra quântica!",
                     RecruitmentMode = ClanRecruitmentMode.Open,
                     Level = 2,
                     Xp = 1850,
                     NextLevelXp = OnlineChatAndClanRules.XpRequiredForNextLevel(2),
                     TreasurySovereigns = 4300,
+                    WarPoints = 480,
+                    WarWins = 1,
+                    TerritoriesHeld = 1,
                     MaxMembers = OnlineChatAndClanRules.MaxMembersForLevel(2),
                     MemberCount = 7,
                     OnlineCount = 2
                 });
+                _browsedClans.Add(new ClanSummary
+                {
+                    ClanId = "local_clan_pyro",
+                    Name = "Forja Estelar",
+                    Tag = "PYRO",
+                    EmblemId = "crest_clan_aether_shield",
+                    AccentHex = "#FF6B35",
+                    FactionId = "pyro_forge",
+                    Description = "Ferreiros de guerra e vanguarda blindada da Caldeira de Pyros IV.",
+                    Motd = "Aço e plasma pela supremacia da Forja Vulcânica!",
+                    RecruitmentMode = ClanRecruitmentMode.Open,
+                    Level = 3,
+                    Xp = 5600,
+                    NextLevelXp = OnlineChatAndClanRules.XpRequiredForNextLevel(3),
+                    TreasurySovereigns = 7800,
+                    WarPoints = 650,
+                    WarWins = 2,
+                    TerritoriesHeld = 1,
+                    MaxMembers = OnlineChatAndClanRules.MaxMembersForLevel(3),
+                    MemberCount = 10,
+                    OnlineCount = 3
+                });
+                _browsedClans.Add(new ClanSummary
+                {
+                    ClanId = "local_clan_duna",
+                    Name = "Corsários das Dunas",
+                    Tag = "DUNA",
+                    EmblemId = "crest_clan_void_wolf",
+                    AccentHex = "#FF9E44",
+                    FactionId = "nomad_freefolk",
+                    Description = "Exploradores livres de Khar-Dûn e contrabandistas das rotas de dobra.",
+                    Motd = "Nenhuma fronteira segura os Nômades das Dunas!",
+                    RecruitmentMode = ClanRecruitmentMode.Open,
+                    Level = 2,
+                    Xp = 2100,
+                    NextLevelXp = OnlineChatAndClanRules.XpRequiredForNextLevel(2),
+                    TreasurySovereigns = 5100,
+                    WarPoints = 510,
+                    WarWins = 1,
+                    TerritoriesHeld = 1,
+                    MaxMembers = OnlineChatAndClanRules.MaxMembersForLevel(2),
+                    MemberCount = 8,
+                    OnlineCount = 2
+                });
             }
+
+            if (_factionOverview == null || _factionOverview.Sectors == null || _factionOverview.Sectors.Count == 0)
+                _factionOverview = FactionConflictRules.CreateDefaultLocalOverview();
+            RebuildLocalLeaderboard("");
+            _factionOverview.TopClans = new List<ClanSummary>(_clanLeaderboard);
+            SyncLocalProfileClanSynergy();
 
             if (_messages[OnlineChatChannel.Chat].Count == 0)
             {
@@ -880,25 +1446,96 @@ namespace PlanetDiscover.Backend
                     ChatMessages = new List<OnlineChatMessage>(_messages[OnlineChatChannel.Chat]),
                     TradeMessages = new List<OnlineChatMessage>(_messages[OnlineChatChannel.Trade]),
                     ClanMessages = new List<OnlineChatMessage>(_messages[OnlineChatChannel.Clan]),
-                    NextMsgId = _localNextMsgId
+                    FactionOverview = _factionOverview,
+                    ClanWars = new List<ClanWarInfo>(_clanWars),
+                    ClanActivity = new List<ClanActivityEntry>(_clanActivity),
+                    NextMsgId = _localNextMsgId,
+                    NextWarId = _localNextWarId,
+                    NextActivityId = _localNextActivityId
                 };
                 PlayerPrefs.SetString(LocalStatePrefsKey, JsonUtility.ToJson(snap));
             }
             catch { /* ignore */ }
         }
 
-        private List<ClanSummary> FilterLocalDirectory(string query)
+        private List<ClanSummary> FilterLocalDirectory(string query, string factionId = "")
         {
-            if (string.IsNullOrWhiteSpace(query)) return new List<ClanSummary>(_browsedClans);
-            string q = query.Trim();
+            string q = string.IsNullOrWhiteSpace(query) ? "" : query.Trim();
+            string fac = string.IsNullOrWhiteSpace(factionId) ? "" : FactionConflictRules.NormalizeFactionId(factionId, "");
             var list = new List<ClanSummary>();
             for (int i = 0; i < _browsedClans.Count; i++)
             {
                 var c = _browsedClans[i];
-                if (c.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || c.Tag.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
-                    list.Add(c);
+                if (!string.IsNullOrEmpty(fac) && !string.Equals(c.FactionId, fac, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!string.IsNullOrEmpty(q) &&
+                    c.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    c.Tag.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                list.Add(c);
             }
             return list;
+        }
+
+        private void RebuildLocalLeaderboard(string factionId = "")
+        {
+            var list = FilterLocalDirectory("", factionId);
+            list.Sort((a, b) =>
+            {
+                int cmp = b.WarPoints.CompareTo(a.WarPoints);
+                if (cmp != 0) return cmp;
+                cmp = b.TerritoriesHeld.CompareTo(a.TerritoriesHeld);
+                if (cmp != 0) return cmp;
+                cmp = b.Level.CompareTo(a.Level);
+                return cmp != 0 ? cmp : b.Xp.CompareTo(a.Xp);
+            });
+            _clanLeaderboard.Clear();
+            _clanLeaderboard.AddRange(list);
+            if (_factionOverview != null)
+            {
+                _factionOverview.TopClans.Clear();
+                for (int i = 0; i < Math.Min(10, _clanLeaderboard.Count); i++)
+                    _factionOverview.TopClans.Add(_clanLeaderboard[i]);
+            }
+        }
+
+        private void SyncLocalProfileClanSynergy()
+        {
+            if (_factionOverview?.PlayerProfile == null) return;
+            string clanFac = (_clanState.InClan && _clanState.Clan != null) ? FactionConflictRules.NormalizeFactionId(_clanState.Clan.FactionId) : "";
+            _factionOverview.PlayerProfile.ClanFactionId = clanFac;
+            _factionOverview.PlayerProfile.HasClanSynergy =
+                _factionOverview.PlayerProfile.HasPledged &&
+                !string.IsNullOrEmpty(clanFac) &&
+                string.Equals(_factionOverview.PlayerProfile.FactionId, clanFac, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void AppendLocalActivity(string eventType, string actorName, string summary)
+        {
+            _clanActivity.Insert(0, new ClanActivityEntry
+            {
+                Id = ++_localNextActivityId,
+                EventType = eventType,
+                ActorName = actorName,
+                Summary = summary,
+                CreatedAtUtc = DateTime.UtcNow.ToString("o")
+            });
+            if (_clanActivity.Count > 40) _clanActivity.RemoveRange(40, _clanActivity.Count - 40);
+            OnClanActivityUpdated?.Invoke(_clanActivity);
+        }
+
+        private void UpsertLocalWar(ClanWarInfo war)
+        {
+            if (war == null) return;
+            for (int i = 0; i < _clanWars.Count; i++)
+            {
+                if (_clanWars[i].WarId == war.WarId)
+                {
+                    _clanWars[i] = war;
+                    return;
+                }
+            }
+            _clanWars.Insert(0, war);
         }
 
         private void SendChatLocalFallback(OnlineChatChannel channel, string text, string tradeItemId, string tradeItemName, int tradePrice, Action<bool, string> done)
@@ -934,7 +1571,7 @@ namespace PlanetDiscover.Backend
             done?.Invoke(true, "");
         }
 
-        private void CreateClanLocalFallback(string name, string tag, string emblemId, string accentHex, string desc, ClanRecruitmentMode mode, Action<bool, string> done)
+        private void CreateClanLocalFallback(string name, string tag, string emblemId, string accentHex, string desc, ClanRecruitmentMode mode, string factionId, Action<bool, string> done)
         {
             EnsureLocalFallbackInitialized();
             if (_clanState.InClan) { done?.Invoke(false, "Você já está em um Clã."); return; }
@@ -950,6 +1587,7 @@ namespace PlanetDiscover.Backend
             if (_session?.Inventory != null)
                 _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - OnlineChatAndClanRules.ClanCreationCostSovereigns);
 
+            string normFaction = FactionConflictRules.NormalizeFactionId(factionId);
             var clan = new ClanSummary
             {
                 ClanId = "local_clan_" + Guid.NewGuid().ToString("N").Substring(0, 8),
@@ -957,6 +1595,7 @@ namespace PlanetDiscover.Backend
                 Tag = tag,
                 EmblemId = string.IsNullOrEmpty(emblemId) ? OnlineChatAndClanRules.DefaultEmblemId : emblemId,
                 AccentHex = string.IsNullOrEmpty(accentHex) ? "#38E8FF" : accentHex,
+                FactionId = normFaction,
                 Description = desc,
                 Motd = $"Bem-vindos ao clã [{tag}] {name}!",
                 RecruitmentMode = mode,
@@ -997,13 +1636,18 @@ namespace PlanetDiscover.Backend
                 Channel = OnlineChatChannel.Clan,
                 ClanId = clan.ClanId,
                 SenderName = "SISTEMA",
-                Message = $"Clã [{tag}] {name} fundado por {ResolveHeroName()}!",
+                Message = $"Clã [{tag}] {name} fundado por {ResolveHeroName()} pela {FactionConflictRules.GetFactionDisplayName(normFaction)}!",
                 IsSystem = true,
                 CreatedAtUtc = DateTime.UtcNow.ToString("o")
             });
+            _clanActivity.Clear();
+            AppendLocalActivity("clan_founded", ResolveHeroName(), $"Fundou [{tag}] {name} ({FactionConflictRules.GetFactionDisplayName(normFaction)}).");
+            SyncLocalProfileClanSynergy();
+            RebuildLocalLeaderboard("");
             SaveLocalFallback();
             OnClanStateUpdated?.Invoke(_clanState);
             OnClanDirectoryUpdated?.Invoke(_browsedClans);
+            OnFactionConflictUpdated?.Invoke(_factionOverview);
             OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
             OnStatusToast?.Invoke($"Clã [{tag}] {name} fundado!", false);
             done?.Invoke(true, "");
@@ -1020,7 +1664,7 @@ namespace PlanetDiscover.Backend
             _clanState = new ClanDetailState
             {
                 InClan = true,
-                MyRole = ClanRole.Member,
+                MyRole = ClanRole.Officer, // Em modo local permite testar recrutamento e declaração de guerras!
                 Clan = found,
                 GlobalOnlineCount = OnlinePlayerCount
             };
@@ -1042,7 +1686,7 @@ namespace PlanetDiscover.Backend
                 AccountId = CurrentAccountId,
                 Username = ResolveHeroName(),
                 HeroName = ResolveHeroName(),
-                Role = ClanRole.Member,
+                Role = ClanRole.Officer,
                 HeroLevel = ResolveHeroLevel(),
                 PowerScore = ResolveHeroPowerScore(),
                 IsOnline = true,
@@ -1060,8 +1704,12 @@ namespace PlanetDiscover.Backend
                 IsSystem = true,
                 CreatedAtUtc = DateTime.UtcNow.ToString("o")
             });
+            _clanActivity.Clear();
+            AppendLocalActivity("member_joined", ResolveHeroName(), $"Entrou no Clã [{found.Tag}] {found.Name}.");
+            SyncLocalProfileClanSynergy();
             SaveLocalFallback();
             OnClanStateUpdated?.Invoke(_clanState);
+            OnFactionConflictUpdated?.Invoke(_factionOverview);
             OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
             OnStatusToast?.Invoke($"Bem-vindo ao Clã [{found.Tag}] {found.Name}!", false);
             done?.Invoke(true, "");
@@ -1074,12 +1722,75 @@ namespace PlanetDiscover.Backend
                 _browsedClans.RemoveAll(c => c.ClanId == _clanState.Clan.ClanId);
             _clanState = new ClanDetailState { InClan = false, GlobalOnlineCount = OnlinePlayerCount };
             _messages[OnlineChatChannel.Clan].Clear();
+            _clanActivity.Clear();
+            SyncLocalProfileClanSynergy();
+            RebuildLocalLeaderboard("");
             SaveLocalFallback();
             OnClanStateUpdated?.Invoke(_clanState);
             OnClanDirectoryUpdated?.Invoke(_browsedClans);
+            OnFactionConflictUpdated?.Invoke(_factionOverview);
             OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
             OnStatusToast?.Invoke(disband ? "Clã dissolvido." : "Você saiu do Clã.", false);
             done?.Invoke(true, "");
+        }
+
+        private void SetMemberRoleLocalFallback(string targetAccountId, ClanRole role, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            if (_clanState.InClan)
+            {
+                var m = _clanState.Members.Find(x => x.AccountId == targetAccountId);
+                if (m != null)
+                {
+                    m.Role = role;
+                    AppendLocalActivity("role_changed", ResolveHeroName(), $"Alterou patente de {m.HeroName} para {OnlineChatAndClanRules.GetRoleLabel(role, true)}.");
+                    SaveLocalFallback();
+                    OnClanStateUpdated?.Invoke(_clanState);
+                    OnStatusToast?.Invoke($"Patente de {m.HeroName} atualizada para {OnlineChatAndClanRules.GetRoleLabel(role, true)}.", false);
+                    done?.Invoke(true, "");
+                    return;
+                }
+            }
+            done?.Invoke(false, "Membro não encontrado.");
+        }
+
+        private void KickMemberLocalFallback(string targetAccountId, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            if (_clanState.InClan)
+            {
+                int removed = _clanState.Members.RemoveAll(x => x.AccountId == targetAccountId && x.AccountId != CurrentAccountId);
+                if (removed > 0)
+                {
+                    if (_clanState.Clan != null) _clanState.Clan.MemberCount = _clanState.Members.Count;
+                    AppendLocalActivity("member_kicked", ResolveHeroName(), "Removeu um membro do Clã.");
+                    SaveLocalFallback();
+                    OnClanStateUpdated?.Invoke(_clanState);
+                    OnStatusToast?.Invoke("Membro removido do Clã.", false);
+                    done?.Invoke(true, "");
+                    return;
+                }
+            }
+            done?.Invoke(false, "Não foi possível remover.");
+        }
+
+        private void UpdateSettingsLocalFallback(string cleanDesc, string cleanMotd, ClanRecruitmentMode mode, string emblemId, string accentHex, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            if (_clanState.InClan && _clanState.Clan != null)
+            {
+                _clanState.Clan.Description = cleanDesc;
+                _clanState.Clan.Motd = cleanMotd;
+                _clanState.Clan.RecruitmentMode = mode;
+                if (!string.IsNullOrEmpty(emblemId)) _clanState.Clan.EmblemId = emblemId;
+                if (!string.IsNullOrEmpty(accentHex)) _clanState.Clan.AccentHex = accentHex;
+                SaveLocalFallback();
+                OnClanStateUpdated?.Invoke(_clanState);
+                OnStatusToast?.Invoke("Configurações do Clã salvas!", false);
+                done?.Invoke(true, "");
+                return;
+            }
+            done?.Invoke(false, "Você não está em um Clã.");
         }
 
         private void DonateLocalFallback(int amount, Action<bool, string> done)
@@ -1115,11 +1826,307 @@ namespace PlanetDiscover.Backend
                 IsSystem = true,
                 CreatedAtUtc = DateTime.UtcNow.ToString("o")
             });
+            AppendLocalActivity(leveledUp ? "level_up" : "donation", ResolveHeroName(),
+                leveledUp ? $"Evoluiu o Clã para Nv. {_clanState.Clan.Level} (+{amount} Sob.)." : $"Doou {amount} Soberanos (+{amount} XP).");
+            RebuildLocalLeaderboard("");
             SaveLocalFallback();
             OnClanStateUpdated?.Invoke(_clanState);
             OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
             OnStatusToast?.Invoke(leveledUp ? $"★ Clã subiu para Nível {_clanState.Clan.Level}!" : $"Doação de {amount} Soberanos registrada!", false);
             done?.Invoke(true, "");
+        }
+
+        private void SetClanFactionLocalFallback(string factionId, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            if (!_clanState.InClan || _clanState.Clan == null) { done?.Invoke(false, "Você não está em um Clã."); return; }
+            if (!FactionConflictRules.CanChangeClanFaction(_clanState.MyRole))
+            {
+                const string err = "Apenas o Líder pode alterar a Facção do Clã.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+            _clanState.Clan.FactionId = factionId;
+            string facName = FactionConflictRules.GetFactionDisplayName(factionId);
+            AppendLocalActivity("faction_aligned", ResolveHeroName(), $"Alinhou o Clã à {facName}.");
+            SyncLocalProfileClanSynergy();
+            RebuildLocalLeaderboard("");
+            SaveLocalFallback();
+            OnClanStateUpdated?.Invoke(_clanState);
+            OnFactionConflictUpdated?.Invoke(_factionOverview);
+            OnStatusToast?.Invoke($"Clã [{_clanState.Clan.Tag}] alinhado à {facName}!", false);
+            done?.Invoke(true, "");
+        }
+
+        private void PledgeFactionLocalFallback(string factionId, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            var fac = FactionConflictRules.GetFaction(factionId);
+            _factionOverview.PlayerProfile.HasPledged = true;
+            _factionOverview.PlayerProfile.FactionId = fac.FactionId;
+            _factionOverview.PlayerProfile.FactionName = fac.NamePt;
+            SyncLocalProfileClanSynergy();
+            SaveLocalFallback();
+            OnFactionConflictUpdated?.Invoke(_factionOverview);
+            string msg = $"Lealdade jurada à {fac.NamePt}! ({fac.PerkBadge})";
+            OnStatusToast?.Invoke(msg, false);
+            done?.Invoke(true, msg);
+        }
+
+        private void ContributeToSectorLocalFallback(string sectorId, FactionContributionActionType actionType, int sovereignsAmount, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            var sec = _factionOverview.Sectors.Find(s => s.SectorId == sectorId);
+            if (sec == null)
+            {
+                const string err = "Setor galáctico não encontrado.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+
+            if (!_factionOverview.PlayerProfile.HasPledged)
+            {
+                if (_clanState.InClan && _clanState.Clan != null)
+                {
+                    var autoFac = FactionConflictRules.GetFaction(_clanState.Clan.FactionId);
+                    _factionOverview.PlayerProfile.HasPledged = true;
+                    _factionOverview.PlayerProfile.FactionId = autoFac.FactionId;
+                    _factionOverview.PlayerProfile.FactionName = autoFac.NamePt;
+                }
+                else
+                {
+                    const string err = "Jure lealdade a uma das 5 Facções antes de atacar ou reforçar um setor.";
+                    OnStatusToast?.Invoke(err, true);
+                    done?.Invoke(false, err);
+                    return;
+                }
+            }
+
+            if (actionType == FactionContributionActionType.SupplyDrop && _session?.Inventory != null)
+                _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - sovereignsAmount);
+
+            SyncLocalProfileClanSynergy();
+            bool synergy = _factionOverview.PlayerProfile.HasClanSynergy;
+            FactionConflictRules.ComputeContributionRewards(actionType, sovereignsAmount, synergy, out int infDelta, out int meritAwarded, out _);
+
+            string pFac = _factionOverview.PlayerProfile.FactionId;
+            var infEntry = sec.Influences.Find(x => x.FactionId == pFac);
+            if (infEntry == null)
+            {
+                var def = FactionConflictRules.GetFaction(pFac);
+                infEntry = new SectorFactionInfluenceEntry { FactionId = def.FactionId, FactionName = def.NamePt, ShortTag = def.ShortTag, AccentHex = def.AccentHex };
+                sec.Influences.Add(infEntry);
+            }
+            infEntry.Points += infDelta;
+            sec.Influences.Sort((a, b) => b.Points.CompareTo(a.Points));
+
+            bool captured = false;
+            var ctrlEntry = sec.Influences.Find(x => x.FactionId == sec.ControllingFactionId);
+            int ctrlPts = ctrlEntry != null ? ctrlEntry.Points : 0;
+            int marginNeeded = string.Equals(sec.ControllingFactionId, "neutral", StringComparison.OrdinalIgnoreCase) ? 0 : FactionConflictRules.SectorCaptureLeadMargin;
+            if (sec.Influences.Count > 0 && sec.Influences[0].FactionId == pFac && pFac != sec.ControllingFactionId &&
+                sec.Influences[0].Points >= sec.CaptureThreshold && sec.Influences[0].Points >= ctrlPts + marginNeeded)
+            {
+                captured = true;
+                meritAwarded += FactionConflictRules.SectorCaptureBonusMerit;
+                var facDef = FactionConflictRules.GetFaction(pFac);
+                sec.ControllingFactionId = pFac;
+                sec.ControllingFactionName = facDef.NamePt;
+                sec.ControllingFactionHex = facDef.AccentHex;
+                sec.IsContested = false;
+                sec.LastCapturedAtUtc = DateTime.UtcNow.ToString("o");
+                if (synergy && _clanState.InClan && _clanState.Clan != null)
+                {
+                    sec.ControllingClanId = _clanState.Clan.ClanId;
+                    sec.ControllingClanTag = _clanState.Clan.Tag;
+                    sec.ControllingClanName = _clanState.Clan.Name;
+                    _clanState.Clan.TerritoriesHeld++;
+                    _clanState.Clan.WarPoints += FactionConflictRules.SectorCaptureBonusClanWarPoints;
+                    _clanState.Clan.Xp += FactionConflictRules.SectorCaptureBonusClanXp;
+                    _clanState.Clan.Level = OnlineChatAndClanRules.ComputeClanLevelFromXp(_clanState.Clan.Xp);
+                    AppendLocalActivity("sector_captured", ResolveHeroName(), $"Conquistou {sec.Name} para {facDef.NamePt}!");
+                }
+                AppendUniqueMessage(OnlineChatChannel.Chat, new OnlineChatMessage
+                {
+                    Id = ++_localNextMsgId,
+                    Channel = OnlineChatChannel.Chat,
+                    SenderName = "SISTEMA",
+                    Message = $"⚑ SETOR CONQUISTADO! {facDef.NamePt} dominou {sec.Name} ({sec.BonusLabel})!",
+                    IsSystem = true,
+                    CreatedAtUtc = DateTime.UtcNow.ToString("o")
+                });
+                OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Chat);
+            }
+            else if (sec.Influences.Count > 1)
+            {
+                sec.IsContested = string.Equals(sec.ControllingFactionId, "neutral", StringComparison.OrdinalIgnoreCase)
+                    || sec.Influences[1].Points >= Math.Max(150, sec.Influences[0].Points - 250);
+            }
+
+            _factionOverview.PlayerProfile.SeasonMerit += meritAwarded;
+            _factionOverview.PlayerProfile.LifetimeMerit += meritAwarded;
+            _factionOverview.PlayerProfile.ContributionsCount++;
+            if (captured) _factionOverview.PlayerProfile.SectorsCaptured++;
+            var rk = FactionConflictRules.ComputeWarRank(_factionOverview.PlayerProfile.SeasonMerit, out int nextMerit);
+            _factionOverview.PlayerProfile.RankId = rk.RankId;
+            _factionOverview.PlayerProfile.RankLabel = rk.LabelPt;
+            _factionOverview.PlayerProfile.NextRankMerit = nextMerit;
+
+            if (_clanState.InClan && _clanState.Clan != null)
+            {
+                _clanState.Clan.WarPoints += Math.Max(10, infDelta / 2);
+                _clanState.Clan.Xp += Math.Max(15, meritAwarded / 2);
+                _clanState.Clan.Level = OnlineChatAndClanRules.ComputeClanLevelFromXp(_clanState.Clan.Xp);
+                OnClanStateUpdated?.Invoke(_clanState);
+            }
+
+            FactionConflictRules.RecalculateOverviewStandings(_factionOverview);
+            RebuildLocalLeaderboard("");
+            SaveLocalFallback();
+            OnFactionConflictUpdated?.Invoke(_factionOverview);
+
+            string msg = captured
+                ? $"⚑ VITÓRIA! {sec.Name} foi conquistado para sua facção! (+{infDelta} Inf. · +{meritAwarded} Mérito)"
+                : $"Contribuição em {sec.Name}: +{infDelta} Influência · +{meritAwarded} Mérito{(synergy ? " (Sinergia Clã +25%)" : "")}!";
+            OnStatusToast?.Invoke(msg, false);
+            done?.Invoke(true, msg);
+        }
+
+        private void DeclareClanWarLocalFallback(string defenderClanId, int wagerSovereigns, int targetScore, int durationHours, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            if (!_clanState.InClan || _clanState.Clan == null) { done?.Invoke(false, "Você não está em um Clã."); return; }
+            var defClan = _browsedClans.Find(c => c.ClanId == defenderClanId);
+            if (defClan == null || defClan.ClanId == _clanState.Clan.ClanId)
+            {
+                const string err = "Selecione um Clã rival válido.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+            int wager = Math.Max(0, Math.Min(FactionConflictRules.MaxWarWagerSovereigns, wagerSovereigns));
+            if (wager > _clanState.Clan.TreasurySovereigns)
+            {
+                string err = $"Cofre do Clã insuficiente para aposta de {wager} Soberanos.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+            if (_clanWars.Exists(w => (w.Status == ClanWarStatus.Active || w.Status == ClanWarStatus.Pending) &&
+                ((w.AttackerClanId == _clanState.Clan.ClanId && w.DefenderClanId == defClan.ClanId) ||
+                 (w.AttackerClanId == defClan.ClanId && w.DefenderClanId == _clanState.Clan.ClanId))))
+            {
+                const string err = "Já existe uma Guerra ativa ou pendente contra este Clã.";
+                OnStatusToast?.Invoke(err, true);
+                done?.Invoke(false, err);
+                return;
+            }
+
+            // Em modo local, o clã rival NPC aceita imediatamente para permitir o combate de guerra!
+            _clanState.Clan.TreasurySovereigns -= wager;
+            defClan.TreasurySovereigns = Math.Max(0, defClan.TreasurySovereigns - wager);
+            var war = new ClanWarInfo
+            {
+                WarId = ++_localNextWarId,
+                SeasonId = _factionOverview?.Season?.SeasonId ?? "season_1_aether_war",
+                Status = ClanWarStatus.Active,
+                AttackerClanId = _clanState.Clan.ClanId,
+                AttackerName = _clanState.Clan.Name,
+                AttackerTag = _clanState.Clan.Tag,
+                AttackerEmblemId = _clanState.Clan.EmblemId,
+                AttackerFactionId = _clanState.Clan.FactionId,
+                AttackerFactionName = FactionConflictRules.GetFactionDisplayName(_clanState.Clan.FactionId),
+                DefenderClanId = defClan.ClanId,
+                DefenderName = defClan.Name,
+                DefenderTag = defClan.Tag,
+                DefenderEmblemId = defClan.EmblemId,
+                DefenderFactionId = defClan.FactionId,
+                DefenderFactionName = FactionConflictRules.GetFactionDisplayName(defClan.FactionId),
+                WagerSovereigns = wager,
+                TargetScore = Math.Max(FactionConflictRules.MinWarTargetScore, Math.Min(FactionConflictRules.MaxWarTargetScore, targetScore)),
+                StartsAtUtc = DateTime.UtcNow.ToString("o"),
+                EndsAtUtc = DateTime.UtcNow.AddHours(Math.Max(1, Math.Min(72, durationHours))).ToString("o"),
+                CreatedAtUtc = DateTime.UtcNow.ToString("o")
+            };
+            _clanWars.Insert(0, war);
+            AppendLocalActivity("war_started", ResolveHeroName(), $"Guerra iniciada contra [{defClan.Tag}] {defClan.Name} (Meta: {war.TargetScore} pts).");
+            SaveLocalFallback();
+            OnClanStateUpdated?.Invoke(_clanState);
+            OnClanWarsUpdated?.Invoke(_clanWars);
+            string msg = $"⚔ Guerra iniciada contra [{defClan.Tag}] {defClan.Name}!";
+            OnStatusToast?.Invoke(msg, false);
+            done?.Invoke(true, msg);
+        }
+
+        private void RespondClanWarLocalFallback(long warId, bool accept, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            var war = _clanWars.Find(w => w.WarId == warId && w.Status == ClanWarStatus.Pending);
+            if (war == null) { done?.Invoke(false, "Desafio de guerra não encontrado."); return; }
+            war.Status = accept ? ClanWarStatus.Active : ClanWarStatus.Declined;
+            if (accept) war.StartsAtUtc = DateTime.UtcNow.ToString("o");
+            else war.FinishedAtUtc = DateTime.UtcNow.ToString("o");
+            SaveLocalFallback();
+            OnClanWarsUpdated?.Invoke(_clanWars);
+            OnStatusToast?.Invoke(accept ? "⚔ Guerra aceita!" : "Desafio de Guerra recusado.", false);
+            done?.Invoke(true, "");
+        }
+
+        private void SubmitClanWarScoreLocalFallback(long warId, FactionContributionActionType actionType, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            var war = _clanWars.Find(w => w.WarId == warId && w.Status == ClanWarStatus.Active);
+            if (war == null || !_clanState.InClan || _clanState.Clan == null)
+            {
+                done?.Invoke(false, "Guerra ativa não encontrada.");
+                return;
+            }
+            FactionConflictRules.ComputeContributionRewards(actionType, 0, false, out _, out _, out int pts);
+            bool isAttacker = war.AttackerClanId == _clanState.Clan.ClanId;
+            if (isAttacker) war.AttackerScore += pts;
+            else war.DefenderScore += pts;
+
+            // Simula contra-ataque moderado do rival em modo local
+            int rivalPts = Math.Max(15, pts / 2);
+            if (isAttacker && war.AttackerScore < war.TargetScore) war.DefenderScore += rivalPts;
+            else if (!isAttacker && war.DefenderScore < war.TargetScore) war.AttackerScore += rivalPts;
+
+            bool finished = war.AttackerScore >= war.TargetScore || war.DefenderScore >= war.TargetScore;
+            if (finished)
+            {
+                war.Status = ClanWarStatus.Finished;
+                war.FinishedAtUtc = DateTime.UtcNow.ToString("o");
+                bool won = isAttacker ? war.AttackerScore >= war.DefenderScore : war.DefenderScore >= war.AttackerScore;
+                war.WinnerClanId = won ? _clanState.Clan.ClanId : (isAttacker ? war.DefenderClanId : war.AttackerClanId);
+                if (won)
+                {
+                    _clanState.Clan.WarWins++;
+                    _clanState.Clan.WarPoints += FactionConflictRules.WarWinPointsReward;
+                    _clanState.Clan.Xp += FactionConflictRules.WarWinXpReward;
+                    _clanState.Clan.TreasurySovereigns += war.WagerSovereigns * 2;
+                    _clanState.Clan.Level = OnlineChatAndClanRules.ComputeClanLevelFromXp(_clanState.Clan.Xp);
+                    AppendLocalActivity("war_won", ResolveHeroName(), $"Vitória na Guerra ({war.AttackerScore} × {war.DefenderScore})!");
+                }
+                else
+                {
+                    _clanState.Clan.WarLosses++;
+                    _clanState.Clan.WarPoints += FactionConflictRules.WarLossPointsReward;
+                    _clanState.Clan.Xp += FactionConflictRules.WarLossXpReward;
+                    AppendLocalActivity("war_lost", ResolveHeroName(), $"Derrota na Guerra ({war.AttackerScore} × {war.DefenderScore}).");
+                }
+                RebuildLocalLeaderboard("");
+                OnClanStateUpdated?.Invoke(_clanState);
+            }
+
+            SaveLocalFallback();
+            OnClanWarsUpdated?.Invoke(_clanWars);
+            string msg = finished
+                ? (war.WinnerClanId == _clanState.Clan.ClanId ? $"★ VITÓRIA NA GUERRA! ({war.AttackerScore} × {war.DefenderScore})" : $"Guerra encerrada ({war.AttackerScore} × {war.DefenderScore}).")
+                : $"+{pts} pts na Guerra! Placar: {war.AttackerScore} × {war.DefenderScore}";
+            OnStatusToast?.Invoke(msg, false);
+            done?.Invoke(true, msg);
         }
 
         private void AppendUniqueMessage(OnlineChatChannel channel, OnlineChatMessage msg)

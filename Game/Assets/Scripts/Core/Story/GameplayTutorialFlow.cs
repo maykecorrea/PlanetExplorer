@@ -80,8 +80,8 @@ namespace PlanetDiscover.Core.Story
         public const string GroupCombat = "Combate";
         public const string GroupInterface = "Interface";
 
-        public const string MoveBody = "Use WASD para andar, ou clique no chão para ir até lá.";
-        public const string MoveClickCaption = "Clique no chão para ir até lá.";
+        public const string MoveBody = "Use as Setas ou WASD para andar pelo planeta.";
+        public const string MoveClickCaption = "Andar somente com Setas, WASD ou Stick.";
 
         public static TutorialSummaryRow[] SummaryGrid => BuildSummaryGrid(TutorialKeyLabels.Get);
 
@@ -97,7 +97,7 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Movement, "Andar",
                     new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight) },
                     new[] { "Stick" },
-                    L(TutorialKeyAction.ClickMove)),
+                    "Setas ou WASD (sem clique no chão)"),
                 Row(TutorialSummaryGroup.Movement, "Câmera",
                     new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight) },
                     new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight), L(TutorialKeyAction.PadCameraLeftPs), L(TutorialKeyAction.PadCameraRightPs) },
@@ -109,7 +109,7 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Combat, "Atacar",
                     new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
                     new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
-                    "Clique no inimigo ou segure Espaço"),
+                    "Clique esq. ou dir. no inimigo para atacar"),
                 Row(TutorialSummaryGroup.Combat, "Habilidades",
                     new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), "5–8", L(TutorialKeyAction.SkillMouse2) },
                     new[] { L(TutorialKeyAction.PadSkill), L(TutorialKeyAction.PadSkillPs) },

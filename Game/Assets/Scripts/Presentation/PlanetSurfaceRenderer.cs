@@ -290,6 +290,7 @@ namespace PlanetDiscover.Presentation
             eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
             if (_liveHeroIs3D)
             {
+                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_liveHeroObject, hero, session.Avatar);
                 string activeProfile = !string.IsNullOrEmpty(_liveHeroProfileId)
                     ? _liveHeroProfileId
                     : GameSettingsManager.GetActiveHeroProfileId();
@@ -746,6 +747,7 @@ namespace PlanetDiscover.Presentation
             eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
             if (_liveHeroIs3D)
             {
+                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_liveHeroObject, hero, session.Avatar);
                 var wpnCtrl = _liveHeroObject.GetComponent<CharacterWeaponAttachmentController>() ?? _liveHeroObject.AddComponent<CharacterWeaponAttachmentController>();
                 wpnCtrl.ApplyLoadoutForUnit(hero, desiredProfileId, session.WeaponEnchants);
             }

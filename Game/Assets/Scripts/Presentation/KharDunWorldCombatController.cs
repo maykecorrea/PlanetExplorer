@@ -132,7 +132,7 @@ namespace PlanetDiscover.Presentation
         private int _queuedSlot = -1;
         private float _basicCd;
         private float _partnerAttackTimer;
-        private float _repathHeroTimer;
+        private bool _clickedEnemyThisFrame;
         private float _heroDeathTimer;
         private bool _deathRewindApplied;
         private int _appliedCurveLevel = -1;
@@ -746,49 +746,38 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===== Entrada do jogador =====
-        /// <summary>Clique esquerdo no mundo (inimigo = atacar, chão = andar). Chamado antes do passo de movimento.</summary>
+        /// <summary>Clique no mundo: movimento exclusivo pelas Setas/WASD (zero clique-para-andar no chão).
+        /// Clicar em cima de um inimigo com o botão ESQUERDO ou DIREITO trava e ataca imediatamente.</summary>
         public void HandlePointer(bool chestConsumedClick)
         {
+            _clickedEnemyThisFrame = false;
             if (_scene == null || Hero == null || _heroDeathTimer > 0f || _scene.HeroInputLockSeconds > 0f) return;
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null || chestConsumedClick) return;
-            // Clique no toast da dica (checkbox) não deve andar nem atacar.
+            // Clique no toast da dica (checkbox) não deve atacar.
             if (VitalCrystalHintOverlay.IsPointerOverInteractive()) return;
 
-            bool pressed = mouse.leftButton.wasPressedThisFrame;
-            bool held = mouse.leftButton.isPressed;
-            if (!pressed && !held) return;
-            // Clique/segurar que começou na UI (botão "Próximo", ATALHOS, HUD), modal aberto ou clique que
-            // acabou de fechar um modal: nada de andar/mirar no mundo.
+            bool leftPressed = mouse.leftButton.wasPressedThisFrame;
+            bool rightPressed = mouse.rightButton.wasPressedThisFrame;
+            if (!leftPressed && !rightPressed) return;
+            // Clique que começou na UI (botão "Próximo", ATALHOS, HUD), modal aberto ou clique que
+            // acabou de fechar um modal: nada de mirar/atacar no mundo.
             if (UIInputBlocker.IsWorldPointerBlocked) return;
 
             UpdateHover();
-            if (pressed && _hovered != null)
+            bool canHitHovered = _hovered != null && IsAlive(_hovered) && IsTargetable(_hovered);
+            var intent = AutoCombatRules.ResolveWorldClickIntent(leftPressed, rightPressed, canHitHovered);
+            if (intent != WorldPointerClickIntent.None)
             {
                 _target = _hovered;
                 _queuedSlot = -1;
-                if (_hovered == _boss) OnBossClicked(); else _bossFocusZone = CrabHitZone.Body; // foco na pinça (Gênese)
-                return;
-            }
-            if (!pressed && _target != null && IsAlive(_target)) return; // segurando = continua atacando
-            if (!TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 ground)) return;
-
-            if (pressed)
-            {
-                _target = null;
-                _queuedSlot = -1;
-                CancelAutoRetarget();
-                if (_scene.SetClickMoveDestination(ground, 0.2f)) ShowClickMarker(ground);
-                _repathHeroTimer = 0.25f;
-            }
-            else
-            {
-                _repathHeroTimer -= Time.deltaTime;
-                if (_repathHeroTimer <= 0f)
+                _clickedEnemyThisFrame = true;
+                if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
                 {
-                    _repathHeroTimer = 0.25f;
-                    _scene.SetClickMoveDestination(ground, 0.2f);
+                    _autoHuntChainActive = true;
+                    CameraOrbitInput.CancelGesture();
                 }
+                if (_hovered == _boss) OnBossClicked(); else _bossFocusZone = CrabHitZone.Body; // foco na pinça (Gênese)
             }
         }
 
@@ -798,25 +787,11 @@ namespace PlanetDiscover.Presentation
             if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto ou clique recente na UI (não fecha-por-teclado)
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool movingWithKeys = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
-            if (movingWithKeys) { _target = null; _queuedSlot = -1; CancelAutoRetarget(); } // WASD cancela para permitir desviar livremente
+            if (movingWithKeys && !_clickedEnemyThisFrame) { _target = null; _queuedSlot = -1; CancelAutoRetarget(); } // Setas/WASD cancelam para permitir mover/desviar livremente
 
             int slot = SkillHotbarInput.TryReadPressedSlot();
             if (slot >= 0) TryUseSlot(slot);
 
-            // Clique direito curto em cima de um monstro = ativa Auto-Ataque Contínuo em Cadeia (vai para todos os próximos!).
-            // Arrastar com o botão direito continua girando a câmera livremente (CameraOrbitInput).
-            if (!movingWithKeys && CameraOrbitInput.WorldRightClickThisFrame())
-            {
-                UpdateHover();
-                var rightTarget = _hovered != null && IsTargetable(_hovered) ? _hovered : null;
-                if (rightTarget != null)
-                {
-                    _target = rightTarget;
-                    _queuedSlot = -1;
-                    _autoHuntChainActive = true;
-                    if (rightTarget == _boss) OnBossClicked(); else _bossFocusZone = CrabHitZone.Body;
-                }
-            }
             if (GameInputBindings.WasPressed(GameInputAction.GenesisRoots)) TryCastGenesisRoots();
 
             // Botão de ataque do controle (ou tecla customizada em Attack; Espaço agora é Pular)
@@ -987,16 +962,17 @@ namespace PlanetDiscover.Presentation
             _scene.ClearClickMove();
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool attackKeyHeld = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
-            bool holding = UIInputBlocker.WorldLeftHeld() || attackKeyHeld || _autoHuntChainActive;
+            bool rightHeld = !UIInputBlocker.IsWorldPointerBlocked && !CameraOrbitInput.IsOrbiting && mouse != null && mouse.rightButton.isPressed;
+            bool holding = UIInputBlocker.WorldLeftHeld() || rightHeld || attackKeyHeld || _autoHuntChainActive;
             bool mouseLeftNow = mouse != null && mouse.leftButton.wasPressedThisFrame;
-            bool pressedAgain = UIInputBlocker.WorldLeftPressedThisFrame()
+            bool pressedAgain = UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                 || (!mouseLeftNow && !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasPrimaryAttackPressed());
 
             // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando
             var anim = _scene.HeroAnimator;
             if (anim != null && anim.IsActionCommitted)
             {
-                if (pressedAgain || attackKeyHeld || _autoHuntChainActive) _bufferedAttack = true;
+                if (pressedAgain || holding) _bufferedAttack = true;
                 return;
             }
             _scene.FaceHeroTowards(tp);

@@ -1,9 +1,14 @@
 /* ============================================================================
-   PLANET DISCOVER — TELA DE CRIAÇÃO DE AVATAR (14 CORPOS · COSMICNEON + OURO ANU)
-   Suporte a sprites 9-Slice em Resources/UI/CharacterCreation/ com fallback USS limpo.
+   PLANET DISCOVER — TELA AAA DE CRIAÇÃO DE AVATAR (14 CORPOS · COSMICNEON + OURO ANU)
+   TODOS os seletores são escopados em #AvatarCreationScreenRoot (especificidade 100+)
+   para blindar 100% a tela contra sobrescritas globais de .pd-root Button / Label.
+   Calibrado pixel-a-pixel para ui_outer_screen_margins (1024x576),
+   ui_modal_side_vertical (706x962), frame_cc_subpanel_cosmic (768x432) e
+   frame_cc_class_card_{idle,selected} (512x768) em 720p..4K e 21:9.
    ============================================================================ */
 
-.cc-root {
+#AvatarCreationScreenRoot,
+#AvatarCreationScreenRoot.cc-root {
     position: absolute;
     left: 0;
     top: 0;
@@ -15,7 +20,50 @@
     overflow: hidden;
 }
 
-.cc-stage-bg {
+/* Blindagem total contra .pd-root Button (11), .pd-root Button:hover (21) e .pd-root Label (11) */
+#AvatarCreationScreenRoot Label {
+    margin: 0;
+    padding: 0;
+    color: #E8F4FF;
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+#AvatarCreationScreenRoot Button {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    color: #F4E8C6;
+    font-size: 12px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    align-items: center;
+    justify-content: center;
+    translate: 0 0;
+    scale: 1 1;
+    transition-property: scale, opacity, border-color, background-color, color;
+    transition-duration: 0.14s;
+}
+
+#AvatarCreationScreenRoot Button:hover {
+    background-color: rgba(0, 0, 0, 0);
+    border-color: rgba(0, 0, 0, 0);
+    translate: 0 0;
+    scale: 1.02 1.02;
+    text-shadow: 0 0 6px rgba(92, 240, 255, 0.45);
+}
+
+#AvatarCreationScreenRoot Button:active {
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+
+/* ============================================================================
+   CAMADAS DE FUNDO, PALCO 3D E MOLDURA EXTERNA
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-stage-bg {
     position: absolute;
     left: 0;
     top: 0;
@@ -24,281 +72,424 @@
     -unity-background-scale-mode: scale-and-crop;
 }
 
-.cc-outer-frame {
+#AvatarCreationScreenRoot .cc-stage-3d-layer {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
-    -unity-slice-left: 110;
-    -unity-slice-right: 110;
-    -unity-slice-top: 90;
-    -unity-slice-bottom: 90;
-    -unity-slice-scale: 0.72;
-}
-
-.cc-top-plaque {
-    position: absolute;
-    top: 10px;
-    left: 50%;
-    translate: -50% 0;
     align-items: center;
     justify-content: center;
-    padding: 4px 28px;
 }
 
-.cc-top-title {
-    font-size: 20px;
-    -unity-font-style: bold;
-    color: #F6DF9A;
-    letter-spacing: 2px;
-    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
-    -unity-text-align: middle-center;
+#AvatarCreationScreenRoot .cc-stage-3d-img {
+    width: 100%;
+    height: 100%;
 }
 
-.cc-top-subtitle {
-    font-size: 11.5px;
-    color: #8DE8FF;
-    letter-spacing: 0.8px;
-    margin-top: 2px;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-    -unity-text-align: middle-center;
-}
-
-.cc-top-bar-controls {
+/* ui_outer_screen_margins.png (1024x576): placa superior y=13..61 -> com scale:0.78 fica y=10..48px */
+#AvatarCreationScreenRoot .cc-outer-frame {
     position: absolute;
-    top: 22px;
-    left: 34px;
-    right: 34px;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 72;
+    -unity-slice-bottom: 62;
+    -unity-slice-scale: 0.78;
+}
+
+/* ============================================================================
+   TOPO: PLACA GRAVADA DO TÍTULO + SUBTÍTULO SUSPENSO + SLOT & FECHAR
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-top-plaque {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    translate: -50% 0;
+    width: 640px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+#AvatarCreationScreenRoot .cc-top-title-slot {
+    height: 30px;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+}
+
+#AvatarCreationScreenRoot Label.cc-top-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: #F9E39E;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98);
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+#AvatarCreationScreenRoot .cc-top-subtitle-pill {
+    margin-top: 7px;
+    padding: 3px 18px;
+    background-color: rgba(5, 12, 24, 0.80);
+    border-width: 1px;
+    border-color: rgba(92, 224, 255, 0.36);
+    border-radius: 10px;
+}
+
+#AvatarCreationScreenRoot Label.cc-top-subtitle {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #92EEFF;
+    letter-spacing: 0.85px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+#AvatarCreationScreenRoot .cc-top-bar-controls {
+    position: absolute;
+    top: 14px;
+    left: 88px;
+    right: 84px;
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
 }
 
-.cc-slot-badge {
-    padding: 6px 14px;
+#AvatarCreationScreenRoot Button.cc-slot-badge {
+    height: 36px;
+    min-width: 126px;
+    padding: 0 18px;
     background-color: rgba(8, 16, 28, 0.90);
     border-width: 1.5px;
     border-color: rgba(214, 178, 86, 0.72);
-    border-radius: 6px;
-    font-size: 12px;
+    border-radius: 7px;
+    font-size: 11.5px;
     -unity-font-style: bold;
-    color: #F4DC94;
+    letter-spacing: 1.1px;
+    color: #F8E29E;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    -unity-slice-left: 34;
+    -unity-slice-right: 34;
+    -unity-slice-top: 18;
+    -unity-slice-bottom: 18;
+    -unity-slice-scale: 0.42;
 }
 
-.cc-slot-badge:hover {
-    border-color: #42F5FF;
+#AvatarCreationScreenRoot Button.cc-slot-badge:hover {
+    color: #FFFFFF;
+    scale: 1.04 1.04;
+}
+
+#AvatarCreationScreenRoot Button.cc-close-btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    color: #F6E2A0;
+    font-size: 16px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+#AvatarCreationScreenRoot Button.cc-close-btn:hover {
+    scale: 1.08 1.08;
     color: #FFFFFF;
 }
 
-.cc-close-btn {
-    width: 44px;
-    height: 44px;
-    background-color: rgba(8, 16, 28, 0.88);
-    border-width: 1.5px;
-    border-color: rgba(214, 178, 86, 0.72);
-    border-radius: 6px;
-    color: #F5E1A4;
-    font-size: 18px;
-    -unity-font-style: bold;
-    padding: 0;
-}
-
-.cc-close-btn:hover {
-    scale: 1.06 1.06;
-    border-color: #42F5FF;
-}
-
-.cc-main-layout {
+/* ============================================================================
+   LAYOUT PRINCIPAL 3 ZONAS
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-main-layout {
     position: absolute;
-    left: 44px;
-    right: 44px;
-    top: 76px;
+    left: 38px;
+    right: 38px;
+    top: 72px;
     bottom: 34px;
     flex-direction: row;
     align-items: stretch;
     justify-content: space-between;
 }
 
-.cc-side-modal {
-    width: 348px;
-    min-width: 310px;
+/* ============================================================================
+   MODAIS LATERAIS (ESQUERDO E DIREITO) — 9-SLICE CALIBRADO COM ui_modal_side_vertical.png
+   Linha dourada do cabeçalho em y=172px (706x962); slice-top:205 + scale:0.35 coloca
+   a banda gravada exatamente em 0..58px, deixando o conteúdo 100% limpo abaixo.
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-side-modal {
+    width: 378px;
+    min-width: 346px;
     flex-shrink: 0;
     flex-direction: column;
     background-color: rgba(8, 16, 28, 0.92);
     border-width: 2px;
     border-color: rgba(212, 176, 88, 0.78);
     border-radius: 10px;
-    padding: 20px 18px 18px 18px;
-    -unity-slice-left: 72;
-    -unity-slice-right: 72;
-    -unity-slice-top: 118;
-    -unity-slice-bottom: 72;
-    -unity-slice-scale: 0.45;
+    padding: 0 22px 20px 22px;
+    -unity-slice-left: 88;
+    -unity-slice-right: 88;
+    -unity-slice-top: 205;
+    -unity-slice-bottom: 105;
+    -unity-slice-scale: 0.35;
     transition-property: border-color;
     transition-duration: 0.18s;
 }
 
-.cc-side-modal--focused {
+#AvatarCreationScreenRoot .cc-side-modal--focused {
     border-color: #42F5FF;
 }
 
-.cc-section-header {
-    font-size: 13.5px;
+#AvatarCreationScreenRoot .cc-modal-header-band {
+    height: 58px;
+    padding-top: 15px;
+    padding-bottom: 5px;
+    padding-left: 10px;
+    padding-right: 10px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+#AvatarCreationScreenRoot .cc-modal-body {
+    flex-grow: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    padding-top: 8px;
+    overflow: hidden;
+}
+
+#AvatarCreationScreenRoot Label.cc-section-header {
+    font-size: 12.8px;
     -unity-font-style: bold;
-    color: #F5DC93;
-    letter-spacing: 1.2px;
+    color: #F8E29E;
+    letter-spacing: 1.25px;
     -unity-text-align: middle-center;
-    margin-bottom: 12px;
+    white-space: nowrap;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98);
+}
+
+#AvatarCreationScreenRoot Label.cc-subpanel-title {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #F6DE95;
+    letter-spacing: 1.4px;
+    -unity-text-align: middle-center;
+    margin-bottom: 5px;
+    white-space: nowrap;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }
 
-.cc-gender-row {
+/* ============================================================================
+   MODAL ESQUERDO — IDENTIDADE FÍSICA (14 CORPOS EM GRADE SIMÉTRICA 2x7)
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-gender-row {
     flex-direction: row;
     justify-content: center;
     align-items: center;
-    margin-bottom: 10px;
+    margin-bottom: 4px;
+    flex-shrink: 0;
 }
 
-.cc-gender-toggle {
-    width: 58px;
-    height: 58px;
-    margin-left: 12px;
-    margin-right: 12px;
-    border-radius: 29px;
-    background-color: rgba(10, 20, 34, 0.92);
-    border-width: 2px;
-    border-color: rgba(164, 146, 102, 0.65);
-    color: #BFD7E8;
-    font-size: 24px;
-    -unity-font-style: bold;
+#AvatarCreationScreenRoot Button.cc-gender-toggle {
+    width: 54px;
+    height: 54px;
+    margin-left: 16px;
+    margin-right: 16px;
     padding: 0;
-    transition-property: scale;
-    transition-duration: 0.14s;
-}
-
-.cc-gender-toggle:hover {
-    scale: 1.06 1.06;
-}
-
-.cc-gender-toggle--active {
-    border-color: #42F5FF;
-    color: #FFFFFF;
-}
-
-.cc-gender-caption {
-    font-size: 11px;
-    color: #84DDF5;
-    -unity-text-align: middle-center;
-    margin-bottom: 8px;
-    -unity-font-style: bold;
-}
-
-.cc-body-grid {
-    flex-direction: row;
-    flex-wrap: wrap;
+    border-radius: 27px;
+    align-items: center;
     justify-content: center;
+    position: relative;
+}
+
+#AvatarCreationScreenRoot Button.cc-gender-toggle:hover {
+    scale: 1.07 1.07;
+}
+
+#AvatarCreationScreenRoot Button.cc-gender-toggle--active {
+    scale: 1.04 1.04;
+}
+
+#AvatarCreationScreenRoot .cc-gender-symbol-canvas {
+    width: 30px;
+    height: 30px;
+}
+
+#AvatarCreationScreenRoot Label.cc-gender-caption {
+    font-size: 11px;
+    color: #82E6FF;
+    -unity-text-align: middle-center;
+    margin-bottom: 5px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+#AvatarCreationScreenRoot .cc-body-col-headers {
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    margin-bottom: 4px;
+    padding-left: 14px;
+    padding-right: 14px;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot Label.cc-body-col-hdr {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: #D8C07C;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#AvatarCreationScreenRoot .cc-body-grid {
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    flex-grow: 1;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+#AvatarCreationScreenRoot .cc-body-pair-row {
+    flex-direction: row;
+    justify-content: space-around;
     align-items: center;
     flex-grow: 1;
+    min-height: 54px;
+    max-height: 82px;
 }
 
-.cc-body-slot {
-    width: 72px;
-    height: 72px;
-    margin: 4px 10px;
-    padding: 5px;
-    background-color: rgba(10, 18, 30, 0.95);
-    border-width: 1.8px;
-    border-color: rgba(70, 146, 178, 0.65);
-    border-radius: 7px;
+#AvatarCreationScreenRoot Button.cc-body-slot {
+    width: 82px;
+    height: 70px;
+    margin: 2px 6px;
+    padding: 6px;
+    border-radius: 6px;
     overflow: hidden;
     align-items: center;
     justify-content: center;
-    transition-property: scale;
-    transition-duration: 0.12s;
-    -unity-slice-left: 28;
-    -unity-slice-right: 28;
-    -unity-slice-top: 28;
-    -unity-slice-bottom: 28;
-    -unity-slice-scale: 0.42;
+    -unity-slice-left: 34;
+    -unity-slice-right: 34;
+    -unity-slice-top: 34;
+    -unity-slice-bottom: 34;
+    -unity-slice-scale: 0.34;
 }
 
-.cc-body-slot:hover {
-    scale: 1.04 1.04;
-    border-color: #42F5FF;
+#AvatarCreationScreenRoot Button.cc-body-slot:hover {
+    scale: 1.06 1.06;
 }
 
-.cc-body-slot--selected {
-    scale: 1.05 1.05;
-    border-color: #F6C85A;
+#AvatarCreationScreenRoot Button.cc-body-slot--selected {
+    scale: 1.07 1.07;
 }
 
-.cc-body-slot-tag {
-    position: absolute;
-    bottom: 2px;
-    right: 3px;
-    padding: 0px 4px;
-    background-color: rgba(4, 8, 16, 0.84);
-    border-radius: 3px;
-    font-size: 9px;
-    -unity-font-style: bold;
-    color: #DDF6FF;
-}
-
-.cc-divider {
-    height: 22px;
+#AvatarCreationScreenRoot .cc-body-slot-portrait {
     width: 100%;
-    margin-top: 6px;
-    margin-bottom: 6px;
+    height: 100%;
+    border-radius: 4px;
+}
+
+#AvatarCreationScreenRoot Label.cc-body-slot-tag {
+    position: absolute;
+    bottom: 5px;
+    right: 6px;
+    padding: 1px 5px;
+    background-color: rgba(4, 9, 18, 0.90);
+    border-width: 1px;
+    border-color: rgba(112, 212, 245, 0.45);
+    border-radius: 3px;
+    font-size: 8.8px;
+    -unity-font-style: bold;
+    color: #E8F9FF;
+    -unity-text-align: middle-center;
+}
+
+#AvatarCreationScreenRoot Button.cc-body-slot--selected Label.cc-body-slot-tag {
+    border-color: #F6CA5E;
+    color: #FFF3C4;
+}
+
+#AvatarCreationScreenRoot .cc-divider {
+    height: 14px;
+    width: 100%;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    flex-shrink: 0;
     -unity-background-scale-mode: scale-to-fit;
 }
 
-.cc-ally-row {
-    flex-direction: row;
-    justify-content: space-between;
-    margin-top: 4px;
+#AvatarCreationScreenRoot .cc-ally-section {
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: stretch;
 }
 
-.cc-ally-btn {
-    width: 48%;
-    height: 44px;
-    background-color: rgba(10, 20, 36, 0.92);
-    border-width: 1.5px;
-    border-color: rgba(154, 134, 86, 0.65);
-    border-radius: 7px;
+#AvatarCreationScreenRoot .cc-ally-row {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-top: 3px;
+}
+
+#AvatarCreationScreenRoot Button.cc-ally-btn {
+    width: 48.5%;
+    height: 42px;
+    padding: 0 12px;
     color: #D4E4F2;
-    font-size: 12.5px;
+    font-size: 11.8px;
     -unity-font-style: bold;
-    -unity-slice-left: 26;
-    -unity-slice-right: 26;
-    -unity-slice-top: 16;
-    -unity-slice-bottom: 16;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    -unity-slice-left: 34;
+    -unity-slice-right: 34;
+    -unity-slice-top: 18;
+    -unity-slice-bottom: 18;
     -unity-slice-scale: 0.45;
 }
 
-.cc-ally-btn--active {
-    border-color: #42F5FF;
+#AvatarCreationScreenRoot Button.cc-ally-btn:hover {
     color: #FFFFFF;
+    scale: 1.03 1.03;
 }
 
-.cc-ally-note {
-    font-size: 10.5px;
+#AvatarCreationScreenRoot Button.cc-ally-btn--active {
+    color: #FFF4CA;
+}
+
+#AvatarCreationScreenRoot Label.cc-ally-note {
+    font-size: 10px;
     color: #EBC878;
     -unity-text-align: middle-center;
-    margin-top: 4px;
+    margin-top: 5px;
+    letter-spacing: 0.35px;
+    white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
-/* CENTRO 3D + RODAPÉ */
-.cc-center-column {
+/* ============================================================================
+   CENTRO 3D + DIAL ORBITAL 360° + RODAPÉ (NOME + INICIAR JORNADA)
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-center-column {
     flex-grow: 1;
     flex-shrink: 1;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 16px 0px 16px;
+    padding: 4px 16px 0 16px;
 }
 
-.cc-stage-viewport {
+#AvatarCreationScreenRoot .cc-stage-viewport {
     width: 100%;
     flex-grow: 1;
     align-items: center;
@@ -306,319 +497,666 @@
     position: relative;
 }
 
-.cc-stage-3d-img {
-    width: 100%;
-    height: 100%;
-    max-width: 680px;
-}
-
-.cc-zoom-pill {
+#AvatarCreationScreenRoot Button.cc-zoom-pill {
     position: absolute;
     top: 10px;
-    right: 16px;
-    padding: 5px 12px;
-    background-color: rgba(7, 15, 28, 0.86);
-    border-width: 1.2px;
-    border-color: rgba(66, 245, 255, 0.65);
-    border-radius: 14px;
-    color: #B4F4FF;
-    font-size: 11px;
-    -unity-font-style: bold;
-}
-
-.cc-orbit-track {
-    width: 310px;
-    height: 44px;
-    margin-bottom: 4px;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    -unity-background-scale-mode: scale-to-fit;
-}
-
-.cc-orbit-thumb {
-    position: absolute;
-    width: 16px;
-    height: 16px;
-    background-color: #5CF8FF;
-    border-width: 2px;
-    border-color: #F8D678;
-    border-radius: 3px;
-    rotate: 45deg;
-}
-
-.cc-footer-box {
-    width: 520px;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 4px;
-}
-
-.cc-name-row {
-    width: 470px;
-    height: 52px;
+    right: 14px;
+    height: 36px;
+    padding: 0 16px 0 12px;
     flex-direction: row;
     align-items: center;
-    padding: 4px 14px;
+    justify-content: center;
+    background-color: rgba(7, 15, 28, 0.88);
+    border-width: 1.4px;
+    border-color: rgba(66, 245, 255, 0.62);
+    border-radius: 18px;
+    -unity-slice-left: 34;
+    -unity-slice-right: 34;
+    -unity-slice-top: 18;
+    -unity-slice-bottom: 18;
+    -unity-slice-scale: 0.42;
+}
+
+#AvatarCreationScreenRoot Button.cc-zoom-pill:hover {
+    scale: 1.04 1.04;
+    border-color: #7CF9FF;
+}
+
+#AvatarCreationScreenRoot .cc-zoom-icon-canvas {
+    width: 16px;
+    height: 16px;
+    margin-right: 7px;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot Label.cc-zoom-pill-lbl {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #B8F5FF;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+#AvatarCreationScreenRoot .cc-orbit-track {
+    width: 344px;
+    height: 46px;
+    margin-bottom: 6px;
+    align-items: center;
+    justify-content: flex-end;
+    position: relative;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot .cc-orbit-dial-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+#AvatarCreationScreenRoot Label.cc-orbit-deg-badge {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #9EEEFF;
+    letter-spacing: 1px;
+    padding: 1px 10px;
+    background-color: rgba(5, 12, 24, 0.86);
+    border-width: 1px;
+    border-color: rgba(212, 176, 88, 0.48);
+    border-radius: 8px;
+    -unity-text-align: middle-center;
+    margin-bottom: 1px;
+}
+
+/* Mantido oculto apenas para integridade de referência legada */
+#AvatarCreationScreenRoot .cc-orbit-thumb {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    opacity: 0;
+}
+
+#AvatarCreationScreenRoot .cc-footer-box {
+    width: 500px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot .cc-name-row {
+    width: 456px;
+    height: 50px;
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 16px 4px 20px;
     background-color: rgba(8, 16, 28, 0.94);
     border-width: 1.8px;
     border-color: rgba(214, 178, 86, 0.78);
     border-radius: 8px;
-    -unity-slice-left: 52;
-    -unity-slice-right: 52;
-    -unity-slice-top: 22;
-    -unity-slice-bottom: 22;
-    -unity-slice-scale: 0.45;
+    -unity-slice-left: 72;
+    -unity-slice-right: 72;
+    -unity-slice-top: 32;
+    -unity-slice-bottom: 32;
+    -unity-slice-scale: 0.42;
 }
 
-.cc-name-input {
+#AvatarCreationScreenRoot .cc-name-input {
     flex-grow: 1;
+    height: 36px;
     margin: 0;
     padding: 0;
+    justify-content: center;
 }
 
-.cc-name-input > .unity-base-text-field__input {
+#AvatarCreationScreenRoot .cc-name-input > .unity-base-text-field__input,
+#AvatarCreationScreenRoot .cc-name-input .unity-text-field__input {
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
-    color: #F4FBFF;
-    font-size: 17px;
+    height: 100%;
+    padding: 0 8px;
+    color: #F6FBFF;
+    font-size: 16.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    align-items: center;
+    justify-content: center;
+    --unity-cursor-color: #5CF8FF;
+    --unity-selection-color: rgba(66, 245, 255, 0.34);
+}
+
+#AvatarCreationScreenRoot .cc-name-input .unity-text-element {
+    color: #F6FBFF;
+    font-size: 16.5px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
 }
 
-.cc-random-name-btn {
+#AvatarCreationScreenRoot Button.cc-random-name-btn {
     width: 34px;
     height: 32px;
     margin-left: 8px;
-    background-color: rgba(16, 36, 56, 0.92);
-    border-width: 1.2px;
-    border-color: rgba(66, 245, 255, 0.72);
+    padding: 0;
+    background-color: rgba(12, 30, 50, 0.94);
+    border-width: 1.4px;
+    border-color: rgba(214, 178, 86, 0.78);
     border-radius: 6px;
     color: #7DF5FF;
-    font-size: 14px;
+    font-size: 15px;
     -unity-font-style: bold;
-    padding: 0;
-}
-
-.cc-name-status {
-    font-size: 11px;
-    color: #84DDF5;
-    margin-top: 3px;
-    margin-bottom: 6px;
-    height: 15px;
     -unity-text-align: middle-center;
 }
 
-.cc-cta-btn {
-    width: 310px;
-    height: 56px;
-    background-color: rgba(16, 42, 68, 0.96);
-    border-width: 2px;
-    border-color: #F5C95C;
-    border-radius: 9px;
-    color: #FFF7DC;
-    font-size: 16px;
+#AvatarCreationScreenRoot Button.cc-random-name-btn:hover {
+    background-color: rgba(20, 52, 78, 0.98);
+    border-color: #5CF8FF;
+    color: #FFFFFF;
+    scale: 1.07 1.07;
+}
+
+#AvatarCreationScreenRoot Label.cc-name-status {
+    font-size: 10.8px;
+    color: #6AF5B4;
+    margin-top: 4px;
+    margin-bottom: 6px;
+    height: 15px;
+    letter-spacing: 0.6px;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+}
+
+#AvatarCreationScreenRoot Button.cc-cta-btn {
+    width: 324px;
+    height: 54px;
+    padding: 0 28px;
+    color: #FFF6D4;
+    font-size: 14.5px;
     -unity-font-style: bold;
-    letter-spacing: 1.6px;
-    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
+    letter-spacing: 2px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98);
     -unity-slice-left: 44;
     -unity-slice-right: 44;
     -unity-slice-top: 24;
     -unity-slice-bottom: 24;
-    -unity-slice-scale: 0.55;
-    transition-property: scale;
-    transition-duration: 0.14s;
+    -unity-slice-scale: 0.50;
 }
 
-.cc-cta-btn:hover {
-    scale: 1.03 1.03;
-    border-color: #5CF8FF;
+#AvatarCreationScreenRoot Button.cc-cta-btn:hover {
+    scale: 1.035 1.035;
+    color: #FFFFFF;
+    text-shadow: 0 0 10px rgba(92, 245, 255, 0.75);
 }
 
-.cc-cta-btn--disabled {
+#AvatarCreationScreenRoot Button.cc-cta-btn--disabled {
     opacity: 0.45;
 }
 
-/* MODAL DIREITO — CLASSES G1, BARRAS E SIMULADOR DE ARMADURA */
-.cc-class-cards-row {
+/* ============================================================================
+   MODAL DIREITO AAA — CARTÕES TARÔ FULL-BLEED, CONSOLE DE ATRIBUTOS E SIMULADOR 3D
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-class-cards-row {
     flex-direction: row;
     justify-content: space-between;
-    margin-bottom: 10px;
+    align-items: stretch;
+    min-height: 152px;
+    height: 232px;
+    max-height: 274px;
+    flex-grow: 2;
+    flex-shrink: 1;
+    margin-bottom: 8px;
 }
 
-.cc-class-card {
-    width: 48%;
-    height: 152px;
+#AvatarCreationScreenRoot Button.cc-class-card {
+    width: 48.5%;
+    height: 100%;
+    position: relative;
+    padding: 0;
+    margin: 0;
+    background-color: rgba(6, 12, 22, 0.96);
+    border-width: 0;
+    border-radius: 9px;
+    overflow: hidden;
+    opacity: 0.80;
+    align-items: stretch;
+    justify-content: flex-start;
+}
+
+#AvatarCreationScreenRoot Button.cc-class-card:hover {
+    background-color: rgba(6, 12, 22, 0.98);
+    scale: 1.02 1.02;
+    opacity: 0.97;
+}
+
+#AvatarCreationScreenRoot Button.cc-class-card--selected {
+    scale: 1.02 1.02;
+    opacity: 1.0;
+}
+
+#AvatarCreationScreenRoot .cc-class-card-art-clip {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 7px;
+    bottom: 6px;
+    border-radius: 6px;
+    overflow: hidden;
+    background-color: #050B16;
+}
+
+#AvatarCreationScreenRoot .cc-class-card-portrait {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#AvatarCreationScreenRoot .cc-class-card-dim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 9, 18, 0.30);
+    transition-property: opacity;
+    transition-duration: 0.16s;
+}
+
+#AvatarCreationScreenRoot Button.cc-class-card--selected .cc-class-card-dim {
+    opacity: 0;
+}
+
+#AvatarCreationScreenRoot .cc-class-card-scrim {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 58%;
+}
+
+#AvatarCreationScreenRoot Label.cc-class-card-grade-pill {
+    position: absolute;
+    top: 12px;
+    left: 11px;
+    padding: 2px 6px;
+    background-color: rgba(5, 12, 24, 0.90);
+    border-width: 1px;
+    border-color: rgba(235, 198, 108, 0.78);
+    border-radius: 4px;
+    font-size: 8px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: #F7DF9A;
+    -unity-text-align: middle-center;
+}
+
+#AvatarCreationScreenRoot Button.cc-class-card--selected Label.cc-class-card-grade-pill {
+    border-color: #42F5FF;
+    color: #96FAFF;
+    background-color: rgba(7, 26, 44, 0.94);
+}
+
+#AvatarCreationScreenRoot .cc-class-card-caption {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 12px;
     flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    padding: 10px 8px;
-    background-color: rgba(9, 20, 36, 0.95);
-    border-width: 1.8px;
-    border-color: rgba(182, 152, 92, 0.65);
-    border-radius: 8px;
-    transition-property: scale;
-    transition-duration: 0.14s;
+    justify-content: flex-end;
 }
 
-.cc-class-card:hover {
-    scale: 1.03 1.03;
-    border-color: #42F5FF;
-}
-
-.cc-class-card--selected {
-    border-color: #42F5FF;
-    background-color: rgba(14, 38, 62, 0.98);
-}
-
-.cc-class-card-title {
-    font-size: 13px;
+#AvatarCreationScreenRoot Label.cc-class-card-title {
+    font-size: 12px;
     -unity-font-style: bold;
-    color: #F8DF95;
+    color: #FCE6A6;
+    letter-spacing: 0.65px;
     -unity-text-align: middle-center;
+    white-space: nowrap;
+    margin-bottom: 3px;
+    text-shadow: 0 2px 5px rgba(0, 0, 0, 1);
 }
 
-.cc-class-card-role {
-    font-size: 10px;
-    color: #9EE9FF;
+#AvatarCreationScreenRoot Button.cc-class-card--selected Label.cc-class-card-title {
+    color: #FFF4C8;
+}
+
+#AvatarCreationScreenRoot Label.cc-class-card-role {
+    font-size: 9.2px;
+    color: #9EEBFF;
     white-space: normal;
     -unity-text-align: middle-center;
+    padding-left: 2px;
+    padding-right: 2px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 1);
 }
 
-.cc-tree-btn {
-    height: 36px;
-    margin-bottom: 8px;
-    background-color: rgba(12, 24, 42, 0.94);
-    border-width: 1.4px;
-    border-color: rgba(212, 176, 88, 0.72);
-    border-radius: 6px;
-    color: #F4E1A2;
-    font-size: 11px;
+#AvatarCreationScreenRoot .cc-class-card-frame-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+/* Botão 22 Classes — 1 linha limpa, perfeitamente centralizada */
+#AvatarCreationScreenRoot Button.cc-tree-btn {
+    height: 42px;
+    width: 100%;
+    flex-shrink: 0;
+    margin-top: 2px;
+    margin-bottom: 4px;
+    padding: 0 16px;
+    color: #F6E2A5;
+    font-size: 10.2px;
     -unity-font-style: bold;
-    -unity-slice-left: 26;
-    -unity-slice-right: 26;
-    -unity-slice-top: 14;
-    -unity-slice-bottom: 14;
+    letter-spacing: 0.75px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+    -unity-slice-left: 34;
+    -unity-slice-right: 34;
+    -unity-slice-top: 18;
+    -unity-slice-bottom: 18;
     -unity-slice-scale: 0.45;
 }
 
-.cc-tree-btn:hover {
-    border-color: #42F5FF;
+#AvatarCreationScreenRoot Button.cc-tree-btn:hover {
+    scale: 1.02 1.02;
     color: #FFFFFF;
 }
 
-.cc-stats-box {
-    background-color: rgba(6, 13, 24, 0.85);
-    border-width: 1px;
-    border-color: rgba(66, 200, 236, 0.30);
+/* Console AAA de Atributos & Arsenal (frame_cc_subpanel_cosmic.png) */
+#AvatarCreationScreenRoot .cc-subpanel-framed {
+    background-color: rgba(6, 13, 24, 0.88);
+    border-width: 1.2px;
+    border-color: rgba(196, 166, 94, 0.48);
     border-radius: 8px;
-    padding: 10px 12px;
-    margin-bottom: 10px;
+    -unity-slice-left: 96;
+    -unity-slice-right: 96;
+    -unity-slice-top: 64;
+    -unity-slice-bottom: 64;
+    -unity-slice-scale: 0.34;
 }
 
-.cc-stat-row {
+#AvatarCreationScreenRoot .cc-stats-box {
+    padding: 13px 16px 13px 16px;
+    margin-bottom: 6px;
+    flex-grow: 1.5;
+    flex-shrink: 1;
+    max-height: 356px;
+    justify-content: space-between;
+}
+
+#AvatarCreationScreenRoot .cc-stat-row {
     flex-direction: column;
-    margin-bottom: 7px;
+    margin-bottom: 5px;
 }
 
-.cc-stat-lbl {
-    font-size: 10.5px;
-    -unity-font-style: bold;
-    color: #C7E0F0;
+#AvatarCreationScreenRoot .cc-stat-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
     margin-bottom: 3px;
 }
 
-.cc-stat-segments {
-    flex-direction: row;
-    height: 9px;
+#AvatarCreationScreenRoot Label.cc-stat-lbl {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #D2E8F8;
+    letter-spacing: 0.85px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
-.cc-stat-seg {
+#AvatarCreationScreenRoot Label.cc-stat-val {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #6AF6FF;
+    letter-spacing: 0.5px;
+    -unity-text-align: middle-right;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+#AvatarCreationScreenRoot .cc-stat-bar-host {
+    position: relative;
+    height: 11px;
+    width: 100%;
+}
+
+#AvatarCreationScreenRoot .cc-stat-bar-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+#AvatarCreationScreenRoot .cc-stat-segments {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    flex-direction: row;
+    opacity: 0;
+}
+
+#AvatarCreationScreenRoot .cc-stat-seg {
     flex-grow: 1;
     margin-right: 3px;
     border-radius: 2px;
     background-color: rgba(34, 62, 86, 0.55);
 }
 
-.cc-stat-seg--filled {
+#AvatarCreationScreenRoot .cc-stat-seg--filled {
     background-color: #47EFFF;
 }
 
-.cc-class-summary {
-    font-size: 10.5px;
-    color: #B4CFE2;
-    white-space: normal;
-    margin-top: 4px;
-}
-
-.cc-attire-box {
-    background-color: rgba(6, 13, 24, 0.88);
-    border-width: 1.4px;
-    border-color: rgba(66, 200, 236, 0.42);
-    border-radius: 8px;
-    padding: 10px;
-    align-items: center;
-}
-
-.cc-attire-row {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+#AvatarCreationScreenRoot .cc-hairline {
+    height: 1px;
     width: 100%;
-    margin-top: 6px;
+    background-color: rgba(84, 214, 248, 0.24);
+    margin-top: 3px;
+    margin-bottom: 6px;
 }
 
-.cc-attire-arrow {
-    width: 34px;
-    height: 34px;
-    background-color: rgba(14, 28, 48, 0.95);
-    border-width: 1.4px;
-    border-color: rgba(212, 176, 88, 0.72);
-    border-radius: 6px;
-    color: #F6DF9A;
-    font-size: 16px;
+#AvatarCreationScreenRoot .cc-kit-row {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-bottom: 4px;
+}
+
+#AvatarCreationScreenRoot Label.cc-kit-badge {
+    width: 22px;
+    height: 22px;
+    margin-right: 8px;
+    margin-top: 1px;
+    border-radius: 5px;
+    background-color: rgba(14, 34, 54, 0.92);
+    border-width: 1px;
+    border-color: rgba(235, 194, 96, 0.65);
+    color: #F8DF98;
+    font-size: 11px;
     -unity-font-style: bold;
-    padding: 0;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
 }
 
-.cc-attire-arrow:hover {
-    border-color: #42F5FF;
-    color: #FFFFFF;
+#AvatarCreationScreenRoot Label.cc-kit-badge--skill {
+    border-color: rgba(66, 245, 255, 0.68);
+    color: #7DF7FF;
 }
 
-.cc-attire-label {
+#AvatarCreationScreenRoot .cc-kit-text-col {
     flex-grow: 1;
-    font-size: 11.5px;
+    flex-shrink: 1;
+    flex-direction: column;
+}
+
+#AvatarCreationScreenRoot Label.cc-kit-tag {
+    font-size: 8.8px;
     -unity-font-style: bold;
-    color: #8CF5FF;
+    color: #E5C576;
+    letter-spacing: 0.9px;
+}
+
+#AvatarCreationScreenRoot Label.cc-kit-tag--skill {
+    color: #6CEEFF;
+}
+
+#AvatarCreationScreenRoot Label.cc-kit-value {
+    font-size: 10.5px;
+    color: #DCEEFB;
+    white-space: normal;
+}
+
+#AvatarCreationScreenRoot Label.cc-class-summary {
+    display: none;
+}
+
+#AvatarCreationScreenRoot Label.cc-evo-strip {
+    margin-top: 4px;
+    padding: 6px 8px;
+    background-color: rgba(6, 20, 36, 0.85);
+    border-width: 1px;
+    border-color: rgba(66, 232, 255, 0.28);
+    border-radius: 5px;
+    font-size: 9.2px;
+    -unity-font-style: bold;
+    color: #8FE9FF;
+    letter-spacing: 0.4px;
     -unity-text-align: middle-center;
     white-space: normal;
 }
 
-.cc-controls-hint {
+/* Simulador de Armadura 3D AAA */
+#AvatarCreationScreenRoot .cc-attire-box {
+    padding: 12px 16px 13px 16px;
+    align-items: stretch;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot .cc-attire-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 2px;
+}
+
+#AvatarCreationScreenRoot Button.cc-attire-arrow {
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    background-color: rgba(12, 26, 46, 0.96);
+    border-width: 1.4px;
+    border-color: rgba(212, 176, 88, 0.78);
+    border-radius: 6px;
+    color: #F6DF9A;
+    font-size: 15px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+#AvatarCreationScreenRoot Button.cc-attire-arrow:hover {
+    background-color: rgba(18, 44, 72, 0.98);
+    border-color: #42F5FF;
+    color: #FFFFFF;
+    scale: 1.07 1.07;
+}
+
+#AvatarCreationScreenRoot Label.cc-attire-label {
+    flex-grow: 1;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #8CF5FF;
+    letter-spacing: 0.9px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    margin-left: 6px;
+    margin-right: 6px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+#AvatarCreationScreenRoot .cc-attire-pills-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+}
+
+#AvatarCreationScreenRoot Button.cc-attire-pill {
+    width: 31.5%;
+    height: 26px;
+    padding: 0 4px;
+    background-color: rgba(8, 18, 34, 0.90);
+    border-width: 1px;
+    border-color: rgba(120, 152, 180, 0.42);
+    border-radius: 5px;
+    color: #94B4CA;
+    font-size: 9.2px;
+    -unity-font-style: bold;
+    letter-spacing: 0.85px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+#AvatarCreationScreenRoot Button.cc-attire-pill:hover {
+    background-color: rgba(14, 34, 58, 0.96);
+    border-color: rgba(66, 245, 255, 0.75);
+    color: #E2FAFF;
+}
+
+#AvatarCreationScreenRoot Button.cc-attire-pill--active {
+    background-color: rgba(14, 54, 78, 0.98);
+    border-color: #42F5FF;
+    color: #FFF4C8;
+}
+
+/* Barra inferior de controles (encaixada limpa na faixa de aço da moldura externa) */
+#AvatarCreationScreenRoot Label.cc-controls-hint {
     position: absolute;
     bottom: 8px;
     left: 50%;
     translate: -50% 0;
-    font-size: 10.5px;
+    padding: 3px 16px;
+    background-color: rgba(4, 10, 20, 0.88);
+    border-width: 1px;
+    border-color: rgba(212, 176, 88, 0.36);
+    border-radius: 5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    color: rgba(176, 224, 245, 0.88);
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    color: #A6E0F5;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98);
 }
 
-/* POPUP CENTRAL DE CONFIRMAÇÃO E ÁRVORE 22 CLASSES */
-.cc-modal-scrim {
+/* ============================================================================
+   POPUP CENTRAL DE CONFIRMAÇÃO E ÁRVORE DAS 22 CLASSES
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-modal-scrim {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 8, 16, 0.78);
+    background-color: rgba(4, 8, 16, 0.82);
     align-items: center;
     justify-content: center;
 }
 
-.cc-confirm-popup {
+#AvatarCreationScreenRoot .cc-confirm-popup {
     width: 620px;
     padding: 36px 40px 30px 40px;
     background-color: rgba(8, 16, 28, 0.98);
@@ -633,17 +1171,18 @@
     align-items: stretch;
 }
 
-.cc-confirm-title {
-    font-size: 20px;
+#AvatarCreationScreenRoot Label.cc-confirm-title {
+    font-size: 18px;
     -unity-font-style: bold;
     color: #F6DF9A;
     -unity-text-align: middle-center;
     letter-spacing: 1.5px;
     margin-bottom: 14px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
 }
 
-.cc-confirm-summary {
-    background-color: rgba(6, 13, 24, 0.88);
+#AvatarCreationScreenRoot .cc-confirm-summary {
+    background-color: rgba(6, 13, 24, 0.90);
     border-width: 1px;
     border-color: rgba(66, 245, 255, 0.36);
     border-radius: 8px;
@@ -651,13 +1190,13 @@
     margin-bottom: 18px;
 }
 
-.cc-confirm-line {
-    font-size: 14px;
+#AvatarCreationScreenRoot Label.cc-confirm-line {
+    font-size: 13px;
     color: #E2F4FF;
     margin-bottom: 6px;
 }
 
-.cc-confirm-actions {
+#AvatarCreationScreenRoot .cc-confirm-actions {
     flex-direction: row;
     justify-content: space-between;
 }

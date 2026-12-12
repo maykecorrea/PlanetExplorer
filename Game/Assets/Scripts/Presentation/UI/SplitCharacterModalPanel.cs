@@ -35,7 +35,10 @@ namespace PlanetDiscover.Presentation.UI
         private void NotifyUnitEquipmentChanged()
         {
             if (_unit != null)
+            {
+                _partyFormationStage?.RefreshSlotEquipment(_unit);
                 OnUnitEquipmentChanged?.Invoke(_unit);
+            }
         }
 
         private UIThemeAndPanelManager _ui;
@@ -1036,8 +1039,11 @@ namespace PlanetDiscover.Presentation.UI
             if (showRightHeroCol)
             {
                 RestoreHeroStageToActiveUnitIfNeeded();
+                EnsureHeroStageSyncedToCurrentUnitIfNeeded();
                 if (_heroStage != null && IsOpen)
                 {
+                    if (_hero3DImage != null && _heroStage.StageTexture != null && _hero3DImage.image != _heroStage.StageTexture)
+                        _hero3DImage.image = _heroStage.StageTexture;
                     _heroStage.SetStageVisible(true);
                     _heroStage.RenderSingleFrame();
                 }

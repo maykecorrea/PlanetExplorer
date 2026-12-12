@@ -999,6 +999,11 @@ namespace PlanetDiscover.Presentation
 
         private bool TryCloseLegacyShortcutMenus()
         {
+            if (_spaceFlightHud != null && _spaceFlightHud.IsPropulsionModalOpen)
+            {
+                _spaceFlightHud.SetPropulsionModalOpen(false);
+                return true;
+            }
             if (_shipEquipModal != null && _shipEquipModal.IsOpen)
             {
                 CloseMothershipEquipmentModal();
@@ -1291,10 +1296,12 @@ namespace PlanetDiscover.Presentation
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
 
-            // ARENA LIVRE 360°: clicar no monstro trava alvo, exibe anel 3D, move o herói até o bicho e inicia normal hit automático!
+            // ARENA LIVRE 360°: clicar no monstro (esquerdo OU direito) trava alvo e inicia ataque automático!
             if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat && Session.ArenaCombat != null && !Session.IsArenaVictoryBeatActive)
             {
-                if (mouse.leftButton.wasPressedThisFrame)
+                bool leftPressed = mouse.leftButton.wasPressedThisFrame;
+                bool rightPressed = mouse.rightButton.wasPressedThisFrame;
+                if (leftPressed || rightPressed)
                 {
                     ArenaCombatantClickTag arenaTag = null;
                     int pickMask = SolidWorldPropColliders.GroundPickLayerMask;
@@ -1307,9 +1314,10 @@ namespace PlanetDiscover.Presentation
                     {
                         if (!arenaTag.IsPlayerTeam)
                         {
+                            if (rightPressed) CameraOrbitInput.CancelGesture();
                             ClickArenaMonsterById(arenaTag.UnitId);
                         }
-                        else
+                        else if (leftPressed)
                         {
                             _hud?.TargetHeaderHud?.SetFocusedAlly(arenaTag.UnitId);
                             _hud?.RefreshAll();
@@ -3387,9 +3395,11 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Clique 3D em nave inimiga (ou Sifão Quântico) marca Foco de Alvo!
+            // Clique 3D (esquerdo OU direito) em nave inimiga (ou Sifão Quântico) marca Foco de Alvo!
             var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && Camera.main != null)
+            bool leftShipClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            bool rightShipClick = mouse != null && mouse.rightButton.wasPressedThisFrame;
+            if ((leftShipClick || rightShipClick) && Camera.main != null)
             {
                 Ray ray = Camera.main.ScreenPointToRay(mouse.position.ReadValue());
                 if (Physics.Raycast(ray, out var hit, 220f))
@@ -3397,6 +3407,7 @@ namespace PlanetDiscover.Presentation
                     var tag = hit.collider != null ? hit.collider.GetComponentInParent<OrbitalShipClickTag>() : null;
                     if (tag != null && !tag.IsPlayerFleet)
                     {
+                        if (rightShipClick) CameraOrbitInput.CancelGesture();
                         if (tag.IsBossPart && battle.SetBossPartTarget(tag.BossPartKind))
                         {
                             ExclusiveUI?.Feedback?.ShowToast($"Foco no módulo do Boss: {tag.BossPartKind}!", CombatFeedbackStyle.AchievementToast);

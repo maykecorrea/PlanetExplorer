@@ -173,6 +173,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!ReferenceEquals(Session.PlayerSquad[0], unit)
                 && !string.Equals(Session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
                 return;
+            HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_hero.gameObject, unit, Session.Avatar);
             var wc = _hero.GetComponent<CharacterWeaponAttachmentController>();
             if (wc != null)
             {

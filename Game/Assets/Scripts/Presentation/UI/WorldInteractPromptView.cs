@@ -1,169 +1,332 @@
 using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Botão flutuante world-to-screen sobre o interativo mais próximo ([F] Abrir Baú).
-    /// Fade in/out, bob leve, clicável (dispara a mesma interação da tecla).
-    /// Moldura: <see cref="HudUiKit.TexLoginFieldBar"/> (a mesma barra do campo de login),
-    /// RawImage + Texture2D — sem Sprite.Create e sem caixa plana.
+    /// Modal flutuante AAA personalizado world-to-screen sobre o interativo mais próximo
+    /// (Nave-Mãe, Khar-Dûn, Vael-Mora, Mundo dos Sonhos e Planetas).
+    /// Substitui a antiga barra esticada de login por:
+    /// - Moldura metálica cósmica exclusiva com gema superior e ponta-guia inferior (hud_frame_interact_prompt);
+    /// - Medalhão octogonal vetorial 60fps animado em Painter2D para a tecla [F] / Gamepad;
+    /// - Parsing inteligente em 2 níveis (Título em fonte Display + chips estruturados, ex.: "Dormir", "100% HP/MP", "Mundo dos Sonhos");
+    /// - 6 paletas temáticas automáticas (Sonhos, Descanso/Cozinha, Baú/Loot, Portal/Nave, Forja/Loja, Perigo);
+    /// - Margem direita segura para NUNCA colidir com o Quest Tracker nem vazar texto fora da moldura.
     /// </summary>
     public sealed class WorldInteractPromptView
     {
         public const float FadeSeconds = 0.18f;
-        public const float BobPixels = 7f;
-        public const float BobHz = 1.15f;
+        public const float BobPixels = 5.0f;
+        public const float BobHz = 1.05f;
         public const float WorldHeightOffset = 1.85f;
+        public const int ModalSortingOrder = 190;
 
-        private RectTransform _root;
-        private RectTransform _canvasRt;
-        private CanvasGroup _group;
-        private Text _label;
-        private Button _button;
-        private float _alpha;
-        private bool _wantVisible;
-        private string _text = "";
+        public const string StyleSheetResource = "UI/WorldInteractPromptModal";
+        public const string FrameArtResource = "Textures/UI/HUD/hud_frame_interact_prompt";
+        public const string AuraGlowArtResource = "Textures/UI/SaveSlots/vfx_saveload_particle_orb";
+
+        private static readonly string[] ThemeModifierClasses =
+        {
+            "pd-wip-card--dream",
+            "pd-wip-card--rest",
+            "pd-wip-card--loot",
+            "pd-wip-card--portal",
+            "pd-wip-card--forge",
+            "pd-wip-card--danger"
+        };
+
+        private sealed class LifecycleWatcher : MonoBehaviour
+        {
+            public WorldInteractPromptView Owner;
+            private void OnDestroy() => Owner?.Dispose();
+        }
+
+        private GameObject _docGo;
+        private UIDocument _document;
+        private PanelSettings _panelSettings;
+        private StyleSheet _sheet;
+        private Texture2D _frameTex;
+        private Texture2D _auraTex;
+
+        private VisualElement _root;
+        private VisualElement _anchor;
+        private VisualElement _aura;
+        private VisualElement _card;
+        private VisualElement _cardFx;
+        private VisualElement _frameArt;
+        private VisualElement _keycapCanvas;
+        private Label _keycapLbl;
+        private Label _titleLbl;
+        private VisualElement _chipsRow;
+
         private Action _onClick;
+        private float _alpha;
+        private float _animTime;
+        private bool _wantVisible;
+        private string _rawText = "";
+        private string _lastDisplayedText = "";
+        private string _currentThemeClass = "";
+        private Color _themePrimary = new Color(0.24f, 0.90f, 1.00f, 1f);
+        private Color _themeGold = new Color(0.96f, 0.80f, 0.38f, 1f);
+        private float _estimatedWidth = 310f;
+        private float _estimatedHeight = 90f;
 
         public bool IsVisible => _wantVisible && _alpha > 0.05f;
+        public bool HasCustomModalBuilt => _document != null && _card != null && _frameArt != null;
+        public string CurrentParsedKeycap { get; private set; } = "F";
+        public string CurrentParsedTitle { get; private set; } = "";
+        public int CurrentParsedChipCount { get; private set; }
 
         public void Ensure(Transform canvasRoot, Font font, Action onClick)
         {
             _onClick = onClick;
-            if (_root != null) return;
+            if (_document != null && _docGo != null && _card != null) return;
             if (canvasRoot == null) return;
 
-            var canvas = canvasRoot.GetComponentInParent<Canvas>();
-            if (canvas != null && canvas.GetComponent<GraphicRaycaster>() == null)
-                canvas.gameObject.AddComponent<GraphicRaycaster>();
+            _sheet = Resources.Load<StyleSheet>(StyleSheetResource);
+            _frameTex = Resources.Load<Texture2D>(FrameArtResource);
+            _auraTex = Resources.Load<Texture2D>(AuraGlowArtResource);
 
-            _canvasRt = canvasRoot as RectTransform ?? canvasRoot.GetComponent<RectTransform>();
+            _docGo = new GameObject("WorldInteractPromptModal_UIDoc");
+            if (canvasRoot.gameObject.scene.IsValid())
+                SceneManager.MoveGameObjectToScene(_docGo, canvasRoot.gameObject.scene);
 
-            var go = new GameObject("WorldInteractPrompt", typeof(RectTransform), typeof(CanvasGroup), typeof(Image), typeof(Button));
-            go.transform.SetParent(canvasRoot, false);
-            _root = go.GetComponent<RectTransform>();
-            _root.anchorMin = _root.anchorMax = new Vector2(0.5f, 0.5f);
-            _root.pivot = new Vector2(0.5f, 0f);
-            _root.sizeDelta = new Vector2(320f, 52f);
+            // Garante destruição automática se a cena/canvas pai for destruído (zero vazamento entre cenas!)
+            var watcher = canvasRoot.gameObject.GetComponent<LifecycleWatcher>();
+            if (watcher == null)
+                watcher = canvasRoot.gameObject.AddComponent<LifecycleWatcher>();
+            watcher.Owner = this;
 
-            var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.035f, 0.055f, 0.110f, 0.94f);
-            bg.raycastTarget = true;
+            _docGo.SetActive(false);
+            _document = _docGo.AddComponent<UIDocument>();
 
-            var frame = HudUiKit.AddFrame(go.transform, HudUiKit.TexLoginFieldBar);
-            if (frame != null && frame.texture != null)
-                HudUiKit.HideImageIfPresent(go);
+            var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
+            _panelSettings = sharedPs != null
+                ? UnityEngine.Object.Instantiate(sharedPs)
+                : ScriptableObject.CreateInstance<PanelSettings>();
+            if (_panelSettings.themeStyleSheet == null)
+            {
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null) _panelSettings.themeStyleSheet = defaultTheme;
+            }
+            _panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
+            _panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            _panelSettings.match = 0.5f;
+            _panelSettings.sortingOrder = ModalSortingOrder;
+            _document.panelSettings = _panelSettings;
+            _docGo.SetActive(true);
 
-            _group = go.GetComponent<CanvasGroup>();
-            _group.alpha = 0f;
-            _group.interactable = false;
-            _group.blocksRaycasts = false;
+            _root = _document.rootVisualElement;
+            _root.Clear();
+            _root.pickingMode = PickingMode.Ignore;
+            _root.AddToClassList("pd-wip-root");
+            if (_sheet != null) _root.styleSheets.Add(_sheet);
 
-            _button = go.GetComponent<Button>();
-            _button.transition = Selectable.Transition.ColorTint;
-            var cols = _button.colors;
-            cols.normalColor = Color.white;
-            cols.highlightedColor = new Color(1.15f, 1.1f, 0.9f, 1f);
-            cols.pressedColor = new Color(0.85f, 0.82f, 0.7f, 1f);
-            cols.fadeDuration = 0.08f;
-            _button.colors = cols;
-            _button.onClick.AddListener(() => _onClick?.Invoke());
+            _anchor = new VisualElement { name = "WorldInteractPromptAnchor", pickingMode = PickingMode.Ignore };
+            _anchor.AddToClassList("pd-wip-anchor");
+            _anchor.style.display = DisplayStyle.None;
+            _anchor.style.opacity = 0f;
+            _root.Add(_anchor);
 
-            var textGo = new GameObject("Label", typeof(RectTransform));
-            textGo.transform.SetParent(go.transform, false);
-            var trt = textGo.GetComponent<RectTransform>();
-            HudUiKit.PadWithNormalizedInsets(trt, HudUiKit.InsetLoginFieldBar);
-            _label = textGo.AddComponent<Text>();
-            _label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            _label.fontSize = 20;
-            _label.fontStyle = FontStyle.Bold;
-            _label.alignment = TextAnchor.MiddleCenter;
-            _label.color = new Color(0.965f, 0.886f, 0.627f, 1f);
-            _label.raycastTarget = false;
-            _label.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var textOutline = textGo.AddComponent<Outline>();
-            textOutline.effectColor = new Color(0.02f, 0.03f, 0.06f, 0.85f);
-            textOutline.effectDistance = new Vector2(1f, -1f);
+            // Aura suave temática atrás do modal
+            _aura = new VisualElement { name = "WorldInteractPromptAura", pickingMode = PickingMode.Ignore };
+            _aura.AddToClassList("pd-wip-aura");
+            if (_auraTex != null)
+                _aura.style.backgroundImage = new StyleBackground(_auraTex);
+            _anchor.Add(_aura);
 
-            _root.gameObject.SetActive(false);
+            // Cartão principal clicável
+            _card = new VisualElement { name = "WorldInteractPrompt", pickingMode = PickingMode.Position };
+            _card.AddToClassList("pd-wip-card");
+            _card.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button == 0 && _alpha > 0.55f)
+                {
+                    evt.StopPropagation();
+                    _onClick?.Invoke();
+                }
+            });
+            _anchor.Add(_card);
+
+            var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+            bg.AddToClassList("pd-wip-bg");
+            _card.Add(bg);
+
+            // Varredura suave de brilho + cantos sutis em Painter2D
+            _cardFx = new VisualElement { pickingMode = PickingMode.Ignore };
+            _cardFx.AddToClassList("pd-wip-card-fx");
+            _cardFx.generateVisualContent += PaintCardAmbientFx;
+            _card.Add(_cardFx);
+
+            // Medalhão octogonal animado [F] à esquerda
+            var keycapWrap = new VisualElement { name = "PromptKeycapMedallion", pickingMode = PickingMode.Ignore };
+            keycapWrap.AddToClassList("pd-wip-keycap-wrap");
+
+            _keycapCanvas = new VisualElement { pickingMode = PickingMode.Ignore };
+            _keycapCanvas.AddToClassList("pd-wip-keycap-canvas");
+            _keycapCanvas.generateVisualContent += PaintOctagonalKeycap;
+            keycapWrap.Add(_keycapCanvas);
+
+            _keycapLbl = new Label("F") { name = "PromptKeycapLabel", pickingMode = PickingMode.Ignore };
+            _keycapLbl.AddToClassList("pd-wip-keycap-lbl");
+            ApplyTitleFont(_keycapLbl);
+            keycapWrap.Add(_keycapLbl);
+            _card.Add(keycapWrap);
+
+            // Coluna estruturada de textos (Título + Chips sem sobreposição nem vazamento!)
+            var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            textCol.AddToClassList("pd-wip-text-col");
+
+            var titleRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            titleRow.AddToClassList("pd-wip-title-row");
+            _titleLbl = new Label("") { name = "PromptTitleLabel", pickingMode = PickingMode.Ignore };
+            _titleLbl.AddToClassList("pd-wip-title");
+            ApplyTitleFont(_titleLbl);
+            titleRow.Add(_titleLbl);
+            textCol.Add(titleRow);
+
+            _chipsRow = new VisualElement { name = "PromptDetailChipsRow", pickingMode = PickingMode.Ignore };
+            _chipsRow.AddToClassList("pd-wip-chips-row");
+            textCol.Add(_chipsRow);
+            _card.Add(textCol);
+
+            // Moldura metálica AAA esculpida sobreposta ao contorno (pickingMode = Ignore)
+            _frameArt = new VisualElement { name = "WorldInteractPromptFrameArt", pickingMode = PickingMode.Ignore };
+            _frameArt.AddToClassList("pd-wip-frame-art");
+            if (_frameTex != null)
+                _frameArt.style.backgroundImage = new StyleBackground(_frameTex);
+            _card.Add(_frameArt);
         }
 
         public void Tick(Camera cam, Vector3 worldPos, string text, bool visible, float dt)
         {
-            if (_root == null) return;
-            _wantVisible = visible && cam != null && !string.IsNullOrEmpty(text);
-            if (_wantVisible) _text = text;
-            if (_label != null && _wantVisible)
+            if (_anchor == null || _card == null) return;
+
+            bool blockedByModal = UIInputBlocker.IsAnyModalOpen;
+            _wantVisible = visible && !blockedByModal && cam != null && !string.IsNullOrEmpty(text);
+            if (_wantVisible)
             {
-                string display = PlanetDiscover.Core.LocalizationCatalog.TranslateText(_text);
-                if (!string.Equals(_label.text, display, StringComparison.Ordinal))
-                    _label.text = display;
+                _rawText = text;
+                string localized = LocalizationCatalog.TranslateText(_rawText);
+                if (!string.Equals(_lastDisplayedText, localized, StringComparison.Ordinal))
+                {
+                    _lastDisplayedText = localized;
+                    ApplyParsedContent(localized);
+                }
             }
 
+            float safeDt = Mathf.Clamp(dt, 0f, 0.1f);
             float target = _wantVisible ? 1f : 0f;
-            float step = FadeSeconds > 0.001f ? dt / FadeSeconds : 1f;
+            float step = FadeSeconds > 0.001f ? safeDt / FadeSeconds : 1f;
             _alpha = Mathf.MoveTowards(_alpha, target, step);
-            if (_group != null)
-            {
-                _group.alpha = _alpha;
-                _group.interactable = _alpha > 0.6f;
-                _group.blocksRaycasts = _alpha > 0.6f;
-            }
 
             bool show = _alpha > 0.01f;
-            if (_root.gameObject.activeSelf != show) _root.gameObject.SetActive(show);
+            DisplayStyle wantDisplay = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_anchor.style.display != wantDisplay)
+                _anchor.style.display = wantDisplay;
             if (!show) return;
+
+            if (cam == null)
+            {
+                _anchor.style.opacity = 0f;
+                return;
+            }
 
             Vector3 screen = cam.WorldToScreenPoint(worldPos);
             if (screen.z < 0.05f)
             {
-                _group.alpha = 0f;
+                _anchor.style.opacity = 0f;
                 return;
             }
 
-            Vector2 local = screen;
-            if (_canvasRt != null)
-            {
-                Camera eventCam = null;
-                var canvas = _canvasRt.GetComponentInParent<Canvas>();
-                if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
-                    eventCam = canvas.worldCamera != null ? canvas.worldCamera : cam;
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRt, screen, eventCam, out local);
-            }
+            _animTime += safeDt > 0.0001f ? safeDt : 0.016f;
 
-            string displayForSize = _label != null && !string.IsNullOrEmpty(_label.text) ? _label.text : _text;
-            float width = Mathf.Clamp(44f + (displayForSize != null ? displayForSize.Length * 11.2f : 80f), 190f, 680f);
-            const float height = 52f;
-            _root.sizeDelta = new Vector2(width, height);
+            // Suavização elástica na entrada/saída
+            float smoothA = _alpha * _alpha * (3f - 2f * _alpha);
+            float popScale = Mathf.Lerp(0.88f, 1.0f, smoothA);
+            _anchor.style.opacity = smoothA;
+            _anchor.style.scale = new Scale(new Vector3(popScale, popScale, 1f));
 
-            float bob = Mathf.Sin(Time.unscaledTime * (Mathf.PI * 2f * BobHz)) * BobPixels;
-            float posX = local.x;
-            float posY = local.y + bob;
-            if (_canvasRt != null)
+            // Mapeia coordenada de tela -> painel UI Toolkit (1920x1080 escalado)
+            float panelW = (_root != null && _root.layout.width > 64f) ? _root.layout.width : 1920f;
+            float panelH = (_root != null && _root.layout.height > 64f) ? _root.layout.height : 1080f;
+            float screenW = Mathf.Max(1f, Screen.width);
+            float screenH = Mathf.Max(1f, Screen.height);
+
+            float px = (screen.x / screenW) * panelW;
+            float py = panelH - (screen.y / screenH) * panelH;
+
+            float cardW = (_card.layout.width > 80f) ? _card.layout.width : _estimatedWidth;
+            float cardH = (_card.layout.height > 40f) ? _card.layout.height : _estimatedHeight;
+
+            float bob = Mathf.Sin(_animTime * (Mathf.PI * 2f * BobHz)) * BobPixels;
+
+            // Posiciona o modal flutuando logo acima do ponto 3D + margem segura direita (nunca colide no Quest Tracker!)
+            float leftX = px - cardW * 0.5f;
+            float topY = py - cardH - 12f + bob;
+
+            float marginLeft = 28f;
+            float marginRight = panelW >= 1200f ? Mathf.Min(355f, panelW * 0.24f) : 28f;
+            float marginTop = 90f;
+            float marginBottom = 110f;
+
+            float maxLeft = Mathf.Max(marginLeft, panelW - cardW - marginRight);
+            float maxTop = Mathf.Max(marginTop, panelH - cardH - marginBottom);
+
+            leftX = Mathf.Clamp(leftX, marginLeft, maxLeft);
+            topY = Mathf.Clamp(topY, marginTop, maxTop);
+
+            _anchor.style.left = leftX;
+            _anchor.style.top = topY;
+
+            // Pulso sutil na aura e medalhão octogonal
+            if (_aura != null)
             {
-                Rect canvasRect = _canvasRt.rect;
-                const float marginX = 24f;
-                const float marginBottom = 20f;
-                const float marginTop = 84f;
-                float halfW = width * 0.5f;
-                float minX = canvasRect.xMin + halfW + marginX;
-                float maxX = canvasRect.xMax - halfW - marginX;
-                if (minX <= maxX)
-                    posX = Mathf.Clamp(posX, minX, maxX);
-                float minY = canvasRect.yMin + marginBottom;
-                float maxY = canvasRect.yMax - height - marginTop;
-                if (minY <= maxY)
-                    posY = Mathf.Clamp(posY, minY, maxY);
+                float pulse = 0.24f + 0.10f * Mathf.Sin(_animTime * 2.8f);
+                _aura.style.opacity = pulse * smoothA;
             }
-            _root.anchoredPosition = new Vector2(posX, posY);
+            _keycapCanvas?.MarkDirtyRepaint();
+            _cardFx?.MarkDirtyRepaint();
         }
 
         public void Hide(float dt)
         {
             Tick(null, Vector3.zero, "", false, dt);
+        }
+
+        public void Dispose()
+        {
+            if (_docGo != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(_docGo);
+                else UnityEngine.Object.DestroyImmediate(_docGo);
+                _docGo = null;
+            }
+            if (_panelSettings != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(_panelSettings);
+                else UnityEngine.Object.DestroyImmediate(_panelSettings);
+                _panelSettings = null;
+            }
+            _document = null;
+            _root = null;
+            _anchor = null;
+            _aura = null;
+            _card = null;
+            _cardFx = null;
+            _frameArt = null;
+            _keycapCanvas = null;
+            _keycapLbl = null;
+            _titleLbl = null;
+            _chipsRow = null;
+            _alpha = 0f;
+            _wantVisible = false;
         }
 
         public static string CurrentInteractText(string socketOrLabel, bool socketIsName)
@@ -174,6 +337,292 @@ namespace PlanetDiscover.Presentation.UI
             if (DesktopInputRouter.IsUsingGamepad)
                 return (DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract) + " " + verb).Trim();
             return GameInputBindings.FormatInteractPrompt(verb);
+        }
+
+        /// <summary>
+        /// Separa qualquer prompt de interação (ex.: "[F] Quarto do Capitão (Dormir · 100% HP/MP · Mundo dos Sonhos)")
+        /// em tecla do medalhão, título limpo e lista de chips estruturados (sem esticar o balão pela tela!).
+        /// </summary>
+        public static void ParsePromptText(string rawText, out string keycap, out string title, out string[] detailChips)
+        {
+            keycap = "F";
+            title = "";
+            detailChips = Array.Empty<string>();
+            if (string.IsNullOrWhiteSpace(rawText)) return;
+
+            string s = rawText.Trim();
+
+            // 1. Extrai tecla inicial entre colchetes "[F] ..." ou glyph curto inicial
+            if (s.StartsWith("[", StringComparison.Ordinal))
+            {
+                int closeIdx = s.IndexOf(']');
+                if (closeIdx > 1 && closeIdx <= 8)
+                {
+                    keycap = s.Substring(1, closeIdx - 1).Trim().ToUpperInvariant();
+                    s = s.Substring(closeIdx + 1).Trim();
+                }
+            }
+            else if (s.StartsWith("(", StringComparison.Ordinal))
+            {
+                int closeIdx = s.IndexOf(')');
+                if (closeIdx > 1 && closeIdx <= 6)
+                {
+                    keycap = s.Substring(1, closeIdx - 1).Trim().ToUpperInvariant();
+                    s = s.Substring(closeIdx + 1).Trim();
+                }
+            }
+
+            // 2. Separa detalhes entre parênteses finais: "Quarto do Capitão (Dormir · 100% HP/MP · Mundo dos Sonhos)"
+            string detailsRaw = null;
+            int openParen = s.IndexOf('(');
+            int closeParen = s.LastIndexOf(')');
+            if (openParen > 0 && closeParen > openParen)
+            {
+                title = s.Substring(0, openParen).Trim();
+                detailsRaw = s.Substring(openParen + 1, closeParen - openParen - 1).Trim();
+            }
+            else
+            {
+                // Também suporta separadores " — " ou " - " quando não há parênteses
+                int dashIdx = s.IndexOf(" — ", StringComparison.Ordinal);
+                if (dashIdx < 0) dashIdx = s.IndexOf(" · ", StringComparison.Ordinal);
+                if (dashIdx > 0)
+                {
+                    title = s.Substring(0, dashIdx).Trim();
+                    detailsRaw = s.Substring(dashIdx + 3).Trim();
+                }
+                else
+                {
+                    title = s;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(detailsRaw))
+            {
+                string[] parts = detailsRaw.Split(new[] { '·', '|', '•' }, StringSplitOptions.RemoveEmptyEntries);
+                var cleaned = new List<string>(parts.Length);
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string part = parts[i].Trim();
+                    if (!string.IsNullOrEmpty(part))
+                        cleaned.Add(part);
+                }
+                detailChips = cleaned.ToArray();
+            }
+        }
+
+        public static string ResolveThemeClass(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string lower = text.ToLowerInvariant();
+            if (lower.Contains("sonho") || lower.Contains("dream") || lower.Contains("dormir") || lower.Contains("sleep") || lower.Contains("capitão") || lower.Contains("captain"))
+                return "pd-wip-card--dream";
+            if (lower.Contains("cozinha") || lower.Contains("kitchen") || lower.Contains("descans") || lower.Contains("rest") || lower.Contains("cabine") || lower.Contains("cabin") || lower.Contains("checkpoint") || lower.Contains("curar"))
+                return "pd-wip-card--rest";
+            if (lower.Contains("baú") || lower.Contains("bau") || lower.Contains("chest") || lower.Contains("tesouro") || lower.Contains("cristal") || lower.Contains("crystal") || lower.Contains("coletar"))
+                return "pd-wip-card--loot";
+            if (lower.Contains("ferreiro") || lower.Contains("forja") || lower.Contains("blacksmith") || lower.Contains("loja") || lower.Contains("shop") || lower.Contains("anão") || lower.Contains("dwarf"))
+                return "pd-wip-card--forge";
+            if (lower.Contains("boss") || lower.Contains("arena") || lower.Contains("chefe") || lower.Contains("perigo") || lower.Contains("colosso") || lower.Contains("serpente"))
+                return "pd-wip-card--danger";
+            if (lower.Contains("teletransporte") || lower.Contains("portal") || lower.Contains("nave") || lower.Contains("mapa estelar") || lower.Contains("star map") || lower.Contains("teleport") || lower.Contains("núcleo") || lower.Contains("ponte"))
+                return "pd-wip-card--portal";
+            return "";
+        }
+
+        private void ApplyParsedContent(string display)
+        {
+            ParsePromptText(display, out string keycap, out string title, out string[] chips);
+            CurrentParsedKeycap = keycap;
+            CurrentParsedTitle = title;
+            CurrentParsedChipCount = chips.Length;
+
+            if (_keycapLbl != null)
+            {
+                _keycapLbl.text = keycap;
+                _keycapLbl.EnableInClassList("pd-wip-keycap-lbl--wide", keycap.Length > 2);
+            }
+            if (_titleLbl != null)
+                _titleLbl.text = string.IsNullOrEmpty(title) ? display : title;
+
+            // Tema visual automático coerente com o tipo de interação
+            string theme = ResolveThemeClass(display);
+            if (!string.Equals(_currentThemeClass, theme, StringComparison.Ordinal))
+            {
+                _currentThemeClass = theme;
+                for (int i = 0; i < ThemeModifierClasses.Length; i++)
+                    _card?.EnableInClassList(ThemeModifierClasses[i], string.Equals(ThemeModifierClasses[i], theme, StringComparison.Ordinal));
+                ResolveThemeColors(theme, out _themePrimary, out _themeGold);
+                if (_aura != null)
+                    _aura.style.unityBackgroundImageTintColor = _themePrimary;
+            }
+
+            if (_chipsRow != null)
+            {
+                _chipsRow.Clear();
+                if (chips.Length > 0)
+                {
+                    for (int i = 0; i < chips.Length; i++)
+                    {
+                        var chip = new Label(chips[i]) { pickingMode = PickingMode.Ignore };
+                        chip.AddToClassList("pd-wip-chip");
+                        ApplyBodyFont(chip);
+                        _chipsRow.Add(chip);
+                    }
+                }
+                else
+                {
+                    var hint = new Label(LocalizationCatalog.T(
+                        $"✦  PRESSIONE [{keycap}] OU CLIQUE",
+                        $"✦  PRESS [{keycap}] OR CLICK"))
+                    { pickingMode = PickingMode.Ignore };
+                    hint.AddToClassList("pd-wip-hint-lbl");
+                    ApplyBodyFont(hint);
+                    _chipsRow.Add(hint);
+                }
+            }
+
+            int longest = Math.Max(title.Length, chips.Length > 0 ? Math.Min(34, string.Join("  ", chips).Length) : 22);
+            _estimatedWidth = Mathf.Clamp(116f + longest * 9.8f, 268f, 444f);
+            _estimatedHeight = chips.Length >= 3 ? 102f : 88f;
+        }
+
+        private static void ResolveThemeColors(string themeClass, out Color primary, out Color accentGold)
+        {
+            accentGold = new Color(0.98f, 0.82f, 0.38f, 1f);
+            switch (themeClass)
+            {
+                case "pd-wip-card--dream":
+                    primary = new Color(0.68f, 0.48f, 1.00f, 1f);
+                    break;
+                case "pd-wip-card--rest":
+                    primary = new Color(0.22f, 0.96f, 0.68f, 1f);
+                    break;
+                case "pd-wip-card--loot":
+                    primary = new Color(1.00f, 0.82f, 0.30f, 1f);
+                    break;
+                case "pd-wip-card--forge":
+                    primary = new Color(1.00f, 0.56f, 0.18f, 1f);
+                    break;
+                case "pd-wip-card--danger":
+                    primary = new Color(1.00f, 0.32f, 0.42f, 1f);
+                    break;
+                default:
+                    primary = new Color(0.22f, 0.90f, 1.00f, 1f);
+                    break;
+            }
+        }
+
+        private void PaintOctagonalKeycap(MeshGenerationContext ctx)
+        {
+            Rect r = _keycapCanvas.contentRect;
+            if (r.width < 12f || r.height < 12f) return;
+
+            var p = ctx.painter2D;
+            Vector2 c = r.center;
+            float rad = Mathf.Min(r.width, r.height) * 0.46f;
+            float pulse = 0.72f + 0.28f * Mathf.Sin(_animTime * 3.6f);
+
+            // Halo externo suave pulsante
+            p.fillColor = new Color(_themePrimary.r, _themePrimary.g, _themePrimary.b, 0.18f * pulse);
+            p.BeginPath();
+            p.Arc(c, rad * 1.12f, Angle.Degrees(0f), Angle.Degrees(360f));
+            p.ClosePath();
+            p.Fill();
+
+            // Fundo octogonal escuro obsidiana
+            FillOctagon(p, c, rad * 0.92f, new Color(0.03f, 0.06f, 0.14f, 0.96f));
+
+            // Borda octogonal externa dourada + interna na cor temática
+            StrokeOctagon(p, c, rad * 0.92f, 1.8f, new Color(_themeGold.r, _themeGold.g, _themeGold.b, 0.92f));
+            StrokeOctagon(p, c, rad * 0.76f, 1.1f, new Color(_themePrimary.r, _themePrimary.g, _themePrimary.b, 0.78f * pulse));
+
+            // Dois arcos energéticos orbitando suavemente a tecla [F]
+            float deg = _animTime * 54f;
+            p.lineWidth = 1.6f;
+            p.strokeColor = new Color(_themePrimary.r, _themePrimary.g, _themePrimary.b, 0.88f);
+            p.BeginPath(); p.Arc(c, rad * 1.02f, Angle.Degrees(deg), Angle.Degrees(deg + 58f)); p.Stroke();
+            p.BeginPath(); p.Arc(c, rad * 1.02f, Angle.Degrees(deg + 180f), Angle.Degrees(deg + 238f)); p.Stroke();
+        }
+
+        private void PaintCardAmbientFx(MeshGenerationContext ctx)
+        {
+            Rect r = _cardFx.contentRect;
+            if (r.width < 32f || r.height < 24f) return;
+
+            var p = ctx.painter2D;
+            // Sutil linha luminosa no topo do vidro + varredura diagonal suave a cada 3.2s
+            p.fillColor = new Color(_themePrimary.r, _themePrimary.g, _themePrimary.b, 0.08f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 0f));
+            p.LineTo(new Vector2(r.width, 0f));
+            p.LineTo(new Vector2(r.width, r.height * 0.38f));
+            p.LineTo(new Vector2(0f, r.height * 0.38f));
+            p.ClosePath();
+            p.Fill();
+
+            float cyc = (_animTime * 0.32f) % 1f;
+            if (cyc < 0.35f)
+            {
+                float u = cyc / 0.35f;
+                float x = Mathf.Lerp(-60f, r.width + 60f, u);
+                float a = Mathf.Sin(u * Mathf.PI) * 0.14f;
+                p.fillColor = new Color(_themePrimary.r, _themePrimary.g, _themePrimary.b, a);
+                p.BeginPath();
+                p.MoveTo(new Vector2(x - 18f, 0f));
+                p.LineTo(new Vector2(x + 14f, 0f));
+                p.LineTo(new Vector2(x - 10f, r.height));
+                p.LineTo(new Vector2(x - 42f, r.height));
+                p.ClosePath();
+                p.Fill();
+            }
+        }
+
+        private static void FillOctagon(Painter2D p, Vector2 c, float r, Color col)
+        {
+            p.fillColor = col;
+            p.BeginPath();
+            for (int i = 0; i < 8; i++)
+            {
+                float a = (22.5f + i * 45f) * Mathf.Deg2Rad;
+                Vector2 pt = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                if (i == 0) p.MoveTo(pt);
+                else p.LineTo(pt);
+            }
+            p.ClosePath();
+            p.Fill();
+        }
+
+        private static void StrokeOctagon(Painter2D p, Vector2 c, float r, float width, Color col)
+        {
+            p.lineWidth = width;
+            p.strokeColor = col;
+            p.BeginPath();
+            for (int i = 0; i <= 8; i++)
+            {
+                float a = (22.5f + (i % 8) * 45f) * Mathf.Deg2Rad;
+                Vector2 pt = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                if (i == 0) p.MoveTo(pt);
+                else p.LineTo(pt);
+            }
+            p.ClosePath();
+            p.Stroke();
+        }
+
+        private static void ApplyTitleFont(VisualElement el)
+        {
+            if (el == null) return;
+            var f = CosmicNameStyle.DisplayFont;
+            if (f != null)
+                el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
+        }
+
+        private static void ApplyBodyFont(VisualElement el)
+        {
+            if (el == null) return;
+            var f = PartyUiKit.BodyFont;
+            if (f != null)
+                el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
         }
     }
 }

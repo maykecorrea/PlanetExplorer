@@ -1,85 +1,198 @@
 /* ============================================================================
- * PLANET DISCOVER — COSMIC FLUIDIC SAND RECHARGE BAR (AAA USS / CSS)
- * - Barra estilizada de % com areia cósmica fluídica (Painter2D + moldura 9-slice)
- * - Integrada à lógica de recarga suave e harmoniosa das 7 habilidades da Nave-Mãe
- * - 100% compatível com Unity 6 UI Toolkit (zero propriedades não suportadas).
+ * PLANET DISCOVER — SACRED COSMIC PHASE & FLUIDIC SAND HUD CARD (AAA USS / CSS)
+ * - Moldura metálica 9-slice com cantoneiras de diamante sagrado (hud_frame_sacred_phase_panel)
+ * - Medalhão vetorial 60fps de Geometria Sagrada por campo (Metatron/Merkaba no Escudo,
+ *   Flor/Semente da Vida na Cura, sigilos cósmicos nas demais habilidades)
+ * - Hierarquia limpa em 2 linhas (ZERO quebra ou sobreposição de texto!)
+ * - Barra de Areia Cósmica Fluídica integrada + estados temáticos dinâmicos
  * ============================================================================ */
 
 .cosmic-sand-ribbon {
-    width: 596px;
-    padding-left: 14px;
-    padding-right: 14px;
-    padding-top: 7px;
-    padding-bottom: 8px;
-    margin-bottom: 6px;
-    background-color: rgba(4, 9, 24, 0.88);
-    border-width: 1.5px;
-    border-color: rgba(68, 212, 255, 0.52);
-    border-radius: 14px;
+    position: relative;
+    width: 656px;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+    margin-bottom: 8px;
+    background-color: rgba(4, 8, 22, 0.90);
+    border-width: 1px;
+    border-color: rgba(74, 214, 255, 0.36);
+    border-radius: 12px;
     transition-property: opacity, scale, border-color, background-color;
     transition-duration: 0.24s, 0.22s, 0.28s, 0.28s;
     transition-timing-function: ease-out;
 }
 
+.cosmic-sand-ribbon--shield {
+    border-color: rgba(58, 224, 255, 0.62);
+    background-color: rgba(4, 11, 28, 0.92);
+}
+
+.cosmic-sand-ribbon--healing {
+    border-color: rgba(54, 255, 166, 0.64);
+    background-color: rgba(4, 20, 20, 0.92);
+}
+
+.cosmic-sand-ribbon--warp {
+    border-color: rgba(178, 108, 255, 0.64);
+    background-color: rgba(12, 7, 28, 0.92);
+}
+
 .cosmic-sand-ribbon--recharging {
-    border-color: rgba(242, 194, 92, 0.68);
-    background-color: rgba(6, 10, 26, 0.90);
     scale: 1.0 1.0;
 }
 
 .cosmic-sand-ribbon--ready {
-    border-color: rgba(96, 255, 224, 0.94);
-    background-color: rgba(6, 18, 34, 0.93);
-    scale: 1.014 1.014;
+    border-color: rgba(112, 255, 228, 0.94);
+    background-color: rgba(6, 18, 34, 0.94);
+    scale: 1.012 1.012;
 }
 
+/* Moldura externa AAA 9-slice com diamantes nos 4 cantos (hud_frame_sacred_phase_panel) */
+.cosmic-sand-panel-frame {
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    top: -4px;
+    bottom: -4px;
+    -unity-slice-left: 124;
+    -unity-slice-right: 124;
+    -unity-slice-top: 88;
+    -unity-slice-bottom: 88;
+    -unity-slice-scale: 0.25;
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+/* Layout principal: Medalhão de Geometria Sagrada à esquerda + Telemetria & Barra à direita */
+.cosmic-sand-body-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.cosmic-sand-sigil-badge {
+    width: 62px;
+    height: 62px;
+    flex-shrink: 0;
+    margin-right: 12px;
+}
+
+.cosmic-sand-content-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    flex-direction: column;
+}
+
+/* Linha 1: Hotkey + Nome + Pill de Fase à esquerda | Timer + Pill de % à direita (ZERO quebra!) */
 .cosmic-sand-header {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 4px;
-    padding-left: 4px;
-    padding-right: 4px;
+    margin-bottom: 3px;
+}
+
+.cosmic-sand-header-left {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.cosmic-sand-hotkey-chip {
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 1px;
+    padding-bottom: 2px;
+    margin-right: 7px;
+    background-color: rgba(14, 30, 58, 0.96);
+    border-width: 1px;
+    border-color: rgba(244, 200, 96, 0.78);
+    border-radius: 5px;
+    font-size: 10px;
+    letter-spacing: 0.5px;
+    -unity-font-style: bold;
+    color: rgba(255, 232, 154, 1.0);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .cosmic-sand-title {
-    font-size: 11px;
-    letter-spacing: 0.9px;
+    font-size: 12px;
+    letter-spacing: 1.0px;
     -unity-font-style: bold;
-    color: rgba(255, 226, 128, 1.0);
-    text-shadow: 0 1px 5px rgba(255, 178, 52, 0.55);
+    color: rgba(255, 236, 174, 1.0);
+    text-shadow: 0 1px 6px rgba(255, 184, 58, 0.52);
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-right: 8px;
+}
+
+.cosmic-sand-phase-pill {
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 1px;
+    padding-bottom: 2px;
+    background-color: rgba(10, 28, 52, 0.90);
+    border-width: 1px;
+    border-color: rgba(74, 214, 255, 0.54);
+    border-radius: 7px;
+    font-size: 9.5px;
+    letter-spacing: 0.7px;
+    -unity-font-style: bold;
+    color: rgba(142, 238, 255, 0.98);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.cosmic-sand-phase-pill--healing {
+    background-color: rgba(8, 36, 28, 0.92);
+    border-color: rgba(68, 255, 172, 0.62);
+    color: rgba(154, 255, 212, 0.98);
 }
 
 .cosmic-sand-header-right {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
 }
 
-.cosmic-sand-step {
+.cosmic-sand-timer-chip {
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 1px;
+    padding-bottom: 2px;
+    margin-right: 6px;
+    background-color: rgba(8, 15, 34, 0.92);
+    border-width: 1px;
+    border-color: rgba(110, 184, 240, 0.42);
+    border-radius: 7px;
     font-size: 10px;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.6px;
     -unity-font-style: bold;
-    color: rgba(226, 244, 255, 0.96);
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.90);
-    margin-right: 8px;
+    color: rgba(214, 238, 255, 0.96);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .cosmic-sand-pct-pill {
-    min-width: 52px;
+    min-width: 48px;
     padding-left: 8px;
     padding-right: 8px;
     padding-top: 1px;
     padding-bottom: 2px;
-    background-color: rgba(12, 20, 44, 0.94);
+    background-color: rgba(14, 22, 48, 0.96);
     border-width: 1.2px;
-    border-color: rgba(255, 212, 112, 0.78);
-    border-radius: 9px;
-    font-size: 11px;
-    letter-spacing: 0.8px;
+    border-color: rgba(255, 212, 112, 0.84);
+    border-radius: 8px;
+    font-size: 10.5px;
+    letter-spacing: 0.7px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     color: rgba(255, 242, 186, 1.0);
     text-shadow: 0 0 6px rgba(255, 204, 88, 0.78);
+    white-space: nowrap;
+    flex-shrink: 0;
     transition-property: border-color, color, background-color, scale;
     transition-duration: 0.22s;
 }
@@ -89,14 +202,37 @@
     border-color: rgba(102, 255, 224, 0.96);
     color: rgba(188, 255, 242, 1.0);
     text-shadow: 0 0 8px rgba(84, 255, 224, 0.90);
-    scale: 1.06 1.06;
+    scale: 1.05 1.05;
+}
+
+/* Linha 2 dedicada ao efeito ativo da fase (ZERO colisão com o cabeçalho!) */
+.cosmic-sand-subtitle-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 5px;
+    padding-left: 2px;
+}
+
+.cosmic-sand-step {
+    font-size: 10.5px;
+    letter-spacing: 0.45px;
+    -unity-font-style: bold;
+    color: rgba(214, 242, 255, 0.95);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cosmic-sand-step--healing {
+    color: rgba(164, 255, 212, 0.98);
 }
 
 /* Canaleta externa que abriga a moldura 9-slice metálica/cristal + câmara interna de areia fluídica */
 .cosmic-sand-bar-shell {
     position: relative;
     width: 100%;
-    height: 40px;
+    height: 36px;
     justify-content: center;
     align-items: center;
 }
@@ -104,15 +240,15 @@
 /* Câmara de vidro interior perfeitamente encaixada na abertura da moldura 9-slice */
 .cosmic-sand-chamber {
     position: absolute;
-    left: 22px;
-    right: 22px;
-    top: 8px;
-    bottom: 8px;
-    border-radius: 12px;
+    left: 20px;
+    right: 20px;
+    top: 7px;
+    bottom: 7px;
+    border-radius: 11px;
     overflow: hidden;
     background-color: rgba(3, 6, 18, 0.96);
     border-width: 1px;
-    border-color: rgba(110, 214, 255, 0.22);
+    border-color: rgba(110, 214, 255, 0.24);
     justify-content: center;
     align-items: center;
 }
@@ -127,12 +263,13 @@
 
 /* Leitura central cristalina de % e estado de recarga flutuando sobre a areia cósmica */
 .cosmic-sand-center-label {
-    font-size: 10.5px;
+    font-size: 10px;
     letter-spacing: 1.1px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     color: rgba(255, 252, 244, 0.98);
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+    white-space: nowrap;
 }
 
 /* 8 micro-nós harmônicos discretos das fases na borda inferior interna da câmara */
@@ -160,7 +297,7 @@
     margin-right: 0;
 }
 
-/* Moldura metálica AAA 9-slice (obsidiana + ouro escovado + cristais ciano/ametista) */
+/* Moldura metálica AAA 9-slice da barra interna (obsidiana + ouro escovado + cristais) */
 .cosmic-sand-frame-overlay {
     position: absolute;
     left: 0;
@@ -171,6 +308,6 @@
     -unity-slice-right: 250;
     -unity-slice-top: 38;
     -unity-slice-bottom: 38;
-    -unity-slice-scale: 0.244;
+    -unity-slice-scale: 0.22;
     -unity-background-scale-mode: stretch-to-fill;
 }

@@ -229,5 +229,19 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(inReach);
             Assert.AreEqual(AutoCombatAction.Hold, AutoCombatRules.Decide(false, false, inReach));
         }
+
+        [Test]
+        public void WorldClickIntent_EmptyGroundNeverMoves_AndBothLeftAndRightClickAttackEnemy()
+        {
+            // Chão vazio (sem inimigo sob o cursor): nunca inicia movimento por clique (esquerdo nem direito)
+            Assert.AreEqual(WorldPointerClickIntent.None, AutoCombatRules.ResolveWorldClickIntent(leftClick: true, rightClick: false, hoveredEnemyTargetable: false));
+            Assert.AreEqual(WorldPointerClickIntent.None, AutoCombatRules.ResolveWorldClickIntent(leftClick: false, rightClick: true, hoveredEnemyTargetable: false));
+            Assert.AreEqual(WorldPointerClickIntent.None, AutoCombatRules.ResolveWorldClickIntent(leftClick: true, rightClick: true, hoveredEnemyTargetable: false));
+
+            // Em cima de inimigo vivo/alvejável: tanto esquerdo quanto direito atacam imediatamente
+            Assert.AreEqual(WorldPointerClickIntent.AttackEnemy, AutoCombatRules.ResolveWorldClickIntent(leftClick: true, rightClick: false, hoveredEnemyTargetable: true));
+            Assert.AreEqual(WorldPointerClickIntent.AttackEnemyAutoChain, AutoCombatRules.ResolveWorldClickIntent(leftClick: false, rightClick: true, hoveredEnemyTargetable: true));
+            Assert.AreEqual(WorldPointerClickIntent.None, AutoCombatRules.ResolveWorldClickIntent(leftClick: false, rightClick: false, hoveredEnemyTargetable: true));
+        }
     }
 }

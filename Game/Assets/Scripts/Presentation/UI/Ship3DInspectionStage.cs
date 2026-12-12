@@ -1,12 +1,14 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Palco 3D dedicado com RenderTexture transparente para exibir a Nave-Mãe 3D flutuando
     /// à direita no Menu Exclusivo da Nave (<see cref="ShipEquipmentModalView"/>),
-    /// seguindo exatamente a mesma lógica do <see cref="Hero3DInspectionStage"/>.
+    /// seguindo exatamente a mesma lógica isolada do <see cref="Hero3DInspectionStage"/>.
     /// </summary>
     public sealed class Ship3DInspectionStage : MonoBehaviour
     {
@@ -27,6 +29,9 @@ namespace PlanetDiscover.Presentation.UI
         private Light _keyLight;
         private Light _rimLight;
         private Light _fillLight;
+        private readonly List<Light> _suppressedSceneLights = new List<Light>(8);
+        private bool _stageLightsActive;
+        private bool _savedFogEnabled;
 
         private float _yawDegrees = DefaultYawDegrees;
         private float _pitchDegrees = DefaultPitchDegrees;
@@ -101,13 +106,62 @@ namespace PlanetDiscover.Presentation.UI
             if (!Application.isPlaying) RenderSingleFrame();
         }
 
+        private bool BeginStageLights()
+        {
+            if (_stageLightsActive) return false;
+            _stageLightsActive = true;
+            _savedFogEnabled = RenderSettings.fog;
+            RenderSettings.fog = false;
+            _suppressedSceneLights.Clear();
+
+            var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < sceneLights.Length; i++)
+            {
+                var l = sceneLights[i];
+                if (l == null || !l.enabled || l.type != LightType.Directional)
+                    continue;
+                l.enabled = false;
+                _suppressedSceneLights.Add(l);
+            }
+            return true;
+        }
+
+        private void EndStageLights()
+        {
+            if (!_stageLightsActive) return;
+            _stageLightsActive = false;
+            RenderSettings.fog = _savedFogEnabled;
+
+            for (int i = 0; i < _suppressedSceneLights.Count; i++)
+            {
+                var l = _suppressedSceneLights[i];
+                if (l != null) l.enabled = true;
+            }
+            _suppressedSceneLights.Clear();
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == _stageCam) BeginStageLights();
+        }
+
+        private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == _stageCam) EndStageLights();
+        }
+
         public void RenderSingleFrame()
         {
-            if (_stageCam == null || _renderTex == null) return;
+            if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             bool wasEnabled = _stageCam.enabled;
+            bool ownedLights = BeginStageLights();
             _stageCam.enabled = true;
-            _stageCam.Render();
-            _stageCam.enabled = wasEnabled;
+            try { _stageCam.Render(); }
+            finally
+            {
+                _stageCam.enabled = wasEnabled;
+                if (ownedLights) EndStageLights();
+            }
         }
 
         private void Update()
@@ -242,7 +296,16 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.farClipPlane = 30f;
             _stageCam.targetTexture = _renderTex;
             _stageCam.allowHDR = false;
+            _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
+            var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderShadows = false;
             _stageCam.enabled = false;
+
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+
             ApplyCameraDistance();
 
             UpdateShipPose(0f);
@@ -342,6 +405,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            EndStageLights();
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             if (_stageRoot != null)
             {
                 if (Application.isPlaying) Destroy(_stageRoot);

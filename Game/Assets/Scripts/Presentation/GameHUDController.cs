@@ -419,12 +419,27 @@ namespace PlanetDiscover.Presentation
         private void BuildInteractPrompt(Transform root)
         {
             _interactPromptPanel = CreatePanel(root, "InteractPromptF", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(540f, 48f), new Color(0.05f, 0.14f, 0.24f, 0.94f));
+                new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(410f, 76f), new Color(0.035f, 0.06f, 0.14f, 0.94f));
+            var frameTex = Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.WorldInteractPromptView.FrameArtResource);
+            if (frameTex != null)
+            {
+                var frameGo = new GameObject("PromptFrameArt", typeof(RectTransform), typeof(RawImage));
+                frameGo.transform.SetParent(_interactPromptPanel.transform, false);
+                var frt = frameGo.GetComponent<RectTransform>();
+                frt.anchorMin = Vector2.zero;
+                frt.anchorMax = Vector2.one;
+                frt.offsetMin = new Vector2(-4f, -6f);
+                frt.offsetMax = new Vector2(4f, 6f);
+                var raw = frameGo.GetComponent<RawImage>();
+                raw.texture = frameTex;
+                raw.raycastTarget = false;
+            }
             var btn = _interactPromptPanel.AddComponent<Button>();
             btn.onClick.AddListener(() => _ctrl.InteractWithNearbyBuilding());
-            _interactPromptText = CreateText(_interactPromptPanel.transform, "InteractTxt", "[F] Interagir", 18, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(12f, 4f), new Vector2(-12f, -4f));
-            _interactPromptText.color = new Color(0.28f, 0.95f, 1.0f);
+            _interactPromptText = CreateText(_interactPromptPanel.transform, "InteractTxt", "[F] Interagir", 17, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(22f, 12f), new Vector2(-22f, -12f));
+            _interactPromptText.fontStyle = FontStyle.Bold;
+            _interactPromptText.color = new Color(1.0f, 0.94f, 0.78f);
             _interactPromptPanel.SetActive(false);
         }
 
@@ -435,7 +450,7 @@ namespace PlanetDiscover.Presentation
             _interactPromptPanel.SetActive(show);
             if (show && _interactPromptText != null)
             {
-                _interactPromptText.text = $"[F] Interagir com {_ctrl.NearbyBuildingDisplayName}";
+                _interactPromptText.text = $"[F]  {_ctrl.NearbyBuildingDisplayName}\n<size=12><color=#7CE8FF>✦ Interagir · Clique ou pressione F</color></size>";
             }
         }
 

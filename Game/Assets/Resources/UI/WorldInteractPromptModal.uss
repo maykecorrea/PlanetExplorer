@@ -1,0 +1,277 @@
+/* ============================================================================
+ * PLANET DISCOVER — MODAL FLUTUANTE AAA DE INTERAÇÃO [F] (GLOBAL)
+ * - Substitui o antigo balão fino/esticado de login por um cartão cósmico esculpido
+ * - Moldura metálica transparente exclusiva (hud_frame_interact_prompt.png)
+ * - Medalhão octogonal animado [F] em Painter2D + hierarquia limpa Título + Chips
+ * - 6 paletas temáticas automáticas (Sonhos, Descanso/Cozinha, Baú/Loot, Portal, Forja, Perigo)
+ * - 100% nativo Unity 6 UI Toolkit (zero propriedades CSS não suportadas).
+ * ============================================================================ */
+
+.pd-wip-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+.pd-wip-anchor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+/* Aura suave temática atrás do modal flutuante */
+.pd-wip-aura {
+    position: absolute;
+    left: -36px;
+    right: -36px;
+    top: -28px;
+    bottom: -28px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* Cartão principal clicável (hover lift + escala elástica) */
+.pd-wip-card {
+    position: relative;
+    min-width: 256px;
+    max-width: 448px;
+    min-height: 82px;
+    padding: 16px 24px 18px 18px;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    overflow: visible;
+    scale: 1 1;
+    transition-property: scale;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
+}
+
+.pd-wip-card:hover {
+    scale: 1.035 1.035;
+}
+
+.pd-wip-card:active {
+    scale: 0.98 0.98;
+}
+
+/* Câmara interna de vidro obsidiana encaixada dentro da moldura metálica */
+.pd-wip-bg {
+    position: absolute;
+    left: 8px;
+    top: 9px;
+    right: 8px;
+    bottom: 10px;
+    border-radius: 10px;
+    background-color: rgba(5, 10, 24, 0.94);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.34);
+}
+
+.pd-wip-card--dream .pd-wip-bg {
+    background-color: rgba(11, 7, 28, 0.95);
+    border-color: rgba(176, 126, 255, 0.44);
+}
+
+.pd-wip-card--rest .pd-wip-bg {
+    background-color: rgba(5, 18, 20, 0.95);
+    border-color: rgba(56, 242, 178, 0.44);
+}
+
+.pd-wip-card--loot .pd-wip-bg {
+    background-color: rgba(18, 13, 6, 0.95);
+    border-color: rgba(255, 208, 88, 0.46);
+}
+
+.pd-wip-card--portal .pd-wip-bg {
+    background-color: rgba(4, 14, 30, 0.95);
+    border-color: rgba(52, 236, 255, 0.48);
+}
+
+.pd-wip-card--forge .pd-wip-bg {
+    background-color: rgba(22, 11, 6, 0.95);
+    border-color: rgba(255, 152, 54, 0.46);
+}
+
+.pd-wip-card--danger .pd-wip-bg {
+    background-color: rgba(24, 6, 12, 0.95);
+    border-color: rgba(255, 86, 108, 0.50);
+}
+
+/* Camada vetorial Painter2D de pulso/faíscas sutis sobre o vidro */
+.pd-wip-card-fx {
+    position: absolute;
+    left: 8px;
+    top: 9px;
+    right: 8px;
+    bottom: 10px;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+/* Moldura metálica AAA esculpida com gema no topo e ponta-guia na base */
+.pd-wip-frame-art {
+    position: absolute;
+    left: -2px;
+    top: -5px;
+    right: -2px;
+    bottom: -5px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* Medalhão octogonal animado da tecla [F] / Gamepad */
+.pd-wip-keycap-wrap {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    margin-right: 14px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-wip-keycap-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-wip-keycap-lbl {
+    font-size: 17px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: rgb(255, 246, 206);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+.pd-wip-keycap-lbl--wide {
+    font-size: 12.5px;
+}
+
+/* Coluna de conteúdo: Título limpo + Linha de chips estruturados */
+.pd-wip-text-col {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-wip-title-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 4px;
+    max-width: 100%;
+}
+
+.pd-wip-title {
+    font-size: 16.5px;
+    letter-spacing: 0.7px;
+    -unity-font-style: bold;
+    color: rgb(255, 242, 198);
+    text-shadow: 0 1px 7px rgba(0, 0, 0, 0.95);
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pd-wip-card--dream .pd-wip-title {
+    color: rgb(236, 224, 255);
+}
+
+.pd-wip-card--rest .pd-wip-title {
+    color: rgb(206, 255, 236);
+}
+
+.pd-wip-card--portal .pd-wip-title {
+    color: rgb(206, 248, 255);
+}
+
+.pd-wip-card--forge .pd-wip-title {
+    color: rgb(255, 232, 186);
+}
+
+.pd-wip-card--danger .pd-wip-title {
+    color: rgb(255, 208, 214);
+}
+
+/* Faixa de chips estruturados (ex.: Dormir · 100% HP/MP · Mundo dos Sonhos) */
+.pd-wip-chips-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: 100%;
+}
+
+.pd-wip-chip {
+    padding: 2px 8px;
+    margin-right: 5px;
+    margin-bottom: 2px;
+    border-radius: 6px;
+    background-color: rgba(14, 26, 52, 0.90);
+    border-width: 1px;
+    border-color: rgba(74, 214, 255, 0.44);
+    font-size: 10.5px;
+    letter-spacing: 0.45px;
+    -unity-font-style: bold;
+    color: rgb(184, 236, 255);
+    white-space: nowrap;
+}
+
+.pd-wip-card--dream .pd-wip-chip {
+    background-color: rgba(34, 18, 68, 0.90);
+    border-color: rgba(178, 132, 255, 0.56);
+    color: rgb(224, 204, 255);
+}
+
+.pd-wip-card--rest .pd-wip-chip {
+    background-color: rgba(10, 42, 34, 0.90);
+    border-color: rgba(58, 242, 178, 0.54);
+    color: rgb(178, 255, 226);
+}
+
+.pd-wip-card--loot .pd-wip-chip {
+    background-color: rgba(44, 30, 8, 0.90);
+    border-color: rgba(255, 210, 92, 0.56);
+    color: rgb(255, 236, 168);
+}
+
+.pd-wip-card--forge .pd-wip-chip {
+    background-color: rgba(48, 24, 8, 0.90);
+    border-color: rgba(255, 156, 58, 0.56);
+    color: rgb(255, 218, 162);
+}
+
+.pd-wip-card--danger .pd-wip-chip {
+    background-color: rgba(54, 12, 20, 0.90);
+    border-color: rgba(255, 92, 114, 0.58);
+    color: rgb(255, 194, 202);
+}
+
+.pd-wip-hint-lbl {
+    font-size: 10.5px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    color: rgba(164, 218, 246, 0.88);
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}

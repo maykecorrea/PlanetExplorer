@@ -106,7 +106,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var stage = EnsurePartyFormationStage();
             stage.SetStageVisible(true);
-            stage.SyncSquad(activeSquad, activeFormation, _unit != null ? _unit.UnitId : string.Empty, isFemale);
+            stage.SyncSquad(activeSquad, activeFormation, _unit != null ? _unit.UnitId : string.Empty, isFemale, session?.Avatar);
 
             // =========================================================================
             // COLUNA ESQUERDA (~62%): COMANDO DE FORMAÇÃO + PALCO 3D INTERATIVO + RESERVA
@@ -393,7 +393,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_partyFormationStage != null)
             {
                 bool isFemale = session != null && session.Journey != null && session.Journey.HeroIsFemale;
-                _partyFormationStage.SyncSquad(activeSquad, formation, _unit != null ? _unit.UnitId : string.Empty, isFemale);
+                _partyFormationStage.SyncSquad(activeSquad, formation, _unit != null ? _unit.UnitId : string.Empty, isFemale, session?.Avatar);
             }
             RebuildPartyFloatingNameplates(session, activeSquad, formation);
             RebuildPartyReserveRow(session);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Items;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -20,7 +21,8 @@ namespace PlanetDiscover.Presentation.UI
     /// Recursos AAA:
     /// - Órbita esférica livre 360° no eixo horizontal (Yaw) + inclinação vertical completa de <c>-88°</c> até <c>+88°</c>
     ///   (permitindo olhar perfeitamente **por baixo** ou **por cima** do item!) + Zoom suave por scroll;
-    /// - Iluminação de estúdio 4 pontos (Key + Rim + Fill + **Under-Bounce** vindo de baixo para iluminar a base do item!);
+    /// - Iluminação de estúdio 4 pontos isolada via <see cref="RenderPipelineManager"/> (Key + Rim + Fill + Under-Bounce),
+    ///   nunca vazando luz direcional para o mundo nem herdando neblina/sombras da cena principal;
     /// - Auto-enquadramento por <see cref="Bounds"/> reais: centraliza e normaliza qualquer item 3D (anel, poção, espada,
     ///   machado, escudo, armadura ou prato) sem cortar bordas;
     /// - Vincula automaticamente texturas PBR externas (<c>Textures/{Items,Equipment,Weapons}/&lt;key&gt;_{albedo,normal,emissive}</c>)
@@ -66,6 +68,9 @@ namespace PlanetDiscover.Presentation.UI
         private Light _rimLight;
         private Light _fillLight;
         private Light _underBounceLight;
+        private readonly List<Light> _suppressedSceneLights = new List<Light>(8);
+        private bool _stageLightsActive;
+        private bool _savedFogEnabled;
 
         private string _activeItemId = "";
         private string _activeOwnerKey = "";
@@ -296,13 +301,74 @@ namespace PlanetDiscover.Presentation.UI
             if (!Application.isPlaying && _stageVisible) RenderSingleFrame();
         }
 
+        private bool IsOwnStageLight(Light l) => l == _keyLight || l == _rimLight || l == _fillLight || l == _underBounceLight;
+
+        private bool BeginStageLights()
+        {
+            if (_stageLightsActive) return false;
+            _stageLightsActive = true;
+            _savedFogEnabled = RenderSettings.fog;
+            RenderSettings.fog = false;
+            _suppressedSceneLights.Clear();
+
+            var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < sceneLights.Length; i++)
+            {
+                var l = sceneLights[i];
+                if (l == null || !l.enabled || l.type != LightType.Directional || IsOwnStageLight(l))
+                    continue;
+                l.enabled = false;
+                _suppressedSceneLights.Add(l);
+            }
+
+            if (_keyLight != null) _keyLight.enabled = true;
+            if (_rimLight != null) _rimLight.enabled = true;
+            if (_fillLight != null) _fillLight.enabled = true;
+            if (_underBounceLight != null) _underBounceLight.enabled = true;
+            return true;
+        }
+
+        private void EndStageLights()
+        {
+            if (!_stageLightsActive) return;
+            _stageLightsActive = false;
+            RenderSettings.fog = _savedFogEnabled;
+
+            if (_keyLight != null) _keyLight.enabled = false;
+            if (_rimLight != null) _rimLight.enabled = false;
+            if (_fillLight != null) _fillLight.enabled = false;
+            if (_underBounceLight != null) _underBounceLight.enabled = false;
+
+            for (int i = 0; i < _suppressedSceneLights.Count; i++)
+            {
+                var l = _suppressedSceneLights[i];
+                if (l != null) l.enabled = true;
+            }
+            _suppressedSceneLights.Clear();
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == _stageCam) BeginStageLights();
+        }
+
+        private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == _stageCam) EndStageLights();
+        }
+
         public void RenderSingleFrame()
         {
-            if (_stageCam == null || _renderTex == null) return;
+            if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             bool wasEnabled = _stageCam.enabled;
+            bool ownedLights = BeginStageLights();
             _stageCam.enabled = true;
-            _stageCam.Render();
-            _stageCam.enabled = wasEnabled;
+            try { _stageCam.Render(); }
+            finally
+            {
+                _stageCam.enabled = wasEnabled;
+                if (ownedLights) EndStageLights();
+            }
         }
 
         private void Update()
@@ -342,6 +408,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            EndStageLights();
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             ClearCurrentModel();
             if (_renderTex != null)
             {
@@ -404,12 +473,19 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.nearClipPlane = 0.05f;
             _stageCam.farClipPlane = 18f;
             _stageCam.allowHDR = true;
-            _stageCam.allowMSAA = true;
+            _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             _stageCam.targetTexture = _renderTex;
             _stageCam.depth = -48f;
+            var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderShadows = false;
             _stageCam.enabled = false;
 
-            // Iluminação 4 pontos de estúdio (Key + Rim + Fill + Under-Bounce para ver a base com clareza total!)
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+
+            // Iluminação 4 pontos de estúdio (ligadas APENAS durante o pass da câmera do item — zero vazamento no mundo!)
             _keyLight = CreateStudioLight("ItemStudio_KeyLight", new Vector3(36f, -148f, 0f), 2.65f, Color.white);
             _rimLight = CreateStudioLight("ItemStudio_RimLight", new Vector3(18f, 38f, 0f), 2.15f, new Color(0.72f, 0.90f, 1.00f));
             _fillLight = CreateStudioLight("ItemStudio_FillLight", new Vector3(14f, 138f, 0f), 1.25f, new Color(0.84f, 0.90f, 0.98f));
@@ -430,6 +506,7 @@ namespace PlanetDiscover.Presentation.UI
             l.intensity = intensity;
             l.color = color;
             l.shadows = LightShadows.None;
+            l.enabled = false;
             return l;
         }
 

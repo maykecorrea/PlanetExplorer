@@ -65,10 +65,15 @@ namespace PlanetDiscover.Core.Online
         public string Description = "";
         public string Motd = "";
         public ClanRecruitmentMode RecruitmentMode = ClanRecruitmentMode.Open;
+        public string FactionId = FactionConflictRules.DefaultFactionId;
         public int Level = 1;
         public int Xp;
         public int NextLevelXp = 1000;
         public int TreasurySovereigns;
+        public int WarPoints;
+        public int WarWins;
+        public int WarLosses;
+        public int TerritoriesHeld;
         public int MaxMembers = 30;
         public int MemberCount;
         public int OnlineCount;

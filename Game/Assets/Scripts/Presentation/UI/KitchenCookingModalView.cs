@@ -36,6 +36,37 @@ namespace PlanetDiscover.Presentation.UI
         public const string ResultSuccessArtPath = "Textures/UI/Kitchen/kitchen_modal_success";
         public const string ResultGreatSuccessArtPath = "Textures/UI/Kitchen/kitchen_modal_great_success";
         public const string ResultFailArtPath = "Textures/UI/Kitchen/kitchen_modal_fail";
+        public const string ResultCulinaryAuraArtPath = "Textures/UI/Kitchen/vfx_kitchen_aura_culinary";
+
+        private const float ResultEntryBurstDuration = 1.25f;
+        private const int ResultBurstStreakCount = 22;
+        private const int ResultOrbEmberCount = 38;
+        private const int ResultStarFlareCount = 16;
+
+        private enum ResultParticleKind
+        {
+            BurstStreak = 0,
+            OrbEmber = 1,
+            StarFlare = 2
+        }
+
+        private sealed class ResultParticleNode
+        {
+            public ResultParticleKind Kind;
+            public VisualElement El;
+            public float BaseAngle;
+            public float StartRx;
+            public float StartRy;
+            public float Travel;
+            public float RiseSpeed;
+            public float DriftAmp;
+            public float DriftFreq;
+            public float PhaseOffset;
+            public float CycleSpeed;
+            public float SpinSpeed;
+            public float BaseAlpha;
+            public int ColorSlot; // 0 = verdinho esmeralda, 1 = laranja fogo, 2 = vermelho degradê, 3 = ouro-creme
+        }
 
         private enum KitchenTabMode
         {
@@ -128,8 +159,13 @@ namespace PlanetDiscover.Presentation.UI
         private Label _footerSigLbl;
 
         // Modal personalizado de Resultado (Sucesso / Grande Sucesso ★ / Falha)
+        // Novo VFX AAA: nebulosa volumétrica Verdinho + Laranja + Degradê Vermelho + 76 partículas GPU
         private VisualElement _resultOverlay;
         private VisualElement _resultBackdropVfx;
+        private VisualElement _resultNebulaPrimary;
+        private VisualElement _resultNebulaSecondary;
+        private VisualElement _resultParticleField;
+        private readonly List<ResultParticleNode> _resultParticles = new List<ResultParticleNode>(ResultBurstStreakCount + ResultOrbEmberCount + ResultStarFlareCount);
         private VisualElement _resultCard;
         private VisualElement _resultCardVfx;
         private float _resultModalStartTime;
@@ -155,6 +191,8 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
         public bool IsOpen => IsReady && _backdrop.style.display == DisplayStyle.Flex;
         public bool IsResultModalOpen => _resultOverlay != null && _resultOverlay.parent != null;
+        public bool HasResultParticleBackdropBuilt => _resultNebulaPrimary != null && _resultParticles.Count >= 70;
+        public int ResultParticleCount => _resultParticles.Count;
         public KitchenCookOutcome LastResultOutcome => _resultModalOutcome;
         public KitchenLocation CurrentLocation => _location;
         public VisualElement RootBackdrop => _backdrop;
@@ -255,6 +293,10 @@ namespace PlanetDiscover.Presentation.UI
                 _resultOverlay = null;
             }
             _resultBackdropVfx = null;
+            _resultNebulaPrimary = null;
+            _resultNebulaSecondary = null;
+            _resultParticleField = null;
+            _resultParticles.Clear();
             _resultCard = null;
             _resultCardVfx = null;
         }
@@ -365,7 +407,7 @@ namespace PlanetDiscover.Presentation.UI
                     _resultCard.style.translate = new Translate(shakeX, offY, 0f);
                     _resultCard.style.opacity = op;
                 }
-                _resultBackdropVfx?.MarkDirtyRepaint();
+                UpdateResultBackdropParticles(modalElapsed);
                 _resultCardVfx?.MarkDirtyRepaint();
             }
         }
@@ -1668,15 +1710,9 @@ namespace PlanetDiscover.Presentation.UI
                     CloseResultModal();
             });
 
-            _resultBackdropVfx = new VisualElement { pickingMode = PickingMode.Ignore };
+            _resultBackdropVfx = new VisualElement { name = "KitchenResultParticleBackdrop", pickingMode = PickingMode.Ignore };
             _resultBackdropVfx.AddToClassList("kitchen-result-backdrop-vfx");
-            _resultBackdropVfx.generateVisualContent += ctx =>
-            {
-                float el = Application.isPlaying ? Mathf.Max(0f, Time.unscaledTime - _resultModalStartTime) : 0.45f;
-                float cw = isGreat ? 920f : 880f;
-                float ch = isGreat ? 640f : 600f;
-                NextGenUpgradeCssVfx.PaintKitchenResultModalBackdropVfx(ctx.painter2D, _resultBackdropVfx.contentRect, cw, ch, el, outcomeCode);
-            };
+            BuildResultParticleBackdrop(_resultBackdropVfx, res.Outcome);
             _resultOverlay.Add(_resultBackdropVfx);
 
             _resultCard = new VisualElement { name = "KitchenCookResultCard" };
@@ -1684,7 +1720,7 @@ namespace PlanetDiscover.Presentation.UI
             if (isGreat) _resultCard.AddToClassList("kitchen-result-card--great");
             else if (isFail) _resultCard.AddToClassList("kitchen-result-card--fail");
 
-            // Arte exclusiva da moldura do resultado
+            // Arte exclusiva da moldura do resultado (exterior 100% transparente, sem fundo preto explodindo!)
             string artPath = isGreat ? ResultGreatSuccessArtPath : (isFail ? ResultFailArtPath : ResultSuccessArtPath);
             var frameTex = LoadIcon(artPath);
             if (frameTex != null)
@@ -1696,7 +1732,7 @@ namespace PlanetDiscover.Presentation.UI
                 _resultCard.Add(frameArt);
             }
 
-            // Conteúdo interno organizado
+            // Conteúdo interno organizado dentro da janela segura de vidro obsidiana
             var content = new VisualElement();
             content.AddToClassList("kitchen-result-content");
 
@@ -1704,7 +1740,7 @@ namespace PlanetDiscover.Presentation.UI
                 ? LocalizationCatalog.T("✦ OBRA-PRIMA CULINÁRIA · NÍVEL SUPERIOR ✦", "✦ CULINARY MASTERPIECE · SUPERIOR TIER ✦")
                 : (isFail
                     ? LocalizationCatalog.T("⚠ SOBRECARGA TÉRMICA · PREPARO QUEIMADO", "⚠ THERMAL OVERLOAD · BURNED DISH")
-                    : LocalizationCatalog.T("✦ CRIAÇÃO CULINÁRIA CONCLUÍDA", "✦ CULINARY CREATION COMPLETE")));
+                    : LocalizationCatalog.T("✦ CRIAÇÃO CULINÁRIA CONCLUÍDA ✦", "✦ CULINARY CREATION COMPLETE ✦")));
             kicker.AddToClassList("kitchen-result-kicker");
             kicker.AddToClassList("kitchen-result-kicker--" + modSuffix);
             content.Add(kicker);
@@ -1810,14 +1846,14 @@ namespace PlanetDiscover.Presentation.UI
                         $"Harmonia térmica perfeita! {res.ServedToUnitName} recebeu o bônus ampliado do prato de Nível Superior ★!",
                         $"Perfect thermal harmony! {res.ServedToUnitName} received the amplified Superior-tier ★ buff!")
                     : LocalizationCatalog.T(
-                        "Harmonia térmica perfeita! O alimento de Nível Superior ★ foi guardado na sua bolsa com atributos, cura e duração ampliados.",
-                        "Perfect thermal harmony! The Superior-tier ★ dish was stored in your bag with enhanced stats, healing, and duration.");
+                        "Harmonia térmica perfeita! O prato de Nível Superior ★ foi guardado na bolsa com atributos e duração ampliados.",
+                        "Perfect thermal harmony! The Superior-tier ★ dish was stored in your bag with enhanced stats and duration.");
             }
             else if (isFail)
             {
                 noteText = LocalizationCatalog.T(
-                    "Os estabilizadores térmicos oscilaram durante a cocção. Aprimore a Estação/Laboratório para reduzir o risco de falha e elevar o Grande Sucesso!",
-                    "Thermal stabilizers fluctuated during cooking. Upgrade your Station/Lab to reduce failure risk and boost Great Success odds!");
+                    "Os estabilizadores térmicos oscilaram durante o preparo. Aprimore a Estação para reduzir o risco de falha!",
+                    "Thermal stabilizers fluctuated during cooking. Upgrade your Station to reduce failure risk!");
             }
             else
             {
@@ -1826,8 +1862,8 @@ namespace PlanetDiscover.Presentation.UI
                         $"Prato servido com perfeição para {res.ServedToUnitName}! Buff culinário e nutrição já estão ativos.",
                         $"Dish served flawlessly to {res.ServedToUnitName}! Culinary buff and nutrition are now active.")
                     : LocalizationCatalog.T(
-                        "Prato armazenado na bolsa e pronto para servir ao esquadrão antes das próximas batalhas.",
-                        "Dish stored in your bag and ready to serve to your squad before upcoming battles.");
+                        "Prato armazenado na bolsa, pronto para servir ao esquadrão antes das próximas batalhas.",
+                        "Dish stored in your bag, ready to serve to your squad before upcoming battles.");
             }
 
             var noteLbl = new Label(noteText);
@@ -1841,7 +1877,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? LocalizationCatalog.T("✦ COLETAR OBRA-PRIMA", "✦ CLAIM MASTERPIECE")
                     : (isFail
                         ? LocalizationCatalog.T("ENTENDIDO", "UNDERSTOOD")
-                        : LocalizationCatalog.T("CONTINUAR", "CONTINUE"))
+                        : LocalizationCatalog.T("✦ CONTINUAR", "✦ CONTINUE"))
             };
             closeModalBtn.AddToClassList("kitchen-result-close-btn");
             closeModalBtn.AddToClassList("kitchen-result-close-btn--" + modSuffix);
@@ -1861,7 +1897,256 @@ namespace PlanetDiscover.Presentation.UI
             _resultOverlay.Add(_resultCard);
             _backdrop.Add(_resultOverlay);
             _resultOverlay.BringToFront();
+            UpdateResultBackdropParticles(0.05f);
             RuntimeEnglishTextTranslator.ApplyToVisualTree(_resultOverlay, GameSettingsManager.CurrentLanguage);
+        }
+
+        private void BuildResultParticleBackdrop(VisualElement host, KitchenCookOutcome outcome)
+        {
+            _resultParticles.Clear();
+            if (host == null) return;
+
+            var auraTex = LoadIcon(ResultCulinaryAuraArtPath) ?? LoadIcon(SaveLoadAlertModal.SuccessAuraArtResource);
+            var orbTex = LoadIcon(SaveLoadAlertModal.ParticleOrbArtResource);
+            var starTex = LoadIcon(SaveLoadAlertModal.ParticleStarArtResource);
+            var streakTex = LoadIcon(SaveLoadAlertModal.ParticleStreakArtResource);
+
+            bool isGreat = outcome == KitchenCookOutcome.GreatSuccess;
+            bool isFail = outcome == KitchenCookOutcome.Failure;
+
+            // Paleta exclusiva pedida: Verdinho Esmeralda Luminoso + Laranja Quente + Tons Degradê Vermelho!
+            Color emeraldGreen = isGreat
+                ? new Color(0.28f, 1.00f, 0.72f, 1f)
+                : (isFail ? new Color(0.32f, 0.88f, 0.56f, 1f) : new Color(0.22f, 0.96f, 0.66f, 1f));
+            Color warmOrange = isGreat
+                ? new Color(1.00f, 0.64f, 0.18f, 1f)
+                : new Color(1.00f, 0.54f, 0.16f, 1f);
+            Color gradientRed = isFail
+                ? new Color(0.96f, 0.20f, 0.22f, 1f)
+                : new Color(0.90f, 0.24f, 0.18f, 1f);
+            Color emberGold = new Color(1.00f, 0.88f, 0.52f, 1f);
+
+            // 1) Duas camadas de nebulosa volumétrica Verdinho + Laranja + Degradê Vermelho em parallax suave
+            _resultNebulaPrimary = new VisualElement { name = "KitchenCulinaryNebulaPrimary", pickingMode = PickingMode.Ignore };
+            _resultNebulaPrimary.AddToClassList("kitchen-result-nebula-primary");
+            if (auraTex != null) _resultNebulaPrimary.style.backgroundImage = new StyleBackground(auraTex);
+            _resultNebulaPrimary.style.unityBackgroundImageTintColor = isFail
+                ? new Color(1.00f, 0.76f, 0.68f, 1f)
+                : new Color(0.96f, 1.00f, 0.96f, 1f);
+            host.Add(_resultNebulaPrimary);
+
+            _resultNebulaSecondary = new VisualElement { name = "KitchenCulinaryNebulaSecondary", pickingMode = PickingMode.Ignore };
+            _resultNebulaSecondary.AddToClassList("kitchen-result-nebula-secondary");
+            if (auraTex != null) _resultNebulaSecondary.style.backgroundImage = new StyleBackground(auraTex);
+            _resultNebulaSecondary.style.unityBackgroundImageTintColor = isFail
+                ? new Color(1.00f, 0.44f, 0.30f, 1f)
+                : new Color(1.00f, 0.68f, 0.34f, 1f);
+            host.Add(_resultNebulaSecondary);
+
+            // 2) Âncora central (0,0) das 76 partículas GPU texturizadas (zero raios grossos!)
+            _resultParticleField = new VisualElement { name = "KitchenCulinaryParticleField", pickingMode = PickingMode.Ignore };
+            _resultParticleField.AddToClassList("kitchen-result-particle-field");
+            host.Add(_resultParticleField);
+
+            Color PickParticleColor(int slot)
+            {
+                if (isFail)
+                    return slot == 0 ? warmOrange : (slot == 1 ? gradientRed : (slot == 2 ? emeraldGreen : emberGold));
+                return slot == 0 ? emeraldGreen : (slot == 1 ? warmOrange : (slot == 2 ? gradientRed : emberGold));
+            }
+
+            // 2a) 22 faíscas-cometa radiais de abertura saindo suavemente por trás da moldura
+            for (int i = 0; i < ResultBurstStreakCount; i++)
+            {
+                float h1 = ResultHash01(i * 19 + 7);
+                float h2 = ResultHash01(i * 37 + 13);
+                float angle = (i / (float)ResultBurstStreakCount) * Mathf.PI * 2f + (h1 - 0.5f) * 0.24f;
+                float w = Mathf.Lerp(44f, 98f, h2);
+                float h = Mathf.Lerp(10f, 18f, h1);
+                int slot = i % 4;
+
+                var el = CreateResultParticleElement(streakTex, w, h, PickParticleColor(slot));
+                _resultParticleField.Add(el);
+                _resultParticles.Add(new ResultParticleNode
+                {
+                    Kind = ResultParticleKind.BurstStreak,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(320f, 430f, h1),
+                    StartRy = Mathf.Lerp(210f, 290f, h2),
+                    Travel = Mathf.Lerp(160f, 300f, ResultHash01(i * 43 + 11)),
+                    PhaseOffset = h1 * 0.14f,
+                    BaseAlpha = Mathf.Lerp(0.68f, 0.96f, h2),
+                    ColorSlot = slot
+                });
+            }
+
+            // 2b) 38 brasas culinárias & bokeh luminosos subindo em Verdinho / Laranja / Vermelho degradê
+            for (int i = 0; i < ResultOrbEmberCount; i++)
+            {
+                float h1 = ResultHash01(i * 23 + 5);
+                float h2 = ResultHash01(i * 41 + 17);
+                float h3 = ResultHash01(i * 59 + 29);
+                float size = (i % 7 == 0) ? Mathf.Lerp(28f, 44f, h1) : Mathf.Lerp(10f, 24f, h2);
+                float angle = (i * 2.399963f) + (h3 - 0.5f) * 0.35f;
+                int slot = i % 4;
+
+                var el = CreateResultParticleElement(orbTex, size, size, PickParticleColor(slot));
+                _resultParticleField.Add(el);
+                _resultParticles.Add(new ResultParticleNode
+                {
+                    Kind = ResultParticleKind.OrbEmber,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(360f, 540f, h1),
+                    StartRy = Mathf.Lerp(235f, 360f, h2),
+                    Travel = Mathf.Lerp(55f, 160f, h3),
+                    RiseSpeed = Mathf.Lerp(34f, 96f, h2),
+                    DriftAmp = Mathf.Lerp(16f, 36f, h1),
+                    DriftFreq = Mathf.Lerp(1.1f, 2.4f, h3),
+                    PhaseOffset = h3,
+                    CycleSpeed = Mathf.Lerp(0.14f, 0.28f, h1),
+                    BaseAlpha = (i % 7 == 0) ? Mathf.Lerp(0.36f, 0.54f, h2) : Mathf.Lerp(0.62f, 0.96f, h1),
+                    ColorSlot = slot
+                });
+            }
+
+            // 2c) 16 estrelas cintilantes de 4 pontas (flares esmeralda, laranja e rubi ao redor da moldura)
+            for (int i = 0; i < ResultStarFlareCount; i++)
+            {
+                float h1 = ResultHash01(i * 31 + 47);
+                float h2 = ResultHash01(i * 53 + 67);
+                float size = Mathf.Lerp(22f, 48f, h1);
+                float angle = (i / (float)ResultStarFlareCount) * Mathf.PI * 2f + (h2 - 0.5f) * 0.30f;
+                int slot = (i % 3 == 0) ? 0 : ((i % 3 == 1) ? 1 : 2);
+
+                var el = CreateResultParticleElement(starTex, size, size, PickParticleColor(slot));
+                _resultParticleField.Add(el);
+                _resultParticles.Add(new ResultParticleNode
+                {
+                    Kind = ResultParticleKind.StarFlare,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(410f, 585f, h1),
+                    StartRy = Mathf.Lerp(275f, 395f, h2),
+                    DriftAmp = Mathf.Lerp(8f, 22f, h2),
+                    DriftFreq = Mathf.Lerp(0.75f, 1.45f, h1),
+                    PhaseOffset = h2 * Mathf.PI * 2f,
+                    CycleSpeed = Mathf.Lerp(1.4f, 2.8f, h1),
+                    SpinSpeed = (i % 2 == 0 ? 1f : -1f) * Mathf.Lerp(6f, 18f, h2),
+                    BaseAlpha = Mathf.Lerp(0.66f, 0.98f, h1),
+                    ColorSlot = slot
+                });
+            }
+        }
+
+        private static VisualElement CreateResultParticleElement(Texture2D tex, float width, float height, Color tint)
+        {
+            var el = new VisualElement { pickingMode = PickingMode.Ignore };
+            el.AddToClassList("kitchen-result-particle");
+            el.style.width = width;
+            el.style.height = height;
+            el.style.left = -width * 0.5f;
+            el.style.top = -height * 0.5f;
+            if (tex != null)
+                el.style.backgroundImage = new StyleBackground(tex);
+            el.style.unityBackgroundImageTintColor = tint;
+            el.style.opacity = 0f;
+            return el;
+        }
+
+        private void UpdateResultBackdropParticles(float t)
+        {
+            bool isFail = _resultModalOutcome == KitchenCookOutcome.Failure;
+            float entryPop = t < 0.55f ? Mathf.SmoothStep(0.82f, 1.04f, t / 0.55f) : 1f;
+
+            if (_resultNebulaPrimary != null)
+            {
+                float sc = entryPop * (1.00f + 0.048f * Mathf.Sin(t * 1.15f));
+                _resultNebulaPrimary.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                _resultNebulaPrimary.style.rotate = new Rotate(Angle.Degrees(t * (isFail ? -1.4f : 1.6f)));
+                _resultNebulaPrimary.style.opacity = (0.88f + 0.10f * Mathf.Sin(t * 1.55f)) * Mathf.Clamp01(t / 0.25f + 0.35f);
+            }
+            if (_resultNebulaSecondary != null)
+            {
+                float sc2 = entryPop * (1.04f + 0.055f * Mathf.Cos(t * 0.92f));
+                _resultNebulaSecondary.style.scale = new Scale(new Vector3(sc2, sc2, 1f));
+                _resultNebulaSecondary.style.rotate = new Rotate(Angle.Degrees(180f - t * (isFail ? -1.0f : 1.2f)));
+                _resultNebulaSecondary.style.opacity = (0.42f + 0.14f * Mathf.Sin(t * 1.85f + 1.1f)) * Mathf.Clamp01(t / 0.32f + 0.25f);
+            }
+
+            for (int i = 0; i < _resultParticles.Count; i++)
+            {
+                var p = _resultParticles[i];
+                if (p.Kind == ResultParticleKind.BurstStreak)
+                {
+                    float localT = t - p.PhaseOffset;
+                    if (localT <= 0f || localT >= ResultEntryBurstDuration)
+                    {
+                        p.El.style.opacity = 0f;
+                        continue;
+                    }
+                    float u = Mathf.Clamp01(localT / ResultEntryBurstDuration);
+                    float easeOut = 1f - (1f - u) * (1f - u) * (1f - u);
+                    float cos = Mathf.Cos(p.BaseAngle);
+                    float sin = Mathf.Sin(p.BaseAngle);
+                    float x = cos * (p.StartRx + p.Travel * easeOut);
+                    float y = sin * (p.StartRy + p.Travel * 0.68f * easeOut);
+                    float fadeIn = Mathf.Clamp01(u / 0.12f);
+                    float fadeOut = 1f - Mathf.SmoothStep(0.32f, 1.0f, u);
+                    float sx = Mathf.Lerp(1.25f, 0.38f, easeOut);
+                    float sy = Mathf.Lerp(1.05f, 0.55f, easeOut);
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.rotate = new Rotate(Angle.Degrees(p.BaseAngle * Mathf.Rad2Deg));
+                    p.El.style.scale = new Scale(new Vector3(sx, sy, 1f));
+                    p.El.style.opacity = p.BaseAlpha * fadeIn * fadeOut;
+                }
+                else if (p.Kind == ResultParticleKind.OrbEmber)
+                {
+                    float phase = Mathf.Repeat(t * p.CycleSpeed + p.PhaseOffset, 1f);
+                    float cos = Mathf.Cos(p.BaseAngle);
+                    float sin = Mathf.Sin(p.BaseAngle);
+                    float outward = phase * p.Travel;
+                    float sway = Mathf.Sin(t * p.DriftFreq + p.PhaseOffset * 9.42f) * p.DriftAmp;
+                    float x = cos * (p.StartRx + outward) + sway;
+                    float y = sin * (p.StartRy + outward * 0.62f) - phase * p.RiseSpeed;
+                    float lifeFade = Mathf.Sin(phase * Mathf.PI);
+                    float twinkle = 0.74f + 0.26f * Mathf.Sin(t * (p.DriftFreq * 2.4f) + i);
+                    float sc = Mathf.Lerp(0.64f, 1.14f, lifeFade);
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    p.El.style.opacity = p.BaseAlpha * lifeFade * twinkle;
+                }
+                else // StarFlare
+                {
+                    float angle = p.BaseAngle + t * (isFail ? -0.028f : 0.036f);
+                    float driftX = Mathf.Cos(t * p.DriftFreq + p.PhaseOffset) * p.DriftAmp;
+                    float driftY = Mathf.Sin(t * p.DriftFreq * 0.85f + p.PhaseOffset) * p.DriftAmp;
+                    float x = Mathf.Cos(angle) * p.StartRx + driftX;
+                    float y = Mathf.Sin(angle) * p.StartRy + driftY;
+                    float twinkle = 0.5f + 0.5f * Mathf.Sin(t * p.CycleSpeed + p.PhaseOffset);
+                    float sharpTwinkle = twinkle * twinkle;
+                    float sc = 0.55f + 0.65f * sharpTwinkle;
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.rotate = new Rotate(Angle.Degrees(t * p.SpinSpeed + p.PhaseOffset * 20f));
+                    p.El.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    p.El.style.opacity = p.BaseAlpha * (0.22f + 0.78f * sharpTwinkle);
+                }
+            }
+        }
+
+        private static float ResultHash01(int seed)
+        {
+            unchecked
+            {
+                uint n = (uint)seed * 747796405u + 2891336453u;
+                n = ((n >> ((int)((n >> 28) + 4u))) ^ n) * 277803737u;
+                n = (n >> 22) ^ n;
+                return (n & 0x00FFFFFFu) / 16777215f;
+            }
         }
 
         private void OnQuickBuyIngredient(string itemId, int quantity)

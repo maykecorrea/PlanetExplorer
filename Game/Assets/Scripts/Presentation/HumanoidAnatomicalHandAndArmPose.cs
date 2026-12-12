@@ -180,6 +180,9 @@ namespace PlanetDiscover.Presentation
             public bool HasAnyFingerBone;
             public float CurrentGripWeight;
             public AnatomicalHandGripMode LastGripMode = AnatomicalHandGripMode.RelaxedHuman;
+            public bool HasLastWrittenArmPose;
+            public Quaternion LastWrittenHandLocalRot;
+            public Quaternion LastWrittenForeArmLocalRot;
         }
 
         private readonly Animator _animator;
@@ -274,6 +277,15 @@ namespace PlanetDiscover.Presentation
         {
             if (arm.Hand == null || arm.ForeArm == null) return;
 
+            // Idempotência: se o Animator não reavaliou os ossos desde a última escrita (ex.: pause/manual render),
+            // evita multiplicar rotação incremental no antebraço repetidamente.
+            if (arm.HasLastWrittenArmPose
+                && Quaternion.Angle(arm.Hand.localRotation, arm.LastWrittenHandLocalRot) < 0.01f
+                && Quaternion.Angle(arm.ForeArm.localRotation, arm.LastWrittenForeArmLocalRot) < 0.01f)
+            {
+                return;
+            }
+
             // 1) Decompõe a rotação do punho (relativa ao bind pose) em Swing + Twist axial
             Quaternion relHand = Quaternion.Inverse(arm.HandBindRot) * arm.Hand.localRotation;
             AnatomicalArmMath.DecomposeSwingTwist(relHand, arm.HandAxisLocal, out Quaternion handSwing, out Quaternion handTwist);
@@ -296,6 +308,9 @@ namespace PlanetDiscover.Presentation
             handSwing = AnatomicalArmMath.ClampSwingAngle(handSwing, maxWristSwing);
 
             arm.Hand.localRotation = arm.HandBindRot * handSwing * handTwist;
+            arm.LastWrittenHandLocalRot = arm.Hand.localRotation;
+            arm.LastWrittenForeArmLocalRot = arm.ForeArm.localRotation;
+            arm.HasLastWrittenArmPose = true;
         }
 
         private void ApplyFingerPose(ArmRig arm, AnatomicalHandGripMode mode, float dt)

@@ -1242,7 +1242,6 @@ namespace PlanetDiscover.Presentation.UI
                 _equipSlotDrawerOpen = false;
                 _equipFilterBySlot = false;
                 _heroStage?.RefreshEquippedLoadout(_unit);
-                TriggerPedestalEnergyPulse(def.EquipSlot);
                 RefreshActiveTabContent();
             }
             else if (!string.IsNullOrEmpty(msg))

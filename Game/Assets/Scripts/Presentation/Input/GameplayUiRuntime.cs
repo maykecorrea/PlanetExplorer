@@ -124,19 +124,36 @@ namespace PlanetDiscover.Presentation.Input
         }
 
         /// <summary>
-        /// O palco 3D da ficha nasce com o modelo masculino padrão; aqui ele passa a mostrar o herói
-        /// escolhido (Kael ou Aelira). Só respawna quando o perfil muda.
+        /// Sincroniza o palco 3D da ficha com o herói líder ativo (Avatar Customizado M01..F07 no PT 1,
+        /// Aliado Canônico Kael/Aelira ou Herói Lendário). Só respawna quando o modelo ou perfil muda.
         /// </summary>
         private void SyncHeroStageModel(GameSession session)
         {
             if (HeroStage == null || session == null || session.Journey == null) return;
             if (CharacterModal != null && (CharacterModal.IsOpen || CharacterModal.IsPreviewingProfessionClass)) return;
             var hero = session.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null;
-            string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(hero, true, session.Journey.HeroIsFemale);
-            if (string.IsNullOrEmpty(profileId) || profileId == HeroStage.ActiveProfileId) return;
-            var profile = CharacterActionProfileCatalog.GetProfile(profileId);
-            if (profile == null || string.IsNullOrEmpty(profile.ModelResourcePath)) return;
-            HeroStage.SpawnOrRefreshHeroModelForProfile(profile.ModelResourcePath, profileId, hero);
+            CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                hero,
+                session.Avatar,
+                isMainHero: true,
+                isFemaleHero: session.Journey.HeroIsFemale,
+                out string modelPath,
+                out string profileId);
+            if (string.IsNullOrEmpty(modelPath)) return;
+
+            string expectedIdleId = profileId;
+            if (!UI.Hero3DInspectionStage.ShowWeaponsOnStage
+                && hero != null
+                && !string.IsNullOrWhiteSpace(hero.BodyPresetId)
+                && modelPath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(hero.BodyPresetId);
+                if (!string.IsNullOrEmpty(avIdle))
+                    expectedIdleId = avIdle;
+            }
+
+            if (HeroStage.MatchesUnitModel(modelPath, expectedIdleId)) return;
+            HeroStage.SpawnOrRefreshHeroModelForProfile(modelPath, profileId, hero);
         }
 
         public void ToggleCharacterTab(GameSession session, UI.CharacterModalTab tab)

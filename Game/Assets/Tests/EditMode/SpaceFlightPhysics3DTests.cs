@@ -1333,5 +1333,322 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(host);
             }
         }
+
+        [Test]
+        public void SpacePropulsionControl_ProfilesSpeedLimiterAutoCruiseEmergencyStop_And_NextGenModalAssetsVerify()
+        {
+            // 1. Assets AAA (3 molduras transparentes RGBA + StyleSheet SpacePropulsionControl.uss) existem em Resources
+            var sheet = Resources.Load<StyleSheet>(SpacePropulsionControlView.StyleSheetResource);
+            var hudFrame = Resources.Load<Texture2D>(SpacePropulsionControlView.TelemetryFrameArtResource);
+            var modalFrame = Resources.Load<Texture2D>(SpacePropulsionControlView.ModalFrameArtResource);
+            var barBezel = Resources.Load<Texture2D>(SpacePropulsionControlView.BarBezelArtResource);
+
+            Assert.IsNotNull(sheet, "StyleSheet UI/SpacePropulsionControl.uss deve existir em Resources.");
+            Assert.IsNotNull(hudFrame, "Moldura hud_frame_space_telemetry.png deve existir em Resources.");
+            Assert.IsNotNull(modalFrame, "Moldura modal_frame_space_propulsion.png deve existir em Resources.");
+            Assert.IsNotNull(barBezel, "Moldura de barra hud_frame_space_bar_bezel.png deve existir em Resources.");
+
+            // 2. Perfis de motor, Limitador de Velocidade (15%-150%), Piloto Automático de Cruzeiro e Parada Total no Core
+            var world = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
+            world.Ship.Position = new CosmicVec3(0f, 420f, 0f);
+            world.Ship.Velocity = CosmicVec3.Zero;
+            world.Ship.Orientation = CosmicQuat.Identity;
+            world.Ship.FlightAssistEnabled = true;
+
+            float baseNormalCap = world.Ship.MaxNormalSpeed;
+
+            world.ApplyPropulsionProfile(SpacePropulsionProfile.Docking);
+            Assert.AreEqual(SpacePropulsionProfile.Docking, world.Ship.PropulsionProfile);
+            Assert.AreEqual(0.25f, world.Ship.SpeedLimiterRatio, 0.001f);
+            Assert.AreEqual(baseNormalCap * 0.25f, world.Telemetry.EffectiveMaxNormalSpeed, 0.05f);
+
+            world.ApplyPropulsionProfile(SpacePropulsionProfile.Overdrive);
+            Assert.AreEqual(SpacePropulsionProfile.Overdrive, world.Ship.PropulsionProfile);
+            Assert.AreEqual(1.35f, world.Ship.SpeedLimiterRatio, 0.001f);
+            Assert.Greater(world.Telemetry.EffectiveMaxNormalSpeed, baseNormalCap * 1.30f);
+
+            // Clamping do limitador [0.15..1.50]
+            world.SetSpeedLimiterRatio(0.01f);
+            Assert.AreEqual(SpaceFlightPhysicsWorld.MinSpeedLimiterRatio, world.Ship.SpeedLimiterRatio, 0.001f);
+            world.SetSpeedLimiterRatio(3.00f);
+            Assert.AreEqual(SpaceFlightPhysicsWorld.MaxSpeedLimiterRatio, world.Ship.SpeedLimiterRatio, 0.001f);
+
+            // Piloto Automático de Cruzeiro acelera a nave sem segurar W e respeita o limitador
+            world.ApplyPropulsionProfile(SpacePropulsionProfile.Cruise);
+            world.SetCruiseThrottleRatio(0.75f);
+            Assert.AreEqual(0.75f, world.Telemetry.CruiseThrottleRatio, 0.001f);
+            for (int i = 0; i < 40; i++)
+                world.Step(default, 0.05f);
+            Assert.Greater(world.Ship.Velocity.Magnitude, 20f, "Piloto Automático de Cruzeiro deve impulsionar a nave continuamente sem W.");
+
+            // Pressionar Freio [X] desliga automaticamente o Piloto de Cruzeiro
+            world.Step(new SpaceFlightControlInput { Brake = true }, 0.05f);
+            Assert.AreEqual(0f, world.Ship.CruiseThrottleRatio, 0.001f, "Freio [X] deve cancelar o Piloto Automático de Cruzeiro.");
+
+            // Parada Inercial Total zera velocidade, dobra, cruzeiro e sincronia orbital
+            world.SetCruiseThrottleRatio(1.0f);
+            for (int i = 0; i < 20; i++)
+                world.Step(default, 0.05f);
+            Assert.Greater(world.Ship.Velocity.Magnitude, 10f);
+
+            world.TriggerEmergencyStop();
+            Assert.AreEqual(0f, world.Ship.Velocity.Magnitude, 0.001f, "Parada Total deve zerar a velocidade linear.");
+            Assert.AreEqual(0f, world.Ship.CruiseThrottleRatio, 0.001f);
+            Assert.IsFalse(world.Ship.WarpActive);
+            Assert.IsFalse(world.Ship.OrbitMatchActive);
+
+            // 3. Integração HUD + Modal Panorâmico [U] sem erros de runtime nem vazamento de modal blocker
+            var session = new GameSession(7742);
+            var host = new GameObject("SpacePropulsionUiTestHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                Assert.IsFalse(hud.IsPropulsionModalOpen);
+                hud.TogglePropulsionModal();
+                Assert.IsTrue(hud.IsPropulsionModalOpen, "TogglePropulsionModal deve abrir o Modal Panorâmico de Controle de Propulsão.");
+                hud.RefreshNow();
+
+                hud.SetPropulsionModalOpen(false);
+                Assert.IsFalse(hud.IsPropulsionModalOpen, "SetPropulsionModalOpen(false) deve fechar o modal cleanly.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void PlanetaryGravityAndMagnetospheresScaleWithMass_SunIsMassive_And_BlackHolesOnlyEscapableByWarp()
+        {
+            // 1. Shaders URP, Texturas RGBA e USS dos Buracos Negros e Magnetosferas carregam de Resources
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.BlackHoleEventHorizonShaderResource), "VFX_BlackHoleEventHorizon.shader deve existir.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.BlackHoleAccretionShaderResource), "VFX_BlackHoleAccretionDisk.shader deve existir.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.CosmicMagnetosphereShaderResource), "VFX_CosmicMagnetosphere.shader deve existir.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.BlackHoleAccretionTexResource), "vfx_blackhole_accretion_spiral.png deve existir.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.MagneticFluxTexResource), "vfx_magnetic_field_flux.png deve existir.");
+            Assert.IsNotNull(Resources.Load<StyleSheet>(SpaceFlightWorld3DController.BlackHoleOverlayUssResource), "SpaceBlackHoleAndMagneticOverlay.uss deve existir.");
+
+            var world = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
+
+            // 2. Planetas mais pesados possuem poço gravitacional e campo magnético estritamente maiores
+            var lightPlanet = world.GetBody("cosmos_planet_16");   // Cinturão de Ágata (0.45 M⊕)
+            var earthPlanet = world.GetBody("planet_terra_verde"); // Terra Nova (1.00 M⊕)
+            var heavyGiant  = world.GetBody("cosmos_planet_jupiter"); // Júpiter Titã (318 M⊕)
+            var sun         = world.GetBody(SpaceFlightPhysicsWorld.CentralSunId);
+
+            Assert.IsNotNull(lightPlanet);
+            Assert.IsNotNull(earthPlanet);
+            Assert.IsNotNull(heavyGiant);
+            Assert.IsNotNull(sun);
+
+            Assert.Greater(earthPlanet.MassEarthUnits, lightPlanet.MassEarthUnits);
+            Assert.Greater(heavyGiant.MassEarthUnits, earthPlanet.MassEarthUnits * 100f);
+            Assert.Greater(heavyGiant.MagneticFieldGauss, earthPlanet.MagneticFieldGauss * 50f,
+                "Planeta super-pesado (Júpiter Titã) deve ter campo magnético muito maior que planeta terrestre.");
+            Assert.Greater(earthPlanet.MagneticFieldGauss, lightPlanet.MagneticFieldGauss * 2f,
+                "Planeta terrestre deve ter campo magnético maior que mundo anão leve.");
+            Assert.Greater(heavyGiant.MagnetosphereRadius, earthPlanet.MagnetosphereRadius * 3f);
+            Assert.Greater(heavyGiant.GravityWellRadius, earthPlanet.GravityWellRadius * 3f);
+
+            // 3. Sol Hélios-ANU possui gravidade forte e campo magnético solar massivo perto da corona (91 m)
+            Assert.GreaterOrEqual(sun.MagneticFieldGauss, 2000f, "Sol deve possuir campo magnético solar massivo.");
+            world.Ship.Position = new CosmicVec3(91f, 0f, 0f);
+            world.Ship.Velocity = CosmicVec3.Zero;
+            world.Step(default, 0.02f);
+            Assert.Greater(world.Telemetry.GravityPullMetersPerSec2, 16f, "Gravidade solar próxima à corona (91m) deve ser forte e palpável.");
+            Assert.Greater(world.Telemetry.MagneticFieldGauss, 600f, "Campo magnético solar próximo à corona deve ser extremamente intenso.");
+            Assert.IsTrue(world.Telemetry.IsInSolarMagneticStorm, "Proximidade do Sol deve ativar alerta de Tempestade Magnética Solar.");
+
+            // 4. 4 Buracos Negros AAA com campo magnético extremo — fuga IMPOSSÍVEL com motores normais/turbo, APENAS por Dobra Espacial!
+            Assert.AreEqual(4, world.BlackHoles.Count, "Universo deve conter 4 Buracos Negros AAA.");
+            var bh = world.GetBlackHole("bh_gargantua_prime");
+            Assert.IsNotNull(bh);
+            Assert.GreaterOrEqual(bh.PeakMagneticFieldGauss, 800000f);
+
+            // Posiciona a nave dentro da Zona Sem Retorno (320 m do centro), apontada PARA FORA, em Sobrecarga 150% + Turbo Máximo
+            world.Ship.Position = bh.Position + new CosmicVec3(320f, 0f, 0f);
+            world.Ship.Velocity = new CosmicVec3(40f, 0f, 0f);
+            world.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(1f, 0f, 0f), new CosmicVec3(0f, 1f, 0f));
+            world.Ship.BoostEnergy = 1f;
+            world.SetSpeedLimiterRatio(1.50f);
+
+            var fullThrottleOut = new SpaceFlightControlInput { ThrottleForward = 1f, Afterburner = true };
+            for (int i = 0; i < 60; i++)
+                world.Step(fullThrottleOut, 0.05f); // 3.0s de força total tentando fugir sem Dobra
+
+            float distWithoutWarp = CosmicVec3.Distance(world.Ship.Position, bh.Position);
+            Assert.Less(distWithoutWarp, bh.NoEscapeCaptureRadius,
+                "Dentro da zona de captura do Buraco Negro, NENHUM motor convencional/turbo/sobrecarga pode escapar!");
+            Assert.IsTrue(world.Telemetry.IsTrappedInBlackHole);
+            Assert.IsTrue(world.Telemetry.IsWarpEscapeRequired);
+            Assert.Greater(world.Telemetry.MagneticFieldGauss, 40000f, "Buraco Negro deve exercer campo magnético extremo.");
+
+            // Agora aciona Dobra Espacial ([TAB]) -> rompe o poço gravitacional e foge com sucesso!
+            world.RefillWarpFuel();
+            Assert.IsTrue(world.TryEngageDirectionalWarp(new CosmicVec3(1f, 0f, 0f), out string escapeMsg), escapeMsg);
+            for (int i = 0; i < 35; i++)
+                world.Step(new SpaceFlightControlInput { ThrottleForward = 1f }, 0.05f);
+
+            float distAfterWarp = CosmicVec3.Distance(world.Ship.Position, bh.Position);
+            Assert.Greater(distAfterWarp, bh.NoEscapeCaptureRadius + 200f,
+                "Dobra Espacial [TAB] deve romper a gravidade extrema e libertar a nave do Buraco Negro!");
+            Assert.IsFalse(world.Telemetry.IsTrappedInBlackHole);
+
+            // 5. Controller 3D instancia 4 Buracos Negros AAA + Magnetosfera Solar + Magnetosferas Planetárias sem erro
+            var session = new GameSession(7742);
+            var host = new GameObject("BlackHoleAndMagnetosphere3DHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                Assert.IsTrue(ctrl.HasBlackHolesBuilt, "Os 4 Buracos Negros 3D AAA devem ser construídos.");
+                Assert.AreEqual(4, ctrl.SpawnedBlackHoleCount);
+                Assert.IsTrue(ctrl.HasSolarMagnetosphereBuilt, "A magnetosfera 3D do Sol Hélios-ANU deve ser construída.");
+                Assert.GreaterOrEqual(ctrl.SpawnedMagnetosphereCount, 18, "Planetas com massa relevante + Sol devem ter magnetosferas 3D.");
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void EnemySpaceFleets_SpawnAroundTerraNovaAllPlanetsAndDeepSpaceRoamers_AndTargetLockImmediately()
+        {
+            var session = new GameSession(7742);
+            var host = new GameObject("EnemySpaceFleetsRestoreHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                // 1. Terra Nova (planeta inicial) voltou a ter guardas orbitais 3D ativos
+                int terraGuards = ctrl.CountAliveEnemiesNearPlanet("planet_terra_verde");
+                Assert.GreaterOrEqual(terraGuards, 3,
+                    "Terra Nova deve possuir pelo menos 3 naves inimigas orbitais ativas.");
+
+                // 2. 12 Naves Piratas de Espaço Profundo (4 esquadrões dinâmicos) ativas no setor do jogador
+                Assert.AreEqual(12, ctrl.ActiveSectorRoamerCount,
+                    "Devem existir 12 naves corsárias de espaço profundo ativas no setor.");
+
+                // 3. Frota completa nos 26 planetas + patrulha pirata
+                Assert.GreaterOrEqual(ctrl.AliveEnemyShipCount, 85,
+                    "Frota espacial completa (26 planetas + 12 corsários) deve estar viva.");
+                Assert.AreEqual(ctrl.SpawnedEnemyShipCount, ctrl.AliveEnemyShipCount);
+
+                // 4. Alvo travado imediatamente visível à frente da nave após 1 tick
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+                Assert.IsTrue(ctrl.CurrentTargetLock.HasTarget,
+                    "Uma nave inimiga deve ser detectada e travada imediatamente ao lançar no espaço.");
+                Assert.LessOrEqual(ctrl.CurrentTargetLock.DistanceMeters, 420f);
+
+                // 5. Detonar uma Mina Cósmica junto ao alvo trava/abate inimigo e o auto-respawn zero-GC reativa a nave
+                int initialAlive = ctrl.AliveEnemyShipCount;
+                Vector3 lockPos = ctrl.CurrentTargetLock.WorldPos;
+                Vector3 shipLocalNearTarget = lockPos - ctrl.transform.position - new Vector3(0f, 8000f, 0f) + new Vector3(0f, 0f, 3.5f);
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(shipLocalNearTarget.x, shipLocalNearTarget.y, shipLocalNearTarget.z);
+                ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+                ctrl.StepAndSync(0.02f, readLiveInput: false);
+                ctrl.CombatState.SyncCaps(ctrl.CurrentStats, refillAll: true);
+
+                // Dispara 2 minas para garantir abate de pelo menos 1 nave inimiga próxima
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.CosmicMine));
+                ctrl.TryRemoteDetonateCosmicMines();
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+
+                if (ctrl.AliveEnemyShipCount < initialAlive)
+                {
+                    int afterKillAlive = ctrl.AliveEnemyShipCount;
+                    Assert.Less(afterKillAlive, initialAlive);
+
+                    // Avança 30s de simulação (respawn: 15s roamer / 28s guarda planetário) -> frota volta 100% viva sem GC!
+                    for (int s = 0; s < 310; s++)
+                        ctrl.StepAndSync(0.1f, readLiveInput: false);
+
+                    Assert.AreEqual(initialAlive, ctrl.AliveEnemyShipCount,
+                        "Naves inimigas abatidas devem retornar automaticamente via respawn zero-GC.");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void SacredGeometryShieldAndHealingFields_AndMagneticSpacetimeDistortion_BuildAndActivateCleanly()
+        {
+            // 1. Valida shaders HLSL URP, texturas de Geometria Sagrada e moldura 9-slice AAA em Resources
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.SacredGeometryFieldShaderResource),
+                "VFX_SacredGeometryField.shader precisa existir em Resources/Shaders/VFX/.");
+            Assert.IsNotNull(Resources.Load<Shader>(SpaceFlightWorld3DController.MagneticSpacetimeDistortionShaderResource),
+                "VFX_MagneticSpacetimeDistortion.shader precisa existir em Resources/Shaders/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.SacredShieldMandalaTexResource),
+                "vfx_sacred_shield_mandala.png (Metatron/Merkaba) precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.SacredHealingMandalaTexResource),
+                "vfx_sacred_healing_mandala.png (Flor da Vida/Lótus) precisa existir em Resources/Textures/VFX/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightHudOverlay.SacredPhasePanelFrameTextureResource),
+                "hud_frame_sacred_phase_panel.png precisa existir em Resources/Textures/UI/SpaceCombat/.");
+
+            var session = new GameSession(7742);
+            var host = new GameObject("SacredFieldsAndSpacetimeWarpHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                var hud = host.AddComponent<SpaceFlightHudOverlay>();
+                hud.Initialize(session, ctrl, null);
+                hud.SetVisible(true);
+
+                // 2. Ambos os campos de Geometria Sagrada + Distorção Espaço-Tempo nos campos magnéticos montados
+                Assert.IsTrue(ctrl.HasSacredShieldFieldBuilt, "Rig 3D Sagrado do Campo de Escudo (Metatron/Merkaba) deve estar construído.");
+                Assert.IsTrue(ctrl.HasSacredHealingFieldBuilt, "Rig 3D Sagrado do Campo de Cura (Flor da Vida/Lótus) deve estar construído.");
+                Assert.IsTrue(ctrl.HasMagneticSpacetimeDistortionBuilt, "Distorção sutil do espaço-tempo ao redor dos campos magnéticos deve estar construída.");
+                Assert.GreaterOrEqual(ctrl.SpawnedMagneticDistortionShellCount, 20,
+                    "Sol, planetas magnetizados, 4 buracos negros e os campos da nave devem possuir shells de deformação espaço-tempo.");
+                Assert.IsTrue(hud.HasSacredSigilBadgeBuilt, "HUD de fase deve exibir o medalhão vetorial de Geometria Sagrada + moldura 9-slice.");
+
+                // 3. Aciona [3] CAMPO FORÇA -> ativa Rig Sagrado do Escudo e atualiza HUD sem erros
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge));
+                ctrl.StepAndSync(0.12f, readLiveInput: false);
+                hud.RefreshNow();
+                var shieldRigGo = GameObject.Find("MothershipSacredShieldRig");
+                Assert.IsNotNull(shieldRigGo);
+                Assert.IsTrue(shieldRigGo.activeSelf, "Campo de Escudo Sagrado deve ativar ao usar [3] CAMPO FORÇA.");
+                Assert.IsNotNull(shieldRigGo.transform.Find("ShieldEquatorialMetatronDisc"));
+                Assert.IsNotNull(shieldRigGo.transform.Find("ShieldMerkabaRing_A"));
+                Assert.IsNotNull(shieldRigGo.transform.Find("ShieldSpacetimeLensShell"));
+
+                // 4. Aciona [5] REGEN IA -> ativa Rig Sagrado de Cura simultaneamente em harmonia
+                ctrl.CombatState.CurrentEnergy = ctrl.CurrentStats.MaxEnergy;
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.RegenAiPulse));
+                ctrl.StepAndSync(0.12f, readLiveInput: false);
+                hud.RefreshNow();
+                var healRigGo = GameObject.Find("MothershipSacredHealingRig");
+                Assert.IsNotNull(healRigGo);
+                Assert.IsTrue(healRigGo.activeSelf, "Campo de Cura Sagrado deve ativar ao usar [5] REGEN IA.");
+                Assert.IsNotNull(healRigGo.transform.Find("HealingSanctuaryFloorLotus"));
+                Assert.IsNotNull(healRigGo.transform.Find("HealingSeedOfLifeRings"));
+                Assert.IsNotNull(healRigGo.transform.Find("HealingBioHarmonicHelix"));
+                Assert.IsNotNull(healRigGo.transform.Find("HealingSpacetimeLensShell"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
     }
 }

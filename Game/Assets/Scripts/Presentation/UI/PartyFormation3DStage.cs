@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Characters;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -42,6 +45,7 @@ namespace PlanetDiscover.Presentation.UI
             public Material PadMaterial;
             public GameObject CharacterGo;
             public CharacterWeaponAttachmentController WeaponCtrl;
+            public ModularAvatarEquipmentAssembler ModularAssembler;
             public HeroAnimationController AnimCtrl;
             public float CharacterHeight = 1.78f;
             public Vector3 TargetLocalPos;
@@ -55,6 +59,9 @@ namespace PlanetDiscover.Presentation.UI
         private Light _keyLight;
         private Light _rimLight;
         private Light _fillLight;
+        private readonly List<Light> _suppressedSceneLights = new List<Light>(8);
+        private bool _stageLightsActive;
+        private bool _savedFogEnabled;
         private Texture2D _goldPadTex;
         private Texture2D _cyanPadTex;
 
@@ -71,9 +78,9 @@ namespace PlanetDiscover.Presentation.UI
         private int _occupiedCount;
 
         private const float SelectPulseDuration = 0.55f;
-        private const float BaseKeyIntensity = 1.75f;
-        private const float BaseRimIntensity = 1.32f;
-        private const float BaseFillIntensity = 0.72f;
+        private const float BaseKeyIntensity = 1.95f;
+        private const float BaseRimIntensity = 1.42f;
+        private const float BaseFillIntensity = 0.92f;
         private static readonly Color BaseRimColor = new Color(0.32f, 0.88f, 1.00f);
         private static readonly Color PulseRimColor = new Color(1.00f, 0.86f, 0.42f);
 
@@ -114,7 +121,8 @@ namespace PlanetDiscover.Presentation.UI
             IReadOnlyList<CombatUnitState> activeSquad,
             PartyFormationKind formation,
             string selectedUnitId,
-            bool isFemaleMainHero)
+            bool isFemaleMainHero,
+            AvatarCustomizationData sessionAvatar = null)
         {
             EnsureBuilt();
             _formation = formation;
@@ -149,7 +157,8 @@ namespace PlanetDiscover.Presentation.UI
                     resolvedSelected = i;
                 }
 
-                bool hasDistinctIdentity = !string.IsNullOrWhiteSpace(unit.BaseLineageId)
+                bool hasDistinctIdentity = CharacterActionProfileCatalog.IsCanonicalAllyUnit(unit, out _)
+                    || !string.IsNullOrWhiteSpace(unit.BaseLineageId)
                     || !string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))
                     || (!string.IsNullOrWhiteSpace(unit.UnitId) &&
                         (unit.UnitId.StartsWith("party_", StringComparison.OrdinalIgnoreCase)
@@ -158,13 +167,15 @@ namespace PlanetDiscover.Presentation.UI
                          || unit.UnitId.StartsWith("soldier_", StringComparison.OrdinalIgnoreCase)
                          || unit.UnitId.StartsWith("soldado_", StringComparison.OrdinalIgnoreCase)));
                 bool isMainHero = PartyLeaderSwitchRules.IsProtagonistUnit(unit) || (!hasDistinctIdentity && i == 0);
-                string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(unit, isMainHero: isMainHero, isFemaleHero: isFemaleMainHero);
-                var profile = CharacterActionProfileCatalog.GetProfile(profileId);
-                string modelPath = profile != null && !string.IsNullOrEmpty(profile.ModelResourcePath)
-                    ? profile.ModelResourcePath
-                    : (isFemaleMainHero ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base");
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    unit,
+                    sessionAvatar,
+                    isMainHero: isMainHero,
+                    isFemaleHero: isFemaleMainHero,
+                    out string modelPath,
+                    out string profileId);
 
-                string sig = $"{unit.UnitId}|{profileId}|{modelPath}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}";
+                string sig = $"{unit.UnitId}|{unit.BodyPresetId}|{profileId}|{modelPath}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}|{unit.EquippedHeadpieceId}|{unit.EquippedArmorId}|{unit.EquippedShoulderId}|{unit.EquippedArmId}|{unit.EquippedForearmId}|{unit.EquippedGlovesId}|{unit.EquippedLegShinKneeId}|{unit.EquippedFeetId}";
                 bool respawned = !string.Equals(slot.Signature, sig, StringComparison.Ordinal) || slot.CharacterGo == null;
                 if (respawned)
                 {
@@ -189,6 +200,43 @@ namespace PlanetDiscover.Presentation.UI
             RefreshPedestalVisuals(immediate: !Application.isPlaying);
             ApplyCameraTransform();
             RenderSingleFrame();
+        }
+
+        /// <summary>
+        /// Sincroniza ao vivo a armadura modular 3D e armas de um membro já montado no palco de formação
+        /// imediatamente após equipar/desequipar no menu, sem destruir/reinstanciar o boneco.
+        /// </summary>
+        public void RefreshSlotEquipment(CombatUnitState unit)
+        {
+            if (unit == null || _stageRoot == null) return;
+            bool updatedAny = false;
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                var slot = _slots[i];
+                if (slot == null || !slot.Occupied || slot.CharacterGo == null) continue;
+                if (!string.Equals(slot.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase)) continue;
+
+                var modular = slot.CharacterGo.GetComponent<ModularAvatarEquipmentAssembler>()
+                              ?? slot.CharacterGo.AddComponent<ModularAvatarEquipmentAssembler>();
+                string activeProfile = slot.WeaponCtrl != null && !string.IsNullOrEmpty(slot.WeaponCtrl.ActiveProfileId)
+                    ? slot.WeaponCtrl.ActiveProfileId
+                    : (unit.ArcanaClassId ?? string.Empty);
+                modular.ApplyLoadout(unit, ResolveGenderForSlot(unit, activeProfile));
+
+                if (slot.WeaponCtrl != null)
+                {
+                    if (Hero3DInspectionStage.ShowWeaponsOnStage)
+                        slot.WeaponCtrl.ApplyLoadoutForUnit(unit, activeProfile);
+                    else
+                        slot.WeaponCtrl.ClearWeapons();
+                }
+
+                // Mantém assinatura coerente para não forçar respawn desnecessário na próxima troca de aba
+                slot.Signature = string.Empty;
+                updatedAny = true;
+            }
+            if (updatedAny && (!Application.isPlaying || !_stageVisible))
+                RenderSingleFrame();
         }
 
         public void SetFormation(PartyFormationKind formation)
@@ -423,17 +471,56 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private bool IsOwnStageLight(Light l) => l == _keyLight || l == _rimLight || l == _fillLight;
+
+        private bool BeginStageLights()
+        {
+            if (_stageLightsActive) return false;
+            _stageLightsActive = true;
+            _savedFogEnabled = RenderSettings.fog;
+            RenderSettings.fog = false;
+            _suppressedSceneLights.Clear();
+
+            var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < sceneLights.Length; i++)
+            {
+                var l = sceneLights[i];
+                if (l == null || !l.enabled || l.type != LightType.Directional || IsOwnStageLight(l))
+                    continue;
+                l.enabled = false;
+                _suppressedSceneLights.Add(l);
+            }
+
+            if (_keyLight != null) _keyLight.enabled = true;
+            if (_rimLight != null) _rimLight.enabled = true;
+            if (_fillLight != null) _fillLight.enabled = true;
+            return true;
+        }
+
+        private void EndStageLights()
+        {
+            if (!_stageLightsActive) return;
+            _stageLightsActive = false;
+            RenderSettings.fog = _savedFogEnabled;
+
+            if (_keyLight != null) _keyLight.enabled = false;
+            if (_rimLight != null) _rimLight.enabled = false;
+            if (_fillLight != null) _fillLight.enabled = false;
+
+            for (int i = 0; i < _suppressedSceneLights.Count; i++)
+            {
+                var l = _suppressedSceneLights[i];
+                if (l != null) l.enabled = true;
+            }
+            _suppressedSceneLights.Clear();
+        }
+
         public void RenderSingleFrame()
         {
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 return;
 
-            bool keyWas = _keyLight != null && _keyLight.enabled;
-            bool rimWas = _rimLight != null && _rimLight.enabled;
-            bool fillWas = _fillLight != null && _fillLight.enabled;
-            if (_keyLight != null) _keyLight.enabled = true;
-            if (_rimLight != null) _rimLight.enabled = true;
-            if (_fillLight != null) _fillLight.enabled = true;
+            bool ownedLights = BeginStageLights();
 
             for (int i = 0; i < _slots.Length; i++)
             {
@@ -446,9 +533,7 @@ namespace PlanetDiscover.Presentation.UI
             try { _stageCam.Render(); }
             finally
             {
-                if (_keyLight != null) _keyLight.enabled = keyWas;
-                if (_rimLight != null) _rimLight.enabled = rimWas;
-                if (_fillLight != null) _fillLight.enabled = fillWas;
+                if (ownedLights) EndStageLights();
             }
         }
 
@@ -493,6 +578,8 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.allowHDR = true;
             _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             _stageCam.targetTexture = _renderTex;
+            var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderShadows = false;
             _stageCam.enabled = _stageVisible;
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -579,6 +666,21 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.transform.localRotation = rot;
         }
 
+        private static AvatarGenderArchetype ResolveGenderForSlot(CombatUnitState unit, string profileId)
+        {
+            if (unit != null && !string.IsNullOrEmpty(unit.BodyPresetId))
+                return unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase)
+                    ? AvatarGenderArchetype.Female
+                    : AvatarGenderArchetype.Male;
+            if (!string.IsNullOrEmpty(profileId))
+            {
+                string low = profileId.ToLowerInvariant();
+                if (low.Contains("female") || low.Contains("princess") || low.Contains("aelira") || low.StartsWith("f0"))
+                    return AvatarGenderArchetype.Female;
+            }
+            return AvatarGenderArchetype.Male;
+        }
+
         private void SpawnSlotCharacter(SlotRig slot, string characterResourcePath, string profileId, CombatUnitState unit)
         {
             DestroySlotCharacter(slot);
@@ -605,9 +707,17 @@ namespace PlanetDiscover.Presentation.UI
                 go.transform.localPosition = new Vector3(0f, 0.9f, 0f);
             }
 
-            // Remove colliders físicos que possam interferir no mundo
+            // Remove colliders e rigidbodies físicos que possam interferir no mundo
             foreach (var col in go.GetComponentsInChildren<Collider>(true))
                 SafeDestroy(col);
+            foreach (var rb in go.GetComponentsInChildren<Rigidbody>(true))
+                SafeDestroy(rb);
+
+            var modular = go.GetComponent<ModularAvatarEquipmentAssembler>()
+                          ?? go.AddComponent<ModularAvatarEquipmentAssembler>();
+            modular.IndexSkeletonIfNeeded(force: true);
+            if (unit != null)
+                modular.ApplyLoadout(unit, ResolveGenderForSlot(unit, profileId));
 
             var wpn = go.GetComponent<CharacterWeaponAttachmentController>()
                       ?? go.AddComponent<CharacterWeaponAttachmentController>();
@@ -616,6 +726,18 @@ namespace PlanetDiscover.Presentation.UI
             else
                 wpn.ClearWeapons();
 
+            string idleProfileId = profileId;
+            if (!Hero3DInspectionStage.ShowWeaponsOnStage
+                && unit != null
+                && !string.IsNullOrWhiteSpace(unit.BodyPresetId)
+                && !string.IsNullOrEmpty(characterResourcePath)
+                && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(unit.BodyPresetId);
+                if (!string.IsNullOrEmpty(avIdle))
+                    idleProfileId = avIdle;
+            }
+
             var anim = go.GetComponent<HeroAnimationController>();
             if (anim == null && go.GetComponentInChildren<Animator>() != null)
                 anim = go.AddComponent<HeroAnimationController>();
@@ -623,30 +745,37 @@ namespace PlanetDiscover.Presentation.UI
             {
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
+                anim.SetFootPlantingEnabled(false);
                 anim.ApplyProfile(profileId, combatStance: false);
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
                 float phaseOffset = 0.25f + slot.SlotIndex * 0.42f;
-                if (!anim.PlayPersonalityIdle(profileId, phaseOffset, fullLayer: true))
+                if (!anim.PlayPersonalityIdle(idleProfileId, phaseOffset, fullLayer: true))
                     anim.PlayMenuShowcaseIdle(Hero3DInspectionStage.MenuShowcaseIdleClip, phaseOffset);
 
-                var animator = go.GetComponentInChildren<Animator>(true);
-                if (animator != null) animator.Update(0.02f);
-                anim.EvaluateGraphStepForBatch(0.02f);
+                anim.EvaluateImmediateForShowcase(0.02f);
                 var driver = go.GetComponent<CharacterIdlePersonalityDriver>();
                 if (driver != null && driver.enabled) driver.ApplyNow(0f);
             }
 
-            // Assenta os pés exatamente no disco holográfico (y = 0) e calcula altura real
+            // Assenta os pés exatamente no disco holográfico (y = 0) usando o esqueleto real (seguro com isReadable:0 e armadura modular)
             slot.CharacterHeight = 1.78f;
-            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b))
+            if (Hero3DInspectionStage.TryGetHumanoidSkeletonVerticalBounds(go, slot.Anchor, out float skelMinY, out float skelMaxY, out _, out _))
             {
-                float footOffset = go.transform.position.y - b.min.y;
+                float targetFloorY = modular != null ? modular.ActiveSoleThickness : 0f;
+                float deltaY = Mathf.Clamp(targetFloorY - skelMinY, -1.0f, 1.0f);
+                go.transform.localPosition = new Vector3(0f, go.transform.localPosition.y + deltaY, 0f);
+                slot.CharacterHeight = Mathf.Clamp(skelMaxY - skelMinY, 1.35f, 2.35f);
+            }
+            else if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b))
+            {
+                float footOffset = Mathf.Clamp(go.transform.position.y - b.min.y, -1.0f, 1.0f);
                 go.transform.localPosition = new Vector3(0f, footOffset, 0f);
                 slot.CharacterHeight = Mathf.Clamp(b.size.y, 1.35f, 2.35f);
             }
 
             slot.CharacterGo = go;
             slot.WeaponCtrl = wpn;
+            slot.ModularAssembler = modular;
             slot.AnimCtrl = anim;
         }
 
@@ -727,18 +856,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
         {
-            if (cam != _stageCam) return;
-            if (_keyLight != null) _keyLight.enabled = true;
-            if (_rimLight != null) _rimLight.enabled = true;
-            if (_fillLight != null) _fillLight.enabled = true;
+            if (cam == _stageCam)
+                BeginStageLights();
         }
 
         private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)
         {
-            if (cam != _stageCam) return;
-            if (_keyLight != null) _keyLight.enabled = false;
-            if (_rimLight != null) _rimLight.enabled = false;
-            if (_fillLight != null) _fillLight.enabled = false;
+            if (cam == _stageCam)
+                EndStageLights();
         }
 
         private static void DestroySlotCharacter(SlotRig slot)
@@ -752,11 +877,13 @@ namespace PlanetDiscover.Presentation.UI
                 slot.CharacterGo = null;
             }
             slot.WeaponCtrl = null;
+            slot.ModularAssembler = null;
             slot.AnimCtrl = null;
         }
 
         private void OnDestroy()
         {
+            EndStageLights();
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             for (int i = 0; i < _slots.Length; i++)

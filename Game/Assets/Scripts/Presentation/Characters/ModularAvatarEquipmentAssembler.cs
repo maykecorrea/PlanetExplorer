@@ -58,21 +58,59 @@ namespace PlanetDiscover.Presentation.Characters
         private float _baseVisualLocalY;
         private bool _baseVisualYCaptured;
         private bool _skeletonIndexed;
+        private BodyCoverageMask _logicalCoverageMask = BodyCoverageMask.None;
         private BodyCoverageMask _activeCoverageMask = BodyCoverageMask.None;
         private float _activeSoleThickness;
         private float _activeGloveOuterOffset;
         private string _lastAppliedSignature = "";
 
+        /// <summary>
+        /// Resolver opcional de prefabs (usado em testes EditMode para injetar malhas skinned/rígidas sintéticas
+        /// sem depender de arquivos externos em Resources). Em produção usa <see cref="LoadCachedPrefab"/>.
+        /// </summary>
+        public Func<string, GameObject> PrefabLoaderOverride { get; set; }
+
+        public BodyCoverageMask LogicalCoverageMask => _logicalCoverageMask;
         public BodyCoverageMask ActiveCoverageMask => _activeCoverageMask;
         public float ActiveSoleThickness => _activeSoleThickness;
         public float ActiveGloveOuterRadiusOffset => _activeGloveOuterOffset;
         public int CachedBoneCount => _bonesByCleanName.Count;
+        public int MountedSlotCount => _spawnedBySlot.Count;
         public Transform EquippedRoot => _equippedRoot;
         public SkinnedMeshRenderer BaseBodyRenderer => _baseBodySmr;
+
+        public int MountedRendererCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var kv in _spawnedBySlot)
+                {
+                    var list = kv.Value;
+                    if (list == null) continue;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        if (list[i] == null) continue;
+                        count += list[i].GetComponentsInChildren<Renderer>(true).Length;
+                    }
+                }
+                return count;
+            }
+        }
+
+        public IReadOnlyList<GameObject> GetSpawnedObjectsForSlot(EquipmentSlot slot)
+        {
+            return _spawnedBySlot.TryGetValue(slot, out var list) ? list : (IReadOnlyList<GameObject>)Array.Empty<GameObject>();
+        }
 
         private void Awake()
         {
             IndexSkeletonIfNeeded();
+        }
+
+        private void OnDestroy()
+        {
+            ClearEquippedPieces();
         }
 
         public void SetVisualRoot(Transform visualRoot)
@@ -145,6 +183,7 @@ namespace PlanetDiscover.Presentation.Characters
                 var t = allTransforms[i];
                 if (t == null || t == transform || t == _equippedRoot) continue;
                 if (_equippedRoot != null && t.IsChildOf(_equippedRoot)) continue;
+                if (IsSpawnedModularObject(t)) continue;
                 RegisterBone(t);
             }
 
@@ -155,6 +194,22 @@ namespace PlanetDiscover.Presentation.Characters
             _weaponController = GetComponent<CharacterWeaponAttachmentController>();
             _bodyMpb ??= new MaterialPropertyBlock();
             _skeletonIndexed = true;
+        }
+
+        private bool IsSpawnedModularObject(Transform t)
+        {
+            if (t == null) return false;
+            foreach (var kv in _spawnedBySlot)
+            {
+                var list = kv.Value;
+                if (list == null) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i] != null && t.IsChildOf(list[i].transform))
+                        return true;
+                }
+            }
+            return false;
         }
 
         private void RegisterBone(Transform t)
@@ -175,6 +230,7 @@ namespace PlanetDiscover.Presentation.Characters
                 var s = smrs[i];
                 if (s == null) continue;
                 if (_equippedRoot != null && s.transform.IsChildOf(_equippedRoot)) continue;
+                if (IsSpawnedModularObject(s.transform)) continue;
                 int bc = s.sharedMesh != null ? s.sharedMesh.blendShapeCount : 0;
                 if (best == null || bc > bestBlendCount)
                 {
@@ -192,10 +248,23 @@ namespace PlanetDiscover.Presentation.Characters
             return !string.IsNullOrEmpty(clean) && _bonesByCleanName.TryGetValue(clean, out var tr) ? tr : null;
         }
 
+        private Transform ResolveBoneWithParentChain(Transform srcBone)
+        {
+            Transform cur = srcBone;
+            while (cur != null)
+            {
+                var resolved = ResolveBone(cur.name);
+                if (resolved != null) return resolved;
+                cur = cur.parent;
+            }
+            return _hipsBone != null ? _hipsBone : transform;
+        }
+
         /// <summary>
         /// Aplica todos os equipamentos modulares equipados na unidade (11 slots), atualiza os 5 BlendShapes,
         /// aplica o MaterialPropertyBlock da Segunda Pele Escura / clip(), compensa soleThickness e repassa
-        /// gloveOuterRadiusOffset ao controlador de escudo.
+        /// gloveOuterRadiusOffset ao controlador de escudo — aplicando máscaras e recortes SOMENTE para peças
+        /// cujo modelo 3D foi efetivamente montado (nunca decapita/amputa nem escurece pele exposta!).
         /// </summary>
         public void ApplyLoadout(CombatUnitState unit, AvatarGenderArchetype gender, bool force = false)
         {
@@ -203,6 +272,7 @@ namespace PlanetDiscover.Presentation.Characters
             if (unit == null)
             {
                 ClearEquippedPieces();
+                _logicalCoverageMask = BodyCoverageMask.None;
                 ApplyBodyMaskAndOffsets(BodyCoverageMask.None, 0f, 0f, gender);
                 _lastAppliedSignature = "";
                 return;
@@ -227,7 +297,8 @@ namespace PlanetDiscover.Presentation.Characters
                 (EquipmentSlot.Feet, unit.EquippedFeetId)
             };
 
-            BodyCoverageMask totalMask = AvatarCoverageRules.ComputeCoverageMask(unit);
+            _logicalCoverageMask = AvatarCoverageRules.ComputeCoverageMask(unit);
+            BodyCoverageMask mountedMask = BodyCoverageMask.None;
             float maxSole = 0f;
             float maxGloveOffset = 0f;
 
@@ -238,16 +309,18 @@ namespace PlanetDiscover.Presentation.Characters
                 var spec = AvatarCoverageRules.ResolveVisualSpec(entry.slot, entry.itemId);
                 if (spec == null) continue;
 
-                totalMask |= spec.CoverageMask;
+                float pieceGloveOffset = spec.GloveOuterRadiusOffsetMeters;
+                if (!TryMountEquipmentPiece(spec, gender, ref pieceGloveOffset))
+                    continue;
+
+                mountedMask |= spec.CoverageMask;
                 if (spec.SoleThicknessMeters > maxSole)
                     maxSole = spec.SoleThicknessMeters;
-                if (spec.GloveOuterRadiusOffsetMeters > maxGloveOffset)
-                    maxGloveOffset = spec.GloveOuterRadiusOffsetMeters;
-
-                TryMountEquipmentPiece(spec, gender, ref maxGloveOffset);
+                if (pieceGloveOffset > maxGloveOffset)
+                    maxGloveOffset = pieceGloveOffset;
             }
 
-            ApplyBodyMaskAndOffsets(totalMask, maxSole, maxGloveOffset, gender);
+            ApplyBodyMaskAndOffsets(mountedMask, maxSole, maxGloveOffset, gender);
         }
 
         /// <summary>
@@ -259,6 +332,7 @@ namespace PlanetDiscover.Presentation.Characters
             if (mode == AvatarPreviewAttireMode.BaseUndersuit)
             {
                 ClearEquippedPieces();
+                _logicalCoverageMask = BodyCoverageMask.None;
                 ApplyBodyMaskAndOffsets(BodyCoverageMask.None, 0f, 0f, gender);
                 _lastAppliedSignature = "preview_base_" + gender;
                 return;
@@ -293,41 +367,45 @@ namespace PlanetDiscover.Presentation.Characters
                 if (list == null) continue;
                 for (int i = 0; i < list.Count; i++)
                 {
-                    if (list[i] == null) continue;
-                    if (Application.isPlaying) Destroy(list[i]);
-                    else DestroyImmediate(list[i]);
+                    var go = list[i];
+                    if (go == null) continue;
+                    // Desativa e desvincula imediatamente antes de Destroy (PlayMode só destrói no fim do frame)
+                    go.SetActive(false);
+                    go.transform.SetParent(null, false);
+                    SafeDestroy(go);
                 }
                 list.Clear();
             }
             _spawnedBySlot.Clear();
         }
 
-        private void TryMountEquipmentPiece(ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, ref float maxGloveOffset)
+        private bool TryMountEquipmentPiece(ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, ref float pieceGloveOffset)
         {
             string genderedPath = AvatarCoverageRules.ResolveGenderedModelPath(spec.ResourceBasePath, gender);
-            GameObject prefab = LoadCachedPrefab(genderedPath) ?? LoadCachedPrefab(spec.ResourceBasePath);
-            if (prefab == null) return;
+            GameObject prefab = ResolvePrefab(genderedPath) ?? ResolvePrefab(spec.ResourceBasePath);
+            if (prefab == null) return false;
 
             if (spec.AttachmentKind == ModularArmorAttachmentKind.RigidSocket)
-            {
-                Transform socket = ResolveBone(spec.SocketBoneName) ?? _hipsBone ?? transform;
-                var inst = Instantiate(prefab, socket);
-                inst.name = $"ModularSocket_{spec.Slot}_{spec.ItemId}";
-                StripAnimatorsAndPhysics(inst);
-                float sc = gender == AvatarGenderArchetype.Female ? FemaleRigidSocketScale : 1.0f;
-                inst.transform.localPosition = Vector3.zero;
-                inst.transform.localRotation = Quaternion.identity;
-                inst.transform.localScale = Vector3.one * sc;
-                TrackSpawned(spec.Slot, inst);
-                return;
-            }
+                return MountRigidSocketPiece(prefab, spec, gender, ref pieceGloveOffset);
 
-            // Peça Skinned Modular: instancia temporariamente, extrai APENAS SkinnedMeshRenderers para EquippedMeshesRoot,
+            // Peça Skinned Modular: instancia temporariamente, extrai SkinnedMeshRenderers para EquippedMeshesRoot,
             // descarta ossos duplicados e qualquer Animator do prefab, e remapeia smr.bones no MasterSkeleton!
             var tempRoot = Instantiate(prefab);
             StripAnimatorsAndPhysics(tempRoot);
 
             var smrs = tempRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (smrs == null || smrs.Length == 0)
+            {
+                // Fallback AAA: prefab existe mas é malha rígida (ex.: luv_t4_manoplas_ouro_solar -> wpn_t4_luva_lendaria.fbx)
+                tempRoot.SetActive(false);
+                SafeDestroy(tempRoot);
+                return MountRigidSocketPiece(prefab, spec, gender, ref pieceGloveOffset);
+            }
+
+            int mountedCount = 0;
+            Transform targetRootBone = _hipsBone != null ? _hipsBone : transform;
+            Bounds compensatedBounds = ComputeAntiCullingLocalBounds(targetRootBone);
+
             for (int i = 0; i < smrs.Length; i++)
             {
                 var smr = smrs[i];
@@ -336,10 +414,7 @@ namespace PlanetDiscover.Presentation.Characters
                 Transform[] srcBones = smr.bones;
                 Transform[] remapped = new Transform[srcBones != null ? srcBones.Length : 0];
                 for (int b = 0; b < remapped.Length; b++)
-                {
-                    string bn = srcBones[b] != null ? srcBones[b].name : "";
-                    remapped[b] = ResolveBone(bn) ?? _hipsBone ?? transform;
-                }
+                    remapped[b] = ResolveBoneWithParentChain(srcBones[b]);
 
                 // Move somente o objeto do SkinnedMeshRenderer para EquippedMeshesRoot
                 smr.transform.SetParent(_equippedRoot, false);
@@ -347,25 +422,211 @@ namespace PlanetDiscover.Presentation.Characters
                 smr.transform.localRotation = Quaternion.identity;
                 smr.transform.localScale = Vector3.one;
                 smr.bones = remapped;
-                smr.rootBone = _hipsBone != null ? _hipsBone : transform;
-                // Trava anti-culling (3x3x3m) — 100% seguro com isReadable: 0
-                smr.localBounds = new Bounds(Vector3.zero, new Vector3(3f, 3f, 3f));
+                smr.rootBone = targetRootBone;
+                // Trava anti-culling compensando lossyScale do rootBone (3.0m reais em mundo mesmo com Armature 0.0094!)
+                smr.localBounds = compensatedBounds;
                 smr.updateWhenOffscreen = false;
+
+                ConfigureMountedRendererLighting(smr, spec.ResourceBasePath);
 
                 // Se for Luva/Manopla, usa Mesh.bounds.extents (legível mesmo com isReadable=0) para refinar offset do escudo
                 if (spec.Slot == EquipmentSlot.Gloves && smr.sharedMesh != null)
                 {
                     float extentsThickness = Mathf.Clamp(smr.sharedMesh.bounds.extents.z * 0.18f, 0.008f, 0.045f);
-                    if (extentsThickness > maxGloveOffset)
-                        maxGloveOffset = extentsThickness;
+                    if (extentsThickness > pieceGloveOffset)
+                        pieceGloveOffset = extentsThickness;
                 }
 
                 TrackSpawned(spec.Slot, smr.gameObject);
+                mountedCount++;
+            }
+
+            // Preserva eventuais sub-peças rígidas (ex.: visor/fivela/cristal em MeshRenderer) acoplando no osso pai correspondente!
+            var rigidChildren = tempRoot.GetComponentsInChildren<MeshRenderer>(true);
+            for (int r = 0; r < rigidChildren.Length; r++)
+            {
+                var mr = rigidChildren[r];
+                if (mr == null) continue;
+                var mf = mr.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+
+                Transform targetSocket = ResolveBoneWithParentChain(mr.transform.parent);
+                if (targetSocket == targetRootBone && !string.IsNullOrEmpty(spec.SocketBoneName))
+                    targetSocket = ResolveBone(spec.SocketBoneName) ?? targetSocket;
+
+                mr.transform.SetParent(targetSocket, false);
+                mr.transform.localPosition = Vector3.zero;
+                mr.transform.localRotation = Quaternion.identity;
+                float sc = gender == AvatarGenderArchetype.Female ? FemaleRigidSocketScale : 1.0f;
+                mr.transform.localScale = ComputeBoneCompensatedScale(targetSocket, sc);
+                ConfigureMountedRendererLighting(mr, spec.ResourceBasePath);
+                TrackSpawned(spec.Slot, mr.gameObject);
+                mountedCount++;
             }
 
             // Descarta a árvore de ossos vazia do prefab instanciado (zero ossos duplicados na cena!)
-            if (Application.isPlaying) Destroy(tempRoot);
-            else DestroyImmediate(tempRoot);
+            tempRoot.SetActive(false);
+            SafeDestroy(tempRoot);
+            return mountedCount > 0;
+        }
+
+        private bool MountRigidSocketPiece(GameObject prefab, ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, ref float pieceGloveOffset)
+        {
+            if (prefab == null || spec == null) return false;
+
+            float baseScale = gender == AvatarGenderArchetype.Female ? FemaleRigidSocketScale : 1.0f;
+            bool isGauntletProp = spec.Slot == EquipmentSlot.Gloves
+                || (!string.IsNullOrEmpty(spec.ResourceBasePath) && spec.ResourceBasePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0);
+
+            int mountedCount = 0;
+
+            Transform primarySocket = ResolveBone(spec.SocketBoneName) ?? _hipsBone ?? transform;
+            if (MountSingleRigidInstance(prefab, primarySocket, spec, baseScale, isMirroredLeft: false, isGauntletProp, ref pieceGloveOffset))
+                mountedCount++;
+
+            if (spec.AttachToBothSides && !string.IsNullOrEmpty(spec.MirrorSocketBoneName))
+            {
+                Transform mirrorSocket = ResolveBone(spec.MirrorSocketBoneName);
+                if (mirrorSocket != null && mirrorSocket != primarySocket)
+                {
+                    if (MountSingleRigidInstance(prefab, mirrorSocket, spec, baseScale, isMirroredLeft: true, isGauntletProp, ref pieceGloveOffset))
+                        mountedCount++;
+                }
+            }
+
+            return mountedCount > 0;
+        }
+
+        private bool MountSingleRigidInstance(
+            GameObject prefab,
+            Transform socket,
+            ModularEquipmentVisualSpec spec,
+            float uniformScale,
+            bool isMirroredLeft,
+            bool isGauntletProp,
+            ref float pieceGloveOffset)
+        {
+            if (prefab == null || socket == null) return false;
+
+            var inst = Instantiate(prefab, socket, false);
+            inst.name = isMirroredLeft
+                ? $"ModularSocket_{spec.Slot}_{spec.ItemId}_L"
+                : $"ModularSocket_{spec.Slot}_{spec.ItemId}";
+            StripAnimatorsAndPhysics(inst);
+
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+            {
+                inst.SetActive(false);
+                inst.transform.SetParent(null, false);
+                SafeDestroy(inst);
+                return false;
+            }
+
+            Vector3 compScale = ComputeBoneCompensatedScale(socket, uniformScale);
+            if (isMirroredLeft)
+                compScale.x = -Mathf.Abs(compScale.x);
+
+            inst.transform.localScale = compScale;
+            if (isGauntletProp)
+            {
+                float invY = Mathf.Abs(socket.lossyScale.y) > 0.0001f ? 1f / socket.lossyScale.y : 1f;
+                float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
+                inst.transform.localPosition = new Vector3(0f, 0.04f * invY * rootScale, 0f);
+                inst.transform.localRotation = Quaternion.Euler(0f, isMirroredLeft ? 180f : 0f, 0f);
+            }
+            else
+            {
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+            }
+
+            if (!string.IsNullOrEmpty(spec.ResourceBasePath)
+                && spec.ResourceBasePath.IndexOf("Models/Weapons/", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                CharacterWeaponAttachmentController.PreserveOrUpgradeWeaponMaterials(inst, spec.ResourceBasePath);
+            }
+
+            for (int i = 0; i < renderers.Length; i++)
+                ConfigureMountedRendererLighting(renderers[i], spec.ResourceBasePath);
+
+            if (spec.Slot == EquipmentSlot.Gloves)
+            {
+                var mfs = inst.GetComponentsInChildren<MeshFilter>(true);
+                for (int i = 0; i < mfs.Length; i++)
+                {
+                    if (mfs[i] != null && mfs[i].sharedMesh != null)
+                    {
+                        float extentsThickness = Mathf.Clamp(mfs[i].sharedMesh.bounds.extents.z * 0.18f, 0.008f, 0.045f);
+                        if (extentsThickness > pieceGloveOffset)
+                            pieceGloveOffset = extentsThickness;
+                    }
+                }
+            }
+
+            TrackSpawned(spec.Slot, inst);
+            return true;
+        }
+
+        private Vector3 ComputeBoneCompensatedScale(Transform socket, float desiredUniformScale)
+        {
+            Vector3 parentLossy = socket != null ? socket.lossyScale : Vector3.one;
+            float invX = Mathf.Abs(parentLossy.x) > 0.0001f ? 1f / parentLossy.x : 1f;
+            float invY = Mathf.Abs(parentLossy.y) > 0.0001f ? 1f / parentLossy.y : 1f;
+            float invZ = Mathf.Abs(parentLossy.z) > 0.0001f ? 1f / parentLossy.z : 1f;
+            float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
+            float factor = rootScale * Mathf.Max(0.1f, desiredUniformScale);
+            return new Vector3(invX * factor, invY * factor, invZ * factor);
+        }
+
+        private Bounds ComputeAntiCullingLocalBounds(Transform rootBone)
+        {
+            float maxAxis = 1f;
+            if (rootBone != null)
+            {
+                Vector3 ls = rootBone.lossyScale;
+                maxAxis = Mathf.Max(0.001f, Mathf.Max(Mathf.Abs(ls.x), Mathf.Max(Mathf.Abs(ls.y), Mathf.Abs(ls.z))));
+            }
+            float worldScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
+            float localExtent = (3.0f * worldScale) / maxAxis;
+            return new Bounds(Vector3.zero, new Vector3(localExtent, localExtent, localExtent));
+        }
+
+        private void ConfigureMountedRendererLighting(Renderer ren, string resourcePath)
+        {
+            if (ren == null) return;
+            if (_baseBodySmr != null)
+            {
+                ren.shadowCastingMode = _baseBodySmr.shadowCastingMode;
+                ren.receiveShadows = _baseBodySmr.receiveShadows;
+                ren.reflectionProbeUsage = _baseBodySmr.reflectionProbeUsage;
+                if (_baseBodySmr.probeAnchor != null)
+                    ren.probeAnchor = _baseBodySmr.probeAnchor;
+            }
+            else
+            {
+                ren.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                ren.receiveShadows = true;
+                ren.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
+            }
+
+            // Garante que nenhuma peça montada chegue com shader quebrado/rosa
+            var mats = ren.sharedMaterials;
+            bool hasBroken = mats == null || mats.Length == 0;
+            if (!hasBroken)
+            {
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null || mats[i].shader == null
+                        || mats[i].shader.name.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hasBroken = true;
+                        break;
+                    }
+                }
+            }
+            if (hasBroken)
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ren.gameObject, resourcePath ?? ren.name);
         }
 
         private void ApplyBodyMaskAndOffsets(BodyCoverageMask mask, float soleThickness, float gloveOuterOffset, AvatarGenderArchetype gender)
@@ -409,6 +670,14 @@ namespace PlanetDiscover.Presentation.Characters
             _weaponController?.SetGloveOuterRadiusOffset(_activeGloveOuterOffset);
         }
 
+        private GameObject ResolvePrefab(string resourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(resourcePath)) return null;
+            if (PrefabLoaderOverride != null)
+                return PrefabLoaderOverride(resourcePath);
+            return LoadCachedPrefab(resourcePath);
+        }
+
         private void TrackSpawned(EquipmentSlot slot, GameObject go)
         {
             if (!_spawnedBySlot.TryGetValue(slot, out var list))
@@ -423,28 +692,27 @@ namespace PlanetDiscover.Presentation.Characters
         {
             if (root == null) return;
             foreach (var anim in root.GetComponentsInChildren<Animator>(true))
-            {
-                if (Application.isPlaying) Destroy(anim);
-                else DestroyImmediate(anim);
-            }
+                SafeDestroy(anim);
             foreach (var col in root.GetComponentsInChildren<Collider>(true))
-            {
-                if (Application.isPlaying) Destroy(col);
-                else DestroyImmediate(col);
-            }
+                SafeDestroy(col);
             foreach (var rb in root.GetComponentsInChildren<Rigidbody>(true))
-            {
-                if (Application.isPlaying) Destroy(rb);
-                else DestroyImmediate(rb);
-            }
+                SafeDestroy(rb);
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
 
         private static GameObject LoadCachedPrefab(string resourcePath)
         {
             if (string.IsNullOrWhiteSpace(resourcePath)) return null;
-            if (PrefabCache.TryGetValue(resourcePath, out var cached)) return cached;
+            if (PrefabCache.TryGetValue(resourcePath, out var cached) && cached != null) return cached;
             var loaded = Resources.Load<GameObject>(resourcePath);
-            PrefabCache[resourcePath] = loaded;
+            if (loaded != null)
+                PrefabCache[resourcePath] = loaded;
             return loaded;
         }
 

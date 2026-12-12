@@ -370,9 +370,13 @@ namespace PlanetDiscover.Presentation
         public static bool IsProtagonistProfile(string profileOrUnitId)
         {
             if (string.IsNullOrEmpty(profileOrUnitId)) return false;
-            switch (profileOrUnitId.Trim().ToLowerInvariant())
+            string low = profileOrUnitId.Trim().ToLowerInvariant();
+            switch (low)
             {
                 case "hero_captain":
+                case "hero_avatar":
+                case "ally_kael_anu":
+                case "ally_aelira_anu":
                 case "hero_prince_anu":
                 case "hero_princess_anu":
                 case "hero_male":
@@ -381,7 +385,64 @@ namespace PlanetDiscover.Presentation
                 case "aelira":
                     return true;
                 default:
-                    return false;
+                    return low.StartsWith("avatar_m", StringComparison.Ordinal)
+                        || low.StartsWith("avatar_f", StringComparison.Ordinal)
+                        || PlanetDiscover.Core.Characters.AvatarPresetCatalog.Exists(low);
+            }
+        }
+
+        /// <summary>
+        /// Resolve um modelo 3D calibrado (do catálogo oficial de 40 modelos) quando uma arma clássica (ex.: eq_sword_iron,
+        /// eq_bow_cosmic, eq_rifle_pulse) não possui ResourceModelPath explícito no ItemCatalog.
+        /// </summary>
+        public static string ResolveFallbackModelPathForWeaponKind(ItemDefinition wDef)
+        {
+            if (wDef == null) return null;
+            string idLow = (wDef.Id ?? string.Empty).ToLowerInvariant();
+            switch (wDef.WeaponKind)
+            {
+                case WeaponKind.Sword:
+                    if (EquipmentManager.IsTwoHandedItem(wDef))
+                        return "Models/Weapons/void_greatsword";
+                    return idLow.Contains("plasma")
+                        ? "Models/Weapons/w1m_t2_sabre_foton"
+                        : "Models/Weapons/w1m_t1_lamina_titanio";
+                case WeaponKind.Axe:
+                    return idLow.Contains("plasma")
+                        ? "Models/Weapons/w2m_t3_machado_plasma"
+                        : "Models/Weapons/w2m_t1_machado_orbital";
+                case WeaponKind.Bow:
+                    return "Models/Weapons/w2r_t1_arco_composto";
+                case WeaponKind.Rifle:
+                    return "Models/Weapons/w2r_t3_rifle_pulso_pesado";
+                case WeaponKind.DualPistols:
+                    return wDef.AttachToBothSides
+                        ? "Models/Weapons/w1r_t3_pistolas_quanticas"
+                        : "Models/Weapons/w1r_t1_pistola_pulso";
+                case WeaponKind.Staff:
+                    return "Models/Weapons/w2r_t2_cajado_eter";
+                case WeaponKind.Spellbook:
+                    return "Models/Weapons/w1r_t4_grimorio_singular";
+                case WeaponKind.AntimatterOrb:
+                    return "Models/Weapons/w1r_t2_orbe_safira";
+                case WeaponKind.Scythe:
+                    return "Models/Weapons/wpn_ultra_foice_abissal";
+                case WeaponKind.WarFans:
+                    return "Models/Weapons/wpn_ultra_leques_eclipse";
+                case WeaponKind.Chakram:
+                    return "Models/Weapons/wpn_ultra_meialua_runica";
+                case WeaponKind.Rapier:
+                    return "Models/Weapons/wpn_leg_inquisidor";
+                case WeaponKind.Whip:
+                    return "Models/Weapons/wpn_leg_hibrida";
+                case WeaponKind.Trident:
+                    return "Models/Weapons/wpn_leg_corsario";
+                case WeaponKind.AnchorBlade:
+                    return "Models/Weapons/wpn_leg_mercenario";
+                case WeaponKind.Shield:
+                    return "Models/Weapons/esc_t1_broquel_titanio";
+                default:
+                    return null;
             }
         }
 
@@ -395,26 +456,46 @@ namespace PlanetDiscover.Presentation
 
             if (unit != null)
             {
-                // Para o protagonista (masculino ou feminino), o escudo 3D reflete EXATAMENTE o item equipado no slot Shield:
-                // equipado -> mostra o escudo 3D; desequipado -> remove da mão esquerda (sem escudo fantasma).
-                if (IsProtagonistProfile(unit.UnitId) || IsProtagonistProfile(fallbackProfileId))
-                    offPath = null;
+                bool isProtagonistOrCustomAvatar = IsProtagonistProfile(unit.UnitId)
+                    || IsProtagonistProfile(fallbackProfileId)
+                    || !string.IsNullOrWhiteSpace(unit.BodyPresetId)
+                    || unit.IsCanonicalAlly;
 
+                // Para o protagonista / Avatar PT1 / Aliado Canônico PT2, as mãos refletem EXATAMENTE o que está equipado:
+                // equipado -> mostra o modelo 3D; desequipado -> remove sem arma nem escudo fantasma!
+                if (isProtagonistOrCustomAvatar)
+                {
+                    offPath = null;
+                    if (string.IsNullOrEmpty(unit.EquippedWeaponId))
+                    {
+                        mainPath = null;
+                        dualWield = false;
+                    }
+                }
+
+                bool mainIsTwoHanded = false;
                 if (!string.IsNullOrEmpty(unit.EquippedWeaponId))
                 {
                     if (weaponEnchants != null)
                         mainEnhanceLv = weaponEnchants.GetEnhanceLevel(unit.EquippedWeaponId);
 
                     var wDef = ItemCatalog.Get(unit.EquippedWeaponId);
-                    if (wDef != null && !string.IsNullOrEmpty(wDef.ResourceModelPath))
+                    if (wDef != null)
                     {
-                        mainPath = wDef.ResourceModelPath;
-                        dualWield = wDef.AttachToBothSides;
-                        if (wDef.IsTwoHanded) offPath = null;
+                        string resolvedWeaponModel = !string.IsNullOrEmpty(wDef.ResourceModelPath)
+                            ? wDef.ResourceModelPath
+                            : ResolveFallbackModelPathForWeaponKind(wDef);
+                        if (!string.IsNullOrEmpty(resolvedWeaponModel))
+                        {
+                            mainPath = resolvedWeaponModel;
+                            dualWield = wDef.AttachToBothSides;
+                            mainIsTwoHanded = EquipmentManager.IsTwoHandedItem(wDef);
+                            if (mainIsTwoHanded) offPath = null;
+                        }
                     }
                 }
 
-                if (!string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+                if (!mainIsTwoHanded && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
                 {
                     var sDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
                     if (sDef != null)
@@ -508,19 +589,42 @@ namespace PlanetDiscover.Presentation
         }
 
         private float _gloveOuterRadiusOffset;
+        private float _activeShieldHalfDepth = 0.065f;
+        private float _activeShieldScale = 0.80f;
         public float GloveOuterRadiusOffset => _gloveOuterRadiusOffset;
 
         /// <summary>
         /// Soma a espessura radial externa da manopla modular (medida via Mesh.bounds.extents)
-        /// ao afastamento lateral do escudo no antebraço esquerdo, mantendo a inversão 180° Y.
+        /// ao afastamento lateral do escudo no antebraço esquerdo em tempo real, mantendo a inversão 180° Y.
         /// </summary>
         public void SetGloveOuterRadiusOffset(float offsetMeters)
         {
             float clamped = Mathf.Clamp(offsetMeters, 0f, 0.08f);
             if (Mathf.Approximately(_gloveOuterRadiusOffset, clamped)) return;
             _gloveOuterRadiusOffset = clamped;
-            if (_activeLeftIsShield && !string.IsNullOrEmpty(_activeLeftModelPath))
-                AttachWeapons(_activeRightModelPath, _activeLeftModelPath, isOffhandShield: true);
+            RepositionEquippedShieldForGloveOffset();
+        }
+
+        private void RepositionEquippedShieldForGloveOffset()
+        {
+            if (!_activeLeftIsShield || _leftHandWeaponOrShield == null) return;
+            Transform bone = _leftHandWeaponOrShield.transform.parent;
+            if (bone == null) return;
+
+            Vector3 parentLossy = bone.lossyScale;
+            float invX = Mathf.Abs(parentLossy.x) > 0.0001f ? 1f / parentLossy.x : 1f;
+            float invY = Mathf.Abs(parentLossy.y) > 0.0001f ? 1f / parentLossy.y : 1f;
+            float invZ = Mathf.Abs(parentLossy.z) > 0.0001f ? 1f / parentLossy.z : 1f;
+            float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
+
+            bool isFemaleFrame = IsFemaleProtagonistFrame();
+            ResolveLeftForearmOuterSurface(_activeProfileId, isFemaleFrame, out float armCenterX, out float armOuterNegZ);
+            float totalOutZ = -(armOuterNegZ + _gloveOuterRadiusOffset + _activeShieldHalfDepth * _activeShieldScale + 0.018f);
+
+            _leftHandWeaponOrShield.transform.localPosition = new Vector3(
+                armCenterX * invX * rootScale,
+                0.125f * invY * rootScale,
+                totalOutZ * invZ * rootScale);
         }
 
         /// <summary>Remove completamente qualquer arma ou escudo acoplado nas mãos/antebraços do personagem.</summary>
@@ -564,7 +668,7 @@ namespace PlanetDiscover.Presentation
 
             if (_activeRightModelPath != normRight)
             {
-                if (_rightHandWeapon != null) SafeDestroy(_rightHandWeapon);
+                DetachAndDestroy(_rightHandWeapon);
                 _rightHandWeapon = null;
                 _rightTrail = null;
                 _rightBladeAura = null;
@@ -615,7 +719,7 @@ namespace PlanetDiscover.Presentation
 
             if (_activeLeftModelPath != normLeft || _activeLeftIsShield != isOffhandShield)
             {
-                if (_leftHandWeaponOrShield != null) SafeDestroy(_leftHandWeaponOrShield);
+                DetachAndDestroy(_leftHandWeaponOrShield);
                 _leftHandWeaponOrShield = null;
                 _leftTrail = null;
                 _leftBladeAura = null;
@@ -646,6 +750,10 @@ namespace PlanetDiscover.Presentation
             else if (!isOffhandShield)
             {
                 _leftBladeAura?.SetEnhanceLevel(enhanceLevel);
+            }
+            else
+            {
+                RepositionEquippedShieldForGloveOffset();
             }
 
             if (sliced) yield return null;
@@ -738,6 +846,8 @@ namespace PlanetDiscover.Presentation
                     if (shieldMfs[i] != null && shieldMfs[i].sharedMesh != null)
                         shieldHalfDepth = Mathf.Max(shieldHalfDepth, shieldMfs[i].sharedMesh.bounds.extents.z);
                 }
+                _activeShieldHalfDepth = shieldHalfDepth;
+                _activeShieldScale = shieldScale;
 
                 // Clearance externo real do antebraço esquerdo (-Z local em metros) medido nos rigs Mixamo + delta da manopla modular:
                 // evita que escudos entrem na manopla grossa de armaduras pesadas (ex: Vanguarda -0.159m) ou flutuem em braços finos.
@@ -833,10 +943,25 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private static void ResolveLeftForearmOuterSurface(string profileId, bool isFemaleFrame, out float centerX, out float outerNegZ)
         {
-            centerX = 0.010f;
-            outerNegZ = isFemaleFrame ? 0.072f : 0.095f;
+            centerX = isFemaleFrame ? 0.006f : 0.010f;
+            outerNegZ = isFemaleFrame ? 0.069f : 0.094f;
             if (string.IsNullOrEmpty(profileId)) return;
-            switch (profileId.Trim().ToLowerInvariant())
+            string low = profileId.Trim().ToLowerInvariant();
+            if (low.StartsWith("avatar_f", StringComparison.Ordinal) || (low.Length == 3 && low[0] == 'f' && char.IsDigit(low[1])))
+            {
+                // Medido diretamente em Blender nos Avatars F01..F07 (95º percentil radial de LeftForeArm = 0.0687m)
+                centerX = 0.006f;
+                outerNegZ = 0.069f;
+                return;
+            }
+            if (low.StartsWith("avatar_m", StringComparison.Ordinal) || (low.Length == 3 && low[0] == 'm' && char.IsDigit(low[1])))
+            {
+                // Medido diretamente em Blender nos Avatars M01..M07 (95º percentil radial de LeftForeArm = 0.0943m)
+                centerX = -0.008f;
+                outerNegZ = 0.094f;
+                return;
+            }
+            switch (low)
             {
                 case "vanguarda": centerX = -0.004f; outerNegZ = 0.165f; return;
                 case "valerius_korr": case "party_valerius": case "grao_arquiteto_lamina": case "grao_arconte_lamina":
@@ -852,11 +977,14 @@ namespace PlanetDiscover.Presentation
                 case "terraformador": centerX = -0.005f; outerNegZ = 0.105f; return;
                 case "lancador_orbital": centerX = 0.063f; outerNegZ = 0.106f; return;
                 case "paladina_solar": case "angelica_solis": case "party_angelica": centerX = -0.045f; outerNegZ = 0.095f; return;
-                case "hero_princess_anu": case "hero_female": case "aelira": centerX = 0.008f; outerNegZ = 0.052f; return;
+                case "hero_princess_anu": case "hero_female": case "aelira": case "ally_aelira_anu": centerX = 0.008f; outerNegZ = 0.052f; return;
                 case "nucleo_primordial": centerX = 0.002f; outerNegZ = 0.060f; return;
-                case "hero_prince_anu": case "hero_male": case "kael": centerX = -0.015f; outerNegZ = 0.040f; return;
+                case "hero_prince_anu": case "hero_male": case "kael": case "ally_kael_anu": centerX = -0.015f; outerNegZ = 0.040f; return;
             }
         }
+
+        private static readonly Dictionary<string, Material> SharedUpgradedWeaponMaterialCache =
+            new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
         public static void PreserveOrUpgradeWeaponMaterials(GameObject inst, string resourcePath)
         {
@@ -916,37 +1044,43 @@ namespace PlanetDiscover.Presentation
 
                     // When an extracted PBR texture exists (fixes FBXs whose embedded PNG/JPG had empty RelativeFilename
                     // and previously rendered flat unshaded white due to missing _BaseMap + white _EmissionColor!):
+                    // Cacheado por weaponKey+slot para ZERO vazamento de Material em trocas repetidas de equipamento!
                     if (albedoTex != null && (!hasBaseTex || hasBlankWhiteEmission || brokenShader))
                     {
-                        var matInst = (!brokenShader && isUrp)
-                            ? new Material(m)
-                            : (urpLit != null ? new Material(urpLit) : new Material(Shader.Find("Standard")));
-                        matInst.name = $"{weaponKey}_PBR_{i}";
-                        if (matInst.HasProperty("_BaseMap")) matInst.SetTexture("_BaseMap", albedoTex);
-                        if (matInst.HasProperty("_MainTex")) matInst.SetTexture("_MainTex", albedoTex);
-                        if (matInst.HasProperty("_BaseColor")) matInst.SetColor("_BaseColor", Color.white);
-                        if (matInst.HasProperty("_Color")) matInst.SetColor("_Color", Color.white);
-                        if (matInst.HasProperty("_Metallic")) matInst.SetFloat("_Metallic", 0.56f);
-                        if (matInst.HasProperty("_Smoothness")) matInst.SetFloat("_Smoothness", 0.62f);
+                        string cacheKey = $"{weaponKey}|PBR|{i}";
+                        if (!SharedUpgradedWeaponMaterialCache.TryGetValue(cacheKey, out var matInst) || matInst == null)
+                        {
+                            matInst = (!brokenShader && isUrp)
+                                ? new Material(m)
+                                : (urpLit != null ? new Material(urpLit) : new Material(Shader.Find("Standard")));
+                            matInst.name = $"{weaponKey}_PBR_{i}";
+                            if (matInst.HasProperty("_BaseMap")) matInst.SetTexture("_BaseMap", albedoTex);
+                            if (matInst.HasProperty("_MainTex")) matInst.SetTexture("_MainTex", albedoTex);
+                            if (matInst.HasProperty("_BaseColor")) matInst.SetColor("_BaseColor", Color.white);
+                            if (matInst.HasProperty("_Color")) matInst.SetColor("_Color", Color.white);
+                            if (matInst.HasProperty("_Metallic")) matInst.SetFloat("_Metallic", 0.56f);
+                            if (matInst.HasProperty("_Smoothness")) matInst.SetFloat("_Smoothness", 0.62f);
 
-                        if (normalTex != null && matInst.HasProperty("_BumpMap"))
-                        {
-                            matInst.SetTexture("_BumpMap", normalTex);
-                            if (matInst.HasProperty("_BumpScale")) matInst.SetFloat("_BumpScale", 1.0f);
-                            matInst.EnableKeyword("_NORMALMAP");
-                        }
+                            if (normalTex != null && matInst.HasProperty("_BumpMap"))
+                            {
+                                matInst.SetTexture("_BumpMap", normalTex);
+                                if (matInst.HasProperty("_BumpScale")) matInst.SetFloat("_BumpScale", 1.0f);
+                                matInst.EnableKeyword("_NORMALMAP");
+                            }
 
-                        if (emissiveTex != null && matInst.HasProperty("_EmissionMap"))
-                        {
-                            matInst.SetTexture("_EmissionMap", emissiveTex);
-                            if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", new Color(0.95f, 0.95f, 0.95f, 1f));
-                            matInst.EnableKeyword("_EMISSION");
-                        }
-                        else
-                        {
-                            if (matInst.HasProperty("_EmissionMap")) matInst.SetTexture("_EmissionMap", null);
-                            if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", Color.black);
-                            matInst.DisableKeyword("_EMISSION");
+                            if (emissiveTex != null && matInst.HasProperty("_EmissionMap"))
+                            {
+                                matInst.SetTexture("_EmissionMap", emissiveTex);
+                                if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", new Color(0.95f, 0.95f, 0.95f, 1f));
+                                matInst.EnableKeyword("_EMISSION");
+                            }
+                            else
+                            {
+                                if (matInst.HasProperty("_EmissionMap")) matInst.SetTexture("_EmissionMap", null);
+                                if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", Color.black);
+                                matInst.DisableKeyword("_EMISSION");
+                            }
+                            SharedUpgradedWeaponMaterialCache[cacheKey] = matInst;
                         }
 
                         newMats[i] = matInst;
@@ -958,10 +1092,15 @@ namespace PlanetDiscover.Presentation
                     // Even without external albedo, kill accidental blank-white emission on untextured single-slot FBXs.
                     if (hasBlankWhiteEmission && !hasBaseTex && mats.Length == 1)
                     {
-                        var matInst = new Material(m);
-                        matInst.name = $"{m.name}_FixedPBR";
-                        if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", Color.black);
-                        matInst.DisableKeyword("_EMISSION");
+                        string cacheKey = $"{weaponKey}|FixedNoEmis|{m.name}";
+                        if (!SharedUpgradedWeaponMaterialCache.TryGetValue(cacheKey, out var matInst) || matInst == null)
+                        {
+                            matInst = new Material(m);
+                            matInst.name = $"{m.name}_FixedPBR";
+                            if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", Color.black);
+                            matInst.DisableKeyword("_EMISSION");
+                            SharedUpgradedWeaponMaterialCache[cacheKey] = matInst;
+                        }
                         newMats[i] = matInst;
                         replacedAnySlot = true;
                         validEmbeddedCount++;
@@ -1008,17 +1147,45 @@ namespace PlanetDiscover.Presentation
             return c.r > 0.85f && c.g > 0.85f && c.b > 0.85f;
         }
 
-        private bool IsFemaleProtagonistFrame()
+        public bool IsFemaleProtagonistFrame()
         {
             if (!string.IsNullOrEmpty(_activeProfileId))
             {
                 string id = _activeProfileId.Trim().ToLowerInvariant();
-                if (id == "hero_female" || id == "hero_princess_anu" || id == "aelira")
+                if (id == "hero_female" || id == "hero_princess_anu" || id == "aelira" || id == "ally_aelira_anu"
+                    || id.StartsWith("avatar_f", StringComparison.Ordinal)
+                    || (id.Length == 3 && id[0] == 'f' && char.IsDigit(id[1])))
                     return true;
             }
-            return gameObject != null &&
-                (gameObject.name.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 gameObject.name.IndexOf("Princess", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (gameObject != null)
+            {
+                string n = gameObject.name;
+                if (n.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Princess", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Avatar_F", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+
+                // Detecta corpo feminino dos 7 Avatars (AvatarBody_F01..F07) mesmo quando instanciado como StageHero3D / HeroPlayer
+                var smrs = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                for (int i = 0; i < smrs.Length; i++)
+                {
+                    var smr = smrs[i];
+                    if (smr == null) continue;
+                    if (IsFemaleMeshOrObjectName(smr.name))
+                        return true;
+                    if (smr.sharedMesh != null && IsFemaleMeshOrObjectName(smr.sharedMesh.name))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsFemaleMeshOrObjectName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.IndexOf("AvatarBody_F", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Avatar_F", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Hero_Female", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private Transform FindForearmBone(bool isLeftHand)
@@ -1089,8 +1256,19 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
-            if (_rightHandWeapon != null) SafeDestroy(_rightHandWeapon);
-            if (_leftHandWeaponOrShield != null) SafeDestroy(_leftHandWeaponOrShield);
+            DetachAndDestroy(_rightHandWeapon);
+            DetachAndDestroy(_leftHandWeaponOrShield);
+            _rightHandWeapon = null;
+            _leftHandWeaponOrShield = null;
+        }
+
+        private static void DetachAndDestroy(GameObject go)
+        {
+            if (go == null) return;
+            // Desativa e desvincula no mesmo frame para que cálculos de bounds/câmera em PlayMode jamais enxerguem a arma antiga
+            go.SetActive(false);
+            go.transform.SetParent(null, false);
+            SafeDestroy(go);
         }
 
         private static void SafeDestroy(UnityEngine.Object obj)

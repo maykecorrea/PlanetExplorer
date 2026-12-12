@@ -68,6 +68,35 @@ function newClanId() {
   return 'clan_' + crypto.randomBytes(8).toString('hex');
 }
 
+export const VALID_FACTION_IDS = new Set([
+  'terran_union',
+  'aqua_guild',
+  'pyro_forge',
+  'crystal_conclave',
+  'nomad_freefolk',
+]);
+export const DEFAULT_FACTION_ID = 'terran_union';
+
+function normalizeClanFactionId(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (VALID_FACTION_IDS.has(s)) return s;
+  const mapEnum = {
+    terranunion: 'terran_union',
+    aquaguild: 'aqua_guild',
+    pyroforge: 'pyro_forge',
+    crystalconclave: 'crystal_conclave',
+    nomadfreefolk: 'nomad_freefolk',
+  };
+  return mapEnum[s] || DEFAULT_FACTION_ID;
+}
+
+function addColumnIfMissing(db, tableName, columnName, columnDefSql) {
+  const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
+  if (!cols.some((c) => c.name === columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDefSql}`);
+  }
+}
+
 export function ensureSocialSchema(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS clans (
@@ -81,9 +110,15 @@ export function ensureSocialSchema(db) {
       description TEXT NOT NULL DEFAULT '',
       motd TEXT NOT NULL DEFAULT '',
       recruitment_mode TEXT NOT NULL DEFAULT 'open',
+      faction_id TEXT NOT NULL DEFAULT 'terran_union',
+      faction_changed_at TEXT NOT NULL DEFAULT '',
       level INTEGER NOT NULL DEFAULT 1,
       xp INTEGER NOT NULL DEFAULT 0,
       treasury_sovereigns INTEGER NOT NULL DEFAULT 0,
+      war_points INTEGER NOT NULL DEFAULT 0,
+      war_wins INTEGER NOT NULL DEFAULT 0,
+      war_losses INTEGER NOT NULL DEFAULT 0,
+      territories_held INTEGER NOT NULL DEFAULT 0,
       max_members INTEGER NOT NULL DEFAULT 30,
       leader_account_id TEXT NOT NULL REFERENCES accounts(id),
       created_at TEXT NOT NULL,
@@ -128,6 +163,16 @@ export function ensureSocialSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_clan_invites_target ON clan_invites(target_account_id, status);
 
+    CREATE TABLE IF NOT EXISTS clan_activity_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL,
+      actor_name TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_clan_activity_clan ON clan_activity_log(clan_id, id DESC);
+
     CREATE TABLE IF NOT EXISTS chat_messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       channel TEXT NOT NULL,
@@ -155,10 +200,150 @@ export function ensureSocialSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_online_presence_ping ON online_presence(last_ping_at);
   `);
+
+  // Migração aditiva segura para bancos SQLite existentes
+  addColumnIfMissing(db, 'clans', 'faction_id', `TEXT NOT NULL DEFAULT 'terran_union'`);
+  addColumnIfMissing(db, 'clans', 'faction_changed_at', `TEXT NOT NULL DEFAULT ''`);
+  addColumnIfMissing(db, 'clans', 'war_points', `INTEGER NOT NULL DEFAULT 0`);
+  addColumnIfMissing(db, 'clans', 'war_wins', `INTEGER NOT NULL DEFAULT 0`);
+  addColumnIfMissing(db, 'clans', 'war_losses', `INTEGER NOT NULL DEFAULT 0`);
+  addColumnIfMissing(db, 'clans', 'territories_held', `INTEGER NOT NULL DEFAULT 0`);
 }
 
-export function createSocialStore(db, { now = () => Date.now() } = {}) {
+export function seedStarterClansIfEmpty(db, nowMs = Date.now()) {
+  const existingCount = Number(db.prepare('SELECT COUNT(*) AS cnt FROM clans').get()?.cnt || 0);
+  if (existingCount > 0) return 0;
+
+  const ts = nowIso(nowMs);
+  const starters = [
+    {
+      clanId: 'clan_starter_anu',
+      name: 'Ordem de Anu',
+      tag: 'ANU',
+      emblemId: 'crest_clan_solar_crown',
+      accentHex: '#FFD166',
+      factionId: 'terran_union',
+      description: 'Guardiões antigos explorando Khar-Dûn e defendendo Terra Nova.',
+      motd: 'Bem-vindos! Raids na Caverna da Serpente e defesa do Setor Terra Nova!',
+      level: 4,
+      xp: 15200,
+      treasury: 18500,
+      warPoints: 940,
+      warWins: 3,
+      leaderAccId: 'sys_npc_leader_anu',
+      leaderName: 'Comandante Solaris',
+    },
+    {
+      clanId: 'clan_starter_void',
+      name: 'Lobos do Vazio',
+      tag: 'VOID',
+      emblemId: 'crest_clan_void_wolf',
+      accentHex: '#B983FF',
+      factionId: 'crystal_conclave',
+      description: 'Caçadores de chefes cósmicos e defensores do Prisma de Aetherion.',
+      motd: 'Foco em equipamentos Tier 4+, fusão de gemas e domínio cristalino.',
+      level: 3,
+      xp: 6400,
+      treasury: 9200,
+      warPoints: 720,
+      warWins: 2,
+      leaderAccId: 'sys_npc_leader_void',
+      leaderName: 'Arconte Vesper',
+    },
+    {
+      clanId: 'clan_starter_nova',
+      name: 'Fênix Nebulosa',
+      tag: 'NOVA',
+      emblemId: 'crest_clan_nebula_phoenix',
+      accentHex: '#38E8FF',
+      factionId: 'aqua_guild',
+      description: 'Esquadrão de combate espacial 6-DOF e patrulha de Vael-Mora.',
+      motd: 'Nave-Mãe pronta para dobra quântica! Recrutamento aberto.',
+      level: 2,
+      xp: 1850,
+      treasury: 4300,
+      warPoints: 480,
+      warWins: 1,
+      leaderAccId: 'sys_npc_leader_nova',
+      leaderName: 'Capitã Lyra',
+    },
+    {
+      clanId: 'clan_starter_pyro',
+      name: 'Forja Estelar',
+      tag: 'PYRO',
+      emblemId: 'crest_clan_aether_shield',
+      accentHex: '#FF6B35',
+      factionId: 'pyro_forge',
+      description: 'Ferreiros de guerra e vanguarda blindada da Caldeira de Pyros IV.',
+      motd: 'Aço e plasma pela supremacia da Forja Vulcânica!',
+      level: 3,
+      xp: 5600,
+      treasury: 7800,
+      warPoints: 650,
+      warWins: 2,
+      leaderAccId: 'sys_npc_leader_pyro',
+      leaderName: 'Mestre Ignis',
+    },
+    {
+      clanId: 'clan_starter_duna',
+      name: 'Corsários das Dunas',
+      tag: 'DUNA',
+      emblemId: 'crest_clan_void_wolf',
+      accentHex: '#FF9E44',
+      factionId: 'nomad_freefolk',
+      description: 'Exploradores livres de Khar-Dûn e contrabandistas das rotas de dobra.',
+      motd: 'Nenhuma fronteira segura os Nômades das Dunas!',
+      level: 2,
+      xp: 2100,
+      treasury: 5100,
+      warPoints: 510,
+      warWins: 1,
+      leaderAccId: 'sys_npc_leader_duna',
+      leaderName: 'Soberano Kaelen',
+    },
+  ];
+
+  const insAcc = db.prepare(`
+    INSERT OR IGNORE INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+    VALUES (?, ?, ?, ?, '!npc_locked!', ?, ?)
+  `);
+  const insClan = db.prepare(`
+    INSERT OR IGNORE INTO clans (
+      id, name, name_norm, tag, tag_norm, emblem_id, accent_hex, description, motd,
+      recruitment_mode, faction_id, faction_changed_at, level, xp, treasury_sovereigns,
+      war_points, war_wins, war_losses, territories_held, max_members, leader_account_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, '', ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
+  `);
+  const insMem = db.prepare(`
+    INSERT OR IGNORE INTO clan_members (
+      clan_id, account_id, hero_name, role, hero_level, power_score,
+      contribution_xp, donated_sovereigns, joined_at, last_seen_at
+    ) VALUES (?, ?, ?, 'leader', 45, 3400, 5000, 4000, ?, ?)
+  `);
+  const insAct = db.prepare(`
+    INSERT INTO clan_activity_log (clan_id, event_type, actor_name, summary, created_at)
+    VALUES (?, 'clan_founded', ?, ?, ?)
+  `);
+
+  const tx = db.transaction(() => {
+    for (const s of starters) {
+      insAcc.run(s.leaderAccId, s.leaderAccId, s.leaderAccId, s.leaderName, ts, ts);
+      insClan.run(
+        s.clanId, s.name, s.name.toLowerCase(), s.tag, s.tag, s.emblemId, s.accentHex,
+        s.description, s.motd, s.factionId, s.level, s.xp, s.treasury,
+        s.warPoints, s.warWins, maxMembersForClanLevel(s.level), s.leaderAccId, ts, ts,
+      );
+      insMem.run(s.clanId, s.leaderAccId, s.leaderName, ts, ts);
+      insAct.run(s.clanId, s.leaderName, `Clã [${s.tag}] ${s.name} estabelecido na rede galáctica.`, ts);
+    }
+  });
+  tx();
+  return starters.length;
+}
+
+export function createSocialStore(db, { now = () => Date.now(), seedStarterClans = false } = {}) {
   ensureSocialSchema(db);
+  if (seedStarterClans) seedStarterClansIfEmpty(db, now());
 
   const st = {
     upsertPresence: db.prepare(`
@@ -191,7 +376,8 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
              (SELECT COUNT(*) FROM clan_members m JOIN online_presence p ON p.account_id = m.account_id
               WHERE m.clan_id = c.id AND p.last_ping_at >= ?) AS online_count
       FROM clans c
-      ORDER BY c.level DESC, c.xp DESC, member_count DESC
+      WHERE (? = '' OR c.faction_id = ?)
+      ORDER BY c.war_points DESC, c.level DESC, c.xp DESC, member_count DESC
       LIMIT ?
     `),
     searchClans: db.prepare(`
@@ -200,14 +386,18 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
              (SELECT COUNT(*) FROM clan_members m JOIN online_presence p ON p.account_id = m.account_id
               WHERE m.clan_id = c.id AND p.last_ping_at >= ?) AS online_count
       FROM clans c
-      WHERE c.name_norm LIKE ? OR c.tag_norm LIKE ?
-      ORDER BY c.level DESC, c.xp DESC, member_count DESC
+      WHERE (c.name_norm LIKE ? OR c.tag_norm LIKE ?) AND (? = '' OR c.faction_id = ?)
+      ORDER BY c.war_points DESC, c.level DESC, c.xp DESC, member_count DESC
       LIMIT ?
     `),
     insertClan: db.prepare(`
       INSERT INTO clans (id, name, name_norm, tag, tag_norm, emblem_id, accent_hex, description, motd,
-        recruitment_mode, level, xp, treasury_sovereigns, max_members, leader_account_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 30, ?, ?, ?)
+        recruitment_mode, faction_id, level, xp, treasury_sovereigns, max_members, leader_account_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 30, ?, ?, ?)
+    `),
+    insertActivity: db.prepare(`
+      INSERT INTO clan_activity_log (clan_id, event_type, actor_name, summary, created_at)
+      VALUES (?, ?, ?, ?, ?)
     `),
     insertMember: db.prepare(`
       INSERT INTO clan_members (clan_id, account_id, hero_name, role, hero_level, power_score,
@@ -359,10 +549,15 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
       description: row.description,
       motd: row.motd,
       recruitmentMode: row.recruitment_mode,
+      factionId: row.faction_id || DEFAULT_FACTION_ID,
       level: row.level,
       xp: row.xp,
       nextLevelXp: xpRequiredForNextClanLevel(row.level),
       treasurySovereigns: row.treasury_sovereigns,
+      warPoints: Number(row.war_points || 0),
+      warWins: Number(row.war_wins || 0),
+      warLosses: Number(row.war_losses || 0),
+      territoriesHeld: Number(row.territories_held || 0),
       maxMembers: row.max_members,
       memberCount: Number(row.member_count ?? st.countClanMembers.get(row.id)?.cnt ?? 0),
       onlineCount: Number(row.online_count ?? 0),
@@ -395,6 +590,12 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
       'clan', clanId, 'system', 'SISTEMA', '', 'system', 0,
       sanitizeText(text, MAX_CHAT_MESSAGE_LEN), '', '', 0, 1, nowIso(now()),
     );
+  }
+
+  function logActivity(clanId, eventType, actorName, summary) {
+    try {
+      st.insertActivity.run(clanId, eventType, sanitizeText(actorName, 40), sanitizeText(summary, 240), nowIso(now()));
+    } catch { /* ignore */ }
   }
 
   // -------------------- CHAT GLOBAL (CHAT · TRADE · CLAN) --------------------
@@ -528,14 +729,15 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
   }
 
   // -------------------- SISTEMA DE CLÃS --------------------
-  function listClans(auth, { search = '', limit = 30 } = {}) {
+  function listClans(auth, { search = '', factionId = '', limit = 30 } = {}) {
     if (auth) touchPresence(auth);
     const lim = Math.max(1, Math.min(60, Math.floor(Number(limit) || 30)));
     const cutoff = onlineCutoffIso();
     const q = sanitizeText(search, 32).toLowerCase();
+    const fac = factionId ? (VALID_FACTION_IDS.has(String(factionId).trim().toLowerCase()) ? String(factionId).trim().toLowerCase() : '') : '';
     const rows = q
-      ? st.searchClans.all(cutoff, `%${q}%`, `%${q.toUpperCase()}%`, lim)
-      : st.listClansBase.all(cutoff, lim);
+      ? st.searchClans.all(cutoff, `%${q}%`, `%${q.toUpperCase()}%`, fac, fac, lim)
+      : st.listClansBase.all(cutoff, fac, fac, lim);
     return { status: 200, body: { ok: true, clans: rows.map(formatClanSummary), onlineCount: getOnlineCount() } };
   }
 
@@ -663,6 +865,7 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
     const description = sanitizeText(body.description, MAX_CLAN_DESC_LEN);
     const motd = sanitizeText(body.motd, MAX_CLAN_MOTD_LEN) || `Bem-vindos ao clã [${tag}] ${name}!`;
     const recruitmentMode = RECRUITMENT_MODES.has(body.recruitmentMode) ? body.recruitmentMode : 'open';
+    const factionId = normalizeClanFactionId(body.factionId);
     const heroLevel = Math.max(1, Math.floor(Number(body.heroLevel) || 1));
     const powerScore = Math.max(1, Math.floor(Number(body.powerScore) || 100));
     const heroName = touchPresence(auth, body.heroName, '', heroLevel, powerScore);
@@ -671,11 +874,12 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
     const ts = nowIso(now());
 
     const tx = db.transaction(() => {
-      st.insertClan.run(clanId, name, nameNorm, tag, tag, emblemId, accentHex, description, motd, recruitmentMode, auth.account.id, ts, ts);
+      st.insertClan.run(clanId, name, nameNorm, tag, tag, emblemId, accentHex, description, motd, recruitmentMode, factionId, auth.account.id, ts, ts);
       st.insertMember.run(clanId, auth.account.id, heroName, 'leader', heroLevel, powerScore, ts, ts);
       st.clearAccountPendingRequests.run(auth.account.id);
       st.clearAccountPendingInvites.run(auth.account.id);
       postClanSystemMessage(clanId, `Clã [${tag}] ${name} fundado por ${heroName}!`);
+      logActivity(clanId, 'clan_founded', heroName, `Fundou o Clã [${tag}] ${name}.`);
     });
     tx();
 
@@ -718,6 +922,7 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
       st.clearAccountPendingRequests.run(auth.account.id);
       st.clearAccountPendingInvites.run(auth.account.id);
       postClanSystemMessage(clan.id, `${heroName} entrou no Clã!`);
+      logActivity(clan.id, 'member_joined', heroName, `Entrou no Clã.`);
     });
     tx();
 
@@ -747,8 +952,10 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
           st.updateClanLeader.run(successor.account_id, nowIso(now()), mem.clan_id);
           newLeaderName = successor.hero_name;
           postClanSystemMessage(mem.clan_id, `${mem.hero_name} saiu do Clã. ${newLeaderName} assumiu a liderança!`);
+          logActivity(mem.clan_id, 'leader_changed', mem.hero_name, `Saiu do Clã; ${newLeaderName} assumiu a liderança.`);
         } else {
           postClanSystemMessage(mem.clan_id, `${mem.hero_name} saiu do Clã.`);
+          logActivity(mem.clan_id, 'member_left', mem.hero_name, `Deixou o Clã.`);
         }
       }
     });
@@ -976,8 +1183,10 @@ export function createSocialStore(db, { now = () => Date.now() } = {}) {
       st.updateMemberContribution.run(amount, amount, ts, clan.id, auth.account.id);
       if (leveledUp) {
         postClanSystemMessage(clan.id, `★ CLÃ SUBIU PARA O NÍVEL ${newLevel}! (${actor.hero_name} doou ${amount} Soberanos)`);
+        logActivity(clan.id, 'level_up', actor.hero_name, `Doou ${amount} Soberanos e evoluiu o Clã para o Nível ${newLevel}!`);
       } else {
         postClanSystemMessage(clan.id, `${actor.hero_name} doou ${amount} Soberanos ao Cofre do Clã (+${amount} XP).`);
+        logActivity(clan.id, 'donation', actor.hero_name, `Doou ${amount} Soberanos ao Cofre (+${amount} XP).`);
       }
     });
     tx();
@@ -1071,6 +1280,16 @@ export function createSocialHttpHandler(accountStore, socialStore, { trustProxy 
 
   return async function handle(req, res, pathname, url) {
     if (!pathname.startsWith('/api/chat') && !pathname.startsWith('/api/clans')) return false;
+    // Rotas estendidas de Guerra de Clãs / Facção / Leaderboard / Atividade pertencem ao faction_conflict.mjs
+    if (
+      pathname === '/api/clans/faction'
+      || pathname === '/api/clans/leaderboard'
+      || pathname === '/api/clans/activity'
+      || pathname === '/api/clans/wars'
+      || pathname.startsWith('/api/clans/wars/')
+    ) {
+      return false;
+    }
 
     const ip = clientIp(req);
     const token = bearer(req);
@@ -1081,6 +1300,7 @@ export function createSocialHttpHandler(accountStore, socialStore, { trustProxy 
       if (req.method === 'GET' && pathname === '/api/clans') {
         const out = socialStore.listClans(null, {
           search: url.searchParams.get('search') || '',
+          factionId: url.searchParams.get('factionId') || '',
           limit: url.searchParams.get('limit') || 30,
         });
         send(res, out.status, out.body);
@@ -1126,6 +1346,7 @@ export function createSocialHttpHandler(accountStore, socialStore, { trustProxy 
       if (method === 'GET' && pathname === '/api/clans') {
         const out = socialStore.listClans(auth, {
           search: url.searchParams.get('search') || '',
+          factionId: url.searchParams.get('factionId') || '',
           limit: url.searchParams.get('limit') || 30,
         });
         send(res, out.status, out.body);

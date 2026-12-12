@@ -2586,6 +2586,8 @@ namespace PlanetDiscover.Presentation
             if (!ReferenceEquals(Session.PlayerSquad[0], unit)
                 && !string.Equals(Session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
                 return;
+            if (_heroActor != null)
+                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, unit, Session.Avatar);
             if (_heroWeapon != null)
             {
                 string profileId = !string.IsNullOrEmpty(_heroWeapon.ActiveProfileId)

@@ -259,6 +259,12 @@ namespace PlanetDiscover.Tests.EditMode
                 panel.Open();
 
                 Assert.IsNotNull(panel.PanelRoot.Q("StartupStarfieldLayer"), "Camada de partículas estelares deve ser criada.");
+                Assert.IsNotNull(panel.BrandLogo, "Logo oficial PLANETS DISCOVER deve existir.");
+                Assert.AreSame(panel.PanelRoot, panel.BrandLogo.parent, "Logo oficial deve ficar FORA do modal, diretamente no PanelRoot.");
+                Assert.IsNull(panel.ModalCard.Q("StartupBrandLogoArt"), "Logo oficial não deve ficar dentro do modal.");
+                Assert.IsNull(panel.PanelRoot.Q("StartupLogoHalo"), "Círculo/oval atrás da logo deve estar removido.");
+                Assert.Less(panel.PanelRoot.IndexOf(panel.BrandLogo), panel.PanelRoot.IndexOf(panel.ModalCard),
+                    "Logo oficial deve ficar ACIMA do modal de idiomas.");
                 Assert.IsNotNull(panel.ModalCard.Q("StartupModalFrameArt"), "Moldura octogonal AAA do modal deve estar montada.");
                 Assert.IsNotNull(panel.ConfirmButton.Q("ConfirmBtnCosmicArt"), "Arte alada celestial do botão confirmar deve estar montada.");
                 Assert.IsTrue(CosmicSkin.Get(panel.ConfirmButton).SuppressDraw,

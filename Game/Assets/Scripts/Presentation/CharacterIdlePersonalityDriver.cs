@@ -254,7 +254,8 @@ namespace PlanetDiscover.Presentation
                 else RestoreWeapon();
             }
 
-            bool animateLiving = on && (Application.isPlaying || ForceLivingMotionInEditModeForTests);
+            bool playbackFrozen = _anim != null && _anim.PlaybackFrozen;
+            bool animateLiving = on && !playbackFrozen && (Application.isPlaying || ForceLivingMotionInEditModeForTests);
             Vector3 rHandDelta = Vector3.zero;
             Vector3 lHandDelta = Vector3.zero;
             float bladePitchDeg = 0f;
@@ -267,7 +268,7 @@ namespace PlanetDiscover.Presentation
             }
 
             bool hasEquippedWeapon = _weapon != null && ActiveWeaponFamily != IdleWeaponFamily.None;
-            if (on && Personality.AuthoredHandIK && (!Application.isPlaying || hasEquippedWeapon))
+            if (on && !playbackFrozen && Personality.AuthoredHandIK && (!Application.isPlaying || hasEquippedWeapon))
                 ApplyAuthoredHandIK(rHandDelta, lHandDelta, bladePitchDeg, bladeYawDeg);
         }
 
@@ -538,10 +539,12 @@ namespace PlanetDiscover.Presentation
                              + 0.35f * Mathf.Sin(_time * Mathf.PI * 2f / Mathf.Max(1f, p.HeadLookPeriod * 0.37f) + 1.3f);
                 if (_headTurn >= 0) m[_headTurn] += look * p.HeadLookAmount * w;
                 if (_neckTurn >= 0) m[_neckTurn] += look * p.HeadLookAmount * 0.5f * w;
+                if (_headTilt >= 0 && !p.AuthoredPose && _weapon == null)
+                    m[_headTilt] += Mathf.Sin(_time * Mathf.PI * 2f / Mathf.Max(1.2f, p.HeadLookPeriod * 1.18f) + 0.85f) * (p.HeadLookAmount * 0.24f) * w;
             }
             // Glitch visual: ApplyGlitch (jitter de posição). Nunca em músculos — estalo de membro ficou feio no palco.
 
-            // Punho fechado na(s) mão(s) que seguram arma no idle.
+            // Punho fechado na(s) mão(s) que seguram arma no idle, ou curvatura anatômica relaxada quando desarmado.
             if (FullLayer && ActiveCarry != IdleWeaponCarry.None && _weapon != null)
             {
                 for (int i = 0; i < _rightFingerIdx.Length; i++) m[_rightFingerIdx[i]] = Mathf.Lerp(m[_rightFingerIdx[i]], -0.55f, w);
@@ -551,6 +554,12 @@ namespace PlanetDiscover.Presentation
             else if (FullLayer && Personality.FreeHandHip)
             {
                 for (int i = 0; i < _leftFingerIdx.Length; i++) m[_leftFingerIdx[i]] = Mathf.Lerp(m[_leftFingerIdx[i]], -0.45f, w * 0.85f);
+            }
+            else if (FullLayer && _weapon == null)
+            {
+                // Dedos naturalmente relaxados em repouso (elimina mãos rígidas de manequim nos 14 avatares)
+                for (int i = 0; i < _rightFingerIdx.Length; i++) m[_rightFingerIdx[i]] = Mathf.Lerp(m[_rightFingerIdx[i]], -0.18f, w * 0.72f);
+                for (int i = 0; i < _leftFingerIdx.Length; i++) m[_leftFingerIdx[i]] = Mathf.Lerp(m[_leftFingerIdx[i]], -0.18f, w * 0.72f);
             }
             for (int i = 0; i < m.Length; i++) m[i] = Mathf.Clamp(m[i], -1f, 1f);
             _pose.muscles = m;

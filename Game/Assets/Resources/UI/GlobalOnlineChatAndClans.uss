@@ -19,280 +19,793 @@
     position: absolute;
     left: 16px;
     bottom: 88px;
-    width: 446px;
-    height: 276px;
-    background-color: rgba(6, 9, 18, 0.90);
-    border-top-width: 2px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-top-color: rgba(66, 245, 255, 0.80);
-    border-bottom-color: rgba(66, 245, 255, 0.34);
-    border-left-color: rgba(66, 245, 255, 0.32);
-    border-right-color: rgba(66, 245, 255, 0.32);
-    border-radius: 10px;
+    width: 556px;
+    height: 376px;
+    max-width: 92%;
+    max-height: 76%;
+    background-color: rgba(5, 9, 20, 0.95);
+    border-top-width: 2.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(66, 245, 255, 0.90);
+    border-bottom-color: rgba(66, 245, 255, 0.36);
+    border-left-color: rgba(66, 245, 255, 0.34);
+    border-right-color: rgba(66, 245, 255, 0.34);
+    border-radius: 12px;
     flex-direction: column;
     overflow: hidden;
-    transition-property: height, width, opacity;
-    transition-duration: 0.16s;
+    transition-property: height, width, opacity, border-top-color;
+    transition-duration: 0.18s;
+}
+
+.pd-chat-dock--wide {
+    width: 740px;
+    height: 500px;
 }
 
 .pd-chat-dock--collapsed {
-    height: 40px;
-    width: 344px;
+    height: 46px;
+    width: 556px;
 }
 
 .pd-chat-dock--trade {
-    border-top-color: rgba(255, 209, 102, 0.90);
-    border-left-color: rgba(255, 209, 102, 0.36);
-    border-right-color: rgba(255, 209, 102, 0.36);
+    border-top-color: rgba(255, 209, 102, 0.94);
+    border-bottom-color: rgba(255, 209, 102, 0.36);
+    border-left-color: rgba(255, 209, 102, 0.38);
+    border-right-color: rgba(255, 209, 102, 0.38);
 }
 
 .pd-chat-dock--clan {
-    border-top-color: rgba(185, 131, 255, 0.92);
-    border-left-color: rgba(185, 131, 255, 0.38);
-    border-right-color: rgba(185, 131, 255, 0.38);
+    border-top-color: rgba(190, 136, 255, 0.94);
+    border-bottom-color: rgba(190, 136, 255, 0.36);
+    border-left-color: rgba(190, 136, 255, 0.38);
+    border-right-color: rgba(190, 136, 255, 0.38);
 }
 
+/* Cabeçalho principal com abas + status + Clã + Ampliar + Minimizar */
 .pd-chat-header {
-    height: 36px;
-    min-height: 36px;
+    height: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding-left: 6px;
-    padding-right: 6px;
-    background-color: rgba(11, 16, 30, 0.96);
+    padding-left: 10px;
+    padding-right: 10px;
+    background-color: rgba(10, 16, 32, 0.98);
     border-bottom-width: 1px;
-    border-bottom-color: rgba(120, 175, 225, 0.22);
+    border-bottom-color: rgba(120, 185, 240, 0.24);
+}
+
+.pd-chat-dock--collapsed .pd-chat-header {
+    height: 100%;
+    min-height: 0;
+    border-bottom-width: 0;
 }
 
 .pd-chat-tabs {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
 }
 
 .pd-chat-tab {
-    height: 26px;
-    margin-right: 4px;
-    padding-left: 10px;
-    padding-right: 10px;
-    border-radius: 5px;
+    height: 30px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 6px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(130, 170, 220, 0.22);
-    background-color: rgba(18, 26, 46, 0.72);
-    color: rgba(196, 214, 236, 0.84);
-    font-size: 11px;
+    border-color: rgba(130, 175, 225, 0.24);
+    background-color: rgba(18, 27, 48, 0.78);
+    color: rgba(198, 218, 240, 0.86);
+    font-size: 11.5px;
     -unity-font-style: bold;
     letter-spacing: 1px;
+    -unity-text-align: middle-center;
     flex-direction: row;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .pd-chat-tab:hover {
-    background-color: rgba(34, 48, 82, 0.92);
+    background-color: rgba(34, 50, 86, 0.94);
+    border-color: rgba(145, 205, 255, 0.56);
     color: rgb(255, 255, 255);
 }
 
 .pd-chat-tab--active-chat {
-    background-color: rgba(18, 82, 108, 0.92);
+    background-color: rgba(16, 86, 114, 0.94);
     border-color: rgb(66, 245, 255);
-    color: rgb(224, 253, 255);
+    color: rgb(232, 254, 255);
 }
 
 .pd-chat-tab--active-trade {
-    background-color: rgba(102, 74, 18, 0.92);
+    background-color: rgba(108, 76, 16, 0.94);
     border-color: rgb(255, 209, 102);
-    color: rgb(255, 245, 206);
+    color: rgb(255, 247, 214);
 }
 
 .pd-chat-tab--active-clan {
-    background-color: rgba(74, 38, 124, 0.94);
-    border-color: rgb(197, 139, 255);
-    color: rgb(244, 230, 255);
+    background-color: rgba(78, 38, 132, 0.95);
+    border-color: rgb(202, 146, 255);
+    color: rgb(246, 234, 255);
 }
 
 .pd-chat-header-right {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
+    margin-left: 8px;
 }
 
 .pd-online-pill {
-    font-size: 10px;
+    height: 24px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    color: rgb(92, 246, 168);
-    margin-right: 6px;
-    padding-left: 6px;
-    padding-right: 6px;
-    padding-top: 2px;
-    padding-bottom: 2px;
-    border-radius: 4px;
-    background-color: rgba(16, 62, 44, 0.72);
+    -unity-text-align: middle-center;
+    color: rgb(96, 250, 174);
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 7px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-radius: 5px;
+    background-color: rgba(14, 62, 44, 0.78);
     border-width: 1px;
-    border-color: rgba(72, 238, 152, 0.40);
+    border-color: rgba(74, 242, 158, 0.45);
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .pd-online-pill--local {
-    color: rgb(255, 206, 104);
-    background-color: rgba(68, 48, 14, 0.72);
-    border-color: rgba(255, 192, 78, 0.42);
+    color: rgb(255, 210, 110);
+    background-color: rgba(70, 50, 14, 0.78);
+    border-color: rgba(255, 194, 82, 0.48);
 }
 
 .pd-clan-btn {
-    height: 24px;
+    height: 30px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 6px;
+    padding-top: 0;
+    padding-bottom: 0;
     padding-left: 9px;
-    padding-right: 9px;
-    margin-right: 4px;
-    border-radius: 5px;
+    padding-right: 10px;
+    border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(255, 209, 102, 0.78);
-    background-color: rgba(76, 52, 16, 0.90);
+    border-color: rgba(255, 209, 102, 0.80);
+    background-color: rgba(78, 54, 16, 0.92);
     color: rgb(255, 238, 184);
-    font-size: 11px;
+    font-size: 11.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.7px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.pd-clan-btn-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 5px;
+    flex-shrink: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-clan-btn-label {
+    margin: 0;
+    padding: 0;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: rgb(255, 238, 184);
+    -unity-text-align: middle-center;
 }
 
 .pd-clan-btn:hover {
-    background-color: rgba(122, 82, 22, 0.96);
-    border-color: rgb(255, 230, 148);
+    background-color: rgba(126, 86, 22, 0.98);
+    border-color: rgb(255, 232, 154);
     color: rgb(255, 255, 255);
 }
 
-.pd-collapse-btn {
-    width: 24px;
-    height: 24px;
-    border-radius: 5px;
+.pd-clan-btn:hover .pd-clan-btn-label {
+    color: rgb(255, 255, 255);
+}
+
+.pd-icon-tool-btn {
+    width: 30px;
+    height: 30px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 5px;
+    padding: 0;
+    border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(130, 175, 225, 0.32);
-    background-color: rgba(20, 30, 52, 0.85);
-    color: rgb(210, 230, 252);
+    border-color: rgba(130, 175, 225, 0.34);
+    background-color: rgba(20, 31, 54, 0.88);
+    color: rgb(214, 234, 255);
     font-size: 12px;
     -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-icon-tool-btn:hover {
+    background-color: rgba(42, 64, 106, 0.96);
+    border-color: rgba(120, 220, 255, 0.76);
+    color: rgb(255, 255, 255);
+}
+
+.pd-icon-tool-btn--active {
+    background-color: rgba(18, 74, 102, 0.92);
+    border-color: rgba(66, 245, 255, 0.82);
+}
+
+.pd-resize-glyph {
+    width: 11px;
+    height: 11px;
+    border-width: 1.5px;
+    border-color: rgb(196, 226, 252);
+    border-radius: 2px;
+}
+
+.pd-resize-glyph--wide {
+    width: 9px;
+    height: 9px;
+    border-color: rgb(118, 246, 255);
+    background-color: rgba(66, 245, 255, 0.22);
+}
+
+.pd-collapse-btn {
+    width: 30px;
+    height: 30px;
+    margin: 0;
     padding: 0;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(130, 175, 225, 0.34);
+    background-color: rgba(20, 31, 54, 0.88);
+    color: rgb(214, 234, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
 }
 
 .pd-collapse-btn:hover {
-    background-color: rgba(42, 62, 102, 0.95);
+    background-color: rgba(42, 64, 106, 0.96);
+    border-color: rgba(120, 220, 255, 0.76);
+    color: rgb(255, 255, 255);
 }
 
+/* Faixa de contexto do canal ativo (subtítulo + atalho) */
+.pd-chat-channel-strip {
+    height: 26px;
+    min-height: 26px;
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: rgba(8, 18, 34, 0.86);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(66, 245, 255, 0.16);
+}
+
+.pd-chat-dock--trade .pd-chat-channel-strip {
+    background-color: rgba(28, 20, 8, 0.86);
+    border-bottom-color: rgba(255, 209, 102, 0.20);
+}
+
+.pd-chat-dock--clan .pd-chat-channel-strip {
+    background-color: rgba(22, 12, 38, 0.86);
+    border-bottom-color: rgba(190, 136, 255, 0.22);
+}
+
+.pd-chat-channel-title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: rgba(132, 234, 255, 0.92);
+    margin: 0;
+    padding: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pd-chat-dock--trade .pd-chat-channel-title {
+    color: rgba(255, 222, 136, 0.94);
+}
+
+.pd-chat-dock--clan .pd-chat-channel-title {
+    color: rgba(218, 178, 255, 0.94);
+}
+
+.pd-chat-channel-hint {
+    font-size: 10.5px;
+    color: rgba(164, 188, 218, 0.78);
+    margin: 0 0 0 10px;
+    padding: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+/* Feed de mensagens com wrap perfeito (zero corte horizontal ou vertical) */
 .pd-chat-feed {
     flex-grow: 1;
-    padding-left: 8px;
-    padding-right: 8px;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    flex-shrink: 1;
+    min-height: 0;
+    padding-left: 10px;
+    padding-right: 6px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    background-color: rgba(4, 7, 16, 0.55);
 }
 
-.pd-chat-msg-row {
-    margin-bottom: 4px;
-    padding-left: 6px;
+.pd-chat-feed .unity-scroll-view__content-viewport {
+    flex-grow: 1;
+    overflow: hidden;
+}
+
+.pd-chat-feed .unity-scroll-view__content-container {
+    width: 100%;
+    max-width: 100%;
     padding-right: 6px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-    border-radius: 5px;
-    background-color: rgba(12, 18, 32, 0.42);
     flex-direction: column;
 }
 
+/* Barra de rolagem fina cósmica (sem setas cinzentas gigantes do tema padrão) */
+.pd-chat-feed .unity-scroller--vertical {
+    width: 8px;
+    min-width: 8px;
+    margin-left: 2px;
+}
+
+.pd-chat-feed .unity-scroller--vertical .unity-scroller__low-button,
+.pd-chat-feed .unity-scroller--vertical .unity-scroller__high-button {
+    display: none;
+    height: 0;
+    width: 0;
+}
+
+.pd-chat-feed .unity-scroller--vertical .unity-scroller__slider {
+    width: 8px;
+    min-width: 8px;
+    margin: 2px 0;
+}
+
+.pd-chat-feed .unity-scroller--vertical .unity-base-slider__tracker {
+    background-color: rgba(14, 24, 44, 0.75);
+    border-width: 0;
+    border-radius: 4px;
+    width: 6px;
+    left: 1px;
+}
+
+.pd-chat-feed .unity-scroller--vertical .unity-base-slider__dragger {
+    background-color: rgba(74, 218, 248, 0.55);
+    border-width: 0;
+    border-radius: 4px;
+    width: 6px;
+    left: 1px;
+    min-height: 28px;
+}
+
+.pd-chat-feed .unity-scroller--vertical .unity-base-slider__dragger:hover {
+    background-color: rgba(108, 240, 255, 0.88);
+}
+
+/* Cartão de mensagem estruturado (cabeçalho + corpo bem espaçado) */
+.pd-chat-msg-row {
+    width: 100%;
+    flex-shrink: 0;
+    margin-bottom: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    border-radius: 7px;
+    background-color: rgba(13, 21, 38, 0.76);
+    border-left-width: 3px;
+    border-left-color: rgba(66, 245, 255, 0.68);
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-top-color: rgba(110, 175, 235, 0.14);
+    border-right-color: rgba(110, 175, 235, 0.10);
+    border-bottom-color: rgba(110, 175, 235, 0.12);
+    flex-direction: column;
+}
+
+.pd-chat-msg-row--trade {
+    border-left-color: rgba(255, 209, 102, 0.82);
+    background-color: rgba(24, 20, 12, 0.76);
+    border-top-color: rgba(255, 209, 102, 0.16);
+}
+
+.pd-chat-msg-row--clan {
+    border-left-color: rgba(196, 142, 255, 0.84);
+    background-color: rgba(22, 15, 38, 0.78);
+    border-top-color: rgba(196, 142, 255, 0.16);
+}
+
 .pd-chat-msg-row--system {
-    background-color: rgba(34, 46, 72, 0.44);
-    border-left-width: 2px;
+    background-color: rgba(34, 28, 16, 0.76);
+    border-left-width: 3px;
     border-left-color: rgb(255, 209, 102);
+    border-top-color: rgba(255, 209, 102, 0.22);
+}
+
+.pd-chat-msg-meta {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 3px;
+}
+
+.pd-chat-msg-time {
+    font-size: 11px;
+    color: rgba(146, 172, 204, 0.86);
+    margin: 0 6px 0 0;
+    padding: 0;
+}
+
+.pd-chat-msg-tag {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(255, 224, 134);
+    background-color: rgba(88, 62, 16, 0.82);
+    border-width: 1px;
+    border-color: rgba(255, 209, 102, 0.52);
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin: 0 6px 0 0;
+}
+
+.pd-chat-msg-author {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: rgb(104, 242, 255);
+    margin: 0;
+    padding: 0;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.90);
+}
+
+.pd-chat-msg-author--trade {
+    color: rgb(255, 224, 130);
+}
+
+.pd-chat-msg-author--clan {
+    color: rgb(216, 172, 255);
+}
+
+.pd-chat-msg-author--system {
+    color: rgb(255, 214, 108);
+    letter-spacing: 0.8px;
 }
 
 .pd-chat-msg-line {
-    font-size: 12px;
+    width: 100%;
+    flex-shrink: 1;
+    font-size: 13.5px;
     color: rgb(246, 250, 255);
     white-space: normal;
+    overflow: visible;
     -unity-text-align: upper-left;
+    margin: 0;
+    padding: 1px 0 2px 0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+}
+
+.pd-chat-msg-line--system {
+    color: rgb(255, 238, 192);
 }
 
 .pd-chat-trade-chip {
-    margin-top: 3px;
-    padding-left: 8px;
-    padding-right: 8px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-    border-radius: 4px;
-    background-color: rgba(88, 60, 14, 0.82);
+    margin-top: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    border-radius: 6px;
+    background-color: rgba(82, 54, 14, 0.88);
     border-width: 1px;
-    border-color: rgba(255, 209, 102, 0.72);
-    color: rgb(255, 236, 172);
-    font-size: 11px;
+    border-color: rgba(255, 209, 102, 0.76);
+    color: rgb(255, 242, 190);
+    font-size: 12px;
     -unity-font-style: bold;
+    white-space: normal;
+    max-width: 100%;
     align-self: flex-start;
 }
 
-.pd-chat-trade-bar {
-    height: 30px;
-    min-height: 30px;
-    flex-direction: row;
+.pd-chat-empty-state {
+    width: 100%;
+    padding: 26px 18px;
     align-items: center;
-    padding-left: 6px;
-    padding-right: 6px;
-    background-color: rgba(42, 30, 10, 0.88);
-    border-top-width: 1px;
-    border-top-color: rgba(255, 209, 102, 0.35);
+    justify-content: center;
 }
 
-.pd-chat-input-bar {
-    height: 38px;
-    min-height: 38px;
+.pd-chat-empty-state-title {
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    color: rgba(196, 224, 248, 0.90);
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.pd-chat-empty-state-sub {
+    font-size: 12px;
+    color: rgba(146, 174, 208, 0.80);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* Barra de Link de Item (visível somente na aba TRADE) */
+.pd-chat-trade-bar {
+    height: 42px;
+    min-height: 42px;
+    flex-shrink: 0;
     flex-direction: row;
     align-items: center;
-    padding-left: 6px;
-    padding-right: 6px;
-    background-color: rgba(9, 14, 26, 0.98);
+    padding-left: 10px;
+    padding-right: 10px;
+    background-color: rgba(38, 27, 10, 0.94);
     border-top-width: 1px;
-    border-top-color: rgba(110, 165, 225, 0.24);
+    border-top-color: rgba(255, 209, 102, 0.40);
+}
+
+.pd-chat-trade-link-btn {
+    height: 28px;
+    margin: 0 8px 0 0;
+    padding: 0 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(255, 214, 114, 0.82);
+    background-color: rgba(102, 68, 18, 0.94);
+    color: rgb(255, 242, 196);
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.pd-chat-trade-link-btn:hover {
+    background-color: rgba(146, 98, 24, 0.98);
+    color: rgb(255, 255, 255);
+}
+
+.pd-chat-trade-item-label {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0 8px 0 0;
+    padding: 0;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: rgb(255, 232, 166);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -unity-text-align: middle-left;
+}
+
+.pd-chat-price-field {
+    width: 92px;
+    min-width: 92px;
+    height: 28px;
+    flex-grow: 0;
+    flex-shrink: 0;
+    margin: 0 5px 0 0;
+    padding: 0;
+}
+
+.pd-chat-price-field > .unity-base-text-field__input {
+    height: 28px;
+    min-height: 28px;
+    margin: 0;
+    padding: 3px 8px;
+    background-color: rgba(16, 22, 38, 0.98);
+    border-width: 1px;
+    border-color: rgba(255, 209, 102, 0.56);
+    border-radius: 5px;
+    color: rgb(255, 242, 194);
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-right;
+}
+
+.pd-chat-trade-unit {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgba(255, 214, 114, 0.88);
+    margin: 0 7px 0 0;
+    padding: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.pd-chat-trade-clear-btn {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(255, 138, 128, 0.45);
+    background-color: rgba(68, 22, 28, 0.88);
+    color: rgb(255, 210, 210);
+    font-size: 13px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.pd-chat-trade-clear-btn:hover {
+    background-color: rgba(116, 30, 42, 0.98);
+    color: rgb(255, 255, 255);
+}
+
+/* Barra de digitação (ampla, legível e sem corte vertical) */
+.pd-chat-input-bar {
+    height: 50px;
+    min-height: 50px;
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 10px;
+    padding-right: 10px;
+    background-color: rgba(8, 13, 25, 0.99);
+    border-top-width: 1px;
+    border-top-color: rgba(110, 175, 235, 0.28);
+}
+
+.pd-chat-input-wrap {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    height: 34px;
+    margin-right: 8px;
+    justify-content: center;
 }
 
 .pd-chat-input {
     flex-grow: 1;
-    height: 28px;
-    margin-right: 6px;
+    flex-shrink: 1;
+    min-width: 0;
+    height: 34px;
+    margin: 0;
+    padding: 0;
 }
 
 .pd-chat-input > .unity-base-text-field__input {
-    background-color: rgba(14, 22, 40, 0.96);
+    height: 34px;
+    min-height: 34px;
+    margin: 0;
+    background-color: rgba(13, 21, 39, 0.98);
     border-width: 1px;
-    border-color: rgba(92, 175, 230, 0.45);
-    border-radius: 5px;
+    border-color: rgba(92, 178, 236, 0.48);
+    border-radius: 6px;
     color: rgb(255, 255, 255);
-    font-size: 12px;
-    padding-left: 8px;
-    padding-right: 8px;
+    font-size: 13.5px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 11px;
+    padding-right: 11px;
     -unity-text-align: middle-left;
 }
 
+.pd-chat-input:focus > .unity-base-text-field__input {
+    border-color: rgb(66, 245, 255);
+    background-color: rgba(16, 28, 52, 0.99);
+}
+
+.pd-chat-dock--trade .pd-chat-input:focus > .unity-base-text-field__input {
+    border-color: rgb(255, 209, 102);
+}
+
+.pd-chat-dock--clan .pd-chat-input:focus > .unity-base-text-field__input {
+    border-color: rgb(198, 146, 255);
+}
+
+.pd-chat-input-placeholder {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    font-size: 12.5px;
+    color: rgba(154, 182, 216, 0.64);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 0;
+    padding: 0;
+}
+
 .pd-chat-send-btn {
-    height: 28px;
-    padding-left: 12px;
-    padding-right: 12px;
-    border-radius: 5px;
+    height: 34px;
+    min-width: 86px;
+    margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(66, 245, 255, 0.78);
-    background-color: rgba(14, 78, 104, 0.94);
-    color: rgb(235, 252, 255);
-    font-size: 11px;
+    border-color: rgba(66, 245, 255, 0.82);
+    background-color: rgba(14, 82, 110, 0.95);
+    color: rgb(238, 253, 255);
+    font-size: 12px;
     -unity-font-style: bold;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.9px;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .pd-chat-send-btn:hover {
-    background-color: rgba(24, 118, 152, 0.98);
+    background-color: rgba(24, 122, 158, 0.99);
+    border-color: rgb(164, 250, 255);
+    color: rgb(255, 255, 255);
+}
+
+.pd-chat-dock--trade .pd-chat-send-btn {
+    border-color: rgba(255, 209, 102, 0.86);
+    background-color: rgba(116, 78, 18, 0.95);
+    color: rgb(255, 246, 214);
+}
+
+.pd-chat-dock--trade .pd-chat-send-btn:hover {
+    background-color: rgba(158, 108, 24, 0.99);
+    color: rgb(255, 255, 255);
+}
+
+.pd-chat-dock--clan .pd-chat-send-btn {
+    border-color: rgba(198, 146, 255, 0.86);
+    background-color: rgba(82, 40, 138, 0.95);
+    color: rgb(246, 236, 255);
+}
+
+.pd-chat-dock--clan .pd-chat-send-btn:hover {
+    background-color: rgba(114, 58, 184, 0.99);
     color: rgb(255, 255, 255);
 }
 
 .pd-chat-empty-clan-cta {
+    width: 100%;
     margin-top: 18px;
-    padding: 14px;
-    border-radius: 8px;
-    background-color: rgba(34, 22, 64, 0.65);
+    padding: 18px 16px;
+    border-radius: 10px;
+    background-color: rgba(34, 22, 66, 0.72);
     border-width: 1px;
-    border-color: rgba(185, 131, 255, 0.45);
+    border-color: rgba(190, 136, 255, 0.50);
     align-items: center;
 }
 
@@ -387,6 +900,12 @@
     padding: 18px;
     flex-direction: column;
     overflow: hidden;
+}
+
+.pd-clan-body .unity-scroll-view__content-container {
+    width: 100%;
+    max-width: 100%;
+    padding-right: 6px;
 }
 
 .pd-clan-hero-banner {
@@ -560,3 +1079,92 @@
     border-top-color: rgba(255, 96, 112, 0.65);
     color: rgb(255, 214, 220);
 }
+
+/* ============================================================================
+   3. CONFLITO DE FACÇÕES GALÁCTICAS & GUERRAS DE CLÃS
+   ============================================================================ */
+.pd-faction-pill {
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 4px;
+    border-width: 1px;
+    background-color: rgba(12, 22, 42, 0.92);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    margin-right: 6px;
+    flex-shrink: 0;
+}
+
+.pd-contested-badge {
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(255, 116, 82, 0.85);
+    background-color: rgba(96, 22, 18, 0.90);
+    color: rgb(255, 204, 178);
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    margin-left: 8px;
+    flex-shrink: 0;
+}
+
+.pd-synergy-badge {
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(74, 242, 166, 0.75);
+    background-color: rgba(14, 62, 46, 0.88);
+    color: rgb(164, 255, 214);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+}
+
+.pd-faction-bar-track {
+    height: 10px;
+    width: 100%;
+    border-radius: 5px;
+    background-color: rgba(6, 10, 20, 0.94);
+    border-width: 1px;
+    border-color: rgba(110, 170, 225, 0.32);
+    overflow: hidden;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.pd-faction-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+}
+
+.pd-war-card {
+    padding: 12px;
+    margin-bottom: 8px;
+    border-radius: 9px;
+    background-color: rgba(20, 14, 30, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 128, 86, 0.45);
+}
+
+.pd-activity-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    margin-bottom: 4px;
+    border-radius: 5px;
+    background-color: rgba(10, 16, 30, 0.78);
+    border-left-width: 2px;
+    border-left-color: rgba(66, 245, 255, 0.55);
+}
+

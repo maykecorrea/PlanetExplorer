@@ -188,6 +188,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ErrorFrameArtResource), "Moldura AAA de erro ausente.");
             Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.SuccessCrestArtResource), "Brasão AAA de sucesso ausente.");
             Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ErrorCrestArtResource), "Brasão AAA de erro ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.SuccessAuraArtResource), "Nebulosa volumétrica AAA de sucesso ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ErrorAuraArtResource), "Nebulosa volumétrica AAA de erro ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ParticleOrbArtResource), "Sprite AAA de partícula bokeh/brasa ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ParticleStarArtResource), "Sprite AAA de partícula estrela 4 pontas ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SaveLoadAlertModal.ParticleStreakArtResource), "Sprite AAA de partícula faísca-cometa ausente.");
 
             var summary = new PlanetDiscover.Backend.SaveSlotSummary
             {

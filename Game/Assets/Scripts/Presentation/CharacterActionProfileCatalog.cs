@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 using UnityEngine;
 
@@ -428,9 +429,123 @@ namespace PlanetDiscover.Presentation
             return _skills["skill_basic_strike"];
         }
 
+        /// <summary>Identifica o Aliado Canônico (Slot PT 2: Kael ou Aelira) e seu gênero próprio independente do Avatar PT 1.</summary>
+        public static bool IsCanonicalAllyUnit(CombatUnitState unit, out bool allyIsFemale)
+        {
+            allyIsFemale = false;
+            if (unit == null) return false;
+
+            string uid = (unit.UnitId ?? string.Empty).Trim();
+            bool isKaelId = string.Equals(uid, AvatarCustomizationData.CanonicalAllyUnitIdKael, StringComparison.OrdinalIgnoreCase);
+            bool isAeliraId = string.Equals(uid, AvatarCustomizationData.CanonicalAllyUnitIdAelira, StringComparison.OrdinalIgnoreCase);
+            if (!unit.IsCanonicalAlly && !isKaelId && !isAeliraId)
+                return false;
+
+            if (isAeliraId)
+            {
+                allyIsFemale = true;
+                return true;
+            }
+            if (isKaelId)
+            {
+                allyIsFemale = false;
+                return true;
+            }
+
+            string nm = (unit.Name ?? string.Empty).Trim();
+            if (nm.IndexOf("aelira", StringComparison.OrdinalIgnoreCase) >= 0)
+                allyIsFemale = true;
+            else if (nm.IndexOf("kael", StringComparison.OrdinalIgnoreCase) >= 0)
+                allyIsFemale = false;
+            else if (!string.IsNullOrEmpty(unit.BodyPresetId) && unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase))
+                allyIsFemale = true;
+            return true;
+        }
+
+        private static bool HasDistinctNonAvatarIdentity(CombatUnitState unit)
+        {
+            if (unit == null) return false;
+            if (IsCanonicalAllyUnit(unit, out _)) return true;
+            if (!string.IsNullOrWhiteSpace(unit.BaseLineageId)) return true;
+            if (!string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))) return true;
+            string uid = (unit.UnitId ?? string.Empty).Trim();
+            if (uid.StartsWith("party_", StringComparison.OrdinalIgnoreCase)
+                || uid.StartsWith("leg_", StringComparison.OrdinalIgnoreCase)
+                || uid.StartsWith("clone_", StringComparison.OrdinalIgnoreCase)
+                || uid.StartsWith("soldier_", StringComparison.OrdinalIgnoreCase)
+                || uid.StartsWith("soldado_", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uid, PlanetDiscover.Core.Story.PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        /// <summary>Determina se a unidade representa o Avatar Customizado do jogador (Slot PT 1 com um dos 14 corpos M01..F07).</summary>
+        public static bool IsCustomAvatarUnit(CombatUnitState unit, AvatarCustomizationData sessionAvatar, bool isMainHero)
+        {
+            if (unit == null || HasDistinctNonAvatarIdentity(unit)) return false;
+            if (string.Equals(unit.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (sessionAvatar != null && sessionAvatar.IsConfigured && isMainHero)
+                return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Resolve de forma única e canônica o modelo 3D (<paramref name="modelResourcePath"/>) e o perfil de animação
+        /// (<paramref name="profileId"/>) para qualquer unidade do grupo nos palcos 3D (Ficha/Equipamentos, Formação 3D,
+        /// Profissões e Sincronização de UI), respeitando Avatar Customizado (PT 1), Aliado Canônico (PT 2: Kael/Aelira),
+        /// Heróis Lendários e Protagonistas legados.
+        /// </summary>
+        public static void ResolveStageModelAndProfileForUnit(
+            CombatUnitState unit,
+            AvatarCustomizationData sessionAvatar,
+            bool isMainHero,
+            bool isFemaleHero,
+            out string modelResourcePath,
+            out string profileId)
+        {
+            EnsureInitialized();
+
+            // 1. Aliado Canônico (Slot PT 2: Kael ou Aelira) — sempre usa Hero_Male_Base / Hero_Female_Base próprio
+            if (IsCanonicalAllyUnit(unit, out bool allyFemale))
+            {
+                profileId = allyFemale ? "hero_princess_anu" : "hero_prince_anu";
+                modelResourcePath = allyFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
+                return;
+            }
+
+            // 2. Avatar Customizado (Slot PT 1: 14 corpos M01..F07) — usa Avatar_<preset> + classe/gênero
+            if (IsCustomAvatarUnit(unit, sessionAvatar, isMainHero))
+            {
+                string rawPreset = !string.IsNullOrWhiteSpace(unit.BodyPresetId)
+                    ? unit.BodyPresetId
+                    : (sessionAvatar != null ? sessionAvatar.BodyPresetId : null);
+                bool fallbackFemale = sessionAvatar != null ? sessionAvatar.IsFemale : isFemaleHero;
+                string preset = AvatarCustomizationData.NormalizePresetId(rawPreset, fallbackFemale);
+                bool avatarFemale = preset.StartsWith("F", StringComparison.OrdinalIgnoreCase);
+
+                modelResourcePath = "Models/Characters/Avatars/Avatar_" + preset;
+                if (!string.IsNullOrWhiteSpace(unit.ArcanaClassId) && _profiles.ContainsKey(unit.ArcanaClassId))
+                    profileId = unit.ArcanaClassId;
+                else
+                    profileId = avatarFemale ? "hero_princess_anu" : "hero_prince_anu";
+                return;
+            }
+
+            // 3. Heróis Lendários, Clones/Soldados e Protagonistas legados (Hero_Male_Base / Hero_Female_Base)
+            profileId = ResolveProfileIdForUnit(unit, isMainHero, isFemaleHero);
+            var profile = GetProfile(profileId);
+            modelResourcePath = profile != null && !string.IsNullOrEmpty(profile.ModelResourcePath)
+                ? profile.ModelResourcePath
+                : (isFemaleHero ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base");
+        }
+
         public static string ResolveProfileIdForUnit(CombatUnitState unit, bool isMainHero, bool isFemaleHero)
         {
             EnsureInitialized();
+            if (IsCanonicalAllyUnit(unit, out bool allyFemale))
+                return allyFemale ? "hero_princess_anu" : "hero_prince_anu";
+
             if (isMainHero || PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(unit))
                 return isFemaleHero ? "hero_princess_anu" : "hero_prince_anu";
 

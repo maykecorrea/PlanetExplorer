@@ -189,5 +189,61 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("acc_slot", GameInputBindings.AccountId);
             Assert.AreEqual(Key.U, GameInputBindings.GetKey(GameInputAction.Interact));
         }
+
+        [Test]
+        public void WorldInteractPromptModal_ParsesTitleAndChips_SelectsTheme_AndBuildsCustomModal()
+        {
+            // 1. Assets dedicados do modal personalizado de interação carregam de Resources
+            Assert.IsNotNull(UnityEngine.Resources.Load<UnityEngine.UIElements.StyleSheet>(PlanetDiscover.Presentation.UI.WorldInteractPromptView.StyleSheetResource),
+                "WorldInteractPromptModal.uss precisa existir em Resources/UI/.");
+            Assert.IsNotNull(UnityEngine.Resources.Load<UnityEngine.Texture2D>(PlanetDiscover.Presentation.UI.WorldInteractPromptView.FrameArtResource),
+                "hud_frame_interact_prompt.png precisa existir em Resources/Textures/UI/HUD/.");
+
+            // 2. Parser separa tecla, título limpo e chips estruturados (sem esticar uma única linha gigante!)
+            PlanetDiscover.Presentation.UI.WorldInteractPromptView.ParsePromptText(
+                "[F] Quarto do Capitão (Dormir · 100% HP/MP · Mundo dos Sonhos)",
+                out string keycap, out string title, out string[] chips);
+            Assert.AreEqual("F", keycap);
+            Assert.AreEqual("Quarto do Capitão", title);
+            Assert.AreEqual(3, chips.Length);
+            Assert.AreEqual("Dormir", chips[0]);
+            Assert.AreEqual("100% HP/MP", chips[1]);
+            Assert.AreEqual("Mundo dos Sonhos", chips[2]);
+
+            // 3. Paletas temáticas automáticas
+            Assert.AreEqual("pd-wip-card--dream", PlanetDiscover.Presentation.UI.WorldInteractPromptView.ResolveThemeClass("[F] Quarto do Capitão (Dormir)"));
+            Assert.AreEqual("pd-wip-card--rest", PlanetDiscover.Presentation.UI.WorldInteractPromptView.ResolveThemeClass("[F] Cozinha Cósmica"));
+            Assert.AreEqual("pd-wip-card--loot", PlanetDiscover.Presentation.UI.WorldInteractPromptView.ResolveThemeClass("[F] Abrir Baú"));
+            Assert.AreEqual("pd-wip-card--forge", PlanetDiscover.Presentation.UI.WorldInteractPromptView.ResolveThemeClass("[F] Anão Ferreiro"));
+            Assert.AreEqual("pd-wip-card--portal", PlanetDiscover.Presentation.UI.WorldInteractPromptView.ResolveThemeClass("[F] Teletransporte Quântico"));
+
+            // 4. Montagem do modal flutuante personalizado + descarte limpo
+            var hostGo = new UnityEngine.GameObject("WorldInteractPromptTestHost");
+            var camGo = new UnityEngine.GameObject("WorldInteractPromptTestCam");
+            try
+            {
+                var cam = camGo.AddComponent<UnityEngine.Camera>();
+                cam.transform.position = new UnityEngine.Vector3(0f, 2f, -6f);
+                cam.transform.LookAt(UnityEngine.Vector3.zero);
+
+                var view = new PlanetDiscover.Presentation.UI.WorldInteractPromptView();
+                view.Ensure(hostGo.transform, null, () => { });
+                Assert.IsTrue(view.HasCustomModalBuilt, "Modal personalizado AAA de interação [F] deve ser montado com moldura exclusiva.");
+
+                view.Tick(cam, UnityEngine.Vector3.zero, "[F] Quarto do Capitão (Dormir · 100% HP/MP · Mundo dos Sonhos)", true, 0.25f);
+                Assert.IsTrue(view.IsVisible);
+                Assert.AreEqual("F", view.CurrentParsedKeycap);
+                Assert.AreEqual("Quarto do Capitão", view.CurrentParsedTitle);
+                Assert.AreEqual(3, view.CurrentParsedChipCount);
+
+                view.Dispose();
+                Assert.IsFalse(view.HasCustomModalBuilt);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(hostGo);
+            }
+        }
     }
 }

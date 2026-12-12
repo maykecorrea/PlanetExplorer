@@ -104,7 +104,9 @@ namespace PlanetDiscover.Core.Characters
         public ModularArmorAttachmentKind AttachmentKind;
         public BodyCoverageMask CoverageMask;
         public string ResourceBasePath; // Ex: Models/Equipment/Sets/<set>/<piece> (recebe sufixo _M / _F)
-        public string SocketBoneName;   // Head, LeftShoulder, RightShoulder, Spine2 (quando RigidSocket)
+        public string SocketBoneName;   // Head, LeftShoulder, RightHand, Spine2 (quando RigidSocket ou fallback rígido)
+        public string MirrorSocketBoneName; // Osso espelhado quando AttachToBothSides == true (ex.: RightShoulder, LeftHand)
+        public bool AttachToBothSides;
         public float SoleThicknessMeters;
         public float GloveOuterRadiusOffsetMeters;
     }
@@ -346,12 +348,12 @@ namespace PlanetDiscover.Core.Characters
                 BarPhysicalPower = 0.82f,
                 BarAetherSynergy = 0.48f,
                 BarMobility = 0.74f,
-                PreviewG1ArmorId = "arm_t1_colete_colono",
+                PreviewG1ArmorId = "arm_t1_traje_orbital",
                 PreviewG1LegsId = "cal_t1_calcas_colono",
                 PreviewG1GlovesId = "luv_t1_luvas_taticas",
                 PreviewG1BootsId = "bot_t1_grevas_campo",
                 PreviewG5HeadId = "elm_t5_mascara_singularidade",
-                PreviewG5ArmorId = "arm_t5_armadura_horizonte",
+                PreviewG5ArmorId = "arm_t5_veste_horizonte",
                 PreviewG5LegsId = "cal_t5_calcas_constelacao",
                 PreviewG5GlovesId = "luv_t5_luvas_arquiteto",
                 PreviewG5BootsId = "bot_t5_botas_taquion",
@@ -368,12 +370,12 @@ namespace PlanetDiscover.Core.Characters
                 BarPhysicalPower = 0.46f,
                 BarAetherSynergy = 0.88f,
                 BarMobility = 0.68f,
-                PreviewG1ArmorId = "arm_t1_colete_colono",
+                PreviewG1ArmorId = "arm_t1_traje_orbital",
                 PreviewG1LegsId = "cal_t1_calcas_colono",
                 PreviewG1GlovesId = "luv_t1_luvas_taticas",
                 PreviewG1BootsId = "bot_t1_grevas_campo",
                 PreviewG5HeadId = "elm_t5_mascara_singularidade",
-                PreviewG5ArmorId = "arm_t5_armadura_horizonte",
+                PreviewG5ArmorId = "arm_t5_veste_horizonte",
                 PreviewG5LegsId = "cal_t5_calcas_constelacao",
                 PreviewG5GlovesId = "luv_t5_luvas_arquiteto",
                 PreviewG5BootsId = "bot_t5_botas_taquion",
@@ -569,6 +571,8 @@ namespace PlanetDiscover.Core.Characters
             var coverage = GetCoverageForSlotAndItem(slot, def);
             var kind = ModularArmorAttachmentKind.SkinnedModular;
             string socketBone = "";
+            string mirrorSocketBone = "";
+            bool bothSides = def.AttachToBothSides;
             float sole = 0f;
             float gloveOffset = 0f;
 
@@ -582,17 +586,36 @@ namespace PlanetDiscover.Core.Characters
                 case EquipmentSlot.Shoulder:
                     kind = ModularArmorAttachmentKind.RigidSocket;
                     socketBone = "LeftShoulder";
+                    mirrorSocketBone = "RightShoulder";
                     break;
                 case EquipmentSlot.Armor:
                     kind = (coverage & BodyCoverageMask.Legs) != 0
                         ? ModularArmorAttachmentKind.SkinnedFullOutfit
                         : ModularArmorAttachmentKind.SkinnedModular;
+                    socketBone = "Spine2";
+                    break;
+                case EquipmentSlot.Arm:
+                    socketBone = "LeftArm";
+                    mirrorSocketBone = "RightArm";
+                    break;
+                case EquipmentSlot.Forearm:
+                    socketBone = "LeftForeArm";
+                    mirrorSocketBone = "RightForeArm";
                     break;
                 case EquipmentSlot.Gloves:
                     gloveOffset = def.RarityTier >= EquipmentRarityTier.Epic ? 0.024f : 0.014f;
+                    socketBone = "RightHand";
+                    mirrorSocketBone = "LeftHand";
+                    bothSides = true;
+                    break;
+                case EquipmentSlot.LegShinKnee:
+                    socketBone = "LeftLeg";
+                    mirrorSocketBone = "RightLeg";
                     break;
                 case EquipmentSlot.Feet:
                     sole = def.RarityTier >= EquipmentRarityTier.Epic ? 0.032f : 0.020f;
+                    socketBone = "LeftFoot";
+                    mirrorSocketBone = "RightFoot";
                     break;
                 default:
                     if (slot == EquipmentSlot.Necklace || slot == EquipmentSlot.Ring || slot == EquipmentSlot.Ring2)
@@ -612,6 +635,8 @@ namespace PlanetDiscover.Core.Characters
                 CoverageMask = coverage,
                 ResourceBasePath = basePath,
                 SocketBoneName = socketBone,
+                MirrorSocketBoneName = mirrorSocketBone,
+                AttachToBothSides = bothSides,
                 SoleThicknessMeters = sole,
                 GloveOuterRadiusOffsetMeters = gloveOffset
             };

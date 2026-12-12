@@ -329,6 +329,12 @@ namespace PlanetDiscover.Presentation
             Mark("clips.profile");
             if (sliced) { clk.Before(); yield return null; clk.After(); }
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
+            if (!combatStance && session != null && session.Avatar != null && session.Avatar.IsConfigured
+                && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+            {
+                if (animCtrl.PlayPersonalityIdle(session.Avatar.BodyPresetId, 0.1f, fullLayer: false))
+                    animCtrl.BypassStanceYawCorrection = false;
+            }
             Mark("clips");
 
             // Movimento secundário das dreads (andar/correr, golpe e dano) — inerte em modelos sem cadeias Dread_/Hair_.
@@ -341,15 +347,19 @@ namespace PlanetDiscover.Presentation
 
             Mark("comp");
             if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
+            // Sincroniza armadura/manoplas modulares 3D ANTES das armas para que gloveOuterRadiusOffset já calibre o escudo
+            CombatUnitState leaderUnit = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
+                ? session.PlayerSquad[0]
+                : null;
+            if (leaderUnit != null)
+                SyncModularAvatarEquipment(heroGo, leaderUnit, session?.Avatar);
+
             // Conecta arma equipada (ou arma padrão do protagonista)
             CharacterWeaponAttachmentController weaponCtrl = null;
             if (equipWeapon)
             {
                 weaponCtrl = heroGo.GetComponent<CharacterWeaponAttachmentController>()
                     ?? heroGo.AddComponent<CharacterWeaponAttachmentController>();
-                CombatUnitState leaderUnit = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
-                    ? session.PlayerSquad[0]
-                    : null;
                 if (sliced)
                 {
                     var wp = weaponCtrl.ApplyLoadoutForUnitSliced(leaderUnit, profileId, session?.WeaponEnchants);
@@ -357,12 +367,6 @@ namespace PlanetDiscover.Presentation
                 }
                 else weaponCtrl.ApplyLoadoutForUnit(leaderUnit, profileId, session?.WeaponEnchants);
             }
-
-            CombatUnitState leaderForModular = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
-                ? session.PlayerSquad[0]
-                : null;
-            if (leaderForModular != null && session?.Avatar != null && session.Avatar.IsConfigured)
-                SyncModularAvatarEquipment(heroGo, leaderForModular, session.Avatar);
 
             Mark("weapon");
             if (equipWeapon) tl.Append("[").Append(CharacterWeaponAttachmentController.LastAttachTimings).Append("] ");

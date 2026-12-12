@@ -689,10 +689,9 @@ namespace PlanetDiscover.Presentation.Dream
             if (!talking && !keysBlocked && _pendingTeleport == null && !_pendingFallSafePos.HasValue)
             {
                 var kb = Keyboard.current;
-                float f = (GameInputBindings.IsHeld(GameInputAction.MoveForward) ? 1f : 0f) - (GameInputBindings.IsHeld(GameInputAction.MoveBack) ? 1f : 0f);
-                float r = (GameInputBindings.IsHeld(GameInputAction.MoveRight) ? 1f : 0f) - (GameInputBindings.IsHeld(GameInputAction.MoveLeft) ? 1f : 0f);
+                Vector2 mv = DesktopInputRouter.GetMoveVector();
                 var fwd = Quaternion.Euler(0, _camYaw, 0) * Vector3.forward; var right = Quaternion.Euler(0, _camYaw, 0) * Vector3.right;
-                move = fwd * f + right * r;
+                move = fwd * mv.y + right * mv.x;
                 if (move.sqrMagnitude > 0.001f)
                 {
                     movingWithKeys = true;
@@ -1091,21 +1090,21 @@ namespace PlanetDiscover.Presentation.Dream
             if (allowAttack && _cam != null && Mouse.current != null && !UIInputBlocker.IsWorldPointerBlocked)
             {
                 bool leftClick = Mouse.current.leftButton.wasPressedThisFrame;
-                bool rightClick = CameraOrbitInput.WorldRightClickThisFrame();
+                bool rightClick = Mouse.current.rightButton.wasPressedThisFrame;
                 if (leftClick || rightClick)
                 {
                     Ray ray = _cam.ScreenPointToRay(Mouse.current.position.ReadValue());
                     var hitEcho = _nightmare.FindEchoNearRay(ray, 1.55f);
-                    if (hitEcho != null)
+                    var intent = AutoCombatRules.ResolveWorldClickIntent(leftClick, rightClick, hitEcho != null);
+                    if (intent != WorldPointerClickIntent.None)
                     {
                         _dreamTargetEcho = hitEcho;
-                        if (rightClick) _dreamAutoHuntChain = true;
+                        if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
+                        {
+                            _dreamAutoHuntChain = true;
+                            CameraOrbitInput.CancelGesture();
+                        }
                         attack = true;
-                    }
-                    else if (leftClick)
-                    {
-                        _dreamTargetEcho = null;
-                        _dreamAutoHuntChain = false;
                     }
                 }
             }

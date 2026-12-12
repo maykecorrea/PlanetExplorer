@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Presentation.Audio;
@@ -41,8 +42,9 @@ namespace PlanetDiscover.Presentation.UI
     /// - Arte dedicada em <c>Resources/Textures/UI/SaveSlots/</c>: molduras metálicas esculpidas distintas para
     ///   Sucesso (<c>frame_saveload_alert_success</c>) e Erro (<c>frame_saveload_alert_error</c>), e brasões
     ///   cristalinos luminosos (<c>icon_saveload_success_crest</c> e <c>icon_saveload_error_crest</c>);
-    /// - VFX Painter2D ao vivo (30 Hz): explosão radial de raios estelares e ondas de choque na abertura,
-    ///   anéis astrolábio giratórios atrás do brasão e partículas cósmicas / brasas flutuantes;
+    /// - VFX Cósmico AAA em GPU (30 Hz): duas camadas contra-rotantes de nebulosa volumétrica + campo vivo
+    ///   de 76 partículas texturizadas (22 faíscas-cometa radiais na abertura, 38 brasas/bokeh flutuantes e
+    ///   16 estrelas cintilantes de 4 pontas) atrás do modal — zero elipses chapadas;
     /// - SortingOrder 9985 (sempre acima de <see cref="SaveSlotsModalPanel"/> 9960 e <see cref="CheckpointBannerUI"/> 9970);
     /// - Funciona tanto sobre o painel de 4 slots quanto em chamadas globais (Menu de Opções / Tela Inicial)
     ///   com fechamento limpo por clique ou [ENTER / ESPAÇO / F / ESC] sem vazar input no mesmo frame.
@@ -55,9 +57,43 @@ namespace PlanetDiscover.Presentation.UI
         public const string ErrorFrameArtResource = "Textures/UI/SaveSlots/frame_saveload_alert_error";
         public const string SuccessCrestArtResource = "Textures/UI/SaveSlots/icon_saveload_success_crest";
         public const string ErrorCrestArtResource = "Textures/UI/SaveSlots/icon_saveload_error_crest";
+        public const string SuccessAuraArtResource = "Textures/UI/SaveSlots/vfx_saveload_aura_success";
+        public const string ErrorAuraArtResource = "Textures/UI/SaveSlots/vfx_saveload_aura_error";
+        public const string ParticleOrbArtResource = "Textures/UI/SaveSlots/vfx_saveload_particle_orb";
+        public const string ParticleStarArtResource = "Textures/UI/SaveSlots/vfx_saveload_particle_star";
+        public const string ParticleStreakArtResource = "Textures/UI/SaveSlots/vfx_saveload_particle_streak";
 
         private const float CloseAnimationDuration = 0.16f;
-        private const float EntryBurstDuration = 0.85f;
+        private const float EntryBurstDuration = 1.25f;
+        private const int BurstStreakCount = 22;
+        private const int OrbEmberCount = 38;
+        private const int StarFlareCount = 16;
+
+        private enum AlertParticleKind
+        {
+            BurstStreak = 0,
+            OrbEmber = 1,
+            StarFlare = 2
+        }
+
+        private sealed class AlertParticleNode
+        {
+            public AlertParticleKind Kind;
+            public VisualElement El;
+            public float BaseAngle;
+            public float StartRx;
+            public float StartRy;
+            public float Travel;
+            public float RiseSpeed;
+            public float DriftAmp;
+            public float DriftFreq;
+            public float PhaseOffset;
+            public float CycleSpeed;
+            public float BaseSize;
+            public float SpinSpeed;
+            public float BaseAlpha;
+            public int ColorSlot; // 0 = primary, 1 = secondary, 2 = starlight core
+        }
 
         private static SaveLoadAlertModal _instance;
 
@@ -70,9 +106,17 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D _errorFrameTex;
         private Texture2D _successCrestTex;
         private Texture2D _errorCrestTex;
+        private Texture2D _successAuraTex;
+        private Texture2D _errorAuraTex;
+        private Texture2D _particleOrbTex;
+        private Texture2D _particleStarTex;
+        private Texture2D _particleStreakTex;
 
         private VisualElement _scrim;
         private VisualElement _vfxLayer;
+        private VisualElement _nebulaPrimary;
+        private VisualElement _nebulaSecondary;
+        private VisualElement _particleField;
         private VisualElement _window;
         private VisualElement _frameArt;
         private VisualElement _crestAura;
@@ -87,6 +131,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _detailLabel;
         private Button _actionButton;
         private Label _keyHintLabel;
+
+        private readonly List<AlertParticleNode> _particles = new List<AlertParticleNode>(BurstStreakCount + OrbEmberCount + StarFlareCount);
 
         private SaveLoadAlertPayload _activePayload;
         private Action _onDismissed;
@@ -312,8 +358,8 @@ namespace PlanetDiscover.Presentation.UI
 
             GameCursorTheme.SetUiPointerRequired("save-load-alert", true);
             SfxBus.RaisePanel("save-load-alert", true);
+            UpdateAmbientVisuals(0f);
             StartVfxLoop();
-            _vfxLayer?.MarkDirtyRepaint();
         }
 
         public void Dismiss()
@@ -393,6 +439,8 @@ namespace PlanetDiscover.Presentation.UI
             Texture2D crestTex = p.Success ? _successCrestTex : _errorCrestTex;
             if (_crestIcon != null)
                 _crestIcon.style.backgroundImage = crestTex != null ? new StyleBackground(crestTex) : StyleKeyword.None;
+
+            ApplyBackdropAuraAndParticlePalette(p);
 
             if (_kickerLabel != null) _kickerLabel.text = p.Kicker ?? string.Empty;
             if (_titleLabel != null) _titleLabel.text = p.Title ?? string.Empty;
@@ -528,7 +576,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _vfxLayer = new VisualElement { name = "SaveLoadAlertVfx", pickingMode = PickingMode.Ignore };
             _vfxLayer.AddToClassList("pd-sl-vfx-layer");
-            _vfxLayer.generateVisualContent += OnGenerateAlertVfx;
+            BuildCosmicParticleBackdrop(_vfxLayer);
             _scrim.Add(_vfxLayer);
 
             _window = new VisualElement { name = "SaveLoadAlertWindow", pickingMode = PickingMode.Position };
@@ -538,10 +586,6 @@ namespace PlanetDiscover.Presentation.UI
             var bg = new VisualElement { pickingMode = PickingMode.Ignore };
             bg.AddToClassList("pd-sl-bg");
             _window.Add(bg);
-
-            var innerGlow = new VisualElement { pickingMode = PickingMode.Ignore };
-            innerGlow.AddToClassList("pd-sl-inner-glow");
-            _window.Add(innerGlow);
 
             var content = new VisualElement { pickingMode = PickingMode.Ignore };
             content.AddToClassList("pd-sl-content");
@@ -555,6 +599,8 @@ namespace PlanetDiscover.Presentation.UI
             crestWrap.AddToClassList("pd-sl-crest-wrap");
             _crestAura = new VisualElement { pickingMode = PickingMode.Ignore };
             _crestAura.AddToClassList("pd-sl-crest-aura");
+            if (_particleOrbTex != null)
+                _crestAura.style.backgroundImage = new StyleBackground(_particleOrbTex);
             crestWrap.Add(_crestAura);
             _crestIcon = new VisualElement { name = "AlertCrestIcon", pickingMode = PickingMode.Ignore };
             _crestIcon.AddToClassList("pd-sl-crest-icon");
@@ -630,6 +676,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_errorFrameTex == null) _errorFrameTex = Resources.Load<Texture2D>(ErrorFrameArtResource);
             if (_successCrestTex == null) _successCrestTex = Resources.Load<Texture2D>(SuccessCrestArtResource);
             if (_errorCrestTex == null) _errorCrestTex = Resources.Load<Texture2D>(ErrorCrestArtResource);
+            if (_successAuraTex == null) _successAuraTex = Resources.Load<Texture2D>(SuccessAuraArtResource);
+            if (_errorAuraTex == null) _errorAuraTex = Resources.Load<Texture2D>(ErrorAuraArtResource);
+            if (_particleOrbTex == null) _particleOrbTex = Resources.Load<Texture2D>(ParticleOrbArtResource);
+            if (_particleStarTex == null) _particleStarTex = Resources.Load<Texture2D>(ParticleStarArtResource);
+            if (_particleStreakTex == null) _particleStreakTex = Resources.Load<Texture2D>(ParticleStreakArtResource);
         }
 
         private static void ApplyTitleFont(VisualElement el)
@@ -648,7 +699,169 @@ namespace PlanetDiscover.Presentation.UI
                 el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
         }
 
-        // ---------------- VFX Cósmico AAA em Painter2D (30 Hz) ----------------
+        // ---------------- Nebulosa Volumétrica & Campo de Partículas AAA (30 Hz) ----------------
+
+        private void BuildCosmicParticleBackdrop(VisualElement host)
+        {
+            _particles.Clear();
+
+            // 1) Duas camadas de nebulosa volumétrica cósmica AAA (suavizadas nas bordas, zero elipses chapadas!)
+            _nebulaPrimary = new VisualElement { name = "AlertCosmicNebulaPrimary", pickingMode = PickingMode.Ignore };
+            _nebulaPrimary.AddToClassList("pd-sl-nebula-primary");
+            host.Add(_nebulaPrimary);
+
+            _nebulaSecondary = new VisualElement { name = "AlertCosmicNebulaSecondary", pickingMode = PickingMode.Ignore };
+            _nebulaSecondary.AddToClassList("pd-sl-nebula-secondary");
+            host.Add(_nebulaSecondary);
+
+            // 2) Âncora central (0,0 no centro exato do modal) para as 76 partículas texturizadas em GPU
+            _particleField = new VisualElement { name = "AlertCosmicParticleField", pickingMode = PickingMode.Ignore };
+            _particleField.AddToClassList("pd-sl-particle-field");
+            host.Add(_particleField);
+
+            // 2a) 22 faíscas-cometa radiais de abertura (explosão luminosa suave saindo de trás da moldura)
+            for (int i = 0; i < BurstStreakCount; i++)
+            {
+                float h1 = Hash01(i * 17 + 3);
+                float h2 = Hash01(i * 31 + 11);
+                float angle = (i / (float)BurstStreakCount) * Mathf.PI * 2f + (h1 - 0.5f) * 0.24f;
+                float w = Mathf.Lerp(42f, 96f, h2);
+                float h = Mathf.Lerp(10f, 18f, h1);
+
+                var el = CreateParticleElement(_particleStreakTex, w, h);
+                _particleField.Add(el);
+                _particles.Add(new AlertParticleNode
+                {
+                    Kind = AlertParticleKind.BurstStreak,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(235f, 325f, h1),
+                    StartRy = Mathf.Lerp(145f, 205f, h2),
+                    Travel = Mathf.Lerp(155f, 295f, Hash01(i * 43 + 7)),
+                    BaseSize = w,
+                    PhaseOffset = h1 * 0.14f,
+                    BaseAlpha = Mathf.Lerp(0.68f, 0.96f, h2),
+                    ColorSlot = i % 3
+                });
+            }
+
+            // 2b) 38 brasas cósmicas & bokeh luminosos flutuando continuamente ao redor do modal
+            for (int i = 0; i < OrbEmberCount; i++)
+            {
+                float h1 = Hash01(i * 23 + 5);
+                float h2 = Hash01(i * 37 + 13);
+                float h3 = Hash01(i * 53 + 19);
+                float size = (i % 7 == 0) ? Mathf.Lerp(26f, 40f, h1) : Mathf.Lerp(9f, 22f, h2);
+                float angle = (i * 2.399963f) + (h3 - 0.5f) * 0.35f;
+
+                var el = CreateParticleElement(_particleOrbTex, size, size);
+                _particleField.Add(el);
+                _particles.Add(new AlertParticleNode
+                {
+                    Kind = AlertParticleKind.OrbEmber,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(290f, 465f, h1),
+                    StartRy = Mathf.Lerp(175f, 295f, h2),
+                    Travel = Mathf.Lerp(55f, 155f, h3),
+                    RiseSpeed = Mathf.Lerp(32f, 92f, h2),
+                    DriftAmp = Mathf.Lerp(14f, 34f, h1),
+                    DriftFreq = Mathf.Lerp(1.1f, 2.5f, h3),
+                    PhaseOffset = h3,
+                    CycleSpeed = Mathf.Lerp(0.14f, 0.29f, h1),
+                    BaseSize = size,
+                    BaseAlpha = (i % 7 == 0) ? Mathf.Lerp(0.32f, 0.50f, h2) : Mathf.Lerp(0.58f, 0.94f, h1),
+                    ColorSlot = i % 3
+                });
+            }
+
+            // 2c) 16 estrelas cintilantes de 4 pontas (flares aether nos cantos e perímetro da moldura)
+            for (int i = 0; i < StarFlareCount; i++)
+            {
+                float h1 = Hash01(i * 29 + 41);
+                float h2 = Hash01(i * 47 + 61);
+                float size = Mathf.Lerp(22f, 46f, h1);
+                float angle = (i / (float)StarFlareCount) * Mathf.PI * 2f + (h2 - 0.5f) * 0.32f;
+
+                var el = CreateParticleElement(_particleStarTex, size, size);
+                _particleField.Add(el);
+                _particles.Add(new AlertParticleNode
+                {
+                    Kind = AlertParticleKind.StarFlare,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(345f, 520f, h1),
+                    StartRy = Mathf.Lerp(215f, 330f, h2),
+                    DriftAmp = Mathf.Lerp(8f, 20f, h2),
+                    DriftFreq = Mathf.Lerp(0.75f, 1.45f, h1),
+                    PhaseOffset = h2 * Mathf.PI * 2f,
+                    CycleSpeed = Mathf.Lerp(1.4f, 2.7f, h1),
+                    BaseSize = size,
+                    SpinSpeed = (i % 2 == 0 ? 1f : -1f) * Mathf.Lerp(6f, 18f, h2),
+                    BaseAlpha = Mathf.Lerp(0.65f, 0.98f, h1),
+                    ColorSlot = (i % 2 == 0) ? 2 : 1
+                });
+            }
+        }
+
+        private static VisualElement CreateParticleElement(Texture2D tex, float width, float height)
+        {
+            var el = new VisualElement { pickingMode = PickingMode.Ignore };
+            el.AddToClassList("pd-sl-particle");
+            el.style.width = width;
+            el.style.height = height;
+            el.style.left = -width * 0.5f;
+            el.style.top = -height * 0.5f;
+            if (tex != null)
+                el.style.backgroundImage = new StyleBackground(tex);
+            el.style.opacity = 0f;
+            return el;
+        }
+
+        private void ApplyBackdropAuraAndParticlePalette(SaveLoadAlertPayload p)
+        {
+            bool ok = p == null || p.Success;
+            bool isLoad = p != null && p.Operation == SaveLoadOperation.Load;
+
+            Texture2D auraTex = ok ? _successAuraTex : _errorAuraTex;
+            Color primary = !ok
+                ? new Color(1.00f, 0.34f, 0.24f, 1f)
+                : (isLoad ? new Color(0.36f, 0.90f, 1.00f, 1f) : new Color(0.28f, 0.98f, 0.78f, 1f));
+            Color secondary = !ok
+                ? new Color(1.00f, 0.66f, 0.28f, 1f)
+                : new Color(1.00f, 0.87f, 0.48f, 1f);
+            Color starlight = !ok
+                ? new Color(1.00f, 0.88f, 0.72f, 1f)
+                : new Color(0.92f, 0.99f, 1.00f, 1f);
+
+            Color nebulaTint = !ok
+                ? new Color(1.00f, 0.88f, 0.84f, 1f)
+                : (isLoad ? new Color(0.92f, 0.98f, 1.00f, 1f) : new Color(0.84f, 1.00f, 0.93f, 1f));
+
+            if (_nebulaPrimary != null)
+            {
+                _nebulaPrimary.style.backgroundImage = auraTex != null ? new StyleBackground(auraTex) : StyleKeyword.None;
+                _nebulaPrimary.style.unityBackgroundImageTintColor = nebulaTint;
+            }
+            if (_nebulaSecondary != null)
+            {
+                _nebulaSecondary.style.backgroundImage = auraTex != null ? new StyleBackground(auraTex) : StyleKeyword.None;
+                _nebulaSecondary.style.unityBackgroundImageTintColor = secondary;
+            }
+            if (_crestAura != null)
+            {
+                if (_particleOrbTex != null)
+                    _crestAura.style.backgroundImage = new StyleBackground(_particleOrbTex);
+                _crestAura.style.unityBackgroundImageTintColor = primary;
+            }
+
+            for (int i = 0; i < _particles.Count; i++)
+            {
+                var node = _particles[i];
+                Color c = node.ColorSlot == 0 ? primary : (node.ColorSlot == 1 ? secondary : starlight);
+                node.El.style.unityBackgroundImageTintColor = c;
+            }
+        }
 
         private void StartVfxLoop()
         {
@@ -668,138 +881,117 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isOpen && !_isClosing) return;
             _vfxTime += 0.033f;
+            UpdateAmbientVisuals(_vfxTime);
+        }
 
+        private void UpdateAmbientVisuals(float t)
+        {
+            bool ok = _activePayload == null || _activePayload.Success;
+            float entryPop = t < 0.55f ? Mathf.SmoothStep(0.80f, 1.03f, t / 0.55f) : 1f;
+
+            // 1) Brasão com brilho radial orgânico suave
             if (_crestAura != null)
             {
-                float pulse = 1f + Mathf.Sin(_vfxTime * 3.4f) * 0.08f;
+                float pulse = 1f + Mathf.Sin(t * 2.8f) * 0.09f;
                 _crestAura.style.scale = new Scale(new Vector3(pulse, pulse, 1f));
-                _crestAura.style.opacity = 0.62f + Mathf.Sin(_vfxTime * 3.4f) * 0.28f;
+                _crestAura.style.opacity = 0.54f + Mathf.Sin(t * 2.8f) * 0.22f;
             }
             if (_crestIcon != null)
             {
-                float pop = _vfxTime < 0.35f
-                    ? Mathf.Lerp(0.76f, 1.04f, _vfxTime / 0.35f)
-                    : 1f + Mathf.Sin(_vfxTime * 2.2f) * 0.025f;
+                float pop = t < 0.35f
+                    ? Mathf.Lerp(0.76f, 1.04f, t / 0.35f)
+                    : 1f + Mathf.Sin(t * 2.2f) * 0.024f;
                 _crestIcon.style.scale = new Scale(new Vector3(pop, pop, 1f));
             }
 
-            _vfxLayer?.MarkDirtyRepaint();
+            // 2) Nebulosa volumétrica respirando e girando lentamente atrás do modal (parallax em 2 camadas)
+            if (_nebulaPrimary != null)
+            {
+                float sc = entryPop * (1.00f + 0.045f * Mathf.Sin(t * 1.15f));
+                _nebulaPrimary.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                _nebulaPrimary.style.rotate = new Rotate(Angle.Degrees(t * (ok ? 1.4f : -1.1f)));
+                _nebulaPrimary.style.opacity = (0.86f + 0.12f * Mathf.Sin(t * 1.5f)) * Mathf.Clamp01(t / 0.28f + 0.35f);
+            }
+            if (_nebulaSecondary != null)
+            {
+                float sc2 = entryPop * (1.03f + 0.055f * Mathf.Cos(t * 0.92f));
+                _nebulaSecondary.style.scale = new Scale(new Vector3(sc2, sc2, 1f));
+                _nebulaSecondary.style.rotate = new Rotate(Angle.Degrees(180f - t * (ok ? 1.1f : -0.85f)));
+                _nebulaSecondary.style.opacity = (0.34f + 0.14f * Mathf.Sin(t * 1.9f + 1.1f)) * Mathf.Clamp01(t / 0.35f + 0.25f);
+            }
+
+            // 3) 76 partículas cósmicas texturizadas (faíscas de abertura + brasas/bokeh subindo + estrelas 4 pontas)
+            for (int i = 0; i < _particles.Count; i++)
+            {
+                var p = _particles[i];
+                if (p.Kind == AlertParticleKind.BurstStreak)
+                {
+                    float localT = t - p.PhaseOffset;
+                    if (localT <= 0f || localT >= EntryBurstDuration)
+                    {
+                        p.El.style.opacity = 0f;
+                        continue;
+                    }
+                    float u = Mathf.Clamp01(localT / EntryBurstDuration);
+                    float easeOut = 1f - (1f - u) * (1f - u) * (1f - u);
+                    float cos = Mathf.Cos(p.BaseAngle);
+                    float sin = Mathf.Sin(p.BaseAngle);
+                    float x = cos * (p.StartRx + p.Travel * easeOut);
+                    float y = sin * (p.StartRy + p.Travel * 0.68f * easeOut);
+                    float fadeIn = Mathf.Clamp01(u / 0.12f);
+                    float fadeOut = 1f - Mathf.SmoothStep(0.32f, 1.0f, u);
+                    float sx = Mathf.Lerp(1.25f, 0.38f, easeOut);
+                    float sy = Mathf.Lerp(1.05f, 0.55f, easeOut);
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.rotate = new Rotate(Angle.Degrees(p.BaseAngle * Mathf.Rad2Deg));
+                    p.El.style.scale = new Scale(new Vector3(sx, sy, 1f));
+                    p.El.style.opacity = p.BaseAlpha * fadeIn * fadeOut;
+                }
+                else if (p.Kind == AlertParticleKind.OrbEmber)
+                {
+                    float phase = Mathf.Repeat(t * p.CycleSpeed + p.PhaseOffset, 1f);
+                    float cos = Mathf.Cos(p.BaseAngle);
+                    float sin = Mathf.Sin(p.BaseAngle);
+                    float outward = phase * p.Travel;
+                    float sway = Mathf.Sin(t * p.DriftFreq + p.PhaseOffset * 9.42f) * p.DriftAmp;
+                    float x = cos * (p.StartRx + outward) + sway;
+                    float y = sin * (p.StartRy + outward * 0.62f) - phase * p.RiseSpeed;
+                    float lifeFade = Mathf.Sin(phase * Mathf.PI);
+                    float twinkle = 0.72f + 0.28f * Mathf.Sin(t * (p.DriftFreq * 2.4f) + i);
+                    float sc = Mathf.Lerp(0.62f, 1.12f, lifeFade);
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    p.El.style.opacity = p.BaseAlpha * lifeFade * twinkle;
+                }
+                else // StarFlare
+                {
+                    float angle = p.BaseAngle + t * (ok ? 0.035f : -0.028f);
+                    float driftX = Mathf.Cos(t * p.DriftFreq + p.PhaseOffset) * p.DriftAmp;
+                    float driftY = Mathf.Sin(t * p.DriftFreq * 0.85f + p.PhaseOffset) * p.DriftAmp;
+                    float x = Mathf.Cos(angle) * p.StartRx + driftX;
+                    float y = Mathf.Sin(angle) * p.StartRy + driftY;
+                    float twinkle = 0.5f + 0.5f * Mathf.Sin(t * p.CycleSpeed + p.PhaseOffset);
+                    float sharpTwinkle = twinkle * twinkle;
+                    float sc = 0.55f + 0.65f * sharpTwinkle;
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.rotate = new Rotate(Angle.Degrees(t * p.SpinSpeed + p.PhaseOffset * 20f));
+                    p.El.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    p.El.style.opacity = p.BaseAlpha * (0.20f + 0.80f * sharpTwinkle);
+                }
+            }
         }
 
-        private void OnGenerateAlertVfx(MeshGenerationContext ctx)
+        private static float Hash01(int seed)
         {
-            if (_vfxLayer == null || _activePayload == null) return;
-            Rect r = _vfxLayer.contentRect;
-            if (r.width < 32f || r.height < 32f) return;
-
-            var p = ctx.painter2D;
-            float t = _vfxTime;
-            bool ok = _activePayload.Success;
-            bool isLoad = _activePayload.Operation == SaveLoadOperation.Load;
-
-            Color primary = !ok
-                ? new Color(1.00f, 0.34f, 0.24f, 1f)
-                : (isLoad ? new Color(0.30f, 0.88f, 1.00f, 1f) : new Color(0.24f, 0.96f, 0.72f, 1f));
-            Color secondary = !ok
-                ? new Color(1.00f, 0.68f, 0.24f, 1f)
-                : new Color(1.00f, 0.86f, 0.42f, 1f);
-
-            Vector2 center = new Vector2(r.width * 0.5f, r.height * 0.5f);
-
-            // 1) Halo cósmico radial atrás do modal
-            float breathe = 0.88f + 0.12f * Mathf.Sin(t * 2.3f);
-            for (int ring = 0; ring < 3; ring++)
+            unchecked
             {
-                float rx = (340f + ring * 105f) * breathe;
-                float ry = (210f + ring * 72f) * breathe;
-                float a = (0.12f - ring * 0.032f);
-                p.fillColor = ring == 1
-                    ? new Color(secondary.r, secondary.g, secondary.b, a * 0.72f)
-                    : new Color(primary.r, primary.g, primary.b, a);
-                p.BeginPath();
-                const int segs = 36;
-                for (int s = 0; s <= segs; s++)
-                {
-                    float ang = (s / (float)segs) * Mathf.PI * 2f;
-                    Vector2 pt = new Vector2(center.x + Mathf.Cos(ang) * rx, center.y + Mathf.Sin(ang) * ry);
-                    if (s == 0) p.MoveTo(pt); else p.LineTo(pt);
-                }
-                p.ClosePath();
-                p.Fill();
-            }
-
-            // 2) Explosão cósmica de raios de luz atrás do modal (mais intensa na abertura, permanece radiante)
-            float burst = Mathf.Clamp01(1f - t / EntryBurstDuration);
-            int rayCount = ok ? 16 : 12;
-            float baseRot = t * (ok ? 0.16f : -0.10f);
-            for (int i = 0; i < rayCount; i++)
-            {
-                float ang = baseRot + (i / (float)rayCount) * Mathf.PI * 2f;
-                float halfSpread = (i % 2 == 0) ? 0.055f : 0.030f;
-                float len = (i % 2 == 0 ? 485f : 385f) * (0.94f + 0.28f * burst + 0.04f * Mathf.Sin(t * 2.7f + i));
-                Color rc = (i % 2 == 0) ? primary : secondary;
-                float alpha = (0.045f + 0.13f * burst * burst) * (i % 2 == 0 ? 1f : 0.8f);
-
-                p.fillColor = new Color(rc.r, rc.g, rc.b, alpha);
-                p.BeginPath();
-                p.MoveTo(center);
-                p.LineTo(center + new Vector2(Mathf.Cos(ang - halfSpread) * len, Mathf.Sin(ang - halfSpread) * len * 0.66f));
-                p.LineTo(center + new Vector2(Mathf.Cos(ang + halfSpread) * len, Mathf.Sin(ang + halfSpread) * len * 0.66f));
-                p.ClosePath();
-                p.Fill();
-            }
-
-            // 3) Ondas de choque energéticas expandindo na abertura
-            if (t < EntryBurstDuration)
-            {
-                float prog = Mathf.Clamp01(t / EntryBurstDuration);
-                float easeOut = 1f - (1f - prog) * (1f - prog);
-                float inv = 1f - prog;
-
-                p.lineWidth = 4.5f * inv + 1f;
-                p.strokeColor = new Color(primary.r, primary.g, primary.b, 0.78f * inv);
-                p.BeginPath();
-                p.Arc(center, Mathf.Lerp(110f, 470f, easeOut), 0f, 360f);
-                p.Stroke();
-
-                if (prog > 0.12f)
-                {
-                    float p2 = Mathf.Clamp01((prog - 0.12f) / 0.88f);
-                    float e2 = 1f - (1f - p2) * (1f - p2);
-                    p.lineWidth = 2.8f * (1f - p2) + 0.6f;
-                    p.strokeColor = new Color(secondary.r, secondary.g, secondary.b, 0.65f * (1f - p2));
-                    p.BeginPath();
-                    p.Arc(center, Mathf.Lerp(85f, 420f, e2), 0f, 360f);
-                    p.Stroke();
-                }
-            }
-
-            // 4) Anéis astrolábio contínuos sutis girando ao redor da janela
-            p.lineWidth = 1.4f;
-            p.strokeColor = new Color(secondary.r, secondary.g, secondary.b, 0.22f);
-            float arcStart = (t * 24f) % 360f;
-            p.BeginPath();
-            p.Arc(center, 396f, arcStart, arcStart + 58f);
-            p.Stroke();
-            p.BeginPath();
-            p.Arc(center, 396f, arcStart + 180f, arcStart + 238f);
-            p.Stroke();
-
-            // 5) Partículas estelares / brasas irradiando em volta do alerta
-            const int moteCount = 24;
-            for (int i = 0; i < moteCount; i++)
-            {
-                float angle = (i * 2.39996f) + t * (ok ? 0.18f : -0.14f);
-                float phase = Mathf.Repeat(t * (0.24f + (i % 5) * 0.045f) + i * 0.19f, 1f);
-                float radX = Mathf.Lerp(180f, 520f, phase);
-                float radY = Mathf.Lerp(115f, 330f, phase);
-                float fade = Mathf.Sin(phase * Mathf.PI);
-                float size = (i % 3 == 0) ? 2.8f : 1.7f;
-                Color mc = (i % 2 == 0) ? primary : secondary;
-                p.fillColor = new Color(mc.r, mc.g, mc.b, 0.62f * fade);
-                p.BeginPath();
-                p.Arc(new Vector2(center.x + Mathf.Cos(angle) * radX, center.y + Mathf.Sin(angle) * radY), size, 0f, 360f);
-                p.Fill();
+                uint n = (uint)seed * 747796405u + 2891336453u;
+                n = ((n >> ((int)((n >> 28) + 4u))) ^ n) * 277803737u;
+                n = (n >> 22) ^ n;
+                return (n & 0x00FFFFFFu) / 16777215f;
             }
         }
     }

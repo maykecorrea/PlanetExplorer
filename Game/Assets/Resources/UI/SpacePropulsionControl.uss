@@ -1,0 +1,759 @@
+/* ============================================================================
+ * PLANET DISCOVER — NEXT-GEN SPACE PROPULSION & VELOCITY CONTROL (AAA USS)
+ * - Card de Telemetria/Velocidades reposicionado acima do Chat & Painéis
+ * - Molduras esculpidas 3D/2D (hud_frame_space_telemetry, modal_frame_space_propulsion,
+ *   hud_frame_space_bar_bezel) + barras animadas de plasma cósmico em Painter2D
+ * - Modal panorâmico de controle fino de velocidade, limitador, piloto de cruzeiro,
+ *   RCS/Newtoniano, Sincronia Orbital, Dobra Quântica e Parada Inercial Total
+ * - 100% compatível com Unity 6 UI Toolkit.
+ * ============================================================================ */
+
+/* ============================================================================
+   1. CARD COMPACTO DE TELEMETRIA & VELOCIDADES (ESQUERDA — ACIMA DO CHAT)
+   ============================================================================ */
+.pd-sp-hud-card {
+    position: absolute;
+    left: 18px;
+    bottom: 232px;
+    width: 348px;
+    flex-direction: column;
+    overflow: visible;
+    padding: 15px 17px 14px 17px;
+    transition-property: bottom, scale, opacity;
+    transition-duration: 0.22s, 0.18s, 0.18s;
+    transition-timing-function: ease-out;
+}
+
+.pd-sp-hud-card--chat-open {
+    bottom: 484px;
+}
+
+.pd-sp-hud-bg {
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    right: 5px;
+    bottom: 5px;
+    border-radius: 14px;
+    background-color: rgba(4, 9, 22, 0.92);
+    border-width: 1px;
+    border-color: rgba(68, 224, 255, 0.28);
+}
+
+.pd-sp-hud-frame {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    right: -6px;
+    bottom: -6px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-sp-hud-top {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 5px;
+}
+
+.pd-sp-speed-value {
+    font-size: 25px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: rgb(246, 252, 255);
+    text-shadow: 0 0 14px rgba(64, 232, 255, 0.72), 0 2px 3px rgba(0, 0, 0, 0.96);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-speed-value--boost {
+    color: rgb(255, 240, 186);
+    text-shadow: 0 0 16px rgba(255, 190, 56, 0.84), 0 2px 3px rgba(0, 0, 0, 0.96);
+}
+
+.pd-sp-speed-value--warp {
+    color: rgb(236, 214, 255);
+    text-shadow: 0 0 18px rgba(178, 102, 255, 0.92), 0 2px 3px rgba(0, 0, 0, 0.96);
+}
+
+.pd-sp-hud-metrics {
+    align-items: flex-end;
+}
+
+.pd-sp-gforce {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: rgb(255, 218, 106);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-grav {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(134, 224, 255);
+    margin: 1px 0 0 0;
+    padding: 0;
+}
+
+.pd-sp-mag {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: rgb(164, 212, 255);
+    margin: 1px 0 0 0;
+    padding: 0;
+}
+
+.pd-sp-mag--strong {
+    color: rgb(255, 206, 86);
+}
+
+.pd-sp-mag--extreme {
+    color: rgb(255, 96, 136);
+}
+
+.pd-sp-stage-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.pd-sp-stage-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: rgb(88, 242, 255);
+    background-color: rgba(10, 26, 48, 0.92);
+    border-width: 1px;
+    border-color: rgba(66, 232, 255, 0.48);
+    border-radius: 5px;
+    padding: 2px 8px;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.pd-sp-limit-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: rgb(255, 226, 140);
+    background-color: rgba(38, 28, 10, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 208, 102, 0.52);
+    border-radius: 5px;
+    padding: 2px 7px;
+    margin: 0;
+    white-space: nowrap;
+}
+
+/* ============================================================================
+   2. BARRA DE PLASMA NEXT-GEN COM MOLDURA ESCULPIDA (hud_frame_space_bar_bezel)
+   ============================================================================ */
+.pd-sp-bar-group {
+    flex-direction: column;
+    margin-bottom: 5px;
+}
+
+.pd-sp-bar-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2px;
+    padding-left: 2px;
+    padding-right: 2px;
+}
+
+.pd-sp-bar-caption {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: rgba(186, 226, 250, 0.92);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-bar-caption--warp {
+    color: rgba(218, 186, 255, 0.96);
+}
+
+.pd-sp-bar-caption--gold {
+    color: rgba(255, 224, 134, 0.96);
+}
+
+.pd-sp-bar-value {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: rgb(236, 248, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-bar-shell {
+    position: relative;
+    width: 100%;
+    height: 22px;
+    justify-content: center;
+    align-items: center;
+}
+
+.pd-sp-bar-shell--large {
+    height: 32px;
+}
+
+.pd-sp-bar-chamber {
+    position: absolute;
+    left: 11px;
+    right: 11px;
+    top: 4px;
+    bottom: 4px;
+    border-radius: 4px;
+    background-color: rgba(4, 8, 20, 0.96);
+    overflow: hidden;
+}
+
+.pd-sp-bar-shell--large .pd-sp-bar-chamber {
+    left: 16px;
+    right: 16px;
+    top: 6px;
+    bottom: 6px;
+    border-radius: 5px;
+}
+
+.pd-sp-bar-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-sp-bar-bezel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-sp-bar-center-val {
+    position: absolute;
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: rgb(248, 252, 255);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-orbit-box {
+    margin-top: 3px;
+    margin-bottom: 7px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background-color: rgba(8, 16, 34, 0.84);
+    border-width: 1px;
+    border-color: rgba(98, 178, 232, 0.24);
+    flex-direction: column;
+}
+
+.pd-sp-orbit-main {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(228, 242, 255);
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pd-sp-orbit-sub {
+    font-size: 10px;
+    color: rgb(156, 202, 236);
+    margin: 2px 0 0 0;
+    padding: 0;
+}
+
+.pd-sp-kills-sub {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(255, 214, 102);
+    margin: 2px 0 0 0;
+    padding: 0;
+}
+
+.pd-sp-btn-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.pd-sp-mini-btn {
+    flex-grow: 1;
+    height: 27px;
+    margin: 0;
+    padding: 0 6px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(86, 206, 248, 0.56);
+    background-color: rgba(14, 44, 72, 0.94);
+    color: rgb(232, 248, 255);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
+}
+
+.pd-sp-mini-btn:hover {
+    background-color: rgba(24, 74, 114, 0.98);
+    border-color: rgb(146, 246, 255);
+    color: rgb(255, 255, 255);
+    scale: 1.02 1.02;
+}
+
+.pd-sp-mini-btn--left {
+    margin-right: 6px;
+}
+
+.pd-sp-mini-btn--newton {
+    background-color: rgba(108, 46, 18, 0.94);
+    border-color: rgba(255, 166, 78, 0.80);
+    color: rgb(255, 236, 206);
+}
+
+.pd-sp-mini-btn--orbit-on {
+    background-color: rgba(16, 86, 60, 0.96);
+    border-color: rgba(86, 250, 178, 0.85);
+    color: rgb(228, 255, 242);
+}
+
+.pd-sp-open-modal-btn {
+    width: 100%;
+    height: 30px;
+    margin: 0;
+    padding: 0 10px;
+    border-radius: 7px;
+    border-width: 1.5px;
+    border-color: rgba(255, 212, 108, 0.84);
+    background-color: rgba(74, 48, 14, 0.94);
+    color: rgb(255, 242, 198);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
+}
+
+.pd-sp-open-modal-btn:hover {
+    background-color: rgba(118, 76, 20, 0.99);
+    border-color: rgb(118, 246, 255);
+    color: rgb(255, 255, 255);
+    scale: 1.02 1.02;
+}
+
+/* ============================================================================
+   3. MODAL NEXT-GEN DE CONTROLE DE PROPULSÃO & VELOCIDADES (PANORÂMICO AAA)
+   ============================================================================ */
+.pd-sp-modal-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(2, 6, 16, 0.80);
+    align-items: center;
+    justify-content: center;
+    transition-property: opacity;
+    transition-duration: 0.18s;
+}
+
+.pd-sp-modal-window {
+    position: relative;
+    width: 968px;
+    max-width: 94%;
+    height: 620px;
+    max-height: 90%;
+    padding: 40px 44px 36px 44px;
+    flex-direction: column;
+    overflow: visible;
+    scale: 1 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.22s, 0.18s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.pd-sp-modal-bg {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    right: 16px;
+    bottom: 16px;
+    border-radius: 18px;
+    background-color: rgba(5, 10, 24, 0.97);
+    border-width: 1.5px;
+    border-color: rgba(74, 214, 255, 0.34);
+}
+
+.pd-sp-modal-frame {
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    right: -14px;
+    bottom: -14px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-sp-modal-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(255, 208, 102, 0.34);
+    flex-shrink: 0;
+}
+
+.pd-sp-modal-title-wrap {
+    flex-direction: column;
+}
+
+.pd-sp-modal-kicker {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 2.4px;
+    color: rgb(96, 236, 255);
+    margin: 0 0 2px 0;
+    padding: 0;
+}
+
+.pd-sp-modal-title {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 22px;
+    letter-spacing: 1.6px;
+    color: rgb(255, 236, 178);
+    text-shadow: 0 0 16px rgba(255, 198, 72, 0.52), 0 2px 3px rgba(0, 0, 0, 0.98);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-modal-header-right {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-sp-modal-close-btn {
+    height: 32px;
+    margin: 0 0 0 12px;
+    padding: 0 14px;
+    border-radius: 7px;
+    border-width: 1.5px;
+    border-color: rgba(255, 114, 114, 0.78);
+    background-color: rgba(96, 20, 30, 0.94);
+    color: rgb(255, 224, 228);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    -unity-text-align: middle-center;
+    transition-property: background-color, scale;
+    transition-duration: 0.14s;
+}
+
+.pd-sp-modal-close-btn:hover {
+    background-color: rgba(144, 28, 42, 0.99);
+    color: rgb(255, 255, 255);
+    scale: 1.04 1.04;
+}
+
+.pd-sp-modal-columns {
+    flex-direction: row;
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.pd-sp-modal-col-left {
+    width: 47%;
+    margin-right: 16px;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.pd-sp-modal-col-right {
+    flex-grow: 1;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.pd-sp-section-card {
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background-color: rgba(9, 16, 36, 0.92);
+    border-width: 1px;
+    border-color: rgba(78, 178, 238, 0.30);
+    flex-direction: column;
+}
+
+.pd-sp-section-card--gold {
+    border-color: rgba(255, 208, 102, 0.36);
+}
+
+.pd-sp-section-label {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: rgb(118, 232, 255);
+    margin: 0 0 8px 0;
+    padding: 0;
+}
+
+.pd-sp-section-label--gold {
+    color: rgb(255, 218, 118);
+}
+
+.pd-sp-hero-speed-row {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.pd-sp-hero-speed {
+    font-size: 34px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: rgb(246, 253, 255);
+    text-shadow: 0 0 18px rgba(66, 238, 255, 0.80), 0 2px 4px rgba(0, 0, 0, 0.98);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-telemetry-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-top: 6px;
+}
+
+.pd-sp-stat-chip {
+    width: 48.5%;
+    padding: 6px 9px;
+    margin-bottom: 6px;
+    border-radius: 7px;
+    background-color: rgba(5, 11, 26, 0.92);
+    border-width: 1px;
+    border-color: rgba(84, 162, 224, 0.24);
+    flex-direction: column;
+}
+
+.pd-sp-stat-key {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: rgba(146, 190, 226, 0.86);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-stat-val {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: rgb(242, 250, 255);
+    margin: 2px 0 0 0;
+    padding: 0;
+}
+
+.pd-sp-stat-val--gold {
+    color: rgb(255, 222, 124);
+}
+
+/* Grade de 4 Perfis de Propulsão (Acoplagem / Tático / Cruzeiro / Sobrecarga) */
+.pd-sp-preset-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.pd-sp-preset-btn {
+    width: 48.5%;
+    height: 48px;
+    margin: 0 0 7px 0;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border-width: 1.2px;
+    border-color: rgba(96, 174, 232, 0.34);
+    background-color: rgba(14, 24, 48, 0.90);
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
+}
+
+.pd-sp-preset-btn:hover {
+    background-color: rgba(24, 46, 86, 0.96);
+    border-color: rgba(118, 236, 255, 0.78);
+    scale: 1.02 1.02;
+}
+
+.pd-sp-preset-btn--active {
+    background-color: rgba(14, 72, 100, 0.96);
+    border-color: rgb(72, 245, 255);
+}
+
+.pd-sp-preset-btn--overdrive-active {
+    background-color: rgba(102, 58, 14, 0.96);
+    border-color: rgb(255, 206, 92);
+}
+
+.pd-sp-preset-name {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: rgb(242, 250, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sp-preset-sub {
+    font-size: 10px;
+    color: rgba(168, 212, 244, 0.88);
+    margin: 2px 0 0 0;
+    padding: 0;
+}
+
+/* Controles deslizantes interativos com barra de plasma */
+.pd-sp-slider-block {
+    flex-direction: column;
+    margin-bottom: 10px;
+}
+
+.pd-sp-slider-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 4px;
+}
+
+.pd-sp-step-btn {
+    width: 34px;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(92, 198, 246, 0.52);
+    background-color: rgba(14, 34, 62, 0.94);
+    color: rgb(228, 248, 255);
+    font-size: 13px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.pd-sp-step-btn:hover {
+    background-color: rgba(28, 72, 118, 0.98);
+    border-color: rgb(146, 246, 255);
+}
+
+.pd-sp-slider {
+    flex-grow: 1;
+    height: 26px;
+    margin: 0 8px;
+}
+
+.pd-sp-slider .unity-base-slider__tracker {
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 4px;
+    background-color: rgba(14, 28, 56, 0.95);
+    border-width: 1px;
+    border-color: rgba(74, 214, 255, 0.50);
+}
+
+.pd-sp-slider .unity-base-slider__dragger {
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    border-radius: 9px;
+    background-color: rgb(92, 246, 255);
+    border-width: 2px;
+    border-color: rgb(255, 255, 255);
+}
+
+.pd-sp-slider--gold .unity-base-slider__tracker {
+    border-color: rgba(255, 208, 102, 0.56);
+}
+
+.pd-sp-slider--gold .unity-base-slider__dragger {
+    background-color: rgb(255, 212, 102);
+}
+
+/* Botões de sistemas de voo & ações quânticas */
+.pd-sp-actions-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.pd-sp-action-btn {
+    width: 48.5%;
+    height: 36px;
+    margin: 0 0 7px 0;
+    padding: 0 10px;
+    border-radius: 7px;
+    border-width: 1.4px;
+    border-color: rgba(84, 204, 248, 0.62);
+    background-color: rgba(14, 46, 76, 0.95);
+    color: rgb(236, 250, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    -unity-text-align: middle-center;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
+}
+
+.pd-sp-action-btn:hover {
+    scale: 1.02 1.02;
+    color: rgb(255, 255, 255);
+}
+
+.pd-sp-action-btn--warp {
+    background-color: rgba(88, 34, 134, 0.96);
+    border-color: rgb(198, 134, 255);
+    color: rgb(246, 232, 255);
+}
+
+.pd-sp-action-btn--warp:hover {
+    background-color: rgba(124, 48, 184, 0.99);
+    border-color: rgb(255, 218, 126);
+}
+
+.pd-sp-action-btn--brake {
+    background-color: rgba(112, 24, 34, 0.96);
+    border-color: rgb(255, 114, 106);
+    color: rgb(255, 230, 228);
+}
+
+.pd-sp-action-btn--brake:hover {
+    background-color: rgba(156, 32, 46, 0.99);
+    border-color: rgb(255, 184, 148);
+}

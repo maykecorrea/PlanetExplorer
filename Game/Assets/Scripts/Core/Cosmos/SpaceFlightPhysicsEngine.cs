@@ -171,6 +171,18 @@ namespace PlanetDiscover.Core.Cosmos
         public bool Brake;            // X (freio inercial ativo)
     }
 
+    public enum CelestialGravityClass
+    {
+        LowMassDwarf = 0,
+        Terrestrial = 1,
+        SuperEarth = 2,
+        IceGiant = 3,
+        GasGiant = 4,
+        TitanicGasGiant = 5,
+        SolarStar = 6,
+        BlackHoleSingularity = 7
+    }
+
     [Serializable]
     public sealed class CelestialBodyPhysicsState
     {
@@ -178,6 +190,12 @@ namespace PlanetDiscover.Core.Cosmos
         public string Name;
         public bool IsStar;
         public int VisualPlanetIndex;       // 1..11 (para casar com Models/Planets/planet_1..11)
+        public CelestialGravityClass GravityClass = CelestialGravityClass.Terrestrial;
+        public float MassEarthUnits = 1.0f;         // Massa real em Massas Terrestres (M⊕) — quanto mais pesado, maior gravidade e campo magnético!
+        public float SurfaceGravityG = 1.0f;        // Gravidade superficial em múltiplos de g (9.81 m/s²)
+        public float MagneticFieldGauss = 0.95f;    // Intensidade do campo magnético dipolar na superfície/coroa (em Gauss)
+        public float MagnetosphereRadius = 74f;     // Raio da magnetosfera ativa (proporcional à massa e ao dínamo interno)
+        public float MagneticDipoleTiltDeg = 11.5f; // Inclinação do eixo magnético em relação ao eixo de rotação
         public float SurfaceRadius;         // Raio físico do corpo
         public float AtmosphereRadius;      // Limite do escudo repulsor / zona de calor
         public float DockingOrbitRadius;    // Raio de acoplagem / início de pouso [F]
@@ -193,6 +211,37 @@ namespace PlanetDiscover.Core.Cosmos
 
         public CosmicVec3 Position;
         public CosmicVec3 Velocity;
+    }
+
+    [Serializable]
+    public sealed class BlackHolePhysicsBody
+    {
+        public string BodyId;
+        public string Name;
+        public int VisualThemeIndex;        // 0=Gargantua Gold, 1=Malakor Crimson-Violet, 2=Quasar Cyan-Indigo, 3=Omega Supermassive
+        public float MassSolarUnits;        // Massa em Massas Solares (M☉)
+        public float EventHorizonRadius;    // Raio de Schwarzschild (núcleo negro absoluto)
+        public float PhotonSphereRadius;    // Esfera de fótons (anel de Einstein)
+        public float AccretionInnerRadius;  // Raio interno ISCO do disco de acreção
+        public float AccretionOuterRadius;  // Raio externo do disco de acreção
+        public float NoEscapeCaptureRadius; // Zona sem retorno para motores convencionais/turbo — FUGA APENAS COM DOBRA ESPACIAL [TAB]!
+        public float GravityWellRadius;     // Raio externo do poço gravitacional
+        public float MagneticFieldRadius;   // Raio da magnetosfera relativística extrema
+        public float PeakMagneticFieldGauss;// Campo magnético extremo (850 kG .. 2.2 MG)
+        public float GravitationalParameter;// mu extremo
+        public float PolarJetLength;        // Comprimento dos jatos relativísticos polares
+        public CosmicVec3 SpinAxis;         // Eixo de rotação Kerr
+        public CosmicVec3 Position;
+        public CosmicVec3 Velocity;
+        public float HorizonCrushCooldown;
+    }
+
+    public struct BlackHoleHorizonCrushEvent
+    {
+        public BlackHolePhysicsBody BlackHole;
+        public CosmicVec3 EjectPosition;
+        public CosmicVec3 EjectVelocity;
+        public float TidalDamageRatio;
     }
 
     [Serializable]
@@ -278,6 +327,11 @@ namespace PlanetDiscover.Core.Cosmos
         public float MaxBoostSpeed = 175f;
         public float MaxWarpSpeed = 1850f;
 
+        // Controle fino de Propulsão & Velocidade (Modal de Controle de Propulsão Next-Gen)
+        public float SpeedLimiterRatio = 1.0f;    // 0.15..1.50 (escala teto de velocidade iônica e empuxo)
+        public float CruiseThrottleRatio = 0.0f;  // 0.00..1.00 (piloto automático de cruzeiro frontal contínuo)
+        public SpacePropulsionProfile PropulsionProfile = SpacePropulsionProfile.Cruise;
+
         // Modos de voo
         public bool FlightAssistEnabled = true;   // true = amortecimento RCS suave; false = Newtoniano Puro (zero atrito no vácuo!)
         public float FlightAssistLinearDamp = 2.6f;
@@ -315,6 +369,9 @@ namespace PlanetDiscover.Core.Cosmos
         // Leituras instantâneas do último passo físico
         public CosmicVec3 LastTotalAcceleration;
         public CosmicVec3 LastGravityAcceleration;
+        public CosmicVec3 LastMagneticAcceleration;
+        public float CurrentMagneticFieldGauss;
+        public string ActiveBlackHoleTrapId = "";
         public float LastCollisionImpulse;
         public float CurrentThrottleNormalized;
         public float TotalDistanceFlown;
@@ -324,7 +381,16 @@ namespace PlanetDiscover.Core.Cosmos
     {
         None = 0,
         ToPlanet = 1,
-        Directional = 2
+        Directional = 2,
+        ToBlackHoleRim = 3
+    }
+
+    public enum SpacePropulsionProfile
+    {
+        Docking = 0,
+        Tactical = 1,
+        Cruise = 2,
+        Overdrive = 3
     }
 
     [Serializable]
@@ -333,6 +399,12 @@ namespace PlanetDiscover.Core.Cosmos
         public float SpeedMetersPerSec;
         public float GForce;
         public float GravityPullMetersPerSec2;
+        public float MagneticFieldGauss;
+        public float MagneticFieldNormalized01;
+        public bool IsInStrongMagneticField;
+        public bool IsInSolarMagneticStorm;
+        public float DominantBodyMassEarthUnits;
+        public CelestialGravityClass DominantGravityClass;
         public string DominantBodyId;
         public string DominantBodyName;
         public float DistanceToDominantBody;
@@ -342,6 +414,13 @@ namespace PlanetDiscover.Core.Cosmos
         public bool IsInDockingOrbit;
         public bool IsInAtmosphereWarning;
         public bool IsInSolarHeatZone;
+        public bool IsNearBlackHole;
+        public bool IsTrappedInBlackHole;
+        public bool IsWarpEscapeRequired;
+        public float BlackHoleCaptureIntensity01;
+        public string NearestBlackHoleId;
+        public string NearestBlackHoleName;
+        public float NearestBlackHoleDistance;
         public bool FlightAssistOn;
         public bool WarpActive;
         public SpaceWarpMode WarpMode;
@@ -356,6 +435,12 @@ namespace PlanetDiscover.Core.Cosmos
         public float WarpFuelRegenPerSec;
         public bool IsWarpFuelLow;
         public bool IsWarpFuelDepleted;
+        public float SpeedLimiterRatio;
+        public float CruiseThrottleRatio;
+        public float EffectiveMaxNormalSpeed;
+        public float EffectiveMaxBoostSpeed;
+        public float SpeedOfLimit01;
+        public SpacePropulsionProfile PropulsionProfile;
         public string TargetPlanetId;
         public string TargetPlanetName;
         public float DistanceToTargetPlanet;
@@ -367,17 +452,21 @@ namespace PlanetDiscover.Core.Cosmos
     /// <summary>
     /// Simulação física 3D completa do Mapa Espacial de Planet Discover (100% pura em Core):
     /// - 1ª e 2ª Leis de Newton (inércia real 6-DOF, F = m·a, modo Assistido vs. Newtoniano Puro sem atrito)
-    /// - Lei da Gravitação Universal (F = G·M/r²) do Sol Central e de todos os 26 planetas em órbitas Keplerianas (3ª Lei)
+    /// - Lei da Gravitação Universal (F = G·M/r²) do Sol Central e de todos os 26 planetas com massas, poços gravitacionais e magnetosferas variados (quanto mais pesado o planeta, maior o campo magnético!)
+    /// - Sol Central (Sol Hélios-ANU) com poço gravitacional solar intenso e magnetosfera gigantesca (2.400 G)
+    /// - 4 Buracos Negros AAA (Singularidades de Kerr) com gravidade e campo magnético extremos (850 kG – 2,2 MG): dentro da zona de captura, fuga IMPOSSÍVEL com motores normais/turbo — somente Dobra Espacial [TAB]!
     /// - Escala cósmica gigantesca (+1500% = 16× distância entre planetas, > 22 km de diâmetro estelar!)
-    /// - Velocidade Orbital Circular, Velocidade de Escape, Força G e Sincronia Orbital (Match-Orbit)
-    /// - Escudo Repulsor Atmosférico/Solar + Cinturão de Asteroides + Cometas Cósmicos de Pedra Preta com detecção contínua de impacto (-25% Escudo/Casco)
-    /// - Salto de Buraco de Minhoca com velocidade crescente ao infinito (sem teto) limitada pelo Combustível de Dobra finito.
+    /// - Escudo Repulsor Atmosférico/Solar + Cinturão de Asteroides + Cometas Cósmicos de Pedra Preta (-25% Escudo/Casco)
+    /// - Salto de Buraco de Minhoca com velocidade crescente ao infinito limitada pelo Combustível de Dobra finito.
     /// </summary>
     public sealed class SpaceFlightPhysicsWorld
     {
         public const string CentralSunId = "sun_helios_anu";
         public const float EarthGravityG = 9.81f;
         public const float SunGravitationalParam = 14000f;
+        public const float SunCloseGravityWellParam = 245000f;
+        public const float SunMagneticFieldGauss = 2400f;
+        public const float SunMagnetosphereRadius = 2600f;
         public const float MaxPhysicsSubStep = 0.02f;
         /// <summary>Aumento de +1500% (16×) no espaçamento orbital para um mapa cósmico verdadeiramente gigantesco.</summary>
         public const float CosmicDistanceScaleMultiplier = 16.0f;
@@ -385,6 +474,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public SpaceShipPhysicsState Ship { get; } = new SpaceShipPhysicsState();
         public List<CelestialBodyPhysicsState> Bodies { get; } = new List<CelestialBodyPhysicsState>();
+        public List<BlackHolePhysicsBody> BlackHoles { get; } = new List<BlackHolePhysicsBody>();
         public List<AsteroidPhysicsBody> Asteroids { get; } = new List<AsteroidPhysicsBody>();
         public List<SpaceCometPhysicsBody> Comets { get; } = new List<SpaceCometPhysicsBody>();
         public SpaceFlightTelemetry Telemetry { get; private set; }
@@ -394,6 +484,7 @@ namespace PlanetDiscover.Core.Cosmos
         public event Action<CelestialBodyPhysicsState> OnEnteredDockingOrbit;
         public event Action<float> OnCollisionImpact;
         public event Action<SpaceCometCollisionEvent> OnCometCollision;
+        public event Action<BlackHoleHorizonCrushEvent> OnBlackHoleHorizonCrush;
         public event Action<CelestialBodyPhysicsState> OnWarpArrived;
         public event Action OnWarpFuelDepleted;
 
@@ -410,16 +501,23 @@ namespace PlanetDiscover.Core.Cosmos
         private void BuildSolarSystem(StarGalaxySystem galaxy, int seed)
         {
             Bodies.Clear();
+            BlackHoles.Clear();
             Asteroids.Clear();
             Comets.Clear();
 
-            // 1. Sol Central Gigante (Centro de Massa do Sistema Estelar 16×)
+            // 1. Sol Central Gigante (Centro de Massa do Sistema Estelar 16× — Magnetosfera & Gravidade Estelar Massivas!)
             Bodies.Add(new CelestialBodyPhysicsState
             {
                 BodyId = CentralSunId,
                 Name = "Sol Hélios-ANU",
                 IsStar = true,
                 VisualPlanetIndex = 0,
+                GravityClass = CelestialGravityClass.SolarStar,
+                MassEarthUnits = 333000f,
+                SurfaceGravityG = 27.9f,
+                MagneticFieldGauss = SunMagneticFieldGauss,
+                MagnetosphereRadius = SunMagnetosphereRadius,
+                MagneticDipoleTiltDeg = 7.25f,
                 SurfaceRadius = 64f,
                 AtmosphereRadius = 86f,
                 DockingOrbitRadius = 0f,
@@ -434,7 +532,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Velocity = CosmicVec3.Zero
             });
 
-            // 2. Planetas da Campanha (distâncias ampliadas em +1500% = 16×: 928m até 5.088m!)
+            // 2. Planetas da Campanha (distâncias ampliadas em +1500% = 16× + gravidades e campos magnéticos variados por massa!)
             int count = galaxy?.Planets != null ? galaxy.Planets.Count : 0;
             for (int i = 0; i < count; i++)
             {
@@ -451,7 +549,6 @@ namespace PlanetDiscover.Core.Cosmos
                 float surfaceR = p.Rarity == PlanetRarity.Legendary ? 9.5f
                                : p.Rarity == PlanetRarity.Rare ? 8.2f
                                : 7.0f;
-                float muPlanet = surfaceR * surfaceR * 22f;
 
                 var body = new CelestialBodyPhysicsState
                 {
@@ -462,36 +559,35 @@ namespace PlanetDiscover.Core.Cosmos
                     SurfaceRadius = surfaceR,
                     AtmosphereRadius = surfaceR + 3.2f,
                     DockingOrbitRadius = surfaceR + 18.0f,
-                    GravityWellRadius = surfaceR + 52f,
-                    GravitationalParameter = muPlanet,
                     SemiMajorAxis = semiMajor,
                     Eccentricity = ecc,
                     InclinationDeg = incDeg,
                     OrbitalAngleRad = initialAngle,
                     AngularSpeedRadPerSec = keplerOmega
                 };
+                ApplyPlanetaryGravityAndMagnetosphereProfile(body, p.Rarity, i);
                 EvaluateKeplerPositionAndVelocity(body);
                 Bodies.Add(body);
             }
 
-            // 2b. Planetas Extras do Cosmos (15 mundos espalhados em +1500% = 16×: 1,5 km até > 11,2 km do Sol!)
-            var extraPlanets = new (string Id, string Name, int VisualIdx, float Radius)[]
+            // 2b. Planetas Extras do Cosmos (15 mundos variados de anões leves até gigantes gasosos como Júpiter Titã 318 M⊕!)
+            var extraPlanets = new (string Id, string Name, int VisualIdx, float Radius, float MassEarth, float SurfaceG, float MagGauss, CelestialGravityClass GClass)[]
             {
-                ("cosmos_planet_12", "Vespera Prime",      12, 7.6f),
-                ("cosmos_planet_13", "Kaelor Abissal",     13, 8.4f),
-                ("cosmos_planet_14", "Orbe de Obsidiana",  14, 7.2f),
-                ("cosmos_planet_15", "Zefíria IV",         15, 8.0f),
-                ("cosmos_planet_16", "Cinturão de Ágata",  16, 7.5f),
-                ("cosmos_planet_17", "Nébula Draconis",    17, 9.2f),
-                ("cosmos_planet_18", "Tálassa Gelada",     18, 8.6f),
-                ("cosmos_planet_19", "Forja de Éter",      19, 7.8f),
-                ("cosmos_planet_20", "Santuário de Jade",  20, 8.3f),
-                ("cosmos_planet_21", "Escarpa Carmesim",   21, 7.4f),
-                ("cosmos_planet_22", "Aurelia Nova",       22, 8.8f),
-                ("cosmos_planet_23", "Bastião de Quartzo", 23, 7.9f),
-                ("cosmos_planet_24", "Horizonte Cinza",    24, 9.0f),
-                ("cosmos_planet_25", "Trono das Estrelas", 25, 9.6f),
-                ("cosmos_planet_jupiter", "Júpiter Titã",  26, 13.5f)
+                ("cosmos_planet_12", "Vespera Prime",      12, 7.6f,   1.25f, 1.08f,   1.20f, CelestialGravityClass.Terrestrial),
+                ("cosmos_planet_13", "Kaelor Abissal",     13, 8.4f,  26.00f, 3.15f,  31.00f, CelestialGravityClass.IceGiant),
+                ("cosmos_planet_14", "Orbe de Obsidiana",  14, 7.2f,   6.80f, 2.25f,   8.90f, CelestialGravityClass.SuperEarth),
+                ("cosmos_planet_15", "Zefíria IV",         15, 8.0f,   5.80f, 2.12f,   7.40f, CelestialGravityClass.SuperEarth),
+                ("cosmos_planet_16", "Cinturão de Ágata",  16, 7.5f,   0.45f, 0.48f,   0.22f, CelestialGravityClass.LowMassDwarf),
+                ("cosmos_planet_17", "Nébula Draconis",    17, 9.2f,  96.00f, 4.25f,  78.00f, CelestialGravityClass.GasGiant),
+                ("cosmos_planet_18", "Tálassa Gelada",     18, 8.6f,  18.50f, 2.85f,  22.00f, CelestialGravityClass.IceGiant),
+                ("cosmos_planet_19", "Forja de Éter",      19, 7.8f,   7.50f, 2.35f,  10.40f, CelestialGravityClass.SuperEarth),
+                ("cosmos_planet_20", "Santuário de Jade",  20, 8.3f,   1.90f, 1.35f,   2.10f, CelestialGravityClass.Terrestrial),
+                ("cosmos_planet_21", "Escarpa Carmesim",   21, 7.4f,   0.68f, 0.68f,   0.42f, CelestialGravityClass.LowMassDwarf),
+                ("cosmos_planet_22", "Aurelia Nova",       22, 8.8f,  32.00f, 3.40f,  38.50f, CelestialGravityClass.IceGiant),
+                ("cosmos_planet_23", "Bastião de Quartzo", 23, 7.9f,   4.20f, 1.82f,   4.90f, CelestialGravityClass.SuperEarth),
+                ("cosmos_planet_24", "Horizonte Cinza",    24, 9.0f, 118.00f, 4.55f,  92.00f, CelestialGravityClass.GasGiant),
+                ("cosmos_planet_25", "Trono das Estrelas", 25, 9.6f, 154.00f, 4.95f, 118.00f, CelestialGravityClass.GasGiant),
+                ("cosmos_planet_jupiter", "Júpiter Titã",  26, 13.5f, 318.00f, 5.85f, 185.00f, CelestialGravityClass.TitanicGasGiant)
             };
             var cosmosRng = new Random(seed ^ 0x3C7E9);
             for (int j = 0; j < extraPlanets.Length; j++)
@@ -503,7 +599,6 @@ namespace PlanetDiscover.Core.Cosmos
                 float incDeg = ((j % 2 == 0) ? 1f : -1f) * (5f + (j % 6) * 3.0f);
                 float initialAngle = (float)(cosmosRng.NextDouble() * Math.PI * 2.0);
                 float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (semiMajor * semiMajor * semiMajor)) * 0.11f);
-                float muPlanet = ep.Radius * ep.Radius * 22f;
 
                 var body = new CelestialBodyPhysicsState
                 {
@@ -514,14 +609,13 @@ namespace PlanetDiscover.Core.Cosmos
                     SurfaceRadius = ep.Radius,
                     AtmosphereRadius = ep.Radius + 3.5f,
                     DockingOrbitRadius = ep.Radius + 19.0f,
-                    GravityWellRadius = ep.Radius + 56f,
-                    GravitationalParameter = muPlanet,
                     SemiMajorAxis = semiMajor,
                     Eccentricity = ecc,
                     InclinationDeg = incDeg,
                     OrbitalAngleRad = initialAngle,
                     AngularSpeedRadPerSec = keplerOmega
                 };
+                AssignBodyMassGravityAndMagnetosphere(body, ep.MassEarth, ep.SurfaceG, ep.MagGauss, ep.GClass, 8f + (j % 5) * 4.5f);
                 EvaluateKeplerPositionAndVelocity(body);
                 Bodies.Add(body);
             }
@@ -552,6 +646,9 @@ namespace PlanetDiscover.Core.Cosmos
 
             // 4. Cometas Cósmicos de Pedra Preta Vulcânica (24 cometas voando pelo universo 16×)
             BuildCosmicCometsPhysics(seed);
+
+            // 5. Buracos Negros AAA (4 Singularidades Cósmicas com Gravidade & Campo Magnético Extremos — Fuga apenas via Dobra [TAB]!)
+            BuildCosmicBlackHoles();
         }
 
         public CelestialBodyPhysicsState GetBody(string bodyId)
@@ -563,6 +660,35 @@ namespace PlanetDiscover.Core.Cosmos
                     return Bodies[i];
             }
             return null;
+        }
+
+        public BlackHolePhysicsBody GetBlackHole(string bodyId)
+        {
+            if (string.IsNullOrWhiteSpace(bodyId)) return null;
+            for (int i = 0; i < BlackHoles.Count; i++)
+            {
+                if (string.Equals(BlackHoles[i].BodyId, bodyId, StringComparison.OrdinalIgnoreCase))
+                    return BlackHoles[i];
+            }
+            return null;
+        }
+
+        public BlackHolePhysicsBody FindNearestBlackHole(CosmicVec3 pos, out float closestDist)
+        {
+            BlackHolePhysicsBody best = null;
+            closestDist = float.MaxValue;
+            for (int i = 0; i < BlackHoles.Count; i++)
+            {
+                var bh = BlackHoles[i];
+                if (bh == null) continue;
+                float d = CosmicVec3.Distance(pos, bh.Position);
+                if (d < closestDist)
+                {
+                    closestDist = d;
+                    best = bh;
+                }
+            }
+            return best;
         }
 
         public void SelectTargetBody(string bodyId)
@@ -665,6 +791,49 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
+        /// Engaja a Dobra Quântica até a borda segura de observação de um Buraco Negro AAA
+        /// (fora da Zona Sem Retorno para admirar a singularidade ou mergulhar nela por conta e risco!).
+        /// </summary>
+        public bool TryEngageWarpToBlackHoleRim(string blackHoleId, out string message)
+        {
+            if (!HasEnoughWarpFuelToEngage)
+            {
+                message = $"Combustível de Dobra insuficiente ({Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0} · mínimo {Ship.WarpFuelMinToEngage:0}).";
+                return false;
+            }
+
+            var bh = GetBlackHole(blackHoleId);
+            if (bh == null)
+            {
+                message = "Singularidade não localizada no Radar Estelar.";
+                return false;
+            }
+
+            float safeRim = bh.NoEscapeCaptureRadius + 240f;
+            float dist = CosmicVec3.Distance(Ship.Position, bh.Position);
+            if (dist <= safeRim * 1.08f && dist >= bh.NoEscapeCaptureRadius * 0.95f)
+            {
+                message = $"Nave-Mãe já está na borda de observação de {bh.Name}.";
+                return false;
+            }
+
+            CosmicVec3 heading = (bh.Position - Ship.Position).Normalized;
+            Ship.WarpActive = true;
+            Ship.WarpMode = SpaceWarpMode.ToBlackHoleRim;
+            Ship.WarpTargetBodyId = bh.BodyId;
+            Ship.WarpHeadingWorld = heading.SqrMagnitude > 0.001f ? heading : Ship.Orientation.Forward;
+            Ship.WarpElapsedSeconds = 0f;
+            Ship.WarpEngageGraceTimer = 0.40f;
+            Ship.WarpTurnBendX = 0f;
+            Ship.WarpTurnBendY = 0f;
+            Ship.WarpSpeedPeakReached = Ship.Velocity.Magnitude;
+            Ship.OrbitMatchActive = false;
+            Ship.OrbitMatchBodyId = "";
+            message = $"Dobra Quântica rumo à borda de observação de {bh.Name} (PERIGO EXTREMO · {dist:0} m)!";
+            return true;
+        }
+
+        /// <summary>
         /// Engaja a Dobra Quântica diretamente de volta ao Planeta Base (acionado ao pressionar [TAB] sem direcionar a nave).
         /// </summary>
         public bool TryEngageWarpToBasePlanet(out string message, string basePlanetId = null)
@@ -692,6 +861,7 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>
         /// Engaja a Dobra Direcional de Buraco de Minhoca na direção exata pressionada pelo jogador
         /// (ex.: segurando W / A / S / D / Espaço / Ctrl + TAB), acelerando sem teto até o piloto sair ou acabar o Combustível de Dobra.
+        /// Se a nave estiver presa dentro de um Buraco Negro, garante vetor de fuga para fora do Horizonte de Eventos!
         /// </summary>
         public bool TryEngageDirectionalWarp(CosmicVec3 worldDirection, out string message)
         {
@@ -707,12 +877,23 @@ namespace PlanetDiscover.Core.Cosmos
             if (dir.SqrMagnitude < 0.0001f)
                 dir = new CosmicVec3(0f, 0f, 1f);
 
+            // Se preso na Zona Sem Retorno de um Buraco Negro, direciona o túnel de dobra para romper o poço gravitacional para fora!
+            var nearBh = FindNearestBlackHole(Ship.Position, out float bhDist);
+            bool escapingBlackHole = nearBh != null && bhDist <= nearBh.NoEscapeCaptureRadius;
+            if (escapingBlackHole)
+            {
+                CosmicVec3 outFromBh = (Ship.Position - nearBh.Position).Normalized;
+                if (outFromBh.SqrMagnitude < 0.0001f) outFromBh = new CosmicVec3(0f, 1f, 0f);
+                if (CosmicQuat.Dot(dir, outFromBh) < 0.35f)
+                    dir = (dir + outFromBh * 1.45f).Normalized;
+            }
+
             Ship.WarpActive = true;
             Ship.WarpMode = SpaceWarpMode.Directional;
             Ship.WarpTargetBodyId = "";
             Ship.WarpHeadingWorld = dir;
             Ship.WarpElapsedSeconds = 0f;
-            Ship.WarpEngageGraceTimer = 0.38f;
+            Ship.WarpEngageGraceTimer = escapingBlackHole ? 0.52f : 0.38f;
             Ship.WarpTurnBendX = 0f;
             Ship.WarpTurnBendY = 0f;
             Ship.OrbitMatchActive = false;
@@ -720,11 +901,13 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.LocalAngularVelocity = CosmicVec3.Zero;
 
             // Impulso imediato de entrada no horizonte de eventos (cresce ao infinito sem teto enquanto houver combustível!)
-            float launchSpeed = Math.Max(Ship.Velocity.Magnitude, 180f);
+            float launchSpeed = Math.Max(Ship.Velocity.Magnitude, escapingBlackHole ? 340f : 180f);
             Ship.Velocity = dir * launchSpeed;
             Ship.WarpSpeedPeakReached = launchSpeed;
 
-            message = $"Buraco de Minhoca engajado (velocidade ∞ · Comb. {Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0} · [TAB] ou [X] sair)";
+            message = escapingBlackHole
+                ? $"DOBRA DE EMERGÊNCIA! Rompendo o poço gravitacional de {nearBh.Name}!"
+                : $"Buraco de Minhoca engajado (velocidade ∞ · Comb. {Ship.WarpFuel:0}/{Ship.MaxWarpFuel:0} · [TAB] ou [X] sair)";
             return true;
         }
 
@@ -767,8 +950,68 @@ namespace PlanetDiscover.Core.Cosmos
             DisengageWarp();
             Ship.OrbitMatchActive = true;
             Ship.OrbitMatchBodyId = dom.BodyId;
+            Ship.CruiseThrottleRatio = 0f;
             message = $"Sincronia Orbital ativada ao redor de {dom.Name}!";
             return true;
+        }
+
+        public const float MinSpeedLimiterRatio = 0.15f;
+        public const float MaxSpeedLimiterRatio = 1.50f;
+
+        public void SetSpeedLimiterRatio(float ratio)
+        {
+            float clamped = Math.Max(MinSpeedLimiterRatio, Math.Min(MaxSpeedLimiterRatio, ratio));
+            Ship.SpeedLimiterRatio = clamped;
+            if (clamped <= 0.38f) Ship.PropulsionProfile = SpacePropulsionProfile.Docking;
+            else if (clamped <= 0.78f) Ship.PropulsionProfile = SpacePropulsionProfile.Tactical;
+            else if (clamped <= 1.14f) Ship.PropulsionProfile = SpacePropulsionProfile.Cruise;
+            else Ship.PropulsionProfile = SpacePropulsionProfile.Overdrive;
+            UpdateTelemetry(0f);
+        }
+
+        public void SetCruiseThrottleRatio(float ratio)
+        {
+            float clamped = Math.Max(0f, Math.Min(1f, ratio));
+            Ship.CruiseThrottleRatio = clamped;
+            if (clamped > 0.01f && Ship.OrbitMatchActive)
+            {
+                Ship.OrbitMatchActive = false;
+                Ship.OrbitMatchBodyId = "";
+            }
+            UpdateTelemetry(0f);
+        }
+
+        public void ApplyPropulsionProfile(SpacePropulsionProfile profile)
+        {
+            Ship.PropulsionProfile = profile;
+            switch (profile)
+            {
+                case SpacePropulsionProfile.Docking:
+                    Ship.SpeedLimiterRatio = 0.25f;
+                    break;
+                case SpacePropulsionProfile.Tactical:
+                    Ship.SpeedLimiterRatio = 0.60f;
+                    break;
+                case SpacePropulsionProfile.Overdrive:
+                    Ship.SpeedLimiterRatio = 1.35f;
+                    break;
+                default:
+                    Ship.SpeedLimiterRatio = 1.00f;
+                    break;
+            }
+            UpdateTelemetry(0f);
+        }
+
+        public void TriggerEmergencyStop()
+        {
+            DisengageWarp();
+            Ship.OrbitMatchActive = false;
+            Ship.OrbitMatchBodyId = "";
+            Ship.CruiseThrottleRatio = 0f;
+            Ship.Velocity = CosmicVec3.Zero;
+            Ship.LocalAngularVelocity = CosmicVec3.Zero;
+            Ship.CurrentThrottleNormalized = 0f;
+            UpdateTelemetry(0f);
         }
 
         /// <summary>
@@ -810,6 +1053,17 @@ namespace PlanetDiscover.Core.Cosmos
 
             UpdateCosmicComets(dt);
 
+            for (int i = 0; i < BlackHoles.Count; i++)
+            {
+                if (BlackHoles[i].HorizonCrushCooldown > 0f)
+                    BlackHoles[i].HorizonCrushCooldown = Math.Max(0f, BlackHoles[i].HorizonCrushCooldown - dt);
+            }
+
+            // Avalia proximidade de Buraco Negro (Zona Sem Retorno para motores convencionais)
+            var trappedBh = FindNearestBlackHole(Ship.Position, out float distToNearestBh);
+            bool inBlackHoleCaptureZone = trappedBh != null && distToNearestBh <= trappedBh.NoEscapeCaptureRadius;
+            Ship.ActiveBlackHoleTrapId = inBlackHoleCaptureZone ? trappedBh.BodyId : "";
+
             if (Ship.WarpActive)
             {
                 Ship.WarpElapsedSeconds += dt;
@@ -835,9 +1089,15 @@ namespace PlanetDiscover.Core.Cosmos
                 if (Ship.WarpFuel < fuelCap)
                 {
                     float regenMult = 1.0f;
-                    if (Bodies.Count > 0 && Bodies[0].IsStar && CosmicVec3.Distance(Ship.Position, Bodies[0].Position) <= Bodies[0].AtmosphereRadius + 160f)
+                    if (inBlackHoleCaptureZone)
                     {
-                        regenMult = 3.0f;
+                        // Indução eletromagnética Hawking de emergência: garante que o piloto preso no Buraco Negro
+                        // recarregue o mínimo para acionar a Dobra Espacial [TAB] sem nunca travar em softlock!
+                        regenMult = Ship.WarpFuel < Ship.WarpFuelMinToEngage * 2.5f ? 6.5f : 2.8f;
+                    }
+                    else if (Bodies.Count > 0 && Bodies[0].IsStar && CosmicVec3.Distance(Ship.Position, Bodies[0].Position) <= Bodies[0].AtmosphereRadius + 220f)
+                    {
+                        regenMult = 3.2f;
                     }
                     else
                     {
@@ -857,7 +1117,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             // Controle de cancelamento da Dobra:
             // - Em Dobra Direcional, segurar W/A/D/Espaço/Ctrl MANTÉM e direciona o túnel de dobra! Apenas [X] ou [S] prolongado (ou [TAB]) sai.
-            // - Em Dobra guiada para Planeta, respeita a janela de graça inicial; depois, comando manual intencional cancela.
+            // - Em Dobra guiada para Planeta / Borda de Singularidade, respeita a janela de graça inicial; depois, comando manual intencional cancela.
             bool manualLinearInput = Math.Abs(input.ThrottleForward) > 0.08f
                                   || Math.Abs(input.StrafeRight) > 0.08f
                                   || Math.Abs(input.StrafeUp) > 0.08f
@@ -877,25 +1137,42 @@ namespace PlanetDiscover.Core.Cosmos
                     DisengageWarp();
                 }
             }
-            if (manualLinearInput && Ship.OrbitMatchActive)
+            if ((manualLinearInput || inBlackHoleCaptureZone) && Ship.OrbitMatchActive)
                 Ship.OrbitMatchActive = false;
 
-            // 2. Gravitação Universal de Newton: soma do Sol + planetas dentro da sua Esfera de Influência
+            // 2. Gravitação Universal de Newton (Sol + 26 Planetas com massas variadas + Buracos Negros)
             CosmicVec3 gravityAccel = ComputeTotalGravityAcceleration(Ship.Position);
             Ship.LastGravityAcceleration = gravityAccel;
+
+            // 2b. Campo Magnético Cósmico Real (Planetas proporcionais à massa + Sol massivo + Buracos Negros extremos)
+            ComputeTotalMagneticField(Ship.Position, out CosmicVec3 bFieldWorld, out float totalGauss, out _, out _);
+            Ship.CurrentMagneticFieldGauss = totalGauss;
+            CosmicVec3 magneticAccel = ComputeMagneticAcceleration(Ship.Position, Ship.Velocity, bFieldWorld, totalGauss, trappedBh, distToNearestBh, inBlackHoleCaptureZone);
+            Ship.LastMagneticAcceleration = magneticAccel;
 
             CosmicVec3 thrustAccel = CosmicVec3.Zero;
 
             if (Ship.WarpActive)
             {
                 thrustAccel = StepWarpGuidance(input, dt);
-                // Durante Dobra Quântica, o campo de dobra compensa a gravidade ambiente
-                gravityAccel = gravityAccel * 0.08f;
+                // Durante Dobra Quântica, a bolha de Alcubierre/Buraco de Minhoca rasga o poço gravitacional e o campo magnético!
+                gravityAccel = gravityAccel * 0.04f;
+                magneticAccel = CosmicVec3.Zero;
             }
             else
             {
-                // 3. Dinâmica Rotacional 3D (Pitch / Yaw / Roll sem gimbal lock)
+                // 3. Dinâmica Rotacional 3D (Pitch / Yaw / Roll sem gimbal lock) + micro-turbulência magnética extrema
                 StepAttitudeDynamics(input, dt);
+                if (totalGauss > 250f)
+                {
+                    float magShake = Math.Min(1.0f, (float)Math.Log10(totalGauss / 200.0) * 0.35f);
+                    float w1 = (float)Math.Sin(SimulationClockSeconds * 11.3f) * magShake * 0.45f * dt;
+                    float w2 = (float)Math.Cos(SimulationClockSeconds * 8.7f) * magShake * 0.38f * dt;
+                    Ship.LocalAngularVelocity = new CosmicVec3(
+                        Ship.LocalAngularVelocity.X + w1,
+                        Ship.LocalAngularVelocity.Y + w2,
+                        Ship.LocalAngularVelocity.Z + (w1 - w2) * 0.8f);
+                }
 
                 if (Ship.OrbitMatchActive)
                 {
@@ -903,18 +1180,27 @@ namespace PlanetDiscover.Core.Cosmos
                 }
                 else
                 {
+                    // Se o piloto acionar freio [X] ou ré [S], desliga imediatamente o Piloto Automático de Cruzeiro
+                    if (input.Brake || input.ThrottleForward < -0.15f)
+                        Ship.CruiseThrottleRatio = 0f;
+
+                    float limiter = Math.Max(MinSpeedLimiterRatio, Math.Min(MaxSpeedLimiterRatio, Ship.SpeedLimiterRatio));
+                    float effForward = Math.Abs(input.ThrottleForward) > 0.05f ? input.ThrottleForward : Ship.CruiseThrottleRatio;
+                    bool hasActiveLinearThrust = manualLinearInput || Ship.CruiseThrottleRatio > 0.01f;
+
                     // 4. Propulsores 6-DOF (2ª Lei de Newton: a = F / m)
                     bool usingBoost = input.Afterburner && Ship.BoostEnergy > 0.02f &&
-                                      (input.ThrottleForward > 0.05f || Math.Abs(input.StrafeRight) > 0.05f || Math.Abs(input.StrafeUp) > 0.05f);
+                                      (effForward > 0.05f || Math.Abs(input.StrafeRight) > 0.05f || Math.Abs(input.StrafeUp) > 0.05f);
                     if (usingBoost)
                         Ship.BoostEnergy = Math.Max(0f, Ship.BoostEnergy - Ship.BoostDrainPerSec * dt);
                     else
                         Ship.BoostEnergy = Math.Min(1f, Ship.BoostEnergy + Ship.BoostRegenPerSec * dt);
 
                     float boostMult = usingBoost ? Ship.AfterburnerMultiplier : 1.0f;
-                    float fwdForce = input.ThrottleForward >= 0f
-                        ? input.ThrottleForward * Ship.MainThrustForce * boostMult
-                        : input.ThrottleForward * Ship.RetroThrustForce;
+                    float thrustScale = 0.55f + 0.45f * limiter;
+                    float fwdForce = effForward >= 0f
+                        ? effForward * Ship.MainThrustForce * boostMult * thrustScale
+                        : effForward * Ship.RetroThrustForce;
                     float rightForce = input.StrafeRight * Ship.StrafeThrustForce * (usingBoost ? 1.35f : 1f);
                     float upForce = input.StrafeUp * Ship.StrafeThrustForce * (usingBoost ? 1.35f : 1f);
 
@@ -924,7 +1210,7 @@ namespace PlanetDiscover.Core.Cosmos
                         Ship.Orientation.Up * upForce;
 
                     thrustAccel = forceWorld * (1f / Math.Max(0.1f, Ship.Mass));
-                    Ship.CurrentThrottleNormalized = Math.Min(1.4f, Math.Max(0f, Math.Abs(input.ThrottleForward) * (usingBoost ? 1.35f : 1f)));
+                    Ship.CurrentThrottleNormalized = Math.Min(1.4f, Math.Max(0f, Math.Abs(effForward) * (usingBoost ? 1.35f : 1f)));
 
                     // Freio inercial ativo [X]
                     if (input.Brake && Ship.Velocity.SqrMagnitude > 0.01f)
@@ -939,10 +1225,11 @@ namespace PlanetDiscover.Core.Cosmos
                     {
                         CosmicVec3 refVel = GetReferenceFrameVelocity(Ship.Position);
                         CosmicVec3 relVel = Ship.Velocity - refVel;
-                        if (!manualLinearInput)
+                        if (!hasActiveLinearThrust)
                         {
-                            // Contra-empuxo suave para estacionar na órbita
-                            thrustAccel = thrustAccel - relVel * Ship.FlightAssistLinearDamp;
+                            // Contra-empuxo suave para estacionar na órbita (não anula captura de Buraco Negro!)
+                            float dampScale = inBlackHoleCaptureZone ? 0.18f : 1.0f;
+                            thrustAccel = thrustAccel - relVel * (Ship.FlightAssistLinearDamp * dampScale);
                         }
                         else
                         {
@@ -957,11 +1244,32 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             // 5. Integração Simplética (Euler semi-implícito)
-            CosmicVec3 totalAccel = thrustAccel + gravityAccel;
+            CosmicVec3 totalAccel = thrustAccel + gravityAccel + magneticAccel;
             Ship.LastTotalAcceleration = totalAccel;
             Ship.Velocity = Ship.Velocity + totalAccel * dt;
 
-            // Motor convencional tem teto iônico; em Dobra de Buraco de Minhoca NÃO EXISTE teto de velocidade (cresce ao infinito)!
+            // Trava relativística da Zona Sem Retorno de Buracos Negros:
+            // Sem Dobra Espacial [TAB], NENHUM motor convencional/turbo/sobrecarga consegue manter velocidade radial de fuga!
+            if (!Ship.WarpActive && inBlackHoleCaptureZone && trappedBh != null)
+            {
+                CosmicVec3 outFromBh = Ship.Position - trappedBh.Position;
+                float rDist = outFromBh.Magnitude;
+                if (rDist > 0.01f)
+                {
+                    CosmicVec3 outDir = outFromBh * (1f / rDist);
+                    float depth01 = Math.Max(0f, Math.Min(1f, 1f - (rDist - trappedBh.EventHorizonRadius) / Math.Max(1f, trappedBh.NoEscapeCaptureRadius - trappedBh.EventHorizonRadius)));
+                    float radialVelOut = CosmicQuat.Dot(Ship.Velocity, outDir);
+                    // Quanto mais fundo no poço, maior a velocidade mínima de queda inevitável rumo à singularidade
+                    float minInfallSpeed = 14f + depth01 * 92f;
+                    if (radialVelOut > -minInfallSpeed)
+                    {
+                        float pullCorrection = Math.Min(radialVelOut + minInfallSpeed, (165f + depth01 * 280f) * dt);
+                        Ship.Velocity = Ship.Velocity - outDir * pullCorrection;
+                    }
+                }
+            }
+
+            // Motor convencional tem teto iônico ajustável pelo Limitador; em Dobra de Buraco de Minhoca NÃO EXISTE teto (cresce ao infinito)!
             float curSpeed = Ship.Velocity.Magnitude;
             if (Ship.WarpActive)
             {
@@ -970,7 +1278,14 @@ namespace PlanetDiscover.Core.Cosmos
             }
             else
             {
-                float speedLimit = input.Afterburner && Ship.BoostEnergy > 0.02f ? Ship.MaxBoostSpeed : Ship.MaxNormalSpeed;
+                float limiter = Math.Max(MinSpeedLimiterRatio, Math.Min(MaxSpeedLimiterRatio, Ship.SpeedLimiterRatio));
+                float maxNorm = Ship.MaxNormalSpeed * limiter;
+                float maxBoost = Ship.MaxBoostSpeed * limiter;
+                float speedLimit = input.Afterburner && Ship.BoostEnergy > 0.02f ? maxBoost : maxNorm;
+                if (inBlackHoleCaptureZone)
+                    speedLimit = Math.Max(speedLimit, 210f); // Permite queda relativística acelerada dentro do poço negro
+                if (Ship.CruiseThrottleRatio > 0.01f && Math.Abs(input.ThrottleForward) <= 0.05f && !input.Afterburner && !inBlackHoleCaptureZone)
+                    speedLimit = Math.Min(speedLimit, maxNorm * Math.Max(0.10f, Ship.CruiseThrottleRatio));
                 if (curSpeed > speedLimit)
                     Ship.Velocity = Ship.Velocity.Normalized * speedLimit;
             }
@@ -980,8 +1295,9 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.Position = Ship.Position + deltaPos;
             Ship.TotalDistanceFlown += deltaPos.Magnitude;
 
-            // 6. Colisões físicas: Escudo Repulsor Planetário/Solar + Cinturão de Asteroides + Cometas Cósmicos (-25%)
+            // 6. Colisões físicas: Escudo Repulsor Planetário/Solar + Horizonte de Buracos Negros + Asteroides + Cometas (-25%)
             ResolveCelestialRepulsorCollisions();
+            ResolveBlackHoleHorizonCollisions();
             ResolveAsteroidCollisions();
             ResolveCometCollisions(prevShipPos);
 
@@ -1027,6 +1343,8 @@ namespace PlanetDiscover.Core.Cosmos
         {
             if (Ship.WarpMode == SpaceWarpMode.Directional)
                 return StepDirectionalWormholeGuidance(input, dt);
+            if (Ship.WarpMode == SpaceWarpMode.ToBlackHoleRim)
+                return StepBlackHoleRimWarpGuidance(dt);
 
             var target = GetBody(Ship.WarpTargetBodyId);
             if (target == null)
@@ -1218,15 +1536,66 @@ namespace PlanetDiscover.Core.Cosmos
                 float dist = (float)Math.Sqrt(distSq);
                 if (!b.IsStar && dist > b.GravityWellRadius) continue;
 
-                // Suavização Plummer no núcleo para evitar singularidade infinita
-                float softenSq = (b.SurfaceRadius * 0.7f) * (b.SurfaceRadius * 0.7f);
+                if (b.IsStar)
+                {
+                    // Poço gravitacional solar intenso próximo à coroa (em ~91m puxa ~24-28 m/s²),
+                    // decaindo suavemente em grandes distâncias para preservar navegação fluida no sistema 16×
+                    float softenSq = (b.SurfaceRadius * 0.55f) * (b.SurfaceRadius * 0.55f);
+                    float denom = (float)Math.Pow(distSq + softenSq, 1.5);
+                    float closeT = Math.Max(0f, Math.Min(1f, 1f - (dist - 120f) / 720f));
+                    float effMu = (b.GravitationalParameter * 0.35f) + SunCloseGravityWellParam * closeT * closeT;
+                    total = total + toBody * (effMu / Math.Max(0.001f, denom));
+                }
+                else
+                {
+                    // Suavização Plummer proporcional ao raio do planeta + variação autêntica por massa (M⊕)
+                    float softenSq = (b.SurfaceRadius * 0.65f) * (b.SurfaceRadius * 0.65f);
+                    float denom = (float)Math.Pow(distSq + softenSq, 1.5);
+                    float factor = b.GravitationalParameter / Math.Max(0.001f, denom);
+                    total = total + toBody * factor;
+                }
+            }
+
+            // Poços gravitacionais extremos dos Buracos Negros (Singularidades)
+            for (int i = 0; i < BlackHoles.Count; i++)
+            {
+                var bh = BlackHoles[i];
+                if (bh == null) continue;
+                CosmicVec3 toBh = bh.Position - worldPos;
+                float distSq = toBh.SqrMagnitude;
+                if (distSq < 0.01f) continue;
+
+                float dist = (float)Math.Sqrt(distSq);
+                if (dist > bh.GravityWellRadius) continue;
+
+                float wellT = 1f - (dist / Math.Max(1f, bh.GravityWellRadius));
+                float softenSq = (bh.EventHorizonRadius * 0.55f) * (bh.EventHorizonRadius * 0.55f);
                 float denom = (float)Math.Pow(distSq + softenSq, 1.5);
-                // Para o Sol, escala de gravidade jogável para não puxar demais à distância
-                float scale = b.IsStar ? 0.32f : 1.0f;
-                float factor = (b.GravitationalParameter * scale) / Math.Max(0.001f, denom);
-                total = total + toBody * factor;
+                float newtonPull = (bh.GravitationalParameter / Math.Max(0.001f, denom)) * dist;
+
+                // Dentro da Zona Sem Retorno, aceleração relativística supera qualquer motor convencional/turbo!
+                float captureSurge = 0f;
+                if (dist <= bh.NoEscapeCaptureRadius)
+                {
+                    float capT = 1f - (dist - bh.EventHorizonRadius) / Math.Max(1f, bh.NoEscapeCaptureRadius - bh.EventHorizonRadius);
+                    capT = Math.Max(0f, Math.Min(1f, capT));
+                    captureSurge = 148f + capT * capT * 310f;
+                }
+                else
+                {
+                    // Rampa tangível na zona de aproximação externa (aviso físico antes de cair na armadilha)
+                    captureSurge = wellT * wellT * 48f;
+                }
+
+                float accelMag = Math.Min(520f, newtonPull + captureSurge);
+                total = total + toBodyDir(toBh, dist) * accelMag;
             }
             return total;
+        }
+
+        private static CosmicVec3 toBodyDir(CosmicVec3 vec, float mag)
+        {
+            return mag > 0.0001f ? vec * (1f / mag) : CosmicVec3.Zero;
         }
 
         private CosmicVec3 GetReferenceFrameVelocity(CosmicVec3 worldPos)
@@ -1391,23 +1760,71 @@ namespace PlanetDiscover.Core.Cosmos
             var domPlanet = FindDominantPlanet(Ship.Position, out float distPlanet);
             var sun = Bodies.Count > 0 ? Bodies[0] : null;
             float distSun = sun != null ? CosmicVec3.Distance(Ship.Position, sun.Position) : 999f;
+            var nearBh = FindNearestBlackHole(Ship.Position, out float distBh);
+
+            bool nearBlackHole = nearBh != null && distBh <= nearBh.GravityWellRadius;
+            bool trappedInBh = nearBh != null && distBh <= nearBh.NoEscapeCaptureRadius;
+            float bhCapture01 = 0f;
+            if (nearBlackHole)
+            {
+                if (trappedInBh)
+                {
+                    float innerT = 1f - (distBh - nearBh.EventHorizonRadius) / Math.Max(1f, nearBh.NoEscapeCaptureRadius - nearBh.EventHorizonRadius);
+                    bhCapture01 = 0.55f + Math.Max(0f, Math.Min(1f, innerT)) * 0.45f;
+                }
+                else
+                {
+                    float outerT = 1f - (distBh - nearBh.NoEscapeCaptureRadius) / Math.Max(1f, nearBh.GravityWellRadius - nearBh.NoEscapeCaptureRadius);
+                    bhCapture01 = Math.Max(0f, Math.Min(1f, outerT)) * 0.55f;
+                }
+            }
 
             var dom = (domPlanet != null && distPlanet <= domPlanet.GravityWellRadius) ? domPlanet : sun;
             float domDist = dom == domPlanet ? distPlanet : distSun;
             CosmicVec3 domVel = dom != null ? dom.Velocity : CosmicVec3.Zero;
-            float relSpeed = (Ship.Velocity - domVel).Magnitude;
-
+            string domId = dom != null ? dom.BodyId : "";
+            string domName = dom != null ? dom.Name : "Espaço Profundo";
+            float domMassEarth = dom != null ? dom.MassEarthUnits : 0f;
+            CelestialGravityClass domClass = dom != null ? dom.GravityClass : CelestialGravityClass.Terrestrial;
             float mu = dom != null ? dom.GravitationalParameter : SunGravitationalParam;
+
+            // Se dentro do poço gravitacional de um Buraco Negro, a singularidade assume o domínio total da telemetria!
+            if (nearBlackHole)
+            {
+                domId = nearBh.BodyId;
+                domName = nearBh.Name;
+                domDist = distBh;
+                domVel = nearBh.Velocity;
+                domMassEarth = nearBh.MassSolarUnits * 333000f;
+                domClass = CelestialGravityClass.BlackHoleSingularity;
+                mu = nearBh.GravitationalParameter;
+            }
+            else if (dom == sun && distSun < 840f)
+            {
+                float closeT = Math.Max(0f, Math.Min(1f, 1f - (distSun - 120f) / 720f));
+                mu = SunGravitationalParam + SunCloseGravityWellParam * closeT * closeT;
+            }
+
+            float relSpeed = (Ship.Velocity - domVel).Magnitude;
             float safeR = Math.Max(1f, domDist);
             float vOrb = (float)Math.Sqrt(mu / safeR);
             float vEsc = (float)Math.Sqrt(2f * mu / safeR);
+
+            // Campo Magnético ao vivo no ponto da nave (em Gauss) + normalização logarítmica para HUD/FX
+            ComputeTotalMagneticField(Ship.Position, out _, out float totalGauss, out float solarGauss, out float bhGauss);
+            Ship.CurrentMagneticFieldGauss = totalGauss;
+            float magNorm01 = totalGauss <= 0.05f
+                ? 0f
+                : Math.Max(0f, Math.Min(1f, (float)(Math.Log10(1.0 + totalGauss * 2.0) / 5.4)));
+            bool strongMag = totalGauss >= 6.0f;
+            bool solarMagStorm = solarGauss >= 45.0f;
 
             // Força G sentida pela tripulação = |aceleração própria (empuxo)| / 9.81
             CosmicVec3 properAccel = Ship.LastTotalAcceleration - Ship.LastGravityAcceleration;
             float gForce = properAccel.Magnitude / EarthGravityG;
 
-            bool inDockOrbit = domPlanet != null && distPlanet <= domPlanet.DockingOrbitRadius;
-            bool inAtmoWarn = domPlanet != null && distPlanet <= domPlanet.AtmosphereRadius + 3.5f;
+            bool inDockOrbit = !nearBlackHole && domPlanet != null && distPlanet <= domPlanet.DockingOrbitRadius;
+            bool inAtmoWarn = !nearBlackHole && domPlanet != null && distPlanet <= domPlanet.AtmosphereRadius + 3.5f;
             bool inSolarHeat = sun != null && distSun <= sun.AtmosphereRadius + 14f;
 
             if (inDockOrbit && domPlanet != null)
@@ -1456,13 +1873,27 @@ namespace PlanetDiscover.Core.Cosmos
                 }
             }
 
+            float limiter = Math.Max(MinSpeedLimiterRatio, Math.Min(MaxSpeedLimiterRatio, Ship.SpeedLimiterRatio));
+            float effMaxNormal = Math.Max(1f, Ship.MaxNormalSpeed * limiter);
+            float effMaxBoost = Math.Max(effMaxNormal, Ship.MaxBoostSpeed * limiter);
+            float curSpeedVal = Ship.Velocity.Magnitude;
+            float speedOfLimit01 = Ship.WarpActive
+                ? 1f
+                : Math.Max(0f, Math.Min(1f, curSpeedVal / effMaxNormal));
+
             Telemetry = new SpaceFlightTelemetry
             {
-                SpeedMetersPerSec = Ship.Velocity.Magnitude,
+                SpeedMetersPerSec = curSpeedVal,
                 GForce = gForce,
                 GravityPullMetersPerSec2 = Ship.LastGravityAcceleration.Magnitude,
-                DominantBodyId = dom != null ? dom.BodyId : "",
-                DominantBodyName = dom != null ? dom.Name : "Espaço Profundo",
+                MagneticFieldGauss = totalGauss,
+                MagneticFieldNormalized01 = magNorm01,
+                IsInStrongMagneticField = strongMag || bhGauss > 25f,
+                IsInSolarMagneticStorm = solarMagStorm,
+                DominantBodyMassEarthUnits = domMassEarth,
+                DominantGravityClass = domClass,
+                DominantBodyId = domId,
+                DominantBodyName = domName,
                 DistanceToDominantBody = domDist,
                 RelativeSpeedToDominantBody = relSpeed,
                 CircularOrbitalVelocity = vOrb,
@@ -1470,6 +1901,13 @@ namespace PlanetDiscover.Core.Cosmos
                 IsInDockingOrbit = inDockOrbit,
                 IsInAtmosphereWarning = inAtmoWarn,
                 IsInSolarHeatZone = inSolarHeat,
+                IsNearBlackHole = nearBlackHole,
+                IsTrappedInBlackHole = trappedInBh,
+                IsWarpEscapeRequired = trappedInBh && !Ship.WarpActive,
+                BlackHoleCaptureIntensity01 = bhCapture01,
+                NearestBlackHoleId = nearBh != null ? nearBh.BodyId : "",
+                NearestBlackHoleName = nearBh != null ? nearBh.Name : "",
+                NearestBlackHoleDistance = nearBh != null ? distBh : 99999f,
                 FlightAssistOn = Ship.FlightAssistEnabled,
                 WarpActive = Ship.WarpActive,
                 WarpMode = Ship.WarpMode,
@@ -1484,6 +1922,12 @@ namespace PlanetDiscover.Core.Cosmos
                 WarpFuelRegenPerSec = Ship.CurrentWarpFuelRegenPerSec,
                 IsWarpFuelLow = warpFuel01 <= 0.25f,
                 IsWarpFuelDepleted = Ship.WarpFuel < Ship.WarpFuelMinToEngage,
+                SpeedLimiterRatio = limiter,
+                CruiseThrottleRatio = Ship.CruiseThrottleRatio,
+                EffectiveMaxNormalSpeed = effMaxNormal,
+                EffectiveMaxBoostSpeed = effMaxBoost,
+                SpeedOfLimit01 = speedOfLimit01,
+                PropulsionProfile = Ship.PropulsionProfile,
                 TargetPlanetId = target != null ? target.BodyId : "",
                 TargetPlanetName = target != null ? target.Name : "Nenhum",
                 DistanceToTargetPlanet = targetDist,
@@ -1774,6 +2218,370 @@ namespace PlanetDiscover.Core.Cosmos
             float s = (float)Math.Sin(ast.OrbitAngleRad);
             ast.Position = new CosmicVec3(c * ast.OrbitRadius, ast.OrbitYOffset, s * ast.OrbitRadius);
             ast.Velocity = new CosmicVec3(-s * ast.OrbitRadius * ast.OrbitAngularSpeed, 0f, c * ast.OrbitRadius * ast.OrbitAngularSpeed);
+        }
+
+        // ==================== GRAVIDADE VARIADA POR PLANETA, MAGNETOSFERAS & BURACOS NEGROS ====================
+
+        private static void ApplyPlanetaryGravityAndMagnetosphereProfile(CelestialBodyPhysicsState body, PlanetRarity rarity, int index)
+        {
+            if (body == null) return;
+            string id = (body.BodyId ?? "").ToLowerInvariant();
+            string name = (body.Name ?? "").ToLowerInvariant();
+
+            // Perfis astrofísicos autênticos por mundo da campanha: quanto mais pesado o planeta, maior sua gravidade e seu campo magnético!
+            if (id.Contains("terra") || name.Contains("terra nova"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 1.00f, surfaceG: 1.00f, magGauss: 0.95f, CelestialGravityClass.Terrestrial, 11.5f);
+            }
+            else if (id.Contains("oceania") || name.Contains("oceania"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 1.48f, surfaceG: 1.18f, magGauss: 1.55f, CelestialGravityClass.Terrestrial, 14.0f);
+            }
+            else if (id.Contains("aether") || name.Contains("aetherton"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 2.25f, surfaceG: 1.45f, magGauss: 2.75f, CelestialGravityClass.Terrestrial, 9.2f);
+            }
+            else if (id.Contains("pyros") || name.Contains("pyros"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 5.40f, surfaceG: 2.08f, magGauss: 7.20f, CelestialGravityClass.SuperEarth, 16.5f);
+            }
+            else if (id.Contains("kharak") || name.Contains("miragem") || name.Contains("duna"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 0.52f, surfaceG: 0.55f, magGauss: 0.28f, CelestialGravityClass.LowMassDwarf, 6.0f);
+            }
+            else if (id.Contains("khar_dun") || id.Contains("khardun") || name.Contains("khar-d"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 4.80f, surfaceG: 1.96f, magGauss: 6.10f, CelestialGravityClass.SuperEarth, 13.8f);
+            }
+            else if (id.Contains("ferrum") || name.Contains("ferrum"))
+            {
+                // Núcleo ferro-níquel hiper-denso: gravidade pesada e dínamo magnético altíssimo!
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 8.60f, surfaceG: 2.48f, magGauss: 13.80f, CelestialGravityClass.SuperEarth, 19.0f);
+            }
+            else if (id.Contains("vyr") || name.Contains("selva"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 1.72f, surfaceG: 1.26f, magGauss: 1.88f, CelestialGravityClass.Terrestrial, 10.4f);
+            }
+            else if (id.Contains("fenda") || id.Contains("destro") || name.Contains("fenda"))
+            {
+                // Planeta fraturado leve de baixa gravidade
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 0.38f, surfaceG: 0.42f, magGauss: 0.18f, CelestialGravityClass.LowMassDwarf, 24.0f);
+            }
+            else if (id.Contains("eclipse") || name.Contains("eclipse"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 44.0f, surfaceG: 3.78f, magGauss: 49.50f, CelestialGravityClass.IceGiant, 28.0f);
+            }
+            else if (id.Contains("vael") || name.Contains("vael"))
+            {
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth: 12.4f, surfaceG: 2.68f, magGauss: 17.50f, CelestialGravityClass.SuperEarth, 15.2f);
+            }
+            else
+            {
+                // Fallback determinístico variado por raridade e índice (nunca uniforme!)
+                float massEarth = rarity == PlanetRarity.Legendary
+                    ? 24.0f + (index % 4) * 18.0f
+                    : (rarity == PlanetRarity.Rare
+                        ? 3.8f + (index % 4) * 2.1f
+                        : 0.65f + (index % 5) * 0.45f);
+                float surfaceG = (float)Math.Min(4.8, 0.55 + Math.Pow(massEarth, 0.34) * 0.68);
+                float magGauss = (float)(0.42 * Math.Pow(massEarth, 1.08));
+                var gClass = massEarth >= 80f ? CelestialGravityClass.GasGiant
+                           : massEarth >= 15f ? CelestialGravityClass.IceGiant
+                           : massEarth >= 3.2f ? CelestialGravityClass.SuperEarth
+                           : massEarth >= 0.9f ? CelestialGravityClass.Terrestrial
+                           : CelestialGravityClass.LowMassDwarf;
+                AssignBodyMassGravityAndMagnetosphere(body, massEarth, surfaceG, magGauss, gClass, 8.5f + (index % 5) * 3.8f);
+            }
+        }
+
+        private static void AssignBodyMassGravityAndMagnetosphere(
+            CelestialBodyPhysicsState body,
+            float massEarth,
+            float surfaceG,
+            float magGauss,
+            CelestialGravityClass gClass,
+            float dipoleTiltDeg)
+        {
+            body.MassEarthUnits = Math.Max(0.15f, massEarth);
+            body.SurfaceGravityG = Math.Max(0.20f, surfaceG);
+            body.MagneticFieldGauss = Math.Max(0.05f, magGauss);
+            body.GravityClass = gClass;
+            body.MagneticDipoleTiltDeg = dipoleTiltDeg;
+
+            // mu físico proporcional à gravidade superficial e raio (mantém variação real entre anões, terrestres e gigantes gasosos!)
+            float effR = body.SurfaceRadius + 4.5f;
+            body.GravitationalParameter = body.SurfaceGravityG * EarthGravityG * effR * effR;
+
+            // Esfera de Influência (SOI) e Raio da Magnetosfera crescem fortemente com a massa (igual ao universo real: Júpiter >> Terra >> Marte)
+            float logMass = (float)Math.Log10(1.0 + body.MassEarthUnits * 2.6);
+            body.GravityWellRadius = body.SurfaceRadius + 44f + logMass * 145f + (float)Math.Pow(body.MassEarthUnits, 0.42) * 18f;
+            body.MagnetosphereRadius = body.SurfaceRadius + 24f + logMass * 126f + (float)Math.Pow(body.MagneticFieldGauss, 0.48) * 17f;
+        }
+
+        private void BuildCosmicBlackHoles()
+        {
+            // 4 Singularidades de Kerr posicionadas fora da eclíptica planetária para nunca engolirem planetas
+            // e servirem como marcos cósmicos AAA com campo magnético extremo (fuga APENAS com Dobra Espacial [TAB]!)
+            var specs = new (string Id, string Name, int Theme, float MassSol, float EventR, float CaptureR, float WellR, float MagR, float PeakGauss, float JetLen, CosmicVec3 Pos, CosmicVec3 Spin)[]
+            {
+                (
+                    "bh_gargantua_prime", "Gargantua-ANU (Singularidade)", 0,
+                    14.5f, 34f, 460f, 1150f, 960f, 850000f, 520f,
+                    new CosmicVec3(2150f, 760f, -1520f),
+                    new CosmicVec3(0.22f, 0.94f, 0.25f).Normalized
+                ),
+                (
+                    "bh_abismo_malakor", "Abismo de Malakor", 1,
+                    28.0f, 46f, 580f, 1480f, 1260f, 1450000f, 720f,
+                    new CosmicVec3(-4100f, -940f, 2750f),
+                    new CosmicVec3(-0.34f, 0.89f, -0.29f).Normalized
+                ),
+                (
+                    "bh_olho_do_vazio", "Olho do Vazio (Quasar)", 2,
+                    19.0f, 30f, 420f, 1080f, 920f, 1100000f, 880f,
+                    new CosmicVec3(5200f, 1180f, 4850f),
+                    new CosmicVec3(0.45f, 0.82f, -0.35f).Normalized
+                ),
+                (
+                    "bh_horizonte_omega", "Horizonte Ômega", 3,
+                    64.0f, 56f, 680f, 1750f, 1520f, 2200000f, 1060f,
+                    new CosmicVec3(-7600f, 1520f, -6900f),
+                    new CosmicVec3(-0.18f, 0.96f, 0.21f).Normalized
+                )
+            };
+
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var s = specs[i];
+                BlackHoles.Add(new BlackHolePhysicsBody
+                {
+                    BodyId = s.Id,
+                    Name = s.Name,
+                    VisualThemeIndex = s.Theme,
+                    MassSolarUnits = s.MassSol,
+                    EventHorizonRadius = s.EventR,
+                    PhotonSphereRadius = s.EventR * 1.55f,
+                    AccretionInnerRadius = s.EventR * 1.65f,
+                    AccretionOuterRadius = s.EventR * 5.25f,
+                    NoEscapeCaptureRadius = s.CaptureR,
+                    GravityWellRadius = s.WellR,
+                    MagneticFieldRadius = s.MagR,
+                    PeakMagneticFieldGauss = s.PeakGauss,
+                    GravitationalParameter = s.MassSol * 420000f,
+                    PolarJetLength = s.JetLen,
+                    SpinAxis = s.Spin,
+                    Position = s.Pos,
+                    Velocity = CosmicVec3.Zero,
+                    HorizonCrushCooldown = 0f
+                });
+            }
+        }
+
+        private CosmicVec3 StepBlackHoleRimWarpGuidance(float dt)
+        {
+            var bh = GetBlackHole(Ship.WarpTargetBodyId);
+            if (bh == null)
+            {
+                DisengageWarp();
+                return CosmicVec3.Zero;
+            }
+
+            CosmicVec3 toBh = bh.Position - Ship.Position;
+            float dist = toBh.Magnitude;
+            float safeRimRadius = bh.NoEscapeCaptureRadius + 240f;
+
+            if (dist <= safeRimRadius)
+            {
+                CosmicVec3 outDir = dist > 0.01f ? (Ship.Position - bh.Position) * (1f / dist) : new CosmicVec3(0f, 0f, -1f);
+                Ship.Position = bh.Position + outDir * safeRimRadius;
+                Ship.Velocity = CosmicVec3.Zero;
+                Ship.LocalAngularVelocity = CosmicVec3.Zero;
+                Ship.Orientation = CosmicQuat.LookRotation((bh.Position - Ship.Position).Normalized, new CosmicVec3(0f, 1f, 0f));
+                DisengageWarp();
+                return CosmicVec3.Zero;
+            }
+
+            CosmicVec3 dir = toBh * (1f / Math.Max(0.001f, dist));
+            Ship.WarpHeadingWorld = dir;
+
+            float bendRight = CosmicQuat.Dot(dir, Ship.Orientation.Right);
+            float bendUp = CosmicQuat.Dot(dir, Ship.Orientation.Up);
+            float bendLerp = Math.Min(1f, dt * 6.5f);
+            Ship.WarpTurnBendX += (Math.Max(-1f, Math.Min(1f, bendRight * 1.6f)) - Ship.WarpTurnBendX) * bendLerp;
+            Ship.WarpTurnBendY += (Math.Max(-1f, Math.Min(1f, bendUp * 1.6f)) - Ship.WarpTurnBendY) * bendLerp;
+
+            CosmicQuat desiredRot = CosmicQuat.LookRotation(dir, new CosmicVec3(0f, 1f, 0f));
+            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, Math.Min(1f, dt * 7.5f));
+
+            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
+            float t = Ship.WarpElapsedSeconds;
+            float warpAccelRate = (baseScale * 0.44f) * (1.0f + t * 0.85f + t * t * 0.22f);
+            float curSpeed = Ship.Velocity.Magnitude;
+            float unboundedSpeed = Math.Max(curSpeed, 200f) + warpAccelRate * dt;
+            float remainingDist = dist - safeRimRadius;
+            if (remainingDist <= 0f || unboundedSpeed * dt >= remainingDist)
+            {
+                Ship.Position = bh.Position - dir * safeRimRadius;
+                Ship.Velocity = CosmicVec3.Zero;
+                Ship.LocalAngularVelocity = CosmicVec3.Zero;
+                Ship.Orientation = CosmicQuat.LookRotation(dir, new CosmicVec3(0f, 1f, 0f));
+                DisengageWarp();
+                return CosmicVec3.Zero;
+            }
+
+            float desiredSpeed = remainingDist < curSpeed * 0.40f
+                ? Math.Max(48f, remainingDist * 3.0f)
+                : unboundedSpeed;
+            CosmicVec3 desiredVel = dir * desiredSpeed;
+            Ship.CurrentThrottleNormalized = 1.45f;
+            return (desiredVel - Ship.Velocity) * (1f / Math.Max(0.0001f, dt));
+        }
+
+        /// <summary>
+        /// Calcula o campo magnético cósmico total (em Gauss) e o vetor dipolar B no ponto 3D:
+        /// - Cada planeta irradia um dipolo magnético proporcional à sua massa e dínamo interno (decaindo com 1/r³ realista);
+        /// - O Sol Central (Sol Hélios-ANU) irradia um campo magnético colossal de 2.400 G ao longo da heliosfera interna;
+        /// - Cada Buraco Negro gera um campo magnético relativístico extremo (850 kG – 2,2 MG).
+        /// </summary>
+        public void ComputeTotalMagneticField(
+            CosmicVec3 worldPos,
+            out CosmicVec3 bFieldWorld,
+            out float totalGauss,
+            out float solarGauss,
+            out float blackHoleGauss)
+        {
+            bFieldWorld = CosmicVec3.Zero;
+            totalGauss = 0f;
+            solarGauss = 0f;
+            blackHoleGauss = 0f;
+
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                var b = Bodies[i];
+                if (b == null || b.MagneticFieldGauss <= 0.001f || b.MagnetosphereRadius <= 0.1f) continue;
+
+                CosmicVec3 rel = worldPos - b.Position;
+                float dist = rel.Magnitude;
+                if (dist > b.MagnetosphereRadius || dist < 0.05f) continue;
+
+                // Lei física do dipolo magnético: B(r) ~ B0 * (R / r)^3 com queda suave na magnetopausa
+                float refR = b.IsStar ? b.AtmosphereRadius : (b.SurfaceRadius + 2.5f);
+                float ratio = refR / Math.Max(refR * 0.85f, dist);
+                float edgeFade = 1f - (dist / b.MagnetosphereRadius);
+                float gauss = b.MagneticFieldGauss * (ratio * ratio * (b.IsStar ? (0.45f + 0.55f * ratio) : ratio)) * (0.25f + 0.75f * edgeFade);
+                if (gauss < 0.001f) continue;
+
+                // Vetor dipolar B(r) = 3(m·r̂)r̂ - m
+                float tiltRad = b.MagneticDipoleTiltDeg * (float)(Math.PI / 180.0);
+                CosmicVec3 dipoleAxis = new CosmicVec3((float)Math.Sin(tiltRad), (float)Math.Cos(tiltRad), 0f);
+                CosmicVec3 rHat = rel * (1f / dist);
+                float mDotR = CosmicQuat.Dot(dipoleAxis, rHat);
+                CosmicVec3 bDir = (rHat * (3f * mDotR) - dipoleAxis).Normalized;
+
+                bFieldWorld = bFieldWorld + bDir * gauss;
+                totalGauss += gauss;
+                if (b.IsStar) solarGauss += gauss;
+            }
+
+            for (int i = 0; i < BlackHoles.Count; i++)
+            {
+                var bh = BlackHoles[i];
+                if (bh == null) continue;
+                CosmicVec3 rel = worldPos - bh.Position;
+                float dist = rel.Magnitude;
+                if (dist > bh.MagneticFieldRadius || dist < 0.05f) continue;
+
+                float norm = Math.Max(0f, Math.Min(1f, 1f - (dist - bh.EventHorizonRadius) / Math.Max(1f, bh.MagneticFieldRadius - bh.EventHorizonRadius)));
+                float gauss = bh.PeakMagneticFieldGauss * (norm * norm * norm * 0.92f + norm * 0.08f);
+
+                CosmicVec3 rHat = rel * (1f / dist);
+                CosmicVec3 spin = bh.SpinAxis.SqrMagnitude > 0.01f ? bh.SpinAxis.Normalized : new CosmicVec3(0f, 1f, 0f);
+                // Campo magnético helicoidal de Kerr (combina dipolo axial + toroide do disco de acreção)
+                CosmicVec3 toroidal = CosmicQuat.Cross(spin, rHat);
+                CosmicVec3 bDir = (spin * 0.65f + toroidal * 0.75f).Normalized;
+
+                bFieldWorld = bFieldWorld + bDir * gauss;
+                totalGauss += gauss;
+                blackHoleGauss += gauss;
+            }
+        }
+
+        private CosmicVec3 ComputeMagneticAcceleration(
+            CosmicVec3 shipPos,
+            CosmicVec3 shipVel,
+            CosmicVec3 bFieldWorld,
+            float totalGauss,
+            BlackHolePhysicsBody nearestBh,
+            float distToNearestBh,
+            bool inBlackHoleCaptureZone)
+        {
+            if (totalGauss < 0.5f) return CosmicVec3.Zero;
+
+            // 1. Força de Lorentz real (a_L ∝ v × B): estritamente perpendicular à velocidade (conserva energia cinética no vácuo!)
+            CosmicVec3 bDir = bFieldWorld.SqrMagnitude > 0.0001f ? bFieldWorld.Normalized : new CosmicVec3(0f, 1f, 0f);
+            float logMag = (float)Math.Log10(1.0 + totalGauss);
+            float lorentzCoeff = Math.Min(0.42f, logMag * 0.055f);
+            CosmicVec3 lorentz = CosmicQuat.Cross(shipVel, bDir) * lorentzCoeff;
+            float lMag = lorentz.Magnitude;
+            if (lMag > 26f)
+                lorentz = lorentz * (26f / lMag);
+
+            // 2. Arrasto espiral de frame-dragging eletromagnético dentro da magnetosfera extrema de Buracos Negros
+            CosmicVec3 bhVortex = CosmicVec3.Zero;
+            if (nearestBh != null && distToNearestBh <= nearestBh.MagneticFieldRadius && distToNearestBh > 0.1f)
+            {
+                float magT = 1f - (distToNearestBh / Math.Max(1f, nearestBh.MagneticFieldRadius));
+                CosmicVec3 rOut = (shipPos - nearestBh.Position) * (1f / distToNearestBh);
+                CosmicVec3 spin = nearestBh.SpinAxis.SqrMagnitude > 0.01f ? nearestBh.SpinAxis.Normalized : new CosmicVec3(0f, 1f, 0f);
+                CosmicVec3 swirl = CosmicQuat.Cross(spin, rOut);
+                if (swirl.SqrMagnitude > 0.001f)
+                    swirl = swirl.Normalized;
+                float swirlStrength = inBlackHoleCaptureZone ? (28f + magT * 52f) : (magT * magT * 18f);
+                bhVortex = swirl * swirlStrength;
+            }
+
+            return lorentz + bhVortex;
+        }
+
+        private void ResolveBlackHoleHorizonCollisions()
+        {
+            if (Ship.WarpActive) return;
+
+            for (int i = 0; i < BlackHoles.Count; i++)
+            {
+                var bh = BlackHoles[i];
+                if (bh == null) continue;
+
+                CosmicVec3 diff = Ship.Position - bh.Position;
+                float dist = diff.Magnitude;
+                float horizonLimit = bh.EventHorizonRadius + 6.5f;
+                if (dist >= horizonLimit) continue;
+
+                CosmicVec3 normal = dist > 0.001f ? diff * (1f / dist) : new CosmicVec3(0f, 1f, 0f);
+                // Rebote relativístico de emergência (radiação Hawking) — lança a nave para a borda do disco de acreção,
+                // ainda sob captura até o piloto usar Dobra Espacial [TAB], aplicando forte dano de maré sem softlock!
+                CosmicVec3 ejectPos = bh.Position + normal * (bh.AccretionOuterRadius * 1.12f);
+                CosmicVec3 tangent = CosmicQuat.Cross(bh.SpinAxis, normal);
+                if (tangent.SqrMagnitude < 0.001f) tangent = new CosmicVec3(1f, 0f, 0f);
+                else tangent = tangent.Normalized;
+
+                CosmicVec3 ejectVel = normal * 42f + tangent * 68f;
+                Ship.Position = ejectPos;
+                Ship.Velocity = ejectVel;
+                Ship.LastCollisionImpulse = Math.Max(Ship.LastCollisionImpulse, 85f);
+
+                if (bh.HorizonCrushCooldown <= 0f)
+                {
+                    bh.HorizonCrushCooldown = 2.25f;
+                    OnBlackHoleHorizonCrush?.Invoke(new BlackHoleHorizonCrushEvent
+                    {
+                        BlackHole = bh,
+                        EjectPosition = ejectPos,
+                        EjectVelocity = ejectVel,
+                        TidalDamageRatio = 0.35f
+                    });
+                }
+            }
         }
     }
 }

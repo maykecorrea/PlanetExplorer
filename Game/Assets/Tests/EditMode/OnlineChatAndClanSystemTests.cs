@@ -171,5 +171,241 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(clanMsgOk);
             Assert.GreaterOrEqual(svc.GetMessages(OnlineChatChannel.Clan).Count, 2);
         }
+
+        [Test]
+        public void GlobalOnlineChatOverlay_CollapseToggle_MaintainsCleanState()
+        {
+            var http = new FakeTransport();
+            var api = new OnlineSocialApiClient("https://offline.test", http);
+            var svc = new OnlineSocialService(api, () => null, () => "ui_tester", blockingForTests: true);
+            var overlay = GlobalOnlineChatOverlay.EnsureActive(null, svc);
+            try
+            {
+                Assert.IsFalse(overlay.IsCollapsed);
+                Assert.IsFalse(overlay.IsExpandedWide);
+                overlay.SetExpandedWide(true);
+                Assert.IsTrue(overlay.IsExpandedWide);
+                overlay.SetCollapsed(true);
+                Assert.IsTrue(overlay.IsCollapsed);
+                overlay.SwitchToChannel(OnlineChatChannel.Trade, expandIfCollapsed: true);
+                Assert.IsFalse(overlay.IsCollapsed);
+                Assert.AreEqual(OnlineChatChannel.Trade, overlay.ActiveChannel);
+                overlay.SetExpandedWide(false);
+                Assert.IsFalse(overlay.IsExpandedWide);
+            }
+            finally
+            {
+                if (overlay != null)
+                    UnityEngine.Object.DestroyImmediate(overlay.gameObject);
+            }
+        }
+
+        [Test]
+        public void FactionConflictRules_ComputesRanksSynergyAndDefaultSectorsCleanly()
+        {
+            Assert.AreEqual(5, FactionConflictRules.Factions.Length);
+            Assert.AreEqual("terran_union", FactionConflictRules.NormalizeFactionId("TerranUnion"));
+            Assert.AreEqual("aqua_guild", FactionConflictRules.NormalizeFactionId("AquaGuild"));
+            Assert.AreEqual("pyro_forge", FactionConflictRules.NormalizeFactionId("PyroForge"));
+            Assert.AreEqual("crystal_conclave", FactionConflictRules.NormalizeFactionId("CrystalConclave"));
+            Assert.AreEqual("nomad_freefolk", FactionConflictRules.NormalizeFactionId("NomadFreefolk"));
+
+            var r0 = FactionConflictRules.ComputeWarRank(0, out int next0);
+            Assert.AreEqual("recruit", r0.RankId);
+            Assert.AreEqual(300, next0);
+
+            var rMax = FactionConflictRules.ComputeWarRank(15000, out _);
+            Assert.AreEqual("war_sovereign", rMax.RankId);
+
+            FactionConflictRules.ComputeContributionRewards(
+                FactionContributionActionType.Skirmish, 0, clanSynergy: false,
+                out int infBase, out int meritBase, out int warPts);
+            FactionConflictRules.ComputeContributionRewards(
+                FactionContributionActionType.Skirmish, 0, clanSynergy: true,
+                out int infSyn, out int meritSyn, out _);
+
+            Assert.AreEqual(60, infBase);
+            Assert.AreEqual(40, meritBase);
+            Assert.AreEqual(35, warPts);
+            Assert.AreEqual(75, infSyn, "Sinergia Clã+Facção deve aplicar +25%.");
+            Assert.AreEqual(50, meritSyn);
+
+            var ov = FactionConflictRules.CreateDefaultLocalOverview();
+            Assert.AreEqual(6, ov.Sectors.Count);
+            Assert.AreEqual(5, ov.Factions.Count);
+        }
+
+        [Test]
+        public void OnlineSocialService_RecoversFrom404RouteNotFoundWithoutBreakingClanJoin()
+        {
+            // Simula VPS desatualizada respondendo 404 genérico {"ok":false,"error":"Rota não encontrada"}
+            var http = new FakeTransport
+            {
+                Responder = _ => new VpsHttpResponse
+                {
+                    Status = 404,
+                    Body = "{\"ok\":false,\"error\":\"Rota não encontrada\"}"
+                }
+            };
+
+            var api = new OnlineSocialApiClient("https://legacy-vps.planetdiscover.test", http);
+            var svc = new OnlineSocialService(api, () => "tok_valid_bearer_1234567890", () => "acc_legacy", blockingForTests: true);
+
+            string lastToast = "";
+            bool lastToastError = false;
+            svc.OnStatusToast += (msg, isErr) => { lastToast = msg; lastToastError = isErr; };
+
+            svc.SearchClans("");
+            Assert.IsFalse(svc.IsOnlineConnected);
+            Assert.GreaterOrEqual(svc.BrowsedClans.Count, 5);
+
+            bool joined = false;
+            svc.JoinClan("local_clan_nova", done: (ok, _) => joined = ok);
+            Assert.IsTrue(joined, "Entrar em clã local após 404 genérico da VPS não pode falhar com 'Rota não encontrada'.");
+            Assert.IsFalse(lastToastError);
+            Assert.IsFalse(lastToast.Contains("Rota não encontrada"));
+            Assert.IsTrue(svc.CurrentClanState.InClan);
+            Assert.AreEqual("NOVA", svc.CurrentClanState.Clan.Tag);
+        }
+
+        [Test]
+        public void OnlineSocialService_CommunicatesOverHttpForFactionConflictAndClanWars()
+        {
+            var http = new FakeTransport
+            {
+                Responder = req =>
+                {
+                    Assert.AreEqual("tok_valid_bearer_1234567890", req.BearerToken);
+                    if (req.Url.Contains("/api/factions/pledge"))
+                    {
+                        return new VpsHttpResponse
+                        {
+                            Status = 200,
+                            Body = "{\"ok\":true,\"message\":\"Lealdade jurada!\",\"season\":{\"seasonId\":\"season_1\",\"seasonNumber\":1,\"title\":\"Temporada I\"},\"playerProfile\":{\"hasPledged\":true,\"factionId\":\"pyro_forge\",\"factionName\":\"Forja Vulcânica de Pyros\",\"seasonMerit\":0,\"rankId\":\"recruit\",\"rankLabel\":\"Recruta\",\"nextRankMerit\":300},\"factions\":[],\"sectors\":[]}"
+                        };
+                    }
+                    if (req.Url.Contains("/api/factions/sectors/sector_aether_citadel/contribute"))
+                    {
+                        return new VpsHttpResponse
+                        {
+                            Status = 200,
+                            Body = "{\"ok\":true,\"message\":\"Contribuição registrada!\",\"season\":{\"seasonId\":\"season_1\",\"seasonNumber\":1,\"title\":\"Temporada I\"},\"playerProfile\":{\"hasPledged\":true,\"factionId\":\"pyro_forge\",\"factionName\":\"Forja Vulcânica de Pyros\",\"seasonMerit\":120,\"rankId\":\"recruit\",\"rankLabel\":\"Recruta\",\"nextRankMerit\":300,\"hasClanSynergy\":true},\"factions\":[],\"sectors\":[]}"
+                        };
+                    }
+                    if (req.Url.EndsWith("/api/clans", StringComparison.Ordinal) && req.Method == "POST")
+                    {
+                        return new VpsHttpResponse
+                        {
+                            Status = 201,
+                            Body = "{\"ok\":true,\"inClan\":true,\"myRole\":\"leader\",\"onlineCount\":8,\"clan\":{\"clanId\":\"clan_pyro_1\",\"name\":\"Forja Suprema\",\"tag\":\"FSP\",\"factionId\":\"pyro_forge\",\"level\":1,\"xp\":0,\"nextLevelXp\":1000,\"treasurySovereigns\":2000,\"maxMembers\":30,\"memberCount\":1,\"onlineCount\":1,\"leaderAccountId\":\"acc_1\"},\"members\":[]}"
+                        };
+                    }
+                    if (req.Url.Contains("/api/clans/wars/declare"))
+                    {
+                        return new VpsHttpResponse
+                        {
+                            Status = 201,
+                            Body = "{\"ok\":true,\"message\":\"Desafio enviado!\",\"war\":{\"warId\":77,\"status\":\"pending\",\"attackerClanId\":\"clan_pyro_1\",\"attackerTag\":\"FSP\",\"defenderClanId\":\"clan_rival\",\"defenderTag\":\"RIV\",\"wagerSovereigns\":500,\"targetScore\":300}}"
+                        };
+                    }
+                    if (req.Url.Contains("/api/clans/wars/77/score"))
+                    {
+                        return new VpsHttpResponse
+                        {
+                            Status = 200,
+                            Body = "{\"ok\":true,\"pointsAdded\":85,\"warFinished\":false,\"war\":{\"warId\":77,\"status\":\"active\",\"attackerClanId\":\"clan_pyro_1\",\"attackerTag\":\"FSP\",\"defenderClanId\":\"clan_rival\",\"defenderTag\":\"RIV\",\"attackerScore\":85,\"defenderScore\":0,\"targetScore\":300}}"
+                        };
+                    }
+                    if (req.Url.Contains("/api/clans/faction"))
+                    {
+                        return new VpsHttpResponse
+                        {
+                            Status = 200,
+                            Body = "{\"ok\":true,\"clanId\":\"clan_pyro_1\",\"factionId\":\"aqua_guild\",\"factionName\":\"Guilda Oceânica de Vael-Mora\"}"
+                        };
+                    }
+                    return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"wars\":[],\"clans\":[],\"activities\":[],\"messages\":[]}" };
+                }
+            };
+
+            var api = new OnlineSocialApiClient("https://api.planetdiscover.test", http);
+            var svc = new OnlineSocialService(api, () => "tok_valid_bearer_1234567890", () => "acc_1", blockingForTests: true);
+
+            bool pledged = false;
+            svc.PledgeFaction("pyro_forge", (ok, _) => pledged = ok);
+            Assert.IsTrue(pledged);
+            Assert.AreEqual("pyro_forge", svc.CurrentFactionOverview.PlayerProfile.FactionId);
+
+            bool contribOk = false;
+            svc.ContributeToSector("sector_aether_citadel", FactionContributionActionType.Skirmish, 0, (ok, _) => contribOk = ok);
+            Assert.IsTrue(contribOk);
+            Assert.AreEqual(120, svc.CurrentFactionOverview.PlayerProfile.SeasonMerit);
+
+            bool clanOk = false;
+            svc.CreateClan("Forja Suprema", "FSP", "crest_clan_aether_shield", "#FF6B35", "Teste", ClanRecruitmentMode.Open, (ok, _) => clanOk = ok, "pyro_forge");
+            Assert.IsTrue(clanOk);
+            Assert.AreEqual("pyro_forge", svc.CurrentClanState.Clan.FactionId);
+
+            bool warDeclared = false;
+            svc.DeclareClanWar("clan_rival", 500, 300, 24, (ok, _) => warDeclared = ok);
+            Assert.IsTrue(warDeclared);
+            Assert.AreEqual(1, svc.ClanWars.Count);
+            Assert.AreEqual(77L, svc.ClanWars[0].WarId);
+
+            bool scored = false;
+            svc.SubmitClanWarScore(77L, FactionContributionActionType.Raid, (ok, _) => scored = ok);
+            Assert.IsTrue(scored);
+            Assert.AreEqual(85, svc.ClanWars[0].AttackerScore);
+
+            bool facSwitched = false;
+            svc.SetClanFaction("aqua_guild", (ok, _) => facSwitched = ok);
+            Assert.IsTrue(facSwitched);
+            Assert.AreEqual("aqua_guild", svc.CurrentClanState.Clan.FactionId);
+        }
+
+        [Test]
+        public void OfflineFallback_SupportsFullFactionConflictSectorCaptureAndClanWarLifecycle()
+        {
+            var http = new FakeTransport();
+            var api = new OnlineSocialApiClient("https://offline.test", http);
+            var svc = new OnlineSocialService(api, () => null, () => "local_warlord", blockingForTests: true);
+
+            bool pledged = false;
+            svc.PledgeFaction("crystal_conclave", (ok, _) => pledged = ok);
+            Assert.IsTrue(pledged);
+
+            bool created = false;
+            svc.CreateClan("Conclave Local", "CNCL", "crest_clan_aether_shield", "#B983FF", "Guerra local", ClanRecruitmentMode.Open, (ok, _) => created = ok, "crystal_conclave");
+            Assert.IsTrue(created);
+            Assert.IsTrue(svc.CurrentFactionOverview.PlayerProfile.HasClanSynergy);
+
+            // 3 envios de suprimentos de 2000 Sob. na Cidadela Neutra (meta 1200) -> 3 * 438 = 1314 -> Captura!
+            for (int i = 0; i < 3; i++)
+                svc.ContributeToSector("sector_aether_citadel", FactionContributionActionType.SupplyDrop, 2000);
+
+            var citadel = svc.CurrentFactionOverview.Sectors.Find(s => s.SectorId == "sector_aether_citadel");
+            Assert.IsNotNull(citadel);
+            Assert.AreEqual("crystal_conclave", citadel.ControllingFactionId);
+            Assert.AreEqual("CNCL", citadel.ControllingClanTag);
+            Assert.AreEqual(1, svc.CurrentClanState.Clan.TerritoriesHeld);
+
+            // Doar para o cofre e declarar Guerra contra local_clan_anu com aposta de 500
+            svc.DonateToClan(1000);
+            bool warOk = false;
+            svc.DeclareClanWar("local_clan_anu", 500, 150, 24, (ok, _) => warOk = ok);
+            Assert.IsTrue(warOk);
+            Assert.AreEqual(1, svc.ClanWars.Count);
+            long wid = svc.ClanWars[0].WarId;
+
+            // Marcar 2 raids (2 * 85 = 170 >= 150) -> Vitória!
+            svc.SubmitClanWarScore(wid, FactionContributionActionType.Raid);
+            svc.SubmitClanWarScore(wid, FactionContributionActionType.Raid);
+
+            Assert.AreEqual(ClanWarStatus.Finished, svc.ClanWars[0].Status);
+            Assert.AreEqual(svc.CurrentClanState.Clan.ClanId, svc.ClanWars[0].WinnerClanId);
+            Assert.AreEqual(1, svc.CurrentClanState.Clan.WarWins);
+            Assert.AreEqual(1500, svc.CurrentClanState.Clan.TreasurySovereigns);
+            Assert.GreaterOrEqual(svc.ClanActivityLog.Count, 3);
+        }
     }
 }

@@ -45,13 +45,21 @@ namespace PlanetDiscover.Presentation.UI
         private Button _tabClanBtn;
         private Label _onlinePill;
         private Button _clanModalBtn;
+        private VisualElement _clanBtnIcon;
+        private Label _clanBtnLabel;
+        private Button _resizeBtn;
+        private VisualElement _resizeGlyph;
         private Button _collapseBtn;
+        private VisualElement _channelStrip;
+        private Label _channelTitleLabel;
+        private Label _channelHintLabel;
         private ScrollView _feedScroll;
         private VisualElement _tradeBar;
         private Label _tradeLinkedLabel;
         private TextField _tradePriceField;
         private VisualElement _inputBar;
         private TextField _inputField;
+        private Label _inputPlaceholder;
         private Button _sendBtn;
 
         private OnlineSocialService _service;
@@ -59,6 +67,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private bool _built;
         private bool _collapsed;
+        private bool _expandedWide;
         private bool _externallySuppressed;
         private bool _isInputFocused;
         private float _pollTimer;
@@ -68,9 +77,11 @@ namespace PlanetDiscover.Presentation.UI
         private string _linkedTradeItemId = "";
         private string _linkedTradeItemName = "";
         private int _linkedTradeCycleIndex = -1;
+        private string _loadedClanEmblemPath = "";
 
         public OnlineChatChannel ActiveChannel => _service != null ? _service.ActiveChannel : OnlineChatChannel.Chat;
         public bool IsCollapsed => _collapsed;
+        public bool IsExpandedWide => _expandedWide;
 
         public static GlobalOnlineChatOverlay EnsureActive(GameSession session = null, OnlineSocialService service = null)
         {
@@ -129,6 +140,14 @@ namespace PlanetDiscover.Presentation.UI
                 _inputField?.Blur();
                 SetInputFocus(false);
             }
+            RefreshDockChrome();
+        }
+
+        public void SetExpandedWide(bool wide)
+        {
+            _expandedWide = wide;
+            if (_expandedWide && _collapsed)
+                _collapsed = false;
             RefreshDockChrome();
         }
 
@@ -234,6 +253,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_isInputFocused == focused) return;
             _isInputFocused = focused;
             UIInputBlocker.SetModalOpen(ChatTypingOwner, focused);
+            UpdateInputPlaceholderVisibility();
         }
 
         private void HandleChatUpdated(OnlineChatChannel ch)
@@ -314,62 +334,102 @@ namespace PlanetDiscover.Presentation.UI
             _onlinePill.AddToClassList("pd-online-pill");
             rightHeader.Add(_onlinePill);
 
-            _clanModalBtn = new Button(OpenClanModal) { text = IsPt ? "⚔ CLÃ" : "⚔ CLAN" };
+            _clanModalBtn = new Button(OpenClanModal) { text = "" };
             _clanModalBtn.AddToClassList("pd-clan-btn");
+            _clanBtnIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+            _clanBtnIcon.AddToClassList("pd-clan-btn-icon");
+            var defaultCrestTex = Resources.Load<Texture2D>(OnlineChatAndClanRules.GetEmblemResourcePath("crest_clan_aether_shield"));
+            if (defaultCrestTex != null)
+                _clanBtnIcon.style.backgroundImage = new StyleBackground(defaultCrestTex);
+            _clanBtnLabel = new Label(IsPt ? "CLÃ" : "CLAN") { pickingMode = PickingMode.Ignore };
+            _clanBtnLabel.AddToClassList("pd-clan-btn-label");
+            _clanModalBtn.Add(_clanBtnIcon);
+            _clanModalBtn.Add(_clanBtnLabel);
             rightHeader.Add(_clanModalBtn);
 
-            _collapseBtn = new Button(() => SetCollapsed(!_collapsed)) { text = "—" };
+            _resizeBtn = new Button(() => SetExpandedWide(!_expandedWide)) { text = "" };
+            _resizeBtn.AddToClassList("pd-icon-tool-btn");
+            _resizeGlyph = new VisualElement { pickingMode = PickingMode.Ignore };
+            _resizeGlyph.AddToClassList("pd-resize-glyph");
+            _resizeBtn.Add(_resizeGlyph);
+            rightHeader.Add(_resizeBtn);
+
+            _collapseBtn = new Button(() => SetCollapsed(!_collapsed)) { text = "▼" };
             _collapseBtn.AddToClassList("pd-collapse-btn");
             rightHeader.Add(_collapseBtn);
 
             header.Add(rightHeader);
             _dock.Add(header);
 
-            // Feed de mensagens
-            _feedScroll = new ScrollView(ScrollViewMode.Vertical) { name = "GlobalChatFeed" };
+            // Faixa de contexto do canal ativo (subtítulo limpo + dica de atalho)
+            _channelStrip = new VisualElement { name = "GlobalChatChannelStrip" };
+            _channelStrip.AddToClassList("pd-chat-channel-strip");
+            _channelTitleLabel = new Label("") { pickingMode = PickingMode.Ignore };
+            _channelTitleLabel.AddToClassList("pd-chat-channel-title");
+            _channelHintLabel = new Label("") { pickingMode = PickingMode.Ignore };
+            _channelHintLabel.AddToClassList("pd-chat-channel-hint");
+            _channelStrip.Add(_channelTitleLabel);
+            _channelStrip.Add(_channelHintLabel);
+            _dock.Add(_channelStrip);
+
+            // Feed de mensagens com scroll vertical limpo e wrap 100% contido (zero corte horizontal)
+            _feedScroll = new ScrollView(ScrollViewMode.Vertical)
+            {
+                name = "GlobalChatFeed",
+                horizontalScrollerVisibility = ScrollerVisibility.Hidden,
+                verticalScrollerVisibility = ScrollerVisibility.Auto,
+                mouseWheelScrollSize = 28f
+            };
             _feedScroll.AddToClassList("pd-chat-feed");
             _dock.Add(_feedScroll);
 
             // Barra de Link de Item (visível somente na aba TRADE)
             _tradeBar = new VisualElement { name = "TradeItemLinkBar" };
             _tradeBar.AddToClassList("pd-chat-trade-bar");
-            var linkBtn = new Button(CycleLinkedInventoryItem) { text = IsPt ? "+ ITEM" : "+ ITEM" };
-            linkBtn.AddToClassList("pd-clan-btn");
-            linkBtn.style.height = 22;
+            var linkBtn = new Button(CycleLinkedInventoryItem) { text = "+ ITEM" };
+            linkBtn.AddToClassList("pd-chat-trade-link-btn");
             _tradeBar.Add(linkBtn);
 
             _tradeLinkedLabel = new Label(IsPt ? "Nenhum item linkado" : "No item linked");
-            _tradeLinkedLabel.style.fontSize = 11;
-            _tradeLinkedLabel.style.color = new Color(1f, 0.90f, 0.62f);
-            _tradeLinkedLabel.style.flexGrow = 1;
-            _tradeLinkedLabel.style.marginLeft = 6;
-            _tradeLinkedLabel.style.overflow = Overflow.Hidden;
+            _tradeLinkedLabel.AddToClassList("pd-chat-trade-item-label");
             _tradeBar.Add(_tradeLinkedLabel);
 
             _tradePriceField = new TextField { value = "0", maxLength = 8 };
-            _tradePriceField.AddToClassList("pd-chat-input");
-            _tradePriceField.style.width = 76;
-            _tradePriceField.style.height = 22;
-            _tradePriceField.style.marginRight = 4;
+            _tradePriceField.AddToClassList("pd-chat-price-field");
             _tradePriceField.RegisterCallback<FocusInEvent>(_ => SetInputFocus(true));
             _tradePriceField.RegisterCallback<FocusOutEvent>(_ => SetInputFocus(false));
             _tradeBar.Add(_tradePriceField);
 
+            var unitLbl = new Label(IsPt ? "SOB." : "SOV.") { pickingMode = PickingMode.Ignore };
+            unitLbl.AddToClassList("pd-chat-trade-unit");
+            _tradeBar.Add(unitLbl);
+
             var clearLinkBtn = new Button(ClearLinkedTradeItem) { text = "×" };
-            clearLinkBtn.AddToClassList("pd-collapse-btn");
-            clearLinkBtn.style.width = 20;
-            clearLinkBtn.style.height = 20;
+            clearLinkBtn.AddToClassList("pd-chat-trade-clear-btn");
+            clearLinkBtn.tooltip = IsPt ? "Limpar item linkado" : "Clear linked item";
             _tradeBar.Add(clearLinkBtn);
             _dock.Add(_tradeBar);
 
-            // Barra de digitação
+            // Barra de digitação ampla com placeholder dinâmico por canal
             _inputBar = new VisualElement();
             _inputBar.AddToClassList("pd-chat-input-bar");
 
+            var inputWrap = new VisualElement();
+            inputWrap.AddToClassList("pd-chat-input-wrap");
+
             _inputField = new TextField { maxLength = OnlineChatAndClanRules.MaxMessageLength };
             _inputField.AddToClassList("pd-chat-input");
-            _inputField.RegisterCallback<FocusInEvent>(_ => SetInputFocus(true));
-            _inputField.RegisterCallback<FocusOutEvent>(_ => SetInputFocus(false));
+            _inputField.RegisterValueChangedCallback(_ => UpdateInputPlaceholderVisibility());
+            _inputField.RegisterCallback<FocusInEvent>(_ =>
+            {
+                SetInputFocus(true);
+                UpdateInputPlaceholderVisibility();
+            });
+            _inputField.RegisterCallback<FocusOutEvent>(_ =>
+            {
+                SetInputFocus(false);
+                UpdateInputPlaceholderVisibility();
+            });
             _inputField.RegisterCallback<KeyDownEvent>(evt =>
             {
                 if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
@@ -384,7 +444,12 @@ namespace PlanetDiscover.Presentation.UI
                     SetInputFocus(false);
                 }
             });
-            _inputBar.Add(_inputField);
+            inputWrap.Add(_inputField);
+
+            _inputPlaceholder = new Label("") { pickingMode = PickingMode.Ignore };
+            _inputPlaceholder.AddToClassList("pd-chat-input-placeholder");
+            inputWrap.Add(_inputPlaceholder);
+            _inputBar.Add(inputWrap);
 
             _sendBtn = new Button(SubmitCurrentInput) { text = IsPt ? "ENVIAR" : "SEND" };
             _sendBtn.AddToClassList("pd-chat-send-btn");
@@ -424,7 +489,7 @@ namespace PlanetDiscover.Presentation.UI
             _linkedTradeItemId = st.ItemId ?? "";
             _linkedTradeItemName = def != null ? def.Name : _linkedTradeItemId;
             if (_tradeLinkedLabel != null)
-                _tradeLinkedLabel.text = $"◆ {_linkedTradeItemName}";
+                _tradeLinkedLabel.text = $"[{_linkedTradeItemName}]";
             if (_tradePriceField != null && (string.IsNullOrWhiteSpace(_tradePriceField.value) || _tradePriceField.value == "0"))
                 _tradePriceField.value = def != null && def.BasePrice > 0 ? def.BasePrice.ToString() : "250";
         }
@@ -448,6 +513,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _inputField.Blur();
                 SetInputFocus(false);
+                UpdateInputPlaceholderVisibility();
                 return;
             }
 
@@ -456,6 +522,7 @@ namespace PlanetDiscover.Presentation.UI
                 int.TryParse(_tradePriceField.value, out price);
 
             _inputField.value = "";
+            UpdateInputPlaceholderVisibility();
             _service.SendChatMessage(
                 ActiveChannel,
                 text,
@@ -480,15 +547,94 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_dock == null) return;
             _dock.EnableInClassList("pd-chat-dock--collapsed", _collapsed);
+            _dock.EnableInClassList("pd-chat-dock--wide", !_collapsed && _expandedWide);
             _dock.EnableInClassList("pd-chat-dock--trade", ActiveChannel == OnlineChatChannel.Trade);
             _dock.EnableInClassList("pd-chat-dock--clan", ActiveChannel == OnlineChatChannel.Clan);
 
             DisplayStyle bodyDisp = _collapsed ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_channelStrip != null) _channelStrip.style.display = bodyDisp;
             if (_feedScroll != null) _feedScroll.style.display = bodyDisp;
             if (_inputBar != null) _inputBar.style.display = bodyDisp;
             if (_tradeBar != null)
                 _tradeBar.style.display = (!_collapsed && ActiveChannel == OnlineChatChannel.Trade) ? DisplayStyle.Flex : DisplayStyle.None;
-            if (_collapseBtn != null) _collapseBtn.text = _collapsed ? "▲" : "—";
+
+            if (_resizeBtn != null)
+            {
+                _resizeBtn.EnableInClassList("pd-icon-tool-btn--active", !_collapsed && _expandedWide);
+                _resizeBtn.tooltip = _expandedWide
+                    ? (IsPt ? "Voltar ao tamanho padrão" : "Restore default size")
+                    : (IsPt ? "Ampliar janela do chat" : "Enlarge chat window");
+            }
+            if (_resizeGlyph != null)
+                _resizeGlyph.EnableInClassList("pd-resize-glyph--wide", !_collapsed && _expandedWide);
+
+            if (_collapseBtn != null)
+            {
+                _collapseBtn.text = _collapsed ? "▲" : "▼";
+                _collapseBtn.tooltip = _collapsed
+                    ? (IsPt ? "Expandir chat" : "Expand chat")
+                    : (IsPt ? "Minimizar chat" : "Minimize chat");
+            }
+
+            RefreshChannelStripAndPlaceholder();
+        }
+
+        private void RefreshChannelStripAndPlaceholder()
+        {
+            bool pt = IsPt;
+            var ch = ActiveChannel;
+            var clanState = _service?.CurrentClanState;
+            bool inClan = clanState != null && clanState.InClan && clanState.Clan != null;
+
+            if (_channelTitleLabel != null)
+            {
+                switch (ch)
+                {
+                    case OnlineChatChannel.Trade:
+                        _channelTitleLabel.text = pt ? "MERCADO CÓSMICO · Compra, venda e trocas" : "COSMIC TRADE · Buy, sell and trade items";
+                        break;
+                    case OnlineChatChannel.Clan:
+                        _channelTitleLabel.text = inClan
+                            ? (pt ? $"CANAL DO CLÃ · [{clanState.Clan.Tag}] {clanState.Clan.Name}" : $"CLAN CHANNEL · [{clanState.Clan.Tag}] {clanState.Clan.Name}")
+                            : (pt ? "CANAL DO CLÃ · Entre ou funde um Clã" : "CLAN CHANNEL · Join or found a Clan");
+                        break;
+                    default:
+                        _channelTitleLabel.text = pt ? "CHAT GLOBAL · Exploradores da galáxia" : "GLOBAL CHAT · Explorers across the galaxy";
+                        break;
+                }
+            }
+
+            if (_channelHintLabel != null)
+            {
+                _channelHintLabel.text = ch == OnlineChatChannel.Trade
+                    ? (pt ? "Anexe item abaixo" : "Attach item below")
+                    : (pt ? "[ENTER] Digitar" : "[ENTER] Type");
+            }
+
+            if (_inputPlaceholder != null)
+            {
+                switch (ch)
+                {
+                    case OnlineChatChannel.Trade:
+                        _inputPlaceholder.text = pt ? "Anuncie sua oferta no TRADE... (/chat, /clan)" : "Post your offer in TRADE... (/chat, /clan)";
+                        break;
+                    case OnlineChatChannel.Clan:
+                        _inputPlaceholder.text = pt ? "Mensagem privada para o Clã... (/chat, /trade)" : "Private message to your Clan... (/chat, /trade)";
+                        break;
+                    default:
+                        _inputPlaceholder.text = pt ? "Digite no chat global... (/trade, /clan)" : "Type in global chat... (/trade, /clan)";
+                        break;
+                }
+            }
+
+            UpdateInputPlaceholderVisibility();
+        }
+
+        private void UpdateInputPlaceholderVisibility()
+        {
+            if (_inputPlaceholder == null || _inputField == null) return;
+            bool show = !_isInputFocused && string.IsNullOrEmpty(_inputField.value);
+            _inputPlaceholder.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void RefreshTabLabelsAndPresence()
@@ -503,17 +649,35 @@ namespace PlanetDiscover.Presentation.UI
             if (_onlinePill != null)
             {
                 bool online = _service.IsOnlineConnected;
-                _onlinePill.text = online ? $"● {_service.OnlinePlayerCount}" : "● LOCAL";
+                _onlinePill.text = online ? $"● {_service.OnlinePlayerCount} ON" : "● LOCAL";
                 _onlinePill.EnableInClassList("pd-online-pill--local", !online);
             }
 
-            if (_clanModalBtn != null)
+            if (_clanBtnLabel != null)
             {
                 var st = _service.CurrentClanState;
-                _clanModalBtn.text = st != null && st.InClan && st.Clan != null
-                    ? $"⚔ [{st.Clan.Tag}]"
-                    : (IsPt ? "⚔ CLÃ" : "⚔ CLAN");
+                bool inClan = st != null && st.InClan && st.Clan != null;
+                _clanBtnLabel.text = inClan
+                    ? $"[{st.Clan.Tag}]"
+                    : (IsPt ? "CLÃ" : "CLAN");
+
+                if (_clanBtnIcon != null)
+                {
+                    string emblemPath = OnlineChatAndClanRules.GetEmblemResourcePath(
+                        inClan && !string.IsNullOrEmpty(st.Clan.EmblemId) ? st.Clan.EmblemId : "crest_clan_aether_shield");
+                    if (!string.Equals(_loadedClanEmblemPath, emblemPath, StringComparison.Ordinal))
+                    {
+                        var tex = Resources.Load<Texture2D>(emblemPath);
+                        if (tex != null)
+                        {
+                            _clanBtnIcon.style.backgroundImage = new StyleBackground(tex);
+                            _loadedClanEmblemPath = emblemPath;
+                        }
+                    }
+                }
             }
+
+            RefreshChannelStripAndPlaceholder();
         }
 
         private void UpdateTabButton(Button btn, OnlineChatChannel ch, string baseLabel, string activeClass, bool isActive)
@@ -537,14 +701,14 @@ namespace PlanetDiscover.Presentation.UI
                 var msg = new Label(IsPt
                     ? "Você ainda não faz parte de um Clã.\nFunde seu próprio Clã ou entre em um para liberar o chat exclusivo!"
                     : "You are not in a Clan yet.\nFound or join a Clan to unlock private Clan Chat!");
-                msg.style.fontSize = 12;
-                msg.style.color = new Color(0.90f, 0.86f, 1f);
+                msg.style.fontSize = 13.5f;
+                msg.style.color = new Color(0.92f, 0.89f, 1f);
                 msg.style.unityTextAlign = TextAnchor.MiddleCenter;
                 msg.style.whiteSpace = WhiteSpace.Normal;
-                msg.style.marginBottom = 10;
+                msg.style.marginBottom = 14;
                 cta.Add(msg);
 
-                var btn = new Button(OpenClanModal) { text = IsPt ? "⚔ ABRIR QUARTEL DE CLÃS" : "⚔ OPEN CLAN HQ" };
+                var btn = new Button(OpenClanModal) { text = IsPt ? "ABRIR QUARTEL DE CLÃS" : "OPEN CLAN HQ" };
                 btn.AddToClassList("pd-btn-primary");
                 cta.Add(btn);
                 _feedScroll.Add(cta);
@@ -552,30 +716,76 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var list = _service.GetMessages(active);
+            if (list == null || list.Count == 0)
+            {
+                var empty = new VisualElement();
+                empty.AddToClassList("pd-chat-empty-state");
+                var t = new Label(IsPt ? "Nenhuma mensagem neste canal ainda." : "No messages in this channel yet.");
+                t.AddToClassList("pd-chat-empty-state-title");
+                var s = new Label(IsPt
+                    ? "Pressione ENTER ou clique abaixo para enviar a primeira mensagem.\nAtalhos: /chat · /trade · /clan"
+                    : "Press ENTER or click below to send the first message.\nShortcuts: /chat · /trade · /clan");
+                s.AddToClassList("pd-chat-empty-state-sub");
+                empty.Add(t);
+                empty.Add(s);
+                _feedScroll.Add(empty);
+                return;
+            }
+
             for (int i = 0; i < list.Count; i++)
             {
                 var m = list[i];
                 var row = new VisualElement();
                 row.AddToClassList("pd-chat-msg-row");
-                if (m.IsSystem) row.AddToClassList("pd-chat-msg-row--system");
+                if (m.IsSystem)
+                    row.AddToClassList("pd-chat-msg-row--system");
+                else if (active == OnlineChatChannel.Trade)
+                    row.AddToClassList("pd-chat-msg-row--trade");
+                else if (active == OnlineChatChannel.Clan)
+                    row.AddToClassList("pd-chat-msg-row--clan");
 
                 string hm = OnlineChatAndClanRules.FormatTimestampHm(m.CreatedAtUtc);
-                string tagPart = !string.IsNullOrEmpty(m.SenderClanTag) ? $"<color=#FFD166>[{EscapeRich(m.SenderClanTag)}]</color> " : "";
-                string nameCol = m.IsSystem
-                    ? "#FFD166"
-                    : (active == OnlineChatChannel.Trade ? "#FFE082" : (active == OnlineChatChannel.Clan ? "#D2A6FF" : "#5CEEFF"));
-                string lineText = m.IsSystem
-                    ? $"<color=#96A8C4>[{hm}]</color> <color=#FFD166>✦ {EscapeRich(m.Message)}</color>"
-                    : $"<color=#8EA2BE>[{hm}]</color> {tagPart}<color={nameCol}><b>{EscapeRich(m.SenderName)}</b></color>: {EscapeRich(m.Message)}";
 
-                var lbl = new Label(lineText) { enableRichText = true };
-                lbl.AddToClassList("pd-chat-msg-line");
-                row.Add(lbl);
+                // Cabeçalho limpo da mensagem (horário + tag de clã + autor/sistema)
+                var meta = new VisualElement();
+                meta.AddToClassList("pd-chat-msg-meta");
+
+                var timeLbl = new Label($"[{hm}]");
+                timeLbl.AddToClassList("pd-chat-msg-time");
+                meta.Add(timeLbl);
+
+                if (!m.IsSystem && !string.IsNullOrEmpty(m.SenderClanTag))
+                {
+                    var tagLbl = new Label($"[{m.SenderClanTag}]");
+                    tagLbl.AddToClassList("pd-chat-msg-tag");
+                    meta.Add(tagLbl);
+                }
+
+                var authorLbl = new Label(m.IsSystem
+                    ? (IsPt ? "SISTEMA" : "SYSTEM")
+                    : (string.IsNullOrWhiteSpace(m.SenderName) ? (IsPt ? "Explorador" : "Explorer") : m.SenderName));
+                authorLbl.AddToClassList("pd-chat-msg-author");
+                if (m.IsSystem)
+                    authorLbl.AddToClassList("pd-chat-msg-author--system");
+                else if (active == OnlineChatChannel.Trade)
+                    authorLbl.AddToClassList("pd-chat-msg-author--trade");
+                else if (active == OnlineChatChannel.Clan)
+                    authorLbl.AddToClassList("pd-chat-msg-author--clan");
+                meta.Add(authorLbl);
+                row.Add(meta);
+
+                // Corpo da mensagem em branco puro com quebra limpa (zero corte lateral ou vertical)
+                var bodyLbl = new Label(m.Message ?? string.Empty);
+                bodyLbl.AddToClassList("pd-chat-msg-line");
+                if (m.IsSystem)
+                    bodyLbl.AddToClassList("pd-chat-msg-line--system");
+                row.Add(bodyLbl);
 
                 if (!string.IsNullOrEmpty(m.TradeItemName))
                 {
-                    string pricePart = m.TradePrice > 0 ? $"  ·  {m.TradePrice:N0} SOB." : "";
-                    var chip = new Label($"◆ {m.TradeItemName}{pricePart}");
+                    string unit = IsPt ? "SOB." : "SOV.";
+                    string pricePart = m.TradePrice > 0 ? $"  •  {m.TradePrice:N0} {unit}" : "";
+                    var chip = new Label($"ITEM: {m.TradeItemName}{pricePart}");
                     chip.AddToClassList("pd-chat-trade-chip");
                     row.Add(chip);
                 }
@@ -588,12 +798,6 @@ namespace PlanetDiscover.Presentation.UI
                 if (_feedScroll != null && _feedScroll.verticalScroller != null)
                     _feedScroll.scrollOffset = new Vector2(0f, _feedScroll.verticalScroller.highValue + 200f);
             });
-        }
-
-        private static string EscapeRich(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("<", "&lt;").Replace(">", "&gt;");
         }
     }
 }

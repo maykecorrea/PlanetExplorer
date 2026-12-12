@@ -143,6 +143,7 @@ namespace PlanetDiscover.Presentation
                 OnToastMessage?.Invoke($"Escudo Repulsor ativado! Impacto físico: {impulse:0.0} m/s");
             };
             PhysicsWorld.OnCometCollision += HandleCometCollision;
+            PhysicsWorld.OnBlackHoleHorizonCrush += HandleBlackHoleHorizonCrush;
             PhysicsWorld.OnWarpArrived += body =>
             {
                 TriggerWormholeExitBurst();
@@ -216,6 +217,7 @@ namespace PlanetDiscover.Presentation
 
                 SyncAllVisuals(0f);
                 SnapCameraBehindShip();
+                RelocateSectorRoamersAroundShip(reviveDead: true);
                 RefreshConquestRings();
                 ApplyJetFlightCursorLock(wantLocked: true);
             }
@@ -332,6 +334,7 @@ namespace PlanetDiscover.Presentation
             _planetSpinTargets.Clear();
             _planetDockRings.Clear();
             _asteroidTransforms.Clear();
+            _spawnedMagneticDistortionShellCount = 0;
 
             var rootGo = new GameObject("SpaceFlight3DWorldRoot");
             _worldRoot = rootGo.transform;
@@ -343,6 +346,8 @@ namespace PlanetDiscover.Presentation
             BuildDeepStarfield();
             BuildCentralSun();
             BuildAllPlanets();
+            BuildPlanetaryAndSolarMagnetospheres();
+            BuildAllBlackHoles();
             BuildEnemyPlanetGuards();
             BuildAsteroidBelt();
             BuildCosmicComets();
@@ -931,37 +936,9 @@ namespace PlanetDiscover.Presentation
             _dualLaserVfx.OnStageChanged += HandleDualLaserStageChanged;
             _dualLaserVfx.OnBeamDamagePulse += HandleDualLaserBeamDamagePulse;
 
-            // Domo 3D Hexagonal de Campo de Força AAA (VFX_SpaceHexShield + vfx_hex_shield_alpha + Impact Ripple Flash!)
-            _shipForceFieldDome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _shipForceFieldDome.name = "MothershipForceFieldDome";
-            SafeDestroy(_shipForceFieldDome.GetComponent<Collider>());
-            _shipForceFieldDome.transform.SetParent(_shipVisualPivot, false);
-            _shipForceFieldDome.transform.localPosition = Vector3.zero;
-            _shipForceFieldDome.transform.localScale = new Vector3(7.5f, 3.9f, 8.4f);
-            var hexShader = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceHexShield")
-                         ?? Shader.Find("PlanetDiscover/VFX/SpaceHexShield")
-                         ?? Resources.Load<Shader>("Shaders/ShipAlive/ShipAliveHologram")
-                         ?? Shader.Find("PlanetDiscover/ShipAlive/Hologram");
-            var hexTex = Resources.Load<Texture2D>("Textures/VFX/vfx_hex_shield_alpha")
-                      ?? Resources.Load<Texture2D>("Textures/VFX/vfx_hex_shield");
-            _shipForceFieldMat = hexShader != null
-                ? new Material(hexShader)
-                : SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
-            if (_shipForceFieldMat != null)
-            {
-                if (hexTex != null && _shipForceFieldMat.HasProperty("_HexTex")) _shipForceFieldMat.SetTexture("_HexTex", hexTex);
-                if (_shipForceFieldMat.HasProperty("_Color")) _shipForceFieldMat.SetColor("_Color", new Color(0.18f, 1.55f, 2.55f, 1f));
-                if (_shipForceFieldMat.HasProperty("_ImpactColor")) _shipForceFieldMat.SetColor("_ImpactColor", new Color(3.6f, 2.4f, 1.0f, 1f));
-                if (_shipForceFieldMat.HasProperty("_FresnelPower")) _shipForceFieldMat.SetFloat("_FresnelPower", 2.15f);
-                if (_shipForceFieldMat.HasProperty("_HexTiling")) _shipForceFieldMat.SetFloat("_HexTiling", 6.5f);
-                if (_shipForceFieldMat.HasProperty("_ImpactFlash")) _shipForceFieldMat.SetFloat("_ImpactFlash", 0f);
-                if (_shipForceFieldMat.HasProperty("_Alpha")) _shipForceFieldMat.SetFloat("_Alpha", 0.90f);
-            }
-            var ffMr = _shipForceFieldDome.GetComponent<MeshRenderer>();
-            ffMr.sharedMaterial = _shipForceFieldMat;
-            ffMr.shadowCastingMode = ShadowCastingMode.Off;
-            ffMr.receiveShadows = false;
-            _shipForceFieldDome.SetActive(false);
+            // Campos 3D de Geometria Sagrada dedicados para Escudo (Metatron/Merkaba) e Cura (Flor da Vida/Lótus)
+            // + pequena deformação do espaço-tempo ao redor do campo magnético
+            BuildMothershipSacredFields();
 
             // Luz suave dedicada na Nave Base para garantir leitura nítida da fuselagem mesmo em sombras planetárias
             var shipFillGo = new GameObject("ShipHullKeyLight");
@@ -1271,6 +1248,7 @@ namespace PlanetDiscover.Presentation
             }
 
             SyncCosmicCometVisuals(dt);
+            SyncBlackHolesAndMagnetospheres(dt);
 
             if (_shipRoot != null)
             {
@@ -1292,37 +1270,9 @@ namespace PlanetDiscover.Presentation
                 if (_shieldImpactFlashTimer > 0f)
                     _shieldImpactFlashTimer = Mathf.Max(0f, _shieldImpactFlashTimer - dt);
 
-                if (_shipForceFieldDome != null)
-                {
-                    bool showDome = CombatState.IsForceFieldOvercharged || CombatState.IsRegenPulseActive || _shieldImpactFlashTimer > 0.01f;
-                    if (_shipForceFieldDome.activeSelf != showDome)
-                        _shipForceFieldDome.SetActive(showDome);
-                    if (showDome)
-                    {
-                        float spinRate = CombatState.IsForceFieldOvercharged ? 42f : 26f;
-                        _shipForceFieldDome.transform.Rotate(Vector3.up, spinRate * dt, Space.Self);
-                        if (_shipForceFieldMat != null)
-                        {
-                            // Fase 7 alerta de despressurização (pisca nos últimos 0.85s do Campo de Força)
-                            float alphaScale = 0.88f;
-                            if (CombatState.IsForceFieldOvercharged && CombatState.ForceFieldOverchargeTimer < 0.85f)
-                                alphaScale = 0.45f + Mathf.Abs(Mathf.Sin(Time.time * 24f)) * 0.55f;
-                            else if (!CombatState.IsForceFieldOvercharged && !CombatState.IsRegenPulseActive)
-                                alphaScale = Mathf.Clamp01(_shieldImpactFlashTimer / 0.55f) * 0.85f;
-
-                            Color domeCol = CombatState.IsForceFieldOvercharged
-                                ? new Color(0.18f, 1.55f, 2.55f, 1f)
-                                : (CombatState.IsRegenPulseActive
-                                    ? new Color(0.22f, 2.20f, 1.25f, 1f)
-                                    : new Color(0.25f, 1.35f, 2.45f, 1f));
-                            if (_shipForceFieldMat.HasProperty("_Color")) _shipForceFieldMat.SetColor("_Color", domeCol);
-                            if (_shipForceFieldMat.HasProperty("_ImpactFlash"))
-                                _shipForceFieldMat.SetFloat("_ImpactFlash", Mathf.Clamp01(_shieldImpactFlashTimer * 2.2f));
-                            if (_shipForceFieldMat.HasProperty("_Alpha"))
-                                _shipForceFieldMat.SetFloat("_Alpha", alphaScale);
-                        }
-                    }
-                }
+                // Atualiza os dois rigs 3D de Geometria Sagrada (Escudo Metatron/Merkaba + Cura Flor da Vida/Lótus)
+                // e a deformação sutil do espaço-tempo ao redor do campo magnético
+                TickMothershipSacredFields(dt);
 
                 // Enxame de Nanorrobôs Esmeralda durante [5] IA Regenerativa (Fases 3..7)
                 if (_regenNaniteVfx != null)
@@ -1408,6 +1358,8 @@ namespace PlanetDiscover.Presentation
             Transform st = _shipRoot.transform;
             float speedRatio = Mathf.Clamp01(PhysicsWorld.Telemetry.SpeedMetersPerSec / PhysicsWorld.Ship.MaxBoostSpeed);
             ComputeWormholeCameraParams(speedRatio, out float warpExtraDist, out float targetFov, out float warpRumble);
+            ComputeBlackHoleAndMagneticCameraFeel(out float bhExtraFov, out float bhTremor);
+            targetFov = Mathf.Clamp(targetFov + bhExtraFov, 52f, 108f);
             float followDist = Mathf.Lerp(11.8f, 16.0f, speedRatio) + warpExtraDist;
             Vector3 desiredPos = st.position - st.forward * followDist + st.up * 3.8f;
 
@@ -1417,9 +1369,10 @@ namespace PlanetDiscover.Presentation
                 if (GameSettingsManager.ScreenShakeEnabled)
                     desiredPos += UnityEngine.Random.insideUnitSphere * (_cameraShakePower * Mathf.Clamp01(_cameraShakeTimer * 3.5f));
             }
-            if (warpRumble > 0.002f && GameSettingsManager.ScreenShakeEnabled)
+            float ambientRumble = Mathf.Max(warpRumble, bhTremor);
+            if (ambientRumble > 0.002f && GameSettingsManager.ScreenShakeEnabled)
             {
-                desiredPos += UnityEngine.Random.insideUnitSphere * warpRumble;
+                desiredPos += UnityEngine.Random.insideUnitSphere * ambientRumble;
             }
 
             _flightCamera.transform.position = Vector3.SmoothDamp(_flightCamera.transform.position, desiredPos, ref _cameraVel, 0.08f, float.PositiveInfinity, dt);

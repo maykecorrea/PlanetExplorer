@@ -433,9 +433,12 @@ namespace PlanetDiscover.Presentation
         public void RefreshLiveHeroEquipment(GameSession session)
         {
             var s = session ?? _session;
-            if (_heroRig == null || _heroRig.WeaponController == null || s == null) return;
+            if (_heroRig == null || s == null) return;
             var leader = (s.PlayerSquad != null && s.PlayerSquad.Count > 0) ? s.PlayerSquad[0] : null;
-            _heroRig.WeaponController.ApplyLoadoutForUnit(leader, _heroRig.ProfileId, s.WeaponEnchants);
+            if (_heroActor != null && leader != null)
+                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, leader, s.Avatar);
+            if (_heroRig.WeaponController != null)
+                _heroRig.WeaponController.ApplyLoadoutForUnit(leader, _heroRig.ProfileId, s.WeaponEnchants);
         }
 
         public void SyncDwarfWorkshopVisibility()
@@ -846,16 +849,15 @@ namespace PlanetDiscover.Presentation
             var mouse = Mouse.current;
             if (mouse == null) return;
 
+            // Movimento na Nave-Mãe é exclusivo pelas Setas / WASD / Gamepad (sem clique-para-andar no piso).
+            // Clique direto em um NPC/console/estação só interage se o herói já estiver no alcance.
             bool leftPressed = UIInputBlocker.WorldLeftPressedThisFrame();
-            bool leftHeld = UIInputBlocker.WorldLeftHeld();
-            if (!leftPressed && !leftHeld) return;
+            if (!leftPressed) return;
 
             Vector2 screenPos = mouse.position.ReadValue();
             Ray ray = ShipCamera.ScreenPointToRay(screenPos);
 
-            // 1) Clique direto em qualquer NPC, balcão, bigorna, elevador, console ou checkpoint:
-            //    abre imediatamente se perto, ou anda suavemente até ele e abre na chegada!
-            if (leftPressed && TryPickInteractableFromRay(ray, out InteractableSpot pickedSpot))
+            if (TryPickInteractableFromRay(ray, out InteractableSpot pickedSpot))
             {
                 Vector2 heroXZ = new Vector2(_heroActor.position.x, _heroActor.position.z);
                 float distToSpot = Vector2.Distance(heroXZ, new Vector2(pickedSpot.WorldPos.x, pickedSpot.WorldPos.z));
@@ -864,37 +866,6 @@ namespace PlanetDiscover.Presentation
                     FaceHeroToward(pickedSpot.PromptWorldPos);
                     ClearClickMoveTarget();
                     pickedSpot.OnInteract?.Invoke();
-                    return;
-                }
-
-                if (ResolveApproachPointForSpot(pickedSpot, out Vector3 approachPos))
-                {
-                    _clickMoveTarget = approachPos;
-                    _hasClickMoveTarget = true;
-                    _pendingInteractSpot = pickedSpot;
-                    _clickMoveStuckTimer = 0f;
-                    _lastClickProgressPos = _heroActor.position;
-                    ShowClickTargetRing(approachPos);
-                    return;
-                }
-            }
-
-            // 2) Clique ou segurar botão esquerdo no piso da Nave -> Clique-para-Andar suave
-            if (TrySampleFloorPointFromRay(ray, out Vector3 floorHit))
-            {
-                if (_activeNavBounds == null) _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(ActiveDeck);
-                if (MotherShipNavigationRules.ResolveClickDestinationWalkable(
-                        _activeNavBounds, floorHit.x, floorHit.z, MotherShipNavigationRules.DefaultAgentRadius,
-                        out float rx, out float rz, out float ry))
-                {
-                    Vector3 dest = new Vector3(rx, SampleShipGroundY(new Vector3(rx, ry, rz), ry), rz);
-                    _clickMoveTarget = dest;
-                    _hasClickMoveTarget = true;
-                    _pendingInteractSpot = null;
-                    _clickMoveStuckTimer = 0f;
-                    _lastClickProgressPos = _heroActor.position;
-                    if (leftPressed)
-                        ShowClickTargetRing(dest);
                 }
             }
         }

@@ -70,10 +70,13 @@ namespace PlanetDiscover.Presentation
             public string RoleTagPt;
             public string RoleTagEn;
             public bool IsBoss;
+            public bool IsSectorRoamer;
             public Transform Root;
             public ShipThrusterVfxRig ThrusterRig;
+            public TrailRenderer Trail;
             public Vector3 LastPos;
             public Vector3 Velocity;
+            public Vector3 RoamAnchorOffset;
             public float OrbitRadius;
             public float OrbitAngle;
             public float OrbitSpeed;
@@ -84,6 +87,7 @@ namespace PlanetDiscover.Presentation
             public float MaxShield;
             public float ShieldRegenDelay;
             public float FireCooldown;
+            public float RespawnTimer;
             public bool IsChasing;
             public bool IsAlive = true;
         }
@@ -170,6 +174,8 @@ namespace PlanetDiscover.Presentation
         private readonly List<SpaceDamagePopup> _damagePopups = new List<SpaceDamagePopup>();
         private readonly HashSet<string> _colonizedMockPlanets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        private Transform _enemyGuardsContainer;
+        private System.Random _enemyPatrolRng;
         private EnemyGuardShip _lockedEnemy;
         private float _spawnGraceTimer = 6.0f;
         private float _shieldAlertCooldown;
@@ -185,6 +191,27 @@ namespace PlanetDiscover.Presentation
         public int TotalSpaceKills { get; private set; }
         public int CurrentKillStreak { get; private set; }
         public float ThrusterBoostBlend01 => _thrusterBoostBlend;
+        public int SpawnedEnemyShipCount => _enemyGuards.Count;
+        public int AliveEnemyShipCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < _enemyGuards.Count; i++)
+                    if (_enemyGuards[i].IsAlive) n++;
+                return n;
+            }
+        }
+        public int ActiveSectorRoamerCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < _enemyGuards.Count; i++)
+                    if (_enemyGuards[i].IsSectorRoamer && _enemyGuards[i].IsAlive) n++;
+                return n;
+            }
+        }
 
         public bool IsPlanetColonized(string planetId)
         {
@@ -200,7 +227,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
                 var g = _enemyGuards[i];
-                if (g.IsAlive && string.Equals(g.PlanetId, planetId, StringComparison.OrdinalIgnoreCase))
+                if (g.IsAlive && !g.IsSectorRoamer && string.Equals(g.PlanetId, planetId, StringComparison.OrdinalIgnoreCase))
                     count++;
             }
             return count;
@@ -215,7 +242,7 @@ namespace PlanetDiscover.Presentation
             {
                 var g = _enemyGuards[i];
                 if (!g.IsAlive || g.Root == null) continue;
-                if (Vector3.Distance(g.Root.position, playerPos) <= 290f)
+                if (Vector3.Distance(g.Root.position, playerPos) <= 460f)
                     candidates.Add(g);
             }
             if (candidates.Count == 0)
@@ -363,14 +390,14 @@ namespace PlanetDiscover.Presentation
                     new Color(0.22f, 0.90f, 1.00f), 1.4f, 12.5f, 0.45f);
             });
 
-            // Fase 3: Anel de calibração hexagonal vertical
+            // Fase 3: Anel de calibração sagrado Metatron (ciano + ouro sagrado)
             SchedulePhaseFx(0.16f, () =>
             {
                 if (_shipRoot == null) return;
                 SpawnSpaceShockwaveRing(_shipRoot.transform.position, _shipRoot.transform.rotation,
-                    new Color(0.45f, 0.78f, 1.00f), 2.2f, 10.5f, 0.40f);
+                    new Color(1.00f, 0.84f, 0.34f), 2.2f, 11.8f, 0.44f);
                 PushDamagePopup(_shipRoot.transform.position + Vector3.up * 2.2f,
-                    TLocal("ESCUDO +45% · -50% DANO", "SHIELD +45% · -50% DMG"),
+                    TLocal("ESCUDO AEGIS +45% · -50% DANO", "AEGIS SHIELD +45% · -50% DMG"),
                     new Color(0.32f, 0.94f, 1.00f), isCrit: false, isBig: true);
             });
         }
@@ -412,21 +439,23 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null) return;
             Transform st = _shipRoot.transform;
-            // Fase 1: Despertar do Núcleo Quântico Esmeralda
-            SpawnStarFlash(st.position, new Color(0.22f, 1.00f, 0.68f), 4.8f, 0.28f, lightIntensity: 5.0f);
+            // Fase 1: Despertar da Flor da Vida Esmeralda & Ouro
+            SpawnStarFlash(st.position, new Color(0.24f, 1.00f, 0.68f), 4.8f, 0.28f, lightIntensity: 5.0f);
 
-            // Fase 2: Onda de Varredura Bio-Quântica
+            // Fase 2: Onda de Varredura Bio-Harmônica da Semente da Vida
             SchedulePhaseFx(0.06f, () =>
             {
                 if (_shipRoot == null) return;
                 SpawnSpaceShockwaveRing(_shipRoot.transform.position, Quaternion.Euler(90f, 0f, 0f),
-                    new Color(0.22f, 1.00f, 0.68f), 1.2f, 11.8f, 0.50f);
+                    new Color(0.22f, 1.00f, 0.68f), 1.4f, 12.6f, 0.52f);
             });
 
-            // Fase 4: Popup verde de reconstrução de Casco + Energia
+            // Fase 4: Anel Dourado da Lótus + Popup de reconstrução de Casco + Energia
             SchedulePhaseFx(0.20f, () =>
             {
                 if (_shipRoot == null) return;
+                SpawnSpaceShockwaveRing(_shipRoot.transform.position + Vector3.up * 0.6f, Quaternion.Euler(90f, 0f, 0f),
+                    new Color(1.00f, 0.88f, 0.40f), 1.8f, 10.6f, 0.48f);
                 float hullGain = CurrentStats.MaxHullHp * 0.22f + CurrentStats.HullRegenPerSec * 4.0f;
                 float enGain = 22f + CurrentStats.EnergyRegenPerSec * 1.2f;
                 PushDamagePopup(_shipRoot.transform.position + Vector3.up * 2.5f,
@@ -552,115 +581,260 @@ namespace PlanetDiscover.Presentation
 
             var guardsContainer = new GameObject("EnemyPlanetGuards");
             guardsContainer.transform.SetParent(_worldRoot, false);
+            _enemyGuardsContainer = guardsContainer.transform;
 
-            var rng = new System.Random(90421);
+            _enemyPatrolRng = new System.Random(90421);
+            int planetIndex = 0;
 
             foreach (var body in PhysicsWorld.Bodies)
             {
                 if (body == null || body.IsStar) continue;
                 if (!_planetRoots.TryGetValue(body.BodyId, out var planetTf) || planetTf == null) continue;
+                planetIndex++;
 
                 bool isConquered = _session?.PlanetConquest?.GetRecord(body.BodyId)?.IsConquered ?? false;
-                // Não spawna guardas hostis em planetas já conquistados ou no planeta seguro de origem (khar-dun)
-                bool isSafeHome = string.Equals(body.BodyId, "khar-dun", StringComparison.OrdinalIgnoreCase)
-                               || string.Equals(body.BodyId, "khardun", StringComparison.OrdinalIgnoreCase)
-                               || string.Equals(body.BodyId, _session?.ActivePlanet?.PlanetId, StringComparison.OrdinalIgnoreCase);
-                if (isConquered || isSafeHome) continue;
+                bool isStarterBase = string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
 
-                int guardCount = body.SurfaceRadius >= 10f ? 3 : 2;
-                bool spawnBossFlagship = body.SurfaceRadius >= 11f;
+                // Todos os 26 planetas (INCLUINDO Terra Nova!) possuem esquadrões hostis ativos;
+                // planetas já conquistados mantêm 2 invasores orbitais no perímetro externo para manter o espaço vivo!
+                int guardCount = isConquered ? 2 : (body.SurfaceRadius >= 8.2f || planetIndex % 3 == 0 ? 4 : 3);
+                bool spawnBossFlagship = !isConquered && !isStarterBase && (body.SurfaceRadius >= 8.6f || planetIndex % 4 == 0);
 
                 for (int i = 0; i < guardCount; i++)
                 {
                     bool isBoss = spawnBossFlagship && i == 0;
                     int variant = isBoss ? 1 : (i + Math.Abs(body.BodyId.GetHashCode())) % EnemyShipResources.Length;
-                    string resPath = EnemyShipResources[variant];
-                    string texPrefix = EnemyShipTexturePrefixes[variant];
 
-                    var shipRoot = new GameObject($"EnemyGuard_{body.BodyId}_{i}");
-                    shipRoot.transform.SetParent(guardsContainer.transform, false);
+                    float orbitRadius = isConquered
+                        ? body.DockingOrbitRadius + 46f + i * 18f
+                        : body.SurfaceRadius * 1.75f + 13f + i * 8.5f;
+                    float orbitAngle = (float)(_enemyPatrolRng.NextDouble() * Math.PI * 2.0);
+                    float orbitSpeed = (0.28f + (float)_enemyPatrolRng.NextDouble() * 0.22f) * (i % 2 == 0 ? 1f : -1f);
+                    float elevation = ((float)_enemyPatrolRng.NextDouble() - 0.5f) * (body.SurfaceRadius * 0.72f);
 
-                    float visualScale = isBoss ? 4.15f : (variant == 1 ? 2.90f : 2.20f);
-                    var prefab = Resources.Load<GameObject>(resPath);
-                    GameObject model;
-                    if (prefab != null)
-                    {
-                        model = Instantiate(prefab, shipRoot.transform);
-                        NormalizeImportedShipOrientation(model);
-                        FitAndCenterVisualModel(model, visualScale);
-                        foreach (var col in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
-                        ApplyShipPbrTextures(model, texPrefix);
-                    }
-                    else
-                    {
-                        model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                        SafeDestroy(model.GetComponent<Collider>());
-                        model.transform.SetParent(shipRoot.transform, false);
-                        model.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                        model.transform.localScale = new Vector3(1.4f, 2.2f, 1.4f) * (isBoss ? 1.55f : 1f);
-                        var mr = model.GetComponent<MeshRenderer>();
-                        if (mr != null && _litTemplate != null)
-                        {
-                            var mat = new Material(_litTemplate);
-                            mat.SetColor("_BaseColor", isBoss ? new Color(0.95f, 0.24f, 0.55f) : new Color(0.86f, 0.22f, 0.24f));
-                            mat.EnableKeyword("_EMISSION");
-                            mat.SetColor("_EmissionColor", new Color(0.95f, 0.18f, 0.14f) * 1.4f);
-                            mr.sharedMaterial = mat;
-                        }
-                    }
-
-                    // Turbina volumétrica hostil AAA (carmesim / violeta para Dreadnought)
-                    Color enemyJet = isBoss ? new Color(1.00f, 0.16f, 0.62f) : new Color(1.00f, 0.26f, 0.14f);
-                    Color enemyOver = new Color(1.00f, 0.64f, 0.12f);
-                    var thruster = ShipThrusterVfxRig.AttachToWithColor(
-                        shipRoot.transform, enemyJet, enemyOver,
-                        localNozzleOffset: new Vector3(0f, 0f, -visualScale * 0.85f),
-                        localExhaustDirection: Vector3.back,
-                        scale: isBoss ? 1.45f : 0.82f,
-                        enableGroundWash: false);
-
-                    float orbitRadius = body.SurfaceRadius * 1.75f + 12f + i * 7f;
-                    float orbitAngle = (float)(rng.NextDouble() * Math.PI * 2.0);
-                    float orbitSpeed = (0.26f + (float)rng.NextDouble() * 0.20f) * (i % 2 == 0 ? 1f : -1f);
-                    float elevation = ((float)rng.NextDouble() - 0.5f) * (body.SurfaceRadius * 0.65f);
-
-                    Vector3 initialOffset = new Vector3(
+                    Vector3 initialPos = planetTf.position + new Vector3(
                         Mathf.Cos(orbitAngle) * orbitRadius,
                         elevation,
                         Mathf.Sin(orbitAngle) * orbitRadius);
-                    shipRoot.transform.position = planetTf.position + initialOffset;
 
-                    string namePt = isBoss ? $"Dreadnought de {body.Name}" : (variant == 1 ? "Cruzador Orbital" : (variant == 2 ? "Sniper Estelar" : "Caça Interceptador"));
-                    string nameEn = isBoss ? $"{body.Name} Dreadnought" : (variant == 1 ? "Orbital Cruiser" : (variant == 2 ? "Star Sniper" : "Interceptor Fighter"));
-                    string rolePt = isBoss ? "★ CAPITÂNIA" : (variant == 1 ? "PESADA" : (variant == 2 ? "SNIPER" : "CAÇA"));
-                    string roleEn = isBoss ? "★ FLAGSHIP" : (variant == 1 ? "HEAVY" : (variant == 2 ? "SNIPER" : "FIGHTER"));
-
-                    float maxHp = isBoss ? 240f : (variant == 1 ? 105f : 62f);
-                    float maxShield = isBoss ? 140f : (variant == 1 ? 45f : 0f);
-
-                    _enemyGuards.Add(new EnemyGuardShip
-                    {
-                        PlanetId = body.BodyId,
-                        ShipRole = texPrefix,
-                        DisplayNamePt = namePt,
-                        DisplayNameEn = nameEn,
-                        RoleTagPt = rolePt,
-                        RoleTagEn = roleEn,
-                        IsBoss = isBoss,
-                        Root = shipRoot.transform,
-                        ThrusterRig = thruster,
-                        LastPos = shipRoot.transform.position,
-                        OrbitRadius = orbitRadius,
-                        OrbitAngle = orbitAngle,
-                        OrbitSpeed = orbitSpeed,
-                        OrbitElevation = elevation,
-                        Hp = maxHp,
-                        MaxHp = maxHp,
-                        Shield = maxShield,
-                        MaxShield = maxShield,
-                        FireCooldown = 1.2f + (float)rng.NextDouble() * 1.2f
-                    });
+                    SpawnEnemyGuardInstance(
+                        planetId: body.BodyId,
+                        planetDisplayName: body.Name,
+                        variant: variant,
+                        isBoss: isBoss,
+                        isSectorRoamer: false,
+                        initialWorldPos: initialPos,
+                        orbitRadius: orbitRadius,
+                        orbitAngle: orbitAngle,
+                        orbitSpeed: orbitSpeed,
+                        elevation: elevation,
+                        roamAnchorOffset: Vector3.zero,
+                        slotIndex: i);
                 }
+            }
+
+            // 12 Naves Piratas de Patrulha em Espaço Profundo (4 esquadrões de 3 com 1 Capitânia Dreadnought)
+            // que acompanham o setor atual do jogador no mapa gigante 16× (+1500%) para sempre haver ação no cosmos!
+            BuildDeepSpacePiratePatrolSquadrons();
+        }
+
+        private void BuildDeepSpacePiratePatrolSquadrons()
+        {
+            if (_enemyGuardsContainer == null || PhysicsWorld == null) return;
+            if (_enemyPatrolRng == null) _enemyPatrolRng = new System.Random(90421);
+
+            Vector3 shipOriginWorld = _worldRoot != null
+                ? _worldRoot.TransformPoint(ToV3(PhysicsWorld.Ship.Position))
+                : SpaceOriginOffset;
+
+            const int roamerCount = 12;
+            for (int i = 0; i < roamerCount; i++)
+            {
+                bool isBoss = (i == 9); // 1 Capitânia Pirata de Espaço Profundo patrulhando o setor
+                int variant = isBoss ? 1 : (i % EnemyShipResources.Length);
+                int squadIdx = i / 3;
+                float squadAngle = (squadIdx / 4f) * Mathf.PI * 2f + 0.42f;
+                float dist = 96f + squadIdx * 42f + (i % 3) * 14f;
+                float elev = ((i % 3) - 1) * 22f + (squadIdx % 2 == 0 ? 10f : -14f);
+
+                Vector3 anchorOffset = new Vector3(
+                    Mathf.Cos(squadAngle) * dist + ((i % 3) - 1) * 16f,
+                    elev,
+                    Mathf.Sin(squadAngle) * dist + ((i % 3) - 1) * 12f);
+
+                SpawnEnemyGuardInstance(
+                    planetId: "deep_space_patrol",
+                    planetDisplayName: "Frota Corsária",
+                    variant: variant,
+                    isBoss: isBoss,
+                    isSectorRoamer: true,
+                    initialWorldPos: shipOriginWorld + anchorOffset,
+                    orbitRadius: 48f + (i % 3) * 18f,
+                    orbitAngle: squadAngle + i * 0.75f,
+                    orbitSpeed: (0.34f + (i % 3) * 0.09f) * (i % 2 == 0 ? 1f : -1f),
+                    elevation: elev,
+                    roamAnchorOffset: anchorOffset,
+                    slotIndex: i);
+            }
+        }
+
+        private void SpawnEnemyGuardInstance(
+            string planetId,
+            string planetDisplayName,
+            int variant,
+            bool isBoss,
+            bool isSectorRoamer,
+            Vector3 initialWorldPos,
+            float orbitRadius,
+            float orbitAngle,
+            float orbitSpeed,
+            float elevation,
+            Vector3 roamAnchorOffset,
+            int slotIndex)
+        {
+            variant = Mathf.Clamp(variant, 0, EnemyShipResources.Length - 1);
+            string resPath = EnemyShipResources[variant];
+            string texPrefix = EnemyShipTexturePrefixes[variant];
+
+            var shipRoot = new GameObject(isSectorRoamer
+                ? $"EnemyDeepSpacePirate_{slotIndex}"
+                : $"EnemyGuard_{planetId}_{slotIndex}");
+            shipRoot.transform.SetParent(_enemyGuardsContainer, false);
+
+            // Escala visual reforçada para excelente leitura de silhueta no mapa cósmico gigante 16×
+            float visualScale = isBoss ? 5.15f : (variant == 1 ? 3.45f : 2.65f);
+            var prefab = Resources.Load<GameObject>(resPath);
+            GameObject model;
+            if (prefab != null)
+            {
+                model = Instantiate(prefab, shipRoot.transform);
+                NormalizeImportedShipOrientation(model);
+                FitAndCenterVisualModel(model, visualScale);
+                foreach (var col in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+                ApplyShipPbrTextures(model, texPrefix);
+            }
+            else
+            {
+                model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                SafeDestroy(model.GetComponent<Collider>());
+                model.transform.SetParent(shipRoot.transform, false);
+                model.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                model.transform.localScale = new Vector3(1.5f, 2.4f, 1.5f) * (isBoss ? 1.65f : 1f);
+                var mr = model.GetComponent<MeshRenderer>();
+                if (mr != null && _litTemplate != null)
+                {
+                    var mat = new Material(_litTemplate);
+                    mat.SetColor("_BaseColor", isBoss ? new Color(0.95f, 0.24f, 0.55f) : new Color(0.86f, 0.22f, 0.24f));
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", new Color(0.95f, 0.18f, 0.14f) * 1.4f);
+                    mr.sharedMaterial = mat;
+                }
+            }
+
+            // Turbina volumétrica hostil AAA (carmesim / violeta para Dreadnought) + rastro luminoso visível à distância
+            Color enemyJet = isBoss ? new Color(1.00f, 0.16f, 0.62f) : new Color(1.00f, 0.26f, 0.14f);
+            Color enemyOver = new Color(1.00f, 0.64f, 0.12f);
+            var thruster = ShipThrusterVfxRig.AttachToWithColor(
+                shipRoot.transform, enemyJet, enemyOver,
+                localNozzleOffset: new Vector3(0f, 0f, -visualScale * 0.85f),
+                localExhaustDirection: Vector3.back,
+                scale: isBoss ? 1.65f : 0.96f,
+                enableGroundWash: false);
+
+            var trailGo = new GameObject("EnemyEngineTrail");
+            trailGo.transform.SetParent(shipRoot.transform, false);
+            trailGo.transform.localPosition = new Vector3(0f, 0f, -visualScale * 0.92f);
+            var tr = trailGo.AddComponent<TrailRenderer>();
+            tr.time = isBoss ? 1.15f : 0.78f;
+            tr.startWidth = isBoss ? 1.15f : 0.52f;
+            tr.endWidth = 0.04f;
+            tr.minVertexDistance = 0.6f;
+            tr.shadowCastingMode = ShadowCastingMode.Off;
+            tr.receiveShadows = false;
+            var trailMat = _additiveTrailMat ?? _lineMat;
+            if (trailMat != null) tr.sharedMaterial = trailMat;
+            tr.startColor = new Color(enemyJet.r, enemyJet.g, enemyJet.b, 0.85f);
+            tr.endColor = new Color(enemyOver.r, enemyOver.g, enemyOver.b, 0f);
+
+            shipRoot.transform.position = initialWorldPos;
+
+            string namePt = isBoss
+                ? (isSectorRoamer ? "Dreadnought Corsário" : $"Dreadnought de {planetDisplayName}")
+                : (variant == 1 ? "Cruzador Orbital" : (variant == 2 ? "Sniper Estelar" : "Caça Interceptador"));
+            string nameEn = isBoss
+                ? (isSectorRoamer ? "Corsair Dreadnought" : $"{planetDisplayName} Dreadnought")
+                : (variant == 1 ? "Orbital Cruiser" : (variant == 2 ? "Star Sniper" : "Interceptor Fighter"));
+            string rolePt = isBoss ? "★ CAPITÂNIA" : (variant == 1 ? "PESADA" : (variant == 2 ? "SNIPER" : "CAÇA"));
+            string roleEn = isBoss ? "★ FLAGSHIP" : (variant == 1 ? "HEAVY" : (variant == 2 ? "SNIPER" : "FIGHTER"));
+
+            float maxHp = isBoss ? 240f : (variant == 1 ? 105f : 62f);
+            float maxShield = isBoss ? 140f : (variant == 1 ? 45f : 0f);
+
+            _enemyGuards.Add(new EnemyGuardShip
+            {
+                PlanetId = planetId,
+                ShipRole = texPrefix,
+                DisplayNamePt = namePt,
+                DisplayNameEn = nameEn,
+                RoleTagPt = rolePt,
+                RoleTagEn = roleEn,
+                IsBoss = isBoss,
+                IsSectorRoamer = isSectorRoamer,
+                Root = shipRoot.transform,
+                ThrusterRig = thruster,
+                Trail = tr,
+                LastPos = shipRoot.transform.position,
+                RoamAnchorOffset = roamAnchorOffset,
+                OrbitRadius = orbitRadius,
+                OrbitAngle = orbitAngle,
+                OrbitSpeed = orbitSpeed,
+                OrbitElevation = elevation,
+                Hp = maxHp,
+                MaxHp = maxHp,
+                Shield = maxShield,
+                MaxShield = maxShield,
+                FireCooldown = 1.2f + (float)_enemyPatrolRng.NextDouble() * 1.2f,
+                RespawnTimer = 0f,
+                IsAlive = true
+            });
+        }
+
+        private void RelocateSectorRoamersAroundShip(bool reviveDead = false)
+        {
+            if (_shipRoot == null) return;
+            Vector3 playerPos = _shipRoot.transform.position;
+            Vector3 fwd = _shipRoot.transform.forward;
+            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            if (right.sqrMagnitude < 0.001f) right = Vector3.right;
+            else right.Normalize();
+
+            int roamerIdx = 0;
+            for (int i = 0; i < _enemyGuards.Count; i++)
+            {
+                var g = _enemyGuards[i];
+                if (!g.IsSectorRoamer || g.Root == null) continue;
+                int idx = roamerIdx++;
+
+                if (!g.IsAlive && !reviveDead) continue;
+
+                // Posiciona 6 naves em arco panorâmico à frente da proa (86–170 m) e 6 nos flancos/retaguarda para visibilidade imediata!
+                float arc = Mathf.Lerp(-0.95f, 0.95f, (idx % 6) / 5f) + (idx >= 6 ? Mathf.PI : 0f);
+                float dist = 86f + (idx % 4) * 28f;
+                float yOff = ((idx % 3) - 1) * 16f;
+                Vector3 dir = (fwd * Mathf.Cos(arc) + right * Mathf.Sin(arc)).normalized;
+                Vector3 targetPos = playerPos + dir * dist + Vector3.up * yOff;
+
+                g.IsAlive = true;
+                g.IsChasing = false;
+                g.Hp = g.MaxHp;
+                g.Shield = g.MaxShield;
+                g.RespawnTimer = 0f;
+                g.RoamAnchorOffset = targetPos - playerPos;
+                g.Root.position = targetPos;
+                g.LastPos = targetPos;
+                g.Root.gameObject.SetActive(true);
+                g.Trail?.Clear();
             }
         }
 
@@ -751,15 +925,148 @@ namespace PlanetDiscover.Presentation
             }
 
             Vector3 playerPos = _shipRoot.transform.position;
-            const float aggroRange = 145f;
-            const float leashRange = 225f;
-            const float fireRange = 108f;
+            Vector3 playerFwd = _shipRoot.transform.forward;
+            const float aggroRange = 210f;
+            const float leashRange = 360f;
+            const float fireRange = 165f;
             float now = Time.time;
 
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
                 var guard = _enemyGuards[i];
-                if (!guard.IsAlive || guard.Root == null) continue;
+                if (guard.Root == null) continue;
+
+                // Respawn suave de reforços inimigos (zero GC — reativa a malha com anel de dobra carmesim!)
+                if (!guard.IsAlive)
+                {
+                    if (guard.RespawnTimer > 0f)
+                    {
+                        guard.RespawnTimer -= dt;
+                        if (guard.RespawnTimer <= 0f && !PhysicsWorld.Ship.WarpActive)
+                        {
+                            Vector3 respawnPos;
+                            if (guard.IsSectorRoamer)
+                            {
+                                float ang = (float)((_enemyPatrolRng?.NextDouble() ?? 0.3) * Math.PI * 2.0);
+                                float dist = 175f + (i % 4) * 28f;
+                                respawnPos = playerPos + new Vector3(Mathf.Cos(ang) * dist, guard.OrbitElevation, Mathf.Sin(ang) * dist);
+                                guard.RoamAnchorOffset = respawnPos - playerPos;
+                            }
+                            else if (_planetRoots.TryGetValue(guard.PlanetId, out var rPlanet) && rPlanet != null)
+                            {
+                                respawnPos = rPlanet.position + new Vector3(
+                                    Mathf.Cos(guard.OrbitAngle) * guard.OrbitRadius,
+                                    guard.OrbitElevation,
+                                    Mathf.Sin(guard.OrbitAngle) * guard.OrbitRadius);
+                            }
+                            else
+                            {
+                                continue;
+                            }
+
+                            guard.Hp = guard.MaxHp;
+                            guard.Shield = guard.MaxShield;
+                            guard.IsAlive = true;
+                            guard.IsChasing = false;
+                            guard.FireCooldown = 1.4f;
+                            guard.Root.position = respawnPos;
+                            guard.LastPos = respawnPos;
+                            guard.Root.gameObject.SetActive(true);
+                            guard.Trail?.Clear();
+
+                            if (Vector3.Distance(respawnPos, playerPos) <= 420f)
+                                SpawnSpaceShockwaveRing(respawnPos, Quaternion.identity, new Color(1.00f, 0.24f, 0.42f), 1.4f, 11f, 0.42f);
+                        }
+                    }
+                    continue;
+                }
+
+                // Patrulhas piratas de espaço profundo acompanham o setor atual no mapa gigante 16×
+                if (guard.IsSectorRoamer)
+                {
+                    Vector3 prevRoam = guard.Root.position;
+                    float distToPlayerRoam = Vector3.Distance(prevRoam, playerPos);
+
+                    // Se o jogador dobrou para outro setor (> 540 m), realoca suavemente à frente/flanco no novo setor!
+                    if (distToPlayerRoam > 540f && !PhysicsWorld.Ship.WarpActive)
+                    {
+                        float ang = ((i % 6) / 6f) * Mathf.PI * 2f + 0.35f;
+                        float newDist = 145f + (i % 4) * 34f;
+                        Vector3 newPos = playerPos + playerFwd * 85f + new Vector3(Mathf.Cos(ang) * newDist, guard.OrbitElevation, Mathf.Sin(ang) * newDist);
+                        guard.Root.position = newPos;
+                        guard.LastPos = newPos;
+                        guard.IsChasing = false;
+                        guard.Trail?.Clear();
+                        prevRoam = newPos;
+                        distToPlayerRoam = Vector3.Distance(prevRoam, playerPos);
+                    }
+
+                    if (guard.MaxShield > 0f)
+                    {
+                        if (guard.ShieldRegenDelay > 0f) guard.ShieldRegenDelay -= dt;
+                        else if (guard.Shield < guard.MaxShield)
+                            guard.Shield = Mathf.Min(guard.MaxShield, guard.Shield + (guard.IsBoss ? 9f : 5f) * dt);
+                    }
+
+                    if (_spawnGraceTimer <= 0f && !PhysicsWorld.Ship.WarpActive && distToPlayerRoam <= aggroRange)
+                        guard.IsChasing = true;
+                    else if (distToPlayerRoam > leashRange)
+                        guard.IsChasing = false;
+
+                    if (guard.IsChasing)
+                    {
+                        Vector3 toPlayer = playerPos - guard.Root.position;
+                        Vector3 dir = toPlayer.sqrMagnitude > 0.01f ? toPlayer.normalized : guard.Root.forward;
+                        guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, Quaternion.LookRotation(dir, Vector3.up), Mathf.Clamp01(dt * 4.5f));
+
+                        float desiredStandOff = guard.IsBoss ? 36f : 26f;
+                        float chaseSpd = guard.IsBoss ? 31f : 42f;
+                        if (distToPlayerRoam > desiredStandOff)
+                            guard.Root.position += guard.Root.forward * (chaseSpd * dt);
+                        else
+                            guard.Root.position += guard.Root.right * ((guard.IsBoss ? 14f : 19f) * dt);
+
+                        guard.FireCooldown -= dt;
+                        if (guard.FireCooldown <= 0f && distToPlayerRoam <= fireRange)
+                        {
+                            if (guard.IsBoss)
+                            {
+                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 4.0f, dir, 16f);
+                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.5f + guard.Root.right * 2.5f, (dir + guard.Root.right * 0.05f).normalized, 14f);
+                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.5f - guard.Root.right * 2.5f, (dir - guard.Root.right * 0.05f).normalized, 14f);
+                                guard.FireCooldown = 1.65f;
+                            }
+                            else
+                            {
+                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.5f, dir, 11f);
+                                guard.FireCooldown = 1.35f;
+                            }
+                        }
+                        guard.ThrusterRig?.ApplyState(1.18f, 0f, guard.Root.position, now, 0.35f);
+                    }
+                    else
+                    {
+                        guard.OrbitAngle += guard.OrbitSpeed * dt;
+                        Vector3 patrolCenter = playerPos + guard.RoamAnchorOffset * 0.35f;
+                        Vector3 desiredPos = patrolCenter + new Vector3(
+                            Mathf.Cos(guard.OrbitAngle) * (guard.OrbitRadius + 65f),
+                            guard.OrbitElevation,
+                            Mathf.Sin(guard.OrbitAngle) * (guard.OrbitRadius + 65f));
+                        Vector3 moveDir = desiredPos - guard.Root.position;
+                        if (moveDir.sqrMagnitude > 0.04f)
+                        {
+                            guard.Root.position = Vector3.MoveTowards(guard.Root.position, desiredPos, 34f * dt);
+                            guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, Quaternion.LookRotation(moveDir.normalized, Vector3.up), Mathf.Clamp01(dt * 3.5f));
+                        }
+                        guard.ThrusterRig?.ApplyState(0.82f, 0f, guard.Root.position, now, 0f);
+                    }
+
+                    if (dt > 0.0001f)
+                        guard.Velocity = (guard.Root.position - prevRoam) / dt;
+                    guard.LastPos = guard.Root.position;
+                    continue;
+                }
+
                 if (!_planetRoots.TryGetValue(guard.PlanetId, out var planetTf) || planetTf == null) continue;
 
                 Vector3 prevPos = guard.Root.position;
@@ -775,7 +1082,7 @@ namespace PlanetDiscover.Presentation
                         guard.Shield = Mathf.Min(guard.MaxShield, guard.Shield + (guard.IsBoss ? 9f : 5f) * dt);
                 }
 
-                if (_spawnGraceTimer <= 0f && distToPlayer <= aggroRange && distPlayerToPlanet <= leashRange)
+                if (_spawnGraceTimer <= 0f && !PhysicsWorld.Ship.WarpActive && distToPlayer <= aggroRange && distPlayerToPlanet <= leashRange)
                     guard.IsChasing = true;
                 else if (distPlayerToPlanet > leashRange * 1.15f)
                     guard.IsChasing = false;
@@ -787,12 +1094,12 @@ namespace PlanetDiscover.Presentation
                     Quaternion targetRot = Quaternion.LookRotation(dir, Vector3.up);
                     guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, targetRot, Mathf.Clamp01(dt * 4.5f));
 
-                    float desiredStandOff = guard.IsBoss ? 32f : 24f;
-                    float chaseSpd = guard.IsBoss ? 27f : 35f;
+                    float desiredStandOff = guard.IsBoss ? 34f : 25f;
+                    float chaseSpd = guard.IsBoss ? 30f : 40f;
                     if (distToPlayer > desiredStandOff)
                         guard.Root.position += guard.Root.forward * (chaseSpd * dt);
                     else
-                        guard.Root.position += guard.Root.right * ((guard.IsBoss ? 12f : 17f) * dt);
+                        guard.Root.position += guard.Root.right * ((guard.IsBoss ? 13f : 18f) * dt);
 
                     guard.FireCooldown -= dt;
                     if (guard.FireCooldown <= 0f && distToPlayer <= fireRange)
@@ -800,14 +1107,14 @@ namespace PlanetDiscover.Presentation
                         if (guard.IsBoss)
                         {
                             // Dreadnought dispara salva tripla de plasma carmesim
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.5f, dir, 16f);
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.0f + guard.Root.right * 2.2f, (dir + guard.Root.right * 0.05f).normalized, 14f);
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.0f - guard.Root.right * 2.2f, (dir - guard.Root.right * 0.05f).normalized, 14f);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.8f, dir, 16f);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f + guard.Root.right * 2.4f, (dir + guard.Root.right * 0.05f).normalized, 14f);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f - guard.Root.right * 2.4f, (dir - guard.Root.right * 0.05f).normalized, 14f);
                             guard.FireCooldown = 1.65f;
                         }
                         else
                         {
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.2f, dir, 11f);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.4f, dir, 11f);
                             guard.FireCooldown = 1.35f;
                         }
                     }
@@ -823,11 +1130,11 @@ namespace PlanetDiscover.Presentation
                     Vector3 moveDir = desiredPos - guard.Root.position;
                     if (moveDir.sqrMagnitude > 0.04f)
                     {
-                        guard.Root.position = Vector3.MoveTowards(guard.Root.position, desiredPos, 28f * dt);
+                        guard.Root.position = Vector3.MoveTowards(guard.Root.position, desiredPos, 32f * dt);
                         Quaternion rot = Quaternion.LookRotation(moveDir.normalized, Vector3.up);
                         guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, rot, Mathf.Clamp01(dt * 3.5f));
                     }
-                    guard.ThrusterRig?.ApplyState(0.75f, 0f, guard.Root.position, now, 0f);
+                    guard.ThrusterRig?.ApplyState(0.78f, 0f, guard.Root.position, now, 0f);
                 }
 
                 if (dt > 0.0001f)
@@ -847,7 +1154,7 @@ namespace PlanetDiscover.Presentation
 
             // Valida alvo atual; se morreu ou saiu de alcance, escolhe automaticamente o mais alinhado à mira
             if (_lockedEnemy == null || !_lockedEnemy.IsAlive || _lockedEnemy.Root == null ||
-                Vector3.Distance(_lockedEnemy.Root.position, playerPos) > 290f)
+                Vector3.Distance(_lockedEnemy.Root.position, playerPos) > 460f)
             {
                 EnemyGuardShip best = null;
                 float bestScore = float.MaxValue;
@@ -857,7 +1164,7 @@ namespace PlanetDiscover.Presentation
                     if (!g.IsAlive || g.Root == null) continue;
                     Vector3 to = g.Root.position - playerPos;
                     float dist = to.magnitude;
-                    if (dist > 260f || dist < 0.1f) continue;
+                    if (dist > 420f || dist < 0.1f) continue;
                     float dot = Vector3.Dot(fwd, to / dist);
                     // Prefere inimigos à frente da mira e mais próximos (dreadnoughts ganham leve prioridade)
                     float score = dist * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f)) * (g.IsBoss ? 0.85f : 1f);
@@ -2170,14 +2477,17 @@ namespace PlanetDiscover.Presentation
                 bool isElite = guard.MaxShield > 0f;
 
                 guard.IsAlive = false;
+                guard.IsChasing = false;
+                guard.RespawnTimer = guard.IsSectorRoamer ? 15f : 28f;
                 if (_lockedEnemy == guard) _lockedEnemy = null;
                 if (guard.Root != null)
                 {
-                    SafeDestroy(guard.Root.gameObject);
-                    guard.Root = null;
+                    guard.Root.gameObject.SetActive(false);
                 }
 
-                bool isLastInWave = CountAliveEnemiesNearPlanet(guard.PlanetId) == 0;
+                bool isLastInWave = guard.IsSectorRoamer
+                    ? ActiveSectorRoamerCount == 0
+                    : CountAliveEnemiesNearPlanet(guard.PlanetId) == 0;
 
                 // Explosão 3D AAA Multi-Estágio + 10–14 (ou 16–20 em Boss) peças 3D randomizadas com brasa & fumaça!
                 SpawnSpaceExplosion(boomPos, scale: guard.IsBoss ? 2.35f : 1.40f, isBossExplosion: guard.IsBoss);
@@ -2756,18 +3066,18 @@ namespace PlanetDiscover.Presentation
 
             SpawnDropletColonizerShip(landedImmediately: false);
 
-            // Remove guardas inimigos remanescentes deste planeta no mapa espacial
+            // Dispersa temporariamente os guardas inimigos remanescentes deste planeta no mapa espacial (zero GC)
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
                 var g = _enemyGuards[i];
-                if (g.IsAlive && string.Equals(g.PlanetId, ActiveMockPlanetId, StringComparison.OrdinalIgnoreCase))
+                if (!g.IsSectorRoamer && g.IsAlive && string.Equals(g.PlanetId, ActiveMockPlanetId, StringComparison.OrdinalIgnoreCase))
                 {
                     g.IsAlive = false;
+                    g.IsChasing = false;
+                    g.RespawnTimer = 45f;
+                    if (_lockedEnemy == g) _lockedEnemy = null;
                     if (g.Root != null)
-                    {
-                        SafeDestroy(g.Root.gameObject);
-                        g.Root = null;
-                    }
+                        g.Root.gameObject.SetActive(false);
                 }
             }
 

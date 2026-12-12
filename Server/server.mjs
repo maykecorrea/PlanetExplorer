@@ -14,6 +14,7 @@ import {
 } from './game_database.mjs';
 import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, openAccountDatabase } from './account_store.mjs';
 import { createSocialHttpHandler, createSocialStore } from './social_chat_clans.mjs';
+import { createFactionConflictHttpHandler, createFactionConflictStore } from './faction_conflict.mjs';
 import { getDefaultGemRules } from './gem_sockets.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -60,6 +61,7 @@ function ensureProfile(state, playerId, displayName) {
 export function createMatchApp(state, persistFn = async () => {}, options = {}) {
   const accountHandler = options.accountHandler || null;
   const socialHandler = options.socialHandler || null;
+  const factionConflictHandler = options.factionConflictHandler || null;
   function sendJson(res, statusCode, payload) {
     res.writeHead(statusCode, {
       'Content-Type': 'application/json; charset=utf-8',
@@ -93,9 +95,14 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       return;
     }
 
+    if (factionConflictHandler && (pathname.startsWith('/api/factions') || pathname.startsWith('/api/clans'))) {
+      const handled = await factionConflictHandler(req, res, pathname, url);
+      if (handled) return;
+    }
+
     if (socialHandler && (pathname.startsWith('/api/chat') || pathname.startsWith('/api/clans'))) {
-      await socialHandler(req, res, pathname, url);
-      return;
+      const handled = await socialHandler(req, res, pathname, url);
+      if (handled) return;
     }
 
     try {
@@ -475,13 +482,16 @@ async function startStandalone() {
   setInterval(() => { try { accountStore.purgeExpiredSessions(); } catch { /* ignore */ } }, 60 * 60 * 1000).unref();
   const trustProxy = process.env.PD_TRUST_PROXY === '1';
   const accountHandler = createAccountHttpHandler(accountStore, { trustProxy });
-  const socialStore = createSocialStore(accountsDb);
+  const socialStore = createSocialStore(accountsDb, { seedStarterClans: true });
   const socialHandler = createSocialHttpHandler(accountStore, socialStore, { trustProxy });
+  const factionConflictStore = createFactionConflictStore(accountsDb);
+  setInterval(() => { try { factionConflictStore.resolveExpiredWars(); } catch { /* ignore */ } }, 5 * 60 * 1000).unref();
+  const factionConflictHandler = createFactionConflictHttpHandler(accountStore, factionConflictStore, { trustProxy });
 
-  const server = createMatchApp(state, persist, { accountHandler, socialHandler });
+  const server = createMatchApp(state, persist, { accountHandler, socialHandler, factionConflictHandler });
   const host = process.env.HOST || '0.0.0.0';
   server.listen(DEFAULT_PORT, host, () => {
-    console.log(`Planet Discover PvP, Chat Global, Clãs, Codex, Voice & Cloud Server ativo em http://${host}:${DEFAULT_PORT}`);
+    console.log(`Planet Discover PvP, Chat Global, Clãs, Conflito de Facções, Codex, Voice & Cloud Server ativo em http://${host}:${DEFAULT_PORT}`);
   });
 }
 

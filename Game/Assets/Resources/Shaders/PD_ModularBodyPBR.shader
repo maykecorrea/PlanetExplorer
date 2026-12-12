@@ -21,6 +21,10 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
         _UndersuitSmoothness ("Undersuit Smoothness (Matte)", Range(0.0, 0.4)) = 0.14
         _UndersuitMetallic ("Undersuit Metallic", Range(0.0, 0.3)) = 0.06
         _HeadClipY ("Object-Space Head Clip Height (Closed Helm)", Float) = 1.48
+
+        [Header(Natural Skin Readability and Studio Fill)]
+        _SkinAmbientFloor ("Skin Minimum Ambient Floor", Range(0.0, 0.5)) = 0.22
+        _SkinSubsurfaceWrap ("Skin Warm Subsurface Wrap", Range(0.0, 0.5)) = 0.20
     }
 
     SubShader
@@ -50,6 +54,8 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             half   _UndersuitSmoothness;
             half   _UndersuitMetallic;
             float  _HeadClipY;
+            half   _SkinAmbientFloor;
+            half   _SkinSubsurfaceWrap;
         CBUFFER_END
 
         // Avalia descarte de vértices/fragmentos nas bandas do canal A da Vertex Color:
@@ -90,7 +96,11 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
 
@@ -166,6 +176,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 // 3. Máscara de Segunda Pele Tática Fosca (#101218) nas regiões cobertas por armadura (R=Torso, G=Arms, B=Legs)
                 half covered = saturate(dot(IN.vertColor.rgb, (half3)_CoveredZones.rgb));
                 half undersuitBlend = smoothstep(0.18h, 0.55h, covered);
+                half skinMask = 1.0h - undersuitBlend;
 
                 half3 finalAlbedo = lerp(albedoSample.rgb, _UndersuitColor.rgb, undersuitBlend);
                 half  finalMetallic = lerp(mgSample.r * _Metallic, _UndersuitMetallic, undersuitBlend);
@@ -176,16 +187,40 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 // Atenua micro-relevo de pele sob a malha da segunda pele tática
                 normalTS = normalize(lerp(normalTS, half3(0.0h, 0.0h, 1.0h), undersuitBlend * 0.65h));
 
-                half3 bitangent = cross(IN.normalWS, IN.tangentWS.xyz) * IN.tangentWS.w;
-                half3 normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, half3x3(IN.tangentWS.xyz, bitangent, IN.normalWS)));
+                // Guarda anti-tangente degenerada: garante normalWS válida mesmo sem tangentes baked
+                half3 geomN = NormalizeNormalPerPixel(IN.normalWS);
+                half3 normalWS = geomN;
+                half tanLenSq = dot(IN.tangentWS.xyz, IN.tangentWS.xyz);
+                if (tanLenSq > 1e-4h)
+                {
+                    half3 tanWS = IN.tangentWS.xyz * rsqrt(tanLenSq);
+                    half3 bitangent = cross(geomN, tanWS) * IN.tangentWS.w;
+                    normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, half3x3(tanWS, bitangent, geomN)));
+                }
+
+                half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
+                float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
+
+                // Piso mínimo de GI hemisférico para pele humana nunca escurecer para carvão em cenas escuras/estúdio
+                half upMask = saturate(normalWS.y * 0.5h + 0.5h);
+                half3 minHemiGI = lerp(half3(0.72h, 0.78h, 0.88h), half3(1.00h, 0.96h, 0.92h), upMask)
+                                * (_SkinAmbientFloor * lerp(0.45h, 1.0h, skinMask));
+                half3 sampledSH = SampleSH(normalWS);
+
+                // Wrap difuso quente suave (subsurface scattering leve na pele exposta)
+                Light mainL = GetMainLight(shadowCoord);
+                half ndlRaw = dot(normalWS, mainL.direction);
+                half wrapBand = saturate((ndlRaw + 0.45h) / 1.45h) * (1.0h - saturate(ndlRaw));
+                half3 sssScatter = finalAlbedo * half3(1.00h, 0.62h, 0.46h) * mainL.color
+                                 * (wrapBand * _SkinSubsurfaceWrap * skinMask * (0.45h + 0.55h * mainL.shadowAttenuation));
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = IN.positionWS;
                 inputData.normalWS = normalWS;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
-                inputData.shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
+                inputData.viewDirectionWS = viewDirWS;
+                inputData.shadowCoord = shadowCoord;
                 inputData.fogCoord = InitializeInputDataFog(float4(IN.positionWS, 1.0), IN.fogFactor);
-                inputData.bakedGI = SampleSH(normalWS);
+                inputData.bakedGI = max(sampledSH, minHemiGI);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS);
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
@@ -195,7 +230,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 surfaceData.specular = half3(0, 0, 0);
                 surfaceData.smoothness = finalSmoothness;
                 surfaceData.occlusion = finalOcclusion;
-                surfaceData.emission = finalEmission;
+                surfaceData.emission = finalEmission + sssScatter;
                 surfaceData.alpha = 1.0h;
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);

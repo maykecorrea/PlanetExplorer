@@ -1,0 +1,1123 @@
+using System;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Input;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    public enum CosmicPlasmaBarTheme
+    {
+        CyanIon = 0,
+        SolarOverdrive = 1,
+        CosmicWarp = 2,
+        CriticalCrimson = 3,
+        EmeraldOrbit = 4
+    }
+
+    /// <summary>
+    /// Barra de energia/velocidade next-gen AAA combinando:
+    /// - Moldura esculpida metálica/ciano (<c>hud_frame_space_bar_bezel</c>);
+    /// - Motor Painter2D animado (60 FPS, zero GC) com camadas de plasma luminoso,
+    ///   faixas diagonais holográficas correndo em fluxo contínuo, brilho incandescente na ponta,
+    ///   reflexo vítreo superior e marcadores táticos de escala.
+    /// </summary>
+    public sealed class CosmicPlasmaBarElement : VisualElement
+    {
+        private readonly VisualElement _chamber;
+        private readonly VisualElement _canvas;
+        private readonly VisualElement _bezel;
+        private readonly Label _centerLabel;
+
+        private float _targetFill01;
+        private float _displayFill01;
+        private float _phase;
+        private float _pulse;
+        private CosmicPlasmaBarTheme _theme = CosmicPlasmaBarTheme.CyanIon;
+        private bool _infiniteWarpMode;
+
+        public CosmicPlasmaBarElement(Texture2D bezelTex, bool large = false, bool showCenterText = false)
+        {
+            pickingMode = PickingMode.Ignore;
+            AddToClassList("pd-sp-bar-shell");
+            if (large) AddToClassList("pd-sp-bar-shell--large");
+
+            _chamber = new VisualElement { pickingMode = PickingMode.Ignore };
+            _chamber.AddToClassList("pd-sp-bar-chamber");
+            Add(_chamber);
+
+            _canvas = new VisualElement { pickingMode = PickingMode.Ignore };
+            _canvas.AddToClassList("pd-sp-bar-canvas");
+            _canvas.generateVisualContent += OnDrawPlasma;
+            _chamber.Add(_canvas);
+
+            _bezel = new VisualElement { pickingMode = PickingMode.Ignore };
+            _bezel.AddToClassList("pd-sp-bar-bezel");
+            if (bezelTex != null)
+                _bezel.style.backgroundImage = new StyleBackground(bezelTex);
+            Add(_bezel);
+
+            if (showCenterText)
+            {
+                _centerLabel = new Label("") { pickingMode = PickingMode.Ignore };
+                _centerLabel.AddToClassList("pd-sp-bar-center-val");
+                Add(_centerLabel);
+            }
+        }
+
+        public void SetState(float fill01, CosmicPlasmaBarTheme theme, bool infiniteWarp = false, string centerText = null)
+        {
+            _targetFill01 = Mathf.Clamp01(fill01);
+            _theme = theme;
+            _infiniteWarpMode = infiniteWarp;
+            if (_centerLabel != null && centerText != null)
+                _centerLabel.text = centerText;
+        }
+
+        public void Tick(float dt)
+        {
+            float safeDt = Mathf.Clamp(dt, 0f, 0.08f);
+            float rate = _infiniteWarpMode ? 12f : 9f;
+            _displayFill01 = Mathf.Lerp(_displayFill01, _targetFill01, 1f - Mathf.Exp(-rate * safeDt));
+            if (Mathf.Abs(_displayFill01 - _targetFill01) < 0.001f)
+                _displayFill01 = _targetFill01;
+
+            float flowSpeed = _infiniteWarpMode ? 2.8f : (_theme == CosmicPlasmaBarTheme.SolarOverdrive ? 1.85f : 1.15f);
+            _phase = (_phase + safeDt * flowSpeed) % 100f;
+            _pulse += safeDt * (_infiniteWarpMode ? 7.5f : 3.4f);
+            _canvas.MarkDirtyRepaint();
+        }
+
+        private void OnDrawPlasma(MeshGenerationContext mgc)
+        {
+            Rect r = _canvas.contentRect;
+            if (r.width <= 2f || r.height <= 2f) return;
+
+            var p = mgc.painter2D;
+            float w = r.width;
+            float h = r.height;
+
+            ResolveThemeColors(_theme, out Color deepBg, out Color midCol, out Color coreCol, out Color hotTip);
+
+            // 1) Fundo interno tático com divisórias sutis (10% em 10%)
+            p.fillColor = deepBg;
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 0f));
+            p.LineTo(new Vector2(w, 0f));
+            p.LineTo(new Vector2(w, h));
+            p.LineTo(new Vector2(0f, h));
+            p.ClosePath();
+            p.Fill();
+
+            p.strokeColor = new Color(1f, 1f, 1f, 0.07f);
+            p.lineWidth = 1f;
+            for (int t = 1; t < 10; t++)
+            {
+                float tx = w * (t * 0.1f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(tx, 1f));
+                p.LineTo(new Vector2(tx, h - 1f));
+                p.Stroke();
+            }
+
+            float effectiveFill = _infiniteWarpMode ? 1f : _displayFill01;
+            float fillW = Mathf.Clamp(w * effectiveFill, 0f, w);
+            if (fillW < 1.5f) return;
+
+            // 2) Camada base volumétrica do plasma
+            float breath = 0.90f + 0.10f * Mathf.Sin(_pulse);
+            p.fillColor = new Color(midCol.r, midCol.g, midCol.b, 0.92f * breath);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 0f));
+            p.LineTo(new Vector2(fillW, 0f));
+            p.LineTo(new Vector2(fillW, h));
+            p.LineTo(new Vector2(0f, h));
+            p.ClosePath();
+            p.Fill();
+
+            // 3) Núcleo central incandescente (faixa interna mais clara)
+            float corePad = h * 0.22f;
+            p.fillColor = new Color(coreCol.r, coreCol.g, coreCol.b, 0.78f * breath);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, corePad));
+            p.LineTo(new Vector2(fillW, corePad));
+            p.LineTo(new Vector2(fillW, h - corePad));
+            p.LineTo(new Vector2(0f, h - corePad));
+            p.ClosePath();
+            p.Fill();
+
+            // 4) Faixas diagonais holográficas de plasma correndo continuamente (efeito CSS energy stream)
+            float stripeSpacing = 22f;
+            float stripeWidth = 7.5f;
+            float slant = h * 0.72f;
+            float offset = (_phase * 42f) % stripeSpacing;
+            p.fillColor = new Color(hotTip.r, hotTip.g, hotTip.b, _infiniteWarpMode ? 0.36f : 0.24f);
+            for (float sx = -stripeSpacing - slant + offset; sx < fillW + slant; sx += stripeSpacing)
+            {
+                float x0 = Mathf.Clamp(sx, 0f, fillW);
+                float x1 = Mathf.Clamp(sx + stripeWidth, 0f, fillW);
+                float x2 = Mathf.Clamp(sx + stripeWidth - slant, 0f, fillW);
+                float x3 = Mathf.Clamp(sx - slant, 0f, fillW);
+                if (x1 <= x0 + 0.2f && x2 <= x3 + 0.2f) continue;
+
+                p.BeginPath();
+                p.MoveTo(new Vector2(x0, 0f));
+                p.LineTo(new Vector2(x1, 0f));
+                p.LineTo(new Vector2(x2, h));
+                p.LineTo(new Vector2(x3, h));
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // 5) Pulso viajante de onda luminosa ao longo da barra
+            float waveX = ((_phase * 0.65f) % 1.35f - 0.15f) * fillW;
+            float waveHalf = Mathf.Max(14f, fillW * 0.14f);
+            float wx0 = Mathf.Clamp(waveX - waveHalf, 0f, fillW);
+            float wx1 = Mathf.Clamp(waveX + waveHalf, 0f, fillW);
+            if (wx1 > wx0 + 2f)
+            {
+                p.fillColor = new Color(1f, 1f, 1f, 0.16f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(wx0, 0f));
+                p.LineTo(new Vector2(wx1, 0f));
+                p.LineTo(new Vector2(wx1, h));
+                p.LineTo(new Vector2(wx0, h));
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // 6) Reflexo vítreo superior (acabamento cristalino AAA)
+            p.fillColor = new Color(1f, 1f, 1f, 0.22f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 0f));
+            p.LineTo(new Vector2(fillW, 0f));
+            p.LineTo(new Vector2(fillW, h * 0.28f));
+            p.LineTo(new Vector2(0f, h * 0.28f));
+            p.ClosePath();
+            p.Fill();
+
+            // 7) Ponta incandescente (leading-edge plasma spark)
+            if (fillW > 4f && fillW < w - 1f)
+            {
+                float tipW = Mathf.Min(10f, fillW);
+                p.fillColor = new Color(hotTip.r, hotTip.g, hotTip.b, 0.92f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(fillW - tipW, 0f));
+                p.LineTo(new Vector2(fillW, 0f));
+                p.LineTo(new Vector2(fillW, h));
+                p.LineTo(new Vector2(fillW - tipW, h));
+                p.ClosePath();
+                p.Fill();
+
+                p.fillColor = new Color(1f, 1f, 1f, 0.98f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(fillW - 2.2f, 0f));
+                p.LineTo(new Vector2(fillW, 0f));
+                p.LineTo(new Vector2(fillW, h));
+                p.LineTo(new Vector2(fillW - 2.2f, h));
+                p.ClosePath();
+                p.Fill();
+            }
+        }
+
+        private static void ResolveThemeColors(CosmicPlasmaBarTheme theme, out Color deepBg, out Color midCol, out Color coreCol, out Color hotTip)
+        {
+            switch (theme)
+            {
+                case CosmicPlasmaBarTheme.SolarOverdrive:
+                    deepBg = new Color(0.11f, 0.07f, 0.02f, 0.95f);
+                    midCol = new Color(0.96f, 0.56f, 0.12f, 1f);
+                    coreCol = new Color(1.00f, 0.84f, 0.34f, 1f);
+                    hotTip = new Color(1.00f, 0.96f, 0.78f, 1f);
+                    break;
+                case CosmicPlasmaBarTheme.CosmicWarp:
+                    deepBg = new Color(0.09f, 0.04f, 0.18f, 0.96f);
+                    midCol = new Color(0.56f, 0.24f, 0.96f, 1f);
+                    coreCol = new Color(0.84f, 0.54f, 1.00f, 1f);
+                    hotTip = new Color(0.95f, 0.86f, 1.00f, 1f);
+                    break;
+                case CosmicPlasmaBarTheme.CriticalCrimson:
+                    deepBg = new Color(0.16f, 0.03f, 0.05f, 0.96f);
+                    midCol = new Color(0.94f, 0.20f, 0.22f, 1f);
+                    coreCol = new Color(1.00f, 0.52f, 0.34f, 1f);
+                    hotTip = new Color(1.00f, 0.88f, 0.74f, 1f);
+                    break;
+                case CosmicPlasmaBarTheme.EmeraldOrbit:
+                    deepBg = new Color(0.03f, 0.12f, 0.10f, 0.95f);
+                    midCol = new Color(0.12f, 0.78f, 0.56f, 1f);
+                    coreCol = new Color(0.46f, 1.00f, 0.82f, 1f);
+                    hotTip = new Color(0.86f, 1.00f, 0.96f, 1f);
+                    break;
+                default: // CyanIon
+                    deepBg = new Color(0.03f, 0.09f, 0.18f, 0.96f);
+                    midCol = new Color(0.08f, 0.68f, 0.94f, 1f);
+                    coreCol = new Color(0.36f, 0.95f, 1.00f, 1f);
+                    hotTip = new Color(0.86f, 0.99f, 1.00f, 1f);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Conjunto Next-Gen AAA de Telemetria & Controle de Velocidade da Nave-Mãe:
+    /// 1) Card compacto reposicionado acima do Chat e do botão PAINÉIS (<c>hud_frame_space_telemetry.png</c>),
+    ///    com 3 barras de plasma animadas emolduradas (<c>hud_frame_space_bar_bezel.png</c>), status orbital,
+    ///    atalhos [Z]/[O] e botão [U] para abrir o painel completo;
+    /// 2) Modal Panorâmico de Controle de Propulsão & Velocidade (<c>modal_frame_space_propulsion.png</c>) com
+    ///    medidores gigantes de plasma animado, 4 perfis de motor (Acoplagem / Tático / Cruzeiro / Sobrecarga),
+    ///    Limitador de Velocidade interativo (15%–150%), Piloto Automático de Cruzeiro (0%–100%), RCS/Newtoniano,
+    ///    Sincronia Orbital, Dobra Quântica [TAB] e Parada Inercial Total [X].
+    /// </summary>
+    public sealed class SpacePropulsionControlView
+    {
+        public const string StyleSheetResource = "UI/SpacePropulsionControl";
+        public const string TelemetryFrameArtResource = "Textures/UI/SpaceCombat/hud_frame_space_telemetry";
+        public const string ModalFrameArtResource = "Textures/UI/SpaceCombat/modal_frame_space_propulsion";
+        public const string BarBezelArtResource = "Textures/UI/SpaceCombat/hud_frame_space_bar_bezel";
+        private const string ModalBlockerOwner = "SpacePropulsionControlModal";
+
+        private readonly Func<SpaceFlightWorld3DController> _getFlightCtrl;
+        private readonly Action _onStateChanged;
+
+        private Texture2D _hudFrameTex;
+        private Texture2D _modalFrameTex;
+        private Texture2D _barBezelTex;
+
+        // Compact HUD Telemetry Card
+        public VisualElement HudCard { get; private set; }
+        public VisualElement ModalScrim { get; private set; }
+        public bool IsModalOpen { get; private set; }
+        public bool HasWarpFuelBar => _hudWarpFuelBar != null && _hudWarpFuelCaption != null;
+
+        private Label _hudSpeedLabel;
+        private Label _hudGForceLabel;
+        private Label _hudGravLabel;
+        private Label _hudMagLabel;
+        private Label _hudStagePill;
+        private Label _hudLimitPill;
+        private Label _hudSpeedBarVal;
+        private CosmicPlasmaBarElement _hudSpeedBar;
+        private Label _hudBoostBarVal;
+        private CosmicPlasmaBarElement _hudBoostBar;
+        private Label _hudWarpFuelCaption;
+        private Label _hudWarpFuelVal;
+        private CosmicPlasmaBarElement _hudWarpFuelBar;
+        private Label _hudOrbitMain;
+        private Label _hudOrbitSub;
+        private Label _hudKillsSub;
+        private Button _hudRcsBtn;
+        private Button _hudOrbitBtn;
+        private Button _hudOpenModalBtn;
+
+        // Next-Gen Panoramic Propulsion Modal
+        private VisualElement _modalWindow;
+        private Label _modalTitleLabel;
+        private Label _modalStagePill;
+        private Label _modalSpeedBig;
+        private Label _modalStatG;
+        private Label _modalStatGrav;
+        private Label _modalStatMag;
+        private Label _modalStatOrbit;
+        private Label _modalStatEscape;
+        private Label _modalOrbitBodyLine;
+
+        private CosmicPlasmaBarElement _modalSpeedBar;
+        private Label _modalSpeedBarVal;
+        private CosmicPlasmaBarElement _modalBoostBar;
+        private Label _modalBoostBarVal;
+        private CosmicPlasmaBarElement _modalWarpBar;
+        private Label _modalWarpBarVal;
+
+        private Button _presetDockingBtn;
+        private Button _presetTacticalBtn;
+        private Button _presetCruiseBtn;
+        private Button _presetOverdriveBtn;
+
+        private Slider _limiterSlider;
+        private Label _limiterReadout;
+        private Slider _cruiseSlider;
+        private Label _cruiseReadout;
+        private bool _suppressSliderCallbacks;
+
+        private Button _modalRcsBtn;
+        private Button _modalOrbitBtn;
+        private Button _modalWarpBtn;
+        private Button _modalStopBtn;
+
+        public SpacePropulsionControlView(
+            VisualElement rootForStyleSheet,
+            VisualElement hudHost,
+            Func<SpaceFlightWorld3DController> getFlightCtrl,
+            Action onStateChanged)
+        {
+            _getFlightCtrl = getFlightCtrl;
+            _onStateChanged = onStateChanged;
+
+            var sheet = Resources.Load<StyleSheet>(StyleSheetResource);
+            if (sheet != null && rootForStyleSheet != null)
+                rootForStyleSheet.styleSheets.Add(sheet);
+
+            _hudFrameTex = Resources.Load<Texture2D>(TelemetryFrameArtResource);
+            _modalFrameTex = Resources.Load<Texture2D>(ModalFrameArtResource);
+            _barBezelTex = Resources.Load<Texture2D>(BarBezelArtResource);
+
+            BuildHudCard(hudHost);
+            BuildPropulsionModal(hudHost);
+        }
+
+        public void SetModalOpen(bool open)
+        {
+            if (IsModalOpen == open) return;
+            IsModalOpen = open;
+            if (ModalScrim != null)
+            {
+                ModalScrim.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+                if (open) ModalScrim.BringToFront();
+            }
+            UIInputBlocker.SetModalOpen(ModalBlockerOwner, open);
+            if (open)
+                GameCursorTheme.SetUiPointerRequired("space-propulsion-modal", true);
+            else
+                GameCursorTheme.SetUiPointerRequired("space-propulsion-modal", false);
+            _onStateChanged?.Invoke();
+        }
+
+        public void ToggleModal() => SetModalOpen(!IsModalOpen);
+
+        public void Dispose()
+        {
+            UIInputBlocker.SetModalOpen(ModalBlockerOwner, false);
+            GameCursorTheme.SetUiPointerRequired("space-propulsion-modal", false);
+        }
+
+        private void BuildHudCard(VisualElement host)
+        {
+            HudCard = new VisualElement { name = "SpaceTelemetryCard", pickingMode = PickingMode.Position };
+            HudCard.AddToClassList("pd-sp-hud-card");
+            host.Add(HudCard);
+
+            var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+            bg.AddToClassList("pd-sp-hud-bg");
+            HudCard.Add(bg);
+
+            var frame = new VisualElement { name = "SpaceTelemetryFrameArt", pickingMode = PickingMode.Ignore };
+            frame.AddToClassList("pd-sp-hud-frame");
+            if (_hudFrameTex != null)
+                frame.style.backgroundImage = new StyleBackground(_hudFrameTex);
+            HudCard.Add(frame);
+
+            // Topo: Velocidade + G / Gravidade
+            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            topRow.AddToClassList("pd-sp-hud-top");
+            HudCard.Add(topRow);
+
+            _hudSpeedLabel = new Label("0.0 m/s") { pickingMode = PickingMode.Ignore };
+            _hudSpeedLabel.AddToClassList("pd-sp-speed-value");
+            topRow.Add(_hudSpeedLabel);
+
+            var rightMetrics = new VisualElement { pickingMode = PickingMode.Ignore };
+            rightMetrics.AddToClassList("pd-sp-hud-metrics");
+            topRow.Add(rightMetrics);
+
+            _hudGForceLabel = new Label("G: 0.00") { pickingMode = PickingMode.Ignore };
+            _hudGForceLabel.AddToClassList("pd-sp-gforce");
+            rightMetrics.Add(_hudGForceLabel);
+
+            _hudGravLabel = new Label("GRAV: 0.0 m/s²") { pickingMode = PickingMode.Ignore };
+            _hudGravLabel.AddToClassList("pd-sp-grav");
+            rightMetrics.Add(_hudGravLabel);
+
+            _hudMagLabel = new Label("MAG: 0.0 G") { name = "SpaceMagneticFieldLabel", pickingMode = PickingMode.Ignore };
+            _hudMagLabel.AddToClassList("pd-sp-mag");
+            rightMetrics.Add(_hudMagLabel);
+
+            // Badges de Estágio + Limitador
+            var stageRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            stageRow.AddToClassList("pd-sp-stage-row");
+            HudCard.Add(stageRow);
+
+            _hudStagePill = new Label("CRUZEIRO IÔNICO") { name = "SpacePropulsionStageBadge", pickingMode = PickingMode.Ignore };
+            _hudStagePill.AddToClassList("pd-sp-stage-pill");
+            stageRow.Add(_hudStagePill);
+
+            _hudLimitPill = new Label("LIM 100%") { name = "SpaceSpeedLimiterBadge", pickingMode = PickingMode.Ignore };
+            _hudLimitPill.AddToClassList("pd-sp-limit-pill");
+            stageRow.Add(_hudLimitPill);
+
+            // Barra 1: Velocidade / Empuxo com moldura & plasma CSS/Painter2D
+            HudCard.Add(BuildFramedBarGroup(
+                LocalizationCatalog.T("VELOCIDADE / EMPUXO", "VELOCITY / THRUST"),
+                null,
+                out _, out _hudSpeedBarVal, out _hudSpeedBar, large: false));
+
+            // Barra 2: Pós-Combustor (Boost)
+            HudCard.Add(BuildFramedBarGroup(
+                LocalizationCatalog.T("TURBO IÔNICO", "ION BOOST"),
+                "pd-sp-bar-caption--gold",
+                out _, out _hudBoostBarVal, out _hudBoostBar, large: false));
+
+            // Barra 3: Combustível de Dobra Quântica
+            HudCard.Add(BuildFramedBarGroup(
+                LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL"),
+                "pd-sp-bar-caption--warp",
+                out _hudWarpFuelCaption, out _hudWarpFuelVal, out _hudWarpFuelBar, large: false));
+            _hudWarpFuelCaption.name = "SpaceWarpFuelLabel";
+
+            // Telemetria Orbital & Combate
+            var orbitBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            orbitBox.AddToClassList("pd-sp-orbit-box");
+            HudCard.Add(orbitBox);
+
+            _hudOrbitMain = new Label("ÓRBITA: —") { pickingMode = PickingMode.Ignore };
+            _hudOrbitMain.AddToClassList("pd-sp-orbit-main");
+            orbitBox.Add(_hudOrbitMain);
+
+            _hudOrbitSub = new Label("V.ORB 0  |  ESC 0 m/s") { pickingMode = PickingMode.Ignore };
+            _hudOrbitSub.AddToClassList("pd-sp-orbit-sub");
+            orbitBox.Add(_hudOrbitSub);
+
+            _hudKillsSub = new Label("ALVO: [R] TROCAR  ·  COMBATE 8 FASES") { pickingMode = PickingMode.Ignore };
+            _hudKillsSub.AddToClassList("pd-sp-kills-sub");
+            orbitBox.Add(_hudKillsSub);
+
+            // Botões rápidos [Z] RCS e [O] ÓRBITA
+            var btnRow = new VisualElement();
+            btnRow.AddToClassList("pd-sp-btn-row");
+            HudCard.Add(btnRow);
+
+            _hudRcsBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _getFlightCtrl()?.PhysicsWorld?.ToggleFlightAssist();
+                _onStateChanged?.Invoke();
+            })
+            {
+                text = "[Z] RCS ASSIST"
+            };
+            _hudRcsBtn.AddToClassList("pd-sp-mini-btn");
+            _hudRcsBtn.AddToClassList("pd-sp-mini-btn--left");
+            btnRow.Add(_hudRcsBtn);
+
+            _hudOrbitBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _getFlightCtrl()?.PhysicsWorld?.ToggleOrbitMatch(out _);
+                _onStateChanged?.Invoke();
+            })
+            {
+                text = "[O] SINC ÓRBITA"
+            };
+            _hudOrbitBtn.AddToClassList("pd-sp-mini-btn");
+            btnRow.Add(_hudOrbitBtn);
+
+            // Botão CTA AAA para abrir o Modal Next-Gen de Controle de Propulsão & Velocidade
+            _hudOpenModalBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                ToggleModal();
+            })
+            {
+                name = "SpaceBtnOpenPropulsionModal",
+                text = LocalizationCatalog.T("[U] CONTROLE DE PROPULSÃO", "[U] PROPULSION CONTROL")
+            };
+            _hudOpenModalBtn.AddToClassList("pd-sp-open-modal-btn");
+            HudCard.Add(_hudOpenModalBtn);
+        }
+
+        private void BuildPropulsionModal(VisualElement host)
+        {
+            ModalScrim = new VisualElement { name = "SpacePropulsionModalScrim", pickingMode = PickingMode.Position };
+            ModalScrim.AddToClassList("pd-sp-modal-scrim");
+            ModalScrim.style.display = DisplayStyle.None;
+            ModalScrim.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (evt.target == ModalScrim) SetModalOpen(false);
+            });
+            host.Add(ModalScrim);
+
+            _modalWindow = new VisualElement { name = "SpacePropulsionModalWindow", pickingMode = PickingMode.Position };
+            _modalWindow.AddToClassList("pd-sp-modal-window");
+            ModalScrim.Add(_modalWindow);
+
+            var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+            bg.AddToClassList("pd-sp-modal-bg");
+            _modalWindow.Add(bg);
+
+            var frame = new VisualElement { name = "SpacePropulsionModalFrameArt", pickingMode = PickingMode.Ignore };
+            frame.AddToClassList("pd-sp-modal-frame");
+            if (_modalFrameTex != null)
+                frame.style.backgroundImage = new StyleBackground(_modalFrameTex);
+            _modalWindow.Add(frame);
+
+            // Cabeçalho panorâmico
+            var header = new VisualElement();
+            header.AddToClassList("pd-sp-modal-header");
+            _modalWindow.Add(header);
+
+            var titleWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            titleWrap.AddToClassList("pd-sp-modal-title-wrap");
+            header.Add(titleWrap);
+
+            var kicker = new Label(LocalizationCatalog.T("SISTEMA DE PROPULSÃO 6-DOF · NAVE-MÃE", "6-DOF PROPULSION DECK · MOTHERSHIP")) { pickingMode = PickingMode.Ignore };
+            kicker.AddToClassList("pd-sp-modal-kicker");
+            titleWrap.Add(kicker);
+
+            _modalTitleLabel = new Label(LocalizationCatalog.T("CONTROLE DE VELOCIDADE & DOBRA", "VELOCITY & WARP CONTROL")) { pickingMode = PickingMode.Ignore };
+            _modalTitleLabel.AddToClassList("pd-sp-modal-title");
+            var displayFont = CosmicNameStyle.DisplayFont;
+            if (displayFont != null)
+                _modalTitleLabel.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(displayFont));
+            titleWrap.Add(_modalTitleLabel);
+
+            var headerRight = new VisualElement();
+            headerRight.AddToClassList("pd-sp-modal-header-right");
+            header.Add(headerRight);
+
+            _modalStagePill = new Label("CRUZEIRO IÔNICO") { pickingMode = PickingMode.Ignore };
+            _modalStagePill.AddToClassList("pd-sp-stage-pill");
+            headerRight.Add(_modalStagePill);
+
+            var closeBtn = new Button(() => SetModalOpen(false))
+            {
+                text = LocalizationCatalog.T("× FECHAR [ESC / U]", "× CLOSE [ESC / U]")
+            };
+            closeBtn.AddToClassList("pd-sp-modal-close-btn");
+            headerRight.Add(closeBtn);
+
+            // Corpo em 2 colunas (Esquerda: Medidores & Barras Plasma | Direita: Controles Interativos)
+            var cols = new VisualElement();
+            cols.AddToClassList("pd-sp-modal-columns");
+            _modalWindow.Add(cols);
+
+            // ----- COLUNA ESQUERDA: TELEMETRIA AO VIVO & 3 BARRAS EMOLDURADAS -----
+            var colLeft = new VisualElement();
+            colLeft.AddToClassList("pd-sp-modal-col-left");
+            cols.Add(colLeft);
+
+            var speedCard = new VisualElement();
+            speedCard.AddToClassList("pd-sp-section-card");
+            colLeft.Add(speedCard);
+
+            var speedTitle = new Label(LocalizationCatalog.T("VELOCÍMETRO & TELEMETRIA ORBITAL", "SPEEDOMETER & ORBITAL TELEMETRY")) { pickingMode = PickingMode.Ignore };
+            speedTitle.AddToClassList("pd-sp-section-label");
+            speedCard.Add(speedTitle);
+
+            var speedHeroRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            speedHeroRow.AddToClassList("pd-sp-hero-speed-row");
+            speedCard.Add(speedHeroRow);
+
+            _modalSpeedBig = new Label("0.0 m/s") { pickingMode = PickingMode.Ignore };
+            _modalSpeedBig.AddToClassList("pd-sp-hero-speed");
+            speedHeroRow.Add(_modalSpeedBig);
+
+            _modalOrbitBodyLine = new Label("ÓRBITA: —") { pickingMode = PickingMode.Ignore };
+            _modalOrbitBodyLine.AddToClassList("pd-sp-orbit-sub");
+            speedHeroRow.Add(_modalOrbitBodyLine);
+
+            var statGrid = new VisualElement { pickingMode = PickingMode.Ignore };
+            statGrid.AddToClassList("pd-sp-telemetry-grid");
+            speedCard.Add(statGrid);
+
+            statGrid.Add(BuildStatChip("FORÇA G", "0.00 G", true, out _modalStatG));
+            statGrid.Add(BuildStatChip("GRAVIDADE", "0.0 m/s²", false, out _modalStatGrav));
+            statGrid.Add(BuildStatChip("CAMPO MAG", "0.0 G", true, out _modalStatMag));
+            statGrid.Add(BuildStatChip("VEL. ORBITAL", "0 m/s", false, out _modalStatOrbit));
+            statGrid.Add(BuildStatChip("VEL. ESCAPE", "0 m/s", true, out _modalStatEscape));
+
+            var barsCard = new VisualElement();
+            barsCard.AddToClassList("pd-sp-section-card");
+            barsCard.AddToClassList("pd-sp-section-card--gold");
+            colLeft.Add(barsCard);
+
+            var barsTitle = new Label(LocalizationCatalog.T("BARRAS DE PLASMA DOS REATORES", "REACTOR PLASMA BARS")) { pickingMode = PickingMode.Ignore };
+            barsTitle.AddToClassList("pd-sp-section-label");
+            barsTitle.AddToClassList("pd-sp-section-label--gold");
+            barsCard.Add(barsTitle);
+
+            barsCard.Add(BuildFramedBarGroup(
+                LocalizationCatalog.T("EMPUXO ATUAL vs. TETO IÔNICO", "CURRENT THRUST vs. ION CAP"),
+                null, out _, out _modalSpeedBarVal, out _modalSpeedBar, large: true, showCenterText: true));
+            barsCard.Add(BuildFramedBarGroup(
+                LocalizationCatalog.T("REATOR DE PÓS-COMBUSTÃO (BOOST)", "AFTERBURNER REACTOR (BOOST)"),
+                "pd-sp-bar-caption--gold", out _, out _modalBoostBarVal, out _modalBoostBar, large: true, showCenterText: true));
+            barsCard.Add(BuildFramedBarGroup(
+                LocalizationCatalog.T("NÚCLEO DE COMBUSTÍVEL DE DOBRA", "QUANTUM WARP FUEL CORE"),
+                "pd-sp-bar-caption--warp", out _, out _modalWarpBarVal, out _modalWarpBar, large: true, showCenterText: true));
+
+            // ----- COLUNA DIREITA: PERFIS + SLIDERS + SISTEMAS DE VOO -----
+            var colRight = new VisualElement();
+            colRight.AddToClassList("pd-sp-modal-col-right");
+            cols.Add(colRight);
+
+            // 1) Perfis rápidos de motor
+            var presetCard = new VisualElement();
+            presetCard.AddToClassList("pd-sp-section-card");
+            colRight.Add(presetCard);
+
+            var presetLabel = new Label(LocalizationCatalog.T("PERFIS DE POTÊNCIA DO MOTOR", "ENGINE POWER PROFILES")) { pickingMode = PickingMode.Ignore };
+            presetLabel.AddToClassList("pd-sp-section-label");
+            presetCard.Add(presetLabel);
+
+            var presetGrid = new VisualElement();
+            presetGrid.AddToClassList("pd-sp-preset-grid");
+            presetCard.Add(presetGrid);
+
+            _presetDockingBtn = BuildPresetButton(
+                LocalizationCatalog.T("ACOPLAGEM · 25%", "DOCKING · 25%"),
+                LocalizationCatalog.T("Manobra orbital de precisão", "Precision docking thrust"),
+                SpacePropulsionProfile.Docking);
+            _presetTacticalBtn = BuildPresetButton(
+                LocalizationCatalog.T("TÁTICO · 60%", "TACTICAL · 60%"),
+                LocalizationCatalog.T("Curvas fechadas em combate", "Tight combat dogfighting"),
+                SpacePropulsionProfile.Tactical);
+            _presetCruiseBtn = BuildPresetButton(
+                LocalizationCatalog.T("CRUZEIRO · 100%", "CRUISE · 100%"),
+                LocalizationCatalog.T("Velocidade nominal da Nave-Mãe", "Standard flagship cruise"),
+                SpacePropulsionProfile.Cruise);
+            _presetOverdriveBtn = BuildPresetButton(
+                LocalizationCatalog.T("SOBRECARGA · 135%", "OVERDRIVE · 135%"),
+                LocalizationCatalog.T("Empuxo iônico máximo liberado", "Maximum ion overdrive"),
+                SpacePropulsionProfile.Overdrive);
+            presetGrid.Add(_presetDockingBtn);
+            presetGrid.Add(_presetTacticalBtn);
+            presetGrid.Add(_presetCruiseBtn);
+            presetGrid.Add(_presetOverdriveBtn);
+
+            // 2) Controles Deslizantes Finos (Limitador + Piloto de Cruzeiro)
+            var slidersCard = new VisualElement();
+            slidersCard.AddToClassList("pd-sp-section-card");
+            slidersCard.AddToClassList("pd-sp-section-card--gold");
+            colRight.Add(slidersCard);
+
+            var slidersTitle = new Label(LocalizationCatalog.T("CONTROLE FINO DE VELOCIDADE & CRUZEIRO", "FINE VELOCITY & AUTO-CRUISE CONTROL")) { pickingMode = PickingMode.Ignore };
+            slidersTitle.AddToClassList("pd-sp-section-label");
+            slidersTitle.AddToClassList("pd-sp-section-label--gold");
+            slidersCard.Add(slidersTitle);
+
+            slidersCard.Add(BuildSliderBlock(
+                LocalizationCatalog.T("LIMITADOR DE VELOCIDADE (15% – 150%)", "SPEED LIMITER (15% – 150%)"),
+                15f, 150f, 100f, false,
+                out _limiterSlider, out _limiterReadout,
+                val =>
+                {
+                    _getFlightCtrl()?.PhysicsWorld?.SetSpeedLimiterRatio(val / 100f);
+                    _onStateChanged?.Invoke();
+                },
+                stepDelta: 10f));
+
+            slidersCard.Add(BuildSliderBlock(
+                LocalizationCatalog.T("PILOTO AUTOMÁTICO DE CRUZEIRO (0% – 100%)", "AUTO-CRUISE THROTTLE (0% – 100%)"),
+                0f, 100f, 0f, true,
+                out _cruiseSlider, out _cruiseReadout,
+                val =>
+                {
+                    _getFlightCtrl()?.PhysicsWorld?.SetCruiseThrottleRatio(val / 100f);
+                    _onStateChanged?.Invoke();
+                },
+                stepDelta: 25f));
+
+            // 3) Sistemas de Voo & Ações Quânticas
+            var actionsCard = new VisualElement();
+            actionsCard.AddToClassList("pd-sp-section-card");
+            colRight.Add(actionsCard);
+
+            var actionsTitle = new Label(LocalizationCatalog.T("SISTEMAS DE ESTABILIZAÇÃO & DOBRA", "STABILIZATION & QUANTUM SYSTEMS")) { pickingMode = PickingMode.Ignore };
+            actionsTitle.AddToClassList("pd-sp-section-label");
+            actionsCard.Add(actionsTitle);
+
+            var actionsGrid = new VisualElement();
+            actionsGrid.AddToClassList("pd-sp-actions-grid");
+            actionsCard.Add(actionsGrid);
+
+            _modalRcsBtn = new Button(() => { _getFlightCtrl()?.PhysicsWorld?.ToggleFlightAssist(); _onStateChanged?.Invoke(); })
+            {
+                text = "[Z] RCS ASSIST"
+            };
+            _modalRcsBtn.AddToClassList("pd-sp-action-btn");
+            actionsGrid.Add(_modalRcsBtn);
+
+            _modalOrbitBtn = new Button(() => { _getFlightCtrl()?.PhysicsWorld?.ToggleOrbitMatch(out _); _onStateChanged?.Invoke(); })
+            {
+                text = "[O] SINC ÓRBITA"
+            };
+            _modalOrbitBtn.AddToClassList("pd-sp-action-btn");
+            actionsGrid.Add(_modalOrbitBtn);
+
+            _modalWarpBtn = new Button(() =>
+            {
+                var ctrl = _getFlightCtrl();
+                if (ctrl != null)
+                {
+                    if (ctrl.PhysicsWorld != null && ctrl.PhysicsWorld.Ship.WarpActive)
+                        ctrl.PhysicsWorld.DisengageWarp();
+                    else
+                        ctrl.TriggerShipSkill(MothershipSkillId.QuantumWarp);
+                }
+                _onStateChanged?.Invoke();
+            })
+            {
+                text = LocalizationCatalog.T("[TAB] DOBRA QUÂNTICA", "[TAB] QUANTUM WARP")
+            };
+            _modalWarpBtn.AddToClassList("pd-sp-action-btn");
+            _modalWarpBtn.AddToClassList("pd-sp-action-btn--warp");
+            actionsGrid.Add(_modalWarpBtn);
+
+            _modalStopBtn = new Button(() =>
+            {
+                _getFlightCtrl()?.PhysicsWorld?.TriggerEmergencyStop();
+                _onStateChanged?.Invoke();
+            })
+            {
+                text = LocalizationCatalog.T("[X] PARADA TOTAL", "[X] FULL STOP")
+            };
+            _modalStopBtn.AddToClassList("pd-sp-action-btn");
+            _modalStopBtn.AddToClassList("pd-sp-action-btn--brake");
+            actionsGrid.Add(_modalStopBtn);
+        }
+
+        private VisualElement BuildFramedBarGroup(
+            string caption,
+            string captionModifierClass,
+            out Label captionLbl,
+            out Label valLbl,
+            out CosmicPlasmaBarElement bar,
+            bool large,
+            bool showCenterText = false)
+        {
+            var group = new VisualElement { pickingMode = PickingMode.Ignore };
+            group.AddToClassList("pd-sp-bar-group");
+
+            var hdr = new VisualElement { pickingMode = PickingMode.Ignore };
+            hdr.AddToClassList("pd-sp-bar-header");
+            group.Add(hdr);
+
+            captionLbl = new Label(caption) { pickingMode = PickingMode.Ignore };
+            captionLbl.AddToClassList("pd-sp-bar-caption");
+            if (!string.IsNullOrEmpty(captionModifierClass))
+                captionLbl.AddToClassList(captionModifierClass);
+            hdr.Add(captionLbl);
+
+            valLbl = new Label("100%") { pickingMode = PickingMode.Ignore };
+            valLbl.AddToClassList("pd-sp-bar-value");
+            hdr.Add(valLbl);
+
+            bar = new CosmicPlasmaBarElement(_barBezelTex, large, showCenterText);
+            group.Add(bar);
+            return group;
+        }
+
+        private VisualElement BuildStatChip(string key, string initialVal, bool goldValue, out Label valueLbl)
+        {
+            var chip = new VisualElement { pickingMode = PickingMode.Ignore };
+            chip.AddToClassList("pd-sp-stat-chip");
+
+            var k = new Label(key) { pickingMode = PickingMode.Ignore };
+            k.AddToClassList("pd-sp-stat-key");
+            chip.Add(k);
+
+            valueLbl = new Label(initialVal) { pickingMode = PickingMode.Ignore };
+            valueLbl.AddToClassList("pd-sp-stat-val");
+            if (goldValue) valueLbl.AddToClassList("pd-sp-stat-val--gold");
+            chip.Add(valueLbl);
+            return chip;
+        }
+
+        private Button BuildPresetButton(string title, string sub, SpacePropulsionProfile profile)
+        {
+            var btn = new Button(() =>
+            {
+                _getFlightCtrl()?.PhysicsWorld?.ApplyPropulsionProfile(profile);
+                _onStateChanged?.Invoke();
+            }) { text = "" };
+            btn.AddToClassList("pd-sp-preset-btn");
+
+            var t = new Label(title) { pickingMode = PickingMode.Ignore };
+            t.AddToClassList("pd-sp-preset-name");
+            var s = new Label(sub) { pickingMode = PickingMode.Ignore };
+            s.AddToClassList("pd-sp-preset-sub");
+            btn.Add(t);
+            btn.Add(s);
+            return btn;
+        }
+
+        private VisualElement BuildSliderBlock(
+            string title,
+            float min,
+            float max,
+            float initial,
+            bool goldStyle,
+            out Slider slider,
+            out Label readout,
+            Action<float> onValueApplied,
+            float stepDelta)
+        {
+            var block = new VisualElement();
+            block.AddToClassList("pd-sp-slider-block");
+
+            var hdr = new VisualElement { pickingMode = PickingMode.Ignore };
+            hdr.AddToClassList("pd-sp-bar-header");
+            block.Add(hdr);
+
+            var lbl = new Label(title) { pickingMode = PickingMode.Ignore };
+            lbl.AddToClassList("pd-sp-bar-caption");
+            if (goldStyle) lbl.AddToClassList("pd-sp-bar-caption--gold");
+            hdr.Add(lbl);
+
+            readout = new Label($"{initial:0}%") { pickingMode = PickingMode.Ignore };
+            readout.AddToClassList("pd-sp-bar-value");
+            hdr.Add(readout);
+
+            var row = new VisualElement();
+            row.AddToClassList("pd-sp-slider-row");
+            block.Add(row);
+
+            var sl = new Slider(min, max) { value = initial };
+            sl.AddToClassList("pd-sp-slider");
+            if (goldStyle) sl.AddToClassList("pd-sp-slider--gold");
+            sl.RegisterValueChangedCallback(evt =>
+            {
+                if (_suppressSliderCallbacks) return;
+                onValueApplied?.Invoke(evt.newValue);
+            });
+            slider = sl;
+
+            var minusBtn = new Button(() =>
+            {
+                float nv = Mathf.Clamp(sl.value - stepDelta, min, max);
+                sl.value = nv;
+            }) { text = "-" };
+            minusBtn.AddToClassList("pd-sp-step-btn");
+            row.Add(minusBtn);
+
+            row.Add(sl);
+
+            var plusBtn = new Button(() =>
+            {
+                float nv = Mathf.Clamp(sl.value + stepDelta, min, max);
+                sl.value = nv;
+            }) { text = "+" };
+            plusBtn.AddToClassList("pd-sp-step-btn");
+            row.Add(plusBtn);
+
+            return block;
+        }
+
+        public void TickPlasma(float dt)
+        {
+            _hudSpeedBar?.Tick(dt);
+            _hudBoostBar?.Tick(dt);
+            _hudWarpFuelBar?.Tick(dt);
+            if (IsModalOpen)
+            {
+                _modalSpeedBar?.Tick(dt);
+                _modalBoostBar?.Tick(dt);
+                _modalWarpBar?.Tick(dt);
+            }
+        }
+
+        public void Refresh(
+            SpaceFlightTelemetry tel,
+            SpaceFlightWorld3DController flightCtrl,
+            Func<float, string> formatSpeed,
+            Func<float, string> formatDistance)
+        {
+            if (HudCard == null || flightCtrl == null) return;
+
+            // Mantém o card sempre limpo acima do Chat (mesmo quando o Chat estiver expandido!)
+            bool chatOpen = GlobalOnlineChatOverlay.Instance != null && !GlobalOnlineChatOverlay.Instance.IsCollapsed;
+            HudCard.EnableInClassList("pd-sp-hud-card--chat-open", chatOpen);
+
+            var combat = flightCtrl.CombatState;
+            string speedText = tel.WarpActive
+                ? $"{formatSpeed(tel.SpeedMetersPerSec)} ∞"
+                : formatSpeed(tel.SpeedMetersPerSec);
+
+            _hudSpeedLabel.text = speedText;
+            _hudSpeedLabel.EnableInClassList("pd-sp-speed-value--warp", tel.WarpActive);
+            _hudSpeedLabel.EnableInClassList("pd-sp-speed-value--boost", !tel.WarpActive && (combat.IsWarpSurgeActive || flightCtrl.ThrusterBoostBlend01 > 0.35f));
+
+            string stage;
+            Color stageCol;
+            CosmicPlasmaBarTheme speedTheme;
+            if (tel.IsWarpEscapeRequired)
+            {
+                stage = LocalizationCatalog.T("BURACO NEGRO · DOBRA [TAB]!", "BLACK HOLE · WARP [TAB]!");
+                stageCol = new Color(1.00f, 0.34f, 0.46f);
+                speedTheme = CosmicPlasmaBarTheme.CriticalCrimson;
+            }
+            else if (tel.IsDirectionalWarp)
+            {
+                stage = LocalizationCatalog.T("BURACO DE MINHOCA · ∞", "WORMHOLE · ∞");
+                stageCol = new Color(0.42f, 0.96f, 1.00f);
+                speedTheme = CosmicPlasmaBarTheme.CosmicWarp;
+            }
+            else if (tel.WarpActive)
+            {
+                stage = LocalizationCatalog.T("DOBRA QUÂNTICA · ∞", "QUANTUM WARP · ∞");
+                stageCol = new Color(0.86f, 0.56f, 1.00f);
+                speedTheme = CosmicPlasmaBarTheme.CosmicWarp;
+            }
+            else if (combat.IsWarpSurgeActive)
+            {
+                stage = LocalizationCatalog.T("TURBO SUPERNOVA", "SUPERNOVA SURGE");
+                stageCol = new Color(1.00f, 0.80f, 0.24f);
+                speedTheme = CosmicPlasmaBarTheme.SolarOverdrive;
+            }
+            else if (flightCtrl.ThrusterBoostBlend01 > 0.35f)
+            {
+                stage = LocalizationCatalog.T("PÓS-COMBUSTOR", "AFTERBURNER");
+                stageCol = new Color(1.00f, 0.72f, 0.26f);
+                speedTheme = CosmicPlasmaBarTheme.SolarOverdrive;
+            }
+            else if (tel.CruiseThrottleRatio > 0.02f)
+            {
+                stage = LocalizationCatalog.T($"PILOTO CRUZEIRO {Mathf.RoundToInt(tel.CruiseThrottleRatio * 100f)}%", $"AUTO-CRUISE {Mathf.RoundToInt(tel.CruiseThrottleRatio * 100f)}%");
+                stageCol = new Color(0.42f, 1.00f, 0.78f);
+                speedTheme = CosmicPlasmaBarTheme.EmeraldOrbit;
+            }
+            else
+            {
+                stage = LocalizationCatalog.T("CRUZEIRO IÔNICO", "ION CRUISE");
+                stageCol = new Color(0.32f, 0.94f, 1.00f);
+                speedTheme = CosmicPlasmaBarTheme.CyanIon;
+            }
+
+            _hudStagePill.text = stage;
+            _hudStagePill.style.color = stageCol;
+
+            int limPct = Mathf.RoundToInt(Mathf.Max(0.15f, tel.SpeedLimiterRatio) * 100f);
+            _hudLimitPill.text = $"LIM {limPct}%";
+
+            _hudGForceLabel.text = $"G: {tel.GForce:0.00}";
+            _hudGravLabel.text = $"GRAV: {tel.GravityPullMetersPerSec2:0.0} m/s²";
+
+            string magFormatted = FormatMagneticField(tel.MagneticFieldGauss);
+            if (_hudMagLabel != null)
+            {
+                _hudMagLabel.text = $"MAG: {magFormatted}";
+                bool extremeMag = tel.IsNearBlackHole || tel.MagneticFieldGauss >= 400f;
+                bool strongMag = !extremeMag && (tel.IsInSolarMagneticStorm || tel.MagneticFieldGauss >= 8f);
+                _hudMagLabel.EnableInClassList("pd-sp-mag--extreme", extremeMag);
+                _hudMagLabel.EnableInClassList("pd-sp-mag--strong", strongMag);
+            }
+
+            float speedFill01 = tel.WarpActive ? 1f : Mathf.Clamp01(tel.SpeedOfLimit01);
+            string speedPctStr = tel.WarpActive ? "∞ MAX" : $"{Mathf.RoundToInt(speedFill01 * 100f)}%";
+            _hudSpeedBarVal.text = speedPctStr;
+            _hudSpeedBar.SetState(speedFill01, speedTheme, infiniteWarp: tel.WarpActive);
+
+            float boost01 = Mathf.Clamp01(tel.BoostEnergy01);
+            var boostTheme = (tel.WarpActive || combat.IsWarpSurgeActive) ? CosmicPlasmaBarTheme.SolarOverdrive : CosmicPlasmaBarTheme.CyanIon;
+            _hudBoostBarVal.text = $"{Mathf.RoundToInt(boost01 * 100f)}%";
+            _hudBoostBar.SetState(boost01, boostTheme, infiniteWarp: false);
+
+            float fuel01 = Mathf.Clamp01(tel.WarpFuel01);
+            string rateStr = tel.WarpActive
+                ? $" (-{tel.WarpFuelBurnPerSec:0.#}/s)"
+                : (tel.WarpFuelRegenPerSec > 0.05f ? $" (+{tel.WarpFuelRegenPerSec:0.#}/s)" : "");
+            _hudWarpFuelCaption.text = LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL");
+            _hudWarpFuelVal.text = $"{tel.WarpFuel:0}/{tel.MaxWarpFuel:0}{rateStr}";
+            var fuelTheme = tel.IsWarpFuelDepleted
+                ? CosmicPlasmaBarTheme.CriticalCrimson
+                : (tel.IsWarpFuelLow ? CosmicPlasmaBarTheme.SolarOverdrive : CosmicPlasmaBarTheme.CosmicWarp);
+            _hudWarpFuelBar.SetState(fuel01, fuelTheme, infiniteWarp: false);
+
+            string massSuffix = FormatBodyMassTag(tel.DominantBodyMassEarthUnits, tel.DominantGravityClass);
+            _hudOrbitMain.text = tel.IsNearBlackHole
+                ? LocalizationCatalog.T(
+                    $"SINGULARIDADE: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)})",
+                    $"SINGULARITY: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)})")
+                : LocalizationCatalog.T(
+                    $"ÓRBITA: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)}){massSuffix}",
+                    $"ORBIT: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)}){massSuffix}");
+            _hudOrbitSub.text = tel.IsWarpEscapeRequired
+                ? LocalizationCatalog.T($"ESCAPE IMPOSSÍVEL SEM DOBRA  |  MAG {magFormatted}", $"WARP ESCAPE ONLY  |  MAG {magFormatted}")
+                : $"V.ORB {tel.CircularOrbitalVelocity:0}  |  ESC {tel.EscapeVelocity:0} m/s";
+            _hudKillsSub.text = flightCtrl.TotalSpaceKills > 0
+                ? LocalizationCatalog.T($"ABATES: {flightCtrl.TotalSpaceKills}  ·  SEQ ×{flightCtrl.CurrentKillStreak}", $"KILLS: {flightCtrl.TotalSpaceKills}  ·  STREAK ×{flightCtrl.CurrentKillStreak}")
+                : LocalizationCatalog.T("ALVO: [R] TROCAR  ·  COMBATE 8 FASES", "TARGET: [R] CYCLE  ·  8-PHASE COMBAT");
+
+            string rcsText = tel.FlightAssistOn
+                ? LocalizationCatalog.T("[Z] RCS ASSIST", "[Z] RCS ASSIST")
+                : LocalizationCatalog.T("[Z] NEWTON PURO", "[Z] PURE NEWTON");
+            string orbText = tel.OrbitMatchActive
+                ? LocalizationCatalog.T("[O] ÓRBITA ON", "[O] ORBIT ON")
+                : LocalizationCatalog.T("[O] SINC ÓRBITA", "[O] MATCH ORBIT");
+
+            _hudRcsBtn.text = rcsText;
+            _hudRcsBtn.EnableInClassList("pd-sp-mini-btn--newton", !tel.FlightAssistOn);
+            _hudOrbitBtn.text = orbText;
+            _hudOrbitBtn.EnableInClassList("pd-sp-mini-btn--orbit-on", tel.OrbitMatchActive);
+
+            if (!IsModalOpen) return;
+
+            // Atualiza Modal Panorâmico ao vivo
+            _modalStagePill.text = stage;
+            _modalStagePill.style.color = stageCol;
+            _modalSpeedBig.text = speedText;
+            _modalOrbitBodyLine.text = _hudOrbitMain.text;
+            _modalStatG.text = $"{tel.GForce:0.00} G";
+            _modalStatGrav.text = $"{tel.GravityPullMetersPerSec2:0.0} m/s²";
+            if (_modalStatMag != null) _modalStatMag.text = magFormatted;
+            _modalStatOrbit.text = $"{tel.CircularOrbitalVelocity:0} m/s";
+            _modalStatEscape.text = tel.IsNearBlackHole
+                ? LocalizationCatalog.T("DOBRA [TAB]", "WARP [TAB]")
+                : $"{tel.EscapeVelocity:0} m/s";
+
+            string capInfo = tel.WarpActive
+                ? "∞ m/s"
+                : $"{tel.SpeedMetersPerSec:0.0} / {tel.EffectiveMaxNormalSpeed:0} m/s";
+            _modalSpeedBarVal.text = speedPctStr;
+            _modalSpeedBar.SetState(speedFill01, speedTheme, infiniteWarp: tel.WarpActive, centerText: capInfo);
+
+            _modalBoostBarVal.text = $"{Mathf.RoundToInt(boost01 * 100f)}%";
+            _modalBoostBar.SetState(boost01, boostTheme, infiniteWarp: false, centerText: $"BOOST {Mathf.RoundToInt(boost01 * 100f)}%");
+
+            _modalWarpBarVal.text = _hudWarpFuelVal.text;
+            _modalWarpBar.SetState(fuel01, fuelTheme, infiniteWarp: false, centerText: $"{Mathf.RoundToInt(fuel01 * 100f)}%  ·  {tel.WarpFuel:0}/{tel.MaxWarpFuel:0}");
+
+            _presetDockingBtn.EnableInClassList("pd-sp-preset-btn--active", tel.PropulsionProfile == SpacePropulsionProfile.Docking);
+            _presetTacticalBtn.EnableInClassList("pd-sp-preset-btn--active", tel.PropulsionProfile == SpacePropulsionProfile.Tactical);
+            _presetCruiseBtn.EnableInClassList("pd-sp-preset-btn--active", tel.PropulsionProfile == SpacePropulsionProfile.Cruise);
+            _presetOverdriveBtn.EnableInClassList("pd-sp-preset-btn--overdrive-active", tel.PropulsionProfile == SpacePropulsionProfile.Overdrive);
+
+            _suppressSliderCallbacks = true;
+            _limiterSlider.SetValueWithoutNotify(limPct);
+            _limiterReadout.text = $"{limPct}%  ({tel.EffectiveMaxNormalSpeed:0} m/s)";
+            int cruisePct = Mathf.RoundToInt(Mathf.Clamp01(tel.CruiseThrottleRatio) * 100f);
+            _cruiseSlider.SetValueWithoutNotify(cruisePct);
+            _cruiseReadout.text = cruisePct > 0
+                ? LocalizationCatalog.T($"{cruisePct}% ATIVO", $"{cruisePct}% ACTIVE")
+                : LocalizationCatalog.T("DESLIGADO", "OFF");
+            _suppressSliderCallbacks = false;
+
+            _modalRcsBtn.text = rcsText;
+            _modalRcsBtn.EnableInClassList("pd-sp-mini-btn--newton", !tel.FlightAssistOn);
+            _modalOrbitBtn.text = orbText;
+            _modalOrbitBtn.EnableInClassList("pd-sp-mini-btn--orbit-on", tel.OrbitMatchActive);
+            _modalWarpBtn.text = tel.WarpActive
+                ? LocalizationCatalog.T("[TAB] SAIR DA DOBRA", "[TAB] EXIT WARP")
+                : (tel.IsWarpEscapeRequired
+                    ? LocalizationCatalog.T("[TAB] FUGIR POR DOBRA!", "[TAB] WARP ESCAPE!")
+                    : LocalizationCatalog.T("[TAB] ENGATAR DOBRA", "[TAB] ENGAGE WARP"));
+        }
+
+        public static string FormatMagneticField(float gauss)
+        {
+            if (gauss >= 1_000_000f) return $"{gauss / 1_000_000f:0.00} MG";
+            if (gauss >= 1_000f) return $"{gauss / 1_000f:0.00} kG";
+            if (gauss >= 10f) return $"{gauss:0.0} G";
+            if (gauss >= 0.1f) return $"{gauss:0.00} G";
+            return $"{gauss * 1000f:0} mG";
+        }
+
+        private static string FormatBodyMassTag(float massEarth, CelestialGravityClass gClass)
+        {
+            if (massEarth <= 0.01f) return "";
+            if (gClass == CelestialGravityClass.SolarStar) return " · 1,0 M☉";
+            if (gClass == CelestialGravityClass.BlackHoleSingularity) return $" · {massEarth / 333000f:0.0} M☉";
+            return massEarth >= 10f ? $" · {massEarth:0} M⊕" : $" · {massEarth:0.0} M⊕";
+        }
+    }
+}

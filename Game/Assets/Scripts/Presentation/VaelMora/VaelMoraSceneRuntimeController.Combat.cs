@@ -60,7 +60,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
         private bool _autoInReach;
-        private float _groundHoldRepathTimer;
+        private bool _clickedEnemyThisFrame;
         private float _regenTickAcc;
         private System.Func<int, bool> _vmHotbarCaster;
         private bool _lastHitWasCrit;
@@ -368,89 +368,76 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ================================================================ Pointer + Auto-Combate (mesma UX da Fase 1!)
         private void HandleSurfaceCombatPointer(Vector3 feet, bool menuOpen)
         {
+            _clickedEnemyThisFrame = false;
             if (menuOpen || _cam == null || _hero == null) return;
             if (VitalCrystalHintOverlay.IsPointerOverInteractive()) return;
             var mouse = Mouse.current;
             if (mouse == null) return;
 
-            bool pressed = mouse.leftButton.wasPressedThisFrame;
-            bool held = mouse.leftButton.isPressed;
-            if (!pressed && !held) return;
+            bool leftPressed = mouse.leftButton.wasPressedThisFrame;
+            bool rightPressed = mouse.rightButton.wasPressedThisFrame;
+            if (!leftPressed && !rightPressed) return;
             if (UIInputBlocker.IsWorldPointerBlocked) return;
 
-            if (pressed && _hoveredMob != null && _hoveredMob.Alive)
-            {
-                _lockedTarget = _hoveredMob;
-                ClearLockedBossTarget();
-                _queuedSkillSlot = -1;
-                _clickMoveGoal = null;
-                _autoRetargetSeconds = 0f;
-                return;
-            }
+            // Movimento em Vael-Mora é exclusivo pelas Setas / WASD / Gamepad (zero clique-para-andar no chão).
+            // Clicar em cima de um monstro ou Boss com botão ESQUERDO ou DIREITO trava e ataca imediatamente!
+            SurfaceMob clickedMob = (_hoveredMob != null && _hoveredMob.Alive) ? _hoveredMob : null;
+            VmBossTargetKind clickedBossKind = (_hoveredBossKind != VmBossTargetKind.None && IsBossTargetValid(_hoveredBossKind, _hoveredBossIndex))
+                ? _hoveredBossKind
+                : VmBossTargetKind.None;
+            int clickedBossIdx = _hoveredBossIndex;
 
-            if (pressed && _hoveredBossKind != VmBossTargetKind.None && IsBossTargetValid(_hoveredBossKind, _hoveredBossIndex))
+            if (clickedMob == null && clickedBossKind == VmBossTargetKind.None)
             {
-                _lockedTarget = null;
-                _lockedBossKind = _hoveredBossKind;
-                _lockedBossIndex = _hoveredBossIndex;
-                _queuedSkillSlot = -1;
-                _clickMoveGoal = null;
-                _autoRetargetSeconds = 0f;
-                return;
-            }
-
-            // Segurando botão esquerdo sobre alvo vivo (mob OU boss!) = continua atacando automaticamente (padrão Fase 1)
-            if (!pressed && _lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
-                return;
-            if (!pressed && _lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex))
-                return;
-
-            Ray ray = _cam.ScreenPointToRay(mouse.position.ReadValue());
-            if (pressed)
-            {
+                Ray ray = _cam.ScreenPointToRay(mouse.position.ReadValue());
                 var mob = FindMobUnderCursor(ray);
                 if (mob != null && mob.Alive)
                 {
-                    _lockedTarget = mob;
-                    ClearLockedBossTarget();
-                    _queuedSkillSlot = -1;
-                    _clickMoveGoal = null;
-                    _autoRetargetSeconds = 0f;
-                    return;
+                    clickedMob = mob;
                 }
-
-                if (FindBossUnderCursor(ray, out var bossKind, out int bossIdx) && IsBossTargetValid(bossKind, bossIdx))
+                else if (FindBossUnderCursor(ray, out var bossKind, out int bossIdx) && IsBossTargetValid(bossKind, bossIdx))
                 {
-                    _lockedTarget = null;
-                    _lockedBossKind = bossKind;
-                    _lockedBossIndex = bossIdx;
-                    _queuedSkillSlot = -1;
-                    _clickMoveGoal = null;
-                    _autoRetargetSeconds = 0f;
-                    return;
+                    clickedBossKind = bossKind;
+                    clickedBossIdx = bossIdx;
                 }
             }
 
-            if (Physics.Raycast(ray, out RaycastHit hit, 180f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.normal.y >= 0.45f)
+            if (clickedMob != null)
             {
-                if (pressed)
+                var intent = AutoCombatRules.ResolveWorldClickIntent(leftPressed, rightPressed, true);
+                if (intent != WorldPointerClickIntent.None)
                 {
-                    _lockedTarget = null;
+                    _lockedTarget = clickedMob;
                     ClearLockedBossTarget();
                     _queuedSkillSlot = -1;
+                    _clickMoveGoal = null;
                     _autoRetargetSeconds = 0f;
-                    _autoHuntChainActive = false;
-                    _clickMoveGoal = hit.point;
-                    ShowVmClickMarker(hit.point);
-                    _groundHoldRepathTimer = 0.2f;
-                }
-                else
-                {
-                    _groundHoldRepathTimer -= Time.deltaTime;
-                    if (_groundHoldRepathTimer <= 0f)
+                    _clickedEnemyThisFrame = true;
+                    if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
                     {
-                        _groundHoldRepathTimer = 0.2f;
-                        _clickMoveGoal = hit.point;
+                        _autoHuntChainActive = true;
+                        CameraOrbitInput.CancelGesture();
+                    }
+                }
+                return;
+            }
+
+            if (clickedBossKind != VmBossTargetKind.None)
+            {
+                var intent = AutoCombatRules.ResolveWorldClickIntent(leftPressed, rightPressed, true);
+                if (intent != WorldPointerClickIntent.None)
+                {
+                    _lockedTarget = null;
+                    _lockedBossKind = clickedBossKind;
+                    _lockedBossIndex = clickedBossIdx;
+                    _queuedSkillSlot = -1;
+                    _clickMoveGoal = null;
+                    _autoRetargetSeconds = 0f;
+                    _clickedEnemyThisFrame = true;
+                    if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
+                    {
+                        _autoHuntChainActive = true;
+                        CameraOrbitInput.CancelGesture();
                     }
                 }
             }
@@ -477,22 +464,21 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         /// <summary>
         /// Combate automático na superfície e na arena (idêntico a KharDunWorldCombatController.TickHeroEngage):
-        /// - Clique esquerdo no monstro ou Boss: aproxima automaticamente (respeitando o raio do colisor) e ataca.
-        /// - Clique direito em cima do monstro ou Boss: ativa Auto-Caça Contínua (_autoHuntChainActive) e encadeia
-        ///   automaticamente entre soldados, monstros vivos próximos e o Boss sem precisar clicar um por um.
+        /// - Clique ESQUERDO ou DIREITO em cima do monstro ou Boss: aproxima automaticamente (respeitando o raio do colisor) e ataca.
+        /// - Clique DIREITO também ativa Auto-Caça Contínua (_autoHuntChainActive) encadeando inimigos próximos.
+        /// - Movimento livre é exclusivo pelas Setas / WASD / Gamepad (zero clique-para-andar no chão).
         /// - Skills [1–8]: miram automaticamente no Boss/Soldado ou inimigo vivo mais próximo.
         /// </summary>
         private Vector3 TickSurfaceAutoEngage(float dt, Vector3 feet, bool movingWithKeys, bool keysBlocked)
         {
-            var curMouse = Mouse.current;
-            bool leftClickAttackNow = !keysBlocked && curMouse != null && curMouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked;
+            bool enemyClickedNow = !keysBlocked && _clickedEnemyThisFrame;
 
             if (movingWithKeys)
             {
                 _autoRetargetSeconds = 0f;
-                _autoHuntChainActive = false;
-                if (!leftClickAttackNow)
+                if (!enemyClickedNow)
                 {
+                    _autoHuntChainActive = false;
                     _lockedTarget = null;
                     ClearLockedBossTarget();
                     _queuedSkillSlot = -1;
@@ -565,52 +551,11 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (!keysBlocked)
             {
-                // Teclas 1–8 (funcionam mesmo andando com WASD — miram automaticamente no Boss/Soldado ou inimigo mais próximo!)
+                // Teclas 1–8 (funcionam mesmo andando com Setas/WASD — miram automaticamente no Boss/Soldado ou inimigo mais próximo!)
                 int slot = SkillHotbarInput.TryReadPressedSlot();
                 if (slot >= 0) TryUseSurfaceSkillSlot(slot);
 
-                // Clique direito curto em cima de um monstro ou Boss = ativa Auto-Ataque Contínuo em Cadeia!
-                // Arrastar com o botão direito continua girando a câmera 360°.
-                if (!movingWithKeys && (Mode == VmMode.Surface || Mode == VmMode.Arena) && CameraOrbitInput.WorldRightClickThisFrame())
-                {
-                    var rightMob = (_hoveredMob != null && _hoveredMob.Alive) ? _hoveredMob : null;
-                    if (rightMob == null && _cam != null && Mouse.current != null)
-                    {
-                        Ray rRay = _cam.ScreenPointToRay(Mouse.current.position.ReadValue());
-                        rightMob = FindMobUnderCursor(rRay);
-                    }
-                    if (rightMob != null && rightMob.Alive)
-                    {
-                        _lockedTarget = rightMob;
-                        ClearLockedBossTarget();
-                        _queuedSkillSlot = -1;
-                        _clickMoveGoal = null;
-                        _autoHuntChainActive = true;
-                        _autoRetargetSeconds = 0f;
-                    }
-                    else
-                    {
-                        VmBossTargetKind rbKind = _hoveredBossKind;
-                        int rbIdx = _hoveredBossIndex;
-                        if ((rbKind == VmBossTargetKind.None || !IsBossTargetValid(rbKind, rbIdx)) && _cam != null && Mouse.current != null)
-                        {
-                            Ray rRay = _cam.ScreenPointToRay(Mouse.current.position.ReadValue());
-                            FindBossUnderCursor(rRay, out rbKind, out rbIdx);
-                        }
-                        if (rbKind != VmBossTargetKind.None && IsBossTargetValid(rbKind, rbIdx))
-                        {
-                            _lockedTarget = null;
-                            _lockedBossKind = rbKind;
-                            _lockedBossIndex = rbIdx;
-                            _queuedSkillSlot = -1;
-                            _clickMoveGoal = null;
-                            _autoHuntChainActive = true;
-                            _autoRetargetSeconds = 0f;
-                        }
-                    }
-                }
-
-                // G = golpe pesado (funciona mesmo andando com WASD; quebra escudo / Tronco Escudo / Boss)
+                // G = golpe pesado (funciona mesmo andando com Setas/WASD; quebra escudo / Tronco Escudo / Boss)
                 if (_atkCd <= 0f && GameInputBindings.WasPressed(GameInputAction.WeaponCombo))
                 {
                     BeginBasic(true);
@@ -692,10 +637,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (bFace.sqrMagnitude > 0.001f && (_heroAnim == null || !_heroAnim.IsActionCommitted))
                     _hero.rotation = Quaternion.LookRotation(bFace.normalized, Vector3.up);
 
-                bool bAttackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld() || _autoHuntChainActive);
                 var bMouse = Mouse.current;
+                bool bRightHeld = !UIInputBlocker.IsWorldPointerBlocked && !CameraOrbitInput.IsOrbiting && bMouse != null && bMouse.rightButton.isPressed;
+                bool bAttackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || bRightHeld || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld() || _autoHuntChainActive);
                 bool bMouseLeftNow = bMouse != null && bMouse.leftButton.wasPressedThisFrame;
-                bool bPressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame()
+                bool bPressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                     || (!bMouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
 
                 if (_heroAnim != null && _heroAnim.IsActionCommitted)
@@ -757,16 +703,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return dirToMob.sqrMagnitude > 0.01f ? dirToMob.normalized : Vector3.zero;
             }
 
-            // No alcance: para o clique-mover, encara o alvo e executa skill enfileirada ou combo contínuo!
+            // No alcance: encara o alvo e executa skill enfileirada ou combo contínuo!
             _clickMoveGoal = null;
             var faceDir = Flat(tp - feet);
             if (faceDir.sqrMagnitude > 0.001f && (_heroAnim == null || !_heroAnim.IsActionCommitted))
                 _hero.rotation = Quaternion.LookRotation(faceDir.normalized, Vector3.up);
 
-            bool attackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld() || _autoHuntChainActive);
             var mouseCur = Mouse.current;
+            bool rightHeld = !UIInputBlocker.IsWorldPointerBlocked && !CameraOrbitInput.IsOrbiting && mouseCur != null && mouseCur.rightButton.isPressed;
+            bool attackHeld = !keysBlocked && (UIInputBlocker.WorldLeftHeld() || rightHeld || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld() || _autoHuntChainActive);
             bool mouseLeftNow = mouseCur != null && mouseCur.leftButton.wasPressedThisFrame;
-            bool pressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame()
+            bool pressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                 || (!mouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
 
             if (_heroAnim != null && _heroAnim.IsActionCommitted)

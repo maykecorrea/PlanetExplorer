@@ -34,13 +34,48 @@
     opacity: 0;
 }
 
-/* Camada full-screen de VFX Painter2D (explosão cósmica / raios / anéis atrás do modal) */
+/* Camada full-screen de VFX Cósmico AAA (nebulosa volumétrica + 76 partículas texturizadas em GPU) */
 .pd-sl-vfx-layer {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+.pd-sl-nebula-primary {
+    position: absolute;
+    width: 1360px;
+    height: 920px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-sl-nebula-secondary {
+    position: absolute;
+    width: 1100px;
+    height: 740px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-sl-particle-field {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: visible;
+}
+
+.pd-sl-particle {
+    position: absolute;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 
 /* Janela central do alerta AAA */
@@ -51,7 +86,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 46px 56px 40px 56px;
+    padding: 58px 56px 46px 56px;
     overflow: visible;
     scale: 1 1;
     opacity: 1;
@@ -98,26 +133,6 @@
 .pd-sl-window--error .pd-sl-bg {
     background-color: rgba(20, 7, 12, 0.98);
     border-color: rgba(255, 102, 86, 0.50);
-}
-
-/* Faixa luminosa interna suave no topo do cartão */
-.pd-sl-inner-glow {
-    position: absolute;
-    left: 28px;
-    top: 28px;
-    right: 28px;
-    height: 112px;
-    border-top-left-radius: 14px;
-    border-top-right-radius: 14px;
-    background-color: rgba(42, 198, 178, 0.08);
-}
-
-.pd-sl-window--load-ok .pd-sl-inner-glow {
-    background-color: rgba(56, 190, 255, 0.09);
-}
-
-.pd-sl-window--error .pd-sl-inner-glow {
-    background-color: rgba(255, 76, 56, 0.11);
 }
 
 /* Moldura metálica AAA esculpida (sobreposta sem bloquear cliques) */
@@ -173,24 +188,15 @@
 
 .pd-sl-crest-aura {
     position: absolute;
-    left: 4px;
-    top: 4px;
-    right: 4px;
-    bottom: 4px;
-    border-radius: 999px;
-    background-color: rgba(52, 236, 198, 0.18);
-    border-width: 1.5px;
-    border-color: rgba(110, 250, 220, 0.50);
-}
-
-.pd-sl-window--load-ok .pd-sl-crest-aura {
-    background-color: rgba(68, 212, 255, 0.20);
-    border-color: rgba(126, 234, 255, 0.56);
-}
-
-.pd-sl-window--error .pd-sl-crest-aura {
-    background-color: rgba(255, 72, 52, 0.22);
-    border-color: rgba(255, 134, 96, 0.60);
+    left: -24px;
+    top: -24px;
+    right: -24px;
+    bottom: -24px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 
 .pd-sl-crest-icon {

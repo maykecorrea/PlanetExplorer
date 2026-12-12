@@ -382,6 +382,40 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Avalia imediatamente o PlayableGraph + IdlePersonality no frame atual (tanto em PlayMode quanto EditMode)
+        /// para palcos 3D de UI (<see cref="UI.Hero3DInspectionStage"/> e <see cref="UI.PartyFormation3DStage"/>),
+        /// eliminando 1º frame em T-pose e medições de bounds antes da pose real.
+        /// </summary>
+        public void EvaluateImmediateForShowcase(float stepSeconds = 0.02f)
+        {
+            if (!_graphInitialized)
+                InitializePlayableGraph();
+            if (!HasAnyPlayable)
+                PlayClipForCurrentState(instant: true);
+
+            float step = Mathf.Clamp(stepSeconds, 0f, 0.25f);
+            UpdateCrossfadeAndLoop(step);
+            if (_graph.IsValid())
+            {
+                if (!_graph.IsPlaying()) _graph.Play();
+                _graph.Evaluate(step);
+            }
+            ApplyStanceBodyYawCorrection();
+            if (_idleDriver != null && _idleDriver.enabled)
+                _idleDriver.ApplyNow(0f);
+        }
+
+        /// <summary>Liga ou desliga o IK de adaptação ao terreno (<see cref="HumanoidFootPlanting"/>) nesta instância (palcos 3D de UI mantêm desligado).</summary>
+        public void SetFootPlantingEnabled(bool enabled)
+        {
+            if (_footPlanting != null)
+            {
+                _footPlanting.enabled = enabled;
+                if (!enabled) _footPlanting.ResetState();
+            }
+        }
+
         public AnimationClip GetLoadedClip(HeroMotionState state)
         {
             return _loadedClips.TryGetValue(state, out var clip) ? clip : null;
@@ -1298,7 +1332,7 @@ namespace PlanetDiscover.Presentation
             // e aplicando a camada AAA de ergonomia de punho/antebraço + curvatura/empunhadura real dos 10 dedos.
             ApplyStanceBodyYawCorrection();
 
-            if (EnableAnatomicalHandAndArmPose && !IsDead && _animator != null)
+            if (EnableAnatomicalHandAndArmPose && !IsDead && !_playbackFrozen && _animator != null)
             {
                 if (_anatomicalHandPose == null || _anatomicalHandPose.BoundAnimator != _animator)
                 {

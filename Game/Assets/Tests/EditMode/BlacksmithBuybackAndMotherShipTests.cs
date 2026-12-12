@@ -819,6 +819,8 @@ namespace PlanetDiscover.Tests.EditMode
                     "Moldura AAA de Grande Sucesso Culinário deve existir em Resources/Textures/UI/Kitchen/.");
                 Assert.IsNotNull(Resources.Load<Texture2D>(KitchenCookingModalView.ResultFailArtPath),
                     "Moldura AAA de Falha Culinária deve existir em Resources/Textures/UI/Kitchen/.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(KitchenCookingModalView.ResultCulinaryAuraArtPath),
+                    "Aura volumétrica AAA Verdinho/Laranja/Vermelho (vfx_kitchen_aura_culinary) deve existir em Resources/Textures/UI/Kitchen/.");
 
                 var steakInfo = KitchenCookingSystem.GetRecipe("cook_atk_steak");
                 Assert.IsNotNull(steakInfo);
@@ -837,6 +839,8 @@ namespace PlanetDiscover.Tests.EditMode
                     superiorItemName: steakInfo.SuperiorResultDef.Name);
                 Assert.DoesNotThrow(() => kitchenView.ShowCookResultModal(mockGreat, steakInfo));
                 Assert.IsTrue(kitchenView.IsResultModalOpen);
+                Assert.IsTrue(kitchenView.HasResultParticleBackdropBuilt, "Modal de resultado da Cozinha deve usar o novo campo de partículas AAA Verdinho/Laranja/Vermelho.");
+                Assert.AreEqual(76, kitchenView.ResultParticleCount);
                 Assert.AreEqual(KitchenCookOutcome.GreatSuccess, kitchenView.LastResultOutcome);
                 kitchenView.RequestClose();
                 Assert.IsFalse(kitchenView.IsResultModalOpen, "ESC/RequestClose com modal de resultado aberto deve fechar apenas o resultado.");

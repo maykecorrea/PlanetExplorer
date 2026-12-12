@@ -169,6 +169,20 @@ namespace PlanetDiscover.Presentation
             { "selene_vaelor", "gemea_celeste" }, { "noxian_vaelor", "gemeo_abissal" }, { "gemeos_anomalia", "gemea_celeste" },
             { "darian_locke", "corsario_estelar" }, { "party_darian", "corsario_estelar" },
             { "party_cibermonge", "cibermonge" },
+            { "m01", "avatar_m01" }, { "avatar_m01", "avatar_m01" },
+            { "m02", "avatar_m02" }, { "avatar_m02", "avatar_m02" },
+            { "m03", "avatar_m03" }, { "avatar_m03", "avatar_m03" },
+            { "m04", "avatar_m04" }, { "avatar_m04", "avatar_m04" },
+            { "m05", "avatar_m05" }, { "avatar_m05", "avatar_m05" },
+            { "m06", "avatar_m06" }, { "avatar_m06", "avatar_m06" },
+            { "m07", "avatar_m07" }, { "avatar_m07", "avatar_m07" },
+            { "f01", "avatar_f01" }, { "avatar_f01", "avatar_f01" },
+            { "f02", "avatar_f02" }, { "avatar_f02", "avatar_f02" },
+            { "f03", "avatar_f03" }, { "avatar_f03", "avatar_f03" },
+            { "f04", "avatar_f04" }, { "avatar_f04", "avatar_f04" },
+            { "f05", "avatar_f05" }, { "avatar_f05", "avatar_f05" },
+            { "f06", "avatar_f06" }, { "avatar_f06", "avatar_f06" },
+            { "f07", "avatar_f07" }, { "avatar_f07", "avatar_f07" },
         };
 
         public const string UnarmedIdle = "Pro_Melee_Axe_Pack_unarmed idle";
@@ -613,6 +627,79 @@ namespace PlanetDiscover.Presentation
                     new UnityEngine.Vector3(0.3694f, 0.9693f, 0.1799f), new UnityEngine.Vector3(0.1400f, -0.8300f, 0.5400f), new UnityEngine.Vector3(-0.9840f, -0.0558f, 0.1693f),
                     UnityEngine.Vector3.zero,
                     new UnityEngine.Vector3(-0.3789f, 0.9576f, 0.1708f), new UnityEngine.Vector3(-0.1400f, -0.8300f, 0.5400f), new UnityEngine.Vector3(0.9840f, -0.0558f, 0.1693f));
+
+            // ===== 14 Avatares Customizáveis (M01..M07 · F01..F07) — Idles Naturais, Orgânicos e Individuais =====
+            // Cada corpo tem ritmo de respiração, contrapposto, caimento natural dos braços/ombros, olhar e presença próprios
+            // (zero A-pose rígida, zero gesto de bracelete/escudo fantasma, pés sempre firmes no piso).
+            Add("avatar_m01", UnarmedLook1, 0.88f, 0.06f, "M01 · Solariano: postura confiante e natural, peso leve à direita, ombros soltos e olhar atento ao horizonte").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 13f; c.FacingFix = 0.95f; c.BreathPeriod = 4.4f; c.BreathAmount = 0.95f; c.SwayPeriod = 6.2f; c.SwayAmount = 0.022f; c.HeadLookAmount = 0.11f; c.HeadLookPeriod = 9.2f; })
+                .NaturalAvatar(poise: 0.72f, armDrop: 0.16f, elbowBend: 0.14f, legSpread: 0.09f)
+                .P("Spine Left-Right", 0.035f).P("Chest Left-Right", -0.025f).P("Head Turn Left-Right", 0.04f).P("Left Upper Leg Front-Back", 0.03f);
+
+            Add("avatar_m02", UnarmedIdle, 0.92f, 0.18f, "M02 · Boreal: postura calma e firme, peito aberto, braços naturais ao lado do corpo e respiração serena").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 12f; c.FacingFix = 0.98f; c.BreathPeriod = 4.8f; c.BreathAmount = 1.00f; c.SwayPeriod = 6.8f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 10.4f; })
+                .NaturalAvatar(poise: 0.78f, armDrop: 0.18f, elbowBend: 0.12f, legSpread: 0.10f)
+                .P("Spine Left-Right", -0.025f).P("Chest Left-Right", 0.02f).P("Head Tilt Left-Right", -0.025f).P("Right Upper Leg Front-Back", 0.03f);
+
+            Add("avatar_m03", UnarmedLook2, 0.94f, 0.31f, "M03 · Maori: base atlética enraizada e solta, troca natural de peso, cabeça erguida e presença serena").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 14f; c.FacingFix = 0.92f; c.BladedDegrees = 6f; c.BreathPeriod = 4.1f; c.BreathAmount = 1.05f; c.SwayPeriod = 5.6f; c.SwayAmount = 0.025f; c.HeadLookAmount = 0.13f; c.HeadLookPeriod = 8.2f; })
+                .NaturalAvatar(poise: 0.80f, armDrop: 0.15f, elbowBend: 0.17f, legSpread: 0.13f)
+                .P("Spine Left-Right", 0.04f).P("Chest Left-Right", -0.03f).P("Left Forearm Stretch", -0.05f).P("Left Lower Leg Stretch", -0.03f);
+
+            Add("avatar_m04", Parado, 0.86f, 0.42f, "M04 · Oriente: equilíbrio calmo e contido, coluna alinhada, ombros serenos e respiração profunda").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.FreeHandHip = false; c.MaxArmOutDegrees = 11f; c.FacingFix = 1.0f; c.BreathPeriod = 5.0f; c.BreathAmount = 0.92f; c.SwayPeriod = 7.2f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.08f; c.HeadLookPeriod = 11.0f; })
+                .NaturalAvatar(poise: 0.74f, armDrop: 0.19f, elbowBend: 0.13f, legSpread: 0.07f)
+                .P("Head Tilt Left-Right", 0.02f).P("Right Arm Front-Back", 0.03f).P("Left Arm Front-Back", 0.04f);
+
+            Add("avatar_m05", Soldier, 0.89f, 0.55f, "M05 · Dunas: vigília tranquila de explorador, base estável, ombros relaxados e olhar atento").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 13f; c.FacingFix = 0.94f; c.BladedDegrees = 5f; c.BreathPeriod = 4.5f; c.BreathAmount = 0.98f; c.SwayPeriod = 6.4f; c.SwayAmount = 0.020f; c.HeadLookAmount = 0.10f; c.HeadLookPeriod = 8.8f; })
+                .NaturalAvatar(poise: 0.70f, armDrop: 0.16f, elbowBend: 0.16f, legSpread: 0.11f)
+                .P("Spine Left-Right", -0.035f).P("Chest Left-Right", 0.025f).P("Head Turn Left-Right", -0.04f).P("Right Forearm Stretch", -0.05f);
+
+            Add("avatar_m06", UnarmedLook1, 0.82f, 0.67f, "M06 · Andino: postura firme e equilibrada, peito sereno, braços soltos e ritmo respiratório amplo").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.FreeHandHip = false; c.MaxArmOutDegrees = 12f; c.FacingFix = 0.96f; c.BreathPeriod = 4.7f; c.BreathAmount = 1.04f; c.SwayPeriod = 6.6f; c.SwayAmount = 0.019f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 9.8f; })
+                .NaturalAvatar(poise: 0.76f, armDrop: 0.17f, elbowBend: 0.14f, legSpread: 0.10f)
+                .P("Spine Left-Right", 0.025f).P("Head Tilt Left-Right", -0.02f).P("Left Upper Leg Front-Back", 0.04f).P("Right Lower Leg Stretch", -0.025f);
+
+            Add("avatar_m07", UnarmedIdle, 0.84f, 0.79f, "M07 · Ébano: presença imponente e tranquila, base sólida, ombros relaxados e respiração controlada").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 14f; c.FacingFix = 0.96f; c.BreathPeriod = 5.2f; c.BreathAmount = 1.08f; c.SwayPeriod = 7.4f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.07f; c.HeadLookPeriod = 11.4f; })
+                .NaturalAvatar(poise: 0.84f, armDrop: 0.15f, elbowBend: 0.15f, legSpread: 0.12f)
+                .P("Spine Left-Right", -0.02f).P("Head Turn Left-Right", 0.03f).P("Right Upper Leg Front-Back", 0.035f);
+
+            Add("avatar_f01", UnarmedLook2, 0.87f, 0.12f, "F01 · Solariana: postura graciosa em contrapposto suave, quadril solto, ombros leves e olhar caloroso").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 11f; c.FacingFix = 0.95f; c.BreathPeriod = 4.2f; c.BreathAmount = 0.88f; c.SwayPeriod = 5.8f; c.SwayAmount = 0.024f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 8.6f; })
+                .NaturalAvatar(poise: 0.68f, armDrop: 0.20f, elbowBend: 0.14f, legSpread: 0.05f)
+                .P("Spine Left-Right", 0.045f).P("Chest Left-Right", -0.035f).P("Head Tilt Left-Right", 0.035f).P("Left Upper Leg Front-Back", 0.04f).P("Left Lower Leg Stretch", -0.03f);
+
+            Add("avatar_f02", Parado, 0.93f, 0.26f, "F02 · Boreal: elegância serena e ereta, queixo suave, braços naturais e respiração calma").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.FreeHandHip = false; c.MaxArmOutDegrees = 10f; c.FacingFix = 0.98f; c.BreathPeriod = 4.6f; c.BreathAmount = 0.85f; c.SwayPeriod = 6.5f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 9.6f; })
+                .NaturalAvatar(poise: 0.74f, armDrop: 0.21f, elbowBend: 0.12f, legSpread: 0.04f)
+                .P("Spine Left-Right", -0.035f).P("Chest Left-Right", 0.028f).P("Head Tilt Left-Right", -0.03f).P("Right Upper Leg Front-Back", 0.035f);
+
+            Add("avatar_f03", UnarmedLook1, 0.97f, 0.38f, "F03 · Ruiva: energia viva e natural, balanço confiante, cabeça expressiva e braços soltos").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 12f; c.FacingFix = 0.92f; c.BladedDegrees = 5f; c.BreathPeriod = 3.9f; c.BreathAmount = 0.95f; c.SwayPeriod = 5.2f; c.SwayAmount = 0.026f; c.HeadLookAmount = 0.14f; c.HeadLookPeriod = 7.8f; })
+                .NaturalAvatar(poise: 0.72f, armDrop: 0.18f, elbowBend: 0.16f, legSpread: 0.07f)
+                .P("Spine Left-Right", 0.04f).P("Chest Left-Right", -0.03f).P("Head Turn Left-Right", -0.045f).P("Right Forearm Stretch", -0.06f);
+
+            Add("avatar_f04", UnarmedIdle, 0.79f, 0.49f, "F04 · Oriente: quietude harmoniosa e polida, equilíbrio calmo, leve inclinação de cabeça e respiração fluida").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.FreeHandHip = false; c.MaxArmOutDegrees = 10f; c.FacingFix = 1.0f; c.BreathPeriod = 5.1f; c.BreathAmount = 0.84f; c.SwayPeriod = 7.0f; c.SwayAmount = 0.016f; c.HeadLookAmount = 0.08f; c.HeadLookPeriod = 10.6f; })
+                .NaturalAvatar(poise: 0.70f, armDrop: 0.22f, elbowBend: 0.13f, legSpread: 0.04f)
+                .P("Head Tilt Left-Right", 0.03f).P("Left Arm Front-Back", 0.04f).P("Right Arm Front-Back", 0.035f);
+
+            Add("avatar_f05", UnarmedLook2, 0.81f, 0.62f, "F05 · Dunas: postura ágil e natural de viajante, peso leve e olhar curioso pelo horizonte").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 12f; c.FacingFix = 0.94f; c.BladedDegrees = 4f; c.BreathPeriod = 4.3f; c.BreathAmount = 0.90f; c.SwayPeriod = 6.0f; c.SwayAmount = 0.023f; c.HeadLookAmount = 0.11f; c.HeadLookPeriod = 8.9f; })
+                .NaturalAvatar(poise: 0.69f, armDrop: 0.19f, elbowBend: 0.15f, legSpread: 0.06f)
+                .P("Spine Left-Right", -0.04f).P("Chest Left-Right", 0.03f).P("Head Turn Left-Right", 0.04f).P("Left Forearm Stretch", -0.05f);
+
+            Add("avatar_f06", Soldier, 0.83f, 0.73f, "F06 · Andina: presença serena e determinada, postura equilibrada, ombros soltos e respiração estável").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.FreeHandHip = false; c.MaxArmOutDegrees = 11f; c.FacingFix = 0.96f; c.BreathPeriod = 4.5f; c.BreathAmount = 0.92f; c.SwayPeriod = 6.3f; c.SwayAmount = 0.020f; c.HeadLookAmount = 0.10f; c.HeadLookPeriod = 9.4f; })
+                .NaturalAvatar(poise: 0.73f, armDrop: 0.20f, elbowBend: 0.14f, legSpread: 0.06f)
+                .P("Spine Left-Right", 0.03f).P("Chest Left-Right", -0.022f).P("Head Tilt Left-Right", -0.025f).P("Right Upper Leg Front-Back", 0.035f);
+
+            Add("avatar_f07", Parado, 0.77f, 0.86f, "F07 · Ébano: porte altivo e natural, contrapposto elegante, braços soltos com firmeza e olhar seguro").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 11f; c.FacingFix = 0.97f; c.BreathPeriod = 4.9f; c.BreathAmount = 0.94f; c.SwayPeriod = 6.9f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 10.8f; })
+                .NaturalAvatar(poise: 0.78f, armDrop: 0.19f, elbowBend: 0.13f, legSpread: 0.05f)
+                .P("Spine Left-Right", -0.042f).P("Chest Left-Right", 0.032f).P("Head Turn Left-Right", -0.03f).P("Left Upper Leg Front-Back", 0.04f);
         }
 
         /// <summary>Transforma a personalidade procedural em pose autorada; a versão procedural original vira o Fallback.</summary>
@@ -651,6 +738,24 @@ namespace PlanetDiscover.Presentation
                 .P("Left Arm Front-Back", 0.08f * k).P("Right Arm Front-Back", 0.08f * k)
                 .P("Left Forearm Stretch", -0.16f * k).P("Right Forearm Stretch", -0.16f * k)
                 .P("Left Upper Leg In-Out", 0.12f * k).P("Right Upper Leg In-Out", 0.12f * k);
+        }
+
+        /// <summary>
+        /// Postura humana natural para os 14 avatares base: ombros relaxados e baixos, braços caídos junto ao corpo
+        /// sem rigidez de A-pose, cotovelos levemente soltos, coluna ereta e base confortável.
+        /// </summary>
+        private static IdlePersonality NaturalAvatar(this IdlePersonality p, float poise, float armDrop, float elbowBend, float legSpread)
+        {
+            return p.P("Left Shoulder Down-Up", -0.11f * poise).P("Right Shoulder Down-Up", -0.11f * poise)
+                .P("Left Shoulder Front-Back", -0.06f * poise).P("Right Shoulder Front-Back", -0.06f * poise)
+                .P("Chest Front-Back", -0.06f * poise).P("UpperChest Front-Back", -0.04f * poise)
+                .P("Spine Front-Back", -0.025f * poise)
+                .P("Head Nod Down-Up", -0.04f * poise).P("Neck Nod Down-Up", -0.02f * poise)
+                .P("Left Arm Down-Up", -armDrop).P("Right Arm Down-Up", -armDrop)
+                .P("Left Arm Front-Back", 0.04f).P("Right Arm Front-Back", 0.04f)
+                .P("Left Forearm Stretch", -elbowBend).P("Right Forearm Stretch", -elbowBend)
+                .P("Left Forearm Twist In-Out", 0.08f).P("Right Forearm Twist In-Out", 0.08f)
+                .P("Left Upper Leg In-Out", legSpread).P("Right Upper Leg In-Out", legSpread);
         }
     }
 }

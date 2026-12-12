@@ -15,8 +15,18 @@ namespace PlanetDiscover.Presentation
         Hold = 2
     }
 
+    /// <summary>Decisão pura para cliques do mouse no mundo 3D:
+    /// nunca anda ao clicar no chão (movimento exclusivo nas Setas / WASD / Gamepad);
+    /// clicar em cima de um inimigo com o botão ESQUERDO ou DIREITO ataca imediatamente.</summary>
+    public enum WorldPointerClickIntent
+    {
+        None = 0,
+        AttackEnemy = 1,
+        AttackEnemyAutoChain = 2
+    }
+
     /// <summary>
-    /// Regras puras do combate automático (clicar/segurar atacar no inimigo, retomar depois de skill/esquiva,
+    /// Regras puras do combate automático (clicar com esquerdo ou direito no inimigo, retomar depois de skill/esquiva,
     /// retarget): alcance medido até a SUPERFÍCIE do corpo (o Colosso tem pivô no centro e 2,2 m de raio, então medir
     /// centro-a-centro nunca fecha), ponto de aproximação andável em anel ao redor do corpo (o centro do Boss costuma
     /// estar numa célula bloqueada do grid), histerese de alcance (sem ida-e-volta na borda) e escolha de alvo.
@@ -24,6 +34,14 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public static class AutoCombatRules
     {
+        public static WorldPointerClickIntent ResolveWorldClickIntent(bool leftClick, bool rightClick, bool hoveredEnemyTargetable)
+        {
+            if (!hoveredEnemyTargetable) return WorldPointerClickIntent.None;
+            if (rightClick) return WorldPointerClickIntent.AttackEnemyAutoChain;
+            if (leftClick) return WorldPointerClickIntent.AttackEnemy;
+            return WorldPointerClickIntent.None;
+        }
+
         public const float BossBodyRadiusMeters = 2.2f;
         /// <summary>Depois de entrar no alcance, só "sai" dele além de alcance + isto (anti-jitter na borda).</summary>
         public const float ReachHysteresisMeters = 0.6f;

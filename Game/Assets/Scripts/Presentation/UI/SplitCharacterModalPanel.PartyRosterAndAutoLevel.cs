@@ -370,13 +370,13 @@ namespace PlanetDiscover.Presentation.UI
             return res.Ok;
         }
 
-        private void SyncHeroStageToCurrentUnit()
+        private void ResolveHeroStageTargetForCurrentUnit(out string modelPath, out string profileId, out string expectedIdleId)
         {
-            if (_heroStage == null || _unit == null) return;
             var session = ResolveSession();
             bool isFemale = session != null && session.Journey != null && session.Journey.HeroIsFemale;
             CombatUnitState leader = session != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : _unit;
-            bool hasDistinctIdentity = !string.IsNullOrWhiteSpace(_unit.BaseLineageId)
+            bool hasDistinctIdentity = CharacterActionProfileCatalog.IsCanonicalAllyUnit(_unit, out _)
+                || !string.IsNullOrWhiteSpace(_unit.BaseLineageId)
                 || !string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(_unit))
                 || (!string.IsNullOrWhiteSpace(_unit.UnitId) &&
                     (_unit.UnitId.StartsWith("party_", StringComparison.OrdinalIgnoreCase)
@@ -388,14 +388,54 @@ namespace PlanetDiscover.Presentation.UI
                 || (!hasDistinctIdentity && (ReferenceEquals(_unit, leader)
                     || (!string.IsNullOrEmpty(_unit.UnitId) && leader != null && _unit.UnitId == leader.UnitId)));
 
-            string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(_unit, isMainHero: isMainHero, isFemaleHero: isFemale);
-            var profile = CharacterActionProfileCatalog.GetProfile(profileId);
-            string modelPath = profile != null && !string.IsNullOrEmpty(profile.ModelResourcePath)
-                ? profile.ModelResourcePath
-                : (isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base");
+            CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                _unit,
+                session?.Avatar,
+                isMainHero: isMainHero,
+                isFemaleHero: isFemale,
+                out modelPath,
+                out profileId);
+
+            expectedIdleId = profileId;
+            if (!Hero3DInspectionStage.ShowWeaponsOnStage
+                && _unit != null
+                && !string.IsNullOrWhiteSpace(_unit.BodyPresetId)
+                && !string.IsNullOrEmpty(modelPath)
+                && modelPath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(_unit.BodyPresetId);
+                if (!string.IsNullOrEmpty(avIdle))
+                    expectedIdleId = avIdle;
+            }
+        }
+
+        private void EnsureHeroStageSyncedToCurrentUnitIfNeeded()
+        {
+            if (_heroStage == null || _unit == null || _heroStagePreviewingOtherClass) return;
+            _heroStage.ResetDefaultViewportFraming();
+            ResolveHeroStageTargetForCurrentUnit(out string modelPath, out string profileId, out string expectedIdleId);
+            if (!_heroStage.MatchesUnitModel(modelPath, expectedIdleId))
+            {
+                SyncHeroStageToCurrentUnit();
+            }
+            else
+            {
+                if (_hero3DImage != null && _heroStage.StageTexture != null && _hero3DImage.image != _heroStage.StageTexture)
+                    _hero3DImage.image = _heroStage.StageTexture;
+                _heroStage.RefreshEquippedLoadout(_unit);
+            }
+        }
+
+        private void SyncHeroStageToCurrentUnit()
+        {
+            if (_heroStage == null || _unit == null) return;
+            _heroStage.ResetDefaultViewportFraming();
+            ResolveHeroStageTargetForCurrentUnit(out string modelPath, out string profileId, out _);
 
             _heroStage.SpawnOrRefreshHeroModelForProfile(modelPath, profileId, _unit);
             _heroStage.RefreshEquippedLoadout(_unit);
+            if (_hero3DImage != null && _heroStage.StageTexture != null)
+                _hero3DImage.image = _heroStage.StageTexture;
             if (IsOpen && _activeTab == CharacterModalTab.Equipment)
             {
                 _heroStage.SetStageVisible(true);

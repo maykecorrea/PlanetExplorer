@@ -1834,7 +1834,8 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Pinta o cenário cinematográfico atrás do modal personalizado de resultado da Cozinha:
+        /// Pinta fallback suave de partículas em Verdinho + Laranja + Degradê Vermelho atrás do modal da Cozinha
+        /// (ZERO raios geométricos grossos/feios!).
         /// outcomeCode: 1 = Falha (Queimado), 2 = Sucesso, 3 = GRANDE SUCESSO ★ (Nível Superior).
         /// </summary>
         public static void PaintKitchenResultModalBackdropVfx(
@@ -1848,94 +1849,61 @@ namespace PlanetDiscover.Presentation.UI
             if (p == null || rect.width < 64f || rect.height < 64f)
                 return;
 
-            if (outcomeCode == 1)
-            {
-                PaintEnchantResultModalBackdropVfx(p, rect, cardW, cardH, elapsed, isSuccess: false);
-                return;
-            }
-
             Vector2 center = new Vector2(rect.width * 0.5f, rect.height * 0.5f);
             float baseRad = Mathf.Max(cardW, cardH) * 0.52f;
-            float openT = Mathf.Clamp01(elapsed / 0.92f);
+            float openT = Mathf.Clamp01(elapsed / 0.85f);
             float easeOut = 1f - Mathf.Pow(1f - openT, 3f);
             bool isGreat = outcomeCode == 3;
+            bool isFail = outcomeCode == 1;
 
-            Color primary = isGreat
-                ? new Color(1.00f, 0.85f, 0.28f, 1f)   // Ouro Solar Mítico
-                : new Color(0.20f, 0.90f, 0.70f, 1f);  // Esmeralda Culinário
-            Color secondary = isGreat
-                ? new Color(0.28f, 0.96f, 1.00f, 1f)   // Prisma Celestial Ciano
-                : new Color(0.98f, 0.78f, 0.30f, 1f);  // Âmbar Dourado
-            Color hotWhite = new Color(1.00f, 0.99f, 0.94f, 1f);
-            float pulse = 0.84f + 0.16f * Mathf.Sin(elapsed * (isGreat ? 3.4f : 2.5f));
+            Color emeraldGreen = new Color(0.22f, 0.95f, 0.64f, 1f);
+            Color warmOrange   = new Color(1.00f, 0.55f, 0.16f, 1f);
+            Color crimsonRed   = new Color(0.90f, 0.20f, 0.18f, 1f);
+            Color hotGold      = new Color(1.00f, 0.90f, 0.60f, 1f);
+            float pulse = 0.86f + 0.14f * Mathf.Sin(elapsed * (isGreat ? 3.0f : 2.2f));
 
-            // 1) Raios celestiais rotativos atrás do modal
-            int rays = isGreat ? 24 : 14;
-            for (int i = 0; i < rays; i++)
+            // 1) Halos concêntricos ultra-suaves em degradê Verdinho -> Laranja -> Vermelho
+            for (int layer = 4; layer >= 0; layer--)
             {
-                bool major = (i % 2 == 0);
-                float speed = isGreat ? (major ? 0.18f : -0.12f) : (major ? 0.10f : -0.06f);
-                float ang = (i / (float)rays) * Mathf.PI * 2f + elapsed * speed;
-                float inner = baseRad * 0.34f;
-                float outer = baseRad * (isGreat ? (major ? 1.68f : 1.32f) : (major ? 1.38f : 1.12f))
-                              * (0.94f + 0.06f * Mathf.Sin(elapsed * 2.2f + i));
-                float spread = isGreat ? (major ? 0.095f : 0.056f) : (major ? 0.072f : 0.044f);
-                Color rCol = (i % 4 == 0) ? primary : ((i % 4 == 2) ? secondary : hotWhite);
-                float rAlpha = (isGreat ? (major ? 0.145f : 0.090f) : (major ? 0.085f : 0.050f))
-                               * pulse * Mathf.Clamp01(elapsed / 0.25f);
-                DrawLightRayWedge(p, center, ang, spread, inner, outer, WithAlpha(rCol, rAlpha));
+                float frac = layer / 4f;
+                float rad = baseRad * Mathf.Lerp(0.72f, 1.42f, frac) * (0.96f + 0.04f * pulse);
+                Color haloCol = isFail
+                    ? Color.Lerp(warmOrange, crimsonRed, frac)
+                    : (frac < 0.45f
+                        ? Color.Lerp(emeraldGreen, warmOrange, frac / 0.45f)
+                        : Color.Lerp(warmOrange, crimsonRed, (frac - 0.45f) / 0.55f));
+                float a = Mathf.Lerp(0.11f, 0.028f, frac) * pulse * Mathf.Clamp01(elapsed / 0.25f + 0.3f);
+                p.fillColor = WithAlpha(haloCol, a);
+                p.BeginPath(); p.Arc(center, rad, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
             }
 
-            // 2) Ondas de choque expansivas na abertura
+            // 2) Onda sutil na abertura (sem poluição visual)
             if (openT < 1f)
             {
-                float ringA = Mathf.Pow(1f - openT, 1.35f);
-                float r1 = Mathf.Lerp(baseRad * 0.42f, baseRad * (isGreat ? 1.65f : 1.38f), easeOut);
-                p.lineWidth = Mathf.Lerp(isGreat ? 13f : 8f, 2f, openT);
-                p.strokeColor = WithAlpha(primary, ringA * (isGreat ? 0.72f : 0.52f));
+                float ringA = Mathf.Pow(1f - openT, 1.5f);
+                float r1 = Mathf.Lerp(baseRad * 0.50f, baseRad * 1.32f, easeOut);
+                p.lineWidth = Mathf.Lerp(4.2f, 0.8f, openT);
+                p.strokeColor = WithAlpha(isFail ? crimsonRed : emeraldGreen, ringA * 0.42f);
                 p.BeginPath(); p.Arc(center, r1, Angle.Degrees(0f), Angle.Degrees(360f)); p.Stroke();
-
-                float r2 = Mathf.Lerp(baseRad * 0.32f, baseRad * (isGreat ? 1.44f : 1.20f), easeOut);
-                p.lineWidth = Mathf.Lerp(6.5f, 1.2f, openT);
-                p.strokeColor = WithAlpha(secondary, ringA * (isGreat ? 0.80f : 0.58f));
-                p.BeginPath(); p.Arc(center, r2, Angle.Degrees(0f), Angle.Degrees(360f)); p.Stroke();
-
-                if (isGreat)
-                {
-                    float r3 = Mathf.Lerp(baseRad * 0.24f, baseRad * 1.24f, easeOut);
-                    p.lineWidth = Mathf.Lerp(4.0f, 1.0f, openT);
-                    p.strokeColor = WithAlpha(hotWhite, ringA * 0.75f);
-                    p.BeginPath(); p.Arc(center, r3, Angle.Degrees(0f), Angle.Degrees(360f)); p.Stroke();
-                }
             }
 
-            // 3) Anéis astrais contínuos
-            float haloR = baseRad * (0.96f + 0.025f * pulse);
-            p.lineWidth = isGreat ? 2.6f : 1.8f;
-            p.strokeColor = WithAlpha(primary, (isGreat ? 0.34f : 0.20f) * pulse);
-            p.BeginPath(); p.Arc(center, haloR, Angle.Degrees(0f), Angle.Degrees(360f)); p.Stroke();
-
-            float degOff = elapsed * (isGreat ? 32f : 20f);
-            p.lineWidth = isGreat ? 2.0f : 1.3f;
-            p.strokeColor = WithAlpha(secondary, (isGreat ? 0.42f : 0.24f) * pulse);
-            p.BeginPath(); p.Arc(center, haloR * 1.07f, Angle.Degrees(degOff), Angle.Degrees(degOff + 76f)); p.Stroke();
-            p.BeginPath(); p.Arc(center, haloR * 1.07f, Angle.Degrees(degOff + 180f), Angle.Degrees(degOff + 256f)); p.Stroke();
-
-            // 4) Estrelas e partículas culinárias ascendentes
-            int stars = isGreat ? 36 : 20;
-            for (int i = 0; i < stars; i++)
+            // 3) Partículas ascendentes em degradê Verdinho / Laranja / Vermelho
+            int motes = isGreat ? 38 : 26;
+            for (int i = 0; i < motes; i++)
             {
                 float seed = i * 2.618f + 0.47f;
-                float life = (elapsed * (0.26f + (i % 5) * 0.06f) + seed) % 1f;
-                float a = Mathf.Sin(life * Mathf.PI) * (isGreat ? 0.94f : 0.75f);
+                float life = (elapsed * (0.24f + (i % 5) * 0.05f) + seed) % 1f;
+                float a = Mathf.Sin(life * Mathf.PI) * (isGreat ? 0.88f : 0.72f);
                 if (a <= 0.02f) continue;
 
                 float px = center.x + (((seed * 0.6180339f) % 1f) * 2f - 1f) * (cardW * 0.72f)
-                           + Mathf.Sin(elapsed * 2.4f + seed * 3f) * 16f;
-                float py = (center.y + cardH * 0.56f) - life * (cardH * 1.28f);
-                float sz = Mathf.Lerp(isGreat ? 5.2f : 3.4f, 1.4f, life);
-                Color sCol = (i % 3 == 0) ? secondary : ((i % 3 == 1) ? primary : hotWhite);
-                DrawFourPointStar(p, new Vector2(px, py), sz * 1.45f, WithAlpha(sCol, a * 0.85f));
+                           + Mathf.Sin(elapsed * 2.1f + seed * 3f) * 18f;
+                float py = (center.y + cardH * 0.56f) - life * (cardH * 1.24f);
+                float sz = Mathf.Lerp(isGreat ? 4.8f : 3.4f, 1.3f, life);
+                Color mCol = (i % 4 == 0) ? emeraldGreen : ((i % 4 == 1) ? warmOrange : ((i % 4 == 2) ? crimsonRed : hotGold));
+                p.fillColor = WithAlpha(mCol, a * 0.34f);
+                p.BeginPath(); p.Arc(new Vector2(px, py), sz * 2.1f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+                DrawFourPointStar(p, new Vector2(px, py), sz * 1.15f, WithAlpha(mCol, a * 0.84f));
             }
         }
 

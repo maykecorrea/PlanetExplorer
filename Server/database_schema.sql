@@ -126,9 +126,15 @@ CREATE TABLE IF NOT EXISTS clans (
     description                 TEXT NOT NULL DEFAULT '',
     motd                        TEXT NOT NULL DEFAULT '',
     recruitment_mode            TEXT NOT NULL DEFAULT 'open', -- open | approval | invite_only
+    faction_id                  TEXT NOT NULL DEFAULT 'terran_union', -- terran_union | aqua_guild | pyro_forge | crystal_conclave | nomad_freefolk
+    faction_changed_at          TEXT NOT NULL DEFAULT '',
     level                       INTEGER NOT NULL DEFAULT 1,
     xp                          INTEGER NOT NULL DEFAULT 0,
     treasury_sovereigns         INTEGER NOT NULL DEFAULT 0,
+    war_points                  INTEGER NOT NULL DEFAULT 0,
+    war_wins                    INTEGER NOT NULL DEFAULT 0,
+    war_losses                  INTEGER NOT NULL DEFAULT 0,
+    territories_held            INTEGER NOT NULL DEFAULT 0,
     max_members                 INTEGER NOT NULL DEFAULT 30,
     leader_account_id           TEXT NOT NULL REFERENCES accounts(id),
     created_at                  TEXT NOT NULL,
@@ -170,6 +176,15 @@ CREATE TABLE IF NOT EXISTS clan_invites (
     created_at                  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS clan_activity_log (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    clan_id                     TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    event_type                  TEXT NOT NULL, -- clan_founded | member_joined | member_left | donation | level_up | faction_aligned | sector_captured | war_declared | war_started | war_won | war_lost
+    actor_name                  TEXT NOT NULL DEFAULT '',
+    summary                     TEXT NOT NULL,
+    created_at                  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS chat_messages (
     id                          INTEGER PRIMARY KEY AUTOINCREMENT,
     channel                     TEXT NOT NULL, -- chat | trade | clan
@@ -193,4 +208,95 @@ CREATE TABLE IF NOT EXISTS online_presence (
     location_label              TEXT NOT NULL DEFAULT '',
     last_ping_at                TEXT NOT NULL
 );
+
+-- =============================================================================
+-- CONFLITO DE FACÇÕES GALÁCTICAS & GUERRAS DE CLÃS (5 FACÇÕES · 6 SETORES)
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS faction_seasons (
+    id                          TEXT PRIMARY KEY,
+    season_number               INTEGER NOT NULL UNIQUE,
+    title                       TEXT NOT NULL,
+    status                      TEXT NOT NULL DEFAULT 'active', -- active | finished
+    starts_at                   TEXT NOT NULL,
+    ends_at                     TEXT NOT NULL,
+    winning_faction_id          TEXT NOT NULL DEFAULT '',
+    created_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS faction_sectors (
+    sector_id                   TEXT PRIMARY KEY,
+    planet_id                   TEXT NOT NULL,
+    name                        TEXT NOT NULL,
+    region_label                TEXT NOT NULL DEFAULT '',
+    tier                        INTEGER NOT NULL DEFAULT 1,
+    bonus_type                  TEXT NOT NULL DEFAULT 'xp_boost',
+    bonus_label                 TEXT NOT NULL DEFAULT '',
+    controlling_faction_id      TEXT NOT NULL DEFAULT 'neutral',
+    controlling_clan_id         TEXT NOT NULL DEFAULT '',
+    controlling_clan_tag        TEXT NOT NULL DEFAULT '',
+    controlling_clan_name       TEXT NOT NULL DEFAULT '',
+    capture_threshold           INTEGER NOT NULL DEFAULT 600,
+    is_contested                INTEGER NOT NULL DEFAULT 0,
+    last_captured_at            TEXT NOT NULL DEFAULT '',
+    updated_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS faction_sector_influence (
+    season_id                   TEXT NOT NULL REFERENCES faction_seasons(id) ON DELETE CASCADE,
+    sector_id                   TEXT NOT NULL REFERENCES faction_sectors(sector_id) ON DELETE CASCADE,
+    faction_id                  TEXT NOT NULL,
+    influence_points            INTEGER NOT NULL DEFAULT 0,
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (season_id, sector_id, faction_id)
+);
+
+CREATE TABLE IF NOT EXISTS player_factions (
+    account_id                  TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    faction_id                  TEXT NOT NULL,
+    hero_name                   TEXT NOT NULL DEFAULT '',
+    season_merit                INTEGER NOT NULL DEFAULT 0,
+    lifetime_merit              INTEGER NOT NULL DEFAULT 0,
+    contributions_count         INTEGER NOT NULL DEFAULT 0,
+    sectors_captured            INTEGER NOT NULL DEFAULT 0,
+    pledged_at                  TEXT NOT NULL,
+    last_switched_at            TEXT NOT NULL DEFAULT '',
+    updated_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS faction_contributions (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    season_id                   TEXT NOT NULL REFERENCES faction_seasons(id) ON DELETE CASCADE,
+    sector_id                   TEXT NOT NULL REFERENCES faction_sectors(sector_id) ON DELETE CASCADE,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    hero_name                   TEXT NOT NULL DEFAULT '',
+    faction_id                  TEXT NOT NULL,
+    clan_id                     TEXT NOT NULL DEFAULT '',
+    action_type                 TEXT NOT NULL, -- skirmish | boss_kill | fleet_clear | pvp_win | raid | supply_drop
+    influence_delta             INTEGER NOT NULL DEFAULT 0,
+    merit_awarded               INTEGER NOT NULL DEFAULT 0,
+    sovereigns_spent            INTEGER NOT NULL DEFAULT 0,
+    created_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS clan_wars (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    season_id                   TEXT NOT NULL REFERENCES faction_seasons(id) ON DELETE CASCADE,
+    attacker_clan_id            TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    defender_clan_id            TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    attacker_faction_id         TEXT NOT NULL DEFAULT 'terran_union',
+    defender_faction_id         TEXT NOT NULL DEFAULT 'terran_union',
+    status                      TEXT NOT NULL DEFAULT 'pending', -- pending | active | finished | declined | expired
+    wager_sovereigns            INTEGER NOT NULL DEFAULT 0,
+    target_score                INTEGER NOT NULL DEFAULT 500,
+    attacker_score              INTEGER NOT NULL DEFAULT 0,
+    defender_score              INTEGER NOT NULL DEFAULT 0,
+    winner_clan_id              TEXT NOT NULL DEFAULT '',
+    declared_by_account_id      TEXT NOT NULL DEFAULT '',
+    accepted_by_account_id      TEXT NOT NULL DEFAULT '',
+    starts_at                   TEXT NOT NULL DEFAULT '',
+    ends_at                     TEXT NOT NULL DEFAULT '',
+    finished_at                 TEXT NOT NULL DEFAULT '',
+    created_at                  TEXT NOT NULL
+);
+
 
