@@ -11,7 +11,7 @@ namespace PlanetDiscover.Presentation.Dream
     public sealed class DreamNightmare
     {
         public const int MaxAlive = 5;
-        public const float EchoHp = 175f, EchoSpeed = 4.3f, EchoAttackRange = 1.9f, EchoDamage = 14f, EchoWindup = 0.55f, EchoCooldown = 1.5f;
+        public const float EchoHp = 175f, EchoSpeed = 4.3f, EchoAttackRange = 2.65f, EchoDamage = 14f, EchoWindup = 0.55f, EchoCooldown = 1.5f;
         public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 2.0f;
         public const float WaveInterval = 22f;
 
@@ -145,6 +145,12 @@ namespace PlanetDiscover.Presentation.Dream
                 else if (heroAlive && d > EchoAttackRange * 0.85f && d < 60f)
                 {
                     var next = e.T.position + dir * EchoSpeed * dt;
+                    float? g = groundAt(next + Vector3.up * 2f);
+                    if (g.HasValue && Mathf.Abs(g.Value - e.GroundY) < 1.6f) { next.y = g.Value; e.GroundY = g.Value; e.T.position = next; }
+                }
+                else if (heroAlive && d < EchoAttackRange * 0.68f)
+                {
+                    var next = e.T.position - dir * (EchoSpeed * 0.45f * dt);
                     float? g = groundAt(next + Vector3.up * 2f);
                     if (g.HasValue && Mathf.Abs(g.Value - e.GroundY) < 1.6f) { next.y = g.Value; e.GroundY = g.Value; e.T.position = next; }
                 }

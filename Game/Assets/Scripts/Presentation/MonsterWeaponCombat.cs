@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation
         }
 
         public float AttackInterval => Weapon != null ? Weapon.AttackIntervalSeconds : 2.1f;
-        public float AttackRange => Weapon != null ? Weapon.AttackRangeMeters : 2.2f;
+        public float AttackRange => Weapon != null ? Weapon.AttackRangeMeters : 2.75f;
 
         public MonsterArmedAction NextAttack(float distanceToTarget)
         {

@@ -171,7 +171,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(MonsterAttackRules.ShouldApplyIncomingHitStop(1.1f, 1f), "bando não trava o jogo");
             Assert.That(MonsterAttackRules.IncomingHitStopSeconds, Is.InRange(0.05f, 0.08f));
             Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(0.8f, 0f, 2.6f, 0.016f), 1e-5f, "não entra dentro do alvo");
+            Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(1.6f, 0f, 2.6f, 0.016f), 1e-5f, "não cola peito a peito no herói");
             Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(3f, 2.6f, 2.6f, 0.016f), 1e-5f, "teto do avanço");
+            float commonStop = MonsterAggressionRules.PreferredStrikeStopMeters(2.75f, 0.45f, 0.55f);
+            float generalStop = MonsterAggressionRules.PreferredStrikeStopMeters(3.35f, 0.70f, 0.55f);
+            Assert.That(commonStop, Is.InRange(1.75f, 2.55f), "folga natural de melee comum");
+            Assert.Greater(generalStop, commonStop, "General maior mantém ainda mais folga");
+            Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(commonStop - 0.05f, 0f, 2.6f, 0.016f, commonStop), 1e-5f, "respeita parada personalizada");
             float f = 0f;
             for (int i = 0; i < 10; i++)
             {

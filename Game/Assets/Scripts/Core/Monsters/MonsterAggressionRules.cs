@@ -14,15 +14,15 @@ namespace PlanetDiscover.Core.Monsters
     public static class MonsterAggressionRules
     {
         /// <summary>Até esta distância o monstro dá o bote em vez de só perseguir.</summary>
-        public const float LungeTriggerMeters = 4.0f;
+        public const float LungeTriggerMeters = 4.5f;
         /// <summary>Antecipação do bote (mais curta que o golpe parado, ainda legível).</summary>
         public const float LungeImpactSeconds = MonsterAttackRules.LungeImpactSeconds;
         public const float LungeSpeed = 10f;
         public const float LungeMaxMeters = 2.6f;
-        /// <summary>Passo de entrada do golpe parado (acompanha quem tenta sair).</summary>
-        public const float StepInMaxMeters = 1.2f;
-        /// <summary>Não avança mais que isto para dentro do alvo.</summary>
-        public const float StrikeStopMeters = 0.9f;
+        /// <summary>Passo de entrada do golpe parado (acompanha quem tenta sair, sem colar peito a peito).</summary>
+        public const float StepInMaxMeters = 0.90f;
+        /// <summary>Não avança mais que isto para dentro do alvo (mantém folga natural de espada/garra).</summary>
+        public const float StrikeStopMeters = 1.75f;
         public const float LungeCooldownSeconds = 2.2f;
         /// <summary>O bote pode sair um pouco antes do fim da recarga normal.</summary>
         public const float LungeCdSlackSeconds = 0.3f;
@@ -47,12 +47,29 @@ namespace PlanetDiscover.Core.Monsters
         public static bool ShouldLunge(float distance, float attackRange, float attackCd, float lungeCd) =>
             distance > attackRange && distance <= LungeTriggerMeters && attackCd <= LungeCdSlackSeconds && lungeCd <= 0f;
 
-        /// <summary>Quanto andar neste quadro do golpe na direção do alvo (m).</summary>
-        public static float StrikeStepMeters(float distance, float traveled, float maxTravel, float dt)
+        /// <summary>
+        /// Distância mínima centro-a-centro durante o passo de entrada / bote para o bicho bater no alcance natural
+        /// da arma/garra sem colar peito com peito nem invadir o corpo do alvo.
+        /// </summary>
+        public static float PreferredStrikeStopMeters(float attackRange, float enemyRadius, float targetRadius)
         {
-            if (dt <= 0f || distance <= StrikeStopMeters || traveled >= maxTravel) return 0f;
+            float byBody = Math.Max(0f, enemyRadius) + Math.Max(0f, targetRadius) + 0.85f;
+            float byRange = Math.Max(0f, attackRange) * 0.72f;
+            float stop = Math.Max(StrikeStopMeters, Math.Max(byBody, byRange));
+            return attackRange > 0.25f ? Math.Min(stop, attackRange - 0.20f) : stop;
+        }
+
+        /// <summary>Quanto andar neste quadro do golpe na direção do alvo (m).</summary>
+        public static float StrikeStepMeters(float distance, float traveled, float maxTravel, float dt) =>
+            StrikeStepMeters(distance, traveled, maxTravel, dt, StrikeStopMeters);
+
+        /// <summary>Quanto andar neste quadro do golpe respeitando uma distância mínima de parada personalizada (m).</summary>
+        public static float StrikeStepMeters(float distance, float traveled, float maxTravel, float dt, float stopMeters)
+        {
+            float stop = Math.Max(StrikeStopMeters, stopMeters);
+            if (dt <= 0f || distance <= stop || traveled >= maxTravel) return 0f;
             float s = LungeSpeed * dt;
-            if (s > distance - StrikeStopMeters) s = distance - StrikeStopMeters;
+            if (s > distance - stop) s = distance - stop;
             if (s > maxTravel - traveled) s = maxTravel - traveled;
             return s < 0f ? 0f : s;
         }

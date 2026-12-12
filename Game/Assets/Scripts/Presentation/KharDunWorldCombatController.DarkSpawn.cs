@@ -324,7 +324,7 @@ namespace PlanetDiscover.Presentation
                     IsRangedFireWolf = isLavaWolf,
                     WolfSpecialSkillCd = 3.2f,
                     State = EnemyState.Dead,
-                    AttackRange = isLavaWolf ? KharDunLavaWolfRules.FireSpitAttackRangeMeters : 2.2f,
+                    AttackRange = isLavaWolf ? KharDunLavaWolfRules.FireSpitAttackRangeMeters : 2.75f,
                     MoveSpeed = isLavaWolf ? KharDunLavaWolfRules.MoveSpeedMetersPerSecond : KharDunCrabRules.DefaultEnemyMoveSpeed,
                     AttackCd = 1.2f,
                     IsPuzzleWave = true

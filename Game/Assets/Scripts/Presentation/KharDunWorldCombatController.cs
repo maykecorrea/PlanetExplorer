@@ -54,7 +54,7 @@ namespace PlanetDiscover.Presentation
             public Vector3 Home;
             public EnemyState State;
             public float AttackCd;
-            public float AttackRange = 2.2f;
+            public float AttackRange = 2.75f;
             public float MoveSpeed = 4.8f;
             public float RepathTimer;
             public float SenseTimer;
@@ -350,7 +350,7 @@ namespace PlanetDiscover.Presentation
                     State = EnemyState.Idle,
                     AttackRange = isLavaWolf
                         ? KharDunLavaWolfRules.FireSpitAttackRangeMeters
-                        : (rank == MonsterCombatRank.General ? 2.8f : 2.2f),
+                        : (rank == MonsterCombatRank.General ? 3.35f : 2.75f),
                     MoveSpeed = isLavaWolf
                         ? KharDunLavaWolfRules.MoveSpeedMetersPerSecond
                         : (isScarabGeneral
@@ -1820,12 +1820,13 @@ namespace PlanetDiscover.Presentation
             return tpOk ? _scene.PartnerTransform.position : HeroPos;
         }
 
-        /// <summary>Avanço do golpe pelo chão andável (nunca atravessa parede/penhasco).</summary>
+        /// <summary>Avanço do golpe pelo chão andável (nunca atravessa parede/penhasco nem cola peito a peito).</summary>
         private void StepStrikeTowards(WorldEnemy e, Vector3 target, float dt)
         {
             Vector3 p = e.T.position;
             float d = FlatDist(p, target);
-            float s = MonsterAggressionRules.StrikeStepMeters(d, e.StrikeTraveled, e.StrikeMaxTravel, dt);
+            float stopMeters = MonsterAggressionRules.PreferredStrikeStopMeters(e.AttackRange, e.Radius, PartyBodyRadius);
+            float s = MonsterAggressionRules.StrikeStepMeters(d, e.StrikeTraveled, e.StrikeMaxTravel, dt, stopMeters);
             if (s <= 0f || d < 1e-3f) return;
             float dx = (target.x - p.x) / d * s, dz = (target.z - p.z) / d * s;
             float nx = p.x + dx, nz = p.z + dz;

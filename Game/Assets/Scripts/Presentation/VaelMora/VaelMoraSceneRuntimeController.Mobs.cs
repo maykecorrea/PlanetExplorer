@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float BrutoSlamTelegraph = 0.8f, BrutoSlamRadius = 4f, BrutoSlamCooldown = 2.4f;
         public const float AtiradorTelegraph = 0.7f, AtiradorMinRange = 6.5f, AtiradorMaxRange = 13f, AtiradorCooldown = 2.6f, AtiradorShotSpeed = 15f;
         public const float RapidoTelegraph = 0.35f, RapidoDashSpeed = 12f, RapidoDashTime = 0.4f, RapidoDashCooldown = 2.2f;
-        public const float GuardiaoTelegraph = 0.55f, GuardiaoReach = 3.4f;
+        public const float GuardiaoTelegraph = 0.55f, GuardiaoReach = 4.1f;
 
         // ---- Constantes das 4 habilidades dos Aracnídeos da Grande Caverna
         public const float OsseoPounceTelegraph = 0.65f, OsseoPounceSpeed = 15.5f, OsseoPounceDuration = 0.42f, OsseoPounceCooldown = 3.2f;
@@ -476,9 +476,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                         }
                         return;
                     }
-                    if (d > 2.6f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt, feet) ? m.Def.MoveSpeed : 0f);
+                    if (d > 3.40f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt, feet) ? m.Def.MoveSpeed : 0f);
+                    else if (d < 2.65f) m.Rig?.SetMove(StepMob(m, mp, -dir * (m.Def.MoveSpeed * 0.45f * dt)) ? m.Def.MoveSpeed * 0.45f : 0f);
                     else m.Rig?.SetMove(0f);
-                    if (m.AtkCd <= 0f && d < 3.4f)
+                    if (m.AtkCd <= 0f && d < 4.10f)
                         BeginSkillTelegraph(m, BrutoSlamTelegraph, 0, "Esmagamento Bruto", "Brute Slam", null, new Color(0.95f, 0.56f, 0.18f));
                     return;
 
@@ -493,7 +494,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                         }
                         return;
                     }
-                    if (d > 2.4f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt, feet) ? m.Def.MoveSpeed : 0f);
+                    if (d > 3.15f) m.Rig?.SetMove(StepMob(m, mp, dir * m.Def.MoveSpeed * dt, feet) ? m.Def.MoveSpeed : 0f);
+                    else if (d < 2.50f) m.Rig?.SetMove(StepMob(m, mp, -dir * (m.Def.MoveSpeed * 0.45f * dt)) ? m.Def.MoveSpeed * 0.45f : 0f);
                     else m.Rig?.SetMove(0f);
                     if (m.AtkCd <= 0f && d < GuardiaoReach - 0.3f)
                         BeginSkillTelegraph(m, GuardiaoTelegraph, 0, "Corte Cristalino", "Crystal Cleave", null, new Color(0.32f, 0.88f, 1.0f));
@@ -573,7 +575,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             // Movimentação de flanqueamento ágil em torno do herói
             var flank = Vector3.Cross(Vector3.up, dir) * (Mathf.Sin(Time.time * 0.95f + m.Home.x * 0.2f) >= 0f ? 1f : -1f);
-            Vector3 moveVec = d > 6.5f ? dir : (d < 3.0f ? -dir * 0.45f + flank : dir * 0.55f + flank * 0.85f);
+            Vector3 moveVec = d > 6.5f ? dir : (d < 3.4f ? -dir * 0.45f + flank : dir * 0.55f + flank * 0.85f);
             float spd = m.Def.MoveSpeed * (d > 6.5f ? 1.0f : 0.82f);
             m.Rig?.SetMove(StepMob(m, mp, moveVec.normalized * spd * dt, d > 6.5f ? feet : (Vector3?)null) ? spd : 0f);
         }

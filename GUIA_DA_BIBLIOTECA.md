@@ -183,7 +183,7 @@ Pasta principal: `Game/Assets/Scripts/Presentation/`
 
 | Arquivo / Pasta | Para que serve |
 | :--- | :--- |
-| `Presentation/KharDunWorldCombatController*.cs` | Combate em tempo real em Khar-Dûn (ataque, skills, auto-combat, IA de inimigos, aggro, respawn, armas de monstros, parceria com Valerius, Boss Gênese). |
+| `Presentation/KharDunWorldCombatController*.cs` | Combate em tempo real em Khar-Dûn (ataque, skills, auto-combat, IA de inimigos, aggro, respawn, armas de monstros, parceria com Valerius, Boss Gênese). Distância de parada dos monstros corpo a corpo: `Core/Monsters/MonsterAggressionRules.PreferredStrikeStopMeters` (alcances em `MonsterWeaponCatalog`). |
 | `Presentation/KharDunCrabBossController.cs` + `Presentation/BossColosso/` + `Presentation/BossGenesis/` | Boss Colosso Caranguejo das Espadas (animações, ataques, pinças, raízes, arena). |
 | `Presentation/VaelMora/VaelBossPresenter.cs` + `VaelBossHud.cs` + `VaelLines.cs` + `VaelVfx.cs` + `VaelMoraCrystalGuardianBoss.cs` | Boss **VAEL — O Mestre do Tempo** (HUD, 7 falas oficiais `VO_Vael_*`, câmera colossal, dilatação temporal, VFX). |
 | `Presentation/VaelMora/AncestralTreeHud.cs` / `CosmicSerpentHud.cs` / `GlobKingHud.cs` / `VaelMoraBossHudLayout.cs` | HUDs AAA padronizados dos demais bosses de Vael-Mora (Gigante Árvore, Serpente Cósmica, Rei Glob) com máscara pontiaguda `<=====>`, corredor central seguro sem colisão com Party/Minimapa, auto-hide por distância e exclusividade mútua. |

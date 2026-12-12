@@ -46,14 +46,14 @@ namespace PlanetDiscover.Presentation
         // ===== Afinação do movimento (m, s) =====
         private const float EnemyAccel = 20f;            // 0 → 5,4 m/s em ~0,27 s (era 16)
         private const float EnemyDecel = 24f;            // 5,4 → 0 em ~0,22 s (~0,6 m de frenagem)
-        private const float EnemySeparationMargin = 0.4f;
+        private const float EnemySeparationMargin = 0.75f;
         private const float EnemySeparationWeight = 0.6f;
         private const float RepathInterval = 0.5f;
         private const float RepathJitter = 0.15f;
         private const float RepathReuseMeters = 0.8f;
         private const int MaxRepathsPerFrame = 2;
         private const int PathLookahead = 3;
-        private const float SlotRingFactor = 0.7f;       // slot a 70% do alcance de ataque (entra no alcance antes de chegar)
+        private const float SlotRingFactor = 0.82f;      // slot a 82% do alcance de ataque (mantém folga natural sem colar no herói)
         private const float SlotStopMeters = 0.3f;
         private const float SlotReassignSeconds = 0.2f;
         private const float ReslotSpeedFactor = 0.75f;   // reposiciona rápido entre golpes (era 0,55)
@@ -63,7 +63,7 @@ namespace PlanetDiscover.Presentation
         private const float GeneralPatrolRadius = 4.6f;  // perímetro mais amplo para Generais
         private const float WanderSpeed = 1.35f;         // casa 1,0x com o andar ereto (sem correr/frear na patrulha)
         private const float GeneralPatrolSpeed = 1.25f;
-        private const float PartyBodyRadius = 0.45f;
+        private const float PartyBodyRadius = 0.55f;
         private const float BossBodyRadius = 2.2f;
 
         private int _repathBudget;
@@ -253,13 +253,14 @@ namespace PlanetDiscover.Presentation
         private Vector3 ChaseGoal(WorldEnemy e, Vector3 tp, out float stopDist)
         {
             if (TryLiveSlot(e, tp, out Vector3 slot)) { stopDist = SlotStopMeters; return slot; }
-            stopDist = e.AttackRange * 0.8f;
+            stopDist = e.AttackRange * 0.84f;
             return tp;
         }
 
         /// <summary>
         /// Já no alcance: entre um golpe e outro, dá a volta pelo anel até o slot (não corta por cima do alvo) olhando
-        /// para o alvo; senão freia suave e só se ajeita pela separação. Nunca durante o telegrafado.
+        /// para o alvo; senão freia suave, mantém distância confortável de guarda se colar demais e se ajeita pela
+        /// separação. Nunca durante o telegrafado.
         /// </summary>
         private bool AttackShuffleOrBrake(WorldEnemy e, Vector3 tp, float dt)
         {
@@ -280,7 +281,20 @@ namespace PlanetDiscover.Presentation
                     return true;
                 }
             }
-            MoveEnemyWithVelocity(e, new Vector3(sepX, 0f, sepZ) * (e.MoveSpeed * 0.3f), dt, false);
+
+            Vector3 guardVel = new Vector3(sepX, 0f, sepZ) * (e.MoveSpeed * 0.3f);
+            if (!e.IsRangedFireWolf)
+            {
+                float distToTarget = FlatDist(p, tp);
+                float minComfort = MonsterAggressionRules.PreferredStrikeStopMeters(e.AttackRange, e.Radius, PartyBodyRadius) - 0.12f;
+                if (distToTarget < minComfort && distToTarget > 0.001f)
+                {
+                    Vector3 away = new Vector3(p.x - tp.x, 0f, p.z - tp.z) / distToTarget;
+                    float backSpd = EnemyCrowdSteering.ArrivalSpeed(e.MoveSpeed * 0.45f, minComfort - distToTarget, EnemyDecel);
+                    guardVel = Vector3.ClampMagnitude(away * backSpd + guardVel, e.MoveSpeed * 0.5f);
+                }
+            }
+            MoveEnemyWithVelocity(e, guardVel, dt, false);
             return false;
         }
 

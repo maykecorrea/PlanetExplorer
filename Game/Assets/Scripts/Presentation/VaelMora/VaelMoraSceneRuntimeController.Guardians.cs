@@ -278,7 +278,10 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 bool mobCanAct = m.Statuses.Count == 0 || MapStatusRules.CanAct(m.Statuses);
                 float mobDt = dt * (m.Statuses.Count > 0 ? MapStatusRules.MoveSpeedMultiplier(m.Statuses) : 1f);
-                float hurtR = 2.8f;
+                float bodyExtra = Mathf.Max(0f, VaelMoraMobPlacement.BodyRadius(m.Kind) - 0.5f);
+                float meleeStop = 2.75f + bodyExtra;
+                float meleeTrigger = 3.25f + bodyExtra;
+                float hurtR = 3.55f + bodyExtra;
 
                 if (!m.Aggro && mobCanAct && IsPhase3SurfaceMob(m.Kind)) TickMobIdle(m, mp, mobDt);
                 if (m.Aggro && mobCanAct)
@@ -306,18 +309,32 @@ namespace PlanetDiscover.Presentation.VaelMora
                         m.SnareCd -= dt;
                         if (m.SnareCd <= 0f && d < 10f) { m.SnareCd = TreeMobRules.RootSnareInterval; _rootSnareT = TreeMobRules.RootSnareSeconds; _hud.Toast(Ui("vaelmora.ui.snared"), 1.5f); }
                     }
-                    else if (m.Def.MoveSpeed > 0f && d > 2.1f && !m.Telegraph)
+                    else if (m.Def.MoveSpeed > 0f && !m.Telegraph)
                     {
-                        var step = to.normalized * m.Def.MoveSpeed * mobDt;
-                        var np = mp + step;
-                        float gy = ProbeGround(np, out bool f);
-                        if (f && gy - mp.y < 1f) { np.y = m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? gy + 2.5f : gy; m.T.position = np; }
+                        if (d > meleeStop)
+                        {
+                            var step = to.normalized * m.Def.MoveSpeed * mobDt;
+                            var np = mp + step;
+                            float gy = ProbeGround(np, out bool f);
+                            if (f && gy - mp.y < 1f) { np.y = m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? gy + 2.5f : gy; m.T.position = np; }
+                        }
+                        else if (m.Kind != VaelMoraMobKind.BrotoDeVidro && d < meleeStop - 0.55f && to.sqrMagnitude > 0.0001f)
+                        {
+                            var back = -to.normalized * (m.Def.MoveSpeed * 0.45f * mobDt);
+                            var np = mp + back;
+                            float gy = ProbeGround(np, out bool f);
+                            if (f && gy - mp.y < 1f && !VaelMoraLayout.IsAcidWater(new VmVec2(np.x, np.z)) && !VaelMoraLayout.IsChasm(new VmVec2(np.x, np.z)))
+                            {
+                                np.y = m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? gy + 2.5f : gy;
+                                m.T.position = np;
+                            }
+                        }
                     }
                     // ataque corpo a corpo telegrafado
                     m.AtkCd -= dt;
                     if (m.Kind != VaelMoraMobKind.BrotoDeVidro && m.Kind != VaelMoraMobKind.FlorEsporoTecelaDeRaiz)
                     {
-                        if (!m.Telegraph && m.AtkCd <= 0f && d < 2.6f) { m.Telegraph = true; m.Timer = EnemyTelegraph; }
+                        if (!m.Telegraph && m.AtkCd <= 0f && d < meleeTrigger) { m.Telegraph = true; m.Timer = EnemyTelegraph; }
                         if (m.Telegraph)
                         {
                             m.Timer -= dt;

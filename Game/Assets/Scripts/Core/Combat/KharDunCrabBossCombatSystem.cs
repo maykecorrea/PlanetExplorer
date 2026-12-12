@@ -519,7 +519,7 @@ namespace PlanetDiscover.Core.Combat
                 return;
             }
 
-            if (distToTarget <= 5.4f && AttackCooldown <= 0f)
+            if (distToTarget <= 5.9f && AttackCooldown <= 0f)
             {
                 CrabBossMoveKind nextAttack;
                 switch (_meleeCycleIndex % 3)
@@ -540,7 +540,7 @@ namespace PlanetDiscover.Core.Combat
                 CurrentMove = CrabBossMoveKind.Run;
                 MoveToward(targetX, targetZ, 7.2f * dt);
             }
-            else if (distToTarget > 4.2f)
+            else if (distToTarget > 4.8f)
             {
                 CurrentMove = CrabBossMoveKind.Walk;
                 MoveToward(targetX, targetZ, 4.4f * dt);
@@ -559,8 +559,8 @@ namespace PlanetDiscover.Core.Combat
             int targetDef,
             int targetLevel)
         {
-            float reach = move == CrabBossMoveKind.Attack3_SwordCleave ? 6.2f
-                        : (move == CrabBossMoveKind.Charge ? 5.8f : 5.4f);
+            float reach = move == CrabBossMoveKind.Attack3_SwordCleave ? 6.7f
+                        : (move == CrabBossMoveKind.Charge ? 6.3f : 5.9f);
 
             if (distanceToTarget > reach)
             {

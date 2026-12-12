@@ -297,8 +297,8 @@ namespace PlanetDiscover.Core.VaelMora
             foreach (var s in Soldiers)
             {
                 if (!s.Alive) continue;
-                float d = Dist(hx, hz, s.X, s.Z), range = s.Archer ? 9f : 1.8f * s.Scale;
-                if (d > range * 0.8f) { float step = Math.Min((s.Archer ? 2.2f : 3.2f) * dt, d - range * 0.8f); s.X += (hx - s.X) / d * step; s.Z += (hz - s.Z) / d * step; }
+                float d = Dist(hx, hz, s.X, s.Z), range = s.Archer ? 9f : 2.5f * s.Scale;
+                if (d > range * 0.84f) { float step = Math.Min((s.Archer ? 2.2f : 3.2f) * dt, d - range * 0.84f); s.X += (hx - s.X) / d * step; s.Z += (hz - s.Z) / d * step; }
                 s.AtkCd -= dt;
                 if (s.AtkCd <= 0f && d <= range)
                 {
