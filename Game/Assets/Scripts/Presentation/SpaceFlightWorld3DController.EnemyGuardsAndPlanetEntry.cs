@@ -280,6 +280,12 @@ namespace PlanetDiscover.Presentation
                     {
                         TriggerWormholeEntryBurst();
                         PlayQuantumWarpStartPhases();
+                        if (_shipRoot != null)
+                        {
+                            Vector3 shipPos = _shipRoot.position;
+                            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
+                                "space_QuantumWarp", shipPos, shipPos + _shipRoot.forward * 28f, shipPos.y);
+                        }
                     }
                     OnToastMessage?.Invoke(warpMsg);
                 }
@@ -301,6 +307,13 @@ namespace PlanetDiscover.Presentation
                     OnToastMessage?.Invoke(msg);
                 }
                 return false;
+            }
+
+            if (_shipRoot != null)
+            {
+                Vector3 shipPos = _shipRoot.position;
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
+                    "space_" + skill.ToString(), shipPos, shipPos + _shipRoot.forward * 24f, shipPos.y);
             }
 
             switch (skill)
@@ -2550,10 +2563,10 @@ namespace PlanetDiscover.Presentation
                 explosionWorldPos: boomPos);
 
             OnToastMessage?.Invoke(guard.IsBoss
-                ? TLocal($"★ {guard.DisplayNamePt} DESTRUÍDO! +{gold} Soberanos · +{xp} XP · +{dust} Pó Estelar!",
-                         $"★ {guard.DisplayNameEn} DESTROYED! +{gold} Sovereigns · +{xp} XP · +{dust} Star Dust!")
-                : TLocal($"{guard.DisplayNamePt} destruído! (+{gold} Sob · +{xp} XP · Sequência ×{CurrentKillStreak})",
-                         $"{guard.DisplayNameEn} destroyed! (+{gold} Sov · +{xp} XP · Streak ×{CurrentKillStreak})"));
+                ? TLocal($"★ {guard.DisplayNamePt} DESTRUÍDO! +{gold} SOB · +{xp} XP · +{dust} Pó Estelar!",
+                         $"★ {guard.DisplayNameEn} DESTROYED! +{gold} SOB · +{xp} XP · +{dust} Star Dust!")
+                : TLocal($"{guard.DisplayNamePt} destruído! (+{gold} SOB · +{xp} XP · Sequência ×{CurrentKillStreak})",
+                         $"{guard.DisplayNameEn} destroyed! (+{gold} SOB · +{xp} XP · Streak ×{CurrentKillStreak})"));
         }
 
         // =====================================================================
@@ -2897,6 +2910,20 @@ namespace PlanetDiscover.Presentation
         {
             if (body == null) return;
             ForceEndKillCamAndRestoreTimeScale();
+
+            // Hub Capital Orbital Áurea-Nexo (Vista Cósmica -> Mundo Jogável Scene_AureaNexo)
+            if (string.Equals(body.BodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, StringComparison.OrdinalIgnoreCase))
+            {
+                PlanetDiscover.Presentation.AureaNexo.AureaNexoRuntimeController.ReturnSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                if (!PlanetDiscover.Presentation.UI.MapTransitionLoadingController.TransitionToScene(
+                        PlanetDiscover.Core.World.AureaNexoWorldData.SceneName,
+                        PlanetDiscover.Core.World.AureaNexoWorldData.MapLoadingId,
+                        _session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(PlanetDiscover.Core.World.AureaNexoWorldData.SceneName);
+                }
+                return;
+            }
 
             // Planetas com mapa jogável já implementado entram no fluxo padrão
             if (IsPlayableMappedPlanet(body.BodyId))

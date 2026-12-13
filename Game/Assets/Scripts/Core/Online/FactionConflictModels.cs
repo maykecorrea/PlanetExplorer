@@ -268,9 +268,9 @@ namespace PlanetDiscover.Core.Online
                 "#3BF29D",
                 "Correntes do Tempo e Comércio Livre",
                 "Currents of Time and Free Trade",
-                "+8% SOB.",
-                "Concede +8% de Soberanos em saques, contratos e rotas estelares.",
-                "Grants +8% Sovereigns from loot, contracts, and star routes."),
+                "+8% SOB",
+                "Concede +8% de SOB em saques, contratos e rotas estelares.",
+                "Grants +8% SOB from loot, contracts, and star routes."),
             new GalacticFactionDefinition(
                 "pyro_forge", "FVP",
                 "Forja Vulcânica de Pyros", "Pyros Volcanic Forge",
@@ -460,7 +460,7 @@ namespace PlanetDiscover.Core.Online
 
             ov.Sectors.Add(BuildSeedSector("sector_terra_nova", "planet_terra_verde", "Setor Terra Nova", "Órbita Central · Temperado", 1, "xp_boost", "+5% EXP Global da Facção", "terran_union", 600, 350));
             ov.Sectors.Add(BuildSeedSector("sector_khardun", "planet_khardun", "Fenda de Khar-Dûn", "Planeta Ferrugem · Cap. I", 1, "mining_boost", "+10% Metais & Mineração", "nomad_freefolk", 650, 360));
-            ov.Sectors.Add(BuildSeedSector("sector_vael_mora", "planet_oceania", "Abismo de Vael-Mora", "Oceania Prime · Cap. II", 2, "sovereigns_boost", "+8% Soberanos em Combate", "aqua_guild", 800, 420));
+            ov.Sectors.Add(BuildSeedSector("sector_vael_mora", "planet_oceania", "Abismo de Vael-Mora", "Oceania Prime · Cap. II", 2, "sovereigns_boost", "+8% SOB em Combate", "aqua_guild", 800, 420));
             ov.Sectors.Add(BuildSeedSector("sector_aetherion", "planet_cristal", "Prisma de Aetherion", "Cinturão Cristalino", 2, "crystal_drop", "+10% Drop de Gemas & Cristais", "crystal_conclave", 850, 440));
             ov.Sectors.Add(BuildSeedSector("sector_pyros", "planet_vulcan", "Caldeira de Pyros IV", "Forja Vulcânica Orbital", 3, "forge_power", "-8% Refino & +6% ATQ", "pyro_forge", 950, 480));
             ov.Sectors.Add(BuildSeedSector("sector_aether_citadel", "planet_vyr", "Cidadela do Éter Partido", "Zona Neutra Suprema", 4, "cosmic_supremacy", "+10% Poder Cósmico & +10% Mérito", "neutral", 1200, 0));

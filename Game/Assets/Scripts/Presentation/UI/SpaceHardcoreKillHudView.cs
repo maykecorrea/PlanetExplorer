@@ -411,7 +411,7 @@ namespace PlanetDiscover.Presentation.UI
             rewardSlot.AddToClassList("kill-hud__reward-slot");
             _hudModal.Add(rewardSlot);
 
-            _coinsLbl = new Label("+85 SOBERANOS");
+            _coinsLbl = new Label("+85 SOB");
             _coinsLbl.pickingMode = PickingMode.Ignore;
             _coinsLbl.AddToClassList("kill-hud__reward-gold");
             rewardSlot.Add(_coinsLbl);
@@ -487,7 +487,7 @@ namespace PlanetDiscover.Presentation.UI
                 head.AddToClassList("kill-popup__headline");
                 root.Add(head);
 
-                var coins = new Label("+85 SOBERANOS");
+                var coins = new Label("+85 SOB");
                 coins.pickingMode = PickingMode.Ignore;
                 coins.AddToClassList("kill-popup__sub");
                 root.Add(coins);
@@ -553,7 +553,7 @@ namespace PlanetDiscover.Presentation.UI
                     : evt.TargetName.ToUpperInvariant();
                 _targetLbl.text = LocalizationCatalog.T($"{cleanTarget} DESTRUÍDO", $"{cleanTarget} DESTROYED");
 
-                _coinsLbl.text = LocalizationCatalog.T($"+{evt.Coins.ToString("N0", ptBr)} SOBERANOS", $"+{evt.Coins:N0} SOVEREIGNS");
+                _coinsLbl.text = LocalizationCatalog.T($"+{evt.Coins.ToString("N0", ptBr)} SOB", $"+{evt.Coins:N0} SOB");
                 _xpGainLbl.text = $"+{evt.XpGain} XP";
                 _streakLbl.text = LocalizationCatalog.T($"SEQUÊNCIA ×{Mathf.Max(1, evt.Streak)}", $"STREAK ×{Mathf.Max(1, evt.Streak)}");
                 _critBadgeLbl.text = LocalizationCatalog.T("[CRÍTICO]", "[CRITICAL]");
@@ -624,7 +624,7 @@ namespace PlanetDiscover.Presentation.UI
                 slot.HeadlineLbl.text = evt.IsBoss
                     ? LocalizationCatalog.T("★ ABATE ÉPICO!", "★ EPIC KILL!")
                     : LocalizationCatalog.T("ABATE!", "KILL!");
-                slot.CoinsLbl.text = LocalizationCatalog.T($"+{evt.Coins} SOBERANOS", $"+{evt.Coins} SOVEREIGNS");
+                slot.CoinsLbl.text = LocalizationCatalog.T($"+{evt.Coins} SOB", $"+{evt.Coins} SOB");
                 slot.CoinsLbl.style.display = evt.Coins > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 slot.XpLbl.text = $"+{evt.XpGain} XP!";
                 slot.XpLbl.style.display = evt.XpGain > 0 ? DisplayStyle.Flex : DisplayStyle.None;

@@ -1153,6 +1153,7 @@ namespace PlanetDiscover.Presentation
         public bool IsInCancelWindow => _timedActive && _timedElapsed >= _timed.RecoverySeconds;
         public float TimedActionElapsed => _timedElapsed;
         public TimedActionInfo CurrentTimedAction => _timed;
+        public string CurrentTimedActionTag => _timedTag;
 
         /// <summary>Calcula o tempo de um clip para que o impacto caia em <paramref name="desiredImpactSeconds"/>.</summary>
         public static TimedActionInfo ComputeTimedAction(string clipName, AnimationClip clip, float desiredImpactSeconds,

@@ -838,7 +838,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return;
 
             PaySkillCostAndCooldown(slotIndex, s);
-            _atkCd = LightCooldown;
+            _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
 
             var spec = SkillDeliveryRules.ForSlot(s);
             Vector3 dir = Flat(worldPos - feet);

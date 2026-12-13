@@ -431,7 +431,7 @@ namespace PlanetDiscover.Core.Items
             AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os efeitos negativos + Imunidade a Efeitos Negativos por 2 min (2 combates).", 180, healHp: 35, weight: 0.25f, reqLv: 2);
             AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Backup Vital preventivo + 30 HP Máx.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
             AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 10 min (6 combates).", 290, weight: 0.30f, reqLv: 2);
-            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% Soberanos por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
+            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% SOB por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
             AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Bônus Supremo multi-atributo + Aceleração + Nanoregeneração + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
 
             Add(new ItemDefinition
@@ -880,6 +880,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "partoralemao",
+                ResourceModelPath = "Models/Pets/pet_partoralemao",
                 BonusAtk = 8,
                 BonusDef = 6,
                 BonusMaxHp = 35,
@@ -899,6 +900,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "pug",
+                ResourceModelPath = "Models/Pets/pet_pug",
                 BonusMag = 8,
                 BonusMaxMp = 20,
                 BonusSpeed = 3,
@@ -918,6 +920,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "roundrover",
+                ResourceModelPath = "Models/Pets/pet_roundrover",
                 BonusDef = 12,
                 BonusMaxHp = 50,
                 BonusHitChance = 0.08f,
@@ -937,6 +940,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "spacesgip",
+                ResourceModelPath = "Models/Pets/pet_spacesgip",
                 BonusAtk = 7,
                 BonusMag = 7,
                 BonusSpeed = 4,
@@ -1695,13 +1699,13 @@ namespace PlanetDiscover.Core.Items
             });
 
             // 7 Fragmentos dos Cristais do Destino + Anel que Conecta as Dimensões (Grupo A)
-            Add(new ItemDefinition { Id = "frag_01_materia", Name = "Fragmento 1 — Cristal da Matéria (Khar-Dûn)", Description = "Primeiro fragmento da Espada do Destino: obsidiana e ouro com relâmpagos prateados.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_02_vida", Name = "Fragmento 2 — Cristal da Chama Solar (Vael-Mora)", Description = "Segundo fragmento da Espada do Destino: núcleo solar rubi em astrolábio octogonal de ouro.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_03_energia", Name = "Fragmento 3 — Cristal Cinético (Ferrum-IX)", Description = "Terceiro fragmento da Espada do Destino: pilar cinético de cristal ciano sobre base dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_04_mente", Name = "Fragmento 4 — Cristal da Memória (Nó-Zero)", Description = "Quarto fragmento da Espada do Destino: prisma de cristal suspenso em anéis de ouro, guardião da memória.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_05_tempo", Name = "Fragmento 5 — Cristal do Futuro (Miragem de Vidro)", Description = "Quinto fragmento da Espada do Destino: obelisco de ametista com constelações e 3º Olho.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_06_espaco", Name = "Fragmento 6 — Cristal da Adaptação (Selva de Vyr)", Description = "Sexto fragmento da Espada do Destino: bio-cristal esmeralda com a Árvore da Vida dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
-            Add(new ItemDefinition { Id = "frag_07_convergencia", Name = "Fragmento 7 — Cristal da Penumbra (Santuário do Eclipse)", Description = "Sétimo fragmento da Espada do Destino: crescentes gêmeos de Luz Solar e Vazio Violeta.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_01_materia", Name = "Fragmento 1 — Cristal da Matéria (Khar-Dûn)", Description = "Primeiro fragmento da Espada do Destino: obsidiana e ouro com relâmpagos prateados.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_01" });
+            Add(new ItemDefinition { Id = "frag_02_vida", Name = "Fragmento 2 — Cristal da Chama Solar (Vael-Mora)", Description = "Segundo fragmento da Espada do Destino: núcleo solar rubi em astrolábio octogonal de ouro.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_02" });
+            Add(new ItemDefinition { Id = "frag_03_energia", Name = "Fragmento 3 — Cristal Cinético (Ferrum-IX)", Description = "Terceiro fragmento da Espada do Destino: pilar cinético de cristal ciano sobre base dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_03" });
+            Add(new ItemDefinition { Id = "frag_04_mente", Name = "Fragmento 4 — Cristal da Memória (Nó-Zero)", Description = "Quarto fragmento da Espada do Destino: prisma de cristal suspenso em anéis de ouro, guardião da memória.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_04" });
+            Add(new ItemDefinition { Id = "frag_05_tempo", Name = "Fragmento 5 — Cristal do Futuro (Miragem de Vidro)", Description = "Quinto fragmento da Espada do Destino: obelisco de ametista com constelações e 3º Olho.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_05" });
+            Add(new ItemDefinition { Id = "frag_06_espaco", Name = "Fragmento 6 — Cristal da Adaptação (Selva de Vyr)", Description = "Sexto fragmento da Espada do Destino: bio-cristal esmeralda com a Árvore da Vida dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_06" });
+            Add(new ItemDefinition { Id = "frag_07_convergencia", Name = "Fragmento 7 — Cristal da Penumbra (Santuário do Eclipse)", Description = "Sétimo fragmento da Espada do Destino: crescentes gêmeos de Luz Solar e Vazio Violeta.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_07" });
             Add(new ItemDefinition
             {
                 Id = "wpn_espada_do_destino",

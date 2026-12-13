@@ -119,7 +119,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var crystalsLbl = header.Q<Label>("header_crystals_label");
                 StringAssert.Contains("kg", weightLbl.text);
                 StringAssert.Contains("736", coinsLbl.text);
-                StringAssert.Contains("Soberanos", coinsLbl.text);
+                StringAssert.Contains("SOB", coinsLbl.text);
                 StringAssert.Contains("Minerais", mineralsLbl.text);
                 StringAssert.Contains("Cristais", crystalsLbl.text);
 

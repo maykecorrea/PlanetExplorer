@@ -42,6 +42,26 @@ namespace PlanetDiscover.Presentation.UI
             return "";
         }
 
+        /// <summary>Linha de teatro AAA da skill: Arquétipo UI-UX · 5–7 Estágios · Clima · Solo · Distorção Temporal/Gravidade.</summary>
+        public static string CinematicsLine(ClassSkillBarSlotData d, bool english = false)
+        {
+            if (d == null || !d.HasSkill || string.IsNullOrEmpty(d.SkillId)) return "";
+            var profile = SkillCinematicsAndUxCatalog.GetProfile(d.SkillId);
+            if (profile == null) return "";
+
+            var sb = new StringBuilder(96);
+            string archetype = SkillCinematicsAndUxCatalog.GetUiUxArchetypeNamePt(profile.UiUxStyle);
+            Append(sb, $"✦ {archetype}");
+            Append(sb, english ? $"{profile.StageCount} Stages" : $"{profile.StageCount} Estágios");
+            if (profile.Weather != null)
+                Append(sb, english ? profile.Weather.LabelEn : profile.Weather.LabelPt);
+            if (profile.Ground != null)
+                Append(sb, english ? profile.Ground.LabelEn : profile.Ground.LabelPt);
+            if (profile.TemporalGravity != null && profile.TemporalGravity.HasTemporalOrGravityEffect)
+                Append(sb, english ? profile.TemporalGravity.StatusLabelEn : profile.TemporalGravity.StatusLabelPt);
+            return sb.ToString();
+        }
+
         /// <summary>Nome PT-BR do elemento — delega ao mapa único <see cref="ElementDisplayNames"/>.</summary>
         public static string ElementName(ElementType e) => ElementDisplayNames.Pt(e);
 
@@ -52,6 +72,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void Append(StringBuilder sb, string part)
         {
+            if (string.IsNullOrEmpty(part)) return;
             if (sb.Length > 0) sb.Append("  ·  ");
             sb.Append(part);
         }

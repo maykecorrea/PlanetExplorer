@@ -96,12 +96,12 @@ namespace PlanetDiscover.Presentation.UI
             if (_subtitleLabel != null)
             {
                 _subtitleLabel.text = isSuper
-                    ? "Relíquia de Chefe/General · 3× chance de Lendário, Épico, Raro e Normal + 2,5× Soberanos e Pó."
+                    ? "Relíquia de Chefe/General · 3× chance de Lendário, Épico, Raro e Normal + 2,5× SOB e Pó."
                     : "Tudo foi enviado direto para a sua Mochila.";
             }
 
             if (_sovereignsLabel != null)
-                _sovereignsLabel.text = $"+{result.GoldEarned:N0} Soberanos";
+                _sovereignsLabel.text = $"+{result.GoldEarned:N0} SOB";
             if (_dustLabel != null)
                 _dustLabel.text = $"+{result.CrystalDustEarned:N0} Pó de Cristal";
 
@@ -180,7 +180,7 @@ namespace PlanetDiscover.Presentation.UI
             currencyRow.style.justifyContent = Justify.Center;
             currencyRow.style.alignItems = Align.Center;
             currencyRow.style.marginTop = CosmicTheme.Space12;
-            var sov = CosmicUi.ResourceChip(CosmicTheme.IconSovereigns, "+0 Soberanos", "Soberanos", CosmicTheme.Gold, out _sovereignsLabel, ResourceIconSize);
+            var sov = CosmicUi.ResourceChip(CosmicTheme.IconSovereigns, "+0 SOB", "SOB", CosmicTheme.Gold, out _sovereignsLabel, ResourceIconSize);
             sov.style.marginRight = CosmicTheme.Space12;
             currencyRow.Add(sov);
             currencyRow.Add(CosmicUi.ResourceChip(CosmicTheme.IconCrystalDust, "+0 Pó de Cristal", "Pó de Cristal", CosmicTheme.Cyan, out _dustLabel, ResourceIconSize));

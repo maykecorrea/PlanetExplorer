@@ -330,7 +330,7 @@ namespace PlanetDiscover.Presentation
             resLayout.childForceExpandWidth = true;
             resLayout.childForceExpandHeight = true;
 
-            _goldValueText = CreateResourcePill(resStrip.transform, "Sob.", new Color(0.96f, 0.80f, 0.32f), "icon_res_gold");
+            _goldValueText = CreateResourcePill(resStrip.transform, "SOB", new Color(0.96f, 0.80f, 0.32f), "icon_res_gold");
             _metalsValueText = CreateResourcePill(resStrip.transform, "Met.", new Color(0.42f, 0.76f, 0.96f), "icon_res_metals");
             _organicValueText = CreateResourcePill(resStrip.transform, "Org.", new Color(0.36f, 0.86f, 0.54f), "icon_res_organic");
             _mineralsValueText = CreateResourcePill(resStrip.transform, "Min.", new Color(0.80f, 0.54f, 0.98f), "icon_res_minerals");

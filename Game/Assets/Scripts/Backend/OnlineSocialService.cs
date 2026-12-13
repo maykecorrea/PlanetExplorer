@@ -408,7 +408,7 @@ namespace PlanetDiscover.Backend
 
             if (_session?.Inventory != null && _session.Inventory.Gold < OnlineChatAndClanRules.ClanCreationCostSovereigns)
             {
-                string err = $"São necessários {OnlineChatAndClanRules.ClanCreationCostSovereigns} Soberanos para fundar um Clã.";
+                string err = $"São necessários {OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB para fundar um Clã.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
                 return;
@@ -764,14 +764,14 @@ namespace PlanetDiscover.Backend
         {
             if (amount < OnlineChatAndClanRules.MinDonationSovereigns || amount > OnlineChatAndClanRules.MaxDonationSovereigns)
             {
-                string err = $"Doe entre {OnlineChatAndClanRules.MinDonationSovereigns} e {OnlineChatAndClanRules.MaxDonationSovereigns} Soberanos.";
+                string err = $"Doe entre {OnlineChatAndClanRules.MinDonationSovereigns} e {OnlineChatAndClanRules.MaxDonationSovereigns} SOB.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
                 return;
             }
             if (_session?.Inventory != null && _session.Inventory.Gold < amount)
             {
-                string err = $"Soberanos insuficientes (você tem {_session.Inventory.Gold}).";
+                string err = $"SOB insuficientes (você tem {_session.Inventory.Gold}).";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
                 return;
@@ -796,7 +796,7 @@ namespace PlanetDiscover.Backend
                     PollChannel(OnlineChatChannel.Clan);
                     string msg = res.Body.leveledUp
                         ? $"★ Clã subiu para Nível {res.Body.newLevel}! (+{amount} XP)"
-                        : $"Doação de {amount} Soberanos concluída (+{amount} XP do Clã)!";
+                        : $"Doação de {amount} SOB concluída (+{amount} XP do Clã)!";
                     OnStatusToast?.Invoke(msg, false);
                     done?.Invoke(true, msg);
                     return;
@@ -943,14 +943,14 @@ namespace PlanetDiscover.Backend
             {
                 if (sovereignsAmount < FactionConflictRules.MinSupplySovereigns || sovereignsAmount > FactionConflictRules.MaxSupplySovereigns)
                 {
-                    string err = $"Envio de suprimentos deve ser entre {FactionConflictRules.MinSupplySovereigns} e {FactionConflictRules.MaxSupplySovereigns} Soberanos.";
+                    string err = $"Envio de suprimentos deve ser entre {FactionConflictRules.MinSupplySovereigns} e {FactionConflictRules.MaxSupplySovereigns} SOB.";
                     OnStatusToast?.Invoke(err, true);
                     done?.Invoke(false, err);
                     return;
                 }
                 if (_session?.Inventory != null && _session.Inventory.Gold < sovereignsAmount)
                 {
-                    string err = $"Soberanos insuficientes (você tem {_session.Inventory.Gold}).";
+                    string err = $"SOB insuficientes (você tem {_session.Inventory.Gold}).";
                     OnStatusToast?.Invoke(err, true);
                     done?.Invoke(false, err);
                     return;
@@ -1821,18 +1821,18 @@ namespace PlanetDiscover.Backend
                 ClanId = _clanState.Clan.ClanId,
                 SenderName = "SISTEMA",
                 Message = leveledUp
-                    ? $"★ CLÃ SUBIU PARA O NÍVEL {_clanState.Clan.Level}! ({ResolveHeroName()} doou {amount} Soberanos)"
-                    : $"{ResolveHeroName()} doou {amount} Soberanos ao Cofre do Clã (+{amount} XP).",
+                    ? $"★ CLÃ SUBIU PARA O NÍVEL {_clanState.Clan.Level}! ({ResolveHeroName()} doou {amount} SOB)"
+                    : $"{ResolveHeroName()} doou {amount} SOB ao Cofre do Clã (+{amount} XP).",
                 IsSystem = true,
                 CreatedAtUtc = DateTime.UtcNow.ToString("o")
             });
             AppendLocalActivity(leveledUp ? "level_up" : "donation", ResolveHeroName(),
-                leveledUp ? $"Evoluiu o Clã para Nv. {_clanState.Clan.Level} (+{amount} Sob.)." : $"Doou {amount} Soberanos (+{amount} XP).");
+                leveledUp ? $"Evoluiu o Clã para Nv. {_clanState.Clan.Level} (+{amount} SOB)." : $"Doou {amount} SOB (+{amount} XP).");
             RebuildLocalLeaderboard("");
             SaveLocalFallback();
             OnClanStateUpdated?.Invoke(_clanState);
             OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
-            OnStatusToast?.Invoke(leveledUp ? $"★ Clã subiu para Nível {_clanState.Clan.Level}!" : $"Doação de {amount} Soberanos registrada!", false);
+            OnStatusToast?.Invoke(leveledUp ? $"★ Clã subiu para Nível {_clanState.Clan.Level}!" : $"Doação de {amount} SOB registrada!", false);
             done?.Invoke(true, "");
         }
 
@@ -2009,7 +2009,7 @@ namespace PlanetDiscover.Backend
             int wager = Math.Max(0, Math.Min(FactionConflictRules.MaxWarWagerSovereigns, wagerSovereigns));
             if (wager > _clanState.Clan.TreasurySovereigns)
             {
-                string err = $"Cofre do Clã insuficiente para aposta de {wager} Soberanos.";
+                string err = $"Cofre do Clã insuficiente para aposta de {wager} SOB.";
                 OnStatusToast?.Invoke(err, true);
                 done?.Invoke(false, err);
                 return;

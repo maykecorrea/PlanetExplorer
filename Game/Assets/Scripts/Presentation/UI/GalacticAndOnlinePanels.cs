@@ -147,7 +147,7 @@ namespace PlanetDiscover.Presentation.UI
                     var res = _session.RepairFlagshipStructuralDamage();
                     if (_hangarStatusLabel != null) _hangarStatusLabel.text = res.Message;
                     RefreshHangarFleetAndRepairPanel();
-                }) { text = $"REPARAR NAVE-MÃE ({fMet}M · {fSov:N0} Sob.)" };
+                }) { text = $"REPARAR NAVE-MÃE ({fMet}M · {fSov:N0} SOB)" };
                 repairFlagshipBtn.AddToClassList("pd-btn-gold");
                 repairFlagshipBtn.style.marginRight = 8;
                 btnGroup.Add(repairFlagshipBtn);
@@ -161,7 +161,7 @@ namespace PlanetDiscover.Presentation.UI
                     var res = _session.RepairEntireFleetInHangar();
                     if (_hangarStatusLabel != null) _hangarStatusLabel.text = res.Message;
                     RefreshHangarFleetAndRepairPanel();
-                }) { text = $"REPARAR TODA A FROTA ({allMet}M · {allSov:N0} Sob.)" };
+                }) { text = $"REPARAR TODA A FROTA ({allMet}M · {allSov:N0} SOB)" };
                 repairAllBtn.AddToClassList("pd-btn-primary");
                 btnGroup.Add(repairAllBtn);
             }
@@ -217,7 +217,7 @@ namespace PlanetDiscover.Presentation.UI
                         var res = _session.RepairHangarCombatShip(capturedId);
                         if (_hangarStatusLabel != null) _hangarStatusLabel.text = res.Message;
                         RefreshHangarFleetAndRepairPanel();
-                    }) { text = $"REPARAR ({rm}M · {rs:N0} Sob.)" };
+                    }) { text = $"REPARAR ({rm}M · {rs:N0} SOB)" };
                     repairShipBtn.AddToClassList("pd-btn-gold");
                     actions.Add(repairShipBtn);
                 }
@@ -270,7 +270,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             var overlay = CreateShell("MAPA ESTELAR — EXPLORAÇÃO, ROTAS COMERCIAIS & DIPLOMACIA (11 PLANETAS)", "bg_starmap_trade", 1240, 750, out var body);
 
-            _starMapStatusLabel = new Label("Selecione um planeta para inspecionar Monstros/Drops, Rotas Comerciais em Soberanos ou Contratos & Diplomacia!");
+            _starMapStatusLabel = new Label("Selecione um planeta para inspecionar Monstros/Drops, Rotas Comerciais em SOB ou Contratos & Diplomacia!");
             _starMapStatusLabel.AddToClassList("pd-status-pill");
             _starMapStatusLabel.style.marginBottom = 8;
             body.Add(_starMapStatusLabel);
@@ -658,14 +658,14 @@ namespace PlanetDiscover.Presentation.UI
             string facName = TradeDiplomacyEngine.GetFactionDisplayName(selectedPlanet.ControllingFaction);
             int rep = trade.GetReputation(selectedPlanet.ControllingFaction);
             string tierLbl = TradeDiplomacyEngine.GetDiplomaticTierLabel(trade.GetDiplomaticTier(selectedPlanet.ControllingFaction));
-            string sovStr = _session != null ? $"{_session.Inventory.Gold:N0} Soberanos" : "Modo Prévia";
+            string sovStr = _session != null ? $"{_session.Inventory.Gold:N0} SOB" : "Modo Prévia";
             var sub = new Label($"Facção: {facName} (Rep {rep} · {tierLbl})  |  Saldo: {sovStr}  |  Recompra Itens Comuns: 25%");
             sub.AddToClassList("pd-subtitle");
             sub.style.marginBottom = 10;
             _starMapPreviewContainer.Add(sub);
 
             // 1. Melhores Rotas Lucrativas envolvendo este planeta (11 Planetas!)
-            var routesHdr = new Label("MELHORES ROTAS INTERPLANETÁRIAS DESTE PLANETA (LUCRO EM SOBERANOS)");
+            var routesHdr = new Label("MELHORES ROTAS INTERPLANETÁRIAS DESTE PLANETA (LUCRO EM SOB)");
             routesHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
             routesHdr.style.fontSize = 12;
             routesHdr.style.color = new Color(1.0f, 0.85f, 0.36f);
@@ -686,8 +686,8 @@ namespace PlanetDiscover.Presentation.UI
                     card.style.marginBottom = 5;
 
                     var info = new Label(
-                        $"✦ {r.ItemName}:  {r.OriginPlanetName} ({r.BuyPriceSovereigns:N0} Sob.)  →  {r.DestinationPlanetName} ({r.SellPriceSovereigns:N0} Sob.)\n" +
-                        $"   Lucro: +{r.NetProfitPerUnit:N0} Soberanos/un (+{r.RoiPercent:0}%)  ·  Distância: {r.DistanceLightYears:0.0} ly  ·  Dobra T{r.DestinationWarpTier}");
+                        $"✦ {r.ItemName}:  {r.OriginPlanetName} ({r.BuyPriceSovereigns:N0} SOB)  →  {r.DestinationPlanetName} ({r.SellPriceSovereigns:N0} SOB)\n" +
+                        $"   Lucro: +{r.NetProfitPerUnit:N0} SOB/un (+{r.RoiPercent:0}%)  ·  Distância: {r.DistanceLightYears:0.0} ly  ·  Dobra T{r.DestinationWarpTier}");
                     info.style.fontSize = 11;
                     info.style.color = new Color(0.92f, 0.96f, 1.0f);
                     info.style.whiteSpace = WhiteSpace.Normal;
@@ -701,7 +701,7 @@ namespace PlanetDiscover.Presentation.UI
                             trade.BuyFromPlanet(buyItemId, 1, currentPlanet, _session.Inventory, _session.Events.IsNomadMerchantActive, out string msg);
                             _starMapStatusLabel.text = msg;
                             RefreshStarMapPlanetPreview();
-                        }) { text = $"COMPRAR ({r.BuyPriceSovereigns:N0} Sob.)" };
+                        }) { text = $"COMPRAR ({r.BuyPriceSovereigns:N0} SOB)" };
                         buyBtn.AddToClassList("pd-btn-primary");
                         card.Add(buyBtn);
                     }
@@ -742,7 +742,7 @@ namespace PlanetDiscover.Presentation.UI
                             _session.NotifyTradeCompleted(1);
                         _starMapStatusLabel.text = msg;
                         RefreshStarMapPlanetPreview();
-                    }) { text = $"VENDER 1 (+{sellPrice:N0} Soberanos)" };
+                    }) { text = $"VENDER 1 (+{sellPrice:N0} SOB)" };
                     sellBtn.AddToClassList("pd-btn-secondary");
                     row.Add(lbl);
                     row.Add(sellBtn);
@@ -802,7 +802,7 @@ namespace PlanetDiscover.Presentation.UI
                 var info = new Label(
                     $"{c.Title}\n" +
                     $"   Carga: {c.RequiredQuantity}x {itemDef?.Name ?? c.RequiredItemId}{originTxt}\n" +
-                    $"   Prêmio: +{c.RewardSovereigns:N0} Soberanos · +{c.RewardCrystalDust} Pó de Cristal · +{c.RewardReputation} Rep ({c.RemainingDays}d)");
+                    $"   Prêmio: +{c.RewardSovereigns:N0} SOB · +{c.RewardCrystalDust} Pó de Cristal · +{c.RewardReputation} Rep ({c.RemainingDays}d)");
                 info.style.fontSize = 11;
                 info.style.color = Color.white;
                 info.style.whiteSpace = WhiteSpace.Normal;
@@ -858,7 +858,7 @@ namespace PlanetDiscover.Presentation.UI
                         var r = _session.TryOfferDiplomaticGift(fac, 100);
                         _starMapStatusLabel.text = r.Message;
                         RefreshStarMapPlanetPreview();
-                    }) { text = "Presente (100 Sob.)" };
+                    }) { text = "Presente (100 SOB)" };
                     giftBtn.AddToClassList("pd-btn-secondary");
                     giftBtn.style.marginRight = 6;
                     btnRow.Add(giftBtn);
@@ -870,7 +870,7 @@ namespace PlanetDiscover.Presentation.UI
                             var r = _session.TrySignFactionTradePact(fac);
                             _starMapStatusLabel.text = r.Message;
                             RefreshStarMapPlanetPreview();
-                        }) { text = $"Assinar Pacto ({TradeDiplomacyEngine.TradePactSignCostSovereigns} Sob.)" };
+                        }) { text = $"Assinar Pacto ({TradeDiplomacyEngine.TradePactSignCostSovereigns} SOB)" };
                         pactBtn.AddToClassList("pd-btn-primary");
                         btnRow.Add(pactBtn);
                     }

@@ -568,7 +568,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(session.KoorDwarfMerchant.HasPlayedShipGratitudeDialogue);
                     Assert.AreEqual(1, eventCount);
                     Assert.AreEqual(7, firstLines.Count);
-                    Assert.IsTrue(firstLines.Any(l => l.Text.Contains("Sala de Máquinas") && l.Text.Contains("Soberano") && l.Text.Contains("acabou o limite")));
+                    Assert.IsTrue(firstLines.Any(l => l.Text.Contains("Sala de Máquinas") && l.Text.Contains("SOB") && l.Text.Contains("acabou o limite")));
 
                     // 2ª conversa não dispara novamente a cena de introdução
                     Assert.IsTrue(session.TalkToDwarfInShipEngineRoom(out var secondLines).Ok);

@@ -380,7 +380,7 @@ namespace PlanetDiscover.Presentation.UI
                 (battle.PlayerVictory
                     ? "Órbita limpa! Desembarque para Conquista Planetária liberado."
                     : battle.TriggeredEmergencyJump
-                        ? "Nave-Mãe sofreu dano estrutural — repare com Metais + Soberanos antes do próximo confronto."
+                        ? "Nave-Mãe sofreu dano estrutural — repare com Metais + SOB antes do próximo confronto."
                         : "Esquadras sobreviventes mantiveram exatamente o HP com que escaparam.");
 
             _resultConfirmBtn.text = battle.PlayerVictory ? "DESCER AO PLANETA (CONQUISTA)" : "RETORNAR";

@@ -1001,7 +1001,7 @@ namespace PlanetDiscover.Presentation.UI
             resBar.style.paddingLeft = 10; resBar.style.paddingRight = 6;
             resBar.style.paddingTop = 4; resBar.style.paddingBottom = 4;
             SetForgeBorder(resBar, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.85f), 5f);
-            resBar.Add(BuildResourceBadge("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"Soberanos: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
+            resBar.Add(BuildResourceBadge("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"SOB: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_metal", $"Metais: {(_session?.ResourceMine?.Metals ?? 0):N0}", new Color(0.76f, 0.88f, 0.98f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_mineral", $"Minerais: {(_session?.ResourceMine?.Minerals ?? 0):N0}", new Color(0.42f, 0.94f, 1.0f)));
             navAndResRow.Add(resBar);
@@ -1778,8 +1778,8 @@ namespace PlanetDiscover.Presentation.UI
                 feeRow.Add(sovImg);
             }
             var feeLbl = new Label(pt
-                ? $"Taxa paga: -{data.SovereignFee:N0} Soberanos  (Saldo: {data.NewSovereignsTotal:N0})"
-                : $"Fee paid: -{data.SovereignFee:N0} Sovereigns  (Balance: {data.NewSovereignsTotal:N0})");
+                ? $"Taxa paga: -{data.SovereignFee:N0} SOB  (Saldo: {data.NewSovereignsTotal:N0})"
+                : $"Fee paid: -{data.SovereignFee:N0} SOB  (Balance: {data.NewSovereignsTotal:N0})");
             feeLbl.style.fontSize = 13f;
             feeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             feeLbl.style.color = new Color(0.98f, 0.84f, 0.42f);
@@ -2676,7 +2676,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var missing = new List<string>(4);
                 if (!hasReqXp) missing.Add($"XP ({curXp:N0}/{cost.XpRequired:N0})");
-                if (!hasReqSov) missing.Add("Soberanos");
+                if (!hasReqSov) missing.Add("SOB");
                 if (!hasReqMet) missing.Add("Metais");
                 if (!hasReqMin) missing.Add("Minerais");
                 missingHint = "  |  Falta: " + string.Join(", ", missing);
@@ -2770,7 +2770,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Texto inferior pequeno e limpo (custo / requisito)
             var forgeCtaSub = new Label(cost != null
-                ? $"{cost.SovereignCost:N0} Soberanos · {cost.MetalCost:N0} Metais · {cost.MineralCost:N0} Minerais{missingHint}"
+                ? $"{cost.SovereignCost:N0} SOB · {cost.MetalCost:N0} Metais · {cost.MineralCost:N0} Minerais{missingHint}"
                 : "Maestria Suprema (+17) e todos os 6 slots de Runa liberados!");
             forgeCtaSub.pickingMode = PickingMode.Ignore;
             forgeCtaSub.style.fontSize = 9.5f;
@@ -3544,7 +3544,7 @@ namespace PlanetDiscover.Presentation.UI
                 feeLeft.Add(feeTitle);
                 feeBar.Add(feeLeft);
 
-                var feeVal = new Label($"{sel.Preview.SovereignFee:N0} Soberanos");
+                var feeVal = new Label($"{sel.Preview.SovereignFee:N0} SOB");
                 feeVal.style.fontSize = 14f;
                 feeVal.style.unityFontStyleAndWeight = FontStyle.Bold;
                 feeVal.style.color = canAffordOne ? new Color(0.98f, 0.84f, 0.36f) : new Color(1.0f, 0.42f, 0.42f);
@@ -3596,8 +3596,8 @@ namespace PlanetDiscover.Presentation.UI
                 var btnOne = new Button(() => ExecuteDismantle(capId, capName, capPrev, 1))
                 {
                     text = canAffordOne
-                        ? $"DESMONTAR 1 UNIDADE  (-{sel.Preview.SovereignFee:N0} Sob.)"
-                        : $"SOBERANOS INSUFICIENTES ({sel.Preview.SovereignFee:N0})"
+                        ? $"DESMONTAR 1 UNIDADE  (-{sel.Preview.SovereignFee:N0} SOB)"
+                        : $"SOB INSUFICIENTES ({sel.Preview.SovereignFee:N0})"
                 };
                 btnOne.name = "btn_dismantle_one";
                 btnOne.AddToClassList("pd-tw-btn");
@@ -3615,7 +3615,7 @@ namespace PlanetDiscover.Presentation.UI
                     int batchMinerals = batchCount * sel.Preview.MineralsYield;
                     var btnAll = new Button(() => ExecuteDismantle(capId, capName, capPrev, batchCount))
                     {
-                        text = $"DESMONTAR TODAS (×{batchCount})  →  +{batchMetals}M · +{batchMinerals}Min (-{batchFee:N0} Sob.)"
+                        text = $"DESMONTAR TODAS (×{batchCount})  →  +{batchMetals}M · +{batchMinerals}Min (-{batchFee:N0} SOB)"
                     };
                     btnAll.name = "btn_dismantle_all";
                     btnAll.AddToClassList("pd-tw-btn");
@@ -3859,7 +3859,7 @@ namespace PlanetDiscover.Presentation.UI
                     int fuseChance = canFuse ? GemSocketManager.GetFusionSuccessChancePercent(tier) : 0;
 
                     string sub = (def != null ? GemSocketManager.BuildGemShortBonusText(def) : "")
-                                 + (canFuse ? $"  ·  Fusão 2→1: {fuseChance}% ({fuseCost:N0} Sob.)" : "");
+                                 + (canFuse ? $"  ·  Fusão 2→1: {fuseChance}% ({fuseCost:N0} SOB)" : "");
 
                     gemScroll.Add(BuildItemRow(
                         capGemId,

@@ -568,7 +568,7 @@ namespace PlanetDiscover.Presentation.UI
                 : LocalizationCatalog.T("NAVE-MÃE — EQUIPAMENTOS & SISTEMAS", "MOTHERSHIP — EQUIPMENT & SYSTEMS");
             _powerKickerLbl.text = LocalizationCatalog.T("PODER ESPACIAL", "SHIP POWER");
             _powerPillLbl.text = $"{stats.CombatPower:N0}";
-            _goldKickerLbl.text = LocalizationCatalog.T("SOBERANOS", "SOVEREIGNS");
+            _goldKickerLbl.text = LocalizationCatalog.T("SOB", "SOB");
             _goldPillLbl.text = $"{gold:N0}";
 
             RebuildSlotsGrid(loadout);
@@ -827,7 +827,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 text = isEquipAction
                     ? LocalizationCatalog.T("EQUIPAR", "EQUIP")
-                    : LocalizationCatalog.T($"ADQUIRIR ({Mathf.Max(100, def.BasePrice):N0} Sob.)", $"BUY ({Mathf.Max(100, def.BasePrice):N0} Sov.)")
+                    : LocalizationCatalog.T($"ADQUIRIR ({Mathf.Max(100, def.BasePrice):N0} SOB)", $"BUY ({Mathf.Max(100, def.BasePrice):N0} SOB)")
             };
             btn.AddToClassList(isEquipAction ? "shipmenu-action-equip" : "shipmenu-action-buy");
 

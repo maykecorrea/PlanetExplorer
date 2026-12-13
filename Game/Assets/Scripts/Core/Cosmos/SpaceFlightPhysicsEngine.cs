@@ -474,6 +474,8 @@ namespace PlanetDiscover.Core.Cosmos
 
         public SpaceShipPhysicsState Ship { get; } = new SpaceShipPhysicsState();
         public List<CelestialBodyPhysicsState> Bodies { get; } = new List<CelestialBodyPhysicsState>();
+        /// <summary>Cidades Orbitais / Hubs Galácticos (ex.: Áurea-Nexo) navegáveis e acopláveis sem alterar a contagem canônica de 27 Bodies.</summary>
+        public List<CelestialBodyPhysicsState> OrbitalHubs { get; } = new List<CelestialBodyPhysicsState>();
         public List<BlackHolePhysicsBody> BlackHoles { get; } = new List<BlackHolePhysicsBody>();
         public List<AsteroidPhysicsBody> Asteroids { get; } = new List<AsteroidPhysicsBody>();
         public List<SpaceCometPhysicsBody> Comets { get; } = new List<SpaceCometPhysicsBody>();
@@ -649,6 +651,35 @@ namespace PlanetDiscover.Core.Cosmos
 
             // 5. Buracos Negros AAA (4 Singularidades Cósmicas com Gravidade & Campo Magnético Extremos — Fuga apenas via Dobra [TAB]!)
             BuildCosmicBlackHoles();
+
+            // 6. Cidades Orbitais / Hubs Galácticos (Áurea-Nexo — Vista Cósmica 3D navegável e acoplável sem alterar Bodies.Count == 27)
+            OrbitalHubs.Clear();
+            float aureaSemiMajor = 72f * CosmicDistanceScaleMultiplier;
+            float aureaOmega = (float)(Math.Sqrt(SunGravitationalParam / (aureaSemiMajor * aureaSemiMajor * aureaSemiMajor)) * 0.14f);
+            var aureaHub = new CelestialBodyPhysicsState
+            {
+                BodyId = PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId,
+                Name = "Áurea-Nexo (Capital Orbital)",
+                IsStar = false,
+                VisualPlanetIndex = 0,
+                GravityClass = CelestialGravityClass.Terrestrial,
+                MassEarthUnits = 0.85f,
+                SurfaceGravityG = 1.0f,
+                MagneticFieldGauss = 0.65f,
+                MagnetosphereRadius = 64f,
+                SurfaceRadius = 22.0f,
+                AtmosphereRadius = 26.0f,
+                DockingOrbitRadius = 46.0f,
+                GravityWellRadius = 96.0f,
+                GravitationalParameter = 120f,
+                SemiMajorAxis = aureaSemiMajor,
+                Eccentricity = 0.015f,
+                InclinationDeg = 1.8f,
+                OrbitalAngleRad = 0.78f,
+                AngularSpeedRadPerSec = aureaOmega
+            };
+            EvaluateKeplerPositionAndVelocity(aureaHub);
+            OrbitalHubs.Add(aureaHub);
         }
 
         public CelestialBodyPhysicsState GetBody(string bodyId)
@@ -658,6 +689,11 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 if (string.Equals(Bodies[i].BodyId, bodyId, StringComparison.OrdinalIgnoreCase))
                     return Bodies[i];
+            }
+            for (int i = 0; i < OrbitalHubs.Count; i++)
+            {
+                if (string.Equals(OrbitalHubs[i].BodyId, bodyId, StringComparison.OrdinalIgnoreCase))
+                    return OrbitalHubs[i];
             }
             return null;
         }
@@ -1042,6 +1078,13 @@ namespace PlanetDiscover.Core.Cosmos
                 if (b.IsStar) continue;
                 b.OrbitalAngleRad += b.AngularSpeedRadPerSec * dt;
                 EvaluateKeplerPositionAndVelocity(b);
+            }
+            for (int i = 0; i < OrbitalHubs.Count; i++)
+            {
+                var h = OrbitalHubs[i];
+                if (h == null) continue;
+                h.OrbitalAngleRad += h.AngularSpeedRadPerSec * dt;
+                EvaluateKeplerPositionAndVelocity(h);
             }
 
             for (int i = 0; i < Asteroids.Count; i++)
@@ -1750,6 +1793,17 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     closestDist = d;
                     best = b;
+                }
+            }
+            for (int i = 0; i < OrbitalHubs.Count; i++)
+            {
+                var h = OrbitalHubs[i];
+                if (h == null) continue;
+                float d = CosmicVec3.Distance(pos, h.Position);
+                if (d < closestDist)
+                {
+                    closestDist = d;
+                    best = h;
                 }
             }
             return best;

@@ -130,6 +130,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _heroPillLabel;
         private Label _detailLabel;
         private Button _actionButton;
+        private QuantumLiquidMetalButtonFx _actionFx;
         private Label _keyHintLabel;
 
         private readonly List<AlertParticleNode> _particles = new List<AlertParticleNode>(BurstStreakCount + OrbEmberCount + StarFlareCount);
@@ -465,7 +466,15 @@ namespace PlanetDiscover.Presentation.UI
                 bool hasAny = !string.IsNullOrWhiteSpace(p.SlotBadge) || !string.IsNullOrWhiteSpace(p.HeroLine) || !string.IsNullOrWhiteSpace(p.DetailLine);
                 _telemetryBox.style.display = hasAny ? DisplayStyle.Flex : DisplayStyle.None;
             }
-            if (_actionButton != null) _actionButton.text = p.ActionButtonLabel ?? "CONTINUAR";
+            if (_actionFx != null)
+            {
+                _actionFx.Text = p.ActionButtonLabel ?? "CONTINUAR";
+                _actionFx.SetActive(p.Success && p.Operation == SaveLoadOperation.Load);
+            }
+            else if (_actionButton != null)
+            {
+                _actionButton.text = p.ActionButtonLabel ?? "CONTINUAR";
+            }
             if (_keyHintLabel != null) _keyHintLabel.text = p.KeyHintLabel ?? string.Empty;
         }
 
@@ -652,6 +661,7 @@ namespace PlanetDiscover.Presentation.UI
             _actionButton = new Button(Dismiss) { name = "BtnAlertOk", text = "✦  CONTINUAR", focusable = false };
             _actionButton.AddToClassList("pd-sl-btn");
             ApplyBodyFont(_actionButton);
+            _actionFx = QuantumLiquidMetalButtonFx.Attach(_actionButton);
             actions.Add(_actionButton);
 
             _keyHintLabel = new Label("") { name = "AlertKeyHint", pickingMode = PickingMode.Ignore };
@@ -982,6 +992,9 @@ namespace PlanetDiscover.Presentation.UI
                     p.El.style.opacity = p.BaseAlpha * (0.20f + 0.80f * sharpTwinkle);
                 }
             }
+
+            // 4) Botão "Continuar Jornada" em metal líquido quântico (só ativo no alerta azul de Load)
+            _actionFx?.Tick(t);
         }
 
         private static float Hash01(int seed)

@@ -166,6 +166,10 @@ namespace PlanetDiscover.Backend
         public BattleEndRewards PendingArenaVictoryRewards { get; private set; }
         public bool PendingArenaVictorySuperChestDropped { get; private set; }
         public event Action<BattleEndRewards, bool> OnArenaVictoryReady;
+        /// <summary>Quando true (cena 3D ativa), combates táticos/Arena dropam SOB e itens no chão em vez de creditar direto.</summary>
+        public bool DropCombatLootToWorldGround { get; set; }
+        public event Action<int, List<RolledDropResult>> OnWorldMonsterLootDropped;
+        public void NotifyStateChanged() => OnStateChanged?.Invoke();
         private bool _arenaVictoryModalDispatched;
         private int _arenaFlushedLogCount;
         public OrbitalBattleSimulation ActiveOrbitalBattle { get; private set; }
@@ -1181,7 +1185,7 @@ namespace PlanetDiscover.Backend
                     Inventory.AddItem(drop.BonusItemId, 1);
                 var def = ItemCatalog.Get(drop.BonusItemId);
                 string prefix = drop.Kind == BattlefieldDropKind.HumanCrystal ? "Equipamento recuperado de Cristal" : "Poção/Loot de Ossada";
-                Log($"{prefix} ({drop.RemainsLabel}): +{drop.BonusGold:N0} Soberanos e 1x {def?.Name ?? drop.BonusItemId}!");
+                Log($"{prefix} ({drop.RemainsLabel}): +{drop.BonusGold:N0} SOB e 1x {def?.Name ?? drop.BonusItemId}!");
             }
             else if (drop.Outcome == BattlefieldDropOutcome.RestoreHpMp)
             {
@@ -1717,7 +1721,7 @@ namespace PlanetDiscover.Backend
             }
 
             CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
-            string msg = "💎 FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 Soberanos · +140 Pó de Cristal · Capítulo II (Vael-Mora) concluído!";
+            string msg = "💎 FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Cristal · Capítulo II (Vael-Mora) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -1927,7 +1931,7 @@ namespace PlanetDiscover.Backend
 
             if (reward != null)
             {
-                Log($"{msg} Recompensa de Fundação: +{reward.Sovereigns:N0} Soberanos, +{reward.Metals} Metais, +{reward.Minerals} Minerais, +{reward.Organic} Orgânicos, +{reward.CrystalDust} Pó de Cristal!");
+                Log($"{msg} Recompensa de Fundação: +{reward.SOB:N0} SOB, +{reward.Metals} Metais, +{reward.Minerals} Minerais, +{reward.Organic} Orgânicos, +{reward.CrystalDust} Pó de Cristal!");
                 OnPlanetConquestStageChanged?.Invoke(planet.PlanetId, PlanetConquestStage.Conquered);
                 OnPlanetConquestCompleted?.Invoke(reward);
             }
@@ -1949,7 +1953,7 @@ namespace PlanetDiscover.Backend
             if (collected.Minerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, collected.Minerals, Inventory);
             if (collected.Organic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, collected.Organic, Inventory);
 
-            string msg = $"Tributos coletados ({collected.PlanetsCollected} colônia(s)): +{collected.Sovereigns:N0} Soberanos, +{collected.Metals} Metais, +{collected.Minerals} Minerais, +{collected.Organic} Orgânicos!";
+            string msg = $"Tributos coletados ({collected.PlanetsCollected} colônia(s)): +{collected.SOB:N0} SOB, +{collected.Metals} Metais, +{collected.Minerals} Minerais, +{collected.Organic} Orgânicos!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -2237,7 +2241,7 @@ namespace PlanetDiscover.Backend
             dialogueLines = new List<DialogueTurn>
             {
                 new DialogueTurn("O Anão", "sorrindo perto dos reatores",
-                    $"E aí, {heroName}! Os destiladores da Sala de Máquinas estão a todo vapor — pode levar quantas Poções de Vida e de Mana precisar, sem um único Soberano de juros!")
+                    $"E aí, {heroName}! Os destiladores da Sala de Máquinas estão a todo vapor — pode levar quantas Poções de Vida e de Mana precisar, sem um único SOB de juros!")
             };
             return ActionResult.Success("O Anão pronto para negociar na Sala de Máquinas.");
         }
@@ -2559,6 +2563,8 @@ namespace PlanetDiscover.Backend
                 float luckMult = baseLuck * (leader != null ? leader.DropLuckMultiplier : 1.0f);
                 int playerLevel = LevelGapRewardPolicy.ResolvePlayerLevel(leader);
                 int rewardingEnemies = 0;
+                bool dropToWorldGround = DropCombatLootToWorldGround && OnWorldMonsterLootDropped != null;
+                var worldGroundDrops = dropToWorldGround ? new List<RolledDropResult>() : null;
                 foreach (var u in Combat.Units)
                 {
                     if (u.IsPlayerTeam) continue;
@@ -2580,9 +2586,22 @@ namespace PlanetDiscover.Backend
                     var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, Rng, luckMult);
                     foreach (var d in drops)
                     {
-                        Inventory.AddItem(d.itemId, d.quantity);
                         var def = ItemCatalog.Get(d.itemId);
-                        Log($"Loot obtido: {d.quantity}x {def?.Name ?? d.itemId}");
+                        if (dropToWorldGround)
+                        {
+                            worldGroundDrops.Add(new RolledDropResult
+                            {
+                                ItemId = d.itemId,
+                                Quantity = d.quantity,
+                                RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.Normal
+                            });
+                            Log($"Loot caiu no chão: {d.quantity}x {def?.Name ?? d.itemId}");
+                        }
+                        else
+                        {
+                            Inventory.AddItem(d.itemId, d.quantity);
+                            Log($"Loot obtido: {d.quantity}x {def?.Name ?? d.itemId}");
+                        }
                     }
 
                     if (enemyRank == MonsterCombatRank.UniqueBoss || enemyRank == MonsterCombatRank.General)
@@ -2623,12 +2642,33 @@ namespace PlanetDiscover.Backend
                     : new System.Collections.Generic.List<string>();
                 foreach (var eqId in sixTierBonusDrops)
                 {
-                    Inventory.AddItem(eqId, 1);
                     var eqDef = ItemCatalog.Get(eqId);
-                    Log($"✦ Equipamento 6 Tiers obtido: {eqDef?.Name ?? eqId}");
+                    if (dropToWorldGround)
+                    {
+                        worldGroundDrops.Add(new RolledDropResult
+                        {
+                            ItemId = eqId,
+                            Quantity = 1,
+                            RarityTier = eqDef != null ? eqDef.RarityTier : EquipmentRarityTier.Rare
+                        });
+                        Log($"✦ Equipamento 6 Tiers caiu no chão: {eqDef?.Name ?? eqId}");
+                    }
+                    else
+                    {
+                        Inventory.AddItem(eqId, 1);
+                        Log($"✦ Equipamento 6 Tiers obtido: {eqDef?.Name ?? eqId}");
+                    }
                 }
 
-                Inventory.Gold += totalGold;
+                if (dropToWorldGround)
+                {
+                    if (totalGold > 0 || worldGroundDrops.Count > 0)
+                        OnWorldMonsterLootDropped?.Invoke(totalGold, worldGroundDrops);
+                }
+                else
+                {
+                    Inventory.Gold += totalGold;
+                }
                 CrystalDust += earnedCrystalDust;
                 Story.TotalCombatsWon++;
                 MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, 1);
@@ -2655,11 +2695,11 @@ namespace PlanetDiscover.Backend
                         MainStory.ChapterHordeCleared = true;
                         var activeCh = MainStoryChroniclesCatalog.GetCurrentChapter(MainStory);
                         string anchorName = activeCh?.AnchorSpec?.AnchorNpcName ?? "os inocentes";
-                        Log($"PROVAÇÃO DA HORDA VENCIDA! {defeatedEnemies} monstros abatidos! Você sangrou no tabuleiro e salvou {anchorName}! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal!");
+                        Log($"PROVAÇÃO DA HORDA VENCIDA! {defeatedEnemies} monstros abatidos! Você sangrou no tabuleiro e salvou {anchorName}! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal!");
                     }
                     else
                     {
-                        Log($"CHEFE DA HISTÓRIA DERROTADO! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal! Reivindique o Capítulo no painel Missões!");
+                        Log($"CHEFE DA HISTÓRIA DERROTADO! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal! Reivindique o Capítulo no painel Missões!");
                     }
                     _isStoryBossEncounter = false;
                     _activeStoryEncounterStance = ChapterConsequenceStance.None;
@@ -2668,11 +2708,11 @@ namespace PlanetDiscover.Backend
                 {
                     Events.MarkCurrentEventResolved();
                     Trade.ModifyReputation(ActivePlanet.ControllingFaction, 10);
-                    Log($"Invasão Pirata repelida! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal e +10 reputação!");
+                    Log($"Invasão Pirata repelida! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal e +10 reputação!");
                 }
                 else
                 {
-                    Log($"Vitória tática! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal obtidos.");
+                    Log($"Vitória tática! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal obtidos.");
                 }
 
                 Combat.EndEncounter();
@@ -2735,8 +2775,8 @@ namespace PlanetDiscover.Backend
 
                 string sign = delta >= 0 ? "+" : "";
                 Log(localWon
-                    ? $"VITÓRIA NO PVP! {sign}{delta} ELO (Atual: {PvPProfile.EloRating} · {PvPProfile.RankTitle}) · +{goldReward:N0} Soberanos · +{jpReward} JP!"
-                    : $"Derrota no PvP ({sign}{delta} ELO, Atual: {PvPProfile.EloRating}). +{goldReward:N0} Soberanos e +{jpReward} JP de treino.");
+                    ? $"VITÓRIA NO PVP! {sign}{delta} ELO (Atual: {PvPProfile.EloRating} · {PvPProfile.RankTitle}) · +{goldReward:N0} SOB · +{jpReward} JP!"
+                    : $"Derrota no PvP ({sign}{delta} ELO, Atual: {PvPProfile.EloRating}). +{goldReward:N0} SOB e +{jpReward} JP de treino.");
 
                 if (ActivePvPMatch.Mode == PvPModeType.OnlineMatch)
                     OnOnlinePvPMatchEnded?.Invoke(localWon);
@@ -2799,7 +2839,7 @@ namespace PlanetDiscover.Backend
             if (Story.CurrentQuestIndex >= StoryCampaignCatalog.Quests.Count)
                 Story.CampaignCompleted = true;
 
-            string msg = $"Missão '{quest.ChapterTitle}' concluída! +{totalGold:N0} Soberanos, +{totalXp} XP/JP.{extraMsg}";
+            string msg = $"Missão '{quest.ChapterTitle}' concluída! +{totalGold:N0} SOB, +{totalXp} XP/JP.{extraMsg}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3460,7 +3500,7 @@ namespace PlanetDiscover.Backend
             if (ActiveOrbitalBattle.TriggeredEmergencyJump)
             {
                 Hangar.FlagshipStructuralDamagePercent = Math.Min(80, Hangar.FlagshipStructuralDamagePercent + 35);
-                Log($"[NAVE-MÃE] Salto de Emergência (20% HP) causou dano estrutural ({Hangar.FlagshipStructuralDamagePercent}%). Repare no Hangar do Planeta Base com Metais + Soberanos!");
+                Log($"[NAVE-MÃE] Salto de Emergência (20% HP) causou dano estrutural ({Hangar.FlagshipStructuralDamagePercent}%). Repare no Hangar do Planeta Base com Metais + SOB!");
             }
 
             if (ActiveOrbitalBattle.PlayerVictory)
@@ -3482,7 +3522,7 @@ namespace PlanetDiscover.Backend
                     SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinOrbitalBattles, 1);
                     ResourceMine.AddResource(PlanetResourceType.Metals, salvageMetals, Inventory);
                     ResourceMine.AddResource(PlanetResourceType.Minerals, salvageMinerals, Inventory);
-                    Log($"Destroços orbitais coletados: +{goldReward:N0} Soberanos, +{orbitalDust} Pó de Cristal, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
+                    Log($"Destroços orbitais coletados: +{goldReward:N0} SOB, +{orbitalDust} Pó de Cristal, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
                 }
             }
         }
@@ -4529,7 +4569,7 @@ namespace PlanetDiscover.Backend
             if (MainStory.CurrentChapterIndex >= MainStoryChroniclesCatalog.Chapters.Count)
                 MainStory.ChroniclesCompleted = true;
 
-            string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold:N0} Soberanos · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
+            string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold:N0} SOB · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -5246,8 +5286,10 @@ namespace PlanetDiscover.Backend
                 float luckMult = baseLuck * (leader != null ? leader.DropLuckMultiplier : 1.0f);
                 int gold = (int)Math.Round((140 + enemiesDefeated * 90) * (leader?.PotionGoldMultiplier ?? 1f));
                 int dust = (int)Math.Round((45 + enemiesDefeated * 28) * (leader?.PotionCrystalDustMultiplier ?? 1f));
+                bool dropToWorldGround = DropCombatLootToWorldGround && OnWorldMonsterLootDropped != null;
 
-                Inventory.Gold += gold;
+                if (!dropToWorldGround)
+                    Inventory.Gold += gold;
                 CrystalDust += dust;
 
                 // Rola drops reais de Equipamentos 6 Tiers + Super Baú (Chefe 100% / General 1%) + registra monstros derrotados!
@@ -5283,12 +5325,28 @@ namespace PlanetDiscover.Backend
                 }
                 var arenaGearDrops = SixTierLootAndShopCatalog.RollBattleSixTierEquipmentDrops(
                     activePid, planetDanger, enemiesDefeated, hadBoss, Rng, luckMult);
+                var worldGroundDrops = dropToWorldGround ? new List<RolledDropResult>(arenaGearDrops.Count) : null;
                 foreach (var eqId in arenaGearDrops)
                 {
-                    Inventory.AddItem(eqId, 1);
                     var eqDef = ItemCatalog.Get(eqId);
-                    Log($"✦ Drop 6 Tiers na Arena 360°: {eqDef?.Name ?? eqId}");
+                    if (dropToWorldGround)
+                    {
+                        worldGroundDrops.Add(new RolledDropResult
+                        {
+                            ItemId = eqId,
+                            Quantity = 1,
+                            RarityTier = eqDef != null ? eqDef.RarityTier : EquipmentRarityTier.Rare
+                        });
+                        Log($"✦ Drop 6 Tiers caiu no chão: {eqDef?.Name ?? eqId}");
+                    }
+                    else
+                    {
+                        Inventory.AddItem(eqId, 1);
+                        Log($"✦ Drop 6 Tiers na Arena 360°: {eqDef?.Name ?? eqId}");
+                    }
                 }
+                if (dropToWorldGround && (gold > 0 || worldGroundDrops.Count > 0))
+                    OnWorldMonsterLootDropped?.Invoke(gold, worldGroundDrops);
 
                 Story.TotalCombatsWon++;
                 MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, 1);
@@ -5298,7 +5356,7 @@ namespace PlanetDiscover.Backend
                 DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DefeatMonsters, Math.Max(1, enemiesDefeated));
                 ConsumableAndFoodRules.AdvanceCombatBuffs(PlayerSquad);
 
-                Log($"★ VITÓRIA NA ARENA LIVRE 360°! +{gold:N0} Soberanos · +{dust} Pó de Cristal obtidos!");
+                Log($"★ VITÓRIA NA ARENA LIVRE 360°! +{gold:N0} SOB · +{dust} Pó de Cristal!");
 
                 var summaryRewards = new BattleEndRewards
                 {
@@ -5614,7 +5672,7 @@ namespace PlanetDiscover.Backend
             }
             Inventory.Gold += 320;
             CrystalDust += 70;
-            string msg = "💎 FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 Soberanos · +70 Pó de Cristal · Capítulo I concluído!";
+            string msg = "💎 FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 SOB · +70 Pó de Cristal · Capítulo I concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -6042,7 +6100,7 @@ namespace PlanetDiscover.Backend
             if (SideQuests.TrackedSideQuestId == questId)
                 SideQuests.TrackedSideQuestId = "";
 
-            string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} Soberanos · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
+            string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} SOB · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -6105,7 +6163,7 @@ namespace PlanetDiscover.Backend
             DailyMissions.TotalDailiesCompletedEver++;
 
             string chestHint = DailyMissions.IsFullChestReady ? " [BAÚ CÓSMICO DIÁRIO 5/5 PRONTO!]" : "";
-            string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Cristal · +{gold:N0} Soberanos · +{jp} JP!{chestHint}";
+            string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Cristal · +{gold:N0} SOB · +{jp} JP!{chestHint}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -6131,7 +6189,7 @@ namespace PlanetDiscover.Backend
             Inventory.Gold += gold;
             Inventory.AddItem(DailyMissionSystem.DailyChestBonusItemId, 1);
 
-            string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Cristal · +{gold:N0} Soberanos · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
+            string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Cristal · +{gold:N0} SOB · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);

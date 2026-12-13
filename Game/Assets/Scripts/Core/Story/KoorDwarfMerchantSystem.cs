@@ -328,7 +328,7 @@ namespace PlanetDiscover.Core.Story
             totalCostGold = unitPrice * quantity;
             if (inventory.Gold < totalCostGold)
             {
-                message = $"Soberanos insuficientes ({totalCostGold} Soberanos necessários).";
+                message = $"SOB insuficientes ({totalCostGold} SOB necessários).";
                 return false;
             }
 
@@ -344,7 +344,7 @@ namespace PlanetDiscover.Core.Story
             RecordTradeAffinity(totalCostGold);
 
             string stockInfo = isLimited ? $" (restam {entry.RemainingStock}/{entry.MaxStock})" : " (estoque ilimitado)";
-            message = $"Comprou {quantity}× {entry.DisplayName} de {DisplayName} por {totalCostGold} Soberanos{stockInfo}.";
+            message = $"Comprou {quantity}× {entry.DisplayName} de {DisplayName} por {totalCostGold} SOB{stockInfo}.";
             return true;
         }
 
@@ -424,7 +424,7 @@ namespace PlanetDiscover.Core.Story
                 });
             }
 
-            message = $"Vendeu {quantity}× {def.Name} para {DisplayName} por +{goldReceived} Soberanos (25% do valor de compra: {unitSell} Soberanos/un). Disponível em Buy Back (+5%: {buybackUnit} Sob./un).";
+            message = $"Vendeu {quantity}× {def.Name} para {DisplayName} por +{goldReceived} SOB (25% do valor de compra: {unitSell} SOB/un). Disponível em Buy Back (+5%: {buybackUnit} SOB/un).";
             return true;
         }
 
@@ -455,7 +455,7 @@ namespace PlanetDiscover.Core.Story
             totalCostSovereigns = entry.BuybackUnitSovereigns * quantity;
             if (inventory.Gold < totalCostSovereigns)
             {
-                message = $"Soberanos insuficientes para recompra ({totalCostSovereigns} Soberanos necessários).";
+                message = $"SOB insuficientes para recompra ({totalCostSovereigns} SOB necessários).";
                 return false;
             }
 
@@ -470,7 +470,7 @@ namespace PlanetDiscover.Core.Story
             if (entry.Quantity <= 0)
                 BuybackItems.RemoveAt(buybackIndex);
 
-            message = $"Recomprou {quantity}× {entry.DisplayName} via Buy Back por {totalCostSovereigns} Soberanos (+5% taxa).";
+            message = $"Recomprou {quantity}× {entry.DisplayName} via Buy Back por {totalCostSovereigns} SOB (+5% taxa).";
             return true;
         }
 
@@ -916,7 +916,7 @@ namespace PlanetDiscover.Core.Story
                 new DialogueTurn("O Anão", "abrindo uma caixa repleta de Poções de Vida e de Mana cintilando",
                     "Escuta bem o que eu vou te falar. Lá na caverna eu te cobrei cinquenta por cento mais caro e racionava cinco frascos de cada porque era tudo o que eu tinha para sobreviver no escuro."),
                 new DialogueTurn("O Anão", "jogando a tabela antiga de juros de lado, com orgulho",
-                    "Mas aqui na nave? Esquece aquele preço salgado. Para quem salvou a minha vida, não existe um único Soberano de juros! Tudo a preço justo normal — e com os destiladores da Sala de Máquinas rodando a todo vapor, acabou o limite de poções. Precisou de dez, vinte ou cinquenta frascos de Vida e de Mana? Pode levar!"),
+                    "Mas aqui na nave? Esquece aquele preço salgado. Para quem salvou a minha vida, não existe um único SOB de juros! Tudo a preço justo normal — e com os destiladores da Sala de Máquinas rodando a todo vapor, acabou o limite de poções. Precisou de dez, vinte ou cinquenta frascos de Vida e de Mana? Pode levar!"),
                 new DialogueTurn(hero, "sorrindo",
                     "Isso vai salvar a nossa pele lá fora mais vezes do que você imagina."),
                 new DialogueTurn("O Anão", "rindo alto enquanto volta a ajustar uma válvula do reator",

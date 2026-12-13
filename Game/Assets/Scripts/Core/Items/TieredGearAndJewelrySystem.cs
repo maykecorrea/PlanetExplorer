@@ -197,6 +197,8 @@ namespace PlanetDiscover.Core.Items
                     UniqueArmorAbilityId = d.abId,
                     UniqueArmorAbilityName = d.abName,
                     SpecialEffect = $"{d.abName}: {d.abDesc}",
+                    ResourceModelPath = $"Models/Equipment/{d.id}",
+                    VisualAssetId = d.id,
                     ThumbnailResourcePath = $"Textures/UI/Items/{d.id}"
                 });
             }

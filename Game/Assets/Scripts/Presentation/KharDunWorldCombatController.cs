@@ -787,7 +787,22 @@ namespace PlanetDiscover.Presentation
             if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto ou clique recente na UI (não fecha-por-teclado)
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool movingWithKeys = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
-            if (movingWithKeys && !_clickedEnemyThisFrame) { _target = null; _queuedSlot = -1; CancelAutoRetarget(); } // Setas/WASD cancelam para permitir mover/desviar livremente
+            if (movingWithKeys && !_clickedEnemyThisFrame)
+            {
+                // Soft-Lock fluido: WASD cancela perseguição automática para esquivar/flanquear livremente,
+                // mas preserva o alvo em soft-lock se ainda estiver vivo dentro do alcance de engajamento!
+                CancelAutoRetarget();
+                _autoHuntChainActive = false;
+                if (_target != null)
+                {
+                    float dist = IsAlive(_target) ? Vector3.Distance(HeroPos, EnemyPos(_target)) : 999f;
+                    if (!CombatFluidityRules.ShouldKeepSoftLockWhileMoving(IsAlive(_target), dist, false))
+                    {
+                        _target = null;
+                        _queuedSlot = -1;
+                    }
+                }
+            }
 
             int slot = SkillHotbarInput.TryReadPressedSlot();
             if (slot >= 0) TryUseSlot(slot);
@@ -844,15 +859,27 @@ namespace PlanetDiscover.Presentation
             if (!s.IsUnlocked) { _scene.Toast(s.LockReasonPt); return; }
             string tacticalBlock = ClassSkillBarAndCooldownSystem.WorldUseBlockReason(s, Session != null ? Session.ActiveLanguage : PlanetDiscover.Core.GameLanguage.BR);
             if (!string.IsNullOrEmpty(tacticalBlock)) { _scene.Toast(tacticalBlock); return; }
-            if (Hero.GetSkillCooldown(s.SkillId) > 0.01f) return;
+            float cdRem = Hero.GetSkillCooldown(s.SkillId);
+            if (cdRem > 0.01f)
+            {
+                // Tolerância de Input Buffer (0.25s): se a skill está quase pronta, entra na fila fluida!
+                if (CombatFluidityRules.IsWithinCooldownQueueTolerance(cdRem) && Hero.CurrentMp >= s.MpCost)
+                    _fluidBuffer.Queue(BufferedCombatActionKind.SkillSlot, slotIndex);
+                return;
+            }
             if (HeroSkillBlockedByStatus(s)) return; // Silence: só o básico
             if (Hero.CurrentMp < s.MpCost) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
 
             if (IsSupportSlot(s))
             {
-                // Durante um golpe comprometido a cura fica guardada e sai na recuperação (não corta o golpe)
                 var ha = _scene.HeroAnimator;
-                if (ha != null && ha.IsActionCommitted) { _queuedSupport = s; return; }
+                bool canCancelBasic = ha != null && CombatFluidityRules.CanSkillCancelBasicRecovery(
+                    ha.IsTimedActionActive,
+                    !string.IsNullOrEmpty(ha.CurrentTimedActionTag) && ha.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
+                    ha.TimedActionElapsed,
+                    ha.CurrentTimedAction.ImpactSeconds);
+                if (ha != null && ha.IsActionCommitted && !canCancelBasic) { _queuedSupport = s; return; }
+                if (ha != null && canCancelBasic) ha.CancelTimedAction(blendToIdle: false);
                 ExecuteSupportSkill(s);
                 return;
             }
@@ -869,6 +896,8 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+            _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery: false);
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, HeroPos, _scene.CurrentHeroGroundY);
             // Cura/buff com tempo medido: o efeito sai no ápice do gesto (~0,35 s), não no clique
             float impact = 0f;
             var ha = _scene.HeroAnimator;
@@ -877,7 +906,7 @@ namespace PlanetDiscover.Presentation
                 var gesture = ResolveSupportGestureState(ha, s); // cura / buff / invocação; senão MagicHeal
                 var c = ha.GetLoadedClip(gesture);
                 var info = c != null ? ha.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), gesture,
-                    SkillImpactSeconds, s.SkillId, null, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f) : default;
+                    SkillImpactSeconds, s.SkillId, null, _combatFlow.ComputeAnimBlendSeconds(HeroAnimationController.StrikeBlendSeconds), 0.8f, 2.2f, 1.0f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
             _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplySupportSkill(s) });
@@ -937,6 +966,8 @@ namespace PlanetDiscover.Presentation
 
             var slots = _queuedSlot >= 0 ? Session.GetActiveHeroSkillBarSlots(Hero) : null;
             ClassSkillBarSlotData slot = slots != null && _queuedSlot < slots.Count ? slots[_queuedSlot] : null;
+            // Se o jogador está segurando WASD sem skill na fila, respeita o movimento manual sem puxar auto-aproximação!
+            bool playerSteering = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
             // Alcance medido até a SUPERFÍCIE do corpo (Colosso: raio 2,2 m); "range" = equivalente centro-a-centro
             float reachSurface = SlotRangeMeters(slot);
             float bodyRadius = TargetBodyRadius(_target);
@@ -945,6 +976,7 @@ namespace PlanetDiscover.Presentation
             Vector3 tp = EnemyPos(_target);
             bool inReach = AutoCombatRules.InReach(Flat2(HeroPos), Flat2(tp), bodyRadius, reachSurface, _autoInReach);
             _autoInReach = inReach;
+            if (playerSteering && slot == null) return;
             var autoAct = AutoCombatRules.Decide(IsTargetable(_target), IsHeroRooted, inReach);
             if (autoAct == AutoCombatAction.Hold)
             {
@@ -968,13 +1000,19 @@ namespace PlanetDiscover.Presentation
             bool pressedAgain = UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                 || (!mouseLeftNow && !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasPrimaryAttackPressed());
 
-            // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando
+            // Golpe comprometido: Skills podem cancelar a recuperação de um ataque básico assim que o impacto já conectou!
             var anim = _scene.HeroAnimator;
-            if (anim != null && anim.IsActionCommitted)
+            bool canSkillCancel = slot != null && anim != null && CombatFluidityRules.CanSkillCancelBasicRecovery(
+                anim.IsTimedActionActive,
+                !string.IsNullOrEmpty(anim.CurrentTimedActionTag) && anim.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
+                anim.TimedActionElapsed,
+                anim.CurrentTimedAction.ImpactSeconds);
+            if (anim != null && anim.IsActionCommitted && !canSkillCancel)
             {
                 if (pressedAgain || holding) _bufferedAttack = true;
                 return;
             }
+            if (canSkillCancel) anim.CancelTimedAction(blendToIdle: false);
             _scene.FaceHeroTowards(tp);
 
             if (slot != null)
@@ -982,9 +1020,12 @@ namespace PlanetDiscover.Presentation
                 if (!slot.IsUnlocked || Hero.GetSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
                 Hero.CurrentMp -= slot.MpCost;
                 if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
+                _combatFlow.RegisterSkillCast(slot.SkillId, slot.CooldownTotalSeconds >= 60f, canSkillCancel);
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, HeroPos, tp);
                 if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, _target, range))
                     StartHeroStrike(_target, slot.IsBasicFreeSkill ? slot.PowerMultiplier : SkillPowerAgainst(slot, _target), !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
-                _basicCd = BasicAttackInterval;
+                // Weaving fluido: libera o próximo golpe básico em 0.34s..0.52s em vez de travar por 2.20s!
+                _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(BasicAttackInterval, _combatFlow.Flow01);
                 _queuedSlot = -1;
                 return;
             }
@@ -1123,9 +1164,12 @@ namespace PlanetDiscover.Presentation
                         : (finisher ? FinisherImpactSeconds : BasicImpactSeconds);
                     maxTotal = isRangedBasic ? 0.85f : 1.05f;
                 }
-                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, HeroAnimationController.StrikeBlendSeconds, isSkill ? 0.8f : 0.55f, 2.2f, maxTotal);
+                float blendSec = _combatFlow.ComputeAnimBlendSeconds(HeroAnimationController.StrikeBlendSeconds);
+                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, blendSec, isSkill ? 0.8f : 0.55f, 2.2f, maxTotal);
                 if (info.Valid) impactDelay = info.ImpactSeconds;
             }
+            if (isSkill && !string.IsNullOrEmpty(skillId))
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skillId, HeroPos, tp, e.IsBoss ? _bossGroundY : e.GroundY);
 
             Color? swingTint = isSkill
                 ? new Color(0.35f, 0.92f, 1.0f)
@@ -1256,6 +1300,8 @@ namespace PlanetDiscover.Presentation
             if (IsEmerging(e)) return; // ainda saindo da terra: invulnerável
             var hero = Hero;
             if (hero != null) power *= MapStatusRules.OpenerDamageMultiplier(hero.Statuses); // Invisible: só este acerto (o 1º) dá dano dobrado; o ricochete já sai depois, sem Invisible
+            bool hadCounter = _combatFlow.IsPerfectDodgeCounterActive;
+            power *= _combatFlow.ComputeFlowWeaveMultiplier(finisher, consumeCounter: true);
 
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
@@ -1265,6 +1311,9 @@ namespace PlanetDiscover.Presentation
             var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, e.T != null ? e.T.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
             bool crit = UnityEngine.Random.value < ResolveHeroCritChance(hero, arc);
+            if (!isSkill) _combatFlow.RegisterBasicHit(_comboStep, crit);
+            if (hadCounter)
+                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (Mathf.Min(e.Height, 3.2f) + 0.95f), 0, DamagePopupKind.Status, false, false, "CONTRA-ATAQUE +25%!");
             int offense = ResolveHeroOffenseStat(hero, element, forceMagicStat);
 
             int dealt;
@@ -1320,7 +1369,16 @@ namespace PlanetDiscover.Presentation
                 FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 1.05f, 0,
                     wetMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                     false, false, wetMod.ShortTagPt);
-            VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f));
+            var bloodArch = ResolveEnemyBloodArchetype(e);
+            VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f), bloodArchetype: bloodArch);
+            if (e.Hp > 0 && Application.isPlaying)
+            {
+                EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
+                    ep, e.Height, e.SpeciesId, e.Name, ep - hp, crit,
+                    targetKey: e.T != null ? e.T.GetInstanceID() : 0,
+                    groundYSampler: (pt, defY) => SampleFluidFloorY(pt, e.IsBoss ? _bossGroundY : e.GroundY),
+                    assetHint: e.T != null ? e.T.name : null);
+            }
             if (e.T != null) TargetHitFlash.Flash(e.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, crit || finisher ? 0.12f : 0.09f);
             HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
             OnHeroStrikeLanded(e, isSkill, element, tag, ep); // status da skill, Sleep acorda com físico, feedback
@@ -1981,6 +2039,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             // O herói só reage parado e fora de golpe (Diablo IV: golpe comum não interrompe o jogador)
+            _combatFlow.RegisterHeroDamaged();
             var ha = _scene.HeroAnimator;
             // Monstros batem a cada ~0,95 s: no máximo 1 tranco por segundo (não prende o herói em hit-react sem parar)
             if (ha != null && !ha.IsTimedActionActive && !_scene.IsClickMoving && DesktopInputRouter.GetMoveVector().sqrMagnitude < 0.01f
@@ -2202,6 +2261,21 @@ namespace PlanetDiscover.Presentation
         private CrabBossMoveKind _bossLastVoMove = CrabBossMoveKind.Idle;
         private float _bossLaminasVoCd;
 
+        private EnemyBloodArchetype ResolveEnemyBloodArchetype(WorldEnemy e)
+        {
+            if (e == null) return EnemyBloodArchetype.HumanoidOrganic;
+            if (e.Wolf != null) return EnemyBloodArchetype.HumanoidOrganic;
+            if (e.Crab != null || e.IsBoss) return EnemyBloodArchetype.CrystalAndAlien;
+            return EnemyBloodFluidRules.ClassifyEnemy(e.SpeciesId, e.Name, e.T != null ? e.T.name : null);
+        }
+
+        private float SampleFluidFloorY(Vector3 pt, float fallbackY)
+        {
+            if (_scene != null && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(pt, _scene.IsWorldPointStandable, out Vector3 sn, out float gY))
+                return TreasureChestModelFit.SampleChestFloorY(sn, gY, _scene.HeroTransform, _scene.PartnerTransform);
+            return fallbackY;
+        }
+
         // ===== Morte do inimigo / recompensas (portado de ParallelCombatArenaController.FinishBattle, por inimigo) =====
         private void OnEnemyKilled(WorldEnemy e)
         {
@@ -2210,6 +2284,19 @@ namespace PlanetDiscover.Presentation
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
             MonsterEmberGlow.NotifyDying(e.T); // brilho do Colosso apaga na morte
+            if (Application.isPlaying)
+            {
+                Vector3 killPos = EnemyPos(e);
+                float killFloorY = e.IsBoss ? _bossGroundY : e.GroundY;
+                EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosionByArchetype(
+                    killPos,
+                    Mathf.Max(1.2f, e.Height),
+                    ResolveEnemyBloodArchetype(e),
+                    isBoss: e.IsBoss,
+                    isElite: e.Rank == MonsterCombatRank.General,
+                    hitDirection: killPos - HeroPos,
+                    groundYSampler: (pt, defY) => SampleFluidFloorY(pt, killFloorY));
+            }
             if (e.IsBoss)
             {
                 if (Application.isPlaying)
@@ -2276,11 +2363,25 @@ namespace PlanetDiscover.Presentation
 
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
                 gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
-                Session.Inventory.Gold += gold;
                 float dharmaLuck = Hero != null ? Hero.DropLuckMultiplier : 1.0f;
                 drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng, dharmaLuck);
-                for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
-                if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
+
+                // Apenas XP vai direto! SOB (pilha 3D escalável) e itens 3D caem fisicamente no chão.
+                float fallbackFloorY = e.IsBoss ? _bossGroundY : e.GroundY;
+                var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+                lootMgr.SpawnMonsterLootDrops(
+                    ep,
+                    gold,
+                    drops,
+                    groundYSampler: (pt, defY) =>
+                    {
+                        if (_scene != null && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(pt, _scene.IsWorldPointStandable, out Vector3 sn, out float gY))
+                            return TreasureChestModelFit.SampleChestFloorY(sn, gY, _scene.HeroTransform, _scene.PartnerTransform);
+                        return fallbackFloorY;
+                    },
+                    walkableCheck: _scene != null
+                        ? (Func<Vector3, bool>)(pt => _scene.IsWorldPointStandable(pt, out _))
+                        : null);
             }
             else
             {
@@ -2324,7 +2425,8 @@ namespace PlanetDiscover.Presentation
                 droppedSuperNode.WorldY = dropPos.y;
                 _scene?.SyncDroppedSuperChestsNow(playSkyDrop: true);
             }
-            if (grantsRewards) LootFeedOverlay.PresentKill(drops, xp, gold);
+            // No abate, apenas XP entra imediatamente no feed; SOB e itens entram ao serem coletados do chão!
+            if (grantsRewards && xp > 0) LootFeedOverlay.PresentKill(null, xp, 0);
             if (superChest) _scene.Toast("★ SUPER BAÚ DO TESOURO DROPADO NA ARENA!");
             if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 

@@ -272,6 +272,7 @@ namespace PlanetDiscover.Core.Items
                     Weight = 0.1f,
                     IsStoryBound = true,
                     ThumbnailResourcePath = d.IconResourcePath,
+                    ResourceModelPath = $"Models/Crystals/cristal_destino_{d.FragmentNumber:00}",
                     SpecialEffect = d.SwordAuraBonusSummaryPt
                 };
                 switch (d.FragmentNumber)

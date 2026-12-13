@@ -420,6 +420,24 @@
     scale: 1.05 1.05;
 }
 
+/* Metal líquido quântico (QuantumLiquidMetalButtonFx): camadas procedurais animadas via C#. */
+.pd-sl-btn.pd-qlm--active {
+    background-color: rgb(4, 18, 48);
+    border-width: 2px;
+    color: #f2fbff;
+    letter-spacing: 2.2px;
+}
+
+.pd-sl-btn.pd-qlm--active:hover {
+    background-color: rgb(6, 26, 64);
+    color: #ffffff;
+    scale: 1.06 1.06;
+}
+
+.pd-sl-btn.pd-qlm--active:active {
+    scale: 0.96 0.96;
+}
+
 .pd-sl-btn--error {
     background-color: rgba(108, 22, 28, 0.96);
     border-color: #ff8e72;

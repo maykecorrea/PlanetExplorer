@@ -14,6 +14,7 @@ namespace PlanetDiscover.Presentation
         private const float FallDurationSeconds = 0.48f;
         private const float ExplosionDurationSeconds = 0.72f;
 
+        private readonly System.Collections.Generic.List<Material> _ownedMaterials = new System.Collections.Generic.List<Material>(4);
         private Vector3 _startPos;
         private Vector3 _targetPos;
         private Transform _meteorRoot;
@@ -32,11 +33,23 @@ namespace PlanetDiscover.Presentation
             return fx;
         }
 
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+            {
+                if (_ownedMaterials[i] != null) Destroy(_ownedMaterials[i]);
+            }
+            _ownedMaterials.Clear();
+        }
+
         private void Initialize(Vector3 targetWorldPos)
         {
             _targetPos = targetWorldPos;
             _startPos = targetWorldPos + new Vector3(-2.4f, StartHeightMeters, -1.8f);
             transform.position = _startPos;
+
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
+                "eter_meteoro_dual", _startPos, _targetPos, _targetPos.y);
 
             Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             _meteorRoot = new GameObject("MeteorCore").transform;
@@ -136,7 +149,7 @@ namespace PlanetDiscover.Presentation
             HD2DCameraRig.TriggerGlobalMicroShake(0.45f, 0.36f);
         }
 
-        private static Transform CreateOrbitRing(Transform parent, Shader sh, string name, float diam, Color baseCol, Color emCol, Quaternion rot)
+        private Transform CreateOrbitRing(Transform parent, Shader sh, string name, float diam, Color baseCol, Color emCol, Quaternion rot)
         {
             var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.name = name;
@@ -148,10 +161,11 @@ namespace PlanetDiscover.Presentation
             return ring.transform;
         }
 
-        private static void ApplyEmissiveMat(Renderer r, Shader sh, Color baseCol, Color emCol)
+        private void ApplyEmissiveMat(Renderer r, Shader sh, Color baseCol, Color emCol)
         {
             if (r == null || sh == null) return;
             var mat = new Material(sh);
+            _ownedMaterials.Add(mat);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseCol);
             if (mat.HasProperty("_EmissionColor"))

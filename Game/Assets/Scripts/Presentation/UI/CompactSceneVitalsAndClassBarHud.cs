@@ -414,13 +414,17 @@ namespace PlanetDiscover.Presentation.UI
                     ui.CdFill.fillAmount = ui.Cd.Fill; // véu radial: some no sentido horário a partir do topo
                     ui.CdText.text = SkillCooldownRadialModel.FormatRemaining(d.CooldownRemainingSeconds);
                     ui.CostText.text = d.MpCost > 0 ? $"{d.MpCost}m" : "";
+                    ui.CostText.color = (hero != null && d.MpCost > 0 && hero.CurrentMp < d.MpCost)
+                        ? new Color(1f, 0.42f, 0.42f) : new Color(0.45f, 0.88f, 1f);
                 }
                 else
                 {
-                    ui.Icon.color = Color.white;
+                    bool lowMp = hero != null && d.MpCost > 0 && hero.CurrentMp < d.MpCost;
+                    ui.Icon.color = lowMp ? new Color(0.46f, 0.52f, 0.68f, 0.82f) : Color.white;
                     ui.CdFill.fillAmount = 0f;
                     ui.CdText.text = "";
                     ui.CostText.text = d.TpCost > 0 ? $"{d.TpCost / 1000f:0.#}k" : (d.MpCost > 0 ? $"{d.MpCost}m" : "");
+                    ui.CostText.color = lowMp ? new Color(1f, 0.36f, 0.38f) : new Color(0.45f, 0.88f, 1f);
                 }
             }
         }
@@ -497,8 +501,10 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < _slots.Count; i++)
             {
                 var ui = _slots[i];
-                float hoverTarget = i == hovered ? 1f : 0f;
-                float pressTarget = (i == hovered && leftHeld) ? 1f : 0f;
+                bool keyHeld = !blocked && i < SkillHotbarInput.SlotActions.Length &&
+                    (GameInputBindings.IsPressed(SkillHotbarInput.SlotActions[i]) || GameInputBindings.WasPressed(SkillHotbarInput.SlotActions[i]));
+                float hoverTarget = (i == hovered || keyHeld) ? 1f : 0f;
+                float pressTarget = ((i == hovered && leftHeld) || keyHeld) ? 1f : 0f;
                 ui.HoverT = cheap ? hoverTarget : Mathf.MoveTowards(ui.HoverT, hoverTarget, dt * 10f);
                 ui.PressT = cheap ? pressTarget : Mathf.MoveTowards(ui.PressT, pressTarget, dt * 16f);
                 if (ui.HoverGlow != null)
@@ -547,7 +553,9 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     bool en = LocalizationCatalog.IsEnglishActive;
                     _ttTitle.text = en ? LocalizationCatalog.TranslateText(SkillTooltipFormatter.Title(d)) : SkillTooltipFormatter.Title(d);
-                    _ttMeta.text = SkillTooltipFormatter.MetaLine(d);
+                    string meta = SkillTooltipFormatter.MetaLine(d);
+                    string cine = SkillTooltipFormatter.CinematicsLine(d, en);
+                    _ttMeta.text = string.IsNullOrEmpty(cine) ? meta : (meta + "\n" + cine);
                     string desc = d.Description ?? "";
                     if (en) desc = LocalizationCatalog.TranslateText(desc);
                     _ttDesc.text = desc;
@@ -733,7 +741,7 @@ namespace PlanetDiscover.Presentation.UI
             divG.enabled = CosmicTheme.NeonAvailable;
 
             _resChips.Clear();
-            _resChips.Add(CreateResourceChip(card.transform, "sovereigns", "Soberanos", CosmicTheme.IconSovereigns, CosmicTheme.Gold));
+            _resChips.Add(CreateResourceChip(card.transform, "sovereigns", "SOB", CosmicTheme.IconSovereigns, CosmicTheme.Gold));
             _resChips.Add(CreateResourceChip(card.transform, "metals", "Metais", CosmicTheme.IconMetals, CosmicTheme.Hex(0xB9C9E0)));
             _resChips.Add(CreateResourceChip(card.transform, "minerals", "Minerais", CosmicTheme.IconMinerals, CosmicTheme.Cyan));
             _resChips.Add(CreateResourceChip(card.transform, "organic", "Matéria Orgânica", CosmicTheme.IconOrganic, CosmicTheme.Hex(0x4ADE80)));

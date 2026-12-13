@@ -1169,7 +1169,7 @@ export function createSocialStore(db, { now = () => Date.now(), seedStarterClans
 
     const amount = Math.floor(Number(body.amount) || 0);
     if (amount < 10 || amount > 1000000) {
-      return { status: 400, body: { ok: false, code: 'invalid_amount', error: 'Doação deve ser entre 10 e 1.000.000 Soberanos.' } };
+      return { status: 400, body: { ok: false, code: 'invalid_amount', error: 'Doação deve ser entre 10 e 1.000.000 SOB.' } };
     }
 
     const newXp = clan.xp + amount;
@@ -1182,11 +1182,11 @@ export function createSocialStore(db, { now = () => Date.now(), seedStarterClans
       st.updateClanTreasuryAndXp.run(amount, newXp, newLevel, newMaxMembers, ts, clan.id);
       st.updateMemberContribution.run(amount, amount, ts, clan.id, auth.account.id);
       if (leveledUp) {
-        postClanSystemMessage(clan.id, `★ CLÃ SUBIU PARA O NÍVEL ${newLevel}! (${actor.hero_name} doou ${amount} Soberanos)`);
-        logActivity(clan.id, 'level_up', actor.hero_name, `Doou ${amount} Soberanos e evoluiu o Clã para o Nível ${newLevel}!`);
+        postClanSystemMessage(clan.id, `★ CLÃ SUBIU PARA O NÍVEL ${newLevel}! (${actor.hero_name} doou ${amount} SOB)`);
+        logActivity(clan.id, 'level_up', actor.hero_name, `Doou ${amount} SOB e evoluiu o Clã para o Nível ${newLevel}!`);
       } else {
-        postClanSystemMessage(clan.id, `${actor.hero_name} doou ${amount} Soberanos ao Cofre do Clã (+${amount} XP).`);
-        logActivity(clan.id, 'donation', actor.hero_name, `Doou ${amount} Soberanos ao Cofre (+${amount} XP).`);
+        postClanSystemMessage(clan.id, `${actor.hero_name} doou ${amount} SOB ao Cofre do Clã (+${amount} XP).`);
+        logActivity(clan.id, 'donation', actor.hero_name, `Doou ${amount} SOB ao Cofre (+${amount} XP).`);
       }
     });
     tx();

@@ -635,7 +635,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             var b = s.Brain;
             if (b.State == SlimeAiState.Morto)
             {
-                if (was != SlimeAiState.Morto || s.DeathT == 0f) { if (s.DeathT == 0f) s.Rig.PlayDeath(); }
+                if (was != SlimeAiState.Morto || s.DeathT == 0f)
+                {
+                    if (s.DeathT == 0f)
+                    {
+                        s.Rig.PlayDeath();
+                        if (Application.isPlaying && s.Go != null)
+                        {
+                            PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene)
+                                .TriggerDeathFluidExplosionByArchetype(
+                                    s.Go.transform.position, 1.3f,
+                                    PlanetDiscover.Core.Combat.EnemyBloodArchetype.CrystalAndAlien,
+                                    isBoss: false, isElite: false, hitDirection: Vector3.up);
+                        }
+                    }
+                }
                 s.DeathT += dt;
                 if (s.Label != null) s.Label.text = "";
                 s.Go.SetActive(s.DeathT < VaelMoraMobRig.DeathSeconds);

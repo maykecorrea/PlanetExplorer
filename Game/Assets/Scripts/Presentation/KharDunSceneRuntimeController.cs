@@ -2675,6 +2675,7 @@ namespace PlanetDiscover.Presentation
             TickKharDunCosmicTimeAndSurvival(dt, cutsceneOrSlowMo || menuWorld.AnyMenuOpen);
             TickReturnJourneyProximity();
             UpdatePetCompanion(dt);
+            WorldLootDropManager.FindForScene(gameObject.scene)?.TickSobAutoMagnet(CameraFocusPoint, HeroTransform, Session, ShowToast);
             ScanNearestInteractable();
             if (!menuWorld.AnyMenuOpen && TickValeriusIntroTrigger()) return; // cutscene não começa com menu aberto
             _worldCombat?.Tick(dt); // IA, combate, spawns e status seguem com menu aberto
@@ -3369,6 +3370,25 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+
+            // Também inclui drops 3D de monstros no chão (itens 3D + pilhas de moedas SOB) no prompt [F]!
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null)
+            {
+                var nearestLoot = lootMgr.FindNearestCollectible(CameraFocusPoint, WorldLootDropRules.DefaultInteractRadiusMeters);
+                if (nearestLoot != null)
+                {
+                    float d = Vector3.Distance(
+                        new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
+                        new Vector3(nearestLoot.transform.position.x, 0f, nearestLoot.transform.position.z));
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        _nearestInteractable = nearestLoot.gameObject;
+                        _nearestInteractableName = "WorldLoot:" + nearestLoot.DropUid;
+                    }
+                }
+            }
             // TRAVA: prompt "[F] ..." sem modelo 3D embaixo = erro alto no console (1× por objeto; só editor/dev build)
             if (_nearestInteractable != null)
                 InteractableVisualGuard.VerifyRuntime(_nearestInteractable, "prompt [F] em " + SceneKind);
@@ -3430,6 +3450,10 @@ namespace PlanetDiscover.Presentation
         /// <summary>Prompt acima do objeto; no baú, acima da tampa (o baú agora tem ~1,9 m).</summary>
         private static Vector3 ResolveInteractPromptAnchor(Transform target)
         {
+            var lootDrop = target.GetComponent<WorldLootDrop3D>();
+            if (lootDrop != null)
+                return lootDrop.GetPromptAnchorWorldPosition();
+
             Vector3 p = target.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset;
             if (target.GetComponent<TreasureChestInteractable3D>() != null)
             {
@@ -3453,7 +3477,13 @@ namespace PlanetDiscover.Presentation
             string text = "";
             if (show)
             {
-                if (_nearestInteractableName == "Socket_EntryStairs_CenarioB" && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+                var lootDrop = _nearestInteractable.GetComponent<WorldLootDrop3D>();
+                if (lootDrop != null)
+                {
+                    var lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                    text = WorldInteractPromptView.CurrentInteractText(lootDrop.BuildPromptText(lang), socketIsName: false);
+                }
+                else if (_nearestInteractableName == "Socket_EntryStairs_CenarioB" && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
                 {
                     string exitLabel = IsPendingReturnToCrashedShip
                         ? PlanetDiscover.Core.LocalizationCatalog.T("Voltar para a Cratera da Nave", "Return to Ship Crater")
@@ -3489,6 +3519,17 @@ namespace PlanetDiscover.Presentation
         {
             if (string.IsNullOrEmpty(_nearestInteractableName) || Session == null) return;
             string n = _nearestInteractableName;
+
+            if (_nearestInteractable != null)
+            {
+                var lootDrop = _nearestInteractable.GetComponent<WorldLootDrop3D>();
+                if (lootDrop != null)
+                {
+                    WorldLootDropManager.FindForScene(gameObject.scene)?.TryCollect(lootDrop, Session, HeroTransform, ShowToast);
+                    return;
+                }
+            }
+
             var prog = Session.Chapter01Trilogy;
 
             if (IsCampRestSocket(n))
@@ -3689,6 +3730,11 @@ namespace PlanetDiscover.Presentation
             if (PlanetDiscover.Presentation.UI.VitalCrystalHintOverlay.IsPointerOverInteractive()) return false;
             Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
             if (cam == null) return false;
+
+            // Clique direto em item 3D ou pilha de SOB caída no chão
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && lootMgr.TryHandleMouseClick(cam, mouse.position.ReadValue(), CameraFocusPoint, HeroTransform, Session, ShowToast))
+                return true;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
             if (Physics.Raycast(ray, out RaycastHit hit, 140f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore))

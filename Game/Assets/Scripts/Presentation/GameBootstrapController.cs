@@ -144,7 +144,7 @@ namespace PlanetDiscover.Presentation
 
             AudioManager = GameAudioManager.EnsureGlobal();
             GameAudioManager.EnsureAudioListener(_cameraRig != null ? _cameraRig.TargetCamera : Camera.main);
-            AudioManager.PlayBgm(GameBgmTrack.MainMenu, immediate: true);
+            AudioManager.PlayBgm(GameBgmTrack.Login, immediate: true);
 
             _surfaceRenderer = gameObject.AddComponent<PlanetSurfaceRenderer>();
             _surfaceRenderer.Initialize(_art);
@@ -220,6 +220,8 @@ namespace PlanetDiscover.Presentation
             Session.OnUnitLeveledUp += (_, __) => AudioManager?.PlaySfx(GameSfxKind.LevelUp);
             Session.OnSuperChestDropped += HandleSuperChestDropped;
             Session.OnArenaVictoryReady += HandleArenaVictoryReady;
+            Session.DropCombatLootToWorldGround = true;
+            Session.OnWorldMonsterLootDropped += HandleWorldMonsterLootDropped;
             Session.OnPlayerRespawnedFromDeath += HandlePlayerRespawnedFromDeath;
             Session.OnSurvivalWarning += HandleSurvivalWarning;
             Session.OnSurvivalGameOver += HandleSurvivalGameOver;
@@ -243,7 +245,7 @@ namespace PlanetDiscover.Presentation
                     mainCam.clearFlags = CameraClearFlags.SolidColor;
                     mainCam.backgroundColor = new Color(0.016f, 0.026f, 0.068f, 1f);
                 }
-                AudioManager?.PlayBgm(GameBgmTrack.MainMenu);
+                AudioManager?.PlayBgm(GameBgmTrack.Login);
                 ExclusiveUI.LoginAndMenu?.RefreshContinueButtonAvailability(false);
 
                 bool bypassStartupLanguageGate = Application.isBatchMode
@@ -349,7 +351,7 @@ namespace PlanetDiscover.Presentation
             _openingVideoInProgress = false;
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
             AudioManager?.SetBgmSuspended(false);
-            AudioManager?.PlayBgm(GameBgmTrack.MainMenu);
+            AudioManager?.PlayBgm(GameBgmTrack.Login);
             ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.Login);
         }
 
@@ -452,6 +454,37 @@ namespace PlanetDiscover.Presentation
             ExclusiveUI?.Feedback?.ShowToast(lore, CombatFeedbackStyle.NormalDamage, 4.0f);
         }
 
+        private void ShowPlanetLootToast(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            ExclusiveUI?.Feedback?.ShowToast(message, CombatFeedbackStyle.NormalDamage, 3.0f);
+        }
+
+        private void HandleWorldMonsterLootDropped(int sobAmount, List<PlanetDiscover.Core.Monsters.RolledDropResult> drops)
+        {
+            if (Session == null) return;
+            if (sobAmount <= 0 && (drops == null || drops.Count == 0)) return;
+            float hy = _surfaceRenderer != null
+                ? _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z)
+                : 0f;
+            Vector3 origin = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy);
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr.SpawnMonsterLootDrops(
+                origin,
+                sobAmount,
+                drops,
+                groundYSampler: (pt, defY) =>
+                {
+                    if (_surfaceRenderer != null && Session.ActiveCombatOrSurfaceGrid != null)
+                    {
+                        int tx = Mathf.RoundToInt(pt.x / PlanetSurfaceRenderer.TileScale);
+                        int tz = Mathf.RoundToInt(pt.z / PlanetSurfaceRenderer.TileScale);
+                        return _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, tx, tz);
+                    }
+                    return defY;
+                });
+        }
+
         private void HandleArenaVictoryReady(BattleEndRewards rewards, bool superChestDropped)
         {
             if (rewards == null)
@@ -544,9 +577,15 @@ namespace PlanetDiscover.Presentation
                                                 (ExclusiveUI?.MapLoading != null && ExclusiveUI.MapLoading.IsTransitioning);
                 if (AudioManager != null && !_openingVideoInProgress && !CutsceneVideoOverlayController.AnyPlaying && !loadingOrLeavingFrontend)
                 {
-                    bool isPrologue = ExclusiveUI?.ThemeManager != null &&
-                                      ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro;
-                    AudioManager.PlayBgm(isPrologue ? GameBgmTrack.None : GameBgmTrack.MainMenu);
+                    var activePanel = ExclusiveUI?.ThemeManager != null
+                        ? ExclusiveUI.ThemeManager.ActivePanel
+                        : ExclusivePanelId.None;
+                    GameBgmTrack frontendTrack = activePanel == ExclusivePanelId.PrologueIntro
+                        ? GameBgmTrack.None
+                        : (activePanel == ExclusivePanelId.LanguageSelection || activePanel == ExclusivePanelId.Login)
+                            ? GameBgmTrack.Login
+                            : GameBgmTrack.MainMenu;
+                    AudioManager.PlayBgm(frontendTrack);
                 }
                 return;
             }
@@ -636,6 +675,22 @@ namespace PlanetDiscover.Presentation
                 allowDynamicWeather: isOutdoorPlanetSurfaceMode,
                 standingInWater: heroInPlanetWater);
 
+            if (Session.CurrentMode == GameModeState.FarmAndExplore)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null)
+                {
+                    lootMgr.TickSobAutoMagnet(heroLightFocus, null, Session, ShowPlanetLootToast);
+                    if (!PlanetDiscover.Presentation.Input.UIInputBlocker.AreConfirmKeysBlocked
+                        && PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Interact))
+                    {
+                        var nearDrop = lootMgr.FindNearestCollectible(heroLightFocus, WorldLootDropRules.DefaultInteractRadiusMeters);
+                        if (nearDrop != null)
+                            lootMgr.TryCollect(nearDrop, Session, null, ShowPlanetLootToast);
+                    }
+                }
+            }
+
             if (Session.ArenaCombat != null && isOutdoorPlanetSurfaceMode)
             {
                 Session.ArenaCombat.CurrentWeather = PlanetDiscover.Core.World.WorldWeatherCombatContext.IsRaining
@@ -643,7 +698,7 @@ namespace PlanetDiscover.Presentation
                     : PlanetDiscover.Core.Combat.FFXI.ArenaWeatherKind.Clear;
             }
 
-            // Crossfade automático de BGM conforme a zona/estado (Menu, Base, Caverna/Escuridão Eterna, Combate, Chefe, Mapa Estelar)
+            // Crossfade automático de BGM conforme a zona/estado (Login, Menu, Planetas, Caverna, Combate, Chefe, Exploração & Combate Espacial)
             if (AudioManager != null)
             {
                 GameBgmTrack targetTrack;
@@ -654,15 +709,36 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (ExclusiveUI?.ThemeManager != null &&
                     (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
-                     ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
-                     ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
+                     ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login))
+                {
+                    targetTrack = GameBgmTrack.Login;
+                }
+                else if (ExclusiveUI?.ThemeManager != null &&
+                    (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
                      ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation))
                 {
                     targetTrack = GameBgmTrack.MainMenu;
                 }
-                else if (Session.CurrentMode == GameModeState.StarMap ||
-                         Session.CurrentMode == GameModeState.OrbitalCombat ||
-                         Session.CurrentMode == GameModeState.SpaceFlight3D)
+                else if (Session.CurrentMode == GameModeState.OrbitalCombat)
+                {
+                    targetTrack = GameBgmTrack.SpaceCombat;
+                }
+                else if (Session.CurrentMode == GameModeState.SpaceFlight3D)
+                {
+                    if (_spaceFlightWorld != null &&
+                        _spaceFlightWorld.CurrentTargetLock.HasTarget &&
+                        _spaceFlightWorld.CurrentTargetLock.DistanceMeters <= 220f)
+                    {
+                        targetTrack = _spaceFlightWorld.CurrentTargetLock.IsBoss
+                            ? GameBgmTrack.BossBattle
+                            : GameBgmTrack.SpaceCombat;
+                    }
+                    else
+                    {
+                        targetTrack = GameBgmTrack.CosmicStarMap;
+                    }
+                }
+                else if (Session.CurrentMode == GameModeState.StarMap)
                 {
                     targetTrack = GameBgmTrack.CosmicStarMap;
                 }
@@ -681,7 +757,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    targetTrack = GameBgmTrack.TerraNovaBase;
+                    targetTrack = ResolvePlanetSurfaceBgmTrack(Session.ActivePlanet?.PlanetId);
                 }
                 AudioManager.PlayBgm(targetTrack);
             }
@@ -765,6 +841,25 @@ namespace PlanetDiscover.Presentation
                 _dirtyVisual = false;
                 RefreshVisualsNow();
             }
+        }
+
+        public static GameBgmTrack ResolvePlanetSurfaceBgmTrack(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId))
+                return GameBgmTrack.TerraNovaBase;
+
+            string pid = planetId.Trim().ToLowerInvariant();
+            if (pid.Contains("khardun"))
+                return GameBgmTrack.KharDunDesert;
+            if (pid.Contains("vaelmora") || pid.Contains("oceania"))
+                return GameBgmTrack.VaelMora;
+            if (pid.Contains("ferrum") || pid.Contains("vulcan"))
+                return GameBgmTrack.FerrumIX;
+            if (pid.Contains("miragem") || pid.Contains("duna") || pid.Contains("kharak"))
+                return GameBgmTrack.MiragemDeVidro;
+            if (pid.Contains("no_zero") || pid.Contains("cristal") || pid.Contains("fenda") || pid.Contains("anu_core"))
+                return GameBgmTrack.NoZero;
+            return GameBgmTrack.TerraNovaBase;
         }
 
         private void HandleKeyboardShortcuts()
@@ -1327,6 +1422,21 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            // Clique direto em item 3D ou pilha de SOB no chão na exploração planetária
+            if (Session.CurrentMode == GameModeState.FarmAndExplore && mouse.leftButton.wasPressedThisFrame)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null)
+                {
+                    float hyClick = _surfaceRenderer != null
+                        ? _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z)
+                        : 0f;
+                    Vector3 heroPosClick = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hyClick);
+                    if (lootMgr.TryHandleMouseClick(cam, mouse.position.ReadValue(), heroPosClick, null, Session, ShowPlanetLootToast))
+                        return;
+                }
+            }
+
             if (!Physics.Raycast(ray, out RaycastHit hit, 120f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore))
                 return;
 
@@ -1625,8 +1735,15 @@ namespace PlanetDiscover.Presentation
             {
                 case "hangar_building":
                     _surfaceRenderer.LiveHeroAnimator?.TriggerActionAnimation(HeroMotionState.PickupFactoryItems, 0.9f);
-                    _hud.ToggleTab(HudTab.Hangar);
-                    Session.Log("[F] Interagindo com o Hangar da Base (Controle, Criação & Reparo de Frota).");
+                    if (Application.isPlaying && HangarInteriorRuntimeController.EnterHangar360(Session, "PlanetDiscover"))
+                    {
+                        Session.Log("[F] Entrando no interior 3D 360° do Hangar da Base.");
+                    }
+                    else
+                    {
+                        _hud.ToggleTab(HudTab.Hangar);
+                        Session.Log("[F] Interagindo com o Hangar da Base (Controle, Criação & Reparo de Frota).");
+                    }
                     break;
 
                 case "base_hub":
@@ -3280,6 +3397,15 @@ namespace PlanetDiscover.Presentation
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
             {
                 MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", Session);
+            }
+        }
+
+        public void EnterHangar360Scene()
+        {
+            if (Session == null) return;
+            if (!HangarInteriorRuntimeController.EnterHangar360(Session, "PlanetDiscover"))
+            {
+                ExclusiveUI?.Feedback?.ShowToast("Hangar 360° disponível em Play Mode (Scene_Hangar_360).", CombatFeedbackStyle.AchievementToast);
             }
         }
 

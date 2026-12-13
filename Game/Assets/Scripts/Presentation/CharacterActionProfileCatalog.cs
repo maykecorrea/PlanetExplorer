@@ -1184,6 +1184,53 @@ namespace PlanetDiscover.Presentation
             // 143 Skills Desmembradas, Núcleo Primordial, Lendários, Graduação & Espécies (100% exclusivas, ZERO fallback!)
             SplitSkillChoreographyCatalog.RegisterAllExpandedSkillChoreographies(AddSkill);
             RegisterProtagonistSkillsFromAliases();
+            RegisterSpecialWeaponStormAndRelicChoreographies();
+        }
+
+        private static void RegisterSpecialWeaponStormAndRelicChoreographies()
+        {
+            // Corrige alias quebrado de eter_cadeia_entropia e garante 100% das Weapon Skills, Storm Pilot, Relíquia e Heranças!
+            AddSkill("eter_cadeia_entropia",  "MAGONEGRO", MagicArtEffectPattern.SingularityGravityWell, Hex("#C248FF"), Hex("#24F0FF"), 0.96f, 0.42f, 1.56f, 0.28f);
+            AddSkill("relic_raizes_genese",   "magiasummoner", MagicArtEffectPattern.TectonicAmberStonePillars, Hex("#2EE898"), Hex("#FFD452"), 0.92f, 0.42f, 1.65f, 0.30f);
+
+            // 10 Weapon Skills FFXI
+            AddSkill("ws_savage_blade",       "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", MagicArtEffectPattern.ValeriusSolarLightningCleave, Hex("#FFD84D"), Hex("#FF6828"), 1.12f, 0.32f, 1.52f, 0.28f);
+            AddSkill("ws_requiescat",         "Sword_and_Shield_Pack_sword and shield slash (5)", MagicArtEffectPattern.MasamuneThousandCuts, Hex("#B88CFF"), Hex("#48E8FF"), 1.18f, 0.30f, 1.50f, 0.24f);
+            AddSkill("ws_solar_cleave",       "Standing Melee Attack Downward", MagicArtEffectPattern.AnnihilatorSolarCross, Hex("#FF6A1A"), Hex("#FFE055"), 1.08f, 0.34f, 1.48f, 0.26f);
+            AddSkill("ws_void_torcleaver",    "Pro_Melee_Axe_Pack_standing melee attack downward", MagicArtEffectPattern.DarkMatterGroundRift, Hex("#9238FF"), Hex("#38F2FF"), 0.96f, 0.40f, 1.66f, 0.34f);
+            AddSkill("ws_torcleaver",         "Pro_Melee_Axe_Pack_standing melee attack downward", MagicArtEffectPattern.DarkMatterGroundRift, Hex("#7E38FF"), Hex("#52E8FF"), 0.96f, 0.40f, 1.62f, 0.32f);
+            AddSkill("ws_photon_apex",        "Shooting Arrow", MagicArtEffectPattern.PhotonArmorPierceRay, Hex("#3CF4FF"), Hex("#FFE866"), 1.06f, 0.34f, 1.48f, 0.26f);
+            AddSkill("ws_leaden_salute",      "Grab And Put Back Rifle", MagicArtEffectPattern.DanteSupersonicHeadshot, Hex("#7E38FF"), Hex("#FFD84D"), 1.04f, 0.36f, 1.54f, 0.28f);
+            AddSkill("ws_cataclysm",          "MAGONEGRO", MagicArtEffectPattern.GravitationalVoidSphere, Hex("#8A2BFF"), Hex("#FF4888"), 0.90f, 0.46f, 1.72f, 0.36f);
+            AddSkill("ws_blade_shun",         "Capoeira_Pack_chapa giratoria 2", MagicArtEffectPattern.QuantumBladeVortexBarrage, Hex("#38E8FF"), Hex("#FFE45C"), 1.24f, 0.28f, 1.54f, 0.26f);
+            AddSkill("ws_victory_smite",      "golpedaclassemonk", MagicArtEffectPattern.HydraulicFlurryStrikes, Hex("#FFE259"), Hex("#38FFB8"), 1.18f, 0.30f, 1.58f, 0.30f);
+
+            // 4 Arena Storm Pilot Synergy Skills
+            AddSkill("storm_fractal_arc",     "magic cast 1", MagicArtEffectPattern.ForkedIonicLightning, Hex("#42E8FF"), Hex("#FFFFFF"), 1.16f, 0.30f, 1.38f, 0.20f);
+            AddSkill("storm_vortex_orb",      "MAGIADEDEBUFF", MagicArtEffectPattern.JobVoltChainDiamond, Hex("#3CF0FF"), Hex("#8852FF"), 1.02f, 0.36f, 1.48f, 0.22f);
+            AddSkill("storm_sky_judgment",    "magiasummoner", MagicArtEffectPattern.SummonVoltaicSkyArchitect, Hex("#FFF088"), Hex("#38E8FF"), 0.94f, 0.44f, 1.68f, 0.34f);
+            AddSkill("storm_sovereign_field", "blessing", MagicArtEffectPattern.SummonVoltaicSkyArchitect, Hex("#24E8FF"), Hex("#FFD84D"), 0.96f, 0.42f, 1.62f, 0.24f);
+
+            // 9 Heranças Lendárias (skill_leg_*)
+            void Mirror(string id, string srcId)
+            {
+                if (_skills.ContainsKey(id) || !_skills.TryGetValue(srcId, out var src)) return;
+                _skills[id] = new SkillChoreographySpec
+                {
+                    SkillId = id, AnimationClip = src.AnimationClip, SecondaryClip = src.SecondaryClip,
+                    VfxPattern = src.VfxPattern, PrimaryColor = src.PrimaryColor, SecondaryColor = src.SecondaryColor,
+                    AnimSpeed = src.AnimSpeed, ImpactDelay = src.ImpactDelay, Scale = src.Scale, CameraPunch = src.CameraPunch
+                };
+            }
+            Mirror("skill_leg_supernova_sagrada",   "leg_pal_nova");
+            Mirror("skill_leg_arte_suprema",        "leg_orl_trinity_blade");
+            Mirror("skill_leg_tiro_cirurgico",      "leg_mus_head");
+            Mirror("skill_leg_lamina_neural",       "leg_beo_petrify_blade");
+            Mirror("skill_leg_sopro_cosmico",       "leg_rei_holy");
+            Mirror("skill_leg_corte_desmontador",   "leg_mel_system_crash");
+            Mirror("skill_leg_onicorte",            "leg_cld_omnislash");
+            Mirror("skill_leg_tempestade_anomalia", "leg_gem_eclipse");
+            Mirror("skill_leg_pirataria_espacial",  "leg_bal_star_salvo");
         }
 
         /// <summary>

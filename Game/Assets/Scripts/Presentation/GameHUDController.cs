@@ -512,7 +512,7 @@ namespace PlanetDiscover.Presentation
             {
                 string phaseTag = PlanetDiscover.Core.TimeEvents.GalacticClock.GetPhaseDisplayName(s.Clock.CurrentPhase);
                 string realTag = s.Clock.SyncWithRealWorldClock ? "24h Real" : "Sim";
-                _topStatusText.text = $"{p.Name} [{ResourceMineSystem.GetRarityDisplayName(p.Rarity)}] · Dia {s.Clock.Day} · {s.Clock.Hour:00}:{s.Clock.Minute:00}:{s.Clock.Second:00} ({realTag} · {phaseTag}) · {s.Inventory.Gold:N0} Soberanos · Metais:{s.ResourceMine.Metals} Org:{s.ResourceMine.OrganicMatter} Min:{s.ResourceMine.Minerals}";
+                _topStatusText.text = $"{p.Name} [{ResourceMineSystem.GetRarityDisplayName(p.Rarity)}] · Dia {s.Clock.Day} · {s.Clock.Hour:00}:{s.Clock.Minute:00}:{s.Clock.Second:00} ({realTag} · {phaseTag}) · {s.Inventory.Gold:N0} SOB · Metais:{s.ResourceMine.Metals} Org:{s.ResourceMine.OrganicMatter} Min:{s.ResourceMine.Minerals}";
             }
 
             var ev = s.Events.CurrentEvent;
@@ -873,11 +873,11 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel($"Estoque Global: Metais {s.ResourceMine.Metals} | Mat. Orgânica {s.ResourceMine.OrganicMatter} | Minerais {s.ResourceMine.Minerals}");
                     AddDrawerLabel($"Mineradores Ativos no Planeta: {workers.Count}/{maxWorkers}");
 
-                    CreateButton(_drawerContent, $"Contratar Robô Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Robot):N0} Sob.) — Bônus Metais/Minerais",
+                    CreateButton(_drawerContent, $"Contratar Robô Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Robot):N0} SOB) — Bônus Metais/Minerais",
                         new Color(0.20f, 0.42f, 0.54f), () => _ctrl.RecruitMiner(MinerKind.Robot));
-                    CreateButton(_drawerContent, $"Contratar Ser Bio-Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Being):N0} Sob.) — Bônus Mat. Orgânica/Minerais",
+                    CreateButton(_drawerContent, $"Contratar Ser Bio-Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Being):N0} SOB) — Bônus Mat. Orgânica/Minerais",
                         new Color(0.20f, 0.48f, 0.32f), () => _ctrl.RecruitMiner(MinerKind.Being));
-                    CreateButton(_drawerContent, $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {200 * mine.MineLevel:N0} Sob.",
+                    CreateButton(_drawerContent, $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {200 * mine.MineLevel:N0} SOB",
                         new Color(0.44f, 0.34f, 0.18f), () => _ctrl.UpgradePlanetMine());
                     CreateButton(_drawerContent, "Minerar Manualmente na Mina Agora (-2 Energia)",
                         new Color(0.36f, 0.28f, 0.46f), () => _ctrl.MineDirectlyNow());
@@ -898,7 +898,7 @@ namespace PlanetDiscover.Presentation
                         var def = kv.Value;
                         int lv = s.Upgrades.GetLevel(mod);
                         var (gold, met, org, min) = s.Upgrades.GetNextUpgradeCost(mod);
-                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] → {gold:N0} Sob. + {met}M/{org}O/{min}Min",
+                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] → {gold:N0} SOB + {met}M/{org}O/{min}Min",
                             new Color(0.24f, 0.34f, 0.44f), () => _ctrl.UpgradeBase(mod));
                     }
                     break;
@@ -910,11 +910,11 @@ namespace PlanetDiscover.Presentation
                     string facLabel = TradeDiplomacyEngine.GetFactionDisplayName(planet.ControllingFaction);
                     string dipLabel = TradeDiplomacyEngine.GetDiplomaticTierLabel(s.Trade.GetDiplomaticTier(planet.ControllingFaction));
                     _drawerTitle.text = $"Mercado: {planet.Name} · {facLabel} (Rep {standing.Reputation} · {dipLabel})";
-                    CreateButton(_drawerContent, $"Presente Diplomático (50 Sob. → +2 Rep {facLabel})",
+                    CreateButton(_drawerContent, $"Presente Diplomático (50 SOB → +2 Rep {facLabel})",
                         new Color(0.32f, 0.24f, 0.44f), () => _ctrl.SendDiplomaticGift());
                     if (!standing.HasTradePact)
                     {
-                        CreateButton(_drawerContent, $"Assinar Pacto Comercial ({TradeDiplomacyEngine.TradePactSignCostSovereigns} Sob. · Req. Rep {TradeDiplomacyEngine.MinReputationForTradePact}+)",
+                        CreateButton(_drawerContent, $"Assinar Pacto Comercial ({TradeDiplomacyEngine.TradePactSignCostSovereigns} SOB · Req. Rep {TradeDiplomacyEngine.MinReputationForTradePact}+)",
                             new Color(0.48f, 0.36f, 0.14f), () => _ctrl.SignFactionTradePact(planet.ControllingFaction));
                     }
 
@@ -930,7 +930,7 @@ namespace PlanetDiscover.Presentation
                     {
                         int price = s.Trade.GetBuyPrice(sid, planet, discount);
                         string itemId = sid;
-                        CreateButton(_drawerContent, $"Comprar {ItemCatalog.Get(sid)?.Name} — {price:N0} Soberanos",
+                        CreateButton(_drawerContent, $"Comprar {ItemCatalog.Get(sid)?.Name} — {price:N0} SOB",
                             new Color(0.18f, 0.38f, 0.28f), () => _ctrl.BuyMarketItem(itemId));
                     }
 
@@ -942,7 +942,7 @@ namespace PlanetDiscover.Presentation
                         int sell = s.Trade.GetSellPrice(st.ItemId, st.Quality, planet);
                         string sid = st.ItemId;
                         var qual = st.Quality;
-                        CreateButton(_drawerContent, $"Vender 1x {def.Name} [{qual}] — +{sell:N0} Soberanos",
+                        CreateButton(_drawerContent, $"Vender 1x {def.Name} [{qual}] — +{sell:N0} SOB",
                             new Color(0.46f, 0.34f, 0.16f), () => _ctrl.SellMarketItem(sid, qual));
                     }
 
@@ -952,16 +952,16 @@ namespace PlanetDiscover.Presentation
                         if (c.Completed) continue;
                         string cid = c.ContractId;
                         var reqDef = ItemCatalog.Get(c.RequiredItemId);
-                        CreateButton(_drawerContent, $"Entregar {c.RequiredQuantity}x {reqDef?.Name} em {c.TargetPlanetId} (+{c.RewardSovereigns:N0} Sob. · +{c.RewardCrystalDust} Pó)",
+                        CreateButton(_drawerContent, $"Entregar {c.RequiredQuantity}x {reqDef?.Name} em {c.TargetPlanetId} (+{c.RewardSovereigns:N0} SOB · +{c.RewardCrystalDust} Pó)",
                             new Color(0.22f, 0.40f, 0.50f), () => _ctrl.CompleteTradeContract(cid));
                     }
                     break;
 
                 case HudTab.Animals:
                     _drawerTitle.text = $"Celeiro ({s.Livestock.Animals.Count}/{s.Livestock.MaxCapacity(s.Upgrades.BarnLevel)})";
-                    CreateButton(_drawerContent, "Comprar Moowarp (220 Soberanos)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.Moowarp));
-                    CreateButton(_drawerContent, "Comprar Galinha-Cristal (130 Soberanos)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.CrystalHen));
-                    CreateButton(_drawerContent, "Comprar Ovelha Nebulosa (280 Soberanos)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.NebulaSheep));
+                    CreateButton(_drawerContent, "Comprar Moowarp (220 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.Moowarp));
+                    CreateButton(_drawerContent, "Comprar Galinha-Cristal (130 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.CrystalHen));
+                    CreateButton(_drawerContent, "Comprar Ovelha Nebulosa (280 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.NebulaSheep));
 
                     foreach (var a in s.Livestock.Animals)
                     {
@@ -1013,7 +1013,7 @@ namespace PlanetDiscover.Presentation
                                 AddDrawerLabel($"Espelho da Consciência — {ch.LifeLessonTitle}: \"{ch.LifeLessonTeaching}\"");
 
                             AddDrawerLabel($"Objetivo Linear: {ch.ObjectiveSummary} ({cCurr}/{cReq})");
-                            AddDrawerLabel($"Recompensa Base: +{ch.RewardCrystalDust} Pó Cristal · +{ch.RewardGold:N0} Soberanos · +{ch.RewardXp} XP/JP");
+                            AddDrawerLabel($"Recompensa Base: +{ch.RewardCrystalDust} Pó Cristal · +{ch.RewardGold:N0} SOB · +{ch.RewardXp} XP/JP");
 
                             // Enigma Integrado do Capítulo (desbloqueia Terceira Via!)
                             if (!string.IsNullOrEmpty(ch.PuzzleTitle))
@@ -1135,7 +1135,7 @@ namespace PlanetDiscover.Presentation
                             int prog = activeEntry != null ? activeEntry.Progress : 0;
                             string unlockTag = !string.IsNullOrEmpty(sq.UnlocksClassDisplayName) ? $" ★ LIBERA {sq.UnlocksClassDisplayName}" : "";
                             AddDrawerLabel($"• {sq.Title}{unlockTag}");
-                            AddDrawerLabel($"  {sq.ObjectiveSummary} ({prog}/{sq.RequiredCount}) · +{sq.RewardCrystalDust} Pó Cristal · +{sq.RewardGold:N0} Soberanos");
+                            AddDrawerLabel($"  {sq.ObjectiveSummary} ({prog}/{sq.RequiredCount}) · +{sq.RewardCrystalDust} Pó Cristal · +{sq.RewardGold:N0} SOB");
 
                             if (st == SideQuestStatus.Available)
                             {
@@ -1169,7 +1169,7 @@ namespace PlanetDiscover.Presentation
                             string tId = dm.TemplateId;
                             string statusTag = dm.Claimed ? "[RESGATADA]" : (dm.IsReadyToClaim ? "[PRONTA!]" : $"[{dm.CurrentCount}/{dm.TargetCount}]");
                             AddDrawerLabel($"• {dm.Title} {statusTag} — {dm.Description}");
-                            AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó Cristal · +{dm.RewardGold:N0} Soberanos · +{dm.RewardJp} JP");
+                            AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó Cristal · +{dm.RewardGold:N0} SOB · +{dm.RewardJp} JP");
                             if (dm.IsReadyToClaim)
                             {
                                 CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dm.RewardCrystalDust} Pó Cristal)",
@@ -1183,7 +1183,7 @@ namespace PlanetDiscover.Presentation
                         }
                         else if (s.DailyMissions.IsFullChestReady)
                         {
-                            CreateButton(_drawerContent, "★ ABRIR BAÚ CÓSMICO DIÁRIO 5/5 (+150 Pó Cristal + 500 Soberanos + Elixir Supremo!)",
+                            CreateButton(_drawerContent, "★ ABRIR BAÚ CÓSMICO DIÁRIO 5/5 (+150 Pó Cristal + 500 SOB + Elixir Supremo!)",
                                 new Color(0.58f, 0.42f, 0.12f), () => _ctrl.ClaimDailyCompletionChest());
                         }
                         else
@@ -1227,6 +1227,8 @@ namespace PlanetDiscover.Presentation
                 case HudTab.Hangar:
                     _drawerTitle.text = $"Hangar da Base ({s.Hangar.HangarLevel}º Andar) · Pátio {s.Hangar.UsedPadSquares}/{s.Hangar.MaxPadSquares} quad.";
                     AddDrawerLabel("Controle de Frota, Criação e Reparo de Naves (Planeta Base)");
+                    CreateButton(_drawerContent, "Entrar no Interior 3D do Hangar (Exploração 360°)",
+                        new Color(0.10f, 0.50f, 0.68f), () => _ctrl.EnterHangar360Scene());
                     AddDrawerLabel("Triângulo: Caça (Inf.) > Bombardeiro (Tanque) > Artilharia (Longo Alc.) > Caça");
 
                     // Seção de Reparo da Nave-Mãe & Frota (exclusiva do Hangar na Base)
@@ -1238,14 +1240,14 @@ namespace PlanetDiscover.Presentation
                     if (flagshipDmg > 0)
                     {
                         var (fMet, fSov) = s.Hangar.GetFlagshipRepairCost();
-                        CreateButton(_drawerContent, $"Reparar Casco da Nave-Mãe ({fMet}M + {fSov:N0} Sob.)",
+                        CreateButton(_drawerContent, $"Reparar Casco da Nave-Mãe ({fMet}M + {fSov:N0} SOB)",
                             new Color(0.62f, 0.36f, 0.14f), () => _ctrl.RepairFlagshipInHangar());
                     }
 
                     var (allMet, allSov, damagedCount, includesFlagship) = s.Hangar.GetFullFleetRepairSummary();
                     if ((includesFlagship && damagedCount > 0) || damagedCount > 1)
                     {
-                        CreateButton(_drawerContent, $"Reparar Toda a Frota ({allMet}M + {allSov:N0} Sob.)",
+                        CreateButton(_drawerContent, $"Reparar Toda a Frota ({allMet}M + {allSov:N0} SOB)",
                             new Color(0.18f, 0.54f, 0.38f), () => _ctrl.RepairEntireFleetInHangar());
                     }
 
@@ -1257,7 +1259,7 @@ namespace PlanetDiscover.Presentation
                     if (s.Hangar.HangarLevel < 3)
                     {
                         int hLv = s.Hangar.HangarLevel;
-                        CreateButton(_drawerContent, $"Subir p/ {hLv + 1}º Andar do Hangar ({450 * hLv:N0} Sob. + {18 * hLv}M/{8 * hLv}O/{14 * hLv}Min)",
+                        CreateButton(_drawerContent, $"Subir p/ {hLv + 1}º Andar do Hangar ({450 * hLv:N0} SOB + {18 * hLv}M/{8 * hLv}O/{14 * hLv}Min)",
                             new Color(0.46f, 0.24f, 0.56f), () => _ctrl.UpgradeHangarFloor());
                     }
 
@@ -1266,7 +1268,7 @@ namespace PlanetDiscover.Presentation
                     {
                         var (met, org, min, g, secs, lbl) = HangarFleetManager.GetCombatShipBuildCost(role);
                         CombatShipRole capturedRole = role;
-                        CreateButton(_drawerContent, $"Construir {lbl} ({g:N0} Sob. + {met}M/{org}O/{min}Min · {secs:0}s)",
+                        CreateButton(_drawerContent, $"Construir {lbl} ({g:N0} SOB + {met}M/{org}O/{min}Min · {secs:0}s)",
                             new Color(0.18f, 0.42f, 0.56f), () => _ctrl.BuildCombatShipInHangar(capturedRole));
                     }
 
@@ -1293,7 +1295,7 @@ namespace PlanetDiscover.Presentation
                         if (ship.EffectiveCurrentHp < ship.MaxHp)
                         {
                             var (rMet, rSov) = HangarFleetManager.GetCombatShipRepairCost(ship);
-                            CreateButton(_drawerContent, $"  Reparar {ship.Name} ({rMet}M + {rSov:N0} Sob.)",
+                            CreateButton(_drawerContent, $"  Reparar {ship.Name} ({rMet}M + {rSov:N0} SOB)",
                                 new Color(0.62f, 0.36f, 0.14f), () => _ctrl.RepairCombatShipInHangar(sid));
                         }
 
@@ -1304,7 +1306,7 @@ namespace PlanetDiscover.Presentation
                         if (ship.UpgradeTier < 3)
                         {
                             var (um, uo, umin, ug) = HangarFleetManager.GetShipUpgradeCost(ship.UpgradeTier);
-                            CreateButton(_drawerContent, $"  Upgrade Tier {ship.UpgradeTier + 1} ({ug:N0} Sob. + {um}M/{uo}O/{umin}Min)",
+                            CreateButton(_drawerContent, $"  Upgrade Tier {ship.UpgradeTier + 1} ({ug:N0} SOB + {um}M/{uo}O/{umin}Min)",
                                 new Color(0.46f, 0.34f, 0.16f), () => _ctrl.UpgradeShipInHangar(sid));
                         }
 

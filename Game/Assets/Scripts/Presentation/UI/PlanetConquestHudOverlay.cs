@@ -98,10 +98,10 @@ namespace PlanetDiscover.Presentation.UI
             _victoryTitle.text = $"{reward.PlanetName.ToUpperInvariant()} CONQUISTADO COM SUCESSO!";
             _victorySubtitle.text = reward.IsFirstBase
                 ? "Quartel General, Coletores Gravitacionais, Mina, Fazenda e Hangar desbloqueados!"
-                : "Colônia ativa — gerando recursos e Soberanos automaticamente a cada ciclo!";
+                : "Colônia ativa — gerando recursos e SOB automaticamente a cada ciclo!";
 
             _victoryRewardsList.Clear();
-            AddRewardChip($"+{reward.Sovereigns:N0} Soberanos", new Color(1.00f, 0.84f, 0.34f));
+            AddRewardChip($"+{reward.SOB:N0} SOB", new Color(1.00f, 0.84f, 0.34f));
             AddRewardChip($"+{reward.Metals} Metais", new Color(0.76f, 0.88f, 1.00f));
             AddRewardChip($"+{reward.Minerals} Minerais", new Color(0.45f, 0.94f, 1.00f));
             AddRewardChip($"+{reward.Organic} Orgânicos", new Color(0.38f, 0.96f, 0.58f));
@@ -202,13 +202,13 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (rec.HasPendingTribute)
                 {
-                    _trackerObjective.text = $"Tributos prontos: +{rec.AccumulatedSovereigns:N0} Soberanos, +{rec.AccumulatedMetals}M / +{rec.AccumulatedMinerals}Min / +{rec.AccumulatedOrganic}Org";
-                    ConfigureButton(_primaryActionBtn, true, $"COLETAR (+{rec.AccumulatedSovereigns:N0} SOB.)",
+                    _trackerObjective.text = $"Tributos prontos: +{rec.AccumulatedSovereigns:N0} SOB, +{rec.AccumulatedMetals}M / +{rec.AccumulatedMinerals}Min / +{rec.AccumulatedOrganic}Org";
+                    ConfigureButton(_primaryActionBtn, true, $"COLETAR (+{rec.AccumulatedSovereigns:N0} SOB)",
                         new Color(0.14f, 0.56f, 0.40f, 0.96f), _onCollectTributes);
                 }
                 else
                 {
-                    _trackerObjective.text = $"Produção por ciclo: +{sovCycle} Soberanos · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org";
+                    _trackerObjective.text = $"Produção por ciclo: +{sovCycle} SOB · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org";
                     ConfigureButton(_primaryActionBtn, false, "", default, null);
                 }
 

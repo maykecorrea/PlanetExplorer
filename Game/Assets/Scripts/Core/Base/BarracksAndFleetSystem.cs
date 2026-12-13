@@ -349,7 +349,7 @@ namespace PlanetDiscover.Core.Base
             var (metals, organic, minerals, gold, buildSeconds, label) = GetShipBuildCost(shipClass);
             if (inv.Gold < gold)
             {
-                reason = $"Soberanos insuficientes ({gold:N0} Soberanos necessários para {label}).";
+                reason = $"SOB insuficientes ({gold:N0} SOB necessários para {label}).";
                 return false;
             }
             if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)

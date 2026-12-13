@@ -223,6 +223,18 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             for (int i = 0; i < 3; i++) SerpentFight.DamageHead((SerpentHead)i, 1 << 24);
             SerpentModel?.Model?.PlayDeath();
+            if (Application.isPlaying)
+            {
+                Vector3 serpPos = World != null && World.SerpentRoot != null ? World.SerpentRoot.position : SerpentFrontAltarAimPoint();
+                serpPos.y = _serpFloorY;
+                PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene)
+                    .TriggerDeathFluidExplosionByArchetype(
+                        serpPos, 5.2f,
+                        PlanetDiscover.Core.Combat.EnemyBloodArchetype.CrystalAndAlien,
+                        isBoss: true, isElite: true,
+                        hitDirection: _hero != null ? (serpPos - _hero.position) : Vector3.forward,
+                        groundYSampler: (pt, defY) => { float gy = ProbeGround(pt + Vector3.up * 3f, out bool hit); return hit ? gy : _serpFloorY; });
+            }
             EndSerpentCombat();
             if (SerpentFight.IsResolved) OnSerpentResolved();
         }

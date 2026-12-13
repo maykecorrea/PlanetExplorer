@@ -255,6 +255,14 @@ namespace PlanetDiscover.Presentation
                 brain.DamageVitalNode(e.GenesisNodeIndex, brain.Genesis.Nodes[e.GenesisNodeIndex].Hp, out _);
             e.State = EnemyState.Dead;
             e.Hp = 0;
+            if (Application.isPlaying)
+            {
+                Vector3 np = EnemyPos(e);
+                EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosionByArchetype(
+                    np, Mathf.Max(1.4f, e.Height), EnemyBloodArchetype.CrystalAndAlien,
+                    isBoss: false, isElite: true, hitDirection: np - HeroPos,
+                    groundYSampler: (pt, defY) => SampleFluidFloorY(pt, _bossGroundY));
+            }
             LoseTargetOnDeath(e);
             return true;
         }
@@ -454,7 +462,17 @@ namespace PlanetDiscover.Presentation
             float cd = hero.GetSkillCooldown(GenesisRootsSkill.SkillId);
             if (!GenesisRootsSkill.CanCast(hero, cd, out string why)) { if (GenesisRootsSkill.IsUnlocked(hero) || cd > 0f) _scene.Toast(why); return; }
             var ha = _scene.HeroAnimator;
-            if (ha != null && ha.IsActionCommitted) return;
+            bool canCancelBasic = ha != null && CombatFluidityRules.CanSkillCancelBasicRecovery(
+                ha.IsTimedActionActive,
+                !string.IsNullOrEmpty(ha.CurrentTimedActionTag) && ha.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
+                ha.TimedActionElapsed,
+                ha.CurrentTimedAction.ImpactSeconds);
+            if (ha != null && ha.IsActionCommitted && !canCancelBasic)
+            {
+                _fluidBuffer.Queue(BufferedCombatActionKind.RelicGenesis);
+                return;
+            }
+            if (ha != null && canCancelBasic) ha.CancelTimedAction(blendToIdle: false);
 
             Vector3 hp = HeroPos;
             Vector3 dir;
@@ -468,12 +486,15 @@ namespace PlanetDiscover.Presentation
 
             hero.CurrentMp -= GenesisRootsSkill.MpCost;
             hero.SetSkillCooldown(GenesisRootsSkill.SkillId, GenesisRootsSkill.CooldownSeconds);
-            _basicCd = BasicAttackInterval;
+            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(BasicAttackInterval, _combatFlow.Flow01);
+            _combatFlow.RegisterSkillCast(GenesisRootsSkill.SkillId, isUltimate: false, cancelledRecovery: canCancelBasic);
             _scene.ClearClickMove();
             _scene.FaceHeroTowards(hp + dir * 4f);
             float impact = PlaySkillGesture(GenesisRootsSkill.SkillId, hp + dir * 4f, GenesisRootsSkill.Element);
             impact = Mathf.Max(impact, GenesisRootsSkill.ImpactSeconds);
             Vector3 origin = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
+                GenesisRootsSkill.SkillId, hp, origin + dir * 3.8f, origin.y);
             ShowConeTelegraph(GenesisRootsSkill.SkillId, origin, dir, GenesisRootsSkill.RangeMeters, Mathf.Cos(GenesisRootsSkill.HalfAngleDeg * Mathf.Deg2Rad), impact);
             var o = origin; var d = dir;
             _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyGenesisRootsWave(o, d) });

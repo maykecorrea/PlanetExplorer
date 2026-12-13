@@ -639,6 +639,55 @@ namespace PlanetDiscover.Presentation
                     new Color(0.32f, 0.84f, 1.00f, 0.42f), 0.16f);
                 _planetDockRings[body.BodyId] = dockRing;
             }
+
+            // Cidades Orbitais / Hubs Galácticos (Vista Cósmica — 4º print: Áurea-Nexo em 3D real com slots Macro Plug-and-Play!)
+            BuildAllOrbitalHubs();
+        }
+
+        private void BuildAllOrbitalHubs()
+        {
+            if (PhysicsWorld == null || PhysicsWorld.OrbitalHubs == null) return;
+            var hubLoader = new PlanetDiscover.Presentation.AureaNexo.AureaNexoAssetSlotLoader();
+            for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
+            {
+                var hub = PhysicsWorld.OrbitalHubs[i];
+                if (hub == null) continue;
+
+                BuildOrbitPathLine(hub);
+
+                var pivot = new GameObject($"SpaceOrbitalHub_{hub.BodyId}");
+                pivot.transform.SetParent(_worldRoot, false);
+                pivot.transform.localPosition = ToV3(hub.Position);
+                _planetRoots[hub.BodyId] = pivot.transform;
+
+                var cityRoot = new GameObject("AureaNexo_VistaCosmica_3D");
+                cityRoot.transform.SetParent(pivot.transform, false);
+                // 1000m de diâmetro orbital -> ~46m em escala de voo espacial 6-DOF (imponente ao lado dos planetas e da nave!)
+                const float spaceCityScale = 0.046f;
+                cityRoot.transform.localScale = Vector3.one * spaceCityScale;
+
+                var macroPrefab = Resources.Load<GameObject>(PlanetDiscover.Core.World.AureaNexoWorldData.OrbitalMacroModelPath);
+                if (macroPrefab != null)
+                {
+                    var baseInst = Instantiate(macroPrefab, cityRoot.transform);
+                    baseInst.name = "aurea_nexo_orbital_macro_Base";
+                    baseInst.transform.localPosition = Vector3.zero;
+                    baseInst.transform.localRotation = Quaternion.identity;
+                    foreach (var c in baseInst.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
+                    hubLoader.BindManifestMaterials(baseInst, PlanetDiscover.Core.World.AureaNexoWorldData.OrbitalMacroManifestPath);
+                }
+
+                // Popula automaticamente os 28 slots Macro (Cidadela, Liceu, 6 Pavilhões, 8 Obeliscos, 12 Fragatas) — auto-swap dos 3D reais!
+                var macroSlotsHost = new GameObject("MacroDropInSlots_3D");
+                macroSlotsHost.transform.SetParent(cityRoot.transform, false);
+                hubLoader.PopulateSlots(macroSlotsHost.transform, PlanetDiscover.Core.World.AureaNexoWorldData.GetOrbitalMacroAssetSlots(), addColliders: false);
+
+                _planetSpinTargets[hub.BodyId] = cityRoot.transform;
+
+                var dockRing = BuildRingLine(pivot.transform, "DockingOrbitRing", hub.DockingOrbitRadius,
+                    new Color(0.98f, 0.82f, 0.34f, 0.82f), 0.24f);
+                _planetDockRings[hub.BodyId] = dockRing;
+            }
         }
 
         private void ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb)
@@ -1237,6 +1286,15 @@ namespace PlanetDiscover.Presentation
                     pTr.localPosition = ToV3(b.Position);
                 if (_planetSpinTargets.TryGetValue(b.BodyId, out var spin) && spin != null)
                     spin.Rotate(Vector3.up, 9f * dt, Space.Self);
+            }
+            for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
+            {
+                var h = PhysicsWorld.OrbitalHubs[i];
+                if (h == null) continue;
+                if (_planetRoots.TryGetValue(h.BodyId, out var hTr) && hTr != null)
+                    hTr.localPosition = ToV3(h.Position);
+                if (_planetSpinTargets.TryGetValue(h.BodyId, out var hSpin) && hSpin != null)
+                    hSpin.Rotate(Vector3.up, 2.2f * dt, Space.Self);
             }
 
             for (int i = 0; i < PhysicsWorld.Asteroids.Count && i < _asteroidTransforms.Count; i++)

@@ -33,8 +33,8 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void LocalizationCatalog_UsesSovereignsAndSyncsWithSettingsAndSession()
         {
-            Assert.AreEqual("Sovereigns", LocalizationCatalog.Get("inventory.gold", GameLanguage.EN),
-                "English currency must always be Sovereigns, never Gold.");
+            Assert.AreEqual("SOB", LocalizationCatalog.Get("inventory.gold", GameLanguage.EN),
+                "English currency must always be SOB, never Gold.");
 
             GameSettingsManager.SetLanguage(GameLanguage.EN);
             Assert.AreEqual(GameLanguage.EN, LocalizationCatalog.ActiveLanguage);
@@ -69,7 +69,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Party (2/5)", EnglishTextCatalog.Translate("Grupo (2/5)"));
             Assert.AreEqual("HP: 137 / 140", EnglishTextCatalog.Translate("Vida: 137 / 140"));
             Assert.AreEqual("10:45:09  ·  Day 2", EnglishTextCatalog.Translate("10:45:09 · Dia 2"));
-            Assert.AreEqual("+450 Sovereigns", EnglishTextCatalog.Translate("+450 Soberanos"));
+            Assert.AreEqual("+450 SOB", EnglishTextCatalog.Translate("+450 Soberanos"));
             Assert.AreEqual("QUANTUM ENERGY: 60/100  (Triangle Kills: 3)",
                 EnglishTextCatalog.Translate("ENERGIA QUÂNTICA: 60/100 (Triângulo Abates: 3)"));
             Assert.AreEqual("COSMIC VICTORY AT PYROS IV!",
@@ -80,7 +80,7 @@ namespace PlanetDiscover.Tests.EditMode
             // Rich text tag preservation
             string rich = "<color=#FFD54F>Soberanos</color>: 150";
             string richEn = EnglishTextCatalog.Translate(rich);
-            Assert.AreEqual("<color=#FFD54F>Sovereigns</color>: 150", richEn);
+            Assert.AreEqual("<color=#FFD54F>SOB</color>: 150", richEn);
         }
 
         [Test]

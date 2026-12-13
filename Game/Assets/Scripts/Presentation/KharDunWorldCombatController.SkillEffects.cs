@@ -439,7 +439,7 @@ namespace PlanetDiscover.Presentation
             {
                 float hm = MapStatusRules.ActionSpeedMultiplier(hero.Statuses);
                 if (hm > 1f) _basicCd = Mathf.Max(0f, _basicCd - dt * (hm - 1f)); // Haste: +50% cadência do ataque básico
-                else if (hm < 1f) _basicCd += dt * (1f - hm);                       // Slow: -50% cadência (recarga corre mais devagar)
+                else if (hm < 1f && _basicCd > 0.001f) _basicCd += dt * (1f - hm); // Slow: só desacelera recarga ativa (nunca trava _basicCd==0!)
                 _scene.HeroStatusMoveMultiplier = MapStatusRules.MoveSpeedMultiplier(hero.Statuses); // Slow 0,5x; Stop/Petrify/Stun/Sleep/Immobilize 0x
             }
             else _scene.HeroStatusMoveMultiplier = 1f;
@@ -703,7 +703,7 @@ namespace PlanetDiscover.Presentation
             t.ShowBarTimer = 4f;
             Vector3 tp = EnemyPos(t);
             FloatingDamageNumberSystem.Spawn(tp + Vector3.up * Mathf.Min(t.Height, 3.2f), dmg, DamagePopupKind.Physical, false);
-            VisceralCombatImpactController.PlayStaggeredHitSequence(tp, e.T.position, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f);
+            VisceralCombatImpactController.PlayStaggeredHitSequence(tp, e.T.position, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f, bloodArchetype: ResolveEnemyBloodArchetype(t));
             if (t.T != null) TargetHitFlash.Flash(t.T, TargetHitFlash.EnemyHitColor, 0.09f);
             var tu = EnemyStatus(t, false);
             if (tu != null) MapStatusRules.BreakOnPhysicalHit(tu.Statuses);
@@ -831,7 +831,16 @@ namespace PlanetDiscover.Presentation
                 if (!string.IsNullOrEmpty(arcTag))
                     FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
             }
-            VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: last ? 1.25f : 0.85f);
+            var skillBloodArch = ResolveEnemyBloodArchetype(e);
+            VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: last ? 1.25f : 0.85f, bloodArchetype: skillBloodArch);
+            if (last && e.Hp > 0 && Application.isPlaying)
+            {
+                EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
+                    ep, e.Height, e.SpeciesId, e.Name, ep - hp, crit,
+                    targetKey: e.T != null ? e.T.GetInstanceID() : 0,
+                    groundYSampler: (pt, defY) => SampleFluidFloorY(pt, e.IsBoss ? _bossGroundY : e.GroundY),
+                    assetHint: e.T != null ? e.T.name : null);
+            }
             if (e.T != null) TargetHitFlash.Flash(e.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, last ? 0.11f : 0.07f, last ? 1.6f : 1.1f);
             HeroStrikeImpact?.Invoke(tag ?? "skill", ep, crit);
             if (e.Hp <= 0) OnEnemyKilled(e);

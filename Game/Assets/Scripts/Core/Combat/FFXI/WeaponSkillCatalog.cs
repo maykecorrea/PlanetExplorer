@@ -220,6 +220,39 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 PrimaryProperty = SkillchainProperty.Fusion,
                 SecondaryProperty = SkillchainProperty.Impaction
             });
+
+            Register(new WeaponSkillDefinition
+            {
+                Id = "ws_victory_smite",
+                Name = "Punho da Vitória (Victory Smite)",
+                WeaponCategory = WeaponKind.HiddenBlade,
+                DamageType = WeaponSkillDamageType.Physical,
+                ElementalTag = ElementType.Light,
+                HitCount = 4,
+                ReplicateFtpOnAllHits = false,
+                Ftp1000 = 2.25f,
+                Ftp2000 = 3.50f,
+                Ftp3000 = 5.00f,
+                StrMod = 0.80f,
+                PrimaryProperty = SkillchainProperty.Light,
+                SecondaryProperty = SkillchainProperty.Fragmentation
+            });
+
+            Register(new WeaponSkillDefinition
+            {
+                Id = "ws_torcleaver",
+                Name = "Fenda Torcleaver (Torcleaver)",
+                WeaponCategory = WeaponKind.Axe,
+                DamageType = WeaponSkillDamageType.Physical,
+                ElementalTag = ElementType.Dark,
+                HitCount = 1,
+                Ftp1000 = 4.75f,
+                Ftp2000 = 7.50f,
+                Ftp3000 = 9.76f,
+                VitMod = 0.80f,
+                PrimaryProperty = SkillchainProperty.Light,
+                SecondaryProperty = SkillchainProperty.Distortion
+            });
         }
 
         public static void Register(WeaponSkillDefinition ws)

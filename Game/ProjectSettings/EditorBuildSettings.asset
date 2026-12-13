@@ -26,6 +26,12 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Scene_DreamWorld.unity
     guid: 4c66c17602f94801bbb625d5695524fb
+  - enabled: 1
+    path: Assets/Scenes/Scene_Hangar_360.unity
+    guid: f21a839196c6282e8c87912ea55bec8d
+  - enabled: 1
+    path: Assets/Scenes/Scene_AureaNexo.unity
+    guid: c5f4c5de7cd5409a9355498e708cd9e7
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

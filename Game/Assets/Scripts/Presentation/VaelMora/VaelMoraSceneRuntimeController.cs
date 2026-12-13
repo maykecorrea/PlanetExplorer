@@ -92,6 +92,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _dodgeT, _dodgeCd, _invulnT;
         private int _potions = 3;
         private VaelMoraInteractable _focus;
+        private WorldLootDrop3D _focusLootDrop;
         private PlanetDiscover.Presentation.UI.CheckpointBannerUI _checkpointBanner;
         private readonly PlanetDiscover.Presentation.UI.CheckpointFeedbackTracker _checkpointFeedback = new PlanetDiscover.Presentation.UI.CheckpointFeedbackTracker();
         private string _activeAutoCheckpointId;
@@ -1082,12 +1083,24 @@ namespace PlanetDiscover.Presentation.VaelMora
             UpdateTargetHeaderHud(pos);
             UpdateSurfaceCombatOverlayUi(dt);
             if (Mode == VmMode.Arena) TickArena(dt, pos);
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null)
+            {
+                lootMgr.TickSobAutoMagnet(pos, _hero, Session, msg => _hud?.Toast(msg, 2.8f));
+                var mouse = UnityEngine.InputSystem.Mouse.current;
+                if (!menuOpen && !UIInputBlocker.IsWorldPointerBlocked && mouse != null && mouse.leftButton.wasPressedThisFrame)
+                    lootMgr.TryHandleMouseClick(_cam != null ? _cam : Camera.main, mouse.position.ReadValue(), pos, _hero, Session, msg => _hud?.Toast(msg, 2.8f));
+            }
             UpdateInteractFocus(pos);
             TickVaelMoraCheckpointProximity(pos);
             UpdateWorldInteractPrompt(dt);
             if (!UIInputBlocker.AreConfirmKeysBlocked && !menuOpen)
             {
-                if (_focus != null && GameInputBindings.WasPressed(GameInputAction.Interact)) HandleInteract(_focus);
+                if (GameInputBindings.WasPressed(GameInputAction.Interact))
+                {
+                    if (_focusLootDrop != null) TryCollectFocusedVaelMoraLoot();
+                    else if (_focus != null) HandleInteract(_focus);
+                }
                 if (_focus != null && _focus.Kind == VmInteractKind.AcidPocket) HandleHoldPurify(_focus, dt);
             }
             if (!keysBlocked)
@@ -1407,8 +1420,39 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (Mathf.Abs(feet.y - it.transform.position.y) > 6f) continue;
                 if (d <= it.Radius && d < bestD) { best = it; bestD = d; }
             }
+
+            _focusLootDrop = null;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null)
+            {
+                var nearestLoot = lootMgr.FindNearestCollectible(feet, WorldLootDropRules.DefaultInteractRadiusMeters);
+                if (nearestLoot != null)
+                {
+                    float ld = Vector3.Distance(Flat(feet), Flat(nearestLoot.transform.position));
+                    if (ld <= bestD)
+                    {
+                        _focusLootDrop = nearestLoot;
+                        best = null;
+                    }
+                }
+            }
+
             _focus = best;
-            _hud.ShowPrompt(best != null ? PromptFor(best) : null);
+            if (_focusLootDrop != null)
+                _hud.ShowPrompt("[F] " + _focusLootDrop.BuildPromptText(Lang));
+            else
+                _hud.ShowPrompt(best != null ? PromptFor(best) : null);
+        }
+
+        private void TryCollectFocusedVaelMoraLoot()
+        {
+            if (_focusLootDrop == null || Session == null) return;
+            WorldLootDropManager.FindForScene(gameObject.scene)?.TryCollect(
+                _focusLootDrop,
+                Session,
+                _hero,
+                msg => _hud?.Toast(msg, 2.8f));
+            _focusLootDrop = null;
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
@@ -1874,7 +1918,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     : PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss;
             if (_bannerZone == VaelMoraZone.TemploDoPendulo || _bannerZone == VaelMoraZone.CovilDaSerpente)
                 return PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss;
-            return PlanetDiscover.Presentation.Audio.GameBgmTrack.TerraNovaBase;
+            return PlanetDiscover.Presentation.Audio.GameBgmTrack.VaelMora;
         }
 
         private void SyncVaelMoraBgmTrack(bool force = false)

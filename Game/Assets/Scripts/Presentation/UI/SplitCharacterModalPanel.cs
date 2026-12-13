@@ -3255,7 +3255,7 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
-            chip.tooltip = "Soberanos";
+            chip.tooltip = "SOB";
             CosmicSkin.Attach(chip, CosmicSurface.Badge, CosmicTheme.Gold).Chamfer = CosmicTheme.ChamferBadge;
 
             var coinIcon = CosmicUi.ResourceIcon(CosmicTheme.IconSovereigns, 24f, CosmicTheme.Gold);
@@ -3263,7 +3263,7 @@ namespace PlanetDiscover.Presentation.UI
             coinIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(coinIcon);
 
-            valueLabel = new Label("0 Soberanos") { name = "header_sovereigns_label" };
+            valueLabel = new Label("0 SOB") { name = "header_sovereigns_label" };
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = CosmicTheme.Gold;
@@ -3450,7 +3450,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_headerSovereignsLabel != null)
             {
-                _headerSovereignsLabel.text = $"{gold:N0} Soberanos";
+                _headerSovereignsLabel.text = $"{gold:N0} SOB";
             }
             if (_headerOrganicLabel != null)
             {
@@ -3986,7 +3986,7 @@ namespace PlanetDiscover.Presentation.UI
 
             float totalWeight = def != null ? Mathf.Max(0f, def.Weight) * qty : 0f;
             int sellEach = def != null ? Mathf.Max(1, Mathf.RoundToInt(def.BasePrice * 0.25f)) : 1;
-            var statsMeta = new Label($"Qtd: ×{qty}  ·  {totalWeight:F1} kg  ·  Venda: {sellEach:N0} Soberanos") { name = "ctx_item_meta" };
+            var statsMeta = new Label($"Qtd: ×{qty}  ·  {totalWeight:F1} kg  ·  Venda: {sellEach:N0} SOB") { name = "ctx_item_meta" };
             statsMeta.style.fontSize = 14f;
             statsMeta.style.unityFontStyleAndWeight = FontStyle.Bold;
             statsMeta.style.color = new Color(0.92f, 0.84f, 0.58f, 0.96f);
@@ -4536,7 +4536,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (buffDef.JpMultiplierBonus > 0f)
                     lines.Add(($"★ Bônus de Pontos de Classe: +{buffDef.JpMultiplierBonus * 100f:0}% JP", goldCol, true));
                 if (buffDef.GoldMultiplierBonus > 0f)
-                    lines.Add(($"★ Bônus de Soberanos: +{buffDef.GoldMultiplierBonus * 100f:0}%", goldCol, true));
+                    lines.Add(($"★ Bônus de SOB: +{buffDef.GoldMultiplierBonus * 100f:0}%", goldCol, true));
                 if (buffDef.CrystalDustMultiplierBonus > 0f)
                     lines.Add(($"★ Bônus de Pó de Cristal: +{buffDef.CrystalDustMultiplierBonus * 100f:0}%", cosmicCol, true));
 
@@ -5395,7 +5395,7 @@ namespace PlanetDiscover.Presentation.UI
             bool sellProtected = def != null && def.IsSellProtected;
             var metaLbl = new Label(sellProtected
                 ? $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg"
-                : $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} Soberanos")
+                : $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} SOB")
             {
                 name = "hover_tooltip_meta",
                 pickingMode = PickingMode.Ignore
@@ -6444,7 +6444,7 @@ namespace PlanetDiscover.Presentation.UI
             string activeGemId = ResolveSelectedGemIdInInventory();
             gems.Sort((a, b) => b.tier != a.tier ? b.tier.CompareTo(a.tier) : string.CompareOrdinal(a.itemId, b.itemId));
 
-            var header = new Label($"✦ GEMAS / RUNAS NA BOLSA & COMBINAÇÃO 2→1 ({gems.Count} tipos · {_inventory.Gold} Soberanos)");
+            var header = new Label($"✦ GEMAS / RUNAS NA BOLSA & COMBINAÇÃO 2→1 ({gems.Count} tipos · {_inventory.Gold} SOB)");
             header.AddToClassList("pd-subtitle");
             header.style.color = new Color(0.45f, 0.94f, 1.00f);
             header.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -6538,7 +6538,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
                         }
-                    }) { text = $"COMBINAR 2→1 · {chancePct}% ({sovereignCost} Sob.)" };
+                    }) { text = $"COMBINAR 2→1 · {chancePct}% ({sovereignCost} SOB)" };
                     fuseBtn.AddToClassList("pd-btn-gold");
                     fuseBtn.style.fontSize = 10.5f;
                     fuseBtn.style.paddingTop = 5;

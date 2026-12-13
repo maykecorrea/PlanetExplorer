@@ -91,7 +91,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(session.CrystalDust, beforeDust);
             Assert.AreEqual(1, session.TreasureChests.TotalSuperChestsOpened);
             Assert.IsNull(session.TreasureChests.FindPendingDynamicChest(node.ChestId));
-            Assert.IsTrue(loot.SummaryMessage.Contains("Soberanos"), "Mensagem do baú deve usar Soberanos (nunca G/Ouro).");
+            Assert.IsTrue(loot.SummaryMessage.Contains("SOB"), "Mensagem do baú deve usar SOB (nunca G/Ouro).");
             Assert.IsFalse(loot.SummaryMessage.Contains("G!"), "Não pode conter moeda legada G!");
         }
 

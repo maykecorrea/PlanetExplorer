@@ -694,7 +694,7 @@ namespace PlanetDiscover.Core.Items
                 return Fail($"XP insuficiente na arma ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Abata monstros com esta arma (10 XP mob = 1 XP) ou sacrifique armas T{cost.Tier}!");
 
             if (inventory.Gold < cost.SovereignCost)
-                return Fail($"Soberanos insuficientes ({inventory.Gold:N0}/{cost.SovereignCost:N0} Soberanos).");
+                return Fail($"SOB insuficientes ({inventory.Gold:N0}/{cost.SovereignCost:N0} SOB).");
             if (playerMetals < cost.MetalCost)
                 return Fail($"Metais insuficientes ({playerMetals:N0}/{cost.MetalCost:N0} Metais). Desmonte equipamentos!");
             if (playerMinerals < cost.MineralCost)
@@ -813,7 +813,7 @@ namespace PlanetDiscover.Core.Items
             }
             if (inventory.Gold < result.SovereignFee)
             {
-                message = $"Soberanos insuficientes para desmontagem ({result.SovereignFee:N0} Soberanos necessários).";
+                message = $"SOB insuficientes para desmontagem ({result.SovereignFee:N0} SOB necessários).";
                 return false;
             }
             if (!inventory.RemoveItem(itemId, 1))
@@ -826,7 +826,7 @@ namespace PlanetDiscover.Core.Items
             playerMetals += result.MetalsYield;
             playerMinerals += result.MineralsYield;
             var def = ItemCatalog.Get(itemId);
-            message = $"Desmontou {def?.Name ?? itemId} (T{result.Tier}) por {result.SovereignFee:N0} Soberanos → +{result.MetalsYield:N0} Metais e +{result.MineralsYield:N0} Minerais!";
+            message = $"Desmontou {def?.Name ?? itemId} (T{result.Tier}) por {result.SovereignFee:N0} SOB → +{result.MetalsYield:N0} Metais e +{result.MineralsYield:N0} Minerais!";
             return true;
         }
 

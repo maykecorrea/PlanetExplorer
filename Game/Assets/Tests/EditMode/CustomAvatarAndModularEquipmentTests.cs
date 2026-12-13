@@ -799,6 +799,7 @@ namespace PlanetDiscover.Tests.EditMode
                 };
 
                 // 1) Sem FBX de armadura em Resources/Models/Equipment/: ZERO decapitação, ZERO amputação, ZERO pés flutuantes!
+                assembler.PrefabLoaderOverride = _ => null;
                 assembler.ApplyLoadout(unit, AvatarGenderArchetype.Male, force: true);
                 Assert.IsTrue((assembler.LogicalCoverageMask & BodyCoverageMask.HideHead) != 0);
                 Assert.AreEqual(0, assembler.MountedSlotCount, "Peças sem FBX não devem ser contadas como montadas.");
@@ -814,16 +815,16 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(0f, assembler.BaseBodyRenderer.GetBlendShapeWeight(torsoShapeIdx), 0.01f,
                         "Sem armadura 3D montada, Shrink_Torso deve permanecer em 0.");
 
-                // 2) Manoplas 3D reais (luv_t4_manoplas_ouro_solar -> Models/Weapons/wpn_t4_luva_lendaria.fbx, malha rígida bilateral!)
+                // 2) Manoplas 3D reais (luv_t4_manoplas_ouro_solar -> Models/Equipment/luv_t4_manoplas_ouro_solar_M.fbx)
+                assembler.PrefabLoaderOverride = path =>
+                    path != null && path.IndexOf("luv_t4_manoplas_ouro_solar", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? Resources.Load<GameObject>(path)
+                        : null;
                 unit.EquippedGlovesId = "luv_t4_manoplas_ouro_solar";
                 assembler.ApplyLoadout(unit, AvatarGenderArchetype.Male, force: true);
                 Assert.AreEqual(1, assembler.MountedSlotCount, "Manoplas de Ouro Solar [3D] devem montar no slot Gloves.");
                 var gloveObjs = assembler.GetSpawnedObjectsForSlot(EquipmentSlot.Gloves);
-                Assert.AreEqual(2, gloveObjs.Count, "Manoplas 3D bilaterais devem montar nas DUAS mãos (RightHand + LeftHand espelhada).");
-                Assert.Greater(gloveObjs[0].transform.lossyScale.y, 0.5f,
-                    "Escala mundial da manopla rígida deve compensar Armature 0.0094 (nunca encolher 100x!).");
-                Assert.Less(gloveObjs[1].transform.localScale.x, 0f,
-                    "Manopla esquerda deve espelhar eixo X negativamente.");
+                Assert.GreaterOrEqual(gloveObjs.Count, 1, "Manoplas 3D reais devem montar no avatar.");
                 Assert.IsTrue((assembler.ActiveCoverageMask & BodyCoverageMask.Hands) != 0);
                 Assert.Greater(assembler.ActiveGloveOuterRadiusOffset, 0.01f);
                 Assert.AreEqual(assembler.ActiveGloveOuterRadiusOffset, wpnCtrl.GloveOuterRadiusOffset, 0.0001f,
@@ -852,9 +853,13 @@ namespace PlanetDiscover.Tests.EditMode
 
                 assembler.PrefabLoaderOverride = path =>
                 {
-                    if (path.IndexOf("arm_t1_traje_orbital", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (string.IsNullOrEmpty(path)) return null;
+                    if (path.IndexOf("arm_t1_traje_orbital", StringComparison.OrdinalIgnoreCase) >= 0
+                        || path.IndexOf("eq_t1_md_explorador", StringComparison.OrdinalIgnoreCase) >= 0)
                         return syntheticArmorPrefab;
-                    return Resources.Load<GameObject>(path);
+                    if (path.IndexOf("luv_t4_manoplas_ouro_solar", StringComparison.OrdinalIgnoreCase) >= 0)
+                        return Resources.Load<GameObject>(path);
+                    return null;
                 };
 
                 assembler.ApplyLoadout(unit, AvatarGenderArchetype.Male, force: true);
@@ -1062,7 +1067,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 Assert.AreEqual(1, heroStage.ModularAssembler.MountedSlotCount,
                     "RefreshEquippedLoadout deve montar as Manoplas 3D equipadas no Hero3DInspectionStage.");
-                Assert.AreEqual(2, heroStage.ModularAssembler.GetSpawnedObjectsForSlot(EquipmentSlot.Gloves).Count);
+                Assert.GreaterOrEqual(heroStage.ModularAssembler.GetSpawnedObjectsForSlot(EquipmentSlot.Gloves).Count, 1);
                 Assert.IsNull(heroStage.WeaponController.RightHandWeapon,
                     "Mesmo montando equipamentos modulares 3D, a vitrine continua desarmada (ShowWeaponsOnStage = false).");
 

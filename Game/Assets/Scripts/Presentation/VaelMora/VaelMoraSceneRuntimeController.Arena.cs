@@ -214,6 +214,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud?.SetProgress(-1f, null);
             if (World.CrystalGuardian != null && Vael == null)
             {
+                if (Application.isPlaying)
+                {
+                    PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene)
+                        .TriggerDeathFluidExplosionByArchetype(
+                            World.CrystalGuardian.position, 4.8f,
+                            PlanetDiscover.Core.Combat.EnemyBloodArchetype.CrystalAndAlien,
+                            isBoss: true, isElite: true,
+                            hitDirection: _hero != null ? (World.CrystalGuardian.position - _hero.position) : Vector3.forward,
+                            groundYSampler: (pt, defY) => { float gy = ProbeGround(pt + Vector3.up * 3f, out bool hit); return hit ? gy : defY; });
+                }
                 if (GuardianBoss != null)
                 {   // o corpo fica na arena e tomba (Death = ClampForever); escudo e fragmentos somem
                     GuardianBoss.PlayDeath();

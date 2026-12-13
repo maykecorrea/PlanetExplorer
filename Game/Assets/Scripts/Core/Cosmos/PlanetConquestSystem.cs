@@ -464,7 +464,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             reason = isFirst
                 ? $"1ª BASE FUNDADA EM {planet.Name.ToUpperInvariant()}! Quartel General, Coletores Gravitacionais, Mina e Hangar desbloqueados!"
-                : $"COLÔNIA #{order} FUNDADA EM {planet.Name.ToUpperInvariant()}! Produção passiva de recursos e Soberanos ativada!";
+                : $"COLÔNIA #{order} FUNDADA EM {planet.Name.ToUpperInvariant()}! Produção passiva de recursos e SOB ativada!";
             return true;
         }
 
@@ -631,7 +631,7 @@ namespace PlanetDiscover.Core.Cosmos
             }
             if (inv.Gold < sov || resources.Metals < met || resources.Minerals < min || resources.OrganicMatter < org)
             {
-                reason = $"Para evoluir para Colônia Nv. {rec.ColonyLevel + 1} requer: {sov:N0} Soberanos, {met} Metais, {min} Minerais, {org} Orgânicos.";
+                reason = $"Para evoluir para Colônia Nv. {rec.ColonyLevel + 1} requer: {sov:N0} SOB, {met} Metais, {min} Minerais, {org} Orgânicos.";
                 return false;
             }
 
@@ -641,7 +641,7 @@ namespace PlanetDiscover.Core.Cosmos
             resources.ConsumeResource(PlanetResourceType.OrganicMatter, org, inv);
             rec.ColonyLevel++;
 
-            reason = $"Colônia evoluída para Nível {rec.ColonyLevel}! Produção passiva de recursos e Soberanos ampliada.";
+            reason = $"Colônia evoluída para Nível {rec.ColonyLevel}! Produção passiva de recursos e SOB ampliada.";
             return true;
         }
 
@@ -677,7 +677,7 @@ namespace PlanetDiscover.Core.Cosmos
                 case PlanetConquestStage.ReadyForMothershipLanding:
                     return $"Terreno limpo em {name}! Convoque a Nave-Mãe [L] e escolha onde pousar a Base";
                 case PlanetConquestStage.Conquered:
-                    return $"Colônia ativa em {name} (Nv. {record.ColonyLevel}) — gerando recursos e Soberanos";
+                    return $"Colônia ativa em {name} (Nv. {record.ColonyLevel}) — gerando recursos e SOB";
                 default:
                     return $"Explorar {name} a partir do Mapa Estelar da Nave-Mãe";
             }

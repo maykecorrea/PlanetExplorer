@@ -803,8 +803,8 @@ namespace PlanetDiscover.Core.Items
             if (inv.Gold < totalCost)
             {
                 message = LocalizationCatalog.T(
-                    $"Soberanos insuficientes ({totalCost:N0} necessários).",
-                    $"Not enough Sovereigns ({totalCost:N0} required).");
+                    $"SOB insuficientes ({totalCost:N0} necessários).",
+                    $"Not enough SOB ({totalCost:N0} required).");
                 return false;
             }
 
@@ -816,8 +816,8 @@ namespace PlanetDiscover.Core.Items
 
             inv.Gold -= totalCost;
             message = LocalizationCatalog.T(
-                $"Comprado {qty}x {offer.Name} na despensa (-{totalCost:N0} Sob.).",
-                $"Purchased {qty}x {offer.Name} from pantry (-{totalCost:N0} Sov.).");
+                $"Comprado {qty}x {offer.Name} na despensa (-{totalCost:N0} SOB).",
+                $"Purchased {qty}x {offer.Name} from pantry (-{totalCost:N0} SOB).");
             return true;
         }
 

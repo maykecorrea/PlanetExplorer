@@ -106,7 +106,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             // Prompt [F] flutuante oficial (mesmo componente da Fase 1 / Nave-Mãe)
             _vmWorldPrompt.Ensure(unifiedHudRoot, font, () =>
             {
-                if (_focus != null && !IsVaelMoraMenuOpen && Mode == VmMode.Surface)
+                if (IsVaelMoraMenuOpen || Mode != VmMode.Surface) return;
+                if (_focusLootDrop != null)
+                    TryCollectFocusedVaelMoraLoot();
+                else if (_focus != null)
                     HandleInteract(_focus);
             });
             if (_hud != null)
@@ -315,12 +318,20 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void UpdateWorldInteractPrompt(float dt)
         {
             if (_vmWorldPrompt == null) return;
-            bool show = Mode == VmMode.Surface && !IsVaelMoraMenuOpen && _focus != null;
-            string promptText = show ? PromptFor(_focus) : null;
-            show = show && !string.IsNullOrEmpty(promptText);
-            Vector3 worldPos = _focus != null
-                ? _focus.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset
-                : Vector3.zero;
+            bool canShow = Mode == VmMode.Surface && !IsVaelMoraMenuOpen;
+            string promptText = null;
+            Vector3 worldPos = Vector3.zero;
+            if (canShow && _focusLootDrop != null && _focusLootDrop.CanCollect)
+            {
+                promptText = WorldInteractPromptView.CurrentInteractText(_focusLootDrop.BuildPromptText(Lang), socketIsName: false);
+                worldPos = _focusLootDrop.GetPromptAnchorWorldPosition();
+            }
+            else if (canShow && _focus != null)
+            {
+                promptText = PromptFor(_focus);
+                worldPos = _focus.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset;
+            }
+            bool show = canShow && !string.IsNullOrEmpty(promptText);
             _vmWorldPrompt.Tick(_cam != null ? _cam : Camera.main, worldPos, promptText, show, dt);
         }
 

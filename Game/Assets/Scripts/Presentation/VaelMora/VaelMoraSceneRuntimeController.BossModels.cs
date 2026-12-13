@@ -68,7 +68,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (m == null) { go.SetActive(s.Alive); return s.Alive; }
             if (!s.Alive)
             {
-                if (!_soldierDeadT.TryGetValue(s.Id, out var t)) { t = 0f; m.PlayDeath(); }
+                if (!_soldierDeadT.TryGetValue(s.Id, out var t))
+                {
+                    t = 0f;
+                    m.PlayDeath();
+                    if (Application.isPlaying)
+                    {
+                        PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene)
+                            .TriggerDeathFluidExplosionByArchetype(
+                                feetPos, 2.0f * Mathf.Max(0.8f, s.Scale),
+                                PlanetDiscover.Core.Combat.EnemyBloodArchetype.CrystalAndAlien,
+                                isBoss: false, isElite: s.Shielded,
+                                hitDirection: _hero != null ? (feetPos - _hero.position) : Vector3.forward,
+                                groundYSampler: (pt, defY) => { float gy = ProbeGround(pt + Vector3.up * 2.5f, out bool hit); return hit ? gy : defY; });
+                    }
+                }
                 t += dt; _soldierDeadT[s.Id] = t;
                 go.SetActive(t < 1.6f);
                 return false;

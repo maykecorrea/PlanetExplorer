@@ -890,7 +890,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ExecuteSupportSkill(ClassSkillBarSlotData s)
         {
             PaySkillCostAndCooldown(-1, s);
-            _atkCd = LightCooldown;
+            _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
             float impact = 0.25f;
             if (_heroAnim != null)
             {
@@ -1003,7 +1003,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ExecuteFreeCastSurfaceSkill(int slotIndex, ClassSkillBarSlotData s, SkillDeliverySpec spec)
         {
             PaySkillCostAndCooldown(slotIndex, s);
-            _atkCd = LightCooldown;
+            _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
             Vector3 center = feet;
             if (spec.Type == SkillDeliveryType.GroundTarget)
@@ -1042,7 +1042,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (target == null || !target.Alive || target.T == null) return;
             PaySkillCostAndCooldown(slotIndex, s);
-            _atkCd = LightCooldown;
+            _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
 
             var spec = SkillDeliveryRules.ForSlot(s);
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
@@ -1523,7 +1523,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (heavy) { _comboStep = 0; _heroAnim?.TriggerWeaponComboAttack(tp, 0.85f); }
             else
             {
-                _comboStep = _comboWindowT > 0f ? (_comboStep + 1) % 3 : 0; _comboWindowT = 1.45f;
+                _comboStep = _comboWindowT > 0f ? (_comboStep + 1) % 3 : 0;
+                _comboWindowT = CombatFluidityRules.ComputeSafeComboWindowSeconds(_atkCd, 1.45f);
                 bool finisher = _comboStep == 2;
                 if (_heroAnim != null)
                 {
@@ -1531,7 +1532,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var info = _heroAnim.PlayTimedAction(clip, st, isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.26f : 0.20f), "basic_" + (_comboStep + 1), tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
                     if (info.Valid) _atkImpactT = info.ImpactSeconds;
                 }
-                if (finisher) _curPower = 1.25f;
+                if (finisher) _curPower = CombatFluidityRules.ComboFinisherDamageMultiplier;
             }
             Color? tint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
             _heroWeapon?.TriggerWeaponSwingTrail(_atkImpactT + (heavy ? 0.22f : 0.14f), tint, heavy ? 1.25f : 1.0f);
@@ -1561,7 +1562,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float heal = HeroMaxHp * (s.IsHeal ? 0.24f : 0.08f) * Mathf.Max(1f, s.PowerMultiplier);
                 HealUnitWithFeedback(_heroUnit, Mathf.RoundToInt(heal), _hero, isHero: true);
                 _audio?.Play(_audio.Chime, 0.6f, 1.2f);
-                _atkCd = LightCooldown;
+                _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
                 return true;
             }
             var spec = SkillDeliveryRules.ForSlot(s);
@@ -1574,7 +1575,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case SkillDeliveryType.Single: _curHalfAngle = 75f; _curReachBonus = Mathf.Clamp(ResolveHeroSlotRangeMeters(s) - 2.9f, 0.8f, 18f); break;
                 default: _curHalfAngle = 40f; _curReachBonus = Mathf.Clamp(spec.RangeMeters - 2.9f, 0f, 18f); break;
             }
-            _atkCd = HeavyCooldown * 0.6f;
+            _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.20f) + 0.12f;
             _atkImpactT = _skillImpactOverride > 0f ? _skillImpactOverride : HeavyImpact;
             return true;
         }

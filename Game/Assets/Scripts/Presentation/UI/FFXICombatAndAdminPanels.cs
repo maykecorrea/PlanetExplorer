@@ -384,8 +384,8 @@ namespace PlanetDiscover.Presentation.UI
                 _victoryPillarsContainer.Add(BuildLootPillarRow(
                     "loot_slot_tier1_common",
                     "loot_screen_04_icon_sovereign_coins",
-                    "2º PILAR — SOBERANOS & RECURSOS DO SETOR",
-                    $"+{rewards.GoldEarned:N0} Soberanos   |   +{rewards.MetalsEarned} Metais   |   +{rewards.OrganicEarned} Biomassa   |   +{rewards.MineralsEarned} Minerais",
+                    "2º PILAR — SOB & RECURSOS DO SETOR",
+                    $"+{rewards.GoldEarned:N0} SOB   |   +{rewards.MetalsEarned} Metais   |   +{rewards.OrganicEarned} Biomassa   |   +{rewards.MineralsEarned} Minerais",
                     new Color(0.45f, 0.96f, 0.65f)));
 
                 // 3º Pilar: Loots de Batalha dos Cristais Coletados (Poções & Relíquias)
@@ -414,7 +414,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var sb = new StringBuilder();
-            sb.Append($"Resumo: +{rewards.CrystalDustEarned} Pó de Cristal | +{rewards.GoldEarned:N0} Soberanos | {rewards.CollectedLootItems.Count} Loots | {rewards.InheritedLegendaryWeapons.Count} Herança(s) Lendária(s).");
+            sb.Append($"Resumo: +{rewards.CrystalDustEarned} Pó de Cristal | +{rewards.GoldEarned:N0} SOB | {rewards.CollectedLootItems.Count} Loots | {rewards.InheritedLegendaryWeapons.Count} Herança(s) Lendária(s).");
             _victorySummaryLabel.text = sb.ToString();
             PanelTransitionAnimator.Show(_victoryOverlay);
         }

@@ -74,6 +74,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private string _activeItemId = "";
         private string _activeOwnerKey = "";
+        private bool _activeIsMock;
         private Item3DLightingPreset _lightingPreset = Item3DLightingPreset.StudioNeutral;
         private bool _stageVisible;
         private bool _autoSpinEnabled = true;
@@ -91,6 +92,7 @@ namespace PlanetDiscover.Presentation.UI
         public RenderTexture StageTexture { get { EnsureBuilt(); return _renderTex; } }
         public string ActiveItemId => _activeItemId;
         public string ActiveOwnerKey => _activeOwnerKey;
+        public bool IsCurrentModelMock => _activeIsMock;
         public bool IsStageVisible => _stageVisible;
         public bool AutoSpinEnabled => _autoSpinEnabled;
         public float YawDegrees => _yawDeg;
@@ -530,35 +532,44 @@ namespace PlanetDiscover.Presentation.UI
         private void SpawnItemModel(ResolvedItem3DModel resolved)
         {
             ClearCurrentModel();
-            if (resolved.Prefab == null || _itemPivot == null) return;
+            if (!resolved.IsValid || _itemPivot == null) return;
 
-            _currentModel = Instantiate(resolved.Prefab, _itemPivot);
-            _currentModel.name = "Item3D_" + resolved.ItemId;
-            _currentModel.transform.localPosition = Vector3.zero;
-            _currentModel.transform.localRotation = Quaternion.identity;
-            _currentModel.transform.localScale = Vector3.one;
+            _activeIsMock = resolved.IsProceduralMock;
 
-            // Remove colisores, scripts de combate ou animators que possam mover o modelo fora do palco
-            foreach (var col in _currentModel.GetComponentsInChildren<Collider>(true))
+            if (resolved.Prefab != null)
             {
-                if (Application.isPlaying) Destroy(col);
-                else DestroyImmediate(col);
+                _currentModel = Instantiate(resolved.Prefab, _itemPivot);
+                _currentModel.name = "Item3D_" + resolved.ItemId;
+                _currentModel.transform.localPosition = Vector3.zero;
+                _currentModel.transform.localRotation = Quaternion.identity;
+                _currentModel.transform.localScale = Vector3.one;
+
+                // Remove colisores, scripts de combate ou animators que possam mover o modelo fora do palco
+                Item3DMockFactory.StripPhysicsComponents(_currentModel);
+                BindExternalPbrMaterialsIfAvailable(_currentModel, resolved.AssetKey);
             }
-            foreach (var rb in _currentModel.GetComponentsInChildren<Rigidbody>(true))
+            else
             {
-                if (Application.isPlaying) Destroy(rb);
-                else DestroyImmediate(rb);
+                _currentModel = Item3DMockFactory.CreateItemMock(resolved.ItemDef, resolved.ItemId, _itemPivot);
+                foreach (var r in _currentModel.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
             }
 
-            BindExternalPbrMaterialsIfAvailable(_currentModel, resolved.AssetKey);
             FitAndCenterModel(_currentModel, TargetModelExtentMeters);
         }
 
         private void BindExternalPbrMaterialsIfAvailable(GameObject inst, string assetKey)
         {
             if (inst == null || string.IsNullOrEmpty(assetKey)) return;
+            assetKey = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.ExtractBaseAssetKey(assetKey);
+            if (string.IsNullOrEmpty(assetKey)) return;
 
             Texture2D albedo = LoadFirstTexture(
+                $"Textures/Currency/{assetKey}_albedo",
                 $"Textures/Items/{assetKey}_albedo",
                 $"Textures/Items/{assetKey}_diffuse",
                 $"Textures/Equipment/{assetKey}_albedo",
@@ -566,12 +577,20 @@ namespace PlanetDiscover.Presentation.UI
                 $"Textures/Weapons/{assetKey}_texture_diffuse");
 
             Texture2D normal = LoadFirstTexture(
+                $"Textures/Currency/{assetKey}_normal",
                 $"Textures/Items/{assetKey}_normal",
                 $"Textures/Equipment/{assetKey}_normal",
                 $"Textures/Weapons/{assetKey}_normal",
                 $"Textures/Weapons/{assetKey}_texture_normal");
 
+            Texture2D metallic = LoadFirstTexture(
+                $"Textures/Currency/{assetKey}_metallic",
+                $"Textures/Items/{assetKey}_metallic",
+                $"Textures/Equipment/{assetKey}_metallic",
+                $"Textures/Weapons/{assetKey}_metallic");
+
             Texture2D emissive = LoadFirstTexture(
+                $"Textures/Currency/{assetKey}_emissive",
                 $"Textures/Items/{assetKey}_emissive",
                 $"Textures/Equipment/{assetKey}_emissive",
                 $"Textures/Weapons/{assetKey}_emissive");
@@ -612,8 +631,18 @@ namespace PlanetDiscover.Presentation.UI
                     mat.SetColor("_EmissionColor", new Color(1.45f, 1.45f, 1.45f, 1f));
                 }
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.32f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.52f);
+                if (metallic != null && mat.HasProperty("_MetallicGlossMap"))
+                {
+                    mat.SetTexture("_MetallicGlossMap", metallic);
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 1.0f);
+                }
+                else
+                {
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.32f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.52f);
+                }
 
                 _ownedRuntimeMaterials.Add(mat);
                 r.sharedMaterial = mat;

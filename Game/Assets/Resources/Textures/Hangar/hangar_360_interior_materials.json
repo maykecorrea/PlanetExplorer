@@ -1,0 +1,759 @@
+{
+  "roomKey": "hangar_360_interior",
+  "materialCount": 24,
+  "totalTriangles": 149583,
+  "interior_clear_blender": {
+    "minX": -12.35,
+    "maxX": 12.35,
+    "minY": -15.5,
+    "maxY": 16.55,
+    "floorZ": 0.0,
+    "ceilingZ": 10.85,
+    "skylightZ": 12.65
+  },
+  "bounds_unity_min": [
+    -13.1,
+    -0.49,
+    -17.4
+  ],
+  "bounds_unity_max": [
+    13.1,
+    13.425,
+    16.35
+  ],
+  "floor_y_unity": 0.0,
+  "anchors": {
+    "Anchor_HeroSpawn": {
+      "blender": [
+        0.0,
+        -11.8,
+        0.0
+      ],
+      "unityLocal": [
+        -0.0,
+        0.0,
+        11.8
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_Starfighter": {
+      "blender": [
+        0.25,
+        -1.85,
+        0.05
+      ],
+      "unityLocal": [
+        -0.25,
+        0.05,
+        1.85
+      ],
+      "rotZ_deg": -35.0
+    },
+    "Anchor_ShipForge": {
+      "blender": [
+        -8.94,
+        0.88,
+        0.0
+      ],
+      "unityLocal": [
+        8.94,
+        0.0,
+        -0.88
+      ],
+      "rotZ_deg": 90.0
+    },
+    "Anchor_ForgeConsole": {
+      "blender": [
+        -7.03,
+        -3.48,
+        0.0
+      ],
+      "unityLocal": [
+        7.03,
+        0.0,
+        3.48
+      ],
+      "rotZ_deg": 94.0
+    },
+    "Anchor_TacticalDesk": {
+      "blender": [
+        7.7,
+        -1.52,
+        0.0
+      ],
+      "unityLocal": [
+        -7.7,
+        0.0,
+        1.52
+      ],
+      "rotZ_deg": -90.0
+    },
+    "Anchor_PowerCart": {
+      "blender": [
+        3.5,
+        -5.95,
+        0.0
+      ],
+      "unityLocal": [
+        -3.5,
+        0.0,
+        5.95
+      ],
+      "rotZ_deg": 43.0
+    },
+    "Anchor_BlastDoor": {
+      "blender": [
+        1.84,
+        15.6,
+        0.0
+      ],
+      "unityLocal": [
+        -1.84,
+        0.0,
+        -15.6
+      ],
+      "rotZ_deg": 180.0
+    },
+    "Anchor_ExitAirlock": {
+      "blender": [
+        0.0,
+        -14.7,
+        0.0
+      ],
+      "unityLocal": [
+        -0.0,
+        0.0,
+        14.7
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_OverviewCamPos": {
+      "blender": [
+        0.0,
+        -11.4,
+        2.75
+      ],
+      "unityLocal": [
+        -0.0,
+        2.75,
+        11.4
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_OverviewCamTarget": {
+      "blender": [
+        0.0,
+        2.5,
+        2.6
+      ],
+      "unityLocal": [
+        -0.0,
+        2.6,
+        -2.5
+      ],
+      "rotZ_deg": 0.0
+    }
+  },
+  "items": [
+    {
+      "index": 0,
+      "name": "Hangar_ArmoredWall_PBR",
+      "materialName": "Hangar_ArmoredWall_PBR",
+      "albedo": "Textures/Hangar/hangar_armored_wall_albedo",
+      "normal": "Textures/Hangar/hangar_armored_wall_normal",
+      "metallicMap": "Textures/Hangar/hangar_armored_wall_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 1,
+      "name": "Hangar_BayLightEmissive",
+      "materialName": "Hangar_BayLightEmissive",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.88,
+        0.95,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.05,
+      "smoothness": 0.8,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.86,
+        0.94,
+        1.0
+      ],
+      "emissionStrength": 3.6
+    },
+    {
+      "index": 2,
+      "name": "hangar_prop_blast_door",
+      "materialName": "hangar_prop_blast_door",
+      "albedo": "Textures/Hangar/hangar_prop_blast_door_albedo",
+      "normal": "Textures/Hangar/hangar_prop_blast_door_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_blast_door_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 3,
+      "name": "Hangar_CrateOlive_PBR",
+      "materialName": "Hangar_CrateOlive_PBR",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.16,
+        0.19,
+        0.15,
+        1.0
+      ],
+      "metallic": 0.38,
+      "smoothness": 0.42,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 4,
+      "name": "Hangar_CrateSteel_PBR",
+      "materialName": "Hangar_CrateSteel_PBR",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.26,
+        0.28,
+        0.3,
+        1.0
+      ],
+      "metallic": 0.78,
+      "smoothness": 0.54,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 5,
+      "name": "Hangar_CrateSeal_PBR",
+      "materialName": "Hangar_CrateSeal_PBR",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.09,
+        0.1,
+        0.11,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.35,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 6,
+      "name": "Hangar_CrateStencil_PBR",
+      "materialName": "Hangar_CrateStencil_PBR",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.68,
+        0.56,
+        0.22,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 7,
+      "name": "Hangar_SteelRib_PBR",
+      "materialName": "Hangar_SteelRib_PBR",
+      "albedo": "Textures/Hangar/hangar_steel_rib_albedo",
+      "normal": "Textures/Hangar/hangar_steel_rib_normal",
+      "metallicMap": "Textures/Hangar/hangar_steel_rib_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.84,
+      "smoothness": 0.56,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 8,
+      "name": "Hangar_CavernRock_PBR",
+      "materialName": "Hangar_CavernRock_PBR",
+      "albedo": "Textures/Hangar/hangar_cavern_rock_albedo",
+      "normal": "Textures/Hangar/hangar_cavern_rock_normal",
+      "metallicMap": "Textures/Hangar/hangar_cavern_rock_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.05,
+      "smoothness": 0.18,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 9,
+      "name": "Hangar_DeckFloor_PBR",
+      "materialName": "Hangar_DeckFloor_PBR",
+      "albedo": "Textures/Hangar/hangar_deck_floor_albedo",
+      "normal": "Textures/Hangar/hangar_deck_floor_normal",
+      "metallicMap": "Textures/Hangar/hangar_deck_floor_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.65,
+      "smoothness": 0.52,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 10,
+      "name": "Hangar_CyanLedEmissive",
+      "materialName": "Hangar_CyanLedEmissive",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.18,
+        0.88,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.8,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.2,
+        0.9,
+        1.0
+      ],
+      "emissionStrength": 3.4
+    },
+    {
+      "index": 11,
+      "name": "Hangar_HazardOchre_PBR",
+      "materialName": "Hangar_HazardOchre_PBR",
+      "albedo": "Textures/Hangar/hangar_hazard_ochre_albedo",
+      "normal": "Textures/Hangar/hangar_hazard_ochre_normal",
+      "metallicMap": "Textures/Hangar/hangar_hazard_ochre_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.28,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 12,
+      "name": "hangar_prop_forge_console",
+      "materialName": "hangar_prop_forge_console",
+      "albedo": "Textures/Hangar/hangar_prop_forge_console_albedo",
+      "normal": "Textures/Hangar/hangar_prop_forge_console_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_forge_console_metallic",
+      "emissive": "Textures/Hangar/hangar_prop_forge_console_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.6
+    },
+    {
+      "index": 13,
+      "name": "Hangar_ForgeMolten_PBR",
+      "materialName": "Hangar_ForgeMolten_PBR",
+      "albedo": "Textures/Hangar/hangar_forge_molten_albedo",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "Textures/Hangar/hangar_forge_molten_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.75,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 3.6
+    },
+    {
+      "index": 14,
+      "name": "hangar_prop_gantry_crane",
+      "materialName": "hangar_prop_gantry_crane",
+      "albedo": "Textures/Hangar/hangar_prop_gantry_crane_albedo",
+      "normal": "Textures/Hangar/hangar_prop_gantry_crane_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_gantry_crane_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 15,
+      "name": "Hangar_AmberBeaconEmissive",
+      "materialName": "Hangar_AmberBeaconEmissive",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        0.56,
+        0.1,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.78,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.52,
+        0.08
+      ],
+      "emissionStrength": 3.8
+    },
+    {
+      "index": 16,
+      "name": "hangar_prop_power_cart",
+      "materialName": "hangar_prop_power_cart",
+      "albedo": "Textures/Hangar/hangar_prop_power_cart_albedo",
+      "normal": "Textures/Hangar/hangar_prop_power_cart_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_power_cart_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 17,
+      "name": "Hangar_PowerHoseRubber",
+      "materialName": "Hangar_PowerHoseRubber",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.06,
+        0.065,
+        0.075,
+        1.0
+      ],
+      "metallic": 0.18,
+      "smoothness": 0.42,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 18,
+      "name": "hangar_prop_robot_arms",
+      "materialName": "hangar_prop_robot_arms",
+      "albedo": "Textures/Hangar/hangar_prop_robot_arms_albedo",
+      "normal": "Textures/Hangar/hangar_prop_robot_arms_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_robot_arms_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 19,
+      "name": "Hangar_SafetyRailOchre",
+      "materialName": "Hangar_SafetyRailOchre",
+      "albedo": "",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "",
+      "baseColor": [
+        0.74,
+        0.52,
+        0.11,
+        1.0
+      ],
+      "metallic": 0.35,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 20,
+      "name": "hangar_prop_ship_forge",
+      "materialName": "hangar_prop_ship_forge",
+      "albedo": "Textures/Hangar/hangar_prop_ship_forge_albedo",
+      "normal": "Textures/Hangar/hangar_prop_ship_forge_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_ship_forge_metallic",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 21,
+      "name": "Hangar_ObsWindowGlass",
+      "materialName": "Hangar_ObsWindowGlass",
+      "albedo": "Textures/Hangar/hangar_obs_glass_albedo",
+      "normal": "",
+      "metallicMap": "",
+      "emissive": "Textures/Hangar/hangar_obs_glass_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.82,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.8
+    },
+    {
+      "index": 22,
+      "name": "hangar_prop_starfighter",
+      "materialName": "hangar_prop_starfighter",
+      "albedo": "Textures/Hangar/hangar_prop_starfighter_albedo",
+      "normal": "Textures/Hangar/hangar_prop_starfighter_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_starfighter_metallic",
+      "emissive": "Textures/Hangar/hangar_prop_starfighter_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.8
+    },
+    {
+      "index": 23,
+      "name": "hangar_prop_tactical_desk",
+      "materialName": "hangar_prop_tactical_desk",
+      "albedo": "Textures/Hangar/hangar_prop_tactical_desk_albedo",
+      "normal": "Textures/Hangar/hangar_prop_tactical_desk_normal",
+      "metallicMap": "Textures/Hangar/hangar_prop_tactical_desk_metallic",
+      "emissive": "Textures/Hangar/hangar_prop_tactical_desk_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.55,
+      "smoothness": 0.55,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.6
+    }
+  ]
+}

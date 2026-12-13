@@ -33,7 +33,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Resolver_FindsExisting3DWeapons_AndReturnsFalseFor2DOnlyItems()
+        public void Resolver_FindsExisting3DWeapons_UsesProceduralMockForOtherCatalogItems_AndRejectsUnknownIds()
         {
             Item3DModelResolver.ClearCache();
 
@@ -41,11 +41,19 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 Assert.IsTrue(Item3DModelResolver.TryResolve(id, out var resolved), $"Item 3D '{id}' deveria ser resolvido.");
                 Assert.IsTrue(resolved.IsValid, id);
+                Assert.IsTrue(resolved.HasRealAsset, id);
+                Assert.IsFalse(resolved.IsProceduralMock, id);
                 Assert.IsNotNull(resolved.Prefab, id);
                 Assert.IsFalse(string.IsNullOrEmpty(resolved.AssetKey), id);
             }
 
-            Assert.IsFalse(Item3DModelResolver.Has3DModel("pot_heal"), "Item 2D sem modelo deve retornar false para manter fallback 2D.");
+            // Itens do catálogo sem arquivo FBX/GLB próprio agora usam Mock 3D procedural automaticamente!
+            Assert.IsTrue(Item3DModelResolver.TryResolve("pot_heal", out var potResolved), "Todo item válido do catálogo deve resolver para 3D (real ou mock).");
+            Assert.IsTrue(potResolved.IsValid);
+            Assert.IsTrue(potResolved.IsProceduralMock, "Poção sem FBX próprio deve usar Mock 3D procedural.");
+            Assert.AreEqual(Item3DMockShape.PotionFlask, potResolved.MockShape);
+            Assert.IsFalse(Item3DModelResolver.HasReal3DAsset("pot_heal"));
+
             Assert.IsFalse(Item3DModelResolver.Has3DModel("item_inexistente_xyz_999"));
         }
 
@@ -112,7 +120,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void ViewportFactory_ReturnsInteractive3DElementFor3DItems_AndNullFor2DOnlyItems()
+        public void ViewportFactory_ReturnsInteractive3DElementForRealAndMockItems_AndNullForUnknown()
         {
             var opts = Item3DViewportOptions.CreateDefault("FactoryTestOwner", Color.cyan);
             opts.Interactive = false;
@@ -130,12 +138,17 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(DisplayStyle.Flex, vp3d.Q("item_3d_studio_toolbar").style.display.value);
             Assert.AreEqual(DisplayStyle.None, vp3d.Q("item_3d_passive_hint_bar").style.display.value);
 
-            var vp2d = Item3DViewportFactory.TryCreateInteractive3DViewport("pot_heal", opts);
-            Assert.IsNull(vp2d, "Item sem 3D deve retornar null para a UI exibir a imagem 2D.");
+            // Item de catálogo sem FBX próprio gera viewport 3D com Mock procedural
+            var vpMock = Item3DViewportFactory.TryCreateInteractive3DViewport("pot_heal", opts);
+            Assert.IsNotNull(vpMock, "Poção do catálogo deve gerar viewport 3D usando Mock 3D.");
+            Assert.IsTrue(Item3DInspectionStage.Instance.IsCurrentModelMock);
+
+            var vpUnknown = Item3DViewportFactory.TryCreateInteractive3DViewport("item_inexistente_xyz_999", opts);
+            Assert.IsNull(vpUnknown, "ID desconhecido fora do catálogo deve retornar null.");
         }
 
         [Test]
-        public void HoverTooltip_Displays3DInPlaceOf2DForWeapons_AndKeeps2DForConsumablesWithout3D()
+        public void HoverTooltip_Displays3DForAllItems_UsingRealModelOrProceduralMock()
         {
             var holder = new GameObject("Hover3DTooltipTestHost");
             try
@@ -148,12 +161,13 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Initialize(ui, starterUnit: session.PlayerSquad[0], inventory: session.Inventory, medicalBackpack: session.MedicalBackpack);
                 modal.Open(CharacterModalTab.Inventory);
 
-                // 1. Item COM modelo 3D -> substitui a imagem 2D pelo viewport 3D ao vivo
+                // 1. Item COM modelo 3D real -> viewport 3D ao vivo sem mock
                 var axeDef = ItemCatalog.Get("w2m_t1_machado_orbital");
                 Assert.IsNotNull(axeDef);
                 modal.ShowHoverComparisonForItem(axeDef, 1, new Vector2(600f, 400f));
                 var tip = modal.HoverCompareTooltipElement;
                 Assert.IsTrue(modal.HoverTooltipHas3D, "Machado 3D deve ativar visualização 3D no hover.");
+                Assert.IsFalse(Item3DInspectionStage.Instance.IsCurrentModelMock);
                 Assert.IsNotNull(tip.Q("item_3d_viewport_root"));
                 var artImg3D = tip.Q<Image>("hover_tooltip_art");
                 Assert.IsNotNull(artImg3D);
@@ -161,17 +175,17 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreSame(Item3DInspectionStage.Instance.StageTexture, artImg3D.image,
                     "Imagem do tooltip deve exibir a RenderTexture 3D ao vivo.");
 
-                // 2. Item SEM modelo 3D -> volta automaticamente para a imagem 2D e desliga o palco 3D
+                // 2. Item SEM arquivo FBX próprio -> também exibe viewport 3D ao vivo usando Mock 3D procedural!
                 var potDef = ItemCatalog.Get("pot_heal_high");
                 Assert.IsNotNull(potDef);
                 modal.ShowHoverComparisonForItem(potDef, 2, new Vector2(600f, 400f));
-                Assert.IsFalse(modal.HoverTooltipHas3D, "Poção sem 3D deve manter imagem 2D.");
-                Assert.IsNull(tip.Q("item_3d_viewport_root"));
-                Assert.IsFalse(Item3DInspectionStage.Instance.IsStageVisible, "Ao trocar para item 2D, palco 3D deve ser desligado.");
-                var artImg2D = tip.Q<Image>("hover_tooltip_art");
-                Assert.IsNotNull(artImg2D);
-                Assert.IsNotNull(artImg2D.image);
-                Assert.AreNotSame(Item3DInspectionStage.Instance.StageTexture, artImg2D.image);
+                Assert.IsTrue(modal.HoverTooltipHas3D, "Poção sem FBX próprio deve usar Mock 3D no hover.");
+                Assert.IsTrue(Item3DInspectionStage.Instance.IsCurrentModelMock);
+                Assert.IsNotNull(tip.Q("item_3d_viewport_root"));
+                Assert.IsTrue(Item3DInspectionStage.Instance.IsStageVisible);
+                var artImgMock = tip.Q<Image>("hover_tooltip_art");
+                Assert.IsNotNull(artImgMock);
+                Assert.AreSame(Item3DInspectionStage.Instance.StageTexture, artImgMock.image);
             }
             finally
             {

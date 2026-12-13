@@ -135,17 +135,16 @@ namespace PlanetDiscover.Tests
                 Assert.IsNotNull(overlay);
 
                 var playlist = mgr.GetAvailablePlaylist();
-                Assert.GreaterOrEqual(playlist.Count, 27, "Rádio Cósmica precisa listar todas as 27 trilhas oficiais em StreamingAssets/Audio/BGM.");
-                Assert.GreaterOrEqual(mgr.GetAvailablePlaylist(BgmRadioCategory.Combat).Count, 7, "Estação Combate deve listar batalha1..6 + Boss.");
-                Assert.GreaterOrEqual(mgr.GetAvailablePlaylist(BgmRadioCategory.Dark).Count, 5, "Estação Caverna deve listar caverna1/DARK/DARK2/gothic/gothic2.");
+                Assert.GreaterOrEqual(playlist.Count, 45, "Rádio Cósmica precisa listar as 18 trilhas padrão oficiais (OGG) + 27 trilhas extras (MP4).");
+                Assert.GreaterOrEqual(mgr.GetAvailablePlaylist(BgmRadioCategory.Combat).Count, 12, "Estação Combate deve listar as trilhas padrão de combate/chefe/espacial + extras.");
+                Assert.GreaterOrEqual(mgr.GetAvailablePlaylist(BgmRadioCategory.Dark).Count, 8, "Estação Caverna deve listar dungeon/Ferrum/Nó-Zero + caverna1/DARK/DARK2/gothic/gothic2.");
 
-                // Cada ambiente oficial resolve um arquivo .mp4 real em disco
+                // Cada ambiente oficial possui arquivo de áudio real em Resources/Audio/BGM/*.ogg
                 foreach (GameBgmTrack zone in Enum.GetValues(typeof(GameBgmTrack)))
                 {
                     if (zone == GameBgmTrack.None) continue;
-                    string mp4 = GameAudioManager.ResolveBgmVideoAbsolutePath(zone);
-                    Assert.IsFalse(string.IsNullOrEmpty(mp4), $"Ambiente {zone} deve resolver um arquivo .mp4 em StreamingAssets/Audio/BGM.");
-                    Assert.IsTrue(System.IO.File.Exists(mp4), $"Arquivo .mp4 ausente no disco para {zone}: {mp4}");
+                    Assert.IsTrue(GameAudioManager.HasOfficialAudioAsset(zone),
+                        $"Ambiente {zone} deve carregar um AudioClip oficial (.ogg) em Resources/Audio/BGM.");
                 }
 
                 // 1. Modo ambiente automático (default)
@@ -155,11 +154,13 @@ namespace PlanetDiscover.Tests
                 Assert.AreEqual(GameAudioManager.GetTrackTitle(GameBgmTrack.KharDunDesert), overlay.DisplayedTitle);
                 Assert.IsTrue(overlay.IsExpanded, "Ao iniciar nova faixa, o card Tocando Agora deve abrir automaticamente.");
 
-                // 2. Jogador troca manualmente de música (a qualquer momento)
+                // 2. Jogador troca manualmente de música (a qualquer momento) — BossBattle sorteia entre as 2 versões oficiais
                 mgr.SelectPlayerTrack(GameBgmTrack.BossBattle);
                 Assert.IsTrue(mgr.IsManualTrackOverrideActive);
                 Assert.AreEqual(GameBgmTrack.BossBattle, mgr.CurrentBgm);
-                Assert.AreEqual(GameAudioManager.GetTrackTitle(GameBgmTrack.BossBattle), overlay.DisplayedTitle);
+                Assert.IsTrue(
+                    overlay.DisplayedTitle == "Fúria do Colosso I" || overlay.DisplayedTitle == "Fúria do Colosso II",
+                    $"Título de BossBattle deve ser uma das 2 versões oficiais (atual: '{overlay.DisplayedTitle}').");
 
                 // 3. Mudar de ambiente NÃO sobrescreve a música escolhida pelo jogador, mas guarda a zona atual
                 mgr.PlayBgm(GameBgmTrack.MotherShip, immediate: true);
@@ -199,6 +200,75 @@ namespace PlanetDiscover.Tests
                 overlay.CollapseToPill();
                 Assert.IsFalse(overlay.IsExpanded);
                 Assert.IsFalse(overlay.IsPlaylistOpen);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void GameAudioManager_All18DefaultOggTracksExist_AndMultiVersionPoolsRandomizeWithoutRepeating()
+        {
+            string[] expectedStems =
+            {
+                "bgm_login_v1", "bgm_mainmenu", "bgm_khardun", "bgm_tension_dungeon_v3",
+                "bgm_mothership", "bgm_ground_hangar_v2", "bgm_tactical_combat",
+                "bgm_boss_battle_v1", "bgm_boss_battle_v3",
+                "bgm_space_exploration_v1", "bgm_space_exploration_v2", "bgm_space_exploration_v3",
+                "bgm_space_combat_v4", "bgm_space_combat_v5",
+                "bgm_vaelmora", "bgm_ferrum_ix", "bgm_miragem_vidro", "bgm_no_zero"
+            };
+            for (int i = 0; i < expectedStems.Length; i++)
+            {
+                var clip = Resources.Load<AudioClip>("Audio/BGM/" + expectedStems[i]);
+                Assert.IsNotNull(clip, $"Trilha padrão oficial ausente em Resources/Audio/BGM: {expectedStems[i]}.ogg");
+            }
+
+            // Verifica mapeamento dos pools multi-versão
+            Assert.AreEqual(2, GameAudioManager.GetZonePoolStems(GameBgmTrack.BossBattle).Length);
+            Assert.AreEqual(3, GameAudioManager.GetZonePoolStems(GameBgmTrack.CosmicStarMap).Length);
+            Assert.AreEqual(2, GameAudioManager.GetZonePoolStems(GameBgmTrack.SpaceCombat).Length);
+
+            var go = new GameObject("TestShuffleBagHost");
+            try
+            {
+                var mgr = go.AddComponent<GameAudioManager>();
+                mgr.EnsureInitialized();
+
+                // Verifica que os 3 contextos multi-versão percorrem TODAS as versões e NUNCA repetem duas vezes seguidas
+                GameBgmTrack[] multiZones = { GameBgmTrack.BossBattle, GameBgmTrack.CosmicStarMap, GameBgmTrack.SpaceCombat };
+                for (int z = 0; z < multiZones.Length; z++)
+                {
+                    var zone = multiZones[z];
+                    var pool = GameAudioManager.GetZonePoolStems(zone);
+                    var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    mgr.PlayBgm(zone, immediate: true);
+                    string prevStem = mgr.CurrentFileStem;
+                    Assert.IsFalse(string.IsNullOrEmpty(prevStem));
+                    seen.Add(prevStem);
+
+                    for (int step = 0; step < pool.Length * 3; step++)
+                    {
+                        Assert.IsTrue(mgr.TryAdvanceZonePoolTrack(zone), $"TryAdvanceZonePoolTrack deve avançar no pool de {zone}.");
+                        string nextStem = mgr.CurrentFileStem;
+                        Assert.AreNotEqual(prevStem, nextStem, $"Shuffle-Bag de {zone} não pode repetir a mesma versão consecutivamente ({nextStem}).");
+                        seen.Add(nextStem);
+                        prevStem = nextStem;
+                    }
+
+                    Assert.AreEqual(pool.Length, seen.Count, $"Shuffle-Bag de {zone} precisa tocar TODAS as {pool.Length} versões disponíveis.");
+                }
+
+                // Verifica roteamento de planetas em GameBootstrapController
+                Assert.AreEqual(GameBgmTrack.FerrumIX, GameBootstrapController.ResolvePlanetSurfaceBgmTrack("planet_ferrum"));
+                Assert.AreEqual(GameBgmTrack.MiragemDeVidro, GameBootstrapController.ResolvePlanetSurfaceBgmTrack("planet_duna"));
+                Assert.AreEqual(GameBgmTrack.MiragemDeVidro, GameBootstrapController.ResolvePlanetSurfaceBgmTrack("planet_miragem_vidro"));
+                Assert.AreEqual(GameBgmTrack.NoZero, GameBootstrapController.ResolvePlanetSurfaceBgmTrack("planet_no_zero"));
+                Assert.AreEqual(GameBgmTrack.VaelMora, GameBootstrapController.ResolvePlanetSurfaceBgmTrack("planet_vaelmora"));
+                Assert.AreEqual(GameBgmTrack.KharDunDesert, GameBootstrapController.ResolvePlanetSurfaceBgmTrack("planet_khardun"));
+                Assert.AreEqual(GameBgmTrack.TerraNovaBase, GameBootstrapController.ResolvePlanetSurfaceBgmTrack("planet_terra_verde"));
             }
             finally
             {

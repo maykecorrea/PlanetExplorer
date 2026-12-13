@@ -1,0 +1,192 @@
+#SkillStageHudRoot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+#SkillScreenAtmosphereVeil {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+#SkillStageTheaterCard {
+    position: absolute;
+    bottom: 186px;
+    left: 50%;
+    width: 620px;
+    min-height: 112px;
+    margin-left: -310px;
+    padding: 12px 18px 12px 16px;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(7, 11, 22, 0.88);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-color: rgba(255, 212, 108, 0.55);
+    border-radius: 10px;
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 46;
+    -unity-slice-right: 46;
+    -unity-slice-top: 38;
+    -unity-slice-bottom: 38;
+}
+
+#SkillStageEmblemHost {
+    width: 72px;
+    height: 72px;
+    margin-right: 14px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+#SkillStageArtThumb {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    width: 60px;
+    height: 60px;
+    border-radius: 30px;
+    opacity: 0.88;
+}
+
+#SkillStageSigilPainter {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 72px;
+    height: 72px;
+}
+
+#SkillStageContentCol {
+    flex-grow: 1;
+    flex-direction: column;
+    justify-content: center;
+}
+
+#SkillStageTopRow {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 3px;
+}
+
+#SkillStageTitleLabel {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: #FFF7DC;
+    letter-spacing: 0.6px;
+    margin: 0;
+    padding: 0;
+}
+
+#SkillStageArchetypeLabel {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #5CF2FF;
+    letter-spacing: 0.8px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background-color: rgba(24, 58, 86, 0.62);
+    border-width: 1px;
+    border-color: rgba(88, 232, 255, 0.45);
+}
+
+#SkillStageStepCaption {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #FFE27A;
+    margin-bottom: 5px;
+    margin-top: 1px;
+}
+
+#SkillStageStepperCanvas {
+    height: 22px;
+    width: 100%;
+    margin-bottom: 5px;
+}
+
+#SkillStageTelemetryRow {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.pd-stage-chip {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #D8F4FF;
+    background-color: rgba(14, 24, 44, 0.85);
+    border-width: 1px;
+    border-color: rgba(100, 210, 255, 0.35);
+    border-radius: 4px;
+    padding: 2px 6px;
+    margin-right: 5px;
+    margin-top: 2px;
+}
+
+.pd-stage-chip--temporal {
+    color: #FFE47A;
+    background-color: rgba(46, 22, 74, 0.90);
+    border-color: rgba(255, 216, 88, 0.72);
+}
+
+#CombatFlowFluidityWidget {
+    position: absolute;
+    right: 26px;
+    bottom: 204px;
+    width: 214px;
+    padding: 8px 12px;
+    flex-direction: column;
+    background-color: rgba(7, 12, 24, 0.82);
+    border-width: 1px;
+    border-color: rgba(72, 224, 255, 0.48);
+    border-radius: 8px;
+}
+
+#CombatFlowHeaderRow {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+#CombatFlowRankBadge {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: #FFE270;
+    letter-spacing: 1px;
+}
+
+#CombatFlowComboLabel {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #6CF4FF;
+}
+
+#CombatFlowBarCanvas {
+    height: 10px;
+    width: 100%;
+    margin-bottom: 4px;
+}
+
+#CombatFlowStatusLine {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #D4ECFF;
+}
+
+#CombatFlowBufferPill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #FFE878;
+    margin-top: 3px;
+}

@@ -141,9 +141,46 @@ namespace PlanetDiscover.Presentation.Environment
             _lastBakedCoverage = -1f;
         }
 
+        // Modulação climática temporária acionada pelos estágios das Skills (clima + tempo + gravidade!)
+        private float _skillWeatherWeight;
+        private float _skillRainDelta;
+        private float _skillCloudDarkness;
+        private float _skillWeatherTimeScale = 1f;
+        private Color _skillCloudTint = Color.white;
+        private bool _skillReverseRainUpward;
+        private static DynamicCloudAndRainController _activeInstance;
+        public static DynamicCloudAndRainController ActiveInstance => _activeInstance;
+
+        public void ApplySkillWeatherModulation(
+            float weight01,
+            float rainDelta,
+            float cloudDarkness01,
+            float weatherTimeScale,
+            Color tint,
+            bool reverseRainUpward)
+        {
+            _skillWeatherWeight = Mathf.Clamp01(weight01);
+            _skillRainDelta = Mathf.Clamp(rainDelta, -0.55f, 0.90f);
+            _skillCloudDarkness = Mathf.Clamp01(cloudDarkness01);
+            _skillWeatherTimeScale = Mathf.Clamp(weatherTimeScale, -1.5f, 2.5f);
+            _skillCloudTint = tint;
+            _skillReverseRainUpward = reverseRainUpward;
+        }
+
+        public void ClearSkillWeatherModulation()
+        {
+            _skillWeatherWeight = 0f;
+            _skillRainDelta = 0f;
+            _skillCloudDarkness = 0f;
+            _skillWeatherTimeScale = 1f;
+            _skillCloudTint = Color.white;
+            _skillReverseRainUpward = false;
+        }
+
         /// <summary>Avança nuvens, sombra de bloqueio solar e chuva sutil. Público para testes EditMode determinísticos.</summary>
         public void Step(float dt)
         {
+            _activeInstance = this;
             if (!_initialized || _weatherState == null) return;
             dt = Mathf.Clamp(dt, 0f, 0.25f);
 
@@ -153,7 +190,10 @@ namespace PlanetDiscover.Presentation.Environment
             bool inWater = _standingInWaterGetter != null && _standingInWaterGetter();
             IsOutdoorSkyActive = outdoorAllowed;
 
-            _weatherState.Tick(dt, outdoorAllowed, inWater);
+            float effTimeScale = _skillWeatherWeight > 0.01f
+                ? Mathf.Lerp(1f, Mathf.Abs(_skillWeatherTimeScale), _skillWeatherWeight)
+                : 1f;
+            _weatherState.Tick(dt * Mathf.Clamp(effTimeScale, 0.02f, 2.2f), outdoorAllowed, inWater);
 
             Vector3 anchor = ResolveAnchorWorldPos();
             Light sun = ResolveSunLight();
@@ -170,16 +210,30 @@ namespace PlanetDiscover.Presentation.Environment
                 UpdateSunLightAndCloudShadowCookie(sun, anchor, dt);
                 UpdateCloudDeckPositions(sun, anchor);
                 UpdateSubtleRainEffects(anchor, dt);
+                ApplySkillCloudTintAndDarkness();
             }
 
             WorldWeatherCombatContext.Update(
                 _preset,
                 _weatherState.Phase,
-                _weatherState.RainIntensity01,
+                Mathf.Clamp01(_weatherState.RainIntensity01 + _skillRainDelta * _skillWeatherWeight),
                 _weatherState.CloudCoverage01,
                 CloudShadowAtAnchor01,
                 _weatherState.RainWetness01,
                 _weatherState.LocalWaterWetness01);
+        }
+
+        private void ApplySkillCloudTintAndDarkness()
+        {
+            if (_cloudMaterial == null) return;
+            if (_skillWeatherWeight <= 0.005f) return;
+            float w = _skillWeatherWeight;
+            if (_cloudMaterial.HasProperty("_ShadowColor"))
+            {
+                Color darkTarget = Color.Lerp(_skillCloudTint * 0.42f, new Color(0.05f, 0.06f, 0.14f, 1f), _skillCloudDarkness);
+                darkTarget.a = 1f;
+                _cloudMaterial.SetColor("_ShadowColor", Color.Lerp(_cloudMaterial.GetColor("_ShadowColor"), darkTarget, w * 0.35f));
+            }
         }
 
         private void LateUpdate()
@@ -689,29 +743,46 @@ namespace PlanetDiscover.Presentation.Environment
             if (_rainRigRoot == null) return;
             _rainRigRoot.position = anchor;
 
-            float rain = _weatherState.RainIntensity01;
+            float rain = Mathf.Clamp01(_weatherState.RainIntensity01 + _skillRainDelta * _skillWeatherWeight);
             bool activeRain = rain > 0.02f;
+            float simSpeed = _skillWeatherWeight > 0.01f
+                ? Mathf.Lerp(1f, Mathf.Clamp(Mathf.Abs(_skillWeatherTimeScale), 0.02f, 2.2f), _skillWeatherWeight)
+                : 1f;
+            bool reverseUp = _skillWeatherWeight > 0.25f && _skillReverseRainUpward;
 
             if (_rainStreaksPs != null)
             {
+                var main = _rainStreaksPs.main;
+                main.simulationSpeed = simSpeed;
+                var vel = _rainStreaksPs.velocityOverLifetime;
+                vel.enabled = reverseUp;
+                if (reverseUp)
+                {
+                    vel.space = ParticleSystemSimulationSpace.World;
+                    vel.y = new ParticleSystem.MinMaxCurve(18f * _skillWeatherWeight);
+                }
                 var em = _rainStreaksPs.emission;
-                em.rateOverTime = activeRain ? Mathf.Lerp(28f, 210f, rain) : 0f;
+                em.rateOverTime = activeRain ? Mathf.Lerp(28f, 240f, rain) : 0f;
                 if (activeRain && !_rainStreaksPs.isPlaying) _rainStreaksPs.Play();
                 else if (!activeRain && _rainStreaksPs.isPlaying) _rainStreaksPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             }
 
             if (_rainSplashesPs != null)
             {
+                var main = _rainSplashesPs.main;
+                main.simulationSpeed = simSpeed;
                 var em = _rainSplashesPs.emission;
-                em.rateOverTime = activeRain ? Mathf.Lerp(10f, 58f, rain) : 0f;
-                if (activeRain && !_rainSplashesPs.isPlaying) _rainSplashesPs.Play();
-                else if (!activeRain && _rainSplashesPs.isPlaying) _rainSplashesPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                em.rateOverTime = activeRain && !reverseUp ? Mathf.Lerp(10f, 58f, rain) : 0f;
+                if (activeRain && !reverseUp && !_rainSplashesPs.isPlaying) _rainSplashesPs.Play();
+                else if ((!activeRain || reverseUp) && _rainSplashesPs.isPlaying) _rainSplashesPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             }
 
             if (_rainMistPs != null)
             {
+                var main = _rainMistPs.main;
+                main.simulationSpeed = simSpeed;
                 var em = _rainMistPs.emission;
-                em.rateOverTime = activeRain ? Mathf.Lerp(2f, 12f, rain) : 0f;
+                em.rateOverTime = activeRain ? Mathf.Lerp(2f, 14f, rain) : 0f;
                 if (activeRain && !_rainMistPs.isPlaying) _rainMistPs.Play();
                 else if (!activeRain && _rainMistPs.isPlaying) _rainMistPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             }
@@ -719,6 +790,7 @@ namespace PlanetDiscover.Presentation.Environment
             if (_rainAudioSource != null)
             {
                 float targetVol = activeRain ? rain * 0.055f : 0f;
+                _rainAudioSource.pitch = Mathf.Lerp(1f, reverseUp ? 0.65f : Mathf.Clamp(simSpeed, 0.55f, 1.35f), _skillWeatherWeight);
                 _rainAudioSource.volume = Mathf.MoveTowards(_rainAudioSource.volume, targetVol, 0.04f * dt);
                 if (targetVol > 0.002f && !_rainAudioSource.isPlaying) _rainAudioSource.Play();
                 else if (_rainAudioSource.volume <= 0.001f && _rainAudioSource.isPlaying) _rainAudioSource.Stop();

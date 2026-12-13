@@ -55,6 +55,8 @@ namespace PlanetDiscover.Presentation
         private readonly List<Telegraph> _telegraphs = new List<Telegraph>();
         private readonly Stack<LineRenderer> _linePool = new Stack<LineRenderer>();
         private readonly DodgeRollState _dodge = new DodgeRollState();
+        private readonly CombatInputBuffer _fluidBuffer = new CombatInputBuffer();
+        private readonly CombatFlowTracker _combatFlow = new CombatFlowTracker();
         private HeroDrive _heroDrive;
         private bool _dodgeBuffered;
         private ClassSkillBarSlotData _queuedFreeCast;
@@ -67,6 +69,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>i-frames da esquiva ativos: o herói não recebe dano.</summary>
         public bool IsHeroInvulnerable => _dodge.IsInvulnerable;
+        public CombatFlowTracker CombatFlow => _combatFlow;
+        public CombatInputBuffer FluidInputBuffer => _fluidBuffer;
 
         private bool IsSupportSlot(ClassSkillBarSlotData s)
             => s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description));
@@ -87,6 +91,8 @@ namespace PlanetDiscover.Presentation
         private void TickSkillRuntime(float dt)
         {
             _dodge.Tick(dt);
+            _fluidBuffer.Tick(dt);
+            _combatFlow.Tick(dt);
             TickHeroDrive(dt);
             TickProjectiles(dt);
             TickTelegraphs(dt);
@@ -94,13 +100,81 @@ namespace PlanetDiscover.Presentation
 
             var ha = _scene.HeroAnimator;
             bool committed = ha != null && ha.IsActionCommitted;
-            if (_queuedFreeCast != null && !committed)
+            bool canCancelBasicRecovery = ha != null && CombatFluidityRules.CanSkillCancelBasicRecovery(
+                ha.IsTimedActionActive,
+                !string.IsNullOrEmpty(ha.CurrentTimedActionTag) && ha.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
+                ha.TimedActionElapsed,
+                ha.CurrentTimedAction.ImpactSeconds);
+
+            if (_queuedFreeCast != null && (!committed || canCancelBasicRecovery))
             {
                 var q = _queuedFreeCast;
                 _queuedFreeCast = null;
-                if (Hero.GetSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost) ExecuteFreeCast(q);
+                if (Hero.GetSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost)
+                {
+                    if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
+                    ExecuteFreeCast(q);
+                    committed = true;
+                }
             }
+
             HandleDodgeInput(committed);
+
+            // Drena Input Buffer AAA com TTL (Relíquia [X] ou Skill [1-8] pressionada um instante antes do fim do CD/recuperação!)
+            if ((!committed || canCancelBasicRecovery) && _heroDeathTimer <= 0f)
+            {
+                if (_fluidBuffer.HasBufferedRelic)
+                {
+                    float gCd = Hero != null ? Hero.GetSkillCooldown(GenesisRootsSkill.SkillId) : 99f;
+                    if (gCd <= 0.01f && _fluidBuffer.TryConsume(BufferedCombatActionKind.RelicGenesis, out _))
+                    {
+                        if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
+                        TryCastGenesisRoots();
+                    }
+                }
+                else if (_fluidBuffer.BufferedSkillSlot >= 0)
+                {
+                    int bSlot = _fluidBuffer.BufferedSkillSlot;
+                    var slots = Session != null ? Session.GetActiveHeroSkillBarSlots(Hero) : null;
+                    if (slots != null && bSlot < slots.Count)
+                    {
+                        var bs = slots[bSlot];
+                        if (bs.HasSkill && bs.IsUnlocked && Hero.GetSkillCooldown(bs.SkillId) <= 0.01f && Hero.CurrentMp >= bs.MpCost)
+                        {
+                            _fluidBuffer.TryConsume(BufferedCombatActionKind.SkillSlot, out _);
+                            if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
+                            TryUseSlot(bSlot);
+                        }
+                    }
+                }
+            }
+
+            PublishCombatFlowToHud();
+        }
+
+        private void PublishCombatFlowToHud()
+        {
+            if (!Application.isPlaying) return;
+            string bufLabel = null;
+            if (_fluidBuffer.HasBufferedDodge) bufLabel = "FILA: ESQUIVA [SHIFT]";
+            else if (_fluidBuffer.HasBufferedRelic) bufLabel = "FILA: RAÍZES DA GÊNESE";
+            else if (_fluidBuffer.BufferedSkillSlot >= 0) bufLabel = $"FILA: SKILL [{_fluidBuffer.BufferedSkillSlot + 1}]";
+
+            bool inFight = (_target != null && IsAlive(_target)) || _combatFlow.ComboChain > 0 || _combatFlow.Flow01 > 0.02f || _dodge.CooldownRemaining > 0.05f || bufLabel != null;
+            PlanetDiscover.Presentation.UI.SkillStageAndCombatFlowHud.PublishCombatFlow(
+                new PlanetDiscover.Presentation.UI.CombatFlowHudSnapshot
+                {
+                    Visible = inFight,
+                    Flow01 = _combatFlow.Flow01,
+                    RankLabel = _combatFlow.CurrentRankLabel,
+                    ComboChain = _combatFlow.ComboChain,
+                    PerfectDodgeCounterActive = _combatFlow.IsPerfectDodgeCounterActive,
+                    DodgeCooldownRemaining = _dodge.CooldownRemaining,
+                    DodgeCooldownTotal = DodgeRollState.CooldownSeconds,
+                    DodgeInvulnerable = _dodge.IsInvulnerable,
+                    BufferedActionLabel = bufLabel
+                },
+                Session != null && Session.ActiveLanguage == PlanetDiscover.Core.GameLanguage.EN);
         }
 
         // ===== Gestos de suporte: cura / buff / invocação (cai no MagicHeal se o perfil não tiver o clip) =====
@@ -120,12 +194,18 @@ namespace PlanetDiscover.Presentation
             var d = SkillDeliveryRules.ForSlot(s);
             if (d.Type != SkillDeliveryType.AreaAroundSelf && d.Type != SkillDeliveryType.GroundTarget) return false;
             var ha = _scene.HeroAnimator;
-            if (ha != null && ha.IsActionCommitted) { _queuedFreeCast = s; return true; }
-            ExecuteFreeCast(s);
+            bool canCancelBasic = ha != null && CombatFluidityRules.CanSkillCancelBasicRecovery(
+                ha.IsTimedActionActive,
+                !string.IsNullOrEmpty(ha.CurrentTimedActionTag) && ha.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
+                ha.TimedActionElapsed,
+                ha.CurrentTimedAction.ImpactSeconds);
+            if (ha != null && ha.IsActionCommitted && !canCancelBasic) { _queuedFreeCast = s; return true; }
+            if (ha != null && canCancelBasic) ha.CancelTimedAction(blendToIdle: false);
+            ExecuteFreeCast(s, canCancelBasic);
             return true;
         }
 
-        private void ExecuteFreeCast(ClassSkillBarSlotData s)
+        private void ExecuteFreeCast(ClassSkillBarSlotData s, bool cancelledRecovery = false)
         {
             if (_heroDeathTimer > 0f) return;
             var d = SkillDeliveryRules.ForSlot(s);
@@ -147,12 +227,15 @@ namespace PlanetDiscover.Presentation
 
             Hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
-            _basicCd = BasicAttackInterval;
+            // Weaving fluido: permite emendar golpe básico logo após a skill em vez de travar por 2.20s!
+            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(BasicAttackInterval, _combatFlow.Flow01);
+            _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);
             RegisterCast(s);
             _scene.ClearClickMove();
             if (d.Type == SkillDeliveryType.GroundTarget) _scene.FaceHeroTowards(center);
 
             float impact = PlaySkillGesture(s.SkillId, d.Type == SkillDeliveryType.GroundTarget ? center : (Vector3?)null, s.Element);
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, hp, center, center.y);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
             var slot = s;
@@ -585,17 +668,47 @@ namespace PlanetDiscover.Presentation
             if (k >= 1f) _heroDrive = null;
         }
 
-        // ===== Esquiva (Shift em combate): rolamento curto com i-frames, distância validada no grid =====
+        // ===== Esquiva (Shift em combate): rolamento fluido com Dodge-Cancel, direção WASD-first e Esquiva Perfeita =====
         private void HandleDodgeInput(bool committed)
         {
-            if (_heroDeathTimer > 0f) { _dodgeBuffered = false; return; }
+            if (_heroDeathTimer > 0f) { _dodgeBuffered = false; _fluidBuffer.Clear(); return; }
             if (IsHeroRooted) { _dodgeBuffered = false; return; } // Enraizado pelas Raízes Sísmicas: sem esquiva
             bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)
             bool pressed = padPressed || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
-            if (pressed && IsInCombatForDodge()) { _dodgeBuffered = true; _dodgeFromPad = padPressed; _scene.SuppressSprintUntilRelease(); } // fora de combate = correr (como antes)
-            if (!_dodgeBuffered || committed || _heroDrive != null) return;
-            if (!_dodge.CanStart) { if (pressed) _dodgeBuffered = false; return; }
+            if (pressed && IsInCombatForDodge())
+            {
+                _dodgeBuffered = true;
+                _dodgeFromPad = padPressed;
+                _fluidBuffer.Queue(BufferedCombatActionKind.Dodge, -1, padPressed);
+                _scene.SuppressSprintUntilRelease(); // fora de combate = correr (como antes)
+            }
+
+            bool hasDodgeReq = _dodgeBuffered || _fluidBuffer.HasBufferedDodge;
+            if (!hasDodgeReq || _heroDrive != null) return;
+
+            var ha = _scene.HeroAnimator;
+            bool isCurrentlyDodge = ha != null && string.Equals(ha.CurrentTimedActionTag, "dodge", StringComparison.Ordinal);
+            bool canCancel = !committed || (ha != null && CombatFluidityRules.CanDodgeCancelTimedAction(
+                ha.IsTimedActionActive, ha.TimedActionElapsed, ha.CurrentTimedAction.ImpactSeconds, isCurrentlyDodge));
+            if (!canCancel) return;
+
+            if (!_dodge.CanStart)
+            {
+                if (pressed) _dodgeBuffered = false;
+                return;
+            }
+
+            if (committed && ha != null)
+            {
+                // Cancela golpes pendentes se abortou durante windup inicial (evita "golpe fantasma" durante a esquiva!)
+                if (ha.TimedActionElapsed < ha.CurrentTimedAction.ImpactSeconds)
+                    _pendingHits.Clear();
+                ha.CancelTimedAction(blendToIdle: false);
+            }
+
             _dodgeBuffered = false;
+            if (_fluidBuffer.TryConsume(BufferedCombatActionKind.Dodge, out var cmd))
+                _dodgeFromPad = cmd.FromGamepad;
             StartDodge();
         }
 
@@ -607,8 +720,29 @@ namespace PlanetDiscover.Presentation
             Vector3 hp = HeroPos;
             Vector3 dir = Vector3.zero;
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (_dodgeFromPad) { if (!TryPadDodgeDirection(out dir)) dir = Vector3.zero; } // controle: analógico (sem analógico = para frente)
-            else if (mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 g)) { dir = g - hp; dir.y = 0f; }
+            if (_dodgeFromPad)
+            {
+                if (!TryPadDodgeDirection(out dir)) dir = Vector3.zero;
+            }
+            else
+            {
+                // Prioridade AAA: se o jogador está segurando WASD/Setas, esquiva na direção do movimento relativa à câmera!
+                Vector2 move = DesktopInputRouter.GetMoveVector();
+                if (move.sqrMagnitude > 0.04f)
+                {
+                    var cam = Camera.main;
+                    Vector3 f = cam != null ? cam.transform.forward : Vector3.forward;
+                    Vector3 r = cam != null ? cam.transform.right : Vector3.right;
+                    f.y = 0f; r.y = 0f;
+                    if (f.sqrMagnitude < 0.0001f) f = Vector3.forward;
+                    if (r.sqrMagnitude < 0.0001f) r = Vector3.right;
+                    dir = f.normalized * move.y + r.normalized * move.x;
+                }
+                else if (mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 g))
+                {
+                    dir = g - hp; dir.y = 0f;
+                }
+            }
             _dodgeFromPad = false;
             if (dir.sqrMagnitude < 0.04f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             dir.y = 0f; dir.Normalize();
@@ -628,7 +762,8 @@ namespace PlanetDiscover.Presentation
             if (usedDir.sqrMagnitude > 0.01f) dir = usedDir;
             _scene.ClearClickMove();
             PlayDodgeGesture(end);
-            _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, DodgeRollState.MoveSeconds);
+            _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, DodgeRollState.MoveSeconds * 0.85f);
+            CombatCameraFeel.TriggerFovPunch(1.8f, 0.22f);
             if (SkillDeliveryRules.FlatDistance(hp, end) > 0.05f)
                 _heroDrive = new HeroDrive { From = hp, To = end, Look = end + dir, Duration = DodgeRollState.MoveSeconds };
             HeroDodge?.Invoke(hp, end);
@@ -661,18 +796,38 @@ namespace PlanetDiscover.Presentation
             _heroDrive = null;
             _queuedFreeCast = null;
             _dodgeBuffered = false;
+            _fluidBuffer.Clear();
+            _combatFlow.Reset();
             _dodge.Reset();
             for (int i = _projectiles.Count - 1; i >= 0; i--) { ReturnLine(_projectiles[i].Lr); SkillWorldVfx.EndProjectile(_projectiles[i].Vfx); }
             _projectiles.Clear();
             ResetSkillEffectsOnHeroDeath();
         }
 
-        /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = dano ignorado.</summary>
+        /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = Esquiva Perfeita com micro-dilatação, -2s CD e +10 MP!</summary>
         private bool TryEvadeWithIFrames(bool isPartner)
         {
             if (isPartner || !_dodge.IsInvulnerable) return false;
+            var res = _combatFlow.RegisterPerfectDodge();
+            var hero = Hero;
+            if (hero != null)
+            {
+                hero.CurrentMp = Math.Min(hero.MaxMp, hero.CurrentMp + res.MpRestored);
+                if (hero.SkillCooldowns != null)
+                {
+                    for (int i = hero.SkillCooldowns.Count - 1; i >= 0; i--)
+                    {
+                        hero.SkillCooldowns[i].RemainingSeconds -= res.SkillCooldownRefundSeconds;
+                        if (hero.SkillCooldowns[i].RemainingSeconds <= 0f) hero.SkillCooldowns.RemoveAt(i);
+                    }
+                }
+            }
             var t = _scene.HeroTransform;
-            if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, 0, DamagePopupKind.Status, false, false, "ESQUIVA");
+            if (t != null)
+            {
+                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.75f, 0, DamagePopupKind.Status, true, false, "✦ ESQUIVA PERFEITA!");
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerPerfectDodgeTemporalPulse(t.position);
+            }
             return true;
         }
     }

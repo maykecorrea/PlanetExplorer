@@ -400,7 +400,7 @@ namespace PlanetDiscover.Presentation.UI
             _tradePriceField.RegisterCallback<FocusOutEvent>(_ => SetInputFocus(false));
             _tradeBar.Add(_tradePriceField);
 
-            var unitLbl = new Label(IsPt ? "SOB." : "SOV.") { pickingMode = PickingMode.Ignore };
+            var unitLbl = new Label(IsPt ? "SOB" : "SOB") { pickingMode = PickingMode.Ignore };
             unitLbl.AddToClassList("pd-chat-trade-unit");
             _tradeBar.Add(unitLbl);
 
@@ -783,7 +783,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (!string.IsNullOrEmpty(m.TradeItemName))
                 {
-                    string unit = IsPt ? "SOB." : "SOV.";
+                    string unit = IsPt ? "SOB" : "SOB";
                     string pricePart = m.TradePrice > 0 ? $"  •  {m.TradePrice:N0} {unit}" : "";
                     var chip = new Label($"ITEM: {m.TradeItemName}{pricePart}");
                     chip.AddToClassList("pd-chat-trade-chip");

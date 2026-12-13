@@ -823,11 +823,23 @@ namespace PlanetDiscover.Presentation.VaelMora
                 // Impacto visceral + flash + hit-stop + knockback (idênticos a KharDunWorldCombatController.PerformHeroStrike)
                 if (Application.isPlaying)
                 {
+                    string mobSpecies = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
+                    string mobName = m.Def != null ? m.Def.Name : m.Kind.ToString();
+                    var mobArch = EnemyBloodFluidRules.ClassifyEnemy(mobSpecies, mobName, m.Kind.ToString());
                     VisceralCombatImpactController.PlayStaggeredHitSequence(
                         ep + Vector3.up * 0.8f, from, element, isCrit,
                         spawnBlood: m.Def == null || !m.Def.IsElite,
                         intensity: isSkill ? 1.25f : (heavy ? 1.15f : 1.0f),
-                        allowHitStop: !fromPartner);
+                        allowHitStop: !fromPartner,
+                        bloodArchetype: mobArch);
+                    if (m.Hp > 0)
+                    {
+                        EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
+                            ep, MobHeight(m.Kind), mobSpecies, mobName, ep - from, isCrit,
+                            targetKey: m.T.GetInstanceID(),
+                            groundYSampler: (pt, defY) => { float gy = ProbeGround(pt + Vector3.up * 2.5f, out bool hit); return hit ? gy : defY; },
+                            assetHint: m.Kind.ToString());
+                    }
                     TargetHitFlash.Flash(m.T, isCrit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, isCrit || heavy ? 0.12f : 0.09f);
                     if (!fromPartner)
                     {
@@ -870,6 +882,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             if (_hoveredMob == m) _hoveredMob = null;
             if (m.Label != null) m.Label.text = "";
+            if (m.T != null && Application.isPlaying)
+            {
+                string mobSpecies = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
+                string mobName = m.Def != null ? m.Def.Name : m.Kind.ToString();
+                Vector3 hitDir = _hero != null ? (m.T.position - _hero.position) : Vector3.forward;
+                EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosion(
+                    m.T.position,
+                    MobHeight(m.Kind),
+                    mobSpecies,
+                    mobName,
+                    isBoss: false,
+                    isElite: m.Def != null && m.Def.IsElite,
+                    hitDirection: hitDir,
+                    groundYSampler: (pt, defY) => { float gy = ProbeGround(pt + Vector3.up * 2.5f, out bool hit); return hit ? gy : defY; },
+                    assetHint: m.Kind.ToString());
+            }
             if (m.Rig != null && m.T.gameObject.activeInHierarchy) { m.Rig.enabled = true; m.Rig.PlayDeath(); m.DeathT = VaelMoraMobRig.DeathSeconds; }
             else m.T.gameObject.SetActive(false);
 
@@ -904,21 +932,40 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_heroUnit != null) OnModalUnitEquipmentChanged(_heroUnit);
             }
 
-            if (Session.Inventory != null)
-                Session.Inventory.Gold += gold;
-
-            var drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>();
-            if (Session.Inventory != null && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
+            string speciesId = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
+            float luckMult = _heroUnit != null ? _heroUnit.DropLuckMultiplier : 1.0f;
+            var drops = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.RollMonsterDrops(speciesId, Session.Rng, luckMult);
+            if ((drops == null || drops.Count == 0) && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
             {
+                if (drops == null) drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>(1);
                 string dropId = Random.value < 0.65f ? "pot_heal_t2" : "pot_mana";
-                Session.Inventory.AddItem(dropId, 1);
-                drops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult { ItemId = dropId, Quantity = 1 });
+                var dDef = ItemCatalog.Get(dropId);
+                drops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
+                {
+                    ItemId = dropId,
+                    Quantity = 1,
+                    RarityTier = dDef != null ? dDef.RarityTier : EquipmentRarityTier.Normal
+                });
             }
 
-            if (Session.Bestiary != null)
-                Session.Bestiary.RecordKill("vaelmora_" + m.Kind.ToString().ToLowerInvariant(), 1);
+            // Apenas XP vai direto! Pilha 3D de SOB e itens 3D caem fisicamente no chão.
+            Vector3 mobPos = m.T != null ? m.T.position : (_hero != null ? _hero.position : Vector3.zero);
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr.SpawnMonsterLootDrops(
+                mobPos,
+                gold,
+                drops,
+                groundYSampler: (pt, defY) =>
+                {
+                    float gy = ProbeGround(pt + Vector3.up * 2.5f, out bool hit);
+                    return hit ? gy : defY;
+                });
 
-            PlanetDiscover.Presentation.UI.LootFeedOverlay.PresentKill(drops, xp, gold);
+            if (Session.Bestiary != null)
+                Session.Bestiary.RecordKill(speciesId, 1);
+
+            // No abate, apenas XP entra imediatamente no feed; SOB e itens entram ao serem coletados do chão!
+            if (xp > 0) PlanetDiscover.Presentation.UI.LootFeedOverlay.PresentKill(null, xp, 0);
 
             if (levelsGainedTotal > 0 && _heroUnit != null)
             {
@@ -1003,6 +1050,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool wonByCombat = Tree.Outcome == GuardianOutcome.VencidoEmCombate;
             if (wonByCombat)
             {
+                if (Application.isPlaying && World != null && World.GiantTree != null)
+                {
+                    EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosionByArchetype(
+                        World.GiantTree.position, 6.2f, EnemyBloodArchetype.CrystalAndAlien,
+                        isBoss: true, isElite: true,
+                        hitDirection: _hero != null ? (World.GiantTree.position - _hero.position) : Vector3.forward,
+                        groundYSampler: (pt, defY) => { float gy = ProbeGround(pt + Vector3.up * 3f, out bool hit); return hit ? gy : defY; });
+                }
                 if (TreeModel != null) TreeModel.PlayDeath();
                 else if (World.GiantTree != null) World.GiantTree.rotation = Quaternion.Euler(0f, World.GiantTree.eulerAngles.y, 12f); // fallback procedural
             }

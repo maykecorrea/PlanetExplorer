@@ -101,19 +101,22 @@ namespace PlanetDiscover.Core.Items
         {
             add(MakeGear("arm_t1_traje_orbital", "Traje Orbital de Titânio", "Armadura leve padrão de exploração cósmica.",
                 EquipmentSlot.Armor, EquipmentRarityTier.Normal, 180, 5.5f, 2, 3, 1, 0,
-                def: 10, mdef: 6, hp: 30, sta: 2, thumb: "Textures/UI/Items/eq_t1_md_explorador"));
+                def: 10, mdef: 6, hp: 30, sta: 2, modelPath: "Models/Equipment/eq_t1_md_explorador", thumb: "Textures/UI/Items/eq_t1_md_explorador"));
 
             add(MakeGear("arm_t2_couraca_safira", "Couraça de Liga Safira", "Placas anodizadas com malha dissipadora de plasma.",
                 EquipmentSlot.Armor, EquipmentRarityTier.Rare, 520, 7.0f, 2, 3, 15, 1,
-                def: 22, mdef: 14, hp: 75, mp: 15, sta: 4, special: "Reduz dano de Plasma em 8%.", thumb: "Textures/UI/Items/eq_t2_hv_colosso"));
+                def: 22, mdef: 14, hp: 75, mp: 15, sta: 4, modelPath: "Models/Equipment/eq_t2_hv_colosso",
+                special: "Reduz dano de Plasma em 8%.", thumb: "Textures/UI/Items/eq_t2_hv_colosso"));
 
             add(MakeGear("arm_t3_exoplaca_quantica", "Exo-Placa Quântica", "Armadura inteligente que recalibra densidade no impacto.",
                 EquipmentSlot.Armor, EquipmentRarityTier.Epic, 1450, 8.2f, 2, 3, 35, 2,
-                def: 38, mdef: 26, hp: 140, mp: 35, str: 3, sta: 7, special: "+10% resistência a Knockback.", thumb: "Textures/UI/Items/eq_t3_md_arconte"));
+                def: 38, mdef: 26, hp: 140, mp: 35, str: 3, sta: 7, modelPath: "Models/Equipment/eq_t3_md_arconte",
+                special: "+10% resistência a Knockback.", thumb: "Textures/UI/Items/eq_t3_md_arconte"));
 
             add(MakeGear("arm_t4_manto_solar_anu", "Couraça Solar de ANU", "Forjada nos reatores da Cidadela com fios de ouro solar.",
                 EquipmentSlot.Armor, EquipmentRarityTier.Legendary, 3800, 9.0f, 2, 3, 55, 3,
-                atk: 8, mag: 8, def: 58, mdef: 44, hp: 240, mp: 60, str: 5, sta: 10, special: "Regenera 2% HP por turno em combate.", thumb: "Textures/UI/Items/eq_t4_hv_tita_solar"));
+                atk: 8, mag: 8, def: 58, mdef: 44, hp: 240, mp: 60, str: 5, sta: 10, modelPath: "Models/Equipment/eq_t4_hv_tita_solar",
+                special: "Regenera 2% HP por turno em combate.", thumb: "Textures/UI/Items/eq_t4_hv_tita_solar"));
 
             add(MakeGear("arm_t5_veste_horizonte", "Armadura do Horizonte de Eventos", "Liga de matéria escura estabilizada que dobra vetores de dano.",
                 EquipmentSlot.Armor, EquipmentRarityTier.UltraLegendary, 9500, 9.5f, 2, 3, 75, 4,
@@ -131,11 +134,13 @@ namespace PlanetDiscover.Core.Items
         {
             add(MakeGear("bot_t1_grevas_campo", "Botas de Campo Orbital", "Botas magnetizadas para terrenos planetários.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Normal, 110, 2.0f, 2, 2, 1, 0,
-                def: 4, mdef: 3, hp: 15, spd: 1, bothSides: true, thumb: "Textures/UI/Items/bot_t1_grevas_campo"));
+                def: 4, mdef: 3, hp: 15, spd: 1, bothSides: true,
+                modelPath: "Models/Equipment/bot_t1_grevas_campo", thumb: "Textures/UI/Items/bot_t1_grevas_campo"));
 
             add(MakeGear("bot_t2_botas_cineticas", "Botas Cinéticas de Propulsão", "Micro-estabilizadores aumentam agilidade na corrida.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Rare, 340, 2.4f, 2, 2, 15, 1,
-                def: 10, mdef: 7, hp: 35, spd: 2, dex: 3, jump: 1, bothSides: true, thumb: "Textures/UI/Items/bot_t2_botas_cineticas"));
+                def: 10, mdef: 7, hp: 35, spd: 2, dex: 3, jump: 1, bothSides: true,
+                modelPath: "Models/Equipment/bot_t2_botas_cineticas", thumb: "Textures/UI/Items/bot_t2_botas_cineticas"));
 
             add(MakeGear("bot_t3_botas_antigrav", "Botas Antigravidade Safira", "Anulam o arrasto em rampas e terrenos alagados.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Epic, 980, 2.2f, 2, 2, 35, 2,
@@ -145,16 +150,19 @@ namespace PlanetDiscover.Core.Items
             add(MakeGear("bot_t4_passos_estrela", "Botas Passos da Estrela", "Deixam rastro de fótons e ampliam o alcance de salto.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Legendary, 2600, 2.0f, 2, 2, 55, 2,
                 def: 28, mdef: 22, hp: 120, mp: 25, spd: 5, dex: 9, jump: 2, crit: 0.03f, bothSides: true,
+                modelPath: "Models/Equipment/bot_t4_passos_estrela",
                 special: "+12% esquiva física.", thumb: "Textures/UI/Items/bot_t4_passos_estrela"));
 
             add(MakeGear("bot_t5_botas_taquion", "Botas Táquion do Vazio", "Deslocamento quase instantâneo acima da velocidade da luz local.",
                 EquipmentSlot.Feet, EquipmentRarityTier.UltraLegendary, 6800, 1.8f, 2, 2, 75, 3,
                 atk: 10, def: 40, mdef: 34, hp: 190, mp: 45, spd: 7, dex: 14, jump: 3, crit: 0.05f, bothSides: true,
+                modelPath: "Models/Equipment/bot_t5_botas_taquion",
                 special: "Concede Flutuação (Float) automática ao saltar de platôs.", thumb: "Textures/UI/Items/bot_t5_botas_taquion"));
 
             add(MakeGear("bot_t6_botas_van_helsing_anu", "Botas Transcendentais de ANU", "Botas Únicas de antigravidade absoluta; imunes a Slow e Immobilize.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Unique, 16000, 1.5f, 2, 2, 90, 4,
                 atk: 16, mag: 16, def: 56, mdef: 48, hp: 280, mp: 80, spd: 10, dex: 18, sta: 10, jump: 4, crit: 0.08f, bothSides: true,
+                modelPath: "Models/Equipment/bot_t6_botas_van_helsing_anu",
                 ownerHero: "hero_main", special: "Imunidade total a Slow, Stop e Immobilize + Antigravidade permanente.", thumb: "Textures/UI/Items/bot_t6_botas_van_helsing_anu"));
         }
 
@@ -167,21 +175,25 @@ namespace PlanetDiscover.Core.Items
 
             add(MakeGear("elm_t2_elmo_prismático", "Elmo Prismático de Obsidiana", "Refrata interferências mentais e amplia precisão.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Rare, 390, 2.3f, 2, 2, 15, 1,
-                mag: 5, def: 12, mdef: 10, hp: 30, mp: 25, intel: 3, hit: 0.05f, thumb: "Textures/UI/Items/elm_t2_elmo_prismatico"));
+                mag: 5, def: 12, mdef: 10, hp: 30, mp: 25, intel: 3, hit: 0.05f,
+                modelPath: "Models/Equipment/elm_t2_elmo_prismatico", thumb: "Textures/UI/Items/elm_t2_elmo_prismatico"));
 
             add(MakeGear("elm_t3_diadema_astral", "Diadema Astral de Cristal", "Sincroniza o terceiro olho com o fluxo de Éter.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Epic, 1100, 1.9f, 2, 2, 35, 2,
                 mag: 14, def: 20, mdef: 22, hp: 65, mp: 55, intel: 6, dex: 4, hit: 0.07f, crit: 0.04f,
+                modelPath: "Models/Equipment/elm_t3_diadema_astral",
                 special: "+10% chance de Headshot em terreno alto.", thumb: "Textures/UI/Items/elm_t3_diadema_astral"));
 
             add(MakeGear("elm_t4_coroa_estelar", "Coroa Estelar do Oráculo", "Anéis orbitais que antecipam golpes inimigos.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Legendary, 2900, 1.7f, 2, 2, 55, 3,
                 atk: 6, mag: 24, def: 30, mdef: 34, hp: 115, mp: 95, intel: 10, dex: 6, hit: 0.10f, crit: 0.06f,
+                modelPath: "Models/Equipment/elm_t4_coroa_estelar",
                 special: "Imune a Blind e Confuse.", thumb: "Textures/UI/Items/elm_t4_coroa_estelar"));
 
             add(MakeGear("elm_t5_mascara_singularidade", "Máscara da Singularidade", "Visor quântico que revela todas as fraquezas elementais.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.UltraLegendary, 7600, 1.5f, 2, 2, 75, 3,
                 atk: 14, mag: 38, def: 44, mdef: 52, hp: 185, mp: 150, intel: 15, dex: 10, hit: 0.14f, crit: 0.09f,
+                modelPath: "Models/Equipment/elm_t5_mascara_singularidade",
                 special: "+20% dano em Magic Burst e ataques críticos na cabeça.", thumb: "Textures/UI/Items/elm_t5_mascara_singularidade"));
 
             add(MakeGear("elm_t6_cocar_divino_anu", "Cocar Cósmico do 3º Olho de ANU", "Relíquia Única da divindade de ANU com 10 penas de cristal ciano.",
@@ -195,31 +207,36 @@ namespace PlanetDiscover.Core.Items
         {
             add(MakeGear("luv_t1_luvas_taticas", "Luvas Táticas de Aderência", "Estabilizam a empunhadura de armas leves.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.Normal, 100, 1.2f, 1, 2, 1, 0,
-                atk: 3, def: 3, dex: 2, hit: 0.02f, bothSides: true, thumb: "Textures/UI/Items/luv_t1_luvas_taticas"));
+                atk: 3, def: 3, dex: 2, hit: 0.02f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t1_luvas_taticas", thumb: "Textures/UI/Items/luv_t1_luvas_taticas"));
 
             add(MakeGear("luv_t2_manoplas_titanio", "Manoplas de Titânio Ciano", "Reforçam socos e velocidade de golpe.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.Rare, 320, 1.6f, 1, 2, 15, 1,
-                atk: 8, def: 8, mdef: 5, str: 3, dex: 4, crit: 0.03f, bothSides: true, thumb: "Textures/UI/Items/luv_t2_manoplas_titanio"));
+                atk: 8, def: 8, mdef: 5, str: 3, dex: 4, crit: 0.03f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t2_manoplas_titanio", thumb: "Textures/UI/Items/luv_t2_manoplas_titanio"));
 
             add(MakeGear("luv_t3_luvas_conduite", "Luvas de Conduíte Quântico", "Canalizam energia do braço direto para a arma.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.Epic, 920, 1.5f, 1, 2, 35, 2,
                 atk: 16, mag: 12, def: 14, mdef: 12, str: 5, intel: 5, dex: 6, crit: 0.05f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t3_luvas_conduite",
                 special: "+10% ganho de TP por ataque.", thumb: "Textures/UI/Items/luv_t3_luvas_conduite"));
 
             add(MakeGear("luv_t4_manoplas_ouro_solar", "Manoplas de Ouro Solar [3D]", "Amplificam golpes críticos e empurrão cinético.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.Legendary, 2500, 1.8f, 1, 2, 55, 2,
                 atk: 26, mag: 20, def: 22, mdef: 18, str: 9, dex: 10, spd: 2, crit: 0.08f, hit: 0.06f, bothSides: true,
-                modelPath: "Models/Weapons/wpn_t4_luva_lendaria",
+                modelPath: "Models/Equipment/luv_t4_manoplas_ouro_solar",
                 special: "+0.8m de arremesso em Critical Knockback.", thumb: "Textures/UI/Items/luv_t4_manoplas_ouro_solar"));
 
             add(MakeGear("luv_t5_luvas_arquiteto", "Manoplas do Tecelão de Realidade", "Manipulam matéria em nível subatômico a cada golpe.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.UltraLegendary, 6600, 1.6f, 1, 2, 75, 3,
                 atk: 40, mag: 34, def: 34, mdef: 28, str: 14, intel: 12, dex: 14, spd: 3, crit: 0.11f, hit: 0.08f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t5_luvas_arquiteto",
                 special: "Reduz tempo de Precast de magias em 15%.", thumb: "Textures/UI/Items/luv_t5_luvas_arquiteto"));
 
             add(MakeGear("luv_t6_manoplas_chi_primordial", "Manoplas do Chi Primordial", "Luvas Únicas que fundem força física absoluta e maestria etérea.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.Unique, 16500, 1.4f, 1, 2, 90, 4,
                 atk: 58, mag: 48, def: 46, mdef: 40, str: 20, intel: 16, dex: 18, spd: 4, crit: 0.15f, hit: 0.12f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t6_manoplas_chi_primordial",
                 special: "Golpes críticos ignoram 35% da DEF inimiga e concedem +150 TP.", thumb: "Textures/UI/Items/luv_t6_manoplas_chi_primordial"));
         }
 
@@ -228,11 +245,13 @@ namespace PlanetDiscover.Core.Items
         {
             add(MakeGear("cal_t1_calcas_colono", "Calças Reforçadas de Colono", "Tecido balístico leve para expedições.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Normal, 130, 2.6f, 2, 2, 1, 0,
-                def: 6, mdef: 4, hp: 20, sta: 2, bothSides: true, thumb: "Textures/UI/Items/cal_t1_calcas_colono"));
+                def: 6, mdef: 4, hp: 20, sta: 2, bothSides: true,
+                modelPath: "Models/Equipment/cal_t1_calcas_colono", thumb: "Textures/UI/Items/cal_t1_calcas_colono"));
 
             add(MakeGear("cal_t2_grevas_obsidiana", "Calças Blindadas de Obsidiana", "Proteção articulada nos joelhos e coxas.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Rare, 390, 3.4f, 2, 2, 15, 1,
-                def: 14, mdef: 9, hp: 55, sta: 4, dex: 2, bothSides: true, thumb: "Textures/UI/Items/cal_t2_grevas_obsidiana"));
+                def: 14, mdef: 9, hp: 55, sta: 4, dex: 2, bothSides: true,
+                modelPath: "Models/Equipment/cal_t2_grevas_obsidiana", thumb: "Textures/UI/Items/cal_t2_grevas_obsidiana"));
 
             add(MakeGear("cal_t3_calcas_grav_estavel", "Calças Estabilizadoras Gravitacionais", "Mantêm equilíbrio em terreno elevado e quedas.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Epic, 1080, 3.8f, 2, 2, 35, 2,
@@ -242,16 +261,19 @@ namespace PlanetDiscover.Core.Items
             add(MakeGear("cal_t4_grevas_guardiao", "Grevas do Guardião Estelar", "Malha hexagonal de ouro solar e titânio safira.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Legendary, 2850, 4.0f, 2, 2, 55, 3,
                 atk: 6, def: 40, mdef: 30, hp: 180, mp: 40, str: 4, sta: 11, dex: 6, spd: 2, bothSides: true,
+                modelPath: "Models/Equipment/cal_t4_grevas_guardiao",
                 special: "+15% resistência a dano físico frontal.", thumb: "Textures/UI/Items/cal_t4_grevas_guardiao"));
 
             add(MakeGear("cal_t5_calcas_constelacao", "Calças da Constelação Viva", "Tecidas com fibras quânticas que amplificam mobilidade e vigor.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.UltraLegendary, 7200, 3.6f, 2, 2, 75, 3,
                 atk: 12, mag: 12, def: 58, mdef: 46, hp: 280, mp: 75, str: 7, sta: 15, dex: 9, spd: 3, bothSides: true,
+                modelPath: "Models/Equipment/cal_t5_calcas_constelacao",
                 special: "+25% regeneração de MovePoints na Arena 360°.", thumb: "Textures/UI/Items/cal_t5_calcas_constelacao"));
 
             add(MakeGear("cal_t6_calcas_soberano_anu", "Calças Cibernéticas do Soberano", "Calças Únicas que amplificam base corporal e estabilidade dimensional.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Unique, 17500, 3.2f, 2, 2, 90, 4,
                 atk: 18, mag: 18, def: 82, mdef: 66, hp: 410, mp: 110, str: 10, intel: 10, sta: 20, dex: 12, spd: 4, bothSides: true,
+                modelPath: "Models/Equipment/cal_t6_calcas_soberano_anu",
                 ownerHero: "hero_main", special: "Imune a Wall Slam e Queda de Platô; +10% HP Máximo.", thumb: "Textures/UI/Items/cal_t6_calcas_soberano_anu"));
         }
 
@@ -656,7 +678,7 @@ namespace PlanetDiscover.Core.Items
                 EquipmentSlot.Weapon, EquipmentRarityTier.Epic, 1520, 3.4f, 1, 1, 35, 2,
                 atk: 46, mag: 26, mp: 45, str: 5, intel: 7, crit: 0.08f, wKind: WeaponKind.Sword, wCat: WeaponCombatCategory.OneHandMelee,
                 modelPath: "Models/Weapons/w1m_t3_maca_lagrimas_ouro",
-                special: "+15% dano sagrado contra criaturas abissais e +10% Soberanos.", thumb: "Textures/UI/Items/w1m_t3_maca_lagrimas_ouro"));
+                special: "+15% dano sagrado contra criaturas abissais e +10% SOB.", thumb: "Textures/UI/Items/w1m_t3_maca_lagrimas_ouro"));
 
             add(MakeGear("w1m_t3_maca_sino_vazio", "Maça Sino do Abismo", "Maça cerimonial de obsidiana em forma de sino pesado que ressoa ondas de choque.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Epic, 1480, 3.6f, 1, 1, 35, 2,

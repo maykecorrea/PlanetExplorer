@@ -443,7 +443,7 @@ namespace PlanetDiscover.Core.Items
             int sovereignCost = GetFusionSovereignCost(tier);
             if (inv.Gold < sovereignCost)
             {
-                message = $"Soberanos insuficientes para fusão T{tier}→T{tier + 1} (necessário: {sovereignCost} Soberanos, atual: {inv.Gold}).";
+                message = $"SOB insuficientes para fusão T{tier}→T{tier + 1} (necessário: {sovereignCost} SOB, atual: {inv.Gold}).";
                 return GemFusionOutcome.Invalid;
             }
 
@@ -461,7 +461,7 @@ namespace PlanetDiscover.Core.Items
                     return GemFusionOutcome.Invalid;
                 }
                 inv.Gold -= sovereignCost;
-                message = $"✖ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {sovereignCost} Soberanos (1× preservada).";
+                message = $"✖ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {sovereignCost} SOB (1× preservada).";
                 return GemFusionOutcome.Failed;
             }
 
@@ -482,7 +482,7 @@ namespace PlanetDiscover.Core.Items
             inv.Gold -= sovereignCost;
             upgradedGemId = targetId;
             string targetName = ItemCatalog.Get(targetId)?.Name ?? targetId;
-            message = $"✦ Combinação bem-sucedida ({pct}%)! 2× T{tier} + {sovereignCost} Soberanos → {targetName}!";
+            message = $"✦ Combinação bem-sucedida ({pct}%)! 2× T{tier} + {sovereignCost} SOB → {targetName}!";
             return GemFusionOutcome.Succeeded;
         }
 

@@ -277,7 +277,7 @@ namespace PlanetDiscover.Core.Cosmos
             int total = unitPrice * quantity;
             if (inv.Gold < total)
             {
-                reason = $"Soberanos insuficientes ({total:N0} Soberanos necessários).";
+                reason = $"SOB insuficientes ({total:N0} SOB necessários).";
                 return false;
             }
             if (!inv.AddItem(itemId, quantity))
@@ -289,7 +289,7 @@ namespace PlanetDiscover.Core.Cosmos
             inv.Gold -= total;
             TotalTradeVolumeSovereigns += total;
             ModifyReputation(planet.ControllingFaction, 1);
-            reason = $"Comprado {quantity}x {ItemCatalog.Get(itemId).Name} por {total:N0} Soberanos.";
+            reason = $"Comprado {quantity}x {ItemCatalog.Get(itemId).Name} por {total:N0} SOB.";
             return true;
         }
 
@@ -319,7 +319,7 @@ namespace PlanetDiscover.Core.Cosmos
             ModifyReputation(planet.ControllingFaction, planet.HighDemandItemIds.Contains(itemId) ? 3 : 2);
 
             string demandTag = planet.HighDemandItemIds.Contains(itemId) ? " [ALTA DEMANDA!]" : "";
-            reason = $"Vendido {quantity}x {ItemCatalog.Get(itemId).Name} ({quality}) por +{total:N0} Soberanos!{demandTag}";
+            reason = $"Vendido {quantity}x {ItemCatalog.Get(itemId).Name} ({quality}) por +{total:N0} SOB!{demandTag}";
             return true;
         }
 
@@ -327,7 +327,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             if (sovereignsGift <= 0 || inv.Gold < sovereignsGift)
             {
-                reason = "Soberanos insuficientes para envio diplomático.";
+                reason = "SOB insuficientes para envio diplomático.";
                 return false;
             }
             inv.Gold -= sovereignsGift;
@@ -355,7 +355,7 @@ namespace PlanetDiscover.Core.Cosmos
             }
             if (inv.Gold < TradePactSignCostSovereigns)
             {
-                reason = $"Soberanos insuficientes ({TradePactSignCostSovereigns:N0} Soberanos necessários para assinar o Pacto).";
+                reason = $"SOB insuficientes ({TradePactSignCostSovereigns:N0} SOB necessários para assinar o Pacto).";
                 return false;
             }
 
@@ -554,7 +554,7 @@ namespace PlanetDiscover.Core.Cosmos
             ModifyReputation(c.Faction, c.RewardReputation);
 
             string dustPart = crystalDustEarned > 0 ? $" · +{crystalDustEarned} Pó de Cristal" : "";
-            reason = $"Contrato concluído! +{c.RewardGold:N0} Soberanos{dustPart} e +{c.RewardReputation} reputação com {GetFactionDisplayName(c.Faction)}.";
+            reason = $"Contrato concluído! +{c.RewardGold:N0} SOB{dustPart} e +{c.RewardReputation} reputação com {GetFactionDisplayName(c.Faction)}.";
             return true;
         }
 

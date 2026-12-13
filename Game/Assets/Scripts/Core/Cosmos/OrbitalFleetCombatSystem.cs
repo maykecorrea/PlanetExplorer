@@ -1651,7 +1651,7 @@ namespace PlanetDiscover.Core.Cosmos
                     TriggeredEmergencyJump = true;
                     PlayerVictory = false;
                     Phase = OrbitalBattlePhase.Finished;
-                    BattleLogs.Add("SALTO DE EMERGÊNCIA AUTOMÁTICO (20% HP)! Nave-Mãe salva, mas sofreu dano estrutural que exige Metais + Soberanos para reparo!");
+                    BattleLogs.Add("SALTO DE EMERGÊNCIA AUTOMÁTICO (20% HP)! Nave-Mãe salva, mas sofreu dano estrutural que exige Metais + SOB para reparo!");
                     return;
                 }
             }
@@ -1724,7 +1724,7 @@ namespace PlanetDiscover.Core.Cosmos
             var (metals, sovereigns) = GetFlagshipRepairCost();
             if (inv == null || resources == null || inv.Gold < sovereigns || resources.Metals < metals)
             {
-                reason = $"Reparo estrutural da Nave-Mãe no Hangar requer {metals} Metais e {sovereigns:N0} Soberanos.";
+                reason = $"Reparo estrutural da Nave-Mãe no Hangar requer {metals} Metais e {sovereigns:N0} SOB.";
                 return false;
             }
             inv.Gold -= sovereigns;
@@ -1816,7 +1816,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (inv == null || resources == null || inv.Gold < sovereigns || resources.Metals < metals)
             {
-                reason = $"Reparo de {ship.Name} requer {metals} Metais e {sovereigns:N0} Soberanos.";
+                reason = $"Reparo de {ship.Name} requer {metals} Metais e {sovereigns:N0} SOB.";
                 return false;
             }
 
@@ -1847,7 +1847,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (inv == null || resources == null || inv.Gold < totalSovereigns || resources.Metals < totalMetals)
             {
-                reason = $"Reparo total da frota requer {totalMetals} Metais e {totalSovereigns:N0} Soberanos.";
+                reason = $"Reparo total da frota requer {totalMetals} Metais e {totalSovereigns:N0} SOB.";
                 return false;
             }
 
@@ -1966,7 +1966,7 @@ namespace PlanetDiscover.Core.Cosmos
             int min = 14 * HangarLevel;
             if (inv.Gold < gold || resources.Metals < met || resources.OrganicMatter < org || resources.Minerals < min)
             {
-                reason = $"Para subir ao {HangarLevel + 1}º Andar do Hangar requer: {gold:N0} Soberanos, {met} Metais, {org} Mat. Orgânica, {min} Minerais.";
+                reason = $"Para subir ao {HangarLevel + 1}º Andar do Hangar requer: {gold:N0} SOB, {met} Metais, {org} Mat. Orgânica, {min} Minerais.";
                 return false;
             }
             inv.Gold -= gold;
@@ -2027,7 +2027,7 @@ namespace PlanetDiscover.Core.Cosmos
             var (metals, organic, minerals, gold, seconds, label) = GetCombatShipBuildCost(role);
             if (inv.Gold < gold)
             {
-                reason = $"Soberanos insuficientes ({gold:N0} Soberanos necessários para {label}).";
+                reason = $"SOB insuficientes ({gold:N0} SOB necessários para {label}).";
                 return false;
             }
             if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)
@@ -2127,7 +2127,7 @@ namespace PlanetDiscover.Core.Cosmos
             var (metals, organic, minerals, gold) = GetShipUpgradeCost(ship.UpgradeTier);
             if (inv.Gold < gold)
             {
-                reason = $"Soberanos insuficientes ({gold:N0} Soberanos necessários para upgrade).";
+                reason = $"SOB insuficientes ({gold:N0} SOB necessários para upgrade).";
                 return false;
             }
             if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)

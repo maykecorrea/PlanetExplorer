@@ -220,6 +220,12 @@ namespace PlanetDiscover.Presentation.UI
             Register("mothership_hub", "NAVE-MÃE · HUB DE COMANDO", "NAVE-MÃE DE ANU — CONVÉSES 1 A 3",
                 "Coordene sua esquadra, forje equipamentos no Hangar, abra o Mapa Estelar e decole para conquistar novos planetas.",
                 "Textures/UI/Loading/loading_cosmic_map", new Color(0.32f, 0.88f, 1.0f));
+            Register("hangar_360_interior", "HANGAR ESPACIAL 360°", "BAÍA SUBTERRÂNEA & FORJA DE NAVES",
+                "Explore o Hangar completo em 360°, inspecione o Caça Estelar Leve, equipe módulos na Forja e decole para o Espaço 3D.",
+                "Textures/UI/Hangar/hangar_360_banner_art", new Color(0.28f, 0.86f, 1.0f));
+            Register("aurea_nexo_orbital", "CAPITAL ORBITAL · HUB GALÁCTICO", "ÁUREA-NEXO — CIDADE DOS ANÉIS GRAVITACIONAIS",
+                "Percorra o Átrio do Soberano, negocie na Bolsa Prismática, aceite contratos imperiais, pesquise no Liceu Astral e contemple a Vista Cósmica [V].",
+                "Textures/UI/Loading/loading_aurea_nexo", new Color(0.95f, 0.78f, 0.34f));
             Register("arena_whitebox_combat", "SIMULAÇÃO TÁTICA", "ARENA LIVRE 360° — TESTE DE COMBATE",
                 "Use terreno alto (+40% dano), ataques pelas costas (+45%) e Critical Knockback para derrubar inimigos de platôs.",
                 "Textures/UI/Loading/loading_arena_combat", new Color(0.96f, 0.82f, 0.32f));
@@ -625,6 +631,8 @@ namespace PlanetDiscover.Presentation.UI
                 return "chapter01_khardun_cenarioC";
             if (string.Equals(sceneName, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase))
                 return "mothership_hub";
+            if (string.Equals(sceneName, PlanetDiscover.Core.World.HangarInteriorGridData.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.World.HangarInteriorGridData.LoadingMapId;
             return "planet_terra_verde";
         }
 

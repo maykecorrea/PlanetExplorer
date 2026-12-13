@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Dispara a Sequência Visceral em 4 Estágios (Explosão → Movimento/Hit-Stop → Faíscas → Sangue Carmesim!).
+        /// Dispara a Sequência Visceral em 4 Estágios (Explosão → Movimento/Hit-Stop → Faíscas → Fluido/Sangue pelo arquétipo do inimigo!).
         /// </summary>
         public static void PlayStaggeredHitSequence(
             Vector3 impactWorldPos,
@@ -167,7 +167,8 @@ namespace PlanetDiscover.Presentation
             bool isCritical = false,
             bool spawnBlood = true,
             float intensity = 1.0f,
-            bool allowHitStop = true)
+            bool allowHitStop = true,
+            EnemyBloodArchetype bloodArchetype = EnemyBloodArchetype.HumanoidOrganic)
         {
             var inst = EnsureInstance();
             TotalStaggeredImpactsSpawned++;
@@ -177,7 +178,8 @@ namespace PlanetDiscover.Presentation
             dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.forward;
 
             Color flashCol = ResolveContactFlashColor(element, isCritical);
-            Color bloodCol = new Color(0.58f, 0.03f, 0.05f, 0.96f);
+            var pal = EnemyBloodFluidRules.GetPalette(bloodArchetype);
+            Color bloodCol = new Color(pal.DropletBrightColor.R, pal.DropletBrightColor.G, pal.DropletBrightColor.B, pal.DropletBrightColor.A);
             float effIntensity = Mathf.Clamp(intensity * (isCritical ? 1.32f : 1.0f), 0.6f, 2.0f);
 
             // ESTÁGIO 1 (T = 0.000s): Explosão de Contato Dourada/Âmbar + Raios de Impacto + Micro Distorção + Luz Pontual!
@@ -188,7 +190,9 @@ namespace PlanetDiscover.Presentation
             {
                 ImpactWorldPos = hitCenter,
                 SlashDirection = dir,
-                FlashColor = flashCol,
+                FlashColor = bloodArchetype == EnemyBloodArchetype.MechanicalRobot
+                    ? new Color(pal.SparkOuterColor.R, pal.SparkOuterColor.G, pal.SparkOuterColor.B, 1f)
+                    : flashCol,
                 BloodColor = bloodCol,
                 Intensity = effIntensity,
                 SpawnBlood = spawnBlood,
@@ -276,7 +280,7 @@ namespace PlanetDiscover.Presentation
 
         private void Update()
         {
-            StepSimulation(Time.deltaTime);
+            StepSimulation(Mathf.Min(Time.unscaledDeltaTime, 0.06f));
         }
 
         private void SpawnStage1ContactFlash(Vector3 hitCenter, Color flashCol, float intensity, bool isCritical)
@@ -379,9 +383,8 @@ namespace PlanetDiscover.Presentation
             main.startSpeed = new ParticleSystem.MinMaxCurve(3.6f * intensity, 8.8f * intensity);
             main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.36f);
             main.gravityModifier = 1.65f;
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.72f, 0.04f, 0.06f, 0.96f),
-                new Color(0.28f, 0.01f, 0.02f, 0.92f));
+            Color darkBlood = new Color(bloodCol.r * 0.36f, bloodCol.g * 0.36f, bloodCol.b * 0.36f, 0.92f);
+            main.startColor = new ParticleSystem.MinMaxGradient(bloodCol, darkBlood);
             main.maxParticles = 42;
             main.stopAction = ParticleSystemStopAction.Callback;
 
@@ -400,7 +403,7 @@ namespace PlanetDiscover.Presentation
             colLife.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
-                new[] { new GradientColorKey(bloodCol, 0f), new GradientColorKey(new Color(0.20f, 0.01f, 0.02f), 1f) },
+                new[] { new GradientColorKey(bloodCol, 0f), new GradientColorKey(darkBlood, 1f) },
                 new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.85f, 0.55f), new GradientAlphaKey(0f, 1f) });
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
 

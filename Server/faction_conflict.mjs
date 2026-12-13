@@ -44,8 +44,8 @@ export const OFFICIAL_FACTIONS = [
     nameEn: 'Vael-Mora Oceanic Guild',
     accentHex: '#3BF29D',
     motto: 'Correntes do Tempo e Comércio Livre',
-    perkBadge: '+8% SOB.',
-    perkDescription: 'Concede +8% de Soberanos em saques, contratos e rotas estelares.',
+    perkBadge: '+8% SOB',
+    perkDescription: 'Concede +8% de SOB em saques, contratos e rotas estelares.',
   },
   {
     factionId: 'pyro_forge',
@@ -117,7 +117,7 @@ export const INITIAL_GALACTIC_SECTORS = [
     regionLabel: 'Oceania Prime · Cap. II',
     tier: 2,
     bonusType: 'sovereigns_boost',
-    bonusLabel: '+8% Soberanos em Combate',
+    bonusLabel: '+8% SOB em Combate',
     initialFactionId: 'aqua_guild',
     captureThreshold: 800,
     seedInfluence: 420,
@@ -675,7 +675,7 @@ export function createFactionConflictStore(
       }
       const winLabel = winner ? `[${winner.tag}] ${winner.name}` : winnerClanId;
       const loseLabel = loser ? `[${loser.tag}] ${loser.name}` : loserClanId;
-      const prizeTxt = wager > 0 ? ` Prêmio do cofre: +${wager * 2} Soberanos!` : '';
+      const prizeTxt = wager > 0 ? ` Prêmio do cofre: +${wager * 2} SOB!` : '';
       const msg = `⚔ GUERRA ENCERRADA! ${winLabel} venceu ${loseLabel} (${attackerScore} × ${defenderScore}).${prizeTxt}`;
       postGlobalSystem(msg);
       postClanSystem(warRow.attacker_clan_id, msg);
@@ -1053,7 +1053,7 @@ export function createFactionConflictStore(
       if (amt < 100 || amt > 25000) {
         return {
           status: 400,
-          body: { ok: false, code: 'invalid_supply_amount', error: 'Envio de suprimentos deve ser entre 100 e 25.000 Soberanos.' },
+          body: { ok: false, code: 'invalid_supply_amount', error: 'Envio de suprimentos deve ser entre 100 e 25.000 SOB.' },
         };
       }
       sovereignsSpent = amt;
@@ -1347,7 +1347,7 @@ export function createFactionConflictStore(
     if (wager > attacker.treasury_sovereigns) {
       return {
         status: 400,
-        body: { ok: false, code: 'insufficient_treasury', error: `Cofre do Clã insuficiente para aposta de ${wager} Soberanos.` },
+        body: { ok: false, code: 'insufficient_treasury', error: `Cofre do Clã insuficiente para aposta de ${wager} SOB.` },
       };
     }
 
@@ -1374,7 +1374,7 @@ export function createFactionConflictStore(
         ts,
       );
       warId = Number(info.lastInsertRowid);
-      const wagerTxt = wager > 0 ? ` · Aposta: ${wager} Sob.` : '';
+      const wagerTxt = wager > 0 ? ` · Aposta: ${wager} SOB` : '';
       postClanSystem(attacker.id, `⚔ ${actor.hero_name} desafiou [${defender.tag}] ${defender.name} para Guerra (Meta: ${targetScore} pts${wagerTxt})!`);
       postClanSystem(defender.id, `⚔ DESAFIO DE GUERRA! [${attacker.tag}] ${attacker.name} declarou guerra (Meta: ${targetScore} pts${wagerTxt}). Líder/Oficial pode aceitar ou recusar.`);
       logClanActivity(attacker.id, 'war_declared', actor.hero_name, `Declarou guerra contra [${defender.tag}] ${defender.name}.`);
@@ -1427,10 +1427,10 @@ export function createFactionConflictStore(
     const wager = Math.max(0, Number(war.wager_sovereigns) || 0);
     if (wager > 0) {
       if (!attacker || attacker.treasury_sovereigns < wager) {
-        return { status: 409, body: { ok: false, code: 'attacker_insufficient_treasury', error: 'O Clã desafiante não possui mais Soberanos no cofre para a aposta.' } };
+        return { status: 409, body: { ok: false, code: 'attacker_insufficient_treasury', error: 'O Clã desafiante não possui mais SOB no cofre para a aposta.' } };
       }
       if (!defender || defender.treasury_sovereigns < wager) {
-        return { status: 409, body: { ok: false, code: 'insufficient_treasury', error: `Seu Clã precisa de ${wager} Soberanos no cofre para aceitar a aposta.` } };
+        return { status: 409, body: { ok: false, code: 'insufficient_treasury', error: `Seu Clã precisa de ${wager} SOB no cofre para aceitar a aposta.` } };
       }
     }
 

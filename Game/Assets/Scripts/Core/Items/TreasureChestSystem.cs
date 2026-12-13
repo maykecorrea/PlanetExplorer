@@ -623,11 +623,11 @@ namespace PlanetDiscover.Core.Items
 
             result.SummaryMessage = bracket switch
             {
-                TreasureChestRewardTier.LegendaryJackpot => $"★ JACKPOT LENDÁRIO ({pctJackpot})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} Soberanos + {result.CrystalDustEarned} Pó!",
-                TreasureChestRewardTier.Epic             => $"✦ TESOURO ÉPICO ({pctEpic})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} Soberanos + {result.CrystalDustEarned} Pó!",
-                TreasureChestRewardTier.Rare             => $"◆ TESOURO RARO ({pctRare})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} Soberanos + {result.CrystalDustEarned} Pó!",
-                TreasureChestRewardTier.Normal           => $"{prefix} DO TESOURO ({pctNormal})! Você obteve [{itemName}] + {result.GoldEarned:N0} Soberanos!",
-                _                                        => $"{prefix} ABERTO (Loot Comum)! Você obteve {primaryQty}x {itemName} + {result.GoldEarned:N0} Soberanos!"
+                TreasureChestRewardTier.LegendaryJackpot => $"★ JACKPOT LENDÁRIO ({pctJackpot})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned} Pó!",
+                TreasureChestRewardTier.Epic             => $"✦ TESOURO ÉPICO ({pctEpic})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned} Pó!",
+                TreasureChestRewardTier.Rare             => $"◆ TESOURO RARO ({pctRare})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned} Pó!",
+                TreasureChestRewardTier.Normal           => $"{prefix} DO TESOURO ({pctNormal})! Você obteve [{itemName}] + {result.GoldEarned:N0} SOB!",
+                _                                        => $"{prefix} ABERTO (Loot Comum)! Você obteve {primaryQty}x {itemName} + {result.GoldEarned:N0} SOB!"
             };
 
             return result;

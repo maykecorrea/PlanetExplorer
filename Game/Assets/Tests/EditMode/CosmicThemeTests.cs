@@ -82,7 +82,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(card);
                 Assert.AreEqual(3, hud.ResourceChips.Count);
                 string[] expectedIcons = { CosmicTheme.IconSovereigns, CosmicTheme.IconMetals, CosmicTheme.IconMinerals };
-                string[] names = { "Soberanos", "Metais", "Minerais" };
+                string[] names = { "SOB", "Metais", "Minerais" };
                 for (int i = 0; i < 3; i++)
                 {
                     var chip = hud.ResourceChips[i];
@@ -189,7 +189,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.LessOrEqual(ic.style.width.value.value, 40f);
                 }
                 var labels = currencies.Query<Label>().ToList();
-                Assert.IsTrue(labels.Exists(l => l.text == "+80 Soberanos"));
+                Assert.IsTrue(labels.Exists(l => l.text == "+80 SOB"));
                 Assert.IsTrue(labels.Exists(l => l.text == "+20 Pó de Cristal"));
 
                 var slots = chest.ModalCard.Query("CosmicItemSlot").ToList();

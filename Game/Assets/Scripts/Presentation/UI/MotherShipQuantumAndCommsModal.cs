@@ -110,7 +110,7 @@ namespace PlanetDiscover.Presentation.UI
             grid.Add(BuildTelemetryCard("MOTOR WARP", $"Tier {warpTier}", "⚡", null, "pd-telemetry-card--cyan", isGoldValue: false));
             grid.Add(BuildTelemetryCard("ESCUDO PLANETÁRIO", $"Tier {shieldTier}", "◈", null, "pd-telemetry-card--violet", isGoldValue: false));
             grid.Add(BuildTelemetryCard("ÓRBITA ATUAL", string.IsNullOrWhiteSpace(orbitPlanetName) ? "Órbita Segura" : orbitPlanetName, "◎", null, "pd-telemetry-card--emerald", isGoldValue: false));
-            grid.Add(BuildTelemetryCard("SOBERANOS", $"{sovereigns:N0}", "★", Resources.Load<Texture2D>(SovereignCoinsIconPath), "pd-telemetry-card--gold", isGoldValue: true));
+            grid.Add(BuildTelemetryCard("SOB", $"{sovereigns:N0}", "★", Resources.Load<Texture2D>(SovereignCoinsIconPath), "pd-telemetry-card--gold", isGoldValue: true));
 
             contentCol.Add(grid);
         }

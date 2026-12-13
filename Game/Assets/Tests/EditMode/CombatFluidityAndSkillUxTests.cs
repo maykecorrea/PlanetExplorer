@@ -1,0 +1,320 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Vfx;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Validação exaustiva de:
+    /// 1. Motor de Fluidez AAA de Combate (Input Buffer TTL, Cancelamento, Weaving, Slow Fix, Combo Window, Perfect Dodge, Fluxo D→ANU).
+    /// 2. Cobertura de 100% de TODAS as habilidades do jogo (zero skills esquecidas) com 5 a 7 estágios únicos,
+    ///    17 arquétipos criativos de UI-UX, Ambiente + Clima + Solo, Distorção Temporal/Gravidade e artes reais em Resources.
+    /// </summary>
+    public sealed class CombatFluidityAndSkillUxTests
+    {
+        [TearDown]
+        public void TearDown()
+        {
+            SkillMultiStageChoreographyDirector.AllowEditModeForTests = false;
+            SkillMultiStageChoreographyDirector.ResetAll();
+            var existing = GameObject.Find("_PlanetDiscover_SkillMultiStageDirector");
+            if (existing != null) UnityEngine.Object.DestroyImmediate(existing);
+        }
+
+        [Test]
+        public void CombatInputBuffer_RespectsPriorityAndTtl()
+        {
+            var buf = new CombatInputBuffer();
+            Assert.IsFalse(buf.HasBufferedAction);
+
+            Assert.IsTrue(buf.Queue(BufferedCombatActionKind.BasicAttack));
+            Assert.IsTrue(buf.HasBufferedBasic);
+
+            // Skill supera Basic
+            Assert.IsTrue(buf.Queue(BufferedCombatActionKind.SkillSlot, slotIndex: 3));
+            Assert.AreEqual(3, buf.BufferedSkillSlot);
+
+            // Basic não sobrescreve Skill
+            Assert.IsFalse(buf.Queue(BufferedCombatActionKind.BasicAttack));
+            Assert.AreEqual(3, buf.BufferedSkillSlot);
+
+            // Dodge supera tudo
+            Assert.IsTrue(buf.Queue(BufferedCombatActionKind.Dodge));
+            Assert.IsTrue(buf.HasBufferedDodge);
+
+            // Expira após TTL
+            buf.Tick(CombatInputBuffer.DefaultBufferTtlSeconds + 0.05f);
+            Assert.IsFalse(buf.HasBufferedAction);
+        }
+
+        [Test]
+        public void CombatFluidityRules_FixesCriticalSlowAndComboWindowBugs_AndSupportsCancels()
+        {
+            // Bug fix #1: Slow (0.5x) com _basicCd == 0 nunca pode empurrar cooldown para > 0
+            Assert.AreEqual(0f, CombatFluidityRules.TickBasicCooldownWithHasteMultiplier(0f, 0.016f, 0.5f), 0.0001f);
+            // Slow com _basicCd > 0 desacelera proporcionalmente sem travar
+            float slowed = CombatFluidityRules.TickBasicCooldownWithHasteMultiplier(1.0f, 0.2f, 0.5f);
+            Assert.AreEqual(0.90f, slowed, 0.001f);
+
+            // Bug fix #2: Janela de combo SEMPRE excede o cooldown básico de 2.20s (evita combo 3-hit inalcançável!)
+            float safeWin = CombatFluidityRules.ComputeSafeComboWindowSeconds(2.20f, 1.45f);
+            Assert.Greater(safeWin, 2.20f + 1.0f);
+
+            // Recovery Cancel: só libera após o impacto de um golpe básico
+            Assert.IsFalse(CombatFluidityRules.CanSkillCancelBasicRecovery(true, true, 0.12f, 0.26f));
+            Assert.IsTrue(CombatFluidityRules.CanSkillCancelBasicRecovery(true, true, 0.30f, 0.26f));
+            Assert.IsFalse(CombatFluidityRules.CanSkillCancelBasicRecovery(true, false, 0.40f, 0.26f));
+
+            // Emergency Dodge-Cancel: permitido no windup inicial (<= 0.16s) ou pós-impacto; bloqueado no pico e durante dodge
+            Assert.IsTrue(CombatFluidityRules.CanDodgeCancelTimedAction(true, 0.10f, 0.28f, false));
+            Assert.IsFalse(CombatFluidityRules.CanDodgeCancelTimedAction(true, 0.22f, 0.28f, false));
+            Assert.IsTrue(CombatFluidityRules.CanDodgeCancelTimedAction(true, 0.30f, 0.28f, false));
+            Assert.IsFalse(CombatFluidityRules.CanDodgeCancelTimedAction(true, 0.05f, 0.28f, true));
+
+            // Weaving fluido: emendar básico após skill leva 0.34s..0.52s (nunca 2.20s inteiros)
+            float weaveLowFlow = CombatFluidityRules.ComputePostSkillBasicCooldown(2.20f, 0f);
+            float weaveHighFlow = CombatFluidityRules.ComputePostSkillBasicCooldown(2.20f, 1f);
+            Assert.LessOrEqual(weaveLowFlow, 0.55f);
+            Assert.GreaterOrEqual(weaveHighFlow, CombatFluidityRules.PostSkillWeaveBasicCooldownFloor);
+            Assert.LessOrEqual(weaveHighFlow, weaveLowFlow);
+
+            // Soft-lock aderente durante strafe WASD
+            Assert.IsTrue(CombatFluidityRules.ShouldKeepSoftLockWhileMoving(true, 8.0f, false));
+            Assert.IsFalse(CombatFluidityRules.ShouldKeepSoftLockWhileMoving(true, 8.0f, true));
+            Assert.IsFalse(CombatFluidityRules.ShouldKeepSoftLockWhileMoving(true, 20.0f, false));
+        }
+
+        [Test]
+        public void CombatFlowTracker_PerfectDodgeAndFinisherPayoff_WorkEndToEnd()
+        {
+            var flow = new CombatFlowTracker();
+            Assert.AreEqual(CombatFlowRank.D, flow.CurrentRank);
+
+            var pd = flow.RegisterPerfectDodge();
+            Assert.IsTrue(pd.Triggered);
+            Assert.AreEqual(2.0f, pd.SkillCooldownRefundSeconds, 0.01f);
+            Assert.AreEqual(10, pd.MpRestored);
+            Assert.IsTrue(flow.IsPerfectDodgeCounterActive);
+
+            // Finisher (1.28x) + Perfect Dodge Counter (1.25x) = 1.60x
+            float mult = flow.ComputeFlowWeaveMultiplier(isFinisher: true, consumeCounter: true);
+            Assert.AreEqual(1.28f * 1.25f, mult, 0.01f);
+            Assert.IsFalse(flow.IsPerfectDodgeCounterActive, "Contra-ataque deve ser consumido no primeiro acerto.");
+
+            // Escalada de rank até ANU
+            for (int i = 0; i < 8; i++)
+            {
+                flow.RegisterBasicHit(2, isCritical: true);
+                flow.RegisterSkillCast("anu_nova_" + i, isUltimate: i == 7, cancelledRecovery: true);
+            }
+            Assert.AreEqual(CombatFlowRank.ANU, flow.CurrentRank);
+            Assert.AreEqual("ANU", flow.CurrentRankLabel);
+
+            float beforeHit = flow.Flow01;
+            flow.RegisterHeroDamaged();
+            Assert.Less(flow.Flow01, beforeHit);
+        }
+
+        [Test]
+        public void WeaponSkillCatalog_RegistersPreviouslyDanglingWeaponSkills()
+        {
+            Assert.IsNotNull(WeaponSkillCatalog.Get("ws_victory_smite"), "ws_victory_smite deve estar registrada.");
+            Assert.IsNotNull(WeaponSkillCatalog.Get("ws_torcleaver"), "ws_torcleaver deve estar registrada.");
+            Assert.GreaterOrEqual(WeaponSkillCatalog.All.Count, 10);
+        }
+
+        [Test]
+        public void SkillCinematicsAndUxCatalog_Covers100PercentOfAllGameSkills_With5To7StagesAndValidArt()
+        {
+            var allIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Todas as 22 Classes Arcanas + Protagonista (anu_*) + Mago Cósmico (eter_*)
+            foreach (var cls in AetherChroniclesCatalog.AllClasses)
+            {
+                if (cls?.ActiveSkills == null) continue;
+                foreach (var s in cls.ActiveSkills)
+                    if (!string.IsNullOrWhiteSpace(s.Id)) allIds.Add(s.Id);
+            }
+
+            // 2. Todos os 9 Lendários
+            foreach (var leg in AetherChroniclesCatalog.AllLegendaries)
+            {
+                if (leg?.UniqueSkills == null) continue;
+                foreach (var s in leg.UniqueSkills)
+                    if (!string.IsNullOrWhiteSpace(s.Id)) allIds.Add(s.Id);
+            }
+
+            // 3. Todas as skills do JobCatalog (Core Jobs, Oráculo, Graduação, Passivas, Espécies)
+            foreach (var s in JobCatalog.Skills)
+                if (!string.IsNullOrWhiteSpace(s.Id)) allIds.Add(s.Id);
+
+            // 4. Todas as Weapon Skills FFXI (10)
+            foreach (var ws in WeaponSkillCatalog.All)
+                if (!string.IsNullOrWhiteSpace(ws.Id)) allIds.Add(ws.Id);
+
+            // 5. Relíquia Raízes da Gênese
+            allIds.Add(GenesisRootsSkill.SkillId);
+
+            // 6. Todas as Skills da Nave-Mãe (Espaço 3D)
+            foreach (MothershipSkillId mid in Enum.GetValues(typeof(MothershipSkillId)))
+                allIds.Add("space_" + mid);
+
+            // 7. Storm Pilot (4), Frota Orbital (4) e Heranças Lendárias (9)
+            string[] extraSkills =
+            {
+                "storm_fractal_arc", "storm_vortex_orb", "storm_sky_judgment", "storm_sovereign_field",
+                "orbital_SolarCannonAnu", "orbital_QuantumShieldDome", "orbital_EmpGravityPulse", "orbital_EngineOverdrive",
+                "skill_leg_supernova_sagrada", "skill_leg_arte_suprema", "skill_leg_tiro_cirurgico",
+                "skill_leg_lamina_neural", "skill_leg_sopro_cosmico", "skill_leg_corte_desmontador",
+                "skill_leg_onicorte", "skill_leg_tempestade_anomalia", "skill_leg_pirataria_espacial"
+            };
+            foreach (var id in extraSkills) allIds.Add(id);
+
+            Assert.GreaterOrEqual(allIds.Count, 240, "Inventário consolidado deve cobrir mais de 240 skills.");
+
+            var validArtKeys = new HashSet<string>(SkillCinematicsAndUxCatalog.MasterArtKeys, StringComparer.OrdinalIgnoreCase);
+            var missing = new List<string>();
+            var invalidStages = new List<string>();
+
+            foreach (var id in allIds)
+            {
+                if (!SkillCinematicsAndUxCatalog.HasExplicitProfile(id))
+                {
+                    missing.Add(id);
+                    continue;
+                }
+
+                var p = SkillCinematicsAndUxCatalog.GetProfile(id);
+                if (p == null || p.StageCount < 5 || p.StageCount > 7)
+                {
+                    invalidStages.Add($"{id} (stages={p?.StageCount ?? 0})");
+                    continue;
+                }
+
+                Assert.IsNotNull(p.Environment, $"Environment nulo em {id}");
+                Assert.IsNotNull(p.Weather, $"Weather nulo em {id}");
+                Assert.IsNotNull(p.Ground, $"Ground nulo em {id}");
+                Assert.IsNotNull(p.TemporalGravity, $"TemporalGravity nulo em {id}");
+                Assert.IsTrue(validArtKeys.Contains(p.Ground.GroundArtKey), $"GroundArtKey inválido '{p.Ground.GroundArtKey}' em {id}");
+
+                float prevEnd = 0f;
+                for (int i = 0; i < p.Stages.Length; i++)
+                {
+                    var st = p.Stages[i];
+                    Assert.AreEqual(i + 1, st.StageIndex, $"StageIndex fora de ordem em {id}");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(st.TitlePt), $"TitlePt vazio em {id} estágio {i + 1}");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(st.TitleEn), $"TitleEn vazio em {id} estágio {i + 1}");
+                    Assert.IsTrue(validArtKeys.Contains(st.StageArtKey), $"StageArtKey inválido '{st.StageArtKey}' em {id} estágio {i + 1}");
+                    Assert.GreaterOrEqual(st.NormalizedStartT, prevEnd - 0.001f, $"Sobreposição de estágios em {id}");
+                    Assert.Greater(st.NormalizedEndT, st.NormalizedStartT, $"Duração nula de estágio em {id}");
+                    prevEnd = st.NormalizedEndT;
+                }
+                Assert.AreEqual(1.0f, prevEnd, 0.02f, $"Estágios de {id} devem fechar até 1.0");
+            }
+
+            Assert.IsEmpty(missing, "Skills SEM perfil explícito em SkillCinematicsAndUxCatalog: " + string.Join(", ", missing));
+            Assert.IsEmpty(invalidStages, "Skills fora da faixa de 5..7 estágios: " + string.Join(", ", invalidStages));
+        }
+
+        [Test]
+        public void TimeAndGravitySkills_HaveRealTemporalAndGravityDistortionProfiles()
+        {
+            string[] timeAndGravitySkills =
+            {
+                "cro_haste", "cro_slow", "cro_float", "cro_reflect", "cro_gravity", "cro_meteor",
+                "ora_chrono_dart", "ora_echo_cast", "ora_time_dilation", "ora_stasis_prison",
+                "ora_accelerate_pulse", "ora_rollback", "ora_temporal_collapse",
+                "eter_campo_gravidade", "eter_cadeia_entropia", "eter_meteoro_dual",
+                "anu_espiral_borboleta", "anu_passo_dimensional",
+                "cav_colap", "nuc_big_bang", "leg_pal_stasis", "leg_cld_omnislash", "leg_gem_eclipse",
+                "ws_void_torcleaver", "ws_cataclysm", "space_QuantumWarp", "orbital_EmpGravityPulse",
+                "passive_ct_quick"
+            };
+
+            foreach (var id in timeAndGravitySkills)
+            {
+                var p = SkillCinematicsAndUxCatalog.GetProfile(id);
+                Assert.IsNotNull(p, $"Perfil nulo para {id}");
+                Assert.IsTrue(p.TemporalGravity.HasTemporalOrGravityEffect,
+                    $"Skill temporal/gravitacional '{id}' precisa de TemporalGravity ativo!");
+                Assert.Greater(p.TemporalGravity.RefractionStrength, 0.01f,
+                    $"Skill temporal/gravitacional '{id}' precisa de distorção/lenteamento real!");
+                bool changesPhysicsOrTime =
+                    Math.Abs(p.TemporalGravity.GravityMultiplier - 1.0f) > 0.15f ||
+                    Math.Abs(p.TemporalGravity.LocalTimeScale - 1.0f) > 0.15f;
+                Assert.IsTrue(changesPhysicsOrTime,
+                    $"Skill '{id}' deve alterar gravidade ({p.TemporalGravity.GravityMultiplier}G) ou fluxo temporal ({p.TemporalGravity.LocalTimeScale}x)!");
+            }
+        }
+
+        [Test]
+        public void All17UiUxArchetypes_AndAll20StageArtworksAndShaders_ExistInResources()
+        {
+            var usedStyles = new HashSet<SkillUiUxStyle>();
+            foreach (var kv in SkillCinematicsAndUxCatalog.AllProfiles)
+                usedStyles.Add(kv.Value.UiUxStyle);
+
+            foreach (SkillUiUxStyle style in Enum.GetValues(typeof(SkillUiUxStyle)))
+                Assert.IsTrue(usedStyles.Contains(style), $"Arquétipo UI-UX não utilizado: {style}");
+
+            foreach (var key in SkillCinematicsAndUxCatalog.MasterArtKeys)
+            {
+                var tex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.StageArtResourceFolder + key);
+                Assert.IsNotNull(tex, $"Arte de estágio não encontrada em Resources: {key}");
+            }
+
+            var hudFrame = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.HudFrameResourcePath);
+            Assert.IsNotNull(hudFrame, "Moldura 9-slice ui_frame_skill_stage_hud não encontrada em Resources!");
+
+            string shaderDir = Path.Combine(Application.dataPath, "Resources", "Shaders", "VFX");
+            Assert.IsTrue(File.Exists(Path.Combine(shaderDir, "VFX_TemporalGravityDistortion.shader")),
+                "Shader VFX_TemporalGravityDistortion.shader ausente!");
+            Assert.IsTrue(File.Exists(Path.Combine(shaderDir, "VFX_SkillGroundDynamicLayer.shader")),
+                "Shader VFX_SkillGroundDynamicLayer.shader ausente!");
+        }
+
+        [Test]
+        public void ChoreographyDirector_AndTooltipFormatter_RunMultiStageLifecycleCleanly()
+        {
+            var slot = new ClassSkillBarSlotData
+            {
+                SkillId = "ora_temporal_collapse",
+                DisplayName = "Colapso da Ampulheta",
+                MpCost = 45,
+                CooldownTotalSeconds = 30f,
+                Element = ElementType.Arcane
+            };
+            string cineLine = SkillTooltipFormatter.CinematicsLine(slot, english: false);
+            Assert.IsTrue(cineLine.Contains("Estágios"), $"Tooltip deve mostrar estágios: {cineLine}");
+            Assert.IsTrue(cineLine.Contains("Astrolábio"), $"Tooltip deve mostrar arquétipo UI-UX: {cineLine}");
+
+            SkillMultiStageChoreographyDirector.AllowEditModeForTests = true;
+            SkillMultiStageChoreographyDirector.ResetAll();
+            SkillMultiStageChoreographyDirector.TriggerSkillChoreography("ora_temporal_collapse", Vector3.zero, new Vector3(0f, 0f, 4f), 0f);
+
+            Assert.AreEqual(1, SkillMultiStageChoreographyDirector.ActiveSequenceCount);
+            Assert.IsTrue(SkillMultiStageChoreographyDirector.FeaturedSnapshot.IsActive);
+            Assert.AreEqual("ora_temporal_collapse", SkillMultiStageChoreographyDirector.FeaturedSnapshot.Profile.SkillId);
+
+            var dir = SkillMultiStageChoreographyDirector.EnsureInstance();
+            int maxStageSeen = 0;
+            for (int step = 0; step < 60; step++)
+            {
+                dir.StepSimulation(0.08f);
+                if (SkillMultiStageChoreographyDirector.FeaturedSnapshot.IsActive)
+                    maxStageSeen = Math.Max(maxStageSeen, SkillMultiStageChoreographyDirector.FeaturedSnapshot.CurrentStageIndex);
+            }
+
+            Assert.GreaterOrEqual(maxStageSeen, 5, "Diretor deve percorrer os múltiplos estágios até o clímax/eco.");
+            Assert.AreEqual(0, SkillMultiStageChoreographyDirector.ActiveSequenceCount, "Sequência deve concluir e reciclar.");
+        }
+    }
+}

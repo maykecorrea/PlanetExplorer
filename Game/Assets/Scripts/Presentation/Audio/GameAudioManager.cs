@@ -18,7 +18,13 @@ namespace PlanetDiscover.Presentation.Audio
         BossBattle = 5,
         CosmicStarMap = 6,
         KharDunDesert = 7,
-        MotherShip = 8
+        MotherShip = 8,
+        Login = 9,
+        SpaceCombat = 10,
+        VaelMora = 11,
+        FerrumIX = 12,
+        MiragemDeVidro = 13,
+        NoZero = 14
     }
 
     public enum BgmRadioCategory
@@ -66,10 +72,10 @@ namespace PlanetDiscover.Presentation.Audio
     }
 
     /// <summary>
-    /// Gerenciador Oficial de Áudio AAA do Planet Discover (BGM MP4/AudioClip + Music Player + SFX):
-    /// - Plug-and-play: suporta vídeos `.mp4` em `StreamingAssets/Audio/BGM/bgm_&lt;track&gt;.mp4` (áudio + capa animada no Music Player),
-    ///   faixas de áudio em `Resources/Audio/BGM/bgm_&lt;track&gt;` e fallback procedural harmônico de zero-dependência.
-    /// - Cada ambiente possui sua trilha padrão, mas o jogador pode trocar de música a qualquer momento (ou voltar ao modo Auto-Ambiente).
+    /// Gerenciador Oficial de Áudio AAA do Planet Discover (18 Trilhas Padrão OGG + Rádio Cósmica + Shuffle-Bag + SFX):
+    /// - Trilhas padrão em `Resources/Audio/BGM/<stem>.ogg` (Streaming Vorbis estéreo) com randomização anti-repetição
+    ///   (Fisher-Yates Shuffle Bag) sempre que um ambiente possuir múltiplas versões (ex.: Chefe 2v, Espaço 3v, Combate Espacial 2v).
+    /// - Mantém compatibilidade com a Rádio Cósmica MP4 (`StreamingAssets/Audio/BGM/*.mp4`) e fallback procedural zero-dependência.
     /// - Persistente entre cenas (`DontDestroyOnLoad` via `EnsureGlobal()`) e garante 1 `AudioListener` ativo em todas as cenas.
     /// - Sincronizado em tempo real com `GameSettingsManager.MusicVolume` e `GameSettingsManager.SfxVolume` (ativos por padrão).
     /// </summary>
@@ -98,14 +104,37 @@ namespace PlanetDiscover.Presentation.Audio
             }
         }
 
-        /// <summary>Catálogo oficial das 26 trilhas MP4 da Rádio Cósmica de Planet Discover.</summary>
+        /// <summary>
+        /// Catálogo oficial: 18 trilhas padrão do jogo (`Resources/Audio/BGM/*.ogg`) + 27 trilhas extras da Rádio Cósmica (`StreamingAssets/Audio/BGM/*.mp4`).
+        /// </summary>
         private static readonly RadioTrackDef[] OfficialRadioCatalog =
         {
-            new RadioTrackDef("login", GameBgmTrack.MainMenu, BgmRadioCategory.ShipAndSpace, "Ecos de ANU", "Login & Menu Principal"),
-            new RadioTrackDef("epic", GameBgmTrack.CosmicStarMap, BgmRadioCategory.ShipAndSpace, "Ascensão Cósmica", "Mapa Estelar & Épico"),
-            new RadioTrackDef("fase1-deserto", GameBgmTrack.KharDunDesert, BgmRadioCategory.Calm, "Areias de Khar-Dûn", "Fase 1 · Cratera da Nave"),
-            new RadioTrackDef("dentrodanave", GameBgmTrack.MotherShip, BgmRadioCategory.ShipAndSpace, "Santuário da Nave-Mãe", "Convés da Tripulação"),
-            new RadioTrackDef("Throne_of_the_Colossus", GameBgmTrack.BossBattle, BgmRadioCategory.Combat, "Throne of the Colossus", "Batalha de Chefe"),
+            // === 18 TRILHAS PADRÃO OFICIAIS DO JOGO (Resources/Audio/BGM/*.ogg) ===
+            new RadioTrackDef("bgm_login_v1", GameBgmTrack.Login, BgmRadioCategory.ShipAndSpace, "Ecos do Despertar", "Tela de Login"),
+            new RadioTrackDef("bgm_mainmenu", GameBgmTrack.MainMenu, BgmRadioCategory.ShipAndSpace, "Crônicas do Éter Partido", "Menu Principal"),
+            new RadioTrackDef("bgm_khardun", GameBgmTrack.KharDunDesert, BgmRadioCategory.Calm, "Areias de Khar-Dûn", "Fase 1 · Cratera da Nave"),
+            new RadioTrackDef("bgm_tension_dungeon_v3", GameBgmTrack.DarkCavernAbyss, BgmRadioCategory.Dark, "Ecos do Abismo", "Cavernas & Masmorras"),
+            new RadioTrackDef("bgm_mothership", GameBgmTrack.MotherShip, BgmRadioCategory.ShipAndSpace, "Santuário da Nave-Mãe", "Convés da Tripulação"),
+            new RadioTrackDef("bgm_ground_hangar_v2", GameBgmTrack.TerraNovaBase, BgmRadioCategory.Nature, "Hangar de Terra Nova", "Base & Hangar Terrestre"),
+            new RadioTrackDef("bgm_tactical_combat", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Confronto Tático", "Combate Terrestre"),
+            new RadioTrackDef("bgm_boss_battle_v1", GameBgmTrack.BossBattle, BgmRadioCategory.Combat, "Fúria do Colosso I", "Batalha de Chefe I"),
+            new RadioTrackDef("bgm_boss_battle_v3", GameBgmTrack.BossBattle, BgmRadioCategory.Combat, "Fúria do Colosso II", "Batalha de Chefe II"),
+            new RadioTrackDef("bgm_space_exploration_v1", GameBgmTrack.CosmicStarMap, BgmRadioCategory.ShipAndSpace, "Deriva Cósmica I", "Exploração Espacial I"),
+            new RadioTrackDef("bgm_space_exploration_v2", GameBgmTrack.CosmicStarMap, BgmRadioCategory.ShipAndSpace, "Deriva Cósmica II", "Exploração Espacial II"),
+            new RadioTrackDef("bgm_space_exploration_v3", GameBgmTrack.CosmicStarMap, BgmRadioCategory.ShipAndSpace, "Deriva Cósmica III", "Exploração Espacial III"),
+            new RadioTrackDef("bgm_space_combat_v4", GameBgmTrack.SpaceCombat, BgmRadioCategory.Combat, "Batalha Estelar I", "Combate Espacial I"),
+            new RadioTrackDef("bgm_space_combat_v5", GameBgmTrack.SpaceCombat, BgmRadioCategory.Combat, "Batalha Estelar II", "Combate Espacial II"),
+            new RadioTrackDef("bgm_vaelmora", GameBgmTrack.VaelMora, BgmRadioCategory.Nature, "Templo de Vael-Mora", "Fase 2 · Guardião do Tempo"),
+            new RadioTrackDef("bgm_ferrum_ix", GameBgmTrack.FerrumIX, BgmRadioCategory.Dark, "Fornalha de Ferrum-IX", "Planeta Industrial"),
+            new RadioTrackDef("bgm_miragem_vidro", GameBgmTrack.MiragemDeVidro, BgmRadioCategory.Calm, "Oráculo de Vidro", "Miragem de Vidro"),
+            new RadioTrackDef("bgm_no_zero", GameBgmTrack.NoZero, BgmRadioCategory.Dark, "Horizonte do Nó Zero", "Fronteira Quântica"),
+
+            // === 27 TRILHAS EXTRAS DA RÁDIO CÓSMICA (StreamingAssets/Audio/BGM/*.mp4) ===
+            new RadioTrackDef("login", GameBgmTrack.Login, BgmRadioCategory.ShipAndSpace, "Ecos de ANU", "Rádio · Login & Menu"),
+            new RadioTrackDef("epic", GameBgmTrack.CosmicStarMap, BgmRadioCategory.ShipAndSpace, "Ascensão Cósmica", "Rádio · Mapa Estelar"),
+            new RadioTrackDef("fase1-deserto", GameBgmTrack.KharDunDesert, BgmRadioCategory.Calm, "Dunas de Khar-Dûn", "Rádio · Cratera"),
+            new RadioTrackDef("dentrodanave", GameBgmTrack.MotherShip, BgmRadioCategory.ShipAndSpace, "Convés Estelar", "Rádio · Nave-Mãe"),
+            new RadioTrackDef("Throne_of_the_Colossus", GameBgmTrack.BossBattle, BgmRadioCategory.Combat, "Throne of the Colossus", "Rádio · Batalha de Chefe"),
             new RadioTrackDef("batalha1", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Horizonte de Guerra", "Combate Tático I"),
             new RadioTrackDef("batalha2", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Titan's Final Hour", "Combate Tático II"),
             new RadioTrackDef("batalha3", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Choque Orbital", "Combate Tático III"),
@@ -130,19 +159,31 @@ namespace PlanetDiscover.Presentation.Audio
             new RadioTrackDef("calma6", GameBgmTrack.MotherShip, BgmRadioCategory.Calm, "Silêncio do Horizonte", "Descanso & Nave")
         };
 
+        /// <summary>
+        /// Pools padrão oficiais de cada ambiente/contexto do jogo (100% usando as 18 novas faixas).
+        /// Ambientes com 2+ versões (BossBattle, CosmicStarMap, SpaceCombat) sorteiam automaticamente via Shuffle-Bag anti-repetição!
+        /// </summary>
         private static readonly Dictionary<GameBgmTrack, string[]> ZoneTrackPools = new Dictionary<GameBgmTrack, string[]>
         {
-            { GameBgmTrack.MainMenu, new[] { "login", "epic" } },
-            { GameBgmTrack.KharDunDesert, new[] { "fase1-deserto", "ambiental" } },
-            { GameBgmTrack.DarkCavernAbyss, new[] { "caverna1", "DARK", "gothic", "DARK2", "gothic2" } },
-            { GameBgmTrack.TacticalCombat, new[] { "batalha1", "batalha6", "batalha2", "batalha5", "batalha3", "batalha4" } },
-            { GameBgmTrack.BossBattle, new[] { "Throne_of_the_Colossus", "batalha6", "epic" } },
-            { GameBgmTrack.MotherShip, new[] { "dentrodanave", "calma", "calma2", "calma5", "calma6" } },
-            { GameBgmTrack.CosmicStarMap, new[] { "epic", "CALMA3", "calma5" } },
-            { GameBgmTrack.TerraNovaBase, new[] { "Breath_of_the_Elder_Grove", "ambiental", "natural", "naturesa2", "naturesa3", "calma4" } }
+            { GameBgmTrack.Login,          new[] { "bgm_login_v1" } },
+            { GameBgmTrack.MainMenu,       new[] { "bgm_mainmenu" } },
+            { GameBgmTrack.KharDunDesert,  new[] { "bgm_khardun" } },
+            { GameBgmTrack.DarkCavernAbyss,new[] { "bgm_tension_dungeon_v3" } },
+            { GameBgmTrack.MotherShip,     new[] { "bgm_mothership" } },
+            { GameBgmTrack.TerraNovaBase,  new[] { "bgm_ground_hangar_v2" } },
+            { GameBgmTrack.TacticalCombat, new[] { "bgm_tactical_combat" } },
+            { GameBgmTrack.BossBattle,     new[] { "bgm_boss_battle_v1", "bgm_boss_battle_v3" } },
+            { GameBgmTrack.CosmicStarMap,  new[] { "bgm_space_exploration_v1", "bgm_space_exploration_v2", "bgm_space_exploration_v3" } },
+            { GameBgmTrack.SpaceCombat,    new[] { "bgm_space_combat_v4", "bgm_space_combat_v5" } },
+            { GameBgmTrack.VaelMora,       new[] { "bgm_vaelmora" } },
+            { GameBgmTrack.FerrumIX,       new[] { "bgm_ferrum_ix" } },
+            { GameBgmTrack.MiragemDeVidro, new[] { "bgm_miragem_vidro" } },
+            { GameBgmTrack.NoZero,         new[] { "bgm_no_zero" } }
         };
 
-        private readonly Dictionary<GameBgmTrack, int> _zonePoolCursor = new Dictionary<GameBgmTrack, int>();
+        private readonly Dictionary<GameBgmTrack, List<string>> _zoneShuffleBags = new Dictionary<GameBgmTrack, List<string>>();
+        private readonly Dictionary<GameBgmTrack, string> _zoneLastPlayedStem = new Dictionary<GameBgmTrack, string>();
+        private readonly List<string> _playlistShuffleBag = new List<string>();
         private readonly System.Random _shuffleRng = new System.Random();
 
         private AudioSource _bgmSourceA;
@@ -155,6 +196,8 @@ namespace PlanetDiscover.Presentation.Audio
         private bool _sceneHooked;
         private bool _playingVideoBgm;
         private bool _videoPrepared;
+        private bool _audioClipPlaybackStarted;
+        private float _audioClipTrackStartRealtime;
         private string _activeVideoPath = string.Empty;
         private float _currentVideoAspect = 1f;
 
@@ -163,6 +206,7 @@ namespace PlanetDiscover.Presentation.Audio
         private bool _playerPaused;
         private bool _shuffleEnabled;
         private readonly Dictionary<GameBgmTrack, AudioClip> _bgmCache = new Dictionary<GameBgmTrack, AudioClip>();
+        private readonly Dictionary<string, AudioClip> _bgmStemCache = new Dictionary<string, AudioClip>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<GameSfxKind, AudioClip> _sfxCache = new Dictionary<GameSfxKind, AudioClip>();
 
         public GameBgmTrack CurrentBgm { get; private set; } = GameBgmTrack.None;
@@ -171,6 +215,7 @@ namespace PlanetDiscover.Presentation.Audio
         public bool IsPlayerPaused => _playerPaused;
         public bool IsShuffleEnabled => _shuffleEnabled;
         public string CurrentEntryId { get; private set; } = string.Empty;
+        public string CurrentFileStem { get; private set; } = string.Empty;
         public string CurrentTrackTitle { get; private set; } = string.Empty;
         public string CurrentTrackSubtitle { get; private set; } = string.Empty;
         public bool IsCurrentTrackVideo => _playingVideoBgm && _bgmVideoRt != null;
@@ -564,6 +609,68 @@ namespace PlanetDiscover.Presentation.Audio
             OnTrackChanged?.Invoke();
         }
 
+        /// <summary>Retorna a lista de stems oficiais configurados no pool de uma zona.</summary>
+        public static string[] GetZonePoolStems(GameBgmTrack zone)
+        {
+            if (ZoneTrackPools.TryGetValue(zone, out var pool) && pool != null)
+                return (string[])pool.Clone();
+            return Array.Empty<string>();
+        }
+
+        /// <summary>
+        /// Sorteia a próxima versão de uma zona com múltiplas faixas usando Shuffle-Bag (Fisher-Yates) sem repetição:
+        /// garante que todas as versões toquem antes de reembaralhar e nunca repete a mesma versão duas vezes seguidas.
+        /// </summary>
+        private string DrawNextZoneStem(GameBgmTrack zone)
+        {
+            if (!ZoneTrackPools.TryGetValue(zone, out var pool) || pool == null || pool.Length == 0)
+                return GetBgmFileStem(zone);
+
+            if (pool.Length == 1)
+            {
+                _zoneLastPlayedStem[zone] = pool[0];
+                return pool[0];
+            }
+
+            if (!_zoneShuffleBags.TryGetValue(zone, out var bag) || bag == null)
+            {
+                bag = new List<string>(pool.Length);
+                _zoneShuffleBags[zone] = bag;
+            }
+
+            if (bag.Count == 0)
+            {
+                for (int i = 0; i < pool.Length; i++)
+                    bag.Add(pool[i]);
+
+                // Fisher-Yates shuffle
+                for (int i = bag.Count - 1; i > 0; i--)
+                {
+                    int j = _shuffleRng.Next(i + 1);
+                    string tmp = bag[i];
+                    bag[i] = bag[j];
+                    bag[j] = tmp;
+                }
+
+                // Evita repetir a última faixa tocada na virada do saco
+                if (_zoneLastPlayedStem.TryGetValue(zone, out string last) &&
+                    !string.IsNullOrEmpty(last) &&
+                    bag.Count > 1 &&
+                    string.Equals(bag[0], last, StringComparison.OrdinalIgnoreCase))
+                {
+                    int swapIdx = 1 + _shuffleRng.Next(bag.Count - 1);
+                    string tmp = bag[0];
+                    bag[0] = bag[swapIdx];
+                    bag[swapIdx] = tmp;
+                }
+            }
+
+            string picked = bag[0];
+            bag.RemoveAt(0);
+            _zoneLastPlayedStem[zone] = picked;
+            return picked;
+        }
+
         /// <summary>
         /// Chamada automática pelos controladores de ambiente/cena.
         /// Se o jogador tiver escolhido uma música manualmente na Rádio Cósmica, respeita a escolha do jogador
@@ -579,8 +686,10 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 CurrentBgm = GameBgmTrack.None;
                 CurrentEntryId = string.Empty;
+                CurrentFileStem = string.Empty;
                 CurrentTrackTitle = string.Empty;
                 CurrentTrackSubtitle = string.Empty;
+                _audioClipPlaybackStarted = false;
                 StopVideoBgmInternal();
                 if (_bgmSourceA != null) _bgmSourceA.Stop();
                 if (_bgmSourceB != null) _bgmSourceB.Stop();
@@ -593,26 +702,26 @@ namespace PlanetDiscover.Presentation.Audio
             if (IsManualTrackOverrideActive && !string.IsNullOrEmpty(CurrentEntryId))
                 return;
 
-            // Se já está tocando uma faixa válida pertencente a esta mesma zona, não reinicia!
+            // Se já está tocando (ou carregando) uma faixa válida pertencente a esta mesma zona, não reinicia!
             if (!zoneChanged && CurrentBgm == track && !string.IsNullOrEmpty(CurrentEntryId))
             {
-                if (_playingVideoBgm && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || _bgmSuspended || _playerPaused))
+                if (!Application.isPlaying)
+                    return;
+                if (_playingVideoBgm && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || !_videoPrepared || _bgmSuspended || _playerPaused))
                     return;
                 AudioSource currentActive = _usingSourceA ? _bgmSourceA : _bgmSourceB;
-                if (!_playingVideoBgm && ((currentActive != null && currentActive.isPlaying) || _bgmSuspended || _playerPaused))
+                bool clipStillStarting = currentActive != null && currentActive.clip != null &&
+                    (currentActive.clip.loadState == AudioDataLoadState.Loading ||
+                     (Time.unscaledTime - _audioClipTrackStartRealtime) < 1.5f);
+                if (!_playingVideoBgm && ((currentActive != null && currentActive.isPlaying) || clipStillStarting || _bgmSuspended || _playerPaused))
                     return;
             }
 
-            // Ao entrar novamente em combate normal, gira automaticamente para a próxima faixa de batalha!
-            if (zoneChanged && track == GameBgmTrack.TacticalCombat && _zonePoolCursor.ContainsKey(track))
-            {
-                if (ZoneTrackPools.TryGetValue(track, out var cPool) && cPool.Length > 1)
-                    _zonePoolCursor[track] = (_zonePoolCursor[track] + 1) % cPool.Length;
-            }
-
-            var entry = ResolveZoneEntry(track, advanceCursor: false);
+            // Sempre sorteia nova versão (sem repetir) ao entrar em uma zona com 2+ versões!
+            var entry = ResolveZoneEntry(track, drawNextFromBag: true);
             StartTrackInternal(
                 entryId: entry.Id,
+                fileStem: entry.FileStem,
                 track: track,
                 title: entry.Title,
                 subtitle: entry.Subtitle,
@@ -620,18 +729,19 @@ namespace PlanetDiscover.Presentation.Audio
                 immediate: immediate);
         }
 
-        private bool TryAdvanceZonePoolTrack(GameBgmTrack zone)
+        public bool TryAdvanceZonePoolTrack(GameBgmTrack zone)
         {
             if (zone == GameBgmTrack.None) return false;
             if (!ZoneTrackPools.TryGetValue(zone, out var pool) || pool == null || pool.Length <= 1)
                 return false;
 
-            var nextEntry = ResolveZoneEntry(zone, advanceCursor: true);
+            var nextEntry = ResolveZoneEntry(zone, drawNextFromBag: true);
             if (nextEntry == null || string.Equals(nextEntry.Id, CurrentEntryId, StringComparison.OrdinalIgnoreCase))
                 return false;
 
             StartTrackInternal(
                 entryId: nextEntry.Id,
+                fileStem: nextEntry.FileStem,
                 track: zone,
                 title: nextEntry.Title,
                 subtitle: nextEntry.Subtitle,
@@ -641,37 +751,41 @@ namespace PlanetDiscover.Presentation.Audio
             return true;
         }
 
-        private BgmPlaylistEntry ResolveZoneEntry(GameBgmTrack zone, bool advanceCursor)
+        private BgmPlaylistEntry ResolveZoneEntry(GameBgmTrack zone, bool drawNextFromBag)
         {
             if (ZoneTrackPools.TryGetValue(zone, out var pool) && pool != null && pool.Length > 0)
             {
-                if (!_zonePoolCursor.TryGetValue(zone, out int cur)) cur = 0;
-                if (advanceCursor) cur = (cur + 1) % pool.Length;
+                string stem = drawNextFromBag
+                    ? DrawNextZoneStem(zone)
+                    : (_zoneLastPlayedStem.TryGetValue(zone, out string prev) && !string.IsNullOrEmpty(prev) ? prev : DrawNextZoneStem(zone));
 
-                for (int offset = 0; offset < pool.Length; offset++)
+                string mp4 = ResolveVideoPathByStem(stem);
+                if (TryFindCatalogDef(stem, out var def))
                 {
-                    int idx = (cur + offset) % pool.Length;
-                    string stem = pool[idx];
-                    string mp4 = ResolveVideoPathByStem(stem);
-                    if (!string.IsNullOrEmpty(mp4) || offset == pool.Length - 1)
+                    return new BgmPlaylistEntry
                     {
-                        _zonePoolCursor[zone] = idx;
-                        if (TryFindCatalogDef(stem, out var def))
-                        {
-                            return new BgmPlaylistEntry
-                            {
-                                Id = "radio:" + def.FileStem.ToLowerInvariant(),
-                                FileStem = def.FileStem,
-                                Track = zone,
-                                Category = def.Category,
-                                Title = def.Title,
-                                Subtitle = def.Subtitle,
-                                VideoFilePath = mp4,
-                                IsCustomFile = false
-                            };
-                        }
-                    }
+                        Id = "radio:" + def.FileStem.ToLowerInvariant(),
+                        FileStem = def.FileStem,
+                        Track = zone,
+                        Category = def.Category,
+                        Title = def.Title,
+                        Subtitle = def.Subtitle,
+                        VideoFilePath = mp4,
+                        IsCustomFile = false
+                    };
                 }
+
+                return new BgmPlaylistEntry
+                {
+                    Id = "radio:" + stem.ToLowerInvariant(),
+                    FileStem = stem,
+                    Track = zone,
+                    Category = BgmRadioCategory.All,
+                    Title = GetTrackTitle(zone),
+                    Subtitle = GetTrackSubtitle(zone),
+                    VideoFilePath = mp4,
+                    IsCustomFile = false
+                };
             }
 
             return new BgmPlaylistEntry
@@ -694,9 +808,10 @@ namespace PlanetDiscover.Presentation.Audio
             EnsureInitialized();
             IsManualTrackOverrideActive = true;
             _playerPaused = false;
-            var entry = ResolveZoneEntry(track, advanceCursor: false);
+            var entry = ResolveZoneEntry(track, drawNextFromBag: true);
             StartTrackInternal(
                 entryId: entry.Id,
+                fileStem: entry.FileStem,
                 track: track,
                 title: entry.Title,
                 subtitle: entry.Subtitle,
@@ -714,6 +829,7 @@ namespace PlanetDiscover.Presentation.Audio
             _playerPaused = false;
             StartTrackInternal(
                 entryId: entry.Id,
+                fileStem: entry.FileStem,
                 track: entry.Track,
                 title: entry.Title,
                 subtitle: entry.Subtitle,
@@ -729,9 +845,10 @@ namespace PlanetDiscover.Presentation.Audio
             IsManualTrackOverrideActive = false;
             _playerPaused = false;
             GameBgmTrack target = RequestedZoneTrack != GameBgmTrack.None ? RequestedZoneTrack : GameBgmTrack.MainMenu;
-            var entry = ResolveZoneEntry(target, advanceCursor: false);
+            var entry = ResolveZoneEntry(target, drawNextFromBag: true);
             StartTrackInternal(
                 entryId: entry.Id,
+                fileStem: entry.FileStem,
                 track: target,
                 title: entry.Title,
                 subtitle: entry.Subtitle,
@@ -759,16 +876,41 @@ namespace PlanetDiscover.Presentation.Audio
                 }
             }
 
-            int nextIdx;
             if (_shuffleEnabled && list.Count > 1 && delta > 0)
             {
-                nextIdx = _shuffleRng.Next(list.Count);
-                if (nextIdx == idx) nextIdx = (idx + 1) % list.Count;
+                if (_playlistShuffleBag.Count == 0)
+                {
+                    for (int i = 0; i < list.Count; i++)
+                        _playlistShuffleBag.Add(list[i].Id);
+                    for (int i = _playlistShuffleBag.Count - 1; i > 0; i--)
+                    {
+                        int j = _shuffleRng.Next(i + 1);
+                        string tmp = _playlistShuffleBag[i];
+                        _playlistShuffleBag[i] = _playlistShuffleBag[j];
+                        _playlistShuffleBag[j] = tmp;
+                    }
+                    if (!string.IsNullOrEmpty(CurrentEntryId) &&
+                        _playlistShuffleBag.Count > 1 &&
+                        string.Equals(_playlistShuffleBag[0], CurrentEntryId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        int swapIdx = 1 + _shuffleRng.Next(_playlistShuffleBag.Count - 1);
+                        string tmp = _playlistShuffleBag[0];
+                        _playlistShuffleBag[0] = _playlistShuffleBag[swapIdx];
+                        _playlistShuffleBag[swapIdx] = tmp;
+                    }
+                }
+
+                string nextId = _playlistShuffleBag[0];
+                _playlistShuffleBag.RemoveAt(0);
+                var picked = list.Find(e => string.Equals(e.Id, nextId, StringComparison.OrdinalIgnoreCase));
+                if (picked != null)
+                {
+                    SelectPlayerTrack(picked);
+                    return;
+                }
             }
-            else
-            {
-                nextIdx = idx < 0 ? 0 : (idx + delta + list.Count) % list.Count;
-            }
+
+            int nextIdx = idx < 0 ? 0 : (idx + delta + list.Count) % list.Count;
             SelectPlayerTrack(list[nextIdx]);
         }
 
@@ -868,6 +1010,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void StartTrackInternal(
             string entryId,
+            string fileStem,
             GameBgmTrack track,
             string title,
             string subtitle,
@@ -875,7 +1018,8 @@ namespace PlanetDiscover.Presentation.Audio
             bool immediate,
             bool forceRestartIfSame = false)
         {
-            bool hasVideoFile = Application.isPlaying && !string.IsNullOrEmpty(videoPath) && File.Exists(videoPath);
+            bool hasAudioResource = !string.IsNullOrEmpty(fileStem) && TryLoadBgmClipByStem(fileStem) != null;
+            bool hasVideoFile = !hasAudioResource && Application.isPlaying && !string.IsNullOrEmpty(videoPath) && File.Exists(videoPath);
 
             if (!forceRestartIfSame && string.Equals(CurrentEntryId, entryId, StringComparison.OrdinalIgnoreCase))
             {
@@ -888,18 +1032,23 @@ namespace PlanetDiscover.Presentation.Audio
 
             CurrentBgm = track;
             CurrentEntryId = entryId ?? string.Empty;
+            CurrentFileStem = fileStem ?? string.Empty;
             CurrentTrackTitle = title ?? string.Empty;
             CurrentTrackSubtitle = subtitle ?? string.Empty;
 
             if (hasVideoFile)
             {
+                _audioClipPlaybackStarted = false;
                 StartVideoBgm(videoPath, immediate);
                 OnTrackChanged?.Invoke();
                 return;
             }
 
             StopVideoBgmInternal();
-            StartAudioClipBgm(track, immediate);
+            bool shouldAutoRotate = IsManualTrackOverrideActive
+                ? _shuffleEnabled
+                : (ZoneTrackPools.TryGetValue(track, out var pool) && pool != null && pool.Length > 1);
+            StartAudioClipBgm(track, fileStem, shouldLoop: !shouldAutoRotate, immediate: immediate);
             OnTrackChanged?.Invoke();
         }
 
@@ -933,9 +1082,9 @@ namespace PlanetDiscover.Presentation.Audio
             _bgmVideoPlayer.Prepare();
         }
 
-        private void StartAudioClipBgm(GameBgmTrack track, bool immediate)
+        private void StartAudioClipBgm(GameBgmTrack track, string fileStem = null, bool shouldLoop = true, bool immediate = false)
         {
-            AudioClip clip = GetOrCreateBgmClip(track);
+            AudioClip clip = GetOrLoadBgmClipByStem(fileStem, track);
             if (clip == null) return;
 
             _usingSourceA = !_usingSourceA;
@@ -943,11 +1092,14 @@ namespace PlanetDiscover.Presentation.Audio
             AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
 
             next.clip = clip;
-            next.loop = true;
+            next.loop = shouldLoop;
             next.mute = false;
+            _audioClipPlaybackStarted = false;
+            _audioClipTrackStartRealtime = Time.unscaledTime;
             if (Application.isPlaying)
             {
                 next.Play();
+                _audioClipPlaybackStarted = true;
                 if (_bgmSuspended || _playerPaused) next.Pause();
             }
 
@@ -982,6 +1134,12 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.CosmicStarMap: return "bgm_cosmicstarmap";
                 case GameBgmTrack.KharDunDesert: return "bgm_khardundesert";
                 case GameBgmTrack.MotherShip: return "bgm_mothership";
+                case GameBgmTrack.Login: return "bgm_login_v1";
+                case GameBgmTrack.SpaceCombat: return "bgm_space_combat_v4";
+                case GameBgmTrack.VaelMora: return "bgm_vaelmora";
+                case GameBgmTrack.FerrumIX: return "bgm_ferrum_ix";
+                case GameBgmTrack.MiragemDeVidro: return "bgm_miragem_vidro";
+                case GameBgmTrack.NoZero: return "bgm_no_zero";
                 default: return string.Empty;
             }
         }
@@ -1022,6 +1180,19 @@ namespace PlanetDiscover.Presentation.Audio
             return string.Empty;
         }
 
+        public static bool HasOfficialAudioAsset(GameBgmTrack track)
+        {
+            if (ZoneTrackPools.TryGetValue(track, out var pool) && pool != null)
+            {
+                for (int i = 0; i < pool.Length; i++)
+                {
+                    if (Resources.Load<AudioClip>("Audio/BGM/" + pool[i]) != null)
+                        return true;
+                }
+            }
+            return !string.IsNullOrEmpty(ResolveBgmVideoAbsolutePath(track));
+        }
+
         public static string GetTrackTitle(GameBgmTrack track)
         {
             if (ZoneTrackPools.TryGetValue(track, out var pool) && pool != null && pool.Length > 0 &&
@@ -1030,14 +1201,20 @@ namespace PlanetDiscover.Presentation.Audio
 
             switch (track)
             {
-                case GameBgmTrack.MainMenu: return "Ecos de ANU";
+                case GameBgmTrack.Login: return "Ecos do Despertar";
+                case GameBgmTrack.MainMenu: return "Crônicas do Éter Partido";
                 case GameBgmTrack.KharDunDesert: return "Areias de Khar-Dûn";
-                case GameBgmTrack.DarkCavernAbyss: return "Abismo Cristalino";
-                case GameBgmTrack.TacticalCombat: return "Horizonte de Guerra";
-                case GameBgmTrack.BossBattle: return "Throne of the Colossus";
+                case GameBgmTrack.DarkCavernAbyss: return "Ecos do Abismo";
+                case GameBgmTrack.TacticalCombat: return "Confronto Tático";
+                case GameBgmTrack.BossBattle: return "Fúria do Colosso I";
                 case GameBgmTrack.MotherShip: return "Santuário da Nave-Mãe";
-                case GameBgmTrack.CosmicStarMap: return "Ascensão Cósmica";
-                case GameBgmTrack.TerraNovaBase: return "Breath of the Elder Grove";
+                case GameBgmTrack.CosmicStarMap: return "Deriva Cósmica I";
+                case GameBgmTrack.SpaceCombat: return "Batalha Estelar I";
+                case GameBgmTrack.TerraNovaBase: return "Hangar de Terra Nova";
+                case GameBgmTrack.VaelMora: return "Templo de Vael-Mora";
+                case GameBgmTrack.FerrumIX: return "Fornalha de Ferrum-IX";
+                case GameBgmTrack.MiragemDeVidro: return "Oráculo de Vidro";
+                case GameBgmTrack.NoZero: return "Horizonte do Nó Zero";
                 default: return "Silêncio Cósmico";
             }
         }
@@ -1046,14 +1223,20 @@ namespace PlanetDiscover.Presentation.Audio
         {
             switch (track)
             {
-                case GameBgmTrack.MainMenu: return "Login & Menu Principal";
+                case GameBgmTrack.Login: return "Tela de Login";
+                case GameBgmTrack.MainMenu: return "Menu Principal";
                 case GameBgmTrack.KharDunDesert: return "Khar-Dûn · Cratera da Nave";
-                case GameBgmTrack.DarkCavernAbyss: return "Cavernas & Escuridão Eterna";
-                case GameBgmTrack.TacticalCombat: return "Combate";
+                case GameBgmTrack.DarkCavernAbyss: return "Cavernas & Masmorras";
+                case GameBgmTrack.TacticalCombat: return "Combate Terrestre";
                 case GameBgmTrack.BossBattle: return "Batalha de Chefe";
                 case GameBgmTrack.MotherShip: return "Nave-Mãe · Convés";
-                case GameBgmTrack.CosmicStarMap: return "Mapa Estelar & Órbita";
-                case GameBgmTrack.TerraNovaBase: return "Base Terra Nova";
+                case GameBgmTrack.CosmicStarMap: return "Exploração Espacial";
+                case GameBgmTrack.SpaceCombat: return "Combate Espacial";
+                case GameBgmTrack.TerraNovaBase: return "Base & Hangar Terrestre";
+                case GameBgmTrack.VaelMora: return "Fase 2 · Guardião do Tempo";
+                case GameBgmTrack.FerrumIX: return "Planeta Industrial";
+                case GameBgmTrack.MiragemDeVidro: return "Miragem de Vidro";
+                case GameBgmTrack.NoZero: return "Fronteira Quântica";
                 default: return string.Empty;
             }
         }
@@ -1072,6 +1255,12 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 case GameBgmTrack.KharDunDesert: return GameBgmTrack.TerraNovaBase;
                 case GameBgmTrack.MotherShip: return GameBgmTrack.CosmicStarMap;
+                case GameBgmTrack.Login: return GameBgmTrack.MainMenu;
+                case GameBgmTrack.SpaceCombat: return GameBgmTrack.TacticalCombat;
+                case GameBgmTrack.VaelMora: return GameBgmTrack.TerraNovaBase;
+                case GameBgmTrack.FerrumIX: return GameBgmTrack.DarkCavernAbyss;
+                case GameBgmTrack.MiragemDeVidro: return GameBgmTrack.CosmicStarMap;
+                case GameBgmTrack.NoZero: return GameBgmTrack.DarkCavernAbyss;
                 default: return GameBgmTrack.None;
             }
         }
@@ -1093,22 +1282,69 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void Update()
         {
-            if (!IsInitialized || _crossfadeProgress >= 1f) return;
-            _crossfadeProgress = Mathf.Clamp01(_crossfadeProgress + Time.unscaledDeltaTime / CrossfadeSeconds);
-            SyncVolumes();
-            if (_crossfadeProgress >= 1f)
+            if (!IsInitialized) return;
+
+            if (_crossfadeProgress < 1f)
             {
-                if (_playingVideoBgm)
+                _crossfadeProgress = Mathf.Clamp01(_crossfadeProgress + Time.unscaledDeltaTime / CrossfadeSeconds);
+                SyncVolumes();
+                if (_crossfadeProgress >= 1f)
                 {
-                    if (_bgmSourceA != null && _bgmSourceA.isPlaying) _bgmSourceA.Stop();
-                    if (_bgmSourceB != null && _bgmSourceB.isPlaying) _bgmSourceB.Stop();
+                    if (_playingVideoBgm)
+                    {
+                        if (_bgmSourceA != null && _bgmSourceA.isPlaying) _bgmSourceA.Stop();
+                        if (_bgmSourceB != null && _bgmSourceB.isPlaying) _bgmSourceB.Stop();
+                    }
+                    else
+                    {
+                        AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
+                        if (prev != null && prev.isPlaying) prev.Stop();
+                    }
                 }
-                else
+                return;
+            }
+
+            // Auto-rotação randomizada (Shuffle-Bag) quando uma faixa OGG de múltiplas versões termina naturalmente
+            if (!_playingVideoBgm && _audioClipPlaybackStarted && Application.isPlaying &&
+                !_bgmSuspended && !_playerPaused && CurrentBgm != GameBgmTrack.None &&
+                (Time.unscaledTime - _audioClipTrackStartRealtime) >= 1.5f)
+            {
+                AudioSource active = _usingSourceA ? _bgmSourceA : _bgmSourceB;
+                if (active != null && active.clip != null &&
+                    active.clip.loadState != AudioDataLoadState.Loading &&
+                    !active.loop && !active.isPlaying)
                 {
-                    AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
-                    if (prev != null && prev.isPlaying) prev.Stop();
+                    _audioClipPlaybackStarted = false;
+                    if (IsManualTrackOverrideActive)
+                    {
+                        NextPlayerTrack();
+                    }
+                    else if (!TryAdvanceZonePoolTrack(RequestedZoneTrack))
+                    {
+                        _audioClipTrackStartRealtime = Time.unscaledTime;
+                        active.Play();
+                        _audioClipPlaybackStarted = true;
+                    }
                 }
             }
+        }
+
+        private AudioClip TryLoadBgmClipByStem(string fileStem)
+        {
+            if (string.IsNullOrEmpty(fileStem)) return null;
+            if (_bgmStemCache.TryGetValue(fileStem, out var cached) && cached != null)
+                return cached;
+            var loaded = Resources.Load<AudioClip>("Audio/BGM/" + fileStem);
+            if (loaded != null)
+                _bgmStemCache[fileStem] = loaded;
+            return loaded;
+        }
+
+        public AudioClip GetOrLoadBgmClipByStem(string fileStem, GameBgmTrack fallbackTrack)
+        {
+            var byStem = TryLoadBgmClipByStem(fileStem);
+            if (byStem != null) return byStem;
+            return GetOrCreateBgmClip(fallbackTrack);
         }
 
         public AudioClip GetOrCreateBgmClip(GameBgmTrack track)
@@ -1116,7 +1352,21 @@ namespace PlanetDiscover.Presentation.Audio
             if (_bgmCache.TryGetValue(track, out var cached) && cached != null)
                 return cached;
 
-            // 1. Tenta carregar faixa externa plug-and-play em Resources/Audio/BGM/
+            // 1. Tenta carregar a faixa padrão oficial do pool da zona em Resources/Audio/BGM/
+            if (ZoneTrackPools.TryGetValue(track, out var pool) && pool != null)
+            {
+                for (int i = 0; i < pool.Length; i++)
+                {
+                    var fromPool = TryLoadBgmClipByStem(pool[i]);
+                    if (fromPool != null)
+                    {
+                        _bgmCache[track] = fromPool;
+                        return fromPool;
+                    }
+                }
+            }
+
+            // 1b. Tenta carregar pelo caminho legado (bgm_<track>)
             string resPath = GetBgmResourcePath(track);
             if (!string.IsNullOrEmpty(resPath))
             {
@@ -1128,7 +1378,7 @@ namespace PlanetDiscover.Presentation.Audio
                 }
             }
 
-            // 1b. Faixa opcional ausente: aproveita a faixa externa principal equivalente se existir
+            // 1c. Faixa opcional ausente: aproveita a faixa externa principal equivalente se existir
             var fallbackTrack = GetBgmFallbackTrack(track);
             if (fallbackTrack != GameBgmTrack.None)
             {
@@ -1185,6 +1435,8 @@ namespace PlanetDiscover.Presentation.Audio
             switch (track)
             {
                 case GameBgmTrack.DarkCavernAbyss:
+                case GameBgmTrack.FerrumIX:
+                case GameBgmTrack.NoZero:
                     rootHz = 73.42f; // D2 sombrio abissal
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.888f }; // Dm + b6 tenso
                     pulseHz = 0.5f;
@@ -1198,12 +1450,14 @@ namespace PlanetDiscover.Presentation.Audio
                     amp = 0.38f;
                     break;
                 case GameBgmTrack.TacticalCombat:
+                case GameBgmTrack.SpaceCombat:
                     rootHz = 130.81f; // C3 tático
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.782f };
                     pulseHz = 2.0f;
                     amp = 0.35f;
                     break;
                 case GameBgmTrack.CosmicStarMap:
+                case GameBgmTrack.MiragemDeVidro:
                     rootHz = 146.83f; // D3 espacial etéreo
                     chordRatios = new[] { 1f, 1.498f, 2.0f, 2.245f };
                     pulseHz = 0.33f;
@@ -1221,13 +1475,14 @@ namespace PlanetDiscover.Presentation.Audio
                     pulseHz = 0.66f;
                     amp = 0.33f;
                     break;
+                case GameBgmTrack.Login:
                 case GameBgmTrack.MainMenu:
                     rootHz = 110.0f; // A2 nobre
                     chordRatios = new[] { 1f, 1.498f, 1.782f, 2.378f };
                     pulseHz = 0.5f;
                     amp = 0.34f;
                     break;
-                default: // TerraNovaBase
+                default: // TerraNovaBase / VaelMora
                     rootHz = 130.81f; // C3 calmo
                     chordRatios = new[] { 1f, 1.26f, 1.498f, 1.888f };
                     pulseHz = 0.66f;

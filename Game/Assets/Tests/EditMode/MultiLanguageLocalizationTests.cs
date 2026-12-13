@@ -66,10 +66,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("生命：137 / 140", LocalizationCatalog.TranslateText("Vida: 137 / 140", GameLanguage.CH));
             Assert.AreEqual("الصحة: 137 / 140", LocalizationCatalog.TranslateText("Vida: 137 / 140", GameLanguage.AR));
 
-            Assert.AreEqual("+450 Souverains", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.FR));
-            Assert.AreEqual("+450 Souveräne", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.AL));
-            Assert.AreEqual("+450 君主币", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.CH));
-            Assert.AreEqual("+450 سوفرين", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.AR));
+            Assert.AreEqual("+450 SOB", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.FR));
+            Assert.AreEqual("+450 SOB", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.AL));
+            Assert.AreEqual("+450 SOB", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.CH));
+            Assert.AreEqual("+450 SOB", LocalizationCatalog.TranslateText("+450 Soberanos", GameLanguage.AR));
 
             Assert.AreEqual("Niv. 7", LocalizationCatalog.TranslateText("Nv. 7", GameLanguage.FR));
             Assert.AreEqual("St. 7", LocalizationCatalog.TranslateText("Nv. 7", GameLanguage.AL));

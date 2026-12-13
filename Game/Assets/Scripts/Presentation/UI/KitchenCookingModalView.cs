@@ -1030,7 +1030,7 @@ namespace PlanetDiscover.Presentation.UI
             int usedSlots = inv != null ? inv.Stacks.Count : 0;
             int maxSlots = inv != null ? inv.MaxSlots : 0;
 
-            _goldPillLbl.text = LocalizationCatalog.T($"◈ {gold:N0} Soberanos", $"◈ {gold:N0} Sovereigns");
+            _goldPillLbl.text = LocalizationCatalog.T($"◈ {gold:N0} SOB", $"◈ {gold:N0} SOB");
             _mealsPillLbl.text = LocalizationCatalog.T($"Pratos prontos: {mealsOwned}", $"Ready meals: {mealsOwned}");
             _slotsPillLbl.text = LocalizationCatalog.T($"Bolsa {usedSlots}/{maxSlots}", $"Bag {usedSlots}/{maxSlots}");
 
@@ -1375,7 +1375,7 @@ namespace PlanetDiscover.Presentation.UI
                         string capturedId = ing.ItemId;
                         var buyBtn = new Button(() => OnQuickBuyIngredient(capturedId, missing))
                         {
-                            text = LocalizationCatalog.T($"Comprar +{missing} ({buyCost:N0} Sob.)", $"Buy +{missing} ({buyCost:N0} Sov.)")
+                            text = LocalizationCatalog.T($"Comprar +{missing} ({buyCost:N0} SOB)", $"Buy +{missing} ({buyCost:N0} SOB)")
                         };
                         buyBtn.AddToClassList("kitchen-quick-buy-btn");
                         right.Add(buyBtn);
@@ -1514,8 +1514,8 @@ namespace PlanetDiscover.Presentation.UI
                 "DESPENSA DE SUPRIMENTOS — INGREDIENTES & PROVISÕES",
                 "SUPPLY PANTRY — INGREDIENTS & PROVISIONS");
             _pantryHeaderSubLbl.text = LocalizationCatalog.T(
-                "Compre com Soberanos na hora ou cultive grátis na Fazenda da Base Planetária",
-                "Purchase with Sovereigns instantly or harvest free at your Planetary Base Farm");
+                "Compre com SOB na hora ou cultive grátis na Fazenda da Base Planetária",
+                "Purchase with SOB instantly or harvest free at your Planetary Base Farm");
 
             _pantryScroll.Clear();
             var grid = new VisualElement { name = "KitchenPantryGrid" };
@@ -1560,13 +1560,13 @@ namespace PlanetDiscover.Presentation.UI
 
                 var buy1 = new Button(() => OnQuickBuyIngredient(itemId, 1))
                 {
-                    text = LocalizationCatalog.T($"+1 ({cost1:N0} Sob.)", $"+1 ({cost1:N0} Sov.)")
+                    text = LocalizationCatalog.T($"+1 ({cost1:N0} SOB)", $"+1 ({cost1:N0} SOB)")
                 };
                 buy1.AddToClassList("kitchen-pantry-buy");
 
                 var buy5 = new Button(() => OnQuickBuyIngredient(itemId, 5))
                 {
-                    text = LocalizationCatalog.T($"+5 ({cost5:N0} Sob.)", $"+5 ({cost5:N0} Sov.)")
+                    text = LocalizationCatalog.T($"+5 ({cost5:N0} SOB)", $"+5 ({cost5:N0} SOB)")
                 };
                 buy5.AddToClassList("kitchen-pantry-buy");
                 buy5.AddToClassList("kitchen-pantry-buy--last");

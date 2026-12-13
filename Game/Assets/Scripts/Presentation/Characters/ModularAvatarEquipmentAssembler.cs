@@ -385,7 +385,10 @@ namespace PlanetDiscover.Presentation.Characters
             GameObject prefab = ResolvePrefab(genderedPath) ?? ResolvePrefab(spec.ResourceBasePath);
             if (prefab == null) return false;
 
-            if (spec.AttachmentKind == ModularArmorAttachmentKind.RigidSocket)
+            // Se o prefab possui SkinnedMeshRenderer (ex.: armaduras, calças, botas, luvas, elmos e coroas riggadas
+            // diretamente no MasterSkeleton Avatar_M01/F01), usa sempre o caminho Skinned com bindpose exato!
+            bool prefabHasSkinned = prefab.GetComponentInChildren<SkinnedMeshRenderer>(true) != null;
+            if (spec.AttachmentKind == ModularArmorAttachmentKind.RigidSocket && !prefabHasSkinned)
                 return MountRigidSocketPiece(prefab, spec, gender, ref pieceGloveOffset);
 
             // Peça Skinned Modular: instancia temporariamente, extrai SkinnedMeshRenderers para EquippedMeshesRoot,
@@ -396,7 +399,7 @@ namespace PlanetDiscover.Presentation.Characters
             var smrs = tempRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             if (smrs == null || smrs.Length == 0)
             {
-                // Fallback AAA: prefab existe mas é malha rígida (ex.: luv_t4_manoplas_ouro_solar -> wpn_t4_luva_lendaria.fbx)
+                // Fallback AAA: prefab existe mas é malha rígida
                 tempRoot.SetActive(false);
                 SafeDestroy(tempRoot);
                 return MountRigidSocketPiece(prefab, spec, gender, ref pieceGloveOffset);
@@ -610,22 +613,15 @@ namespace PlanetDiscover.Presentation.Characters
                 ren.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
             }
 
-            // Garante que nenhuma peça montada chegue com shader quebrado/rosa
-            var mats = ren.sharedMaterials;
-            bool hasBroken = mats == null || mats.Length == 0;
-            if (!hasBroken)
-            {
-                for (int i = 0; i < mats.Length; i++)
-                {
-                    if (mats[i] == null || mats[i].shader == null
-                        || mats[i].shader.name.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        hasBroken = true;
-                        break;
-                    }
-                }
-            }
-            if (hasBroken)
+            // Vincula automaticamente as texturas PBR 1K (Albedo + Normal + Emissive) de Textures/Equipment/<key>_*
+            // (ou preserva materiais nativos multi-slot válidos como a Diadema Astral); cai no upgrader só se estiver quebrado!
+            bool boundPbr = EquipmentPbrMaterialBinder.ApplyExternalPbrOrPreserveNative(
+                ren.gameObject,
+                resourcePath ?? ren.name,
+                disableShadows: false,
+                emissionIntensity: 1.35f);
+
+            if (!boundPbr)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ren.gameObject, resourcePath ?? ren.name);
         }
 

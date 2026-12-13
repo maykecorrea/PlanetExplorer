@@ -768,7 +768,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var (r9, b9) = PDDesignSystem.CreateToggleRow(
                 "Exibir Tela de Vitória & Despojos ao Vencer",
-                "Abre o resumo completo com Soberanos, Pó de Cristal, itens e Super Baú do Tesouro.",
+                "Abre o resumo completo com SOB, Pó de Cristal, itens e Super Baú do Tesouro.",
                 cfg.ShowVictoryLootModal,
                 v => { CombatLogicSettings.Active.ShowVictoryLootModal = v; GameSettingsManager.SaveCombatLogicSettings(); });
             _clToggleButtons.Add((() => CombatLogicSettings.Active.ShowVictoryLootModal, b9));

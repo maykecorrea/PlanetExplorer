@@ -316,6 +316,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 case VaelEventKind.Defeated:
                     if (Model != null) Model.PlayDeath();
+                    if (Application.isPlaying)
+                    {
+                        PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene)
+                            .TriggerDeathFluidExplosionByArchetype(
+                                BossPosition, 5.5f,
+                                PlanetDiscover.Core.Combat.EnemyBloodArchetype.CrystalAndAlien,
+                                isBoss: true, isElite: true,
+                                hitDirection: _host != null ? (BossPosition - _host.HeroFeet) : Vector3.forward);
+                    }
                     Hud.SetVisible(false); Cam.Deactivate();
                     OnDefeated?.Invoke();
                     break;

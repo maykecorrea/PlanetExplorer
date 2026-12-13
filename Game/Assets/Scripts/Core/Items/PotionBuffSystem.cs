@@ -403,7 +403,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_crystal_luck",
                 DisplayName = "Elixir Ressonância de Cristal",
-                Description = "+40% Pó de Cristal e +35% Soberanos obtidos em batalhas e diárias por 10 min (6 combates).",
+                Description = "+40% Pó de Cristal e +35% SOB obtidos em batalhas e diárias por 10 min (6 combates).",
                 Category = PotionBuffCategory.ProgressionAndLoot,
                 Tier = 2,
                 CrystalDustMultiplierBonus = 0.40f,

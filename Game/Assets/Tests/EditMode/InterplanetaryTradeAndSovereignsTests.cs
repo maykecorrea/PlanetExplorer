@@ -64,10 +64,10 @@ namespace PlanetDiscover.Tests
             Assert.LessOrEqual(priceAfterPact, priceBeforePact, "Pacto Comercial deve reduzir o preço de compra.");
 
             Assert.IsTrue(trade.BuyFromPlanet("crop_moonwheat", 2, oceania, inv, false, out string buyMsg));
-            Assert.IsTrue(buyMsg.Contains("Soberanos"), $"Mensagem de compra deve usar Soberanos: {buyMsg}");
+            Assert.IsTrue(buyMsg.Contains("SOB"), $"Mensagem de compra deve usar SOB: {buyMsg}");
             Assert.IsFalse(buyMsg.Contains("Ouro"));
 
-            Assert.AreEqual("Soberanos", LocalizationCatalog.Get("inventory.gold", GameLanguage.BR));
+            Assert.AreEqual("SOB", LocalizationCatalog.Get("inventory.gold", GameLanguage.BR));
         }
 
         [Test]
@@ -87,7 +87,7 @@ namespace PlanetDiscover.Tests
             var res = session.TryCompleteInterplanetaryContract(contract.ContractId);
 
             Assert.IsTrue(res.Ok, res.Message);
-            Assert.IsTrue(res.Message.Contains("Soberanos"), $"Mensagem de contrato deve usar Soberanos: {res.Message}");
+            Assert.IsTrue(res.Message.Contains("SOB"), $"Mensagem de contrato deve usar SOB: {res.Message}");
             Assert.IsFalse(res.Message.Contains("Ouro"));
             Assert.Greater(session.Inventory.Gold, sovBefore);
             Assert.GreaterOrEqual(session.CrystalDust, dustBefore + contract.RewardCrystalDust);

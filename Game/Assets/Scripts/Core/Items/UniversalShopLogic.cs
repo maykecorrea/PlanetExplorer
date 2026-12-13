@@ -413,7 +413,7 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            message = $"Sucata vendida: {itemsSold}x itens por +{totalSovereigns:N0} Soberanos!";
+            message = $"Sucata vendida: {itemsSold}x itens por +{totalSovereigns:N0} SOB!";
             return true;
         }
 

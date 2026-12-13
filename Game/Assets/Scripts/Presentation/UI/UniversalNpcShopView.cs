@@ -75,13 +75,13 @@ namespace PlanetDiscover.Presentation.UI
 
         public string[] SellQuotes =
         {
-            "\"Soberanos na mão e mochila mais leve. Negócio justo!\"",
+            "\"SOB na mão e mochila mais leve. Negócio justo!\"",
             "\"Compro tudo o que brilha ou presta para derreter.\""
         };
 
         public string[] ErrorQuotes =
         {
-            "\"Soberanos curtos ou mochila lotada, viajante.\"",
+            "\"SOB curtos ou mochila lotada, viajante.\"",
             "\"Sem negócio enquanto não houver espaço ou ouro.\""
         };
 
@@ -107,11 +107,11 @@ namespace PlanetDiscover.Presentation.UI
                 BuyQuotes = new[]
                 {
                     "\"Guarde bem esse frasco — o subterrâneo não perdoa!\"",
-                    "\"Excelente escolha. Soberanos bem gastos, viajante!\""
+                    "\"Excelente escolha. SOB bem gastos, viajante!\""
                 },
                 SellQuotes = new[]
                 {
-                    "\"Pago 25% limpo em Soberanos. Traz mais quando achar!\"",
+                    "\"Pago 25% limpo em SOB. Traz mais quando achar!\"",
                     "\"Boa peça! Já entrou no meu baú de comércio.\""
                 }
             };
@@ -143,7 +143,7 @@ namespace PlanetDiscover.Presentation.UI
                 },
                 SellQuotes = new[]
                 {
-                    "\"Soberanos creditados! Se mudar de ideia, confira a aba Buy Back.\"",
+                    "\"SOB creditados! Se mudar de ideia, confira a aba Buy Back.\"",
                     "\"Ótima venda! Mochila leve para a próxima expedição.\""
                 }
             };

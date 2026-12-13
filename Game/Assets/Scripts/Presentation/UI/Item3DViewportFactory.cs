@@ -178,7 +178,8 @@ namespace PlanetDiscover.Presentation.UI
             rtImg.style.marginBottom = options.CircularClip ? 18 : 22;
             root.Add(rtImg);
 
-            // Badge discreto "3D" no topo esquerdo
+            // Badge discreto "3D" (ou "3D · MOCK" quando ainda usa silhueta procedural) no topo esquerdo
+            bool isMockModel = stage != null && stage.IsCurrentModelMock;
             var badge3d = new VisualElement { name = "item_3d_badge", pickingMode = PickingMode.Ignore };
             badge3d.style.position = Position.Absolute;
             badge3d.style.top = options.CircularClip ? 16 : 6;
@@ -190,20 +191,27 @@ namespace PlanetDiscover.Presentation.UI
             badge3d.style.paddingTop = 2;
             badge3d.style.paddingBottom = 2;
             badge3d.style.backgroundColor = new Color(0.05f, 0.08f, 0.12f, 0.84f);
-            SetBorder(badge3d, 1f, new Color(accent.r, accent.g, accent.b, 0.72f), 4f);
+            Color badgeBorder = isMockModel
+                ? new Color(1.00f, 0.78f, 0.34f, 0.72f)
+                : new Color(accent.r, accent.g, accent.b, 0.72f);
+            SetBorder(badge3d, 1f, badgeBorder, 4f);
 
             var badgeDot = new VisualElement { pickingMode = PickingMode.Ignore };
             badgeDot.style.width = 5;
             badgeDot.style.height = 5;
             badgeDot.style.marginRight = 4;
-            badgeDot.style.backgroundColor = new Color(0.28f, 0.96f, 1.00f, 1f);
+            badgeDot.style.backgroundColor = isMockModel
+                ? new Color(1.00f, 0.80f, 0.32f, 1f)
+                : new Color(0.28f, 0.96f, 1.00f, 1f);
             SetRadius(badgeDot, 3f);
             badge3d.Add(badgeDot);
 
-            var badgeLbl = new Label("3D") { pickingMode = PickingMode.Ignore };
+            var badgeLbl = new Label(isMockModel ? "3D · MOCK" : "3D") { pickingMode = PickingMode.Ignore };
             badgeLbl.style.fontSize = 9.5f;
             badgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            badgeLbl.style.color = new Color(0.90f, 0.97f, 1.00f, 0.98f);
+            badgeLbl.style.color = isMockModel
+                ? new Color(1.00f, 0.92f, 0.74f, 0.98f)
+                : new Color(0.90f, 0.97f, 1.00f, 0.98f);
             badge3d.Add(badgeLbl);
             root.Add(badge3d);
 

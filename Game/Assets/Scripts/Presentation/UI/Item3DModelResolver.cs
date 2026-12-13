@@ -11,42 +11,69 @@ namespace PlanetDiscover.Presentation.UI
         public readonly string ResourcePath;
         public readonly string AssetKey;
         public readonly GameObject Prefab;
+        public readonly bool IsProceduralMock;
+        public readonly Item3DMockShape MockShape;
+        public readonly ItemDefinition ItemDef;
 
-        public bool IsValid => Prefab != null;
+        /// <summary>True para qualquer item com modelo 3D real OU mock 3D procedural.</summary>
+        public bool IsValid => Prefab != null || IsProceduralMock;
 
-        public ResolvedItem3DModel(string itemId, string resourcePath, string assetKey, GameObject prefab)
+        /// <summary>True somente quando existe um arquivo 3D definitivo (.fbx/.glb/.prefab) em Resources/.</summary>
+        public bool HasRealAsset => Prefab != null && !IsProceduralMock;
+
+        public ResolvedItem3DModel(
+            string itemId,
+            string resourcePath,
+            string assetKey,
+            GameObject prefab,
+            bool isProceduralMock = false,
+            Item3DMockShape mockShape = Item3DMockShape.GenericCrate,
+            ItemDefinition itemDef = null)
         {
             ItemId = itemId ?? "";
             ResourcePath = resourcePath ?? "";
             AssetKey = assetKey ?? "";
             Prefab = prefab;
+            IsProceduralMock = isProceduralMock;
+            MockShape = mockShape;
+            ItemDef = itemDef;
         }
     }
 
     /// <summary>
     /// Resolvedor central com cache para modelos 3D de TODOS os itens do jogo (armas, escudos, armaduras,
-    /// poções, alimentos, recursos, sementes, peças da nave e relíquias).
+    /// joias, poções, alimentos, recursos, sementes, peças da nave, pets, cristais e relíquias).
     ///
-    /// Ordem automática de busca em <c>Resources/</c> (basta soltar o <c>.fbx/.glb/.prefab</c> na pasta e ele já abre em 3D):
+    /// Ordem automática de busca em <c>Resources/</c> (basta soltar o <c>.fbx/.glb/.prefab</c> na pasta e ele já
+    /// substitui o mock automaticamente, tanto na UI quanto nos drops 3D no chão):
     /// 1) <see cref="ItemDefinition.ResourceModelPath"/> (quando preenchido no catálogo)
     /// 2) <c>Models/Items/&lt;ItemId&gt;</c> (pasta oficial para todos os novos itens 3D)
     /// 3) <c>Models/Equipment/&lt;ItemId&gt;</c>
     /// 4) <c>Models/Weapons/&lt;ItemId&gt;</c>
     /// 5) <c>Models/Consumables/&lt;ItemId&gt;</c>
-    /// 6) Caminhos equivalentes usando <see cref="ItemDefinition.VisualAssetId"/> (quando preenchido)
-    ///
-    /// Quando o item ainda não tiver modelo 3D, retorna <c>false</c> para manter automaticamente a imagem 2D.
+    /// 6) <c>Models/Pets/&lt;ItemId&gt;</c> / <c>Models/Crystals/&lt;ItemId&gt;</c> / <c>Models/Currency/&lt;ItemId&gt;</c>
+    /// 7) Caminhos equivalentes usando <see cref="ItemDefinition.VisualAssetId"/> (quando preenchido)
+    /// 8) Fallback universal 3D Mock procedural (<see cref="Item3DMockFactory"/>) para todo item registrado no <see cref="ItemCatalog"/>
+    ///    que ainda não possuir arquivo 3D definitivo — garantindo 100% dos itens em 3D!
     /// </summary>
     public static class Item3DModelResolver
     {
         private static readonly Dictionary<string, ResolvedItem3DModel> Cache =
             new Dictionary<string, ResolvedItem3DModel>(StringComparer.OrdinalIgnoreCase);
 
-        public static void ClearCache() => Cache.Clear();
+        public static void ClearCache()
+        {
+            Cache.Clear();
+            Item3DMockFactory.ClearCaches();
+        }
 
         public static bool Has3DModel(string itemId) => TryResolve(itemId, out _);
 
         public static bool Has3DModel(ItemDefinition def) => TryResolve(def, out _);
+
+        public static bool HasReal3DAsset(string itemId) => TryResolve(itemId, out var r) && r.HasRealAsset;
+
+        public static bool HasReal3DAsset(ItemDefinition def) => TryResolve(def, out var r) && r.HasRealAsset;
 
         public static bool TryResolve(string itemId, out ResolvedItem3DModel resolved)
         {
@@ -62,6 +89,43 @@ namespace PlanetDiscover.Presentation.UI
             return TryResolve(def, def.Id, out resolved);
         }
 
+        /// <summary>
+        /// Instancia o modelo 3D pronto (ativo real OU mock 3D procedural) de qualquer item sob <paramref name="parent"/>.
+        /// Remove colisores/rigidbodies internos para uso seguro tanto em vitrines de UI quanto em drops 3D no mundo.
+        /// </summary>
+        public static GameObject InstantiateItemVisual(
+            ItemDefinition def,
+            string fallbackItemId,
+            Transform parent,
+            out ResolvedItem3DModel resolved)
+        {
+            bool ok = def != null
+                ? TryResolve(def, out resolved)
+                : TryResolve(fallbackItemId, out resolved);
+
+            if (!ok)
+            {
+                // Mesmo se chamado com ID desconhecido no mundo, garante um mock 3D visível (nunca nulo/invisível!)
+                string safeId = !string.IsNullOrWhiteSpace(fallbackItemId) ? fallbackItemId.Trim() : "unknown_item";
+                Item3DMockShape fallbackShape = Item3DMockCatalog.ResolveMockShape(def, safeId);
+                resolved = new ResolvedItem3DModel(safeId, "", safeId, null, isProceduralMock: true, mockShape: fallbackShape, itemDef: def);
+                return Item3DMockFactory.CreateItemMock(def, safeId, parent);
+            }
+
+            if (resolved.Prefab != null)
+            {
+                var inst = UnityEngine.Object.Instantiate(resolved.Prefab, parent);
+                inst.name = "Item3D_" + resolved.ItemId;
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = resolved.Prefab.transform.localRotation;
+                inst.transform.localScale = Vector3.one;
+                Item3DMockFactory.StripPhysicsComponents(inst);
+                return inst;
+            }
+
+            return Item3DMockFactory.CreateItemMock(resolved.ItemDef ?? def, resolved.ItemId, parent);
+        }
+
         private static bool TryResolve(ItemDefinition def, string fallbackId, out ResolvedItem3DModel resolved)
         {
             string id = def != null && !string.IsNullOrWhiteSpace(def.Id) ? def.Id.Trim() : (fallbackId ?? "").Trim();
@@ -72,7 +136,11 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             if (Cache.TryGetValue(id, out resolved))
-                return resolved.IsValid;
+            {
+                // Se anteriormente foi cacheado sem ItemDefinition (null) e agora o chamador passou um def real, reavalia
+                if (resolved.IsValid || def == null)
+                    return resolved.IsValid;
+            }
 
             var candidates = BuildCandidatePaths(def, id);
             for (int i = 0; i < candidates.Count; i++)
@@ -82,21 +150,44 @@ namespace PlanetDiscover.Presentation.UI
                 var prefab = Resources.Load<GameObject>(path);
                 if (prefab != null)
                 {
-                    resolved = new ResolvedItem3DModel(id, path, ExtractAssetKey(path), prefab);
+                    resolved = new ResolvedItem3DModel(
+                        id,
+                        path,
+                        ExtractAssetKey(path),
+                        prefab,
+                        isProceduralMock: false,
+                        mockShape: Item3DMockCatalog.ResolveMockShape(def, id),
+                        itemDef: def);
                     Cache[id] = resolved;
                     return true;
                 }
             }
 
-            // Cache negativo evita consultas repetidas a Resources.Load a cada frame de hover
-            resolved = new ResolvedItem3DModel(id, "", "", null);
+            // Todo item válido do catálogo (ou ItemDefinition explícito) recebe automaticamente um Mock 3D procedural!
+            if (def != null)
+            {
+                Item3DMockShape shape = Item3DMockCatalog.ResolveMockShape(def, id);
+                resolved = new ResolvedItem3DModel(
+                    id,
+                    "ProceduralMock/" + shape,
+                    id,
+                    null,
+                    isProceduralMock: true,
+                    mockShape: shape,
+                    itemDef: def);
+                Cache[id] = resolved;
+                return true;
+            }
+
+            // ID inexistente fora do catálogo e sem arquivo em Resources
+            resolved = new ResolvedItem3DModel(id, "", "", null, isProceduralMock: false);
             Cache[id] = resolved;
             return false;
         }
 
         public static List<string> BuildCandidatePaths(ItemDefinition def, string itemId)
         {
-            var list = new List<string>(8);
+            var list = new List<string>(12);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             void Add(string raw)
@@ -116,6 +207,9 @@ namespace PlanetDiscover.Presentation.UI
                 Add("Models/Equipment/" + cleanId);
                 Add("Models/Weapons/" + cleanId);
                 Add("Models/Consumables/" + cleanId);
+                Add("Models/Pets/" + cleanId);
+                Add("Models/Crystals/" + cleanId);
+                Add("Models/Currency/" + cleanId);
 
                 string asciiId = StripDiacritics(cleanId);
                 if (!string.Equals(asciiId, cleanId, StringComparison.OrdinalIgnoreCase))
@@ -124,6 +218,9 @@ namespace PlanetDiscover.Presentation.UI
                     Add("Models/Equipment/" + asciiId);
                     Add("Models/Weapons/" + asciiId);
                     Add("Models/Consumables/" + asciiId);
+                    Add("Models/Pets/" + asciiId);
+                    Add("Models/Crystals/" + asciiId);
+                    Add("Models/Currency/" + asciiId);
                 }
             }
 
@@ -140,6 +237,9 @@ namespace PlanetDiscover.Presentation.UI
                     Add("Models/Equipment/" + vis);
                     Add("Models/Weapons/" + vis);
                     Add("Models/Consumables/" + vis);
+                    Add("Models/Pets/" + vis);
+                    Add("Models/Crystals/" + vis);
+                    Add("Models/Currency/" + vis);
                 }
             }
 

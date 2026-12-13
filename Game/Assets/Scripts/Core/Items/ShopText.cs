@@ -14,8 +14,8 @@ namespace PlanetDiscover.Core.Items
         public static bool IsPt => LocalizationCatalog.IsPortuguese(LocalizationCatalog.ActiveLanguage);
 
         // ---------- Moeda e números ----------
-        public static string SovShort => T("Sob.", "Sov.");
-        public static string SovereignsUpper => T("SOBERANOS", "SOVEREIGNS");
+        public static string SovShort => "SOB";
+        public static string SovereignsUpper => "SOB";
         public static string Amount(int n) => ShopLayoutMath.FormatAmount(n, IsPt);
         public static string Price(int n) => Amount(n) + " " + SovShort;
         public static string SignedGain(int n) => "+" + Price(n);
@@ -212,20 +212,20 @@ namespace PlanetDiscover.Core.Items
             ["\"Suprimentos raros custam caro por aqui.\""] = "\"Rare supplies don't come cheap down here.\"",
             ["\"Subterrâneo perigoso... +50% nas poções e pago 25% no que você trouxer.\""] = "\"Dangerous depths... potions cost +50%, and I pay 25% for whatever you bring.\"",
             ["\"Guarde bem esse frasco — o subterrâneo não perdoa!\""] = "\"Keep that vial safe — the depths show no mercy!\"",
-            ["\"Excelente escolha. Soberanos bem gastos, viajante!\""] = "\"Excellent choice. Sovereigns well spent, traveler!\"",
-            ["\"Pago 25% limpo em Soberanos. Traz mais quando achar!\""] = "\"I pay a clean 25% in Sovereigns. Bring more when you find it!\"",
+            ["\"Excelente escolha. SOB bem gastos, viajante!\""] = "\"Excellent choice. SOB well spent, traveler!\"",
+            ["\"Pago 25% limpo em SOB. Traz mais quando achar!\""] = "\"I pay a clean 25% in SOB. Bring more when you find it!\"",
             ["\"Boa peça! Já entrou no meu baú de comércio.\""] = "\"Fine piece! It's already in my trade chest.\"",
             ["\"Na Sala de Máquinas é 0% de juros e estoque liberado!\""] = "\"In the Engine Room it's 0% markup and open stock!\"",
             ["\"Vendeu algo por engano? Eu seguro no Buy Back (+5%) até a Nave decolar.\""] = "\"Sold something by mistake? I'll hold it in Buy Back (+5%) until the ship takes off.\"",
             ["\"Equipamento de primeira direto da oficina da Nave-Mãe!\""] = "\"First-rate gear straight from the Mothership workshop!\"",
             ["\"Negócio fechado sem juros — parceria de tripulação!\""] = "\"Deal done with no markup — crew partnership!\"",
-            ["\"Soberanos creditados! Se mudar de ideia, confira a aba Buy Back.\""] = "\"Sovereigns credited! If you change your mind, check the Buy Back tab.\"",
+            ["\"SOB creditados! Se mudar de ideia, confira a aba Buy Back.\""] = "\"SOB credited! If you change your mind, check the Buy Back tab.\"",
             ["\"Ótima venda! Mochila leve para a próxima expedição.\""] = "\"Great sale! Light pack for the next expedition.\"",
             ["\"Boa escolha, viajante! Vai salvar sua pele lá embaixo.\""] = "\"Good choice, traveler! It'll save your hide down there.\"",
             ["\"Qualidade de forja anã — pode confiar.\""] = "\"Dwarven forge quality — you can trust it.\"",
-            ["\"Soberanos na mão e mochila mais leve. Negócio justo!\""] = "\"Sovereigns in hand and a lighter pack. Fair deal!\"",
+            ["\"SOB na mão e mochila mais leve. Negócio justo!\""] = "\"SOB in hand and a lighter pack. Fair deal!\"",
             ["\"Compro tudo o que brilha ou presta para derreter.\""] = "\"I buy anything that shines or is worth melting down.\"",
-            ["\"Soberanos curtos ou mochila lotada, viajante.\""] = "\"Short on Sovereigns or pack full, traveler.\"",
+            ["\"SOB curtos ou mochila lotada, viajante.\""] = "\"Short on SOB or pack full, traveler.\"",
             ["\"Sem negócio enquanto não houver espaço ou ouro.\""] = "\"No deal until there's room or gold.\"",
             ["\"Negócio fechado!\""] = "\"Deal done!\"",
             ["\"Excelente escolha, viajante!\""] = "\"Excellent choice, traveler!\"",
@@ -240,7 +240,7 @@ namespace PlanetDiscover.Core.Items
         }
 
         public static string JunkSoldQuote(int count, int earned) =>
-            IsPt ? "\"Recolhi " + count + "x peças de sucata por +" + Amount(earned) + " Soberanos!\""
-                 : "\"Collected " + count + "× scrap pieces for +" + Amount(earned) + " Sovereigns!\"";
+            IsPt ? "\"Recolhi " + count + "x peças de sucata por +" + Amount(earned) + " SOB!\""
+                 : "\"Collected " + count + "× scrap pieces for +" + Amount(earned) + " SOB!\"";
     }
 }

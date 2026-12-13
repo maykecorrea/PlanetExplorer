@@ -86,7 +86,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("EQUIPAMENTOS", ShopText.CategoryLabel(ShopCategoryFilter.Equipment));
                 Assert.AreEqual("Ordenar: Nome", ShopText.SortLabel(ShopSortMode.Name));
                 Assert.AreEqual("Estoque: 5/5", ShopText.StockLine(ShopModeTab.Buy, 5, 5));
-                Assert.AreEqual("68 Sob.", ShopText.Price(68));
+                Assert.AreEqual("68 SOB", ShopText.Price(68));
                 Assert.AreEqual("Mochila: 12/40", ShopText.Backpack(12, 40));
                 Assert.AreEqual("AFINIDADE · Nv. 1", ShopText.AffinityTitle(1));
 
@@ -95,13 +95,14 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("EQUIPMENT", ShopText.CategoryLabel(ShopCategoryFilter.Equipment));
                 Assert.AreEqual("Sort: Name", ShopText.SortLabel(ShopSortMode.Name));
                 Assert.AreEqual("Stock: 5/5", ShopText.StockLine(ShopModeTab.Buy, 5, 5));
-                Assert.AreEqual("68 Sov.", ShopText.Price(68));
-                Assert.AreEqual("1,234 Sov.", ShopText.Price(1234));
+                Assert.AreEqual("68 SOB", ShopText.Price(68));
+                Assert.AreEqual("1,234 SOB", ShopText.Price(1234));
                 Assert.AreEqual("Backpack: 12/40", ShopText.Backpack(12, 40));
                 Assert.AreEqual("AFFINITY · Lv. 1", ShopText.AffinityTitle(1));
                 Assert.AreEqual("+5% discount at Lv. 2", ShopText.AffinityNextHint(5, 2));
                 Assert.AreEqual("SOLD OUT", ShopText.SoldOut);
-                StringAssert.DoesNotContain("Sob", ShopText.SellJunkCount(7, 568));
+                StringAssert.Contains("SOB", ShopText.SellJunkCount(7, 568));
+                StringAssert.DoesNotContain("Soberanos", ShopText.SellJunkCount(7, 568));
                 Assert.AreEqual("\"Rare supplies don't come cheap down here.\"", ShopText.Quote("\"Suprimentos raros custam caro por aqui.\""));
             }
             finally { LocalizationCatalog.ActiveLanguage = old; }

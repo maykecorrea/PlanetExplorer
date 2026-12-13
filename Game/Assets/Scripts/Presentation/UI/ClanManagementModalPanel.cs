@@ -410,7 +410,7 @@ namespace PlanetDiscover.Presentation.UI
                 _service?.SearchClans(_searchQuery, factionId: _browseFactionFilter);
                 RebuildView();
             });
-            AddNavButton(pt ? $"FUNDAR CLÃ ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB.)" : $"CREATE CLAN ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOV.)",
+            AddNavButton(pt ? $"FUNDAR CLÃ ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB)" : $"CREATE CLAN ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB)",
                 _noClanTab == NoClanTab.Create, () => { _noClanTab = NoClanTab.Create; RebuildView(); });
             AddNavButton(pt ? $"CONVITES ({invCount})" : $"INVITES ({invCount})", _noClanTab == NoClanTab.Invites, () =>
             {
@@ -789,8 +789,8 @@ namespace PlanetDiscover.Presentation.UI
             });
 
             var costLbl = new Label(pt
-                ? $"Custo de Fundação: {OnlineChatAndClanRules.ClanCreationCostSovereigns} Soberanos"
-                : $"Foundation Cost: {OnlineChatAndClanRules.ClanCreationCostSovereigns} Sovereigns");
+                ? $"Custo de Fundação: {OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB"
+                : $"Foundation Cost: {OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB");
             costLbl.style.fontSize = 12;
             costLbl.style.color = gold >= OnlineChatAndClanRules.ClanCreationCostSovereigns
                 ? new Color(1f, 0.86f, 0.44f)
@@ -1019,13 +1019,13 @@ namespace PlanetDiscover.Presentation.UI
             // Cofre & Doação de Soberanos
             var donateCard = new VisualElement();
             donateCard.AddToClassList("pd-clan-card");
-            var donateTitle = new Label(pt ? "COFRE DO CLÃ & DOAÇÃO DE SOBERANOS (EVOLUI O NÍVEL DO CLÃ)" : "CLAN TREASURY & DONATIONS (LEVELS UP CLAN)");
+            var donateTitle = new Label(pt ? "COFRE DO CLÃ & DOAÇÃO DE SOB (EVOLUI O NÍVEL DO CLÃ)" : "CLAN TREASURY & DONATIONS (LEVELS UP CLAN)");
             donateTitle.AddToClassList("pd-clan-card-title");
             donateCard.Add(donateTitle);
 
             var donateSub = new Label(pt
-                ? $"Cada 1 Soberano doado concede +1 XP para o Clã e aumenta sua Contribuição. Seu saldo: {gold:N0} Soberanos."
-                : $"Every 1 Sovereign donated grants +1 Clan XP and boosts your Contribution. Your balance: {gold:N0} Sovereigns.");
+                ? $"Cada 1 Soberano doado concede +1 XP para o Clã e aumenta sua Contribuição. Seu saldo: {gold:N0} SOB."
+                : $"Every 1 Sovereign donated grants +1 Clan XP and boosts your Contribution. Your balance: {gold:N0} SOB.");
             donateSub.style.fontSize = 12;
             donateSub.style.color = new Color(0.86f, 0.92f, 0.98f);
             donateSub.style.whiteSpace = WhiteSpace.Normal;
@@ -1038,7 +1038,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < amounts.Length; i++)
             {
                 int amt = amounts[i];
-                var btn = new Button(() => _service?.DonateToClan(amt)) { text = $"+ {amt:N0} SOB." };
+                var btn = new Button(() => _service?.DonateToClan(amt)) { text = $"+ {amt:N0} SOB" };
                 btn.AddToClassList("pd-btn-primary");
                 btn.style.marginRight = 8;
                 donateRow.Add(btn);
@@ -1198,7 +1198,7 @@ namespace PlanetDiscover.Presentation.UI
                 head.style.color = m.IsOnline ? new Color(0.92f, 0.98f, 1f) : new Color(0.62f, 0.68f, 0.78f);
                 left.Add(head);
 
-                var sub = new Label($"{(pt ? "Poder" : "Power")}: {m.PowerScore:N0}   •   {(pt ? "Contribuição" : "Contribution")}: {m.ContributionXp:N0} XP   •   {(pt ? "Doou" : "Donated")}: {m.DonatedSovereigns:N0} Sob.");
+                var sub = new Label($"{(pt ? "Poder" : "Power")}: {m.PowerScore:N0}   •   {(pt ? "Contribuição" : "Contribution")}: {m.ContributionXp:N0} XP   •   {(pt ? "Doou" : "Donated")}: {m.DonatedSovereigns:N0} SOB");
                 sub.style.fontSize = 11.5f;
                 sub.style.color = new Color(0.74f, 0.84f, 0.94f);
                 left.Add(sub);
@@ -1690,7 +1690,7 @@ namespace PlanetDiscover.Presentation.UI
                 actRow.Add(assaultBtn);
 
                 var supplyBtn = new Button(() => _service?.ContributeToSector(capSecId, FactionContributionActionType.SupplyDrop, 500))
-                { text = pt ? "📦 SUPRIMENTOS (500 SOB.)" : "📦 SUPPLIES (500 SOV.)" };
+                { text = pt ? "📦 SUPRIMENTOS (500 SOB)" : "📦 SUPPLIES (500 SOB)" };
                 supplyBtn.AddToClassList("pd-btn-primary");
                 supplyBtn.SetEnabled(gold >= 500 || _session == null);
                 actRow.Add(supplyBtn);
@@ -1862,7 +1862,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         int wAmt = wagers[i];
                         var wb = new Button(() => { _selectedWarWager = wAmt; RebuildView(); })
-                        { text = wAmt == 0 ? (pt ? "Sem Aposta" : "No Wager") : $"{wAmt:N0} Sob." };
+                        { text = wAmt == 0 ? (pt ? "Sem Aposta" : "No Wager") : $"{wAmt:N0} SOB" };
                         wb.AddToClassList("pd-clan-nav-btn");
                         if (_selectedWarWager == wAmt) wb.AddToClassList("pd-clan-nav-btn--active");
                         wagerRow.Add(wb);

@@ -189,7 +189,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case GlobEventKind.WallSlam:
                     TrySpeakGlobSmashBark();
                     v.Spawn(GV + "glob_z2_neon_green_wall", GW(GlobKingFight.MaxX - 1f, e.Y, -0.5f), 9f * g, green, 0.6f, TreeVfx.Facing.Billboard, 1.2f);
-                    _audio.Play(_audio.DeepImpact, 1f, 0.7f); _hud.Banner(LocalizationCatalog.T("Chuva de Sucata e Soberanos!", "Rain of Scrap and Sovereigns!", Lang), 1.2f);
+                    _audio.Play(_audio.DeepImpact, 1f, 0.7f); _hud.Banner(LocalizationCatalog.T("Chuva de Sucata e SOB!", "Rain of Scrap and SOB!", Lang), 1.2f);
                     break;
                 case GlobEventKind.LaneWarn:
                     v.SpawnBeam(GV + "glob_z1_underwater_warning_column", GW(e.X, ceil, -0.3f), GW(e.X, floor, -0.3f), e.X2 * 2f, gold, e.Value, 1f);

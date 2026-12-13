@@ -112,7 +112,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Kind = LootFeedEntryKind.Currency,
                 Key = LootFeedKeys.Sovereigns,
-                DisplayName = "Soberanos",
+                DisplayName = "SOB",
                 Amount = amount,
                 IconResourcePath = LootFeedKeys.SovereignsIconPath
             };

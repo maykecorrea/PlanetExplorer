@@ -309,6 +309,8 @@ namespace PlanetDiscover.Presentation.Dream
                 PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureAudioListener(_cam);
                 if (bgm != null)
                 {
+                    bgm.SetBgmSuspended(false);
+                    bgm.PlayBgm(PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss, immediate: false);
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);
                     radio?.SetExternalSuppressed(false);
@@ -541,6 +543,9 @@ namespace PlanetDiscover.Presentation.Dream
 
                 _dreamLastSyncedSessionHp = hero.CurrentHp;
                 _dreamLastSyncedSessionMaxHp = hero.MaxHp;
+
+                if (_hero != null)
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_hero.gameObject, hero, _session?.Avatar);
             }
 
             RefreshDreamPartyHud();

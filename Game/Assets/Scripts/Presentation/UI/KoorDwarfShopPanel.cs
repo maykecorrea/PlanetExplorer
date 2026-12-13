@@ -90,8 +90,8 @@ namespace PlanetDiscover.Presentation.UI
                 ShopTutorialTarget.SellMedallion,
                 "Trocar para Vender",
                 "Switch to Sell",
-                "Converta equipamentos sobrando e espólios da mochila em Soberanos.",
-                "Turn spare gear and loot from your backpack into Sovereigns.",
+                "Converta equipamentos sobrando e espólios da mochila em SOB.",
+                "Turn spare gear and loot from your backpack into SOB.",
                 "> PRATIQUE: Clique em VENDER (ou aperte E)",
                 "> TRY IT: Click SELL (or press E)"
             ),

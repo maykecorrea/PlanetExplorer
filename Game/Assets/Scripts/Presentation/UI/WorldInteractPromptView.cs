@@ -419,7 +419,7 @@ namespace PlanetDiscover.Presentation.UI
                 return "pd-wip-card--dream";
             if (lower.Contains("cozinha") || lower.Contains("kitchen") || lower.Contains("descans") || lower.Contains("rest") || lower.Contains("cabine") || lower.Contains("cabin") || lower.Contains("checkpoint") || lower.Contains("curar"))
                 return "pd-wip-card--rest";
-            if (lower.Contains("baú") || lower.Contains("bau") || lower.Contains("chest") || lower.Contains("tesouro") || lower.Contains("cristal") || lower.Contains("crystal") || lower.Contains("coletar"))
+            if (lower.Contains("baú") || lower.Contains("bau") || lower.Contains("chest") || lower.Contains("tesouro") || lower.Contains("cristal") || lower.Contains("crystal") || lower.Contains("coletar") || lower.Contains("pegar ") || lower.Contains("pick up ") || lower.Contains(" sob"))
                 return "pd-wip-card--loot";
             if (lower.Contains("ferreiro") || lower.Contains("forja") || lower.Contains("blacksmith") || lower.Contains("loja") || lower.Contains("shop") || lower.Contains("anão") || lower.Contains("dwarf"))
                 return "pd-wip-card--forge";

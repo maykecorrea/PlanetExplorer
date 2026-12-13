@@ -74,6 +74,7 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<string, MonsterAnimationController> _arenaMonsterAnimators = new Dictionary<string, MonsterAnimationController>();
         private readonly Dictionary<string, Vector3> _combatUnitPositions = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, Vector3> _arenaPrevPositions = new Dictionary<string, Vector3>();
+        private readonly HashSet<string> _arenaDeathFluidTriggered = new HashSet<string>(StringComparer.Ordinal);
 
         private void OnEnable()
         {
@@ -546,6 +547,7 @@ namespace PlanetDiscover.Presentation
             _arenaMonsterAnimators.Clear();
             _combatUnitPositions.Clear();
             _arenaCombatantObjects.Clear();
+            _arenaDeathFluidTriggered.Clear();
 
             if (session.CurrentMode == GameModeState.FreeRoamArenaCombat && session.ArenaCombat != null)
             {
@@ -1550,6 +1552,23 @@ namespace PlanetDiscover.Presentation
                 if (!_arenaCombatantObjects.TryGetValue(c.UnitId, out var go) || go == null) continue;
                 if (!c.IsAlive)
                 {
+                    if (!c.IsPlayerTeam && !string.IsNullOrEmpty(c.UnitId) && _arenaDeathFluidTriggered.Add(c.UnitId) && Application.isPlaying)
+                    {
+                        Vector3 deathPos = go.transform.position;
+                        float floorY = ComputeArenaWorldY(grid, c.PositionX, c.PositionZ, 0f);
+                        deathPos.y = floorY;
+                        bool isBossMob = c.MaxHp >= 4500 || (c.Name != null && (c.Name.IndexOf("Chefe", StringComparison.OrdinalIgnoreCase) >= 0 || c.Name.IndexOf("Soberan", StringComparison.OrdinalIgnoreCase) >= 0 || c.Name.IndexOf("Hidra", StringComparison.OrdinalIgnoreCase) >= 0 || c.Name.IndexOf("Leviat", StringComparison.OrdinalIgnoreCase) >= 0));
+                        EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosion(
+                            deathPos,
+                            isBossMob ? 3.2f : 1.95f,
+                            c.MonsterProfileId,
+                            c.Name,
+                            isBoss: isBossMob,
+                            isElite: c.MaxHp >= 2600,
+                            hitDirection: Vector3.forward,
+                            groundYSampler: (pt, defY) => ComputeArenaWorldY(grid, pt.x / TileScale, pt.z / TileScale, 0f),
+                            assetHint: go.name);
+                    }
                     if (_arenaMonsterAnimators.TryGetValue(c.UnitId, out var deadAnim) && deadAnim != null)
                         deadAnim.TriggerAction("Death");
                     else if (c.IsPlayerTeam && _combatUnitAnimators.TryGetValue(c.UnitId, out var deadHeroAnim) && deadHeroAnim != null)
@@ -1804,11 +1823,25 @@ namespace PlanetDiscover.Presentation
                     Vector3 attackerPos = (!string.IsNullOrEmpty(ev.AttackerUnitId) && _combatUnitPositions.TryGetValue(ev.AttackerUnitId, out var aPos))
                         ? aPos
                         : pos - Vector3.forward * 1.5f;
+                    var tgtC = !string.IsNullOrEmpty(ev.TargetUnitId) ? session.ArenaCombat.Get(ev.TargetUnitId) : null;
+                    var bloodArch = (tgtC != null && !tgtC.IsPlayerTeam)
+                        ? EnemyBloodFluidRules.ClassifyEnemy(tgtC.MonsterProfileId, tgtC.Name, tgtC.UnitId)
+                        : EnemyBloodArchetype.HumanoidOrganic;
                     VisceralCombatImpactController.PlayStaggeredHitSequence(
                         pos, attackerPos, ev.Element,
                         isCritical: ev.IsCritical || ev.IsHeadshot,
                         spawnBlood: true,
-                        intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f);
+                        intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f,
+                        bloodArchetype: bloodArch);
+                    if (tgtC != null && !tgtC.IsPlayerTeam && tgtC.IsAlive && Application.isPlaying)
+                    {
+                        EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
+                            pos, 1.85f, tgtC.MonsterProfileId, tgtC.Name, pos - attackerPos,
+                            isCritical: ev.IsCritical || ev.IsHeadshot,
+                            targetKey: tgtC.UnitId != null ? tgtC.UnitId.GetHashCode() : 0,
+                            groundYSampler: (pt, defY) => ComputeArenaWorldY(session.ActiveGrid, pt.x / TileScale, pt.z / TileScale, 0f),
+                            assetHint: tgtC.UnitId);
+                    }
                 }
                 spawned++;
             }
@@ -1843,11 +1876,33 @@ namespace PlanetDiscover.Presentation
                     Vector3 attackerPos = (!string.IsNullOrEmpty(ev.AttackerUnitId) && _combatUnitPositions.TryGetValue(ev.AttackerUnitId, out var aPos))
                         ? aPos
                         : pos - Vector3.forward * 1.5f;
+                    var tgtU = !string.IsNullOrEmpty(ev.TargetUnitId) ? session.Combat.Units.Find(u => u != null && u.UnitId == ev.TargetUnitId) : null;
+                    var bloodArch = (tgtU != null && !tgtU.IsPlayerTeam)
+                        ? EnemyBloodFluidRules.ClassifyEnemy(tgtU.MonsterSpeciesId, tgtU.Name, tgtU.UnitId)
+                        : EnemyBloodArchetype.HumanoidOrganic;
                     VisceralCombatImpactController.PlayStaggeredHitSequence(
                         pos, attackerPos, ev.Element,
                         isCritical: ev.IsCritical || ev.IsHeadshot,
                         spawnBlood: true,
-                        intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f);
+                        intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f,
+                        bloodArchetype: bloodArch);
+                    if (tgtU != null && !tgtU.IsPlayerTeam && Application.isPlaying)
+                    {
+                        if (tgtU.CurrentHp <= 0 || tgtU.IsDowned)
+                        {
+                            EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosionByArchetype(
+                                pos, 1.9f, bloodArch, isBoss: false, isElite: false, hitDirection: pos - attackerPos,
+                                groundYSampler: (pt, defY) => GetWorldSurfaceY(session.ActiveCombatOrSurfaceGrid, Mathf.RoundToInt(pt.x / TileScale), Mathf.RoundToInt(pt.z / TileScale)));
+                        }
+                        else
+                        {
+                            EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
+                                pos, 1.85f, tgtU.MonsterSpeciesId, tgtU.Name, pos - attackerPos,
+                                isCritical: ev.IsCritical || ev.IsHeadshot,
+                                targetKey: tgtU.UnitId != null ? tgtU.UnitId.GetHashCode() : 0,
+                                groundYSampler: (pt, defY) => GetWorldSurfaceY(session.ActiveCombatOrSurfaceGrid, Mathf.RoundToInt(pt.x / TileScale), Mathf.RoundToInt(pt.z / TileScale)));
+                        }
+                    }
                 }
                 spawned++;
             }

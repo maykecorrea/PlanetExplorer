@@ -26,7 +26,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case GlobEventKind.CoreOpen: m.Play(VaelMoraBossModels.CoreOpen, 0.25f); m.SetInflate(0f); break;
                 case GlobEventKind.CoreClose: m.Play(VaelMoraBossModels.Idle, 0.4f); m.SetRimBoost(0f); break;
                 case GlobEventKind.VortexEnd: case GlobEventKind.WaveEnd: m.SetRimBoost(0f); break;
-                case GlobEventKind.FormDefeated: case GlobEventKind.Defeated: m.SetInflate(0f); m.PlayDeath(); _globWasDefeated = true; break;
+                case GlobEventKind.FormDefeated:
+                case GlobEventKind.Defeated:
+                    m.SetInflate(0f);
+                    m.PlayDeath();
+                    if (!_globWasDefeated && Application.isPlaying && World != null && World.CosmicSlime != null)
+                    {
+                        PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene)
+                            .TriggerDeathFluidExplosionByArchetype(
+                                World.CosmicSlime.position, 4.2f,
+                                PlanetDiscover.Core.Combat.EnemyBloodArchetype.CrystalAndAlien,
+                                isBoss: true, isElite: true, hitDirection: Vector3.forward);
+                    }
+                    _globWasDefeated = true;
+                    break;
                 case GlobEventKind.Form2Begin: m.Revive(); m.SetTint(VaelMoraBossModels.Glob12xTint, VaelMoraBossModels.Glob12xEmission); m.SetRimEnabled(false); _globWasDefeated = false; break;
             }
         }

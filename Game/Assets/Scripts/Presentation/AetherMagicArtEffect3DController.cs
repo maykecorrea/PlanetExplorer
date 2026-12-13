@@ -34,9 +34,26 @@ namespace PlanetDiscover.Presentation
             PlaySkillEffect(spec, casterPos, targetPos, coroutineHost, follow);
         }
 
+        private static int _lastMultiStageFrame = -1;
+        private static string _lastMultiStageSkillId;
+
+        private static void TriggerMultiStageOncePerFrame(string skillId, Vector3 casterPos, Vector3 targetPos)
+        {
+            if (string.IsNullOrEmpty(skillId)) return;
+            int f = Time.frameCount;
+            if (_lastMultiStageFrame == f && string.Equals(_lastMultiStageSkillId, skillId, StringComparison.OrdinalIgnoreCase))
+                return;
+            _lastMultiStageFrame = f;
+            _lastMultiStageSkillId = skillId;
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skillId, casterPos, targetPos);
+        }
+
         public static void PlaySkillEffect(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null, Transform follow = null)
         {
             if (spec == null) return;
+            // Dispara a Coreografia AAA em 5..7 Estágios (Solo + Clima + Ambiente + Distorção Temporal/Gravidade + UI-UX)!
+            TriggerMultiStageOncePerFrame(spec.SkillId, casterPos, targetPos);
+
             // Onda de Distorção da Realidade no início (T=0) do cast de TODA magia/habilidade!
             VisceralCombatImpactController.SpawnRealityDistortionCastStart(
                 casterPos,
@@ -68,6 +85,8 @@ namespace PlanetDiscover.Presentation
             Vector3 dest = targetPos;
             if (follow != null) dest = follow.position;
             else if (VfxMeshBasis.IsCasterAnchoredPattern(spec.VfxPattern)) dest = casterPos;
+
+            TriggerMultiStageOncePerFrame(spec.SkillId, casterPos, dest);
 
             var root = new GameObject($"ArtEffect_{spec.VfxPattern}");
             root.transform.position = dest;

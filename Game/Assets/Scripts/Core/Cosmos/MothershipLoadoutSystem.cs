@@ -1255,8 +1255,8 @@ namespace PlanetDiscover.Core.Cosmos
             if (inv.Gold < price)
             {
                 reason = LocalizationCatalog.T(
-                    $"Soberanos insuficientes ({price:N0} necessários).",
-                    $"Not enough Sovereigns ({price:N0} required).");
+                    $"SOB insuficientes ({price:N0} necessários).",
+                    $"Not enough SOB ({price:N0} required).");
                 return false;
             }
 
@@ -1268,8 +1268,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             inv.Gold -= price;
             reason = LocalizationCatalog.T(
-                $"Adquirido {def.Name} (-{price:N0} Sob.). Clique em EQUIPAR para instalar na Nave-Mãe!",
-                $"Acquired {def.Name} (-{price:N0} Sov.). Click EQUIP to install on the Mothership!");
+                $"Adquirido {def.Name} (-{price:N0} SOB). Clique em EQUIPAR para instalar na Nave-Mãe!",
+                $"Acquired {def.Name} (-{price:N0} SOB). Click EQUIP to install on the Mothership!");
             return true;
         }
 

@@ -1,0 +1,132 @@
+{
+  "roomKey": "aurea_nexo_orbital_macro",
+  "materialCount": 6,
+  "items": [
+    {
+      "name": "MAT_Obsidian_Gold_Floor",
+      "materialName": "MAT_Obsidian_Gold_Floor",
+      "albedo": "Textures/AureaNexo/tex_floor_obsidian_gold_inlay",
+      "normal": "Textures/AureaNexo/tex_floor_obsidian_gold_inlay_normal",
+      "emissive": "",
+      "baseColor": [
+        0.95,
+        0.95,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.35,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "name": "MAT_Dark_Imperial_Stone",
+      "materialName": "MAT_Dark_Imperial_Stone",
+      "albedo": "Textures/AureaNexo/tex_wall_dark_imperial_stone",
+      "normal": "Textures/AureaNexo/tex_wall_dark_imperial_stone_normal",
+      "emissive": "",
+      "baseColor": [
+        0.95,
+        0.95,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.34,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "name": "MAT_Antique_Gold_Trim",
+      "materialName": "MAT_Antique_Gold_Trim",
+      "albedo": "Textures/AureaNexo/tex_trim_antique_gold_filigree",
+      "normal": "Textures/AureaNexo/tex_trim_antique_gold_filigree_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        0.96,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.86,
+      "smoothness": 0.72,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "name": "MAT_Energy_Crystal_Cyan",
+      "materialName": "MAT_Energy_Crystal_Cyan",
+      "albedo": "Textures/AureaNexo/tex_energy_crystal_cyan_veins",
+      "normal": "Textures/AureaNexo/tex_energy_crystal_cyan_veins_normal",
+      "emissive": "Textures/AureaNexo/tex_energy_crystal_cyan_veins_emissive",
+      "baseColor": [
+        0.85,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.86,
+      "emissionColor": [
+        0.12,
+        0.88,
+        1.0
+      ],
+      "emissionStrength": 2.8
+    },
+    {
+      "name": "MAT_Cosmic_Stained_Glass",
+      "materialName": "MAT_Cosmic_Stained_Glass",
+      "albedo": "Textures/AureaNexo/tex_dome_cosmic_stained_glass",
+      "normal": "Textures/AureaNexo/tex_dome_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/tex_dome_cosmic_stained_glass_emissive",
+      "baseColor": [
+        0.95,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.28,
+      "smoothness": 0.84,
+      "emissionColor": [
+        0.48,
+        0.32,
+        0.96
+      ],
+      "emissionStrength": 1.3
+    },
+    {
+      "name": "MAT_Dock_Heavy_Metal",
+      "materialName": "MAT_Dock_Heavy_Metal",
+      "albedo": "Textures/AureaNexo/tex_floor_dock_heavy_metal",
+      "normal": "Textures/AureaNexo/tex_floor_dock_heavy_metal_normal",
+      "emissive": "",
+      "baseColor": [
+        0.95,
+        0.95,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.58,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    }
+  ]
+}
