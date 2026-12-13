@@ -824,7 +824,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (Application.isPlaying)
                 {
                     string mobSpecies = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
-                    string mobName = m.Def != null ? m.Def.Name : m.Kind.ToString();
+                    string mobName = m.Def != null ? m.Def.NamePt : m.Kind.ToString();
                     var mobArch = EnemyBloodFluidRules.ClassifyEnemy(mobSpecies, mobName, m.Kind.ToString());
                     VisceralCombatImpactController.PlayStaggeredHitSequence(
                         ep + Vector3.up * 0.8f, from, element, isCrit,
@@ -885,7 +885,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (m.T != null && Application.isPlaying)
             {
                 string mobSpecies = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
-                string mobName = m.Def != null ? m.Def.Name : m.Kind.ToString();
+                string mobName = m.Def != null ? m.Def.NamePt : m.Kind.ToString();
                 Vector3 hitDir = _hero != null ? (m.T.position - _hero.position) : Vector3.forward;
                 EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosion(
                     m.T.position,

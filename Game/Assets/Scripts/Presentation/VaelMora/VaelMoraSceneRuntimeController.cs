@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
