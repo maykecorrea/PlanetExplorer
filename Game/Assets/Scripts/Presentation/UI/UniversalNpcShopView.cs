@@ -340,7 +340,7 @@ namespace PlanetDiscover.Presentation.UI
             _host.Clear();
 
             var displayFont = CosmicNameStyle.DisplayFont;
-            var bodyFont = PartyUiKit.BodyFont;
+            var bodyFont = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             _rootContainer = new VisualElement();
             _rootContainer.name = "UniversalShopRoot";

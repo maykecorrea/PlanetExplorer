@@ -4285,7 +4285,7 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(itemId)) return false;
 
             var def = ItemCatalog.Get(itemId);
-            int qtyBefore = (_inventory?.GetCount(itemId) ?? 0) + (_backpack?.GetCount(itemId) ?? 0);
+            int qtyBefore = (_inventory?.GetCount(itemId) ?? 0) + (_backpack?.GetItemCount(itemId) ?? 0);
 
             // 1) Se já existe poção ativa do mesmo tipo/categoria no herói, bloqueia sem consumir e abre o Modal Alert!
             if (_unit != null && PotionBuffSystem.TryGetActiveSameTypeBuff(_unit, itemId, out var existingBuff))
@@ -4311,7 +4311,7 @@ namespace PlanetDiscover.Presentation.UI
                 NotifyUnitEquipmentChanged();
                 RebuildLeftContent();
 
-                int qtyAfter = (_inventory?.GetCount(itemId) ?? 0) + (_backpack?.GetCount(itemId) ?? 0);
+                int qtyAfter = (_inventory?.GetCount(itemId) ?? 0) + (_backpack?.GetItemCount(itemId) ?? 0);
                 ActivePotionBuff activeBuff = null;
                 if (_unit != null)
                     PotionBuffSystem.TryGetActiveSameTypeBuff(_unit, itemId, out activeBuff);
@@ -4322,7 +4322,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // 3) Não pôde ser usada (defensivo: checa novamente se bloqueou por efeito já ativo)
-            int qtyNow = (_inventory?.GetCount(itemId) ?? 0) + (_backpack?.GetCount(itemId) ?? 0);
+            int qtyNow = (_inventory?.GetCount(itemId) ?? 0) + (_backpack?.GetItemCount(itemId) ?? 0);
             if (_unit != null && PotionBuffSystem.TryGetActiveSameTypeBuff(_unit, itemId, out var existingAfter))
             {
                 outcome = PotionAlertStatus.AlreadyActive;
