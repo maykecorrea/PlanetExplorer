@@ -73,11 +73,15 @@ namespace PlanetDiscover.Presentation.UI
         private Cubemap _studioCubemap;
         private float _equipPulseRemaining;
         private const float EquipPulseDuration = 0.62f;
-        private const float BaseKeyIntensity = 2.35f;
-        private const float BaseRimIntensity = 1.65f;
-        private const float BaseFillIntensity = 1.15f;
-        private const float BaseFaceBeautyIntensity = 3.20f;
-        private const float BasePedestalBounceIntensity = 2.15f;
+        // Exposição calibrada: o RT do palco é LDR sem tonemapping, então a soma Key+Fill+Beauty+Rebote precisa
+        // ficar perto de 1.0–1.6 de irradiância na pele; acima disso tons de pele "estouram" para branco/cinza.
+        private const float BaseKeyIntensity = 2.0f;
+        private const float BaseRimIntensity = 0.85f;
+        private const float BaseFillIntensity = 0.38f;
+        private const float BaseFaceBeautyIntensity = 1.05f;
+        private const float BasePedestalBounceIntensity = 0.32f;
+        // Cor da Key com valor reduzido (≈55%): mantém intensidade nominal ≥ 2.0 do rig e brilho efetivo ≈ 1.1.
+        private static readonly Color BaseKeyColor = new Color(0.57f, 0.55f, 0.52f);
         private static readonly Color BaseRimColor = new Color(0.36f, 0.92f, 1.0f);
         private static readonly Color PulseRimColor = new Color(1.0f, 0.86f, 0.42f);
         private string _activeProfileId = "hero_prince_anu";
@@ -191,11 +195,11 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_rimLight != null)
             {
-                _rimLight.intensity = BaseRimIntensity + env * 1.35f;
+                _rimLight.intensity = BaseRimIntensity + env * 0.75f;
                 _rimLight.color = Color.Lerp(BaseRimColor, PulseRimColor, env * 0.85f);
             }
             if (_keyLight != null)
-                _keyLight.intensity = BaseKeyIntensity + env * 0.35f;
+                _keyLight.intensity = BaseKeyIntensity + env * 0.20f;
 
             if (_equipPulseRemaining <= 0f)
             {
@@ -296,7 +300,7 @@ namespace PlanetDiscover.Presentation.UI
             var kl = keyLightGo.AddComponent<Light>();
             kl.type = LightType.Directional;
             kl.intensity = BaseKeyIntensity;
-            kl.color = new Color(1.00f, 0.97f, 0.93f);
+            kl.color = BaseKeyColor;
             kl.shadows = LightShadows.None;
             kl.enabled = false;
             _keyLight = kl;
@@ -480,7 +484,7 @@ namespace PlanetDiscover.Presentation.UI
                 _studioProbe.mode = UnityEngine.Rendering.ReflectionProbeMode.Custom;
                 _studioProbe.customBakedTexture = _studioCubemap;
                 _studioProbe.size = new Vector3(14f, 14f, 14f);
-                _studioProbe.intensity = 1.55f;
+                _studioProbe.intensity = 0.85f;
                 _studioProbe.boxProjection = false;
                 _studioProbe.importance = 100;
             }
