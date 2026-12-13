@@ -309,7 +309,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     PrimaryColor = top.Primary,
                     SecondaryColor = top.Secondary,
                     TertiaryColor = top.Tertiary,
-                    SequenceId = top.SequenceId
+                    CastSequenceId = top.SequenceId
                 };
 
                 ApplyEnvironmentAndWeatherFor(top, u);
@@ -765,7 +765,8 @@ namespace PlanetDiscover.Presentation.Vfx
 
             var shape = ps.shape;
             shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Cylinder;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 0f;
             shape.radius = Mathf.Clamp((seq.Profile.Ground != null ? seq.Profile.Ground.RadiusMeters : 4f) * 0.95f, 2.2f, 7.5f);
             shape.length = 3.2f;
 

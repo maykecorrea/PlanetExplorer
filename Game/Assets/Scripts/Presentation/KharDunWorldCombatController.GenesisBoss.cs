@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.UI;
 

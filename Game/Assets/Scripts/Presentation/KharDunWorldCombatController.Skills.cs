@@ -160,7 +160,7 @@ namespace PlanetDiscover.Presentation
             else if (_fluidBuffer.HasBufferedRelic) bufLabel = "FILA: RAÍZES DA GÊNESE";
             else if (_fluidBuffer.BufferedSkillSlot >= 0) bufLabel = $"FILA: SKILL [{_fluidBuffer.BufferedSkillSlot + 1}]";
 
-            bool inFight = (_target != null && IsAlive(_target)) || _combatFlow.ComboChain > 0 || _combatFlow.Flow01 > 0.02f || _dodge.CooldownRemaining > 0.05f || bufLabel != null;
+            bool inFight = (_target != null && IsAlive(_target)) || _combatFlow.ComboChain > 0 || _combatFlow.Flow01 > 0.02f || _dodge.CooldownLeft > 0.05f || bufLabel != null;
             PlanetDiscover.Presentation.UI.SkillStageAndCombatFlowHud.PublishCombatFlow(
                 new PlanetDiscover.Presentation.UI.CombatFlowHudSnapshot
                 {
@@ -169,7 +169,7 @@ namespace PlanetDiscover.Presentation
                     RankLabel = _combatFlow.CurrentRankLabel,
                     ComboChain = _combatFlow.ComboChain,
                     PerfectDodgeCounterActive = _combatFlow.IsPerfectDodgeCounterActive,
-                    DodgeCooldownRemaining = _dodge.CooldownRemaining,
+                    DodgeCooldownRemaining = _dodge.CooldownLeft,
                     DodgeCooldownTotal = DodgeRollState.CooldownSeconds,
                     DodgeInvulnerable = _dodge.IsInvulnerable,
                     BufferedActionLabel = bufLabel

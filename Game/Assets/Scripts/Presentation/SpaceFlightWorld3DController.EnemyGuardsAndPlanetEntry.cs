@@ -282,9 +282,9 @@ namespace PlanetDiscover.Presentation
                         PlayQuantumWarpStartPhases();
                         if (_shipRoot != null)
                         {
-                            Vector3 shipPos = _shipRoot.position;
+                            Vector3 shipPos = _shipRoot.transform.position;
                             PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
-                                "space_QuantumWarp", shipPos, shipPos + _shipRoot.forward * 28f, shipPos.y);
+                                "space_QuantumWarp", shipPos, shipPos + _shipRoot.transform.forward * 28f, shipPos.y);
                         }
                     }
                     OnToastMessage?.Invoke(warpMsg);
@@ -311,9 +311,9 @@ namespace PlanetDiscover.Presentation
 
             if (_shipRoot != null)
             {
-                Vector3 shipPos = _shipRoot.position;
+                Vector3 shipPos = _shipRoot.transform.position;
                 PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
-                    "space_" + skill.ToString(), shipPos, shipPos + _shipRoot.forward * 24f, shipPos.y);
+                    "space_" + skill.ToString(), shipPos, shipPos + _shipRoot.transform.forward * 24f, shipPos.y);
             }
 
             switch (skill)

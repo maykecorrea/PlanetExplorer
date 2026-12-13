@@ -286,6 +286,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var slot = new ClassSkillBarSlotData
             {
+                HasSkill = true,
                 SkillId = "ora_temporal_collapse",
                 DisplayName = "Colapso da Ampulheta",
                 MpCost = 45,

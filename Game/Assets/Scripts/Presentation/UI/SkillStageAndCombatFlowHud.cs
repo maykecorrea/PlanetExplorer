@@ -307,7 +307,18 @@ namespace PlanetDiscover.Presentation.UI
             _flowBarCanvas.MarkDirtyRepaint();
         }
 
-        // ==================== PAINTER2D: 17 ARQUÉTIPOS CRIATIVOS ÚNICOS ====================
+        // ==================== PAINTER2D: TODOS OS 17 ARQUÉTIPOS CRIATIVOS 100% ÚNICOS ====================
+
+        private static float SkillPhaseOffset(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return 0f;
+            unchecked
+            {
+                int h = 23;
+                for (int i = 0; i < skillId.Length; i++) h = h * 31 + skillId[i];
+                return ((h & 0xFF) / 255f) * Mathf.PI * 2f;
+            }
+        }
 
         private void PaintActiveArchetypeSigil(MeshGenerationContext ctx)
         {
@@ -321,7 +332,9 @@ namespace PlanetDiscover.Presentation.UI
             float rad = Mathf.Min(r.width, r.height) * 0.45f;
             Color c1 = snap.PrimaryColor;
             Color c2 = snap.SecondaryColor;
-            float spin = _animTime * 1.45f;
+            Color c3 = snap.TertiaryColor;
+            float phase = SkillPhaseOffset(snap.Profile.SkillId);
+            float spin = _animTime * 1.45f + phase;
             float prog = snap.TotalProgress01;
 
             // Anel base de progresso radial da skill
@@ -333,22 +346,45 @@ namespace PlanetDiscover.Presentation.UI
 
             switch (snap.Profile.UiUxStyle)
             {
+                case SkillUiUxStyle.AnuSovereignButterfly:
+                {
+                    // Asas simétricas da Borboleta Cósmica + Losango do 3º Olho + Coroa de Raios
+                    float flap = 0.80f + 0.20f * Mathf.Sin(_animTime * 9f + phase);
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = c2;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        p.BeginPath();
+                        p.MoveTo(c);
+                        p.LineTo(c + new Vector2(side * rad * 0.88f * flap, -rad * 0.48f));
+                        p.LineTo(c + new Vector2(side * rad * 0.66f * flap, rad * 0.48f));
+                        p.ClosePath();
+                        p.Stroke();
+                        p.BeginPath();
+                        p.MoveTo(c + new Vector2(side * rad * 0.16f, 0f));
+                        p.LineTo(c + new Vector2(side * rad * 0.56f * flap, -rad * 0.22f));
+                        p.Stroke();
+                    }
+                    p.strokeColor = c1;
+                    DrawPolygon(p, c, rad * 0.36f, 4, 0f);
+                    p.fillColor = c3;
+                    DrawFilledCircle(p, c, rad * 0.11f);
+                    break;
+                }
                 case SkillUiUxStyle.ChronoAstrolabeDial:
                 {
                     var tg = snap.Profile.TemporalGravity;
                     float dir = tg != null && tg.LocalTimeScale < 0f ? -1f : 1f;
-                    // Engrenagem com 12 dentes + 2 ponteiros de relógio + agulha de gravidade!
                     p.lineWidth = 1.4f;
                     p.strokeColor = c2;
                     for (int k = 0; k < 12; k++)
                     {
                         float a = (k * 30f + _animTime * 42f * dir) * Mathf.Deg2Rad;
                         p.BeginPath();
-                        p.MoveTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.78f));
+                        p.MoveTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.76f));
                         p.LineTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.96f));
                         p.Stroke();
                     }
-                    // Ponteiros
                     float hAng = (_animTime * 160f * dir - 90f) * Mathf.Deg2Rad;
                     float mAng = (_animTime * 420f * dir - 90f) * Mathf.Deg2Rad;
                     p.lineWidth = 2.2f;
@@ -357,7 +393,6 @@ namespace PlanetDiscover.Presentation.UI
                     p.lineWidth = 1.5f;
                     p.strokeColor = c1;
                     p.BeginPath(); p.MoveTo(c); p.LineTo(c + new Vector2(Mathf.Cos(mAng), Mathf.Sin(mAng)) * (rad * 0.72f)); p.Stroke();
-                    // Seta vertical de gravidade manipulada (para cima = -G antigravidade, para baixo = +G esmagamento)
                     float gSign = tg != null && tg.GravityMultiplier < -0.1f ? -1f : (tg != null && tg.GravityMultiplier > 1.3f ? 1f : 0f);
                     if (Mathf.Abs(gSign) > 0.1f)
                     {
@@ -372,59 +407,50 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     break;
                 }
-                case SkillUiUxStyle.AnuSovereignButterfly:
+                case SkillUiUxStyle.SolarCathedralHalo:
                 {
-                    // Asas simétricas da Borboleta + Losango do 3º Olho
-                    float flap = 0.82f + 0.18f * Mathf.Sin(_animTime * 9f);
+                    // Rosácea de Catedral Solar: 12 lancetas radiantes + halo ogival + núcleo solar
+                    p.lineWidth = 1.4f;
+                    p.strokeColor = c2;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float a = spin * 0.25f + (k / 12f) * Mathf.PI * 2f;
+                        p.BeginPath();
+                        p.MoveTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.28f));
+                        p.LineTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.86f));
+                        p.Stroke();
+                    }
                     p.lineWidth = 1.8f;
-                    p.strokeColor = c2;
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        p.BeginPath();
-                        p.MoveTo(c);
-                        p.LineTo(c + new Vector2(side * rad * 0.85f * flap, -rad * 0.45f));
-                        p.LineTo(c + new Vector2(side * rad * 0.65f * flap, rad * 0.48f));
-                        p.ClosePath();
-                        p.Stroke();
-                    }
                     p.strokeColor = c1;
-                    DrawPolygon(p, c, rad * 0.38f, 4, 0f);
+                    p.BeginPath(); p.Arc(c, rad * 0.62f, 0f, 360f); p.Stroke();
+                    p.strokeColor = c3;
+                    DrawStar(p, c, rad * 0.44f, rad * 0.20f, 8, -spin * 0.4f);
                     break;
                 }
-                case SkillUiUxStyle.OrbitalBallisticHud:
+                case SkillUiUxStyle.PlasmaReactorOverload:
                 {
-                    // Retículo de mira orbital com 4 colchetes e cruz de precisão
-                    p.lineWidth = 1.6f;
+                    // Reator de Fusão: hexágono de contenção + 3 elipses orbitais de plasma + núcleo pulsante
+                    p.lineWidth = 1.7f;
                     p.strokeColor = c1;
-                    DrawPolygon(p, c, rad * 0.72f, 8, spin * 0.4f);
+                    DrawPolygon(p, c, rad * 0.80f, 6, spin * 0.6f);
+                    p.lineWidth = 1.3f;
                     p.strokeColor = c2;
-                    p.BeginPath();
-                    p.MoveTo(c + new Vector2(-rad * 0.85f, 0f)); p.LineTo(c + new Vector2(-rad * 0.25f, 0f));
-                    p.MoveTo(c + new Vector2(rad * 0.25f, 0f));  p.LineTo(c + new Vector2(rad * 0.85f, 0f));
-                    p.MoveTo(c + new Vector2(0f, -rad * 0.85f)); p.LineTo(c + new Vector2(0f, -rad * 0.25f));
-                    p.MoveTo(c + new Vector2(0f, rad * 0.25f));  p.LineTo(c + new Vector2(0f, rad * 0.85f));
-                    p.Stroke();
-                    break;
-                }
-                case SkillUiUxStyle.NeonSynthEqualizer:
-                {
-                    // Equalizador radial de 16 barras pulsantes
-                    p.lineWidth = 2.0f;
-                    for (int k = 0; k < 16; k++)
+                    for (int k = 0; k < 3; k++)
                     {
-                        float a = (k / 16f) * Mathf.PI * 2f + spin * 0.3f;
-                        float h = 0.22f + 0.42f * Mathf.Abs(Mathf.Sin(_animTime * 8.5f + k * 0.7f));
-                        p.strokeColor = k % 2 == 0 ? c1 : c2;
-                        p.BeginPath();
-                        p.MoveTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.42f));
-                        p.LineTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * (0.42f + h)));
-                        p.Stroke();
+                        float a0 = spin * 1.1f + k * 2.094f;
+                        DrawPolygon(p, c, rad * 0.64f, 3, a0);
                     }
+                    float coreR = rad * (0.20f + 0.08f * Mathf.Sin(_animTime * 14f));
+                    p.fillColor = new Color(c3.r, c3.g, c3.b, 0.88f);
+                    DrawFilledCircle(p, c, coreR);
                     break;
                 }
                 case SkillUiUxStyle.TectonicSeismograph:
                 {
-                    // Onda sísmica Richter cruzando o medalhão
+                    // Sismógrafo Richter + chevron de fratura sísmica
+                    p.lineWidth = 1.3f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, 0.55f);
+                    DrawPolygon(p, c, rad * 0.78f, 4, Mathf.PI * 0.25f);
                     p.lineWidth = 2.0f;
                     p.strokeColor = c2;
                     p.BeginPath();
@@ -432,32 +458,268 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         float t = k / 12f;
                         float x = c.x + (t - 0.5f) * rad * 1.65f;
-                        float amp = (k == 0 || k == 12) ? 0f : Mathf.Sin(_animTime * 22f + k * 1.9f) * rad * 0.48f;
+                        float amp = (k == 0 || k == 12) ? 0f : Mathf.Sin(_animTime * 22f + k * 1.9f + phase) * rad * 0.48f;
                         Vector2 pt = new Vector2(x, c.y + amp);
                         if (k == 0) p.MoveTo(pt); else p.LineTo(pt);
                     }
                     p.Stroke();
                     break;
                 }
-                case SkillUiUxStyle.CelestialSummonGrimoire:
-                case SkillUiUxStyle.PrimordialGenesisCrown:
+                case SkillUiUxStyle.OrbitalBallisticHud:
                 {
-                    // Estrela de 7 pontas conectando cada estágio da constelação
+                    // Retículo de mira orbital com octógono, cruz de precisão e anel de travamento pulsante
+                    float lockR = rad * (0.42f + 0.14f * Mathf.Sin(_animTime * 10f));
                     p.lineWidth = 1.6f;
-                    p.strokeColor = c2;
-                    DrawPolygon(p, c, rad * 0.76f, 7, spin * 0.35f);
                     p.strokeColor = c1;
-                    DrawStar(p, c, rad * 0.74f, rad * 0.34f, 7, -spin * 0.5f);
+                    DrawPolygon(p, c, rad * 0.74f, 8, spin * 0.4f);
+                    p.lineWidth = 1.3f;
+                    p.strokeColor = c3;
+                    p.BeginPath(); p.Arc(c, lockR, 0f, 360f); p.Stroke();
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = c2;
+                    p.BeginPath();
+                    p.MoveTo(c + new Vector2(-rad * 0.88f, 0f)); p.LineTo(c + new Vector2(-rad * 0.24f, 0f));
+                    p.MoveTo(c + new Vector2(rad * 0.24f, 0f));  p.LineTo(c + new Vector2(rad * 0.88f, 0f));
+                    p.MoveTo(c + new Vector2(0f, -rad * 0.88f)); p.LineTo(c + new Vector2(0f, -rad * 0.24f));
+                    p.MoveTo(c + new Vector2(0f, rad * 0.24f));  p.LineTo(c + new Vector2(0f, rad * 0.88f));
+                    p.Stroke();
                     break;
                 }
+                case SkillUiUxStyle.BioAlchemyCentrifuge:
+                {
+                    // Centrífuga Hexagonal + 3 ampolas orbitais em rotação química
+                    p.lineWidth = 1.6f;
+                    p.strokeColor = c1;
+                    DrawPolygon(p, c, rad * 0.46f, 6, -spin * 0.5f);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float a = spin * 1.25f + k * (Mathf.PI * 2f / 3f);
+                        Vector2 pod = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.62f);
+                        p.lineWidth = 1.5f;
+                        p.strokeColor = c2;
+                        p.BeginPath(); p.MoveTo(c); p.LineTo(pod); p.Stroke();
+                        p.fillColor = new Color(c1.r, c1.g, c1.b, 0.85f);
+                        DrawFilledCircle(p, pod, rad * 0.16f);
+                        p.strokeColor = c3;
+                        p.BeginPath(); p.Arc(pod, rad * 0.17f, 0f, 360f); p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.KineticComboSlashCard:
+                {
+                    // Caligrafia de Lâmina & Chi: dois cortes diagonais crescentes + linhas de impacto
+                    float slashShift = Mathf.Sin(_animTime * 12f + phase) * 3.5f;
+                    p.lineWidth = 2.6f;
+                    p.strokeColor = c1;
+                    p.BeginPath();
+                    p.MoveTo(c + new Vector2(-rad * 0.78f, rad * 0.56f + slashShift));
+                    p.LineTo(c + new Vector2(rad * 0.82f, -rad * 0.62f + slashShift));
+                    p.Stroke();
+                    p.lineWidth = 1.9f;
+                    p.strokeColor = c2;
+                    p.BeginPath();
+                    p.MoveTo(c + new Vector2(-rad * 0.54f, -rad * 0.66f - slashShift));
+                    p.LineTo(c + new Vector2(rad * 0.66f, rad * 0.58f - slashShift));
+                    p.Stroke();
+                    p.lineWidth = 1.4f;
+                    p.strokeColor = c3;
+                    p.BeginPath(); p.Arc(c, rad * 0.68f, -145f + _animTime * 90f, -35f + _animTime * 90f); p.Stroke();
+                    break;
+                }
+                case SkillUiUxStyle.NeonSynthEqualizer:
+                {
+                    // Equalizador radial de 16 barras pulsantes + anel harmônico
+                    p.lineWidth = 2.0f;
+                    for (int k = 0; k < 16; k++)
+                    {
+                        float a = (k / 16f) * Mathf.PI * 2f + spin * 0.3f;
+                        float h = 0.22f + 0.42f * Mathf.Abs(Mathf.Sin(_animTime * 8.5f + k * 0.7f + phase));
+                        p.strokeColor = k % 2 == 0 ? c1 : c2;
+                        p.BeginPath();
+                        p.MoveTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.40f));
+                        p.LineTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * (0.40f + h)));
+                        p.Stroke();
+                    }
+                    p.lineWidth = 1.2f;
+                    p.strokeColor = c3;
+                    p.BeginPath(); p.Arc(c, rad * 0.34f, 0f, 360f); p.Stroke();
+                    break;
+                }
+                case SkillUiUxStyle.VoidSingularityHorizon:
+                {
+                    // Horizonte de Eventos Negro + Anel de Fótons + 4 braços de acreção sugando para o centro
+                    p.fillColor = new Color(0.03f, 0.01f, 0.08f, 0.94f);
+                    DrawFilledCircle(p, c, rad * 0.38f);
+                    p.lineWidth = 2.2f;
+                    p.strokeColor = c1;
+                    p.BeginPath(); p.Arc(c, rad * 0.42f, 0f, 360f); p.Stroke();
+                    p.lineWidth = 1.5f;
+                    p.strokeColor = c2;
+                    for (int arm = 0; arm < 4; arm++)
+                    {
+                        float baseA = -spin * 1.4f + arm * (Mathf.PI * 0.5f);
+                        p.BeginPath();
+                        for (int s = 0; s <= 6; s++)
+                        {
+                            float t = s / 6f;
+                            float rr = Mathf.Lerp(rad * 0.88f, rad * 0.42f, t);
+                            float aa = baseA + t * 1.35f;
+                            Vector2 pt = c + new Vector2(Mathf.Cos(aa), Mathf.Sin(aa)) * rr;
+                            if (s == 0) p.MoveTo(pt); else p.LineTo(pt);
+                        }
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.CelestialSummonGrimoire:
+                {
+                    // Carta Estelar de Invocação: estrela de 7 pontas + nós luminosos de constelação
+                    p.lineWidth = 1.5f;
+                    p.strokeColor = c2;
+                    DrawPolygon(p, c, rad * 0.78f, 7, spin * 0.35f);
+                    p.strokeColor = c1;
+                    DrawStar(p, c, rad * 0.74f, rad * 0.34f, 7, -spin * 0.5f);
+                    p.fillColor = c3;
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float a = spin * 0.35f + (k / 7f) * Mathf.PI * 2f;
+                        DrawFilledCircle(p, c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.78f), 2.5f);
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.PhaseGlitchHoloGrid:
+                {
+                    // Matriz Holográfica RGB deslocada + scanlines digitais
+                    float jit = Mathf.Sin(_animTime * 28f + phase) * 3.2f;
+                    p.lineWidth = 1.6f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, 0.90f);
+                    DrawRectStroke(p, c + new Vector2(-jit, -1.5f), rad * 1.16f, rad * 1.16f);
+                    p.strokeColor = new Color(c2.r, c2.g, c2.b, 0.80f);
+                    DrawRectStroke(p, c + new Vector2(jit, 1.5f), rad * 0.86f, rad * 0.86f);
+                    p.lineWidth = 1.2f;
+                    p.strokeColor = c3;
+                    for (int k = -2; k <= 2; k++)
+                    {
+                        float y = c.y + k * (rad * 0.28f);
+                        float w = rad * (0.45f + 0.30f * Mathf.Abs(Mathf.Sin(_animTime * 16f + k * 2.1f)));
+                        p.BeginPath(); p.MoveTo(new Vector2(c.x - w, y)); p.LineTo(new Vector2(c.x + w, y)); p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.PsionicMindEye:
+                {
+                    // Íris Neural Psiônica: olho amendoado + pupila pulsante + 8 sinapses radiais
+                    p.lineWidth = 1.9f;
+                    p.strokeColor = c1;
+                    p.BeginPath();
+                    p.MoveTo(c + new Vector2(-rad * 0.84f, 0f));
+                    p.LineTo(c + new Vector2(-rad * 0.38f, -rad * 0.44f));
+                    p.LineTo(c + new Vector2(rad * 0.38f, -rad * 0.44f));
+                    p.LineTo(c + new Vector2(rad * 0.84f, 0f));
+                    p.LineTo(c + new Vector2(rad * 0.38f, rad * 0.44f));
+                    p.LineTo(c + new Vector2(-rad * 0.38f, rad * 0.44f));
+                    p.ClosePath();
+                    p.Stroke();
+                    float irisR = rad * (0.30f + 0.06f * Mathf.Sin(_animTime * 11f));
+                    p.strokeColor = c2;
+                    p.BeginPath(); p.Arc(c, irisR, 0f, 360f); p.Stroke();
+                    p.fillColor = c3;
+                    DrawFilledCircle(p, c, irisR * 0.42f);
+                    p.lineWidth = 1.2f;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float a = spin * 0.4f + (k / 8f) * Mathf.PI * 2f;
+                        p.BeginPath();
+                        p.MoveTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.56f));
+                        p.LineTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.86f));
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.DraconicScaleCrest:
+                {
+                    // Brasão Dracônico: chifres ascendentes + escama pontiaguda + fornalha central
+                    p.lineWidth = 2.0f;
+                    p.strokeColor = c1;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        p.BeginPath();
+                        p.MoveTo(c + new Vector2(side * rad * 0.25f, rad * 0.35f));
+                        p.LineTo(c + new Vector2(side * rad * 0.82f, -rad * 0.15f));
+                        p.LineTo(c + new Vector2(side * rad * 0.52f, -rad * 0.82f));
+                        p.Stroke();
+                    }
+                    p.strokeColor = c2;
+                    p.BeginPath();
+                    p.MoveTo(c + new Vector2(0f, -rad * 0.56f));
+                    p.LineTo(c + new Vector2(rad * 0.48f, 0f));
+                    p.LineTo(c + new Vector2(0f, rad * 0.72f));
+                    p.LineTo(c + new Vector2(-rad * 0.48f, 0f));
+                    p.ClosePath();
+                    p.Stroke();
+                    p.fillColor = c3;
+                    DrawFilledCircle(p, c, rad * 0.14f);
+                    break;
+                }
+                case SkillUiUxStyle.PrimordialGenesisCrown:
+                {
+                    // Coroa dos 7 Cristais da Origem + prisma central de criação
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = c2;
+                    p.BeginPath();
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float t = (k / 6f) - 0.5f;
+                        float x = c.x + t * rad * 1.48f;
+                        float peakH = (1f - Mathf.Abs(t) * 1.35f) * rad * 0.78f;
+                        Vector2 baseL = new Vector2(x - 4f, c.y + rad * 0.35f);
+                        Vector2 tip = new Vector2(x, c.y - peakH);
+                        Vector2 baseR = new Vector2(x + 4f, c.y + rad * 0.35f);
+                        p.MoveTo(baseL); p.LineTo(tip); p.LineTo(baseR);
+                    }
+                    p.Stroke();
+                    p.strokeColor = c1;
+                    DrawPolygon(p, c + new Vector2(0f, rad * 0.16f), rad * 0.36f, 3, -Mathf.PI * 0.5f);
+                    break;
+                }
+                case SkillUiUxStyle.WeaponSkillChainPrism:
+                {
+                    // Prisma de Skillchain & Burst: 2 losangos entrelaçados + 3 nós orbitais ligados
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = c1;
+                    DrawPolygon(p, c, rad * 0.78f, 4, spin * 0.65f);
+                    p.strokeColor = c2;
+                    DrawPolygon(p, c, rad * 0.58f, 4, -spin * 0.85f + Mathf.PI * 0.25f);
+                    p.fillColor = c3;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float a = spin * 1.3f + k * (Mathf.PI * 2f / 3f);
+                        Vector2 node = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (rad * 0.72f);
+                        DrawFilledCircle(p, node, 3.0f);
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.MothershipBridgeTelemetry:
                 default:
                 {
-                    // Geometria dupla contra-rotativa estilizada pelas cores do arquétipo
-                    p.lineWidth = 1.6f;
-                    p.strokeColor = c2;
-                    DrawPolygon(p, c, rad * 0.76f, 6, spin * 0.5f);
+                    // Telemetria Sagrada Orbital: bússola da Nave-Mãe + varredura de radar + chevron de proa
+                    p.lineWidth = 1.5f;
                     p.strokeColor = c1;
-                    DrawPolygon(p, c, rad * 0.54f, 3, -spin * 0.9f);
+                    p.BeginPath(); p.Arc(c, rad * 0.76f, 0f, 360f); p.Stroke();
+                    p.strokeColor = new Color(c2.r, c2.g, c2.b, 0.75f);
+                    DrawPolygon(p, c, rad * 0.54f, 6, spin * 0.35f);
+                    // Linha de varredura de radar giratória
+                    float sweep = _animTime * 3.4f + phase;
+                    p.lineWidth = 2.0f;
+                    p.strokeColor = c2;
+                    p.BeginPath(); p.MoveTo(c); p.LineTo(c + new Vector2(Mathf.Cos(sweep), Mathf.Sin(sweep)) * (rad * 0.76f)); p.Stroke();
+                    // Chevron da Nave-Mãe no centro
+                    p.strokeColor = c3;
+                    p.BeginPath();
+                    p.MoveTo(c + new Vector2(-rad * 0.26f, rad * 0.24f));
+                    p.LineTo(c + new Vector2(0f, -rad * 0.30f));
+                    p.LineTo(c + new Vector2(rad * 0.26f, rad * 0.24f));
+                    p.Stroke();
                     break;
                 }
             }
@@ -492,26 +754,60 @@ namespace PlanetDiscover.Presentation.UI
             p.LineTo(new Vector2(pad + span * snap.TotalProgress01, y));
             p.Stroke();
 
-            // Nós dos 5..7 estágios (losangos luminosos)
+            // Nós dos 5..7 estágios moldados conforme o arquétipo UI-UX da skill
+            var style = snap.Profile.UiUxStyle;
             for (int i = 0; i < n; i++)
             {
                 float x = pad + (n > 1 ? span * (i / (float)(n - 1)) : span * 0.5f);
                 bool done = i < snap.CurrentStageIndex;
                 bool active = i == snap.CurrentStageIndex;
-                float sz = active ? 7.5f + Mathf.Sin(_animTime * 14f) * 1.2f : (done ? 5.6f : 4.6f);
+                float sz = active ? 7.6f + Mathf.Sin(_animTime * 14f) * 1.2f : (done ? 5.6f : 4.6f);
+                Color fill = active ? snap.SecondaryColor : (done ? snap.PrimaryColor : new Color(0.14f, 0.20f, 0.34f, 0.95f));
+                Color stroke = active ? Color.white : new Color(snap.PrimaryColor.r, snap.PrimaryColor.g, snap.PrimaryColor.b, 0.72f);
+                Vector2 pt = new Vector2(x, y);
 
-                p.fillColor = active ? snap.SecondaryColor : (done ? snap.PrimaryColor : new Color(0.14f, 0.20f, 0.34f, 0.95f));
-                p.BeginPath();
-                p.MoveTo(new Vector2(x, y - sz));
-                p.LineTo(new Vector2(x + sz, y));
-                p.LineTo(new Vector2(x, y + sz));
-                p.LineTo(new Vector2(x - sz, y));
-                p.ClosePath();
-                p.Fill();
-
+                p.fillColor = fill;
                 p.lineWidth = active ? 1.8f : 1.0f;
-                p.strokeColor = active ? Color.white : new Color(snap.PrimaryColor.r, snap.PrimaryColor.g, snap.PrimaryColor.b, 0.65f);
-                p.Stroke();
+                p.strokeColor = stroke;
+
+                if (style == SkillUiUxStyle.ChronoAstrolabeDial || style == SkillUiUxStyle.VoidSingularityHorizon || style == SkillUiUxStyle.PsionicMindEye)
+                {
+                    DrawFilledCircle(p, pt, sz * 0.85f);
+                    p.BeginPath(); p.Arc(pt, sz * 0.92f, 0f, 360f); p.Stroke();
+                }
+                else if (style == SkillUiUxStyle.NeonSynthEqualizer || style == SkillUiUxStyle.PhaseGlitchHoloGrid || style == SkillUiUxStyle.OrbitalBallisticHud)
+                {
+                    float bw = sz * 0.78f;
+                    float bh = style == SkillUiUxStyle.NeonSynthEqualizer ? sz * (active ? 1.25f : 0.95f) : sz * 0.78f;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(x - bw, y - bh)); p.LineTo(new Vector2(x + bw, y - bh));
+                    p.LineTo(new Vector2(x + bw, y + bh)); p.LineTo(new Vector2(x - bw, y + bh));
+                    p.ClosePath(); p.Fill(); p.Stroke();
+                }
+                else if (style == SkillUiUxStyle.KineticComboSlashCard || style == SkillUiUxStyle.TectonicSeismograph || style == SkillUiUxStyle.DraconicScaleCrest)
+                {
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(x - sz * 0.45f, y - sz)); p.LineTo(new Vector2(x + sz, y - sz * 0.45f));
+                    p.LineTo(new Vector2(x + sz * 0.45f, y + sz)); p.LineTo(new Vector2(x - sz, y + sz * 0.45f));
+                    p.ClosePath(); p.Fill(); p.Stroke();
+                }
+                else if (style == SkillUiUxStyle.BioAlchemyCentrifuge || style == SkillUiUxStyle.PlasmaReactorOverload || style == SkillUiUxStyle.MothershipBridgeTelemetry)
+                {
+                    DrawFilledPolygon(p, pt, sz * 0.95f, 6, 0f);
+                    DrawPolygon(p, pt, sz * 0.95f, 6, 0f);
+                }
+                else
+                {
+                    // Losango sagrado/estrela para ANU, Solar, Summon, Genesis e Skillchain
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(x, y - sz));
+                    p.LineTo(new Vector2(x + sz, y));
+                    p.LineTo(new Vector2(x, y + sz));
+                    p.LineTo(new Vector2(x - sz, y));
+                    p.ClosePath();
+                    p.Fill();
+                    p.Stroke();
+                }
             }
         }
 
@@ -540,61 +836,174 @@ namespace PlanetDiscover.Presentation.UI
                 p.Stroke();
             }
 
-            // 2. Assinatura periférica criativa exclusiva do arquétipo da skill ativa
+            // 2. Assinatura periférica criativa 100% exclusiva para TODOS os 17 arquétipos
             var snap = SkillMultiStageChoreographyDirector.FeaturedSnapshot;
             if (!snap.IsActive || snap.Profile == null || _cardAlpha <= 0.02f) return;
 
             Color c1 = snap.PrimaryColor;
             Color c2 = snap.SecondaryColor;
-            float env = _cardAlpha * (0.28f + 0.16f * Mathf.Sin(_animTime * 6f));
+            Color c3 = snap.TertiaryColor;
+            float phase = SkillPhaseOffset(snap.Profile.SkillId);
+            float env = _cardAlpha * (0.28f + 0.16f * Mathf.Sin(_animTime * 6f + phase));
 
             switch (snap.Profile.UiUxStyle)
             {
+                case SkillUiUxStyle.AnuSovereignButterfly:
+                {
+                    // Asas cósmicas simétricas envolvendo os flancos + 3º Olho no topo
+                    float wFlap = 1f + 0.08f * Mathf.Sin(_animTime * 7f);
+                    p.lineWidth = 2.0f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.88f);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(18f, r.height * 0.50f));
+                    p.LineTo(new Vector2(84f * wFlap, r.height * 0.24f));
+                    p.LineTo(new Vector2(46f, r.height * 0.76f));
+                    p.ClosePath();
+                    p.MoveTo(new Vector2(r.width - 18f, r.height * 0.50f));
+                    p.LineTo(new Vector2(r.width - 84f * wFlap, r.height * 0.24f));
+                    p.LineTo(new Vector2(r.width - 46f, r.height * 0.76f));
+                    p.ClosePath();
+                    p.Stroke();
+                    p.strokeColor = new Color(c2.r, c2.g, c2.b, env * 0.90f);
+                    DrawPolygon(p, new Vector2(r.center.x, 28f), 16f, 4, 0f);
+                    break;
+                }
                 case SkillUiUxStyle.ChronoAstrolabeDial:
                 {
-                    // Arco astrolábico gigante sutil nos cantos da tela + marcações de relógio
                     float bigR = Mathf.Min(r.width, r.height) * 0.47f;
+                    var tg = snap.Profile.TemporalGravity;
+                    float dir = tg != null && tg.LocalTimeScale < 0f ? -1f : 1f;
                     p.lineWidth = 1.6f;
                     p.strokeColor = new Color(c2.r, c2.g, c2.b, env * 0.85f);
-                    p.BeginPath(); p.Arc(r.center, bigR, -36f, 36f); p.Stroke();
-                    p.BeginPath(); p.Arc(r.center, bigR, 144f, 216f); p.Stroke();
-                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.72f);
+                    p.BeginPath(); p.Arc(r.center, bigR, -38f, 38f); p.Stroke();
+                    p.BeginPath(); p.Arc(r.center, bigR, 142f, 218f); p.Stroke();
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.74f);
                     for (int t = -3; t <= 3; t++)
                     {
-                        float a1 = (t * 10f + _animTime * 8f) * Mathf.Deg2Rad;
-                        float a2 = (180f + t * 10f + _animTime * 8f) * Mathf.Deg2Rad;
+                        float a1 = (t * 10f + _animTime * 9f * dir) * Mathf.Deg2Rad;
+                        float a2 = (180f + t * 10f + _animTime * 9f * dir) * Mathf.Deg2Rad;
                         p.BeginPath();
                         p.MoveTo(r.center + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * (bigR - 10f));
-                        p.LineTo(r.center + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * (bigR + 8f));
+                        p.LineTo(r.center + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * (bigR + 9f));
                         p.MoveTo(r.center + new Vector2(Mathf.Cos(a2), Mathf.Sin(a2)) * (bigR - 10f));
-                        p.LineTo(r.center + new Vector2(Mathf.Cos(a2), Mathf.Sin(a2)) * (bigR + 8f));
+                        p.LineTo(r.center + new Vector2(Mathf.Cos(a2), Mathf.Sin(a2)) * (bigR + 9f));
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.SolarCathedralHalo:
+                {
+                    // Raios crepusculares diagonais dos cantos superiores + arcos góticos nas laterais
+                    p.lineWidth = 2.0f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.72f);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float spread = 70f + i * 52f;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(0f, 0f)); p.LineTo(new Vector2(spread, 140f + i * 26f));
+                        p.MoveTo(new Vector2(r.width, 0f)); p.LineTo(new Vector2(r.width - spread, 140f + i * 26f));
+                        p.Stroke();
+                    }
+                    p.strokeColor = new Color(c2.r, c2.g, c2.b, env * 0.85f);
+                    p.BeginPath(); p.Arc(new Vector2(r.center.x, -r.height * 0.12f), r.width * 0.24f, 45f, 135f); p.Stroke();
+                    break;
+                }
+                case SkillUiUxStyle.PlasmaReactorOverload:
+                {
+                    // Arcos duplos de contenção térmica + segmentos de sobrecarga nas bordas superior/inferior
+                    p.lineWidth = 2.4f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.86f);
+                    p.BeginPath(); p.Arc(new Vector2(-40f, r.center.y), r.height * 0.38f, -45f, 45f); p.Stroke();
+                    p.BeginPath(); p.Arc(new Vector2(r.width + 40f, r.center.y), r.height * 0.38f, 135f, 225f); p.Stroke();
+                    p.lineWidth = 3.0f;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float x = r.width * 0.32f + i * (r.width * 0.36f / 7f);
+                        bool hot = ((int)(_animTime * 10f) + i) % 3 != 0;
+                        p.strokeColor = hot ? new Color(c2.r, c2.g, c2.b, env * 0.90f) : new Color(c1.r, c1.g, c1.b, env * 0.45f);
+                        p.BeginPath(); p.MoveTo(new Vector2(x - 10f, 16f)); p.LineTo(new Vector2(x + 10f, 16f)); p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.TectonicSeismograph:
+                {
+                    // Traçado sismográfico Richter nas laterais esquerda e direita + falhas tectônicas
+                    p.lineWidth = 2.0f;
+                    p.strokeColor = new Color(c2.r, c2.g, c2.b, env * 0.90f);
+                    for (int side = 0; side < 2; side++)
+                    {
+                        float bx = side == 0 ? 34f : r.width - 34f;
+                        p.BeginPath();
+                        for (int k = 0; k <= 18; k++)
+                        {
+                            float y = r.height * 0.22f + (k / 18f) * r.height * 0.56f;
+                            float j = (k == 0 || k == 18) ? 0f : Mathf.Sin(_animTime * 24f + k * 1.7f + side) * 18f;
+                            Vector2 pt = new Vector2(bx + j, y);
+                            if (k == 0) p.MoveTo(pt); else p.LineTo(pt);
+                        }
                         p.Stroke();
                     }
                     break;
                 }
                 case SkillUiUxStyle.OrbitalBallisticHud:
                 {
-                    // Cantoneiras táticas de mira nos 4 cantos da tela
-                    float m = 44f, len = 46f;
+                    float m = 44f, len = 48f;
                     p.lineWidth = 2.0f;
                     p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.95f);
                     DrawCornerBracket(p, new Vector2(m, m), len, 1, 1);
                     DrawCornerBracket(p, new Vector2(r.width - m, m), len, -1, 1);
                     DrawCornerBracket(p, new Vector2(m, r.height - m), len, 1, -1);
                     DrawCornerBracket(p, new Vector2(r.width - m, r.height - m), len, -1, -1);
+                    p.lineWidth = 1.4f;
+                    p.strokeColor = new Color(c2.r, c2.g, c2.b, env * 0.72f);
+                    for (int i = -3; i <= 3; i++)
+                    {
+                        float y = r.center.y + i * 28f;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(24f, y)); p.LineTo(new Vector2(40f, y));
+                        p.MoveTo(new Vector2(r.width - 40f, y)); p.LineTo(new Vector2(r.width - 24f, y));
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.BioAlchemyCentrifuge:
+                {
+                    // Colmeias bio-alquímicas hexagonais crescendo nos 4 cantos
+                    p.lineWidth = 1.6f;
+                    Vector2[] corners = { new Vector2(46f, 46f), new Vector2(r.width - 46f, 46f), new Vector2(46f, r.height - 46f), new Vector2(r.width - 46f, r.height - 46f) };
+                    for (int k = 0; k < corners.Length; k++)
+                    {
+                        p.strokeColor = k % 2 == 0 ? new Color(c1.r, c1.g, c1.b, env * 0.85f) : new Color(c2.r, c2.g, c2.b, env * 0.85f);
+                        DrawPolygon(p, corners[k], 26f, 6, _animTime * 0.45f + k);
+                        DrawPolygon(p, corners[k] + new Vector2(k % 2 == 0 ? 34f : -34f, 18f * (k < 2 ? 1f : -1f)), 16f, 6, -_animTime * 0.6f);
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.KineticComboSlashCard:
+                {
+                    // Linhas cinéticas de velocidade cortando os 4 cantos + fitas diagonais de impacto
+                    p.lineWidth = 2.2f;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float off = i * 24f + Mathf.Sin(_animTime * 14f + i) * 8f;
+                        p.strokeColor = i % 2 == 0 ? new Color(c1.r, c1.g, c1.b, env * 0.88f) : new Color(c2.r, c2.g, c2.b, env * 0.82f);
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(0f, 120f + off)); p.LineTo(new Vector2(110f + off, 0f));
+                        p.MoveTo(new Vector2(r.width, r.height - 120f - off)); p.LineTo(new Vector2(r.width - 110f - off, r.height));
+                        p.Stroke();
+                    }
                     break;
                 }
                 case SkillUiUxStyle.NeonSynthEqualizer:
                 {
-                    // Barras de equalizador nas laterais esquerda e direita
                     p.lineWidth = 3.0f;
                     for (int i = 0; i < 16; i++)
                     {
-                        float y = r.height * 0.28f + i * 24f;
-                        float wBar = 14f + 34f * Mathf.Abs(Mathf.Sin(_animTime * 9f + i * 0.55f));
+                        float y = r.height * 0.26f + i * 24f;
+                        float wBar = 14f + 36f * Mathf.Abs(Mathf.Sin(_animTime * 9f + i * 0.55f + phase));
                         p.strokeColor = i % 2 == 0
-                            ? new Color(c1.r, c1.g, c1.b, env * 0.85f)
-                            : new Color(c2.r, c2.g, c2.b, env * 0.85f);
+                            ? new Color(c1.r, c1.g, c1.b, env * 0.88f)
+                            : new Color(c2.r, c2.g, c2.b, env * 0.88f);
                         p.BeginPath();
                         p.MoveTo(new Vector2(18f, y)); p.LineTo(new Vector2(18f + wBar, y));
                         p.MoveTo(new Vector2(r.width - 18f, y)); p.LineTo(new Vector2(r.width - 18f - wBar, y));
@@ -602,18 +1011,187 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     break;
                 }
+                case SkillUiUxStyle.VoidSingularityHorizon:
+                {
+                    // Espirais de acreção nos cantos puxando a luz para dentro
+                    p.lineWidth = 1.9f;
+                    Vector2[] corners = { new Vector2(56f, 56f), new Vector2(r.width - 56f, 56f), new Vector2(56f, r.height - 56f), new Vector2(r.width - 56f, r.height - 56f) };
+                    for (int k = 0; k < 4; k++)
+                    {
+                        p.strokeColor = k % 2 == 0 ? new Color(c1.r, c1.g, c1.b, env * 0.85f) : new Color(c2.r, c2.g, c2.b, env * 0.80f);
+                        p.BeginPath();
+                        for (int s = 0; s <= 10; s++)
+                        {
+                            float t = s / 10f;
+                            float a = -_animTime * 2.4f + k * 1.57f + t * 3.8f;
+                            float rr = Mathf.Lerp(42f, 6f, t);
+                            Vector2 pt = corners[k] + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
+                            if (s == 0) p.MoveTo(pt); else p.LineTo(pt);
+                        }
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.CelestialSummonGrimoire:
+                {
+                    // Carta de constelações traçada no topo-esquerdo e topo-direito
+                    p.lineWidth = 1.4f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.85f);
+                    Vector2[] leftStars = { new Vector2(36f, 92f), new Vector2(88f, 44f), new Vector2(148f, 74f), new Vector2(118f, 134f), new Vector2(52f, 162f) };
+                    p.BeginPath();
+                    for (int i = 0; i < leftStars.Length; i++) { if (i == 0) p.MoveTo(leftStars[i]); else p.LineTo(leftStars[i]); }
+                    p.Stroke();
+                    p.BeginPath();
+                    for (int i = 0; i < leftStars.Length; i++)
+                    {
+                        Vector2 ms = new Vector2(r.width - leftStars[i].x, leftStars[i].y);
+                        if (i == 0) p.MoveTo(ms); else p.LineTo(ms);
+                    }
+                    p.Stroke();
+                    p.fillColor = new Color(c2.r, c2.g, c2.b, env * 0.95f);
+                    for (int i = 0; i < leftStars.Length; i++)
+                    {
+                        DrawFilledCircle(p, leftStars[i], 3.2f);
+                        DrawFilledCircle(p, new Vector2(r.width - leftStars[i].x, leftStars[i].y), 3.2f);
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.PhaseGlitchHoloGrid:
+                {
+                    // Scanlines holográficas quebradas e blocos RGB piscando nas bordas
+                    p.lineWidth = 2.0f;
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float y = 72f + i * ((r.height - 144f) / 9f);
+                        float seg = 18f + 42f * Mathf.Abs(Mathf.Sin(_animTime * 19f + i * 3.1f + phase));
+                        float jit = Mathf.Sin(_animTime * 31f + i) * 8f;
+                        p.strokeColor = i % 2 == 0 ? new Color(c1.r, c1.g, c1.b, env * 0.88f) : new Color(c2.r, c2.g, c2.b, env * 0.82f);
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(12f + jit, y)); p.LineTo(new Vector2(12f + jit + seg, y));
+                        p.MoveTo(new Vector2(r.width - 12f - jit, y)); p.LineTo(new Vector2(r.width - 12f - jit - seg, y));
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.PsionicMindEye:
+                {
+                    // Ondas concêntricas de telepatia emanando das laterais
+                    p.lineWidth = 1.6f;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float rr = 65f + ((k * 42f + _animTime * 68f) % 168f);
+                        float fade = 1f - (rr - 65f) / 168f;
+                        p.strokeColor = k % 2 == 0 ? new Color(c1.r, c1.g, c1.b, env * fade * 0.9f) : new Color(c2.r, c2.g, c2.b, env * fade * 0.9f);
+                        p.BeginPath(); p.Arc(new Vector2(0f, r.center.y), rr, -60f, 60f); p.Stroke();
+                        p.BeginPath(); p.Arc(new Vector2(r.width, r.center.y), rr, 120f, 240f); p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.DraconicScaleCrest:
+                {
+                    // Escamas dracônicas serrilhadas nas laterais + marcas de garra nos cantos
+                    p.lineWidth = 2.0f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.86f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float y = r.height * 0.24f + i * 54f;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(12f, y - 16f)); p.LineTo(new Vector2(36f, y)); p.LineTo(new Vector2(12f, y + 16f));
+                        p.MoveTo(new Vector2(r.width - 12f, y - 16f)); p.LineTo(new Vector2(r.width - 36f, y)); p.LineTo(new Vector2(r.width - 12f, y + 16f));
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.PrimordialGenesisCrown:
+                {
+                    // 7 facetas de cristal coroando a borda superior da tela
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = new Color(c2.r, c2.g, c2.b, env * 0.90f);
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float t = (k / 6f) - 0.5f;
+                        float cx = r.center.x + t * 420f;
+                        float h = (1f - Mathf.Abs(t) * 1.25f) * 34f + 12f;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(cx - 12f, 8f));
+                        p.LineTo(new Vector2(cx, 8f + h));
+                        p.LineTo(new Vector2(cx + 12f, 8f));
+                        p.Stroke();
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.WeaponSkillChainPrism:
+                {
+                    // Prismas de Skillchain entrelaçados nos 4 cantos + feixes de ressonância
+                    p.lineWidth = 1.9f;
+                    Vector2[] pts = { new Vector2(48f, 48f), new Vector2(r.width - 48f, 48f), new Vector2(48f, r.height - 48f), new Vector2(r.width - 48f, r.height - 48f) };
+                    for (int k = 0; k < 4; k++)
+                    {
+                        p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.88f);
+                        DrawPolygon(p, pts[k], 24f, 4, _animTime * 0.8f);
+                        p.strokeColor = new Color(c2.r, c2.g, c2.b, env * 0.82f);
+                        DrawPolygon(p, pts[k], 15f, 4, -_animTime * 1.1f + Mathf.PI * 0.25f);
+                    }
+                    break;
+                }
+                case SkillUiUxStyle.MothershipBridgeTelemetry:
                 default:
                 {
-                    // Vinheta fina luminosa dupla nas bordas laterais
-                    p.lineWidth = 2.2f;
-                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.70f);
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(16f, r.height * 0.22f)); p.LineTo(new Vector2(16f, r.height * 0.78f));
-                    p.MoveTo(new Vector2(r.width - 16f, r.height * 0.22f)); p.LineTo(new Vector2(r.width - 16f, r.height * 0.78f));
-                    p.Stroke();
+                    // Cockpit da Nave-Mãe: escada de arfagem curva esquerda/direita + bússola de proa no topo
+                    p.lineWidth = 1.6f;
+                    p.strokeColor = new Color(c1.r, c1.g, c1.b, env * 0.85f);
+                    for (int i = -4; i <= 4; i++)
+                    {
+                        float y = r.center.y + i * 32f;
+                        float inset = 28f + Mathf.Abs(i) * 4f;
+                        float tickLen = (i == 0) ? 28f : 14f;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(inset, y)); p.LineTo(new Vector2(inset + tickLen, y));
+                        p.MoveTo(new Vector2(r.width - inset, y)); p.LineTo(new Vector2(r.width - inset - tickLen, y));
+                        p.Stroke();
+                    }
+                    p.strokeColor = new Color(c3.r, c3.g, c3.b, env * 0.80f);
+                    for (int i = -5; i <= 5; i++)
+                    {
+                        float x = r.center.x + i * 34f;
+                        p.BeginPath(); p.MoveTo(new Vector2(x, 10f)); p.LineTo(new Vector2(x, i == 0 ? 24f : 17f)); p.Stroke();
+                    }
                     break;
                 }
             }
+        }
+
+        private static void DrawFilledCircle(Painter2D p, Vector2 c, float radius)
+        {
+            p.BeginPath();
+            p.Arc(c, radius, 0f, 360f);
+            p.ClosePath();
+            p.Fill();
+        }
+
+        private static void DrawFilledPolygon(Painter2D p, Vector2 c, float radius, int sides, float rotRad)
+        {
+            p.BeginPath();
+            for (int i = 0; i < sides; i++)
+            {
+                float a = rotRad + (i / (float)sides) * Mathf.PI * 2f;
+                Vector2 pt = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius;
+                if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+            }
+            p.ClosePath();
+            p.Fill();
+        }
+
+        private static void DrawRectStroke(Painter2D p, Vector2 c, float w, float h)
+        {
+            float hw = w * 0.5f, hh = h * 0.5f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(c.x - hw, c.y - hh));
+            p.LineTo(new Vector2(c.x + hw, c.y - hh));
+            p.LineTo(new Vector2(c.x + hw, c.y + hh));
+            p.LineTo(new Vector2(c.x - hw, c.y + hh));
+            p.ClosePath();
+            p.Stroke();
         }
 
         private void PaintFlowMeterBar(MeshGenerationContext ctx)

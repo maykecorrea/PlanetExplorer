@@ -72,7 +72,7 @@ namespace PlanetDiscover.Presentation
         public bool IsInitialized { get; private set; }
         public Transform HeroTransform => _heroActor;
         public GameObject HangarRoomRoot => _roomRoot;
-        public string ActiveNearestInteractableId => _nearestSpot != null ? _nearestSpot.SocketId : "";
+        public string ActiveNearestInteractableId => _nearestSpot != null && _nearestSpot.Def != null ? _nearestSpot.Def.SocketId : "";
         public bool IsShipEquipmentModalOpen => _shipEquipModal != null && _shipEquipModal.IsOpen;
 
         [Serializable]
@@ -930,7 +930,7 @@ namespace PlanetDiscover.Presentation
             var mouse = Mouse.current;
             var kb = Keyboard.current;
 
-            if (mouse != null && !UIInputBlocker.IsPointerOverUi)
+            if (mouse != null && !UIInputBlocker.IsPointerOverUi())
             {
                 bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed;
                 Vector2 curPos = mouse.position.ReadValue();
@@ -990,7 +990,7 @@ namespace PlanetDiscover.Presentation
             bool walk = Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed);
 
             // Clique esquerdo para andar até o ponto ou estação
-            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi)
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
             {
                 Ray ray = HangarCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
                 if (Physics.Raycast(ray, out RaycastHit hit, 90f))

@@ -114,7 +114,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (IsInitialized) return;
             IsInitialized = true;
 
-            _session = GameSession.Current ?? GameSession.CreateNew(1);
+            _session = KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
             _loader = new AureaNexoAssetSlotLoader();
             _contracts = AureaNexoHubRules.BuildDefaultContracts();
 
@@ -126,7 +127,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             BuildOverlayHud();
 
             if (Application.isPlaying)
-                GameAudioManager.EnsureGlobal()?.PlayBgm(GameBgmTrack.SpaceExploration);
+                GameAudioManager.EnsureGlobal()?.PlayBgm(GameBgmTrack.CosmicStarMap);
         }
 
         private void OnDestroy()
@@ -651,7 +652,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_shipEquipModal == null)
             {
                 _shipEquipModal = GetComponent<ShipEquipmentModalView>() ?? gameObject.AddComponent<ShipEquipmentModalView>();
-                _shipEquipModal.Initialize(_uiTheme, () => _shipEquipModal.Close(), onLoadoutChanged: () => ShowToast("Equipamentos da nave atualizados no Estaleiro de Áurea-Nexo."));
+                _shipEquipModal.Initialize(_uiTheme, () => _shipEquipModal.Hide(), onLoadoutChanged: () => ShowToast("Equipamentos da nave atualizados no Estaleiro de Áurea-Nexo."));
             }
             if (_shipEquipModal != null && _session != null)
                 _shipEquipModal.Open(_session);

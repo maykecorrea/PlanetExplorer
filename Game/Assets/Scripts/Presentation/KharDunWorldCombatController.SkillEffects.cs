@@ -4,6 +4,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
