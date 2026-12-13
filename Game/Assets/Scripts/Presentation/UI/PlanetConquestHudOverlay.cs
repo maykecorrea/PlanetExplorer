@@ -101,7 +101,7 @@ namespace PlanetDiscover.Presentation.UI
                 : "Colônia ativa — gerando recursos e SOB automaticamente a cada ciclo!";
 
             _victoryRewardsList.Clear();
-            AddRewardChip($"+{reward.SOB:N0} SOB", new Color(1.00f, 0.84f, 0.34f));
+            AddRewardChip($"+{reward.Sovereigns:N0} SOB", new Color(1.00f, 0.84f, 0.34f));
             AddRewardChip($"+{reward.Metals} Metais", new Color(0.76f, 0.88f, 1.00f));
             AddRewardChip($"+{reward.Minerals} Minerais", new Color(0.45f, 0.94f, 1.00f));
             AddRewardChip($"+{reward.Organic} Orgânicos", new Color(0.38f, 0.96f, 0.58f));

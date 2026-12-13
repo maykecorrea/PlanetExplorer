@@ -1931,7 +1931,7 @@ namespace PlanetDiscover.Backend
 
             if (reward != null)
             {
-                Log($"{msg} Recompensa de Fundação: +{reward.SOB:N0} SOB, +{reward.Metals} Metais, +{reward.Minerals} Minerais, +{reward.Organic} Orgânicos, +{reward.CrystalDust} Pó de Cristal!");
+                Log($"{msg} Recompensa de Fundação: +{reward.Sovereigns:N0} SOB, +{reward.Metals} Metais, +{reward.Minerals} Minerais, +{reward.Organic} Orgânicos, +{reward.CrystalDust} Pó de Cristal!");
                 OnPlanetConquestStageChanged?.Invoke(planet.PlanetId, PlanetConquestStage.Conquered);
                 OnPlanetConquestCompleted?.Invoke(reward);
             }
@@ -1953,7 +1953,7 @@ namespace PlanetDiscover.Backend
             if (collected.Minerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, collected.Minerals, Inventory);
             if (collected.Organic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, collected.Organic, Inventory);
 
-            string msg = $"Tributos coletados ({collected.PlanetsCollected} colônia(s)): +{collected.SOB:N0} SOB, +{collected.Metals} Metais, +{collected.Minerals} Minerais, +{collected.Organic} Orgânicos!";
+            string msg = $"Tributos coletados ({collected.PlanetsCollected} colônia(s)): +{collected.Sovereigns:N0} SOB, +{collected.Metals} Metais, +{collected.Minerals} Minerais, +{collected.Organic} Orgânicos!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);

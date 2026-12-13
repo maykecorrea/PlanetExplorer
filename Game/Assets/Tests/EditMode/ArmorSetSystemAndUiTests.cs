@@ -82,10 +82,10 @@ namespace PlanetDiscover.Tests.EditMode
                 var hero = modal.CurrentUnit;
 
                 // Equipa 2 peças T2 e verifica salto no EquipStatSnapshot do banner
-                var snapBefore = EquipmentEquipBannerOverlay.EquipStatSnapshot.Capture(hero);
+                var snapBefore = EquipStatSnapshot.Capture(hero);
                 EquipmentManager.EquipItem(hero, "eq_t2_hv_colosso", inv, out _);
                 EquipmentManager.EquipItem(hero, "elm_t2_elmo_prismático", inv, out _);
-                var snapAfter = EquipmentEquipBannerOverlay.EquipStatSnapshot.Capture(hero);
+                var snapAfter = EquipStatSnapshot.Capture(hero);
                 Assert.GreaterOrEqual(snapAfter.MaxHp - snapBefore.MaxHp, 95, "Banner deve incluir o +95 HP do bônus 2p Pesada T2.");
 
                 modal.Open(CharacterModalTab.Equipment);

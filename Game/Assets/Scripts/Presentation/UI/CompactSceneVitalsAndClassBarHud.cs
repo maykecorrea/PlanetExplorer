@@ -502,7 +502,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var ui = _slots[i];
                 bool keyHeld = !blocked && i < SkillHotbarInput.SlotActions.Length &&
-                    (GameInputBindings.IsPressed(SkillHotbarInput.SlotActions[i]) || GameInputBindings.WasPressed(SkillHotbarInput.SlotActions[i]));
+                    (GameInputBindings.IsHeld(SkillHotbarInput.SlotActions[i]) || GameInputBindings.WasPressed(SkillHotbarInput.SlotActions[i]));
                 float hoverTarget = (i == hovered || keyHeld) ? 1f : 0f;
                 float pressTarget = ((i == hovered && leftHeld) || keyHeld) ? 1f : 0f;
                 ui.HoverT = cheap ? hoverTarget : Mathf.MoveTowards(ui.HoverT, hoverTarget, dt * 10f);

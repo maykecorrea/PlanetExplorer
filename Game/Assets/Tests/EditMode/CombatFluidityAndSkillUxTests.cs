@@ -290,7 +290,7 @@ namespace PlanetDiscover.Tests.EditMode
                 DisplayName = "Colapso da Ampulheta",
                 MpCost = 45,
                 CooldownTotalSeconds = 30f,
-                Element = ElementType.Arcane
+                Element = ElementType.Cosmic
             };
             string cineLine = SkillTooltipFormatter.CinematicsLine(slot, english: false);
             Assert.IsTrue(cineLine.Contains("Estágios"), $"Tooltip deve mostrar estágios: {cineLine}");
