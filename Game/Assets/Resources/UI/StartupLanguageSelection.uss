@@ -65,14 +65,16 @@
     align-self: center;
     flex-shrink: 0;
     margin-top: -36px;
-    margin-bottom: 52px;
+    margin-bottom: 60px;
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
     -unity-background-scale-mode: scale-to-fit;
 }
 
 /* ----- Main Cosmic Sanctuary Modal ----- */
-/* padding-top 112px: o cabeçalho bilíngue fica ABAIXO da barra ornamental superior da moldura (nunca em cima dela) */
+/* O cabeçalho bilíngue e a dica de navegação ficam FORA da moldura (acima e abaixo),
+ * posicionados em absoluto. Obs.: o padding efetivo do cartão é inline (CosmicUi.Panel +
+ * StartupLanguageSelectionPanel.BuildPanel), que sobrepõe este valor de USS. */
 .pd-lang-modal {
     flex-direction: column;
     justify-content: space-between;
@@ -106,10 +108,14 @@
 
 /* ----- Ornamental Header & Crystal Divider ----- */
 .pd-lang-heading-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -50px;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    margin-bottom: 8px;
+    margin-bottom: 0;
 }
 
 .pd-lang-heading-text {
@@ -496,11 +502,16 @@
 
 /* ----- Subtle Keyboard Navigation Footer ----- */
 .pd-lang-footer-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -42px;
     font-size: 10.5px;
     letter-spacing: 1.8px;
-    color: rgba(154, 184, 218, 0.56);
+    color: rgba(170, 198, 230, 0.78);
     -unity-text-align: middle-center;
-    margin-top: 2px;
+    text-shadow: 0 0 8px rgba(2, 4, 12, 0.9);
+    margin-top: 0;
 }
 
 /* Low-spec mode: zero animations */

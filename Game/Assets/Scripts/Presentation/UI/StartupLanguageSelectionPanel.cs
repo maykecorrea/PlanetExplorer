@@ -204,6 +204,10 @@ namespace PlanetDiscover.Presentation.UI
             _card.style.minHeight = 640;
             _card.style.maxWidth = Length.Percent(94);
             _card.style.maxHeight = Length.Percent(78);
+            // Cabeçalho e dica de navegação agora flutuam FORA da moldura (posição absoluta no USS);
+            // estes paddings ocupam o espaço que eles tinham, mantendo divisor/cartões/botão no lugar.
+            _card.style.paddingTop = 46;
+            _card.style.paddingBottom = 34;
 
             // Camada de vidro sutil interna + moldura octogonal esculpida sobreposta
             var innerGlass = new VisualElement { name = "StartupModalInnerGlow", pickingMode = PickingMode.Ignore };
