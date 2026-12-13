@@ -677,7 +677,7 @@ namespace PlanetDiscover.Presentation.Input
                 }
                 card.Add(row);
                 card.Add(CreateJournalLabel(q.ObjectiveSummary, 11.5f, FontStyle.Normal, new Color(0.80f, 0.88f, 0.95f, 0.94f), marginTop: 3));
-                if (status == SideQuestStatus.InProgress || ready)
+                if (status == SideQuestStatus.Active || ready)
                     card.Add(CreateJournalProgressBar(q.RequiredCount > 0 ? Mathf.Clamp01(prog / (float)q.RequiredCount) : 1f, ready ? new Color(0.30f, 0.96f, 0.72f, 1f) : new Color(0.30f, 0.72f, 0.98f, 1f)));
                 card.Add(CreateJournalLabel($"✦ +{q.RewardCrystalDust} Pó  ·  +{q.RewardGold:N0} SOB  ·  +{q.RewardXp} XP  ·  +{q.RewardJp} JP", 10.5f, FontStyle.Bold, new Color(0.96f, 0.84f, 0.50f, 0.95f), marginTop: 4));
                 _journalScrollHost.Add(card);

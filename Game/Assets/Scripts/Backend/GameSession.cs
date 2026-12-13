@@ -566,8 +566,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public void SanitizePartyAndReserveRoster()
         {
-            if (PlayerSquad == null) PlayerSquad = new List<CombatUnitState>();
-            if (ReserveSquad == null) ReserveSquad = new List<CombatUnitState>();
+            if (PlayerSquad == null || ReserveSquad == null) return;
 
             bool hasConfiguredAvatarLeader = Avatar != null && Avatar.IsConfigured
                 && PlayerSquad.Exists(u => u != null && string.Equals(u.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase));
@@ -1012,9 +1011,11 @@ namespace PlanetDiscover.Backend
 
         private bool IsInActiveCenarioCBossFlow =>
             CenarioCBossDilemma != null &&
-            (CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.BossFightActive
-             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.CollapseSlowMoDilemma
-             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.EvacuationCountdown25s);
+            (CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.BossAutoCheckpointSaved
+             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.PlayingTremorVideo
+             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor
+             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.SlowMoDecisionActive
+             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.TimedOutDeath);
 
         /// <summary>
         /// Morte: rebobina tudo o que aconteceu depois do último checkpoint (estilo Areias do Tempo).
