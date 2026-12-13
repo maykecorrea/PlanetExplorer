@@ -254,8 +254,8 @@ namespace PlanetDiscover.Tests.EditMode
                 {
                     DisplayName = "MaykeNovo",
                     BodyPresetId = "M04",
-                    IsFemale = false,
-                    ArcanaClassId = PlanetDiscover.Core.Characters.AvatarCustomizationData.StarterClassCavaleiroVazio
+                    GenderArchetype = PlanetDiscover.Core.Characters.AvatarGenderArchetype.Male,
+                    ArcanaClassId = PlanetDiscover.Core.Characters.AvatarCustomizationData.StarterClassSucateiro
                 });
                 campB.Inventory.Gold = 120;
                 Assert.AreNotEqual(campAId, campB.CampaignId, "Nova campanha precisa de CampaignId único.");
@@ -298,8 +298,8 @@ namespace PlanetDiscover.Tests.EditMode
                 {
                     DisplayName = "Korrion",
                     BodyPresetId = "M04",
-                    IsFemale = false,
-                    ArcanaClassId = PlanetDiscover.Core.Characters.AvatarCustomizationData.StarterClassCavaleiroVazio
+                    GenderArchetype = PlanetDiscover.Core.Characters.AvatarGenderArchetype.Male,
+                    ArcanaClassId = PlanetDiscover.Core.Characters.AvatarCustomizationData.StarterClassSucateiro
                 });
                 campB.Inventory.Gold = 350;
                 var cpRes = campB.ActivateAndPersistCheckpoint("Socket_Checkpoint_A", "Khar-Dûn · Entrada", "Scene_KharDun_CenarioA", out int slotB, dir);

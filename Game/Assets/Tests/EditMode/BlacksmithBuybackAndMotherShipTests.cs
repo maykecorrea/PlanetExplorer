@@ -1492,8 +1492,7 @@ namespace PlanetDiscover.Tests.EditMode
             try
             {
                 var ui = go.AddComponent<UIThemeAndPanelManager>();
-                var doc = go.AddComponent<UIDocument>();
-                ui.Initialize(doc, null);
+                ui.EnsureInitialized();
 
                 var session = new GameSession();
                 session.Inventory.Gold = 2830;
@@ -1571,11 +1570,11 @@ namespace PlanetDiscover.Tests.EditMode
             var unit = new PlanetDiscover.Core.Combat.CombatUnitState
             {
                 UnitId = "hero_avatar",
-                DisplayName = "Guardião Teste",
+                Name = "Guardião Teste",
                 Level = 80,
-                MaxHp = 1000,
+                BaseMaxHp = 1000,
                 CurrentHp = 1000,
-                MaxMp = 200,
+                BaseMaxMp = 200,
                 CurrentMp = 200
             };
 

@@ -187,9 +187,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.GreaterOrEqual(drinkCount, 14, "Catálogo deve possuir ao menos 14 bebidas distintas.");
 
             // 2) Mock 3D de drop no chão deve usar garrafa (PotionFlask) para bebidas e prato (FoodDish) para sólidos
-            Assert.AreEqual(Item3DMockShape.PotionFlask, Item3DMockCatalog.ResolveShape("drink_purified_water"));
-            Assert.AreEqual(Item3DMockShape.PotionFlask, Item3DMockCatalog.ResolveShape("drink_anu_royal_mead"));
-            Assert.AreEqual(Item3DMockShape.FoodDish, Item3DMockCatalog.ResolveShape("food_travel_ration"));
+            Assert.AreEqual(Item3DMockShape.PotionFlask, Item3DMockCatalog.ResolveMockShape(ItemCatalog.Get("drink_purified_water"), "drink_purified_water"));
+            Assert.AreEqual(Item3DMockShape.PotionFlask, Item3DMockCatalog.ResolveMockShape(ItemCatalog.Get("drink_anu_royal_mead"), "drink_anu_royal_mead"));
+            Assert.AreEqual(Item3DMockShape.FoodDish, Item3DMockCatalog.ResolveMockShape(ItemCatalog.Get("food_travel_ration"), "food_travel_ration"));
 
             using (var session = new GameSession())
             {
